@@ -59,6 +59,7 @@ import { inOrder, ownAgents, ready, seatFor, short, useAgentChats, useAgentThrea
 import { askAgent, askFix, askLink, noteAdded, sendCardNote, startDirectChat, syncNow, tellAgent } from '../chat';
 import {
   addCard,
+  addDrafts,
   beginEditing,
   createBoard,
   loadCards,
@@ -475,6 +476,7 @@ function BoardColumnView({
   const [changes, setChanges] = useState<string | null>(null);
   // The proposal open in the peek, in place of a card.
   const [proposal, setProposal] = useState<Proposal | null>(null);
+  const [addingAll, setAddingAll] = useState(false);
   const pending = useAppState((s) => s.pending);
   const messages = useAppState((s) => s.messages);
   // A card's runs are messages in the user's chats with their agents, which load at start (D-105).
@@ -721,7 +723,22 @@ function BoardColumnView({
     setProposal(p);
   }
 
-  const proposalTag = (p: Proposal) => (p.draft.replaces ? `Proposed change to ${p.draft.replaces.card}` : 'Proposal');
+  /**
+   * Adds every proposal that waits in this column as the owner, at their one press: oldest first, each
+   * through `addCard` under the column's lock (D-116). One that cannot go on now keeps waiting.
+   */
+  async function addAll() {
+    setAddingAll(true);
+    try {
+      const target = doc ?? (await createBoard(projectId, column));
+      await addDrafts(target, [...proposals].reverse(), (p, id) => noteAdded(p.thread.conversationId, p.thread.root, p.message.clientId!, id));
+      void syncNow();
+    } finally {
+      setAddingAll(false);
+    }
+  }
+
+  const proposalTag = (p: Proposal) => (p.draft.replaces ? `Proposed change to ${p.draft.replaces.card}` : `Proposed ${KIND_NAMES[p.draft.kind]}`);
   const draftView = (p: Proposal) => (
     <ProposalFace key={p.thread.root} title={p.draft.title} tag={proposalTag(p)} repo={short(p.thread.repo)} onOpen={() => openProposal(p)} />
   );
@@ -1208,7 +1225,15 @@ function BoardColumnView({
         </header>
       )}
       {error && <Banner status="error" title={error} />}
-      {!doc && !editorOpen && <p className="doc-note board-none">No {column === 'decisions' ? 'decisions' : 'ideas or issues'} yet.</p>}
+      {proposals.length > 1 && (
+        <Banner
+          status="info"
+          title={`${proposals.length} proposals wait for you`}
+          description="Open one to read it, or add them all to the board."
+          endContent={<Button size="sm" label={`Add all ${proposals.length}`} isLoading={addingAll} isDisabled={editorOpen} onClick={() => run(addAll())} />}
+        />
+      )}
+      {!doc && !editorOpen && <p className="doc-note board-none">No {column === 'decisions' ? 'decisions' : 'tasks or bugs'} yet.</p>}
       {!roadmapOnly ? (
         decisionsList()
       ) : layout === 'list' ? (

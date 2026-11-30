@@ -8,6 +8,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { LIMITS, switchesSetup, takesControls, type RunRequest, type SessionEventDTO } from '../../../shared/types';
 import { blockedBy, THREAD_STATE, threadProject, WAKE, type Seat, type Thread } from '../agents';
+import { KIND_NAMES } from '../board';
 import { answerPermit, askClone, askFix, cancelRun, discardMessage, loadSteps, retryMessage, saveDraft, tellAgent } from '../chat';
 import type { ChatMessage } from '../e2ee/keyring';
 import { actions, useAppState } from '../store';
@@ -550,11 +551,7 @@ export function AgentThread({
   );
 }
 
-const CARD_KINDS = [
-  ['R', 'Idea'],
-  ['K', 'Issue'],
-  ['D', 'Decision'],
-] as const;
+const CARD_KINDS = (['R', 'K', 'D'] as const).map((kind) => [kind, KIND_NAMES[kind][0]!.toUpperCase() + KIND_NAMES[kind].slice(1)] as const);
 
 const ArrowUpIcon = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

@@ -1,11 +1,11 @@
 // Shared Markdown docs in projects (R-020, D-081). A doc is a title and sections, each sealed with
 // the key of the project's #general channel and signed by its author. One person edits a section at
 // a time: editing locks it on the server, and every check-in of the editing tab keeps the lock.
-import { newKeyId, randomBytes, toBase64Url, type DocContent } from '../../shared/e2ee';
-import { cardsOf, cardSections, keepReviews, parseCard, sectionOf, usernamesOf, type Card, type DocSection } from '../../shared/board';
-import type { DocRevisionDTO } from '../../shared/types';
+import { newKeyId, randomBytes, textHash, toBase64Url, type DocContent } from '../../shared/e2ee';
+import { cardsOf, cardSections, cardText, keepReviews, parseCard, sectionOf, usernamesOf, withReviews, type Card, type DocSection } from '../../shared/board';
+import { cardStatus, type CardDraftDTO, type DocRevisionDTO } from '../../shared/types';
 import { api, ApiError } from './api';
-import { boardDocs, COLUMN_TITLES, idOf, takeable, type BoardColumn, type CardKind } from './board';
+import { boardDocs, COLUMN_TITLES, contractOf, idOf, NEW_STATUS, takeable, withChecked, type BoardColumn, type CardKind } from './board';
 import { currentLookup, loadDraft, openDocs, setEditing, syncNow, withChatKey } from './chat';
 import { keystore } from './e2ee/keystore';
 import { keyring, type ChatDoc } from './e2ee/keyring';
@@ -248,6 +248,54 @@ export async function addCard(doc: ChatDoc, section: string, kind: CardKind, tex
     return { id, ...content };
   } finally {
     await api.unlockSection(doc.id, 'title').catch(() => undefined);
+  }
+}
+
+/**
+ * Writes an agent's card draft to its column as this user (D-104): a new card through `addCard`
+ * (D-116), or the change to the card it replaces, but only while that card says what the agent saw.
+ * A split's second card goes on only after its contract card, whose number its After line names.
+ * Returns the card's id, or null when the draft cannot go on now.
+ */
+export async function addDraft(doc: ChatDoc, draft: CardDraftDTO) {
+  const contract = draft.after ? contractOf(await boardCards(doc), draft.after) : undefined;
+  if (draft.after && !contract) return null;
+  // The check's line goes on top, so the board shows the card checked (R-041).
+  const typed = contract ? `After: ${contract.cardId}\n\n${draft.body.trim()}` : draft.body.trim();
+  const body = draft.checked ? withChecked(typed, draft.checked) : typed;
+  const change = draft.replaces;
+  if (!change) return (await addCard(doc, newSectionId(), draft.kind, (id) => cardText(id, draft.title, NEW_STATUS[draft.kind], body))).id;
+  // Read and written under the card's lock, so nobody's save lands in between.
+  // The agent saw the text as written; the change starts from the text that stands.
+  const written = await rewriteCard(doc, change.section, async (card) => {
+    if ((await textHash(card.written.trim())) !== change.seen) return null;
+    // A proposal's file may set a new status, as one that finishes its card does (R-040). Without one
+    // the status stays as written: `card.status` reads an older word as the new one.
+    // Reviews keep the lines that stand, so the owner's page never signs one a draft copied (the card-review decision).
+    return cardText(
+      card.cardId,
+      draft.title,
+      draft.status ?? cardStatus(card.text),
+      withReviews(
+        body,
+        card.reviews.map((r) => r.line),
+      ),
+    );
+  });
+  return written ? change.card : null;
+}
+
+/**
+ * Adds a column's waiting drafts in one go, in the order given, each through `addDraft`: so each new
+ * card takes its number under the column's lock from the cards saved before it (D-116), and a split's
+ * first card goes on before the one that waits for it. `added` hears each as it goes on. A draft that
+ * cannot go on now keeps waiting.
+ */
+export async function addDrafts<T extends { draft: CardDraftDTO }>(doc: ChatDoc, items: T[], added: (item: T, id: string) => Promise<unknown>) {
+  for (const item of items) {
+    const id = await addDraft(doc, item.draft);
+    if (id === null) continue;
+    await added(item, id);
   }
 }
 
