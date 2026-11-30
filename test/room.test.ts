@@ -291,6 +291,15 @@ describe('the room', () => {
     assert.equal(await fs.stat(over).then(() => true, () => false), false, 'and nothing is left of it');
   });
 
+  test('a bundle the keyholder refuses fails its call, and the runner stays', async () => {
+    // It says it weighs more than a bundle may, so the keyholder ends the socket while the bytes still go.
+    const bundle = async ({ file: out }: { file: string }) => (await fs.writeFile(out, Buffer.alloc(8 * 1024 * 1024)), { head: 'a'.repeat(40), bytes: 513 * 1024 * 1024, sha256: '0'.repeat(64) });
+    closers.push((await connectRunner({ file, bench: { bundle } as unknown as LocalBench, version: VERSION })).close);
+    await assert.rejects(room.bench.bundle({ worktree: root, branch: 'agent/k-7', since: 'a'.repeat(40), file: path.join(root, 'in.bundle') }), /The keyholder did not take the bytes/);
+    await wait(50);
+    assert.ok(room.runner);
+  });
+
   describe('with git', () => {
     const git = (dir: string, ...args: string[]) => sh('git', ['-C', dir, ...args]).then((r) => r.stdout.trim());
     const env = { GIT_AUTHOR_NAME: 'A', GIT_AUTHOR_EMAIL: 'a@example.com', GIT_COMMITTER_NAME: 'A', GIT_COMMITTER_EMAIL: 'a@example.com' };

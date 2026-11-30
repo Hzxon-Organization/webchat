@@ -535,8 +535,9 @@ export async function connectRunner({ file, bench, version }: { file: string; be
   const put = async (transfer: unknown, size: number, bytes: NodeJS.ReadableStream) => {
     const socket = await connect(file);
     socket.write(`${JSON.stringify({ transfer, op: 'put', size })}\n`);
-    const answered = new Promise<string>((resolve, reject) => socket.once('data', (d: Buffer) => resolve(d.toString())).once('close', () => reject(new Error('The keyholder did not take the bytes.'))));
-    await pipeline(bytes, socket, { end: false });
+    // A keyholder that refuses the bytes closes the socket, mid-write too: a rejection then, which nothing awaits yet, would end the runner.
+    const answered = new Promise<string>((resolve) => socket.once('data', (d: Buffer) => resolve(d.toString())).once('close', () => resolve('')));
+    await pipeline(bytes, socket, { end: false }).catch(() => socket.destroy());
     if ((await answered).trim() !== 'ok') throw new Error('The keyholder did not take the bytes.');
     socket.destroy();
   };
