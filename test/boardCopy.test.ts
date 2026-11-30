@@ -32,6 +32,21 @@ test('a card reads as its id, number, title, status and body, and keeps its zero
   assert.deepEqual(readCard('### D-13: Only a heading'), { kind: 'D', number: 13, id: 'D-13', title: 'Only a heading', status: '', body: '' });
 });
 
+test('a heading or status line with a long run of spaces reads at once, as before', () => {
+  const timed = <T>(read: () => T): T => {
+    const started = performance.now();
+    const result = read();
+    assert.ok(performance.now() - started < 500, `took ${performance.now() - started} ms`);
+    return result;
+  };
+  const spaces = ' '.repeat(60_000);
+  assert.equal(timed(() => readCard(`### K-1: a${spaces}x\n\nStatus: Open.`))?.title, `a${spaces}x`);
+  assert.equal(timed(() => readCard(`### K-1: Bug\n\nStatus: a${spaces}b.`))?.status, `a${spaces}b`);
+  assert.deepEqual(timed(() => entriesOf('roadmap', `### K-3: a${spaces}x\n\nStatus: Open.\n`)), [`### K-3: a${spaces}x\n\nStatus: Open.`]);
+  assert.deepEqual(readCard(`### K-1:${spaces}Bug${spaces}\n\nStatus:${spaces}Open.${spaces}`), { kind: 'K', number: 1, id: 'K-1', title: 'Bug', status: 'Open', body: '' });
+  assert.deepEqual(entriesOf('roadmap', `### K-3: Title${spaces}\n\nStatus: Open.\n`), ['### K-3: Title\n\nStatus: Open.']);
+});
+
 test('a text without a card heading as its first line is no card (R-040)', () => {
   for (const text of ['', '\n\n', 'Status: Open.', '## K-1: Two hashes', '### Title only', '### X-1: Unknown kind', '### K: No number', 'Text\n### K-1: Not first']) {
     assert.equal(readCard(text), null, JSON.stringify(text));
