@@ -207,6 +207,23 @@ describe('end-to-end encryption', () => {
     assert.equal(opened.replyTo!.text.length, 160, 'a quote is cut to its limit');
   });
 
+  test('a client id is base64url, so the server cannot move the kind into it and keep the signature (D-016)', async () => {
+    const key = await importChatKey(newChatKeyBytes());
+    const keyId = newKeyId();
+    const meta: MessageMeta = { conversationId: 4, senderId: alice.id, urgent: false, clientId: 'U', kind: 'events' };
+    const envelope = await encryptMessage(key, keyId, alice.identity.signPrivate, meta, { text: 'Ran the tests.' });
+    // Both give the header "…|cid:U|kind:events".
+    const relabeled: MessageMeta = { ...meta, clientId: 'U|kind:events', kind: 'message' };
+    await assert.rejects(decryptContent(key, alice.identity.publicKeys.sign, relabeled, envelope), TamperedMessageError);
+    await assert.rejects(async () => encryptMessage(key, keyId, alice.identity.signPrivate, relabeled, 'Hi'), TamperedMessageError);
+    // Client ids as pages and agents make them, and a message from before client ids, still open.
+    for (const clientId of [crypto.randomUUID(), 'a-1_Z', '']) {
+      const plain = { ...meta, clientId, kind: undefined };
+      const sealed = await encryptMessage(key, keyId, alice.identity.signPrivate, plain, 'Hi');
+      assert.equal((await decryptContent(key, alice.identity.publicKeys.sign, plain, sealed)).text, 'Hi');
+    }
+  });
+
   test('a shared pull request travels inside the envelope, and a card that points elsewhere is dropped', async () => {
     const key = await importChatKey(newChatKeyBytes());
     const keyId = newKeyId();
