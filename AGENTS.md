@@ -170,8 +170,8 @@ pull request as the change they describe.
 - When a document and the code disagree, the code is what runs. Fix the document, or record the bug
   in the roadmap.
 
-The block below is written by `astryx init`. Its rules hold only for screens built with Astryx,
-which are more of them with each phase of R-053.
+The block below is written by `astryx init`. R-053 moved every screen to Astryx, so its rules hold
+everywhere but in the markup that D-129 keeps.
 
 <!-- ASTRYX:START -->
 Astryx v0.7.16 · 174 components
