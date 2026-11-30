@@ -61,6 +61,9 @@ Object.assign(globalThis, {
   IDBKeyRange: {
     upperBound: (bound: string, open: boolean): Range => ({ includes: (k) => (open ? k < bound : k <= bound) }),
     lowerBound: (bound: string, open: boolean): Range => ({ includes: (k) => (open ? k > bound : k >= bound) }),
+    bound: (lower: string, upper: string, lowerOpen: boolean, upperOpen: boolean): Range => ({
+      includes: (k) => (lowerOpen ? k > lower : k >= lower) && (upperOpen ? k < upper : k <= upper),
+    }),
   },
 });
 
@@ -352,5 +355,11 @@ describe('The keyring in client/src/e2ee/keyring.ts, when the server drops a key
     await assert.rejects(reloaded.load(ME));
     assert.equal(await reloaded.load(ME), true);
     assert.equal(reloaded.chatKey(chat(OLD, []), keysOf), null);
+  });
+
+  test('remembers the replaced key after the user signs out and in again', async () => {
+    await keyring.forget();
+    await keyring.adopt(ME, await createIdentity());
+    assert.equal(keyring.chatKey(chat(OLD, []), keysOf), null);
   });
 });

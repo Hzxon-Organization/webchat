@@ -181,14 +181,14 @@ export const keyring = {
     const identity = await importIdentity(secrets);
     await keystore.clearKeys();
     await keystore.setIdentity({ userId, identity });
-    keys = new Keyring({ id: userId, identity }, {}, saveReplaced, chatKeyStore);
+    keys = new Keyring({ id: userId, identity }, (await keystore.getReplaced()) ?? {}, saveReplaced, chatKeyStore);
     pins = null;
     verified = null;
   },
 
   createSecrets: () => createIdentity(),
 
-  /** Drops every key from memory and from this device. The pins of other people's keys stay. */
+  /** Drops every key from memory and from this device. The pins and the replaced key ids stay. */
   async forget() {
     keys = null;
     pins = null;

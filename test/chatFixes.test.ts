@@ -29,7 +29,7 @@ Object.assign(globalThis, {
       return request;
     },
   },
-  IDBKeyRange: { upperBound: noop, lowerBound: noop },
+  IDBKeyRange: { upperBound: noop, lowerBound: noop, bound: noop },
 });
 delete (globalThis as { BroadcastChannel?: unknown }).BroadcastChannel;
 
