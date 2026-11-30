@@ -2563,7 +2563,7 @@ no alerts, and one disk holds the database, the files and their nightly dumps.
 
 ### D-172: The order and times of messages and doc edits are not signed
 
-Status: Accepted 2026-12-01.
+Status: Accepted 2026-12-01 in #349.
 
 The server gives each message and doc revision its id and time, and pages order and date them by
 those. Neither goes into the signature, so this is a known exception to D-016. The README lists it.
