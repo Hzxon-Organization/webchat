@@ -50,6 +50,8 @@ async function runner(file: string) {
   const inode = () => statSync(process.execPath, { throwIfNoEntry: false })?.ino;
   const started = inode();
   const changed = () => isSea() && inode() !== started;
+  // Exiting runs the exit handlers, which end the harness processes and the lab's dev server.
+  for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => process.exit(0));
   if ((await runRunner({ file, bench: new LocalBench(await find(), find, runnerDir), version: pkg.version, say: console.error, changed })) === 'stale') {
     console.error('The program was updated, so the runner starts again.');
     process.exit(0);
