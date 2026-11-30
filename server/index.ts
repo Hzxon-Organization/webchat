@@ -1,5 +1,6 @@
 // Local and self-hosted entry point. On Vercel, api/index.ts serves the same app instead.
 import http from 'node:http';
+import { stopServer } from './api/helpers.js';
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
 import { URGENT_RING_SECONDS } from './db.js';
@@ -27,8 +28,5 @@ const ring = () => ringUrgent().catch((error: unknown) => config.logger.error('U
 setInterval(ring, URGENT_RING_SECONDS * 1000).unref();
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-  process.once(signal, () => {
-    server.close();
-    close().finally(() => process.exit(0));
-  });
+  process.once(signal, () => void stopServer(server, close).finally(() => process.exit(0)));
 }

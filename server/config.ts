@@ -69,7 +69,8 @@ export interface Config {
   urgentRingUrl: string | undefined;
   /**
    * Names the running build. Every API response carries it, and a tab reloads when it changes, so a
-   * page from before a deploy does not show new data as errors. When unset, the built page is hashed.
+   * page from before a deploy does not show new data as errors. When unset, the built page and the
+   * service worker are hashed.
    */
   build: string | undefined;
   /**
@@ -142,7 +143,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       onVercel && env.VERCEL_PROJECT_PRODUCTION_URL
         ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL}/api/urgent/ring`
         : undefined,
-    // Vercel names each deployment. Elsewhere, WEBCHAT_BUILD can name it, or the built page is hashed.
+    // Vercel names each deployment. Elsewhere, WEBCHAT_BUILD can name it, or the built page and the
+    // service worker are hashed.
     build: env.VERCEL_DEPLOYMENT_ID || env.VERCEL_GIT_COMMIT_SHA || env.WEBCHAT_BUILD || undefined,
     filesDir: onVercel ? undefined : path.resolve(env.FILES_DIR ?? path.join('data', 'files')),
     // Connecting a store to the project sets BLOB_STORE_ID, for the SDK's OIDC sign-in; elsewhere a token does.
