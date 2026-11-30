@@ -34,10 +34,12 @@ const clientStore = '../client/src/store.ts';
 const agentAsks = '../client/src/components/AgentAsks.tsx';
 const sidebar = '../client/src/components/Sidebar.tsx';
 const harnessPicker = '../client/src/components/HarnessPicker.tsx';
+const agentBrief = '../client/src/components/AgentBrief.tsx';
 const { store } = await import(clientStore);
 const { AgentAsks } = await import(agentAsks);
 const { Rail } = await import(sidebar);
 const { offered } = await import(harnessPicker);
+const { seatsOf } = await import(agentBrief);
 
 const ME = 1;
 const AGENT = 2;
@@ -110,5 +112,16 @@ describe('The model and effort New chat signs, in client/src/components/HarnessP
     const laptopB = [{ name: 'Codex', models: ['o3'] }];
     assert.deepEqual(offered(laptopB, 'Codex', 'gpt-5-codex', 'high'), { model: undefined, effort: undefined });
     assert.deepEqual(offered(undefined, undefined, 'gpt-5-codex', 'high'), { model: undefined, effort: undefined }, 'before the agent lists its harnesses');
+  });
+});
+
+describe("Where a card's brief runs, in client/src/components/AgentBrief.tsx (R-036)", () => {
+  test('a linked repository the laptop has a folder of shows once, whatever the case of its name', () => {
+    // An agent that takes cards, with a folder of each repository named.
+    const laptop = (online: boolean, ...repos: string[]) => ({ id: AGENT, online, lastSeen: 0, protocol: 3, agentRepos: repos.map((repo) => ({ repo, online, lastSeen: 0, protocol: 3 })) });
+    const where = (agent: object, linked: string[]) => seatsOf(agent, linked).map((s: { repo: string; noFolder?: boolean }) => `${s.repo}${s.noFolder ? ' (clones first)' : ''}`);
+    assert.deepEqual(where(laptop(true, 'Hzxon/webChat'), ['Hzxon/webChat']), ['Hzxon/webChat']);
+    assert.deepEqual(where(laptop(false, 'Hzxon/webChat'), ['Hzxon/webChat']), ['Hzxon/webChat'], 'while the agent sleeps');
+    assert.deepEqual(where(laptop(true, 'hzxon/webchat', 'me/tool'), ['team/app', 'Hzxon/webChat']), ['team/app (clones first)', 'hzxon/webchat', 'me/tool']);
   });
 });
