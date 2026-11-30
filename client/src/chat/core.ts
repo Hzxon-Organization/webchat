@@ -97,7 +97,8 @@ export function openDocs(list: DocDTO[], conversations: ChatConversation[], keys
     list
       .filter((d) => byId.has(d.conversationId))
       .map(async (d) => {
-        const title = d.title && (await keyring.openDoc(d.title, byId.get(d.conversationId)!, keysOf));
+        // Checked as this doc's title, whatever doc and section the row names (D-081).
+        const title = d.title && (await keyring.openDoc({ ...d.title, docId: d.id, section: 'title' }, byId.get(d.conversationId)!, keysOf));
         return { ...d, name: title ? title.text || 'Untitled doc' : 'Doc that could not be decrypted', board: title?.board, repo: title?.repo };
       }),
   );
