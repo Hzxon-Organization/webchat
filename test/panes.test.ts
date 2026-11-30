@@ -33,9 +33,11 @@ Object.assign(globalThis, {
 const clientStore = '../client/src/store.ts';
 const agentAsks = '../client/src/components/AgentAsks.tsx';
 const sidebar = '../client/src/components/Sidebar.tsx';
+const harnessPicker = '../client/src/components/HarnessPicker.tsx';
 const { store } = await import(clientStore);
 const { AgentAsks } = await import(agentAsks);
 const { Rail } = await import(sidebar);
+const { offered } = await import(harnessPicker);
 
 const ME = 1;
 const AGENT = 2;
@@ -93,5 +95,20 @@ describe("The places' dots in client/src/components/Sidebar.tsx", () => {
       conversations: { ...s.conversations, 10: { id: 10, type: 'direct', members: [{ userId: ME }, { userId: 3 }], unread: 1, muted: false } },
     }));
     assert.deepEqual(dots(), ['Chats accent', 'Agents warn']);
+  });
+});
+
+describe('The model and effort New chat signs, in client/src/components/HarnessPicker.tsx (R-072)', () => {
+  test('a pick made for another harness or laptop gives way to the default where this one does not offer it', () => {
+    const laptopA = [
+      { name: 'Codex', models: ['gpt-5-codex'], efforts: { '': ['low', 'high', 'xhigh'] } },
+      { name: 'Claude Code', models: ['opus'], efforts: { '': ['low', 'high'] } },
+    ];
+    assert.deepEqual(offered(laptopA, 'Codex', 'gpt-5-codex', 'xhigh'), { model: 'gpt-5-codex', effort: 'xhigh' });
+    assert.deepEqual(offered(laptopA, 'Claude Code', 'gpt-5-codex', 'xhigh'), { model: undefined, effort: undefined });
+    assert.deepEqual(offered(laptopA, 'Claude Code', 'gpt-5-codex', 'high'), { model: undefined, effort: 'high' }, 'an effort its default model takes');
+    const laptopB = [{ name: 'Codex', models: ['o3'] }];
+    assert.deepEqual(offered(laptopB, 'Codex', 'gpt-5-codex', 'high'), { model: undefined, effort: undefined });
+    assert.deepEqual(offered(undefined, undefined, 'gpt-5-codex', 'high'), { model: undefined, effort: undefined }, 'before the agent lists its harnesses');
   });
 });
