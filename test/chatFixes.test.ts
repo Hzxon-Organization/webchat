@@ -35,7 +35,7 @@ delete (globalThis as { BroadcastChannel?: unknown }).BroadcastChannel;
 
 // In variables, so the tools tsconfig, which has no DOM types, does not typecheck the client modules.
 const [clientCore, clientApi, clientKeyring, clientFiles, clientStore] = ['../client/src/chat/core.ts', '../client/src/api.ts', '../client/src/e2ee/keyring.ts', '../client/src/files.ts', '../client/src/store.ts'];
-const { onIncoming, openDocs, retryMessage, sendContent, sendFile, shouldAlert } = await import(clientCore);
+const { loadChat, loadOlder, markRead, onIncoming, openDocs, retryMessage, sendContent, sendFile, shouldAlert } = await import(clientCore);
 const { api } = await import(clientApi);
 const { keyring } = await import(clientKeyring);
 const { openFile, RefusedFileError } = await import(clientFiles);
@@ -211,5 +211,31 @@ describe('Sending on the page, in client/src/chat/core.ts', () => {
     await sendFile(CHAT, photo, true, quote);
     assert.equal(sent[0]!.urgent, true);
     assert.deepEqual((await open(sent[0]!)).replyTo, quote);
+  });
+});
+
+describe('Read pointers on the page, in client/src/chat/core.ts', () => {
+  test('a chat whose messages could not load stays unread, and its urgent alert waits', async () => {
+    const [ME, BO, CHAT] = [1, 3, 33];
+    const newest = { id: 9, conversationId: CHAT, senderId: BO, kind: 'message', urgent: true, createdAt: 1, clientId: 'c9', text: 'Call me', security: 'encrypted' };
+    actions.reset();
+    actions.bootstrap({ me: person(ME), users: [person(ME), person(BO)], projects: [], conversations: [chatWith(CHAT, [ME, BO], { lastMessage: newest, unread: 3 })], docs: [], docsSeen: {} });
+    actions.addUrgent(newest);
+    const asked: string[] = [];
+    globalThis.fetch = async (url, init) => (asked.push(`${init?.method} ${url}`), Response.json({ error: 'Try again.' }, { status: 503 }));
+    await loadChat(CHAT);
+    // As every look back at the page does.
+    markRead(CHAT);
+    assert.deepEqual(asked, [`GET /api/conversations/${CHAT}/messages?`]);
+    assert.equal(store.get().conversations[CHAT].unread, 3);
+    assert.equal(store.get().urgent.length, 1);
+
+    // "Show earlier messages" brings the page after all, and the chat is read from then on.
+    globalThis.fetch = async (url, init) => (asked.push(`${init?.method} ${url}`), Response.json(init?.method === 'GET' ? [{ ...newest, body: 'Call me', envelope: null }] : {}));
+    await loadOlder(CHAT);
+    markRead(CHAT);
+    assert.equal(asked.at(-1), `POST /api/conversations/${CHAT}/read`);
+    assert.equal(store.get().conversations[CHAT].unread, 0);
+    assert.deepEqual(store.get().urgent, []);
   });
 });

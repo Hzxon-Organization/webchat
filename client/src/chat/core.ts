@@ -547,8 +547,10 @@ export function markRead(conversationId: number) {
   const conversation = state.conversations[conversationId];
   const newest = conversation?.lastMessage;
   const meId = state.me?.id;
-  // Never mark read what the chat does not show: its history failed to load, or is still loading.
-  if (!conversation || !newest || meId === undefined || !state.messages[conversationId]) return;
+  // Never mark read what the chat does not show: its history is still loading, or its first page
+  // failed, which left an empty list to take new messages, and no page has come since.
+  const failed = state.historyComplete[conversationId] === false && !pagedTo.has(conversationId);
+  if (!conversation || !newest || meId === undefined || !state.messages[conversationId] || failed) return;
   actions.clearUrgent(conversationId, newest.id);
   const mine = conversation.members.find((m) => m.userId === meId);
   if (conversation.unread === 0 && mine && mine.lastReadId >= newest.id) return;
