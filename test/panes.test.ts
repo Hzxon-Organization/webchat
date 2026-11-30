@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { beforeEach, describe, test } from 'node:test';
+import { renderToStaticMarkup } from 'react-dom/server';
+
+// react-dom/server runs useSyncExternalStore, which useAppState reads the store with, only with a
+// server snapshot, so the page's snapshot stands in for a missing one. The client modules below are
+// imported after this, so their `import { useSyncExternalStore } from 'react'` gets this one. tsx
+// compiles their JSX to calls of a global React.
+const React = createRequire(import.meta.url)('react');
+const { useSyncExternalStore } = React;
+React.useSyncExternalStore = (subscribe: unknown, snapshot: unknown, server = snapshot) => useSyncExternalStore(subscribe, snapshot, server);
+
+// The client modules reach modules that touch the browser when they load, so these stand in for it.
+// attention.ts checks every 10 seconds whether the user looks, which would keep Node running.
+// Astryx's components ask for an animation frame when they load.
+const { setInterval } = globalThis;
+const events = new EventTarget();
+delete (globalThis as { BroadcastChannel?: unknown }).BroadcastChannel;
+Object.assign(globalThis, {
+  React,
+  window: globalThis,
+  addEventListener: events.addEventListener.bind(events),
+  removeEventListener: events.removeEventListener.bind(events),
+  matchMedia: () => ({ matches: false, addEventListener: () => {} }),
+  document: Object.assign(new EventTarget(), { visibilityState: 'visible', hasFocus: () => true }),
+  setInterval: (...args: Parameters<typeof setInterval>) => setInterval(...args).unref(),
+  requestAnimationFrame: (run: () => void) => setTimeout(run),
+});
+
+// The paths live in variables so the tools tsconfig, which has no DOM types, does not typecheck
+// the client modules. tsx still loads them.
+const clientStore = '../client/src/store.ts';
+const agentAsks = '../client/src/components/AgentAsks.tsx';
+const { store } = await import(clientStore);
+const { AgentAsks } = await import(agentAsks);
+
+const ME = 1;
+const AGENT = 2;
+const now = Date.now();
+const message = (id: number, senderId: number, clientId: string, ask: object) => ({
+  id,
+  conversationId: 9,
+  senderId,
+  clientId,
+  createdAt: now,
+  security: 'encrypted',
+  text: '',
+  ask,
+});
+
+beforeEach(() => {
+  store.set((s: object) => ({
+    ...s,
+    me: { id: ME, username: 'ann', displayName: 'Ann', agentOwner: null },
+    users: { [AGENT]: { id: AGENT, username: 'laptop', displayName: 'Laptop', agentOwner: ME, agentRepos: [] } },
+    conversations: { 9: { id: 9, type: 'direct', members: [{ userId: ME }, { userId: AGENT }], unread: 0, muted: false } },
+    messages: {},
+    pending: {},
+  }));
+});
+
+describe("An agent's link or connect request in client/src/components/AgentAsks.tsx", () => {
+  test('an answer that did not send leaves the request open, so Approve and Decline show again', () => {
+    const request = message(1, AGENT, 'r1', { kind: 'link', step: 'request', harness: 'Codex' });
+    const answer = message(-now, ME, 'a1', { kind: 'link', step: 'approve', to: 'r1', sentAt: now });
+    const shown = (pending?: string) => {
+      store.set((s: object) => ({ ...s, messages: { 9: pending ? [request, answer] : [request] }, pending: pending ? { a1: pending } : {} }));
+      return renderToStaticMarkup(React.createElement(AgentAsks)).includes('Approve linking Codex');
+    };
+    assert.equal(shown(), true);
+    assert.equal(shown('sending'), false, 'while it sends, it counts as answered');
+    assert.equal(shown('failed'), true);
+    store.set((s: object) => ({ ...s, messages: { 9: [request, { ...answer, id: 2 }] }, pending: {} }));
+    assert.equal(renderToStaticMarkup(React.createElement(AgentAsks)), '', 'once the server has it');
+  });
+});

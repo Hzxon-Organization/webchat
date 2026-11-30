@@ -24,11 +24,13 @@ export function AgentAsks() {
   const meId = useAppState((s) => s.me?.id);
   const users = useAppState((s) => s.users);
   const messages = useAppState((s) => s.messages);
+  const pending = useAppState((s) => s.pending);
   const [busy, setBusy] = useState('');
   const now = Date.now();
   const asks = chats.flatMap((chat): Shown[] => {
     const list = messages[chat.id] ?? [];
-    const answered = new Set(list.flatMap((m) => (m.senderId === meId && m.ask && 'to' in m.ask ? [m.ask.to] : [])));
+    // An answer that did not send is none, so the request shows again for another try.
+    const answered = new Set(list.flatMap((m) => (m.senderId === meId && m.ask && 'to' in m.ask && pending[m.clientId ?? ''] !== 'failed' ? [m.ask.to] : [])));
     const agent = users[chat.members.find((member) => member.userId !== meId)?.userId ?? 0];
     return list.flatMap((m): Shown[] => {
       if (m.senderId === meId || !m.ask || now - m.createdAt > FRESH_MS) return [];
