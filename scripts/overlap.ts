@@ -1,5 +1,5 @@
-// Fails a pull request that changes a file which an open pull request with a lower number also
-// changes (docs/decisions/new-overlap-blocks.md). The workflow overlap.yml runs it:
+// Warns when a pull request changes a file which an open pull request with a lower number also
+// changes (D-128). It never fails for an overlap: it names the files so the authors agree the order. The workflow overlap.yml runs it:
 //   gh pr list --state open --json number,headRefName,body,files --limit 200 | node scripts/overlap.ts 12
 // The list is read from stdin, so a test runs it on fixture data. The comparison is in
 // shared/overlap.ts, which the owner's agent runs too.
@@ -30,10 +30,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const found = overlaps(pull, open);
   for (const { number: other, files } of found) {
     console.error(
-      `::error::#${pull.number} and the earlier #${other} both change ${files.join(', ')}. ` +
-        `Wait for #${other} to merge, or write "After #${other}" or "Stacked on #${other}" in this pull request's body once you and its author have agreed the order.`,
+      `::warning::#${pull.number} and the earlier #${other} both change ${files.join(', ')}. ` +
+        `Wait for #${other} to merge, or agree the order with its author.`,
     );
   }
   if (found.length === 0) console.log(`#${pull.number} shares no file with an earlier open pull request.`);
-  process.exit(found.length > 0 ? 1 : 0);
 }

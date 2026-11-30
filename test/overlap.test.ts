@@ -13,7 +13,7 @@ const pull = (number: number, files: string[], body = '', headRefName = `claude/
   files: files.map((path) => ({ path })),
 });
 
-describe('the overlap check in scripts/overlap.ts (docs/decisions/new-overlap-blocks.md)', () => {
+describe('the overlap check in scripts/overlap.ts (D-128)', () => {
   test('a pull request sharing a file with a lower-numbered open one fails with both named', () => {
     const open = [pull(12, ['server/api.ts', 'README.md']), pull(15, ['server/api.ts', 'client/src/app.ts'])];
     assert.deepEqual(overlaps(open[1], open), [{ number: 12, files: ['server/api.ts'] }]);
@@ -95,13 +95,13 @@ describe('the overlap check in scripts/overlap.ts (docs/decisions/new-overlap-bl
     assert.equal(choiceOf([{ id: 9, authorId: 1, text: stacked }], [1], 'K-12', 5), 'stack');
   });
 
-  test('the command prints the error and exits 1, and exits 0 when nothing is shared', () => {
+  test('the command warns about a shared file and exits 0 either way', () => {
     const open = JSON.stringify([pull(12, ['a.ts']), pull(15, ['a.ts']), pull(16, ['b.ts'])]);
     const run = (number: string) =>
       spawnSync('node', ['--import', 'tsx', 'scripts/overlap.ts', number], { input: open, encoding: 'utf8' });
-    const blocked = run('15');
-    assert.equal(blocked.status, 1);
-    assert.match(blocked.stderr, /#15 and the earlier #12 both change a\.ts/);
+    const shared = run('15');
+    assert.equal(shared.status, 0);
+    assert.match(shared.stderr, /::warning::#15 and the earlier #12 both change a\.ts/);
     assert.equal(run('16').status, 0);
   });
 
