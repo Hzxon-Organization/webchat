@@ -58,7 +58,7 @@ const chatWith = (id: number, memberIds: number[], fields = {}) => ({
 describe('Alerts in client/src/chat/core.ts', () => {
   test('a message whose signature does not check out never alerts, so the server cannot ring the urgent alarm, but in view it is read (D-016, D-078)', () => {
     const [ME, BO, CHAT] = [1, 3, 21];
-    const forged = { id: 5, conversationId: CHAT, senderId: BO, kind: 'message', urgent: true, createdAt: 1, clientId: 'c5', text: '', board: null, security: 'failed' };
+    const forged = { id: 5, conversationId: CHAT, senderId: BO, kind: 'message', urgent: true, createdAt: 1, clientId: 'c5', text: '', security: 'failed' };
     actions.reset();
     actions.bootstrap({ me: person(ME), users: [person(ME), person(BO)], projects: [], conversations: [chatWith(CHAT, [ME, BO], { lastMessage: forged, unread: 1 })], docs: [], docsSeen: {} });
     const read: string[] = [];
