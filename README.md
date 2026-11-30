@@ -736,6 +736,71 @@ installs only the single file a release ships.
 PGlite or any Postgres in `DATABASE_URL`. Put it behind HTTPS (for example Caddy) and set
 `TRUST_PROXY=1`. See [.env.example](.env.example) for every setting.
 
+### Host it on a server
+
+[deploy/setup.sh](deploy/setup.sh) sets up a server that runs Ubuntu 24.04 and is on a tailnet. It
+installs Node 26 and Postgres 18 on the same machine and runs WebChat as a service. Tailscale Funnel
+gives it a public HTTPS address, `https://webchat.<tailnet>.ts.net`, with no domain and no open
+port.
+
+1. Copy `deploy/setup.sh` and `deploy/deploy.sh` into one folder on the server.
+2. To move an existing database, dump its `webchat` schema into that folder as `webchat.dump`. Leave
+   out the push subscriptions when the address changes, since each one belongs to its address:
+
+   ```bash
+   pg_dump "$OLD_DATABASE_URL" --schema=webchat --format=custom --no-owner --no-privileges --exclude-table-data=webchat.push_subscriptions -f webchat.dump
+   ```
+
+   The setup restores it before the first start and points Bark links at the new address.
+
+3. Run the script as root. The first time, Tailscale prints a link that allows Funnel on the
+   tailnet. Open it. Then turn off key expiry for the machine in the Tailscale admin console. When
+   its key expires, the machine leaves the tailnet and the address stops working.
+
+   ```bash
+   sudo sh setup.sh
+   ```
+
+4. Add the settings you use to `/etc/webchat.env`, such as `INVITE_CODE`, `BARK_APNS_KEY` and the
+   GitHub ones, then restart the service. A value of several lines, such as `BARK_APNS_KEY`, goes on
+   one line in single quotes, with `\n` where each line ends. Written any other way, the key breaks
+   and the server does not start.
+
+   ```bash
+   sudo systemctl restart webchat
+   ```
+
+5. On GitHub, move every address to the new one: the OAuth App's callback URL
+   (`/api/github/callback`), and the GitHub App's callback URL (`/api/github/app/callback`), Setup
+   URL (`/api/github/app/setup`) and Webhook URL (`/api/github/webhook`).
+
+The server then checks `main` every 5 minutes. When a commit changes the app, it builds the commit
+in a folder of its own under `/srv/webchat/releases` and restarts on it. If the build fails, or the
+new build does not answer within a minute, the one before keeps running. That commit is tried again
+once `main` moves on, or after `sudo rm /srv/webchat/failed`. The server skips the same commits as
+Vercel. `journalctl -u webchat` shows the server's log, and `journalctl -t webchat-deploy` the
+builds.
+
+To go back to an older build by hand, hold the deploys first, or the next one brings `main` back.
+Delete `/srv/webchat/hold` once `main` is fixed.
+
+```bash
+sudo touch /srv/webchat/hold
+sudo ln -sfn releases/<commit> /srv/webchat/current
+sudo systemctl restart webchat
+```
+
+A change to `deploy/` reaches the server only when you copy the two scripts there again and run
+`setup.sh`, because cron runs the copy that `setup.sh` installed.
+
+Every night the database is dumped to `/srv/webchat/backups`, one file per weekday, and
+`journalctl -t webchat-backup` shows a dump that failed. Those dumps sit on the same disk, so take
+snapshots of the server as well.
+
+When the address changes, everyone signs in again at the new one. Their keys come back from the
+server, so the history stays readable. Each device turns notifications on again, and an iPhone adds
+the new address to its Home Screen again. A coding agent connects again from the new address.
+
 ## Versions
 
 WebChat follows [Semantic Versioning](https://semver.org). It is in early development, so every
@@ -786,6 +851,7 @@ agent/    The coding agent: its keyholder and runner services and setup (npm run
 plugin/   The Claude Code plugin's last release: a manifest and skills that run webchat-agent
 test/     Integration tests (node:test)
 scripts/  Icon generator (npm run icons) and the Vercel build skip for release commits
+deploy/   Sets up a server and deploys main to it (see Host it on a server)
 docs/     Decisions and roadmap, the source of truth for anyone changing the code
 .github/  The Release Please workflow, which versions and tags releases
 ```

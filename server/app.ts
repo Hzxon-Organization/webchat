@@ -54,15 +54,19 @@ async function connect(config: Config): Promise<Sql> {
 }
 
 /**
- * Names the build for the tabs. Without a name from the configuration, the built page stands in:
- * its script tags carry the bundle hashes, so it changes with every client build and with
- * nothing else. Null with no built page, as in tests and in development without a build.
+ * Names the build for the tabs. Without a name from the configuration, the built page and the
+ * service worker stand in: the page's script tags carry the bundle hashes, so it changes with every
+ * client build, and the worker is built apart from the bundles, so a change to it alone must change
+ * the name too (K-36). Null with no built page, as in tests and in development without a build.
  */
-function buildId(config: Config): string | null {
+export function buildId(config: Pick<Config, 'build' | 'clientDir'>): string | null {
   if (config.build) return config.build;
   const indexPath = config.clientDir && path.join(config.clientDir, 'index.html');
   if (!indexPath || !fs.existsSync(indexPath)) return null;
-  return crypto.createHash('sha256').update(fs.readFileSync(indexPath)).digest('base64url').slice(0, 16);
+  const hash = crypto.createHash('sha256').update(fs.readFileSync(indexPath));
+  const workerPath = path.join(path.dirname(indexPath), 'sw.js');
+  if (fs.existsSync(workerPath)) hash.update(fs.readFileSync(workerPath));
+  return hash.digest('base64url').slice(0, 16);
 }
 
 /** Builds the Express app. It does not listen: server/index.ts does locally, and Vercel does in production. */
