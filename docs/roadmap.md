@@ -107,7 +107,10 @@ Done when, with two accounts that share a chat, one sending and the other receiv
 
 ### R-077: WebChat as a desktop app with the agent inside
 
-Status: Ready. R-076 is done in #352. Asked by the owner on 2026-11-30 (D-168).
+Status: Partly done in #354. Built: the app and its locked window, the agent inside it, one-click
+pairing, the installers and their update feed, and the named pipe on Windows. Left: the local
+channel, so the page and the agent still talk through the server. Asked by the owner on 2026-11-30
+(D-168).
 
 Even the simple install needs a terminal, and Windows has no agent outside WSL2. T3 Code
 (github.com/pingdotgg/t3code, read at bc7396c2) shows the shape that fits: an Electron app that
@@ -126,12 +129,12 @@ It covers:
 - Installers and an update feed for macOS, Windows and Linux.
 - On Windows the agent's socket becomes a named pipe, as `agent/answer.ts` already uses.
 
-Open questions, to settle before the first pull request:
+Settled for #354, with the owner informed:
 
-- Whether a Windows build needs a Windows runner. `node --build-sea` builds from the Node that
-  runs it, and the release runners are a Mac and a Linux server.
-- The signing certificates for macOS and Windows, and who holds them.
-- How the app shows a notification, since the page's Web Push may not work inside Electron.
+- The Windows build runs on a GitHub-hosted Windows runner, for the app's build only.
+- The app ships without paid signing certificates at first, so macOS and Windows warn on first open.
+- Notifications are the page's own: the window grants the page the notification permission, and the
+  page shows them while it runs. Web Push does not work inside Electron.
 
 Done when a new user on Windows downloads one installer, signs in, approves their agent with one
 click and runs a card, with no terminal.

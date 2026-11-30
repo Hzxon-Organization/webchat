@@ -25,12 +25,15 @@ import { ghAsset, pinnedArchive } from './gh.ts';
 import { harnessFinder, SUPPORTED, supported } from './harnesses.ts';
 import { sha256 } from './keep.ts';
 import {
-  bootstrap, createPlan, foldersPlan, browserPlan, freeIds, ghPlan, idsOf, inspectRoom, layoutFor, programOf, programPlan, quoted, realRoot, RELEASE, runAll, selfRoot, socketOf, uninstallPlan, updaterTimerUnit, xml,
+  bootstrap, createPlan, foldersPlan, browserPlan, freeIds, ghPlan, idsOf, inspectRoom, layoutFor, programOf, programPlan, quoted, realRoot, RELEASE, runAll, selfRoot, uninstallPlan, updaterTimerUnit, xml,
   type Layout, type Read, type Root,
 } from './lockroom.ts';
 import { callRoom, type RoomStatus } from './room.ts';
 import { messageOf } from './runs.ts';
+import { agentSocket } from './socket.ts';
 import { compareReleases, describeState, ownLayout, readState, tick, type TickOptions } from './update.ts';
+
+export { agentSocket };
 
 const exec = promisify(execFile);
 /** The services' names on both systems: webchat-agent.plist, webchat-agent.service, and the updater's. */
@@ -71,7 +74,7 @@ export function pathFrom(output: string) {
 export const servicePath = (login: string, home: string) => [...new Set([...login.split(path.delimiter).filter(Boolean), path.join(home, '.local', 'bin')])].join(path.delimiter);
 
 /** What a terminal has on its PATH is not what a service gets, so ask the shell the way a login does. */
-async function loginPath() {
+export async function loginPath() {
   const shell = process.env.SHELL || '/bin/sh';
   const printed = await exec(shell, ['-ilc', `printf '%s%s%s' ${MARK} "$PATH" ${MARK}`], { timeout: 10_000 }).then((r) => r.stdout, () => '');
   return pathFrom(printed) || process.env.PATH || '';
@@ -124,7 +127,6 @@ const readAccount = (home: string) => fs.readFile(accountFile(home), 'utf8').the
 /** Where `~/.local/bin/webchat-agent` is, the name the installer gives the program. */
 const linkFile = () => path.join(os.homedir(), '.local', 'bin', 'webchat-agent');
 /** The agent's own socket, where the commands find it. */
-export const agentSocket = (home: string) => socketOf(ownLayout(home));
 const logFile = (home: string) => path.join(home, 'agent.log');
 
 /** The files of both services, as each system names them. */

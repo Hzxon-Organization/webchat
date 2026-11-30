@@ -1,0 +1,39 @@
+# The desktop app's installers (R-077). Unsigned for now: macOS and Windows warn on first open.
+# The release workflow builds each system's on its own machine, with the agent's program for that
+# system beside the app, and uploads them and the update feed's files to the GitHub release.
+appId: io.github.hzxon.webchat
+productName: WebChat
+directories:
+  output: release
+files:
+  - dist/**
+  - package.json
+# The agent's own program, built by `npm run build:agent` in the repository.
+extraResources:
+  - from: ../dist/agent/
+    to: .
+    filter:
+      - webchat-agent
+      - webchat-agent.exe
+mac:
+  # Ad-hoc signed, which Apple silicon requires to run at all; library validation would refuse
+  # Electron's own frameworks under an ad-hoc signature.
+  identity: '-'
+  hardenedRuntime: false
+  # Squirrel.Mac updates from the zip.
+  target: [dmg, zip]
+  category: public.app-category.productivity
+  icon: ../client/public/icons/icon-512.png
+win:
+  target: nsis
+  icon: ../client/public/icons/icon-512.png
+linux:
+  # The one Linux package electron-updater updates in place.
+  target: AppImage
+  category: Network
+  icon: ../client/public/icons/icon-512.png
+# The update feed: the GitHub release's latest*.yml files.
+publish:
+  provider: github
+  owner: Hzxon
+  repo: webchat

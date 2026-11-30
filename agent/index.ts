@@ -28,7 +28,7 @@ import { runBrowser } from './browser.ts';
 import { programOf } from './lockroom.ts';
 import { NO_REPOSITORY } from './plugin.ts';
 import { callRoom, Room } from './room.ts';
-import { agentSocket, doctor, ROOM_GONE, setup, status, uninstall, update } from './setup.ts';
+import { agentSocket, doctor, loginPath, ROOM_GONE, servicePath, setup, status, uninstall, update } from './setup.ts';
 import { startAgent } from './start.ts';
 import { ownLayout } from './update.ts';
 
@@ -77,6 +77,16 @@ async function main([command, ...args]: string[]) {
     case 'run':
       for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => process.exit(0));
       return startAgent({ home, socket: socketFile() });
+    // The desktop app's own agent (R-077): `run` with the login shell's PATH, which an app opened from
+    // the Dock lacks, and a pairing code the app hands over in the environment, off the process list.
+    case 'desktop': {
+      for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => process.exit(0));
+      const code = process.env.WEBCHAT_PAIRING ?? '';
+      // Not passed on to the harnesses this process starts.
+      delete process.env.WEBCHAT_PAIRING;
+      if (process.platform !== 'win32') process.env.PATH = servicePath(await loginPath(), os.homedir());
+      return startAgent({ home, socket: socketFile(), code });
+    }
     case 'dev': {
       // Over a socket in a folder of its own, for working on WebChat beside an installed agent; never shipped.
       if (isSea()) throw new Error('dev is for working on WebChat. Run `webchat-agent setup`, which installs the agent.');
@@ -129,7 +139,7 @@ async function main([command, ...args]: string[]) {
     case '--version':
       return console.log(pkg.version);
     default:
-      throw new Error(`usage: ${cli} setup|doctor|status|uninstall|update|run|dev|connect|card|sleep|wake|link ...`);
+      throw new Error(`usage: ${cli} setup|doctor|status|uninstall|update|run|desktop|dev|connect|card|sleep|wake|link ...`);
   }
 }
 

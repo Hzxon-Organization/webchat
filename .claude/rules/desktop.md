@@ -1,0 +1,19 @@
+---
+paths:
+  - "desktop/**"
+  - "test/desktop.test.ts"
+---
+# The desktop app
+
+Each line is a constraint the code cannot state on its own. The number names the decision in
+docs/decisions.md that explains it.
+
+- The app shows one origin, `ORIGIN` in `desktop/policy.ts`, and nothing else names it. A new address needs a new release (D-168).
+- `WEBCHAT_DESKTOP_URL` points the app at a local server for work on it; a packaged app ignores it (D-168).
+- Every rule of the window is a function in `desktop/policy.ts`, which imports no Electron, so `test/desktop.test.ts` reads it (D-168).
+- The window keeps context isolation, the sandbox and no Node integration. The preload is a plain CommonJS script whose `require` loads only Electron (D-168).
+- The bridge is offered only to the built-in origin, by the preload, and the main process checks the sender's origin again on every call (D-168).
+- The bridge carries no authority of its own: what the page sends through it, the server could already deliver, and the agent checks it as one from the server (D-168, D-093).
+- The app starts no agent while another answers on the agent's socket, since two would serve one account (D-085, D-168).
+- The main process never awaits `app.whenReady()` at the top level: Electron gets ready only after the ESM entry has run.
+- The release's `desktop` job holds back no other job: nothing needs it, and it continues on error (D-168).

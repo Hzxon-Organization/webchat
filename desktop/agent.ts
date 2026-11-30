@@ -1,0 +1,55 @@
+// The agent inside the desktop app (R-077, D-168). It runs as a child of the app, the agent's own
+// program with its `desktop` command, not in Electron's process: Electron's Node is not the Node 26
+// the agent is built for, and the agent starts its own program again for the tools of a turn, which
+// in Electron's process would be the app.
+import { spawn, type ChildProcess } from 'node:child_process';
+import { answers } from '../agent/socket.ts';
+
+export class AppAgent {
+  private child?: ChildProcess;
+  private stopped = false;
+  private timer?: NodeJS.Timeout;
+
+  /** `argv` runs the agent's `desktop` command, which serves on `socket`. */
+  constructor(private readonly options: { argv: string[]; socket: string; cwd?: string; restartMs?: number }) {}
+
+  /**
+   * Starts the agent, unless one already answers on its socket, such as the login service's from the
+   * install line: two would serve one account (D-085). True when this app runs it. The code, if any,
+   * goes in its environment, never its arguments, where another account could read it.
+   */
+  async start(code = ''): Promise<boolean> {
+    if (this.child) return true;
+    if (await answers(this.options.socket)) return false;
+    const [command, ...args] = this.options.argv;
+    const child = spawn(command!, args, { cwd: this.options.cwd, env: { ...process.env, WEBCHAT_PAIRING: code }, stdio: ['ignore', 'inherit', 'inherit'] });
+    this.child = child;
+    // As a login service would: it starts again after it exits, such as when nobody approved a code.
+    child.once('exit', () => {
+      if (this.child !== child) return;
+      this.child = undefined;
+      if (!this.stopped) this.timer = setTimeout(() => void this.start(), this.options.restartMs ?? 10_000);
+    });
+    return true;
+  }
+
+  /** Starts the agent again with the code. False when this app does not run the agent. */
+  async pair(code: string) {
+    await this.stop();
+    this.stopped = false;
+    return this.start(code);
+  }
+
+  /** Stops the agent this app runs, when the app quits. */
+  stop() {
+    this.stopped = true;
+    clearTimeout(this.timer);
+    const child = this.child;
+    this.child = undefined;
+    if (!child) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      child.once('exit', () => resolve());
+      child.kill();
+    });
+  }
+}

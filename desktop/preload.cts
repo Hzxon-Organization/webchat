@@ -1,0 +1,12 @@
+// The bridge from the page to the app (R-077), offered only to the page of the built-in origin. The
+// main process checks the origin again on every call, and decides. A sandboxed preload is a plain
+// script whose `require` loads only Electron, so this file has no import.
+const electron = require('electron') as typeof import('electron');
+
+const flag = '--webchat-origin=';
+const origin = process.argv.find((arg) => arg.startsWith(flag))?.slice(flag.length);
+if (location.origin === origin) {
+  electron.contextBridge.exposeInMainWorld('webchatDesktop', {
+    pair: (text: string) => electron.ipcRenderer.invoke('webchat:pair', text),
+  });
+}

@@ -1,0 +1,80 @@
+// WebChat's desktop app (R-077, D-168): one window that shows the page of the one WebChat its owner
+// runs, and the owner's coding agent inside. The window is locked down, since it shows a page from a
+// server: the rules are in policy.ts.
+import { app, BrowserWindow, ipcMain, session, shell } from 'electron';
+import updater from 'electron-updater';
+import os from 'node:os';
+import path from 'node:path';
+import { agentSocket } from '../agent/socket.ts';
+import { AppAgent } from './agent.ts';
+import { appOrigin, mayBridge, mayNavigate, mayOpenWindow, mayUse, opensOutside, pairingFor } from './policy.ts';
+
+// For work on the app, a local server; a packaged app ignores it.
+const origin = appOrigin(process.env.WEBCHAT_DESKTOP_URL, app.isPackaged);
+// The agent's folder and socket, as agent/index.ts finds them.
+const home = process.env.WEBCHAT_AGENT_HOME ?? path.join(os.homedir(), '.webchat');
+const repo = path.join(app.getAppPath(), '..');
+const agent = new AppAgent({
+  // The release's agent program for this system, which the build puts beside the app; for work on the app, the repository's.
+  argv: app.isPackaged ? [path.join(process.resourcesPath, process.platform === 'win32' ? 'webchat-agent.exe' : 'webchat-agent'), 'desktop'] : ['node', '--import', 'tsx', path.join(repo, 'agent', 'index.ts'), 'desktop'],
+  socket: process.env.WEBCHAT_SOCKET ?? agentSocket(home),
+  cwd: app.isPackaged ? undefined : repo,
+});
+
+function open() {
+  const window = new BrowserWindow({
+    width: 1280,
+    height: 860,
+    webPreferences: {
+      preload: path.join(import.meta.dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      // The preload offers the bridge only on this origin.
+      additionalArguments: [`--webchat-origin=${origin}`],
+    },
+  });
+  void window.loadURL(origin);
+}
+
+// A second copy would show a second window over the same agent.
+if (!app.requestSingleInstanceLock()) app.quit();
+app.on('second-instance', () => BrowserWindow.getAllWindows()[0]?.focus());
+
+app.on('web-contents-created', (_event, contents) => {
+  const keep = (event: Electron.Event<{ url: string }>) => {
+    if (mayNavigate(event.url, origin)) return;
+    event.preventDefault();
+    if (opensOutside(event.url)) void shell.openExternal(event.url);
+  };
+  contents.on('will-navigate', keep);
+  contents.on('will-redirect', keep);
+  contents.setWindowOpenHandler(({ url }) => {
+    if (mayOpenWindow(url, origin)) return { action: 'allow' };
+    if (opensOutside(url)) void shell.openExternal(url);
+    return { action: 'deny' };
+  });
+});
+
+// The bridge: the page hands the agent its pairing code, which proves only what D-093 says. The
+// owner still approves the agent in the page.
+ipcMain.handle('webchat:pair', async (event, text: unknown) => {
+  if (!mayBridge(event.senderFrame?.origin, origin)) throw new Error('Only WebChat’s own page may pair this app’s agent.');
+  const code = pairingFor(text, origin);
+  if (!code) throw new Error('That is no pairing code from this WebChat.');
+  if (!(await agent.pair(code))) return { ok: false, text: 'An agent from the install line already runs on this laptop, so this app runs none. To pair that one, run the line above.' };
+  return { ok: true, text: 'This app’s agent has the code. Approve it here when it shows.' };
+});
+
+app.on('window-all-closed', () => app.quit());
+app.on('will-quit', () => void agent.stop());
+
+// Not a top-level await: the app gets ready only after this module has run (Electron's ESM guide).
+void app.whenReady().then(async () => {
+  session.defaultSession.setPermissionRequestHandler((_contents, permission, grant, details) => grant(mayUse(permission, details.requestingUrl, origin)));
+  session.defaultSession.setPermissionCheckHandler((_contents, permission, requestingOrigin) => mayUse(permission, requestingOrigin, origin));
+  open();
+  await agent.start();
+  // The update feed is the GitHub release's; it installs on the next quit.
+  if (app.isPackaged) await updater.autoUpdater.checkForUpdatesAndNotify().catch((error: unknown) => console.error(error));
+});

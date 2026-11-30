@@ -1,0 +1,86 @@
+// The desktop app's rules that need no Electron (R-077): what its window may load, open and offer,
+// the one agent per laptop, and the pairing code it hands its agent.
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import fs from 'node:fs/promises';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { agentSocket } from '../agent/socket.ts';
+import { AppAgent } from '../desktop/agent.ts';
+import { appOrigin, mayBridge, mayNavigate, mayOpenWindow, mayUse, opensOutside, ORIGIN, pairingFor } from '../desktop/policy.ts';
+import { newPairingCode } from '../shared/e2ee.ts';
+import { waitFor } from './agentHelpers.ts';
+
+test('the window holds to the built-in origin: it loads only that page and GitHub’s sign-in, opens other links in the system browser, and only that page gets the bridge and its permissions', () => {
+  assert.equal(appOrigin(undefined, false), ORIGIN);
+  assert.equal(appOrigin('http://r077-alice.localhost:5173/chat', false), 'http://r077-alice.localhost:5173', 'a local server, for work on the app');
+  assert.equal(appOrigin('http://r077-alice.localhost:5173', true), ORIGIN, 'a packaged app ignores it');
+
+  assert.ok(mayNavigate(`${ORIGIN}/chat/3`, ORIGIN));
+  assert.ok(mayNavigate('https://github.com/login/oauth/authorize?client_id=x', ORIGIN), 'GitHub’s sign-in returns to the page');
+  for (const url of ['https://webchat.tailaf4844.ts.net.evil.example/', 'http://webchat.tailaf4844.ts.net/', 'https://evil.example/', 'file:///etc/passwd', 'javascript:alert(1)', 'not a url']) {
+    assert.ok(!mayNavigate(url, ORIGIN), url);
+  }
+
+  assert.ok(mayOpenWindow(`${ORIGIN}/board`, ORIGIN));
+  assert.ok(!mayOpenWindow('https://github.com/Hzxon/webchat/pull/1', ORIGIN), 'a pull request opens in the browser');
+  assert.ok(opensOutside('https://github.com/Hzxon/webchat/pull/1'));
+  assert.ok(opensOutside('http://example.com/'));
+  for (const url of ['file:///Applications/Calculator.app', 'smb://host/share', 'javascript:alert(1)', 'not a url']) assert.ok(!opensOutside(url), url);
+
+  assert.ok(mayBridge(ORIGIN, ORIGIN));
+  for (const frame of ['https://github.com', 'null', '', undefined]) assert.ok(!mayBridge(frame, ORIGIN), String(frame));
+
+  assert.ok(mayUse('notifications', ORIGIN, ORIGIN));
+  assert.ok(mayUse('clipboard-sanitized-write', `${ORIGIN}/chat/3`, ORIGIN));
+  assert.ok(!mayUse('notifications', 'https://github.com', ORIGIN));
+  for (const permission of ['media', 'geolocation', 'display-capture', 'clipboard-read', 'openExternal']) assert.ok(!mayUse(permission, ORIGIN, ORIGIN), permission);
+});
+
+test('the bridge hands the agent only a pairing code from the built-in origin', () => {
+  const code = newPairingCode();
+  assert.equal(pairingFor(`${ORIGIN}#${code}`, ORIGIN), `${ORIGIN}#${code}`);
+  for (const text of [`https://evil.example#${code}`, `${ORIGIN}/#${code}`, `${ORIGIN}#${code}x`, `${ORIGIN}#`, code, 42, undefined]) {
+    assert.equal(pairingFor(text, ORIGIN), undefined, String(text));
+  }
+});
+
+test('the agent’s socket is a file in its folder, and a named pipe per folder on Windows', () => {
+  assert.equal(agentSocket('/home/alice/.webchat', 'linux'), '/home/alice/.webchat/keyholder.sock');
+  const pipe = agentSocket('C:\\Users\\alice\\.webchat', 'win32');
+  assert.match(pipe, /^\\\\\.\\pipe\\webchat-agent-[0-9a-f]{16}$/);
+  assert.notEqual(agentSocket('C:\\Users\\bob\\.webchat', 'win32'), pipe);
+});
+
+test('the app runs one agent: none while another answers on the socket, and it hands its own the code in the environment, never the arguments', { timeout: 15_000 }, async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'r077-desktop-'));
+  const socket = path.join(dir, 'keyholder.sock');
+  const said = path.join(dir, 'said');
+  // A stand-in for the agent's program: it notes what it got, then serves until stopped.
+  const program = `require('fs').appendFileSync(process.argv[1], JSON.stringify({ code: process.env.WEBCHAT_PAIRING, argv: process.argv }) + '\\n'); setInterval(() => {}, 1e9);`;
+  const agent = new AppAgent({ argv: [process.execPath, '-e', program, said], socket, restartMs: 50 });
+  const lines = async () => (await fs.readFile(said, 'utf8').catch(() => '')).trim().split('\n').filter(Boolean).map((line) => JSON.parse(line) as { code: string; argv: string[] });
+
+  // The login service's agent answers on the socket.
+  const other = net.createServer();
+  await new Promise<void>((resolve) => other.listen(socket, resolve));
+  assert.equal(await agent.start(), false);
+  assert.equal(await agent.pair(`${ORIGIN}#${newPairingCode()}`), false, 'nor pairs one');
+  assert.ok(!existsSync(said), 'it started nothing');
+  await new Promise((resolve) => other.close(resolve));
+
+  assert.equal(await agent.start(), true);
+  await waitFor('the agent starts', async () => (await lines()).length === 1);
+  const code = `${ORIGIN}#${newPairingCode()}`;
+  assert.equal(await agent.pair(code), true);
+  await waitFor('the agent starts again with the code', async () => (await lines()).length === 2);
+  const [first, second] = await lines();
+  assert.equal(first!.code, '');
+  assert.equal(second!.code, code);
+  assert.ok(!second!.argv.some((arg) => arg.includes(code.split('#')[1]!)));
+  await agent.stop();
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  assert.equal((await lines()).length, 2, 'a stopped agent does not start again');
+});
