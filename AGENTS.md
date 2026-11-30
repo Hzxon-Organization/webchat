@@ -6,8 +6,8 @@ It holds only what the code cannot tell you. The code tells you the rest: read i
 WebChat is an end-to-end encrypted web chat for college students who run several group projects at
 once: chats like WhatsApp, projects with channels like Slack, and a project board of decisions and
 roadmap cards. People who connect GitHub follow their pull requests in it, and a coding agent can
-run a card for its owner. It runs for free on Vercel's Hobby plan with Supabase Postgres, or on any
-Node host with an embedded PGlite database. The [README](README.md) explains it in user terms.
+run a card for its owner. The owner runs the only deployment, as
+[docs/hosting.md](docs/hosting.md) describes. The [README](README.md) explains WebChat to its users.
 
 ## Where the knowledge lives
 
