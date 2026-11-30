@@ -5,6 +5,7 @@ paths:
   - "server/db.ts"
   - "server/db/**"
   - "client/src/chat.ts"
+  - "client/src/chat/**"
   - "client/src/docs.ts"
   - "client/src/docTemplates.ts"
   - "client/src/board.ts"
