@@ -3,8 +3,6 @@
 A chat site for you and your friends, built so urgent messages are never missed. Friends text you
 from any browser. You get an alert the moment they press send, on your desktop and your phone.
 
-It runs for free on Vercel's Hobby plan with a free Supabase Postgres database.
-
 ## Features
 
 - **End-to-end encryption.** Messages are encrypted and signed in the browser. The server only
@@ -38,13 +36,12 @@ It runs for free on Vercel's Hobby plan with a free Supabase Postgres database.
 
 ## How messages and notifications travel
 
-The server runs as short-lived serverless functions, with no open connection. That keeps it inside
-Vercel's free limits.
+No connection stays open between your browser and the server.
 
 - **Web Push is the fast path.** The server pushes each message to the recipient's browsers. The
   service worker shows a notification and tells open tabs to fetch the message.
-- **Open tabs also check in** with `POST /api/sync`. They check every 3 seconds while you look with
-  push off, every 15 seconds with push on, and less often in the background.
+- **Open tabs also check in.** They check every 3 seconds while you look with push off, every 15
+  seconds with push on, and less often in the background.
 - **Only the browser you look at gets the push** while you look at it, so your phone stays quiet at
   the desk. Once you look away, every device you enabled gets it. Safari gets no push while you look,
   except urgent ones, and checks in every 3 seconds instead.
@@ -52,10 +49,25 @@ Vercel's free limits.
   publishes. An alert carries the chat and sender names, never the text.
 - **Urgent** always alerts, even with message sounds off. While you look away, the push repeats
   every 15 seconds until you read the chat or the message is 3 days old. Silent mode and Do Not
-  Disturb still mute it, except through Bark with critical alerts allowed. On Vercel, a Supabase Cron
-  job, `webchat-urgent-ring`, keeps that clock.
-- **After a deploy, open tabs reload** on their next check-in, unless you are typing, hold a draft or
-  an unsent message, or an urgent alert waits.
+  Disturb still mute it, except through Bark with critical alerts allowed.
+- **After an update, open tabs reload** on their next check-in, unless you are typing, hold a draft
+  or an unsent message, or an urgent alert waits.
+
+### Turning on notifications on each device
+
+- **Desktop (Chrome, Edge, Firefox, Safari)**: click the bell, then **Turn on notifications**. Push
+  arrives while the browser runs, even with the tab closed.
+- **Android (Chrome)**: the same. Push arrives even when Chrome is closed.
+- **iPhone and iPad**: in Safari, tap Share, then **Add to Home Screen**. Open WebChat from the Home
+  Screen, sign in and turn on notifications there. Safari tabs cannot receive push.
+- **iPhone or iPad before iOS 16.4**: install the free [Bark](https://apps.apple.com/app/id1403753865)
+  app. In WebChat, open the bell, press **Link Bark** and copy the server URL. In Bark, add that URL
+  to the server list and allow notifications and critical alerts, so urgent messages ring on silent.
+  You can also allow critical alerts later in the iPhone's Settings, under Notifications. A tap on
+  an alert opens the chat in Safari. To hide even the names from Apple, press **Turn encryption on**,
+  then in Bark open Push Encryption, choose AES256 and GCM, and type the key the dialog shows.
+
+**Send a test notification** in the bell dialog checks that alerts arrive.
 
 ## End-to-end encryption
 
@@ -144,7 +156,7 @@ What it does not protect against:
   summary you read first, so a restricted chat's summary can steer your own setup.
 - **Photos and files: who sent one, to which chat, when, and how large.** The browser encrypts a
   file before upload. Its key, name, type and preview travel only inside the encrypted message.
-  Vercel Blob, or a folder on your own server, holds the ciphertext. Files are deleted after 7 days.
+  Vercel Blob, or a folder on the server, holds the ciphertext. Files are deleted after 7 days.
 - **Nobody scans files.** The receiving device checks that a file's type is allowed and its first
   bytes match it. That catches a wrong name, not malware inside an allowed type such as a PDF.
 - **People who leave keep the keys they had**, so they could read earlier messages from, for
@@ -154,224 +166,37 @@ What it does not protect against:
 - **Accounts from before encryption** upgrade once: that one request sends the password to the
   server to check the old hash. Earlier messages stay readable, marked "Not encrypted".
 
-## Run it locally
-
-Requires Node.js 26, the version `engines` in `package.json` pins. Without `DATABASE_URL`, the
-server uses an embedded Postgres (PGlite) in `data/pglite`.
-
-```bash
-npm install
-npm run dev
-```
-
-Open http://localhost:5173. The server log prints the invite code. Vite serves the client on port
-5173 and proxies `/api` to the server on port 3000.
-
-Browsers allow push on `http://localhost`. In the app, click the bell, then **Turn on
-notifications**, then **Send a test notification**.
-
-## Deploy to Vercel (free) with Supabase (free)
-
-1. Sign in to Vercel, link this folder to a new project, and add a free Supabase database in the
-   function's region (`regions` in [vercel.json](vercel.json), `sin1` here). The integration sets
-   `POSTGRES_URL`.
-
-   ```bash
-   npx vercel login
-   ```
-
-   ```bash
-   npx vercel link --yes
-   ```
-
-   ```bash
-   npx vercel integration add supabase --billing-plan free --meta region=sin1
-   ```
-
-2. Choose the invite code your friends will type. The command asks for the value:
-
-   ```bash
-   npx vercel env add INVITE_CODE production
-   ```
-
-   The first start generates the Web Push keys and keeps them in the database. Optional:
-   `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` to bring your own pair (never change it later),
-   `VAPID_SUBJECT` (defaults to the production URL) and `DATABASE_CA_CERT` (Supabase's root CA).
-
-   To alert iPhones without Web Push, set `BARK_APNS_KEY` to the text of the `.p8` APNs key that
-   [Bark's documentation](https://github.com/Finb/Bark/blob/master/docs/en-us/cert.md) publishes.
-   `BARK_APNS_KEY_ID` and `BARK_APNS_TEAM_ID` override the built-in ids for another build of Bark.
-
-   Photos and files need a private Blob store connected to the project, which sets
-   `BLOB_STORE_ID`:
-
-   ```bash
-   npx vercel blob create-store webchat-files --access private --yes
-   ```
-
-3. Deploy:
-
-   ```bash
-   npx vercel deploy --prod
-   ```
-
-Vercel serves `dist/client` and runs `api/index.ts` as one function for every `/api/*` request. The
-tables live in a `webchat` schema, which Supabase's REST API does not expose.
-
-Only `main` deploys from Git. A preview could not connect GitHub and would run a branch's migration
-on the shared database. To try a branch, deploy it by hand with `npx vercel deploy`.
-
-Share the address and the invite code, or a link that fills it in:
-`https://your-app.vercel.app/?invite=YOUR_CODE`.
-
-### Free plan limits to know
-
-- Vercel Hobby is for personal, non-commercial use.
-- Hobby's Blob storage holds 1 GB and takes 2,000 uploads a month; a store over that is blocked for
-  30 days. WebChat refuses files at 900 MB or 1,800 uploads a month, and each person at 225 MB and
-  450 uploads.
-- Supabase pauses a free project after about a week with no activity. Resume it from the Supabase
-  dashboard.
-
-### Turning on notifications on each device
-
-- **Desktop (Chrome, Edge, Firefox, Safari)**: click the bell, then **Turn on notifications**. Push
-  arrives while the browser runs, even with the tab closed.
-- **Android (Chrome)**: the same. Push arrives even when Chrome is closed.
-- **iPhone and iPad**: in Safari, tap Share, then **Add to Home Screen**. Open WebChat from the Home
-  Screen, sign in and turn on notifications there. Safari tabs cannot receive push.
-- **iPhone or iPad before iOS 16.4**: install the free [Bark](https://apps.apple.com/app/id1403753865)
-  app. In WebChat, open the bell, press **Link Bark** and copy the server URL. In Bark, add that URL
-  to the server list and allow notifications and critical alerts, so urgent messages ring on silent.
-  Critical alerts can also be turned on later in the iPhone's Settings, under Notifications. A tap on
-  an alert opens the chat in Safari. To hide even the names from Apple, press **Turn encryption on**,
-  then in Bark open Push Encryption, choose AES256 and GCM, and type the key the dialog shows. Needs
-  `BARK_APNS_KEY` on the server.
-
 ## GitHub pull requests
 
-Each person can connect their GitHub account. A **Pull requests** entry in the chat list then shows
-the pull requests waiting for their review, their own with checks, reviews, conflicts and size, and
-recent activity. You get an alert when someone asks for your review, reviews or comments on your
-pull request, its checks change, it conflicts, or it is merged or closed. The pane can turn these
-off.
+Each person can connect their GitHub account with **Connect GitHub** in the **Pull requests** entry
+of the chat list. The pane then shows the pull requests waiting for your review, your own with
+checks, reviews, conflicts and size, and recent activity. You get an alert when someone asks for
+your review, reviews or comments on your pull request, its checks change, it conflicts, or it is
+merged or closed. The pane can turn these off.
 
 The share button sends a pull request into a chat as an encrypted card that names who still has to
 review it.
 
-A project's owner can link its repositories with the GitHub button on the project. WebChat then
-posts a card into a channel, #general by default, when a pull request opens, is ready for review,
-reopens, merges or closes. Nobody has to connect GitHub for this.
+A project's owner can link its repositories: open the GitHub button on the project and press
+**Install on GitHub**. WebChat then posts a card into a channel, #general by default, when a pull
+request opens, is ready for review, reopens, merges or closes. Nobody has to connect GitHub for this.
 
-### Set up the Pull requests pane
-
-1. On GitHub, open [New OAuth App](https://github.com/settings/applications/new). Set the homepage
-   URL to your site and the callback URL to `https://your-app.vercel.app/api/github/callback`.
-   Register it, then generate a client secret.
-2. Give the server the client ID and the secret. Each command asks for the value:
-
-   ```bash
-   npx vercel env add GITHUB_CLIENT_ID production
-   ```
-
-   ```bash
-   npx vercel env add GITHUB_CLIENT_SECRET production
-   ```
-
-3. Deploy again. Each person presses **Connect GitHub** in the pane.
-
-For local development, register a second OAuth App with
-`http://localhost:5173/api/github/callback`, and run
-`GITHUB_CLIENT_ID=... GITHUB_CLIENT_SECRET=... npm run dev`.
-
-### Set up project repositories
-
-Projects link repositories through a GitHub App, separate from the OAuth App.
-
-1. On GitHub, open [New GitHub App](https://github.com/settings/apps/new) and fill it in:
-   - **GitHub App name**: any name. Note its name in the app's URL, such as `webchat-for-capstone`.
-   - **Homepage URL**: your site.
-   - **Callback URL**: `https://your-app.vercel.app/api/github/app/callback`, and
-     `http://localhost:5173/api/github/app/callback` for local development.
-   - Leave **Request user authorization (OAuth) during installation** off.
-   - **Setup URL**: `https://your-app.vercel.app/api/github/app/setup`, with **Redirect on update**
-     ticked.
-   - **Webhook URL**: `https://your-app.vercel.app/api/github/webhook`, with a **Webhook secret**,
-     such as the output of `openssl rand -hex 32`.
-   - **Repository permissions**: Pull requests, Read-only. Nothing else.
-   - **Subscribe to events**: Pull request.
-   - **Where can this GitHub App be installed**: Any account.
-2. Create the app, then generate a client secret on its page.
-3. Give the server the app's URL name, client ID, client secret and webhook secret. Each command
-   asks for the value:
-
-   ```bash
-   npx vercel env add GITHUB_APP_SLUG production
-   ```
-
-   ```bash
-   npx vercel env add GITHUB_APP_CLIENT_ID production
-   ```
-
-   ```bash
-   npx vercel env add GITHUB_APP_CLIENT_SECRET production
-   ```
-
-   ```bash
-   npx vercel env add GITHUB_WEBHOOK_SECRET production
-   ```
-
-4. Deploy again. A project's owner opens the GitHub button on the project and presses **Install on
-   GitHub**.
-
-GitHub cannot reach `localhost`, so local webhooks need a tunnel, such as [smee.io](https://smee.io).
-
-### How the pane watches
-
-GitHub does not notify the OAuth App, so the server asks at most once a minute per account.
-
-- **While any WebChat tab is open**, it checks every 1 to 3 minutes.
-- **A self-hosted server** (`npm start`) also checks every 2 minutes on its own
-  (`GITHUB_POLL_SECONDS`), so alerts arrive with every tab closed.
-- **On Vercel with Supabase**, the server enables `pg_cron` and `pg_net` and adds a Supabase Cron
-  job, `webchat-github-poll`, that calls `GET /api/github/poll` every 2 minutes. Nothing to set up.
-  To stop it, deactivate the job on Supabase's Cron page.
-- **With another Postgres on Vercel**, or if Supabase refuses the extensions (the server log says
-  why), set `CRON_SECRET` and have a scheduler call `GET /api/github/poll` with
-  `Authorization: Bearer <CRON_SECRET>` every few minutes. For example, a GitHub Actions workflow
-  with the secret saved as `WEBCHAT_CRON_SECRET`:
-
-  ```yaml
-  on:
-    schedule:
-      - cron: '*/5 * * * *'
-  jobs:
-    poll:
-      runs-on: ubuntu-latest
-      steps:
-        - run: curl -fsS -H "Authorization: Bearer ${{ secrets.WEBCHAT_CRON_SECRET }}" https://your-app.vercel.app/api/github/poll
-  ```
-
-  On a Vercel plan with frequent cron jobs, add
-  `"crons": [{ "path": "/api/github/poll", "schedule": "*/5 * * * *" }]` to
-  [vercel.json](vercel.json) instead. Vercel sends `CRON_SECRET` itself.
-
-When nothing has polled on a schedule for 10 minutes, the pane says alerts arrive only while a tab
-is open.
+The server checks each connected account at most once a minute, and every 1 to 3 minutes while any
+WebChat tab is open. When nothing has checked on a schedule for 10 minutes, the pane says alerts
+arrive only while a tab is open.
 
 ### What it can access
 
 - OAuth Apps cannot get read-only access to private repositories, so GitHub asks for the `repo`
   scope. WebChat only reads pull requests with it.
-- The token never reaches the browser. The server stores it encrypted with a key derived from
-  `GITHUB_CLIENT_SECRET`. Changing that secret makes everyone connect again.
+- The token never reaches the browser. The server stores it encrypted.
 - Pull request titles and repository names are not end-to-end encrypted. The server keeps the
   latest list and 50 recent events.
 - **Disconnect** deletes the token and the grant on GitHub.
 - An organization that restricts OAuth Apps hides its pull requests until an owner approves the app.
   The pane says which.
-- The GitHub App only reads pull requests in the repositories it is installed on, and WebChat keeps
-  no token of it. WebChat drops any webhook not signed with the webhook secret.
+- The GitHub App that links a project's repositories only reads their pull requests, and WebChat
+  keeps no token of it. WebChat drops any webhook not signed with the webhook secret.
 - Teams asked to review do not show, since that needs the `read:org` scope.
 
 ## Run board cards with a coding agent
@@ -496,96 +321,13 @@ Then:
 The keys stay in `/var/webchat` on a Mac or `/var/lib/webchat` on Linux. The agent shows offline
 while the runner is down.
 
-To work on the agent from a copy of this repository, `npm run agent -- dev '<code>'` runs both
-halves in one process as you, with Node 26.
-
-## Self-hosting instead
-
-`npm run build && npm start` runs everything in one Node process on `PORT` (default 3000), with
-PGlite or any Postgres in `DATABASE_URL`. Put it behind HTTPS (for example Caddy) and set
-`TRUST_PROXY=1`. See [.env.example](.env.example) for every setting.
-
-### Host it on a server
-
-[deploy/setup.sh](deploy/setup.sh) sets up an Ubuntu 24.04 server on a tailnet. It installs Node 26
-and Postgres 18 and runs WebChat as a service. Tailscale Funnel gives it a public HTTPS address,
-`https://webchat.<tailnet>.ts.net`, with no domain and no open port.
-
-1. Copy `deploy/setup.sh` and `deploy/deploy.sh` into one folder on the server.
-2. To move an existing database, dump its `webchat` schema into that folder as `webchat.dump`. Leave
-   out the push subscriptions when the address changes:
-
-   ```bash
-   pg_dump "$OLD_DATABASE_URL" --schema=webchat --format=custom --no-owner --no-privileges --exclude-table-data=webchat.push_subscriptions -f webchat.dump
-   ```
-
-   Setup restores it before the first start and points Bark links at the new address.
-
-3. Run the script as root. The first time, open the link Tailscale prints to allow Funnel. Then turn
-   off key expiry for the machine in the Tailscale admin console, or the address stops working when
-   the key expires.
-
-   ```bash
-   sudo sh setup.sh
-   ```
-
-4. Add your settings to `/etc/webchat.env`, such as `INVITE_CODE`, `BARK_APNS_KEY` and the GitHub
-   ones, then restart. A value of several lines, such as `BARK_APNS_KEY`, goes on one line in single
-   quotes, with `\n` where each line ends, or the server does not start.
-
-   ```bash
-   sudo systemctl restart webchat
-   ```
-
-5. On GitHub, move every address to the new one: the OAuth App's callback URL
-   (`/api/github/callback`), and the GitHub App's callback URL (`/api/github/app/callback`), Setup
-   URL (`/api/github/app/setup`) and Webhook URL (`/api/github/webhook`).
-
-The server checks `main` every 5 minutes. When a commit changes the app, it builds it under
-`/srv/webchat/releases` and restarts on it. If the build fails or does not answer within a minute,
-the previous one keeps running, and that commit is retried once `main` moves on or after
-`sudo rm /srv/webchat/failed`. `journalctl -u webchat` shows the server's log, and
-`journalctl -t webchat-deploy` the builds.
-
-To go back to an older build by hand, hold the deploys first. Delete `/srv/webchat/hold` once
-`main` is fixed.
-
-```bash
-sudo touch /srv/webchat/hold
-sudo ln -sfn releases/<commit> /srv/webchat/current
-sudo systemctl restart webchat
-```
-
-A change to `deploy/` reaches the server only when you copy the two scripts again and run
-`setup.sh`.
-
-Every night the database is dumped to `/srv/webchat/backups`, one file per weekday;
-`journalctl -t webchat-backup` shows failures. Those dumps sit on the same disk, so take snapshots
-of the server too.
-
-When the address changes, everyone signs in again at the new one, and their history stays
-readable. Each device turns notifications on again, an iPhone adds the new address to its Home
-Screen, and a coding agent connects again.
-
-## Versions
-
-WebChat follows [Semantic Versioning](https://semver.org). It is in early development, so every
-version starts with 0 and any release may change how it runs. Each release has a tag such as
-`v0.1.0`, and `CHANGELOG.md` lists its changes. Before you upgrade a server you host, read the
-breaking changes of each release you skip. A Vercel deployment of main can be ahead of the latest
-release. A coding agent follows its server's release, forward only, so update the server first.
-
-## Contributing
-
-Read [AGENTS.md](AGENTS.md) before you change the code. It lists the commands, including `npm test`
-and `npm run typecheck`, the rules that must hold and how to work here, and points to the decisions
-and the roadmap.
-
 ## Limits
 
 - It runs in Chrome and Edge 111, Firefox 114, and Safari 15.4 or later. On iPhone and iPad that
   means iOS 15.4, and push needs iOS 16.4.
-- No voice or video calls, and no typing indicator. A file holds up to 10 MB and is kept 7 days.
+- No voice or video calls, and no typing indicator.
+- A file holds up to 10 MB and is kept 7 days. Each person can keep 225 MB of files and send 450 a
+  month.
 - With push off, new messages show on the next check-in (up to 3 seconds while you look).
 - After someone leaves, a chat takes no new messages until a member who stays has its new key.
 - Reactions never notify anyone.
@@ -598,3 +340,8 @@ and the roadmap.
 - Pull requests show at most 30 per list, only from github.com, up to a few minutes late.
 - A browser that has signed in to an account cannot sign up for another for 400 days. A private
   window, another browser, or clearing the site's data gets around it.
+
+## Working on WebChat
+
+Contributors read [AGENTS.md](AGENTS.md) first. The host runs it with
+[docs/hosting.md](docs/hosting.md).

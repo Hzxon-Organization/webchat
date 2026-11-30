@@ -37,7 +37,7 @@ docs/decisions.md that explains it. The process itself is in AGENTS.md.
 - Only main deploys from Git: keep `git.deploymentEnabled` and the Vercel Ignored Build Step (D-041).
 - The function runs in `sin1` (`vercel.json`), the same region as the database (D-003).
 - Hobby cron runs once a day, so nothing may depend on finer cron timing (D-003, D-034).
-- `engines` pins Node 26.x; changing it also changes the README requirement (D-013).
+- `engines` pins Node 26.x; changing it also changes the requirement in `docs/hosting.md` (D-013).
 - `tsconfig.json` keeps `typeRoots` spelled out for Vercel's temporary tsconfig (D-013).
 - `allowScripts` in `package.json` keeps denying esbuild and fsevents install scripts (D-013).
 - `browserTargets` in `vite.config.ts` keeps iOS 15.4 as the floor; raising it also changes the README line (D-052).
