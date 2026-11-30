@@ -313,6 +313,26 @@ export function createHelpers(sql: Sql) {
   }
 
 
+  /**
+   * Why content sealed with these key ids may not go into the chat from this user now, or null. It
+   * takes the chat's row lock, which a removal, a leave and a new key also take, so inside the
+   * transaction that stores the content it sees any of them that committed first (K-97).
+   */
+  async function keyRefusal(q: Querier, conversationId: number, userId: number, keyIds: string[]): Promise<KeyRefusal | null> {
+    const chat = await one(
+      q.query<{ key_id: string | null; needs_new_key: boolean; member: boolean }>(
+        `SELECT key_id, needs_new_key,
+           EXISTS (SELECT 1 FROM webchat.members WHERE conversation_id = $1 AND user_id = $2) AS member
+         FROM webchat.conversations WHERE id = $1 FOR NO KEY UPDATE`,
+        [conversationId, userId],
+      ),
+    );
+    if (!chat?.member) return 'not_member';
+    if (!chat.key_id) return 'no_chat_key';
+    if (chat.needs_new_key) return 'needs_new_key';
+    return keyIds.every((id) => id === chat.key_id) ? null : 'stale_key';
+  }
+
   async function leaveChat(q: Querier, conversationId: number, userId: number) {
     await q.query('DELETE FROM webchat.members WHERE conversation_id = $1 AND user_id = $2', [conversationId, userId]);
     await q.query('DELETE FROM webchat.conversation_keys WHERE conversation_id = $1 AND user_id = $2', [conversationId, userId]);
@@ -321,7 +341,8 @@ export function createHelpers(sql: Sql) {
     ]);
   }
 
-  return { conversations, markRead, insertWrappedKeys, projects, insertChannel, lockProject, chatMembers, projectChannels, canReplace, replaceKey, docs, removeAccount, leaveChat };
+  return { conversations, markRead, insertWrappedKeys, projects, insertChannel, lockProject, chatMembers, projectChannels, canReplace, replaceKey, docs, removeAccount, keyRefusal, leaveChat };
 }
 
 export type Helpers = ReturnType<typeof createHelpers>;
+export type KeyRefusal = 'not_member' | 'no_chat_key' | 'needs_new_key' | 'stale_key';

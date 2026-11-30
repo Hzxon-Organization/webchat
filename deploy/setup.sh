@@ -1,8 +1,9 @@
 #!/bin/sh
 # Sets up WebChat on an Ubuntu 24.04 server that is on a tailnet, as root: Node 26, Postgres 18,
-# a webchat user and service, a deploy of main every 5 minutes, a nightly dump of the database,
-# and a public HTTPS address through Tailscale Funnel. Running it again updates the service, the
-# deploy script and the schedule, and leaves the database, the settings and the builds alone.
+# a webchat user and service, a deploy of each commit that passes CI on main, a nightly dump of the
+# database, and a public HTTPS address through Tailscale Funnel. Running it again updates the
+# service, the deploy script and the schedule, and leaves the database, the settings and the builds
+# alone.
 # A database to move here goes next to this script as webchat.dump (docs/hosting.md, "Host it on a server").
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -30,6 +31,9 @@ install -d $app $app/releases
 chown root:root $app $app/releases
 install -d -o webchat -g webchat $app/files $app/home
 install -d -o postgres -g postgres -m 700 $app/backups
+# CI's deploy job writes the commit that passed here, from the runner's container (docs/hosting.md).
+# mkdir leaves alone the owner that step gives it.
+mkdir -p $app/trigger
 if [ ! -d $app/repo/.git ]; then
   install -d -o webchat -g webchat $app/repo
   runuser -u webchat -- git clone -q https://github.com/Hzxon/webchat.git $app/repo
@@ -99,10 +103,30 @@ SystemCallErrorNumber=EPERM
 [Install]
 WantedBy=multi-user.target
 EOF
+# A commit deploys only once CI's checks pass on it (D-170): the deploy job writes it to the trigger
+# file, and this path unit runs the deploy.
+cat >/etc/systemd/system/webchat-deploy.path <<EOF
+[Unit]
+Description=Deploy WebChat when CI passes a commit of main
+
+[Path]
+PathChanged=$app/trigger/main
+
+[Install]
+WantedBy=multi-user.target
+EOF
+cat >/etc/systemd/system/webchat-deploy.service <<EOF
+[Unit]
+Description=Deploy the commit of main that passed CI
+
+[Service]
+Type=oneshot
+SyslogIdentifier=webchat-deploy
+ExecStart=/usr/local/sbin/webchat-deploy
+EOF
 cat >/etc/cron.d/webchat <<EOF
-# WebChat: deploy main when it changes, and dump the database every night (deploy/setup.sh).
+# WebChat: dump the database every night (deploy/setup.sh).
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
-*/5 * * * * root systemd-cat -t webchat-deploy /usr/local/sbin/webchat-deploy
 30 3 * * * postgres systemd-cat -t webchat-backup sh -c 'pg_dump -Fc -d webchat -f $app/backups/next.dump && mv $app/backups/next.dump $app/backups/webchat-\$(date +\%a).dump'
 EOF
 systemctl daemon-reload
@@ -136,4 +160,5 @@ rm -f $app/failed
 /usr/local/sbin/webchat-deploy
 systemctl enable webchat
 systemctl restart webchat
+systemctl enable --now webchat-deploy.path
 echo "WebChat runs at https://$host"

@@ -5,7 +5,7 @@ import { LIMITS, type MessageKind, type UploadDTO } from '../../shared/types.js'
 import { HttpError, MAX_ID, base64url, chatKey, currentUser, envelope, inBackground, positiveInt } from './helpers.js';
 import type { Context } from './context.js';
 
-export function messagesRoutes(router: Router, { db, push, files, config, sweepFiles, requireAuth, requireMember, requireCurrentKey, requireKeys }: Context) {
+export function messagesRoutes(router: Router, { db, push, files, config, sweepFiles, requireAuth, requireMember, keyError, requireCurrentKey, requireKeys }: Context) {
   /** Sets the key of a chat from before encryption. The first member to send a message does this. */
   router.post('/conversations/:id/key', requireAuth, async (req, res) => {
     const me = currentUser(res);
@@ -47,8 +47,7 @@ export function messagesRoutes(router: Router, { db, push, files, config, sweepF
     const kind: Exclude<MessageKind, 'github'> = kinds.includes(req.body?.kind) ? req.body.kind : 'message';
     // Only an agent sends a session's steps (R-072).
     if (req.body?.kind !== undefined && req.body.kind !== kind) throw new HttpError(400, 'Unknown message kind.');
-    await requireMember(conversationId, me.id);
-    await requireCurrentKey(conversationId, sealed.kid);
+    await requireCurrentKey(conversationId, me.id, [sealed.kid]);
     if (!(await db.takeRateLimit(`send:${me.id}`, 30, 10_000))) throw new HttpError(429, 'Slow down a little.');
     // A message with a photo or file names its upload, which the server keeps from then on (R-005).
     // What the file is stays sealed in the envelope.
@@ -62,7 +61,9 @@ export function messagesRoutes(router: Router, { db, push, files, config, sweepF
     const urgent = req.body?.urgent === true;
     // The urgent flag is signed into the envelope, so it is refused rather than quietly dropped.
     if (urgent && kind !== 'message') throw new HttpError(400, 'Only a message can be urgent.');
-    const { message, repeated } = await db.insertMessage(conversationId, me.id, kind, sealed, urgent, clientId);
+    const stored = await db.insertMessage(conversationId, me.id, kind, sealed, urgent, clientId);
+    if (typeof stored === 'string') throw keyError(stored);
+    const { message, repeated } = stored;
     // Answer the sender first; pushes go out after, while the function stays alive.
     if (!repeated) inBackground(notifyNewMessage(db, push, config, message, me), config.logger);
     res.status(repeated ? 200 : 201).json(message);

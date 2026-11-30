@@ -1,25 +1,27 @@
 import { LIMITS, type DocRevisionDTO, type EnvelopeDTO } from '../../shared/types.js';
 import type { Sql } from '../sql.js';
 import { DOC_LOCK_MS, type DocRevisionRow, type DocRow, one, toDocRevisionDTO } from './rows.js';
-import type { Helpers } from './helpers.js';
+import type { Helpers, KeyRefusal } from './helpers.js';
 
-export function docsQueries(sql: Sql, { docs }: Helpers) {
+export function docsQueries(sql: Sql, { docs, keyRefusal }: Helpers) {
   return {
 
     docsFor: (userId: number) => docs(userId, null),
     docFor: async (userId: number, docId: string) => (await docs(userId, docId))[0],
     getDoc: (docId: string) => one(sql.query<DocRow>('SELECT * FROM webchat.docs WHERE id = $1', [docId])),
 
-    /** Stores a new doc with its title and first sections. False when its id is taken. */
+    /** Stores a new doc with its title and first sections. Null once stored, else why not. */
     createDoc(docId: string, conversationId: number, userId: number, revisions: Array<{ section: string; envelope: EnvelopeDTO }>) {
-      return sql.transaction(async (tx) => {
+      return sql.transaction(async (tx): Promise<KeyRefusal | 'id_taken' | null> => {
+        const refused = await keyRefusal(tx, conversationId, userId, revisions.map((r) => r.envelope.kid));
+        if (refused) return refused;
         const now = Date.now();
         const created = await tx.query(
           `INSERT INTO webchat.docs (id, conversation_id, created_by, created_at, updated_by, updated_at)
            VALUES ($1, $2, $3, $4, $3, $4) ON CONFLICT (id) DO NOTHING RETURNING id`,
           [docId, conversationId, userId, now],
         );
-        if (created.length === 0) return false;
+        if (created.length === 0) return 'id_taken';
         for (const r of revisions) {
           await tx.query(
             `INSERT INTO webchat.doc_revisions (doc_id, section, author_id, envelope, created_at, updated_at)
@@ -27,7 +29,7 @@ export function docsQueries(sql: Sql, { docs }: Helpers) {
             [docId, r.section, userId, JSON.stringify(r.envelope), now],
           );
         }
-        return true;
+        return null;
       });
     },
 
@@ -100,10 +102,13 @@ export function docsQueries(sql: Sql, { docs }: Helpers) {
 
     /**
      * Saves a section for the holder of its lock. The editing session's first save adds a revision,
-     * and later ones replace it, so the history keeps one revision per session. Null without the lock.
+     * and later ones replace it, so the history keeps one revision per session. Null without the lock, and
+     * the refusal when the chat's key or members changed since the route checked them.
      */
-    saveSection(docId: string, section: string, userId: number, envelope: EnvelopeDTO) {
-      return sql.transaction(async (tx): Promise<DocRevisionDTO | null> => {
+    saveSection(docId: string, conversationId: number, section: string, userId: number, envelope: EnvelopeDTO) {
+      return sql.transaction(async (tx): Promise<DocRevisionDTO | KeyRefusal | null> => {
+        const refused = await keyRefusal(tx, conversationId, userId, [envelope.kid]);
+        if (refused) return refused;
         const now = Date.now();
         const lock = await one(
           tx.query<{ revision_id: number | null }>(

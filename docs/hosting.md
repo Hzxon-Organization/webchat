@@ -57,10 +57,21 @@ Bark alerts for iPhones without Web Push need `BARK_APNS_KEY`, the text of the `
 Photos and files keep their ciphertext in `FILES_DIR`. WebChat refuses files at 900 MB or 1,800
 uploads a month, and each person at 225 MB and 450 uploads.
 
-The server checks `main` every 5 minutes. When a commit changes the app, it builds it under
-`/srv/webchat/releases` and restarts on it. If the build fails or does not answer within a minute,
-the previous one keeps running, and that commit is retried once `main` moves on or after
-`sudo rm /srv/webchat/failed`. `journalctl -u webchat` shows the server's log, and
+A commit to `main` deploys once CI's `checks` pass on it (D-170). CI's `deploy` job writes the
+commit to `/srv/webchat/trigger/main`, and the `webchat-deploy.path` unit runs the deploy. When
+the commit changes the app, the server builds it under `/srv/webchat/releases` and restarts on it.
+If the build fails or does not answer within a minute, the previous one keeps running. That commit
+is retried once a newer one passes CI, or after `sudo rm /srv/webchat/failed && sudo webchat-deploy`.
+A commit that fails CI never deploys, and while the Linux runner is down nothing deploys:
+`sudo webchat-deploy` then redeploys the last commit that passed.
+
+The `deploy` job runs on the Linux runner, in its LXD container `ci-runner`. Share the trigger
+folder with it once. On the server, `1001001` is the container's `runner` user, uid 1001:
+
+```bash
+sudo chown 1001001:1001001 /srv/webchat/trigger
+lxc config device add ci-runner webchat-trigger disk source=/srv/webchat/trigger path=/srv/webchat-trigger
+``` `journalctl -u webchat` shows the server's log, and
 `journalctl -t webchat-deploy` the builds.
 
 To go back to an older build by hand, hold the deploys first. Delete `/srv/webchat/hold` once

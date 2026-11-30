@@ -28,14 +28,15 @@ separate communities. A class, a club or a group of friends each runs its own de
 
 ### D-003: Free hosting stays possible; the owner's deployment runs on a VPS
 
-Status: Accepted 2026-11-01 in 74d53ff. Changed 2026-11-29 in #320: the owner's deployment left Vercel.
+Status: Accepted 2026-11-01 in 74d53ff. Changed 2026-11-29 in #320: the owner's deployment left Vercel. Changed 2026-12-01 in #345: a commit deploys once CI passes on it (D-170). Changed in #340: no free host remains (D-171).
 
 WebChat can run at no cost: Vercel's Hobby plan for the app and Supabase's free Postgres for the
 data, with the function in Singapore (`sin1` in `vercel.json`), the database's region. A
 self-hosted Node process with PGlite or any Postgres is the alternative. The owner's deployment
 takes it since the Hobby plan's limits disabled the Vercel one on 2026-11-29: a Tencent Cloud VPS
 in Tokyo with Postgres 18 beside it, at a Tailscale Funnel address, set up by `deploy/setup.sh`.
-It builds main within 5 minutes of a merge and keeps the build before when the new one fails.
+It deploys a commit of main once CI passes on it (D-170) and keeps the build before when the new
+one fails.
 
 Cost: Vercel Hobby is for personal, non-commercial use. Supabase pauses a free project after about a
 week without activity. Hobby cron jobs run only once a day (D-034). The free plan's limits are the
@@ -785,7 +786,7 @@ stored it. A retry brings back the stored copy (D-061).
 
 ### D-057: On Vercel, the database calls the GitHub poll every 2 minutes
 
-Status: Accepted 2026-11-02 in #29. Changed in #310: a self-hosted server polls on its timer.
+Status: Accepted 2026-11-02 in #29. Changed in #310: a self-hosted server polls on its timer. Changed in #340: no Supabase Cron job remains (D-171).
 
 Vercel Hobby runs a cron job at most once a day, so the database keeps the clock. At start on
 Vercel, the server makes sure a Supabase Cron job `webchat-github-poll` exists. Every 2 minutes
@@ -1749,7 +1750,7 @@ tool list and path checks carry the weight. Linux has no browser yet. A new pin 
 
 ### D-123: Files are ciphertext in a storage service for 7 days, and the receiving device checks them
 
-Status: Accepted 2026-11-14 in #236.
+Status: Accepted 2026-11-14 in #236. Changed in #340: files live only in `FILES_DIR`, with no Blob store (D-171).
 
 Checked: 2026-11-14. Read the held decisions (D-003, D-005, D-009, D-011, D-014, D-016, D-020, D-026, D-042) and the cards; server/app.ts, vercel.json and shared/types.ts at 7305298; Vercel's Blob pricing, private storage and signed URL pages. Open pull request #229 by title only.
 
@@ -2537,3 +2538,40 @@ The plugin's agent had a second host: `npm run agent -- serve` built the same cl
 skills. The plugin stayed the first install, and the daemon served a laptop with no Claude Code
 window to keep open. Why: the trusted half of the agent ran only inside a Claude Code session,
 whatever harness a laptop had.
+
+### D-170: A commit of main deploys once CI's checks pass on it
+
+Status: Proposed 2026-12-01 in #345. It changes D-003.
+
+CI's `deploy` job runs after `checks` on a push to main, on the Linux runner in its LXD container.
+It writes the commit to a folder the container shares with the server, `/srv/webchat/trigger`, and
+the server's `webchat-deploy.path` unit runs `deploy.sh`. The script deploys that commit, not
+main's tip, and only when it is on main. A deploy that finds a newer commit written meanwhile runs
+again. Root's 5-minute cron that deployed main is gone. Why: cron deployed main whether or not its
+checks passed, and merges with an admin bypass land before CI runs. The container gets no access to
+the server but that folder, so the worst it can do is redeploy a commit already on main. Cost: while
+the Linux runner is down nothing deploys, until it is back or `sudo webchat-deploy` runs by hand.
+
+### D-171: WebChat runs only on the owner's server
+
+Status: Proposed 2026-11-30 in #340. It changes D-003, D-057 and D-123.
+
+The owner hosts the only deployment, on their own server, as docs/hosting.md describes. The code
+keeps no Vercel or Supabase path: no `api/index.ts` or `vercel.json`, no Vercel Blob store, no
+`@vercel/*` package, and no Supabase Cron job. Files live in `FILES_DIR`. The server polls GitHub
+and repeats urgent pushes on its own timers, and `GET /api/github/poll` and `GET /api/urgent/ring`
+take only `CRON_SECRET`. Why: one owner runs one server, so the second host was code and rules
+nobody ran. Cost: moving back to Vercel means writing that path again. A server that is down sends
+no alerts, and one disk holds the database, the files and their nightly dumps.
+
+### D-172: The order and times of messages and doc edits are not signed
+
+Status: Accepted 2026-12-01 in #349.
+
+The server gives each message and doc revision its id and time, and pages order and date them by
+those. Neither goes into the signature, so this is a known exception to D-016. The README lists it.
+Why: a server that can hold back a newer message or edit, which it always can, gets the same
+reordering and rollback without changing an id, so a signed order would stop nothing. Only a signed
+send time would add something, a time the server cannot backdate, and it would need rules for
+offline sends and clock skew. Cost: a changed server can reorder messages, change the time one
+shows, or serve a member's older edit as their newest, such as a review verdict that looks current.

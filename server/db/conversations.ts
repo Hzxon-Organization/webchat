@@ -3,7 +3,7 @@ import type { Sql } from '../sql.js';
 import { type FirstKey, type LeaveRefusal, one, sameIds } from './rows.js';
 import type { Helpers } from './helpers.js';
 
-export function conversationsQueries(sql: Sql, { conversations, insertWrappedKeys, lockProject, chatMembers, canReplace, replaceKey, leaveChat }: Helpers) {
+export function conversationsQueries(sql: Sql, { conversations, insertWrappedKeys, lockProject, chatMembers, canReplace, replaceKey, keyRefusal, leaveChat }: Helpers) {
   return {
 
     findDirect: async (userA: number, userB: number) =>
@@ -108,6 +108,8 @@ export function conversationsQueries(sql: Sql, { conversations, insertWrappedKey
           [conversationId],
         ),
       )) ?? { key_id: null, needs_new_key: false },
+
+    keyRefusal: (conversationId: number, userId: number, keyIds: string[]) => keyRefusal(sql, conversationId, userId, keyIds),
 
     conversationsFor: (userId: number) => conversations(userId, null),
     conversationFor: async (userId: number, conversationId: number) => (await conversations(userId, conversationId))[0],

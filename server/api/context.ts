@@ -4,6 +4,7 @@ import { type Bark } from '../bark.js';
 import type { Config } from '../config.js';
 import type { FileStore } from '../files.js';
 import { type Db, type UserRow } from '../db.js';
+import type { KeyRefusal } from '../db/helpers.js';
 import { type Github } from '../github.js';
 import type { GithubApp } from '../githubApp.js';
 import type { Push } from '../push.js';
@@ -133,12 +134,19 @@ export function createContext({ db, push, bark, github, githubApp, files, config
     (await db.isProjectMember(projectId, userId)) &&
     (await db.getProject(projectId))?.created_by === userId;
 
+  /** The error for content the chat refuses, from the route's check or the one under the chat's lock (K-97). */
+  const keyError = (refused: KeyRefusal) =>
+    ({
+      not_member: new HttpError(404, 'Chat not found.'),
+      no_chat_key: new HttpError(409, 'Set up encryption for this chat first.', 'no_chat_key'),
+      needs_new_key: new HttpError(409, 'Someone left this chat, so it needs a new key first.', 'needs_new_key'),
+      stale_key: new HttpError(409, 'This chat uses a different key. Reload and try again.', 'stale_key'),
+    })[refused];
+
   /** Content is sealed with the chat's current key, never with one that someone who left holds. */
-  async function requireCurrentKey(conversationId: number, keyId: string) {
-    const chat = await db.conversationKey(conversationId);
-    if (!chat.key_id) throw new HttpError(409, 'Set up encryption for this chat first.', 'no_chat_key');
-    if (chat.needs_new_key) throw new HttpError(409, 'Someone left this chat, so it needs a new key first.', 'needs_new_key');
-    if (keyId !== chat.key_id) throw new HttpError(409, 'This chat uses a different key. Reload and try again.', 'stale_key');
+  async function requireCurrentKey(conversationId: number, userId: number, keyIds: string[]) {
+    const refused = await db.keyRefusal(conversationId, userId, keyIds);
+    if (refused) throw keyError(refused);
   }
 
   /** A doc in a chat the user is in. Anyone else learns nothing, not even that it exists. */
@@ -179,7 +187,7 @@ export function createContext({ db, push, bark, github, githubApp, files, config
     return upTo.size > 0 ? db.markDelivered(userId, upTo) : Promise.resolve();
   }
 
-  return { db, push, bark, github, githubApp, files, config, inviteCode, kdfSalt, sweepFiles, startSession, markDevice, authLimitKey, limitAuth, sessionOf, requireAuth, requireMember, requireProjectMember, requireProjectOwner, requireGroupOwner, newOwnerOf, ownsProject, requireCurrentKey, requireDoc, requireKeys, firstKey, markDeliveredFrom };
+  return { db, push, bark, github, githubApp, files, config, inviteCode, kdfSalt, sweepFiles, startSession, markDevice, authLimitKey, limitAuth, sessionOf, requireAuth, requireMember, requireProjectMember, requireProjectOwner, requireGroupOwner, newOwnerOf, ownsProject, keyError, requireCurrentKey, requireDoc, requireKeys, firstKey, markDeliveredFrom };
 }
 
 export type Context = ReturnType<typeof createContext>;
