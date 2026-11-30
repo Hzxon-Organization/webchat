@@ -14,8 +14,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const open: Pull[] = JSON.parse(Buffer.concat(chunks).toString('utf8'));
   // `gh pr list` asks GraphQL, which gives a pull request's first 100 files, and a renamed file by its
   // new path alone, though an earlier pull request may change the old one. REST gives every file and
-  // both paths, so such a list is read again from it.
-  for (const listed of open) {
+  // both paths, so such a list is read again from it, for this pull request and the earlier ones it
+  // is compared with.
+  for (const listed of open.filter((candidate) => candidate.number <= number)) {
     if (listed.files?.length === 100 || listed.files?.some((file) => file.changeType === 'RENAMED')) {
       const paths = execFileSync('gh', ['api', '--paginate', `repos/{owner}/{repo}/pulls/${listed.number}/files`, '--jq', '.[] | .filename, .previous_filename // empty'], { encoding: 'utf8' });
       listed.files = paths.split('\n').filter(Boolean).map((path) => ({ path }));
