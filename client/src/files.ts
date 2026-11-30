@@ -66,6 +66,8 @@ export async function prepareFile(picked: File): Promise<Attachment> {
 export class RefusedFileError extends Error {}
 
 const opened = new Map<string, Promise<string>>();
+// Another message can name the same upload with another key, name or type, and must pass on its own.
+const openedName = (file: FileDTO) => JSON.stringify([file.id, file.key, file.name, file.type]);
 
 /**
  * Downloads, decrypts and checks a file, and returns an address of its plain bytes on this page. A
@@ -73,7 +75,8 @@ const opened = new Map<string, Promise<string>>();
  * claims, whatever the sender's page did (D-123).
  */
 export function openFile(file: FileDTO): Promise<string> {
-  let url = opened.get(file.id);
+  const name = openedName(file);
+  let url = opened.get(name);
   if (!url) {
     url = (async () => {
       const { url: address } = await api.fileAddress(file.id);
@@ -84,8 +87,8 @@ export function openFile(file: FileDTO): Promise<string> {
       return URL.createObjectURL(new Blob([plain], { type: file.type }));
     })();
     // A failure may pass, as a lost connection does, so the next try starts over.
-    url.catch(() => opened.delete(file.id));
-    opened.set(file.id, url);
+    url.catch(() => opened.delete(name));
+    opened.set(name, url);
   }
   return url;
 }
@@ -97,6 +100,6 @@ export async function downloadFile(file: FileDTO) {
   link.download = file.name;
   link.click();
   // The device has the file now; do not hold up to 10 MB for the rest of the visit.
-  opened.delete(file.id);
+  opened.delete(openedName(file));
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }

@@ -1,6 +1,6 @@
 import { type EnvelopeDTO, type MessageDTO, type MessageKind } from '../../shared/types.js';
 import type { Sql } from '../sql.js';
-import { AGENT_ONLINE_WINDOW_MS, type MessageRow, ONLINE_WINDOW_MS, SYNC_OVERLAP_MS, SYNC_PAGE_SIZE, one, toMessageDTO, unreadUrgentFrom } from './rows.js';
+import { AGENT_ONLINE_WINDOW_MS, type MessageRow, ONLINE_WINDOW_MS, SYNC_OVERLAP_MS, SYNC_PAGE_BYTES, SYNC_PAGE_SIZE, one, toMessageDTO, unreadUrgentFrom } from './rows.js';
 import type { Helpers } from './helpers.js';
 
 export function messagesQueries(sql: Sql, { markRead }: Helpers) {
@@ -21,6 +21,9 @@ export function messagesQueries(sql: Sql, { markRead }: Helpers) {
       clientId: string,
     ) {
       return sql.transaction(async (tx): Promise<{ message: MessageDTO; repeated: boolean }> => {
+        // The id is drawn under the chat's lock, so a chat's rows commit in id order: one that
+        // committed after a newer one would leave last_event_id, and so the fingerprint, unchanged.
+        await tx.query('SELECT 1 FROM webchat.conversations WHERE id = $1 FOR NO KEY UPDATE', [conversationId]);
         const now = Date.now();
         const row = await one(
           tx.query<MessageRow>(
@@ -60,6 +63,8 @@ export function messagesQueries(sql: Sql, { markRead }: Helpers) {
     /** Stores a card from GitHub, as plain JSON with no sender, and moves the chat to the top like a message. */
     insertGithubCard(conversationId: number, card: string) {
       return sql.transaction(async (tx) => {
+        // Under the chat's lock, as in insertMessage.
+        await tx.query('SELECT 1 FROM webchat.conversations WHERE id = $1 FOR NO KEY UPDATE', [conversationId]);
         const now = Date.now();
         const row = (await one(
           tx.query<MessageRow>(
@@ -162,7 +167,8 @@ export function messagesQueries(sql: Sql, { markRead }: Helpers) {
              (SELECT COALESCE(SUM(last_event_id), 0) FROM webchat.conversations WHERE id IN (SELECT conversation_id FROM mine)) AS messages,
              (SELECT COUNT(*)::int FROM webchat.conversations
                WHERE id IN (SELECT conversation_id FROM mine) AND key_id IS NOT NULL) AS keyed,
-             (SELECT COUNT(*)::int FROM webchat.users WHERE dh_public IS NOT NULL) AS "withKeys",
+             -- A deleted account keeps its public keys, so it leaves this count for pages to learn it is gone.
+             (SELECT COUNT(*)::int FROM webchat.users WHERE dh_public IS NOT NULL AND deleted_at IS NULL) AS "withKeys",
              -- BIGINT, so two INTEGER pointers near the top of their range cannot overflow the sum.
              (SELECT COALESCE(SUM(last_read_id::bigint + last_delivered_id), 0) FROM webchat.members
                WHERE conversation_id IN (SELECT conversation_id FROM mine)) AS pointers,
@@ -209,15 +215,21 @@ export function messagesQueries(sql: Sql, { markRead }: Helpers) {
 
     /**
      * Messages in the user's chats after the cursor, plus recent ones as an overlap, at most
-     * SYNC_PAGE_SIZE. Rows after the cursor come first, so a busy overlap never crowds them out.
+     * SYNC_PAGE_SIZE, and no more once SYNC_PAGE_BYTES of them are in. Rows after the cursor come
+     * first, so a busy overlap never crowds them out.
      */
     messagesSince: async (userId: number, cursor: number) =>
       (
         await sql.query<MessageRow>(
-          `SELECT msg.* FROM webchat.messages msg
-           JOIN webchat.members m ON m.conversation_id = msg.conversation_id AND m.user_id = $1
-           WHERE msg.id > $2::bigint OR msg.created_at > $3
-           ORDER BY msg.id > $2::bigint DESC, msg.id LIMIT ${SYNC_PAGE_SIZE}`,
+          // The sizes are summed over the first rows only, so the database sorts no more than it keeps.
+          `SELECT * FROM (
+             SELECT *, SUM(octet_length(COALESCE(envelope, body))) OVER (ORDER BY id > $2::bigint DESC, id) AS upto FROM (
+               SELECT msg.* FROM webchat.messages msg
+               JOIN webchat.members m ON m.conversation_id = msg.conversation_id AND m.user_id = $1
+               WHERE msg.id > $2::bigint OR msg.created_at > $3
+               ORDER BY msg.id > $2::bigint DESC, msg.id LIMIT ${SYNC_PAGE_SIZE}
+             ) top
+           ) page WHERE upto - octet_length(COALESCE(envelope, body)) < ${SYNC_PAGE_BYTES}`,
           [userId, cursor, Date.now() - SYNC_OVERLAP_MS],
         )
       )

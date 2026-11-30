@@ -113,12 +113,31 @@ query Pulls($reviewQuery: String!, $authoredQuery: String!, $mergedQuery: String
 }
 ${PULL_FIELDS}`;
 
+/** GraphQL takes no list of repositories, so each comes in as an owner and a name of its own. */
+const repoParams = (count: number) => Array.from({ length: count }, (_, i) => `$o${i}: String!, $n${i}: String!`).join(', ');
+const repoVariables = (repos: string[]) =>
+  Object.fromEntries(
+    repos.flatMap((repo, i) => {
+      const [owner, name] = repo.split('/');
+      return [
+        [`o${i}`, owner],
+        [`n${i}`, name],
+      ];
+    }),
+  );
+
+/** The name GitHub gives each repository now, or null when the token cannot see it. */
+const reposQuery = (count: number) => `
+query Repos(${repoParams(count)}) {
+${Array.from({ length: count }, (_, i) => `  r${i}: repository(owner: $o${i}, name: $n${i}) { nameWithOwner }`).join('\n')}
+}`;
+
 /**
  * The newest branches of each repository, with whether a pull request was ever opened from them.
  * The repositories come in as aliases, since GraphQL takes no list of them.
  */
 const branchesQuery = (count: number) => `
-query Branches(${Array.from({ length: count }, (_, i) => `$o${i}: String!, $n${i}: String!`).join(', ')}) {
+query Branches(${repoParams(count)}) {
 ${Array.from(
   { length: count },
   (_, i) => `  r${i}: repository(owner: $o${i}, name: $n${i}) {
@@ -396,15 +415,26 @@ export function createGithub(db: Db, push: Push, config: Config) {
     return { data: body.data, errors: body.errors ?? [] };
   }
 
+  /**
+   * The repositories of these the token can see, by the names GitHub gives them now, and GitHub's
+   * errors for the others. A search that names one it cannot see, such as one deleted or private
+   * to a project's owner, fails whole.
+   */
+  async function visibleRepos(token: string, repos: string[]) {
+    if (repos.length === 0) return { repos, errors: [] };
+    const { data, errors } = await graphql<Record<string, { nameWithOwner: string } | null>>(token, reposQuery(repos.length), repoVariables(repos));
+    return { repos: Object.values(data).flatMap((repo) => (repo ? [repo.nameWithOwner] : [])), errors };
+  }
+
   async function fetchPulls(token: string, login: string, teamRepos: string[]) {
     const scope = 'is:pr is:open archived:false sort:updated-desc';
-    const repos = teamRepos.slice(0, TEAM_REPOS);
+    const team = await visibleRepos(token, teamRepos.slice(0, TEAM_REPOS));
     const { data, errors } = await graphql<PullsResult>(token, PULLS_QUERY, {
       reviewQuery: `${scope} review-requested:${login}`,
       authoredQuery: `${scope} author:${login}`,
       mergedQuery: `is:pr is:merged sort:updated-desc author:${login}`,
-      teamQuery: `is:pr archived:false sort:updated-desc ${repos.map((r) => `repo:${r}`).join(' ')}`,
-      team: repos.length > 0,
+      teamQuery: `is:pr archived:false sort:updated-desc ${team.repos.map((r) => `repo:${r}`).join(' ')}`,
+      team: team.repos.length > 0,
       first: PULLS_PER_LIST,
     });
     const pulls: PullListsDTO = {
@@ -412,7 +442,8 @@ export function createGithub(db: Db, push: Push, config: Config) {
       authored: toPulls(data.authored),
       merged: toPulls(data.merged),
       team: toPulls(data.team ?? null),
-      hiddenOrganizations: hiddenOrganizations(errors),
+      // An organization that restricts OAuth Apps hides its repositories from the lookup too (K-6).
+      hiddenOrganizations: hiddenOrganizations([...team.errors, ...errors]),
     };
     return { login: data.viewer.login, pulls };
   }
@@ -498,6 +529,31 @@ export function createGithub(db: Db, push: Push, config: Config) {
       if (!(error instanceof GithubError)) config.logger.error(`GitHub poll for user ${userId} failed`, error);
       const message = error instanceof GithubError ? error.message : 'Could not reach GitHub. Trying again in a few minutes.';
       await db.setGithubError(userId, message, error instanceof GithubError && error.revoked);
+    }
+  }
+
+  /** Deletes the app's grant on GitHub, so every token it gave the user stops working. */
+  async function revokeGrant(userId: number, sealedToken: string) {
+    const token = tokens?.open(sealedToken, userId);
+    if (!token) return;
+    const res = await fetch(`${config.githubApiUrl}/applications/${encodeURIComponent(clientId!)}/grant`, {
+      method: 'DELETE',
+      headers: {
+        accept: 'application/vnd.github+json',
+        authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}`,
+        'content-type': 'application/json',
+        'user-agent': 'WebChat',
+        'x-github-api-version': REST_API_VERSION,
+      },
+      body: JSON.stringify({ access_token: token }),
+      signal: AbortSignal.timeout(10_000),
+    }).catch((error: unknown) => {
+      config.logger.warn(`Could not revoke the GitHub grant of user ${userId}: ${String(error)}`);
+      return null;
+    });
+    // 404 or 422: the user already revoked it on GitHub.
+    if (res && !res.ok && res.status !== 404 && res.status !== 422) {
+      config.logger.warn(`Could not revoke the GitHub grant of user ${userId} (${res.status}).`);
     }
   }
 
@@ -627,16 +683,7 @@ export function createGithub(db: Db, push: Push, config: Config) {
       const lists = account.pulls ? (JSON.parse(account.pulls) as PullListsDTO) : null;
       const repos = [...new Set([...teamRepos, ...(lists?.authored ?? []).map((p) => p.repo)])].slice(0, BRANCH_REPOS);
       if (repos.length === 0) return [];
-      const variables = Object.fromEntries(
-        repos.flatMap((repo, i) => {
-          const [owner, name] = repo.split('/');
-          return [
-            [`o${i}`, owner],
-            [`n${i}`, name],
-          ];
-        }),
-      );
-      const { data } = await graphql<Record<string, BranchesRepo | null>>(token, branchesQuery(repos.length), variables);
+      const { data } = await graphql<Record<string, BranchesRepo | null>>(token, branchesQuery(repos.length), repoVariables(repos));
       return Object.values(data)
         .flatMap((repo) =>
           (repo?.refs?.nodes ?? []).flatMap((ref) =>
@@ -674,27 +721,9 @@ export function createGithub(db: Db, push: Push, config: Config) {
       const account = await db.githubAccount(userId);
       if (!account) return;
       await db.deleteGithubAccount(userId);
-      const token = tokens?.open(account.token, userId);
-      if (!token) return;
-      const res = await fetch(`${config.githubApiUrl}/applications/${encodeURIComponent(clientId!)}/grant`, {
-        method: 'DELETE',
-        headers: {
-          accept: 'application/vnd.github+json',
-          authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}`,
-          'content-type': 'application/json',
-          'user-agent': 'WebChat',
-          'x-github-api-version': REST_API_VERSION,
-        },
-        body: JSON.stringify({ access_token: token }),
-        signal: AbortSignal.timeout(10_000),
-      }).catch((error: unknown) => {
-        config.logger.warn(`Could not revoke the GitHub grant of user ${userId}: ${String(error)}`);
-        return null;
-      });
-      // 404 or 422: the user already revoked it on GitHub.
-      if (res && !res.ok && res.status !== 404 && res.status !== 422) {
-        config.logger.warn(`Could not revoke the GitHub grant of user ${userId} (${res.status}).`);
-      }
+      await revokeGrant(userId, account.token);
     },
+
+    revokeGrant,
   };
 }

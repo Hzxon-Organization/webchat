@@ -84,23 +84,21 @@ export function messagesRoutes(router: Router, { db, push, files, config, sweepF
     await requireMember(conversationId, me.id);
     if (!(await db.takeRateLimit(`upload:${me.id}`, 20, 60_000))) throw new HttpError(429, 'Slow down a little.');
     await sweepFiles();
-    // The person's share first, so someone over it takes nothing from everyone's count.
-    if ((await db.storedFileBytes(me.id)) + size > LIMITS.storedBytesPerPerson) {
+    const id = toBase64Url(randomBytes(16));
+    const refused = await db.insertFile(id, conversationId, me.id, size);
+    if (refused === 'own_storage_full') {
       const share = LIMITS.storedBytesPerPerson / 1024 / 1024;
       throw new HttpError(507, `Your files fill your share of this server, ${share} MB. Try again when older ones expire.`, 'own_storage_full');
     }
-    if ((await db.storedFileBytes()) + size > LIMITS.storedBytes) {
+    if (refused === 'storage_full') {
       throw new HttpError(507, 'The server is full of files. Try again when older ones expire.', 'storage_full');
     }
-    const month = `uploads:${new Date().toISOString().slice(0, 7)}`;
-    if (!(await db.countUpload(`${month}:${me.id}`, LIMITS.uploadsPerPerson))) {
+    if (refused === 'own_upload_limit') {
       throw new HttpError(429, `You sent your share of files this month, ${LIMITS.uploadsPerPerson}. Try again next month.`, 'own_upload_limit');
     }
-    if (!(await db.countUpload(month, LIMITS.uploadsPerMonth))) {
+    if (refused === 'upload_limit') {
       throw new HttpError(429, 'This server took all the files it can this month.', 'upload_limit');
     }
-    const id = toBase64Url(randomBytes(16));
-    await db.insertFile(id, conversationId, me.id, size);
     const body: UploadDTO = { id, url: await files.uploadUrl(id, size, Date.now() + 10 * 60_000) };
     res.status(201).json(body);
   });

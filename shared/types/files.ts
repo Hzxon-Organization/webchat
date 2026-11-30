@@ -57,7 +57,9 @@ export const isPhotoType = (type: string) => type.startsWith('image/');
  * sender's page did: a check on the sender's side stops no attacker (D-123).
  */
 export function fileTypeOf(name: string, bytes: Uint8Array): string | null {
-  const entry = FILE_TYPES[name.slice(name.lastIndexOf('.') + 1).toLowerCase()];
+  const extension = name.slice(name.lastIndexOf('.') + 1).toLowerCase();
+  // Own entries only: "photo.constructor" would otherwise find what every object has.
+  const entry = Object.hasOwn(FILE_TYPES, extension) ? FILE_TYPES[extension] : undefined;
   if (!entry || !name.includes('.')) return null;
   if (!entry.starts.some((start) => start.every((b, i) => bytes[i] === b))) return null;
   if (entry.type === 'image/webp' && String.fromCharCode(...bytes.subarray(8, 12)) !== 'WEBP') return null;

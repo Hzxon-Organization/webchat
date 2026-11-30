@@ -114,7 +114,8 @@ export function projectsQueries(sql: Sql, { insertWrappedKeys, projects, insertC
     /**
      * Removes someone from a project and from every channel in it. Each channel gets a new key from
      * the member removing them, wrapped for exactly the people who stay, so the person removed
-     * cannot read what is sent next. Stale when that person is gone already, or a key changed.
+     * cannot read what is sent next. Stale when that person is gone already, a key changed, or the
+     * caller no longer owns the project.
      */
     removeProjectMember(
       projectId: number,
@@ -123,7 +124,9 @@ export function projectsQueries(sql: Sql, { insertWrappedKeys, projects, insertC
       channelKeys: RotatedChannelKeyInput[],
     ): Promise<true | ProjectChangeRefusal> {
       return sql.transaction(async (tx) => {
-        const { memberIds } = await lockProject(tx, projectId);
+        const { ownerId, memberIds } = await lockProject(tx, projectId);
+        // Handed over since the route checked: the new owner may be the one removed, which leaves the project without one (D-045).
+        if (ownerId !== removedBy) return 'stale';
         const staying = memberIds.filter((id) => id !== userId);
         if (staying.length === memberIds.length) return 'stale';
         const channels = await projectChannels(tx, projectId);

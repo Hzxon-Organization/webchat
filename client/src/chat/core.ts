@@ -56,10 +56,8 @@ let pushEndpoint: string | null = null;
 let editing: { docId: string; section: string } | null = null;
 /** Messages already handled, so the overlap that sync re-sends never alerts twice. */
 export const seen = new Set<number>();
-/** Client ids of the messages this tab keeps on the device until the server has them (D-051). */
-const unsent = new Set<string>();
-/** The plain bytes of unsent photos and files, by client id, for a retry. */
-const unsentFiles = new Map<string, Blob>();
+/** The messages this tab keeps on the device until the server has them, by client id, for a retry (D-051). */
+const unsent = new Map<string, StoredUnsent>();
 // The server numbers messages as they arrive, so a chat's sends go out one at a time (D-075).
 const sendInOrder = keyedQueue();
 /**
@@ -97,7 +95,8 @@ export function openDocs(list: DocDTO[], conversations: ChatConversation[], keys
     list
       .filter((d) => byId.has(d.conversationId))
       .map(async (d) => {
-        const title = d.title && (await keyring.openDoc(d.title, byId.get(d.conversationId)!, keysOf));
+        // Checked as this doc's title, whatever doc and section the row names (D-081).
+        const title = d.title && (await keyring.openDoc({ ...d.title, docId: d.id, section: 'title' }, byId.get(d.conversationId)!, keysOf));
         return { ...d, name: title ? title.text || 'Untitled doc' : 'Doc that could not be decrypted', board: title?.board, repo: title?.repo };
       }),
   );
@@ -217,7 +216,7 @@ async function applyChanges(result: Extract<SyncResponse, { changed: true }>, si
  * encryption came, so a new one can only come from someone writing to the database (D-019). A
  * card from GitHub alerts like a message.
  */
-function shouldAlert(message: ChatMessage, conversation: ChatConversation): boolean {
+export function shouldAlert(message: ChatMessage, conversation: ChatConversation): boolean {
   // A session's steps never alert: only its question and its answer do (R-072).
   if (message.senderId === meId || message.kind === 'reaction' || message.kind === 'events' || message.security === 'plain') return false;
   // An agent's entries for a link and its claims are its traffic with the owner's page; a proposal is news (R-040).
@@ -491,12 +490,17 @@ export function previewText(message: ChatMessage): string {
 /** The chats the user has in view: the open chat, or every chat with their agents while that pane shows. */
 const viewedChats = (state: State) => (state.agentsOpen ? agentChats(state).map((c) => c.id) : state.activeId === null ? [] : [state.activeId]);
 
-function onIncoming(message: ChatMessage) {
+export function onIncoming(message: ChatMessage) {
   const state = store.get();
   if (attention.isAttentive() && viewedChats(state).includes(message.conversationId)) {
     markRead(message.conversationId);
     return;
   }
+  // A run's progress, how a question ended and an agent's answers to the pane's asks are notes for
+  // the pane: read above while in view, since the server counts them, but never news (D-136).
+  if (message.run?.kind === 'progress' || message.permit?.kind === 'settled' || message.setupState || message.sessionList) return;
+  // Nor is one whose signature does not check out: the server could have made it, or made it urgent (D-016).
+  if (message.security === 'failed') return;
 
   const conversation = state.conversations[message.conversationId];
   // Urgent ones ignore mute, as their push does (the mute decision, proposed).
@@ -544,8 +548,10 @@ export function markRead(conversationId: number) {
   const conversation = state.conversations[conversationId];
   const newest = conversation?.lastMessage;
   const meId = state.me?.id;
-  // Never mark read what the chat does not show: its history failed to load, or is still loading.
-  if (!conversation || !newest || meId === undefined || !state.messages[conversationId]) return;
+  // Never mark read what the chat does not show: its history is still loading, or its first page
+  // failed, which left an empty list to take new messages, and no page has come since.
+  const failed = state.historyComplete[conversationId] === false && !pagedTo.has(conversationId);
+  if (!conversation || !newest || meId === undefined || !state.messages[conversationId] || failed) return;
   actions.clearUrgent(conversationId, newest.id);
   const mine = conversation.members.find((m) => m.userId === meId);
   if (conversation.unread === 0 && mine && mine.lastReadId >= newest.id) return;
@@ -850,14 +856,12 @@ function unsentMessage(entry: StoredUnsent): ChatMessage {
 
 // Writes go to the device in the order they are made, so a quick confirmation cannot be overtaken.
 function rememberUnsent(entry: StoredUnsent) {
-  unsent.add(entry.clientId);
-  if (entry.blob) unsentFiles.set(entry.clientId, entry.blob);
+  unsent.set(entry.clientId, entry);
   holdTabLock();
   keystore.setUnsent(entry).catch(() => undefined);
 }
 
 function forgetUnsent(clientId: string) {
-  unsentFiles.delete(clientId);
   if (!unsent.delete(clientId)) return;
   keystore.deleteUnsent(clientId).catch(() => undefined);
   if (unsent.size === 0) dropTabLock();
@@ -927,12 +931,13 @@ async function uploadFile(entry: StoredUnsent, blob: Blob) {
   const res = await fetch(url, { method: 'PUT', body: sealed.data }).catch(() => null);
   if (!res?.ok) throw new ApiError(res?.status ?? 0, 'The file did not upload. Check your connection and try again.');
   entry.content.file = { ...entry.content.file!, id, key: sealed.key };
-  keystore.setUnsent(entry).catch(() => undefined);
+  // Only while this tab keeps it: a sign-out meanwhile removed it, plain bytes and all (D-051).
+  if (unsent.has(entry.clientId)) keystore.setUnsent(entry).catch(() => undefined);
 }
 
 /** Sends a photo or file (R-005) as a message of its own. Its text says the same in words. */
-export function sendFile(conversationId: number, { blob, file }: Attachment) {
-  return sendContent(conversationId, { text: fileText(file), file }, false, newClientId(), blob);
+export function sendFile(conversationId: number, { blob, file }: Attachment, urgent: boolean, replyTo: QuotedMessage | null) {
+  return sendContent(conversationId, { text: fileText(file), file, ...(replyTo && { replyTo }) }, urgent, newClientId(), blob);
 }
 
 /** Takes a message that was not sent out of its chat and off this device, which keeps it until then. */
@@ -945,18 +950,14 @@ export function discardMessage(message: ChatMessage) {
 /**
  * Sends a message that was not sent again, under the same client id. When the server had stored it
  * after all and only its answer was lost, it answers with that copy instead of a second one (D-061).
+ * It sends the stored content: the chat's copy of the message lacks some of its sealed fields.
  */
 export function retryMessage(message: ChatMessage) {
-  const content: MessageContent = { text: message.text };
-  if (message.replyTo) content.replyTo = message.replyTo;
-  if (message.pull) content.pull = message.pull;
-  if (message.run) content.run = 'sentAt' in message.run ? { ...message.run, sentAt: Date.now() } : message.run;
-  // A fresh send time, or the agent would refuse a retry made 10 minutes later. The client id still makes it one message (D-061, K-47).
-  if (message.prompt) content.prompt = 'sentAt' in message.prompt ? { ...message.prompt, sentAt: Date.now() } : message.prompt;
-  if (message.added) content.added = message.added;
-  if (message.dismissed) content.dismissed = message.dismissed;
-  if (message.file) content.file = message.file;
-  void sendContent(message.conversationId, content, message.urgent, message.clientId!, unsentFiles.get(message.clientId!));
+  const { content, blob } = unsent.get(message.clientId!)!;
+  // Fresh send times, or the agent would refuse a retry made 10 minutes later. The client id still makes it one message (D-061, K-47).
+  const now = Date.now();
+  const fresh = Object.entries(content).map(([field, value]) => [field, typeof value === 'object' && 'sentAt' in value ? { ...value, sentAt: now } : value]);
+  void sendContent(message.conversationId, Object.fromEntries(fresh) as MessageContent, message.urgent, message.clientId!, blob);
 }
 
 /** Puts an emoji on a message, or takes it back when it is already this user's reaction there. */
@@ -988,6 +989,7 @@ function teardown() {
   unsent.clear();
   dropTabLock();
   pagedTo.clear();
+  stepsPagedTo.clear();
   cursor = 0;
   alertFloor = 0;
   catchUpRounds = 0;

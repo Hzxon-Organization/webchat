@@ -156,6 +156,8 @@ function checkRecipients(members: Array<{ id: number; name: string; keys: Public
     throw new EncryptionUnavailableError(`Check ${suspicious.join(', ')}'s security code first.`);
   }
 }
+// Read once from the device. A failed read throws rather than reading as empty, which the next
+// write would store over the device's copy, pinning whatever keys the server lists now (D-018).
 let pins: Record<number, string> | null = null;
 let verified: Record<number, string> | null = null;
 
@@ -168,7 +170,7 @@ export const keyring = {
     if (!stored || stored.userId !== userId) return false;
     // A reload of the same account keeps whose keys changed until checkKeys runs again.
     if (keys?.self.id !== userId) {
-      const replaced = (await keystore.getReplaced().catch(() => undefined)) ?? {};
+      const replaced = (await keystore.getReplaced()) ?? {};
       keys = new Keyring({ id: userId, identity: stored.identity }, replaced, saveReplaced, chatKeyStore);
     }
     return true;
@@ -179,14 +181,14 @@ export const keyring = {
     const identity = await importIdentity(secrets);
     await keystore.clearKeys();
     await keystore.setIdentity({ userId, identity });
-    keys = new Keyring({ id: userId, identity }, {}, saveReplaced, chatKeyStore);
+    keys = new Keyring({ id: userId, identity }, (await keystore.getReplaced()) ?? {}, saveReplaced, chatKeyStore);
     pins = null;
     verified = null;
   },
 
   createSecrets: () => createIdentity(),
 
-  /** Drops every key from memory and from this device. The pins of other people's keys stay. */
+  /** Drops every key from memory and from this device. The pins and the replaced key ids stay. */
   async forget() {
     keys = null;
     pins = null;
@@ -204,7 +206,7 @@ export const keyring = {
    */
   async checkKeys(users: UserDTO[]): Promise<Set<number>> {
     const ring = keys!;
-    pins ??= (await keystore.getPins().catch(() => undefined)) ?? {};
+    pins ??= (await keystore.getPins()) ?? {};
     const pinned = await ring.checkPins(users, pins);
     const directory: Record<number, PublicKeysDTO> = { [ring.self.id]: ring.self.identity.publicKeys };
     for (const user of users) if (user.keys && !ring.changed.has(user.id)) directory[user.id] = user.keys;
@@ -215,7 +217,7 @@ export const keyring = {
   /** Accepts a person's new keys after the user checked the security code with them. */
   async trust(user: UserDTO) {
     if (!user.keys) return;
-    pins ??= (await keystore.getPins().catch(() => undefined)) ?? {};
+    pins ??= (await keystore.getPins()) ?? {};
     pins[user.id] = await keyFingerprint(user.keys);
     await keystore.setPins(pins);
   },
@@ -223,14 +225,14 @@ export const keyring = {
   /** Marks a person's current keys verified, once the user compared the security code with them. */
   async verify(user: UserDTO) {
     if (!user.keys) return;
-    verified ??= (await keystore.getVerified().catch(() => undefined)) ?? {};
+    verified ??= (await keystore.getVerified()) ?? {};
     verified[user.id] = await keyFingerprint(user.keys);
     await keystore.setVerified(verified);
   },
 
   /** The people whose keys are still the ones the user marked verified; new keys need a new check. */
   async verifiedOf(users: UserDTO[]): Promise<Set<number>> {
-    verified ??= (await keystore.getVerified().catch(() => undefined)) ?? {};
+    verified ??= (await keystore.getVerified()) ?? {};
     const marks = verified;
     const ids = new Set<number>();
     for (const user of users) if (user.keys && marks[user.id] && marks[user.id] === (await keyFingerprint(user.keys))) ids.add(user.id);

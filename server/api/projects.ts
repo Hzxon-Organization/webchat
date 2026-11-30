@@ -9,6 +9,7 @@ export function projectsRoutes(router: Router, { db, push, githubApp, config, sw
   /** Creates a project with its #general channel. Starting alone is fine; members can add people later. */
   router.post('/projects', requireAuth, async (req, res) => {
     const me = currentUser(res);
+    if (me.agent_owner !== null) throw new HttpError(403, 'An agent cannot own a project or group.', 'agent_owner');
     const name = text(req.body?.name, 'Project name', 1, LIMITS.projectNameLength);
     const memberIds = userIds(req.body?.memberIds, 'memberIds', me.id);
     if (memberIds.length > LIMITS.addMembersAtOnce) throw new HttpError(400, 'Too many people at once.');
