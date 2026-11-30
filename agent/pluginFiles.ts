@@ -13,6 +13,37 @@ export const noCopy = (repo: string) => `I have no copy of ${repo} on this lapto
 /** A folder as the owner reads it, with their home as ~. */
 export const shown = (dir: string) => (dir.startsWith(os.homedir() + path.sep) ? `~${dir.slice(os.homedir().length)}` : dir);
 
+/** Each state file's last write, which its next write waits for. */
+const writes = new Map<string, Promise<void>>();
+
+/**
+ * Writes one of the agent's state files whole: one write at a time per file, each to a temp file
+ * that a rename puts in its place. Two writes at once leave the tail of the longer behind the
+ * shorter, and a crash, a power cut or a full disk mid-write leaves half a file, which no start
+ * could parse.
+ */
+export function writeState(file: string, text: string) {
+  const write = (writes.get(file) ?? Promise.resolve())
+    .catch(() => undefined)
+    .then(async () => {
+      await fs.writeFile(`${file}.tmp`, text, { flush: true });
+      await fs.rename(`${file}.tmp`, file);
+    });
+  writes.set(file, write);
+  return write;
+}
+
+/** One of the agent's state files as JSON: `missing` when there is none, and `torn` when it does not parse, so one torn file never stops a start. */
+export async function readState<T>(file: string, missing: T, torn = missing): Promise<T> {
+  const text = await fs.readFile(file, 'utf8').catch(() => undefined);
+  if (text === undefined) return missing;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    return torn;
+  }
+}
+
 export const alive = (pid: number) => {
   try {
     process.kill(pid, 0);
@@ -46,7 +77,8 @@ export async function takeLock(file: string) {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
       const pid = Number(await fs.readFile(file, 'utf8').catch(() => ''));
-      if (pid > 0 && alive(pid)) return false;
+      // A process that died with no exit handlers, as at a power cut, leaves its lock, and after the restart this process can have its pid.
+      if (pid > 0 && (pid === process.pid ? held.has(file) : alive(pid))) return false;
       await fs.rm(file, { force: true });
     }
   }

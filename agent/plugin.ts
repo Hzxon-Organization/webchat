@@ -29,7 +29,7 @@ import { cardKey, choiceOf, choosers, overlaps, stackedLine, type Pull as Footpr
 import { ANSWER, CHECK, REPLY } from './pluginSchemas.ts';
 import { OWNER, cardAsk, checkBrief, fence, fixBrief, goBrief, inParts, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, workBrief } from './briefs.ts';
 import { draftsOf, line } from './drafts.ts';
-import { freeLock, markOf, noCopy, shown, takeLock } from './pluginFiles.ts';
+import { freeLock, markOf, noCopy, readState, shown, takeLock, writeState } from './pluginFiles.ts';
 export { line } from './drafts.ts';
 export type { AgentStatus, PluginOptions } from './pluginTypes.ts';
 
@@ -98,6 +98,8 @@ export class Plugin {
   private runs: Runs | null = null;
   private conversations: Conversations | null = null;
   private permits: Permits | null = null;
+  /** Set when a start loads the client and its runs from the files, until the loop after it reports what they say was cut short (K-46). */
+  private recovering = false;
   /** The laptop's folder in the plugin's: its copy of the account, its Claude's settings, its pull requests and conversations. */
   private readonly home: string;
   /** Every folder the laptop has, by repository in lower case, as GitHub ignores case (R-036). */
@@ -204,6 +206,16 @@ export class Plugin {
       this.problem = 'Waiting for you to approve this agent in WebChat, in the window that shows the code.';
       paired = await AgentClient.pair(pairedFile, server, code, undefined, await this.offered());
     }
+    // Back from a runner that went, or from sleep, on the same pairing: the work in flight holds this
+    // client, its runs and turns and the drafts it watches, and copies loaded again from the files
+    // would report it cut short and put it out of reach of a stop. A new runner needs the owner's choice.
+    if (this.client && this.client.pairing === paired!.pairing) {
+      await this.refreshHarnesses();
+      await this.bench.apply(this.setup.choice);
+      await this.scan();
+      this.problem = '';
+      return true;
+    }
     // The laptop's own copy, whose cursor starts now, so messages from before it are history (D-094).
     // Paired just now, or loaded: with neither a file nor a code, start returned above.
     let client = await AgentClient.load(this.file('account.json')).catch(() => null);
@@ -211,7 +223,8 @@ export class Plugin {
     if (!client || fresh) client = await paired!.copyTo(this.file('account.json'));
     this.client = client;
     client.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup;
-    this.setup = JSON.parse(await fs.readFile(this.file('setup.json'), 'utf8').catch(() => 'null')) ?? this.setup;
+    // A torn file links nothing new: only the owner links a harness (docs/decisions/harness-linking.md).
+    this.setup = await readState(this.file('setup.json'), this.setup, { ...this.setup, choice: { linked: [], ...this.setup.choice } });
     await this.refreshHarnesses();
     // Only an approved pairing links anything, and a new one replaces the list. An agent paired before
     // linking runs what it found, minus what its owner turned off, and a harness installed later stays unlinked.
@@ -221,13 +234,14 @@ export class Plugin {
     this.runs = new Runs(client, (job) => this.run(job), (run) => this.cardRefusal(run), (taken, why) => this.abandon(taken, why));
     this.conversations = new Conversations(client, this.file('conversations.json'), (job) => this.converse(job), (conversation) => this.endSession(conversation.session), (scratch) => this.bench.drop(scratch));
     this.permits = new Permits(client, (message) => this.ownersOwn(message));
+    this.recovering = true;
     await this.conversations.load();
-    this.watched = JSON.parse(await fs.readFile(this.file('pulls.json'), 'utf8').catch(() => '[]')) as Watched[];
-    this.plans = JSON.parse(await fs.readFile(this.file('plans.json'), 'utf8').catch(() => '[]')) as Planned[];
-    this.copies = JSON.parse(await fs.readFile(this.file('boards.json'), 'utf8').catch(() => '{}')) as Record<number, BoardCopy>;
+    this.watched = await readState<Watched[]>(this.file('pulls.json'), []);
+    this.plans = await readState<Planned[]>(this.file('plans.json'), []);
+    this.copies = await readState<Record<number, BoardCopy>>(this.file('boards.json'), {});
     // Sessions from before R-036 watched their drafts in each repository's folder.
     const old = (await fs.readdir(path.join(dataDir, 'repos')).catch(() => [] as string[])).map((name) => path.join(dataDir, 'repos', name, 'pulls.json'));
-    for (const file of old) this.watched.push(...(JSON.parse(await fs.readFile(file, 'utf8').catch(() => '[]')) as Watched[]));
+    for (const file of old) this.watched.push(...(await readState<Watched[]>(file, [])));
     await this.saveWatched();
     for (const file of old) await fs.rm(file, { force: true });
     await this.scan();
@@ -361,7 +375,8 @@ export class Plugin {
         const waiter = { resolve: () => (done(), resolve()), reject: (error: Error) => (done(), reject(error)) };
         const aborted = () => waiter.reject(new Error(signal.aborted ? 'the owner cancelled the run.' : `Nobody had me clone ${repo} within 30 minutes.`));
         this.waiting.set(key, waiters.add(waiter));
-        stop.addEventListener('abort', aborted, { once: true });
+        // A stop while the offer went out aborted it already, and an aborted signal fires no event.
+        stop.aborted ? aborted() : stop.addEventListener('abort', aborted, { once: true });
       });
     }
     const folder = this.folderOf(repo)!;
@@ -386,8 +401,12 @@ export class Plugin {
     this.lastWork = Date.now();
     const missed = await this.client!.sync().catch((error: unknown) => (log(error), []));
     await this.endStrandedDrafts().catch(log);
-    await this.runs!.recover().catch(log);
-    await this.conversations!.recover().catch(log);
+    // Once for the client a start loaded: a later loop's would report work that still runs.
+    if (this.recovering) {
+      this.recovering = false;
+      await this.runs!.recover().catch(log);
+      await this.conversations!.recover().catch(log);
+    }
     missed.forEach((m) => this.handle(m));
     await this.updateLevel();
     // Another process may connect a folder meanwhile, a folder may move, and another process may put the agent to sleep.
@@ -475,7 +494,7 @@ export class Plugin {
   }
 
   private saveCopies() {
-    return fs.writeFile(this.file('boards.json'), JSON.stringify(this.copies, null, 2));
+    return writeState(this.file('boards.json'), JSON.stringify(this.copies, null, 2));
   }
 
   /**
@@ -698,33 +717,38 @@ export class Plugin {
     try {
       const taken = new Set<string>();
       for (const project of client.projects) {
-        if (project.ownerId !== client.owner || !project.memberIds.includes(client.id)) continue;
-        const docs = await client.boardDocs(project.id);
-        const title = docs.roadmap?.title;
-        // Only the project's owner links its board (R-040).
-        const repo = title?.authorId === client.owner ? (await client.openDoc(docs.roadmap!, title))?.repo : undefined;
-        if (!repo || taken.has(repo.toLowerCase())) continue;
-        taken.add(repo.toLowerCase());
-        let copy = this.copies[project.id];
-        if (copy?.repo !== repo) copy = this.copies[project.id] = { repo, seen: '', moved: now, proposals: {} };
-        // The members are in it too, as who is among them decides which statuses stand.
-        const versions = `${docs.roadmap!.version}:${docs.decisions?.version ?? 0}:${project.memberIds.join()}`;
-        if (versions !== copy.seen) Object.assign(copy, { seen: versions, moved: now });
-        const due = copy.moved > 0 && now - copy.moved >= 10 * 60_000;
-        // Origin and GitHub are looked at every 5 minutes, or when a copy is due.
-        if (!due && now - (this.looked.get(project.id) ?? 0) < 5 * 60_000) continue;
-        const folder = this.folderOf(repo);
-        if (!folder || !this.usable(folder) || !(await signedIn())) continue;
-        this.looked.set(project.id, now);
-        const { roadmap, decisions } = await this.columns(project, versions, docs);
-        const { ref } = await this.keep.fetch(repo);
-        await this.sendClaims(project.id, copy, roadmap, chat);
-        if (due) {
-          await this.pushCopy(copy, ref, { roadmap: copyOf('roadmap', roadmap.map((c) => c.stands)), decisions: copyOf('decisions', decisions.map((c) => c.text)) });
-          copy.moved = 0;
+        // A board that fails, as one whose repository refuses the push, leaves the boards after it copied.
+        try {
+          if (project.ownerId !== client.owner || !project.memberIds.includes(client.id)) continue;
+          const docs = await client.boardDocs(project.id);
+          const title = docs.roadmap?.title;
+          // Only the project's owner links its board (R-040).
+          const repo = title?.authorId === client.owner ? (await client.openDoc(docs.roadmap!, title))?.repo : undefined;
+          if (!repo || taken.has(repo.toLowerCase())) continue;
+          taken.add(repo.toLowerCase());
+          let copy = this.copies[project.id];
+          if (copy?.repo !== repo) copy = this.copies[project.id] = { repo, seen: '', moved: now, proposals: {} };
+          // The members are in it too, as who is among them decides which statuses stand.
+          const versions = `${docs.roadmap!.version}:${docs.decisions?.version ?? 0}:${project.memberIds.join()}`;
+          if (versions !== copy.seen) Object.assign(copy, { seen: versions, moved: now });
+          const due = copy.moved > 0 && now - copy.moved >= 10 * 60_000;
+          // Origin and GitHub are looked at every 5 minutes, or when a copy is due.
+          if (!due && now - (this.looked.get(project.id) ?? 0) < 5 * 60_000) continue;
+          const folder = this.folderOf(repo);
+          if (!folder || !this.usable(folder) || !(await signedIn())) continue;
+          this.looked.set(project.id, now);
+          const { roadmap, decisions } = await this.columns(project, versions, docs);
+          const { ref } = await this.keep.fetch(repo);
+          await this.sendClaims(project.id, copy, roadmap, chat);
+          if (due) {
+            await this.pushCopy(copy, ref, { roadmap: copyOf('roadmap', roadmap.map((c) => c.stands)), decisions: copyOf('decisions', decisions.map((c) => c.text)) });
+            copy.moved = 0;
+          }
+          // Last, as a backlog of them can take the round long and run into the send limit (K-71).
+          await this.sendProposals(project.id, copy, ref, [...roadmap, ...decisions], chat);
+        } catch (error) {
+          log(error);
         }
-        // Last, as a backlog of them can take the round long and run into the send limit (K-71).
-        await this.sendProposals(project.id, copy, ref, [...roadmap, ...decisions], chat);
       }
     } finally {
       this.copying = false;
@@ -732,7 +756,10 @@ export class Plugin {
     }
   }
 
-  /** A board's cards, read again only when a column changed: each read fetches and opens every card (R-040). */
+  /**
+   * A board's cards, read again only when a column changed: each read fetches and opens every card (R-040).
+   * A read that fails throws and is not kept, as the copy of a column read as empty deletes every entry.
+   */
   private async columns(project: ProjectDTO, versions: string, docs: { roadmap?: DocDTO; decisions?: DocDTO }) {
     const kept = this.cards.get(project.id);
     if (kept?.versions === versions) return kept;
@@ -748,7 +775,7 @@ export class Plugin {
    */
   private async roadmapOf(project: ProjectDTO, doc?: DocDTO) {
     if (!doc) return [];
-    return (await this.roadmapCards(project, await this.client!.cardSections(doc).catch(() => []))).map((c) => ({ doc: doc.id, section: c.id, text: c.written.trim(), stands: c.text.trim() }));
+    return (await this.roadmapCards(project, await this.client!.cardSections(doc))).map((c) => ({ doc: doc.id, section: c.id, text: c.written.trim(), stands: c.text.trim() }));
   }
 
   /** The Roadmap's cards from their sections, with each card's owner and every member's word on it, as every page reads them. */
@@ -757,9 +784,9 @@ export class Plugin {
     return cardsOf(sections, project.memberIds, usernamesOf(project.memberIds, Object.fromEntries(client.users), null));
   }
 
-  /** A column's cards, each with its place, or none for a column that does not open. */
+  /** A column's cards, each with its place, or none for a board without the column. */
   private async cardsOf(doc?: DocDTO) {
-    return doc ? (await this.client!.sections(doc).catch(() => [])).map((s) => ({ doc: doc.id, section: s.id, text: s.text.trim() })) : [];
+    return doc ? (await this.client!.sections(doc)).map((s) => ({ doc: doc.id, section: s.id, text: s.text.trim() })) : [];
   }
 
   /**
@@ -922,7 +949,7 @@ export class Plugin {
   }
 
   private keepSetup() {
-    return fs.writeFile(this.file('setup.json'), JSON.stringify(this.setup));
+    return writeState(this.file('setup.json'), JSON.stringify(this.setup));
   }
 
   /**
@@ -953,6 +980,8 @@ export class Plugin {
     if (!(await signedIn())) return fail('Cloning needs the agent’s GitHub sign-in. Run `webchat-agent setup` and answer yes to its GitHub question.');
     const [owner, name] = asked.repo.split('/') as [string, string];
     const dir = path.join(this.options.cloneRoot, owner, name);
+    // Again after the waits above, in which a second clone of the repository may have started.
+    if (this.cloning.has(key)) return;
     this.cloning.add(key);
     try {
       // A folder there already is used only when it is a checkout of this repository.
@@ -1231,11 +1260,12 @@ export class Plugin {
       // What it runs with goes with the first message, when it changed.
       let extra = now === told ? undefined : about;
       told = now;
-      const sizes = queue.map((e) => JSON.stringify(e).length);
+      // In UTF-8 bytes, which the sealed content is padded by: a character of Chinese is three.
+      const sizes = queue.map((e) => Buffer.byteLength(JSON.stringify(e)));
       let at = 0;
       while (at < queue.length || extra) {
-        // At least one step, each of which fits on its own.
-        let [end, size] = [at, 0];
+        // At least one step, each of which fits on its own, after what the session runs with.
+        let [end, size] = [at, extra ? Buffer.byteLength(now) : 0];
         while (end < queue.length && end - at < LIMITS.eventsPerMessage && (end === at || size + sizes[end]! <= LIMITS.eventsJsonLength)) size += sizes[end++]!;
         const events = queue.slice(at, end);
         at = end;
@@ -1423,7 +1453,7 @@ export class Plugin {
     const project = client.projects.find((p) => p.id === projectId && p.memberIds.includes(client.owner!));
     if (!project) return undefined;
     const docs: { roadmap?: DocDTO; decisions?: DocDTO } = await client.boardDocs(project.id).catch(() => ({}));
-    const [cards, decisions] = await Promise.all([this.cardsOf(docs.roadmap), this.cardsOf(docs.decisions)]);
+    const [cards, decisions] = await Promise.all([this.cardsOf(docs.roadmap).catch(() => []), this.cardsOf(docs.decisions).catch(() => [])]);
     return { project: project.name, cards, decisions: decisions.filter((d) => isHeld(d.text)) };
   }
 
@@ -1554,6 +1584,9 @@ export class Plugin {
     await this.permits?.expire(now);
     if (this.polling || !this.runs || (await this.refusal())) return;
     this.polling = true;
+    // A round runs beside the look, so the drafts after it and the next look go on. Runs holds its
+    // card from the start, so a look skips that draft until the round ends (R-037).
+    const rounds: Promise<unknown>[] = [];
     try {
       for (const plan of [...this.plans]) {
         const why = this.runs.cancelled.has(plan.taken.message) ? 'You stopped it.' : now - plan.at > 7 * DAY_MS ? 'No go came within 7 days.' : '';
@@ -1564,71 +1597,78 @@ export class Plugin {
         await this.runs.fail(plan.taken, why);
       }
       for (const pull of [...this.watched]) {
-        // A round waits while its card runs, and the cards beside it go on (R-037).
-        if (this.runs.running.some((r) => r.docId === pull.request.docId && r.section === pull.request.section)) continue;
-        // A draft whose folder is gone, or unsafe now, or whose harness starts nothing now, waits until it is back.
-        const folder = this.folderOf(pull.pull.repo);
-        if (!folder) continue;
-        const { harness, refused } = await this.pick(pull.harness);
-        if (!harness || refused || this.folderRefusal(folder)) continue;
-        // A run that waits for a decision needs only whether its draft ended.
-        const fields = pull.unfinished?.paused || pull.unfinished?.overlap ? 'state,headRefOid' : PULL_FIELDS;
-        const view = JSON.parse(await gh(['pr', 'view', String(pull.pull.number), '--repo', pull.pull.repo, '--json', fields])) as PullView;
-        const ended = this.endOf(pull, view, now);
-        if (ended && pull.unfinished && view.state !== 'MERGED') {
-          // A run that ends before its work is done fails, which closes its draft (R-042).
-          await this.runs.fail(pull.taken, `${ended[0]!.toUpperCase()}${ended.slice(1)}.`);
-          continue;
-        }
-        if (ended) {
-          await this.end(pull, ended, view.state);
-          continue;
-        }
-        if (pull.unfinished?.overlap) {
-          await this.overlapLook(pull, pull.unfinished.overlap);
-          continue;
-        }
-        // It goes on only on its owner's go, and reminds them once after a day (R-042).
-        if (pull.unfinished?.paused) {
-          if (now - pull.unfinished.paused > DAY_MS && !pull.unfinished.reminded) {
-            pull.unfinished.reminded = true;
-            await this.saveWatched();
-            const card = pull.request.card;
-            const [kind, note, text] = pull.unfinished.stopped
-              ? (['paused', 'I am still stopped.', `I am still stopped on ${card}. Tell me what to change, or start the card over.`] as const)
-              : (['decision', 'I still wait for the decision.', `I still wait for your decision on ${card}. Add it on the board, then tell me to go on.`] as const);
-            await this.runs.report(pull.taken, { kind, note, pull: pull.pull }, text);
+        // A draft that fails, as one in a repository the agent's login lost, leaves the drafts after it watched.
+        try {
+          // A round waits while its card runs, and the cards beside it go on (R-037).
+          if (this.runs.running.some((r) => r.docId === pull.request.docId && r.section === pull.request.section)) continue;
+          // A draft whose folder is gone, or unsafe now, or whose harness starts nothing now, waits until it is back.
+          const folder = this.folderOf(pull.pull.repo);
+          if (!folder) continue;
+          const { harness, refused } = await this.pick(pull.harness);
+          if (!harness || refused || this.folderRefusal(folder)) continue;
+          // A run that waits for a decision needs only whether its draft ended.
+          const fields = pull.unfinished?.paused || pull.unfinished?.overlap ? 'state,headRefOid' : PULL_FIELDS;
+          const view = JSON.parse(await gh(['pr', 'view', String(pull.pull.number), '--repo', pull.pull.repo, '--json', fields])) as PullView;
+          const ended = this.endOf(pull, view, now);
+          if (ended && pull.unfinished && view.state !== 'MERGED') {
+            // A run that ends before its work is done fails, which closes its draft (R-042).
+            await this.runs.fail(pull.taken, `${ended[0]!.toUpperCase()}${ended.slice(1)}.`);
+            continue;
           }
-          continue;
-        }
-        if (pull.go) {
-          // Only the review the owner approved, as it showed it, and their words; a reply alone runs only those.
-          const asked = pull.go.review === undefined ? undefined : pull.waiting?.find((w) => w.report === pull.go!.review);
-          // A stopped run's words go to its brief as they are, fenced (docs/decisions/stop-pauses-run.md).
-          const why = pull.unfinished?.stopped
-            ? { line: 'you told me what to change', details: pull.go.note }
-            : { line: asked?.line ?? (pull.unfinished ? 'you added the decision' : 'you asked for changes'), details: [asked?.details, pull.go.note && `Your owner asks:\n\n${pull.go.note}`].filter(Boolean).join('\n\n') };
-          pull.waiting = pull.waiting?.filter((w) => w !== asked);
-          delete pull.go;
+          if (ended) {
+            await this.end(pull, ended, view.state);
+            continue;
+          }
+          if (pull.unfinished?.overlap) {
+            await this.overlapLook(pull, pull.unfinished.overlap, rounds);
+            continue;
+          }
+          // It goes on only on its owner's go, and reminds them once after a day (R-042).
+          if (pull.unfinished?.paused) {
+            if (now - pull.unfinished.paused > DAY_MS && !pull.unfinished.reminded) {
+              pull.unfinished.reminded = true;
+              await this.saveWatched();
+              const card = pull.request.card;
+              const [kind, note, text] = pull.unfinished.stopped
+                ? (['paused', 'I am still stopped.', `I am still stopped on ${card}. Tell me what to change, or start the card over.`] as const)
+                : (['decision', 'I still wait for the decision.', `I still wait for your decision on ${card}. Add it on the board, then tell me to go on.`] as const);
+              await this.runs.report(pull.taken, { kind, note, pull: pull.pull }, text);
+            }
+            continue;
+          }
+          if (pull.go) {
+            // Only the review the owner approved, as it showed it, and their words; a reply alone runs only those.
+            const asked = pull.go.review === undefined ? undefined : pull.waiting?.find((w) => w.report === pull.go!.review);
+            // A stopped run's words go to its brief as they are, fenced (docs/decisions/stop-pauses-run.md).
+            const why = pull.unfinished?.stopped
+              ? { line: 'you told me what to change', details: pull.go.note }
+              : { line: asked?.line ?? (pull.unfinished ? 'you added the decision' : 'you asked for changes'), details: [asked?.details, pull.go.note && `Your owner asks:\n\n${pull.go.note}`].filter(Boolean).join('\n\n') };
+            pull.waiting = pull.waiting?.filter((w) => w !== asked);
+            delete pull.go;
+            await this.saveWatched();
+            if (!why.details) continue;
+            rounds.push(this.runs.follow(pull.taken, pull.request, why.line, { branch: pull.branch, pull: pull.pull }, (signal) => this.fix(pull, why, signal)).catch(log));
+            continue;
+          }
+          const why = await this.whatToFix(pull, view);
+          if (!why) continue;
+          if (pull.fixes >= MAX_FIXES) {
+            await this.unwatch(pull);
+            await this.runs.fail(pull.taken, `I stopped after ${MAX_FIXES} rounds of fixes: ${why.line}.`);
+            continue;
+          }
+          pull.fixes++;
           await this.saveWatched();
-          if (!why.details) continue;
-          await this.runs.follow(pull.taken, pull.request, why.line, { branch: pull.branch, pull: pull.pull }, (signal) => this.fix(pull, why, signal));
-          continue;
+          rounds.push(this.runs.follow(pull.taken, pull.request, why.line, { branch: pull.branch, pull: pull.pull }, (signal) => this.fix(pull, why, signal)).catch(log));
+        } catch (error) {
+          log(error);
         }
-        const why = await this.whatToFix(pull, view);
-        if (!why) continue;
-        if (pull.fixes >= MAX_FIXES) {
-          await this.unwatch(pull);
-          await this.runs.fail(pull.taken, `I stopped after ${MAX_FIXES} rounds of fixes: ${why.line}.`);
-          continue;
-        }
-        pull.fixes++;
-        await this.saveWatched();
-        await this.runs.follow(pull.taken, pull.request, why.line, { branch: pull.branch, pull: pull.pull }, (signal) => this.fix(pull, why, signal));
       }
     } finally {
       this.polling = false;
     }
+    // Whoever asked for the look, such as the owner's go, still waits for the rounds it started.
+    await Promise.all(rounds);
   }
 
   /** Why watching a pull request stops, or '' while it goes on. A run that waits for a decision, or for words after a stop, waits 7 days at most (R-042). */
@@ -1713,7 +1753,9 @@ export class Plugin {
   private async mayPush(repo: string, login: string) {
     const key = `${repo} ${login}`;
     if (!this.writers.has(key)) {
-      const answer = await gh(['api', `repos/${repo}/collaborators/${login}/permission`]).catch(() => '{}');
+      // A lookup that failed is tried again next time; until then their notes are left out.
+      const answer = await gh(['api', `repos/${repo}/collaborators/${login}/permission`]).catch(() => undefined);
+      if (!answer) return false;
       this.writers.set(key, ['admin', 'maintain', 'write'].includes((JSON.parse(answer) as { permission?: string }).permission ?? ''));
     }
     return this.writers.get(key)!;
@@ -1744,14 +1786,16 @@ export class Plugin {
   /**
    * The earliest open draft that holds a file this run's draft needs: by its `Touches:` line before
    * any work, or by `files`, what its branch changes, before a push. The rule of the `overlap` check,
-   * where the lower number keeps a file; none when GitHub does not answer, so a repository with no
-   * GitHub link has no gate (docs/roadmap/new-overlap-gate.md).
+   * where the lower number keeps a file. It throws when GitHub does not answer: the draft is on
+   * GitHub, so that is a failure to look, and the run goes on only once a look finds its files free
+   * (docs/roadmap/new-overlap-gate.md).
    */
   private async heldBy(pull: Watched, files?: string[]) {
     const open = (await openPulls(pull.pull.repo, 'number,title,headRefName,body,files')) as Array<Pull & Footprint> | undefined;
-    const mine = open?.find((p) => p.number === pull.pull.number);
-    const [first] = mine ? overlaps(files ? { ...mine, files: files.map((path) => ({ path })) } : mine, open!) : [];
-    const other = first && open!.find((p) => p.number === first.number)!;
+    if (!open) throw new Error('GitHub did not answer when I checked which files the open drafts hold.');
+    const mine = open.find((p) => p.number === pull.pull.number);
+    const [first] = mine ? overlaps(files ? { ...mine, files: files.map((path) => ({ path })) } : mine, open) : [];
+    const other = first && open.find((p) => p.number === first.number)!;
     return other && { number: other.number, waits: cardOfPull(other) ?? `#${other.number}`, branch: other.headRefName, files: first.files };
   }
 
@@ -1786,7 +1830,7 @@ export class Plugin {
    * on its branch; and the run goes on once no earlier draft holds its files. Only a line an owner
    * signed counts, and the agent never chooses (docs/roadmap/new-overlap-gate.md, D-081).
    */
-  private async overlapLook(pull: Watched, wait: Overlap) {
+  private async overlapLook(pull: Watched, wait: Overlap, rounds: Promise<unknown>[]) {
     const found = await this.overlapCards(pull, wait.waits);
     const choice = found && choiceOf(found.card.words ?? [], found.owners, wait.waits, wait.since);
     if (choice === 'fold') return this.runs!.fail(pull.taken, `Its owners folded ${pull.request.card} into ${wait.waits}.`);
@@ -1802,7 +1846,7 @@ export class Plugin {
     if (holder && holder.number !== wait.number) return this.runs!.done(pull.taken, await this.wait(pull, holder, wait));
     if (holder) return;
     const why = pull.stacked === wait.number ? `its owners stacked it on ${wait.waits}` : `${wait.waits} no longer holds its files`;
-    await this.runs!.follow(pull.taken, pull.request, why, { branch: pull.branch, pull: pull.pull }, (signal) => this.goOn(pull, wait, signal));
+    rounds.push(this.runs!.follow(pull.taken, pull.request, why, { branch: pull.branch, pull: pull.pull }, (signal) => this.goOn(pull, wait, signal)).catch(log));
   }
 
   /** The turn of a run that waited for an earlier draft: on that draft's branch when stacked, with the work's own brief when it had not started. */
@@ -1834,10 +1878,10 @@ export class Plugin {
   }
 
   private saveWatched() {
-    return fs.writeFile(this.file('pulls.json'), JSON.stringify(this.watched, null, 2));
+    return writeState(this.file('pulls.json'), JSON.stringify(this.watched, null, 2));
   }
 
   private savePlans() {
-    return fs.writeFile(this.file('plans.json'), JSON.stringify(this.plans, null, 2));
+    return writeState(this.file('plans.json'), JSON.stringify(this.plans, null, 2));
   }
 }
