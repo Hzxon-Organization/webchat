@@ -19,9 +19,9 @@ docs/decisions.md that explains it. The process itself is in AGENTS.md.
 - The `overlap` check blocks a pull request that changes a file a lower-numbered open one changes, unless its body says `After #12` or `Stacked on #12`; files under `docs/roadmap/` and `docs/decisions/`, `agent/board` and Release Please never count (docs/decisions/new-overlap-blocks.md).
 - `scripts/claim.sh -t` writes the `Touches:` line on its own line after `Claims K-12`, never inside it; `overlap` reads it for a draft with no diff (docs/decisions/new-overlap-blocks.md).
 - Never use the union driver for `docs/roadmap.md`, where entries move (D-076).
-- While `docs/roadmap.md` has the copy mark, `unique-ids` does not count `docs/roadmap/<id>.md` files against it (D-117).
-- A change to `docs/` or Markdown alone skips typecheck, tests and build, so no check may read those files (D-076).
-- "Protect main" requires `checks`, `unique-ids`, `board-copy`, `room` and `overlap` on the newest main, squash only, with no merge queue or auto-merge (D-076).
+- The `checks` job's id check reads only `docs/decisions.md` and `docs/roadmap.md`, never `docs/roadmap/<id>.md` files, which change entries the copy has (D-063, D-117).
+- A change to `docs/` or Markdown alone skips typecheck, tests and build, so none of those may read docs files; the id and board-copy steps run first, on every change (D-076).
+- "Protect main" requires `checks`, `room` and `overlap` on the newest main, squash only, with no merge queue or auto-merge (D-076).
 - CI runs on the owner's self-hosted runners and spends no Actions minutes; Release Please runs only on the Linux one (docs/decisions/self-hosted-ci.md).
 - A self-hosted runner keeps its folders between jobs, so a job writes outside its checkout only under `$RUNNER_TEMP` (docs/decisions/self-hosted-ci.md).
 - The release's `agent` job needs `gh` installed on both runners (docs/decisions/self-hosted-ci.md).
