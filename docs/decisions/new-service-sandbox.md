@@ -1,4 +1,4 @@
-### D: The self-hosted service runs in a strict systemd sandbox
+### D: The production service runs in a strict systemd sandbox
 
 Status: Proposed.
 
@@ -10,5 +10,5 @@ the server faces the internet through Funnel and holds every account's sealed ke
 or a dependency should reach as little of the machine as possible. It keeps the network, which
 GitHub and push need, and writable executable memory, which V8's JIT needs. A blocked call fails
 with EPERM rather than killing Node, so libuv and V8 fall back. Cost: a server change that starts a
-process, opens another kind of socket or writes outside the files folder fails only on the
-self-hosted server, until the unit allows it.
+process, opens another kind of socket or writes outside the files folder works in development but
+fails in production, until the unit allows it.
