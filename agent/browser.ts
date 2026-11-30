@@ -126,6 +126,10 @@ const START_MS = 120_000;
 /** How much of its output the tool returns. */
 const TAIL = 4000;
 
+/** Every lab with a dev server, which is a process group of its own that no service stop reaches. */
+const running = new Set<Lab>();
+process.on('exit', () => running.forEach((lab) => lab.stop()));
+
 export class Lab {
   private dev?: ChildProcess;
 
@@ -181,6 +185,7 @@ export class Lab {
     const readable = [cwd, this.tmp, ...(node ? [path.dirname(path.dirname(await fs.realpath(node)))] : [])];
     const profile = devProfile({ ports: this.ports, writable: [cwd, this.tmp], readable, secrets: this.secrets });
     const child = (this.dev = spawn('/usr/bin/sandbox-exec', ['-p', profile, '/bin/sh', '-c', command], { cwd, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] }));
+    running.add(this);
     let output = '';
     const take = (chunk: Buffer) => (output = (output + chunk.toString()).slice(-TAIL));
     child.stdout!.on('data', take);
@@ -210,6 +215,7 @@ export class Lab {
       }
     }
     this.dev = undefined;
+    running.delete(this);
   }
 
   async close() {

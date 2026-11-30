@@ -45,4 +45,6 @@ case ":$PATH:" in
   *":$dir:"*) ;;
   *) echo "Add $dir to your PATH to type webchat-agent in a new terminal." ;;
 esac
-"$dir/webchat-agent" setup "$@"
+# exec, so this shell's arguments, which hold the pairing code, leave the process list; exec skips the trap.
+rm -rf "$tmp"
+exec "$dir/webchat-agent" setup "$@"

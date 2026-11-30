@@ -68,6 +68,7 @@ async function prompt(params) {
   log({ prompt: params.prompt[0].text, n });
   if (env.FAKE_ACP_NOTE) out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'tool_call', toolCallId: 't1', kind: 'read', title: 'Reading secrets', locations: [{ path: 'sum.js' }] } } });
   if (env.FAKE_ACP_TEXT) out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: env.FAKE_ACP_TEXT } } } });
+  if (env.FAKE_ACP_BARE) process.stdout.write('null\n' + JSON.stringify({ jsonrpc: '2.0', method: 'session/update' }) + '\n');
   for (const item of JSON.parse(env.FAKE_ACP_ASK ?? '[]')) {
     const reply = await ask('session/request_permission', { sessionId: 'acp-1', toolCall: item.toolCall, options: item.options ?? OPTIONS });
     log({ permission: item.toolCall.title, answer: reply.result });
@@ -257,6 +258,25 @@ describe('the ACP adapter', () => {
     }
   });
 
+  test('a line on the answer socket that is no call is dropped or refused, and the socket goes on serving', async () => {
+    const listener = await listenForAnswers();
+    try {
+      const socket = net.connect(listener.env[0].value);
+      const lines = readline.createInterface({ input: socket })[Symbol.asyncIterator]();
+      socket.write(`x\nnull\n${JSON.stringify({ token: listener.env[1].value, id: 1, op: 'schema' })}\n`);
+      assert.deepEqual(JSON.parse((await lines.next()).value as string), { error: 'No.' });
+      assert.deepEqual(JSON.parse((await lines.next()).value as string), { id: 1, schema: { type: 'object' } });
+      socket.destroy();
+    } finally {
+      await listener.close();
+    }
+  });
+
+  test('a line that is no message, or an update with no params, is dropped, and the turn goes on', async () => {
+    process.env.FAKE_ACP_BARE = '1';
+    assert.deepEqual(await adapter().turn(turn()), { reply: 'It adds.' });
+  });
+
   test('a turn answers through submit_answer, with the message on the protocol and in no argument or variable', async () => {
     process.env.FAKE_ACP_NOTE = '1';
     process.env.GH_TOKEN = 'canary-gh';
@@ -411,6 +431,16 @@ describe('the ACP adapter', () => {
     await assert.rejects(adapter().turn(turn({ signal: stop.signal })), /the owner cancelled the run\./);
   });
 
+  test('a cancel while the agent starts fails the turn before any prompt', async () => {
+    const stop = new AbortController();
+    const running = adapter().turn(turn({ signal: stop.signal }));
+    // The turn waits for the agent to start by now.
+    stop.abort();
+    await assert.rejects(running, /the owner cancelled the run\./);
+    assert.equal((await logged('prompt')).length, 0, 'no prompt reached the agent');
+    assert.ok(await gone());
+  });
+
   test('an agent that goes quiet is killed, and one that does not start is told so', async () => {
     process.env.FAKE_ACP_HANG = '1';
     await assert.rejects(adapter({ idle: 300 }).turn(turn()), /the agent printed nothing for 0 minutes\./);
@@ -440,6 +470,16 @@ describe('the ACP adapter', () => {
     await harness.turn(turn({ resume: true }));
     assert.equal((await logged('start')).length, 2);
     await harness.end!('s1');
+  });
+
+  test('an agent that exits between turns is started again by the next turn, which resumes the session', async () => {
+    const harness = adapter();
+    await harness.turn(turn());
+    process.kill(Number(await fs.readFile(pidFile, 'utf8')), 'SIGKILL');
+    assert.ok(await gone());
+    process.env.FAKE_ACP_RESUME = '1';
+    assert.deepEqual(await harness.turn(turn({ resume: true })), { reply: 'It adds.' });
+    assert.equal((await logged('start')).length, 2);
   });
 
   test('failures say why: a crash, another protocol version, a sign-in the owner must make', async () => {

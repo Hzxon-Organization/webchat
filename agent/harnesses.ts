@@ -59,7 +59,7 @@ export const supportedList = (kinds = SUPPORTED) => kinds.map((s) => `${s.id} ($
  */
 async function usualFolders(home: string) {
   const nvm = path.join(home, '.nvm', 'versions', 'node');
-  const newest = (await fs.readdir(nvm).catch(() => [] as string[])).sort().at(-1);
+  const newest = (await fs.readdir(nvm).catch(() => [] as string[])).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).at(-1);
   return [
     path.join(home, '.local', 'bin'),
     path.join(home, '.claude', 'local'),

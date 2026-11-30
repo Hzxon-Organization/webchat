@@ -126,6 +126,17 @@ describe('the room', () => {
     assert.ok(room.runner);
   });
 
+  test('a connection says hello once, so a runner that closes always gives up its place', async () => {
+    const line = (id: number, method: string, params: object) => `${JSON.stringify({ id, method, params })}\n`;
+    const hello = (role: string) => ({ role, version: VERSION, uid: 1, user: 'u', home: '/h' });
+    const said = (await talk(file, line(1, 'hello', hello('runner')) + line(2, 'hello', hello('cli')))).toString().trim().split('\n').map((l) => JSON.parse(l) as { result?: unknown; error?: { message: string } });
+    assert.deepEqual(said[0]?.result, { version: VERSION });
+    assert.match(said[1]?.error?.message ?? '', /hello/);
+    await wait(50);
+    assert.equal(room.runner, undefined);
+    await runner();
+  });
+
   test('lets the updater ask what runs at any version, and nothing else, without taking a runner’s place', async () => {
     running = ['K-1', 'your question'];
     assert.deepEqual(await askUpdater(file), { version: VERSION, busy: ['K-1', 'your question'] });
@@ -206,6 +217,17 @@ describe('the room', () => {
     assert.ok(signal.aborted, 'what waits on the runner learns it is gone');
   });
 
+  test('a cancel that comes before the turn is sent stops it there', async () => {
+    let ran = false;
+    work = async () => ((ran = true), { note: 'done' });
+    await runner();
+    const controller = new AbortController();
+    controller.abort();
+    await assert.rejects(room.bench.turn(job(root), { signal: controller.signal }), /the owner cancelled the run/);
+    assert.equal(ran, false, 'the harness never ran');
+    assert.equal(room.turns.size, 0);
+  });
+
   test('the command line asks through the socket: connect, link, card, sleep, wake and status', async () => {
     assert.deepEqual(await callRoom(file, 'request', { kind: 'connect', repo: 'acme/app', dir: '/home/o/app' }, VERSION), { text: 'Asked to connect acme/app.' });
     assert.deepEqual(await callRoom(file, 'request', { kind: 'card', repo: 'acme/app', file: 'docs/roadmap/new-x.md', text: '### R: X' }, VERSION), { text: 'Added.', card: 'R-7' });
@@ -267,6 +289,15 @@ describe('the room', () => {
     assert.equal((await put(room.transfer(over, 'put'), 3, 'hello')).length, 0, 'more than it said');
     await wait(50);
     assert.equal(await fs.stat(over).then(() => true, () => false), false, 'and nothing is left of it');
+  });
+
+  test('a bundle the keyholder refuses fails its call, and the runner stays', async () => {
+    // It says it weighs more than a bundle may, so the keyholder ends the socket while the bytes still go.
+    const bundle = async ({ file: out }: { file: string }) => (await fs.writeFile(out, Buffer.alloc(8 * 1024 * 1024)), { head: 'a'.repeat(40), bytes: 513 * 1024 * 1024, sha256: '0'.repeat(64) });
+    closers.push((await connectRunner({ file, bench: { bundle } as unknown as LocalBench, version: VERSION })).close);
+    await assert.rejects(room.bench.bundle({ worktree: root, branch: 'agent/k-7', since: 'a'.repeat(40), file: path.join(root, 'in.bundle') }), /The keyholder did not take the bytes/);
+    await wait(50);
+    assert.ok(room.runner);
   });
 
   describe('with git', () => {

@@ -82,7 +82,7 @@ export class Conversations {
     private readonly client: AgentClient,
     private readonly file: string,
     private readonly answer: Answerer,
-    /** Called when a conversation ends, so its harness can end what it keeps for the session. */
+    /** Called when a conversation ends, or a session it leaves, so its harness can end what it keeps for the session. */
     private readonly onEnd: (conversation: Conversation) => void = () => undefined,
     /** Removes an ended conversation's scratch copy, wherever it is kept. */
     private readonly drop: (scratch: string) => Promise<void> = (scratch) => fs.rm(scratch, { recursive: true, force: true }),
@@ -106,7 +106,10 @@ export class Conversations {
   async recover() {
     for (const conversation of this.list.filter((c) => c.working)) {
       conversation.working = false;
-      if (!conversation.answered) conversation.session = randomUUID();
+      if (!conversation.answered) {
+        this.onEnd(conversation);
+        conversation.session = randomUUID();
+      }
       await this.say(conversation, 'failed', 'I stopped, because Claude Code closed on your laptop. Send it again.').catch(() => undefined);
     }
     await this.save();
@@ -197,8 +200,12 @@ export class Conversations {
           await this.client.send(conversation.chat, { text: `${card.kind === 'D' ? 'Decision' : 'Card'} draft: ${card.title}`, prompt: { kind: 'answer', to: conversation.root, card } });
         }
       } catch (error) {
-        // Claude may have kept the session it started, so a turn that starts afresh takes a new one.
-        if (!conversation.answered) conversation.session = randomUUID();
+        // Claude may have kept the session it started, so a turn that starts afresh takes a new one,
+        // and what the old one kept, such as its process and lab, ends.
+        if (!conversation.answered) {
+          this.onEnd(conversation);
+          conversation.session = randomUUID();
+        }
         if (!conversation.answered && input !== conversation.prompt) conversation.prompt = `${conversation.prompt}\n\n${input}`;
         await this.say(conversation, 'failed', stop.signal.aborted ? 'I stopped, as you asked.' : `I could not answer. ${messageOf(error)}`).catch(() => undefined);
       } finally {

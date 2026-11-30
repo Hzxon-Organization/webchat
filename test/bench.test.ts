@@ -7,6 +7,7 @@ import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { promisify } from 'node:util';
 import { LocalBench, PrerequisitesMissing } from '../agent/bench.ts';
+import { Lab } from '../agent/browser.ts';
 import type { Harness } from '../agent/harness.ts';
 import { Quiet } from '../agent/runner.ts';
 
@@ -175,5 +176,51 @@ describe('the bench', () => {
     assert.deepEqual(await run(async () => true), { allowed: [true, false, true], asked: ['Read a.js'] }, 'the command passes, and one that names a secret is still refused');
     assert.deepEqual((await run(async () => false)).asked, ['PORT=3001 npm test', 'Read a.js']);
     assert.deepEqual((await run()).asked, ['PORT=3001 npm test', 'Read a.js'], 'a harness that does not say so keeps asking');
+  });
+
+  test('moves a scratch copy without obeying what the model wrote in its .git', async () => {
+    await commit('gone.txt', 'gone\n', 'Add gone');
+    const dir = path.join(root, 'asked');
+    await bench.clone(dir, 'acme/app', await base('asked'), 'origin/main');
+    const was = await git(dir, 'rev-parse', 'origin/main');
+    const { scratch, fetched } = await bench.scratch({ dir, base: 'origin/main', tip: was });
+    // The copy is the turn's working folder, so the model can plant a filter whose command a checkout runs.
+    const ran = path.join(root, 'filter-ran');
+    await fs.appendFile(path.join(scratch, '.git', 'config'), `[filter "x"]\n\tsmudge = touch '${ran}'; cat\n`);
+    await fs.mkdir(path.join(scratch, '.git', 'info'), { recursive: true });
+    await fs.writeFile(path.join(scratch, '.git', 'info', 'attributes'), '* filter=x\n');
+    await git(source, 'rm', '-q', 'gone.txt');
+    const now = await commit('moved.txt', 'moved\n', 'Move');
+    await bench.take(dir, await base('asked-next', `^${was}`), 'origin/main');
+    assert.deepEqual(await bench.scratch({ scratch, dir, base: 'origin/main', tip: now, fetched }), { scratch, fetched: now });
+    assert.equal(await fs.access(ran).then(() => true, () => false), false, 'the planted filter never ran');
+    assert.equal(await git(scratch, 'rev-parse', 'HEAD'), now);
+    assert.equal(await fs.access(path.join(scratch, 'gone.txt')).then(() => true, () => false), false, 'a file the new tip lacks is gone');
+    assert.equal(await git(scratch, 'diff', '--name-status', was, now), 'D\tgone.txt\nA\tmoved.txt', 'both tips are in the copy, for the diff the turn is told to run');
+  });
+
+  test('a lab that does not open fails its turn alone, and the next turn opens one again', async () => {
+    const work = path.join(root, 'lab-work');
+    await fs.mkdir(work);
+    const harness = { name: 'Fake', secrets: [], turn: async () => 'Done.', offers: () => ({ knobs: [] }), apply: async () => undefined } as unknown as Harness;
+    const bench = new LocalBench([harness], undefined, path.join(root, 'lab-keys'));
+    const run = () =>
+      bench.turn(
+        { harness: 'Fake', cwd: work, session: 's', resume: false, message: '', schema: {}, schemas: [], setup: { claudeMd: false, skills: [], noAttribution: false } },
+        { signal: new AbortController().signal, permit: () => ({ ask: async () => ({ allow: true }), quiet: new Quiet(), done: () => undefined }) },
+      );
+    const open = Lab.open;
+    let opened = 0;
+    Lab.open = async () => {
+      if (++opened === 1) throw new Error('No free port.');
+      return undefined;
+    };
+    try {
+      await assert.rejects(run(), /No free port/);
+      assert.equal((await run()).answer, 'Done.');
+      assert.equal(opened, 2);
+    } finally {
+      Lab.open = open;
+    }
   });
 });

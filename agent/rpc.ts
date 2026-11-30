@@ -37,7 +37,8 @@ export class Peer {
     readline.createInterface({ input }).on('line', (line) => {
       let message: Message;
       try {
-        message = JSON.parse(line) as Message;
+        // A line of `null` would throw below, which ends the process.
+        message = (JSON.parse(line) ?? {}) as Message;
       } catch {
         return;
       }
