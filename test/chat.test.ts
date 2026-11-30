@@ -1899,6 +1899,24 @@ describe('chat server', () => {
     apns.failing.delete(bobPhoneToken);
   });
 
+  test('Bark: a phone that sends one install’s key and another’s token keeps its key', async () => {
+    const register = async (token: string, key = '') =>
+      fetch(`${bobServerUrl}/register?devicetoken=${token}${key && `&key=${key}`}`);
+    const older = ((await (await register('cd'.repeat(32))).json()) as Registered).data.key;
+    await sleep(5);
+    await register('ef'.repeat(32));
+    // Such as a backup of the older install restored on the phone that made the newer one.
+    const restored = await register('ef'.repeat(32), older);
+    assert.equal(restored.status, 200);
+    assert.equal(((await restored.json()) as Registered).data.key, older);
+    assert.deepEqual(
+      (await bob.request<BarkDTO>('GET', '/bark')).data.link!.devices.map((d) => d.key),
+      [older],
+      'the other install had the same token, so it was this phone',
+    );
+    await instance.sql.query('DELETE FROM webchat.bark_devices WHERE device_key = $1', [older]);
+  });
+
   test('Bark: unlinking ends the alerts and the server URL', async () => {
     assert.equal((await fetch(`${bobServerUrl}/register?devicetoken=${bobPhoneToken}`)).status, 200);
     assert.equal((await bob.request<BarkDTO>('GET', '/bark')).data.link!.devices.length, 1);
