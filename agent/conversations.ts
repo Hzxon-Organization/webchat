@@ -5,10 +5,11 @@
 // a prompt, reply or cancel from anyone else does nothing. Answers and failures are messages that
 // name the conversation by its prompt's signed client id, as run reports name their request
 // (D-086). In a group or a channel the agent is in, its owner's message that mentions it is a
-// prompt too, and the chat's later mentions go on with it (R-078, D-169).
+// prompt too, and the chat's later mentions go on with it (R-078, D-169). A teammate's mention there
+// gets a talk-only turn of its own, which keeps no conversation (R-079).
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
-import { LIMITS, type CardAskDTO, type CardDraftDTO, type MessageDTO, type PermissionMode } from '../shared/types.ts';
+import { LIMITS, type CardAskDTO, type CardDraftDTO, type ConversationDTO, type MessageDTO, type PermissionMode } from '../shared/types.ts';
 import { fence } from './briefs.ts';
 import type { AgentClient, OpenedMessage } from './client.ts';
 import { messageOf, REQUEST_TTL_MS } from './runs.ts';
@@ -64,7 +65,12 @@ export interface Conversation {
 }
 
 /** One turn: the owner's words in, the answer out, with drafts when they asked for them. Where the background Claude runs. */
-export type Answerer = (job: { conversation: Conversation; input: string; resume: boolean; signal: AbortSignal; card?: CardAskDTO }) => Promise<{ reply: string; drafts?: CardDraftDTO[] }>;
+export type Answerer = (job: { conversation: Conversation; input: string; resume: boolean; signal: AbortSignal; card?: CardAskDTO; talk?: true }) => Promise<{ reply: string; drafts?: CardDraftDTO[] }>;
+
+/** What a teammate reads above a talk-only answer, so they know what it could not do (R-079). */
+export const TALK_ONLY = '*A talk-only answer: I see only what this chat said and, in a channel, its project’s board. I cannot read files, run anything or reach GitHub.*';
+
+const HOUR_MS = 60 * 60_000;
 
 type Handover = { harness: string; own?: boolean };
 
@@ -81,6 +87,8 @@ export class Conversations {
   private readonly turns = new Map<string, { chain: Promise<void>; stops: Set<AbortController> }>();
   /** The file's last write, which the next one waits for, so two writes never interleave. */
   private written: Promise<void> = Promise.resolve();
+  /** When each teammate's talk-only turns ran this hour, and whether they heard of the limit. Not on disk. */
+  private readonly asked = new Map<number, { at: number[]; told?: boolean }>();
 
   constructor(
     private readonly client: AgentClient,
@@ -90,6 +98,8 @@ export class Conversations {
     private readonly onEnd: (conversation: Conversation) => void = () => undefined,
     /** Removes an ended conversation's scratch copy, wherever it is kept. */
     private readonly drop: (scratch: string) => Promise<void> = (scratch) => fs.rm(scratch, { recursive: true, force: true }),
+    /** Whether a teammate's mention may get a talk-only turn now: the owner left it on, and a linked harness offers it (R-079). */
+    private readonly talks: () => Promise<boolean> = async () => false,
   ) {}
 
   /** Whether a turn runs or waits for one, which keeps an agent that goes to sleep awake (K-66). */
@@ -126,7 +136,8 @@ export class Conversations {
     if (message.security !== 'encrypted' || !prompt || (prompt.kind !== 'prompt' && prompt.kind !== 'reply' && prompt.kind !== 'cancel')) return;
     // The owner, in a chat with this agent; the signature checked the sender against the pins (D-089).
     const chat = this.client.conversations.get(message.conversationId);
-    if (message.senderId !== this.client.owner || !chat) return;
+    if (!chat) return;
+    if (message.senderId !== this.client.owner) return chat.type === 'direct' ? undefined : this.teammate(message, chat);
     // In a group or a channel, only a prompt that mentions this agent, which goes on with the chat's conversation (R-078, D-169).
     const mention = chat.type === 'direct' ? undefined : message.id;
     if (mention && (prompt.kind !== 'prompt' || prompt.agent !== this.client.id)) return;
@@ -199,7 +210,8 @@ export class Conversations {
         await this.save();
         // Until a turn has answered, each turn starts afresh with the prompt and what came since.
         const words = conversation.answered || input === conversation.prompt ? input : `${conversation.prompt}\n\n${input}`;
-        const asked = handover ? summaryAsk(handover) : mention ? await this.inChat(conversation, mention, words) : words;
+        const where = this.client.conversations.get(conversation.chat)?.type === 'channel' ? 'a channel' : 'a group';
+        const asked = handover ? summaryAsk(handover) : mention ? await this.inChat(conversation, mention, `Your owner mentions you in ${where} of their team, where every member reads your answer. Draft no cards there. Their words:`, words) : words;
         const { reply, drafts = [] } = await this.answer({ conversation, input: asked, resume: conversation.answered, signal: stop.signal, card });
         conversation.answered = true;
         if (mention) conversation.read = mention;
@@ -234,21 +246,58 @@ export class Conversations {
   }
 
   /**
-   * The owner's words in a group or a channel, with what the chat said before them since the last turn
-   * read it: at most one page, LIMITS.pageSize messages, fenced as teammates' text (R-078, D-104).
+   * A teammate's mention, as a talk-only turn with no tool, which keeps nothing (R-079, D-169). It
+   * counts only as signed by a member of a chat that the owner is in too, so the owner reads every
+   * question and answer, within 10 minutes, once per client id, and within the teammate's hourly
+   * limit. Anything else gets no answer.
    */
-  private async inChat(conversation: Conversation, mention: number, words: string) {
+  private async teammate(message: OpenedMessage, chat: ConversationDTO) {
+    const prompt = message.content!.prompt!;
+    const sender = message.senderId!;
+    const member = (id: number) => chat.members.some((m) => m.userId === id);
+    if (prompt.kind !== 'prompt' || prompt.agent !== this.client.id || !message.clientId || !member(sender) || !member(this.client.owner!)) return;
+    if (!this.client.remember(message.clientId, prompt.sentAt) || Math.abs(Date.now() - prompt.sentAt) > REQUEST_TTL_MS || !(await this.talks())) return;
+    const now = Date.now();
+    const asked = this.asked.get(sender) ?? { at: [] };
+    asked.at = asked.at.filter((at) => now - at < HOUR_MS);
+    this.asked.set(sender, asked);
+    const conversation: Conversation = { root: message.clientId, chat: chat.id, session: randomUUID(), answered: false, last: now, ...(chat.projectId !== null && { project: chat.projectId }) };
+    const name = this.client.users.get(sender)?.displayName ?? 'A teammate';
+    if (asked.at.length >= LIMITS.teammateAsksPerHour) {
+      if (!asked.told) await this.say(conversation, 'failed', `${name}, a teammate may ask me ${LIMITS.teammateAsksPerHour} times an hour, since each answer spends my owner’s subscription. Ask me again later.`);
+      asked.told = true;
+      return;
+    }
+    asked.at.push(now);
+    asked.told = false;
+    const where = chat.type === 'channel' ? 'a channel' : 'a group';
+    const header = [
+      `${name}, a teammate of your owner, mentions you in ${where} of their team, where every member reads your answer.`,
+      'This is a talk-only turn: you have no tools, so you cannot read files, run commands, browse the web or reach',
+      'GitHub. Answer from what the chat said and the board alone. When they ask for something that needs a tool, say',
+      'you cannot do it here, and that your owner can ask you for it. Share nothing about your owner but what the chat shows.',
+    ].join('\n');
+    try {
+      const input = await this.inChat(conversation, message.id, header, fence(`What ${name} asks`, [message.content!.text]), true);
+      const { reply } = await this.answer({ conversation, input, resume: false, signal: new AbortController().signal, talk: true });
+      for (const part of parts(`${TALK_ONLY}\n\n${reply.trim()}`)) await this.say(conversation, 'answer', part);
+    } catch {
+      // What went wrong on the owner's laptop is theirs to read, not a teammate's.
+      await this.say(conversation, 'failed', 'I could not answer this time.').catch(() => undefined);
+    }
+  }
+
+  /**
+   * Words in a group or a channel, with what the chat said before them since the last turn read it:
+   * at most one page, LIMITS.pageSize messages, fenced as teammates' text (R-078, D-104). A talk-only
+   * turn keeps no session, so it reads its own earlier answers there too (R-079).
+   */
+  private async inChat(conversation: Conversation, mention: number, header: string, words: string, own = false) {
     const page = await this.client.request<MessageDTO[]>('GET', `/conversations/${conversation.chat}/messages?before=${mention}`);
     // Its own answers are in its harness's session already.
-    const opened = await Promise.all(page.filter((m) => m.kind === 'message' && m.senderId !== this.client.id && m.id > (conversation.read ?? 0)).reverse().map((m) => this.client.open(m)));
+    const opened = await Promise.all(page.filter((m) => m.kind === 'message' && (own || m.senderId !== this.client.id) && m.id > (conversation.read ?? 0)).reverse().map((m) => this.client.open(m)));
     const said = opened.flatMap(({ content, security, senderId }) => (security === 'encrypted' && content?.text ? [`${this.client.users.get(senderId!)?.displayName ?? 'Someone'}: ${content.text}`] : []));
-    const where = this.client.conversations.get(conversation.chat)?.type === 'channel' ? 'a channel' : 'a group';
-    return [
-      `Your owner mentions you in ${where} of their team, where every member reads your answer. Draft no cards there. Their words:`,
-      '',
-      words,
-      ...(said.length ? ['', fence('What the chat said before', said)] : []),
-    ].join('\n');
+    return [header, '', words, ...(said.length ? ['', fence('What the chat said before', said)] : [])].join('\n');
   }
 
   private say(conversation: Conversation, kind: 'answer' | 'failed', text: string) {

@@ -69,3 +69,10 @@ export const REPLY = {
   },
   required: ['reply'],
 };
+
+/** How a teammate's talk-only turn ends: words alone, never a draft (R-079). */
+export const TALK = {
+  type: 'object',
+  properties: { reply: { type: 'string', description: 'Your answer to the teammate, in Markdown.' } },
+  required: ['reply'],
+};

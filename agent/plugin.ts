@@ -27,7 +27,7 @@ import { Permits, SEND_GAP_MS } from './permits.ts';
 import { messageOf, REQUEST_TTL_MS, Runs, type Runner, type RunResult } from './runs.ts';
 import { type AgentStatus, type Answer, type Asked, type BoardCopy, type Filed, type Overlap, type Place, type Planned, type PluginOptions, type Pull, type PullView, type Watched, type Who } from './pluginTypes.ts';
 import { cardKey, choiceOf, choosers, overlaps, stackedLine, type Pull as Footprint } from '../shared/overlap.ts';
-import { ANSWER, CHECK, REPLY } from './pluginSchemas.ts';
+import { ANSWER, CHECK, REPLY, TALK } from './pluginSchemas.ts';
 import { OWNER, cardAsk, checkBrief, fence, fixBrief, goBrief, inParts, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, workBrief } from './briefs.ts';
 import { draftsOf, line } from './drafts.ts';
 import { freeLock, markOf, noCopy, readState, shown, takeLock, writeState } from './pluginFiles.ts';
@@ -233,7 +233,7 @@ export class Plugin {
     else if (!this.setup.choice.linked) this.setup.choice.linked = this.harnesses.filter((h) => h.path && !this.setup.choice.off?.includes(h.name)).map((h) => h.name);
     await this.saveSetup();
     this.runs = new Runs(client, (job) => this.run(job), (run) => this.cardRefusal(run), (taken, why) => this.abandon(taken, why));
-    this.conversations = new Conversations(client, this.file('conversations.json'), (job) => this.converse(job), (conversation) => this.endSession(conversation.session), (scratch) => this.bench.drop(scratch));
+    this.conversations = new Conversations(client, this.file('conversations.json'), (job) => this.converse(job), (conversation) => this.endSession(conversation.session), (scratch) => this.bench.drop(scratch), async () => !!(await this.talker()));
     this.permits = new Permits(client, (message) => this.ownersOwn(message));
     this.recovering = true;
     await this.conversations.load();
@@ -1356,9 +1356,10 @@ export class Plugin {
    * a repository of its own, in the temp folder under a random name: it shares no refs or objects
    * with the checkout, so a turn can move none of the owner's branches, and nothing there is pushed.
    */
-  private async converse({ conversation, input, resume, signal, card }: Parameters<Answerer>[0]) {
+  private async converse({ conversation, input, resume, signal, card, talk }: Parameters<Answerer>[0]) {
     const refused = await this.refusal();
     if (refused) throw new Error(refused);
+    if (talk) return this.talkTurn(conversation, input, signal);
     // The harness the prompt named, or the host: kept by name, so each reply resumes with it.
     const harness = await this.harnessFor(conversation.harness);
     conversation.harness = harness.name;
@@ -1423,6 +1424,38 @@ export class Plugin {
     const drafts = draftsOf(answer.drafts, seen, held);
     const note = own && folder ? await this.overlapNote(folder.dir, pulls as Array<Pull & Footprint> | undefined) : '';
     return { reply: [String(answer.reply ?? ''), note].filter(Boolean).join('\n\n'), drafts: card ? drafts.filter((d) => !d.replaces && d.kind === card.kind).slice(0, 1) : drafts.slice(0, 2) };
+  }
+
+  /** The first linked harness that runs a talk-only turn, while its owner's setup lets teammates ask (R-079). */
+  private async talker() {
+    if (this.setup.choice.noTalk) return undefined;
+    for (const harness of this.linkedHarnesses()) if (harness.offers.knobs.includes('talk') && !(await this.harnessRefusal(harness))) return harness;
+  }
+
+  /**
+   * A teammate's talk-only turn (R-079, D-169): in an empty folder made for it and removed after,
+   * with the board of the channel's project, a session of its own that ends with it, and no drafts.
+   */
+  private async talkTurn({ session, project }: Conversation, input: string, signal: AbortSignal) {
+    const harness = await this.talker();
+    if (!harness) throw new Error('No linked harness runs a talk-only turn.');
+    const board = await this.board(project);
+    const decisions = (board?.decisions ?? []).map((d) => d.text);
+    const message = [
+      input,
+      ...(decisions.length ? ['', fence(`The decisions of ${board!.project}`, decisions)] : []),
+      ...(board?.cards.length ? ['', fence(`The roadmap cards of ${board.project}`, board.cards.map((c) => c.text))] : []),
+      '',
+      'Put your answer, in Markdown, in reply.',
+    ].join('\n');
+    const { scratch } = await this.bench.scratch({});
+    try {
+      const { answer } = await this.bench.turn({ harness: harness.name, cwd: scratch, session, resume: false, message, schema: TALK, schemas: [TALK], setup: this.setup.choice, talk: true }, { signal });
+      return { reply: String((answer as { reply?: unknown }).reply ?? ''), drafts: [] };
+    } finally {
+      this.endSession(session);
+      await this.bench.drop(scratch);
+    }
   }
 
   /**

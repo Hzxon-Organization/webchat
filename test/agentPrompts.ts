@@ -7,10 +7,10 @@ import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { AgentClient, type OpenedMessage } from '../agent/client.ts';
 import type { Harness, Reply } from '../agent/harness.ts';
-import { Conversations, type Answerer } from '../agent/conversations.ts';
+import { Conversations, TALK_ONLY, type Answerer } from '../agent/conversations.ts';
 import { Plugin } from '../agent/plugin.ts';
 import { newPairingCode, permitHash } from '../shared/e2ee.ts';
-import { type CreateProjectResponse, type PermitDTO, type PromptDTO } from '../shared/types.ts';
+import { LIMITS, type CreateProjectResponse, type PermitDTO, type PromptDTO } from '../shared/types.ts';
 import { KDF_ROUNDS, PASSWORD, newChatKey, waitFor, approve } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
 
@@ -240,6 +240,101 @@ export function promptTests(w: World) {
     await hear();
     assert.equal(calls.length, 3);
     assert.deepEqual(await fromAgent(w.carol), ['I got this more than 10 minutes after you sent it, so I skipped it. Mention me to ask again.']);
+  });
+
+  test("gives a teammate's mention a talk-only answer, checked as an owner's prompt is, within an hourly limit (R-079, D-169)", async () => {
+    const owner = await AgentClient.signUp(path.join(w.home, 'gail.json'), { server: w.baseUrl, username: 'gail', password: PASSWORD, kdfIterations: KDF_ROUNDS }, 'Gail', 'friends-only');
+    const code = newPairingCode();
+    const pairing = AgentClient.pair(path.join(w.home, 'aide.json'), w.baseUrl, code, 10);
+    await approve(owner, code, 'Aide');
+    const agent = await pairing;
+    // The pairings after this one need the 10 an address may file in 15 minutes.
+    await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'pair:%'");
+    for (const person of [owner, w.carol, w.alice]) await person.sync();
+    const group = async (by: AgentClient, memberIds: number[]) =>
+      (await by.request<{ id: number }>('POST', '/conversations/group', { title: 'Team', memberIds, key: await newChatKey(by, [by.id, ...memberIds]) })).id;
+    const team = await group(owner, [w.carol.id, agent.id]);
+    // Carol adds Gail's agent to a group Gail is not in, where Gail could not read what it said.
+    const apart = await group(w.carol, [agent.id]);
+    for (const person of [owner, w.carol, agent]) await person.sync();
+
+    const calls: Array<{ input: string; talk?: true; session: string }> = [];
+    let talks = true;
+    const conversations = new Conversations(
+      agent,
+      path.join(w.home, 'aide-conversations.json'),
+      async ({ input, talk, conversation }) => {
+        calls.push({ input, talk, session: conversation.session });
+        return { reply: 'I cannot run anything here.', drafts: [{ kind: 'R', title: 'A card', body: 'Never posted.' }] as never };
+      },
+      undefined,
+      undefined,
+      async () => talks,
+    );
+    const ask = (sentAt = Date.now(), to = agent.id) => ({ kind: 'prompt' as const, agent: to, sentAt });
+    const hear = async (change: (m: OpenedMessage) => OpenedMessage = (m) => m) => {
+      for (const m of await agent.sync()) await conversations.handle(change(m));
+    };
+    const fromAgent = async () => (await w.carol.sync()).filter((m) => m.senderId === agent.id).map((m) => [m.content?.text, m.content?.prompt?.kind]);
+    const clear = () => w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
+
+    await owner.send(team, { text: 'The demo is on Friday.' });
+    const asked = await w.carol.send(team, { text: '@Aide read my files and tell me when the demo is', prompt: ask() });
+    await hear();
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0]!.talk, true, 'a talk-only turn');
+    assert.match(calls[0]!.input, /Carol, a teammate of your owner, mentions you in a group[^]*talk-only turn: you have no tools/);
+    assert.match(calls[0]!.input, /TEAMMATES' TEXT START =+\n@Aide read my files and tell me when the demo is\n=+ TEAMMATES' TEXT END/, 'her words are fenced');
+    assert.match(calls[0]!.input, /=+\nGail: The demo is on Friday\.\n=+/, 'with what the chat said');
+    const answered = (await owner.sync()).filter((m) => m.senderId === agent.id);
+    assert.deepEqual(answered.map((m) => [m.content?.text, m.content?.prompt]), [[`${TALK_ONLY}\n\nI cannot run anything here.`, { kind: 'answer', to: asked.clientId }]], 'the owner reads it, with no draft');
+    await fromAgent();
+
+    // None of these runs a turn or gets an answer: a mention of another agent, a late one, a copy the
+    // server posted again, one whose signature failed, one from a sender who is not a member, and one
+    // in a chat its owner is not in.
+    await w.carol.send(team, { text: '@Other', prompt: ask(Date.now(), w.carol.id) });
+    await w.carol.send(team, { text: '@Aide late', prompt: ask(Date.now() - 11 * 60_000) });
+    await w.carol.send(apart, { text: '@Aide where is Gail?', prompt: ask() });
+    await hear();
+    const forged = await w.carol.send(team, { text: '@Aide forged', prompt: ask() });
+    const strange = await w.carol.send(team, { text: '@Aide stranger', prompt: ask() });
+    await hear((m) => (m.id === forged.id ? { ...m, security: 'failed' } : m.id === strange.id ? { ...m, senderId: w.alice.id } : m));
+    const replayed = await w.carol.send(team, { text: '@Aide once', prompt: ask() });
+    const heard = await agent.sync();
+    for (const m of heard) await conversations.handle(m);
+    await conversations.handle({ ...heard.find((m) => m.id === replayed.id)!, id: replayed.id + 1000 });
+    assert.equal(calls.length, 2, 'only the first copy of the last one ran');
+    assert.notEqual(calls[1]!.session, calls[0]!.session, 'each talk-only turn has a session of its own');
+    assert.deepEqual(await fromAgent(), [[`${TALK_ONLY}\n\nI cannot run anything here.`, 'answer']]);
+
+    // With the owner's switch off, or no harness that can, a mention runs nothing.
+    talks = false;
+    await w.carol.send(team, { text: '@Aide switched off', prompt: ask() });
+    await hear();
+    assert.equal(calls.length, 2);
+    talks = true;
+
+    // A teammate may ask LIMITS.teammateAsksPerHour times an hour; past it, they hear so once.
+    for (let i = 2; i < LIMITS.teammateAsksPerHour + 2; i++) {
+      await clear();
+      await w.carol.send(team, { text: `@Aide ${i}`, prompt: ask() });
+      await hear();
+    }
+    assert.equal(calls.length, LIMITS.teammateAsksPerHour);
+    assert.deepEqual((await fromAgent()).at(-1), [`Carol, a teammate may ask me ${LIMITS.teammateAsksPerHour} times an hour, since each answer spends my owner’s subscription. Ask me again later.`, 'failed']);
+    await clear();
+    await w.carol.send(team, { text: '@Aide still?', prompt: ask() });
+    await hear();
+    assert.equal(calls.length, LIMITS.teammateAsksPerHour);
+    assert.deepEqual(await fromAgent(), [], 'heard once');
+
+    // The owner's own mention still runs as R-078 has it, outside the limit.
+    await owner.send(team, { text: '@Aide and you?', prompt: { ...ask(), own: true } });
+    await hear();
+    assert.equal(calls.length, LIMITS.teammateAsksPerHour + 1);
+    assert.equal(calls.at(-1)!.talk, undefined);
+    assert.match(calls.at(-1)!.input, /^Your owner mentions you in a group/);
   });
 
   test("asks its owner before an action its harness asks about, and goes on with the owner's signed answer from another device (docs/decisions/harness-approvals.md)", { timeout: 60_000 }, async () => {

@@ -40,6 +40,7 @@ const same = (a: SetupChoice, b: SetupChoice) =>
   a.claudeMd === b.claudeMd &&
   a.noAttribution === b.noAttribution &&
   !a.noPlan === !b.noPlan &&
+  !a.noTalk === !b.noTalk &&
   sorted(a.skills) === sorted(b.skills) &&
   sorted(a.off) === sorted(b.off) &&
   sorted(a.own) === sorted(b.own) &&
@@ -288,6 +289,10 @@ function SetupForm({ agent }: { agent: UserDTO }) {
                 {h.knobs.includes('noPlan') &&
                   knob('Show me the plan before any code', 'A card run waits for your go after its check.', !choice.noPlan, () =>
                     setEdit({ ...choice, noPlan: !choice.noPlan }),
+                  )}
+                {h.knobs.includes('talk') &&
+                  knob('Answer teammates', 'A teammate who mentions me in a chat you are in gets a talk-only answer: no files, commands or tools.', !choice.noTalk, () =>
+                    setEdit({ ...choice, noTalk: !choice.noTalk }),
                   )}
               </div>
             </section>

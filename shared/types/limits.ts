@@ -30,6 +30,8 @@ export const LIMITS = {
   /** Repositories one project links. Each pull request event in them becomes a message. */
   reposPerProject: 10,
   pageSize: 50,
+  /** Mentions one teammate may ask of one agent in an hour, since each answer spends its owner's subscription (R-079). */
+  teammateAsksPerHour: 5,
   docTitleLength: 120,
   docSectionLength: 10_000,
   /**
