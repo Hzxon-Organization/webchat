@@ -77,6 +77,10 @@ async function startFakeGithub() {
     authored: [] as FakePull[],
     /** Organizations that restrict OAuth Apps: GitHub leaves their pull requests out and adds an error for each. */
     restricted: [] as string[],
+    /** Repositories the token cannot see, such as a deleted one: GitHub refuses a whole search that names one. */
+    unseen: [] as string[],
+    /** Anyone's pull requests, which the All view's search by repository finds. */
+    team: [] as FakePull[],
     /** What the States query answers for pull requests that left the open list. */
     endings: new Map<string, { state: 'OPEN' | 'CLOSED' | 'MERGED'; mergedBy?: string }>(),
     searches: [] as string[],
@@ -109,6 +113,10 @@ async function startFakeGithub() {
     },
     assignees: { nodes: (p.assignees ?? []).map((login) => ({ login })) },
   });
+
+  /** What GitHub says of each thing it leaves out of an organization that restricts OAuth Apps. */
+  const restriction = (owner: string) =>
+    `Although you appear to have the correct authorization credentials, the \`${owner}\` organization has enabled OAuth App access restrictions, meaning that data access to third-parties is limited. For more information on these restrictions, including how to enable this app, visit https://docs.github.com/articles/restricting-access-to-your-organization-s-data/`;
 
   const server = http.createServer((req, res) => {
     const chunks: Buffer[] = [];
@@ -160,6 +168,14 @@ async function startFakeGithub() {
         }
         if (query.includes('query Pulls')) {
           state.searches.push(body.variables.reviewQuery, body.variables.authoredQuery);
+          const teamRepos = body.variables.team ? [...String(body.variables.teamQuery).matchAll(/repo:(\S+)/g)].map((m) => m[1]!.toLowerCase()) : [];
+          // search is non-null, so its refusal takes the whole answer with it.
+          if (teamRepos.some((repo) => state.unseen.includes(repo))) {
+            return json(200, {
+              data: null,
+              errors: [{ path: ['team'], message: 'The listed users and repositories cannot be searched either because the resources do not exist or you do not have permission to view them.' }],
+            });
+          }
           // A pull request in a restricted organization comes back as a null node, with a
           // FORBIDDEN error next to the data that names the organization.
           const errors: unknown[] = [];
@@ -172,7 +188,7 @@ async function startFakeGithub() {
                 path: [name, 'nodes', index],
                 extensions: { saml_failure: false },
                 locations: [{ line: 4, column: 3 }],
-                message: `Although you appear to have the correct authorization credentials, the \`${owner}\` organization has enabled OAuth App access restrictions, meaning that data access to third-parties is limited. For more information on these restrictions, including how to enable this app, visit https://docs.github.com/articles/restricting-access-to-your-organization-s-data/`,
+                message: restriction(owner),
               });
               return null;
             });
@@ -180,7 +196,23 @@ async function startFakeGithub() {
             viewer: { login: 'octo' },
             reviewRequested: { nodes: nodes(state.reviewRequested, 'reviewRequested') },
             authored: { nodes: nodes(state.authored, 'authored') },
+            team: { nodes: nodes(state.team.filter((p) => teamRepos.includes((p.repo ?? 'acme/app').toLowerCase())), 'team') },
           };
+          return json(200, errors.length > 0 ? { data, errors } : { data });
+        }
+        if (query.includes('query Repos')) {
+          // A repository the token cannot see comes back null, with an error next to the data.
+          const errors: unknown[] = [];
+          const data: Record<string, { nameWithOwner: string } | null> = {};
+          for (let i = 0; `o${i}` in body.variables; i++) {
+            const owner = String(body.variables[`o${i}`]);
+            const repo = `${owner}/${body.variables[`n${i}`]}`;
+            data[`r${i}`] = null;
+            if (state.restricted.includes(owner)) errors.push({ type: 'FORBIDDEN', path: [`r${i}`], message: restriction(owner) });
+            else if (state.unseen.includes(repo.toLowerCase())) {
+              errors.push({ type: 'NOT_FOUND', path: [`r${i}`], message: `Could not resolve to a Repository with the name '${repo}'.` });
+            } else data[`r${i}`] = { nameWithOwner: repo };
+          }
           return json(200, errors.length > 0 ? { data, errors } : { data });
         }
         if (query.includes('query Branches')) {
@@ -548,6 +580,30 @@ describe('GitHub connector', () => {
     github.state.reviewRequested = github.state.reviewRequested.filter((p) => p.repo !== 'classroom/hw1');
     await pollDue();
     await request('GET', '/github');
+  });
+
+  test('a project’s repository the token cannot see is left out of the All view, not the whole poll', async () => {
+    const { projectId, generalId } = await addProject('Thesis', [userId]);
+    for (const [repoId, repo] of [[9101, 'acme/secret'], [9102, 'classroom/hw2']] as const) {
+      await instance.sql.query(
+        `INSERT INTO webchat.project_repos (project_id, repo, conversation_id, added_at, repo_id, installation_id)
+         VALUES ($1, $2, $3, $4, $5, 77)`,
+        [projectId, repo, generalId, Date.now(), repoId],
+      );
+    }
+    github.state.unseen = ['acme/secret'];
+    github.state.restricted = ['classroom'];
+    github.state.team = [{ id: 'PR_team_7', number: 7, title: 'Tidy styles', author: 'alice' }];
+    await pollDue();
+    const { data } = await request<GithubDTO>('GET', '/github');
+    assert.equal(data.error, null);
+    assert.deepEqual(data.pulls!.team!.map((p) => p.title), ['Tidy styles'], 'the repositories it can see still show');
+    assert.deepEqual(data.pulls!.hiddenOrganizations, ['classroom'], 'and the banner still names a restricted organization');
+
+    await instance.sql.query('DELETE FROM webchat.projects WHERE id = $1', [projectId]);
+    github.state.unseen = [];
+    github.state.restricted = [];
+    github.state.team = [];
   });
 
   let eve: Awaited<ReturnType<typeof addUser>>;
