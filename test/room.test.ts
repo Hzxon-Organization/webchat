@@ -126,6 +126,17 @@ describe('the room', () => {
     assert.ok(room.runner);
   });
 
+  test('a connection says hello once, so a runner that closes always gives up its place', async () => {
+    const line = (id: number, method: string, params: object) => `${JSON.stringify({ id, method, params })}\n`;
+    const hello = (role: string) => ({ role, version: VERSION, uid: 1, user: 'u', home: '/h' });
+    const said = (await talk(file, line(1, 'hello', hello('runner')) + line(2, 'hello', hello('cli')))).toString().trim().split('\n').map((l) => JSON.parse(l) as { result?: unknown; error?: { message: string } });
+    assert.deepEqual(said[0]?.result, { version: VERSION });
+    assert.match(said[1]?.error?.message ?? '', /hello/);
+    await wait(50);
+    assert.equal(room.runner, undefined);
+    await runner();
+  });
+
   test('lets the updater ask what runs at any version, and nothing else, without taking a runner’s place', async () => {
     running = ['K-1', 'your question'];
     assert.deepEqual(await askUpdater(file), { version: VERSION, busy: ['K-1', 'your question'] });

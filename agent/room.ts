@@ -263,7 +263,8 @@ export class Room {
       input: linesOf(socket),
       output: socket,
       handle: async (method, params) => {
-        if (method === 'hello') return this.hello(peer, record(params), (r, m) => ((role = r), (mine = m)));
+        // Once: a runner that said hello again as a command would keep its place after it closed.
+        if (method === 'hello' && !role) return this.hello(peer, record(params), (r, m) => ((role = r), (mine = m)));
         if (role === 'runner') return this.fromRunner(method, record(params));
         if (role === 'cli') return this.fromCli(method, record(params));
         if (role === 'updater') return this.fromUpdater(method);
