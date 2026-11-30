@@ -64,7 +64,7 @@ describe('The rules that must hold', () => {
     const hits: string[] = [];
     for (const dir of ['server', 'api']) {
       const root = new URL(`../${dir}/`, import.meta.url);
-      for (const name of (await readdir(root)).filter((n) => n.endsWith('.ts'))) {
+      for (const name of (await readdir(root, { recursive: true })).filter((n) => n.endsWith('.ts'))) {
         const lines = (await readFile(new URL(name, root), 'utf8')).split('\n');
         lines.forEach((line, i) => {
           // Comments may say "req.query" to explain why it is not used.

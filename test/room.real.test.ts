@@ -70,6 +70,9 @@ test('builds the room for real: a harness cannot read the agent’s account, nob
   const asOwner = (...command: string[]) => ['sudo', ['-n', '-u', owner, '-g', layout.ipcGroup, 'env', `WEBCHAT_SOCKET=${socket}`, `WEBCHAT_AGENT_HOME=${path.join(tmp, 'agent')}`, `HOME=${tmp}`, programOf(layout), ...command]] as const;
   const room = async () => JSON.stringify(await inspectRoom(layout, read));
   const none = JSON.stringify({ user: 'none', group: 'none', ipc: 'none', members: [] });
+  // A run that was cancelled or timed out skipped its `finally`. Only this test makes the `test` layout
+  // for real, so an account of setup's own there is what such a run left, and it goes before the check.
+  if ((await inspectRoom(layout, read)).user === 'ours') await runAll(realRoot, uninstallPlan(layout, true));
   assert.equal(await room(), none, `an account named ${layout.user} is on this machine already, and this test never touches one it did not make`);
   let runner: ChildProcess | undefined;
   const outputs: string[] = [];

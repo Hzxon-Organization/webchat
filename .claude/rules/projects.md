@@ -5,6 +5,7 @@ paths:
   - "server/db.ts"
   - "server/db/**"
   - "client/src/chat.ts"
+  - "client/src/chat/**"
   - "client/src/components/**"
   - "test/channelName.test.ts"
 ---
