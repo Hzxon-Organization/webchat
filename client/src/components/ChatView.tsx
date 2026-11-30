@@ -8,7 +8,7 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import type { QuotedMessage } from '../../../shared/e2ee';
 import { githubCardEvent } from '../../../shared/github';
 import { FILE_EXTENSIONS, FILE_TYPE_LIST, isPhotoType, LIMITS, RUN_PICKUP_MS, type CardNoteDTO, type FileDTO, type GithubCardDTO, type PullCardDTO, type PullEvent, type RunReport, type RunRequest } from '../../../shared/types';
-import { seatFor } from '../agents';
+import { mentioned, ownAgents, seatFor } from '../agents';
 import { firstEmoji } from '../chatText';
 import { holdReloadWhile } from '../build';
 import { cancelRun, discardMessage, loadDraft, loadOlder, quoteOf, react, retryMessage, saveDraft, sendFile, sendMessage, setMuted } from '../chat';
@@ -40,6 +40,7 @@ import {
   UserPlusIcon,
   UsersIcon,
 } from './icons';
+import { Markdown } from './Markdown';
 import type { MembersTarget } from './MembersDialog';
 import { PullTags, RUN_TAGS, Tag, type Tone } from './PullTags';
 import { receiptState } from './receipts';
@@ -424,6 +425,9 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
                     <FileBubble file={message.file} sentAt={message.createdAt} />
                   ) : message.pull ? (
                     <PullCard pull={message.pull} />
+                  ) : message.prompt?.kind === 'answer' ? (
+                    // An agent's answer to its owner's mention is Markdown, as in the Coding agents pane (R-078).
+                    <Markdown text={message.text} />
                   ) : (
                     <span className="bubble-text">{chatText(message.text)}</span>
                   )}
@@ -856,6 +860,11 @@ function Composer({ conversationId, addressee, blockedReason, replyTo, onCancelR
   const filesOn = useAppState((s) => s.files);
   const [attachment, setAttachment] = useState<Attachment | null>(null);
   const [fileProblem, setFileProblem] = useState<string | null>(null);
+  const chat = useAppState((s) => s.conversations[conversationId]);
+  const users = useAppState((s) => s.users);
+  const meId = useAppState((s) => s.me?.id);
+  /** Why a mention of the user's agent was not sent: the agent is not in this chat (R-078). */
+  const [notMember, setNotMember] = useState<string | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
 
@@ -863,6 +872,7 @@ function Composer({ conversationId, addressee, blockedReason, replyTo, onCancelR
     setUrgent(false);
     setAttachment(null);
     setFileProblem(null);
+    setNotMember(null);
     // On a phone the keyboard would cover half of a chat just opened, so it waits for a tap.
     if (!touchOnly()) input.current?.focus();
   }, [conversationId]);
@@ -893,10 +903,18 @@ function Composer({ conversationId, addressee, blockedReason, replyTo, onCancelR
     // The file goes as a message of its own, before the text that comes with it. The urgency and the
     // quote go with the text, or with the file when it comes alone.
     const alone = !text.trim();
+    // Only the user's own agent answers their mention, and only in a chat it is in (R-078, D-169).
+    const agent = chat && chat.type !== 'direct' && !alone ? mentioned(text, ownAgents(users, meId)) : undefined;
+    if (agent && !chat!.members.some((m) => m.userId === agent.id)) {
+      setNotMember(`${agent.displayName} is not in this ${chat!.type}, so it cannot answer. Add it as a member first, then send again.`);
+      return;
+    }
+    setNotMember(null);
     const quote = replyTo ? quoteOf(replyTo) : null;
     if (attachment) void sendFile(conversationId, attachment, alone && urgent, alone ? quote : null);
     setAttachment(null);
-    if (!alone) void sendMessage(conversationId, text, urgent, quote);
+    const prompt = agent && { kind: 'prompt' as const, agent: agent.id, sentAt: Date.now(), own: true as const, ...(chat!.projectId !== null && { project: chat!.projectId }) };
+    if (!alone) void sendMessage(conversationId, text, urgent, quote, prompt);
     edit('');
     setUrgent(false);
     onCancelReply();
@@ -929,6 +947,7 @@ function Composer({ conversationId, addressee, blockedReason, replyTo, onCancelR
           {fileProblem}
         </Text>
       )}
+      {notMember && <Banner status="warning" title={notMember} />}
       {attachment && (
         <div className="composer-attachment">
           {attachment.file.preview ? <img src={attachment.file.preview} alt="" /> : <FileIcon width={22} height={22} />}

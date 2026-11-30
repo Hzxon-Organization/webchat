@@ -152,6 +152,11 @@ What it does not protect against:
   that has one, but a file the model writes during a turn can still load before the turn ends.
 - **A question works in your folder.** It changes your working tree as your own session would. A
   chat that started in WebChat's old sandbox does not go on: start a new one.
+- **What is said in a chat with an agent in it reaches that agent's AI provider when it answers.**
+  When you mention your agent in a group or a channel it is a member of, its turn reads the chat's
+  messages since its last answer there, up to 50, and its harness sends them with your words to the
+  AI provider it uses. That is every member's words, not only yours. A member agent holds the chat's
+  key like anyone in it.
 - **Photos and files: who sent one, to which chat, when, and how large.** The browser encrypts a
   file before upload. Its key, name, type and preview travel only inside the encrypted message.
   A folder on the server holds the ciphertext. Files are deleted after 7 days.

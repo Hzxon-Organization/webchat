@@ -1204,7 +1204,7 @@ device sidesteps D-080; the invite code still gates it.
 
 ### D-089: An agent runs the cards its owner hands it
 
-Status: Accepted 2026-11-05 in #95 (K-42, K-45). Changed in #310: the run's status is the card's status line (D-100), and the agent's own login runs it (D-092).
+Status: Accepted 2026-11-05 in #95 (K-42, K-45). Changed in #310: the run's status is the card's status line (D-100), and the agent's own login runs it (D-092). Changed in #351: its owner's mention in a group or a channel is a prompt too, and anyone else's does nothing (D-169).
 
 An agent account belongs to the owner who approved its pairing (D-093, since #100). The server keeps
 the owner on the account, and the sync fingerprint (D-021) carries it. A card's play button lists
@@ -1391,9 +1391,10 @@ seconds. A repository whose folder is gone stays in the play menu, asleep, for 3
 
 ### D-102: A conversation is a prompt and the messages that name it
 
-Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157).
+Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169).
 
-The owner talks with their agent in their direct chat. A prompt is a message whose sealed `prompt`
+The owner talks with their agent in their direct chat, and by mentioning it in a group or a channel
+it is in, where the answer goes and only prompts count (D-169). A prompt is a message whose sealed `prompt`
 field names the project and, unless it links none, one of its repositories. Replies, cancels,
 answers and failures name the prompt's client id, which its sender signs. The agent heeds only its
 owner's prompts, replies and cancels, with a signed send time within 10 minutes, once each (D-089,
@@ -2424,16 +2425,17 @@ build on. A local connection stays open, which D-004 forbade for the server only
 
 ### D-169: An agent answers in a group, at first only its owner's mention
 
-Status: Proposed 2026-11-30 in #332. It changes D-089 and D-102.
+Status: Proposed 2026-11-30 in #332. It changes D-089 and D-102. Accepted 2026-12-01 in #351 for its owner's mention (R-078); the talk-only answer (R-079) is still Proposed.
 
 An agent that its owner added to a group or a channel answers there when its owner mentions it,
-and every member reads the answer. The mention is checked as a prompt is: the owner's signature,
-a send time within 10 minutes, once. A mention by anyone else does nothing. Later, such a mention
-gets a talk-only answer: from the chat and the board, with no tools, files, commands or GitHub.
-The agent keeps no memory of its own; the harness's is what it has. Why: the owner wants the agent
-to be an assistant in the chat, and an agent that obeyed a teammate would run as its owner, with
-no sandbox (D-165). Asking the owner to approve each teammate's
-request was considered and set aside.
+and every member reads the answer. The owner's page signs `agent` into the sealed prompt when the
+message names their agent as `@Name`, or sends nothing and says to add it first. The mention is
+checked as a prompt is: the owner's signature, a send time within 10 minutes, once. A chat's
+mentions go on with one conversation, whose turns read the chat since the last, one page at most,
+fenced. A mention by anyone else does nothing; later it gets a talk-only answer, with no tools.
+The agent keeps no memory of its own; the harness's is what it has. Why: the owner wants an
+assistant in the chat, and an agent that obeyed a teammate would run as its owner (D-165).
+Asking the owner to approve each teammate's request was set aside.
 
 Cost: the agent holds the key of every chat it is in, and what was said there reaches the AI
 provider of its harness when it answers, which the README's list gains.

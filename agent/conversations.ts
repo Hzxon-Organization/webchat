@@ -4,10 +4,12 @@
 // each reply the owner sends resumes that Claude session. Only the owner's messages count (D-089):
 // a prompt, reply or cancel from anyone else does nothing. Answers and failures are messages that
 // name the conversation by its prompt's signed client id, as run reports name their request
-// (D-086).
+// (D-086). In a group or a channel the agent is in, its owner's message that mentions it is a
+// prompt too, and the chat's later mentions go on with it (R-078, D-169).
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
-import { LIMITS, type CardAskDTO, type CardDraftDTO, type PermissionMode } from '../shared/types.ts';
+import { LIMITS, type CardAskDTO, type CardDraftDTO, type MessageDTO, type PermissionMode } from '../shared/types.ts';
+import { fence } from './briefs.ts';
 import type { AgentClient, OpenedMessage } from './client.ts';
 import { messageOf, REQUEST_TTL_MS } from './runs.ts';
 
@@ -57,6 +59,8 @@ export interface Conversation {
   seen?: Record<string, { doc: string; section: string; hash: string }>;
   /** The open pull requests as the last brief listed them, so a reply lists them again only when they changed (R-041). */
   pulls?: string;
+  /** In a group or a channel, the newest message a turn has read of the chat, so the next reads only what came after (R-078). */
+  read?: number;
 }
 
 /** One turn: the owner's words in, the answer out, with drafts when they asked for them. Where the background Claude runs. */
@@ -120,15 +124,20 @@ export class Conversations {
     const prompt = message.content?.prompt;
     // Only the owner's prompts, replies and cancels; the plugin takes their clones (R-036).
     if (message.security !== 'encrypted' || !prompt || (prompt.kind !== 'prompt' && prompt.kind !== 'reply' && prompt.kind !== 'cancel')) return;
-    // The owner, in their direct chat with this agent; the signature checked the sender against the pins (D-089).
-    if (message.senderId !== this.client.owner || this.client.conversations.get(message.conversationId)?.type !== 'direct') return;
+    // The owner, in a chat with this agent; the signature checked the sender against the pins (D-089).
+    const chat = this.client.conversations.get(message.conversationId);
+    if (message.senderId !== this.client.owner || !chat) return;
+    // In a group or a channel, only a prompt that mentions this agent, which goes on with the chat's conversation (R-078, D-169).
+    const mention = chat.type === 'direct' ? undefined : message.id;
+    if (mention && (prompt.kind !== 'prompt' || prompt.agent !== this.client.id)) return;
     const text = message.content!.text;
+    const live = mention ? this.list.findLast((c) => c.chat === message.conversationId && !c.ended) : undefined;
     const conversation =
-      prompt.kind === 'prompt'
+      live ?? (prompt.kind === 'prompt'
         ? message.clientId
           ? { root: message.clientId, chat: message.conversationId, repo: prompt.repo, harness: prompt.harness, session: randomUUID(), answered: false, prompt: text, last: Date.now(), project: prompt.project, asks: prompt.asks, ...(prompt.own && { own: prompt.own }), ...(prompt.events && { events: prompt.events }), ...(prompt.model && { model: prompt.model }), ...(prompt.effort && { effort: prompt.effort }), ...(prompt.mode && { mode: prompt.mode }), ...(prompt.resume && { session: prompt.resume, answered: true, resumed: true as const, ownSetup: true }) }
           : undefined
-        : this.list.find((c) => c.root === prompt.to && c.chat === message.conversationId);
+        : this.list.find((c) => c.root === prompt.to && c.chat === message.conversationId));
     // A copy the server posted again under a new id does nothing (K-47).
     if (!this.client.remember(message.clientId ?? '', prompt.sentAt)) return;
     // One laptop answers every conversation, so a reply it cannot place hears so: one gone after a
@@ -140,11 +149,11 @@ export class Conversations {
     // The time the owner's page signed, not the server's, which could play an old message again (K-42).
     // A prompt skipped so stays, and nothing runs until a reply asks again.
     if (Math.abs(Date.now() - prompt.sentAt) > REQUEST_TTL_MS) {
-      if (prompt.kind === 'prompt') {
+      if (prompt.kind === 'prompt' && !live) {
         this.list.push(conversation);
         await this.save();
       }
-      return this.say(conversation, 'failed', 'I got this more than 10 minutes after you sent it, so I skipped it. Reply to ask again.');
+      return this.say(conversation, 'failed', `I got this more than 10 minutes after you sent it, so I skipped it. ${mention ? 'Mention me' : 'Reply'} to ask again.`);
     }
     if (conversation.ended) return this.say(conversation, 'failed', 'This conversation ended after a day with no reply. Start a new one.');
     if (prompt.kind === 'cancel') {
@@ -152,7 +161,7 @@ export class Conversations {
       return;
     }
     // Queued before anything waits, so a reply or cancel in the same check-in comes after it.
-    if (prompt.kind === 'prompt') this.list.push(conversation);
+    if (prompt.kind === 'prompt' && !live) this.list.push(conversation);
     // A reply's controls hold for the turns after it (R-072).
     if (prompt.model) conversation.model = prompt.model;
     if (prompt.effort) conversation.effort = prompt.effort;
@@ -168,14 +177,15 @@ export class Conversations {
       conversation.prompt = handoverBrief(handover.summary);
       return this.turn(conversation, conversation.prompt);
     }
-    return this.turn(conversation, text, prompt.card, handover);
+    return this.turn(conversation, text, prompt.card, handover, mention);
   }
 
   /**
    * Takes a turn after the conversation's last one, and posts its answer, or why there is none. With
    * `handover`, the turn writes the summary for that harness, which goes to the owner to read and edit first (D-156).
+   * `mention` names the message that mentioned the agent in a group or a channel (R-078).
    */
-  private turn(conversation: Conversation, input: string, card?: CardAskDTO, handover?: Handover) {
+  private turn(conversation: Conversation, input: string, card?: CardAskDTO, handover?: Handover, mention?: number) {
     const turns = this.turns.get(conversation.root) ?? { chain: Promise.resolve(), stops: new Set<AbortController>() };
     this.turns.set(conversation.root, turns);
     const stop = new AbortController();
@@ -187,16 +197,19 @@ export class Conversations {
         await this.save();
         // Until a turn has answered, each turn starts afresh with the prompt and what came since.
         const words = conversation.answered || input === conversation.prompt ? input : `${conversation.prompt}\n\n${input}`;
-        const { reply, drafts = [] } = await this.answer({ conversation, input: handover ? summaryAsk(handover) : words, resume: conversation.answered, signal: stop.signal, card });
+        const asked = handover ? summaryAsk(handover) : mention ? await this.inChat(conversation, mention, words) : words;
+        const { reply, drafts = [] } = await this.answer({ conversation, input: asked, resume: conversation.answered, signal: stop.signal, card });
         conversation.answered = true;
+        if (mention) conversation.read = mention;
         delete conversation.prompt;
         if (handover) {
           await this.client.send(conversation.chat, { text: reply.slice(0, LIMITS.messageLength), prompt: { kind: 'summary', to: conversation.root, harness: handover.harness, ...(handover.own !== undefined && { own: handover.own }) } });
           return;
         }
         for (const part of parts(reply)) await this.say(conversation, 'answer', part);
-        // Each a message of its own, so the answer's parts and every draft fit in one (D-104).
-        for (const card of drafts) {
+        // Each a message of its own, so the answer's parts and every draft fit in one (D-104). Only the
+        // owner's direct chat shows a draft's button, so a group or a channel gets none.
+        for (const card of mention ? [] : drafts) {
           await this.client.send(conversation.chat, { text: `${card.kind === 'D' ? 'Decision' : 'Card'} draft: ${card.title}`, prompt: { kind: 'answer', to: conversation.root, card } });
         }
       } catch (error) {
@@ -216,6 +229,28 @@ export class Conversations {
       }
     });
     return turns.chain;
+  }
+
+  /**
+   * The owner's words in a group or a channel, with what the chat said before them since the last turn
+   * read it: at most one page, LIMITS.pageSize messages, fenced as teammates' text (R-078, D-104).
+   */
+  private async inChat(conversation: Conversation, mention: number, words: string) {
+    const page = await this.client.request<MessageDTO[]>('GET', `/conversations/${conversation.chat}/messages?before=${mention}`);
+    const said: string[] = [];
+    // Its own answers are in its harness's session already.
+    for (const message of page.filter((m) => m.kind === 'message' && m.senderId !== this.client.id && m.id > (conversation.read ?? 0)).reverse()) {
+      const { content, security, senderId } = await this.client.open(message);
+      if (security !== 'encrypted' || !content?.text) continue;
+      said.push(`${this.client.users.get(senderId!)?.displayName ?? 'Someone'}: ${content.text}`);
+    }
+    const where = this.client.conversations.get(conversation.chat)?.type === 'channel' ? 'a channel' : 'a group';
+    return [
+      `Your owner mentions you in ${where} of their team, where every member reads your answer. Draft no cards there. Their words:`,
+      '',
+      words,
+      ...(said.length ? ['', fence('What the chat said before', said)] : []),
+    ].join('\n');
   }
 
   private say(conversation: Conversation, kind: 'answer' | 'failed', text: string) {
