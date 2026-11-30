@@ -156,7 +156,7 @@ What it does not protect against:
   summary you read first, so a restricted chat's summary can steer your own setup.
 - **Photos and files: who sent one, to which chat, when, and how large.** The browser encrypts a
   file before upload. Its key, name, type and preview travel only inside the encrypted message.
-  Vercel Blob, or a folder on the server, holds the ciphertext. Files are deleted after 7 days.
+  A folder on the server holds the ciphertext. Files are deleted after 7 days.
 - **Nobody scans files.** The receiving device checks that a file's type is allowed and its first
   bytes match it. That catches a wrong name, not malware inside an allowed type such as a PDF.
 - **People who leave keep the keys they had**, so they could read earlier messages from, for

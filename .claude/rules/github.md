@@ -18,8 +18,7 @@ docs/decisions.md that explains it.
 - Polls of one account are at least 60 seconds apart for tabs, 10 for a refresh, 55 for scheduled runs (D-034).
 - One poll pushes at most three events, the most important ones (D-034).
 - Each list shows at most 30 pull requests, from github.com only (D-034).
-- `GET /api/github/poll` requires `CRON_SECRET`, or on Vercel the bearer secret in `webchat.meta` (D-034, D-057).
-- The pg_cron job `webchat-github-poll` is created at start, left alone when one exists, and reads its secret at run time (D-057).
+- `GET /api/github/poll` requires `CRON_SECRET` (D-034).
 - "Alerts with every tab closed" holds only while `pollAll`'s last recorded start is under 10 minutes old (D-057).
 - A shared pull request card rides in the encrypted `pull` field of a normal message; the page rebuilds its link and drops the card if it differs (D-042).
 - Server-written cards are kind "github", senderless plain JSON shown "Not encrypted"; pages rebuild their link from repository and number (D-050).

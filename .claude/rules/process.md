@@ -4,7 +4,6 @@ paths:
   - "scripts/**"
   - "docs/**"
   - "package.json"
-  - "vercel.json"
   - "vite.config.ts"
   - "tsconfig*.json"
   - "client/tsconfig*.json"
@@ -34,14 +33,10 @@ docs/decisions.md that explains it. The process itself is in AGENTS.md.
 - `npm run build:agent` needs Node from nodejs.org: Homebrew's has single executables disabled. On macOS the file is signed ad hoc, or the system kills it (docs/decisions/agent-install.md).
 - A file under `docs/`, `test/`, `.github/`, `scripts/`, `deploy/`, `agent/` or `plugin/`, or any Markdown, never ships; move a file the app reads at runtime out first (D-058).
 - A change under `deploy/` reaches the server only when `deploy/setup.sh` runs there again: cron runs the copy of `deploy.sh` it installed (D-003).
-- Only main deploys from Git: keep `git.deploymentEnabled` and the Vercel Ignored Build Step (D-041).
-- The function runs in `sin1` (`vercel.json`), the same region as the database (D-003).
-- Hobby cron runs once a day, so nothing may depend on finer cron timing (D-003, D-034).
 - `engines` pins Node 26.x; changing it also changes the requirement in `docs/hosting.md` (D-013).
-- `tsconfig.json` keeps `typeRoots` spelled out for Vercel's temporary tsconfig (D-013).
 - `allowScripts` in `package.json` keeps denying esbuild and fsevents install scripts (D-013).
 - `browserTargets` in `vite.config.ts` keeps iOS 15.4 as the floor; raising it also changes the README line (D-052).
-- Change the CSP in `vercel.json` and `server/app.ts` together; keep the service worker at `Cache-Control: no-cache` (D-009).
+- Keep the CSP in `server/app.ts`, and the service worker at `Cache-Control: no-cache` (D-009).
 - Tests in `test/chat.test.ts` run in order and share state (D-036).
 - Never change or remove a line of `FROZEN_MIGRATIONS` in `test/rules.test.ts`; the hash skips SQL comments, so a comment may change (D-091).
 - A new test that sends from Alice in `test/chat.test.ts` may hit her 30 sends per 10 seconds; clear the `send:` rate limit rows after it (D-091).
