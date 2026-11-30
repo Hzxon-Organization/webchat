@@ -1,7 +1,6 @@
 import { type GithubEventDTO, type RepoChoiceDTO } from '../../shared/types.js';
-import { randomBytes, toBase64Url } from '../../shared/e2ee.js';
 import type { Sql } from '../sql.js';
-import { type DatabaseJob, GITHUB_EVENTS_KEPT, GITHUB_SCHEDULED_AT, GRANT_TTL_MS, type GithubAccountRow, type GithubEventRow, type GithubRepoGrant, JOB_SECRET, one, sqlLiteral, toGithubEventDTO } from './rows.js';
+import { GITHUB_EVENTS_KEPT, GITHUB_SCHEDULED_AT, GRANT_TTL_MS, type GithubAccountRow, type GithubEventRow, type GithubRepoGrant, one, toGithubEventDTO } from './rows.js';
 import type { Helpers } from './helpers.js';
 
 export function githubQueries(sql: Sql, _helpers: Helpers) {
@@ -148,46 +147,6 @@ export function githubQueries(sql: Sql, _helpers: Helpers) {
         (await one(sql.query<{ value: string }>('SELECT value FROM webchat.meta WHERE key = $1', [GITHUB_SCHEDULED_AT])))
           ?.value ?? 0,
       ),
-    jobSecret: async () =>
-      (await one(sql.query<{ value: string }>('SELECT value FROM webchat.meta WHERE key = $1', [JOB_SECRET])))?.value ??
-      null,
-    /**
-     * Makes the database call url on the job's schedule with the job secret, through Supabase Cron:
-     * pg_cron keeps the clock and pg_net sends the request. A job that already matches is left
-     * alone, even one the owner deactivated, so every server start can call this cheaply. Throws
-     * where the extensions are missing or the role may not enable them. Returns true when it
-     * scheduled the job.
-     */
-    scheduleJob: (job: DatabaseJob, url: string) =>
-      sql.transaction(async (tx) => {
-        // Instances that start at the same moment would race to create the extensions.
-        await tx.query('SELECT pg_advisory_xact_lock(7349202)');
-        await tx.query('INSERT INTO webchat.meta (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING', [
-          JOB_SECRET,
-          toBase64Url(randomBytes(32)),
-        ]);
-        // Reading the secret on every run keeps it out of the job's text, which Supabase's Cron page shows.
-        const command =
-          `SELECT net.http_get(url := ${sqlLiteral(url)}, headers := jsonb_build_object('authorization', ` +
-          `'Bearer ' || (SELECT value FROM webchat.meta WHERE key = ${sqlLiteral(JOB_SECRET)})), ` +
-          // pg_net gives up after 2 seconds by default; a poll of every due account takes longer.
-          'timeout_milliseconds := 25000)' +
-          (job.when ? ` WHERE ${job.when}` : '');
-        const installed = await tx.query("SELECT 1 FROM pg_extension WHERE extname IN ('pg_cron', 'pg_net')");
-        if (installed.length === 2) {
-          const current = await one(
-            tx.query<{ schedule: string; command: string }>('SELECT schedule, command FROM cron.job WHERE jobname = $1', [
-              job.name,
-            ]),
-          );
-          if (current?.schedule === job.schedule && current.command === command) return false;
-        }
-        await tx.query('CREATE EXTENSION IF NOT EXISTS pg_cron');
-        // Supabase keeps extensions in their own schema. pg_net's functions still live in "net".
-        await tx.query('CREATE EXTENSION IF NOT EXISTS pg_net WITH SCHEMA extensions');
-        await tx.query('SELECT cron.schedule($1, $2, $3)', [job.name, job.schedule, command]);
-        return true;
-      }),
     saveGithubPulls: async (userId: number, login: string, pulls: string) => {
       await sql.query(
         'UPDATE webchat.github_accounts SET login = $2, pulls = $3, fetched_at = $4, error = NULL WHERE user_id = $1',

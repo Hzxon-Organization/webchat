@@ -11,7 +11,7 @@ import express from 'express';
 import webpush from 'web-push';
 import type { Bark } from '../server/bark.ts';
 import type { Config } from '../server/config.ts';
-import { openDb, URGENT_RING_JOB, type Db } from '../server/db.ts';
+import { openDb, type Db } from '../server/db.ts';
 import { diskStore } from '../server/files.ts';
 import { createPush } from '../server/push.ts';
 import { connectPostgres, openPglite, type Sql } from '../server/sql.ts';
@@ -194,8 +194,6 @@ describe('the urgent ring (server/db/rows.ts)', () => {
       const { message } = await db.insertMessage(chat, ann, 'message', {} as EnvelopeDTO, true, 'meeting-now');
       await db.markRead(chat, bo, message.id);
 
-      const [{ due }] = (await sql.query<{ due: boolean }>(`SELECT ${URGENT_RING_JOB.when} AS due`)) as [{ due: boolean }];
-      assert.equal(due, false, 'the scheduler stops once the people have read it');
       assert.deepEqual(await db.urgentRings(), []);
     } finally {
       await sql.close();

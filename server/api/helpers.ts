@@ -1,4 +1,3 @@
-import { waitUntil } from '@vercel/functions';
 import { type Request, type Response } from 'express';
 import type { Server } from 'node:http';
 import type { Config } from '../config.js';
@@ -191,27 +190,25 @@ export function currentUser(res: Response): UserRow {
 
 /**
  * The query string, read with the WHATWG URL API. Reading req.query makes Express call Node's
- * url.parse(), which logs a deprecation warning (DEP0169) on Vercel.
+ * url.parse(), which logs a deprecation warning (DEP0169).
  */
 export const queryOf = (req: Request) => new URL(req.originalUrl, 'http://localhost').searchParams;
 
 const background = new Set<Promise<unknown>>();
 
 /**
- * Keeps a serverless function alive until background work (like sending pushes) finishes. Off
- * Vercel, waitUntil ignores the promise and stopServer waits for it instead, and an unhandled
- * failure here would stop the Node process.
+ * Runs background work, such as sending pushes, that stopServer waits for. An unhandled failure
+ * here would stop the Node process.
  */
 export function inBackground(work: Promise<unknown>, logger: Config['logger']) {
   const tracked: Promise<unknown> = work
     .catch((error: unknown) => logger.error('Background work failed', error))
     .finally(() => background.delete(tracked));
   background.add(tracked);
-  waitUntil(tracked);
 }
 
 /**
- * Stops a long-running server the way Vercel ends a function: requests in flight get their
+ * Stops the server gently: requests in flight get their
  * answers, and the background work they started, such as pushes, ends before the database closes
  * (D-005). Work started by other background work is waited for too.
  */

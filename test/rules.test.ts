@@ -62,7 +62,7 @@ describe('The rules that must hold', () => {
 
   test('rule 6: query strings are read with the WHATWG URL API, never req.query (D-012)', async () => {
     const hits: string[] = [];
-    for (const dir of ['server', 'api']) {
+    for (const dir of ['server']) {
       const root = new URL(`../${dir}/`, import.meta.url);
       for (const name of (await readdir(root, { recursive: true })).filter((n) => n.endsWith('.ts'))) {
         const lines = (await readFile(new URL(name, root), 'utf8')).split('\n');

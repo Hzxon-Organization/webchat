@@ -1,7 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 
-// Everything lives in its own schema. Supabase exposes only the "public" schema through its
-// auto-generated REST API, so these tables are reachable only through this server.
+// Everything lives in its own schema, apart from anything else in the database.
 export const SCHEMA = `
 CREATE SCHEMA IF NOT EXISTS webchat;
 
