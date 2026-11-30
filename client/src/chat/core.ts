@@ -987,6 +987,7 @@ function teardown() {
   unsent.clear();
   dropTabLock();
   pagedTo.clear();
+  stepsPagedTo.clear();
   cursor = 0;
   alertFloor = 0;
   catchUpRounds = 0;

@@ -35,7 +35,7 @@ delete (globalThis as { BroadcastChannel?: unknown }).BroadcastChannel;
 
 // In variables, so the tools tsconfig, which has no DOM types, does not typecheck the client modules.
 const [clientCore, clientApi, clientKeyring, clientFiles, clientStore] = ['../client/src/chat/core.ts', '../client/src/api.ts', '../client/src/e2ee/keyring.ts', '../client/src/files.ts', '../client/src/store.ts'];
-const { loadChat, loadOlder, markRead, onIncoming, openDocs, retryMessage, sendContent, sendFile, shouldAlert } = await import(clientCore);
+const { loadChat, loadOlder, loadSteps, markRead, onIncoming, openDocs, retryMessage, sendContent, sendFile, sessionExpired, shouldAlert } = await import(clientCore);
 const { api } = await import(clientApi);
 const { keyring } = await import(clientKeyring);
 const { openFile, RefusedFileError } = await import(clientFiles);
@@ -237,5 +237,22 @@ describe('Read pointers on the page, in client/src/chat/core.ts', () => {
     assert.equal(asked.at(-1), `POST /api/conversations/${CHAT}/read`);
     assert.equal(store.get().conversations[CHAT].unread, 0);
     assert.deepEqual(store.get().urgent, []);
+  });
+});
+
+describe('Session steps on the page, in client/src/chat/core.ts', () => {
+  test("signing in again in the same tab loads an agent chat's steps again (R-072)", async () => {
+    const [ME, AGENT, CHAT] = [1, 2, 34];
+    const asked: string[] = [];
+    globalThis.fetch = async (url) => (asked.push(String(url)), Response.json([]));
+    const signIn = () => actions.bootstrap({ me: person(ME), users: [person(ME), person(AGENT, ME)], projects: [], conversations: [chatWith(CHAT, [ME, AGENT])], docs: [], docsSeen: {} });
+    signIn();
+    await loadSteps(CHAT, 5);
+    // A check-in answered 401, and the user signs in again without a reload.
+    await sessionExpired();
+    signIn();
+    await loadSteps(CHAT, 5);
+    const steps = `/api/conversations/${CHAT}/messages?events=1`;
+    assert.deepEqual(asked, [steps, steps]);
   });
 });
