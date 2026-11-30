@@ -8,10 +8,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import express from 'express';
+import webpush from 'web-push';
+import type { Bark } from '../server/bark.ts';
+import type { Config } from '../server/config.ts';
+import type { Db } from '../server/db.ts';
 import { diskStore } from '../server/files.ts';
-import { LIMITS } from '../shared/types.ts';
+import { createPush } from '../server/push.ts';
+import { LIMITS, type PushPayload } from '../shared/types.ts';
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 describe('the self-hosted file store (server/files.ts)', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'webchat-store-'));
@@ -86,5 +91,26 @@ describe('the self-hosted file store (server/files.ts)', () => {
     const [res] = (await answered) as [http.IncomingMessage];
     assert.equal(res.statusCode, 204);
     assert.equal(fs.readFileSync(path.join(dir, id), 'utf8'), 'ab');
+  });
+});
+
+describe('push (server/push.ts)', () => {
+  // node:test fails a test during which a promise rejects with no handler.
+  test('a Bark failure while the web pushes run is no unhandled rejection', async () => {
+    const { publicKey, privateKey } = webpush.generateVAPIDKeys();
+    const config: Partial<Config> = {
+      vapidPublicKey: publicKey,
+      vapidPrivateKey: privateKey,
+      vapidSubject: 'mailto:test@example.com',
+      logger: { info() {}, warn() {}, error() {} },
+    };
+    // Bark fails at once, while the web push still deletes a subscription whose keys it cannot use.
+    const db: Partial<Db> = {
+      pushSubscriptionsFor: async () => [{ endpoint: 'https://fcm.googleapis.com/fcm/send/x', user_id: 1, p256dh: 'bad', auth: 'bad' }],
+      deletePushSubscription: () => sleep(50),
+    };
+    const bark: Bark = { configured: true, sendToUser: () => Promise.reject(new Error('database gone')) };
+    const push = await createPush(db as Db, config as Config, bark);
+    await assert.rejects(push.sendToUser(1, { kind: 'message', urgent: false, tag: 'chat-1' } as PushPayload), /database gone/);
   });
 });
