@@ -890,6 +890,26 @@ describe('GitHub connector', () => {
       },
     ]);
   });
+
+  test('deleting the account revokes the grant on GitHub too', async () => {
+    const erin = await addUser('erin', 'Erin');
+    const { res } = await request('GET', '/github/connect', { headers: { cookie: erin.cookie } });
+    const authorize = new URL(res.headers.get('location')!);
+    github.state.challenge = authorize.searchParams.get('code_challenge')!;
+    const stateCookie = res.headers.get('set-cookie')!.split(';')[0]!;
+    const callback = await request('GET', `/github/callback?code=good-code&state=${authorize.searchParams.get('state')}`, {
+      headers: { cookie: `${erin.cookie}; ${stateCookie}` },
+    });
+    assert.equal(callback.res.headers.get('location'), '/?github=connected');
+    github.state.revoked.length = 0;
+
+    assert.equal((await request('DELETE', '/auth/account', { headers: { cookie: erin.cookie } })).status, 204);
+    assert.equal((await instance.sql.query('SELECT 1 FROM webchat.github_accounts WHERE user_id = $1', [erin.id])).length, 0);
+    assert.deepEqual(
+      github.state.revoked.map((r) => r.body),
+      [{ access_token: TOKEN }],
+    );
+  });
 });
 
 describe('comparing two polls', () => {

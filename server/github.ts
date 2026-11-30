@@ -501,6 +501,31 @@ export function createGithub(db: Db, push: Push, config: Config) {
     }
   }
 
+  /** Deletes the app's grant on GitHub, so every token it gave the user stops working. */
+  async function revokeGrant(userId: number, sealedToken: string) {
+    const token = tokens?.open(sealedToken, userId);
+    if (!token) return;
+    const res = await fetch(`${config.githubApiUrl}/applications/${encodeURIComponent(clientId!)}/grant`, {
+      method: 'DELETE',
+      headers: {
+        accept: 'application/vnd.github+json',
+        authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}`,
+        'content-type': 'application/json',
+        'user-agent': 'WebChat',
+        'x-github-api-version': REST_API_VERSION,
+      },
+      body: JSON.stringify({ access_token: token }),
+      signal: AbortSignal.timeout(10_000),
+    }).catch((error: unknown) => {
+      config.logger.warn(`Could not revoke the GitHub grant of user ${userId}: ${String(error)}`);
+      return null;
+    });
+    // 404 or 422: the user already revoked it on GitHub.
+    if (res && !res.ok && res.status !== 404 && res.status !== 422) {
+      config.logger.warn(`Could not revoke the GitHub grant of user ${userId} (${res.status}).`);
+    }
+  }
+
   return {
     configured,
 
@@ -674,27 +699,9 @@ export function createGithub(db: Db, push: Push, config: Config) {
       const account = await db.githubAccount(userId);
       if (!account) return;
       await db.deleteGithubAccount(userId);
-      const token = tokens?.open(account.token, userId);
-      if (!token) return;
-      const res = await fetch(`${config.githubApiUrl}/applications/${encodeURIComponent(clientId!)}/grant`, {
-        method: 'DELETE',
-        headers: {
-          accept: 'application/vnd.github+json',
-          authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}`,
-          'content-type': 'application/json',
-          'user-agent': 'WebChat',
-          'x-github-api-version': REST_API_VERSION,
-        },
-        body: JSON.stringify({ access_token: token }),
-        signal: AbortSignal.timeout(10_000),
-      }).catch((error: unknown) => {
-        config.logger.warn(`Could not revoke the GitHub grant of user ${userId}: ${String(error)}`);
-        return null;
-      });
-      // 404 or 422: the user already revoked it on GitHub.
-      if (res && !res.ok && res.status !== 404 && res.status !== 422) {
-        config.logger.warn(`Could not revoke the GitHub grant of user ${userId} (${res.status}).`);
-      }
+      await revokeGrant(userId, account.token);
     },
+
+    revokeGrant,
   };
 }
