@@ -1745,14 +1745,16 @@ export class Plugin {
   /**
    * The earliest open draft that holds a file this run's draft needs: by its `Touches:` line before
    * any work, or by `files`, what its branch changes, before a push. The rule of the `overlap` check,
-   * where the lower number keeps a file; none when GitHub does not answer, so a repository with no
-   * GitHub link has no gate (docs/roadmap/new-overlap-gate.md).
+   * where the lower number keeps a file. It throws when GitHub does not answer: the draft is on
+   * GitHub, so that is a failure to look, and the run goes on only once a look finds its files free
+   * (docs/roadmap/new-overlap-gate.md).
    */
   private async heldBy(pull: Watched, files?: string[]) {
     const open = (await openPulls(pull.pull.repo, 'number,title,headRefName,body,files')) as Array<Pull & Footprint> | undefined;
-    const mine = open?.find((p) => p.number === pull.pull.number);
-    const [first] = mine ? overlaps(files ? { ...mine, files: files.map((path) => ({ path })) } : mine, open!) : [];
-    const other = first && open!.find((p) => p.number === first.number)!;
+    if (!open) throw new Error('GitHub did not answer when I checked which files the open drafts hold.');
+    const mine = open.find((p) => p.number === pull.pull.number);
+    const [first] = mine ? overlaps(files ? { ...mine, files: files.map((path) => ({ path })) } : mine, open) : [];
+    const other = first && open.find((p) => p.number === first.number)!;
     return other && { number: other.number, waits: cardOfPull(other) ?? `#${other.number}`, branch: other.headRefName, files: first.files };
   }
 

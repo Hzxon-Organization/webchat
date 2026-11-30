@@ -13,17 +13,22 @@ import type { SetupChoice } from '../shared/types.ts';
 
 // The keyholder's fixes, each on a Plugin whose client, clone and GitHub are stand-ins, so no
 // server runs. GitHub's command line shows the drafts of acme/app merged and those of acme/open
-// open, and fails for acme/gone, a repository the agent's login lost.
+// and acme/flaky open, fails to list the pull requests of acme/flaky, as at a blip, and fails for
+// acme/gone, a repository the agent's login lost.
 const OWNER = 1;
 const BOT = 2;
 const CHAT = 5;
 const FAKE_GH = `#!/bin/sh
 case "$1 $2" in
-  "pr list") echo '[]' ;;
+  "pr list")
+    case " $* " in
+      *" acme/flaky "*) echo 'HTTP 502: Server Error' >&2; exit 1 ;;
+      *) echo '[]' ;;
+    esac ;;
   "pr view")
     case " $* " in
       *" acme/gone "*) echo 'Could not resolve to a Repository' >&2; exit 1 ;;
-      *" acme/open "*) echo '{"state":"OPEN","headRefOid":"h"}' ;;
+      *" acme/open "*|*" acme/flaky "*) echo '{"state":"OPEN","headRefOid":"h"}' ;;
       *) echo '{"state":"MERGED","headRefOid":"h"}' ;;
     esac ;;
 esac
@@ -250,4 +255,17 @@ test('two clones of one repository at once clone it once (AG8)', async () => {
   const ask = (clientId: string) => ({ id: 1, clientId, conversationId: CHAT, senderId: OWNER, security: 'encrypted', content: { run: { kind: 'clone', request: 9, repo: 'acme/app', sentAt: Date.now() } } });
   await Promise.all([cloning.clone(ask('a')), cloning.clone(ask('b'))]);
   assert.deepEqual(clones, [path.join(dataDir, 'acme', 'app')]);
+});
+
+test('a run that waits for an earlier draft goes on waiting while GitHub does not list the drafts (AG9)', async () => {
+  const { plugin, inside } = await stubPlugin(['acme/flaky']);
+  inside.client = { ...boardClient([], board), docs: [] };
+  const goes: number[] = [];
+  inside.runs = { cancelled: new Set(), running: [], follow: async (taken: { message: number }) => (goes.push(taken.message), true) };
+  const overlap = { number: 1, waits: 'K-1', branch: 'agent/k-1-totals', since: 0, files: ['sum.js'] };
+  const waiting = { ...draft(2, 'acme/flaky'), unfinished: { overlap } };
+  inside.watched = [waiting];
+  await plugin.pollPulls();
+  assert.deepEqual(goes, [], 'the run does not go on');
+  assert.deepEqual(waiting.unfinished, { overlap }, 'it still waits for draft 1');
 });
