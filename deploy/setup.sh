@@ -54,6 +54,9 @@ if [ -f "$here/webchat.dump" ]; then
 fi
 
 install -m 755 "$here/deploy.sh" /usr/local/sbin/webchat-deploy
+# A sandbox, so a hole in the server or a dependency reaches little of the machine (the
+# service-sandbox decision). It keeps the network and writable executable memory, which V8's JIT
+# needs. A blocked system call fails with EPERM instead of killing Node, which then falls back.
 cat >/etc/systemd/system/webchat.service <<EOF
 [Unit]
 Description=WebChat
@@ -72,6 +75,26 @@ ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
 ReadWritePaths=$app/files
+CapabilityBoundingSet=
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RemoveIPC=yes
+UMask=0077
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
 
 [Install]
 WantedBy=multi-user.target
