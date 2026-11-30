@@ -11,6 +11,7 @@ import { Keep } from '../agent/keep.ts';
 const sh = promisify(execFile);
 const SCRIPT = path.resolve('scripts/claim.sh');
 const GIT = ['-c', 'user.name=Alice', '-c', 'user.email=alice@example.com'];
+const ALICE = { GIT_AUTHOR_NAME: 'Alice', GIT_AUTHOR_EMAIL: 'alice@example.com', GIT_COMMITTER_NAME: 'Alice', GIT_COMMITTER_EMAIL: 'alice@example.com' };
 
 /** A `gh` that lists no pull request until both claims have asked, as when GitHub has not indexed either draft yet. */
 const FAKE_GH = `#!/bin/sh
@@ -71,7 +72,7 @@ describe('claiming an item that another claim takes at the same time', () => {
       await git(dir, 'switch', '-q', '-c', `claude/k12-${name}`);
       const child = spawn('sh', [SCRIPT, '-c', 'Read K-12 on main.', '-t', 'a.ts', 'K-12', `fix: Claim ${name}`], {
         cwd: dir,
-        env: { ...process.env, GIT_AUTHOR_NAME: 'Alice', GIT_AUTHOR_EMAIL: 'alice@example.com', GIT_COMMITTER_NAME: 'Alice', GIT_COMMITTER_EMAIL: 'alice@example.com', PATH: `${path.join(root, 'bin')}:${process.env.PATH}`, FAKE_GH_DIR: path.join(root, 'listed') },
+        env: { ...process.env, ...ALICE, PATH: `${path.join(root, 'bin')}:${process.env.PATH}`, FAKE_GH_DIR: path.join(root, 'listed') },
       });
       let stderr = '';
       child.stderr.on('data', (chunk) => (stderr += chunk));
@@ -108,7 +109,7 @@ describe('claiming an item that another claim takes at the same time', () => {
     await fs.writeFile(path.join(dir, 'docs/roadmap/K-14.md'), '### K-14: Totals are off\n\nStatus: Ready.\n');
     await fs.mkdir(path.join(root, 'late-bin'));
     await fs.writeFile(path.join(root, 'late-bin/gh'), OLD_CLAIM_GH, { mode: 0o755 });
-    const env = { ...process.env, GIT_AUTHOR_NAME: 'Alice', GIT_AUTHOR_EMAIL: 'alice@example.com', GIT_COMMITTER_NAME: 'Alice', GIT_COMMITTER_EMAIL: 'alice@example.com', PATH: `${path.join(root, 'late-bin')}:${process.env.PATH}` };
+    const env = { ...process.env, ...ALICE, PATH: `${path.join(root, 'late-bin')}:${process.env.PATH}` };
     const run = await sh('sh', [SCRIPT, '-c', 'Read K-14 on main.', 'K-14', 'fix: Total the sums'], { cwd: dir, env }).then(() => ({ code: 0, stderr: '' }), (error: { code: number; stderr: string }) => error);
     assert.equal(run.code, 1, run.stderr);
     assert.match(run.stderr, /K-14 is already claimed by an open pull request:\n#1 fix: Totals are off \(K-14\)/);
