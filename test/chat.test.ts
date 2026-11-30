@@ -12,6 +12,7 @@ import { createApp, type WebChatApp } from '../server/app.ts';
 import { hashPassword } from '../server/auth.ts';
 import type { Config } from '../server/config.ts';
 import { openDb } from '../server/db.ts';
+import type { Querier } from '../server/sql.ts';
 import {
   createIdentity,
   decryptContent,
@@ -2161,6 +2162,34 @@ describe('chat server', () => {
     const open = await group(null);
     assert.equal(await db.removeGroupMember(open, alice.id, carol.id, null), true);
     assert.equal(await db.removeGroupMember(open, carol.id, bob.id, null), false);
+  });
+
+  test('someone removed from a group the moment their add commits is told so, rather than answered 500', async () => {
+    const now = Date.now();
+    const [{ id }] = (await instance.sql.query<{ id: number }>(
+      `INSERT INTO webchat.conversations (type, title, created_by, created_at, updated_at) VALUES ('group', 'Late add', $1, $2, $2) RETURNING id`,
+      [alice.id, now],
+    )) as [{ id: number }];
+    for (const user of [alice, carol]) {
+      await instance.sql.query('INSERT INTO webchat.members (conversation_id, user_id, joined_at) VALUES ($1, $2, $3)', [id, user.id, now]);
+    }
+    // The owner removes Carol right after her add commits, before the route reads the group back for her.
+    const transaction = instance.sql.transaction;
+    instance.sql.transaction = async <T,>(work: (tx: Querier) => Promise<T>) => {
+      instance.sql.transaction = transaction;
+      const result = await transaction(work);
+      await instance.sql.query('DELETE FROM webchat.members WHERE conversation_id = $1 AND user_id = $2', [id, carol.id]);
+      return result;
+    };
+    let added;
+    try {
+      added = await carol.request<{ code?: string }>('POST', `/conversations/${id}/members`, { userIds: [bob.id], key: null });
+    } finally {
+      instance.sql.transaction = transaction;
+    }
+    assert.equal(added.status, 403, JSON.stringify(added.data));
+    assert.equal(added.data.code, 'not_member');
+    assert.ok(await viewOf(bob, id), 'the add itself went through');
   });
 
   test('a key with two copies for one member and none for another is refused', async () => {
