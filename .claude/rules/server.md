@@ -38,6 +38,7 @@ docs/decisions.md that explains it. Encryption, GitHub and projects have their o
 - No push goes to a Safari endpoint while the user looks, except urgent ones (D-047).
 - A check-in answers `more: true` with an empty fingerprint while the newest message id is past its cursor; `GET /api/bootstrap` reads the fingerprint before anything else (D-048).
 - A route answers JSON or 204 (D-056).
+- The self-hosted service is sandboxed: start no child process, open only Unix and IP sockets, and write only under `FILES_DIR`; a change that needs more updates the unit in `deploy/setup.sh` (the service-sandbox decision, proposed in #338).
 - The fingerprint's online and repositories parts use `toUserDTO`'s windows (R-066).
 - `GET /api/config` names the server's `release`, which only Release Please sets; the Connect dialog and the agent follow it (D-155).
 - A repeated (chat, sender, client id) returns the stored message with 200 and sends no push (D-061).
