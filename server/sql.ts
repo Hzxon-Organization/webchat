@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import pg from 'pg';
 
-/** The few database calls the app needs. Implemented by node-postgres (Supabase) and PGlite (local). */
+/** The few database calls the app needs. Implemented by node-postgres and PGlite (local). */
 export interface Querier {
   query<T>(text: string, params?: unknown[]): Promise<T[]>;
 }
@@ -18,7 +18,7 @@ pg.types.setTypeParser(pg.types.builtins.INT8, (value) => Number(value));
 
 export interface PostgresOptions {
   connectionString: string;
-  /** PEM certificate to verify the server with. Supabase signs with its own root CA, not a public one. */
+  /** PEM certificate to verify a server signed by its own root CA, not a public one. */
   caCert?: string;
 }
 
@@ -32,10 +32,9 @@ export function connectPostgres({ connectionString, caCert }: PostgresOptions): 
   url.searchParams.delete('sslmode');
   const pool = new pg.Pool({
     connectionString: url.toString(),
-    // Supabase's certificate chains to its own root CA. Without DATABASE_CA_CERT the connection is
-    // still encrypted, but the server's identity is not checked.
+    // Without DATABASE_CA_CERT the connection to another host is still encrypted, but the server's
+    // identity is not checked.
     ssl: plain ? undefined : caCert ? { ca: caCert } : { rejectUnauthorized: false },
-    // Serverless functions run many small instances; a few connections each is plenty.
     max: 3,
     idleTimeoutMillis: 10_000,
   });
@@ -69,8 +68,7 @@ export function connectPostgres({ connectionString, caCert }: PostgresOptions): 
 
 /** Embedded Postgres for local development and tests. Pass ":memory:" for a throwaway database. */
 export async function openPglite(dataDir: string): Promise<Sql> {
-  // A computed specifier keeps Vercel's bundler from packing PGlite (26 MB) into the function,
-  // which always uses Postgres there.
+  // A computed specifier keeps a bundler from packing PGlite (26 MB) into a build that uses Postgres.
   const specifier = '@electric-sql/pglite';
   const { PGlite } = (await import(specifier)) as typeof import('@electric-sql/pglite');
   if (dataDir !== ':memory:') fs.mkdirSync(dataDir, { recursive: true });

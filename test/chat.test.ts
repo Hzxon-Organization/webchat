@@ -419,11 +419,8 @@ describe('chat server', () => {
       githubApiUrl: 'https://api.github.com',
       githubPollSeconds: 0,
       cronSecret: undefined,
-      githubPollUrl: undefined,
-      urgentRingUrl: undefined,
       build: 'test-build',
       filesDir,
-      blobStore: false,
       logger: silent,
     };
     instance = await createApp(config);
@@ -2126,7 +2123,7 @@ describe('chat server', () => {
     assert.ok(second.messages.some((m) => m.id === newest));
   });
 
-  test('a check-in stops before its messages pass the 4.5 MB a Vercel Function answers, and the next ones bring the rest (D-123)', async () => {
+  test('a check-in stops before its messages pass 4.5 MB, and the next ones bring the rest (D-123)', async () => {
     await bob.bootstrap();
     // As big as an agent's messages may be, and older than the overlap, so later check-ins leave them out.
     const envelope = JSON.stringify({ ct: 'x'.repeat(LIMITS.docCiphertextLength) });
@@ -2142,7 +2139,7 @@ describe('chat server', () => {
     for (let more = true; more; ) {
       const page = await bob.sync(false);
       assert.ok(page.changed);
-      assert.ok(JSON.stringify(page).length < 4_500_000, 'each answer fits what a Vercel Function sends');
+      assert.ok(JSON.stringify(page).length < 4_500_000, 'each answer stays under 4.5 MB');
       for (const m of page.messages) received.add(m.id);
       more = page.more;
     }

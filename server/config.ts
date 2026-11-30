@@ -9,9 +9,9 @@ export interface Logger {
 export interface Config {
   port: number;
   host: string;
-  /** Postgres connection string (Supabase in production). When unset, an embedded PGlite database is used. */
+  /** Postgres connection string. When unset, an embedded PGlite database is used. */
   databaseUrl: string | undefined;
-  /** PEM certificate for verifying the Postgres server, e.g. Supabase's root CA. */
+  /** PEM certificate for verifying a Postgres server signed by its own root CA. */
   databaseCaCert: string | undefined;
   /** Folder for the embedded database, or ":memory:" for tests. Used only without databaseUrl. */
   pgliteDir: string;
@@ -36,7 +36,7 @@ export interface Config {
   barkApnsTeamId: string;
   /** Apple's push gateway. Meant for tests only. */
   apnsOrigin: string;
-  /** Built client to serve, or null to serve the API only (Vercel and the Vite dev server serve the client). */
+  /** Built client to serve, or null to serve the API only (the Vite dev server serves the client). */
   clientDir: string | null;
   /** GitHub OAuth App credentials, for each person's Pull requests pane. It stays off until both are set. */
   githubClientId: string | undefined;
@@ -56,30 +56,18 @@ export interface Config {
   /** Base URLs of GitHub's sign-in pages and API. Meant for tests only. */
   githubOauthUrl: string;
   githubApiUrl: string;
-  /** How often the server checks every connected account on its own. 0 turns it off; Vercel never does. */
+  /** How often the server checks every connected account on its own. 0 turns it off. */
   githubPollSeconds: number;
-  /** Bearer token that GET /api/github/poll requires, so a scheduler can trigger checks. */
+  /** Bearer token that GET /api/github/poll and GET /api/urgent/ring require, for an outside scheduler. */
   cronSecret: string | undefined;
-  /**
-   * The address of GET /api/github/poll that the database's own scheduler calls. Set on Vercel
-   * only: nothing runs there between requests, and a long-running server has its own timer.
-   */
-  githubPollUrl: string | undefined;
-  /** The address of GET /api/urgent/ring that the database's own scheduler calls. Set on Vercel only, as above. */
-  urgentRingUrl: string | undefined;
   /**
    * Names the running build. Every API response carries it, and a tab reloads when it changes, so a
    * page from before a deploy does not show new data as errors. When unset, the built page and the
    * service worker are hashed.
    */
   build: string | undefined;
-  /**
-   * The folder a self-hosted server keeps the ciphertext of photos and files in (R-005). Unset on
-   * Vercel, whose functions have no disk to keep.
-   */
+  /** The folder the server keeps the ciphertext of photos and files in (R-005). Unset, files are off. */
   filesDir: string | undefined;
-  /** A private Vercel Blob store is connected, which holds the ciphertext instead (D-123). */
-  blobStore: boolean;
   logger: Logger;
 }
 
@@ -97,31 +85,24 @@ export const consoleLogger: Logger = {
 };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const onVercel = Boolean(env.VERCEL);
   return {
     port: Number(env.PORT ?? 3000),
     host: env.HOST ?? '0.0.0.0',
-    // The Supabase integration on Vercel names it POSTGRES_URL.
-    databaseUrl: env.DATABASE_URL || env.POSTGRES_URL || undefined,
+    databaseUrl: env.DATABASE_URL || undefined,
     databaseCaCert: env.DATABASE_CA_CERT?.replace(/\\n/g, '\n') || undefined,
     pgliteDir: env.PGLITE_DIR ?? path.resolve('data', 'pglite'),
     inviteCode: env.INVITE_CODE || undefined,
     vapidPublicKey: env.VAPID_PUBLIC_KEY || undefined,
     vapidPrivateKey: env.VAPID_PRIVATE_KEY || undefined,
-    // On Vercel, default to the site's own production address.
-    vapidSubject:
-      env.VAPID_SUBJECT ||
-      (env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL}` : 'mailto:webchat@example.com'),
-    // Vercel terminates HTTPS in front of the function.
-    trustProxy: onVercel ? true : parseTrustProxy(env.TRUST_PROXY),
+    vapidSubject: env.VAPID_SUBJECT || 'mailto:webchat@example.com',
+    trustProxy: parseTrustProxy(env.TRUST_PROXY),
     sessionDays: Number(env.SESSION_DAYS ?? 30),
     extraPushHosts: (env.EXTRA_PUSH_HOSTS ?? '').split(',').map((h) => h.trim()).filter(Boolean),
     barkApnsKey: env.BARK_APNS_KEY?.replace(/\\n/g, '\n') || undefined,
     barkApnsKeyId: env.BARK_APNS_KEY_ID || 'LH4T9V5U4R',
     barkApnsTeamId: env.BARK_APNS_TEAM_ID || '5U8LBRXG3A',
     apnsOrigin: env.APNS_ORIGIN || 'https://api.push.apple.com',
-    clientDir:
-      onVercel || env.SERVE_CLIENT === 'false' ? null : path.resolve(env.CLIENT_DIR ?? path.join('dist', 'client')),
+    clientDir: env.SERVE_CLIENT === 'false' ? null : path.resolve(env.CLIENT_DIR ?? path.join('dist', 'client')),
     githubClientId: env.GITHUB_CLIENT_ID || undefined,
     githubClientSecret: env.GITHUB_CLIENT_SECRET || undefined,
     githubCallbackUrl: env.GITHUB_CALLBACK_URL || undefined,
@@ -132,23 +113,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     githubAppCallbackUrl: env.GITHUB_APP_CALLBACK_URL || undefined,
     githubOauthUrl: env.GITHUB_OAUTH_URL || 'https://github.com',
     githubApiUrl: env.GITHUB_API_URL || 'https://api.github.com',
-    // Serverless instances stop between requests, so on Vercel a scheduler calls /api/github/poll instead.
-    githubPollSeconds: onVercel ? 0 : Number(env.GITHUB_POLL_SECONDS ?? 120),
+    githubPollSeconds: Number(env.GITHUB_POLL_SECONDS ?? 120),
     cronSecret: env.CRON_SECRET || undefined,
-    githubPollUrl:
-      onVercel && env.VERCEL_PROJECT_PRODUCTION_URL
-        ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL}/api/github/poll`
-        : undefined,
-    urgentRingUrl:
-      onVercel && env.VERCEL_PROJECT_PRODUCTION_URL
-        ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL}/api/urgent/ring`
-        : undefined,
-    // Vercel names each deployment. Elsewhere, WEBCHAT_BUILD can name it, or the built page and the
-    // service worker are hashed.
-    build: env.VERCEL_DEPLOYMENT_ID || env.VERCEL_GIT_COMMIT_SHA || env.WEBCHAT_BUILD || undefined,
-    filesDir: onVercel ? undefined : path.resolve(env.FILES_DIR ?? path.join('data', 'files')),
-    // Connecting a store to the project sets BLOB_STORE_ID, for the SDK's OIDC sign-in; elsewhere a token does.
-    blobStore: Boolean(env.BLOB_STORE_ID || env.BLOB_READ_WRITE_TOKEN),
+    // WEBCHAT_BUILD can name the build; otherwise the built page and the service worker are hashed.
+    build: env.WEBCHAT_BUILD || undefined,
+    filesDir: path.resolve(env.FILES_DIR ?? path.join('data', 'files')),
     logger: consoleLogger,
   };
 }

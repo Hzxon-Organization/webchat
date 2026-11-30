@@ -1,26 +1,24 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { attachDatabasePool } from '@vercel/functions';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { createApiRouter } from './api.js';
 import { randomBytes, toBase64Url } from '../shared/e2ee.js';
 import { BUILD_HEADER } from '../shared/types.js';
 import { randomInviteCode } from './auth.js';
 import { createBark } from './bark.js';
-import { blobStore, diskStore } from './files.js';
+import { diskStore } from './files.js';
 import type { Config } from './config.js';
 import { openDb } from './db.js';
 import { createGithub } from './github.js';
 import { createGithubApp } from './githubApp.js';
-import { ringUrgent, scheduleUrgentRings } from './notify.js';
+import { ringUrgent } from './notify.js';
 import { createPush } from './push.js';
 import { connectPostgres, openPglite, type Sql } from './sql.js';
 
 export const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
-  // A page uploads and downloads files at the addresses of a private Vercel Blob store (D-123).
-  "connect-src 'self' https://vercel.com/api/blob/ https://*.private.blob.vercel-storage.com",
+  "connect-src 'self'",
   // A photo shows from the bytes the page decrypted.
   "img-src 'self' data: blob:",
   "style-src 'self' 'unsafe-inline'",
@@ -47,10 +45,7 @@ export interface WebChatApp {
 
 async function connect(config: Config): Promise<Sql> {
   if (!config.databaseUrl) return openPglite(config.pgliteDir);
-  const sql = connectPostgres({ connectionString: config.databaseUrl, caCert: config.databaseCaCert });
-  // On Vercel, closes idle connections before the function instance is suspended.
-  attachDatabasePool(sql.pool);
-  return sql;
+  return connectPostgres({ connectionString: config.databaseUrl, caCert: config.databaseCaCert });
 }
 
 /**
@@ -69,7 +64,7 @@ export function buildId(config: Pick<Config, 'build' | 'clientDir'>): string | n
   return hash.digest('base64url').slice(0, 16);
 }
 
-/** Builds the Express app. It does not listen: server/index.ts does locally, and Vercel does in production. */
+/** Builds the Express app. It does not listen: server/index.ts does. */
 export async function createApp(config: Config): Promise<WebChatApp> {
   const sql = await connect(config);
   const db = await openDb(sql);
@@ -82,13 +77,10 @@ export async function createApp(config: Config): Promise<WebChatApp> {
   const bark = createBark(db, config);
   const push = await createPush(db, config, bark);
   const github = createGithub(db, push, config);
-  await Promise.all([github.schedulePolls(), scheduleUrgentRings(db, config)]);
   const githubApp = createGithubApp(db, config);
-  const files = config.blobStore
-    ? blobStore()
-    : config.filesDir
-      ? diskStore(config.filesDir, await db.claimMeta('files_secret', toBase64Url(randomBytes(32))))
-      : null;
+  const files = config.filesDir
+    ? diskStore(config.filesDir, await db.claimMeta('files_secret', toBase64Url(randomBytes(32))))
+    : null;
   const app = express();
   app.set('trust proxy', config.trustProxy);
   app.disable('x-powered-by');

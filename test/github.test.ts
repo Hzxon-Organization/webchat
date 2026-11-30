@@ -398,11 +398,8 @@ describe('GitHub connector', () => {
       githubApiUrl: github.url,
       githubPollSeconds: 0,
       cronSecret: CRON_SECRET,
-      githubPollUrl: undefined,
-      urgentRingUrl: undefined,
       build: undefined,
       filesDir: undefined,
-      blobStore: false,
       logger: silent,
     };
     instance = await createApp(config);
@@ -871,35 +868,6 @@ describe('GitHub connector', () => {
     await instance.sql.query("UPDATE webchat.meta SET value = $1 WHERE key = 'github_scheduled_at'", [String(Date.now() - 11 * 60_000)]);
     assert.equal(await closedTabAlerts(), false, 'a scheduler that stopped 11 minutes ago no longer counts');
     assert.equal(await closedTabAlerts(stranger), false);
-  });
-
-  test('the scheduler endpoint also accepts the secret of the database’s own job', async () => {
-    await instance.sql.query(
-      "INSERT INTO webchat.meta (key, value) VALUES ('github_poll_secret', 'job-secret') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
-    );
-    try {
-      const job = (authorization: string) => request('GET', '/github/poll', { headers: { cookie: '', authorization } });
-      assert.equal((await job('Bearer job-secret')).status, 200);
-      assert.equal((await job('Bearer job-secre')).status, 401);
-      assert.equal((await job('job-secret')).status, 401);
-    } finally {
-      await instance.sql.query("DELETE FROM webchat.meta WHERE key = 'github_poll_secret'");
-    }
-  });
-
-  test('without pg_cron the app still starts, keeps no job secret, and logs why', async () => {
-    const warnings: string[] = [];
-    const other = await createApp({
-      ...config,
-      githubPollUrl: 'https://webchat.example/api/github/poll',
-      logger: { ...config.logger, warn: (message) => warnings.push(message) },
-    });
-    try {
-      assert.match(warnings.join('\n'), /Could not schedule GitHub polls in the database/);
-      assert.deepEqual(await other.sql.query("SELECT key FROM webchat.meta WHERE key = 'github_poll_secret'"), []);
-    } finally {
-      await other.close();
-    }
   });
 
   test('when GitHub refuses the token, the user is asked to connect again and polling stops', async () => {

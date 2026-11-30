@@ -61,8 +61,8 @@ export const announceAccountChange = () => accountChannel?.postMessage('changed'
 accountChannel?.addEventListener('message', () => location.reload());
 
 /**
- * How long a request waits for its answer to start. Vercel ends a function after 30 seconds, so a
- * healthy answer starts by then; the rest leaves room for a slow upload. Reading the body is not
+ * How long a request waits for its answer to start. A healthy answer starts well before; the rest
+ * leaves room for a slow upload. Reading the body is not
  * timed, so a large check-in answer on a slow phone still arrives whole (D-077).
  */
 const ANSWER_TIMEOUT_MS = 60_000;

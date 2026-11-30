@@ -6,10 +6,9 @@ data/
 *.db-wal
 .DS_Store
 
-# Secrets: local env files and Vercel's pulled credentials
+# Secrets: local env files
 .env*
 !.env.example
-.vercel
 
 # Local Claude Code tooling, except the rules of each area, which every agent reads (D-090)
 .claude/*

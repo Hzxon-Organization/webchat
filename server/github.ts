@@ -24,7 +24,7 @@ import {
 } from '../shared/types.js';
 import { safeEqual } from './auth.js';
 import type { Config } from './config.js';
-import { GITHUB_POLL_JOB, isAttentive, type Db } from './db.js';
+import { isAttentive, type Db } from './db.js';
 import type { Push } from './push.js';
 
 /** Lets the token read pull requests in private repositories too. OAuth Apps have no read-only scope for that. */
@@ -575,23 +575,6 @@ export function createGithub(db: Db, push: Push, config: Config) {
       };
       await Promise.all(Array.from({ length: POLL_CONCURRENCY }, worker));
       return due.length;
-    },
-
-    /**
-     * On Vercel nothing runs between requests, and Hobby cron jobs run once a day, so the database
-     * keeps the clock: a Supabase Cron job calls GET /api/github/poll every 2 minutes. Every server
-     * start checks the job, so a deleted one comes back. Without pg_cron and pg_net this logs why,
-     * and the pane says alerts need an open tab.
-     */
-    async schedulePolls(): Promise<void> {
-      if (!configured || !config.githubPollUrl) return;
-      try {
-        if (await db.scheduleJob(GITHUB_POLL_JOB, config.githubPollUrl)) {
-          config.logger.info(`Supabase Cron now calls ${config.githubPollUrl} every 2 minutes.`);
-        }
-      } catch (error) {
-        config.logger.warn(`Could not schedule GitHub polls in the database, so alerts need an open tab: ${String(error)}`);
-      }
     },
 
     async view(userId: number): Promise<Omit<GithubDTO, 'appConfigured'>> {
