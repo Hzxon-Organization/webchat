@@ -3,7 +3,7 @@
 # a webchat user and service, a deploy of main every 5 minutes, a nightly dump of the database,
 # and a public HTTPS address through Tailscale Funnel. Running it again updates the service, the
 # deploy script and the schedule, and leaves the database, the settings and the builds alone.
-# A database to move here goes next to this script as webchat.dump (README, "Host it on a server").
+# A database to move here goes next to this script as webchat.dump (docs/hosting.md, "Host it on a server").
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 app=/srv/webchat

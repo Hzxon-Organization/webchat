@@ -73,7 +73,7 @@ export function GithubView() {
         <Banner
           status="info"
           icon={<BellIcon width={18} height={18} />}
-          title="Pull request alerts arrive only while a WebChat tab is open. The person who runs this WebChat can turn on alerts with every tab closed: the README explains how."
+          title="Pull request alerts arrive only while a WebChat tab is open. The person who runs this WebChat can turn on alerts with every tab closed: docs/hosting.md in the WebChat repository explains how."
         />
       )}
       {connected ? (
@@ -755,7 +755,7 @@ function NotConfigured() {
       <h2>GitHub is not set up here</h2>
       <p>
         The person who runs this WebChat needs to create a GitHub OAuth App and set GITHUB_CLIENT_ID and
-        GITHUB_CLIENT_SECRET. The README explains how.
+        GITHUB_CLIENT_SECRET. docs/hosting.md in the WebChat repository explains how.
       </p>
     </div>
   );

@@ -9,7 +9,7 @@ cd /srv/webchat
 # runs cannot pile up behind a deploy that hangs.
 exec 9>/run/webchat-deploy.lock
 flock -w 900 9 || { echo "Another deploy has held the lock for 15 minutes." >&2; exit 1; }
-# A rollback by hand holds the deploys until the file is gone (README, "Host it on a server").
+# A rollback by hand holds the deploys until the file is gone (docs/hosting.md, "Host it on a server").
 [ ! -e hold ] || exit 0
 # The lock's descriptor stays out of the build, so a process the build leaves behind cannot hold it.
 as() { runuser -u webchat -- env HOME=/srv/webchat/home "$@" 9>&-; }
