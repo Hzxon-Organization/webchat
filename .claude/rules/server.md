@@ -17,7 +17,6 @@ docs/decisions.md that explains it. Encryption, GitHub and projects have their o
 - A route runs inside the shared 30-second `maxDuration`; work after the response goes through `waitUntil` (D-005).
 - Put every table in the `webchat` schema, never `public` (D-006).
 - Every query must run on both PGlite and Postgres; PGlite takes one statement per query (D-006).
-- Import PGlite through a computed module name so the bundler leaves it out of the function (D-006).
 - Each migration runs once, in order, in a transaction under an advisory lock (D-010).
 - When two branches add a migration, the one that reaches main first keeps its number (D-010).
 - Raising a size in `LIMITS` may need a larger JSON body limit in `server/app.ts` (D-011).
@@ -53,7 +52,6 @@ docs/decisions.md that explains it. Encryption, GitHub and projects have their o
 - A check-in names repositories, never a path; the sync fingerprint covers them (D-094).
 - A new chat takes the id its first key names, usable once and only by the person it was reserved for; a channel's id must be above #general's (D-111).
 - Only an agent's owner may delete it, the same way an account is deleted (R-033).
-- File ciphertext never passes through a function, which Vercel caps at 4.5 MB; the server only hands out addresses (D-123).
 - The upload and download routes take any member client, never only the page (D-123).
 - With no scheduler, `sweepFiles` runs on each upload address and each deletion of something that owns files (D-123).
 - Check a person's upload quota, with its own `own_` code, before the pool's, so a refusal takes nothing from the pool (D-123).
