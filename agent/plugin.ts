@@ -1243,11 +1243,12 @@ export class Plugin {
       // What it runs with goes with the first message, when it changed.
       let extra = now === told ? undefined : about;
       told = now;
-      const sizes = queue.map((e) => JSON.stringify(e).length);
+      // In UTF-8 bytes, which the sealed content is padded by: a character of Chinese is three.
+      const sizes = queue.map((e) => Buffer.byteLength(JSON.stringify(e)));
       let at = 0;
       while (at < queue.length || extra) {
-        // At least one step, each of which fits on its own.
-        let [end, size] = [at, 0];
+        // At least one step, each of which fits on its own, after what the session runs with.
+        let [end, size] = [at, extra ? Buffer.byteLength(now) : 0];
         while (end < queue.length && end - at < LIMITS.eventsPerMessage && (end === at || size + sizes[end]! <= LIMITS.eventsJsonLength)) size += sizes[end++]!;
         const events = queue.slice(at, end);
         at = end;

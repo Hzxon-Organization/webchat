@@ -10,8 +10,8 @@ import { AgentClient, type TakenRequest } from '../agent/client.ts';
 import { Plugin } from '../agent/plugin.ts';
 import { freeLock, takeLock } from '../agent/pluginFiles.ts';
 import { Runs } from '../agent/runs.ts';
-import { createIdentity } from '../shared/e2ee.ts';
-import type { SetupChoice } from '../shared/types.ts';
+import { createIdentity, encryptMessage, importChatKey, importIdentity, newChatKeyBytes, type MessageContent } from '../shared/e2ee.ts';
+import { LIMITS, type SessionAboutDTO, type SessionEventDTO, type SetupChoice } from '../shared/types.ts';
 
 // The keyholder's fixes, each on a Plugin whose client, clone and GitHub are stand-ins, so no
 // server runs. GitHub's command line shows the drafts of acme/app merged and those of acme/open
@@ -333,4 +333,26 @@ test('the ids of requests signed far ahead of the clock are forgotten in time, s
   await client.saveRunning([]);
   const { handled } = JSON.parse(await fs.readFile(file, 'utf8')) as { handled: Record<string, number> };
   assert.deepEqual(Object.keys(handled), ['later', 'now']);
+});
+
+test('steps in a script of three bytes a character go in batches that each fit a message (D3)', async () => {
+  const { plugin, inside } = await stubPlugin([]);
+  const identity = await importIdentity(await createIdentity());
+  const key = await importChatKey(newChatKeyBytes());
+  const sent: Array<{ events: number[]; ct: number }> = [];
+  inside.client = {
+    // Seals each message as the client does, for the server's limit on an agent's ciphertext.
+    send: async (conversationId: number, content: MessageContent, { kind }: { kind: 'events' }) => {
+      const { ct } = await encryptMessage(key, 'key', identity.signPrivate, { conversationId, senderId: BOT, urgent: false, clientId: 'c', kind }, content);
+      sent.push({ events: (content.prompt as { events: SessionEventDTO[] }).events.map((e) => e.at), ct: ct.length });
+      return { id: sent.length };
+    },
+  };
+  const session = plugin as unknown as { steps(chat: number, to: string, about: SessionAboutDTO): { add(event: SessionEventDTO): void; end(): Promise<void> } };
+  const steps = session.steps(CHAT, 'p1', { own: false, branch: 'main' });
+  // Nine reads of files commented in Chinese, each cut to its last 4,000 characters.
+  for (let at = 1; at <= 9; at++) steps.add({ kind: 'read', title: `src/file${at}.ts`, detail: '读取文件'.repeat(1000), at });
+  await steps.end();
+  assert.deepEqual(sent.flatMap((s) => s.events), [1, 2, 3, 4, 5, 6, 7, 8, 9], 'every step goes, in order');
+  assert.ok(sent.every((s) => s.ct <= LIMITS.docCiphertextLength), `each message is one the server takes, but they seal to ${sent.map((s) => s.ct).join(', ')} characters`);
 });
