@@ -221,12 +221,14 @@ export function messagesQueries(sql: Sql, { markRead }: Helpers) {
     messagesSince: async (userId: number, cursor: number) =>
       (
         await sql.query<MessageRow>(
+          // The sizes are summed over the first rows only, so the database sorts no more than it keeps.
           `SELECT * FROM (
-             SELECT msg.*, SUM(octet_length(COALESCE(msg.envelope, msg.body))) OVER (ORDER BY msg.id > $2::bigint DESC, msg.id) AS upto
-             FROM webchat.messages msg
-             JOIN webchat.members m ON m.conversation_id = msg.conversation_id AND m.user_id = $1
-             WHERE msg.id > $2::bigint OR msg.created_at > $3
-             ORDER BY msg.id > $2::bigint DESC, msg.id LIMIT ${SYNC_PAGE_SIZE}
+             SELECT *, SUM(octet_length(COALESCE(envelope, body))) OVER (ORDER BY id > $2::bigint DESC, id) AS upto FROM (
+               SELECT msg.* FROM webchat.messages msg
+               JOIN webchat.members m ON m.conversation_id = msg.conversation_id AND m.user_id = $1
+               WHERE msg.id > $2::bigint OR msg.created_at > $3
+               ORDER BY msg.id > $2::bigint DESC, msg.id LIMIT ${SYNC_PAGE_SIZE}
+             ) top
            ) page WHERE upto - octet_length(COALESCE(envelope, body)) < ${SYNC_PAGE_BYTES}`,
           [userId, cursor, Date.now() - SYNC_OVERLAP_MS],
         )
