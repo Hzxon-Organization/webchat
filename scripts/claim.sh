@@ -100,9 +100,10 @@ if [ -z "$touches" ]; then
   echo "Warning: no -t, so CI's overlap check cannot see this draft's files until it has a diff." >&2
 fi
 git fetch -q origin
-# Open pull requests whose title or body names the id, as a whole word.
+# Open pull requests whose title or body names the id, as a whole word. gh lists only the newest 30
+# unless asked for more, so it asks for as many as the overlap check reads.
 named_by_open_pr() {
-  gh pr list --state open --json number,title,body \
+  gh pr list --state open --limit 200 --json number,title,body \
     --jq ".[] | select((.title + \" \" + (.body // \"\")) | test(\"\\\\b$1\\\\b\"; \"i\")) | \"#\\(.number) \\(.title)\""
 }
 taken=$(named_by_open_pr "$item")

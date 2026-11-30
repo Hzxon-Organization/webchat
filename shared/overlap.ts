@@ -8,7 +8,7 @@ export interface Pull {
   number: number;
   headRefName: string;
   body?: string | null;
-  files?: { path: string }[];
+  files?: { path: string; changeType?: string }[];
 }
 
 // The board copy's pull request and Release Please's never count, on either side.

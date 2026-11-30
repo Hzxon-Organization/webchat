@@ -5,6 +5,7 @@ paths:
   - "server/db.ts"
   - "server/db/**"
   - "client/src/chat.ts"
+  - "client/src/chat/**"
   - "client/src/docs.ts"
   - "client/src/docTemplates.ts"
   - "client/src/board.ts"
@@ -31,5 +32,5 @@ docs/decisions.md that explains it.
 - A draft's `related` ids are only ones the brief held: its cards, the decisions the team holds and the open pull requests the plugin listed; the page drops a card or decision it cannot find (D-116).
 - Only the project's owner links its board: the link is the `repo` of the Roadmap doc's sealed title, and the page and the agent count it only when the owner wrote that title; the agent copies only boards of projects its owner owns, and one board per repository (D-117).
 - A board's copy is `copyOf` in `shared/board.ts`, for Copy as Markdown and for the agent alike, of each Roadmap card's text that stands: the agent reads the Roadmap from `GET /docs/:id/words` through `cardsOf`, with the project's members now, as the page does; the agent pushes only `agent/board`, never forced, writing the two docs and removing the proposal files its owner added (D-117, D-092).
-- A card waits while its `After:` line names a card that is not Done or Fixed: `cardsOf` gives it `waits`, from the board as it stands, and `startable`, the Pick move and the agent's `cardRefusal` refuse it; no page writes a status for this wait, and a loop of `After:` lines or a dropped card it names shows as a warning on its face (docs/roadmap/new-after-edge.md).
+- A card waits while its `After:` line names a card that is not Done or Fixed: `cardsOf` gives it `waits`, from the board as it stands, and `startable`, the Pick move and the agent's `cardRefusal` refuse it; no page writes a status for this wait, and a loop of `After:` lines or a dropped card it names shows as a warning on its face (R-048).
 - A card drafted in the new card form goes on the board only through `addCard` when its owner presses Done, with its `Checked:` line and a `Session:` line naming the prompt's client id, which only its owner's pane can open; the page then notes the draft added, so it waits nowhere (R-071).
