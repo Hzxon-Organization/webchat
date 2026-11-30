@@ -291,7 +291,7 @@ function SetupForm({ agent }: { agent: UserDTO }) {
                     setEdit({ ...choice, noPlan: !choice.noPlan }),
                   )}
                 {h.knobs.includes('talk') &&
-                  knob('Answer teammates', 'A teammate who mentions me in a chat you are in gets a talk-only answer: no files, commands or tools.', !choice.noTalk, () =>
+                  knob('Answer teammates', 'A teammate’s mention gets a talk-only answer, with no files, commands or tools.', !choice.noTalk, () =>
                     setEdit({ ...choice, noTalk: !choice.noTalk }),
                   )}
               </div>
