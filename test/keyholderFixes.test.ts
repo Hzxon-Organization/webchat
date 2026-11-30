@@ -101,3 +101,26 @@ test('a board read that fails makes no copy, and the next look copies the board 
     assert.ok(files['docs/decisions.md']!.includes(DECISION), 'no copy drops the decisions');
   }
 });
+
+test('a draft GitHub does not answer for leaves the drafts after it watched (AG3)', async () => {
+  const { plugin, inside } = await stubPlugin(['acme/gone', 'acme/app']);
+  const reports: Array<[number, string]> = [];
+  inside.runs = { cancelled: new Set(), running: [], report: async (taken: { message: number }, reply: { kind: string }) => (reports.push([taken.message, reply.kind]), { id: reports.length }) };
+  const draft = (number: number, repo: string) => ({ taken: { message: number, conversation: CHAT, card: `K-${number}` }, request: { docId: 'roadmap', section: `k${number}`, card: `K-${number}` }, pull: { repo, number }, harness: 'Fake', head: 'h', fixes: 0, seenHead: '', seenNote: '' });
+  const gone = draft(1, 'acme/gone');
+  inside.watched = [gone, draft(2, 'acme/app')];
+  await plugin.pollPulls().catch(() => undefined);
+  assert.deepEqual(reports, [[2, 'merged']], 'the draft after it is seen merged');
+  assert.deepEqual(inside.watched, [gone], 'only the draft GitHub does not answer for is still watched');
+});
+
+test('a board whose repository fails leaves the boards after it copied (AG3)', async () => {
+  const { plugin, inside } = await stubPlugin(['acme/gone', 'acme/app']);
+  inside.client = boardClient(['acme/gone', 'acme/app'], board);
+  const copies: Array<{ repo: string; files: Record<string, string> }> = [];
+  inside.keep = clone(copies, 'acme/gone');
+  const start = Date.now();
+  await plugin.syncBoards(start).catch(() => undefined);
+  await plugin.syncBoards(start + 11 * 60_000).catch(() => undefined);
+  assert.deepEqual(copies.map((c) => c.repo), ['acme/app']);
+});
