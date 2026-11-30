@@ -29,7 +29,7 @@ import { cardKey, choiceOf, choosers, overlaps, stackedLine, type Pull as Footpr
 import { ANSWER, CHECK, REPLY } from './pluginSchemas.ts';
 import { OWNER, cardAsk, checkBrief, fence, fixBrief, goBrief, inParts, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, workBrief } from './briefs.ts';
 import { draftsOf, line } from './drafts.ts';
-import { freeLock, markOf, noCopy, shown, takeLock } from './pluginFiles.ts';
+import { freeLock, markOf, noCopy, readState, shown, takeLock, writeState } from './pluginFiles.ts';
 export { line } from './drafts.ts';
 export type { AgentStatus, PluginOptions } from './pluginTypes.ts';
 
@@ -211,7 +211,8 @@ export class Plugin {
     if (!client || fresh) client = await paired!.copyTo(this.file('account.json'));
     this.client = client;
     client.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup;
-    this.setup = JSON.parse(await fs.readFile(this.file('setup.json'), 'utf8').catch(() => 'null')) ?? this.setup;
+    // A torn file links nothing new: only the owner links a harness (docs/decisions/harness-linking.md).
+    this.setup = await readState(this.file('setup.json'), this.setup, { ...this.setup, choice: { linked: [], ...this.setup.choice } });
     await this.refreshHarnesses();
     // Only an approved pairing links anything, and a new one replaces the list. An agent paired before
     // linking runs what it found, minus what its owner turned off, and a harness installed later stays unlinked.
@@ -222,12 +223,12 @@ export class Plugin {
     this.conversations = new Conversations(client, this.file('conversations.json'), (job) => this.converse(job), (conversation) => this.endSession(conversation.session), (scratch) => this.bench.drop(scratch));
     this.permits = new Permits(client, (message) => this.ownersOwn(message));
     await this.conversations.load();
-    this.watched = JSON.parse(await fs.readFile(this.file('pulls.json'), 'utf8').catch(() => '[]')) as Watched[];
-    this.plans = JSON.parse(await fs.readFile(this.file('plans.json'), 'utf8').catch(() => '[]')) as Planned[];
-    this.copies = JSON.parse(await fs.readFile(this.file('boards.json'), 'utf8').catch(() => '{}')) as Record<number, BoardCopy>;
+    this.watched = await readState<Watched[]>(this.file('pulls.json'), []);
+    this.plans = await readState<Planned[]>(this.file('plans.json'), []);
+    this.copies = await readState<Record<number, BoardCopy>>(this.file('boards.json'), {});
     // Sessions from before R-036 watched their drafts in each repository's folder.
     const old = (await fs.readdir(path.join(dataDir, 'repos')).catch(() => [] as string[])).map((name) => path.join(dataDir, 'repos', name, 'pulls.json'));
-    for (const file of old) this.watched.push(...(JSON.parse(await fs.readFile(file, 'utf8').catch(() => '[]')) as Watched[]));
+    for (const file of old) this.watched.push(...(await readState<Watched[]>(file, [])));
     await this.saveWatched();
     for (const file of old) await fs.rm(file, { force: true });
     await this.scan();
@@ -475,7 +476,7 @@ export class Plugin {
   }
 
   private saveCopies() {
-    return fs.writeFile(this.file('boards.json'), JSON.stringify(this.copies, null, 2));
+    return writeState(this.file('boards.json'), JSON.stringify(this.copies, null, 2));
   }
 
   /**
@@ -930,7 +931,7 @@ export class Plugin {
   }
 
   private keepSetup() {
-    return fs.writeFile(this.file('setup.json'), JSON.stringify(this.setup));
+    return writeState(this.file('setup.json'), JSON.stringify(this.setup));
   }
 
   /**
@@ -1826,10 +1827,10 @@ export class Plugin {
   }
 
   private saveWatched() {
-    return fs.writeFile(this.file('pulls.json'), JSON.stringify(this.watched, null, 2));
+    return writeState(this.file('pulls.json'), JSON.stringify(this.watched, null, 2));
   }
 
   private savePlans() {
-    return fs.writeFile(this.file('plans.json'), JSON.stringify(this.plans, null, 2));
+    return writeState(this.file('plans.json'), JSON.stringify(this.plans, null, 2));
   }
 }

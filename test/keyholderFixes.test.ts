@@ -5,6 +5,9 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import type { Bench } from '../agent/bench.ts';
 import { Plugin } from '../agent/plugin.ts';
+import { freeLock } from '../agent/pluginFiles.ts';
+import { createIdentity } from '../shared/e2ee.ts';
+import type { SetupChoice } from '../shared/types.ts';
 
 // The keyholder's fixes, each on a Plugin whose client, clone and GitHub are stand-ins, so no
 // server runs. GitHub's command line answers for acme/app and fails for acme/gone, a repository
@@ -38,7 +41,7 @@ async function stubPlugin(repos: string[]) {
   await fs.mkdir(path.join(dataDir, 'laptop'));
   const bench = { refusal: async () => undefined, end: async () => undefined } as unknown as Bench;
   const plugin = new Plugin({ code: '', dataDir, cloneRoot: dataDir, bench });
-  const inside = plugin as unknown as { client: unknown; keep: unknown; runs: unknown; watched: unknown[]; harnesses: unknown[]; setup: unknown; folders: Map<string, unknown> };
+  const inside = plugin as unknown as { client: unknown; keep: unknown; runs: unknown; watched: unknown[]; harnesses: unknown[]; setup: unknown; folders: Map<string, unknown>; saveWatched(): Promise<void> };
   inside.harnesses = [{ name: 'Fake' }];
   inside.setup = { choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Fake'] } };
   inside.folders = new Map(repos.map((repo) => [repo, { repo, dir: dataDir, origin: `https://github.com/${repo}.git` }]));
@@ -123,4 +126,43 @@ test('a board whose repository fails leaves the boards after it copied (AG3)', a
   await plugin.syncBoards(start).catch(() => undefined);
   await plugin.syncBoards(start + 11 * 60_000).catch(() => undefined);
   assert.deepEqual(copies.map((c) => c.repo), ['acme/app']);
+});
+
+test('saves of one state file at once leave it whole, holding the last save (AG4)', async () => {
+  const { inside, dataDir } = await stubPlugin([]);
+  for (let trial = 0; trial < 50; trial++) {
+    const saves = [30, 1, 10].map((size) => {
+      inside.watched = Array.from({ length: size }, (_, i) => ({ trial, i, note: 'x'.repeat(200) }));
+      return inside.saveWatched();
+    });
+    await Promise.all(saves);
+    assert.deepEqual(JSON.parse(await fs.readFile(path.join(dataDir, 'laptop', 'pulls.json'), 'utf8')), inside.watched);
+  }
+});
+
+test('a start reads every state file that parses beside a torn one, and a torn setup links nothing (AG4)', async () => {
+  const dataDir = await fs.mkdtemp(path.join(home, 'start-'));
+  const laptop = path.join(dataDir, 'laptop');
+  await fs.mkdir(laptop);
+  const account = JSON.stringify({ server: 'http://127.0.0.1:9', username: 'agent', userId: BOT, authKey: 'key', secrets: await createIdentity(), cookie: '', pins: {}, cursor: 0, owner: OWNER, pairing: 'paired' });
+  for (const file of [path.join(dataDir, 'account.json'), path.join(laptop, 'account.json')]) await fs.writeFile(file, account);
+  // Two saves at once left the tail of the longer behind the shorter.
+  const torn = (value: unknown) => `${JSON.stringify(value)}\n  "fixes": 0\n}]`;
+  const plans = [{ session: 'plan', at: 1 }];
+  const copies = { 7: { repo: 'acme/app', seen: '', moved: 0, proposals: {} } };
+  await fs.writeFile(path.join(laptop, 'pulls.json'), torn([]));
+  await fs.writeFile(path.join(laptop, 'setup.json'), torn({ choice: { linked: ['Fake'] } }));
+  await fs.writeFile(path.join(laptop, 'plans.json'), JSON.stringify(plans));
+  await fs.writeFile(path.join(laptop, 'boards.json'), JSON.stringify(copies));
+  // The laptop has a harness, which only a first start links on its own.
+  const bench = { harnesses: async () => [{ name: 'Fake', path: '/bin/fake' }], apply: async () => undefined, folders: async () => [], refusal: async () => undefined } as unknown as Bench;
+  const plugin = new Plugin({ code: '', dataDir, cloneRoot: dataDir, bench });
+  try {
+    assert.equal(await plugin.start(), true);
+  } finally {
+    freeLock(path.join(dataDir, 'watch.lock'));
+  }
+  const inside = plugin as unknown as { watched: unknown[]; plans: unknown[]; copies: unknown; setup: { choice: SetupChoice } };
+  assert.deepEqual([inside.watched, inside.plans, inside.copies], [[], plans, copies], 'the files that parse are read');
+  assert.deepEqual(inside.setup.choice.linked, [], 'a torn setup links no harness');
 });
