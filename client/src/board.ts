@@ -4,7 +4,7 @@
 // so the tests run it without a browser.
 import { cardText, CHECKED, groupOf, laneOf, WAITING, WAITS, withReviews, type Card, type CardKind, type Lane, type Review, type Waits } from '../../shared/board';
 import type { DocContent } from '../../shared/e2ee';
-import { RUN_PICKUP_MS, type CardDraftDTO, type RunReport, type UserDTO } from '../../shared/types';
+import { RUN_PICKUP_MS, type CardDraftDTO, type ProjectDTO, type RunReport, type UserDTO } from '../../shared/types';
 import type { Thread } from './agents';
 import type { ChatConversation, ChatDoc, ChatMessage } from './e2ee/keyring';
 import type { PendingStatus } from './store';
@@ -212,6 +212,16 @@ export function boardDocs(docs: Record<string, ChatDoc>, conversations: Record<n
     if (!have || d.createdAt < have.createdAt || (d.createdAt === have.createdAt && d.id < have.id)) found[d.board] = d;
   }
   return found;
+}
+
+/**
+ * The repository a Roadmap doc links its board to. Only the project's owner links it, so a title
+ * anyone else wrote links none (D-117).
+ */
+export function linkOf(doc: ChatDoc, conversations: Record<number, ChatConversation>, projects: Record<number, ProjectDTO>) {
+  const projectId = conversations[doc.conversationId]?.projectId;
+  const project = projectId == null ? undefined : projects[projectId];
+  return doc.board === 'roadmap' && project && doc.title?.authorId === project.ownerId ? doc.repo : undefined;
 }
 
 /** Where the user's latest run of a card stands, as the run messages in #general tell it (R-027, R-030). */

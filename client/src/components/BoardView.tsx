@@ -36,6 +36,7 @@ import {
   draftGroup,
   duplicates,
   KIND_NAMES,
+  linkOf,
   MOVE_FROM,
   moved,
   NEEDS,
@@ -122,6 +123,7 @@ type Proposal = ReturnType<typeof waitingProposals>[number];
 export function BoardView({ project }: { project: ProjectDTO }) {
   const docs = useAppState((s) => s.docs);
   const conversations = useAppState((s) => s.conversations);
+  const projects = useAppState((s) => s.projects);
   const boards = useMemo(() => boardDocs(docs, conversations, project.id), [docs, conversations, project.id]);
   const [shown, setShown] = useState<BoardColumn>('roadmap');
   // The column that holds the open editor. A tab keeps one lock alive, so a second editor would let the first one's lapse unseen.
@@ -136,7 +138,7 @@ export function BoardView({ project }: { project: ProjectDTO }) {
   const repo = repos[0];
   // One repository takes one board's copy, so a repository another board copies to is not offered (R-040).
   const copied = new Set(
-    Object.values(docs).flatMap((d) => (d.repo && d.id !== boards.roadmap?.id ? [d.repo.toLowerCase()] : [])),
+    Object.values(docs).flatMap((d) => (d.id !== boards.roadmap?.id && linkOf(d, conversations, projects) ? [d.repo!.toLowerCase()] : [])),
   );
   const seat = agent && seatFor(agent, repo ?? '');
   // Not before the repositories load, so a check never runs on the board alone by mistake.
@@ -154,8 +156,7 @@ export function BoardView({ project }: { project: ProjectDTO }) {
           )
       : undefined;
   // Only the project's owner links its board to a repository (R-040).
-  const linkedTo =
-    boards.roadmap?.repo && boards.roadmap.title?.authorId === project.ownerId ? boards.roadmap.repo : undefined;
+  const linkedTo = boards.roadmap && linkOf(boards.roadmap, conversations, projects);
   const free = repos.filter((r) => !copied.has(r.toLowerCase()));
   const canLink = !linkedTo && project.ownerId === meId && !!linked && !!seat && ready(seat) && free.length > 0;
   // Proposals on main reach only the owner, as drafts in their chat with their agent, so only their board shows them (D-117, R-047).

@@ -6,7 +6,7 @@ import { describe, test } from 'node:test';
 const clientBoard = '../client/src/board.ts';
 const sharedBoard = '../shared/board.ts';
 
-const { afterWarnings, cardRuns, cardTemplate, statusMove, standsAt, waitsFor, waitingFace, GOING, draftGroup, duplicates, idOf, moved, needsYou, otherRun, runnerOf, startable, takeable, unchecked, withChecked, workingStatus } = await import(clientBoard);
+const { afterWarnings, cardRuns, cardTemplate, statusMove, standsAt, waitsFor, waitingFace, GOING, draftGroup, duplicates, idOf, linkOf, moved, needsYou, otherRun, runnerOf, startable, takeable, unchecked, withChecked, workingStatus } = await import(clientBoard);
 const { cardOf, cardsOf, cardSections, cardText, groupOf, keepReviews, parseCard, standing, usernamesOf, withReviews, withStatus } = await import(sharedBoard);
 
 const section = (id: string, text: string) => ({ id, text, pos: 1, failed: false });
@@ -292,6 +292,18 @@ describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
     assert.equal(draftGroup(draft('R', 's1'), cards), 1, 'a change in its card’s lane');
     assert.equal(draftGroup(draft('D', 's2'), cards), 1, 'a change to an accepted decision with it');
     assert.equal(draftGroup(draft('R', 'gone'), cards), 3, 'a change to a card that went, where a new one would land');
+  });
+
+  test('a board links a repository only when the project’s owner wrote its Roadmap title (D-117)', () => {
+    const conversations = { 7: { id: 7, projectId: 3 }, 8: { id: 8, projectId: null } };
+    const projects = { 3: { id: 3, ownerId: 1 } };
+    const doc = (authorId: number, board = 'roadmap', conversationId = 7) => ({ id: 'd', conversationId, board, repo: 'acme/app', title: { authorId } });
+    assert.equal(linkOf(doc(1), conversations, projects), 'acme/app');
+    assert.equal(linkOf(doc(2), conversations, projects), undefined, 'a member who is not the owner');
+    assert.equal(linkOf(doc(1, 'decisions'), conversations, projects), undefined, 'the Decisions doc');
+    assert.equal(linkOf({ ...doc(1), board: undefined }, conversations, projects), undefined, 'a doc that is no board');
+    assert.equal(linkOf(doc(1, 'roadmap', 8), conversations, projects), undefined, 'a chat in no project');
+    assert.equal(linkOf(doc(1, 'roadmap', 9), conversations, projects), undefined, 'a chat the page does not hold');
   });
 });
 

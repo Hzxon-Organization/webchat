@@ -17,7 +17,7 @@ import type {
   PullRequestDTO,
 } from '../../../shared/types';
 import { api } from '../api';
-import { runnerOf } from '../board';
+import { linkOf, runnerOf } from '../board';
 import { boardCards } from '../docs';
 import { connectGithub, disconnectGithub, refreshGithub, setGithubNotify } from '../github';
 import { actions, useAppState } from '../store';
@@ -175,12 +175,13 @@ function Face({ login, label = login ?? 'Unknown' }: { login: string | null; lab
 function usePeeks(pulls: PullRequestDTO[]) {
   const docs = useAppState((s) => s.docs);
   const conversations = useAppState((s) => s.conversations);
+  const projects = useAppState((s) => s.projects);
   const [cards, setCards] = useState<Array<{ projectId: number; repo: string; card: Card }>>([]);
   const repos = [...new Set(pulls.map((p) => p.repo.toLowerCase()))].sort().join();
   useEffect(() => {
     let live = true;
     const wanted = repos.split(',');
-    const boards = Object.values(docs).filter((d) => d.board === 'roadmap' && d.repo && wanted.includes(d.repo.toLowerCase()));
+    const boards = Object.values(docs).filter((d) => linkOf(d, conversations, projects) && wanted.includes(d.repo!.toLowerCase()));
     void Promise.all(
       boards.map(async (doc) => {
         const projectId = conversations[doc.conversationId]?.projectId;
@@ -193,7 +194,7 @@ function usePeeks(pulls: PullRequestDTO[]) {
     return () => {
       live = false;
     };
-  }, [docs, conversations, repos]);
+  }, [docs, conversations, projects, repos]);
   return useMemo(() => {
     const peeks = new Map<string, () => void>();
     for (const pull of pulls) {
