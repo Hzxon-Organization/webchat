@@ -315,13 +315,21 @@ export class LocalBench implements Bench {
     if (!scratch || !(await fs.lstat(scratch).then((s) => s.isDirectory(), () => false))) {
       scratch = path.join(os.tmpdir(), 'webchat-scratch', randomUUID());
       await fs.mkdir(scratch, { recursive: true });
-      if (dir) await exec('git', ['init', '-q', scratch]);
       fetched = undefined;
     }
     if (dir && tip !== fetched) {
-      await exec('git', ['-C', scratch, 'fetch', '-q', '--depth', '1', dir, `refs/remotes/${base}`]);
+      // The copy is the turn's working folder, so its `.git` is the model's, and git obeys what it
+      // says there outside the sandbox, such as a filter's command: each move makes a new one.
+      await fs.rm(path.join(scratch, '.git'), { recursive: true, force: true });
+      await exec('git', ['init', '-q', scratch]);
+      const git = (...args: string[]) => exec('git', ['-C', scratch, ...NO_HOOKS, ...args]);
+      const fetchTip = (...old: string[]) => git('fetch', '-q', '--depth', '1', dir, `refs/remotes/${base}`, ...old);
+      // With the old tip while the checkout has it: for the diff the turn is told to run, and in the
+      // index, so the checkout drops its files that the new tip lacks.
+      if (fetched && (await fetchTip(fetched).then(() => true, () => false))) await git('read-tree', fetched);
+      else await fetchTip();
       // Forced: the copy's changes are never kept, and the brief said so.
-      await exec('git', ['-C', scratch, ...NO_HOOKS, 'checkout', '-q', '-f', '--detach', 'FETCH_HEAD']);
+      await git('checkout', '-q', '-f', '--detach', 'FETCH_HEAD');
       fetched = tip;
     }
     return { scratch, fetched };

@@ -161,4 +161,25 @@ describe('the bench', () => {
     assert.deepEqual((await run(async () => false)).asked, ['PORT=3001 npm test', 'Read a.js']);
     assert.deepEqual((await run()).asked, ['PORT=3001 npm test', 'Read a.js'], 'a harness that does not say so keeps asking');
   });
+
+  test('moves a scratch copy without obeying what the model wrote in its .git', async () => {
+    await commit('gone.txt', 'gone\n', 'Add gone');
+    const dir = path.join(root, 'asked');
+    await bench.clone(dir, 'acme/app', await base('asked'), 'origin/main');
+    const was = await git(dir, 'rev-parse', 'origin/main');
+    const { scratch, fetched } = await bench.scratch({ dir, base: 'origin/main', tip: was });
+    // The copy is the turn's working folder, so the model can plant a filter whose command a checkout runs.
+    const ran = path.join(root, 'filter-ran');
+    await fs.appendFile(path.join(scratch, '.git', 'config'), `[filter "x"]\n\tsmudge = touch '${ran}'; cat\n`);
+    await fs.mkdir(path.join(scratch, '.git', 'info'), { recursive: true });
+    await fs.writeFile(path.join(scratch, '.git', 'info', 'attributes'), '* filter=x\n');
+    await git(source, 'rm', '-q', 'gone.txt');
+    const now = await commit('moved.txt', 'moved\n', 'Move');
+    await bench.take(dir, await base('asked-next', `^${was}`), 'origin/main');
+    assert.deepEqual(await bench.scratch({ scratch, dir, base: 'origin/main', tip: now, fetched }), { scratch, fetched: now });
+    assert.equal(await fs.access(ran).then(() => true, () => false), false, 'the planted filter never ran');
+    assert.equal(await git(scratch, 'rev-parse', 'HEAD'), now);
+    assert.equal(await fs.access(path.join(scratch, 'gone.txt')).then(() => true, () => false), false, 'a file the new tip lacks is gone');
+    assert.equal(await git(scratch, 'diff', '--name-status', was, now), 'D\tgone.txt\nA\tmoved.txt', 'both tips are in the copy, for the diff the turn is told to run');
+  });
 });
