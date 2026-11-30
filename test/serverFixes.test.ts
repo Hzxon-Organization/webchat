@@ -11,10 +11,10 @@ import express from 'express';
 import webpush from 'web-push';
 import type { Bark } from '../server/bark.ts';
 import type { Config } from '../server/config.ts';
-import { openDb, type Db } from '../server/db.ts';
+import { openDb, URGENT_RING_JOB, type Db } from '../server/db.ts';
 import { diskStore } from '../server/files.ts';
 import { createPush } from '../server/push.ts';
-import { connectPostgres, type Sql } from '../server/sql.ts';
+import { connectPostgres, openPglite, type Sql } from '../server/sql.ts';
 import { LIMITS, type EnvelopeDTO, type PushPayload } from '../shared/types.ts';
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -172,6 +172,33 @@ describe('message ids on Postgres (server/db/messages.ts)', () => {
       await newer;
     } finally {
       await pg.close();
+    }
+  });
+});
+
+describe('the urgent ring (server/db/rows.ts)', () => {
+  test('an agent, which never reads, keeps no urgent message ringing (D-079)', async () => {
+    const sql = await openPglite(':memory:');
+    try {
+      const db = await openDb(sql);
+      const [ann, bo, otto] = (
+        await sql.query<{ id: number }>(
+          "INSERT INTO webchat.users (username, display_name, password_hash, created_at) VALUES ('ann', 'Ann', '', 0), ('bo', 'Bo', '', 0), ('otto', 'Otto', '', 0) RETURNING id",
+        )
+      ).map((u) => u.id) as [number, number, number];
+      await sql.query('UPDATE webchat.users SET agent_owner = $2 WHERE id = $1', [otto, ann]);
+      const [{ id: chat }] = (await sql.query<{ id: number }>(
+        "INSERT INTO webchat.conversations (type, created_at, updated_at) VALUES ('group', 0, 0) RETURNING id",
+      )) as [{ id: number }];
+      for (const user of [ann, bo, otto]) await sql.query('INSERT INTO webchat.members (conversation_id, user_id, joined_at) VALUES ($1, $2, 0)', [chat, user]);
+      const { message } = await db.insertMessage(chat, ann, 'message', {} as EnvelopeDTO, true, 'meeting-now');
+      await db.markRead(chat, bo, message.id);
+
+      const [{ due }] = (await sql.query<{ due: boolean }>(`SELECT ${URGENT_RING_JOB.when} AS due`)) as [{ due: boolean }];
+      assert.equal(due, false, 'the scheduler stops once the people have read it');
+      assert.deepEqual(await db.urgentRings(), []);
+    } finally {
+      await sql.close();
     }
   });
 });

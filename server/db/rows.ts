@@ -209,9 +209,11 @@ export const URGENT_WAIT_MS = 3 * 24 * 3600_000;
 /**
  * Urgent messages from the last 3 days, each joined as `msg` with a member `m` who did not send it
  * and has not read it. `now` is SQL for the time in milliseconds: a parameter, or the database clock.
+ * Agents are left out: one never reads, so it would keep the ring going for the full 3 days.
  */
 export const unreadUrgentFrom = (now: string) =>
   `webchat.messages msg JOIN webchat.members m ON m.conversation_id = msg.conversation_id
+   JOIN webchat.users u ON u.id = m.user_id AND u.agent_owner IS NULL
    WHERE msg.urgent AND msg.created_at > ${now} - ${URGENT_WAIT_MS} AND msg.id > m.last_read_id
      AND msg.sender_id IS DISTINCT FROM m.user_id`;
 
