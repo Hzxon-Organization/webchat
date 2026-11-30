@@ -732,7 +732,10 @@ export class Plugin {
     }
   }
 
-  /** A board's cards, read again only when a column changed: each read fetches and opens every card (R-040). */
+  /**
+   * A board's cards, read again only when a column changed: each read fetches and opens every card (R-040).
+   * A read that fails throws and is not kept, as the copy of a column read as empty deletes every entry.
+   */
   private async columns(project: ProjectDTO, versions: string, docs: { roadmap?: DocDTO; decisions?: DocDTO }) {
     const kept = this.cards.get(project.id);
     if (kept?.versions === versions) return kept;
@@ -748,7 +751,7 @@ export class Plugin {
    */
   private async roadmapOf(project: ProjectDTO, doc?: DocDTO) {
     if (!doc) return [];
-    return (await this.roadmapCards(project, await this.client!.cardSections(doc).catch(() => []))).map((c) => ({ doc: doc.id, section: c.id, text: c.written.trim(), stands: c.text.trim() }));
+    return (await this.roadmapCards(project, await this.client!.cardSections(doc))).map((c) => ({ doc: doc.id, section: c.id, text: c.written.trim(), stands: c.text.trim() }));
   }
 
   /** The Roadmap's cards from their sections, with each card's owner and every member's word on it, as every page reads them. */
@@ -757,9 +760,9 @@ export class Plugin {
     return cardsOf(sections, project.memberIds, usernamesOf(project.memberIds, Object.fromEntries(client.users), null));
   }
 
-  /** A column's cards, each with its place, or none for a column that does not open. */
+  /** A column's cards, each with its place, or none for a board without the column. */
   private async cardsOf(doc?: DocDTO) {
-    return doc ? (await this.client!.sections(doc).catch(() => [])).map((s) => ({ doc: doc.id, section: s.id, text: s.text.trim() })) : [];
+    return doc ? (await this.client!.sections(doc)).map((s) => ({ doc: doc.id, section: s.id, text: s.text.trim() })) : [];
   }
 
   /**
@@ -1402,7 +1405,7 @@ export class Plugin {
     const project = client.projects.find((p) => p.id === projectId && p.memberIds.includes(client.owner!));
     if (!project) return undefined;
     const docs: { roadmap?: DocDTO; decisions?: DocDTO } = await client.boardDocs(project.id).catch(() => ({}));
-    const [cards, decisions] = await Promise.all([this.cardsOf(docs.roadmap), this.cardsOf(docs.decisions)]);
+    const [cards, decisions] = await Promise.all([this.cardsOf(docs.roadmap).catch(() => []), this.cardsOf(docs.decisions).catch(() => [])]);
     return { project: project.name, cards, decisions: decisions.filter((d) => isHeld(d.text)) };
   }
 
