@@ -1543,6 +1543,9 @@ export class Plugin {
     await this.permits?.expire(now);
     if (this.polling || !this.runs || (await this.refusal())) return;
     this.polling = true;
+    // A round runs beside the look, so the drafts after it and the next look go on. Runs holds its
+    // card from the start, so a look skips that draft until the round ends (R-037).
+    const rounds: Promise<unknown>[] = [];
     try {
       for (const plan of [...this.plans]) {
         const why = this.runs.cancelled.has(plan.taken.message) ? 'You stopped it.' : now - plan.at > 7 * DAY_MS ? 'No go came within 7 days.' : '';
@@ -1576,7 +1579,7 @@ export class Plugin {
             continue;
           }
           if (pull.unfinished?.overlap) {
-            await this.overlapLook(pull, pull.unfinished.overlap);
+            await this.overlapLook(pull, pull.unfinished.overlap, rounds);
             continue;
           }
           // It goes on only on its owner's go, and reminds them once after a day (R-042).
@@ -1603,7 +1606,7 @@ export class Plugin {
             delete pull.go;
             await this.saveWatched();
             if (!why.details) continue;
-            await this.runs.follow(pull.taken, pull.request, why.line, { branch: pull.branch, pull: pull.pull }, (signal) => this.fix(pull, why, signal));
+            rounds.push(this.runs.follow(pull.taken, pull.request, why.line, { branch: pull.branch, pull: pull.pull }, (signal) => this.fix(pull, why, signal)).catch(log));
             continue;
           }
           const why = await this.whatToFix(pull, view);
@@ -1615,7 +1618,7 @@ export class Plugin {
           }
           pull.fixes++;
           await this.saveWatched();
-          await this.runs.follow(pull.taken, pull.request, why.line, { branch: pull.branch, pull: pull.pull }, (signal) => this.fix(pull, why, signal));
+          rounds.push(this.runs.follow(pull.taken, pull.request, why.line, { branch: pull.branch, pull: pull.pull }, (signal) => this.fix(pull, why, signal)).catch(log));
         } catch (error) {
           log(error);
         }
@@ -1623,6 +1626,8 @@ export class Plugin {
     } finally {
       this.polling = false;
     }
+    // Whoever asked for the look, such as the owner's go, still waits for the rounds it started.
+    await Promise.all(rounds);
   }
 
   /** Why watching a pull request stops, or '' while it goes on. A run that waits for a decision, or for words after a stop, waits 7 days at most (R-042). */
@@ -1780,7 +1785,7 @@ export class Plugin {
    * on its branch; and the run goes on once no earlier draft holds its files. Only a line an owner
    * signed counts, and the agent never chooses (docs/roadmap/new-overlap-gate.md, D-081).
    */
-  private async overlapLook(pull: Watched, wait: Overlap) {
+  private async overlapLook(pull: Watched, wait: Overlap, rounds: Promise<unknown>[]) {
     const found = await this.overlapCards(pull, wait.waits);
     const choice = found && choiceOf(found.card.words ?? [], found.owners, wait.waits, wait.since);
     if (choice === 'fold') return this.runs!.fail(pull.taken, `Its owners folded ${pull.request.card} into ${wait.waits}.`);
@@ -1796,7 +1801,7 @@ export class Plugin {
     if (holder && holder.number !== wait.number) return this.runs!.done(pull.taken, await this.wait(pull, holder, wait));
     if (holder) return;
     const why = pull.stacked === wait.number ? `its owners stacked it on ${wait.waits}` : `${wait.waits} no longer holds its files`;
-    await this.runs!.follow(pull.taken, pull.request, why, { branch: pull.branch, pull: pull.pull }, (signal) => this.goOn(pull, wait, signal));
+    rounds.push(this.runs!.follow(pull.taken, pull.request, why, { branch: pull.branch, pull: pull.pull }, (signal) => this.goOn(pull, wait, signal)).catch(log));
   }
 
   /** The turn of a run that waited for an earlier draft: on that draft's branch when stacked, with the work's own brief when it had not started. */

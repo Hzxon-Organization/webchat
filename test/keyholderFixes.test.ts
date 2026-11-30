@@ -4,21 +4,28 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import type { Bench } from '../agent/bench.ts';
+import type { AgentClient, TakenRequest } from '../agent/client.ts';
 import { Plugin } from '../agent/plugin.ts';
 import { freeLock, takeLock } from '../agent/pluginFiles.ts';
+import { Runs } from '../agent/runs.ts';
 import { createIdentity } from '../shared/e2ee.ts';
 import type { SetupChoice } from '../shared/types.ts';
 
 // The keyholder's fixes, each on a Plugin whose client, clone and GitHub are stand-ins, so no
-// server runs. GitHub's command line answers for acme/app and fails for acme/gone, a repository
-// the agent's login lost.
+// server runs. GitHub's command line shows the drafts of acme/app merged and those of acme/open
+// open, and fails for acme/gone, a repository the agent's login lost.
 const OWNER = 1;
 const BOT = 2;
 const CHAT = 5;
 const FAKE_GH = `#!/bin/sh
 case "$1 $2" in
   "pr list") echo '[]' ;;
-  "pr view") case " $* " in *" acme/gone "*) echo 'Could not resolve to a Repository' >&2; exit 1 ;; esac; echo '{"state":"MERGED","headRefOid":"h"}' ;;
+  "pr view")
+    case " $* " in
+      *" acme/gone "*) echo 'Could not resolve to a Repository' >&2; exit 1 ;;
+      *" acme/open "*) echo '{"state":"OPEN","headRefOid":"h"}' ;;
+      *) echo '{"state":"MERGED","headRefOid":"h"}' ;;
+    esac ;;
 esac
 `;
 
@@ -47,6 +54,9 @@ async function stubPlugin(repos: string[]) {
   inside.folders = new Map(repos.map((repo) => [repo, { repo, dir: dataDir, origin: `https://github.com/${repo}.git` }]));
   return { plugin, inside, dataDir };
 }
+
+/** A draft the agent watches for card K-<number>, whose head is the one GitHub shows. */
+const draft = (number: number, repo: string) => ({ taken: { message: number, conversation: CHAT, card: `K-${number}` }, request: { docId: 'roadmap', section: `k${number}`, card: `K-${number}` }, pull: { repo, number }, harness: 'Fake', head: 'h', fixes: 0, seenHead: '', seenNote: '' });
 
 type Reads = { cardSections: () => Promise<unknown>; sections: () => Promise<unknown> };
 
@@ -109,7 +119,6 @@ test('a draft GitHub does not answer for leaves the drafts after it watched (AG3
   const { plugin, inside } = await stubPlugin(['acme/gone', 'acme/app']);
   const reports: Array<[number, string]> = [];
   inside.runs = { cancelled: new Set(), running: [], report: async (taken: { message: number }, reply: { kind: string }) => (reports.push([taken.message, reply.kind]), { id: reports.length }) };
-  const draft = (number: number, repo: string) => ({ taken: { message: number, conversation: CHAT, card: `K-${number}` }, request: { docId: 'roadmap', section: `k${number}`, card: `K-${number}` }, pull: { repo, number }, harness: 'Fake', head: 'h', fixes: 0, seenHead: '', seenNote: '' });
   const gone = draft(1, 'acme/gone');
   inside.watched = [gone, draft(2, 'acme/app')];
   await plugin.pollPulls().catch(() => undefined);
@@ -185,4 +194,46 @@ test('a run stopped while it offers to clone its repository stops waiting for th
   const stop = new AbortController();
   // The owner's stop arrives while the offer is on its way to them.
   await assert.rejects(inside.folderFor('acme/app', stop.signal, async () => stop.abort()), /the owner cancelled the run/);
+});
+
+test('a round on one draft leaves the drafts beside it watched, and no second round of it starts meanwhile (AG5)', async () => {
+  const { plugin, inside } = await stubPlugin(['acme/open', 'acme/app']);
+  const reports: Array<[number, string]> = [];
+  let seeMerged = () => {};
+  const merged = new Promise<void>((resolve) => (seeMerged = resolve));
+  const client = {
+    running: [] as TakenRequest[],
+    saveRunning: async (running: TakenRequest[]) => void (client.running = running),
+    send: async (_chat: number, { run }: { run: { request: number; kind: string } }) => {
+      reports.push([run.request, run.kind]);
+      if (run.kind === 'merged') seeMerged();
+      return { id: reports.length };
+    },
+  };
+  inside.runs = new Runs(client as unknown as AgentClient, async () => ({ branch: '' }));
+  // The round on draft 1 waits, as for its owner's answer to a question, until the test answers.
+  const looks = plugin as unknown as { polling: boolean; fix(pull: { pull: { repo: string; number: number } }): Promise<unknown> };
+  let rounds = 0;
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  looks.fix = async ({ pull }) => {
+    rounds++;
+    await answered;
+    return { branch: 'agent/k-1', pull };
+  };
+  const open: ReturnType<typeof draft> & { go?: { note: string } } = { ...draft(1, 'acme/open'), go: { note: 'Call it add.' } };
+  inside.watched = [open, draft(2, 'acme/app')];
+  const first = plugin.pollPulls();
+  await merged;
+  // The next minute's look goes on while the round runs: it sees a new draft merged, and leaves
+  // draft 1 and the owner's second go on it for after the round.
+  while (looks.polling) await new Promise((resolve) => setImmediate(resolve));
+  open.go = { note: 'Sort it too.' };
+  inside.watched.push(draft(3, 'acme/app'));
+  await plugin.pollPulls();
+  answer();
+  await first;
+  assert.equal(rounds, 1);
+  assert.deepEqual(reports, [[1, 'fixing'], [2, 'merged'], [3, 'merged'], [1, 'done']]);
+  assert.deepEqual(open.go, { note: 'Sort it too.' }, 'the go waits for the round to end');
 });
