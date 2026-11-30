@@ -6,7 +6,7 @@ import { LIMITS, type ConfigDTO, type LoginResponse, type PairingInput } from '.
 import { HttpError, USERNAME, accountKeys, base64url, currentUser, inBackground, loginKey, positiveInt, text } from './helpers.js';
 import type { Context } from './context.js';
 
-export function authRoutes(router: Router, { db, push, files, config, inviteCode, kdfSalt, sweepFiles, startSession, markDevice, authLimitKey, limitAuth, requireAuth }: Context) {
+export function authRoutes(router: Router, { db, push, github, files, config, inviteCode, kdfSalt, sweepFiles, startSession, markDevice, authLimitKey, limitAuth, requireAuth }: Context) {
   router.get('/config', (_req, res) => {
     const body: ConfigDTO = { vapidPublicKey: push.publicKey, kdfSalt, release: pkg.version, files: files !== null };
     res.json(body);
@@ -102,9 +102,13 @@ export function authRoutes(router: Router, { db, push, files, config, inviteCode
 
   /** Deletes the account (R-028, D-088). Owned projects and groups with other people in them block it. */
   router.delete('/auth/account', requireAuth, async (_req, res) => {
-    if (!(await db.deleteUser(currentUser(res).id))) {
+    const me = currentUser(res);
+    // Read before the deletion takes the token with it, so the grant on GitHub goes too (D-033).
+    const githubAccount = await db.githubAccount(me.id);
+    if (!(await db.deleteUser(me.id))) {
       throw new HttpError(409, 'Hand over or delete the projects and groups you own first.', 'owner');
     }
+    if (githubAccount) await github.revokeGrant(me.id, githubAccount.token);
     res.clearCookie(SESSION_COOKIE, { path: '/' });
     // The device has no account any more, so it may sign up for one again (D-080).
     res.clearCookie(DEVICE_COOKIE, { path: '/' });
