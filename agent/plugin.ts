@@ -362,7 +362,8 @@ export class Plugin {
         const waiter = { resolve: () => (done(), resolve()), reject: (error: Error) => (done(), reject(error)) };
         const aborted = () => waiter.reject(new Error(signal.aborted ? 'the owner cancelled the run.' : `Nobody had me clone ${repo} within 30 minutes.`));
         this.waiting.set(key, waiters.add(waiter));
-        stop.addEventListener('abort', aborted, { once: true });
+        // A stop while the offer went out aborted it already, and an aborted signal fires no event.
+        stop.aborted ? aborted() : stop.addEventListener('abort', aborted, { once: true });
       });
     }
     const folder = this.folderOf(repo)!;

@@ -178,3 +178,11 @@ test("a lock file left with this process's own pid is taken, and one this proces
     freeLock(file);
   }
 });
+
+test('a run stopped while it offers to clone its repository stops waiting for the folder (AG2)', async () => {
+  const { plugin } = await stubPlugin([]);
+  const inside = plugin as unknown as { folderFor(repo: string, signal: AbortSignal, offer: () => Promise<unknown>): Promise<unknown> };
+  const stop = new AbortController();
+  // The owner's stop arrives while the offer is on its way to them.
+  await assert.rejects(inside.folderFor('acme/app', stop.signal, async () => stop.abort()), /the owner cancelled the run/);
+});
