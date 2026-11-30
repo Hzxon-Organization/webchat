@@ -1,5 +1,5 @@
-// The harness adapters of Claude Code and Codex, run against the fake harnesses, for what the
-// adapters' own tests in agentHarness.ts do not reach without the agent client's server.
+// The harness adapters of Claude Code and Codex, run against the fake harnesses, and the finder
+// that looks for them, for what agentHarness.ts does not reach without the agent client's server.
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -7,6 +7,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { claudeHarness } from '../agent/claude.ts';
 import { codexHarness, mcpServerNames } from '../agent/codex.ts';
+import { searchDirs } from '../agent/harnesses.ts';
 import { FAKE_CLAUDE, FAKE_CODEX } from './fakes.ts';
 
 const SCHEMA = { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] };
@@ -82,5 +83,17 @@ test("Codex: a turn's answer is its last message, or the one Codex marks final",
     delete process.env.FAKE_CODEX_MESSAGES;
     await harness.end?.();
     await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("the finder looks in the newest nvm Node's bin, by version number, not by name", async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-nvm-'));
+  const nvm = path.join(home, '.nvm', 'versions', 'node');
+  for (const version of ['v9.11.2', 'v20.9.0', 'v20.11.1']) await fs.mkdir(path.join(nvm, version, 'bin'), { recursive: true });
+  try {
+    const nvmDirs = (await searchDirs(home)).filter((dir) => dir.startsWith(nvm));
+    assert.deepEqual(nvmDirs, [path.join(nvm, 'v20.11.1', 'bin')]);
+  } finally {
+    await fs.rm(home, { recursive: true, force: true });
   }
 });
