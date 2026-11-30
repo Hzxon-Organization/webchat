@@ -44,13 +44,13 @@ export function checkBrief(cardId: string, place: Place, card: string, decisions
 export function workBrief(pull: { repo: string; number: number }) {
   return [
     `The card holds, and the draft pull request ${pull.repo}#${pull.number} claims it. Now do the work, on this branch,`,
-    'in small commits with clear messages. Your shell reaches only the npm registry, not GitHub: the plugin pushes and',
+    'in small commits with clear messages. Never push, and never edit the draft yourself: the plugin pushes and',
     'edits the draft. If the work needs a decision that the decisions above do not settle and nobody drafted, stop',
     'before you build on it: end with the outcome "decision", a note on what you need, and the decision in drafts,',
     'whose status is Proposed. Your owner adds it on the board, which numbers it, and you go on in this session.',
     'When the work is done and its checks pass, end with the outcome "done", a note, and a pull request title and body',
-    'that say what changed and why. In the body, name the tests you could not run: your sandbox cannot listen on',
-    '127.0.0.1, so the server tests are cancelled here, and CI runs them. Say too that a change people see needs your',
+    'that say what changed and why. In the body, name the tests you could not run and why, since CI runs them',
+    'again. Say too that a change people see needs your',
     "owner's check in a browser. The repository's roadmap and decisions are copies of the board: put each change the",
     'work makes to a decision, and a new card for each gap you found and left, in drafts, and list them in the body.',
     'Name in decisions each Proposed decision your work makes true: the board accepts it once your owner merges.',

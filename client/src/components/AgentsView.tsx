@@ -581,7 +581,7 @@ function AddFolder({ agents, onClose }: { agents: UserDTO[]; onClose: () => void
 
 /**
  * A new question (R-038): the box asks in one of the user's projects, about one of its repositories
- * or its board alone, or in No project, about one of the agent's folders or none, with the harness and model picked, in the user's own setup or restricted.
+ * or its board alone, or in No project, about one of the agent's folders or none, with the harness and model picked, in the user's own setup (D-165).
  */
 function NewChat({ threads, onClose }: { threads: Thread[]; onClose: () => void }) {
   const users = useAppState((s) => s.users);
@@ -627,16 +627,12 @@ function NewChat({ threads, onClose }: { threads: Thread[]; onClose: () => void 
   const repos = project ? choicesOf(project.id) : [];
   const repo = outside ? folder?.repo : (repos.find((r) => r === picked.repo) ?? repos[0]);
   const agent = folder?.agent ?? (outside ? agents[0] : project && agentIn(project.id));
-  const { list, harness, pick, own: owns } = useHarnessPick(agent, true);
+  const { list, harness, pick } = useHarnessPick(agent, true);
   const [pickedModel, setModel] = useState<string>();
   const [pickedEffort, setEffort] = useState<string>();
   // A pick made for another harness, or on another laptop, holds only where this harness offers it.
   const { model, effort } = offered(list, harness, pickedModel, pickedEffort);
   const [mode, setMode] = useState<PermissionMode>('auto');
-  // A typed question runs in the user's own setup when Agent settings turn it on for its harness (D-157); this switches one chat back.
-  const [restricted, setRestricted] = useState(false);
-  const canOwn = !!harness && owns.includes(harness);
-  const own = canOwn && !restricted;
   // With no repository, the agent answers from the board alone, on its laptop (R-038).
   const blocked = !agent
     ? 'Connect your agent first: Connect agent, below the list.'
@@ -655,7 +651,8 @@ function NewChat({ threads, onClose }: { threads: Thread[]; onClose: () => void 
           harness,
           ...(model && { model }),
           ...(effort && { effort }),
-          ...(own ? { own: true, mode } : {}),
+          own: true,
+          mode,
         }),
       );
     } catch (err) {
@@ -678,7 +675,7 @@ function NewChat({ threads, onClose }: { threads: Thread[]; onClose: () => void 
       }}
     />
   );
-  const modeButton = <SetupButton own={own} canOwn={canOwn} harness={harness} mode={mode} onOwn={(to) => setRestricted(!to)} onMode={setMode} />;
+  const modeButton = <SetupButton own mode={mode} onMode={setMode} />;
 
   return (
     <div className="agents-new">

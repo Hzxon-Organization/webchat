@@ -8,6 +8,24 @@ import type { Lab } from './browser.ts';
 import type { Quiet } from './runner.ts';
 import type { Action } from './rulebook.ts';
 
+/**
+ * The one switch for WebChat's sandbox (D-165). Off, every turn of every harness runs in its
+ * owner's own setup (`Turn.own`), a card run in Auto. On, turns run as before D-165: restricted
+ * arguments, the rulebook, the browser lab, and own setup only where the owner turned it on.
+ * An object, so a test of the restricted path can set `on`.
+ */
+export const SANDBOX = { on: false };
+
+/**
+ * Whether a turn runs in its owner's own setup, and in which permission mode. A card's turn passes
+ * no `asked`; a conversation's says whether its signed prompt and setup asked for own setup
+ * (D-157), and the mode its owner picked. Only an adapter whose knobs hold `own` runs one.
+ */
+export function turnSetup(knobs: string[], asked?: { own: boolean; mode?: PermissionMode }) {
+  if (!knobs.includes('own') || (SANDBOX.on && !asked?.own)) return { own: false };
+  return { own: true, mode: asked?.mode ?? (SANDBOX.on ? undefined : ('auto' as const)) };
+}
+
 /** What a harness asks before an action: the rulebook's `Action`, and what the owner reads of it. */
 export interface Ask extends Action {
   /** The command, the paths or the URL, exactly as the harness gave it, never the model's own description. */
@@ -46,8 +64,9 @@ export interface Turn {
   setup: { instructions?: string; skills?: string };
   /**
    * Runs in the owner's own setup, as their terminal would, with none of WebChat's sandbox or
-   * rules: only a session its owner started in their words, while their setup turns it on, and
-   * never a card run (D-157). Only an adapter whose `offers` has the `own` knob gets it.
+   * rules: every turn while `SANDBOX` is off (D-165), else only a session its owner started in
+   * their words while their setup turns it on (D-157). Only an adapter whose `offers` has the
+   * `own` knob gets it.
    */
   own?: boolean;
   /** The model the session's controls picked, by a name `offers().models` lists (R-072). */

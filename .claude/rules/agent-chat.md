@@ -9,13 +9,13 @@ Each line is a constraint the code cannot state on its own. The number names the
 docs/decisions.md that explains it.
 
 - A conversation message's sealed `prompt` names its client id, never the server's message id. The plugin heeds only its owner's, in their direct chat, signed within 10 minutes, once per id (D-102, D-089, K-47).
-- A conversation runs in a scratch repository in the temp folder, never a worktree of the owner's checkout, whose `.git` it would share. Nothing from it is pushed (D-102, R-038).
+- A restricted conversation runs in a scratch repository in the temp folder, never a worktree of the owner's checkout, whose `.git` it would share. Nothing from it is pushed (D-102, R-038).
 - The keyholder forgets a folder only on its owner's signed `forget`, and removes its mark, never its files (D-101).
 - While the `asleep` file exists the keyholder starts nothing. Only the owner's signed `sleep` or `webchat-agent sleep` writes it, and only `webchat-agent wake` removes it; neither command carries authority (D-113).
 - The page asks only an agent whose check-in names `AGENT_LEVEL.answers` or above; older agents ignore prompts (D-103).
 - A harness asks the owner only when the signed `asks` flag is set, since an older page never shows a question (D-120).
 - An answer to a question counts once, from the owner, in their direct chat, within 10 minutes of signing, for the `seen` hash of what they saw (D-120).
-- The agent allows nothing on its own but a command whose harness `sandboxed()` says cannot leave the sandbox, after `judge` passed its paths. A grant is exact-match and lasts only this run (D-120).
+- On the restricted path the agent allows nothing on its own but a command whose harness `sandboxed()` says cannot leave the sandbox, after `judge` passed its paths. A grant is exact-match and lasts only this run (D-120).
 - Codex and ACP are never told `acceptForSession`, an amendment or `allow_always` (D-120).
 - The approval endpoint (`agent/approve.ts`) listens on 127.0.0.1 only, reads its token from a 0600 file, never arguments or the environment, and refuses a request with an `Origin`. `--disallowedTools` hides it from the model (D-120).
 - A question renders as plain text, never Markdown, since a command can hide in it. The lock screen shows only "Your agent asks your permission" (D-120).
@@ -23,7 +23,7 @@ docs/decisions.md that explains it.
 - A signed `card` mark asks for exactly one new draft, fenced as the owner's words; the agent keeps only that draft (R-071).
 - What a session runs with travels as the sealed `about` of its `events` messages. The runner's parts cross the socket as data, through `readAbout` (R-072).
 - The runner rechecks a signed `model` and `effort` against `offers()`. A signed `mode` counts only in own setup; a restricted run keeps WebChat's mode (D-115, R-072).
-- Pages show controls only with `AGENT_LEVEL.controls`, and the mode and setup switch only with `AGENT_LEVEL.switches` (R-072, D-162).
+- Pages show controls only with `AGENT_LEVEL.controls`, and the mode only with `AGENT_LEVEL.switches`. Pages offer no restricted setup, and show where a session ran only from its `about` (R-072, D-162, D-165).
 - A hand over takes two signed replies: one naming the harness, then one carrying the summary as the owner edited it. A card run and its fix rounds never hand over (D-156).
 - An own-setup turn in a connected folder makes no scratch copy that a later restricted turn would reuse (D-162).
 - Terminal sessions are listed and resumed only in own setup in a connected folder, on the owner's signed ask, and checked as data by `readTerminalSessions` (R-072).

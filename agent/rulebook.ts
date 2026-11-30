@@ -93,6 +93,9 @@ export function onRunPort(address: string, ports: number[]) {
   return /^(https?|wss?):$/.test(protocol) && loopback && ports.includes(Number(port));
 }
 
+/** A tool's name without its server's prefix, from the whole name of the call, or undefined. */
+export const toolName = (tool?: string) => (tool ? /^(?:mcp__[\w-]+__|mcp_webchat_|[\w-]+: )?(\w+)$/.exec(tool)?.[1] : undefined);
+
 export function judge({ tool, kind, paths, urls = [] }: Action, { folders, secrets, tools, ports }: Rules): Verdict {
   const deny = (why: string): Verdict => ({ allow: false, why });
   const ask = (why: string): Verdict => ({ allow: false, why, ask: true });
@@ -108,7 +111,7 @@ export function judge({ tool, kind, paths, urls = [] }: Action, { folders, secre
     return urls.every((url) => onRunPort(url, ports)) ? { allow: true } : deny('The browser opens only this run’s dev server.');
   }
   // A harness may prefix the name with its server's; Antigravity writes `mcp_webchat_`, whose server name only WebChat's own fits. An ACP agent writes the name itself, so only the whole name of a tool call counts.
-  const own = tool ? /^(?:mcp__[\w-]+__|mcp_webchat_|[\w-]+: )?(\w+)$/.exec(tool)?.[1] : undefined;
+  const own = toolName(tool);
   if (own && tools.includes(own) && (kind === 'other' || kind === 'think')) return { allow: true };
   // A read or a search that names no path could be of anything.
   if (kind === 'read' || kind === 'search') return paths.length ? { allow: true } : ask('I cannot tell what it reads.');

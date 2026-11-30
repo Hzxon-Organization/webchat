@@ -18,7 +18,6 @@ import {
   harnessRow,
   setupWords,
   takesAsks,
-  takesOwn,
   type HarnessRow,
   type HarnessState,
   type SetupChoice,
@@ -45,10 +44,6 @@ const same = (a: SetupChoice, b: SetupChoice) =>
   sorted(a.off) === sorted(b.off) &&
   sorted(a.own) === sorted(b.own) &&
   (a.linked ?? []).join() === (b.linked ?? []).join();
-
-/** What the owner reads before turning on their own setup (D-157). */
-const OWN_WARNING =
-  'A question you type in the Coding agents pane runs in your folder with your own settings, hooks, plugins, MCP servers and permission rules, and no sandbox of WebChat’s. The board’s cards in its brief can steer it, and it can change your working tree. Card runs and Check again stay restricted.';
 
 /** What a plugin from before the harness list runs: Claude Code alone, with no toggle, since it ignores `off`. */
 const OLD_PLUGIN: HarnessState = {
@@ -173,8 +168,9 @@ function SetupForm({ agent }: { agent: UserDTO }) {
   const row: HarnessRow = h.linked === undefined ? 'linked' : harnessRow(h);
   const help = row === 'linked' ? undefined : helpFor(h, row);
   const loads = row === 'linked' || row === 'attention';
-  // Only what its adapter honors shows; an agent from before `claudeMd` was a knob shows every one, as it did.
-  const honors = (knob: string) => h.knobs.includes(knob) || !harnesses.some((x) => x.knobs.includes('claudeMd'));
+  // Only what its adapter honors shows; an agent from before `claudeMd` was a knob shows every one, as it did. One
+  // that offers `own` and not `claudeMd` runs every turn in the owner's own setup, which their own files decide (D-165).
+  const honors = (knob: string) => h.knobs.includes(knob) || !harnesses.some((x) => x.knobs.includes('claudeMd') || x.knobs.includes('own'));
   const knob = (label: string, text: string, value: boolean, onChange: () => void, isDisabled?: boolean) => (
     <div className="setup-knob" key={label}>
       <span className="setup-knob-text">
@@ -269,6 +265,9 @@ function SetupForm({ agent }: { agent: UserDTO }) {
             <section className="setup-section">
               <span className="setup-help-h">What its runs and answers load</span>
               <div className="setup-knobs">
+                {h.knobs.includes('own') && !honors('claudeMd') && (
+                  <Text color="secondary">Every run and answer loads your own setup of {h.name}: its settings, hooks, plugins, MCP servers and permission rules. WebChat adds no sandbox.</Text>
+                )}
                 {h.linked === undefined &&
                   answer.harnesses &&
                   knob('Use it', h.refusal ?? 'Takes cards', !off.includes(h.name), () => setEdit({ ...choice, off: flip(off, h.name) }))}
@@ -285,11 +284,6 @@ function SetupForm({ agent }: { agent: UserDTO }) {
                 {h.knobs.includes('noAttribution') &&
                   knob('No AI attribution', `No “Co-Authored-By” or “Generated with ${h.name}” lines.`, choice.noAttribution, () =>
                     setEdit({ ...choice, noAttribution: !choice.noAttribution }),
-                  )}
-                {h.knobs.includes('own') &&
-                  takesOwn(agent.protocol) &&
-                  knob('Use my own setup in sessions I start', OWN_WARNING, !!choice.own?.includes(h.name), () =>
-                    setEdit({ ...choice, own: flip(choice.own ?? [], h.name) }),
                   )}
                 {h.knobs.includes('noPlan') &&
                   knob('Show me the plan before any code', 'A card run waits for your go after its check.', !choice.noPlan, () =>
