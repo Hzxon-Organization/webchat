@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import type { Bench } from '../agent/bench.ts';
-import type { AgentClient, TakenRequest } from '../agent/client.ts';
+import { AgentClient, type TakenRequest } from '../agent/client.ts';
 import { Plugin } from '../agent/plugin.ts';
 import { freeLock, takeLock } from '../agent/pluginFiles.ts';
 import { Runs } from '../agent/runs.ts';
@@ -48,6 +50,10 @@ after(async () => {
   process.env.PATH = pathBefore;
   await fs.rm(home, { recursive: true, force: true });
 });
+
+/** The agent's account file, on the server at `server`, for OWNER's agent. */
+const accountText = async (server = 'http://127.0.0.1:9') =>
+  JSON.stringify({ server, username: 'agent', userId: BOT, authKey: 'key', secrets: await createIdentity(), cookie: '', pins: {}, cursor: 0, owner: OWNER, pairing: 'paired' });
 
 /** A Plugin with one linked harness, a folder for each repository and a bench with the methods given, whose client and clone the test sets. */
 async function stubPlugin(repos: string[], methods: object = {}) {
@@ -160,7 +166,7 @@ test('a start reads every state file that parses beside a torn one, and a torn s
   const dataDir = await fs.mkdtemp(path.join(home, 'start-'));
   const laptop = path.join(dataDir, 'laptop');
   await fs.mkdir(laptop);
-  const account = JSON.stringify({ server: 'http://127.0.0.1:9', username: 'agent', userId: BOT, authKey: 'key', secrets: await createIdentity(), cookie: '', pins: {}, cursor: 0, owner: OWNER, pairing: 'paired' });
+  const account = await accountText();
   for (const file of [path.join(dataDir, 'account.json'), path.join(laptop, 'account.json')]) await fs.writeFile(file, account);
   // Two saves at once left the tail of the longer behind the shorter.
   const torn = (value: unknown) => `${JSON.stringify(value)}\n  "fixes": 0\n}]`;
@@ -283,4 +289,29 @@ test('a permission lookup that fails is tried again, so the notes of someone who
     delete process.env.FAKE_GH_DOWN;
   }
   assert.equal(await inside.mayPush('acme/app', 'bo'), true, 'the next lookup asks GitHub again');
+});
+
+test('a check-in answer that breaks off is tried again, as an outage is, and the check-ins go on (C1)', async () => {
+  const stop = new AbortController();
+  let checkIns = 0;
+  const server = http.createServer((_req, res) => {
+    checkIns++;
+    res.writeHead(200, { 'content-type': 'application/json' });
+    // The first answer breaks off, as when the Wi-Fi drops while the agent reads it.
+    if (checkIns === 1) return void res.write('{"cursor":', () => res.destroy());
+    stop.abort();
+    res.end(JSON.stringify({ cursor: 0, stamp: 's', changed: false }));
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const file = path.join(home, 'broken-off.json');
+    await fs.writeFile(file, await accountText(`http://127.0.0.1:${(server.address() as AddressInfo).port}`));
+    const client = await AgentClient.load(file);
+    const heard = [];
+    for await (const message of client.watch(stop.signal, () => 1)) heard.push(message);
+    assert.deepEqual([checkIns, heard], [2, []]);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
 });

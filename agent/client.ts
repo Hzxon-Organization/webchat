@@ -393,8 +393,8 @@ export class AgentClient {
         yield* await this.sync();
         failures = 0;
       } catch (error) {
-        // A rate limit passes, like an outage; other refusals do not.
-        if (error instanceof ApiError && error.status !== 0 && error.status !== 429 && error.status < 500) throw error;
+        // A rate limit passes, like an outage or an answer that broke off (D-056); other refusals do not.
+        if (error instanceof ApiError && error.status >= 400 && error.status !== 429 && error.status < 500) throw error;
         failures++;
       }
       const every = interval();
