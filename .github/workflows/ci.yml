@@ -79,6 +79,12 @@ jobs:
       # The agent's single file must still build and run (docs/decisions/agent-install.md).
       - if: steps.changed.outputs.run == 'true'
         run: npm run build:agent && dist/agent/webchat-agent --version
+      # The desktop app has its own install, which the root typecheck does not read (R-077). Types only: no Electron download.
+      - if: steps.changed.outputs.run == 'true'
+        working-directory: desktop
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+        run: npm ci && npm run typecheck
 
   # The locked room is out of use (D-166): no command builds one, and the program's keyholder command
   # only idles, so test/room.real.test.ts is skipped. "Protect main" still requires this check, so

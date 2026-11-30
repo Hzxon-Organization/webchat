@@ -276,4 +276,6 @@ test('a message mentions the user\'s agent by @ and its name, any case, the long
   assert.equal(mentioned('Ask @claude code about it', agents)?.id, 3);
   assert.equal(mentioned('@Claude, when is the demo?', agents)?.id, 2);
   assert.equal(mentioned('Claude said so', agents), undefined);
+  assert.equal(mentioned('@Claudette can you review?', agents), undefined, 'a longer word is someone else');
+  assert.equal(mentioned('write to me@claude.ai', agents), undefined, 'an address is no mention');
 });

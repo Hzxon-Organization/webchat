@@ -38,7 +38,8 @@ function open() {
 }
 
 // A second copy would show a second window over the same agent.
-if (!app.requestSingleInstanceLock()) app.quit();
+const first = app.requestSingleInstanceLock();
+if (!first) app.quit();
 app.on('second-instance', () => BrowserWindow.getAllWindows()[0]?.focus());
 
 app.on('web-contents-created', (_event, contents) => {
@@ -70,7 +71,8 @@ app.on('window-all-closed', () => app.quit());
 app.on('will-quit', () => void agent.stop());
 
 // Not a top-level await: the app gets ready only after this module has run (Electron's ESM guide).
-void app.whenReady().then(async () => {
+// A second copy stops here: it opens no window and starts no agent.
+if (first) void app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_contents, permission, grant, details) => grant(mayUse(permission, details.requestingUrl, origin)));
   session.defaultSession.setPermissionCheckHandler((_contents, permission, requestingOrigin) => mayUse(permission, requestingOrigin, origin));
   open();
