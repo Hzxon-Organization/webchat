@@ -7,6 +7,7 @@ import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { promisify } from 'node:util';
 import { LocalBench, PrerequisitesMissing } from '../agent/bench.ts';
+import { Lab } from '../agent/browser.ts';
 import type { Harness } from '../agent/harness.ts';
 import { Quiet } from '../agent/runner.ts';
 
@@ -181,5 +182,30 @@ describe('the bench', () => {
     assert.equal(await git(scratch, 'rev-parse', 'HEAD'), now);
     assert.equal(await fs.access(path.join(scratch, 'gone.txt')).then(() => true, () => false), false, 'a file the new tip lacks is gone');
     assert.equal(await git(scratch, 'diff', '--name-status', was, now), 'D\tgone.txt\nA\tmoved.txt', 'both tips are in the copy, for the diff the turn is told to run');
+  });
+
+  test('a lab that does not open fails its turn alone, and the next turn opens one again', async () => {
+    const work = path.join(root, 'lab-work');
+    await fs.mkdir(work);
+    const harness = { name: 'Fake', secrets: [], turn: async () => 'Done.', offers: () => ({ knobs: [] }), apply: async () => undefined } as unknown as Harness;
+    const bench = new LocalBench([harness], undefined, path.join(root, 'lab-keys'));
+    const run = () =>
+      bench.turn(
+        { harness: 'Fake', cwd: work, session: 's', resume: false, message: '', schema: {}, schemas: [], setup: { claudeMd: false, skills: [], noAttribution: false } },
+        { signal: new AbortController().signal, permit: () => ({ ask: async () => ({ allow: true }), quiet: new Quiet(), done: () => undefined }) },
+      );
+    const open = Lab.open;
+    let opened = 0;
+    Lab.open = async () => {
+      if (++opened === 1) throw new Error('No free port.');
+      return undefined;
+    };
+    try {
+      await assert.rejects(run(), /No free port/);
+      assert.equal((await run()).answer, 'Done.');
+      assert.equal(opened, 2);
+    } finally {
+      Lab.open = open;
+    }
   });
 });

@@ -385,7 +385,11 @@ export class LocalBench implements Bench {
     const sandboxed = !!asked && !!(await harness.sandboxed?.());
     // Only a turn that can ask has the MCP servers the browser needs.
     if (asked && harness.secrets && !this.labs.has(session)) this.labs.set(session, Lab.open([...harness.secrets, ...secretDirs(this.dataDir)]));
-    const lab = asked && (await this.labs.get(session));
+    // A lab that did not open fails this turn alone: the next turn opens one again.
+    const lab = asked && (await this.labs.get(session)?.catch((error: unknown) => {
+      this.labs.delete(session);
+      throw error;
+    }));
     const ask = asked && (async (action: Ask): Promise<Reply> => {
       const verdict = judge(action, { folders: roots, secrets: secretDirs(this.dataDir), tools: lab ? ['dev_server', 'send_screenshot'] : [], ports: lab?.ports });
       if (!verdict.allow && !verdict.ask) return { allow: false, message: verdict.why };
