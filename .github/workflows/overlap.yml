@@ -1,7 +1,7 @@
-# Fails a pull request that changes a file which an open pull request with a lower number also
-# changes, and names that pull request and the files. The author passes it by writing `After #12` or
-# `Stacked on #12` in the body once the order is agreed. A draft with no diff yet holds the files of
-# its `Touches:` line instead. See docs/decisions/new-overlap-blocks.md; the comparison is in
+# Warns when a pull request changes a file which an open pull request with a lower number also
+# changes, and names that pull request and the files. It never fails for an overlap: the authors
+# agree the order, and `After #12` or `Stacked on #12` in the body silences the warning. A draft with
+# no diff yet holds the files of its `Touches:` line instead. See D-128; the comparison is in
 # shared/overlap.ts, which scripts/overlap.ts runs.
 #
 # It runs for a docs-only pull request too, unlike ci.yml: two pull requests that edit the same
@@ -11,8 +11,9 @@
 # So an earlier pull request that later grows into a later one's files is seen only at the later
 # one's next push or edit, and not before.
 #
-# It is a required check of the "Protect main" ruleset, so a failure blocks the merge. A pull
-# request must therefore always get a run: keep the trigger free of path filters.
+# It is a required check of the "Protect main" ruleset. It passes on an overlap, so it blocks a merge
+# only when it cannot run, and a pull request must always get a run: keep the trigger free of path
+# filters.
 name: overlap
 
 on:
