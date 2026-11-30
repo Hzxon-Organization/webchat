@@ -154,9 +154,12 @@ export const api = {
   sync: (input: SyncRequest) => request<SyncResponse>('POST', '/sync', input),
   createDoc: (input: CreateDocInput) => request<DocDTO>('POST', '/docs', input),
   deleteDoc: (docId: string) => request<void>('DELETE', `/docs/${docId}`),
-  docSections: (docId: string) => request<DocRevisionDTO[]>('GET', `/docs/${docId}`),
-  docWords: (docId: string) => request<DocRevisionDTO[]>('GET', `/docs/${docId}/words`),
-  sectionHistory: (docId: string, section: string) => request<DocRevisionDTO[]>('GET', `/docs/${docId}/sections/${section}`),
+  // A revision is checked as part of the doc and section asked for, whatever its row names, since
+  // all of a project's docs share one key and only the signed doc and section keep them apart (D-081).
+  docSections: async (docId: string) => (await request<DocRevisionDTO[]>('GET', `/docs/${docId}`)).map((r) => ({ ...r, docId })),
+  docWords: async (docId: string) => (await request<DocRevisionDTO[]>('GET', `/docs/${docId}/words`)).map((r) => ({ ...r, docId })),
+  sectionHistory: async (docId: string, section: string) =>
+    (await request<DocRevisionDTO[]>('GET', `/docs/${docId}/sections/${section}`)).map((r) => ({ ...r, docId, section })),
   lockSection: (docId: string, section: string) => request<void>('POST', `/docs/${docId}/sections/${section}/lock`),
   unlockSection: (docId: string, section: string) => request<void>('DELETE', `/docs/${docId}/sections/${section}/lock`),
   saveSection: (docId: string, section: string, envelope: EnvelopeDTO) =>

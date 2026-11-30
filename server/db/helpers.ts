@@ -256,8 +256,10 @@ export function createHelpers(sql: Sql) {
 
 
   /**
-   * Deletes one account (R-028, D-088). The row stays, without its name, secrets or keys, so old
-   * messages keep their sender. The person leaves every group and channel the way leaving does,
+   * Deletes one account (R-028, D-088). The row stays, without its name or secrets, so old
+   * messages keep their sender. Its public keys stay too: the members who stay open the copies of
+   * chat keys it wrapped with them, to give each chat its next key, and check what it signed.
+   * The person leaves every group and channel the way leaving does,
    * so each needs a new key before anyone sends again. Groups with nobody else, and direct chats,
    * which have nobody left to name them, are deleted. False when the person still owns a project
    * or group with other people in it: they hand it over or delete it first, as for leaving.
@@ -303,8 +305,7 @@ export function createHelpers(sql: Sql) {
     await tx.query(
       `UPDATE webchat.users
        SET username = 'deleted-' || id, display_name = 'Deleted account', password_hash = '', last_active_at = NULL,
-         attentive_until = 0, attentive_tab = NULL, attentive_endpoint = NULL, dh_public = NULL, sign_public = NULL,
-         key_backup = NULL, agent = FALSE, busy = FALSE, deleted_at = $2
+         attentive_until = 0, attentive_tab = NULL, attentive_endpoint = NULL, key_backup = NULL, agent = FALSE, busy = FALSE, deleted_at = $2
        WHERE id = $1`,
       [userId, Date.now()],
     );

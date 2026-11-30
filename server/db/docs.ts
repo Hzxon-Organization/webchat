@@ -62,7 +62,8 @@ export function docsQueries(sql: Sql, { docs }: Helpers) {
 
     /**
      * Locks a section for this user, or keeps the lock they hold, and returns who holds it now: this
-     * user, or someone else whose lock has not run out.
+     * user, or someone else whose lock has not run out. A lock that ran out, as a closed tab leaves
+     * it, ended its editing session, so the next session's first save adds a revision.
      */
     lockSection: async (docId: string, section: string, userId: number) => {
       const now = Date.now();
@@ -71,7 +72,7 @@ export function docsQueries(sql: Sql, { docs }: Helpers) {
           `WITH claimed AS (
              INSERT INTO webchat.doc_locks AS l (doc_id, section, user_id, expires_at) VALUES ($1, $2, $3, $4)
              ON CONFLICT (doc_id, section) DO UPDATE SET user_id = EXCLUDED.user_id, expires_at = EXCLUDED.expires_at,
-               revision_id = CASE WHEN l.user_id = EXCLUDED.user_id THEN l.revision_id END
+               revision_id = CASE WHEN l.user_id = EXCLUDED.user_id AND l.expires_at > $5 THEN l.revision_id END
              WHERE l.user_id = EXCLUDED.user_id OR l.expires_at <= $5
              RETURNING user_id
            )

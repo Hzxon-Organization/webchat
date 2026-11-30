@@ -114,13 +114,15 @@ export const keystore = {
 
   /**
    * Removes the account's keys, drafts, unsent messages, dismissed alerts and verified marks from this device, as on
-   * sign-out or when an account signs in. The pins stay: they hold only other people's public key
-   * fingerprints, and keeping them is what lets a later sign-in notice keys that changed in between
-   * (D-018).
+   * sign-out or when an account signs in. The pins and the replaced key ids stay: they hold only other
+   * people's public key fingerprints and key ids, and keeping them is what lets a later sign-in
+   * notice keys that changed in between (D-018), and refuse a replaced key whose link the server
+   * dropped in between (K-43).
    */
   clearKeys: () =>
     run<undefined>('readwrite', (s) => {
       s.delete(IDBKeyRange.upperBound('pins', true));
-      return s.delete(IDBKeyRange.lowerBound('pins', true));
+      s.delete(IDBKeyRange.bound('pins', 'replaced', true, true));
+      return s.delete(IDBKeyRange.lowerBound('replaced', true));
     }),
 };

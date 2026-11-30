@@ -26,6 +26,7 @@ export function conversationsRoutes(router: Router, { db, push, config, sweepFil
 
   router.post('/conversations/group', requireAuth, async (req, res) => {
     const me = currentUser(res);
+    if (me.agent_owner !== null) throw new HttpError(403, 'An agent cannot own a project or group.', 'agent_owner');
     const title = text(req.body?.title, 'Group name', 1, LIMITS.groupTitleLength);
     const memberIds = userIds(req.body?.memberIds, 'memberIds', me.id);
     if (memberIds.length === 0) throw new HttpError(400, 'Pick at least one person.');
@@ -61,7 +62,9 @@ export function conversationsRoutes(router: Router, { db, push, config, sweepFil
     const result = await db.addGroupMembers(conversationId, me.id, added, key);
     if (result === 'already_member') throw new HttpError(409, 'Someone you picked is already in this group.', 'already_member');
     if (result !== true) throw new HttpError(409, 'The group changed while you were editing. Try again.', 'stale_group');
-    const group = (await db.conversationFor(me.id, conversationId))!;
+    // The adder can be removed, or the group deleted, the moment the change commits.
+    const group = await db.conversationFor(me.id, conversationId);
+    if (!group) throw new HttpError(403, 'You are no longer in this group.', 'not_member');
     inBackground(notifyAddedToGroup(push, config, group, me, added), config.logger);
     res.json(group);
   });

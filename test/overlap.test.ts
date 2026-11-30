@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, test } from 'node:test';
 import { choiceOf, choosers, overlaps, touches, waitsOn, withChoice, type Pull } from '../shared/overlap.ts';
 
@@ -100,5 +103,19 @@ describe('the overlap check in scripts/overlap.ts (docs/decisions/new-overlap-bl
     assert.equal(blocked.status, 1);
     assert.match(blocked.stderr, /#15 and the earlier #12 both change a\.ts/);
     assert.equal(run('16').status, 0);
+  });
+
+  test("the command counts a renamed file's old path and the files after GraphQL's first 100", () => {
+    const many = Array.from({ length: 100 }, (_, i) => `f${i}.ts`);
+    const bin = mkdtempSync(path.join(os.tmpdir(), 'webchat-overlap-'));
+    // REST's lists, as `gh api … --jq` prints them: every file, and a renamed one's old path too.
+    writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\ncase "$*" in\n  *pulls/15/*) printf '%s\\n' server/api/index.ts server/api.ts ;;\n  *pulls/16/*) printf '%s\\n' ${many.join(' ')} server/api.ts ;;\nesac\n`, { mode: 0o755 });
+    const renamed = { ...pull(15, []), files: [{ path: 'server/api/index.ts', changeType: 'RENAMED' }] };
+    const open = JSON.stringify([pull(12, ['server/api.ts']), renamed, pull(16, many)]);
+    for (const number of ['15', '16']) {
+      const run = spawnSync('node', ['--import', 'tsx', 'scripts/overlap.ts', number], { input: open, encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+      assert.match(run.stderr, new RegExp(`#${number} and the earlier #12 both change server/api\\.ts`));
+    }
+    rmSync(bin, { recursive: true });
   });
 });

@@ -12,6 +12,7 @@ import { createApp, type WebChatApp } from '../server/app.ts';
 import { hashPassword } from '../server/auth.ts';
 import type { Config } from '../server/config.ts';
 import { openDb } from '../server/db.ts';
+import type { Querier } from '../server/sql.ts';
 import {
   createIdentity,
   decryptContent,
@@ -1722,6 +1723,18 @@ describe('chat server', () => {
       assert.equal((await carol.request('GET', `/docs/${id}/words`)).status, 404);
     });
 
+    test('a lock its editor left to run out, as a closed tab does, ends that session and keeps its revision', async () => {
+      assert.equal((await lock(alice)).status, 204);
+      const closed = await save(alice, 'Written before the tab closed');
+      await instance.sql.query('UPDATE webchat.doc_locks SET expires_at = $1', [Date.now() - 1]);
+      assert.equal((await lock(alice)).status, 204);
+      const later = await save(alice, 'Written days later');
+      assert.notEqual(later.data.id, closed.data.id, 'a new session adds a revision');
+      const history = await alice.request<DocRevisionDTO[]>('GET', `/docs/${id}/sections/${goals}`);
+      assert.equal((await open(alice, alice, history.data[1]!)).text, 'Written before the tab closed');
+      assert.equal((await lock(alice, 'DELETE')).status, 204);
+    });
+
     test('only whoever made a doc, or the project owner, deletes it', async () => {
       assert.equal((await bob.request('DELETE', `/docs/${id}`)).status, 403);
       assert.equal((await carol.request('DELETE', `/docs/${id}`)).status, 404);
@@ -1896,6 +1909,24 @@ describe('chat server', () => {
     await sleep(100);
     assert.deepEqual((await bob.request<BarkDTO>('GET', '/bark')).data.link!.devices, [], 'a phone Apple no longer knows is forgotten');
     apns.failing.delete(bobPhoneToken);
+  });
+
+  test('Bark: a phone that sends one install’s key and another’s token keeps its key', async () => {
+    const register = async (token: string, key = '') =>
+      fetch(`${bobServerUrl}/register?devicetoken=${token}${key && `&key=${key}`}`);
+    const older = ((await (await register('cd'.repeat(32))).json()) as Registered).data.key;
+    await sleep(5);
+    await register('ef'.repeat(32));
+    // Such as a backup of the older install restored on the phone that made the newer one.
+    const restored = await register('ef'.repeat(32), older);
+    assert.equal(restored.status, 200);
+    assert.equal(((await restored.json()) as Registered).data.key, older);
+    assert.deepEqual(
+      (await bob.request<BarkDTO>('GET', '/bark')).data.link!.devices.map((d) => d.key),
+      [older],
+      'the other install had the same token, so it was this phone',
+    );
+    await instance.sql.query('DELETE FROM webchat.bark_devices WHERE device_key = $1', [older]);
   });
 
   test('Bark: unlinking ends the alerts and the server URL', async () => {
@@ -2095,6 +2126,30 @@ describe('chat server', () => {
     assert.ok(second.messages.some((m) => m.id === newest));
   });
 
+  test('a check-in stops before its messages pass the 4.5 MB a Vercel Function answers, and the next ones bring the rest (D-123)', async () => {
+    await bob.bootstrap();
+    // As big as an agent's messages may be, and older than the overlap, so later check-ins leave them out.
+    const envelope = JSON.stringify({ ct: 'x'.repeat(LIMITS.docCiphertextLength) });
+    const ids = (
+      await instance.sql.query<{ id: number }>(
+        `INSERT INTO webchat.messages (conversation_id, sender_id, body, envelope, urgent, created_at, kind)
+         SELECT $1, $2, '', $3, false, $4, 'message' FROM generate_series(1, 60) RETURNING id`,
+        [directChat.id, alice.id, envelope, Date.now() - 60_000],
+      )
+    ).map((m) => m.id);
+    await instance.sql.query('UPDATE webchat.conversations SET last_message_id = $2, last_event_id = $2 WHERE id = $1', [directChat.id, Math.max(...ids)]);
+    const received = new Set<number>();
+    for (let more = true; more; ) {
+      const page = await bob.sync(false);
+      assert.ok(page.changed);
+      assert.ok(JSON.stringify(page).length < 4_500_000, 'each answer fits what a Vercel Function sends');
+      for (const m of page.messages) received.add(m.id);
+      more = page.more;
+    }
+    assert.ok(ids.every((id) => received.has(id)), 'the check-ins that follow bring the rest');
+    await instance.sql.query('DELETE FROM webchat.messages WHERE id = ANY($1)', [ids]);
+  });
+
   test('someone no longer in a project cannot add people to it', async () => {
     const db = await openDb(instance.sql);
     const now = Date.now();
@@ -2109,6 +2164,86 @@ describe('chat server', () => {
     ]);
     // Carol passed the route's membership check before the owner removed her; the lock catches it.
     assert.equal(await db.addProjectMembers(projectId, carol.id, [bob.id], []), 'stale');
+  });
+
+  test('someone who left after the membership check cannot give the chat its next key', async () => {
+    const db = await openDb(instance.sql);
+    const now = Date.now();
+    const keyId = newKeyId();
+    const [{ id }] = (await instance.sql.query<{ id: number }>(
+      `INSERT INTO webchat.conversations (type, title, created_by, created_at, updated_at, key_id) VALUES ('group', 'Left key', $1, $2, $2, $3) RETURNING id`,
+      [alice.id, now, keyId],
+    )) as [{ id: number }];
+    for (const user of [alice, bob, carol]) {
+      await instance.sql.query('INSERT INTO webchat.members (conversation_id, user_id, joined_at) VALUES ($1, $2, $3)', [id, user.id, now]);
+    }
+    assert.equal(await db.leaveGroup(id, carol.id), true);
+    const next = () => ({ keyId: newKeyId(), wrappedKeys: [alice, bob].map((c) => ({ userId: c.id, iv: 'iv', data: 'copy' })), link: { previousKeyId: keyId, iv: 'iv', data: 'link' } });
+    // Carol's key passed the route's membership check before her leave committed; the lock catches it.
+    assert.equal(await db.replaceConversationKey(id, carol.id, next()), false);
+    assert.equal((await db.conversationKey(id)).needs_new_key, true, 'the chat waits for a member who stays');
+    assert.equal(await db.replaceConversationKey(id, bob.id, next()), true);
+  });
+
+  test('someone who stopped owning a project or group after the owner check cannot remove people from it', async () => {
+    const db = await openDb(instance.sql);
+    const now = Date.now();
+    const people = [alice, bob, carol];
+    const [{ id: projectId }] = (await instance.sql.query<{ id: number }>(
+      `INSERT INTO webchat.projects (name, created_by, created_at) VALUES ('Handed over', $1, $2) RETURNING id`,
+      [alice.id, now],
+    )) as [{ id: number }];
+    for (const user of people) {
+      await instance.sql.query('INSERT INTO webchat.project_members (project_id, user_id, joined_at) VALUES ($1, $2, $3)', [projectId, user.id, now]);
+    }
+    const group = async (ownerId: number | null) => {
+      const [{ id }] = (await instance.sql.query<{ id: number }>(
+        `INSERT INTO webchat.conversations (type, title, created_by, created_at, updated_at) VALUES ('group', 'Handed over', $1, $2, $2) RETURNING id`,
+        [ownerId, now],
+      )) as [{ id: number }];
+      for (const user of people) {
+        await instance.sql.query('INSERT INTO webchat.members (conversation_id, user_id, joined_at) VALUES ($1, $2, $3)', [id, user.id, now]);
+      }
+      return id;
+    };
+    // Alice hands each to Bob while her removal of Bob, past the route's owner check, waits for the lock.
+    assert.equal(await db.handOverProject(projectId, alice.id, bob.id), true);
+    assert.equal(await db.removeProjectMember(projectId, alice.id, bob.id, []), 'stale');
+    const owned = await group(alice.id);
+    assert.equal(await db.handOverGroup(owned, alice.id, bob.id), true);
+    assert.equal(await db.removeGroupMember(owned, alice.id, bob.id, null), false);
+    // In a group with no owner, anyone in it removes people, but only while they are in it.
+    const open = await group(null);
+    assert.equal(await db.removeGroupMember(open, alice.id, carol.id, null), true);
+    assert.equal(await db.removeGroupMember(open, carol.id, bob.id, null), false);
+  });
+
+  test('someone removed from a group the moment their add commits is told so, rather than answered 500', async () => {
+    const now = Date.now();
+    const [{ id }] = (await instance.sql.query<{ id: number }>(
+      `INSERT INTO webchat.conversations (type, title, created_by, created_at, updated_at) VALUES ('group', 'Late add', $1, $2, $2) RETURNING id`,
+      [alice.id, now],
+    )) as [{ id: number }];
+    for (const user of [alice, carol]) {
+      await instance.sql.query('INSERT INTO webchat.members (conversation_id, user_id, joined_at) VALUES ($1, $2, $3)', [id, user.id, now]);
+    }
+    // The owner removes Carol right after her add commits, before the route reads the group back for her.
+    const transaction = instance.sql.transaction;
+    instance.sql.transaction = async <T,>(work: (tx: Querier) => Promise<T>) => {
+      instance.sql.transaction = transaction;
+      const result = await transaction(work);
+      await instance.sql.query('DELETE FROM webchat.members WHERE conversation_id = $1 AND user_id = $2', [id, carol.id]);
+      return result;
+    };
+    let added;
+    try {
+      added = await carol.request<{ code?: string }>('POST', `/conversations/${id}/members`, { userIds: [bob.id], key: null });
+    } finally {
+      instance.sql.transaction = transaction;
+    }
+    assert.equal(added.status, 403, JSON.stringify(added.data));
+    assert.equal(added.data.code, 'not_member');
+    assert.ok(await viewOf(bob, id), 'the add itself went through');
   });
 
   test('a key with two copies for one member and none for another is refused', async () => {
@@ -2155,11 +2290,62 @@ describe('chat server', () => {
     assert.equal(studyLeft.needsNewKey, true);
     assert.equal(bobView.conversations.find((c) => c.id === thesis.data.channel.id)!.needsNewKey, true);
     assert.deepEqual(bobView.projects.find((p) => p.id === thesis.data.project.id)!.memberIds, [bob.id]);
-    const { deleted, displayName, keys } = bobView.users.find((u) => u.id === deletedId)!;
-    assert.deepEqual({ deleted, displayName, keys }, { deleted: true, displayName: 'Deleted account', keys: null });
+    const { deleted, displayName } = bobView.users.find((u) => u.id === deletedId)!;
+    assert.deepEqual({ deleted, displayName }, { deleted: true, displayName: 'Deleted account' });
     const addBack = await bob.request<{ error?: string }>('POST', `/conversations/${study.data.id}/members`, { userIds: [deletedId] });
     assert.equal(addBack.data.error, 'Person not found.', 'a deleted account cannot be added to a chat');
     assert.ok(!(await alice.request<BootstrapDTO>('GET', '/bootstrap')).data.conversations.some((c) => c.id === direct.data.id));
+  });
+
+  test('a deleted account keeps its public keys, so the people it leaves give its chats a new key and still read it', async () => {
+    const hana = new Client(baseUrl, 'hana');
+    assert.equal((await hana.register()).status, 201);
+    const key = await hana.newChatKey([hana, bob, carol].map((c) => ({ id: c.id, keys: keysOf(c) })));
+    const group = (await hana.request<ConversationDTO>('POST', '/conversations/group', { title: 'Reading group', memberIds: [bob.id, carol.id], key })).data;
+    hana.chatKeys.set(group.id, { keyId: key.keyId, key: await importChatKey(key.raw) });
+    const said = (await hana.send(group.id, 'Chapter 3 by Friday')).data;
+    assert.equal((await hana.request('PUT', `/conversations/${group.id}/owner`, { userId: bob.id })).status, 200);
+    const db = await openDb(instance.sql);
+    const before = await db.stamp(alice.id);
+    assert.equal((await hana.request('DELETE', '/auth/account')).status, 204);
+    assert.notEqual(await db.stamp(alice.id), before, 'a page that shares no chat with the account still learns it is gone');
+
+    // Hana wrapped every copy of the group's key and signed her message: opening either needs her public keys.
+    const bobView = (await bob.request<BootstrapDTO>('GET', '/bootstrap')).data;
+    const listed = bobView.users.find((u) => u.id === hana.id)!.keys;
+    assert.deepEqual(listed, keysOf(hana));
+    const waiting = bobView.conversations.find((c) => c.id === group.id)!;
+    const rekeyed = await bob.request<ConversationDTO>('PUT', `/conversations/${group.id}/key`, await bob.rotateChatKey(waiting, listed!, [bob, carol]));
+    assert.equal(rekeyed.status, 200, JSON.stringify(rekeyed.data));
+    const carolView = await viewOf(carol, group.id);
+    await carol.openChatKey(carolView, keysOf(bob));
+    assert.equal(await carol.read(said, listed!, carolView), 'Chapter 3 by Friday');
+  });
+
+  test('an agent owns no project or group, so its owner can always remove it (D-114)', async () => {
+    const otto = new Client(baseUrl, 'otto');
+    assert.equal((await otto.register()).status, 201);
+    // To the server an agent is an account with an owner, which pairing makes.
+    await instance.sql.query('UPDATE webchat.users SET agent_owner = $2 WHERE id = $1', [otto.id, alice.id]);
+    const keyFor = (conversationId?: number) => otto.newChatKey([otto, alice].map((c) => ({ id: c.id, keys: keysOf(c) })), conversationId);
+    const project = await otto.request<{ code?: string }>('POST', '/projects', { name: 'Robots', memberIds: [alice.id], key: await keyFor() });
+    assert.deepEqual([project.status, project.data.code], [403, 'agent_owner']);
+    const group = await otto.request<{ code?: string }>('POST', '/conversations/group', { title: 'Robots', memberIds: [alice.id], key: await keyFor() });
+    assert.deepEqual([group.status, group.data.code], [403, 'agent_owner']);
+    // A group from before encryption and owners is owned by whoever sets its first key, unless that is an agent.
+    const now = Date.now();
+    const [{ id }] = (await instance.sql.query<{ id: number }>(
+      `INSERT INTO webchat.conversations (type, title, created_at, updated_at) VALUES ('group', 'Old robots', $1, $1) RETURNING id`,
+      [now],
+    )) as [{ id: number }];
+    for (const user of [otto, alice]) {
+      await instance.sql.query('INSERT INTO webchat.members (conversation_id, user_id, joined_at) VALUES ($1, $2, $3)', [id, user.id, now]);
+    }
+    assert.equal((await otto.request('POST', `/conversations/${id}/key`, await keyFor(id))).status, 200);
+    assert.equal((await viewOf(alice, id)).ownerId, null);
+
+    assert.equal((await alice.request('DELETE', `/agents/${otto.id}`)).status, 204);
+    await instance.sql.query('DELETE FROM webchat.conversations WHERE id = $1', [id]);
   });
 
   /** Encrypts a file as a page does and uploads the ciphertext to the address the server gives. */
@@ -2303,6 +2489,25 @@ describe('chat server', () => {
     await takeBack();
     assert.equal(LIMITS.uploadsPerPerson * 4, LIMITS.uploadsPerMonth, 'a share is a quarter of the pool');
     assert.equal(LIMITS.storedBytesPerPerson * 4, LIMITS.storedBytes);
+  });
+
+  test('parallel uploads cannot pass a storage limit together (D-123)', async () => {
+    const [{ total }] = await instance.sql.query<{ total: string }>('SELECT COALESCE(SUM(size), 0) AS total FROM webchat.files WHERE uploader_id = $1', [alice.id]);
+    // Room for one more 100-byte upload, not two.
+    const takeBack = await charge(alice, LIMITS.storedBytesPerPerson - Number(total) - 150);
+    // Each query waits a turn of the event loop, as over the network to Postgres, so the requests interleave.
+    const query = instance.sql.query;
+    instance.sql.query = async <T>(text: string, params?: unknown[]) => {
+      await new Promise((resolve) => setImmediate(resolve));
+      return query<T>(text, params);
+    };
+    try {
+      const asked = await Promise.all([1, 2, 3, 4, 5].map(() => askUpload(alice)));
+      assert.deepEqual(asked.map((a) => a.status).sort(), [201, 507, 507, 507, 507]);
+    } finally {
+      instance.sql.query = query;
+    }
+    await takeBack();
   });
 
   test("deleting a chat or an account deletes its files' ciphertext", async () => {

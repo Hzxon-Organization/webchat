@@ -61,7 +61,7 @@ export async function createPush(db: Db, config: Config, bark: Bark) {
     const subscriptions = onlyEndpoint ? all.filter((s) => s.endpoint === onlyEndpoint) : all;
     const phones = onlyEndpoint ? Promise.resolve({ sent: 0, failed: 0 }) : bark.sendToUser(userId, payload);
     const body = JSON.stringify(payload);
-    const results = await Promise.all(
+    const pushes = Promise.all(
       subscriptions.map(async (subscription) => {
         // web-push encrypts and signs the request; fetch sends it. web-push's own sender only
         // speaks HTTPS, which would rule out a local fake push service in tests.
@@ -107,7 +107,9 @@ export async function createPush(db: Db, config: Config, bark: Bark) {
         return false;
       }),
     );
-    const viaBark = await phones;
+    // Awaited together: a Bark failure while the web pushes run would otherwise be an unhandled
+    // rejection, which stops Node.
+    const [results, viaBark] = await Promise.all([pushes, phones]);
     const sent = results.filter(Boolean).length + viaBark.sent;
     return { sent, failed: results.length - results.filter(Boolean).length + viaBark.failed };
   }

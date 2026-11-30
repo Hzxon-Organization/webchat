@@ -35,7 +35,9 @@ import {
   COLUMNS,
   draftGroup,
   duplicates,
+  fitsPrompt,
   KIND_NAMES,
+  linkOf,
   MOVE_FROM,
   moved,
   NEEDS,
@@ -58,7 +60,6 @@ import { askAgent, askFix, askLink, noteAdded, sendCardNote, startDirectChat, sy
 import {
   addCard,
   beginEditing,
-  boardCards,
   createBoard,
   loadCards,
   loadSections,
@@ -66,7 +67,6 @@ import {
   newSectionId,
   replaceSection,
   rewriteCard,
-  stopEditing,
   takeCard,
   type Editing,
 } from '../docs';
@@ -74,7 +74,7 @@ import type { ChatDoc, ChatMessage } from '../e2ee/keyring';
 import { importEntries } from '../boardLink';
 import { useLinkedRepos } from '../linkedRepos';
 import { holdReloadWhile } from '../build';
-import { actions, senderName, useAppState } from '../store';
+import { actions, senderName, store, useAppState } from '../store';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Heading } from '@astryxdesign/core/Heading';
@@ -122,6 +122,7 @@ type Proposal = ReturnType<typeof waitingProposals>[number];
 export function BoardView({ project }: { project: ProjectDTO }) {
   const docs = useAppState((s) => s.docs);
   const conversations = useAppState((s) => s.conversations);
+  const projects = useAppState((s) => s.projects);
   const boards = useMemo(() => boardDocs(docs, conversations, project.id), [docs, conversations, project.id]);
   const [shown, setShown] = useState<BoardColumn>('roadmap');
   // The column that holds the open editor. A tab keeps one lock alive, so a second editor would let the first one's lapse unseen.
@@ -136,7 +137,9 @@ export function BoardView({ project }: { project: ProjectDTO }) {
   const repo = repos[0];
   // One repository takes one board's copy, so a repository another board copies to is not offered (R-040).
   const copied = new Set(
-    Object.values(docs).flatMap((d) => (d.repo && d.id !== boards.roadmap?.id ? [d.repo.toLowerCase()] : [])),
+    Object.values(docs)
+      .filter((d) => d.id !== boards.roadmap?.id)
+      .map((d) => linkOf(d, conversations, projects)?.toLowerCase()),
   );
   const seat = agent && seatFor(agent, repo ?? '');
   // Not before the repositories load, so a check never runs on the board alone by mistake.
@@ -154,8 +157,7 @@ export function BoardView({ project }: { project: ProjectDTO }) {
           )
       : undefined;
   // Only the project's owner links its board to a repository (R-040).
-  const linkedTo =
-    boards.roadmap?.repo && boards.roadmap.title?.authorId === project.ownerId ? boards.roadmap.repo : undefined;
+  const linkedTo = boards.roadmap && linkOf(boards.roadmap, conversations, projects);
   const free = repos.filter((r) => !copied.has(r.toLowerCase()));
   const canLink = !linkedTo && project.ownerId === meId && !!linked && !!seat && ready(seat) && free.length > 0;
   // Proposals on main reach only the owner, as drafts in their chat with their agent, so only their board shows them (D-117, R-047).
@@ -601,29 +603,15 @@ function BoardColumnView({
     // Told before the lock is asked for, so the other column cannot open an editor meanwhile.
     onEditing(true);
     try {
-      const section = await beginEditing(target.id, id, saved, pos, false);
-      // Read again under the lock: the card may have changed since it was shown, and a draft on the device may be older still.
-      const card =
-        column === 'roadmap'
-          ? await boardCards(target).then(
-              (all) => all.find((c) => c.id === id),
-              async (err) => {
-                await stopEditing(target.id, id).catch(() => undefined);
-                throw err;
-              },
-            )
-          : undefined;
+      const begun = await beginEditing(target, id, saved, pos, false, () => store.get().boardOpen === projectId && store.get().boardCard === id);
+      if (!begun) return onEditing(false);
+      const { card, ...section } = begun;
       const lines = card?.reviews.map((r) => r.line) ?? [];
+      // A draft on the device may be older than the card, so it gets the review lines that stand now.
       setEditing({
         doc: target,
         lines,
-        section: card
-          ? {
-              ...section,
-              saved: card.text,
-              text: section.text === saved ? card.text : keepReviews(section.text, lines),
-            }
-          : section,
+        section: column === 'roadmap' && section.text !== section.saved ? { ...section, text: keepReviews(section.text, lines) } : section,
       });
     } catch (err) {
       onEditing(false);
@@ -1401,6 +1389,13 @@ function NewCardForm({
   // Each prompt carries the fields as they stand, so the agent builds on the user's edits.
   async function ask(text: string) {
     const card = { kind: kind as 'R' | 'K' | 'D', title, body };
+    // The server would refuse it, saying only that the message is invalid. The box keeps the text.
+    if (!fitsPrompt(text, card)) {
+      const tooLong = 'Too long to send to your agent. Shorten the details or what you tell it.';
+      setError(tooLong);
+      throw new Error(tooLong);
+    }
+    setError('');
     if (thread) return tellAgent(thread.conversationId, thread.root, 'reply', text, { card });
     onSession(await askAgent(asker!.seat.agent.id, projectId, asker!.repo, text, { own: true, card }));
   }
@@ -1464,7 +1459,7 @@ function NewCardForm({
       <div
         className="doc-section doc-editor"
         onKeyDown={(e) => {
-          if (e.key === 'Escape') onCancel();
+          if (e.key === 'Escape' && !e.nativeEvent.isComposing) onCancel();
         }}
       >
         {preview ? (

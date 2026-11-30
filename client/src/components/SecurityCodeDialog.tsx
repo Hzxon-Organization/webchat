@@ -5,6 +5,7 @@ import { Heading } from '@astryxdesign/core/Heading';
 import { Stack } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { safetyCode } from '../../../shared/e2ee';
+import type { UserDTO } from '../../../shared/types';
 import { verifyKeys } from '../chat';
 import { keyring, type ChatConversation } from '../e2ee/keyring';
 import { actions, useAppState } from '../store';
@@ -21,6 +22,11 @@ interface CodeRow {
   userId: number;
   name: string;
   code: string[] | null;
+  /**
+   * The person as the code was computed. Mark as verified pins these keys, not newer ones that a
+   * check-in brought before the code shown caught up (D-018).
+   */
+  user: UserDTO;
 }
 
 /**
@@ -44,7 +50,7 @@ export function SecurityCodeDialog({ conversation, onClose }: { conversation: Ch
         const code = user.keys
           ? await safetyCode({ id: me.id, keys: keyring.myKeys() }, { id: user.id, keys: user.keys })
           : null;
-        return { userId: user.id, name: user.displayName, code };
+        return { userId: user.id, name: user.displayName, code, user };
       }),
     ).then((list) => {
       if (!cancelled) setRows(list.filter((row): row is CodeRow => row !== null));
@@ -55,9 +61,7 @@ export function SecurityCodeDialog({ conversation, onClose }: { conversation: Ch
   }, [conversation, me, users]);
 
   const verify = (row: CodeRow) => {
-    const user = users[row.userId];
-    if (!user) return;
-    void verifyKeys(user).then(() => actions.addToast({ conversationId: null, title: `Marked ${row.name} as verified`, body: 'This device trusts the code you compared.' }));
+    void verifyKeys(row.user).then(() => actions.addToast({ conversationId: null, title: `Marked ${row.name} as verified`, body: 'This device trusts the code you compared.' }));
   };
   // A direct chat has one code, so the dialog names the person and its footer verifies them.
   const single = rows.length === 1 ? rows[0] : null;

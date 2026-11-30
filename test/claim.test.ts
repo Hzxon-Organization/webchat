@@ -11,6 +11,7 @@ import { Keep } from '../agent/keep.ts';
 const sh = promisify(execFile);
 const SCRIPT = path.resolve('scripts/claim.sh');
 const GIT = ['-c', 'user.name=Alice', '-c', 'user.email=alice@example.com'];
+const ALICE = { GIT_AUTHOR_NAME: 'Alice', GIT_AUTHOR_EMAIL: 'alice@example.com', GIT_COMMITTER_NAME: 'Alice', GIT_COMMITTER_EMAIL: 'alice@example.com' };
 
 /** A `gh` that lists no pull request until both claims have asked, as when GitHub has not indexed either draft yet. */
 const FAKE_GH = `#!/bin/sh
@@ -22,6 +23,14 @@ if [ "$1 $2" = "pr list" ]; then
 elif [ "$1 $2" = "pr create" ]; then
   echo "https://github.com/acme/app/pull/1"
 fi
+`;
+
+/** A `gh` with 31 open pull requests, the oldest naming K-14, which lists the newest 30 unless `--limit` asks for more, as GitHub's does. */
+const OLD_CLAIM_GH = `#!/bin/sh
+[ "$1 $2" = "pr list" ] || exit 0
+limit=30
+while [ $# -gt 0 ]; do [ "$1" = --limit ] && limit=$2; shift; done
+if [ "$limit" -gt 30 ]; then echo '#1 fix: Totals are off (K-14)'; fi
 `;
 
 describe('claiming an item that another claim takes at the same time', () => {
@@ -63,7 +72,7 @@ describe('claiming an item that another claim takes at the same time', () => {
       await git(dir, 'switch', '-q', '-c', `claude/k12-${name}`);
       const child = spawn('sh', [SCRIPT, '-c', 'Read K-12 on main.', '-t', 'a.ts', 'K-12', `fix: Claim ${name}`], {
         cwd: dir,
-        env: { ...process.env, GIT_AUTHOR_NAME: 'Alice', GIT_AUTHOR_EMAIL: 'alice@example.com', GIT_COMMITTER_NAME: 'Alice', GIT_COMMITTER_EMAIL: 'alice@example.com', PATH: `${path.join(root, 'bin')}:${process.env.PATH}`, FAKE_GH_DIR: path.join(root, 'listed') },
+        env: { ...process.env, ...ALICE, PATH: `${path.join(root, 'bin')}:${process.env.PATH}`, FAKE_GH_DIR: path.join(root, 'listed') },
       });
       let stderr = '';
       child.stderr.on('data', (chunk) => (stderr += chunk));
@@ -91,5 +100,18 @@ describe('claiming an item that another claim takes at the same time', () => {
     await new Keep({ dataDir: path.join(root, `data-${winner}`) }).release('acme/app', 'K-7');
     assert.equal(await sh('git', ['--git-dir', origin, 'tag', '-l', 'claim/K-7']).then((r) => r.stdout.trim()), '');
     await claim('b');
+  });
+
+  test('an older open pull request that names the item refuses the claim, past the 30 that gh lists by default', async () => {
+    const dir = path.join(root, 'late');
+    await sh('git', ['clone', '-q', origin, dir]);
+    await git(dir, 'switch', '-q', '-c', 'claude/k14-late');
+    await fs.writeFile(path.join(dir, 'docs/roadmap/K-14.md'), '### K-14: Totals are off\n\nStatus: Ready.\n');
+    await fs.mkdir(path.join(root, 'late-bin'));
+    await fs.writeFile(path.join(root, 'late-bin/gh'), OLD_CLAIM_GH, { mode: 0o755 });
+    const env = { ...process.env, ...ALICE, PATH: `${path.join(root, 'late-bin')}:${process.env.PATH}` };
+    const run = await sh('sh', [SCRIPT, '-c', 'Read K-14 on main.', 'K-14', 'fix: Total the sums'], { cwd: dir, env }).then(() => ({ code: 0, stderr: '' }), (error: { code: number; stderr: string }) => error);
+    assert.equal(run.code, 1, run.stderr);
+    assert.match(run.stderr, /K-14 is already claimed by an open pull request:\n#1 fix: Totals are off \(K-14\)/);
   });
 });

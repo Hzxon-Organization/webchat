@@ -9,7 +9,8 @@ const listeners = new Map<string, Listener>();
 const NEW_ENDPOINT = 'https://updates.push.services.mozilla.com/wpush/v2/new';
 const pages = [0, 1].map(() => ({ received: [] as WorkerToPageMessage[] }));
 const posts: { url: string; body: unknown }[] = [];
-const notifications: { tag: string; closed: boolean; close(): void }[] = [];
+type Shown = { tag: string; body: string; requireInteraction: boolean };
+const notifications: (Shown & { closed: boolean; close(): void })[] = [];
 
 Object.assign(globalThis, {
   self: {
@@ -25,8 +26,8 @@ Object.assign(globalThis, {
         }),
       },
       getNotifications: async ({ tag }: { tag: string }) => notifications.filter((n) => n.tag === tag && !n.closed),
-      showNotification: async (_title: string, { tag }: { tag: string }) => {
-        notifications.push({ tag, closed: false, close() { this.closed = true; } });
+      showNotification: async (_title: string, { tag, body, requireInteraction }: Shown) => {
+        notifications.push({ tag, body, requireInteraction, closed: false, close() { this.closed = true; } });
       },
     },
   },
@@ -94,5 +95,30 @@ describe('The service worker in client/src/sw.ts', () => {
         ['urgent-7', false],
       ],
     );
+  });
+
+  test('an urgent push whose envelope does not open here shows as an ordinary encrypted message (D-016, D-017)', async () => {
+    // No chat key or public key is on this device, so the sender's signature cannot check out.
+    const payload: PushPayload = {
+      kind: 'message',
+      title: 'Alice',
+      body: '',
+      bodyPrefix: '',
+      urgent: true,
+      tag: 'urgent-8',
+      conversationId: 1,
+      messageId: 8,
+      senderId: 2,
+      clientId: 'c',
+      envelope: { v: 1, kid: 'k', iv: 'i', ct: 'c', sig: 's' },
+      unreadTotal: null,
+      sentAt: 0,
+      url: null,
+    };
+    let done: Promise<unknown> = Promise.resolve();
+    listeners.get('push')!({ data: { json: () => payload }, waitUntil: (p: Promise<unknown>) => (done = p) });
+    await done;
+    const { tag, body, requireInteraction } = notifications.at(-1)!;
+    assert.deepEqual({ tag, body, requireInteraction }, { tag: 'urgent-8', body: 'New encrypted message', requireInteraction: false });
   });
 });

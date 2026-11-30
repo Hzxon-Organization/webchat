@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import * as React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+
+// tsx compiles the component with the root tsconfig, which has no "jsx" option, so its JSX calls a
+// global React. The path lives in a variable so the tools tsconfig, which has no DOM types, does not
+// typecheck the client module.
+Object.assign(globalThis, { React });
+const markdownModule = '../client/src/components/Markdown.tsx';
+const { Markdown } = await import(markdownModule);
+
+const render = (text: string) => renderToStaticMarkup(React.createElement(Markdown, { text }));
+
+describe('Markdown in client/src/components/Markdown.tsx (D-009)', () => {
+  test('a line of thousands of > nests only so deep, and the rest shows as text', () => {
+    const html = render('>'.repeat(9_999));
+    assert.equal(html.match(/<blockquote>/g)?.length, 21);
+    assert.ok(html.includes(`<p>${'&gt;'.repeat(9_999 - 21)}</p>`));
+    assert.equal(render('> a\n> > b'), '<div class="markdown"><blockquote><p>a</p><blockquote><p>b</p></blockquote></blockquote></div>');
+  });
+
+  test('a heading with a long run of spaces or #s renders at once, without its closing #s', () => {
+    const timed = (text: string) => {
+      const started = performance.now();
+      const html = render(text);
+      assert.ok(performance.now() - started < 500, `${text.length} characters took ${performance.now() - started} ms`);
+      return html;
+    };
+    const heading = (text: string) => timed(text).replace(/^<div class="markdown"><h(\d)>(.*)<\/h\1><\/div>$/s, '$1 $2');
+    assert.equal(heading(`# a${' '.repeat(2_000)}b`), `1 a${' '.repeat(2_000)}b`);
+    for (const run of [' '.repeat(60_000), '#'.repeat(60_000), ' #'.repeat(30_000)]) {
+      assert.equal(heading(`# a${run}b`), `1 a${run}b`);
+      assert.equal(timed(`para\n# a${run}b`).match(/<h1>/g)?.length, 1);
+    }
+    assert.equal(heading(`# a${' '.repeat(60_000)}`), '1 a');
+    assert.equal(heading(`# a${'#'.repeat(60_000)}`), '1 a');
+    assert.equal(heading(`# a${' #'.repeat(30_000)}`), `1 a${' #'.repeat(29_999)}`, 'one closing run comes off');
+    assert.equal(heading('## Title ##  '), '2 Title');
+    assert.equal(heading('#  Title  #  '), '1 Title');
+    assert.equal(heading('# a # b'), '1 a # b');
+    assert.equal(heading('# C#'), '1 C');
+    assert.equal(heading('# #'), '1 ');
+    assert.equal(render('#hashtag'), '<div class="markdown"><p>#hashtag</p></div>');
+  });
+});
