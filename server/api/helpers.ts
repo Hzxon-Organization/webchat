@@ -1,5 +1,6 @@
 import { waitUntil } from '@vercel/functions';
 import { type Request, type Response } from 'express';
+import type { Server } from 'node:http';
 import type { Config } from '../config.js';
 import { type LeaveRefusal, type ProjectChangeRefusal, type UserRow } from '../db.js';
 import { isChannelName, isRepoName, LIMITS, type AccountKeysInput, type ChatKeyInput, type EnvelopeDTO, type KeyLinkInput, type RotatedChannelKeyInput, type RotatedKeyInput, type SyncRequest } from '../../shared/types.js';
@@ -194,10 +195,33 @@ export function currentUser(res: Response): UserRow {
  */
 export const queryOf = (req: Request) => new URL(req.originalUrl, 'http://localhost').searchParams;
 
+const background = new Set<Promise<unknown>>();
+
 /**
  * Keeps a serverless function alive until background work (like sending pushes) finishes. Off
- * Vercel, waitUntil ignores the promise, so an unhandled failure here would stop the Node process.
+ * Vercel, waitUntil ignores the promise and stopServer waits for it instead, and an unhandled
+ * failure here would stop the Node process.
  */
 export function inBackground(work: Promise<unknown>, logger: Config['logger']) {
-  waitUntil(work.catch((error: unknown) => logger.error('Background work failed', error)));
+  const tracked: Promise<unknown> = work
+    .catch((error: unknown) => logger.error('Background work failed', error))
+    .finally(() => background.delete(tracked));
+  background.add(tracked);
+  waitUntil(tracked);
+}
+
+/**
+ * Stops a long-running server the way Vercel ends a function: requests in flight get their
+ * answers, and the background work they started, such as pushes, ends before the database closes
+ * (D-005). Work started by other background work is waited for too.
+ */
+export async function stopServer(server: Server, close: () => Promise<void>) {
+  // A proxy keeps its connections open and reuses them, which would keep the server from closing:
+  // each answer from now on closes its connection, and connections that fall idle are closed.
+  server.prependListener('request', (_req, res) => res.setHeader('connection', 'close'));
+  const sweep = setInterval(() => server.closeIdleConnections(), 250);
+  await new Promise((resolve) => server.close(resolve));
+  clearInterval(sweep);
+  while (background.size > 0) await Promise.allSettled(background);
+  await close();
 }

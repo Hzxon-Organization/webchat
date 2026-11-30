@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { before, describe, test } from 'node:test';
+import { buildId } from '../server/app.js';
 
 // The path lives in a variable so the tools tsconfig, which has no DOM types, does not typecheck
 // the client module. tsx still loads it.
@@ -49,5 +53,16 @@ describe('The reload after a deploy in client/src/build.ts (D-040)', () => {
     respond('deploy-4');
     await settle();
     assert.deepEqual(reloads, ['/']);
+  });
+});
+
+describe("The build name of a server without one in its settings (D-040)", () => {
+  test('changes when only the service worker changes, so tabs update it (K-36)', () => {
+    const clientDir = fs.mkdtempSync(path.join(os.tmpdir(), 'webchat-build-'));
+    fs.writeFileSync(path.join(clientDir, 'index.html'), page('A'));
+    fs.writeFileSync(path.join(clientDir, 'sw.js'), 'self.version = 1;');
+    const first = buildId({ build: undefined, clientDir });
+    fs.writeFileSync(path.join(clientDir, 'sw.js'), 'self.version = 2;');
+    assert.notEqual(buildId({ build: undefined, clientDir }), first);
   });
 });
