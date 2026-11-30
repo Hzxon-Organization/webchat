@@ -136,3 +136,14 @@ jobs:
       # The test lints the services' units with `systemd-analyze verify`, or their plists with `plutil -lint`.
       - if: steps.changed.outputs.run == 'true'
         run: WEBCHAT_REAL_ROOM=1 WEBCHAT_NEXT_AGENT=next-agent node --test --test-timeout=400000 --test-force-exit --import tsx test/room.real.test.ts
+
+  # Deploys a commit of main once its checks pass (D-170). The Linux runner's container shares one
+  # folder with the owner's server, whose path unit deploys the commit written there. A newer push
+  # cancels this run with the rest, so only the newest commit that passed deploys.
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: checks
+    runs-on: [self-hosted, linux]
+    timeout-minutes: 5
+    steps:
+      - run: echo "$GITHUB_SHA" > /srv/webchat-trigger/main

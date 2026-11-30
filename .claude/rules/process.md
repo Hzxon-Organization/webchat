@@ -32,7 +32,8 @@ docs/decisions.md that explains it. The process itself is in AGENTS.md.
 - `agent/install.sh` installs nothing that misses its `.sha256` in the release; the job replaces every `@BASE@` with the release's address (docs/decisions/agent-install.md).
 - `npm run build:agent` needs Node from nodejs.org: Homebrew's has single executables disabled. On macOS the file is signed ad hoc, or the system kills it (docs/decisions/agent-install.md).
 - A file under `docs/`, `test/`, `.github/`, `scripts/`, `deploy/`, `agent/` or `plugin/`, or any Markdown, never ships; move a file the app reads at runtime out first (D-058).
-- A change under `deploy/` reaches the server only when `deploy/setup.sh` runs there again: cron runs the copy of `deploy.sh` it installed (D-003).
+- A change under `deploy/` reaches the server only when `deploy/setup.sh` runs there again: the deploy service runs the copy of `deploy.sh` it installed (D-003).
+- A commit of main deploys only after `checks` passes on it: the `deploy` job writes it to `/srv/webchat-trigger/main`, the one place outside `$RUNNER_TEMP` a job writes, so keep that job on the Linux runner whose container shares the folder (D-170).
 - `engines` pins Node 26.x; changing it also changes the requirement in `docs/hosting.md` (D-013).
 - `allowScripts` in `package.json` keeps denying esbuild and fsevents install scripts (D-013).
 - `browserTargets` in `vite.config.ts` keeps iOS 15.4 as the floor; raising it also changes the README line (D-052).
