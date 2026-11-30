@@ -49,7 +49,8 @@ export async function createDoc(projectId: number, title: string, sections: stri
  */
 export async function createBoard(projectId: number, column: BoardColumn): Promise<ChatDoc> {
   const { conversations } = store.get();
-  const listed = await openDocs((await api.bootstrap()).docs, Object.values(conversations), currentLookup());
+  const inProject = (await api.bootstrap()).docs.filter((d) => conversations[d.conversationId]?.projectId === projectId);
+  const listed = await openDocs(inProject, Object.values(conversations), currentLookup());
   const made = boardDocs(Object.fromEntries(listed.map((d) => [d.id, d])), conversations, projectId)[column];
   if (made) {
     actions.upsertDoc(made);
@@ -121,9 +122,17 @@ export interface Editing {
 /**
  * Locks a section and reads it again under the lock, since a teammate may have saved it after the
  * page showed `shown`, and a save writes the whole section. A draft this device kept comes back,
- * unless it is only what the page showed. `card` is the section as the board reads it.
+ * unless it is only what the page showed. `card` is the section as the board reads it. When the
+ * editor is no longer `open` by then, none shows to free the section, so this frees it instead.
  */
-export async function beginEditing(doc: ChatDoc, section: string, shown: string, pos: number, isNew: boolean): Promise<Editing & { card?: Card }> {
+export async function beginEditing(
+  doc: ChatDoc,
+  section: string,
+  shown: string,
+  pos: number,
+  isNew: boolean,
+  open: () => boolean,
+): Promise<(Editing & { card?: Card }) | undefined> {
   const session = await startEditing(doc.id, section);
   const card = isNew
     ? undefined
@@ -136,6 +145,7 @@ export async function beginEditing(doc: ChatDoc, section: string, shown: string,
       );
   const saved = card?.text ?? shown;
   const draft = await loadDraft(draftName(doc.id, section));
+  if (!open()) return void stopEditing(session).catch(() => undefined);
   return { id: section, pos, saved, isNew, session, card, text: draft && draft !== shown ? draft : saved };
 }
 

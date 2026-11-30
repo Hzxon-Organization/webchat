@@ -226,8 +226,7 @@ export function boardDocs(docs: Record<string, ChatDoc>, conversations: Record<n
  * anyone else wrote links none (D-117).
  */
 export function linkOf(doc: ChatDoc, conversations: Record<number, ChatConversation>, projects: Record<number, ProjectDTO>) {
-  const projectId = conversations[doc.conversationId]?.projectId;
-  const project = projectId == null ? undefined : projects[projectId];
+  const project = projects[conversations[doc.conversationId]?.projectId ?? 0];
   return doc.board === 'roadmap' && project && doc.title?.authorId === project.ownerId ? doc.repo : undefined;
 }
 

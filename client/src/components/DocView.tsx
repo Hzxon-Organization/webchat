@@ -71,10 +71,8 @@ export function DocView({ doc }: { doc: ChatDoc }) {
   async function edit(id: string, saved: string, pos: number, isNew = false) {
     setError('');
     try {
-      const section = await beginEditing(doc, id, saved, pos, isNew);
-      // The doc may have closed meanwhile, and then no editor shows to free the section.
-      if (store.get().docOpen !== doc.id) return void stopEditing(section.session).catch(() => undefined);
-      setEditingSection(section);
+      const section = await beginEditing(doc, id, saved, pos, isNew, () => store.get().docOpen === doc.id);
+      if (section) setEditingSection(section);
     } catch (err) {
       setError((err as Error).message);
     }

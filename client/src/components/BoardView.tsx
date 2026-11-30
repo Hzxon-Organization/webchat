@@ -67,7 +67,6 @@ import {
   newSectionId,
   replaceSection,
   rewriteCard,
-  stopEditing,
   takeCard,
   type Editing,
 } from '../docs';
@@ -138,7 +137,9 @@ export function BoardView({ project }: { project: ProjectDTO }) {
   const repo = repos[0];
   // One repository takes one board's copy, so a repository another board copies to is not offered (R-040).
   const copied = new Set(
-    Object.values(docs).flatMap((d) => (d.id !== boards.roadmap?.id && linkOf(d, conversations, projects) ? [d.repo!.toLowerCase()] : [])),
+    Object.values(docs)
+      .filter((d) => d.id !== boards.roadmap?.id)
+      .map((d) => linkOf(d, conversations, projects)?.toLowerCase()),
   );
   const seat = agent && seatFor(agent, repo ?? '');
   // Not before the repositories load, so a check never runs on the board alone by mistake.
@@ -602,14 +603,9 @@ function BoardColumnView({
     // Told before the lock is asked for, so the other column cannot open an editor meanwhile.
     onEditing(true);
     try {
-      const { card, ...section } = await beginEditing(target, id, saved, pos, false);
-      // The card or the board may have closed meanwhile, and then no editor shows to free the card.
-      const { boardOpen, boardCard } = store.get();
-      if (boardOpen !== projectId || boardCard !== id) {
-        onEditing(false);
-        void stopEditing(section.session).catch(() => undefined);
-        return;
-      }
+      const begun = await beginEditing(target, id, saved, pos, false, () => store.get().boardOpen === projectId && store.get().boardCard === id);
+      if (!begun) return onEditing(false);
+      const { card, ...section } = begun;
       const lines = card?.reviews.map((r) => r.line) ?? [];
       // A draft on the device may be older than the card, so it gets the review lines that stand now.
       setEditing({

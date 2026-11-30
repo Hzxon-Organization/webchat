@@ -2,20 +2,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, describe, test } from 'node:test';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-
-// client/src/docs.ts reaches modules that touch the browser when they load, so these stand in for
-// it. attention.ts checks every 10 seconds whether the user looks, which would keep Node running.
-const { setInterval } = globalThis;
-const events = new EventTarget();
-delete (globalThis as { BroadcastChannel?: unknown }).BroadcastChannel;
-Object.assign(globalThis, {
-  window: globalThis,
-  addEventListener: events.addEventListener.bind(events),
-  removeEventListener: events.removeEventListener.bind(events),
-  matchMedia: () => ({ matches: false }),
-  document: Object.assign(new EventTarget(), { visibilityState: 'visible', hasFocus: () => true }),
-  setInterval: (...args: Parameters<typeof setInterval>) => setInterval(...args).unref(),
-});
+import './fakeBrowser.ts';
 
 // The paths live in variables so the tools tsconfig, which has no DOM types, does not typecheck
 // the client modules. tsx still loads them.
@@ -32,6 +19,7 @@ const { keystore } = await import(clientKeystore);
 const { store } = await import(clientStore);
 
 const doc = { id: 'doc1', conversationId: 1, locks: [] };
+const open = () => true;
 // What the server holds for each section, the device's draft, and the requests the page made.
 let server: Map<string, string>;
 let draft: string | undefined;
@@ -55,7 +43,7 @@ beforeEach(() => {
 describe('Editing a doc section in client/src/docs.ts (R-020, D-081)', () => {
   test('an edit starts from the section as the server holds it under the lock, not as the page last showed it', async () => {
     server.set('s1', 'Bo saved this a moment ago.');
-    const editing = await beginEditing(doc, 's1', 'The page still shows this.', 1, false);
+    const editing = await beginEditing(doc, 's1', 'The page still shows this.', 1, false, open);
     assert.equal(editing.saved, 'Bo saved this a moment ago.');
     assert.equal(editing.text, 'Bo saved this a moment ago.');
     assert.deepEqual(calls, ['lock doc1 s1']);
@@ -64,16 +52,22 @@ describe('Editing a doc section in client/src/docs.ts (R-020, D-081)', () => {
   test('a draft kept on the device comes back, unless it is what the page showed', async () => {
     server.set('s1', 'Bo saved this a moment ago.');
     draft = 'Typed before the tab closed.';
-    assert.equal((await beginEditing(doc, 's1', 'The page still shows this.', 1, false)).text, draft);
+    assert.equal((await beginEditing(doc, 's1', 'The page still shows this.', 1, false, open)).text, draft);
     draft = 'The page still shows this.';
-    assert.equal((await beginEditing(doc, 's1', 'The page still shows this.', 1, false)).text, 'Bo saved this a moment ago.');
+    assert.equal((await beginEditing(doc, 's1', 'The page still shows this.', 1, false, open)).text, 'Bo saved this a moment ago.');
   });
 
   test('a read that fails under the lock lets the lock go', async () => {
     api.docSections = async () => {
       throw new Error('offline');
     };
-    await assert.rejects(beginEditing(doc, 's1', 'The page still shows this.', 1, false), /offline/);
+    await assert.rejects(beginEditing(doc, 's1', 'The page still shows this.', 1, false, open), /offline/);
+    assert.deepEqual(calls, ['lock doc1 s1', 'unlock doc1 s1']);
+  });
+
+  test('an editor that closed while its lock was asked for lets the lock go, since none shows to free it', async () => {
+    server.set('s1', 'Bo saved this a moment ago.');
+    assert.equal(await beginEditing(doc, 's1', 'The page still shows this.', 1, false, () => false), undefined);
     assert.deepEqual(calls, ['lock doc1 s1', 'unlock doc1 s1']);
   });
 });
@@ -180,11 +174,10 @@ describe('An earlier version brought back in client/src/docs.ts (the card-review
 describe('The section editor in client/src/components/DocView.tsx', () => {
   test('Escape while an input method composes text leaves the editor open, and Escape after it cancels', async () => {
     // tsx compiles JSX to calls of a global React. This one keeps the editor's key handler, since
-    // nothing renders it in a page. Astryx's components ask for an animation frame when they load.
+    // nothing renders it in a page.
     const { createElement } = React;
     let keyDown = (_event: object) => {};
     Object.assign(globalThis, {
-      requestAnimationFrame: (run: () => void) => setTimeout(run),
       React: {
         ...React,
         createElement: (type: unknown, props: { onKeyDown?: typeof keyDown } | null, ...children: unknown[]) => {
