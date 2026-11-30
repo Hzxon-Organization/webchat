@@ -2560,3 +2560,15 @@ and repeats urgent pushes on its own timers, and `GET /api/github/poll` and `GET
 take only `CRON_SECRET`. Why: one owner runs one server, so the second host was code and rules
 nobody ran. Cost: moving back to Vercel means writing that path again. A server that is down sends
 no alerts, and one disk holds the database, the files and their nightly dumps.
+
+### D-172: The order and times of messages and doc edits are not signed
+
+Status: Accepted 2026-12-01.
+
+The server gives each message and doc revision its id and time, and pages order and date them by
+those. Neither goes into the signature, so this is a known exception to D-016. The README lists it.
+Why: a server that can hold back a newer message or edit, which it always can, gets the same
+reordering and rollback without changing an id, so a signed order would stop nothing. Only a signed
+send time would add something, a time the server cannot backdate, and it would need rules for
+offline sends and clock skew. Cost: a changed server can reorder messages, change the time one
+shows, or serve a member's older edit as their newest, such as a review verdict that looks current.
