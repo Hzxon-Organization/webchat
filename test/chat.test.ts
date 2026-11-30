@@ -2111,6 +2111,25 @@ describe('chat server', () => {
     assert.equal(await db.addProjectMembers(projectId, carol.id, [bob.id], []), 'stale');
   });
 
+  test('someone who left after the membership check cannot give the chat its next key', async () => {
+    const db = await openDb(instance.sql);
+    const now = Date.now();
+    const keyId = newKeyId();
+    const [{ id }] = (await instance.sql.query<{ id: number }>(
+      `INSERT INTO webchat.conversations (type, title, created_by, created_at, updated_at, key_id) VALUES ('group', 'Left key', $1, $2, $2, $3) RETURNING id`,
+      [alice.id, now, keyId],
+    )) as [{ id: number }];
+    for (const user of [alice, bob, carol]) {
+      await instance.sql.query('INSERT INTO webchat.members (conversation_id, user_id, joined_at) VALUES ($1, $2, $3)', [id, user.id, now]);
+    }
+    assert.equal(await db.leaveGroup(id, carol.id), true);
+    const next = () => ({ keyId: newKeyId(), wrappedKeys: [alice, bob].map((c) => ({ userId: c.id, iv: 'iv', data: 'copy' })), link: { previousKeyId: keyId, iv: 'iv', data: 'link' } });
+    // Carol's key passed the route's membership check before her leave committed; the lock catches it.
+    assert.equal(await db.replaceConversationKey(id, carol.id, next()), false);
+    assert.equal((await db.conversationKey(id)).needs_new_key, true, 'the chat waits for a member who stays');
+    assert.equal(await db.replaceConversationKey(id, bob.id, next()), true);
+  });
+
   test('a key with two copies for one member and none for another is refused', async () => {
     const db = await openDb(instance.sql);
     const now = Date.now();

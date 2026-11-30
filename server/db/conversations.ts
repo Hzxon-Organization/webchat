@@ -247,7 +247,9 @@ export function conversationsQueries(sql: Sql, { conversations, insertWrappedKey
             [conversationId],
           ),
         );
-        if (!chat || !(await canReplace(tx, chat, key, await chatMembers(tx, conversationId)))) return false;
+        const memberIds = await chatMembers(tx, conversationId);
+        // Left since the route checked: pages refuse copies made outside the chat, and the flag that asks them for a new key would be gone.
+        if (!chat || !memberIds.includes(replacedBy) || !(await canReplace(tx, chat, key, memberIds))) return false;
         await replaceKey(tx, conversationId, replacedBy, key);
         return true;
       });
