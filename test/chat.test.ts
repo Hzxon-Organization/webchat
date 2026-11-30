@@ -2126,6 +2126,30 @@ describe('chat server', () => {
     assert.ok(second.messages.some((m) => m.id === newest));
   });
 
+  test('a check-in stops before its messages pass the 4.5 MB a Vercel Function answers, and the next ones bring the rest (D-123)', async () => {
+    await bob.bootstrap();
+    // As big as an agent's messages may be, and older than the overlap, so later check-ins leave them out.
+    const envelope = JSON.stringify({ ct: 'x'.repeat(LIMITS.docCiphertextLength) });
+    const ids = (
+      await instance.sql.query<{ id: number }>(
+        `INSERT INTO webchat.messages (conversation_id, sender_id, body, envelope, urgent, created_at, kind)
+         SELECT $1, $2, '', $3, false, $4, 'message' FROM generate_series(1, 60) RETURNING id`,
+        [directChat.id, alice.id, envelope, Date.now() - 60_000],
+      )
+    ).map((m) => m.id);
+    await instance.sql.query('UPDATE webchat.conversations SET last_message_id = $2, last_event_id = $2 WHERE id = $1', [directChat.id, Math.max(...ids)]);
+    const received = new Set<number>();
+    for (let more = true; more; ) {
+      const page = await bob.sync(false);
+      assert.ok(page.changed);
+      assert.ok(JSON.stringify(page).length < 4_500_000, 'each answer fits what a Vercel Function sends');
+      for (const m of page.messages) received.add(m.id);
+      more = page.more;
+    }
+    assert.ok(ids.every((id) => received.has(id)), 'the check-ins that follow bring the rest');
+    await instance.sql.query('DELETE FROM webchat.messages WHERE id = ANY($1)', [ids]);
+  });
+
   test('someone no longer in a project cannot add people to it', async () => {
     const db = await openDb(instance.sql);
     const now = Date.now();

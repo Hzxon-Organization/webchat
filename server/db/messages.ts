@@ -1,6 +1,6 @@
 import { type EnvelopeDTO, type MessageDTO, type MessageKind } from '../../shared/types.js';
 import type { Sql } from '../sql.js';
-import { AGENT_ONLINE_WINDOW_MS, type MessageRow, ONLINE_WINDOW_MS, SYNC_OVERLAP_MS, SYNC_PAGE_SIZE, one, toMessageDTO, unreadUrgentFrom } from './rows.js';
+import { AGENT_ONLINE_WINDOW_MS, type MessageRow, ONLINE_WINDOW_MS, SYNC_OVERLAP_MS, SYNC_PAGE_BYTES, SYNC_PAGE_SIZE, one, toMessageDTO, unreadUrgentFrom } from './rows.js';
 import type { Helpers } from './helpers.js';
 
 export function messagesQueries(sql: Sql, { markRead }: Helpers) {
@@ -215,15 +215,19 @@ export function messagesQueries(sql: Sql, { markRead }: Helpers) {
 
     /**
      * Messages in the user's chats after the cursor, plus recent ones as an overlap, at most
-     * SYNC_PAGE_SIZE. Rows after the cursor come first, so a busy overlap never crowds them out.
+     * SYNC_PAGE_SIZE, and no more once SYNC_PAGE_BYTES of them are in. Rows after the cursor come
+     * first, so a busy overlap never crowds them out.
      */
     messagesSince: async (userId: number, cursor: number) =>
       (
         await sql.query<MessageRow>(
-          `SELECT msg.* FROM webchat.messages msg
-           JOIN webchat.members m ON m.conversation_id = msg.conversation_id AND m.user_id = $1
-           WHERE msg.id > $2::bigint OR msg.created_at > $3
-           ORDER BY msg.id > $2::bigint DESC, msg.id LIMIT ${SYNC_PAGE_SIZE}`,
+          `SELECT * FROM (
+             SELECT msg.*, SUM(octet_length(COALESCE(msg.envelope, msg.body))) OVER (ORDER BY msg.id > $2::bigint DESC, msg.id) AS upto
+             FROM webchat.messages msg
+             JOIN webchat.members m ON m.conversation_id = msg.conversation_id AND m.user_id = $1
+             WHERE msg.id > $2::bigint OR msg.created_at > $3
+             ORDER BY msg.id > $2::bigint DESC, msg.id LIMIT ${SYNC_PAGE_SIZE}
+           ) page WHERE upto - octet_length(COALESCE(envelope, body)) < ${SYNC_PAGE_BYTES}`,
           [userId, cursor, Date.now() - SYNC_OVERLAP_MS],
         )
       )
