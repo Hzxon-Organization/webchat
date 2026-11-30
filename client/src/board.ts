@@ -18,10 +18,11 @@ export const COLUMN_TITLES: Record<BoardColumn, string> = {
   decisions: 'Decisions',
   roadmap: 'Roadmap',
 };
+/** What the page calls each kind, in a student's words; the letters stay in the card's text. */
 export const KIND_NAMES: Record<CardKind, string> = {
   D: 'decision',
-  R: 'idea',
-  K: 'issue',
+  R: 'task',
+  K: 'bug',
   Q: 'question',
 };
 
@@ -191,6 +192,10 @@ export const columnOf = (kind: CardKind): BoardColumn => (kind === 'D' ? 'decisi
 /** The group of its column a draft shows in (R-047): beside the card it changes, or else where the card it adds lands. */
 export const draftGroup = (draft: CardDraftDTO, cards: Card[]) =>
   groupOf(columnOf(draft.kind), cards.find((c) => c.id === draft.replaces?.section)?.status ?? NEW_STATUS[draft.kind]);
+
+/** The card a split's second card waits for: the newest of the title its draft's `after` names (docs/roadmap/new-after-edge.md). */
+export const contractOf = (cards: Card[], after: string) =>
+  cards.filter((c) => c.kind !== 'D' && c.title === after).sort((a, b) => (b.number ?? 0) - (a.number ?? 0))[0];
 
 /** What a new card starts with: the heading with its id, the status, and the fields of its kind. */
 export function cardTemplate(kind: CardKind, id: string): string {

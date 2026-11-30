@@ -6,8 +6,8 @@ import { COPY_MARK, copyOf, entriesOf, proposalOf, readCard } from '../shared/bo
 // A card in the form the board writes it: heading, status line, then the body if there is one.
 const card = (id: string, title: string, status: string, body = '') => `### ${id}: ${title}\n\nStatus: ${status}.${body && `\n\n${body}`}`;
 
-const decisionsHeader = `# Decisions\n\n${COPY_MARK} Decisions column of the project's board in WebChat, which its owner's agent writes. Do not edit it by hand: a pull request proposes a new decision as a file under \`docs/decisions/\`, or a change to one as \`docs/decisions/D-12.md\`. Find an entry by its number, such as D-021.`;
-const roadmapHeader = `# Roadmap\n\n${COPY_MARK} Roadmap column of the project's board in WebChat, which its owner's agent writes. Do not edit it by hand: a pull request proposes a new entry as a file under \`docs/roadmap/\`, named by a short name such as \`new-bark-banner.md\`, or a change to one as \`docs/roadmap/K-12.md\`.`;
+const decisionsHeader = `# Decisions\n\n${COPY_MARK} Decisions column of the project's board in WebChat. The board in WebChat is the real one: change an entry there, and the owner's agent rewrites this file to match. Nobody edits this file by hand. To suggest a change from the code, a pull request proposes a new decision as a file under \`docs/decisions/\`, or a change to one as \`docs/decisions/D-12.md\`. Find an entry by its number, such as D-021.`;
+const roadmapHeader = `# Roadmap\n\n${COPY_MARK} Roadmap column of the project's board in WebChat. The board in WebChat is the real one: change an entry there, and the owner's agent rewrites this file to match. Nobody edits this file by hand. To suggest a change from the code, a pull request proposes a new entry as a file under \`docs/roadmap/\`, named by a short name such as \`new-bark-banner.md\`, or a change to one as \`docs/roadmap/K-12.md\`.`;
 
 test('a status in the old words reads in the new ones, with the rest of its line kept (the board-lanes decision)', () => {
   const status = (line: string) => readCard(`### K-1: Bug\n\nStatus: ${line}.`)!.status;

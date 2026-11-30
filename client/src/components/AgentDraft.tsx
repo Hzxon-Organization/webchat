@@ -9,13 +9,13 @@ import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Selector } from '@astryxdesign/core/Selector';
 import { useEffect, useMemo, useState } from 'react';
-import { cardText, withReviews, type Card } from '../../../shared/board';
+import type { Card } from '../../../shared/board';
 import { textHash } from '../../../shared/e2ee';
-import { cardStatus, type CardDraftDTO } from '../../../shared/types';
+import type { CardDraftDTO } from '../../../shared/types';
 import { threadProject, type Thread } from '../agents';
-import { boardDocs, columnOf, COLUMNS, idOf, KIND_NAMES, NEW_STATUS, withChecked } from '../board';
+import { boardDocs, columnOf, COLUMNS, contractOf, idOf, KIND_NAMES } from '../board';
 import { noteAdded, noteDismissed, syncNow, tellAgent } from '../chat';
-import { addCard, boardCards, createBoard, newSectionId, rewriteCard, sectionHistory } from '../docs';
+import { addDraft, boardCards, createBoard, sectionHistory } from '../docs';
 import type { ChatMessage } from '../e2ee/keyring';
 import { actions, senderName, useAppState } from '../store';
 import { formatSince } from './format';
@@ -123,46 +123,16 @@ export function AgentDraft({
   // A card or decision the board no longer has is left out; a pull request the page cannot look up stays (R-041).
   const related = (draft.related ?? []).filter((r) => r.id.startsWith('#') || cards?.some((c) => c.cardId === r.id));
   // A split's second card goes on only after its contract card, the newest of that title, whose number its After line names (docs/roadmap/new-after-edge.md).
-  const contract = draft.after
-    ? cards?.filter((c) => c.kind !== 'D' && c.title === draft.after).sort((a, b) => (b.number ?? 0) - (a.number ?? 0))[0]
-    : undefined;
+  const contract = draft.after && cards ? contractOf(cards, draft.after) : undefined;
 
   async function add() {
     if (projectId === null) return;
     setBusy(true);
     setError('');
     try {
-      const doc = target ?? (await createBoard(projectId, column));
-      // The check's line goes on top, so the board shows the card checked (R-041).
-      const typed = contract ? `After: ${contract.cardId}\n\n${draft.body.trim()}` : draft.body.trim();
-      const body = draft.checked ? withChecked(typed, draft.checked) : typed;
-      let id: string;
-      if (change) {
-        // Read and written under the card's lock, so nobody's save lands in between.
-        // The agent saw the text as written; the change starts from the text that stands.
-        const written = await rewriteCard(doc, change.section, async (card) => {
-          if ((await textHash(card.written.trim())) !== change.seen) return null;
-          // A proposal's file may set a new status, as one that finishes its card does (R-040). Without one
-          // the status stays as written: `card.status` reads an older word as the new one.
-          // Reviews keep the lines that stand, so the owner's page never signs one a draft copied (the card-review decision).
-          return cardText(
-            card.cardId,
-            draft.title,
-            draft.status ?? cardStatus(card.text),
-            withReviews(
-              body,
-              card.reviews.map((r) => r.line),
-            ),
-          );
-        });
-        // Changed since the page last looked: the next load says how.
-        if (!written) return void syncNow();
-        id = change.card;
-      } else {
-        ({ id } = await addCard(doc, newSectionId(), draft.kind, (cardId) =>
-          cardText(cardId, draft.title, NEW_STATUS[draft.kind], body),
-        ));
-      }
+      const id = await addDraft(target ?? (await createBoard(projectId, column)), draft);
+      // Changed since the page last looked: the next load says how.
+      if (id === null) return void syncNow();
       await noteAdded(thread.conversationId, thread.root, message.clientId!, id);
       void syncNow();
     } catch (err) {

@@ -16,7 +16,7 @@ from any browser. You get an alert the moment they press send, on your desktop a
 - **Shared docs in projects**, such as a spec or meeting notes, written in Markdown from a template.
   One person edits a section at a time. Each section keeps its history, and an earlier version can
   come back. The print button saves a doc as a PDF.
-- **A board in each project**: numbered decisions, and a roadmap of ideas and issues in the lanes
+- **A board in each project**: numbered decisions, and a roadmap of tasks and bugs in the lanes
   Ready, Running and In review. Cards are Markdown in the format of this repository's own
   decision log and roadmap, so "Copy as Markdown" gives a file for a repository. Each card has an
   owner, who marks it ready and closes it after a review approves it.
@@ -237,7 +237,8 @@ line. A card without one shows **Unchecked**, and **Check again** checks it anew
 `docs/roadmap.md` and `docs/decisions.md` come onto the board first. From then on, the owner's agent
 keeps both files as copies, pushed to the `agent/board` branch in one draft pull request after 10
 quiet minutes. A pull request proposes a change as a file under `docs/roadmap/` or
-`docs/decisions/`, which reaches the owner as a draft once it is on the default branch. An open pull
+`docs/decisions/`, which reaches the owner as a draft once it is on the default branch. When several
+drafts wait, **Add all** puts them on the board in one step, each with its own number. An open pull
 request whose body starts with `Claims K-12` marks that card `Running: repo#N`.
 
 **Running a card.** The play button on a card opens its brief, with each passage a teammate wrote

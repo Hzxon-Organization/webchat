@@ -501,7 +501,7 @@ export function copyOf(column: Column, texts: string[]): string {
       ? [['', cards.filter((c) => !superseded(c))], ['Superseded', cards.filter(superseded)]]
       : SECTIONS.map((name) => [name, cards.filter((c) => headingOf(c) === name)]);
   const { name, how } = COPIES[column];
-  const blocks = [`# ${name}`, `${COPY_MARK} ${name} column of the project's board in WebChat, which its owner's agent writes. Do not edit it by hand: a pull request proposes ${how}`];
+  const blocks = [`# ${name}`, `${COPY_MARK} ${name} column of the project's board in WebChat. The board in WebChat is the real one: change an entry there, and the owner's agent rewrites this file to match. Nobody edits this file by hand. To suggest a change from the code, a pull request proposes ${how}`];
   for (const [heading, list] of sections) {
     if (!list.length) continue;
     if (heading) blocks.push(`## ${heading}`);

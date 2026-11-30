@@ -12,7 +12,7 @@ const clientKeyring = '../client/src/e2ee/keyring.ts';
 const clientKeystore = '../client/src/e2ee/keystore.ts';
 const clientStore = '../client/src/store.ts';
 const docView = '../client/src/components/DocView.tsx';
-const { beginEditing, createBoard, restoreSection, startEditing, stopEditing } = await import(clientDocs);
+const { addDrafts, beginEditing, createBoard, restoreSection, startEditing, stopEditing } = await import(clientDocs);
 const { api } = await import(clientApi);
 const { keyring } = await import(clientKeyring);
 const { keystore } = await import(clientKeystore);
@@ -129,6 +129,38 @@ describe('The docs behind a board in client/src/docs.ts (D-082)', () => {
     docs = [];
     assert.equal((await createBoard(10, 'roadmap')).board, 'roadmap');
     assert.deepEqual(calls, ['create'], 'with none on the server, the page makes it');
+  });
+});
+
+describe('Proposals added in one go in client/src/docs.ts (D-116)', () => {
+  test('each new card takes the next free number under the column lock, and one that cannot go on keeps waiting', async () => {
+    // The Decisions column holds D-3. The owner adds three waiting drafts with one press.
+    const held = new Map<string, { text: string; pos: number }>([['s1', { text: '### D-3: Old\n\nStatus: Accepted.', pos: 1 }]]);
+    store.set((s: object) => ({ ...s, conversations: { 1: { id: 1, type: 'channel', projectId: 10, keyId: 'k1', members: [] } } }));
+    Object.assign(api, {
+      docSections: async () => [...held].map(([section, content], i) => ({ id: i + 1, section, authorId: 1, createdAt: 1, updatedAt: 1, envelope: content })),
+      saveSection: async (_doc: string, section: string, envelope: { text: string; pos: number }) => void held.set(section, envelope),
+    });
+    Object.assign(keyring, {
+      openDoc: async (revision: { envelope: object }) => revision.envelope,
+      sealingKey: async () => ({}),
+      sealDoc: async (_key: object, _keyId: string, _head: object, content: object) => content,
+    });
+    const draft = (title: string, after?: string) => ({ draft: { kind: 'D', title, body: `Why ${title}.`, ...(after && { after }) } });
+    const added: string[] = [];
+
+    await addDrafts({ ...doc, board: 'decisions' }, [draft('First'), draft('Waits', 'A card nobody added'), draft('Second')], async (item: { draft: { title: string } }, id: string) => {
+      added.push(`${id} ${item.draft.title}`);
+    });
+
+    assert.deepEqual(added, ['D-4 First', 'D-5 Second'], 'two cards added together get different numbers');
+    assert.deepEqual(
+      [...held.values()].map((c) => c.text.split('\n')[0]),
+      ['### D-3: Old', '### D-4: First', '### D-5: Second'],
+    );
+    // Each number is taken under the column doc's title lock, which every add lets go.
+    assert.equal(calls.filter((c) => c === 'lock doc1 title').length, 2);
+    assert.equal(calls.filter((c) => c === 'unlock doc1 title').length, 2);
   });
 });
 
