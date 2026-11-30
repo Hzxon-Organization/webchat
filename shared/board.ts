@@ -23,8 +23,11 @@ export interface CardText {
 
 type Column = 'decisions' | 'roadmap';
 
-const HEADING = /^###\s+([DRKQ])-(\d+):\s*(.*?)\s*$/;
-const STATUS = /^Status:\s*(.*?)\.?\s*$/;
+// No lazy group comes before \s*$: on a long run of spaces that ends in another character, that
+// backtracks quadratically. STATUS reads lines parts() trimmed, and the s flag keeps a stray \r or
+// line separator from failing a match, which would backtrack too.
+const HEADING = /^###\s+([DRKQ])-(\d+):\s*((?:.*\S)?)\s*$/s;
+const STATUS = /^Status:\s*(.*?)\.?$/s;
 
 /** The words from before Ready and Running (the board-lanes decision), as each status reads them. */
 const OLD_WORDS: Array<[RegExp, string]> = [

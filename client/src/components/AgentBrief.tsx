@@ -9,7 +9,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { useEffect, useMemo, useState } from 'react';
 import type { Card, DocSection } from '../../../shared/board';
 import { textHash } from '../../../shared/e2ee';
-import { briefText, isHeld, runsCards } from '../../../shared/types';
+import { briefText, isHeld, runsCards, type UserDTO } from '../../../shared/types';
 import { asleep, ownAgents, seatFor, seatKey, short, WAKE, type Seat } from '../agents';
 import { afterWarnings, boardDocs, otherRun, startable, waitingFace, workingStatus } from '../board';
 import { requestRun } from '../chat';
@@ -19,6 +19,12 @@ import { actions, senderName, useAppState, type State } from '../store';
 import { HarnessPicker, useHarnessPick } from './HarnessPicker';
 
 const NONE: string[] = [];
+
+/** Where an agent may run a card: each repository the project links, then each it has a folder of, once, since GitHub ignores case in names. */
+export function seatsOf(agent: UserDTO, linked: string[]) {
+  const repos = [...linked, ...agent.agentRepos.map((s) => s.repo)];
+  return repos.filter((repo, i) => repos.findIndex((r) => r.toLowerCase() === repo.toLowerCase()) === i).flatMap((repo) => seatFor(agent, repo) ?? []);
+}
 
 export function AgentBrief({ brief }: { brief: NonNullable<State['agentBrief']> }) {
   const docs = useAppState((s) => s.docs);
@@ -61,11 +67,7 @@ export function AgentBrief({ brief }: { brief: NonNullable<State['agentBrief']> 
     () =>
       ownAgents(users, meId)
         .filter((agent) => members?.includes(agent.id))
-        .flatMap((agent) =>
-          [...new Set([...linked, ...agent.agentRepos.map((s) => s.repo.toLowerCase())])].flatMap(
-            (repo) => seatFor(agent, repo) ?? [],
-          ),
-        ),
+        .flatMap((agent) => seatsOf(agent, linked)),
     [users, meId, members, linked],
   );
   const can = (s: Seat) => s.online && runsCards(s.protocol);

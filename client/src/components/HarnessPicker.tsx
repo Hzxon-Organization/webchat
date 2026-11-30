@@ -148,6 +148,12 @@ export function effortsOf(list: HarnessChoice[] | undefined, p: Pick) {
   return efforts?.[p.model ?? ''] ?? efforts?.[''] ?? [];
 }
 
+/** A model and effort picked, as far as a harness offers them: a model it does not list, or an effort that model does not take, gives way to the default. */
+export function offered(list: HarnessChoice[] | undefined, harness: string | undefined, model?: string, effort?: string) {
+  const kept = model && list?.find((h) => h.name === harness)?.models?.includes(model) ? model : undefined;
+  return { model: kept, effort: harness && effort && effortsOf(list, { harness, model: kept }).includes(effort) ? effort : undefined };
+}
+
 /** An effort level as the picker shows it, such as `xhigh` as Extra high. */
 export const effortWord = (effort: string) => (effort === 'xhigh' ? 'Extra high' : effort.charAt(0).toUpperCase() + effort.slice(1));
 

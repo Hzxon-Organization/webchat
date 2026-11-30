@@ -2,15 +2,18 @@
 // Content Security Policy is strict (D-009). It covers what specs and reports use: headings,
 // paragraphs, lists with checkboxes, quotes, code, tables and rules, with bold, italic, struck-out
 // text, code and links. Underscores stay plain, because names like snake_case are common in specs.
-import { Fragment, memo, type ReactNode } from 'react';
+import { Component, Fragment, memo, type ReactNode } from 'react';
 import { linkify } from './format';
 
 const LIST_ITEM = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
 const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
 const FENCE = /^\s*(```|~~~)/;
-const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
+const HEADING = /^(#{1,6})\s+(.*)/s;
 const RULE = /^\s*([-*_])(\s*\1){2,}\s*$/;
 const QUOTE = /^\s*>/;
+// Quotes and lists nest by calling blocks again, so past this depth the rest shows as text: a line
+// of thousands of '>' would otherwise overflow the stack.
+const MAX_DEPTH = 20;
 
 const startsBlock = (line: string) =>
   FENCE.test(line) || HEADING.test(line) || RULE.test(line) || QUOTE.test(line) || LIST_ITEM.test(line);
@@ -25,10 +28,35 @@ const cells = (row: string) =>
 
 // Memoized: an open doc renders again on every check-in that changes anything, and most of its sections did not.
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
-  return <div className="markdown">{blocks(text.replace(/\r\n?/g, '\n').split('\n'))}</div>;
+  return (
+    <div className="markdown">
+      <AsTyped key={text} text={text}>
+        <Blocks text={text} />
+      </AsTyped>
+    </div>
+  );
 });
 
-function blocks(lines: string[]): ReactNode[] {
+const Blocks = ({ text }: { text: string }) => blocks(text.replace(/\r\n?/g, '\n').split('\n'));
+
+/**
+ * Other members write the text, so text that still breaks rendering shows as typed rather than
+ * unmount the page. Markdown keys it by the text, so it tries again when the text changes.
+ */
+class AsTyped extends Component<{ text: string; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    return this.state.failed ? <pre>{this.props.text}</pre> : this.props.children;
+  }
+}
+
+function blocks(lines: string[], level = 0): ReactNode[] {
+  if (level > MAX_DEPTH) return [<p key={0}>{inline(lines.join('\n'))}</p>];
   const out: ReactNode[] = [];
   let i = 0;
   while (i < lines.length) {
@@ -49,7 +77,9 @@ function blocks(lines: string[]): ReactNode[] {
       i = end + 1;
     } else if (heading) {
       const Tag = `h${heading[1]!.length}` as 'h1';
-      out.push(<Tag key={key}>{inline(heading[2]!)}</Tag>);
+      // The closing #s and spaces come off one step at a time: a single regex ending in \s*#*\s*$
+      // backtracks over a long run of spaces for minutes. [^#] keeps the # step linear too.
+      out.push(<Tag key={key}>{inline(heading[2]!.trimEnd().replace(/(^|[^#])#+$/, '$1').trimEnd())}</Tag>);
       i++;
     } else if (RULE.test(line)) {
       out.push(<hr key={key} />);
@@ -57,9 +87,9 @@ function blocks(lines: string[]): ReactNode[] {
     } else if (QUOTE.test(line)) {
       const quoted: string[] = [];
       while (i < lines.length && QUOTE.test(lines[i]!)) quoted.push(lines[i++]!.replace(/^\s*>\s?/, ''));
-      out.push(<blockquote key={key}>{blocks(quoted)}</blockquote>);
+      out.push(<blockquote key={key}>{blocks(quoted, level + 1)}</blockquote>);
     } else if (LIST_ITEM.test(line)) {
-      const [list, next] = listAt(lines, i, key);
+      const [list, next] = listAt(lines, i, key, level);
       out.push(list);
       i = next;
     } else if (line.includes('|') && TABLE_RULE.test(lines[i + 1] ?? '')) {
@@ -100,7 +130,7 @@ function blocks(lines: string[]): ReactNode[] {
 }
 
 /** The list that starts at line `start`, and the line after it. Lines indented under an item belong to it. */
-function listAt(lines: string[], start: number, key: number): [ReactNode, number] {
+function listAt(lines: string[], start: number, key: number, level: number): [ReactNode, number] {
   const first = LIST_ITEM.exec(lines[start]!)!;
   const indent = first[1]!.length;
   const ordered = /\d/.test(first[2]!);
@@ -136,7 +166,7 @@ function listAt(lines: string[], start: number, key: number): [ReactNode, number
         ) : (
           inline(item.text)
         )}
-        {item.children.length > 0 && blocks(item.children.map((c) => c.slice(depth)))}
+        {item.children.length > 0 && blocks(item.children.map((c) => c.slice(depth)), level + 1)}
       </li>
     );
   });
