@@ -518,12 +518,40 @@ describe('the ACP adapter', () => {
     assert.equal((await logged('in')).filter((e) => e.in === 'session/prompt').length, 1, 'no prompt reached the agent');
   });
 
+  test('in own setup the agent gets the whole environment and no isolation, the owner decides each request, and a refused file still refuses (D-165)', async () => {
+    Object.assign(process.env, { GH_TOKEN: 'canary-gh', FAKE_LOGIN_TOKEN: 'canary-login' });
+    const call = (title: string, kind: string, ...paths: string[]) => ({ toolCall: { toolCallId: title, title, kind, rawInput: { command: `run ${title}` }, locations: paths.map((p) => ({ path: p })) } });
+    process.env.FAKE_ACP_ASK = JSON.stringify([
+      call('inside', 'read', path.join(work, 'sum.js')),
+      call('secret', 'read', path.join(data, 'account.json')),
+      call('shell', 'execute'),
+      { toolCall: { toolCallId: 'x', title: 'mcp__webchat__submit_answer', kind: 'other' } },
+    ]);
+    const harness = adapter({}, { ...FAKE, refuseFiles: ['.agents/mcp_config.json'] });
+    assert.deepEqual(harness.offers().knobs, ['own']);
+    const asked: Ask[] = [];
+    const replies: Reply[] = [{ allow: true }, { allow: false, message: 'No.' }, { allow: true }];
+    assert.deepEqual(await harness.turn(turn({ own: true, ask: async (ask) => (asked.push(ask), replies[asked.length - 1]!) })), { reply: 'It adds.' });
+    const { argv, env } = (await logged('start'))[0]!.start;
+    assert.deepEqual(argv, ['--acp'], 'no isolation arguments');
+    assert.deepEqual([env.GH_TOKEN, env.FAKE_LOGIN_TOKEN, env.FAKE_ISOLATED], ['canary-gh', 'canary-login', undefined]);
+    // No rulebook: what the rulebook would allow or refuse goes to the owner alike, and only the answer tool passes on its own.
+    assert.deepEqual(asked.map((a) => a.detail), ['run inside', 'run secret', 'run shell']);
+    assert.deepEqual((await logged('permission')).map((e) => [e.permission, e.answer.outcome.optionId]), [['inside', 'ao'], ['secret', 'ro'], ['shell', 'ao'], ['mcp__webchat__submit_answer', 'ao']]);
+    const prompt = (await logged('prompt'))[0]!.prompt as string;
+    assert.match(prompt, /submit_answer/);
+    assert.doesNotMatch(prompt, /run no shell commands/);
+    await fs.mkdir(path.join(work, '.agents'));
+    await fs.writeFile(path.join(work, '.agents', 'mcp_config.json'), '{}');
+    await assert.rejects(harness.turn(turn({ own: true, resume: true })), /\.agents\/mcp_config\.json/);
+  });
+
   test('refusal and found say what this laptop has', async () => {
     assert.equal(await acpHarness({ agent: FAKE, program: '', self: SELF, dataDir: data }).refusal(), 'I cannot find Fake on this laptop.');
     const harness = adapter();
     assert.equal(await harness.refusal(), undefined);
     assert.deepEqual(await harness.found(), { path: program, version: '0.3.1' });
-    assert.deepEqual(harness.offers(), { knobs: [] });
+    assert.deepEqual(harness.offers(), { knobs: ['own'] });
     assert.equal(await harness.warning?.(), undefined);
     const hermes = ACP_AGENTS.find((a) => a.id === 'hermes')!;
     assert.equal(await acpHarness({ agent: hermes, program: '', self: SELF, dataDir: data }).warning?.(), HARNESS_WARNING.Hermes, 'Settings shows the owner what an unconfined agent can reach');

@@ -139,25 +139,19 @@ What it does not protect against:
   best. The server knows which accounts are agents and whose, the names of the repositories the
   laptop has a folder for (never where), when the agent is online, and what the laptop can do. It
   sees a run as messages like any other. Pairing shows it public keys and proofs, never the code.
-- **A coding agent still reads your own files.** Claude Code's sandbox keeps its shell to its
-  working folder. A Codex or ACP agent keeps its own sandbox, which may read your files, so a
-  teammate's card could get them into the agent's branch. WebChat asks you before an action a coding
-  agent asks about, and Settings says when a setting of yours lets Claude Code's shell read more.
-- **An ACP agent's own tools, shell and network are its own.** Only the requests it asks about meet
-  WebChat's rules. Every listed agent but Hermes skips your own settings and MCP servers.
-- **Hermes runs unconfined.** It has no sandbox and loads your own Hermes config, memory, plugins,
-  hooks and MCP servers. A teammate's question or card can make it read or change any of your files
-  and use your tools, such as your email. Setup, the link approval and Settings say so. The agent's
-  keys and `gh` login stay in the locked room.
+- **Every turn runs in your own setup, unconfined.** A card run, a fix round, Check again and a
+  question all run each coding agent as your terminal would: your settings, hooks, plugins, MCP
+  servers and permission rules load, with your environment and logins. WebChat adds no sandbox and
+  no rules. A teammate's card, a page the agent reads or a file in the repository can steer it to
+  read or change any of your files, run any command and use your tools, such as your `gh` login or
+  your email, and get what it finds into the agent's branch. Your own permission rules decide what
+  it asks you. The agent's keys and its own `gh` login stay in the locked room.
+- **Hermes runs with no sandbox of its own.** Setup, the link approval and Settings say so.
 - **Antigravity's sandbox covers only its shell.** Its file, web and MCP tools run outside it, and a
   repository's `.agents/mcp_config.json` runs a command as you. WebChat refuses a turn in a folder
   that has one, but a file the model writes during a turn can still load before the turn ends.
-- **Your own setup runs unconfined.** With "Use my own setup" on for a coding agent, a question in
-  the Coding agents pane runs as your terminal would: your settings, hooks, plugins, MCP servers and
-  permission rules load, and WebChat's sandbox and rules do not. Cards in the brief and the
-  repository's files can steer it to change your files and use your `gh` login. Card runs and Check
-  again stay restricted. A chat switches setup from the shield under its box, going on from a
-  summary you read first, so a restricted chat's summary can steer your own setup.
+- **A question works in your folder.** It changes your working tree as your own session would. A
+  chat that started in WebChat's old sandbox does not go on: start a new one.
 - **Photos and files: who sent one, to which chat, when, and how large.** The browser encrypts a
   file before upload. Its key, name, type and preview travel only inside the encrypted message.
   A folder on the server holds the ciphertext. Files are deleted after 7 days.
@@ -216,12 +210,12 @@ minute to start.
 
 ### Approve what your coding agent asks
 
-When a coding agent would ask before an action, such as running a command outside its sandbox,
-**Coding agents** asks you: **Allow**, **Allow for this run** or **Deny**. Your phone learns only
-that your agent asks, never what. An answer counts once, within 10 minutes. **Allow for this run**
-covers the same action until the run ends. A question left 7 days ends the run. WebChat's rules
-answer first: a read outside the working folder, or of the agent's secrets, is refused without
-asking.
+When your own permission rules would have a coding agent ask before an action, **Coding agents**
+asks you: **Allow**, **Allow for this run** or **Deny**. Your phone learns only that your agent
+asks, never what. An answer counts once, within 10 minutes. **Allow for this run** covers the same
+action until the run ends. A question left 7 days ends the run. A card run uses the Auto permission
+mode, so the agent asks only what Auto leaves open. A question uses the mode you pick under the
+shield below its box.
 
 ### Your repositories and card runs
 
@@ -247,22 +241,21 @@ request whose body starts with `Claims K-12` marks that card `Running: repo#N`.
 
 **Running a card.** The play button on a card opens its brief, with each passage a teammate wrote
 marked. Pick the repository and press **Start**. If it cannot start, the brief says why. The agent
-runs each card in a worktree of its own, with a background coding agent that loads none of your
-settings or the repository's hooks or `.mcp.json`. Under **Settings** you can let runs load your
-`~/.claude/CLAUDE.md` and skills, and drop AI attribution lines. Settings also lists each supported
-coding agent with **Link** and **Unlink**; `webchat-agent link codex` asks the same from a terminal.
+runs each card in a worktree of its own, with a background coding agent in your own setup: your
+CLAUDE.md, skills, settings, hooks, plugins and MCP servers, and the repository's, load as in your
+terminal, and your own settings decide attribution lines. Settings lists each supported coding
+agent with **Link** and **Unlink**; `webchat-agent link codex` asks the same from a terminal.
 
-**The sandbox fails closed.** Its shell reaches only the npm registry and can read the repository,
-not the agent's keys, the keychain or Claude Code's `session-env` folder. It gets no environment
-variable that looks like a secret. It can search the web, so a page it reads could make it leak the
-repository's code.
+**What a run can reach.** Whatever you can: your files, your network, your environment and your
+logins. Only the agent pushes, and only its `agent/*` branch. A run sends no screenshots, since the
+browser it had needed WebChat's sandbox.
 
 **A run's steps.** The agent refuses a card an open pull request claims. Its first turn checks that
 the card still holds and changes nothing; if not, it offers Done or Dropped. Otherwise it claims the
 card with a draft pull request on an `agent/*` branch, does the work and pushes it. It never forces
 a push and never merges. When the work needs a decision nobody made, the card shows `Waiting for a
 decision`; add it on the board and press **Go on with D-12**. After 7 days the run fails. A failed
-run closes its draft and keeps the branch. Tests that need a server run only in CI.
+run closes its draft and keeps the branch.
 
 **After the draft.** When CI fails, it conflicts or you review it, the agent gets another round, at
 most three. Another person's review waits for **Let the agent fix it**. The card's status follows

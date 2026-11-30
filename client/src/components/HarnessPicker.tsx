@@ -63,7 +63,7 @@ export function useHarnessPick(agent: UserDTO | undefined, questions = false) {
       // A private window keeps no pick.
     }
   };
-  return { list, harness, pick, own: state?.choice.own ?? [] };
+  return { list, harness, pick };
 }
 
 function remembered() {

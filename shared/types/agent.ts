@@ -24,7 +24,6 @@ export const MAX_AGENT_LEVEL = 2 ** 16;
 export const runsCards = (level: number) => (level & AGENT_LEVEL.cards) !== 0;
 export const takesSetup = (level: number) => (level & AGENT_LEVEL.setup) !== 0;
 export const takesAsks = (level: number) => (level & AGENT_LEVEL.asks) !== 0;
-export const takesOwn = (level: number) => (level & AGENT_LEVEL.own) !== 0;
 export const takesControls = (level: number) => (level & AGENT_LEVEL.controls) !== 0;
 export const listsSessions = (level: number) => (level & AGENT_LEVEL.sessions) !== 0;
 export const switchesSetup = (level: number) => (level & AGENT_LEVEL.switches) !== 0;
