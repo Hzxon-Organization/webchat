@@ -3,13 +3,6 @@ import type { Querier, Sql } from '../sql.js';
 import { type FileRow, one } from './rows.js';
 import type { Helpers } from './helpers.js';
 
-/** The bytes stored, of everyone's files or of one uploader's. */
-const storedFileBytes = async (tx: Querier, uploaderId: number | null) =>
-  Number(
-    (await one(tx.query<{ total: string }>('SELECT COALESCE(SUM(size), 0) AS total FROM webchat.files WHERE $1::int IS NULL OR uploader_id = $1', [uploaderId])))!
-      .total,
-  );
-
 /** Counts an upload under a key of `meta`, or answers false once that count reached the limit. */
 const countUpload = async (tx: Querier, key: string, limit: number) =>
   (
@@ -33,8 +26,14 @@ export function filesQueries(sql: Sql, _helpers: Helpers) {
     insertFile(id: string, conversationId: number, uploaderId: number, size: number): Promise<'own_storage_full' | 'storage_full' | 'own_upload_limit' | 'upload_limit' | null> {
       return sql.transaction(async (tx) => {
         await tx.query('SELECT pg_advisory_xact_lock(7349203)');
-        if ((await storedFileBytes(tx, uploaderId)) + size > LIMITS.storedBytesPerPerson) return 'own_storage_full';
-        if ((await storedFileBytes(tx, null)) + size > LIMITS.storedBytes) return 'storage_full';
+        const stored = (await one(
+          tx.query<{ own: string; everyone: string }>(
+            'SELECT COALESCE(SUM(size) FILTER (WHERE uploader_id = $1), 0) AS own, COALESCE(SUM(size), 0) AS everyone FROM webchat.files',
+            [uploaderId],
+          ),
+        ))!;
+        if (Number(stored.own) + size > LIMITS.storedBytesPerPerson) return 'own_storage_full';
+        if (Number(stored.everyone) + size > LIMITS.storedBytes) return 'storage_full';
         const month = `uploads:${new Date().toISOString().slice(0, 7)}`;
         if (!(await countUpload(tx, `${month}:${uploaderId}`, LIMITS.uploadsPerPerson))) return 'own_upload_limit';
         if (!(await countUpload(tx, month, LIMITS.uploadsPerMonth))) return 'upload_limit';
