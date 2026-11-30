@@ -1714,7 +1714,9 @@ export class Plugin {
   private async mayPush(repo: string, login: string) {
     const key = `${repo} ${login}`;
     if (!this.writers.has(key)) {
-      const answer = await gh(['api', `repos/${repo}/collaborators/${login}/permission`]).catch(() => '{}');
+      // A lookup that failed is tried again next time; until then their notes are left out.
+      const answer = await gh(['api', `repos/${repo}/collaborators/${login}/permission`]).catch(() => undefined);
+      if (!answer) return false;
       this.writers.set(key, ['admin', 'maintain', 'write'].includes((JSON.parse(answer) as { permission?: string }).permission ?? ''));
     }
     return this.writers.get(key)!;

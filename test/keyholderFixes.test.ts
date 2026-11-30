@@ -14,7 +14,8 @@ import type { SetupChoice } from '../shared/types.ts';
 // The keyholder's fixes, each on a Plugin whose client, clone and GitHub are stand-ins, so no
 // server runs. GitHub's command line shows the drafts of acme/app merged and those of acme/open
 // and acme/flaky open, fails to list the pull requests of acme/flaky, as at a blip, and fails for
-// acme/gone, a repository the agent's login lost.
+// acme/gone, a repository the agent's login lost. It says that everyone may push, and fails that
+// lookup while FAKE_GH_DOWN is set.
 const OWNER = 1;
 const BOT = 2;
 const CHAT = 5;
@@ -31,6 +32,7 @@ case "$1 $2" in
       *" acme/open "*|*" acme/flaky "*) echo '{"state":"OPEN","headRefOid":"h"}' ;;
       *) echo '{"state":"MERGED","headRefOid":"h"}' ;;
     esac ;;
+  "api repos/"*/permission) [ -z "$FAKE_GH_DOWN" ] || { echo 'HTTP 502: Server Error' >&2; exit 1; }; echo '{"permission":"write"}' ;;
 esac
 `;
 
@@ -268,4 +270,17 @@ test('a run that waits for an earlier draft goes on waiting while GitHub does no
   await plugin.pollPulls();
   assert.deepEqual(goes, [], 'the run does not go on');
   assert.deepEqual(waiting.unfinished, { overlap }, 'it still waits for draft 1');
+});
+
+test('a permission lookup that fails is tried again, so the notes of someone who may push are left out only for now (S-agent-3)', async () => {
+  const { plugin } = await stubPlugin(['acme/app']);
+  const inside = plugin as unknown as { mayPush(repo: string, login: string): Promise<boolean> };
+  // GitHub fails the first lookup, as just after the laptop wakes.
+  process.env.FAKE_GH_DOWN = '1';
+  try {
+    assert.equal(await inside.mayPush('acme/app', 'bo'), false);
+  } finally {
+    delete process.env.FAKE_GH_DOWN;
+  }
+  assert.equal(await inside.mayPush('acme/app', 'bo'), true, 'the next lookup asks GitHub again');
 });
