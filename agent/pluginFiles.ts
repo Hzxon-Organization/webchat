@@ -77,7 +77,8 @@ export async function takeLock(file: string) {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
       const pid = Number(await fs.readFile(file, 'utf8').catch(() => ''));
-      if (pid > 0 && alive(pid)) return false;
+      // A process that died with no exit handlers, as at a power cut, leaves its lock, and after the restart this process can have its pid.
+      if (pid > 0 && (pid === process.pid ? held.has(file) : alive(pid))) return false;
       await fs.rm(file, { force: true });
     }
   }

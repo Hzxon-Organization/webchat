@@ -5,7 +5,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import type { Bench } from '../agent/bench.ts';
 import { Plugin } from '../agent/plugin.ts';
-import { freeLock } from '../agent/pluginFiles.ts';
+import { freeLock, takeLock } from '../agent/pluginFiles.ts';
 import { createIdentity } from '../shared/e2ee.ts';
 import type { SetupChoice } from '../shared/types.ts';
 
@@ -165,4 +165,16 @@ test('a start reads every state file that parses beside a torn one, and a torn s
   const inside = plugin as unknown as { watched: unknown[]; plans: unknown[]; copies: unknown; setup: { choice: SetupChoice } };
   assert.deepEqual([inside.watched, inside.plans, inside.copies], [[], plans, copies], 'the files that parse are read');
   assert.deepEqual(inside.setup.choice.linked, [], 'a torn setup links no harness');
+});
+
+test("a lock file left with this process's own pid is taken, and one this process holds is not taken twice (AG6)", async () => {
+  const file = path.join(home, 'watch.lock');
+  // A keyholder that died with no exit handlers, as at a power cut, whose pid this process got after the restart.
+  await fs.writeFile(file, String(process.pid));
+  try {
+    assert.equal(await takeLock(file), true, 'the lock left behind is taken');
+    assert.equal(await takeLock(file), false, 'a lock this process holds is not taken again');
+  } finally {
+    freeLock(file);
+  }
 });
