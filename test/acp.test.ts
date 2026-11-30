@@ -472,6 +472,16 @@ describe('the ACP adapter', () => {
     await harness.end!('s1');
   });
 
+  test('an agent that exits between turns is started again by the next turn, which resumes the session', async () => {
+    const harness = adapter();
+    await harness.turn(turn());
+    process.kill(Number(await fs.readFile(pidFile, 'utf8')), 'SIGKILL');
+    assert.ok(await gone());
+    process.env.FAKE_ACP_RESUME = '1';
+    assert.deepEqual(await harness.turn(turn({ resume: true })), { reply: 'It adds.' });
+    assert.equal((await logged('start')).length, 2);
+  });
+
   test('failures say why: a crash, another protocol version, a sign-in the owner must make', async () => {
     process.env.FAKE_ACP_CRASH = '1';
     await assert.rejects(adapter().turn(turn()), /Fake exited with code 3: boom: no key/);

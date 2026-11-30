@@ -236,7 +236,11 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     });
     gone.catch(() => undefined);
     const peer = new Peer({ input: child.stdout, output: child.stdin, handle: (method, params) => onRequest(live, method, params), notified: (method, params) => onNote(live, method, params) });
-    exited.then((why) => peer.fail(new Error(why)));
+    // An agent that exits, between turns too, is forgotten, so the next turn starts it again.
+    exited.then((why) => {
+      peer.fail(new Error(why));
+      void close(live);
+    });
     const live: Live = { child, peer, listener, exited, gone, acp: '', cwd: t.cwd, about: {} };
     child.stdout.on('data', () => live.touch?.());
     const start = new Promise<never>((_, reject) => setTimeout(reject, time.start, new Error(`${name} did not start in ACP mode. Check that "${path.basename(program)} ${agent.args.join(' ')}" runs on its own.`)).unref());
