@@ -114,12 +114,10 @@ export function githubRoutes(router: Router, { db, push, github, githubApp, conf
     res.json(await githubView(me.id));
   });
 
-  /** Lets in the database's Supabase Cron jobs, with their own secret, and any other scheduler with CRON_SECRET. */
+  /** Lets in an outside scheduler with CRON_SECRET. The server runs both jobs on its own timers. */
   const requireScheduler = async (req: Request) => {
     const authorization = req.get('authorization') ?? '';
-    if (config.cronSecret && safeEqual(authorization, `Bearer ${config.cronSecret}`)) return;
-    const secret = await db.jobSecret();
-    if (secret === null || !safeEqual(authorization, `Bearer ${secret}`)) {
+    if (!config.cronSecret || !safeEqual(authorization, `Bearer ${config.cronSecret}`)) {
       throw new HttpError(401, 'Send the CRON_SECRET as a bearer token.');
     }
   };

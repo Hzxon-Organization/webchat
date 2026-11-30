@@ -7,7 +7,7 @@ import { describe, test } from 'node:test';
 
 const script = path.resolve('scripts/ignore-build.sh');
 
-describe("Vercel's Ignored Build Step in scripts/ignore-build.sh (D-058)", () => {
+describe("the build check in scripts/ignore-build.sh (D-058)", () => {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'webchat-ignore-build-'));
   const git = (...args: string[]) =>
     execFileSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...args], {
@@ -22,10 +22,10 @@ describe("Vercel's Ignored Build Step in scripts/ignore-build.sh (D-058)", () =>
     return git('rev-parse', 'HEAD');
   };
   /** Exit 0 skips the build, and exit 1 runs it. */
-  const skips = (previous: string, message = 'fix: Change something') =>
+  const skips = (previous: string) =>
     spawnSync('sh', [script], {
       cwd: repo,
-      env: { ...process.env, VERCEL_GIT_PREVIOUS_SHA: previous, VERCEL_GIT_COMMIT_MESSAGE: message },
+      env: { ...process.env, PREVIOUS_SHA: previous },
     }).status === 0;
 
   git('init', '-q');
@@ -51,6 +51,6 @@ describe("Vercel's Ignored Build Step in scripts/ignore-build.sh (D-058)", () =>
   test('builds a Release Please commit, since GET /api/config names the version it sets', () => {
     const released = git('rev-parse', 'HEAD');
     commit('package.json');
-    assert.equal(skips(released, 'chore(main): Release 0.2.0'), false);
+    assert.equal(skips(released), false);
   });
 });

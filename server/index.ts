@@ -1,4 +1,4 @@
-// Local and self-hosted entry point. On Vercel, api/index.ts serves the same app instead.
+// The server's entry point.
 import http from 'node:http';
 import { stopServer } from './api/helpers.js';
 import { createApp } from './app.js';

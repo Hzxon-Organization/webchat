@@ -19,8 +19,8 @@ old=$(basename "$(readlink current || echo none)")
 # A commit that failed is tried again once main moves on, or once the file is gone.
 [ "$new" != "$old" ] && [ "$new" != "$(cat failed 2>/dev/null)" ] || exit 0
 as git -C repo checkout -q --detach "$new"
-# The commits Vercel skips change nothing that runs here either (D-058).
-if [ -d "releases/$old" ] && (cd repo && as env VERCEL_GIT_PREVIOUS_SHA="$old" sh scripts/ignore-build.sh); then
+# A commit that changes nothing the app runs needs no new build (D-058).
+if [ -d "releases/$old" ] && (cd repo && as env PREVIOUS_SHA="$old" sh scripts/ignore-build.sh); then
   exit 0
 fi
 fail() {

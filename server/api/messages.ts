@@ -25,8 +25,8 @@ export function messagesRoutes(router: Router, { db, push, files, config, sweepF
     const me = currentUser(res);
     const conversationId = positiveInt(req.params.id, 'Chat id');
     await requireMember(conversationId, me.id);
-    // Read with the WHATWG URL API: on Vercel, reading req.query logs Node's url.parse()
-    // deprecation warning (DEP0169).
+    // Read with the WHATWG URL API: reading req.query logs Node's url.parse() deprecation warning
+    // (DEP0169).
     const params = new URL(req.originalUrl, 'http://localhost').searchParams;
     const beforeParam = params.get('before');
     const before = beforeParam === null ? MAX_ID : positiveInt(beforeParam, 'before');

@@ -10,7 +10,7 @@ export const ATTENTION_TTL_MS = 45_000;
 export const SYNC_OVERLAP_MS = 15_000;
 /** Most messages one check-in returns. A check-in that leaves some behind says so (`more`). */
 export const SYNC_PAGE_SIZE = 500;
-/** About the most ciphertext one check-in returns, so the whole answer stays under the 4.5 MB a Vercel Function sends (D-123). */
+/** About the most ciphertext one check-in returns, so a slow phone gets a whole answer in time (D-123). */
 export const SYNC_PAGE_BYTES = 2 * 1024 * 1024;
 /** How long a doc section stays locked after its editor's last check-in or save. A tab in the background checks in every minute. */
 export const DOC_LOCK_MS = 2 * 60_000;
@@ -160,25 +160,8 @@ export const toDocRevisionDTO = (row: DocRevisionRow): DocRevisionDTO => ({
 /** Each account keeps this many of its newest pull request events. */
 export const GITHUB_EVENTS_KEPT = 50;
 
-/** A Supabase Cron job that calls the server on Vercel, where nothing runs between requests (D-057). */
-export interface DatabaseJob {
-  name: string;
-  schedule: string;
-  /** SQL the job checks on every run. It calls the server only while this holds. */
-  when?: string;
-}
-
-/** Calls GET /api/github/poll at the same pace as the self-hosted timer's default. */
-export const GITHUB_POLL_JOB: DatabaseJob = { name: 'webchat-github-poll', schedule: '*/2 * * * *' };
-/**
- * The meta row with the bearer token every job sends. The jobs read it on every run, so it is
- * stored once. It is named for the first job, and deployments already hold it under that name.
- */
-export const JOB_SECRET = 'github_poll_secret';
 /** The meta row with the time pollAll last started, from a timer or a scheduler. */
 export const GITHUB_SCHEDULED_AT = 'github_scheduled_at';
-
-export const sqlLiteral = (value: string) => `'${value.replace(/'/g, "''")}'`;
 
 export interface ProjectRepoRow {
   repo_id: number;
@@ -219,13 +202,6 @@ export const unreadUrgentFrom = (now: string) =>
 
 /** How often an unread urgent message rings again while its recipient looks away (D-079). */
 export const URGENT_RING_SECONDS = 15;
-/** Calls GET /api/urgent/ring, only while an urgent message is unread, so a quiet day costs no function calls. */
-export const URGENT_RING_JOB: DatabaseJob = {
-  name: 'webchat-urgent-ring',
-  schedule: `${URGENT_RING_SECONDS} seconds`,
-  when: `EXISTS (SELECT 1 FROM ${unreadUrgentFrom('(extract(epoch FROM now()) * 1000)::bigint')})`,
-};
-
 export interface ProjectRow {
   id: number;
   name: string;
