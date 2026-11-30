@@ -8,6 +8,7 @@ paths:
 Each line is a constraint the code cannot state on its own. The number names the decision in
 docs/decisions.md that explains it.
 
+- The lab runs only on the restricted path, with `SANDBOX.on`. An own-setup turn gets no lab, so no `dev_server` or `send_screenshot` (D-165).
 - A run's dev server starts only through the `dev_server` tool, under `devProfile`, never as a plain process of the owner; it ends with the turn (D-122).
 - `devProfile` reaches only the lab's two ports, writes only the working and lab temp folders, and reads no secret folder: its output goes to the model (D-122).
 - Seatbelt matches a socket path as given and a `unix-socket` filter takes one path: give real paths, one rule per folder (D-122).

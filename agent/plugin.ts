@@ -21,6 +21,7 @@ import { ApiError } from './api.ts';
 import { AgentClient, checkInEvery, readPairing, SYNC_INTERVAL_MS, type OpenedMessage, type TakenRequest } from './client.ts';
 import { Conversations, type Answerer, type Conversation } from './conversations.ts';
 import { LocalBench, NO_RUNNER, PrerequisitesMissing, type Bench, type Folder, type HarnessInfo } from './bench.ts';
+import { SANDBOX, turnSetup } from './harness.ts';
 import { Keep } from './keep.ts';
 import { Permits, SEND_GAP_MS } from './permits.ts';
 import { messageOf, REQUEST_TTL_MS, Runs, type Runner, type RunResult } from './runs.ts';
@@ -912,7 +913,7 @@ export class Plugin {
     const { repo, sentAt } = message.content!.sessions!;
     if (!this.fromOwner(message, sentAt)) return;
     const folder = this.folderOf(repo);
-    const harness = this.linkedHarnesses().find((h) => h.offers.knobs.includes('own') && this.setup.choice.own?.includes(h.name));
+    const harness = this.linkedHarnesses().find((h) => turnSetup(h.offers.knobs, { own: !!this.setup.choice.own?.includes(h.name) }).own);
     const sessions = folder && this.usable(folder) && harness ? await this.bench.sessions(harness.name, folder.dir) : [];
     await this.client!.send(message.conversationId, { text: `${sessions.length} sessions in ${repo}`, sessionList: { to: message.clientId!, repo, harness: harness?.name ?? '', sessions } }, { kind: 'sync' });
   }
@@ -1321,9 +1322,10 @@ export class Plugin {
     // One process takes every turn of a session, so it gets every schema the session's turns use.
     const schemas = schema === CHECK || schema === ANSWER ? [CHECK, ANSWER] : [schema];
     // A conversation's own setup and controls: a model, an effort, and a permission mode only in own setup (D-157, R-072).
+    // A card's turn runs in own setup too while the sandbox is off, in Auto, as it has no mode picker (D-165).
     const talk = 'taken' in who ? undefined : who;
-    const own = !!talk?.own;
-    const { model, effort, mode } = talk ?? {};
+    const { own, mode } = talk ? { own: !!talk.own, mode: talk.mode } : turnSetup(harness.offers.knobs);
+    const { model, effort } = talk ?? {};
     // Only a page that shows the steps asks for them; an older one would show each batch as a message (R-072).
     const steps = talk?.events ? this.steps(talk.chat, talk.to, { own, ...(talk.branch && { branch: talk.branch }) }) : undefined;
     const { answer, applied } = await this.bench.turn({ harness: harness.name, cwd, session, resume, message, schema, schemas, setup: this.setup.choice, ...(own && { own }), ...(model && { model }), ...(effort && { effort }), ...(own && mode && { mode }) }, { signal, progress: progress?.line, events: steps?.add, about: steps?.about, permit }).finally(async () => {
@@ -1360,12 +1362,12 @@ export class Plugin {
     // The harness the prompt named, or the host: kept by name, so each reply resumes with it.
     const harness = await this.harnessFor(conversation.harness);
     conversation.harness = harness.name;
-    // Only a prompt its owner typed, and only while their signed setup turns it on for this harness (D-157).
-    const own = !!conversation.own && !!this.setup.choice.own?.includes(harness.name) && harness.offers.knobs.includes('own');
+    // With the sandbox off, every turn (D-165); else only a prompt its owner typed, while their signed setup turns it on for this harness (D-157).
+    const { own, mode } = turnSetup(harness.offers.knobs, { own: !!conversation.own && !!this.setup.choice.own?.includes(harness.name), mode: conversation.mode });
     // A terminal's session goes on only where it started: in their own setup, in their folder (R-072).
     if (conversation.resumed && !(own && conversation.repo)) throw new Error(`I go on with a session from your terminal only in your own setup for ${harness.name}. Turn it on in my settings under Coding agents.`);
     // A session cannot move between a scratch copy and the owner's folder, nor between setups.
-    if (resume && own !== !!conversation.ownSetup) throw new Error(`You turned your own setup ${own ? 'on' : 'off'} for ${harness.name} since this conversation started. Switch it under the shield below the box, or start a new one.`);
+    if (resume && own !== !!conversation.ownSetup) throw new Error(SANDBOX.on ? `You turned your own setup ${own ? 'on' : 'off'} for ${harness.name} since this conversation started. Switch it under the shield below the box, or start a new one.` : 'This conversation started in WebChat’s sandbox, which no longer runs. Start a new chat: it runs in your own setup.');
     conversation.ownSetup = own;
     // A project that links no repository asks about its board alone, in an empty folder (R-038).
     const { repo } = conversation;
@@ -1413,7 +1415,7 @@ export class Plugin {
     const asked = card ? `${message}\n\n${cardAsk(card)}` : message;
     // Never the owner's folder as `scratch`, which an ended conversation removes.
     const cwd = own && folder ? folder.dir : scratch!;
-    const answer = (await this.ask(cwd, conversation.session, resume, asked, REPLY, signal, harness, { chat: conversation.chat, to: conversation.root, asks: conversation.asks, own, events: conversation.events, ...(base && { branch: base.ref.replace(/^origin\//, '') }), model: conversation.model, effort: conversation.effort, mode: conversation.mode })) as { reply?: unknown; drafts?: unknown };
+    const answer = (await this.ask(cwd, conversation.session, resume, asked, REPLY, signal, harness, { chat: conversation.chat, to: conversation.root, asks: conversation.asks, own, events: conversation.events, ...(base && { branch: base.ref.replace(/^origin\//, '') }), model: conversation.model, effort: conversation.effort, mode })) as { reply?: unknown; drafts?: unknown };
     // Only once the turn read them, so a turn cut short tells the next one again.
     conversation.seen = seen;
     conversation.pulls = listed;

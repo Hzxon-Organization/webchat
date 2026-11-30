@@ -17,7 +17,7 @@ import { LIMITS, type PermissionMode, type SessionAboutDTO, type SessionEventDTO
 import { SESSION_ID } from '../shared/e2ee.ts';
 import { fits } from './answer.ts';
 import { APPROVE_TOOL, openApprover, TOOL_TIMEOUT_MS, type Call } from './approve.ts';
-import { cutStep, isCredential, olderThan, planLine, secretDirs, shownPath, type Ask, type Harness, type Turn } from './harness.ts';
+import { cutStep, isCredential, olderThan, planLine, SANDBOX, secretDirs, shownPath, type Ask, type Harness, type Turn } from './harness.ts';
 import { line } from './plugin.ts';
 import { shellPaths, within } from './rulebook.ts';
 import { hold, IDLE_MS, keep, Quiet, watchdog, type Final } from './runner.ts';
@@ -467,7 +467,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
     // Nothing to check before the first `apply` writes the file.
     warning: async () => ((await fs.access(settings).then(() => true, () => false)) ? sandboxProblem(path.join(os.homedir(), 'WebChat'), secrets, restrictedSettings(settings)) : undefined),
     sandboxed: async () => !(await sandboxProblem(path.join(os.homedir(), 'WebChat'), secrets, restrictedSettings(settings))),
-    offers: () => ({ instructions: path.join(claudeHome(), 'CLAUDE.md'), skills: path.join(claudeHome(), 'skills'), knobs: ['claudeMd', 'skills', 'noAttribution', 'noPlan', 'own'], models: CLAUDE_MODELS, efforts: CLAUDE_EFFORTS }),
+    offers: () => ({ instructions: path.join(claudeHome(), 'CLAUDE.md'), skills: path.join(claudeHome(), 'skills'), knobs: [...(SANDBOX.on ? ['claudeMd', 'skills', 'noAttribution'] : []), 'noPlan', 'own'], models: CLAUDE_MODELS, efforts: CLAUDE_EFFORTS }),
     async found() {
       if (!program) return {};
       // `auth status` prints its JSON and exits 1 when signed out.

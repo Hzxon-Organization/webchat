@@ -508,7 +508,7 @@ export function AgentThread({
                 setup={
                   controls &&
                   switchesSetup(seat!.protocol) &&
-                  thread.harness && <ThreadSetup thread={thread} agent={seat!.agent} choice={choice} onChoice={setChoice} isDisabled={!!blocked || working || asking} />
+                  thread.harness && <ThreadSetup thread={thread} choice={choice} onChoice={setChoice} isDisabled={!!blocked || working || asking} />
                 }
               />
             )}
@@ -598,8 +598,9 @@ function WhereItRuns({ thread, seat, setup }: { thread: Thread; seat: Seat | und
           {seat.agent.displayName}
         </span>
       )}
+      {/* Only what the agent says it ran in: a card run sends nothing, and since D-165 it runs in own setup. */}
       {setup ||
-        ((thread.kind === 'card' || about.own !== undefined) && (
+        (about.own !== undefined && (
         <span
           className={own ? 'is-own' : undefined}
           title={

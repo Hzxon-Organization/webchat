@@ -8,6 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { claudeHarness } from '../agent/claude.ts';
 import { AgentClient, type OpenedMessage } from '../agent/client.ts';
 import { codexHarness } from '../agent/codex.ts';
+import { SANDBOX } from '../agent/harness.ts';
 import { Plugin } from '../agent/plugin.ts';
 import { REQUEST_TTL_MS } from '../agent/runs.ts';
 import { newKeyId, newPairingCode, pairingId, openPicks, textHash, permitHash, type MessageContent } from '../shared/e2ee.ts';
@@ -620,6 +621,28 @@ export function serveTests(w: World) {
         await tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, harness: 'Claude Code', resume: terminal }, 'Go on.');
         assert.match((await w.alice.sync()).find((m) => m.content?.prompt?.kind === 'failed')?.content?.text ?? '', /only in your own setup/);
 
+        // With the sandbox off (D-165), a question runs in her own setup with no `own` in its prompt and
+        // none in her setup, in Auto when it names no mode, with Claude Code and Codex alike.
+        await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
+        await setup(w.alice, direct, { ...chosen, linked: ['Claude Code', 'Codex'], off: [] });
+        SANDBOX.on = false;
+        try {
+          await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Mine."}', FAKE_CLAUDE_COMMIT: '0' }, () => tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, harness: 'Claude Code' }, 'What does sum.js do?'));
+          const unboxed = await lastTurn();
+          assert.deepEqual([unboxed.cwd, unboxed.args.filter((a) => unrestricted.includes(a) && a !== '--permission-mode'), flagOf(unboxed.args, '--permission-mode')], [await fs.realpath(project), [], 'auto'], 'in her folder, in her own setup, in Auto');
+          const codexStarts = async () => (await fs.readFile(path.join(w.home, 'codex.log'), 'utf8')).split('\n').filter(Boolean).map((l) => JSON.parse(l) as { method?: string; args?: string[]; cwd?: string }).filter((l) => l.method === 'thread/start');
+          const codexOwnBefore = (await codexStarts()).length;
+          await tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, harness: 'Codex' }, 'What does sum.js do?');
+          const [codexOwn] = (await codexStarts()).slice(codexOwnBefore);
+          assert.deepEqual([codexOwn?.args, codexOwn?.cwd], [['app-server'], await fs.realpath(project)], 'Codex runs as her terminal runs it, in her folder');
+          // A chat that started restricted cannot go on in a scratch copy, so it says what to do.
+          await tell({ kind: 'reply', to: stepped, sentAt: Date.now() }, 'And then?');
+          assert.match((await w.alice.sync()).findLast((m) => m.content?.prompt?.kind === 'failed')?.content?.text ?? '', /started in WebChat’s sandbox, which no longer runs\. Start a new chat/);
+        } finally {
+          SANDBOX.on = true;
+          await setup(w.alice, direct, { ...chosen, linked: ['Claude Code', 'Codex'], off: [], own: ['Claude Code'] });
+        }
+
         // A draft whose request is not in Alice's direct chat with the agent, as every one from before
         // D-105 is, ends when the plugin loads: the pane shows a card's thread only from that chat (K-58).
         const old = (await ask(w.alice)).id;
@@ -932,6 +955,19 @@ export function serveTests(w: World) {
           replaces: { card: 'K-7', doc: board.id, section, seen: await textHash((await k7Now()).trim()) },
         });
         assert.equal((await turns()).length, turnsBeforeStale + 1, 'only the check ran');
+        // With the sandbox off, a card run's turn runs in her own setup, in Auto, in its worktree (D-165).
+        SANDBOX.on = false;
+        try {
+          await runK7({ FAKE_CLAUDE_CHECK: JSON.stringify(check) });
+          const ownCard = (await turns()).at(-1)!;
+          assert.deepEqual(
+            [ownCard.args.includes('--restricted'), ownCard.args.includes('--settings'), ownCard.args[ownCard.args.indexOf('--permission-mode') + 1], ownCard.cwd.includes(path.join('.claude', 'worktrees'))],
+            [false, false, 'auto', true],
+          );
+          assert.deepEqual([(await pullsNow()).length, await branches()], [pullsBeforeRuns, branchesBeforeRuns], 'still nothing pushed but by the keyholder');
+        } finally {
+          SANDBOX.on = true;
+        }
         assert.deepEqual([(await pullsNow()).length, await branches()], [pullsBeforeRuns, branchesBeforeRuns], 'nothing was pushed or opened');
 
         // A run that finds a decision nobody foresaw stops for it, with its claim and its work so far

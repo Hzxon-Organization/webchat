@@ -15,7 +15,7 @@ import { listenForAnswers } from './answer.ts';
 import { cutStep, isCredential, olderThan, planLine, secretDirs, shownPath, type Harness, type Turn } from './harness.ts';
 import { Peer, RpcError } from './rpc.ts';
 import { IDLE_MS, Quiet, watchdog } from './runner.ts';
-import { judge, type Action } from './rulebook.ts';
+import { judge, toolName, type Action } from './rulebook.ts';
 
 const exec = promisify(execFile);
 
@@ -118,7 +118,7 @@ interface Live {
   timer?: NodeJS.Timeout;
   /** Marks that the agent said something, for the idle watch of the turn. */
   touch?: () => void;
-  turn?: { progress?: (sentence: string) => void; events?: Turn['events']; about?: Turn['about']; ask?: Turn['ask']; cwd: string; done: boolean; last: string; denied?: string; fail?: (error: Error) => void };
+  turn?: { progress?: (sentence: string) => void; events?: Turn['events']; about?: Turn['about']; ask?: Turn['ask']; cwd: string; own?: boolean; done: boolean; last: string; denied?: string; fail?: (error: Error) => void };
   /** What the session runs with, as the agent said it, which can come between turns, given to each turn. */
   about: SessionAboutDTO;
 }
@@ -144,11 +144,14 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
   let version: Promise<string | undefined> | undefined;
   const versionOf = () => (version ??= exec(program, agent.version ?? ['--version'], { timeout: 10_000 }).then((r) => /\d+(\.\d+)+[\w.-]*/.exec(r.stdout)?.[0], () => undefined));
 
-  /** What the agent's shell inherits: no credential but those its own sign-in keeps. */
-  const environment = () => ({
-    ...Object.fromEntries(Object.entries(process.env).filter((entry) => !isCredential(entry) || agent.login?.includes(entry[0]))),
-    ...agent.isolation?.env,
-  });
+  /** What the agent's shell inherits: in own setup the owner's whole environment, else no credential but those its own sign-in keeps. */
+  const environment = (own?: boolean) =>
+    own
+      ? process.env
+      : {
+          ...Object.fromEntries(Object.entries(process.env).filter((entry) => !isCredential(entry) || agent.login?.includes(entry[0]))),
+          ...agent.isolation?.env,
+        };
 
   async function close(live: Live) {
     clearTimeout(live.timer);
@@ -160,15 +163,18 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
 
   /**
    * The agent's answer to its own permission request: the rulebook's, and the owner's where the
-   * rulebook cannot decide and the owner's page can show a question. Only a no or a yes, once, never
-   * a standing rule: "for this run" is WebChat's own grant, so the agent is never told `allow_always`.
+   * rulebook cannot decide and the owner's page can show a question. In own setup the owner's alone,
+   * but for WebChat's answer tool (D-165). Only a no or a yes, once, never a standing rule: "for
+   * this run" is WebChat's own grant, so the agent is never told `allow_always`.
    */
   async function permission(live: Live, params: { toolCall: ToolCall; options?: { optionId: string; kind: string }[] }) {
     const cancelled = { outcome: { outcome: 'cancelled' } };
     const { turn } = live;
     if (!turn || turn.done) return cancelled;
     const action = actionOf(params.toolCall, turn.cwd);
-    const verdict = judge(action, { folders: [turn.cwd], secrets: secretDirs(dataDir), tools: ['submit_answer'] });
+    const verdict = turn.own
+      ? { allow: toolName(action.tool) === 'submit_answer' && (action.kind === 'other' || action.kind === 'think'), ask: true, why: undefined }
+      : judge(action, { folders: [turn.cwd], secrets: secretDirs(dataDir), tools: ['submit_answer'] });
     let allow = verdict.allow;
     if (!verdict.allow) {
       turn.denied = verdict.why;
@@ -217,9 +223,10 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
   async function open(t: Turn): Promise<Live> {
     const listener = await listenForAnswers();
     const home = path.join(dataDir, agent.id);
-    const isolation = (agent.isolation?.args ?? []).map((arg) => arg.replaceAll('{data}', home));
-    if (agent.isolation?.args.some((arg) => arg.includes('{data}'))) mkdirSync(home, { recursive: true });
-    const child = spawn(program, [...agent.args, ...isolation], { cwd: t.cwd, env: environment(), stdio: ['pipe', 'pipe', 'pipe'] });
+    // Own setup reads the owner's settings and MCP servers, as their terminal would (D-165).
+    const isolation = t.own ? [] : (agent.isolation?.args ?? []).map((arg) => arg.replaceAll('{data}', home));
+    if (isolation.some((arg) => arg.includes(home))) mkdirSync(home, { recursive: true });
+    const child = spawn(program, [...agent.args, ...isolation], { cwd: t.cwd, env: environment(t.own), stdio: ['pipe', 'pipe', 'pipe'] });
     running.add(child);
     // Kept for the error text, and never forwarded.
     let stderr = '';
@@ -290,8 +297,8 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
   }
 
   /** What the agent is told on each turn: how to end it, and the shape of its answer. */
-  const brief = (schema: object) =>
-    `End this turn by calling the submit_answer tool of the webchat MCP server once, with an answer shaped like this JSON schema: ${JSON.stringify(schema)}. Write no answer as text. Stay in the working folder and run no shell commands.\n\n`;
+  const brief = (schema: object, own?: boolean) =>
+    `End this turn by calling the submit_answer tool of the webchat MCP server once, with an answer shaped like this JSON schema: ${JSON.stringify(schema)}. Write no answer as text.${own ? '' : ' Stay in the working folder and run no shell commands.'}\n\n`;
 
   async function converse(live: Live, t: Turn, turn: NonNullable<Live['turn']>) {
     const answered = live.listener.ask(t.schema);
@@ -312,7 +319,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     try {
       // An abort while the agent started fired before this listener.
       if (t.signal.aborted) throw new Error(CANCELLED);
-      let text = brief(t.schema) + t.message;
+      let text = brief(t.schema, t.own) + t.message;
       for (let nudges = 0; ; nudges++) {
         const prompt = live.peer.request<{ stopReason?: string }>('session/prompt', { sessionId: live.acp, prompt: [{ type: 'text', text }] });
         prompt.catch(() => undefined);
@@ -353,8 +360,8 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     async warning() {
       return HARNESS_WARNING[name];
     },
-    // ACP has no switch for the owner's instructions, skills or any knob, and D-115 lets an adapter declare only what it honors.
-    offers: () => ({ knobs: [] }),
+    // ACP has no switch for the owner's instructions or skills, and D-115 lets an adapter declare only what it honors; own setup it runs (D-165).
+    offers: () => ({ knobs: ['own'] }),
     async found() {
       return program ? { path: program, version: await versionOf() } : {};
     },
@@ -373,7 +380,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
       }
       if (live) clearTimeout(live.timer);
       else lives.set(t.session, (live = await open(t)));
-      const turn = (live.turn = { progress: t.progress, events: t.events, about: t.about, ask: t.ask, cwd: t.cwd, done: false, last: '' });
+      const turn = (live.turn = { progress: t.progress, events: t.events, about: t.about, ask: t.ask, cwd: t.cwd, own: t.own, done: false, last: '' });
       t.about?.(live.about);
       try {
         return await converse(live, t, turn);

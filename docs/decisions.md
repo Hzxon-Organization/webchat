@@ -1319,7 +1319,7 @@ owner links it again. Whoever made a channel cannot delete it unless they own th
 
 ### D-097: An agent works in conversations with its owner, each run by a harness the runner starts
 
-Status: Accepted 2026-11-06 in #117, proposed in #112 (R-035). Its spike in #114 checked it on Claude Code 2.1.318. Card runs moved to it in #117. Changed in #165 (R-039), #209 (docs/roadmap/new-locked-room.md) and #310 (own setup, D-157).
+Status: Accepted 2026-11-06 in #117, proposed in #112 (R-035). Its spike in #114 checked it on Claude Code 2.1.318. Card runs moved to it in #117. Changed in #165 (R-039), #209 (docs/roadmap/new-locked-room.md) and #310 (own setup, D-157). Replaced for every turn by D-165 in #346: the restricted run below holds only while `SANDBOX.on`.
 
 The owner talks with an agent in the Agents pane. A prompt is an encrypted message whose signed
 field names the repository and, for a card, a hash of the brief the owner saw. Claude Code runs as
@@ -1327,7 +1327,7 @@ field names the repository and, for a card, a hash of the brief the owner saw. C
 owner chose of their CLAUDE.md and skills (D-115). That file requires the sandbox, blocks reads
 outside the working directories, lets the shell reach only the npm registry
 (docs/decisions/new-dev-server-sandbox.md) and denies each credential variable by name. The owner's
-own setup runs without `--restricted` and that file (D-157); a card run never does. A card's
+own setup runs without `--restricted` and that file (D-157), and since D-165 every turn does. A card's
 conversation works in a worktree and opens a draft; a prompt may only answer. The keyholder's
 account holds the secrets (docs/decisions/locked-room.md); a looser sandbox is a Settings warning.
 
@@ -1607,7 +1607,7 @@ deletes it instead of leaving.
 
 ### D-115: The owner chooses each harness, and what its runs load of their setup
 
-Status: Accepted 2026-11-07 in #165 (R-039), changed in #176. Changed in #310: the `own` knob (D-157).
+Status: Accepted 2026-11-07 in #165 (R-039), changed in #176. Changed in #310: the `own` knob (D-157). Changed in #346 (D-165): every turn runs in own setup, which loads the owner's files itself, so Claude Code declares `claudeMd`, `skills` and `noAttribution` only while `SANDBOX.on`, and Settings hides them.
 
 **Settings** under **Coding agents** asks the agent, sealed in the owner's direct chat, for one row
 per harness on its laptop: version, signed in, cards or why not, the files it reads and the knobs
@@ -2241,7 +2241,7 @@ over costs one more turn of the old harness. The summary is model-written, so it
 
 ### D-157: A session a member starts may run in their own harness setup, and shows every step
 
-Status: Accepted 2026-11-19 in #284 (docs/roadmap/new-harness-interface.md).
+Status: Accepted 2026-11-19 in #284 (docs/roadmap/new-harness-interface.md). Replaced in #346 by D-165: every turn runs in own setup, card runs too, with no switch in Settings. This entry holds only while `SANDBOX.on`.
 
 It changes D-020, D-097, D-102, D-115 and D-121. A session a member starts from the Coding agents
 pane or the new card form runs as they run that harness in a terminal, once they turned on "Use my
@@ -2315,7 +2315,8 @@ so Sessions from your terminal finds none for it.
 
 ### D-162: A session switches setup by a hand over, and Auto is the default mode
 
-Status: Proposed.
+Status: Proposed. Changed in #346 (D-165): the shield picks only the permission mode, since no
+restricted setup is offered. The hand over between setups stays in the code for `SANDBOX.on`.
 
 The shield under the ask box opens a menu. It picks where a session runs, restricted by WebChat or
 in the owner's own setup, and the permission mode in their own setup. A running session switches
@@ -2357,7 +2358,7 @@ fails in production, until the unit allows it.
 
 ### D-165: Every turn runs in its owner's own harness setup, with no sandbox of WebChat's
 
-Status: Proposed 2026-11-30 in #332. It changes D-097, D-115, D-157 and D-162.
+Status: Accepted 2026-12-01 in #346, proposed in #332. It changes D-097, D-115, D-157 and D-162.
 
 Every turn of every linked harness runs as its owner runs that harness in a terminal: a card run,
 a fix round and a conversation alike, with their settings, hooks, plugins, MCP servers and
@@ -2365,7 +2366,9 @@ permission rules. A card run uses Auto. WebChat's sandbox, rulebook and restrict
 in the code behind one switch, and nothing uses them. The page offers no restricted setup. Two
 things stay: Antigravity refuses a folder with `.agents/mcp_config.json`, and an ACP turn answers
 only through `submit_answer`. Why: the owner wants the agent to work like the harness itself, and
-T3 Code runs agents the same way, as the user with no sandbox.
+T3 Code runs agents the same way, as the user with no sandbox. The switch is `SANDBOX.on` in
+`agent/harness.ts`, read by `turnSetup`; the restricted tests turn it on. A chat that started
+restricted fails with a request to start a new one, since its session sits in a scratch copy.
 
 Cost: a teammate's card, or a file in the repository, can steer a harness that reads the owner's
 files and uses their logins. The owner's signed request and the brief they saw are the only check.
