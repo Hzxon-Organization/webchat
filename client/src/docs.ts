@@ -92,10 +92,25 @@ export interface Editing {
   isNew: boolean;
 }
 
-/** Locks a section and picks up the device's draft of it, if any. */
-export async function beginEditing(docId: string, section: string, saved: string, pos: number, isNew: boolean): Promise<Editing> {
-  await startEditing(docId, section);
-  return { id: section, pos, saved, isNew, text: (await loadDraft(draftName(docId, section))) || saved };
+/**
+ * Locks a section and reads it again under the lock, since a teammate may have saved it after the
+ * page showed `shown`, and a save writes the whole section. A draft this device kept comes back,
+ * unless it is only what the page showed. `card` is the section as the board reads it.
+ */
+export async function beginEditing(doc: ChatDoc, section: string, shown: string, pos: number, isNew: boolean): Promise<Editing & { card?: Card }> {
+  await startEditing(doc.id, section);
+  const card = isNew
+    ? undefined
+    : await boardCards(doc).then(
+        (all) => all.find((c) => c.id === section),
+        async (err) => {
+          await stopEditing(doc.id, section).catch(() => undefined);
+          throw err;
+        },
+      );
+  const saved = card?.text ?? shown;
+  const draft = await loadDraft(draftName(doc.id, section));
+  return { id: section, pos, saved, isNew, card, text: draft && draft !== shown ? draft : saved };
 }
 
 export async function stopEditing(docId: string, section: string) {

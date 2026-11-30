@@ -70,7 +70,7 @@ export function DocView({ doc }: { doc: ChatDoc }) {
   async function edit(id: string, saved: string, pos: number, isNew = false) {
     setError('');
     try {
-      setEditingSection(await beginEditing(doc.id, id, saved, pos, isNew));
+      setEditingSection(await beginEditing(doc, id, saved, pos, isNew));
     } catch (err) {
       setError((err as Error).message);
     }

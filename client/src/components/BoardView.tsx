@@ -59,7 +59,6 @@ import { askAgent, askFix, askLink, noteAdded, sendCardNote, startDirectChat, sy
 import {
   addCard,
   beginEditing,
-  boardCards,
   createBoard,
   loadCards,
   loadSections,
@@ -67,7 +66,6 @@ import {
   newSectionId,
   replaceSection,
   rewriteCard,
-  stopEditing,
   takeCard,
   type Editing,
 } from '../docs';
@@ -602,29 +600,13 @@ function BoardColumnView({
     // Told before the lock is asked for, so the other column cannot open an editor meanwhile.
     onEditing(true);
     try {
-      const section = await beginEditing(target.id, id, saved, pos, false);
-      // Read again under the lock: the card may have changed since it was shown, and a draft on the device may be older still.
-      const card =
-        column === 'roadmap'
-          ? await boardCards(target).then(
-              (all) => all.find((c) => c.id === id),
-              async (err) => {
-                await stopEditing(target.id, id).catch(() => undefined);
-                throw err;
-              },
-            )
-          : undefined;
+      const { card, ...section } = await beginEditing(target, id, saved, pos, false);
       const lines = card?.reviews.map((r) => r.line) ?? [];
+      // A draft on the device may be older than the card, so it gets the review lines that stand now.
       setEditing({
         doc: target,
         lines,
-        section: card
-          ? {
-              ...section,
-              saved: card.text,
-              text: section.text === saved ? card.text : keepReviews(section.text, lines),
-            }
-          : section,
+        section: column === 'roadmap' && section.text !== section.saved ? { ...section, text: keepReviews(section.text, lines) } : section,
       });
     } catch (err) {
       onEditing(false);
