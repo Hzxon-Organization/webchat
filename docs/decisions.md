@@ -28,14 +28,15 @@ separate communities. A class, a club or a group of friends each runs its own de
 
 ### D-003: Free hosting stays possible; the owner's deployment runs on a VPS
 
-Status: Accepted 2026-11-01 in 74d53ff. Changed 2026-11-29 in #320: the owner's deployment left Vercel.
+Status: Accepted 2026-11-01 in 74d53ff. Changed 2026-11-29 in #320: the owner's deployment left Vercel. Changed 2026-12-01 in #345: a commit deploys once CI passes on it (D-170).
 
 WebChat can run at no cost: Vercel's Hobby plan for the app and Supabase's free Postgres for the
 data, with the function in Singapore (`sin1` in `vercel.json`), the database's region. A
 self-hosted Node process with PGlite or any Postgres is the alternative. The owner's deployment
 takes it since the Hobby plan's limits disabled the Vercel one on 2026-11-29: a Tencent Cloud VPS
 in Tokyo with Postgres 18 beside it, at a Tailscale Funnel address, set up by `deploy/setup.sh`.
-It builds main within 5 minutes of a merge and keeps the build before when the new one fails.
+It deploys a commit of main once CI passes on it (D-170) and keeps the build before when the new
+one fails.
 
 Cost: Vercel Hobby is for personal, non-commercial use. Supabase pauses a free project after about a
 week without activity. Hobby cron jobs run only once a day (D-034). The free plan's limits are the
@@ -2534,3 +2535,16 @@ The plugin's agent had a second host: `npm run agent -- serve` built the same cl
 skills. The plugin stayed the first install, and the daemon served a laptop with no Claude Code
 window to keep open. Why: the trusted half of the agent ran only inside a Claude Code session,
 whatever harness a laptop had.
+
+### D-170: A commit of main deploys once CI's checks pass on it
+
+Status: Proposed 2026-12-01 in #345. It changes D-003.
+
+CI's `deploy` job runs after `checks` on a push to main, on the Linux runner in its LXD container.
+It writes the commit to a folder the container shares with the server, `/srv/webchat/trigger`, and
+the server's `webchat-deploy.path` unit runs `deploy.sh`. The script deploys that commit, not
+main's tip, and only when it is on main. A deploy that finds a newer commit written meanwhile runs
+again. Root's 5-minute cron that deployed main is gone. Why: cron deployed main whether or not its
+checks passed, and merges with an admin bypass land before CI runs. The container gets no access to
+the server but that folder, so the worst it can do is redeploy a commit already on main. Cost: while
+the Linux runner is down nothing deploys, until it is back or `sudo webchat-deploy` runs by hand.
