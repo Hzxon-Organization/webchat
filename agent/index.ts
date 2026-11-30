@@ -114,6 +114,8 @@ async function main([command, ...args]: string[]) {
     case 'pair':
       return pairAsRole();
     case 'setup':
+      // Off the process list, where another local account could read the pairing code and file its own pairing first.
+      process.title = 'webchat-agent setup';
       return setup(args[0], { home, program: isSea() ? process.execPath : '' });
     case 'doctor':
       return doctor(home);

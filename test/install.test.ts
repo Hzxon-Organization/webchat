@@ -13,7 +13,7 @@ import { gzipSync } from 'node:zlib';
 import { beforeEach, test } from 'node:test';
 
 const name = `webchat-agent-${process.platform}-${process.arch}.gz`;
-const program = '#!/bin/sh\nif [ "$1" = --version ]; then echo 9.9.9; else echo "handed over: $*"; fi\n';
+const program = '#!/bin/sh\nif [ "$1" = --version ]; then echo 9.9.9; else echo "handed over: $*"; echo "parent: $(ps -o args= -p $PPID)"; fi\n';
 let release: string;
 let home: string;
 
@@ -38,6 +38,13 @@ test('the installer puts the checked file on the laptop and hands over to setup'
   assert.match(stdout, /Installed webchat-agent 9\.9\.9/);
   assert.match(stdout, /handed over: setup the-code/);
   assert.equal(await fs.readFile(path.join(home, '.local/bin/webchat-agent'), 'utf8'), program);
+});
+
+test('the installer ends before setup runs, so no process of it lists the pairing code', async () => {
+  const { stdout } = await install();
+  assert.match(stdout, /^parent: /m);
+  assert.doesNotMatch(stdout, /^parent: .*the-code/m);
+  assert.deepEqual(await fs.readdir(path.join(home, '.local/bin')), ['webchat-agent']);
 });
 
 test('the installer installs nothing when a byte changed', async () => {
