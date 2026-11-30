@@ -2155,11 +2155,36 @@ describe('chat server', () => {
     assert.equal(studyLeft.needsNewKey, true);
     assert.equal(bobView.conversations.find((c) => c.id === thesis.data.channel.id)!.needsNewKey, true);
     assert.deepEqual(bobView.projects.find((p) => p.id === thesis.data.project.id)!.memberIds, [bob.id]);
-    const { deleted, displayName, keys } = bobView.users.find((u) => u.id === deletedId)!;
-    assert.deepEqual({ deleted, displayName, keys }, { deleted: true, displayName: 'Deleted account', keys: null });
+    const { deleted, displayName } = bobView.users.find((u) => u.id === deletedId)!;
+    assert.deepEqual({ deleted, displayName }, { deleted: true, displayName: 'Deleted account' });
     const addBack = await bob.request<{ error?: string }>('POST', `/conversations/${study.data.id}/members`, { userIds: [deletedId] });
     assert.equal(addBack.data.error, 'Person not found.', 'a deleted account cannot be added to a chat');
     assert.ok(!(await alice.request<BootstrapDTO>('GET', '/bootstrap')).data.conversations.some((c) => c.id === direct.data.id));
+  });
+
+  test('a deleted account keeps its public keys, so the people it leaves give its chats a new key and still read it', async () => {
+    const hana = new Client(baseUrl, 'hana');
+    assert.equal((await hana.register()).status, 201);
+    const key = await hana.newChatKey([hana, bob, carol].map((c) => ({ id: c.id, keys: keysOf(c) })));
+    const group = (await hana.request<ConversationDTO>('POST', '/conversations/group', { title: 'Reading group', memberIds: [bob.id, carol.id], key })).data;
+    hana.chatKeys.set(group.id, { keyId: key.keyId, key: await importChatKey(key.raw) });
+    const said = (await hana.send(group.id, 'Chapter 3 by Friday')).data;
+    assert.equal((await hana.request('PUT', `/conversations/${group.id}/owner`, { userId: bob.id })).status, 200);
+    const db = await openDb(instance.sql);
+    const before = await db.stamp(alice.id);
+    assert.equal((await hana.request('DELETE', '/auth/account')).status, 204);
+    assert.notEqual(await db.stamp(alice.id), before, 'a page that shares no chat with the account still learns it is gone');
+
+    // Hana wrapped every copy of the group's key and signed her message: opening either needs her public keys.
+    const bobView = (await bob.request<BootstrapDTO>('GET', '/bootstrap')).data;
+    const listed = bobView.users.find((u) => u.id === hana.id)!.keys;
+    assert.deepEqual(listed, keysOf(hana));
+    const waiting = bobView.conversations.find((c) => c.id === group.id)!;
+    const rekeyed = await bob.request<ConversationDTO>('PUT', `/conversations/${group.id}/key`, await bob.rotateChatKey(waiting, listed!, [bob, carol]));
+    assert.equal(rekeyed.status, 200, JSON.stringify(rekeyed.data));
+    const carolView = await viewOf(carol, group.id);
+    await carol.openChatKey(carolView, keysOf(bob));
+    assert.equal(await carol.read(said, listed!, carolView), 'Chapter 3 by Friday');
   });
 
   /** Encrypts a file as a page does and uploads the ciphertext to the address the server gives. */

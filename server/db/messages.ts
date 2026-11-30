@@ -162,7 +162,8 @@ export function messagesQueries(sql: Sql, { markRead }: Helpers) {
              (SELECT COALESCE(SUM(last_event_id), 0) FROM webchat.conversations WHERE id IN (SELECT conversation_id FROM mine)) AS messages,
              (SELECT COUNT(*)::int FROM webchat.conversations
                WHERE id IN (SELECT conversation_id FROM mine) AND key_id IS NOT NULL) AS keyed,
-             (SELECT COUNT(*)::int FROM webchat.users WHERE dh_public IS NOT NULL) AS "withKeys",
+             -- A deleted account keeps its public keys, so it leaves this count for pages to learn it is gone.
+             (SELECT COUNT(*)::int FROM webchat.users WHERE dh_public IS NOT NULL AND deleted_at IS NULL) AS "withKeys",
              -- BIGINT, so two INTEGER pointers near the top of their range cannot overflow the sum.
              (SELECT COALESCE(SUM(last_read_id::bigint + last_delivered_id), 0) FROM webchat.members
                WHERE conversation_id IN (SELECT conversation_id FROM mine)) AS pointers,
