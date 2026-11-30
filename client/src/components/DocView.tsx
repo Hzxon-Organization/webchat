@@ -338,7 +338,7 @@ export function SectionEditor({
     <div
       className="doc-section doc-editor"
       onKeyDown={(e) => {
-        if (e.key === 'Escape') void cancel();
+        if (e.key === 'Escape' && !e.nativeEvent.isComposing) void cancel();
       }}
     >
       <textarea

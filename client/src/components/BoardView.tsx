@@ -1455,7 +1455,7 @@ function NewCardForm({
       <div
         className="doc-section doc-editor"
         onKeyDown={(e) => {
-          if (e.key === 'Escape') onCancel();
+          if (e.key === 'Escape' && !e.nativeEvent.isComposing) onCancel();
         }}
       >
         {preview ? (

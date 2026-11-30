@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, test } from 'node:test';
+import * as React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 
 // client/src/docs.ts reaches modules that touch the browser when they load, so these stand in for
 // it. attention.ts checks every 10 seconds whether the user looks, which would keep Node running.
@@ -21,6 +23,7 @@ const clientDocs = '../client/src/docs.ts';
 const clientApi = '../client/src/api.ts';
 const clientKeyring = '../client/src/e2ee/keyring.ts';
 const clientKeystore = '../client/src/e2ee/keystore.ts';
+const docView = '../client/src/components/DocView.tsx';
 const { beginEditing, startEditing, stopEditing } = await import(clientDocs);
 const { api } = await import(clientApi);
 const { keyring } = await import(clientKeyring);
@@ -97,5 +100,37 @@ describe('Editing sessions in client/src/docs.ts, of which a tab renews one (R-0
     await startEditing('doc1', 's2');
     await stopEditing(closed);
     assert.deepEqual(calls, ['lock doc1 s1', 'lock doc1 s2', 'unlock doc1 s1']);
+  });
+});
+
+describe('The section editor in client/src/components/DocView.tsx', () => {
+  test('Escape while an input method composes text leaves the editor open, and Escape after it cancels', async () => {
+    // tsx compiles JSX to calls of a global React. This one keeps the editor's key handler, since
+    // nothing renders it in a page. Astryx's components ask for an animation frame when they load.
+    const { createElement } = React;
+    let keyDown = (_event: object) => {};
+    Object.assign(globalThis, {
+      requestAnimationFrame: (run: () => void) => setTimeout(run),
+      React: {
+        ...React,
+        createElement: (type: unknown, props: { onKeyDown?: typeof keyDown } | null, ...children: unknown[]) => {
+          if (type === 'div' && props?.onKeyDown) keyDown = props.onKeyDown;
+          return (createElement as (...args: unknown[]) => unknown)(type, props, ...children);
+        },
+      },
+    });
+    const { SectionEditor } = await import(docView);
+    const session = await startEditing('doc1', 's1');
+    let closed = 0;
+    const editing = { id: 's1', pos: 1, saved: 'Hello', text: 'Hello', isNew: false, session };
+    renderToStaticMarkup(createElement(SectionEditor, { doc, editing, onClose: () => closed++ }));
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+    keyDown({ key: 'Escape', nativeEvent: { isComposing: true } });
+    await settle();
+    assert.deepEqual([closed, calls], [0, ['lock doc1 s1']]);
+    keyDown({ key: 'Escape', nativeEvent: { isComposing: false } });
+    await settle();
+    assert.deepEqual([closed, calls], [1, ['lock doc1 s1', 'unlock doc1 s1']]);
   });
 });
