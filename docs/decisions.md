@@ -2355,6 +2355,85 @@ with EPERM rather than killing Node, so libuv and V8 fall back. Cost: a server c
 process, opens another kind of socket or writes outside the files folder works in development but
 fails in production, until the unit allows it.
 
+### D-165: Every turn runs in its owner's own harness setup, with no sandbox of WebChat's
+
+Status: Proposed 2026-11-30 in #332. It changes D-097, D-115, D-157 and D-162.
+
+Every turn of every linked harness runs as its owner runs that harness in a terminal: a card run,
+a fix round and a conversation alike, with their settings, hooks, plugins, MCP servers and
+permission rules. A card run uses Auto. WebChat's sandbox, rulebook and restricted arguments stay
+in the code behind one switch, and nothing uses them. The page offers no restricted setup. Two
+things stay: Antigravity refuses a folder with `.agents/mcp_config.json`, and an ACP turn answers
+only through `submit_answer`. Why: the owner wants the agent to work like the harness itself, and
+T3 Code runs agents the same way, as the user with no sandbox.
+
+Cost: a teammate's card, or a file in the repository, can steer a harness that reads the owner's
+files and uses their logins. The owner's signed request and the brief they saw are the only check.
+A card run has no browser lab, so no screenshots, and the picks of D-115 no longer apply.
+
+### D-166: The agent runs as its owner in one process, and the locked room is out of use
+
+Status: Proposed 2026-11-30 in #332. It changes D-085, D-151, D-154 and D-155.
+
+The agent is one process that runs as its owner, started by a login service. It holds the agent's
+keys in the owner's folder and runs the harnesses itself. Setup makes no account or group, runs
+nothing as root and asks for no password. `webchat-agent update` follows the server's release as
+the owner. The locked room's code and tests stay in the repository, and no command reaches them.
+A laptop with a room removes it with `webchat-agent uninstall` and pairs again; nothing is moved.
+Why: a harness installs with one line and no administrator, and the room has no Windows version.
+With no sandbox (D-165), a session already reads the owner's folders.
+
+Cost: a session can read the agent's keys and act as the agent in WebChat, and can replace the
+agent's program. A laptop's other accounts are kept out only by the folder's mode. Every laptop
+that has the agent must install it again.
+
+### D-167: The agent uses its owner's own GitHub login
+
+Status: Proposed 2026-11-30 in #332. It changes D-092, D-105 and D-151.
+
+The agent fetches, pushes and opens pull requests with the `git` and `gh` its owner already has,
+signed in as them. Setup installs no `gh` and offers no device sign-in for a second account. A
+pull request from a card run is its owner's. The agent still pushes only the run's `agent/*`
+branch, never forced, and never merges. Why: one sign-in fewer at setup, and the agent reaches
+exactly what its owner reaches, as their own harness does.
+
+Cost: GitHub lets nobody approve their own pull request, so the owner cannot approve their agent's
+work there; a teammate must, or the owner merges without an approval. D-105 told the owner's
+reviews from the agent's own by the login, which no longer differ, so how a fix round starts must
+be decided again. A harness can push with that login too, outside the agent's rules.
+
+### D-168: The desktop app is Electron, shows the server's page and holds the agent
+
+Status: Proposed 2026-11-30 in #332. It changes D-004 and D-093.
+
+WebChat ships a desktop app for macOS, Windows and Linux. It is Electron, and its window shows
+the page of the one WebChat its owner runs, at an address built into the app. The agent runs in
+the app's Node process. The page and the agent talk through the app, with no local port, in the
+same signed, sealed messages they send through the server, which stays the path for other
+devices. The app carries the pairing code from the page to the agent, and the owner approves with
+one click. Why: Electron's Node runs the agent with no second program, its Chromium gives Web
+Crypto, IndexedDB and the service worker one behaviour on every system, and T3 Code is a working
+example. Tauri was considered: it adds Rust and three web engines to test.
+
+Cost: a download of about 100 MiB, signing certificates for two systems, and a Windows machine to
+build on. A local connection stays open, which D-004 forbade for the server only.
+
+### D-169: An agent answers in a group, at first only its owner's mention
+
+Status: Proposed 2026-11-30 in #332. It changes D-089 and D-102.
+
+An agent that its owner added to a group or a channel answers there when its owner mentions it,
+and every member reads the answer. The mention is checked as a prompt is: the owner's signature,
+a send time within 10 minutes, once. A mention by anyone else does nothing. Later, such a mention
+gets a talk-only answer: from the chat and the board, with no tools, files, commands or GitHub.
+The agent keeps no memory of its own; the harness's is what it has. Why: the owner wants the agent
+to be an assistant in the chat, and an agent that obeyed a teammate would run as its owner, with
+no sandbox (D-165). Asking the owner to approve each teammate's
+request was considered and set aside.
+
+Cost: the agent holds the key of every chat it is in, and what was said there reaches the AI
+provider of its harness when it answers, which the README's list gains.
+
 ## Superseded
 
 ### D-028: No leaving or removal before key rotation

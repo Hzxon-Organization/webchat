@@ -61,6 +61,63 @@ user's own (`comparePulls` only looks at the last commenter).
 
 Done when: a comment-only review on the fake GitHub becomes an event, and a test proves it.
 
+### R-075: Every turn runs in its owner's own harness setup
+
+Status: Ready. Asked by the owner on 2026-11-30 (D-165).
+
+The agent should feel like the harness its owner already uses. Today only a typed question can run
+in the owner's own setup, and only after they turn it on for a harness (D-157). A card run, a fix
+round, Check again and `webchat-agent card` run in WebChat's sandbox, with none of the owner's
+settings, hooks, plugins or MCP servers.
+
+It covers every turn of every linked harness:
+
+- Claude Code and Codex run a card's turns as `Turn.own` does today, in the card's worktree.
+- A card run has no mode picker, so it runs in Auto, the mode the page picks first in own setup.
+- Hermes and Antigravity gain an own-setup path in the ACP adapter: no credential filter on their
+  environment, no isolation arguments, and their permission requests go to the owner with no
+  rulebook in front. `submit_answer` stays, since an ACP turn answers only through it.
+- Antigravity still refuses a folder that holds `.agents/mcp_config.json`.
+- The sandbox, the rulebook and the restricted arguments stay in the code behind one switch, with
+  their tests, and nothing uses them.
+- The page drops the choice between restricted and own setup, and the per-harness switch in Agent
+  settings. The README says what a run can now reach.
+
+A card run then has no browser lab, so it sends no screenshots (D-122, D-125), and the owner's
+picks of CLAUDE.md, skills and attribution no longer apply: their own settings decide.
+
+Done when a card run and a conversation with each of the four harnesses run with the owner's own
+setup, a card run asks only what Auto leaves open, and the tests of the restricted path still pass
+with the switch on.
+
+### R-078: An agent answers its owner's mention in a group or a channel
+
+Status: Ready. Asked by the owner on 2026-11-30 (D-169).
+
+An agent answers only in its owner's direct chat with it (D-102), so its answers never reach the
+team unless the owner copies them. The owner wants the agent to be an assistant in the chat, as
+Hermes is in a messaging app and as the Grok bot is in a thread.
+
+It covers:
+
+- The owner adds their agent to a group or a channel, as a member. It gets the chat's key as any
+  member does (rule 5), and shows in the member list.
+- A message from the owner that mentions their agent, in a chat the agent is in, is a prompt. The
+  agent checks it as it checks a prompt today: its owner's signature, a send time within 10
+  minutes, once per client id (D-089, K-47).
+- The answer is a message in that chat, which every member reads.
+- A mention by anyone else changes nothing and gets no answer. The talk-only agent
+  (R-079) changes that later.
+- What the turn reads of the chat, and how much, is fenced as teammates' text (D-104).
+- The README's "What it does not protect against" gains a line: what was said in a chat with an
+  agent in it reaches the AI provider of that agent's harness when it answers.
+
+The agent keeps no memory of its own across conversations. The harness's own memory is what it has.
+
+Done when the owner's mention in a group of three gets an answer there that the other two read,
+a teammate's mention gets none, and a mention in a chat the agent is not in tells the owner to add
+it.
+
 ## Ideas
 
 ### R-004: Private channels
@@ -231,6 +288,89 @@ Scope:
 
 Done when: each of these works from the window, signed where it changes what runs, and the
 rules files name the new fields.
+
+### R-076: The agent installs as one program that runs as its owner
+
+Status: Blocked. Waits for R-075. Asked by the owner on 2026-11-30 (D-166, D-167).
+
+Setup asks for an administrator's password, makes the hidden account `_webchat`, installs two
+system services and a login service, and asks for a second GitHub sign-in. A laptop without an
+administrator cannot run the agent, and Windows has no version of any of it. A harness installs
+with one line and runs as its owner. The agent should too.
+
+It covers:
+
+- One process as the owner holds the keys and runs the harnesses, as `webchat-agent dev` does
+  today. The shipped program may run it, and a login service starts it: a LaunchAgent on a Mac, a
+  `systemd --user` unit on Linux.
+- The agent's account and its files live in the owner's folder. Setup makes no account or group
+  and runs nothing with `sudo`.
+- The agent uses the owner's own `git` and `gh` login. Setup installs no `gh` and asks for no
+  device sign-in.
+- `webchat-agent update` moves the program to the server's release as the owner, and the login
+  service runs it on a schedule. Nothing runs as root.
+- An install from before is removed, not moved: `webchat-agent uninstall` takes the room away with
+  the administrator's password one last time, and the owner pairs again.
+- The locked room's code and tests stay in the repository, and no command reaches them.
+- `doctor`, `status` and the README's "On your laptop" section follow.
+
+Done when the line in the Connect dialog installs and pairs the agent on a Mac and on Linux with no
+password, the agent shows online after a restart of the laptop, a card run opens its pull request
+with the owner's login, and the agent follows a newer release by itself.
+
+### R-077: WebChat as a desktop app with the agent inside
+
+Status: Blocked. Waits for R-076. Asked by the owner on 2026-11-30 (D-168).
+
+Even the simple install needs a terminal, and Windows has no agent outside WSL2. T3 Code
+(github.com/pingdotgg/t3code, read at bc7396c2) shows the shape that fits: an Electron app that
+bundles its server, runs the agents as the user, and ships installers for macOS, Windows and Linux.
+
+It covers:
+
+- An Electron app whose window shows the page of the one WebChat its owner runs. The address is
+  built in, so the app asks nothing on first start.
+- The agent runs inside the app's own Node process, as the simple install runs it.
+- The page and the agent talk through the app, with no local port. They send the same signed,
+  sealed messages they send through the server today, which the agent checks the same way. Other
+  devices still reach the agent through the server.
+- Pairing takes one click: the app carries the pairing code from the page to the agent, and the
+  owner still approves the agent in the page.
+- Installers and an update feed for macOS, Windows and Linux.
+- On Windows the agent's socket becomes a named pipe, as `agent/answer.ts` already uses.
+
+Open questions, to settle before the first pull request:
+
+- Whether a Windows build needs a Windows runner. `node --build-sea` builds from the Node that
+  runs it, and the release runners are a Mac and a Linux server.
+- The signing certificates for macOS and Windows, and who holds them.
+- How the app shows a notification, since the page's Web Push may not work inside Electron.
+
+Done when a new user on Windows downloads one installer, signs in, approves their agent with one
+click and runs a card, with no terminal.
+
+### R-079: A teammate's mention gets a talk-only answer from an agent
+
+Status: Blocked. Waits for R-078. Asked by the owner on 2026-11-30 (D-169).
+
+Once an agent answers its owner in a group, teammates will mention it too, and get silence. An
+agent that obeyed them would run as its owner, with their files and their GitHub login, since no
+sandbox holds it (D-165).
+
+It covers a second kind of turn, for a mention by a member who is not the agent's owner:
+
+- It answers from the chat and the board alone. It has no tools: no files, no commands, no
+  GitHub and no MCP servers, and it runs in an empty folder, not in a folder of the owner's.
+- Each harness adapter says whether it can run such a turn and how it proves it. An agent whose
+  harness cannot gives no answer.
+- The owner can turn it off for their agent, and can see what teammates asked it.
+- A limit on how often a teammate may ask, since each answer spends the owner's subscription.
+
+Open question: whether the mention needs the teammate's signature checked as an owner's prompt
+is, and against which pinned keys (D-110).
+
+Done when a teammate's mention gets an answer in the chat, and a mention that asks the agent to
+read a file or run a command gets an answer that says it cannot.
 
 ## Known issues
 
