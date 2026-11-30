@@ -451,9 +451,15 @@ export function unpadContent(plain: Uint8Array): Uint8Array {
 }
 
 // Plain messages keep the original header, so their signatures from before kinds existed still check.
-const header = (meta: MessageMeta, keyId: string) =>
-  `webchat/msg/v1|conv:${meta.conversationId}|kid:${keyId}|from:${meta.senderId}|urgent:${meta.urgent ? 1 : 0}|cid:${meta.clientId}` +
-  (meta.kind && meta.kind !== 'message' ? `|kind:${meta.kind}` : '');
+// The server has only ever taken base64url client ids, and one that held "|kind:events" would let it
+// pass a kind's message off as a plain one under the same signature (D-016).
+const header = (meta: MessageMeta, keyId: string) => {
+  if (!/^[\w-]*$/.test(meta.clientId)) throw new TamperedMessageError('client id is not base64url');
+  return (
+    `webchat/msg/v1|conv:${meta.conversationId}|kid:${keyId}|from:${meta.senderId}|urgent:${meta.urgent ? 1 : 0}|cid:${meta.clientId}` +
+    (meta.kind && meta.kind !== 'message' ? `|kind:${meta.kind}` : '')
+  );
+};
 
 /** Pads and encrypts JSON content under a header, then signs the header with the ciphertext. */
 async function seal(chatKey: CryptoKey, keyId: string, signPrivate: CryptoKey, head: string, content: object): Promise<EnvelopeDTO> {

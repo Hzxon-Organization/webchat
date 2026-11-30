@@ -4,11 +4,21 @@ export interface Span {
   text: string;
 }
 
-// A fenced block, whose first line may name a language, then code spans, bold and italic. The block
-// takes the line break after it, since it shows as a block already. Stars next to letters or
-// digits stay plain, so 2*3*4 is not italic. `chatSpans` checks the star before a span by hand,
-// since Safari before 16.4 has no lookbehind and the page would not load on iOS 15 (D-052).
-const CHAT = /```(?:[\w+-]*\n)?([\s\S]*?)\n?```\n?|`([^`\n]+)`|\*\*(?=\S)([\s\S]*?\S)\*\*(?![\w*])|\*(?=[^\s*])([^*\n]*?\S)\*(?![\w*])/g;
+// The styles, tried in this order where a span may start: a fenced block, whose first line may name
+// a language, then code spans, bold and italic. The block takes the line break after it, since it
+// shows as a block already. Stars next to letters or digits stay plain, so 2*3*4 is not italic.
+// `chatSpans` checks the character before a star by hand, since Safari before 16.4 has no
+// lookbehind and the page would not load on iOS 15 (D-052).
+const STYLES = [
+  ['block', /```(?:[\w+-]*\n)?([\s\S]*?)\n?```\n?/y],
+  ['code', /`([^`\n]+)`/y],
+  ['bold', /\*\*(?=\S)([\s\S]*?\S)\*\*(?![\w*])/y],
+  ['italic', /\*(?=[^\s*])([^*\n]*?\S)\*(?![\w*])/y],
+] as const;
+const START = /[`*]/g;
+// The text up to the last ** that can end bold. Bold is tried only before it: past it, each ** would
+// search to the end of the text in vain, and a long message of them would take seconds to show.
+const BOLD_END = /^[\s\S]*\S\*\*(?![\w*])/;
 
 /**
  * Splits a chat message into the styles chat shows: a small subset of what docs render, with no
@@ -16,20 +26,22 @@ const CHAT = /```(?:[\w+-]*\n)?([\s\S]*?)\n?```\n?|`([^`\n]+)`|\*\*(?=\S)([\s\S]
  */
 export function chatSpans(text: string): Span[] {
   const out: Span[] = [];
+  const boldEnd = BOLD_END.exec(text)?.[0].length ?? 0;
   let last = 0;
-  CHAT.lastIndex = 0;
-  for (let match; (match = CHAT.exec(text)); ) {
-    const [whole, block, code, bold, italic] = match;
-    if (block === undefined && code === undefined && /[\w*]/.test(text[match.index - 1] ?? '')) {
-      CHAT.lastIndex = match.index + 1;
-      continue;
+  for (START.lastIndex = 0; START.exec(text); ) {
+    const at = START.lastIndex - 1;
+    if (text[at] === '*' && /[\w*]/.test(text[at - 1] ?? '')) continue;
+    for (const [style, pattern] of STYLES) {
+      // Its two stars, a character and the two that end it.
+      if (style === 'bold' && at + 5 > boldEnd) continue;
+      pattern.lastIndex = at;
+      const match = pattern.exec(text);
+      if (!match) continue;
+      if (at > last) out.push({ style: 'plain', text: text.slice(last, at) });
+      out.push({ style, text: match[1]! });
+      START.lastIndex = last = pattern.lastIndex;
+      break;
     }
-    if (match.index > last) out.push({ style: 'plain', text: text.slice(last, match.index) });
-    if (block !== undefined) out.push({ style: 'block', text: block });
-    else if (code !== undefined) out.push({ style: 'code', text: code });
-    else if (bold !== undefined) out.push({ style: 'bold', text: bold });
-    else out.push({ style: 'italic', text: italic! });
-    last = match.index + whole.length;
   }
   if (last < text.length) out.push({ style: 'plain', text: text.slice(last) });
   return out;

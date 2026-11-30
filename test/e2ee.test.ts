@@ -207,6 +207,23 @@ describe('end-to-end encryption', () => {
     assert.equal(opened.replyTo!.text.length, 160, 'a quote is cut to its limit');
   });
 
+  test('a client id is base64url, so the server cannot move the kind into it and keep the signature (D-016)', async () => {
+    const key = await importChatKey(newChatKeyBytes());
+    const keyId = newKeyId();
+    const meta: MessageMeta = { conversationId: 4, senderId: alice.id, urgent: false, clientId: 'U', kind: 'events' };
+    const envelope = await encryptMessage(key, keyId, alice.identity.signPrivate, meta, { text: 'Ran the tests.' });
+    // Both give the header "…|cid:U|kind:events".
+    const relabeled: MessageMeta = { ...meta, clientId: 'U|kind:events', kind: 'message' };
+    await assert.rejects(decryptContent(key, alice.identity.publicKeys.sign, relabeled, envelope), TamperedMessageError);
+    await assert.rejects(async () => encryptMessage(key, keyId, alice.identity.signPrivate, relabeled, 'Hi'), TamperedMessageError);
+    // Client ids as pages and agents make them, and a message from before client ids, still open.
+    for (const clientId of [crypto.randomUUID(), 'a-1_Z', '']) {
+      const plain = { ...meta, clientId, kind: undefined };
+      const sealed = await encryptMessage(key, keyId, alice.identity.signPrivate, plain, 'Hi');
+      assert.equal((await decryptContent(key, alice.identity.publicKeys.sign, plain, sealed)).text, 'Hi');
+    }
+  });
+
   test('a shared pull request travels inside the envelope, and a card that points elsewhere is dropped', async () => {
     const key = await importChatKey(newChatKeyBytes());
     const keyId = newKeyId();
@@ -289,7 +306,8 @@ describe('end-to-end encryption', () => {
     assert.equal(fileTypeOf('notes.txt', bytes(0x4d, 0x5a, 0x90)), null, 'a program named as text');
     assert.equal(fileTypeOf('setup.pdf', bytes(0x4d, 0x5a, 0x90)), null, 'a program renamed to .pdf');
     assert.equal(fileTypeOf('notes.txt', new Uint8Array([0xc3, 0x28])), null, 'text that is not UTF-8');
-    for (const name of ['page.html', 'logo.svg', 'setup.exe', 'run.sh', 'macro.docm', 'noextension']) {
+    // The last three name what every object has, not a type on the list.
+    for (const name of ['page.html', 'logo.svg', 'setup.exe', 'run.sh', 'macro.docm', 'noextension', 'photo.constructor', 'x.__proto__', 'a.toString']) {
       assert.equal(fileTypeOf(name, text('anything')), null, name);
     }
   });

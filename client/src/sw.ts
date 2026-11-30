@@ -46,11 +46,12 @@ function preview(text: string, length = 180): string {
 
 /**
  * Decrypts a pushed message with this device's chat key and checks the sender's signature. If
- * the key is not on this device yet, or the check fails, the notification says so without text.
+ * the key is not on this device yet, or the check fails, the notification says so without text,
+ * and it is not urgent: only the signature shows that the sender, not the server, made it so (D-016).
  */
-async function notificationBody(payload: PushPayload): Promise<{ body: string; progress?: boolean; ask?: string }> {
+async function notificationBody(payload: PushPayload): Promise<{ body: string; urgent: boolean; progress?: boolean; ask?: string }> {
   if (payload.kind !== 'message' || !payload.envelope) {
-    return { body: payload.body || (payload.urgent ? 'Urgent message. Open the chat to read it.' : 'New message') };
+    return { body: payload.body || (payload.urgent ? 'Urgent message. Open the chat to read it.' : 'New message'), urgent: payload.urgent };
   }
   const { envelope, conversationId, senderId, clientId } = payload;
   try {
@@ -60,9 +61,9 @@ async function notificationBody(payload: PushPayload): Promise<{ body: string; p
     if (!key || !senderKeys) throw new Error('Keys are not on this device yet.');
     const content = await decryptContent(key, senderKeys.sign, { conversationId, senderId, urgent: payload.urgent, clientId }, envelope);
     // A question stays until its owner answers; the server's tag is replaced by the next message in the chat, so only the page can name it (docs/decisions/harness-approvals.md).
-    return { body: payload.bodyPrefix + preview(previewOf(content)), progress: content.run?.kind === 'progress' || content.permit?.kind === 'settled', ask: content.permit?.kind === 'question' ? clientId : undefined };
+    return { body: payload.bodyPrefix + preview(previewOf(content)), urgent: payload.urgent, progress: content.run?.kind === 'progress' || content.permit?.kind === 'settled', ask: content.permit?.kind === 'question' ? clientId : undefined };
   } catch {
-    return { body: payload.bodyPrefix + (payload.urgent ? 'Urgent message. Open the chat to read it.' : 'New encrypted message') };
+    return { body: payload.bodyPrefix + 'New encrypted message', urgent: false };
   }
 }
 
@@ -114,7 +115,8 @@ self.addEventListener('push', (event) => {
       // Safari revokes a subscription after a few pushes that show nothing, so there every push
       // shows (D-047); the server already avoids sending those while it knows the user is looking.
       const invite = payload.kind === 'project' || payload.kind === 'group';
-      const quiet = someoneLooking && !payload.urgent && payload.kind !== 'test' && !invite;
+      const { body, urgent, progress, ask } = await notificationBody(payload);
+      const quiet = someoneLooking && !urgent && payload.kind !== 'test' && !invite;
       if (quiet && !(await showsEveryPushHere())) return;
 
       if (payload.unreadTotal !== null && 'setAppBadge' in self.navigator) {
@@ -123,24 +125,23 @@ self.addEventListener('push', (event) => {
 
       // A run's progress line, every half minute, is for the pane, not the lock screen; only Safari
       // shows it, since it revokes a subscription after pushes that show nothing (D-047).
-      const { body, progress, ask } = await notificationBody(payload);
       if (progress && !(await showsEveryPushHere())) return;
 
       const options: ExtendedNotificationOptions = {
         body,
         tag: ask ? `ask-${ask}` : payload.tag,
         renotify: true,
-        requireInteraction: payload.urgent || !!ask,
+        requireInteraction: urgent || !!ask,
         icon: '/icons/icon-192.png',
         badge: '/icons/badge-72.png',
         timestamp: payload.sentAt,
-        vibrate: payload.urgent ? [400, 150, 400, 150, 400, 150, 800] : [200, 100, 200],
+        vibrate: urgent ? [400, 150, 400, 150, 400, 150, 800] : [200, 100, 200],
         data: payload.url ? { url: payload.url } : { conversationId: payload.conversationId },
       };
       // The server rings an unread urgent message again every few seconds (D-079). Only Chromium
       // knows renotify; Firefox and Safari swap a notification under the same tag in silence, so
       // the old one closes first and the new one sounds.
-      if (payload.urgent) {
+      if (urgent) {
         for (const old of await self.registration.getNotifications({ tag: payload.tag })) old.close();
       }
       await self.registration.showNotification(payload.title, options);
