@@ -801,3 +801,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | R-074: A session in its owner's own setup warns when its changes overlap a draft | #319 |
 | K-74: An agent's card draft loses everything past 4,000 characters | Fixed |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
+| K-97: A send can slip past a removal's new key | #347 |
