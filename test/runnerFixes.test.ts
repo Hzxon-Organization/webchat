@@ -6,10 +6,25 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { claudeHarness } from '../agent/claude.ts';
-import { codexHarness } from '../agent/codex.ts';
+import { codexHarness, mcpServerNames } from '../agent/codex.ts';
 import { FAKE_CLAUDE, FAKE_CODEX } from './fakes.ts';
 
 const SCHEMA = { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] };
+
+test('Codex: a restricted run finds each MCP server of the config to turn off, in every form TOML has for one', () => {
+  const forms: Record<string, string[]> = {
+    '[mcp_servers.plain]\ncommand = "a"\n[mcp_servers.plain.env]\nA = "1"': ['plain'],
+    '[ mcp_servers . spaced ]\ncommand = "a"': ['spaced'],
+    "[mcp_servers.'literal']\ncommand = 'a'": ['literal'],
+    '["mcp_servers"."odd.name"] # a comment\ncommand = "a"': ['odd.name'],
+    'mcp_servers.dotted.command = "a"\nmcp_servers.dotted.args = ["-y"]': ['dotted'],
+    '[mcp_servers]\ninline = { command = "a", args = ["b, c"] }\nkeyed.command = "d"': ['inline', 'keyed'],
+    'mcp_servers = { first = { command = "a", env = { A = "1" } }, "second one" = { url = "b" } }': ['first', 'second one'],
+    // None in a comment, in a string, or under another table.
+    '# [mcp_servers.commented]\nnote = """\n[mcp_servers.quoted]\n"""\n[profiles.p]\nmcp_servers.nested.command = "a"': [],
+  };
+  for (const [config, names] of Object.entries(forms)) assert.deepEqual(mcpServerNames(config), names, config);
+});
 
 for (const [name, fake, harnessOf] of [['Codex', FAKE_CODEX, codexHarness], ['Claude Code', FAKE_CLAUDE, claudeHarness]] as const) {
   test(`${name}: a cancel while the process opens fails the turn before it starts`, async () => {

@@ -39,8 +39,51 @@ function strictSchema(schema: Schema): object {
   return { ...schema, properties: Object.fromEntries(properties), required: Object.keys(schema.properties), additionalProperties: false };
 }
 
-/** The names of the MCP servers a Codex config lists, from its table headers: `[mcp_servers.name]`. */
-export const mcpServerNames = (config: string) => [...new Set([...config.matchAll(/^\s*\[mcp_servers\.(?:"([^"]+)"|([\w-]+))/gm)].map((m) => (m[1] ?? m[2])!))];
+/** A TOML key: bare, or in quotes. */
+const TOML_KEY = /[\w-]+|"(?:[^"\\]|\\.)*"|'[^']*'/g;
+/** A dotted key or a table's name, such as `mcp_servers . "my server"`. */
+const TOML_PATH = `(?:${TOML_KEY.source})(?:\\s*\\.\\s*(?:${TOML_KEY.source}))*`;
+const TOML_HEADER = new RegExp(`^\\s*\\[\\[?\\s*(${TOML_PATH})\\s*\\]\\]?\\s*$`);
+const TOML_PAIR = new RegExp(`^\\s*(${TOML_PATH})\\s*=(.*)$`);
+/** The parts of a dotted key, without their quotes. */
+const tomlKeys = (dotted: string) => [...dotted.matchAll(TOML_KEY)].map(([key]) => key.replace(/^(["'])([\s\S]*)\1$/, '$2'));
+
+/** The first key of each pair at the top of an inline table, as in `{ a = …, "b".c = … }`. */
+function inlineKeys(value: string) {
+  const keys: string[] = [];
+  let depth = 0;
+  let next = false;
+  for (const [token] of value.matchAll(new RegExp(`${TOML_KEY.source}|\\S`, 'g'))) {
+    if (next) keys.push(...tomlKeys(token));
+    next = false;
+    if (token === '{' || token === '[') next = ++depth === 1 && token === '{';
+    else if (token === '}' || token === ']') depth--;
+    else if (token === ',') next = depth === 1;
+  }
+  return keys;
+}
+
+/**
+ * The names of the MCP servers a Codex config lists, in each form TOML has for them: a
+ * `[mcp_servers.name]` header, a dotted key, or a key of `[mcp_servers]` or of an inline table.
+ * Each is turned off by name, so a name missed leaves its server on in a restricted run.
+ */
+export function mcpServerNames(config: string) {
+  const names = new Set<string>();
+  let table: string[] = [];
+  // A multi-line string is a value, and a line of it could read as a header.
+  for (const raw of config.replace(/"""[\s\S]*?"""|'''[\s\S]*?'''/g, '""').split('\n')) {
+    // Without its comment: a # outside a string.
+    const line = raw.replace(/("(?:[^"\\]|\\.)*"|'[^']*')|#.*/g, (_, quoted?: string) => quoted ?? '');
+    const header = TOML_HEADER.exec(line);
+    const pair = TOML_PAIR.exec(line);
+    if (header) table = tomlKeys(header[1]!);
+    const key = header ? table : pair ? [...table, ...tomlKeys(pair[1]!)] : [];
+    if (key[0] !== 'mcp_servers') continue;
+    for (const name of key.length > 1 ? [key[1]!] : pair ? inlineKeys(pair[2]!) : []) names.add(name);
+  }
+  return [...names];
+}
 
 /**
  * The server's arguments. The owner's hooks and MCP servers stay off, as for Claude Code (D-115):
