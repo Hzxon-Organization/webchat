@@ -306,7 +306,8 @@ describe('end-to-end encryption', () => {
     assert.equal(fileTypeOf('notes.txt', bytes(0x4d, 0x5a, 0x90)), null, 'a program named as text');
     assert.equal(fileTypeOf('setup.pdf', bytes(0x4d, 0x5a, 0x90)), null, 'a program renamed to .pdf');
     assert.equal(fileTypeOf('notes.txt', new Uint8Array([0xc3, 0x28])), null, 'text that is not UTF-8');
-    for (const name of ['page.html', 'logo.svg', 'setup.exe', 'run.sh', 'macro.docm', 'noextension']) {
+    // The last three name what every object has, not a type on the list.
+    for (const name of ['page.html', 'logo.svg', 'setup.exe', 'run.sh', 'macro.docm', 'noextension', 'photo.constructor', 'x.__proto__', 'a.toString']) {
       assert.equal(fileTypeOf(name, text('anything')), null, name);
     }
   });
