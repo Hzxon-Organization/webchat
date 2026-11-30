@@ -8,7 +8,7 @@ import { linkify } from './format';
 const LIST_ITEM = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
 const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
 const FENCE = /^\s*(```|~~~)/;
-const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
+const HEADING = /^(#{1,6})\s+(.*)/s;
 const RULE = /^\s*([-*_])(\s*\1){2,}\s*$/;
 const QUOTE = /^\s*>/;
 // Quotes and lists nest by calling blocks again, so past this depth the rest shows as text: a line
@@ -74,7 +74,9 @@ function blocks(lines: string[], level = 0): ReactNode[] {
       i = end + 1;
     } else if (heading) {
       const Tag = `h${heading[1]!.length}` as 'h1';
-      out.push(<Tag key={key}>{inline(heading[2]!)}</Tag>);
+      // The closing #s and spaces come off one step at a time: a single regex ending in \s*#*\s*$
+      // backtracks over a long run of spaces for minutes. [^#] keeps the # step linear too.
+      out.push(<Tag key={key}>{inline(heading[2]!.trimEnd().replace(/(^|[^#])#+$/, '$1').trimEnd())}</Tag>);
       i++;
     } else if (RULE.test(line)) {
       out.push(<hr key={key} />);
