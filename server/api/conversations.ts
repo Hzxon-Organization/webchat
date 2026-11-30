@@ -26,6 +26,7 @@ export function conversationsRoutes(router: Router, { db, push, config, sweepFil
 
   router.post('/conversations/group', requireAuth, async (req, res) => {
     const me = currentUser(res);
+    if (me.agent_owner !== null) throw new HttpError(403, 'An agent cannot own a project or group.', 'agent_owner');
     const title = text(req.body?.title, 'Group name', 1, LIMITS.groupTitleLength);
     const memberIds = userIds(req.body?.memberIds, 'memberIds', me.id);
     if (memberIds.length === 0) throw new HttpError(400, 'Pick at least one person.');

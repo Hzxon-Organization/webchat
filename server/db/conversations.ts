@@ -70,7 +70,8 @@ export function conversationsQueries(sql: Sql, { conversations, insertWrappedKey
     /**
      * Gives a chat from before encryption its key. Only the first caller wins. 'stale' when the
      * caller left, or the copies do not cover exactly the members. A group without an owner becomes
-     * the caller's, as migration 4 did for the groups keyed before it.
+     * the caller's, as migration 4 did for the groups keyed before it, unless the caller is an agent,
+     * which owns nothing (D-114).
      */
     setConversationKey(
       conversationId: number,
@@ -90,7 +91,8 @@ export function conversationsQueries(sql: Sql, { conversations, insertWrappedKey
         if (!memberIds.includes(wrappedBy) || !sameIds(memberIds, wrappedKeys.map((k) => k.userId))) return 'stale';
         await tx.query(
           `UPDATE webchat.conversations
-           SET key_id = $2, created_by = CASE WHEN type = 'group' THEN COALESCE(created_by, $3) ELSE created_by END
+           SET key_id = $2, created_by = CASE WHEN type = 'group'
+             THEN COALESCE(created_by, (SELECT id FROM webchat.users WHERE id = $3 AND agent_owner IS NULL)) ELSE created_by END
            WHERE id = $1`,
           [conversationId, keyId, wrappedBy],
         );

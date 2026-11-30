@@ -2286,6 +2286,32 @@ describe('chat server', () => {
     assert.equal(await carol.read(said, listed!, carolView), 'Chapter 3 by Friday');
   });
 
+  test('an agent owns no project or group, so its owner can always remove it (D-114)', async () => {
+    const otto = new Client(baseUrl, 'otto');
+    assert.equal((await otto.register()).status, 201);
+    // To the server an agent is an account with an owner, which pairing makes.
+    await instance.sql.query('UPDATE webchat.users SET agent_owner = $2 WHERE id = $1', [otto.id, alice.id]);
+    const keyFor = (conversationId?: number) => otto.newChatKey([otto, alice].map((c) => ({ id: c.id, keys: keysOf(c) })), conversationId);
+    const project = await otto.request<{ code?: string }>('POST', '/projects', { name: 'Robots', memberIds: [alice.id], key: await keyFor() });
+    assert.deepEqual([project.status, project.data.code], [403, 'agent_owner']);
+    const group = await otto.request<{ code?: string }>('POST', '/conversations/group', { title: 'Robots', memberIds: [alice.id], key: await keyFor() });
+    assert.deepEqual([group.status, group.data.code], [403, 'agent_owner']);
+    // A group from before encryption and owners is owned by whoever sets its first key, unless that is an agent.
+    const now = Date.now();
+    const [{ id }] = (await instance.sql.query<{ id: number }>(
+      `INSERT INTO webchat.conversations (type, title, created_at, updated_at) VALUES ('group', 'Old robots', $1, $1) RETURNING id`,
+      [now],
+    )) as [{ id: number }];
+    for (const user of [otto, alice]) {
+      await instance.sql.query('INSERT INTO webchat.members (conversation_id, user_id, joined_at) VALUES ($1, $2, $3)', [id, user.id, now]);
+    }
+    assert.equal((await otto.request('POST', `/conversations/${id}/key`, await keyFor(id))).status, 200);
+    assert.equal((await viewOf(alice, id)).ownerId, null);
+
+    assert.equal((await alice.request('DELETE', `/agents/${otto.id}`)).status, 204);
+    await instance.sql.query('DELETE FROM webchat.conversations WHERE id = $1', [id]);
+  });
+
   /** Encrypts a file as a page does and uploads the ciphertext to the address the server gives. */
   async function upload(client: Client, conversationId: number, plain: Uint8Array<ArrayBuffer>) {
     const sealed = await encryptFile(plain);
