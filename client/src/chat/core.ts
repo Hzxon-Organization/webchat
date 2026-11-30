@@ -214,12 +214,13 @@ async function applyChanges(result: Extract<SyncResponse, { changed: true }>, si
  * Only a message that is new to this user alerts. Not one from before the page loaded, which sync
  * re-sends as its overlap; not one their read pointer already covers, such as a project's history
  * when they join (D-026); and not one without encryption. The server has refused those since
- * encryption came, so a new one can only come from someone writing to the database (D-019). A
+ * encryption came, so a new one can only come from someone writing to the database (D-019). Nor one
+ * whose signature does not check out: the server could have made it, or made it urgent (D-016). A
  * card from GitHub alerts like a message.
  */
-function shouldAlert(message: ChatMessage, conversation: ChatConversation): boolean {
+export function shouldAlert(message: ChatMessage, conversation: ChatConversation): boolean {
   // A session's steps never alert: only its question and its answer do (R-072).
-  if (message.senderId === meId || message.kind === 'reaction' || message.kind === 'events' || message.security === 'plain') return false;
+  if (message.senderId === meId || message.kind === 'reaction' || message.kind === 'events' || message.security === 'plain' || message.security === 'failed') return false;
   // An agent's entries for a link and its claims are its traffic with the owner's page; a proposal is news (R-040).
   if (message.board && message.board.kind !== 'proposal') return false;
   const readUpTo = conversation.members.find((m) => m.userId === meId)?.lastReadId ?? 0;
