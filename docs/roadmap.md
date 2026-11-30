@@ -33,7 +33,7 @@ ten open pull requests, and a card or a settings change carries it out.
 
 ### R-014: Cards for pasted pull request links
 
-Status: Planned.
+Status: Ready.
 
 Why: a pasted `github.com/.../pull/N` link renders as bare text (`linkify` in
 `client/src/components/format.tsx`). Students paste links all day and have to open each one to see
@@ -48,7 +48,7 @@ D-020. Without a connected account, the link stays a plain link.
 
 ### R-015: Catch comment-only reviews
 
-Status: Planned.
+Status: Ready.
 
 Why: a review submitted as "Comment" moves neither `reviewDecision` nor the conversation comment
 count that `PULL_FIELDS` in `server/github.ts` reads, so the author hears nothing. Student teams
@@ -118,19 +118,9 @@ Done when the owner's mention in a group of three gets an answer there that the 
 a teammate's mention gets none, and a mention in a chat the agent is not in tells the owner to add
 it.
 
-## Ideas
-
-### R-004: Private channels
-
-Status: Idea.
-
-Every project member is in every channel (D-024). A private channel needs its own member list, keys
-wrapped only for that list, and a new rule for adding people to a project without adding them to
-every channel (D-025).
-
 ### R-005: Photos and files
 
-Status: Blocked. #236 and #238 merged on 2026-11-14. The Vercel path waits for a private Blob store, and CORS on it is still unconfirmed.
+Status: Ready. #236 and #238 merged on 2026-11-14. The Vercel path that blocked it is gone (D-171), so what is left is checking the list below on the owner's server.
 
 Why: students share drafts, slides and screenshots. WebChat sends text only.
 
@@ -149,22 +139,20 @@ Scope:
 
 Constraints:
 
-- Vercel Functions accept request bodies of at most 4.5 MB, so on Vercel the ciphertext goes from the browser straight to a private Vercel Blob store through a presigned URL, which enforces the size. A self-hosted server takes the upload on a route of its own and keeps the ciphertext on disk. The page uploads to whatever address the server answers (D-005).
-- Free hosting (D-003): Hobby includes 1 GB of storage, 2,000 uploads and 10 GB of downloads a month, shared with the rest of the project, and a store that goes over is blocked for 30 days. The server counts uploads and stored bytes and refuses a new upload before either limit.
+- The server takes the upload on a route of its own and keeps the ciphertext in `FILES_DIR` (D-171). The page uploads to whatever address the server answers (D-005).
+- The server counts uploads and stored bytes and refuses a new upload before either limit of D-123.
 - No scheduler: the server refuses a download address for a file older than 7 days, and deletes expired ciphertext when it next gives an upload address.
 - No scan on the server: it holds only ciphertext (D-014). The README says that nobody scans files and that the checks above catch a wrong type, not malware inside an allowed one.
-- The Content Security Policy must allow the storage hosts in `connect-src` and `blob:` in `img-src`, in `vercel.json` and `server/app.ts` together (D-009).
+- The Content Security Policy must allow the storage hosts in `connect-src` and `blob:` in `img-src`, in `server/app.ts` (D-009).
 - The server learns who uploaded a file, to which chat, when and how large, and the storage service holds the ciphertext. D-020 and the README list that.
 - A new `files` table ties each file to its chat, in a new migration (D-010). The upload does not go through `request`, whose timer would cut a slow upload after a minute (D-077).
 - Tests run against a fake storage service and check that no plain text and no key reaches it (D-036).
 
 Needs D-123.
 
-Not yet confirmed: that a browser can fetch a presigned Blob URL from the page's origin (CORS), and which host a presigned upload goes to. Try both in a short spike before the rest. #236 found from the SDK's source (`@vercel/blob` 2.9.0) that an upload goes to `https://vercel.com/api/blob/` and a download to `https://<store>.private.blob.vercel-storage.com`. CORS is still unconfirmed: there is no store to try it against.
-
 Done when, with two accounts that share a chat, one sending and the other receiving:
 
-1. Alice sends a photo and a PDF, and Bob opens both. This works on Vercel and on a self-hosted server.
+1. Alice sends a photo and a PDF, and Bob opens both, on the owner's server.
 2. The uploaded photo is at most 1600 pixels and carries no GPS data.
 3. The storage and the database hold no plain text, file name or key, and a test proves it.
 4. A file over the size limit, or of a type off the list, is refused before it uploads.
@@ -173,6 +161,16 @@ Done when, with two accounts that share a chat, one sending and the other receiv
 7. A file older than 7 days gets no download address either. Its ciphertext is gone after the next upload, and its message still shows the name and the preview.
 8. Deleting the chat deletes its stored files.
 9. The README and D-020 list what the server and the storage service see, and say that nobody scans files.
+
+## Ideas
+
+### R-004: Private channels
+
+Status: Idea.
+
+Every project member is in every channel (D-024). A private channel needs its own member list, keys
+wrapped only for that list, and a new rule for adding people to a project without adding them to
+every channel (D-025).
 
 ### R-006: Mentions
 
@@ -376,7 +374,7 @@ read a file or run a command gets an answer that says it cannot.
 
 ### K-1: The iOS 16.4 banner stays after Bark is linked
 
-Status: Open. Found by the owner on an iPhone before iOS 16.4. #159 fixed it and was reverted in #169.
+Status: Idea. Found by the owner on an iPhone before iOS 16.4. #159 fixed it and was reverted in #169.
 
 On iOS before 16.4 the sidebar always shows "Notifications on iPhone need iOS 16.4. Tap to get alerts through the Bark app instead." It stays after the user links Bark and their alerts already arrive through it. A warning that never goes away teaches people to ignore the banner, and it suggests that their alerts are broken when they are not.
 
@@ -388,7 +386,7 @@ Done when: an iOS 15 user agent with a linked Bark device shows no notification 
 
 ### K-80: A reverted run's card stays Done
 
-Status: Open. Found on 2026-11-09 in the review of the board as the source of truth (R-040).
+Status: Idea. Found on 2026-11-09 in the review of the board as the source of truth (R-040).
 
 Seen: #159 fixed K-1 and #169 reverted it. Nothing tells the board. Once a run's draft merges, the
 card says `Done in repo#N` or `Fixed in repo#N`, and the plugin stops watching (D-118). A revert
@@ -403,7 +401,7 @@ Done when: a merged revert of a card's pull request reopens the card, and a test
 
 ### K-81: A conversation's scratch copy keeps its git folder where the model writes
 
-Status: Open. Raised 2026-11-10 by the security audit in #185.
+Status: Idea. Raised 2026-11-10 by the security audit in #185.
 
 A conversation's turn runs in a scratch repository in the temp folder (D-102). Its `.git` folder
 sits inside the folder the harness's shell may write. Between turns the plugin runs `git fetch`
@@ -535,15 +533,16 @@ against" must name. Done when a running card leaves the unread counts, the app b
 
 ### Q-1: Should updates move to WebSockets?
 
-Status: Open.
+Status: Idea.
 
-Vercel Functions can now hold WebSockets. That could bring instant delivery, typing indicators and
-live presence (R-011). D-004 rules out open connections because of the free plan's limits. Measure
-what WebSockets cost on the Hobby plan before changing D-004.
+The owner's server can hold WebSockets. That could bring instant delivery, typing indicators and
+live presence (R-011). D-004 rules out open connections because of the free plan's limits, which no
+longer apply since WebChat runs only on that server (D-171). Measure what WebSockets cost there
+before changing D-004.
 
 ### Q-2: One community per deployment?
 
-Status: Open.
+Status: Idea.
 
 Everyone on a deployment can see everyone else (D-002). A student in several classes may want
 separate spaces. Projects already group people. Is that enough, or should one deployment host
@@ -551,7 +550,7 @@ several communities?
 
 ### Q-4: When does WebChat reach 1.0.0?
 
-Status: Open.
+Status: Idea.
 
 WebChat stays at 0.y.z while it is in early development (D-055). Version 1.0.0 would promise that
 no upgrade within 1.x needs a step from the person who runs it. Decide what must hold first, for
@@ -587,7 +586,7 @@ Status: Dropped on 2026-11-04, replaced by R-021. The owner chose a board of dec
 
 Status: Dropped on 2026-11-22. It depended on R-001, the task board, which was dropped for R-021, so no tasks with deadlines exist to remind anyone of.
 
-Reminders need a scheduler, because Vercel Hobby cron jobs run once a day. Reuse the `CRON_SECRET`
+Reminders need a scheduler, such as the server's own timers (D-171). Reuse the `CRON_SECRET`
 approach of the GitHub connector (D-034). A reminder that shows a task's title must be decrypted on
 the device, like a message (D-017).
 

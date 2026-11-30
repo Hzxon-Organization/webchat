@@ -28,7 +28,7 @@ separate communities. A class, a club or a group of friends each runs its own de
 
 ### D-003: Free hosting stays possible; the owner's deployment runs on a VPS
 
-Status: Accepted 2026-11-01 in 74d53ff. Changed 2026-11-29 in #320: the owner's deployment left Vercel. Changed 2026-12-01 in #345: a commit deploys once CI passes on it (D-170).
+Status: Accepted 2026-11-01 in 74d53ff. Changed 2026-11-29 in #320: the owner's deployment left Vercel. Changed 2026-12-01 in #345: a commit deploys once CI passes on it (D-170). Changed in #340: no free host remains (D-171).
 
 WebChat can run at no cost: Vercel's Hobby plan for the app and Supabase's free Postgres for the
 data, with the function in Singapore (`sin1` in `vercel.json`), the database's region. A
@@ -786,7 +786,7 @@ stored it. A retry brings back the stored copy (D-061).
 
 ### D-057: On Vercel, the database calls the GitHub poll every 2 minutes
 
-Status: Accepted 2026-11-02 in #29. Changed in #310: a self-hosted server polls on its timer.
+Status: Accepted 2026-11-02 in #29. Changed in #310: a self-hosted server polls on its timer. Changed in #340: no Supabase Cron job remains (D-171).
 
 Vercel Hobby runs a cron job at most once a day, so the database keeps the clock. At start on
 Vercel, the server makes sure a Supabase Cron job `webchat-github-poll` exists. Every 2 minutes
@@ -1750,7 +1750,7 @@ tool list and path checks carry the weight. Linux has no browser yet. A new pin 
 
 ### D-123: Files are ciphertext in a storage service for 7 days, and the receiving device checks them
 
-Status: Accepted 2026-11-14 in #236.
+Status: Accepted 2026-11-14 in #236. Changed in #340: files live only in `FILES_DIR`, with no Blob store (D-171).
 
 Checked: 2026-11-14. Read the held decisions (D-003, D-005, D-009, D-011, D-014, D-016, D-020, D-026, D-042) and the cards; server/app.ts, vercel.json and shared/types.ts at 7305298; Vercel's Blob pricing, private storage and signed URL pages. Open pull request #229 by title only.
 
@@ -2548,3 +2548,15 @@ again. Root's 5-minute cron that deployed main is gone. Why: cron deployed main 
 checks passed, and merges with an admin bypass land before CI runs. The container gets no access to
 the server but that folder, so the worst it can do is redeploy a commit already on main. Cost: while
 the Linux runner is down nothing deploys, until it is back or `sudo webchat-deploy` runs by hand.
+
+### D-171: WebChat runs only on the owner's server
+
+Status: Proposed 2026-11-30 in #340. It changes D-003, D-057 and D-123.
+
+The owner hosts the only deployment, on their own server, as docs/hosting.md describes. The code
+keeps no Vercel or Supabase path: no `api/index.ts` or `vercel.json`, no Vercel Blob store, no
+`@vercel/*` package, and no Supabase Cron job. Files live in `FILES_DIR`. The server polls GitHub
+and repeats urgent pushes on its own timers, and `GET /api/github/poll` and `GET /api/urgent/ring`
+take only `CRON_SECRET`. Why: one owner runs one server, so the second host was code and rules
+nobody ran. Cost: moving back to Vercel means writing that path again. A server that is down sends
+no alerts, and one disk holds the database, the files and their nightly dumps.
