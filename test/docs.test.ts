@@ -25,7 +25,7 @@ const clientKeyring = '../client/src/e2ee/keyring.ts';
 const clientKeystore = '../client/src/e2ee/keystore.ts';
 const clientStore = '../client/src/store.ts';
 const docView = '../client/src/components/DocView.tsx';
-const { beginEditing, createBoard, startEditing, stopEditing } = await import(clientDocs);
+const { beginEditing, createBoard, restoreSection, startEditing, stopEditing } = await import(clientDocs);
 const { api } = await import(clientApi);
 const { keyring } = await import(clientKeyring);
 const { keystore } = await import(clientKeystore);
@@ -135,6 +135,45 @@ describe('The docs behind a board in client/src/docs.ts (D-082)', () => {
     docs = [];
     assert.equal((await createBoard(10, 'roadmap')).board, 'roadmap');
     assert.deepEqual(calls, ['create'], 'with none on the server, the page makes it');
+  });
+});
+
+describe('An earlier version brought back in client/src/docs.ts (the card-review decision)', () => {
+  test('a Roadmap card keeps the review lines that stand, as a hand edit does', async () => {
+    // Ann owns R-5, and Dan's change request on it stands. Ann brings back versions from before it.
+    const card = (status: string, review?: string) => `### R-5: Search\n\nStatus: ${status}.\n\n${review ? `${review}\n\n` : ''}Find messages.`;
+    const asked = 'Review: @dan Changes requested 2026-11-13: Fix the tests.';
+    const words: Array<[number, object]> = [
+      [1, { text: card('Ready'), pos: 1, opened: true }],
+      [1, { text: card('In review'), pos: 1 }],
+      [2, { text: card('In review', asked), pos: 1 }],
+    ];
+    store.set((s: object) => ({
+      ...s,
+      me: { id: 1, username: 'ann', displayName: 'Ann', agentOwner: null },
+      users: { 2: { id: 2, username: 'dan', displayName: 'Dan', agentOwner: null } },
+      projects: { 10: { id: 10, memberIds: [1, 2], ownerId: 1 } },
+      conversations: { 1: { id: 1, type: 'channel', projectId: 10, keyId: 'k1', members: [] } },
+    }));
+    const saved: string[] = [];
+    Object.assign(api, {
+      docWords: async () => words.map(([authorId, content], i) => ({ id: i + 1, section: 's1', authorId, createdAt: 1, updatedAt: 1, envelope: content })),
+      saveSection: async (_doc: string, _section: string, envelope: { text: string }) => void saved.push(envelope.text),
+    });
+    // Each revision's envelope is what it holds, and a save's envelope is what it seals.
+    Object.assign(keyring, {
+      openDoc: async (revision: { envelope: object }) => revision.envelope,
+      sealingKey: async () => ({}),
+      sealDoc: async (_key: object, _keyId: string, _head: object, content: object) => content,
+    });
+    const roadmap = { ...doc, board: 'roadmap' };
+
+    await restoreSection(roadmap, { id: 's1', pos: 1 }, card('Ready'));
+    await restoreSection(roadmap, { id: 's1', pos: 1 }, card('Ready', 'Review: @dan Approved 2026-11-10.'));
+    assert.deepEqual(saved, [card('Ready', asked), card('Ready', asked)], 'neither dropped nor an old one revived');
+    assert.deepEqual(calls, ['lock doc1 s1', 'unlock doc1 s1', 'lock doc1 s1', 'unlock doc1 s1']);
+    await restoreSection(doc, { id: 's1', pos: 1 }, card('Ready'));
+    assert.equal(saved.at(-1), card('Ready'), 'a section of any other doc comes back as it was');
   });
 });
 

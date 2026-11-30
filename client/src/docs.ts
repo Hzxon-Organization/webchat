@@ -2,7 +2,7 @@
 // the key of the project's #general channel and signed by its author. One person edits a section at
 // a time: editing locks it on the server, and every check-in of the editing tab keeps the lock.
 import { newKeyId, randomBytes, toBase64Url, type DocContent } from '../../shared/e2ee';
-import { cardsOf, cardSections, parseCard, sectionOf, usernamesOf, type Card, type DocSection } from '../../shared/board';
+import { cardsOf, cardSections, keepReviews, parseCard, sectionOf, usernamesOf, type Card, type DocSection } from '../../shared/board';
 import type { DocRevisionDTO } from '../../shared/types';
 import { api, ApiError } from './api';
 import { boardDocs, COLUMN_TITLES, idOf, takeable, type BoardColumn, type CardKind } from './board';
@@ -182,6 +182,16 @@ export async function rewriteCard(doc: ChatDoc, section: string, make: (card: Ca
   }
   if (text !== null) void syncNow();
   return text !== null;
+}
+
+/**
+ * Brings back an earlier version of a section. A Roadmap card keeps the review lines that stand
+ * under its lock, as a hand edit does, since only the buttons change a review (the card-review
+ * decision).
+ */
+export async function restoreSection(doc: ChatDoc, section: DocSection, text: string) {
+  if (doc.board === 'roadmap') await rewriteCard(doc, section.id, (card) => keepReviews(text, card.reviews.map((r) => r.line)));
+  else await replaceSection(doc, section.id, { text, pos: section.pos });
 }
 
 /**

@@ -22,6 +22,7 @@ import {
   markSeen,
   newSectionId,
   replaceSection,
+  restoreSection,
   saveSection,
   sectionHistory,
   stopEditing,
@@ -430,7 +431,7 @@ export function SectionHistory(props: HistoryProps) {
   async function restore() {
     setBusy(true);
     try {
-      await replaceSection(doc, section.id, { text: entry!.content!.text, pos: section.pos });
+      await restoreSection(doc, section, entry!.content!.text);
       onClose();
       void syncNow();
     } catch (err) {
