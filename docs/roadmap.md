@@ -5,6 +5,20 @@ step 3 of "How to work here" in AGENTS.md says (D-163).
 
 ## Running
 
+### K-97: A send can slip past a removal's new key
+
+Status: Running. Found on 2026-12-01 in an audit of the rules in AGENTS.md.
+
+Rule 5 says nothing is sent to a chat until the new key exists. The send route checks membership
+and the current key, then stores the message in a later transaction. That transaction takes the
+chat's row lock but checks nothing again. A send that passed the check can wait on the lock while
+someone is removed, and then store content sealed with the key the removed person holds. A person
+removed during their own request can still post. Docs have the same gap, in `POST /docs` and in the
+section save.
+
+Done when the message insert, the doc create and the section save check membership, the
+replacement flag and the key id after they take the chat's lock, and a test proves each refuses.
+
 ### Q-6: How does a pull request get tested on the main it lands on?
 
 Status: Running. Raised 2026-11-17 from the parallel work design. The owner chose the second way that day, and #262 set it in main's ruleset. The day's measurement is still open.
