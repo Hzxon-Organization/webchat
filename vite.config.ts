@@ -45,6 +45,23 @@ export default defineConfig({
     outDir: resolve(import.meta.dirname, 'dist', 'client'),
     emptyOutDir: true,
     target: browserTargets,
+    rolldownOptions: {
+      output: {
+        // Without it the split Astryx chunks ran before React was set up, and the page failed to
+        // start with "Cannot read properties of undefined (reading 'createContext')".
+        strictExecutionOrder: true,
+        // Libraries change only on a dependency bump, so they keep their cache across deploys and
+        // keep the app's own chunk under Vite's 500 kB warning. Astryx takes only what the page
+        // loads at start (`$initial`), so its lazy parts stay lazy, and `maxSize`, in source bytes,
+        // splits it into pieces under 500 kB minified.
+        codeSplitting: {
+          groups: [
+            { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+            { name: 'astryx', test: /node_modules[\\/]@astryxdesign[\\/]/, tags: ['$initial'], maxSize: 2_400_000 },
+          ],
+        },
+      },
+    },
   },
   server: {
     port: 5173,
