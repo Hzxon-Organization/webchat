@@ -310,7 +310,10 @@ export class AgentClient {
     if (!clientId) return true;
     const handled = (this.file.handled ??= {});
     if (handled[clientId] !== undefined) return false;
-    handled[clientId] = sentAt;
+    // The sender signs the time. One further ahead than a request can be on time would keep its id
+    // for ever, so it counts as that far: none of its copies runs now, and a server could hold back
+    // the first one until it is on time anyway.
+    handled[clientId] = Math.min(sentAt, Date.now() + REQUEST_TTL_MS);
     const cutoff = Date.now() - REQUEST_TTL_MS;
     for (const [id, at] of Object.entries(handled)) if (at < cutoff) delete handled[id];
     this.save().catch(() => undefined);

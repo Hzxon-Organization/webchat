@@ -315,3 +315,22 @@ test('a check-in answer that breaks off is tried again, as an outage is, and the
     server.close();
   }
 });
+
+test('the ids of requests signed far ahead of the clock are forgotten in time, so the account file stops growing (EN1)', async (t) => {
+  const file = path.join(home, 'remembered.json');
+  await fs.writeFile(file, await accountText());
+  const client = await AgentClient.load(file);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  // A member who shares a chat with the agent signs requests thousands of years ahead.
+  for (let i = 0; i < 100; i++) client.remember(`far-${i}`, 9e15);
+  // The owner's page, whose clock runs 5 minutes ahead, sends a request on time.
+  client.remember('ahead', Date.now() + 5 * 60_000);
+  t.mock.timers.tick(12 * 60_000);
+  client.remember('later', Date.now());
+  assert.equal(client.remember('ahead', Date.now()), false, 'a copy of a request still on time stays a copy');
+  t.mock.timers.tick(10 * 60_000);
+  client.remember('now', Date.now());
+  await client.saveRunning([]);
+  const { handled } = JSON.parse(await fs.readFile(file, 'utf8')) as { handled: Record<string, number> };
+  assert.deepEqual(Object.keys(handled), ['later', 'now']);
+});
