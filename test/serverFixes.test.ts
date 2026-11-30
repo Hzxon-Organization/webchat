@@ -11,10 +11,11 @@ import express from 'express';
 import webpush from 'web-push';
 import type { Bark } from '../server/bark.ts';
 import type { Config } from '../server/config.ts';
-import type { Db } from '../server/db.ts';
+import { openDb, type Db } from '../server/db.ts';
 import { diskStore } from '../server/files.ts';
 import { createPush } from '../server/push.ts';
-import { LIMITS, type PushPayload } from '../shared/types.ts';
+import { connectPostgres, type Sql } from '../server/sql.ts';
+import { LIMITS, type EnvelopeDTO, type PushPayload } from '../shared/types.ts';
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -112,5 +113,65 @@ describe('push (server/push.ts)', () => {
     const bark: Bark = { configured: true, sendToUser: () => Promise.reject(new Error('database gone')) };
     const push = await createPush(db as Db, config as Config, bark);
     await assert.rejects(push.sendToUser(1, { kind: 'message', urgent: false, tag: 'chat-1' } as PushPayload), /database gone/);
+  });
+});
+
+describe('message ids on Postgres (server/db/messages.ts)', () => {
+  // PGlite runs one transaction at a time, so only a real Postgres can commit two sends out of order.
+  const url = process.env.WEBCHAT_TEST_DATABASE_URL;
+
+  test('a send that commits after a newer one in its chat still changes the fingerprint', { skip: !url && 'set WEBCHAT_TEST_DATABASE_URL to a throwaway Postgres database' }, async () => {
+    const pg = connectPostgres({ connectionString: url! });
+    let inserted!: () => void;
+    let resume!: () => void;
+    const paused = new Promise<void>((resolve) => (inserted = resolve));
+    const released = new Promise<void>((resolve) => (resume = resolve));
+    let held = false;
+    // The first send waits right after its insert until the test lets it go on.
+    const sql: Sql = {
+      ...pg,
+      transaction: (work) =>
+        pg.transaction((tx) =>
+          work({
+            async query<R>(text: string, params?: unknown[]) {
+              const rows = await tx.query<R>(text, params);
+              if (!held && text.includes('INSERT INTO webchat.messages')) {
+                held = true;
+                inserted();
+                await released;
+              }
+              return rows;
+            },
+          }),
+        ),
+    };
+    try {
+      const db = await openDb(sql);
+      const tag = crypto.randomBytes(4).toString('hex');
+      const [ann, bo] = (
+        await sql.query<{ id: number }>(
+          "INSERT INTO webchat.users (username, display_name, password_hash, created_at) VALUES ($1, 'Ann', '', 0), ($2, 'Bo', '', 0) RETURNING id",
+          [`ann-${tag}`, `bo-${tag}`],
+        )
+      ).map((u) => u.id) as [number, number];
+      const [{ id: chat }] = (await sql.query<{ id: number }>(
+        "INSERT INTO webchat.conversations (type, created_at, updated_at) VALUES ('group', 0, 0) RETURNING id",
+      )) as [{ id: number }];
+      for (const user of [ann, bo]) await sql.query('INSERT INTO webchat.members (conversation_id, user_id, joined_at) VALUES ($1, $2, 0)', [chat, user]);
+      const envelope = {} as EnvelopeDTO;
+
+      const older = db.insertMessage(chat, ann, 'reaction', envelope, false, 'older');
+      await paused;
+      const newer = db.insertMessage(chat, bo, 'reaction', envelope, false, 'newer');
+      // Without the chat's lock the newer send commits now; with it, it waits for the older one.
+      await Promise.race([newer, sleep(300)]);
+      const seen = await db.stamp(bo);
+      resume();
+      await older;
+      assert.notEqual(await db.stamp(bo), seen, 'a page that checked in between still learns of the older send');
+      await newer;
+    } finally {
+      await pg.close();
+    }
   });
 });

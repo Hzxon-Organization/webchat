@@ -21,6 +21,9 @@ export function messagesQueries(sql: Sql, { markRead }: Helpers) {
       clientId: string,
     ) {
       return sql.transaction(async (tx): Promise<{ message: MessageDTO; repeated: boolean }> => {
+        // The id is drawn under the chat's lock, so a chat's rows commit in id order: one that
+        // committed after a newer one would leave last_event_id, and so the fingerprint, unchanged.
+        await tx.query('SELECT 1 FROM webchat.conversations WHERE id = $1 FOR NO KEY UPDATE', [conversationId]);
         const now = Date.now();
         const row = await one(
           tx.query<MessageRow>(
@@ -60,6 +63,8 @@ export function messagesQueries(sql: Sql, { markRead }: Helpers) {
     /** Stores a card from GitHub, as plain JSON with no sender, and moves the chat to the top like a message. */
     insertGithubCard(conversationId: number, card: string) {
       return sql.transaction(async (tx) => {
+        // Under the chat's lock, as in insertMessage.
+        await tx.query('SELECT 1 FROM webchat.conversations WHERE id = $1 FOR NO KEY UPDATE', [conversationId]);
         const now = Date.now();
         const row = (await one(
           tx.query<MessageRow>(
