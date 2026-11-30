@@ -192,9 +192,9 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     return Promise.reject(new Error(`${method} is not offered.`));
   }
 
-  function onNote(live: Live, method: string, params: { update?: Update }) {
+  function onNote(live: Live, method: string, params?: { update?: Update }) {
     const { turn } = live;
-    const update = params.update;
+    const update = params?.update;
     if (method !== 'session/update' || !update) return;
     const more = acpAbout(update);
     if (more) {
@@ -236,7 +236,11 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     });
     gone.catch(() => undefined);
     const peer = new Peer({ input: child.stdout, output: child.stdin, handle: (method, params) => onRequest(live, method, params), notified: (method, params) => onNote(live, method, params) });
-    exited.then((why) => peer.fail(new Error(why)));
+    // An agent that exits, between turns too, is forgotten, so the next turn starts it again.
+    exited.then((why) => {
+      peer.fail(new Error(why));
+      void close(live);
+    });
     const live: Live = { child, peer, listener, exited, gone, acp: '', cwd: t.cwd, about: {} };
     child.stdout.on('data', () => live.touch?.());
     const start = new Promise<never>((_, reject) => setTimeout(reject, time.start, new Error(`${name} did not start in ACP mode. Check that "${path.basename(program)} ${agent.args.join(' ')}" runs on its own.`)).unref());
@@ -306,6 +310,8 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     stalled.catch(() => undefined);
     aborted.catch(() => undefined);
     try {
+      // An abort while the agent started fired before this listener.
+      if (t.signal.aborted) throw new Error(CANCELLED);
       let text = brief(t.schema) + t.message;
       for (let nudges = 0; ; nudges++) {
         const prompt = live.peer.request<{ stopReason?: string }>('session/prompt', { sessionId: live.acp, prompt: [{ type: 'text', text }] });

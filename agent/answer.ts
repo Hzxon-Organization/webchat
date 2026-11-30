@@ -73,7 +73,13 @@ export async function listenForAnswers() {
   const server = net.createServer((socket) => {
     connections.add(socket.on('close', () => connections.delete(socket)).on('error', () => undefined));
     readline.createInterface({ input: socket }).on('line', (line) => {
-      const call = JSON.parse(line) as { token?: string; id: number; op?: string; arguments?: unknown };
+      // Read before the token: a throw here, from a line that is no call, would end the runner.
+      let call: { token?: string; id: number; op?: string; arguments?: unknown };
+      try {
+        call = JSON.parse(line) ?? {};
+      } catch {
+        return;
+      }
       const reply = (message: object) => socket.write(`${JSON.stringify({ id: call.id, ...message })}\n`);
       if (call.token !== token) return reply({ error: 'No.' });
       if (call.op === 'schema') {

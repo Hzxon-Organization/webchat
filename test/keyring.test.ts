@@ -20,14 +20,21 @@ import type { ConversationDTO, MessageDTO, PublicKeysDTO, UserDTO } from '../sha
 // The keyring keeps keys in IndexedDB, which Node lacks. This stands in for the little of it that
 // client/src/e2ee/keystore.ts uses: one store, and the key ranges that clearKeys deletes.
 const rows = new Map<string, unknown>();
+/** Keys whose next read fails, as when another tab's upgrade aborts the transaction. */
+const failing = new Set<string>();
 type Range = { includes: (key: string) => boolean };
 const isRange = (key: unknown): key is Range => typeof key === 'object' && key !== null && 'includes' in key;
 const fakeDatabase = {
   onversionchange: null,
   transaction() {
-    const tx: { oncomplete?: () => void; objectStore: () => unknown } = {
+    const tx: { oncomplete?: () => void; onabort?: () => void; error: Error; objectStore: () => unknown } = {
+      error: new Error('The transaction aborted.'),
       objectStore: () => ({
-        get: (key: string) => done(rows.get(key)),
+        get: (key: string) => {
+          if (!failing.delete(key)) return done(rows.get(key));
+          queueMicrotask(() => tx.onabort?.());
+          return { result: undefined };
+        },
         put: (value: unknown, key: string) => done(rows.set(key, value) && key),
         delete: (key: string | Range) => {
           for (const k of [...rows.keys()]) if (isRange(key) ? key.includes(k) : k === key) rows.delete(k);
@@ -54,6 +61,9 @@ Object.assign(globalThis, {
   IDBKeyRange: {
     upperBound: (bound: string, open: boolean): Range => ({ includes: (k) => (open ? k < bound : k <= bound) }),
     lowerBound: (bound: string, open: boolean): Range => ({ includes: (k) => (open ? k > bound : k >= bound) }),
+    bound: (lower: string, upper: string, lowerOpen: boolean, upperOpen: boolean): Range => ({
+      includes: (k) => (lowerOpen ? k > lower : k >= lower) && (upperOpen ? k < upper : k <= upper),
+    }),
   },
 });
 
@@ -200,6 +210,29 @@ describe('The keyring in client/src/e2ee/keyring.ts, after a key change nobody c
     assert.deepEqual(await keyring.verifiedOf([user(OTHER, real.publicKeys)]), new Set());
   });
 
+  test('never takes a failed read of the pins for no pins, so the changed keys still warn', async () => {
+    await keyring.adopt(ME, mine);
+    failing.add('pins');
+    await assert.rejects(keyring.checkKeys([user(OTHER, swapped.publicKeys)]));
+    assert.deepEqual(await keyring.checkKeys([user(OTHER, swapped.publicKeys)]), new Set([OTHER]));
+  });
+
+  test('never replaces the pins with one after a failed read, when the user trusts new keys', async () => {
+    await keyring.adopt(ME, mine);
+    failing.add('pins');
+    await assert.rejects(keyring.trust(user(OTHER + 1, real.publicKeys)));
+    assert.deepEqual(await keyring.checkKeys([user(OTHER, swapped.publicKeys)]), new Set([OTHER]));
+  });
+
+  test('never takes a failed read of the verified marks for none as the page loads', async () => {
+    await keyring.verify(user(OTHER, real.publicKeys));
+    // A page load starts with nothing in memory.
+    const reloaded: Keyring = (await import(`${clientKeyring}?verified`)).keyring;
+    failing.add('verified');
+    await assert.rejects(reloaded.verifiedOf([user(OTHER, real.publicKeys)]));
+    assert.deepEqual(await reloaded.verifiedOf([user(OTHER, real.publicKeys)]), new Set([OTHER]));
+  });
+
   test('opens nothing it held back while the code is still unchecked', async () => {
     const { message, reaction, conversation } = await signedBy(swapped);
     assert.equal((await keyring.open(message, conversation, keysOf)).security, 'failed');
@@ -313,6 +346,20 @@ describe('The keyring in client/src/e2ee/keyring.ts, when the server drops a key
 
   test('remembers the replaced key after the page loads again', async () => {
     assert.equal(await keyring.load(ME), true);
+    assert.equal(keyring.chatKey(chat(OLD, []), keysOf), null);
+  });
+
+  test('never takes a failed read of the replaced keys for none as the page loads', async () => {
+    const reloaded: typeof keyring = (await import(`${clientKeyring}?replaced`)).keyring;
+    failing.add('replaced');
+    await assert.rejects(reloaded.load(ME));
+    assert.equal(await reloaded.load(ME), true);
+    assert.equal(reloaded.chatKey(chat(OLD, []), keysOf), null);
+  });
+
+  test('remembers the replaced key after the user signs out and in again', async () => {
+    await keyring.forget();
+    await keyring.adopt(ME, await createIdentity());
     assert.equal(keyring.chatKey(chat(OLD, []), keysOf), null);
   });
 });

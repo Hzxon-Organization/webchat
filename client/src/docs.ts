@@ -2,10 +2,10 @@
 // the key of the project's #general channel and signed by its author. One person edits a section at
 // a time: editing locks it on the server, and every check-in of the editing tab keeps the lock.
 import { newKeyId, randomBytes, toBase64Url, type DocContent } from '../../shared/e2ee';
-import { cardsOf, cardSections, parseCard, sectionOf, usernamesOf, type Card, type DocSection } from '../../shared/board';
+import { cardsOf, cardSections, keepReviews, parseCard, sectionOf, usernamesOf, type Card, type DocSection } from '../../shared/board';
 import type { DocRevisionDTO } from '../../shared/types';
 import { api, ApiError } from './api';
-import { COLUMN_TITLES, idOf, takeable, type BoardColumn, type CardKind } from './board';
+import { boardDocs, COLUMN_TITLES, idOf, takeable, type BoardColumn, type CardKind } from './board';
 import { currentLookup, loadDraft, openDocs, setEditing, syncNow, withChatKey } from './chat';
 import { keystore } from './e2ee/keystore';
 import { keyring, type ChatDoc } from './e2ee/keyring';
@@ -42,8 +42,20 @@ export async function createDoc(projectId: number, title: string, sections: stri
   return id;
 }
 
-/** Makes the doc behind a board column, empty. Its first card is the section written right after. */
+/**
+ * Makes the doc behind a board column, empty, unless a teammate's page made it since this page last
+ * checked in: the `board` field is sealed, so the server cannot refuse a second one (D-082). Its
+ * first card is the section written right after.
+ */
 export async function createBoard(projectId: number, column: BoardColumn): Promise<ChatDoc> {
+  const { conversations } = store.get();
+  const inProject = (await api.bootstrap()).docs.filter((d) => conversations[d.conversationId]?.projectId === projectId);
+  const listed = await openDocs(inProject, Object.values(conversations), currentLookup());
+  const made = boardDocs(Object.fromEntries(listed.map((d) => [d.id, d])), conversations, projectId)[column];
+  if (made) {
+    actions.upsertDoc(made);
+    return made;
+  }
   const id = await createDoc(projectId, COLUMN_TITLES[column], [], column);
   return store.get().docs[id]!;
 }
@@ -74,10 +86,23 @@ export async function boardCards(doc: ChatDoc): Promise<Card[]> {
 /** A section's revisions, newest first, each with what it held. */
 export const sectionHistory = async (doc: ChatDoc, section: string) => openRevisions(doc, await api.sectionHistory(doc.id, section));
 
-/** Locks a section for this tab's editor, which every check-in keeps. Throws, naming the editor, when someone else holds it. */
+/** This tab's newest editing session, the one its check-ins renew. */
+let newest: Editing['session'] | null = null;
+
+/**
+ * Locks a section for this tab's editor, which every check-in keeps. Throws, naming the editor, when
+ * someone else holds it. The session is the newest before the lock is asked for, so an older one
+ * that ends meanwhile, such as a closed editor's last save, leaves the lock alone.
+ */
 export async function startEditing(docId: string, section: string) {
-  await api.lockSection(docId, section);
-  setEditing({ docId, section });
+  const session = { docId, section };
+  newest = session;
+  setEditing(session);
+  await api.lockSection(docId, section).catch(async (err) => {
+    await stopEditing(session).catch(() => undefined);
+    throw err;
+  });
+  return session;
 }
 
 /** The section a page edits: one in the doc, or a new one that goes in at `pos`. */
@@ -90,17 +115,47 @@ export interface Editing {
   text: string;
   /** Just added, so the server has it only once the editor saves, and Cancel takes it back. */
   isNew: boolean;
+  /** The editing session that holds the lock, which `stopEditing` ends. */
+  session: { docId: string; section: string };
 }
 
-/** Locks a section and picks up the device's draft of it, if any. */
-export async function beginEditing(docId: string, section: string, saved: string, pos: number, isNew: boolean): Promise<Editing> {
-  await startEditing(docId, section);
-  return { id: section, pos, saved, isNew, text: (await loadDraft(draftName(docId, section))) || saved };
+/**
+ * Locks a section and reads it again under the lock, since a teammate may have saved it after the
+ * page showed `shown`, and a save writes the whole section. A draft this device kept comes back,
+ * unless it is only what the page showed. `card` is the section as the board reads it. When the
+ * editor is no longer `open` by then, none shows to free the section, so this frees it instead.
+ */
+export async function beginEditing(
+  doc: ChatDoc,
+  section: string,
+  shown: string,
+  pos: number,
+  isNew: boolean,
+  open: () => boolean,
+): Promise<(Editing & { card?: Card }) | undefined> {
+  const session = await startEditing(doc.id, section);
+  const card = isNew
+    ? undefined
+    : await boardCards(doc).then(
+        (all) => all.find((c) => c.id === section),
+        async (err) => {
+          await stopEditing(session).catch(() => undefined);
+          throw err;
+        },
+      );
+  const saved = card?.text ?? shown;
+  const draft = await loadDraft(draftName(doc.id, section));
+  if (!open()) return void stopEditing(session).catch(() => undefined);
+  return { id: section, pos, saved, isNew, session, card, text: draft && draft !== shown ? draft : saved };
 }
 
-export async function stopEditing(docId: string, section: string) {
-  setEditing(null);
-  await api.unlockSection(docId, section);
+/** Ends an editing session and frees its section, unless a newer session of this tab edits that section. */
+export async function stopEditing(session: Editing['session']) {
+  if (newest === session) {
+    newest = null;
+    setEditing(null);
+  } else if (newest?.docId === session.docId && newest.section === session.section) return;
+  await api.unlockSection(session.docId, session.section);
 }
 
 /** Saves a section this user holds the lock of. */
@@ -137,6 +192,16 @@ export async function rewriteCard(doc: ChatDoc, section: string, make: (card: Ca
   }
   if (text !== null) void syncNow();
   return text !== null;
+}
+
+/**
+ * Brings back an earlier version of a section. A Roadmap card keeps the review lines that stand
+ * under its lock, as a hand edit does, since only the buttons change a review (the card-review
+ * decision).
+ */
+export async function restoreSection(doc: ChatDoc, section: DocSection, text: string) {
+  if (doc.board === 'roadmap') await rewriteCard(doc, section.id, (card) => keepReviews(text, card.reviews.map((r) => r.line)));
+  else await replaceSection(doc, section.id, { text, pos: section.pos });
 }
 
 /**

@@ -263,7 +263,8 @@ export class Room {
       input: linesOf(socket),
       output: socket,
       handle: async (method, params) => {
-        if (method === 'hello') return this.hello(peer, record(params), (r, m) => ((role = r), (mine = m)));
+        // Once: a runner that said hello again as a command would keep its place after it closed.
+        if (method === 'hello' && !role) return this.hello(peer, record(params), (r, m) => ((role = r), (mine = m)));
         if (role === 'runner') return this.fromRunner(method, record(params));
         if (role === 'cli') return this.fromCli(method, record(params));
         if (role === 'updater') return this.fromUpdater(method);
@@ -479,12 +480,14 @@ export class SocketBench implements Bench {
   }
 
   async turn(job: TurnJob, { signal, progress, events, about, permit }: Parameters<Bench['turn']>[1]) {
+    // A cancel sent ahead of the turn would name a turn the runner does not have yet.
+    if (signal.aborted) throw new Error('the owner cancelled the run.');
     const id = randomUUID();
     const asked = permit?.();
     // Before the request goes, so no line the runner sends for it comes first.
     this.room.turns.set(id, { progress, events, about, permit: asked, uploads: new Map() });
     const cancel = () => this.room.runner?.peer.notify('cancel', { id });
-    signal.aborted ? cancel() : signal.addEventListener('abort', cancel, { once: true });
+    signal.addEventListener('abort', cancel, { once: true });
     try {
       const { answer, applied } = record(await this.call('turn', { ...job, id, asks: !!asked }));
       const misfit = fits(job.schema, answer);
@@ -539,8 +542,9 @@ export async function connectRunner({ file, bench, version }: { file: string; be
   const put = async (transfer: unknown, size: number, bytes: NodeJS.ReadableStream) => {
     const socket = await connect(file);
     socket.write(`${JSON.stringify({ transfer, op: 'put', size })}\n`);
-    const answered = new Promise<string>((resolve, reject) => socket.once('data', (d: Buffer) => resolve(d.toString())).once('close', () => reject(new Error('The keyholder did not take the bytes.'))));
-    await pipeline(bytes, socket, { end: false });
+    // A keyholder that refuses the bytes closes the socket, mid-write too: a rejection then, which nothing awaits yet, would end the runner.
+    const answered = new Promise<string>((resolve) => socket.once('data', (d: Buffer) => resolve(d.toString())).once('close', () => resolve('')));
+    await pipeline(bytes, socket, { end: false }).catch(() => socket.destroy());
     if ((await answered).trim() !== 'ok') throw new Error('The keyholder did not take the bytes.');
     socket.destroy();
   };

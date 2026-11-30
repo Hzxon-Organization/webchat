@@ -1,0 +1,203 @@
+import assert from 'node:assert/strict';
+import { beforeEach, describe, test } from 'node:test';
+import * as React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import './fakeBrowser.ts';
+
+// The paths live in variables so the tools tsconfig, which has no DOM types, does not typecheck
+// the client modules. tsx still loads them.
+const clientDocs = '../client/src/docs.ts';
+const clientApi = '../client/src/api.ts';
+const clientKeyring = '../client/src/e2ee/keyring.ts';
+const clientKeystore = '../client/src/e2ee/keystore.ts';
+const clientStore = '../client/src/store.ts';
+const docView = '../client/src/components/DocView.tsx';
+const { beginEditing, createBoard, restoreSection, startEditing, stopEditing } = await import(clientDocs);
+const { api } = await import(clientApi);
+const { keyring } = await import(clientKeyring);
+const { keystore } = await import(clientKeystore);
+const { store } = await import(clientStore);
+
+const doc = { id: 'doc1', conversationId: 1, locks: [] };
+const open = () => true;
+// What the server holds for each section, the device's draft, and the requests the page made.
+let server: Map<string, string>;
+let draft: string | undefined;
+let calls: string[];
+
+beforeEach(() => {
+  server = new Map();
+  draft = undefined;
+  calls = [];
+  Object.assign(api, {
+    lockSection: async (docId: string, section: string) => void calls.push(`lock ${docId} ${section}`),
+    unlockSection: async (docId: string, section: string) => void calls.push(`unlock ${docId} ${section}`),
+    docSections: async () => [...server.keys()].map((section, i) => ({ id: i + 1, section, authorId: 2, createdAt: 1, updatedAt: 1, envelope: section })),
+  });
+  // Each revision's envelope names its section, which opens to the text the server holds now.
+  keyring.openDoc = async (revision: { envelope: string }) => ({ text: server.get(revision.envelope)!, pos: 1 });
+  // meId is 0 until the page starts.
+  keystore.getDraft = async () => (draft === undefined ? undefined : { userId: 0, text: draft });
+});
+
+describe('Editing a doc section in client/src/docs.ts (R-020, D-081)', () => {
+  test('an edit starts from the section as the server holds it under the lock, not as the page last showed it', async () => {
+    server.set('s1', 'Bo saved this a moment ago.');
+    const editing = await beginEditing(doc, 's1', 'The page still shows this.', 1, false, open);
+    assert.equal(editing.saved, 'Bo saved this a moment ago.');
+    assert.equal(editing.text, 'Bo saved this a moment ago.');
+    assert.deepEqual(calls, ['lock doc1 s1']);
+  });
+
+  test('a draft kept on the device comes back, unless it is what the page showed', async () => {
+    server.set('s1', 'Bo saved this a moment ago.');
+    draft = 'Typed before the tab closed.';
+    assert.equal((await beginEditing(doc, 's1', 'The page still shows this.', 1, false, open)).text, draft);
+    draft = 'The page still shows this.';
+    assert.equal((await beginEditing(doc, 's1', 'The page still shows this.', 1, false, open)).text, 'Bo saved this a moment ago.');
+  });
+
+  test('a read that fails under the lock lets the lock go', async () => {
+    api.docSections = async () => {
+      throw new Error('offline');
+    };
+    await assert.rejects(beginEditing(doc, 's1', 'The page still shows this.', 1, false, open), /offline/);
+    assert.deepEqual(calls, ['lock doc1 s1', 'unlock doc1 s1']);
+  });
+
+  test('an editor that closed while its lock was asked for lets the lock go, since none shows to free it', async () => {
+    server.set('s1', 'Bo saved this a moment ago.');
+    assert.equal(await beginEditing(doc, 's1', 'The page still shows this.', 1, false, () => false), undefined);
+    assert.deepEqual(calls, ['lock doc1 s1', 'unlock doc1 s1']);
+  });
+});
+
+describe('Editing sessions in client/src/docs.ts, of which a tab renews one (R-020)', () => {
+  test('a closed editor that ends after a newer one took its section leaves that one the lock', async () => {
+    const closed = await startEditing('doc1', 's1');
+    // The closed editor's last save lands while the newer editor still asks for the lock.
+    let locked = () => {};
+    api.lockSection = (docId: string, section: string) =>
+      new Promise<void>((resolve) => {
+        calls.push(`lock ${docId} ${section}`);
+        locked = resolve;
+      });
+    const opening = startEditing('doc1', 's1');
+    await stopEditing(closed);
+    locked();
+    const open = await opening;
+    assert.deepEqual(calls, ['lock doc1 s1', 'lock doc1 s1']);
+    await stopEditing(open);
+    assert.deepEqual(calls, ['lock doc1 s1', 'lock doc1 s1', 'unlock doc1 s1']);
+  });
+
+  test('one that ends after a newer one took another section still frees its own', async () => {
+    const closed = await startEditing('doc1', 's1');
+    await startEditing('doc1', 's2');
+    await stopEditing(closed);
+    assert.deepEqual(calls, ['lock doc1 s1', 'lock doc1 s2', 'unlock doc1 s1']);
+  });
+});
+
+describe('The docs behind a board in client/src/docs.ts (D-082)', () => {
+  test('a column doc a teammate made since the last check-in takes the first card, and no second one is made', async () => {
+    // The page has not heard of the teammate's doc, whose sealed title marks it as the Roadmap.
+    const listed = (id: string, createdAt: number) => ({
+      id,
+      conversationId: 1,
+      createdBy: 2,
+      createdAt,
+      version: 1,
+      updatedBy: 2,
+      updatedAt: createdAt,
+      locks: [],
+      title: { id: createdAt, section: 'title', authorId: 2, createdAt, updatedAt: createdAt, envelope: 'title' },
+    });
+    store.set((s: object) => ({ ...s, conversations: { 1: { id: 1, type: 'channel', projectId: 10, keyId: 'k1', members: [] } }, docs: {} }));
+    let docs = [listed('theirs', 5)];
+    Object.assign(api, {
+      bootstrap: async () => ({ docs }),
+      createDoc: async (input: { id: string }) => {
+        calls.push('create');
+        return listed(input.id, 6);
+      },
+    });
+    Object.assign(keyring, { openDoc: async () => ({ text: 'Roadmap', board: 'roadmap' }), sealingKey: async () => ({}), sealDoc: async () => 'sealed' });
+
+    assert.equal((await createBoard(10, 'roadmap')).id, 'theirs');
+    assert.deepEqual(calls, []);
+    docs = [];
+    assert.equal((await createBoard(10, 'roadmap')).board, 'roadmap');
+    assert.deepEqual(calls, ['create'], 'with none on the server, the page makes it');
+  });
+});
+
+describe('An earlier version brought back in client/src/docs.ts (the card-review decision)', () => {
+  test('a Roadmap card keeps the review lines that stand, as a hand edit does', async () => {
+    // Ann owns R-5, and Dan's change request on it stands. Ann brings back versions from before it.
+    const card = (status: string, review?: string) => `### R-5: Search\n\nStatus: ${status}.\n\n${review ? `${review}\n\n` : ''}Find messages.`;
+    const asked = 'Review: @dan Changes requested 2026-11-13: Fix the tests.';
+    const words: Array<[number, object]> = [
+      [1, { text: card('Ready'), pos: 1, opened: true }],
+      [1, { text: card('In review'), pos: 1 }],
+      [2, { text: card('In review', asked), pos: 1 }],
+    ];
+    store.set((s: object) => ({
+      ...s,
+      me: { id: 1, username: 'ann', displayName: 'Ann', agentOwner: null },
+      users: { 2: { id: 2, username: 'dan', displayName: 'Dan', agentOwner: null } },
+      projects: { 10: { id: 10, memberIds: [1, 2], ownerId: 1 } },
+      conversations: { 1: { id: 1, type: 'channel', projectId: 10, keyId: 'k1', members: [] } },
+    }));
+    const saved: string[] = [];
+    Object.assign(api, {
+      docWords: async () => words.map(([authorId, content], i) => ({ id: i + 1, section: 's1', authorId, createdAt: 1, updatedAt: 1, envelope: content })),
+      saveSection: async (_doc: string, _section: string, envelope: { text: string }) => void saved.push(envelope.text),
+    });
+    // Each revision's envelope is what it holds, and a save's envelope is what it seals.
+    Object.assign(keyring, {
+      openDoc: async (revision: { envelope: object }) => revision.envelope,
+      sealingKey: async () => ({}),
+      sealDoc: async (_key: object, _keyId: string, _head: object, content: object) => content,
+    });
+    const roadmap = { ...doc, board: 'roadmap' };
+
+    await restoreSection(roadmap, { id: 's1', pos: 1 }, card('Ready'));
+    await restoreSection(roadmap, { id: 's1', pos: 1 }, card('Ready', 'Review: @dan Approved 2026-11-10.'));
+    assert.deepEqual(saved, [card('Ready', asked), card('Ready', asked)], 'neither dropped nor an old one revived');
+    assert.deepEqual(calls, ['lock doc1 s1', 'unlock doc1 s1', 'lock doc1 s1', 'unlock doc1 s1']);
+    await restoreSection(doc, { id: 's1', pos: 1 }, card('Ready'));
+    assert.equal(saved.at(-1), card('Ready'), 'a section of any other doc comes back as it was');
+  });
+});
+
+describe('The section editor in client/src/components/DocView.tsx', () => {
+  test('Escape while an input method composes text leaves the editor open, and Escape after it cancels', async () => {
+    // tsx compiles JSX to calls of a global React. This one keeps the editor's key handler, since
+    // nothing renders it in a page.
+    const { createElement } = React;
+    let keyDown = (_event: object) => {};
+    Object.assign(globalThis, {
+      React: {
+        ...React,
+        createElement: (type: unknown, props: { onKeyDown?: typeof keyDown } | null, ...children: unknown[]) => {
+          if (type === 'div' && props?.onKeyDown) keyDown = props.onKeyDown;
+          return (createElement as (...args: unknown[]) => unknown)(type, props, ...children);
+        },
+      },
+    });
+    const { SectionEditor } = await import(docView);
+    const session = await startEditing('doc1', 's1');
+    let closed = 0;
+    const editing = { id: 's1', pos: 1, saved: 'Hello', text: 'Hello', isNew: false, session };
+    renderToStaticMarkup(createElement(SectionEditor, { doc, editing, onClose: () => closed++ }));
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+    keyDown({ key: 'Escape', nativeEvent: { isComposing: true } });
+    await settle();
+    assert.deepEqual([closed, calls], [0, ['lock doc1 s1']]);
+    keyDown({ key: 'Escape', nativeEvent: { isComposing: false } });
+    await settle();
+    assert.deepEqual([closed, calls], [1, ['lock doc1 s1', 'unlock doc1 s1']]);
+  });
+});

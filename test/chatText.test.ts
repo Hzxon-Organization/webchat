@@ -30,13 +30,25 @@ describe('Chat text styles in client/src/chatText.ts', () => {
     }
   });
 
+  // The server takes any text whose ciphertext fits, about 32K characters, and every reader's page
+  // styles each message again as it renders.
+  test('styles 32K characters of stars in a few milliseconds', () => {
+    for (const text of ['**a'.repeat(10_900), ' **a'.repeat(8_175), `${'x**a'.repeat(8_175)}a** `]) {
+      const start = performance.now();
+      assert.deepEqual(chatSpans(text), [{ style: 'plain', text }]);
+      assert.ok(performance.now() - start < 50, `${text.slice(0, 4)}… took ${performance.now() - start} ms`);
+    }
+  });
+
   // Safari before 16.4 has no lookbehind. The build cannot rewrite a regex, so one in the page's
-  // code throws when its module loads on iOS 15, and the page stays white (D-052).
+  // code, or in shared/, which the page and the service worker bundle, throws when its module loads
+  // on iOS 15, and the page stays white (D-052).
   test('no client regex uses lookbehind', async () => {
-    const dir = new URL('../client/src/', import.meta.url);
-    for (const file of await readdir(dir, { recursive: true })) {
-      if (!/\.tsx?$/.test(file)) continue;
-      assert.doesNotMatch(await readFile(new URL(file, dir), 'utf8'), /\(\?<[=!]/, file);
+    for (const dir of [new URL('../client/src/', import.meta.url), new URL('../shared/', import.meta.url)]) {
+      for (const file of await readdir(dir, { recursive: true })) {
+        if (!/\.tsx?$/.test(file)) continue;
+        assert.doesNotMatch(await readFile(new URL(file, dir), 'utf8'), /\(\?<[=!]/, file);
+      }
     }
   });
 });

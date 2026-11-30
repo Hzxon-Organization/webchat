@@ -97,25 +97,31 @@ export class Permits {
   forTurn({ session, chat, thread }: { session: string; chat: number; thread: { request: number } | { to: string } }) {
     const quiet = new Quiet();
     const mine = new Set<string>();
+    /** The turn's questions sent or on their way, counted before the send, so asks that come at once all count. */
+    let open = 0;
     this.active.add(session);
     const ask = async (action: Ask): Promise<Reply> => {
       if (action.detail.length > DETAIL) return { allow: false, message: NO.long };
       const key = [action.tool, action.kind, action.detail].join('\n');
       if (this.grants.get(session)?.has(key)) return { allow: true };
-      const open = [...mine].filter((cid) => this.pending.has(cid)).length;
       const total = (this.asked.get(session) ?? 0) + 1;
       if (open >= OPEN || total > PER_RUN) return { allow: false, message: NO.many };
       this.asked.set(session, total);
-      const what = WHAT[action.kind];
-      const question: Extract<PermitDTO, { kind: 'question' }> = { kind: 'question', ...thread, what, detail: action.detail, expires: Date.now() + ASK_WAIT_MS };
-      const sent = await this.client.send(chat, { text: `Your agent asks your permission to ${WORDS[what]}:\n${action.detail}`, permit: question });
-      const cid = sent.clientId!;
-      mine.add(cid);
-      const seen = await permitHash(question);
-      const decision = await quiet.during(new Promise<Decision>((resolve, reject) => this.pending.set(cid, { session, chat, seen, at: Date.now(), settle: (d) => (d instanceof Error ? reject(d) : resolve(d)) })));
-      if (decision === 'run') (this.grants.get(session) ?? this.grants.set(session, new Set()).get(session)!).add(key);
-      void this.say(chat, cid, { once: 'allowed', run: 'allowedForRun', deny: 'denied', stopped: 'stopped' }[decision] as 'allowed');
-      return decision === 'once' || decision === 'run' ? { allow: true } : { allow: false, message: NO.owner };
+      open++;
+      try {
+        const what = WHAT[action.kind];
+        const question: Extract<PermitDTO, { kind: 'question' }> = { kind: 'question', ...thread, what, detail: action.detail, expires: Date.now() + ASK_WAIT_MS };
+        const sent = await this.client.send(chat, { text: `Your agent asks your permission to ${WORDS[what]}:\n${action.detail}`, permit: question });
+        const cid = sent.clientId!;
+        mine.add(cid);
+        const seen = await permitHash(question);
+        const decision = await quiet.during(new Promise<Decision>((resolve, reject) => this.pending.set(cid, { session, chat, seen, at: Date.now(), settle: (d) => (d instanceof Error ? reject(d) : resolve(d)) })));
+        if (decision === 'run') (this.grants.get(session) ?? this.grants.set(session, new Set()).get(session)!).add(key);
+        void this.say(chat, cid, { once: 'allowed', run: 'allowedForRun', deny: 'denied', stopped: 'stopped' }[decision] as 'allowed');
+        return decision === 'once' || decision === 'run' ? { allow: true } : { allow: false, message: NO.owner };
+      } finally {
+        open--;
+      }
     };
     let over = false;
     /** Sends a screenshot the runner read, checked here as data, as a sealed photo in the run's thread (R-046). */

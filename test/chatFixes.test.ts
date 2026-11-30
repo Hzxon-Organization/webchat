@@ -1,0 +1,292 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import { createIdentity, decryptContent, encryptFile, importChatKey, newChatKeyBytes, newKeyId } from '../shared/e2ee.ts';
+import type { EnvelopeDTO } from '../shared/types.ts';
+
+// The page's modules run in a browser. This stands in for the little of it they touch when they
+// load: attention.ts listens on the window and the document, and checks again every 10 seconds,
+// which must not keep this process alive. api.ts opens a BroadcastChannel, which Node has too and
+// which would keep it alive as well. The keyring keeps its keys in IndexedDB, here a map, which
+// clearKeys's key ranges empty.
+const noop = () => undefined;
+const events = { addEventListener: noop, removeEventListener: noop };
+const realSetInterval = globalThis.setInterval;
+const rows = new Map<string, unknown>();
+Object.assign(globalThis, {
+  window: { ...events, matchMedia: () => ({ matches: false }) },
+  document: { ...events, visibilityState: 'visible', hasFocus: () => true, getElementById: () => null },
+  setInterval: (...args: Parameters<typeof setInterval>) => realSetInterval(...args).unref(),
+  indexedDB: {
+    open() {
+      const transaction = () => {
+        const tx = { oncomplete: noop, objectStore: () => store };
+        // keystore sets oncomplete after it makes the request, so complete on the next tick.
+        const answer = (result: unknown) => (queueMicrotask(() => tx.oncomplete()), { result });
+        const store = { get: (key: string) => answer(rows.get(key)), put: (value: unknown, key: string) => answer(rows.set(key, value)), delete: (key: unknown) => answer(typeof key === 'string' ? rows.delete(key) : rows.clear()) };
+        return tx;
+      };
+      const request = { result: { transaction }, onsuccess: noop };
+      queueMicrotask(() => request.onsuccess());
+      return request;
+    },
+  },
+  IDBKeyRange: { upperBound: noop, lowerBound: noop, bound: noop },
+});
+delete (globalThis as { BroadcastChannel?: unknown }).BroadcastChannel;
+
+// In variables, so the tools tsconfig, which has no DOM types, does not typecheck the client modules.
+const [clientCore, clientApi, clientKeyring, clientFiles, clientStore] = ['../client/src/chat/core.ts', '../client/src/api.ts', '../client/src/e2ee/keyring.ts', '../client/src/files.ts', '../client/src/store.ts'];
+const { loadChat, loadOlder, loadSteps, markRead, onIncoming, openDocs, retryMessage, sendContent, sendFile, sessionExpired, shouldAlert } = await import(clientCore);
+const { api } = await import(clientApi);
+const { keyring } = await import(clientKeyring);
+const { openFile, RefusedFileError } = await import(clientFiles);
+const { actions, store } = await import(clientStore);
+
+// People and chats as the page's store keeps them, with only the fields the code here reads.
+const person = (id: number, agentOwner: number | null = null) => ({ id, displayName: `Person ${id}`, keys: null, agentOwner, deleted: false });
+const chatWith = (id: number, memberIds: number[], fields = {}) => ({
+  id,
+  type: 'direct',
+  members: memberIds.map((userId) => ({ userId, lastReadId: 0, lastDeliveredId: 0 })),
+  lastMessage: null,
+  unread: 0,
+  keyLinks: [],
+  muted: false,
+  ...fields,
+});
+
+describe('Alerts in client/src/chat/core.ts', () => {
+  test('a message whose signature does not check out never alerts, so the server cannot ring the urgent alarm, but in view it is read (D-016, D-078)', () => {
+    const [ME, BO, CHAT] = [1, 3, 21];
+    const forged = { id: 5, conversationId: CHAT, senderId: BO, kind: 'message', urgent: true, createdAt: 1, clientId: 'c5', text: '', security: 'failed' };
+    actions.reset();
+    actions.bootstrap({ me: person(ME), users: [person(ME), person(BO)], projects: [], conversations: [chatWith(CHAT, [ME, BO], { lastMessage: forged, unread: 1 })], docs: [], docsSeen: {} });
+    const read: string[] = [];
+    globalThis.fetch = async (url, init) => (read.push(`${init?.method} ${url} ${init?.body}`), new Response(null, { status: 204 }));
+    // As a check-in hands on each new message.
+    const arrives = (message: typeof forged) => shouldAlert(message, store.get().conversations[CHAT]) && onIncoming(message);
+
+    arrives(forged);
+    arrives({ ...forged, urgent: false });
+    assert.deepEqual(store.get().urgent, []);
+    assert.deepEqual(store.get().toasts, []);
+
+    // Had the chat been in view, it would be read as any message is, since the server counts it.
+    actions.setActive(CHAT);
+    actions.setHistory(CHAT, [forged], true);
+    arrives(forged);
+    assert.deepEqual(read, [`POST /api/conversations/${CHAT}/read {"messageId":5}`]);
+    assert.equal(store.get().conversations[CHAT].unread, 0);
+  });
+
+  test("an agent's notes for the pane, such as a run's progress, never alert, and still mark the chat in view read (D-136)", async () => {
+    const [ME, AGENT, CHAT] = [1, 2, 20];
+    const answer = { id: 6, conversationId: CHAT, senderId: AGENT, kind: 'message', urgent: false, createdAt: 1, clientId: 'c6', text: 'The tests pass.', security: 'encrypted' };
+    const notes = [
+      { run: { kind: 'progress', request: 3, note: 'Reading the tests' } },
+      { permit: { kind: 'settled', to: 'q1', outcome: 'allowed' } },
+      { setupState: { to: 's1', claudeMd: false, skills: [], choice: {} } },
+      { sessionList: { to: 's2', repo: 'team/app', harness: 'claude', sessions: [] } },
+    ].map((note, i) => ({ ...answer, id: 7 + i, text: 'A note', ...note }));
+    actions.reset();
+    actions.bootstrap({ me: person(ME), users: [person(ME), person(AGENT, ME)], projects: [], conversations: [chatWith(CHAT, [ME, AGENT])], docs: [], docsSeen: {} });
+
+    // The owner watches the run from the board, so their chat with the agent is not in view.
+    for (const note of notes) onIncoming(note);
+    assert.deepEqual(store.get().toasts, []);
+    onIncoming(answer);
+    assert.deepEqual(store.get().toasts.map((t: { body: string }) => t.body), ['The tests pass.']);
+
+    // The server counts every one of them as unread, so in view they are read as any message is.
+    const read: string[] = [];
+    globalThis.fetch = async (url, init) => (read.push(`${init?.method} ${url} ${init?.body}`), new Response(null, { status: 204 }));
+    const progress = notes[0]!;
+    actions.upsertConversation(chatWith(CHAT, [ME, AGENT], { lastMessage: progress, unread: 1 }));
+    actions.setHistory(CHAT, [answer, progress], true);
+    actions.setAgentsOpen(true);
+    onIncoming(progress);
+    assert.deepEqual(read, [`POST /api/conversations/${CHAT}/read {"messageId":7}`]);
+    assert.equal(store.get().conversations[CHAT].unread, 0);
+  });
+});
+
+describe('Doc revisions on the page, in client/src/api.ts and client/src/chat/core.ts', () => {
+  test("a revision opens only in the doc and section the page asked for, not the ones the server's row names (D-081)", async () => {
+    const [ME, CHAT] = [1, 10];
+    const secrets = await createIdentity();
+    const keysOf = () => secrets.publicKeys;
+    await keyring.adopt(ME, secrets);
+    const keyId = newKeyId();
+    const key = await importChatKey(newChatKeyBytes());
+    await keyring.remember(CHAT, keyId, key);
+    // Every doc of a project is sealed with its #general's key.
+    const general = { id: CHAT, keyId, myKey: { wrappedBy: ME }, members: [], keyLinks: [] };
+    let id = 0;
+    const revision = async (docId: string, section: string, text: string) => ({
+      id: ++id,
+      docId,
+      section,
+      authorId: ME,
+      envelope: await keyring.sealDoc(key, keyId, { conversationId: CHAT, docId, section }, { text }),
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    const answers = new Map<string, unknown>();
+    globalThis.fetch = async (url) => new Response(JSON.stringify(answers.get(String(url))));
+    const opened = async (rows: Promise<{ docId: string }[]>) => (await keyring.openDoc((await rows)[0], general, keysOf))?.text ?? null;
+
+    // A section of doc X, which the server hands out as doc Y's, and as another section's history.
+    const secret = await revision('X', 's1', 'Fire Bo');
+    answers.set('/api/docs/X', [secret]).set('/api/docs/Y', [secret]).set('/api/docs/Y/words', [secret]);
+    answers.set('/api/docs/X/sections/s1', [secret]).set('/api/docs/X/sections/s2', [secret]);
+    assert.equal(await opened(api.docSections('X')), 'Fire Bo');
+    assert.equal(await opened(api.sectionHistory('X', 's1')), 'Fire Bo');
+    assert.equal(await opened(api.docSections('Y')), null);
+    assert.equal(await opened(api.docWords('Y')), null);
+    assert.equal(await opened(api.sectionHistory('X', 's2')), null);
+
+    // Doc X's title, given to doc Y as well.
+    const title = await revision('X', 'title', 'Layoffs');
+    const doc = (docId: string) => ({ id: docId, conversationId: CHAT, title });
+    const [x, y] = await openDocs([doc('X'), doc('Y')], [general], keysOf);
+    assert.deepEqual([x.name, y.name], ['Layoffs', 'Doc that could not be decrypted']);
+  });
+});
+
+describe('Files on the page, in client/src/files.ts', () => {
+  test('every message that names a file has it checked again, even when the page opened it already (D-123)', async () => {
+    // A photo whose bytes could pass for another format too, as a polyglot's do.
+    const plain = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...new TextEncoder().encode('<script>')]);
+    const sealed = await encryptFile(plain);
+    const id = 'f'.repeat(22);
+    globalThis.fetch = async (url) => new Response(String(url) === `/api/files/${id}` ? JSON.stringify({ url: 'https://files.test/f' }) : sealed.data);
+    const photo = { id, key: sealed.key, name: 'a.jpg', type: 'image/jpeg', size: plain.length };
+    assert.match(await openFile(photo), /^blob:/);
+    // Another message that names the same upload as a script, or with a key that does not open it.
+    await assert.rejects(openFile({ ...photo, name: 'invoice.hta', type: 'text/plain' }), RefusedFileError);
+    await assert.rejects(openFile({ ...photo, key: (await encryptFile(plain)).key }), /file decryption failed/);
+  });
+});
+
+describe('Sending on the page, in client/src/chat/core.ts', () => {
+  const [ME, BO] = [1, 3];
+  type Sent = { envelope: EnvelopeDTO; urgent: boolean; clientId: string };
+
+  /** Signs in with a key for a chat with Bo. Returns what a send carried, as Bo's page opens it. */
+  async function chatWithBo(chatId: number) {
+    const secrets = await createIdentity();
+    await keyring.adopt(ME, secrets);
+    const me = { ...person(ME), keys: secrets.publicKeys };
+    const { input, key } = await keyring.createChatKey(chatId, [{ id: ME, name: 'You', keys: me.keys }], new Set());
+    await keyring.remember(chatId, input.keyId, key);
+    const chat = chatWith(chatId, [ME, BO], { keyId: input.keyId, myKey: { ...input.wrappedKeys[0], wrappedBy: ME } });
+    actions.reset();
+    actions.bootstrap({ me, users: [me, person(BO)], projects: [], conversations: [chat], docs: [], docsSeen: {} });
+    return (sent: Sent) => decryptContent(key, secrets.publicKeys.sign, { conversationId: chatId, senderId: ME, urgent: sent.urgent, clientId: sent.clientId }, sent.envelope);
+  }
+
+  const stored = (chatId: number, id: number, body: Sent) =>
+    Response.json({ id, conversationId: chatId, senderId: ME, kind: 'message', body: '', createdAt: 1, ...body }, { status: 201 });
+  const photo = { blob: new Blob([new Uint8Array([0xff, 0xd8, 0xff])]), file: { id: '', key: '', name: 'board.jpg', type: 'image/jpeg', size: 3 } };
+
+  test('a retry sends every sealed field the message held, with fresh send times (D-051, D-061)', async () => {
+    const CHAT = 30;
+    const open = await chatWithBo(CHAT);
+    const sent: Sent[] = [];
+    globalThis.fetch = async (_url, init) => {
+      const body = JSON.parse(String(init?.body)) as Sent;
+      // Each message's first try fails, as when the connection drops.
+      const again = sent.some((s) => s.clientId === body.clientId);
+      sent.push(body);
+      return again ? stored(CHAT, sent.length, body) : Response.json({ error: 'Try again.' }, { status: 503 });
+    };
+    const card = { kind: 'ready', card: 'K-12', docId: 'd1', section: 's1' };
+    await sendContent(CHAT, { text: 'Is K-12 ready for review?', card }, false);
+    // A field the chat's copy of a message does not even have.
+    await sendContent(CHAT, { text: 'I checked their security code.', trust: { user: BO, fingerprint: 'f1', sentAt: 1 } }, false);
+    for (const failed of store.get().messages[CHAT]) retryMessage(failed);
+    while (sent.length < 4) await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.deepEqual(sent.map((s) => s.clientId), [sent[0]!.clientId, sent[1]!.clientId, sent[0]!.clientId, sent[1]!.clientId]);
+    const [note, trusted] = await Promise.all(sent.slice(2).map(open));
+    assert.deepEqual(note!.card, card);
+    assert.equal(trusted!.trust?.fingerprint, 'f1');
+    assert.ok(trusted!.trust!.sentAt > 1);
+  });
+
+  test('a photo sent on its own can carry the urgency and the quote of its message box', async () => {
+    const CHAT = 31;
+    const open = await chatWithBo(CHAT);
+    const sent: Sent[] = [];
+    globalThis.fetch = async (url, init) => {
+      if (String(url) === `/api/conversations/${CHAT}/files`) return Response.json({ id: 'f'.repeat(22), url: 'https://files.test/up' });
+      if (String(url) === 'https://files.test/up') return new Response(null);
+      sent.push(JSON.parse(String(init?.body)) as Sent);
+      return stored(CHAT, 1, sent[0]!);
+    };
+    const quote = { id: 4, senderId: BO, text: 'Send me a photo of the whiteboard.' };
+    await sendFile(CHAT, photo, true, quote);
+    assert.equal(sent[0]!.urgent, true);
+    assert.deepEqual((await open(sent[0]!)).replyTo, quote);
+  });
+
+  test("an upload that ends after sign-out writes nothing of the file back on the device (D-051)", async () => {
+    const CHAT = 32;
+    await chatWithBo(CHAT);
+    let finish: (() => void) | undefined;
+    globalThis.fetch = async (url) => {
+      if (String(url) === `/api/conversations/${CHAT}/files`) return Response.json({ id: 'f'.repeat(22), url: 'https://files.test/up' });
+      if (String(url) !== 'https://files.test/up') return Response.json({ error: 'Chat not found.' }, { status: 404 });
+      await new Promise<void>((resolve) => (finish = resolve));
+      return new Response(null);
+    };
+    const sending = sendFile(CHAT, photo, false, null);
+    while (!finish) await new Promise((resolve) => setTimeout(resolve, 5));
+    await sessionExpired();
+    finish();
+    await sending;
+    assert.deepEqual([...rows.keys()].filter((key) => key.startsWith('unsent:')), []);
+  });
+});
+
+describe('Read pointers on the page, in client/src/chat/core.ts', () => {
+  test('a chat whose messages could not load stays unread, and its urgent alert waits', async () => {
+    const [ME, BO, CHAT] = [1, 3, 33];
+    const newest = { id: 9, conversationId: CHAT, senderId: BO, kind: 'message', urgent: true, createdAt: 1, clientId: 'c9', text: 'Call me', security: 'encrypted' };
+    actions.reset();
+    actions.bootstrap({ me: person(ME), users: [person(ME), person(BO)], projects: [], conversations: [chatWith(CHAT, [ME, BO], { lastMessage: newest, unread: 3 })], docs: [], docsSeen: {} });
+    actions.addUrgent(newest);
+    const asked: string[] = [];
+    globalThis.fetch = async (url, init) => (asked.push(`${init?.method} ${url}`), Response.json({ error: 'Try again.' }, { status: 503 }));
+    await loadChat(CHAT);
+    // As every look back at the page does.
+    markRead(CHAT);
+    assert.deepEqual(asked, [`GET /api/conversations/${CHAT}/messages?`]);
+    assert.equal(store.get().conversations[CHAT].unread, 3);
+    assert.equal(store.get().urgent.length, 1);
+
+    // "Show earlier messages" brings the page after all, and the chat is read from then on.
+    globalThis.fetch = async (url, init) => (asked.push(`${init?.method} ${url}`), Response.json(init?.method === 'GET' ? [{ ...newest, body: 'Call me', envelope: null }] : {}));
+    await loadOlder(CHAT);
+    markRead(CHAT);
+    assert.equal(asked.at(-1), `POST /api/conversations/${CHAT}/read`);
+    assert.equal(store.get().conversations[CHAT].unread, 0);
+    assert.deepEqual(store.get().urgent, []);
+  });
+});
+
+describe('Session steps on the page, in client/src/chat/core.ts', () => {
+  test("signing in again in the same tab loads an agent chat's steps again (R-072)", async () => {
+    const [ME, AGENT, CHAT] = [1, 2, 34];
+    const asked: string[] = [];
+    globalThis.fetch = async (url) => (asked.push(String(url)), Response.json([]));
+    const signIn = () => actions.bootstrap({ me: person(ME), users: [person(ME), person(AGENT, ME)], projects: [], conversations: [chatWith(CHAT, [ME, AGENT])], docs: [], docsSeen: {} });
+    signIn();
+    await loadSteps(CHAT, 5);
+    // A check-in answered 401, and the user signs in again without a reload.
+    await sessionExpired();
+    signIn();
+    await loadSteps(CHAT, 5);
+    const steps = `/api/conversations/${CHAT}/messages?events=1`;
+    assert.deepEqual(asked, [steps, steps]);
+  });
+});

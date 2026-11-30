@@ -1,12 +1,14 @@
 // The browser a run checks its work in (R-046): the proxy that lets Chrome reach only the run's own
 // dev server, the sandbox that dev server runs in, and the rules for the browser's tools.
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import net, { type AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
+import { promisify } from 'node:util';
 import { LocalBench } from '../agent/bench.ts';
 import { Lab } from '../agent/browser.ts';
 import { claudeAsk } from '../agent/claude.ts';
@@ -111,6 +113,29 @@ net.createServer((c) => c.on('error', () => undefined).end('dev')).listen(proces
     assert.match(said, /the internet EPERM/);
     await assert.rejects(fs.access(path.join(root, 'outside.txt')));
     lab.stop();
+  });
+
+  test('its dev server ends when the runner exits', async () => {
+    await fs.writeFile(path.join(work, 'dev.mjs'), `import net from 'node:net'; net.createServer((c) => c.end()).listen(process.env.PORT, '127.0.0.1');`);
+    const script = path.join(root, 'runner.mts');
+    await fs.writeFile(
+      script,
+      `import { Lab } from ${JSON.stringify(path.resolve('agent/browser.ts'))};
+const lab = await Lab.open([]);
+await lab.start(${JSON.stringify(`"${process.execPath}" dev.mjs`)}, ${JSON.stringify(work)});
+console.log(JSON.stringify({ port: lab.ports[0], pid: lab.dev.pid }));
+process.exit(0);
+`,
+    );
+    const { stdout } = await promisify(execFile)(process.execPath, ['--import', 'tsx', script]);
+    const { port, pid } = JSON.parse(stdout) as { port: number; pid: number };
+    const answered = await new Promise((resolve) => net.connect(port, '127.0.0.1').once('connect', () => resolve(true)).once('error', () => resolve(false)));
+    try {
+      process.kill(-pid, 'SIGKILL');
+    } catch {
+      // It ended with the runner.
+    }
+    assert.equal(answered, false);
   });
 });
 
