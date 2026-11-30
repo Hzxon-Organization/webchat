@@ -117,6 +117,15 @@ export const short = (repo: string) => repo.slice(repo.indexOf('/') + 1);
 /** The user's own coding agents (D-089). */
 export const ownAgents = (users: State['users'], meId: number | undefined) => Object.values(users).filter((u) => u.agentOwner === meId && !u.deleted);
 
+/**
+ * The user's own agent that a message names as `@Name`, the form that mentions it in a group or a
+ * channel (R-078). The longest name wins, so "@Claude Code" never counts as "@Claude".
+ */
+export function mentioned(text: string, agents: UserDTO[]) {
+  const lower = text.toLowerCase();
+  return agents.toSorted((a, b) => b.displayName.length - a.displayName.length).find((a) => lower.includes(`@${a.displayName.toLowerCase()}`));
+}
+
 /** A session that takes a question now: online, on an agent that answers questions (D-103). */
 export const ready = (seat: AgentRepoDTO) => seat.online && seat.protocol >= AGENT_LEVEL.answers;
 

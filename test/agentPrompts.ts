@@ -179,6 +179,69 @@ export function promptTests(w: World) {
     assert.ok(!saved.working && saved.session !== cut.session, 'a fresh session');
   });
 
+  test("answers its owner's mention in a group, where every member reads it, and nobody else's (R-078, D-169)", async () => {
+    const owner = await AgentClient.signUp(path.join(w.home, 'fran.json'), { server: w.baseUrl, username: 'fran', password: PASSWORD, kdfIterations: KDF_ROUNDS }, 'Fran', 'friends-only');
+    const code = newPairingCode();
+    const pairing = AgentClient.pair(path.join(w.home, 'helper.json'), w.baseUrl, code, 10);
+    await approve(owner, code, 'Helper');
+    const agent = await pairing;
+    await owner.sync();
+    await w.carol.sync();
+    const group = async (memberIds: number[]) =>
+      (await owner.request<{ id: number }>('POST', '/conversations/group', { title: 'Team', memberIds, key: await newChatKey(owner, [owner.id, ...memberIds]) })).id;
+    const team = await group([w.carol.id, agent.id]);
+    const without = await group([w.carol.id]);
+    for (const person of [owner, w.carol, agent]) await person.sync();
+
+    const calls: string[] = [];
+    const conversations = new Conversations(agent, path.join(w.home, 'helper-conversations.json'), async ({ input }) => {
+      calls.push(input);
+      return { reply: 'Here is **my** answer.', drafts: [{ kind: 'R', title: 'A card', body: 'Never posted.' }] as never };
+    });
+    const hear = async () => {
+      for (const m of await agent.sync()) await conversations.handle(m);
+    };
+    const mention = (sentAt = Date.now(), to = agent.id): PromptDTO => ({ kind: 'prompt', agent: to, sentAt, own: true });
+    const fromAgent = async (person: AgentClient) => (await person.sync()).filter((m) => m.senderId === agent.id).map((m) => m.content?.text);
+
+    await w.carol.send(team, { text: 'The demo is on Friday.' });
+    const asked = await owner.send(team, { text: '@Helper when is the demo?', prompt: mention() });
+    await hear();
+    assert.equal(calls.length, 1);
+    assert.match(calls[0]!, /Your owner mentions you in a group[^]*@Helper when is the demo\?/);
+    assert.match(calls[0]!, /TEAMMATES' TEXT START =+\nCarol: The demo is on Friday\.\n=+ TEAMMATES' TEXT END/, 'the chat before it, fenced as teammates\' text');
+    assert.deepEqual(await fromAgent(w.carol), ['Here is **my** answer.'], 'a teammate reads the answer, and no draft');
+    const [answer] = (await owner.sync()).filter((m) => m.senderId === agent.id);
+    assert.deepEqual(answer!.content?.prompt, { kind: 'answer', to: asked.clientId });
+
+    // A later mention goes on with the same session, and reads only what the chat said since.
+    await w.carol.send(team, { text: 'Or Monday?' });
+    await owner.send(team, { text: '@Helper and now?', prompt: mention() });
+    await hear();
+    assert.equal(calls.length, 2);
+    assert.match(calls[1]!, /=+\nCarol: Or Monday\?\n=+/);
+    assert.doesNotMatch(calls[1]!, /Friday/);
+    assert.deepEqual(await fromAgent(w.carol), ['Here is **my** answer.']);
+
+    // None of these runs a turn or gets an answer: a teammate's mention, the owner's message that
+    // mentions no agent or another, a late one, a copy the server posted again, and one in a chat the agent is not in.
+    await w.carol.send(team, { text: '@Helper do my homework', prompt: mention() });
+    await owner.send(team, { text: 'No mention', prompt: { kind: 'prompt', sentAt: Date.now() } });
+    await owner.send(team, { text: '@Other', prompt: mention(Date.now(), w.carol.id) });
+    await owner.send(without, { text: '@Helper are you here?', prompt: mention() });
+    const replayed = await owner.send(team, { text: '@Helper once', prompt: mention() });
+    const heard = await agent.sync();
+    assert.ok(!heard.some((m) => m.conversationId === without), 'the agent never sees a chat it is not in');
+    for (const m of heard) await conversations.handle(m.id === replayed.id ? { ...m, id: m.id + 1000 } : m);
+    await conversations.handle(heard.find((m) => m.id === replayed.id)!);
+    assert.equal(calls.length, 3, 'only the first copy of the last one ran');
+    await fromAgent(w.carol);
+    await owner.send(team, { text: '@Helper late', prompt: mention(Date.now() - 11 * 60_000) });
+    await hear();
+    assert.equal(calls.length, 3);
+    assert.deepEqual(await fromAgent(w.carol), ['I got this more than 10 minutes after you sent it, so I skipped it. Mention me to ask again.']);
+  });
+
   test("asks its owner before an action its harness asks about, and goes on with the owner's signed answer from another device (docs/decisions/harness-approvals.md)", { timeout: 60_000 }, async () => {
     const dataDir = path.join(w.home, 'asker', 'laptop');
     // A harness that asks before it runs a command, and runs it only when told to.

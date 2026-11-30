@@ -7,7 +7,7 @@
 // Everything the server sends is decrypted on the way in, and every message is encrypted on the
 // way out (see e2ee/keyring.ts). The store only ever holds readable text.
 import { encryptFile, type MessageContent, type QuotedMessage } from '../../../shared/e2ee';
-import { LIMITS, previewOf, showsEveryPush, type ConversationDTO, type DocDTO, type MessageDTO, type PublicKeysDTO, type SendMessageInput, type SyncResponse, type UserDTO, type WorkerToPageMessage } from '../../../shared/types';
+import { LIMITS, previewOf, showsEveryPush, type ConversationDTO, type DocDTO, type MessageDTO, type PromptDTO, type PublicKeysDTO, type SendMessageInput, type SyncResponse, type UserDTO, type WorkerToPageMessage } from '../../../shared/types';
 import { showUnreadInTab, sound } from '../alerts';
 import { announceAccountChange, api, ApiError, sendAwayBeacon, setTabUser } from '../api';
 import { attention } from '../attention';
@@ -816,10 +816,11 @@ export const quoteOf = (message: ChatMessage): QuotedMessage => ({
   text: message.text.slice(0, LIMITS.quoteLength),
 });
 
-export function sendMessage(conversationId: number, body: string, urgent: boolean, replyTo: QuotedMessage | null = null) {
+/** `prompt` makes it a prompt to the user's agent that it mentions in a group or a channel (R-078). */
+export function sendMessage(conversationId: number, body: string, urgent: boolean, replyTo: QuotedMessage | null = null, prompt?: PromptDTO) {
   const text = body.trim();
   if (!text) return Promise.resolve();
-  return sendContent(conversationId, replyTo ? { text, replyTo } : { text }, urgent);
+  return sendContent(conversationId, { text, ...(replyTo && { replyTo }), ...(prompt && { prompt }) }, urgent);
 }
 
 /** How a message the server has not confirmed shows in its chat, while it sends and after it failed. */

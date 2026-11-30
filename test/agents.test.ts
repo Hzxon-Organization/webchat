@@ -4,7 +4,7 @@ import { ASK_WAIT_MS, harnessRow, type HarnessState } from '../shared/types.ts';
 
 // In a variable, so the tools tsconfig, which has no DOM types, does not typecheck the client module.
 const clientAgents = '../client/src/agents.ts';
-const { agentOf, proposalsWaiting, seatFor, threadCard, threadsOf, THREAD_TTL_MS, waitingProposals } = await import(clientAgents);
+const { agentOf, mentioned, proposalsWaiting, seatFor, threadCard, threadsOf, THREAD_TTL_MS, waitingProposals } = await import(clientAgents);
 
 const ME = 1;
 const AGENT = 2;
@@ -269,4 +269,11 @@ describe('A harness row in shared/types.ts (docs/decisions/harness-linking.md)',
     assert.equal(harnessRow(h({ linked: false, path: '/bin/codex', attention: 'ignored' })), 'found');
     assert.equal(harnessRow(h({ linked: false })), 'missing');
   });
+});
+
+test('a message mentions the user\'s agent by @ and its name, any case, the longest name first (R-078)', () => {
+  const agents = [{ id: 2, displayName: 'Claude' }, { id: 3, displayName: 'Claude Code' }];
+  assert.equal(mentioned('Ask @claude code about it', agents)?.id, 3);
+  assert.equal(mentioned('@Claude, when is the demo?', agents)?.id, 2);
+  assert.equal(mentioned('Claude said so', agents), undefined);
 });
