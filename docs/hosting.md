@@ -13,8 +13,8 @@ runs everything in one Node process on `PORT` (default 3000), with PGlite or any
 ## Host it on a server
 
 [deploy/setup.sh](../deploy/setup.sh) sets up an Ubuntu 24.04 server on a tailnet. It installs
-Node 26 and Postgres 18 and runs WebChat as a service. Tailscale Funnel gives it a public HTTPS
-address, `https://webchat.<tailnet>.ts.net`, with no domain and no open port.
+Node 26 and Postgres 18 and runs WebChat as a service in a systemd sandbox. Tailscale Funnel gives
+it a public HTTPS address, `https://webchat.<tailnet>.ts.net`, with no domain and no open port.
 
 1. Copy `deploy/setup.sh` and `deploy/deploy.sh` into one folder on the server.
 2. To move an existing database, dump its `webchat` schema into that folder as `webchat.dump`. Leave
