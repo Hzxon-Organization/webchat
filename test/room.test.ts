@@ -206,6 +206,17 @@ describe('the room', () => {
     assert.ok(signal.aborted, 'what waits on the runner learns it is gone');
   });
 
+  test('a cancel that comes before the turn is sent stops it there', async () => {
+    let ran = false;
+    work = async () => ((ran = true), { note: 'done' });
+    await runner();
+    const controller = new AbortController();
+    controller.abort();
+    await assert.rejects(room.bench.turn(job(root), { signal: controller.signal }), /the owner cancelled the run/);
+    assert.equal(ran, false, 'the harness never ran');
+    assert.equal(room.turns.size, 0);
+  });
+
   test('the command line asks through the socket: connect, link, card, sleep, wake and status', async () => {
     assert.deepEqual(await callRoom(file, 'request', { kind: 'connect', repo: 'acme/app', dir: '/home/o/app' }, VERSION), { text: 'Asked to connect acme/app.' });
     assert.deepEqual(await callRoom(file, 'request', { kind: 'card', repo: 'acme/app', file: 'docs/roadmap/new-x.md', text: '### R: X' }, VERSION), { text: 'Added.', card: 'R-7' });

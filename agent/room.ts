@@ -479,12 +479,14 @@ export class SocketBench implements Bench {
   }
 
   async turn(job: TurnJob, { signal, progress, events, about, permit }: Parameters<Bench['turn']>[1]) {
+    // A cancel sent ahead of the turn would name a turn the runner does not have yet.
+    if (signal.aborted) throw new Error('the owner cancelled the run.');
     const id = randomUUID();
     const asked = permit?.();
     // Before the request goes, so no line the runner sends for it comes first.
     this.room.turns.set(id, { progress, events, about, permit: asked, uploads: new Map() });
     const cancel = () => this.room.runner?.peer.notify('cancel', { id });
-    signal.aborted ? cancel() : signal.addEventListener('abort', cancel, { once: true });
+    signal.addEventListener('abort', cancel, { once: true });
     try {
       const { answer, applied } = record(await this.call('turn', { ...job, id, asks: !!asked }));
       const misfit = fits(job.schema, answer);
