@@ -2411,6 +2411,25 @@ describe('chat server', () => {
     assert.equal(LIMITS.storedBytesPerPerson * 4, LIMITS.storedBytes);
   });
 
+  test('parallel uploads cannot pass a storage limit together (D-123)', async () => {
+    const [{ total }] = await instance.sql.query<{ total: string }>('SELECT COALESCE(SUM(size), 0) AS total FROM webchat.files WHERE uploader_id = $1', [alice.id]);
+    // Room for one more 100-byte upload, not two.
+    const takeBack = await charge(alice, LIMITS.storedBytesPerPerson - Number(total) - 150);
+    // Each query waits a turn of the event loop, as over the network to Postgres, so the requests interleave.
+    const query = instance.sql.query;
+    instance.sql.query = async <T>(text: string, params?: unknown[]) => {
+      await new Promise((resolve) => setImmediate(resolve));
+      return query<T>(text, params);
+    };
+    try {
+      const asked = await Promise.all([1, 2, 3, 4, 5].map(() => askUpload(alice)));
+      assert.deepEqual(asked.map((a) => a.status).sort(), [201, 507, 507, 507, 507]);
+    } finally {
+      instance.sql.query = query;
+    }
+    await takeBack();
+  });
+
   test("deleting a chat or an account deletes its files' ciphertext", async () => {
     const gina = new Client(baseUrl, 'gina');
     assert.equal((await gina.register()).status, 201);
