@@ -56,10 +56,8 @@ let pushEndpoint: string | null = null;
 let editing: { docId: string; section: string } | null = null;
 /** Messages already handled, so the overlap that sync re-sends never alerts twice. */
 export const seen = new Set<number>();
-/** Client ids of the messages this tab keeps on the device until the server has them (D-051). */
-const unsent = new Set<string>();
-/** The plain bytes of unsent photos and files, by client id, for a retry. */
-const unsentFiles = new Map<string, Blob>();
+/** The messages this tab keeps on the device until the server has them, by client id, for a retry (D-051). */
+const unsent = new Map<string, StoredUnsent>();
 // The server numbers messages as they arrive, so a chat's sends go out one at a time (D-075).
 const sendInOrder = keyedQueue();
 /**
@@ -855,14 +853,12 @@ function unsentMessage(entry: StoredUnsent): ChatMessage {
 
 // Writes go to the device in the order they are made, so a quick confirmation cannot be overtaken.
 function rememberUnsent(entry: StoredUnsent) {
-  unsent.add(entry.clientId);
-  if (entry.blob) unsentFiles.set(entry.clientId, entry.blob);
+  unsent.set(entry.clientId, entry);
   holdTabLock();
   keystore.setUnsent(entry).catch(() => undefined);
 }
 
 function forgetUnsent(clientId: string) {
-  unsentFiles.delete(clientId);
   if (!unsent.delete(clientId)) return;
   keystore.deleteUnsent(clientId).catch(() => undefined);
   if (unsent.size === 0) dropTabLock();
@@ -950,18 +946,14 @@ export function discardMessage(message: ChatMessage) {
 /**
  * Sends a message that was not sent again, under the same client id. When the server had stored it
  * after all and only its answer was lost, it answers with that copy instead of a second one (D-061).
+ * It sends the stored content: the chat's copy of the message lacks some of its sealed fields.
  */
 export function retryMessage(message: ChatMessage) {
-  const content: MessageContent = { text: message.text };
-  if (message.replyTo) content.replyTo = message.replyTo;
-  if (message.pull) content.pull = message.pull;
-  if (message.run) content.run = 'sentAt' in message.run ? { ...message.run, sentAt: Date.now() } : message.run;
-  // A fresh send time, or the agent would refuse a retry made 10 minutes later. The client id still makes it one message (D-061, K-47).
-  if (message.prompt) content.prompt = 'sentAt' in message.prompt ? { ...message.prompt, sentAt: Date.now() } : message.prompt;
-  if (message.added) content.added = message.added;
-  if (message.dismissed) content.dismissed = message.dismissed;
-  if (message.file) content.file = message.file;
-  void sendContent(message.conversationId, content, message.urgent, message.clientId!, unsentFiles.get(message.clientId!));
+  const { content, blob } = unsent.get(message.clientId!)!;
+  // Fresh send times, or the agent would refuse a retry made 10 minutes later. The client id still makes it one message (D-061, K-47).
+  const now = Date.now();
+  const fresh = Object.entries(content).map(([field, value]) => [field, typeof value === 'object' && 'sentAt' in value ? { ...value, sentAt: now } : value]);
+  void sendContent(message.conversationId, Object.fromEntries(fresh) as MessageContent, message.urgent, message.clientId!, blob);
 }
 
 /** Puts an emoji on a message, or takes it back when it is already this user's reaction there. */

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { createIdentity, encryptFile, importChatKey, newChatKeyBytes, newKeyId } from '../shared/e2ee.ts';
+import { createIdentity, decryptContent, encryptFile, importChatKey, newChatKeyBytes, newKeyId } from '../shared/e2ee.ts';
+import type { EnvelopeDTO } from '../shared/types.ts';
 
 // The page's modules run in a browser. This stands in for the little of it they touch when they
 // load: attention.ts listens on the window and the document, and checks again every 10 seconds,
@@ -34,7 +35,7 @@ delete (globalThis as { BroadcastChannel?: unknown }).BroadcastChannel;
 
 // In variables, so the tools tsconfig, which has no DOM types, does not typecheck the client modules.
 const [clientCore, clientApi, clientKeyring, clientFiles, clientStore] = ['../client/src/chat/core.ts', '../client/src/api.ts', '../client/src/e2ee/keyring.ts', '../client/src/files.ts', '../client/src/store.ts'];
-const { onIncoming, openDocs, shouldAlert } = await import(clientCore);
+const { onIncoming, openDocs, retryMessage, sendContent, shouldAlert } = await import(clientCore);
 const { api } = await import(clientApi);
 const { keyring } = await import(clientKeyring);
 const { openFile, RefusedFileError } = await import(clientFiles);
@@ -148,5 +149,50 @@ describe('Files on the page, in client/src/files.ts', () => {
     // Another message that names the same upload as a script, or with a key that does not open it.
     await assert.rejects(openFile({ ...photo, name: 'invoice.hta', type: 'text/plain' }), RefusedFileError);
     await assert.rejects(openFile({ ...photo, key: (await encryptFile(plain)).key }), /file decryption failed/);
+  });
+});
+
+describe('Sending on the page, in client/src/chat/core.ts', () => {
+  const [ME, BO] = [1, 3];
+  type Sent = { envelope: EnvelopeDTO; urgent: boolean; clientId: string };
+
+  /** Signs in with a key for a chat with Bo. Returns what a send carried, as Bo's page opens it. */
+  async function chatWithBo(chatId: number) {
+    const secrets = await createIdentity();
+    await keyring.adopt(ME, secrets);
+    const me = { ...person(ME), keys: secrets.publicKeys };
+    const { input, key } = await keyring.createChatKey(chatId, [{ id: ME, name: 'You', keys: me.keys }], new Set());
+    await keyring.remember(chatId, input.keyId, key);
+    const chat = chatWith(chatId, [ME, BO], { keyId: input.keyId, myKey: { ...input.wrappedKeys[0], wrappedBy: ME } });
+    actions.reset();
+    actions.bootstrap({ me, users: [me, person(BO)], projects: [], conversations: [chat], docs: [], docsSeen: {} });
+    return (sent: Sent) => decryptContent(key, secrets.publicKeys.sign, { conversationId: chatId, senderId: ME, urgent: sent.urgent, clientId: sent.clientId }, sent.envelope);
+  }
+
+  const stored = (chatId: number, id: number, body: Sent) =>
+    Response.json({ id, conversationId: chatId, senderId: ME, kind: 'message', body: '', createdAt: 1, ...body }, { status: 201 });
+
+  test('a retry sends every sealed field the message held, with fresh send times (D-051, D-061)', async () => {
+    const CHAT = 30;
+    const open = await chatWithBo(CHAT);
+    const sent: Sent[] = [];
+    globalThis.fetch = async (_url, init) => {
+      const body = JSON.parse(String(init?.body)) as Sent;
+      // Each message's first try fails, as when the connection drops.
+      const again = sent.some((s) => s.clientId === body.clientId);
+      sent.push(body);
+      return again ? stored(CHAT, sent.length, body) : Response.json({ error: 'Try again.' }, { status: 503 });
+    };
+    const card = { kind: 'ready', card: 'K-12', docId: 'd1', section: 's1' };
+    await sendContent(CHAT, { text: 'Is K-12 ready for review?', card }, false);
+    // A field the chat's copy of a message does not even have.
+    await sendContent(CHAT, { text: 'I checked their security code.', trust: { user: BO, fingerprint: 'f1', sentAt: 1 } }, false);
+    for (const failed of store.get().messages[CHAT]) retryMessage(failed);
+    while (sent.length < 4) await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.deepEqual(sent.map((s) => s.clientId), [sent[0]!.clientId, sent[1]!.clientId, sent[0]!.clientId, sent[1]!.clientId]);
+    const [note, trusted] = await Promise.all(sent.slice(2).map(open));
+    assert.deepEqual(note!.card, card);
+    assert.equal(trusted!.trust?.fingerprint, 'f1');
+    assert.ok(trusted!.trust!.sentAt > 1);
   });
 });
