@@ -150,6 +150,15 @@ describe('questions to the owner', () => {
     assert.equal(questions().length, 25);
   });
 
+  test('counts a question before it goes, so asks that come at once send at most 3', async () => {
+    const t = turn();
+    const asks = [1, 2, 3, 4, 5].map((n) => t.ask(shell(`step ${n}`)));
+    await sleep(20);
+    assert.equal(questions().length, 3);
+    for (const { cid } of questions()) await answer(cid, 'once');
+    assert.deepEqual((await Promise.all(asks)).map((reply) => reply.allow), [true, true, true, false, false]);
+  });
+
   test('counts an answer once, from the owner, in their chat, within 10 minutes, for the question they saw', async () => {
     const t = turn();
     const pending = t.ask(shell());
