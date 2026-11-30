@@ -81,7 +81,8 @@ describe('the updater', () => {
     const l = layout();
     await fs.mkdir(l.programDir, { recursive: true });
     await fs.writeFile(programOf(l), program('0.9.0'), { mode: 0o755 });
-    await fs.writeFile(updateConfigOf(l), JSON.stringify({ server: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, releases: `http://127.0.0.1:${(server.address() as AddressInfo).port}/releases/download` }));
+    // An explicit mode, because a umask such as 0002 gives the group write, and readConfig refuses that.
+    await fs.writeFile(updateConfigOf(l), JSON.stringify({ server: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, releases: `http://127.0.0.1:${(server.address() as AddressInfo).port}/releases/download` }), { mode: 0o644 });
     ({ root, log } = scriptRoot(keyholder));
     await keyholder();
   });
