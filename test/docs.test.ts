@@ -23,11 +23,13 @@ const clientDocs = '../client/src/docs.ts';
 const clientApi = '../client/src/api.ts';
 const clientKeyring = '../client/src/e2ee/keyring.ts';
 const clientKeystore = '../client/src/e2ee/keystore.ts';
+const clientStore = '../client/src/store.ts';
 const docView = '../client/src/components/DocView.tsx';
-const { beginEditing, startEditing, stopEditing } = await import(clientDocs);
+const { beginEditing, createBoard, startEditing, stopEditing } = await import(clientDocs);
 const { api } = await import(clientApi);
 const { keyring } = await import(clientKeyring);
 const { keystore } = await import(clientKeystore);
+const { store } = await import(clientStore);
 
 const doc = { id: 'doc1', conversationId: 1, locks: [] };
 // What the server holds for each section, the device's draft, and the requests the page made.
@@ -100,6 +102,39 @@ describe('Editing sessions in client/src/docs.ts, of which a tab renews one (R-0
     await startEditing('doc1', 's2');
     await stopEditing(closed);
     assert.deepEqual(calls, ['lock doc1 s1', 'lock doc1 s2', 'unlock doc1 s1']);
+  });
+});
+
+describe('The docs behind a board in client/src/docs.ts (D-082)', () => {
+  test('a column doc a teammate made since the last check-in takes the first card, and no second one is made', async () => {
+    // The page has not heard of the teammate's doc, whose sealed title marks it as the Roadmap.
+    const listed = (id: string, createdAt: number) => ({
+      id,
+      conversationId: 1,
+      createdBy: 2,
+      createdAt,
+      version: 1,
+      updatedBy: 2,
+      updatedAt: createdAt,
+      locks: [],
+      title: { id: createdAt, section: 'title', authorId: 2, createdAt, updatedAt: createdAt, envelope: 'title' },
+    });
+    store.set((s: object) => ({ ...s, conversations: { 1: { id: 1, type: 'channel', projectId: 10, keyId: 'k1', members: [] } }, docs: {} }));
+    let docs = [listed('theirs', 5)];
+    Object.assign(api, {
+      bootstrap: async () => ({ docs }),
+      createDoc: async (input: { id: string }) => {
+        calls.push('create');
+        return listed(input.id, 6);
+      },
+    });
+    Object.assign(keyring, { openDoc: async () => ({ text: 'Roadmap', board: 'roadmap' }), sealingKey: async () => ({}), sealDoc: async () => 'sealed' });
+
+    assert.equal((await createBoard(10, 'roadmap')).id, 'theirs');
+    assert.deepEqual(calls, []);
+    docs = [];
+    assert.equal((await createBoard(10, 'roadmap')).board, 'roadmap');
+    assert.deepEqual(calls, ['create'], 'with none on the server, the page makes it');
   });
 });
 

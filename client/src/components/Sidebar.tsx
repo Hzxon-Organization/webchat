@@ -13,6 +13,7 @@ import type { ProjectDTO } from '../../../shared/types';
 import { agentOf, proposalsWaiting, useAgentThreads } from '../agents';
 import { sound } from '../alerts';
 import { notificationWarning, shownWarning } from '../banner';
+import { boardDocs } from '../board';
 import { colorChoice, setColorChoice, subscribeColorMode, type ColorChoice } from '../colorMode';
 import { deleteAccount, deleteChannel, openConversation, previewText, signOut } from '../chat';
 import { deleteDoc } from '../docs';
@@ -552,8 +553,10 @@ function ProjectList(props: {
       .filter((c) => !q || (c.title ?? '').includes(q))
       .sort((a, b) => (a.title ?? '').localeCompare(b.title ?? ''));
     const own = Object.values(allDocs).filter((d) => conversations[d.conversationId]?.projectId === project.id);
-    const docs = own.filter((d) => !d.board && (!q || d.name.toLowerCase().includes(q))).sort((a, b) => a.name.localeCompare(b.name));
-    return { channels, docs, boards: own.filter((d) => d.board) };
+    // A second board doc, which two pages made at once, is not on the board, so Docs lists it with its cards (D-082).
+    const boards = Object.values(boardDocs(allDocs, conversations, project.id));
+    const docs = own.filter((d) => !boards.includes(d) && (!q || d.name.toLowerCase().includes(q))).sort((a, b) => a.name.localeCompare(b.name));
+    return { channels, docs, boards };
   }, [conversations, allDocs, project.id, q]);
 
   const updated = (d: ChatDoc) => updatedSince(d, meId, docsSeen);

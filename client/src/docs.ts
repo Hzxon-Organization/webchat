@@ -5,7 +5,7 @@ import { newKeyId, randomBytes, toBase64Url, type DocContent } from '../../share
 import { cardsOf, cardSections, parseCard, sectionOf, usernamesOf, type Card, type DocSection } from '../../shared/board';
 import type { DocRevisionDTO } from '../../shared/types';
 import { api, ApiError } from './api';
-import { COLUMN_TITLES, idOf, takeable, type BoardColumn, type CardKind } from './board';
+import { boardDocs, COLUMN_TITLES, idOf, takeable, type BoardColumn, type CardKind } from './board';
 import { currentLookup, loadDraft, openDocs, setEditing, syncNow, withChatKey } from './chat';
 import { keystore } from './e2ee/keystore';
 import { keyring, type ChatDoc } from './e2ee/keyring';
@@ -42,8 +42,19 @@ export async function createDoc(projectId: number, title: string, sections: stri
   return id;
 }
 
-/** Makes the doc behind a board column, empty. Its first card is the section written right after. */
+/**
+ * Makes the doc behind a board column, empty, unless a teammate's page made it since this page last
+ * checked in: the `board` field is sealed, so the server cannot refuse a second one (D-082). Its
+ * first card is the section written right after.
+ */
 export async function createBoard(projectId: number, column: BoardColumn): Promise<ChatDoc> {
+  const { conversations } = store.get();
+  const listed = await openDocs((await api.bootstrap()).docs, Object.values(conversations), currentLookup());
+  const made = boardDocs(Object.fromEntries(listed.map((d) => [d.id, d])), conversations, projectId)[column];
+  if (made) {
+    actions.upsertDoc(made);
+    return made;
+  }
   const id = await createDoc(projectId, COLUMN_TITLES[column], [], column);
   return store.get().docs[id]!;
 }
