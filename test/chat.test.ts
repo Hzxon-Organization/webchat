@@ -1723,6 +1723,18 @@ describe('chat server', () => {
       assert.equal((await carol.request('GET', `/docs/${id}/words`)).status, 404);
     });
 
+    test('a lock its editor left to run out, as a closed tab does, ends that session and keeps its revision', async () => {
+      assert.equal((await lock(alice)).status, 204);
+      const closed = await save(alice, 'Written before the tab closed');
+      await instance.sql.query('UPDATE webchat.doc_locks SET expires_at = $1', [Date.now() - 1]);
+      assert.equal((await lock(alice)).status, 204);
+      const later = await save(alice, 'Written days later');
+      assert.notEqual(later.data.id, closed.data.id, 'a new session adds a revision');
+      const history = await alice.request<DocRevisionDTO[]>('GET', `/docs/${id}/sections/${goals}`);
+      assert.equal((await open(alice, alice, history.data[1]!)).text, 'Written before the tab closed');
+      assert.equal((await lock(alice, 'DELETE')).status, 204);
+    });
+
     test('only whoever made a doc, or the project owner, deletes it', async () => {
       assert.equal((await bob.request('DELETE', `/docs/${id}`)).status, 403);
       assert.equal((await carol.request('DELETE', `/docs/${id}`)).status, 404);
