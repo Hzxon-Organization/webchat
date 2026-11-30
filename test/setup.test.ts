@@ -8,18 +8,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { test } from 'node:test';
 import { checkInEvery } from '../agent/client.ts';
-import { installSteps, isAdmin, launchdPlist, pathFrom, servicePath, systemdUnit } from '../agent/setup.ts';
-
-test('an administrator is in the admin group on macOS, and in sudo, wheel or admin on Linux', () => {
-  assert.equal(isAdmin('staff everyone localaccounts admin _appstore', 'darwin'), true);
-  assert.equal(isAdmin('staff everyone localaccounts', 'darwin'), false);
-  assert.equal(isAdmin('ann sudo docker', 'linux'), true);
-  assert.equal(isAdmin('ann wheel', 'linux'), true);
-  assert.equal(isAdmin('ann adm users', 'linux'), false, 'adm only reads logs');
-  assert.equal(isAdmin('ann administrators', 'linux'), false, 'a group is matched whole');
-  assert.equal(isAdmin('ann sudo', 'darwin'), false);
-  assert.equal(isAdmin('', 'linux'), false);
-});
+import { installSteps, launchdPlist, pathFrom, servicePath, systemdUnit } from '../agent/setup.ts';
 
 test('the login shell’s PATH is what stands between the markers, whatever the profile prints', () => {
   const noisy = 'Last login: Tue\nWelcome to nvm!\n__webchat_path__/opt/homebrew/bin:/usr/bin__webchat_path__\n';
@@ -33,45 +22,48 @@ test('the service’s PATH ends with the installers’ folder, once', () => {
   assert.equal(servicePath('/home/ann/.local/bin:/usr/bin::', '/home/ann'), '/home/ann/.local/bin:/usr/bin');
 });
 
-test('a LaunchAgent runs the runner at login and again after it exits, with the saved PATH, and escapes what XML reserves', async () => {
-  const plist = launchdPlist('/Users/ann/.local/bin/webchat-agent', '/a&b:/usr/bin', '/Users/ann/.webchat/agent.log');
-  assert.match(plist, /<string>\/Users\/ann\/\.local\/bin\/webchat-agent<\/string>\s*<string>runner<\/string>/);
+test('a LaunchAgent runs the agent at login and again after it exits, or the updater every 15 minutes, with the saved PATH, and escapes what XML reserves', async () => {
+  const plist = launchdPlist('webchat-agent', ['/Users/ann/.webchat/bin/webchat-agent', 'run'], '/a&b:/usr/bin', '/Users/ann/.webchat/agent.log');
+  assert.match(plist, /<string>\/Users\/ann\/\.webchat\/bin\/webchat-agent<\/string>\s*<string>run<\/string>/);
   assert.match(plist, /<key>RunAtLoad<\/key>\s*<true\/>\s*<key>KeepAlive<\/key>\s*<true\/>/);
   assert.match(plist, /<key>PATH<\/key>\s*<string>\/a&amp;b:\/usr\/bin<\/string>/);
   assert.match(plist, /<key>StandardErrorPath<\/key>\s*<string>\/Users\/ann\/\.webchat\/agent\.log<\/string>/);
+  const updater = launchdPlist('webchat-agent-update', ['/x/webchat-agent', 'update'], '/usr/bin', '/x/update.log', 900);
+  assert.match(updater, /<key>StartInterval<\/key>\s*<integer>900<\/integer>/);
+  assert.doesNotMatch(updater, /KeepAlive/);
   // macOS has the real parser: a program path with markup in it must still load.
   if (process.platform !== 'darwin') return;
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-plist-'));
   try {
-    const file = path.join(dir, 'webchat-agent.plist');
-    await fs.writeFile(file, launchdPlist('/Users/a<b>&c/webchat-agent', '/a&b:/usr/bin', '/tmp/x.log'));
-    await promisify(execFile)('plutil', ['-lint', file]);
+    for (const [i, text] of [launchdPlist('webchat-agent', ['/Users/a<b>&c/webchat-agent', 'run'], '/a&b:/usr/bin', '/tmp/x.log'), updater].entries()) {
+      const file = path.join(dir, `${i}.plist`);
+      await fs.writeFile(file, text);
+      await promisify(execFile)('plutil', ['-lint', file]);
+    }
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
 
 test('a systemd unit quotes its program and PATH, escapes % everywhere and $ where a line expands variables', () => {
-  const unit = systemdUnit('/home/a b/100%/we"ird$dir/webchat-agent', '/home/a b/bin:/100%:/q"uote:/$HOME');
-  assert.match(unit, /^ExecStart="\/home\/a b\/100%%\/we\\"ird\$\$dir\/webchat-agent" runner$/m);
+  const unit = systemdUnit(['/home/a b/100%/we"ird$dir/webchat-agent', 'run'], '/home/a b/bin:/100%:/q"uote:/$HOME');
+  assert.match(unit, /^ExecStart="\/home\/a b\/100%%\/we\\"ird\$\$dir\/webchat-agent" run$/m);
   // Environment= expands nothing, so `$` stays as it is.
   assert.match(unit, /^Environment="PATH=\/home\/a b\/bin:\/100%%:\/q\\"uote:\/\$HOME"$/m);
   assert.match(unit, /^Restart=always$/m);
   assert.match(unit, /^WantedBy=default\.target$/m);
+  // The updater is a oneshot its timer starts: no restart, and nothing starts it at login but the timer.
+  const updater = systemdUnit(['/x/webchat-agent', 'update'], '/usr/bin', true);
+  assert.match(updater, /^Type=oneshot$/m);
+  assert.doesNotMatch(updater, /Restart=|WantedBy=/);
 });
 
-test('setup names what it installs, and asks sudo only for packages', () => {
-  assert.deepEqual(installSteps(['git', 'bubblewrap', 'socat', 'claude'], 'linux', 'apt-get'), [
-    {
-      say: 'install git, bubblewrap, and socat with apt-get: it asks for your password',
-      commands: [['sudo', 'apt-get', 'update'], ['sudo', 'apt-get', 'install', '-y', 'git', 'bubblewrap', 'socat']],
-    },
+test('setup installs a missing harness with its own installer, and nothing with sudo', () => {
+  assert.deepEqual(installSteps(['claude', 'codex']), [
     { say: 'install Claude Code with its own installer: curl -fsSL https://claude.ai/install.sh | bash', commands: [['sh', '-c', 'curl -fsSL https://claude.ai/install.sh | bash']] },
+    { say: 'install Codex with its own installer: curl -fsSL https://chatgpt.com/codex/install.sh | sh', commands: [['sh', '-c', 'curl -fsSL https://chatgpt.com/codex/install.sh | sh']] },
   ]);
-  assert.deepEqual(installSteps(['socat'], 'linux', 'dnf').map((step) => step.commands), [[['sudo', 'dnf', 'install', '-y', 'socat']]]);
-  // macOS has git from Apple's installer, which needs no sudo from here.
-  assert.deepEqual(installSteps(['git'], 'darwin', '').map((step) => step.commands), [[['xcode-select', '--install']]]);
-  assert.deepEqual(installSteps([], 'linux', 'apt-get'), []);
+  assert.deepEqual(installSteps([]), []);
 });
 
 test('an idle agent checks in every minute only once an hour passed with nothing to do', () => {
