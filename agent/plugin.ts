@@ -963,6 +963,8 @@ export class Plugin {
     if (!(await signedIn())) return fail('Cloning needs the agent’s GitHub sign-in. Run `webchat-agent setup` and answer yes to its GitHub question.');
     const [owner, name] = asked.repo.split('/') as [string, string];
     const dir = path.join(this.options.cloneRoot, owner, name);
+    // Again after the waits above, in which a second clone of the repository may have started.
+    if (this.cloning.has(key)) return;
     this.cloning.add(key);
     try {
       // A folder there already is used only when it is a checkout of this repository.

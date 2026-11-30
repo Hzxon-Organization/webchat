@@ -42,11 +42,11 @@ after(async () => {
   await fs.rm(home, { recursive: true, force: true });
 });
 
-/** A Plugin with one linked harness and a folder for each repository, whose client and clone the test sets. */
-async function stubPlugin(repos: string[]) {
+/** A Plugin with one linked harness, a folder for each repository and a bench with the methods given, whose client and clone the test sets. */
+async function stubPlugin(repos: string[], methods: object = {}) {
   const dataDir = await fs.mkdtemp(path.join(home, 'plugin-'));
   await fs.mkdir(path.join(dataDir, 'laptop'));
-  const bench = { refusal: async () => undefined, end: async () => undefined } as unknown as Bench;
+  const bench = { refusal: async () => undefined, end: async () => undefined, ...methods } as unknown as Bench;
   const plugin = new Plugin({ code: '', dataDir, cloneRoot: dataDir, bench });
   const inside = plugin as unknown as { client: unknown; keep: unknown; runs: unknown; watched: unknown[]; harnesses: unknown[]; setup: unknown; folders: Map<string, unknown>; saveWatched(): Promise<void> };
   inside.harnesses = [{ name: 'Fake' }];
@@ -236,4 +236,18 @@ test('a round on one draft leaves the drafts beside it watched, and no second ro
   assert.equal(rounds, 1);
   assert.deepEqual(reports, [[1, 'fixing'], [2, 'merged'], [3, 'merged'], [1, 'done']]);
   assert.deepEqual(open.go, { note: 'Sort it too.' }, 'the go waits for the round to end');
+});
+
+test('two clones of one repository at once clone it once (AG8)', async () => {
+  const clones: string[] = [];
+  const { plugin, inside, dataDir } = await stubPlugin([], { checkout: async () => ({ exists: false }), clone: async (dir: string) => void clones.push(dir), folders: async () => [] });
+  inside.client = { ...boardClient([], board), remember: () => true };
+  inside.runs = { report: async () => ({ id: 1 }) };
+  inside.keep = { fetch: async () => ({ ref: 'origin/main', tip: 't' }), baseBundle: async () => undefined };
+  const cloning = plugin as unknown as { linked(repo: string): Promise<boolean>; clone(message: unknown): Promise<void> };
+  cloning.linked = async () => true;
+  // The owner pressed Clone twice: two messages, each signed and new.
+  const ask = (clientId: string) => ({ id: 1, clientId, conversationId: CHAT, senderId: OWNER, security: 'encrypted', content: { run: { kind: 'clone', request: 9, repo: 'acme/app', sentAt: Date.now() } } });
+  await Promise.all([cloning.clone(ask('a')), cloning.clone(ask('b'))]);
+  assert.deepEqual(clones, [path.join(dataDir, 'acme', 'app')]);
 });
