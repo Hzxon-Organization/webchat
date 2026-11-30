@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { createIdentity, importChatKey, newChatKeyBytes, newKeyId } from '../shared/e2ee.ts';
+import { createIdentity, encryptFile, importChatKey, newChatKeyBytes, newKeyId } from '../shared/e2ee.ts';
 
 // The page's modules run in a browser. This stands in for the little of it they touch when they
 // load: attention.ts listens on the window and the document, and checks again every 10 seconds,
@@ -33,10 +33,11 @@ Object.assign(globalThis, {
 delete (globalThis as { BroadcastChannel?: unknown }).BroadcastChannel;
 
 // In variables, so the tools tsconfig, which has no DOM types, does not typecheck the client modules.
-const [clientCore, clientApi, clientKeyring] = ['../client/src/chat/core.ts', '../client/src/api.ts', '../client/src/e2ee/keyring.ts'];
+const [clientCore, clientApi, clientKeyring, clientFiles] = ['../client/src/chat/core.ts', '../client/src/api.ts', '../client/src/e2ee/keyring.ts', '../client/src/files.ts'];
 const { openDocs, shouldAlert } = await import(clientCore);
 const { api } = await import(clientApi);
 const { keyring } = await import(clientKeyring);
+const { openFile, RefusedFileError } = await import(clientFiles);
 
 describe('Alerts in client/src/chat/core.ts', () => {
   test('a message whose signature does not check out never alerts, so the server cannot ring the urgent alarm (D-016, D-078)', () => {
@@ -88,5 +89,20 @@ describe('Doc revisions on the page, in client/src/api.ts and client/src/chat/co
     const doc = (docId: string) => ({ id: docId, conversationId: CHAT, title });
     const [x, y] = await openDocs([doc('X'), doc('Y')], [general], keysOf);
     assert.deepEqual([x.name, y.name], ['Layoffs', 'Doc that could not be decrypted']);
+  });
+});
+
+describe('Files on the page, in client/src/files.ts', () => {
+  test('every message that names a file has it checked again, even when the page opened it already (D-123)', async () => {
+    // A photo whose bytes could pass for another format too, as a polyglot's do.
+    const plain = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...new TextEncoder().encode('<script>')]);
+    const sealed = await encryptFile(plain);
+    const id = 'f'.repeat(22);
+    globalThis.fetch = async (url) => new Response(String(url) === `/api/files/${id}` ? JSON.stringify({ url: 'https://files.test/f' }) : sealed.data);
+    const photo = { id, key: sealed.key, name: 'a.jpg', type: 'image/jpeg', size: plain.length };
+    assert.match(await openFile(photo), /^blob:/);
+    // Another message that names the same upload as a script, or with a key that does not open it.
+    await assert.rejects(openFile({ ...photo, name: 'invoice.hta', type: 'text/plain' }), RefusedFileError);
+    await assert.rejects(openFile({ ...photo, key: (await encryptFile(plain)).key }), /file decryption failed/);
   });
 });
