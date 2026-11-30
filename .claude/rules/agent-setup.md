@@ -9,7 +9,9 @@ Each line is a constraint the code cannot state on its own. The number names the
 docs/decisions.md that explains it.
 
 - An agent is a member account that never makes keys. It runs as its owner, in one process, and its files stay in `WEBCHAT_AGENT_HOME` (`~/.webchat`) with mode 700, behind one `watch.lock` (D-085, D-094, D-166).
-- `startAgent` in `agent/start.ts` is the whole agent, callable without the login service: the desktop app will start it itself (D-166, R-077).
+- `startAgent` in `agent/start.ts` is the whole agent, callable without the login service: the desktop app runs it as `webchat-agent desktop`, a child process, since Electron's Node is not 26 (D-166, D-168).
+- The desktop app hands its agent a pairing code in `WEBCHAT_PAIRING`, never in the arguments, and `desktop` deletes it before any harness starts (D-168).
+- `agentSocket` in `agent/socket.ts` is where the agent and the desktop app both look for the agent; on Windows it is a named pipe, which `Room.listen` neither creates a folder for nor chmods (D-168).
 - `startAgent` is the one host of `Plugin`, and sets umask 077; `plugin.ts` never names a harness or a command of its host (D-141).
 - The server counts an agent online for 2 minutes after a check-in, a person for 1, in `toUserDTO` and the fingerprint alike (R-066).
 - Setup makes no account or group, runs nothing as root or with `sudo`, and asks for no password. It installs only a missing harness, with that harness's own installer (D-155, D-166).

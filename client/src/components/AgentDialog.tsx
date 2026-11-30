@@ -1,5 +1,6 @@
 // Pairs a coding agent with this account (R-030, D-093), in three steps: Install, Approve, Done. The
-// page makes a one-time code, which the owner's install line hands the agent. The page then waits
+// page makes a one-time code, which the owner's install line hands the agent, or in the desktop app a
+// button, through the app's bridge (R-077). The page then waits
 // for the agent's keys, which the code proves, and the owner names the agent, picks its projects and
 // approves. No invite code or password. Install also lists the owner's agents, so one can be
 // removed (R-033).
@@ -47,6 +48,14 @@ export function usePhone() {
 
 const STEPS = ['Install', 'Approve', 'Done'];
 
+declare global {
+  interface Window {
+    /** The desktop app's bridge, offered only to this page's origin (desktop/preload.cts). */
+    webchatDesktop?: { pair(text: string): Promise<{ ok: boolean; text: string }> };
+  }
+}
+const desktop = window.webchatDesktop;
+
 /** The release's own installer, which checks the agent file against the release's checksum before it installs it (docs/decisions/agent-install.md). */
 const installLine = (release: string, pasted: string) =>
   `curl -fsSL ${AGENT_RELEASES}/v${release}/install.sh | sh -s -- '${pasted}'`;
@@ -68,6 +77,8 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
   const [note, setNote] = useState('');
   // The server's release names the files the line fetches. Without it, the line is left out.
   const [release, setRelease] = useState('');
+  // In the desktop app, what its agent said to the code; refused, the page shows the install line.
+  const [handed, setHanded] = useState<{ ok: boolean; text: string }>();
   const sorted = useMemo(() => Object.values(projects).sort((a, b) => a.name.localeCompare(b.name)), [projects]);
 
   useEffect(() => {
@@ -146,6 +157,20 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
     }
   }
 
+  async function hand() {
+    setBusy(true);
+    setError('');
+    try {
+      const said = await desktop!.pair(`${location.origin}#${code}`);
+      setHanded(said);
+      setNote(said.text);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function approve() {
     setBusy(true);
     setError('');
@@ -212,7 +237,16 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
           </>
         ) : !keys ? (
           <>
-            {release && (
+            {desktop && !handed && (
+              <>
+                <h3 className="connect-h">Pair the agent in this app</h3>
+                <Text as="p" color="secondary">
+                  The app hands your agent the code, so there is nothing to copy. Then you approve it here.
+                </Text>
+                <Button variant="primary" label="Pair this laptop" isLoading={busy} onClick={() => void hand()} />
+              </>
+            )}
+            {release && (!desktop || handed?.ok === false) && (
               <>
                 <h3 className="connect-h">Run this line in a terminal on your laptop</h3>
                 {/* Long lines wrap, so the dialog never scrolls sideways. */}
@@ -234,7 +268,7 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
             {!error && (
               <div className="connect-wait" role="status">
                 <strong>{note || 'Waiting for your agent…'}</strong>
-                <span>The install line expires in {Math.round(PAIRING_TTL_MS / 60_000)} minutes</span>
+                <span>The {desktop ? 'code' : 'install line'} expires in {Math.round(PAIRING_TTL_MS / 60_000)} minutes</span>
               </div>
             )}
             {mine.length > 0 && (

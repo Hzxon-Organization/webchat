@@ -183,14 +183,16 @@ export class Room {
 
   async listen(file: string, handlers: Handlers) {
     this.handlers = handlers;
-    await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+    // On Windows it is a named pipe, which has no folder, no file to remove and no mode (R-077).
+    const pipe = process.platform === 'win32';
+    if (!pipe) await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
     // A socket nobody answers is stale; one that answers is another keyholder, which this must not unseat.
     if (await connect(file).then((s) => (s.destroy(), true), () => false)) throw new Error(`Another keyholder already listens on ${file}.`);
-    await fs.rm(file, { force: true });
+    if (!pipe) await fs.rm(file, { force: true });
     this.server = net.createServer((socket) => void this.accept(socket));
     await new Promise<void>((resolve, reject) => this.server!.once('error', reject).listen(file, resolve));
     // The folder's mode and group decide who may connect; the owner's own processes can, which is why nothing here is trusted.
-    await fs.chmod(file, 0o770);
+    if (!pipe) await fs.chmod(file, 0o770);
   }
 
   close() {

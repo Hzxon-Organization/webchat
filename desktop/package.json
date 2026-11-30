@@ -1,0 +1,27 @@
+{
+  "name": "webchat-desktop",
+  "productName": "WebChat",
+  "version": "0.18.0",
+  "description": "WebChat's page with its coding agent inside",
+  "private": true,
+  "type": "module",
+  "main": "dist/desktop/main.js",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "tsc -p tsconfig.json",
+    "start": "npm run build && electron .",
+    "dist": "npm run build && electron-builder --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0",
+    "typescript": "^7.0.2"
+  },
+  "allowScripts": {
+    "electron-winstaller": false
+  }
+}

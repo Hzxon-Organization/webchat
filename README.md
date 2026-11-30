@@ -324,6 +324,32 @@ Then:
 
 The agent shows offline while it is stopped or you are logged out.
 
+### The desktop app
+
+The desktop app is WebChat in its own window, with your coding agent inside. It needs no terminal,
+and it runs on macOS with Apple silicon, Windows and Linux.
+
+1. Download it from the latest [GitHub release](https://github.com/Hzxon/webchat/releases/latest):
+   the `.dmg` on a Mac, the `.exe` on Windows, or the `.AppImage` on Linux. On Linux, make the
+   AppImage executable, then open it.
+2. Open it. The first time, your system warns you, because the app is not signed yet with a paid
+   certificate. The warning says the system cannot check who made it, not that it found a problem.
+   On a Mac, open System Settings, Privacy & Security, and choose **Open Anyway**. On Windows, choose
+   **More info**, then **Run anyway**.
+3. Sign in. The window shows only this WebChat. Every other link opens in your browser.
+4. Under **Coding agents**, choose **Connect coding agent**, then **Pair this laptop**. The app hands
+   your agent the code, so there is nothing to copy. Approve the agent, as in step 4 above.
+
+The agent runs while the app is open, as you, with its files in `~/.webchat`. Closing the window
+quits the app and stops the agent. When the install line's agent already runs on this laptop, the
+app starts no second one, and **Pair this laptop** shows that line instead.
+
+The app checks for a new release when it starts and installs it when you quit. On a Mac, an unsigned
+app cannot update itself: download the new `.dmg` from the release.
+
+Notifications come from the page while the app is open and you look elsewhere. Web Push does not
+work in the app, so a closed app shows nothing.
+
 ## Limits
 
 - It runs in Chrome and Edge 111, Firefox 114, and Safari 15.4 or later. On iPhone and iPad that

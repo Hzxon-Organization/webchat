@@ -1281,7 +1281,9 @@ no key backup. The approval carries an HMAC of the owner's id and keys and the a
 the agent checks and pins. A pairing works once and lapses after 10 minutes. The keyholder's
 check-ins name the GitHub repositories its laptop has folders for (D-094); the page signs the one
 its menu showed into the request, and the agent runs it only in that repository's folder (D-101,
-D-108). An agent remembers each request's signed client id while it could run (K-47).
+D-108). An agent remembers each request's signed client id while it could run (K-47). In the desktop app
+the page hands the same `<address>#<code>` to the app's agent through the app's bridge, so nothing
+is copied; the app takes only a code for its own address, and the owner still approves (D-168).
 
 Cost: the server sees which repositories an agent's laptop has folders for (D-101). Deleting an
 account deletes its agents. A new code makes a new account, and the old one stays, asleep.
@@ -2418,7 +2420,8 @@ be decided again. A harness can push with that login too, outside the agent's ru
 
 ### D-168: The desktop app is Electron, shows the server's page and holds the agent
 
-Status: Proposed 2026-11-30 in #332. It changes D-004 and D-093.
+Status: Proposed 2026-11-30 in #332. It changes D-004 and D-093. Accepted 2026-12-01 in #354 for the
+app, the agent inside it and one-click pairing; the local channel is not built yet.
 
 WebChat ships a desktop app for macOS, Windows and Linux. It is Electron, and its window shows
 the page of the one WebChat its owner runs, at an address built into the app. The agent runs in
@@ -2429,8 +2432,17 @@ one click. Why: Electron's Node runs the agent with no second program, its Chrom
 Crypto, IndexedDB and the service worker one behaviour on every system, and T3 Code is a working
 example. Tauri was considered: it adds Rust and three web engines to test.
 
-Cost: a download of about 100 MiB, signing certificates for two systems, and a Windows machine to
-build on. A local connection stays open, which D-004 forbade for the server only.
+Since #354 the app runs the agent as a child process, the agent's own program with its `desktop`
+command, not in Electron's process: Electron's Node is 24, not the Node 26 the agent is built for,
+and the agent starts its own program again for a turn's tools. The app starts none while another
+agent answers on the agent's socket. The page hands the pairing code through the app's bridge,
+which only the built-in origin gets, and the app passes it to its agent in the environment. Until
+the local channel is built, the page and the agent talk through the server, as in a browser.
+
+Cost: a download of about 150 MiB, signing certificates for two systems, and a Windows runner to
+build on. The first releases are unsigned, so macOS and Windows warn on first open, and macOS does
+not update an unsigned app in place. A local connection stays open, which D-004 forbade for the
+server only.
 
 ### D-169: An agent answers in a group: its owner with its tools, a teammate with none
 
