@@ -4,7 +4,7 @@
 // so the tests run it without a browser.
 import { cardText, CHECKED, groupOf, laneOf, WAITING, WAITS, withReviews, type Card, type CardKind, type Lane, type Review, type Waits } from '../../shared/board';
 import type { DocContent } from '../../shared/e2ee';
-import { RUN_PICKUP_MS, type CardDraftDTO, type ProjectDTO, type RunReport, type UserDTO } from '../../shared/types';
+import { RUN_PICKUP_MS, type CardAskDTO, type CardDraftDTO, type ProjectDTO, type RunReport, type UserDTO } from '../../shared/types';
 import type { Thread } from './agents';
 import type { ChatConversation, ChatDoc, ChatMessage } from './e2ee/keyring';
 import type { PendingStatus } from './store';
@@ -202,6 +202,13 @@ export function cardTemplate(kind: CardKind, id: string): string {
   }[kind];
   return cardText(id, 'Title', NEW_STATUS[kind], body);
 }
+
+/**
+ * Whether a prompt from the new card form fits a person's message, whose JSON pads to at most 32 KB
+ * (LIMITS.ciphertextLength): 10,000 characters of details at 3 bytes each nearly fill it, and the
+ * prompt's other fields take under 1 KB (R-071).
+ */
+export const fitsPrompt = (text: string, card: CardAskDTO) => new TextEncoder().encode(JSON.stringify({ text, card })).length <= 31 * 1024;
 
 /** The project's board docs, one per column. Where two tabs made one at the same moment, the oldest counts. */
 export function boardDocs(docs: Record<string, ChatDoc>, conversations: Record<number, ChatConversation>, projectId: number) {

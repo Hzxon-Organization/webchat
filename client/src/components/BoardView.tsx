@@ -35,6 +35,7 @@ import {
   COLUMNS,
   draftGroup,
   duplicates,
+  fitsPrompt,
   KIND_NAMES,
   linkOf,
   MOVE_FROM,
@@ -1392,6 +1393,13 @@ function NewCardForm({
   // Each prompt carries the fields as they stand, so the agent builds on the user's edits.
   async function ask(text: string) {
     const card = { kind: kind as 'R' | 'K' | 'D', title, body };
+    // The server would refuse it, saying only that the message is invalid. The box keeps the text.
+    if (!fitsPrompt(text, card)) {
+      const tooLong = 'Too long to send to your agent. Shorten the details or what you tell it.';
+      setError(tooLong);
+      throw new Error(tooLong);
+    }
+    setError('');
     if (thread) return tellAgent(thread.conversationId, thread.root, 'reply', text, { card });
     onSession(await askAgent(asker!.seat.agent.id, projectId, asker!.repo, text, { own: true, card }));
   }

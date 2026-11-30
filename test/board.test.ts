@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { createIdentity, encryptMessage, importChatKey, importIdentity, newChatKeyBytes } from '../shared/e2ee.ts';
+import { LIMITS, type CardAskDTO, type PromptDTO } from '../shared/types.ts';
 
 // The paths live in variables so the tools tsconfig, which has no DOM types, does not typecheck
 // the client module, nor the partial rows these tests pass to the shared one. tsx still loads them.
 const clientBoard = '../client/src/board.ts';
 const sharedBoard = '../shared/board.ts';
 
-const { afterWarnings, cardRuns, cardTemplate, statusMove, standsAt, waitsFor, waitingFace, GOING, draftGroup, duplicates, idOf, linkOf, moved, needsYou, otherRun, runnerOf, startable, takeable, unchecked, withChecked, workingStatus } = await import(clientBoard);
+const { afterWarnings, cardRuns, cardTemplate, statusMove, standsAt, waitsFor, waitingFace, GOING, draftGroup, duplicates, fitsPrompt, idOf, linkOf, moved, needsYou, otherRun, runnerOf, startable, takeable, unchecked, withChecked, workingStatus } = await import(clientBoard);
 const { cardOf, cardsOf, cardSections, cardText, groupOf, keepReviews, parseCard, standing, usernamesOf, withReviews, withStatus } = await import(sharedBoard);
 
 const section = (id: string, text: string) => ({ id, text, pos: 1, failed: false });
@@ -704,4 +706,27 @@ test('a run brief is the card, then the decisions the team holds, without the su
   const gone = '### D-2: Keys never rotate\n\nStatus: Superseded by D-1.';
   assert.equal(cardStatus(gone), 'Superseded by D-1');
   assert.equal(briefText(card, [held, gone]), `${card.trim()}\n\n${held}`);
+});
+
+describe("The new card form's prompt in client/src/board.ts (R-071)", () => {
+  test('a prompt the form sends fits a person’s message, and the form holds back one that does not', async () => {
+    const { signPrivate } = await importIdentity(await createIdentity());
+    const key = await importChatKey(newChatKeyBytes());
+    // Sealed as askAgent seals it, with the longest repository name GitHub allows.
+    const sealed = async (text: string, card: CardAskDTO) => {
+      const prompt: PromptDTO = { kind: 'prompt', sentAt: Date.now(), asks: true, events: true, project: 123_456, repo: `${'o'.repeat(39)}/${'r'.repeat(100)}`, own: true, card };
+      return (await encryptMessage(key, 'k1', signPrivate, { conversationId: 1, senderId: 1, urgent: false, clientId: 'c1' }, { text, prompt })).ct.length;
+    };
+    const card = (body: string): CardAskDTO => ({ kind: 'R', title: 'Search', body });
+    // What the server refused: details of 10,000 CJK characters, at 3 bytes each, and a long question.
+    const details = card('漢'.repeat(LIMITS.docSectionLength));
+    assert.ok((await sealed('問'.repeat(1_200), details)) > LIMITS.ciphertextLength);
+    assert.equal(fitsPrompt('問'.repeat(1_200), details), false);
+    // The longest question the form sends with those details seals within the limit.
+    let length = 0;
+    while (fitsPrompt('問'.repeat(length + 1), details)) length++;
+    assert.ok(length > 0 && (await sealed('問'.repeat(length), details)) <= LIMITS.ciphertextLength);
+    // Details and a question at their limits in ASCII go as before.
+    assert.equal(fitsPrompt('a'.repeat(LIMITS.messageLength), card('a'.repeat(LIMITS.docSectionLength))), true);
+  });
 });
