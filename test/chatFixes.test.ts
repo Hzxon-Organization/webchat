@@ -12,7 +12,7 @@ const realSetInterval = globalThis.setInterval;
 const rows = new Map<string, unknown>();
 Object.assign(globalThis, {
   window: { ...events, matchMedia: () => ({ matches: false }) },
-  document: { ...events, visibilityState: 'visible', hasFocus: () => true },
+  document: { ...events, visibilityState: 'visible', hasFocus: () => true, getElementById: () => null },
   setInterval: (...args: Parameters<typeof setInterval>) => realSetInterval(...args).unref(),
   indexedDB: {
     open() {
@@ -33,11 +33,25 @@ Object.assign(globalThis, {
 delete (globalThis as { BroadcastChannel?: unknown }).BroadcastChannel;
 
 // In variables, so the tools tsconfig, which has no DOM types, does not typecheck the client modules.
-const [clientCore, clientApi, clientKeyring, clientFiles] = ['../client/src/chat/core.ts', '../client/src/api.ts', '../client/src/e2ee/keyring.ts', '../client/src/files.ts'];
-const { openDocs, shouldAlert } = await import(clientCore);
+const [clientCore, clientApi, clientKeyring, clientFiles, clientStore] = ['../client/src/chat/core.ts', '../client/src/api.ts', '../client/src/e2ee/keyring.ts', '../client/src/files.ts', '../client/src/store.ts'];
+const { onIncoming, openDocs, shouldAlert } = await import(clientCore);
 const { api } = await import(clientApi);
 const { keyring } = await import(clientKeyring);
 const { openFile, RefusedFileError } = await import(clientFiles);
+const { actions, store } = await import(clientStore);
+
+// People and chats as the page's store keeps them, with only the fields the code here reads.
+const person = (id: number, agentOwner: number | null = null) => ({ id, displayName: `Person ${id}`, keys: null, agentOwner, deleted: false });
+const chatWith = (id: number, memberIds: number[], fields = {}) => ({
+  id,
+  type: 'direct',
+  members: memberIds.map((userId) => ({ userId, lastReadId: 0, lastDeliveredId: 0 })),
+  lastMessage: null,
+  unread: 0,
+  keyLinks: [],
+  muted: false,
+  ...fields,
+});
 
 describe('Alerts in client/src/chat/core.ts', () => {
   test('a message whose signature does not check out never alerts, so the server cannot ring the urgent alarm (D-016, D-078)', () => {
@@ -46,6 +60,36 @@ describe('Alerts in client/src/chat/core.ts', () => {
     const message = { id: 5, conversationId: 9, senderId: 2, kind: 'message', urgent: true, board: null, security: 'encrypted' };
     assert.equal(shouldAlert(message, conversation), true);
     assert.equal(shouldAlert({ ...message, security: 'failed' }, conversation), false);
+  });
+
+  test("an agent's notes for the pane, such as a run's progress, never alert, and still mark the chat in view read (D-136)", async () => {
+    const [ME, AGENT, CHAT] = [1, 2, 20];
+    const answer = { id: 6, conversationId: CHAT, senderId: AGENT, kind: 'message', urgent: false, createdAt: 1, clientId: 'c6', text: 'The tests pass.', security: 'encrypted' };
+    const notes = [
+      { run: { kind: 'progress', request: 3, note: 'Reading the tests' } },
+      { permit: { kind: 'settled', to: 'q1', outcome: 'allowed' } },
+      { setupState: { to: 's1', claudeMd: false, skills: [], choice: {} } },
+      { sessionList: { to: 's2', repo: 'team/app', harness: 'claude', sessions: [] } },
+    ].map((note, i) => ({ ...answer, id: 7 + i, text: 'A note', ...note }));
+    actions.reset();
+    actions.bootstrap({ me: person(ME), users: [person(ME), person(AGENT, ME)], projects: [], conversations: [chatWith(CHAT, [ME, AGENT])], docs: [], docsSeen: {} });
+
+    // The owner watches the run from the board, so their chat with the agent is not in view.
+    for (const note of notes) onIncoming(note);
+    assert.deepEqual(store.get().toasts, []);
+    onIncoming(answer);
+    assert.deepEqual(store.get().toasts.map((t: { body: string }) => t.body), ['The tests pass.']);
+
+    // The server counts every one of them as unread, so in view they are read as any message is.
+    const read: string[] = [];
+    globalThis.fetch = async (url, init) => (read.push(`${init?.method} ${url} ${init?.body}`), new Response(null, { status: 204 }));
+    const progress = notes[0]!;
+    actions.upsertConversation(chatWith(CHAT, [ME, AGENT], { lastMessage: progress, unread: 1 }));
+    actions.setHistory(CHAT, [answer, progress], true);
+    actions.setAgentsOpen(true);
+    onIncoming(progress);
+    assert.deepEqual(read, [`POST /api/conversations/${CHAT}/read {"messageId":7}`]);
+    assert.equal(store.get().conversations[CHAT].unread, 0);
   });
 });
 

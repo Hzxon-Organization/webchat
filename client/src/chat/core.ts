@@ -493,12 +493,15 @@ export function previewText(message: ChatMessage): string {
 /** The chats the user has in view: the open chat, or every chat with their agents while that pane shows. */
 const viewedChats = (state: State) => (state.agentsOpen ? agentChats(state).map((c) => c.id) : state.activeId === null ? [] : [state.activeId]);
 
-function onIncoming(message: ChatMessage) {
+export function onIncoming(message: ChatMessage) {
   const state = store.get();
   if (attention.isAttentive() && viewedChats(state).includes(message.conversationId)) {
     markRead(message.conversationId);
     return;
   }
+  // A run's progress, how a question ended and an agent's answers to the pane's asks are notes for
+  // the pane: read above while in view, since the server counts them, but never news (D-136).
+  if (message.run?.kind === 'progress' || message.permit?.kind === 'settled' || message.setupState || message.sessionList) return;
 
   const conversation = state.conversations[message.conversationId];
   // Urgent ones ignore mute, as their push does (the mute decision, proposed).
