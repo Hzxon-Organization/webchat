@@ -38,6 +38,8 @@ export function barkQueries(sql: Sql, _helpers: Helpers) {
         ),
       );
       if (existing) {
+        // A token names one install, so another of this person's rows that holds it was this phone too.
+        await sql.query('DELETE FROM webchat.bark_devices WHERE device_token = $1 AND device_key <> $2', [deviceToken, existing.device_key]);
         await sql.query('UPDATE webchat.bark_devices SET device_token = $2, seen_at = $3 WHERE device_key = $1', [
           existing.device_key,
           deviceToken,

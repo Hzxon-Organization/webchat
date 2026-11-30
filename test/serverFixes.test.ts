@@ -1,0 +1,204 @@
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import { once } from 'node:events';
+import fs from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { after, before, describe, test } from 'node:test';
+import express from 'express';
+import webpush from 'web-push';
+import type { Bark } from '../server/bark.ts';
+import type { Config } from '../server/config.ts';
+import { openDb, URGENT_RING_JOB, type Db } from '../server/db.ts';
+import { diskStore } from '../server/files.ts';
+import { createPush } from '../server/push.ts';
+import { connectPostgres, openPglite, type Sql } from '../server/sql.ts';
+import { LIMITS, type EnvelopeDTO, type PushPayload } from '../shared/types.ts';
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+describe('the self-hosted file store (server/files.ts)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'webchat-store-'));
+  const store = diskStore(dir, 'test-secret');
+  const server = http.createServer(express().use('/api', store.router!));
+  let base: string;
+  const newId = () => crypto.randomBytes(16).toString('base64url');
+  const downloadUrl = async (id: string) => new URL(await store.downloadUrl(id, Date.now() + 60_000), base);
+
+  before(async () => {
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+
+  after(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  test('a dropped download closes its file', async () => {
+    const id = newId();
+    const file = path.join(dir, id);
+    // Far more than the sockets buffer, so the server is still reading the file when a download drops.
+    fs.writeFileSync(file, crypto.randomBytes(16 * 1024 * 1024));
+    const { dev, ino } = fs.statSync(file);
+    /** The descriptors this process holds open on the file. */
+    const openOnFile = () =>
+      fs.readdirSync('/dev/fd').filter((fd) => {
+        try {
+          const stat = fs.fstatSync(Number(fd));
+          return stat.dev === dev && stat.ino === ino;
+        } catch {
+          return false; // the one readdirSync listed with, closed by now
+        }
+      }).length;
+    const url = await downloadUrl(id);
+    for (let i = 0; i < 5; i++) {
+      const controller = new AbortController();
+      const res = await fetch(url, { signal: controller.signal });
+      await res.body!.getReader().read();
+      controller.abort();
+    }
+    for (let waited = 0; openOnFile() > 0 && waited < 2000; waited += 50) await sleep(50);
+    assert.equal(openOnFile(), 0);
+  });
+
+  test('a file that cannot be read drops only its download', { timeout: 5000 }, async () => {
+    const id = newId();
+    // It exists, so the route reads it, and the read fails, as for a file swept after the check.
+    fs.mkdirSync(path.join(dir, id));
+    await assert.rejects(fetch(await downloadUrl(id)));
+  });
+
+  test('an upload address is checked before the body is read', { timeout: 5000 }, async () => {
+    // A forged address that announces 10 MB and sends one byte is refused at once, not after the rest.
+    const forged = new URL(`/api/files/${newId()}/data?size=${LIMITS.fileBytes}&until=${Date.now() + 60_000}&sig=forged`, base);
+    const req = http.request(forged, { method: 'PUT', headers: { 'content-length': LIMITS.fileBytes } });
+    const answered = once(req, 'response');
+    req.write('x');
+    const [res] = (await answered) as [http.IncomingMessage];
+    req.destroy();
+    assert.equal(res.statusCode, 403);
+  });
+
+  test('an upload that starts before its address expires may end after it', async () => {
+    const id = newId();
+    const req = http.request(new URL(await store.uploadUrl(id, 2, Date.now() + 200), base), { method: 'PUT', headers: { 'content-length': 2 } });
+    const answered = once(req, 'response');
+    req.write('a');
+    await sleep(300);
+    req.end('b');
+    const [res] = (await answered) as [http.IncomingMessage];
+    assert.equal(res.statusCode, 204);
+    assert.equal(fs.readFileSync(path.join(dir, id), 'utf8'), 'ab');
+  });
+});
+
+describe('push (server/push.ts)', () => {
+  // node:test fails a test during which a promise rejects with no handler.
+  test('a Bark failure while the web pushes run is no unhandled rejection', async () => {
+    const { publicKey, privateKey } = webpush.generateVAPIDKeys();
+    const config: Partial<Config> = {
+      vapidPublicKey: publicKey,
+      vapidPrivateKey: privateKey,
+      vapidSubject: 'mailto:test@example.com',
+      logger: { info() {}, warn() {}, error() {} },
+    };
+    // Bark fails at once, while the web push still deletes a subscription whose keys it cannot use.
+    const db: Partial<Db> = {
+      pushSubscriptionsFor: async () => [{ endpoint: 'https://fcm.googleapis.com/fcm/send/x', user_id: 1, p256dh: 'bad', auth: 'bad' }],
+      deletePushSubscription: () => sleep(50),
+    };
+    const bark: Bark = { configured: true, sendToUser: () => Promise.reject(new Error('database gone')) };
+    const push = await createPush(db as Db, config as Config, bark);
+    await assert.rejects(push.sendToUser(1, { kind: 'message', urgent: false, tag: 'chat-1' } as PushPayload), /database gone/);
+  });
+});
+
+describe('message ids on Postgres (server/db/messages.ts)', () => {
+  // PGlite runs one transaction at a time, so only a real Postgres can commit two sends out of order.
+  const url = process.env.WEBCHAT_TEST_DATABASE_URL;
+
+  test('a send that commits after a newer one in its chat still changes the fingerprint', { skip: !url && 'set WEBCHAT_TEST_DATABASE_URL to a throwaway Postgres database' }, async () => {
+    const pg = connectPostgres({ connectionString: url! });
+    let inserted!: () => void;
+    let resume!: () => void;
+    const paused = new Promise<void>((resolve) => (inserted = resolve));
+    const released = new Promise<void>((resolve) => (resume = resolve));
+    let held = false;
+    // The first send waits right after its insert until the test lets it go on.
+    const sql: Sql = {
+      ...pg,
+      transaction: (work) =>
+        pg.transaction((tx) =>
+          work({
+            async query<R>(text: string, params?: unknown[]) {
+              const rows = await tx.query<R>(text, params);
+              if (!held && text.includes('INSERT INTO webchat.messages')) {
+                held = true;
+                inserted();
+                await released;
+              }
+              return rows;
+            },
+          }),
+        ),
+    };
+    try {
+      const db = await openDb(sql);
+      const tag = crypto.randomBytes(4).toString('hex');
+      const [ann, bo] = (
+        await sql.query<{ id: number }>(
+          "INSERT INTO webchat.users (username, display_name, password_hash, created_at) VALUES ($1, 'Ann', '', 0), ($2, 'Bo', '', 0) RETURNING id",
+          [`ann-${tag}`, `bo-${tag}`],
+        )
+      ).map((u) => u.id) as [number, number];
+      const [{ id: chat }] = (await sql.query<{ id: number }>(
+        "INSERT INTO webchat.conversations (type, created_at, updated_at) VALUES ('group', 0, 0) RETURNING id",
+      )) as [{ id: number }];
+      for (const user of [ann, bo]) await sql.query('INSERT INTO webchat.members (conversation_id, user_id, joined_at) VALUES ($1, $2, 0)', [chat, user]);
+      const envelope = {} as EnvelopeDTO;
+
+      const older = db.insertMessage(chat, ann, 'reaction', envelope, false, 'older');
+      await paused;
+      const newer = db.insertMessage(chat, bo, 'reaction', envelope, false, 'newer');
+      // Without the chat's lock the newer send commits now; with it, it waits for the older one.
+      await Promise.race([newer, sleep(300)]);
+      const seen = await db.stamp(bo);
+      resume();
+      await older;
+      assert.notEqual(await db.stamp(bo), seen, 'a page that checked in between still learns of the older send');
+      await newer;
+    } finally {
+      await pg.close();
+    }
+  });
+});
+
+describe('the urgent ring (server/db/rows.ts)', () => {
+  test('an agent, which never reads, keeps no urgent message ringing (D-079)', async () => {
+    const sql = await openPglite(':memory:');
+    try {
+      const db = await openDb(sql);
+      const [ann, bo, otto] = (
+        await sql.query<{ id: number }>(
+          "INSERT INTO webchat.users (username, display_name, password_hash, created_at) VALUES ('ann', 'Ann', '', 0), ('bo', 'Bo', '', 0), ('otto', 'Otto', '', 0) RETURNING id",
+        )
+      ).map((u) => u.id) as [number, number, number];
+      await sql.query('UPDATE webchat.users SET agent_owner = $2 WHERE id = $1', [otto, ann]);
+      const [{ id: chat }] = (await sql.query<{ id: number }>(
+        "INSERT INTO webchat.conversations (type, created_at, updated_at) VALUES ('group', 0, 0) RETURNING id",
+      )) as [{ id: number }];
+      for (const user of [ann, bo, otto]) await sql.query('INSERT INTO webchat.members (conversation_id, user_id, joined_at) VALUES ($1, $2, 0)', [chat, user]);
+      const { message } = await db.insertMessage(chat, ann, 'message', {} as EnvelopeDTO, true, 'meeting-now');
+      await db.markRead(chat, bo, message.id);
+
+      const [{ due }] = (await sql.query<{ due: boolean }>(`SELECT ${URGENT_RING_JOB.when} AS due`)) as [{ due: boolean }];
+      assert.equal(due, false, 'the scheduler stops once the people have read it');
+      assert.deepEqual(await db.urgentRings(), []);
+    } finally {
+      await sql.close();
+    }
+  });
+});

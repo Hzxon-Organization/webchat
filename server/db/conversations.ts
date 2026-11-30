@@ -70,7 +70,8 @@ export function conversationsQueries(sql: Sql, { conversations, insertWrappedKey
     /**
      * Gives a chat from before encryption its key. Only the first caller wins. 'stale' when the
      * caller left, or the copies do not cover exactly the members. A group without an owner becomes
-     * the caller's, as migration 4 did for the groups keyed before it.
+     * the caller's, as migration 4 did for the groups keyed before it, unless the caller is an agent,
+     * which owns nothing (D-114).
      */
     setConversationKey(
       conversationId: number,
@@ -90,7 +91,8 @@ export function conversationsQueries(sql: Sql, { conversations, insertWrappedKey
         if (!memberIds.includes(wrappedBy) || !sameIds(memberIds, wrappedKeys.map((k) => k.userId))) return 'stale';
         await tx.query(
           `UPDATE webchat.conversations
-           SET key_id = $2, created_by = CASE WHEN type = 'group' THEN COALESCE(created_by, $3) ELSE created_by END
+           SET key_id = $2, created_by = CASE WHEN type = 'group'
+             THEN COALESCE(created_by, (SELECT id FROM webchat.users WHERE id = $3 AND agent_owner IS NULL)) ELSE created_by END
            WHERE id = $1`,
           [conversationId, keyId, wrappedBy],
         );
@@ -170,14 +172,17 @@ export function conversationsQueries(sql: Sql, { conversations, insertWrappedKey
     ): Promise<boolean> {
       return sql.transaction(async (tx) => {
         const chat = await one(
-          tx.query<{ id: number; key_id: string | null }>(
-            'SELECT id, key_id FROM webchat.conversations WHERE id = $1 FOR UPDATE',
+          tx.query<{ id: number; key_id: string | null; created_by: number | null }>(
+            'SELECT id, key_id, created_by FROM webchat.conversations WHERE id = $1 FOR UPDATE',
             [conversationId],
           ),
         );
         const memberIds = await chatMembers(tx, conversationId);
         const staying = memberIds.filter((id) => id !== userId);
         if (!chat || staying.length === memberIds.length) return false;
+        // The route checked the owner, or in a group without one a member, before this lock: a handover
+        // or removal since would leave the group owned by someone outside it (D-045), or keyed by them.
+        if (!staying.includes(removedBy) || (chat.created_by !== null && chat.created_by !== removedBy)) return false;
         // A group from before encryption has no key to replace.
         if (chat.key_id === null ? key !== null : !(await canReplace(tx, chat, key ?? undefined, staying))) return false;
 
@@ -247,7 +252,9 @@ export function conversationsQueries(sql: Sql, { conversations, insertWrappedKey
             [conversationId],
           ),
         );
-        if (!chat || !(await canReplace(tx, chat, key, await chatMembers(tx, conversationId)))) return false;
+        const memberIds = await chatMembers(tx, conversationId);
+        // Left since the route checked: pages refuse copies made outside the chat, and the flag that asks them for a new key would be gone.
+        if (!chat || !memberIds.includes(replacedBy) || !(await canReplace(tx, chat, key, memberIds))) return false;
         await replaceKey(tx, conversationId, replacedBy, key);
         return true;
       });
