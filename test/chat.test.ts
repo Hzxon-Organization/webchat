@@ -2130,6 +2130,39 @@ describe('chat server', () => {
     assert.equal(await db.replaceConversationKey(id, bob.id, next()), true);
   });
 
+  test('someone who stopped owning a project or group after the owner check cannot remove people from it', async () => {
+    const db = await openDb(instance.sql);
+    const now = Date.now();
+    const people = [alice, bob, carol];
+    const [{ id: projectId }] = (await instance.sql.query<{ id: number }>(
+      `INSERT INTO webchat.projects (name, created_by, created_at) VALUES ('Handed over', $1, $2) RETURNING id`,
+      [alice.id, now],
+    )) as [{ id: number }];
+    for (const user of people) {
+      await instance.sql.query('INSERT INTO webchat.project_members (project_id, user_id, joined_at) VALUES ($1, $2, $3)', [projectId, user.id, now]);
+    }
+    const group = async (ownerId: number | null) => {
+      const [{ id }] = (await instance.sql.query<{ id: number }>(
+        `INSERT INTO webchat.conversations (type, title, created_by, created_at, updated_at) VALUES ('group', 'Handed over', $1, $2, $2) RETURNING id`,
+        [ownerId, now],
+      )) as [{ id: number }];
+      for (const user of people) {
+        await instance.sql.query('INSERT INTO webchat.members (conversation_id, user_id, joined_at) VALUES ($1, $2, $3)', [id, user.id, now]);
+      }
+      return id;
+    };
+    // Alice hands each to Bob while her removal of Bob, past the route's owner check, waits for the lock.
+    assert.equal(await db.handOverProject(projectId, alice.id, bob.id), true);
+    assert.equal(await db.removeProjectMember(projectId, alice.id, bob.id, []), 'stale');
+    const owned = await group(alice.id);
+    assert.equal(await db.handOverGroup(owned, alice.id, bob.id), true);
+    assert.equal(await db.removeGroupMember(owned, alice.id, bob.id, null), false);
+    // In a group with no owner, anyone in it removes people, but only while they are in it.
+    const open = await group(null);
+    assert.equal(await db.removeGroupMember(open, alice.id, carol.id, null), true);
+    assert.equal(await db.removeGroupMember(open, carol.id, bob.id, null), false);
+  });
+
   test('a key with two copies for one member and none for another is refused', async () => {
     const db = await openDb(instance.sql);
     const now = Date.now();

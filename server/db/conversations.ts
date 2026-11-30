@@ -170,14 +170,17 @@ export function conversationsQueries(sql: Sql, { conversations, insertWrappedKey
     ): Promise<boolean> {
       return sql.transaction(async (tx) => {
         const chat = await one(
-          tx.query<{ id: number; key_id: string | null }>(
-            'SELECT id, key_id FROM webchat.conversations WHERE id = $1 FOR UPDATE',
+          tx.query<{ id: number; key_id: string | null; created_by: number | null }>(
+            'SELECT id, key_id, created_by FROM webchat.conversations WHERE id = $1 FOR UPDATE',
             [conversationId],
           ),
         );
         const memberIds = await chatMembers(tx, conversationId);
         const staying = memberIds.filter((id) => id !== userId);
         if (!chat || staying.length === memberIds.length) return false;
+        // The route checked the owner, or in a group without one a member, before this lock: a handover
+        // or removal since would leave the group owned by someone outside it (D-045), or keyed by them.
+        if (!staying.includes(removedBy) || (chat.created_by !== null && chat.created_by !== removedBy)) return false;
         // A group from before encryption has no key to replace.
         if (chat.key_id === null ? key !== null : !(await canReplace(tx, chat, key ?? undefined, staying))) return false;
 
