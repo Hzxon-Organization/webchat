@@ -21,7 +21,7 @@ const clientDocs = '../client/src/docs.ts';
 const clientApi = '../client/src/api.ts';
 const clientKeyring = '../client/src/e2ee/keyring.ts';
 const clientKeystore = '../client/src/e2ee/keystore.ts';
-const { beginEditing } = await import(clientDocs);
+const { beginEditing, startEditing, stopEditing } = await import(clientDocs);
 const { api } = await import(clientApi);
 const { keyring } = await import(clientKeyring);
 const { keystore } = await import(clientKeystore);
@@ -70,5 +70,32 @@ describe('Editing a doc section in client/src/docs.ts (R-020, D-081)', () => {
     };
     await assert.rejects(beginEditing(doc, 's1', 'The page still shows this.', 1, false), /offline/);
     assert.deepEqual(calls, ['lock doc1 s1', 'unlock doc1 s1']);
+  });
+});
+
+describe('Editing sessions in client/src/docs.ts, of which a tab renews one (R-020)', () => {
+  test('a closed editor that ends after a newer one took its section leaves that one the lock', async () => {
+    const closed = await startEditing('doc1', 's1');
+    // The closed editor's last save lands while the newer editor still asks for the lock.
+    let locked = () => {};
+    api.lockSection = (docId: string, section: string) =>
+      new Promise<void>((resolve) => {
+        calls.push(`lock ${docId} ${section}`);
+        locked = resolve;
+      });
+    const opening = startEditing('doc1', 's1');
+    await stopEditing(closed);
+    locked();
+    const open = await opening;
+    assert.deepEqual(calls, ['lock doc1 s1', 'lock doc1 s1']);
+    await stopEditing(open);
+    assert.deepEqual(calls, ['lock doc1 s1', 'lock doc1 s1', 'unlock doc1 s1']);
+  });
+
+  test('one that ends after a newer one took another section still frees its own', async () => {
+    const closed = await startEditing('doc1', 's1');
+    await startEditing('doc1', 's2');
+    await stopEditing(closed);
+    assert.deepEqual(calls, ['lock doc1 s1', 'lock doc1 s2', 'unlock doc1 s1']);
   });
 });

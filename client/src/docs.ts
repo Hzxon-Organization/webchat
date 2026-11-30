@@ -74,10 +74,23 @@ export async function boardCards(doc: ChatDoc): Promise<Card[]> {
 /** A section's revisions, newest first, each with what it held. */
 export const sectionHistory = async (doc: ChatDoc, section: string) => openRevisions(doc, await api.sectionHistory(doc.id, section));
 
-/** Locks a section for this tab's editor, which every check-in keeps. Throws, naming the editor, when someone else holds it. */
+/** This tab's newest editing session, the one its check-ins renew. */
+let newest: Editing['session'] | null = null;
+
+/**
+ * Locks a section for this tab's editor, which every check-in keeps. Throws, naming the editor, when
+ * someone else holds it. The session is the newest before the lock is asked for, so an older one
+ * that ends meanwhile, such as a closed editor's last save, leaves the lock alone.
+ */
 export async function startEditing(docId: string, section: string) {
-  await api.lockSection(docId, section);
-  setEditing({ docId, section });
+  const session = { docId, section };
+  newest = session;
+  setEditing(session);
+  await api.lockSection(docId, section).catch(async (err) => {
+    await stopEditing(session).catch(() => undefined);
+    throw err;
+  });
+  return session;
 }
 
 /** The section a page edits: one in the doc, or a new one that goes in at `pos`. */
@@ -90,6 +103,8 @@ export interface Editing {
   text: string;
   /** Just added, so the server has it only once the editor saves, and Cancel takes it back. */
   isNew: boolean;
+  /** The editing session that holds the lock, which `stopEditing` ends. */
+  session: { docId: string; section: string };
 }
 
 /**
@@ -98,24 +113,28 @@ export interface Editing {
  * unless it is only what the page showed. `card` is the section as the board reads it.
  */
 export async function beginEditing(doc: ChatDoc, section: string, shown: string, pos: number, isNew: boolean): Promise<Editing & { card?: Card }> {
-  await startEditing(doc.id, section);
+  const session = await startEditing(doc.id, section);
   const card = isNew
     ? undefined
     : await boardCards(doc).then(
         (all) => all.find((c) => c.id === section),
         async (err) => {
-          await stopEditing(doc.id, section).catch(() => undefined);
+          await stopEditing(session).catch(() => undefined);
           throw err;
         },
       );
   const saved = card?.text ?? shown;
   const draft = await loadDraft(draftName(doc.id, section));
-  return { id: section, pos, saved, isNew, card, text: draft && draft !== shown ? draft : saved };
+  return { id: section, pos, saved, isNew, session, card, text: draft && draft !== shown ? draft : saved };
 }
 
-export async function stopEditing(docId: string, section: string) {
-  setEditing(null);
-  await api.unlockSection(docId, section);
+/** Ends an editing session and frees its section, unless a newer session of this tab edits that section. */
+export async function stopEditing(session: Editing['session']) {
+  if (newest === session) {
+    newest = null;
+    setEditing(null);
+  } else if (newest?.docId === session.docId && newest.section === session.section) return;
+  await api.unlockSection(session.docId, session.section);
 }
 
 /** Saves a section this user holds the lock of. */

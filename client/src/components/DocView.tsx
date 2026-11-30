@@ -72,7 +72,7 @@ export function DocView({ doc }: { doc: ChatDoc }) {
     try {
       const section = await beginEditing(doc, id, saved, pos, isNew);
       // The doc may have closed meanwhile, and then no editor shows to free the section.
-      if (store.get().docOpen !== doc.id) return void stopEditing(doc.id, id).catch(() => undefined);
+      if (store.get().docOpen !== doc.id) return void stopEditing(section.session).catch(() => undefined);
       setEditingSection(section);
     } catch (err) {
       setError((err as Error).message);
@@ -245,7 +245,7 @@ export function SectionEditor({
 
   function fail(err: unknown) {
     if (err instanceof ApiError && err.code === 'not_locked') {
-      void stopEditing(doc.id, editing.id).catch(() => undefined);
+      void stopEditing(editing.session).catch(() => undefined);
       onClose('Someone else is editing this section now. What you wrote stays on this device, and comes back when you edit it again.');
     } else {
       setStatus((err as Error).message);
@@ -270,7 +270,7 @@ export function SectionEditor({
     return () => {
       mounted.current = false;
       setTimeout(() => {
-        if (!mounted.current) void flush().finally(() => stopEditing(doc.id, editing.id)).catch(() => undefined);
+        if (!mounted.current) void flush().finally(() => stopEditing(editing.session)).catch(() => undefined);
       });
     };
   }, []);
@@ -278,7 +278,7 @@ export function SectionEditor({
   async function done() {
     try {
       await flush();
-      await stopEditing(doc.id, editing.id);
+      await stopEditing(editing.session);
       onClose();
       void syncNow();
     } catch (err) {
@@ -304,7 +304,7 @@ export function SectionEditor({
         }),
       );
       saveDraft(draft, '');
-      await stopEditing(doc.id, editing.id);
+      await stopEditing(editing.session);
       onClose();
       void syncNow();
     } catch (err) {
@@ -325,7 +325,7 @@ export function SectionEditor({
         }
       });
       saveDraft(draft, '');
-      await stopEditing(doc.id, editing.id);
+      await stopEditing(editing.session);
       onClose();
       void syncNow();
     } catch (err) {

@@ -606,7 +606,7 @@ function BoardColumnView({
       const { boardOpen, boardCard } = store.get();
       if (boardOpen !== projectId || boardCard !== id) {
         onEditing(false);
-        void stopEditing(target.id, id).catch(() => undefined);
+        void stopEditing(section.session).catch(() => undefined);
         return;
       }
       const lines = card?.reviews.map((r) => r.line) ?? [];
