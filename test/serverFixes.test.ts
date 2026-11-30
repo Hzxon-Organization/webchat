@@ -155,10 +155,10 @@ describe('message ids on Postgres (server/db/messages.ts)', () => {
         )
       ).map((u) => u.id) as [number, number];
       const [{ id: chat }] = (await sql.query<{ id: number }>(
-        "INSERT INTO webchat.conversations (type, created_at, updated_at) VALUES ('group', 0, 0) RETURNING id",
+        "INSERT INTO webchat.conversations (type, key_id, created_at, updated_at) VALUES ('group', 'k', 0, 0) RETURNING id",
       )) as [{ id: number }];
       for (const user of [ann, bo]) await sql.query('INSERT INTO webchat.members (conversation_id, user_id, joined_at) VALUES ($1, $2, 0)', [chat, user]);
-      const envelope = {} as EnvelopeDTO;
+      const envelope = { kid: 'k' } as EnvelopeDTO;
 
       const older = db.insertMessage(chat, ann, 'reaction', envelope, false, 'older');
       await paused;
@@ -188,13 +188,52 @@ describe('the urgent ring (server/db/rows.ts)', () => {
       ).map((u) => u.id) as [number, number, number];
       await sql.query('UPDATE webchat.users SET agent_owner = $2 WHERE id = $1', [otto, ann]);
       const [{ id: chat }] = (await sql.query<{ id: number }>(
-        "INSERT INTO webchat.conversations (type, created_at, updated_at) VALUES ('group', 0, 0) RETURNING id",
+        "INSERT INTO webchat.conversations (type, key_id, created_at, updated_at) VALUES ('group', 'k', 0, 0) RETURNING id",
       )) as [{ id: number }];
       for (const user of [ann, bo, otto]) await sql.query('INSERT INTO webchat.members (conversation_id, user_id, joined_at) VALUES ($1, $2, 0)', [chat, user]);
-      const { message } = await db.insertMessage(chat, ann, 'message', {} as EnvelopeDTO, true, 'meeting-now');
+      const stored = await db.insertMessage(chat, ann, 'message', { kid: 'k' } as EnvelopeDTO, true, 'meeting-now');
+      assert.ok(typeof stored === 'object');
+      const { message } = stored;
       await db.markRead(chat, bo, message.id);
 
       assert.deepEqual(await db.urgentRings(), []);
+    } finally {
+      await sql.close();
+    }
+  });
+});
+
+describe('the chat key under its lock (K-97)', () => {
+  test('a send, a new doc and a section save that passed the route check are refused once a removal commits', async () => {
+    const sql = await openPglite(':memory:');
+    try {
+      const db = await openDb(sql);
+      const [ann, bo] = (
+        await sql.query<{ id: number }>(
+          "INSERT INTO webchat.users (username, display_name, password_hash, created_at) VALUES ('ann', 'Ann', '', 0), ('bo', 'Bo', '', 0) RETURNING id",
+        )
+      ).map((u) => u.id) as [number, number];
+      const [{ id: chat }] = (await sql.query<{ id: number }>(
+        "INSERT INTO webchat.conversations (type, key_id, created_at, updated_at) VALUES ('group', 'k1', 0, 0) RETURNING id",
+      )) as [{ id: number }];
+      for (const user of [ann, bo]) await sql.query('INSERT INTO webchat.members (conversation_id, user_id, joined_at) VALUES ($1, $2, 0)', [chat, user]);
+      const sealed = (kid: string) => ({ kid }) as EnvelopeDTO;
+      assert.equal(typeof (await db.insertMessage(chat, ann, 'message', sealed('k1'), false, 'before')), 'object');
+      assert.equal(await db.createDoc('doc-k97', chat, ann, [{ section: 'title', envelope: sealed('k1') }]), null);
+      assert.equal(await db.lockSection('doc-k97', 'title', ann), ann);
+
+      // Each write below passed the route's check with k1; then the owner removed someone and keyed k2.
+      await sql.query("UPDATE webchat.conversations SET key_id = 'k2' WHERE id = $1", [chat]);
+      assert.equal(await db.insertMessage(chat, ann, 'message', sealed('k1'), false, 'after'), 'stale_key');
+      assert.equal(await db.createDoc('doc-k97-2', chat, ann, [{ section: 'title', envelope: sealed('k1') }]), 'stale_key');
+      assert.equal(await db.saveSection('doc-k97', chat, 'title', ann, sealed('k1')), 'stale_key');
+
+      // Bo left, so the chat waits for a new key, and Bo can no longer post.
+      await sql.query('DELETE FROM webchat.members WHERE conversation_id = $1 AND user_id = $2', [chat, bo]);
+      await sql.query('UPDATE webchat.conversations SET needs_new_key = true WHERE id = $1', [chat]);
+      assert.equal(await db.insertMessage(chat, ann, 'message', sealed('k2'), false, 'waits'), 'needs_new_key');
+      assert.equal(await db.insertMessage(chat, bo, 'message', sealed('k2'), false, 'gone'), 'not_member');
+      assert.equal((await sql.query('SELECT 1 FROM webchat.messages')).length, 1, 'only the send before the removal is stored');
     } finally {
       await sql.close();
     }

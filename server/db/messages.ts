@@ -1,9 +1,9 @@
 import { type EnvelopeDTO, type MessageDTO, type MessageKind } from '../../shared/types.js';
 import type { Sql } from '../sql.js';
 import { AGENT_ONLINE_WINDOW_MS, type MessageRow, ONLINE_WINDOW_MS, SYNC_OVERLAP_MS, SYNC_PAGE_BYTES, SYNC_PAGE_SIZE, one, toMessageDTO, unreadUrgentFrom } from './rows.js';
-import type { Helpers } from './helpers.js';
+import type { Helpers, KeyRefusal } from './helpers.js';
 
-export function messagesQueries(sql: Sql, { markRead }: Helpers) {
+export function messagesQueries(sql: Sql, { markRead, keyRefusal }: Helpers) {
   return {
 
     /**
@@ -20,10 +20,11 @@ export function messagesQueries(sql: Sql, { markRead }: Helpers) {
       urgent: boolean,
       clientId: string,
     ) {
-      return sql.transaction(async (tx): Promise<{ message: MessageDTO; repeated: boolean }> => {
+      return sql.transaction(async (tx): Promise<{ message: MessageDTO; repeated: boolean } | KeyRefusal> => {
         // The id is drawn under the chat's lock, so a chat's rows commit in id order: one that
         // committed after a newer one would leave last_event_id, and so the fingerprint, unchanged.
-        await tx.query('SELECT 1 FROM webchat.conversations WHERE id = $1 FOR NO KEY UPDATE', [conversationId]);
+        const refused = await keyRefusal(tx, conversationId, senderId, [envelope.kid]);
+        if (refused) return refused;
         const now = Date.now();
         const row = await one(
           tx.query<MessageRow>(
