@@ -56,12 +56,27 @@ const chatWith = (id: number, memberIds: number[], fields = {}) => ({
 });
 
 describe('Alerts in client/src/chat/core.ts', () => {
-  test('a message whose signature does not check out never alerts, so the server cannot ring the urgent alarm (D-016, D-078)', () => {
-    // Before the page starts, the user is account 0, and nothing is read yet.
-    const conversation = { id: 9, members: [{ userId: 0, lastReadId: 0, lastDeliveredId: 0 }] };
-    const message = { id: 5, conversationId: 9, senderId: 2, kind: 'message', urgent: true, board: null, security: 'encrypted' };
-    assert.equal(shouldAlert(message, conversation), true);
-    assert.equal(shouldAlert({ ...message, security: 'failed' }, conversation), false);
+  test('a message whose signature does not check out never alerts, so the server cannot ring the urgent alarm, but in view it is read (D-016, D-078)', () => {
+    const [ME, BO, CHAT] = [1, 3, 21];
+    const forged = { id: 5, conversationId: CHAT, senderId: BO, kind: 'message', urgent: true, createdAt: 1, clientId: 'c5', text: '', board: null, security: 'failed' };
+    actions.reset();
+    actions.bootstrap({ me: person(ME), users: [person(ME), person(BO)], projects: [], conversations: [chatWith(CHAT, [ME, BO], { lastMessage: forged, unread: 1 })], docs: [], docsSeen: {} });
+    const read: string[] = [];
+    globalThis.fetch = async (url, init) => (read.push(`${init?.method} ${url} ${init?.body}`), new Response(null, { status: 204 }));
+    // As a check-in hands on each new message.
+    const arrives = (message: typeof forged) => shouldAlert(message, store.get().conversations[CHAT]) && onIncoming(message);
+
+    arrives(forged);
+    arrives({ ...forged, urgent: false });
+    assert.deepEqual(store.get().urgent, []);
+    assert.deepEqual(store.get().toasts, []);
+
+    // Had the chat been in view, it would be read as any message is, since the server counts it.
+    actions.setActive(CHAT);
+    actions.setHistory(CHAT, [forged], true);
+    arrives(forged);
+    assert.deepEqual(read, [`POST /api/conversations/${CHAT}/read {"messageId":5}`]);
+    assert.equal(store.get().conversations[CHAT].unread, 0);
   });
 
   test("an agent's notes for the pane, such as a run's progress, never alert, and still mark the chat in view read (D-136)", async () => {
