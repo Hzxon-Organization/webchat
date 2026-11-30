@@ -68,6 +68,7 @@ async function prompt(params) {
   log({ prompt: params.prompt[0].text, n });
   if (env.FAKE_ACP_NOTE) out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'tool_call', toolCallId: 't1', kind: 'read', title: 'Reading secrets', locations: [{ path: 'sum.js' }] } } });
   if (env.FAKE_ACP_TEXT) out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: env.FAKE_ACP_TEXT } } } });
+  if (env.FAKE_ACP_BARE) process.stdout.write('null\n' + JSON.stringify({ jsonrpc: '2.0', method: 'session/update' }) + '\n');
   for (const item of JSON.parse(env.FAKE_ACP_ASK ?? '[]')) {
     const reply = await ask('session/request_permission', { sessionId: 'acp-1', toolCall: item.toolCall, options: item.options ?? OPTIONS });
     log({ permission: item.toolCall.title, answer: reply.result });
@@ -255,6 +256,25 @@ describe('the ACP adapter', () => {
     } finally {
       await listener.close();
     }
+  });
+
+  test('a line on the answer socket that is no call is dropped or refused, and the socket goes on serving', async () => {
+    const listener = await listenForAnswers();
+    try {
+      const socket = net.connect(listener.env[0].value);
+      const lines = readline.createInterface({ input: socket })[Symbol.asyncIterator]();
+      socket.write(`x\nnull\n${JSON.stringify({ token: listener.env[1].value, id: 1, op: 'schema' })}\n`);
+      assert.deepEqual(JSON.parse((await lines.next()).value as string), { error: 'No.' });
+      assert.deepEqual(JSON.parse((await lines.next()).value as string), { id: 1, schema: { type: 'object' } });
+      socket.destroy();
+    } finally {
+      await listener.close();
+    }
+  });
+
+  test('a line that is no message, or an update with no params, is dropped, and the turn goes on', async () => {
+    process.env.FAKE_ACP_BARE = '1';
+    assert.deepEqual(await adapter().turn(turn()), { reply: 'It adds.' });
   });
 
   test('a turn answers through submit_answer, with the message on the protocol and in no argument or variable', async () => {

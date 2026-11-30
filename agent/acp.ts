@@ -192,9 +192,9 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     return Promise.reject(new Error(`${method} is not offered.`));
   }
 
-  function onNote(live: Live, method: string, params: { update?: Update }) {
+  function onNote(live: Live, method: string, params?: { update?: Update }) {
     const { turn } = live;
-    const update = params.update;
+    const update = params?.update;
     if (method !== 'session/update' || !update) return;
     const more = acpAbout(update);
     if (more) {
