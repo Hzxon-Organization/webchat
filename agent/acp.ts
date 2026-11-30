@@ -306,6 +306,8 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     stalled.catch(() => undefined);
     aborted.catch(() => undefined);
     try {
+      // An abort while the agent started fired before this listener.
+      if (t.signal.aborted) throw new Error(CANCELLED);
       let text = brief(t.schema) + t.message;
       for (let nudges = 0; ; nudges++) {
         const prompt = live.peer.request<{ stopReason?: string }>('session/prompt', { sessionId: live.acp, prompt: [{ type: 'text', text }] });

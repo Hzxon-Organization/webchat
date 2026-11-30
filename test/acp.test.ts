@@ -411,6 +411,16 @@ describe('the ACP adapter', () => {
     await assert.rejects(adapter().turn(turn({ signal: stop.signal })), /the owner cancelled the run\./);
   });
 
+  test('a cancel while the agent starts fails the turn before any prompt', async () => {
+    const stop = new AbortController();
+    const running = adapter().turn(turn({ signal: stop.signal }));
+    // The turn waits for the agent to start by now.
+    stop.abort();
+    await assert.rejects(running, /the owner cancelled the run\./);
+    assert.equal((await logged('prompt')).length, 0, 'no prompt reached the agent');
+    assert.ok(await gone());
+  });
+
   test('an agent that goes quiet is killed, and one that does not start is told so', async () => {
     process.env.FAKE_ACP_HANG = '1';
     await assert.rejects(adapter({ idle: 300 }).turn(turn()), /the agent printed nothing for 0 minutes\./);

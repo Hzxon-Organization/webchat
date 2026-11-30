@@ -229,6 +229,8 @@ export function codexHarness(program: string, dataDir: string): Harness {
         if (error) reject(error);
         else resolve(answer);
       }
+      // An abort while the process opened fired before this listener.
+      if (t.signal.aborted) return finish(new Error(CANCELLED));
       t.signal.addEventListener('abort', onAbort, { once: true });
       const turn: NonNullable<Live['turn']> = (live.turn = {
         cwd: t.cwd,
