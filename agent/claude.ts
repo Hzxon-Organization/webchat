@@ -70,7 +70,7 @@ export function claudeSettings({ secrets, npmCache, env, noAttribution }: { secr
  * the config file of the approval endpoint, an action Claude Code would ask about is asked of the
  * owner; without it, it is refused.
  */
-export function claudeArgs({ settings, session, resume, schema, claudeMd, skills, mcp, own, model, effort, mode }: { settings: string; session: string; resume: boolean; schema: object; claudeMd?: string; skills?: string; mcp?: string; own?: boolean; model?: string; effort?: string; mode?: PermissionMode }) {
+export function claudeArgs({ settings, session, resume, schema, claudeMd, skills, mcp, own, talk, model, effort, mode }: { settings: string; session: string; resume: boolean; schema: object; claudeMd?: string; skills?: string; mcp?: string; own?: boolean; talk?: boolean; model?: string; effort?: string; mode?: PermissionMode }) {
   const tail = [
     ...(model ? ['--model', model] : []),
     ...(effort ? ['--effort', effort] : []),
@@ -82,6 +82,9 @@ export function claudeArgs({ settings, session, resume, schema, claudeMd, skills
     resume ? '--resume' : '--session-id',
     session,
   ];
+  // A teammate's talk-only turn (R-079): no tool but its answer's, none of the owner's settings,
+  // CLAUDE.md, skills, plugins, hooks or MCP servers, no slash command, and no session file to resume.
+  if (talk) return ['-p', '--input-format', 'stream-json', '--restricted', '--safe-mode', '--tools', '', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence', '--permission-prompts', 'none', ...tail];
   const asking = mcp ? ['--mcp-config', mcp, '--permission-prompt-tool', APPROVE_TOOL, '--disallowedTools', APPROVE_TOOL] : ['--permission-prompts', 'none'];
   // The owner's own setup, as their terminal runs it: their settings, hooks, plugins, MCP servers,
   // permission mode and rules load, and WebChat's endpoint only joins them to ask (D-157).
@@ -258,6 +261,32 @@ export function claudeAbout(output: string): SessionAboutDTO | undefined {
   return tokens ? { context: tokens } : undefined;
 }
 
+/**
+ * What the `init` line of a talk-only turn says it runs with (R-079): true when it offers no tool but
+ * the answer's own, no MCP server, skill or command, and no plugin but those built into Claude Code;
+ * else why not. Undefined for every other line. A turn that never says is refused too.
+ */
+export function talkCheck(output: string): true | string | undefined {
+  if (!output.includes('"subtype":"init"')) return undefined;
+  let event: { type?: string; subtype?: string; tools?: unknown; mcp_servers?: unknown; skills?: unknown; slash_commands?: unknown; plugins?: unknown } | null;
+  try {
+    event = JSON.parse(output) as typeof event;
+  } catch {
+    return undefined;
+  }
+  if (event?.type !== 'system' || event.subtype !== 'init') return undefined;
+  const { tools, mcp_servers: mcp = [], skills = [], slash_commands: commands = [], plugins = [] } = event;
+  if (![tools, mcp, skills, commands, plugins].every(Array.isArray)) return 'Claude Code did not say what a talk-only turn may use.';
+  const extra = [
+    ...(tools as unknown[]).filter((t) => t !== 'StructuredOutput'),
+    ...(mcp as unknown[]).map((s) => (s as { name?: unknown })?.name),
+    ...(skills as unknown[]),
+    ...(commands as unknown[]),
+    ...(plugins as Array<{ name?: unknown; path?: unknown }>).filter((p) => p?.path !== 'builtin').map((p) => p?.name),
+  ];
+  return extra.length ? `Claude Code offered a talk-only turn more than its answer: ${extra.map(String).join(', ').slice(0, 300)}.` : true;
+}
+
 const ASK_KINDS: Record<string, Ask['kind']> = { Bash: 'execute', Edit: 'edit', MultiEdit: 'edit', Write: 'edit', NotebookEdit: 'edit', Read: 'read', Glob: 'read', Grep: 'read', WebFetch: 'fetch', WebSearch: 'fetch' };
 
 /**
@@ -383,7 +412,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
         })
       : undefined;
     // The skills' copies load as a plugin, which holds only `skills/`.
-    const args = claudeArgs({ settings, session: t.session, resume: t.resume, schema, claudeMd: t.setup.instructions, skills: t.setup.skills && path.dirname(t.setup.skills), mcp: live.approver?.file, own: t.own, model: t.model, effort: t.effort, mode: t.own ? t.mode : undefined });
+    const args = claudeArgs({ settings, session: t.session, resume: t.resume, schema, claudeMd: t.setup.instructions, skills: t.setup.skills && path.dirname(t.setup.skills), mcp: live.approver?.file, own: t.own, talk: t.talk, model: t.model, effort: t.effort, mode: t.own ? t.mode : undefined });
     const child = (live.child = spawn(program, args, { cwd: t.cwd, stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, ...(live.approver && { MCP_TOOL_TIMEOUT: String(TOOL_TIMEOUT_MS) }) } }));
     keep(child);
     // A process that exits before it reads closes the pipe; its exit says why.
@@ -402,6 +431,8 @@ export function claudeHarness(program: string, dataDir: string): Harness {
   function converse(live: Live, t: Turn) {
     return new Promise<unknown>((resolve, reject) => {
       let done = false;
+      // A talk-only turn answers only once its `init` line showed it has no tool (R-079).
+      let talking = !t.talk;
       // The commands of this turn that wait for their output, and the folder as the harness names it, past any link (R-072).
       const open = new Map<string, SessionEventDTO>();
       const real = t.events ? realpathSync(t.cwd) : t.cwd;
@@ -432,10 +463,16 @@ export function claudeHarness(program: string, dataDir: string): Harness {
         fail: finish,
         line(output) {
           dog.arm();
+          if (!talking) {
+            const checked = talkCheck(output);
+            if (typeof checked === 'string') return finish(new Error(checked));
+            talking = checked === true;
+          }
           if (t.events) for (const step of claudeEvents(output, real, open)) t.events(step);
           const about = t.about && claudeAbout(output);
           if (about) t.about!(about);
           const result = claudeResult(output);
+          if (result && !talking) return finish(new Error('Claude Code did not say what a talk-only turn may use.'));
           if (!result) {
             const said = t.progress && claudeProgress(output, t.cwd);
             if (said) t.progress!(said);
@@ -467,7 +504,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
     // Nothing to check before the first `apply` writes the file.
     warning: async () => ((await fs.access(settings).then(() => true, () => false)) ? sandboxProblem(path.join(os.homedir(), 'WebChat'), secrets, restrictedSettings(settings)) : undefined),
     sandboxed: async () => !(await sandboxProblem(path.join(os.homedir(), 'WebChat'), secrets, restrictedSettings(settings))),
-    offers: () => ({ instructions: path.join(claudeHome(), 'CLAUDE.md'), skills: path.join(claudeHome(), 'skills'), knobs: [...(SANDBOX.on ? ['claudeMd', 'skills', 'noAttribution'] : []), 'noPlan', 'own'], models: CLAUDE_MODELS, efforts: CLAUDE_EFFORTS }),
+    offers: () => ({ instructions: path.join(claudeHome(), 'CLAUDE.md'), skills: path.join(claudeHome(), 'skills'), knobs: [...(SANDBOX.on ? ['claudeMd', 'skills', 'noAttribution'] : []), 'noPlan', 'own', 'talk'], models: CLAUDE_MODELS, efforts: CLAUDE_EFFORTS }),
     async found() {
       if (!program) return {};
       // `auth status` prints its JSON and exits 1 when signed out.
@@ -488,7 +525,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
       // A restricted run loads none of the owner's hooks (D-097); their own setup loads theirs.
       t.about?.({ hooks: t.own ? await hookCount(t.cwd) : 0 });
       const schema = mergeSchemas((t.schemas ?? [t.schema]) as Schema[]);
-      const key = JSON.stringify([t.cwd, !!t.ask, t.setup, schema, t.lab?.proxy, !!t.own, t.model, t.effort, t.mode]);
+      const key = JSON.stringify([t.cwd, !!t.ask, t.setup, schema, t.lab?.proxy, !!t.own, !!t.talk, t.model, t.effort, t.mode]);
       let live = lives.get(t.session);
       if (live?.turn) throw new Error('a turn of this session is running already.');
       // A session that starts over, or needs other arguments, cannot keep its process.

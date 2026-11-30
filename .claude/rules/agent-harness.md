@@ -27,10 +27,12 @@ docs/decisions.md that explains it.
 - A restricted run loads of the owner's Claude setup only what their signed `setup` chose: CLAUDE.md and copies, never links, of chosen skills. Never their settings, hooks, MCP servers, plugins or permission rules (D-115).
 - Write attribution in the object form only: a `-p` run drops a settings file that fails validation (D-115).
 - The level is a set of bits: test it with `runsCards` and `takesSetup`, never `>=` (D-115).
-- A knob is declared only when the adapter honors it inside the sandbox, with no change of permission or sandbox mode. Permission mode, plugins, hooks and MCP servers are never knobs, except `own` (D-157). Every adapter declares `own`; Claude Code declares `claudeMd`, `skills` and `noAttribution` only with `SANDBOX.on`, since own setup ignores them (D-165).
+- A knob is declared only when the adapter honors it inside the sandbox, with no change of permission or sandbox mode. Permission mode, plugins, hooks and MCP servers are never knobs, except `own` (D-157) and `talk` (R-079). Every adapter declares `own`; Claude Code declares `claudeMd`, `skills` and `noAttribution` only with `SANDBOX.on`, since own setup ignores them (D-165).
 - What a harness offers reaches only its owner, sealed in `setupState` (D-115).
 - With `SANDBOX.on`, own setup runs only a conversation whose signed prompt says `own` and whose signed `SetupChoice.own` names that harness: never a card run, fix round, Check again or `webchat-agent card` (D-157).
 - Own setup works in the connected folder and never stores it as `scratch`, which an ended conversation removes. Only a signed hand over moves a conversation between setups. With the sandbox off, a conversation that started restricted fails with a request to start a new one (D-157, D-162, D-165).
 - An own-setup turn loads nothing of WebChat's but the approval endpoint, or an ACP turn's `submit_answer` server, and the rulebook does not judge its asks (D-157, D-161, D-165).
 - An own-setup answer's overlap note blocks nothing, since the session claims nothing (R-074).
 - Codex's models come only from its own `model/list`; with none read, offer none and run Codex's default (D-161).
+- An adapter declares `talk` only when its arguments run `Turn.talk` with no tool, none of the owner's setup, no MCP server and no session kept, and it can show so. Claude Code passes `--tools ""` and refuses the answer unless its `init` line lists no tool but `StructuredOutput`. Codex and ACP agents cannot, so they never declare it (D-169, R-079).
+- A talk-only turn runs in an empty folder the runner makes for it and removes after, never one of the owner's, and its process ends with it (D-169, R-079).

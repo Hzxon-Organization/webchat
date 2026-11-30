@@ -11,6 +11,7 @@ import { codexHarness } from '../agent/codex.ts';
 import { SANDBOX } from '../agent/harness.ts';
 import { Plugin } from '../agent/plugin.ts';
 import { REQUEST_TTL_MS } from '../agent/runs.ts';
+import { TALK_ONLY } from '../agent/conversations.ts';
 import { newKeyId, newPairingCode, pairingId, openPicks, textHash, permitHash, type MessageContent } from '../shared/e2ee.ts';
 import { briefText, harnessRow, LIMITS, type CardDraftDTO, type RunReport, type CreateProjectResponse, type PermitDTO, type PromptDTO, type RunRequest, type SetupChoice } from '../shared/types.ts';
 import { copyOf, readCard } from '../shared/board.ts';
@@ -282,7 +283,7 @@ export function serveTests(w: World) {
         // The runs before loaded nothing of it, as nothing was chosen.
         const { harnesses, ...shown } = (await setup(w.alice, direct))[0]!;
         assert.deepEqual({ ...shown, applied: { ...shown.applied, at: 0 } }, { ...offer, choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Claude Code', 'Codex'], noPlan: true }, applied: { claudeMd: false, skills: [], noAttribution: false, at: 0 } });
-        const claudeCode = { name: 'Claude Code', path: path.join(bin, 'claude'), linked: true, attention: undefined, version: '2.1.300', signedIn: true, answers: undefined, refusal: undefined, instructions: path.join(claudeDir, 'CLAUDE.md'), skills: path.join(claudeDir, 'skills'), knobs: ['claudeMd', 'skills', 'noAttribution', 'noPlan', 'own'], models: ['opus', 'sonnet', 'haiku'], efforts: { '': ['low', 'medium', 'high', 'xhigh', 'max'], opus: ['low', 'medium', 'high', 'xhigh', 'max'], sonnet: ['low', 'medium', 'high', 'xhigh', 'max'], haiku: ['low', 'medium', 'high', 'xhigh', 'max'] } };
+        const claudeCode = { name: 'Claude Code', path: path.join(bin, 'claude'), linked: true, attention: undefined, version: '2.1.300', signedIn: true, answers: undefined, refusal: undefined, instructions: path.join(claudeDir, 'CLAUDE.md'), skills: path.join(claudeDir, 'skills'), knobs: ['claudeMd', 'skills', 'noAttribution', 'noPlan', 'own', 'talk'], models: ['opus', 'sonnet', 'haiku'], efforts: { '': ['low', 'medium', 'high', 'xhigh', 'max'], opus: ['low', 'medium', 'high', 'xhigh', 'max'], sonnet: ['low', 'medium', 'high', 'xhigh', 'max'], haiku: ['low', 'medium', 'high', 'xhigh', 'max'] } };
         const codexState = { name: 'Codex', path: path.join(bin, 'codex'), linked: true, attention: undefined, version: '0.58.0', signedIn: true, answers: undefined, refusal: undefined, instructions: '~/.codex/AGENTS.md', skills: '~/.agents/skills', knobs: ['own'], models: ['gpt-5.5-codex', 'gpt-5.5-mini'], efforts: { 'gpt-5.5-codex': ['low', 'medium', 'high', 'xhigh'], 'gpt-5.5-mini': ['low', 'medium', 'high'], '': ['low', 'medium', 'high', 'xhigh'] } };
         assert.deepEqual(harnesses, [claudeCode, codexState], 'the pane learns each harness the laptop has, the knobs it honors');
         // Turned off, Claude Code leaves the linked harnesses, and only Codex is left; a page from before the list keeps it off.
@@ -495,6 +496,41 @@ export function serveTests(w: World) {
         assert.deepEqual(await fs.readdir(looseTurn!.cwd), [], 'an empty folder, with no code');
         assert.ok(looseTurn!.input.includes('about no project and no code') && !looseTurn!.input.includes('### K-7'), 'no board in the brief');
         assert.deepEqual((await answers()).slice(-1), ['Anything.']);
+
+        // A teammate's mention in a channel gets a talk-only turn: no tool, none of Alice's setup, in an
+        // empty folder made for it and gone after, with the chat and the board, and no draft (R-079, D-169).
+        await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
+        const talkAnswer = JSON.stringify({ reply: 'I cannot read files here. K-7 is open.', drafts: [{ kind: 'idea', title: 'Never posted', body: 'No.', checked: 'No.' }] });
+        const carolAsks = async (text: string, env: Record<string, string> = {}) => {
+          const before = (await turns()).length;
+          await w.carol.sync();
+          await withEnv({ FAKE_CLAUDE_ANSWER: talkAnswer, FAKE_CLAUDE_COMMIT: '0', ...env }, async () => {
+            await w.carol.send(general, { text, prompt: { kind: 'prompt', agent: agent.id, sentAt: Date.now(), project: app.project.id } });
+            await Promise.all((await plugin.client!.sync()).map((m) => plugin.handle(m)));
+          });
+          const heard = (await w.carol.sync()).filter((m) => m.senderId === agent.id).map((m) => m.content?.text);
+          return { ran: (await turns()).slice(before), heard };
+        };
+        const talked = await carolAsks('@Claude Code read sum.js and run the tests');
+        assert.equal(talked.ran.length, 1);
+        const talkTurn = talked.ran[0]!;
+        const flagAt = (args: string[], name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+        assert.equal(flagAt(talkTurn.args, '--tools'), '', 'no tool');
+        for (const flag of ['--restricted', '--safe-mode', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence']) assert.ok(talkTurn.args.includes(flag), flag);
+        for (const flag of ['--settings', '--plugin-dir', '--add-dir', '--append-system-prompt-file', '--mcp-config', '--permission-prompt-tool', '--permission-mode', '--resume', '--model']) assert.ok(!talkTurn.args.includes(flag), `not ${flag}`);
+        assert.ok(talkTurn.cwd.startsWith(path.join(await fs.realpath(os.tmpdir()), 'webchat-scratch')), 'a folder made for the turn');
+        assert.ok(!existsSync(talkTurn.cwd), 'and removed after');
+        assert.ok(talkTurn.input.includes('talk-only turn') && talkTurn.input.includes('### K-7: Sums are off by one'), 'the brief says so and holds the board');
+        assert.match(talkTurn.input, /TEAMMATES' TEXT START =+\n@Claude Code read sum\.js and run the tests\n=+ TEAMMATES' TEXT END/, "Carol's words are fenced");
+        assert.ok(!talkTurn.input.includes('Write short commit messages'), 'nothing of her CLAUDE.md');
+        assert.deepEqual(talked.heard, [`${TALK_ONLY}\n\nI cannot read files here. K-7 is open.`], 'one answer that says it is talk-only, and no draft');
+        // Claude Code that offers the turn a tool gets no answer through.
+        assert.deepEqual((await carolAsks('@Claude Code again', { FAKE_CLAUDE_TALK_TOOLS: 'Bash' })).heard, ['I could not answer this time.']);
+        // Alice turns talk-only answers off for her agent: Carol's mention runs nothing and hears nothing.
+        await setup(w.alice, direct, { ...chosen, off: [], noTalk: true });
+        assert.deepEqual(await carolAsks('@Claude Code and now?'), { ran: [], heard: [] });
+        await setup(w.alice, direct, { ...chosen, off: [] });
+        await w.alice.sync();
 
         // Her own setup (D-157) is off at first, so a question she typed runs restricted all the same.
         const ownPrompt = (own?: true) => withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Mine."}', FAKE_CLAUDE_COMMIT: '0' }, () => tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, asks: true, ...(own && { own }) }, 'What does sum.js do?'));

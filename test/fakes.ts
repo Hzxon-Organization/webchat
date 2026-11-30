@@ -84,7 +84,9 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
     : env('FAKE_CLAUDE_ANSWER')
       ? JSON.parse(env('FAKE_CLAUDE_ANSWER'))
       : { outcome: 'done', note: 'Sums add up now.', title: 'Fix sums', body: 'Sums were off by one.', reply: allowed ? 'It adds.' : 'Denied.' };
-  console.log(JSON.stringify({ type: 'system', subtype: 'init', session_id: id }));
+  // A talk-only turn says it has no tool but its answer's, or with FAKE_CLAUDE_TALK_TOOLS, more (R-079).
+  const talk = args.includes('--tools') && args[args.indexOf('--tools') + 1] === '';
+  console.log(JSON.stringify({ type: 'system', subtype: 'init', session_id: id, ...(talk && { tools: ['StructuredOutput', ...(env('FAKE_CLAUDE_TALK_TOOLS') ? [env('FAKE_CLAUDE_TALK_TOOLS')] : [])], mcp_servers: [], skills: [], slash_commands: [], plugins: [{ name: 'builtin-one', path: 'builtin' }] }) }));
   console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'ok', session_id: id, structured_output: answer }));
   turns++;
 }

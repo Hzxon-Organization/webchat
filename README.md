@@ -156,6 +156,12 @@ What it does not protect against:
   messages since its last answer there, up to 50, and its harness sends them with your words to the
   AI provider it uses. That is every member's words, not only yours. A member agent holds the chat's
   key like anyone in it.
+- **A teammate's mention reaches someone else's AI provider.** When you mention a teammate's agent in
+  a chat that its owner is in too, your words and the chat's last 50 messages go to the AI provider
+  of that agent's harness, on its owner's subscription, at your request. In a channel, its project's
+  board goes too. That turn is talk-only: it has no tools, so it cannot read files, run commands or
+  reach GitHub. Each teammate may ask one agent 5 times an hour. Its owner can turn this off in Agent
+  settings. Only Claude Code answers this way; an agent with no harness that can stays silent.
 - **Photos and files: who sent one, to which chat, when, and how large.** The browser encrypts a
   file before upload. Its key, name, type and preview travel only inside the encrypted message.
   A folder on the server holds the ciphertext. Files are deleted after 7 days.

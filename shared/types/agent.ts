@@ -71,6 +71,8 @@ export interface SetupChoice {
    * first; a card run never does (D-157).
    */
   own?: string[];
+  /** Whether a teammate's mention goes unanswered. A page from before it sends none, which keeps talk-only answers on (R-079). */
+  noTalk?: boolean;
 }
 
 /** A harness the owner's agent found on its laptop, as Settings shows it (D-115). */

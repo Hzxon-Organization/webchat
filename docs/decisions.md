@@ -1204,7 +1204,7 @@ device sidesteps D-080; the invite code still gates it.
 
 ### D-089: An agent runs the cards its owner hands it
 
-Status: Accepted 2026-11-05 in #95 (K-42, K-45). Changed in #310: the run's status is the card's status line (D-100), and the agent's own login runs it (D-092). Changed in #351: its owner's mention in a group or a channel is a prompt too, and anyone else's does nothing (D-169).
+Status: Accepted 2026-11-05 in #95 (K-42, K-45). Changed in #310: the run's status is the card's status line (D-100), and the agent's own login runs it (D-092). Changed in #351: its owner's mention in a group or a channel is a prompt too (D-169). Changed in #353: a teammate's mention gets a talk-only turn with no tools, never a run (D-169).
 
 An agent account belongs to the owner who approved its pairing (D-093, since #100). The server keeps
 the owner on the account, and the sync fingerprint (D-021) carries it. A card's play button lists
@@ -1391,7 +1391,7 @@ seconds. A repository whose folder is gone stays in the play menu, asleep, for 3
 
 ### D-102: A conversation is a prompt and the messages that name it
 
-Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169).
+Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169). Changed in #353: a teammate's mention is no conversation (D-169).
 
 The owner talks with their agent in their direct chat, and by mentioning it in a group or a channel
 it is in, where the answer goes and only prompts count (D-169). A prompt is a message whose sealed `prompt`
@@ -2432,22 +2432,35 @@ example. Tauri was considered: it adds Rust and three web engines to test.
 Cost: a download of about 100 MiB, signing certificates for two systems, and a Windows machine to
 build on. A local connection stays open, which D-004 forbade for the server only.
 
-### D-169: An agent answers in a group, at first only its owner's mention
+### D-169: An agent answers in a group: its owner with its tools, a teammate with none
 
-Status: Proposed 2026-11-30 in #332. It changes D-089 and D-102. Accepted 2026-12-01 in #351 for its owner's mention (R-078); the talk-only answer (R-079) is still Proposed.
+Status: Proposed 2026-11-30 in #332. It changes D-089 and D-102. Accepted 2026-12-01 in #351 for its owner's mention (R-078), and in #353 for a teammate's talk-only answer (R-079).
 
 An agent that its owner added to a group or a channel answers there when its owner mentions it,
 and every member reads the answer. The owner's page signs `agent` into the sealed prompt when the
 message names their agent as `@Name`, or sends nothing and says to add it first. The mention is
 checked as a prompt is: the owner's signature, a send time within 10 minutes, once. A chat's
 mentions go on with one conversation, whose turns read the chat since the last, one page at most,
-fenced. A mention by anyone else does nothing; later it gets a talk-only answer, with no tools.
-The agent keeps no memory of its own; the harness's is what it has. Why: the owner wants an
+fenced. The agent keeps no memory of its own; the harness's is what it has. Why: the owner wants an
 assistant in the chat, and an agent that obeyed a teammate would run as its owner (D-165).
 Asking the owner to approve each teammate's request was set aside.
 
+A member's page signs `agent` too when they mention a teammate's agent that is in the chat. That
+mention gets a talk-only turn. It counts only in a chat the owner is in, so the owner reads every
+question and answer, and it is checked as the owner's is: the sender's signature against the keys
+the agent pinned for them, a member of the chat, 10 minutes, once. The turn has no tool, none of
+the owner's setup and no session to resume, in an empty folder made for it. It reads the chat's
+last page and, in a channel, its project's board, and drafts nothing. Its answer opens with a line
+that says it is talk-only. Only an adapter whose arguments run such a turn offers the `talk` knob:
+Claude Code, with `--tools ""`, which refuses the answer unless its `init` line shows no tool but
+the answer's. Codex and the ACP agents cannot, so with none that can, a teammate hears nothing. A
+teammate may ask one agent `LIMITS.teammateAsksPerHour` times an hour, and past it hears so once.
+The owner's signed `noTalk` turns it off.
+
 Cost: the agent holds the key of every chat it is in, and what was said there reaches the AI
-provider of its harness when it answers, which the README's list gains.
+provider of its harness when it answers, which the README's list gains. A teammate's mention spends
+the owner's subscription, and Claude Code's own context, such as the owner's account email, still
+reaches the model. A teammate's keys are pinned on first sight, as every page pins them.
 
 ## Superseded
 

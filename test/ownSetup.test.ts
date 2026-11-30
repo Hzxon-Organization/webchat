@@ -5,7 +5,7 @@ import os from 'node:os';
 import { afterEach, test } from 'node:test';
 import { acpHarness } from '../agent/acp.ts';
 import { ACP_AGENTS } from '../agent/acp-agents.ts';
-import { claudeHarness } from '../agent/claude.ts';
+import { claudeArgs, claudeHarness, talkCheck } from '../agent/claude.ts';
 import { codexHarness } from '../agent/codex.ts';
 import { SANDBOX, turnSetup } from '../agent/harness.ts';
 
@@ -35,5 +35,20 @@ test('with the sandbox on, turns run as before D-165: a card run restricted, a q
     assert.deepEqual(turnSetup(knobs, { own: false, mode: 'plan' }), { own: false }, `${h.name}: a question its owner did not turn on`);
     assert.deepEqual(turnSetup(knobs, { own: true }), { own: true, mode: undefined }, `${h.name}: a question with no mode keeps the harness's`);
   }
-  assert.deepEqual(claudeHarness('', dir).offers().knobs, ['claudeMd', 'skills', 'noAttribution', 'noPlan', 'own']);
+  assert.deepEqual(claudeHarness('', dir).offers().knobs, ['claudeMd', 'skills', 'noAttribution', 'noPlan', 'own', 'talk']);
+});
+
+test('only Claude Code offers a talk-only turn, with no tool and none of the owner\'s setup, and refuses one whose init line shows more (R-079, D-169)', () => {
+  assert.deepEqual(harnesses().filter((h) => h.offers().knobs.includes('talk')).map((h) => h.name), ['Claude Code'], 'Codex and the ACP agents cannot prove a turn with no tool');
+  const args = claudeArgs({ settings: '/s.json', session: 's', resume: false, schema: {}, talk: true, own: true, mcp: '/m.json', skills: '/k', claudeMd: '/c.md', mode: 'auto' });
+  assert.equal(args[args.indexOf('--tools') + 1], '', 'no tool');
+  for (const flag of ['--restricted', '--safe-mode', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence']) assert.ok(args.includes(flag), flag);
+  for (const flag of ['--settings', '--mcp-config', '--plugin-dir', '--add-dir', '--append-system-prompt-file', '--permission-mode', '--permission-prompt-tool', '--resume']) assert.ok(!args.includes(flag), `not ${flag}`);
+  const init = (more: object) => JSON.stringify({ type: 'system', subtype: 'init', tools: ['StructuredOutput'], mcp_servers: [], skills: [], slash_commands: [], plugins: [{ name: 'own', path: 'builtin' }], ...more });
+  assert.equal(talkCheck(init({})), true);
+  assert.match(String(talkCheck(init({ tools: ['StructuredOutput', 'Bash'] }))), /Bash/);
+  assert.match(String(talkCheck(init({ mcp_servers: [{ name: 'github' }] }))), /github/);
+  assert.match(String(talkCheck(init({ plugins: [{ name: 'theirs', path: '/Users/x/.claude/plugins/theirs' }] }))), /theirs/);
+  assert.match(String(talkCheck(init({ tools: undefined }))), /did not say/);
+  assert.equal(talkCheck('{"type":"result"}'), undefined);
 });

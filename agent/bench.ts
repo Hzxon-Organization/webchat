@@ -121,6 +121,8 @@ export interface TurnJob {
   setup: SetupChoice;
   /** Runs in the owner's own setup (D-157); the plugin sets it only for a conversation its owner started in their words. */
   own?: boolean;
+  /** A teammate's talk-only turn (R-079): the plugin sets it only for a mention by a member who is not the owner. */
+  talk?: boolean;
   /** The session's controls (R-072): a model, and an effort the harness offers for it, and a permission mode, which counts only with `own`. */
   model?: string;
   effort?: string;
@@ -363,12 +365,18 @@ export class LocalBench implements Bench {
     return { instructions, skills: skills.length ? folder : undefined, applied: { claudeMd: !!instructions, skills, noAttribution: choice.noAttribution } };
   }
 
-  async turn({ harness: name, cwd, session, resume, message, schema, schemas, setup: choice, own, model: picked, effort: wanted, mode }: TurnJob, { signal, progress, events, about, permit }: Parameters<Bench['turn']>[1]) {
+  async turn({ harness: name, cwd, session, resume, message, schema, schemas, setup: choice, own, talk, model: picked, effort: wanted, mode }: TurnJob, { signal, progress, events, about, permit }: Parameters<Bench['turn']>[1]) {
     const harness = this.harness(name);
     // Only a model the harness offers, as data from the keyholder (R-072).
     const model = picked && harness.offers().models?.includes(picked) ? picked : undefined;
     const effort = wanted && harness.offers().efforts?.[model ?? '']?.includes(wanted) ? wanted : undefined;
     const common = { cwd, session, resume, message, schema, schemas, model, effort, signal, progress, events, about };
+    // Nothing of the owner's and nothing to ask: no setup, controls, steps or permit (R-079).
+    if (talk) {
+      if (!harness.offers().knobs.includes('talk')) throw new Error(`${name} cannot run a talk-only turn.`);
+      const answer = await harness.turn({ cwd, session, resume: false, message, schema, schemas, signal, setup: {}, talk });
+      return { answer, applied: { claudeMd: false, skills: [], noAttribution: false } };
+    }
     if (own) {
       if (!harness.offers().knobs.includes('own')) throw new Error(`${name} cannot run in your own setup.`);
       // Their own rules decide; what they would ask about goes to the owner as it is, with no rulebook (D-157).

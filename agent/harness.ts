@@ -69,6 +69,11 @@ export interface Turn {
    * `own` knob gets it.
    */
   own?: boolean;
+  /**
+   * A teammate's talk-only turn (R-079, D-169): no tool, none of the owner's setup, no MCP server,
+   * and no session kept to resume. Only an adapter whose `offers` has the `talk` knob gets it.
+   */
+  talk?: boolean;
   /** The model the session's controls picked, by a name `offers().models` lists (R-072). */
   model?: string;
   /** The effort level the session's controls picked, by a name `offers().efforts` lists for its model. */
@@ -118,7 +123,8 @@ export interface Harness {
    * What of the owner's setup it can load: the instructions file and the skills folder it reads,
    * and the knobs it honors, named as in `SetupChoice`, such as `noAttribution`. It declares a knob
    * only when it honors it without running code outside the sandbox and without changing
-   * permission or sandbox mode (D-115), except `own`, which says it can run `Turn.own` (D-157).
+   * permission or sandbox mode (D-115), except `own`, which says it can run `Turn.own` (D-157), and
+   * `talk`, which says its arguments run `Turn.talk` with no tool (R-079).
    */
   offers(): { instructions?: string; skills?: string; knobs: string[]; models?: string[]; efforts?: Record<string, string[]> };
   /** What the laptop has of it: where it is, its version, and whether it is signed in, each left out when it cannot tell. */

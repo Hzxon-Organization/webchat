@@ -7,7 +7,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import type { QuotedMessage } from '../../../shared/e2ee';
 import { githubCardEvent } from '../../../shared/github';
-import { FILE_EXTENSIONS, FILE_TYPE_LIST, isPhotoType, LIMITS, RUN_PICKUP_MS, type CardNoteDTO, type FileDTO, type GithubCardDTO, type PullCardDTO, type PullEvent, type RunReport, type RunRequest } from '../../../shared/types';
+import { FILE_EXTENSIONS, FILE_TYPE_LIST, isPhotoType, LIMITS, RUN_PICKUP_MS, type CardNoteDTO, type FileDTO, type GithubCardDTO, type PullCardDTO, type PullEvent, type RunReport, type RunRequest, type UserDTO } from '../../../shared/types';
 import { mentioned, ownAgents, seatFor } from '../agents';
 import { firstEmoji } from '../chatText';
 import { holdReloadWhile } from '../build';
@@ -900,10 +900,13 @@ function Composer({ conversationId, addressee, blockedReason, replyTo, onCancelR
     // The file goes as a message of its own, before the text that comes with it. The urgency and the
     // quote go with the text, or with the file when it comes alone.
     const alone = !text.trim();
-    // Only the user's own agent answers their mention, and only in a chat it is in (R-078, D-169).
+    // The user's own agent answers their mention in a chat it is in (R-078, D-169); a teammate's agent
+    // in the chat gives a talk-only answer (R-079).
     const { conversations, users, me } = store.get();
     const chat = conversations[conversationId]!;
-    const agent = chat.type !== 'direct' && !alone ? mentioned(text, ownAgents(users, me?.id)) : undefined;
+    const own = ownAgents(users, me?.id);
+    const theirs = chat.members.map((m) => users[m.userId]).filter((u) => u && u.agentOwner !== null && u.agentOwner !== me?.id && !u.deleted) as UserDTO[];
+    const agent = chat.type !== 'direct' && !alone ? mentioned(text, [...own, ...theirs]) : undefined;
     if (agent && !chat.members.some((m) => m.userId === agent.id)) {
       setNotMember(`${agent.displayName} is not in this ${chat.type}, so it cannot answer. Add it as a member first, then send again.`);
       return;
@@ -912,7 +915,7 @@ function Composer({ conversationId, addressee, blockedReason, replyTo, onCancelR
     const quote = replyTo ? quoteOf(replyTo) : null;
     if (attachment) void sendFile(conversationId, attachment, alone && urgent, alone ? quote : null);
     setAttachment(null);
-    const prompt = agent && { kind: 'prompt' as const, agent: agent.id, sentAt: Date.now(), own: true as const, ...(chat.projectId !== null && { project: chat.projectId }) };
+    const prompt = agent && { kind: 'prompt' as const, agent: agent.id, sentAt: Date.now(), ...(own.includes(agent) && { own: true as const }), ...(chat.projectId !== null && { project: chat.projectId }) };
     if (!alone) void sendMessage(conversationId, text, urgent, quote, prompt);
     edit('');
     setUrgent(false);

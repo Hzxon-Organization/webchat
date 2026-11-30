@@ -118,8 +118,8 @@ export const short = (repo: string) => repo.slice(repo.indexOf('/') + 1);
 export const ownAgents = (users: State['users'], meId: number | undefined) => Object.values(users).filter((u) => u.agentOwner === meId && !u.deleted);
 
 /**
- * The user's own agent that a message names as `@Name`, the form that mentions it in a group or a
- * channel (R-078). The longest name wins, so "@Claude Code" never counts as "@Claude".
+ * The agent of `agents` that a message names as `@Name`, the form that mentions it in a group or a
+ * channel (R-078, R-079). The longest name wins, so "@Claude Code" never counts as "@Claude".
  */
 export function mentioned(text: string, agents: UserDTO[]) {
   const lower = text.toLowerCase();
