@@ -5,6 +5,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pipeline } from 'node:stream';
 import { del, issueSignedToken, presignUrl } from '@vercel/blob';
 import express from 'express';
 import { FILE_ID, FILE_OVERHEAD } from '../shared/e2ee.js';
@@ -80,7 +81,9 @@ export function diskStore(dir: string, secret: string): FileStore {
     if (!target || !fs.existsSync(target.file)) return void res.status(404).json({ error: 'File not found.' });
     res.setHeader('Content-Type', 'application/octet-stream');
     res.setHeader('Cache-Control', 'private, no-store');
-    fs.createReadStream(target.file).pipe(res);
+    // Unlike pipe, pipeline closes the file when a download drops, and a read error, such as a file
+    // swept since the check, ends only this download, not the process.
+    pipeline(fs.createReadStream(target.file), res, () => undefined);
   });
 
   return {
