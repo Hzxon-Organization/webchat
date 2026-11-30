@@ -98,6 +98,8 @@ export class Plugin {
   private runs: Runs | null = null;
   private conversations: Conversations | null = null;
   private permits: Permits | null = null;
+  /** Set when a start loads the client and its runs from the files, until the loop after it reports what they say was cut short (K-46). */
+  private recovering = false;
   /** The laptop's folder in the plugin's: its copy of the account, its Claude's settings, its pull requests and conversations. */
   private readonly home: string;
   /** Every folder the laptop has, by repository in lower case, as GitHub ignores case (R-036). */
@@ -204,6 +206,16 @@ export class Plugin {
       this.problem = 'Waiting for you to approve this agent in WebChat, in the window that shows the code.';
       paired = await AgentClient.pair(pairedFile, server, code, undefined, await this.offered());
     }
+    // Back from a runner that went, or from sleep, on the same pairing: the work in flight holds this
+    // client, its runs and turns and the drafts it watches, and copies loaded again from the files
+    // would report it cut short and put it out of reach of a stop. A new runner needs the owner's choice.
+    if (this.client && this.client.pairing === paired!.pairing) {
+      await this.refreshHarnesses();
+      await this.bench.apply(this.setup.choice);
+      await this.scan();
+      this.problem = '';
+      return true;
+    }
     // The laptop's own copy, whose cursor starts now, so messages from before it are history (D-094).
     // Paired just now, or loaded: with neither a file nor a code, start returned above.
     let client = await AgentClient.load(this.file('account.json')).catch(() => null);
@@ -222,6 +234,7 @@ export class Plugin {
     this.runs = new Runs(client, (job) => this.run(job), (run) => this.cardRefusal(run), (taken, why) => this.abandon(taken, why));
     this.conversations = new Conversations(client, this.file('conversations.json'), (job) => this.converse(job), (conversation) => this.endSession(conversation.session), (scratch) => this.bench.drop(scratch));
     this.permits = new Permits(client, (message) => this.ownersOwn(message));
+    this.recovering = true;
     await this.conversations.load();
     this.watched = await readState<Watched[]>(this.file('pulls.json'), []);
     this.plans = await readState<Planned[]>(this.file('plans.json'), []);
@@ -388,8 +401,12 @@ export class Plugin {
     this.lastWork = Date.now();
     const missed = await this.client!.sync().catch((error: unknown) => (log(error), []));
     await this.endStrandedDrafts().catch(log);
-    await this.runs!.recover().catch(log);
-    await this.conversations!.recover().catch(log);
+    // Once for the client a start loaded: a later loop's would report work that still runs.
+    if (this.recovering) {
+      this.recovering = false;
+      await this.runs!.recover().catch(log);
+      await this.conversations!.recover().catch(log);
+    }
     missed.forEach((m) => this.handle(m));
     await this.updateLevel();
     // Another process may connect a folder meanwhile, a folder may move, and another process may put the agent to sleep.

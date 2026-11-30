@@ -6,12 +6,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import type { Bench } from '../agent/bench.ts';
-import { AgentClient, type TakenRequest } from '../agent/client.ts';
+import { AgentClient, type OpenedMessage, type TakenRequest } from '../agent/client.ts';
 import { Plugin } from '../agent/plugin.ts';
 import { freeLock, takeLock } from '../agent/pluginFiles.ts';
-import { Runs } from '../agent/runs.ts';
+import { Runs, type RunResult } from '../agent/runs.ts';
 import { createIdentity, encryptMessage, importChatKey, importIdentity, newChatKeyBytes, type MessageContent } from '../shared/e2ee.ts';
-import { LIMITS, type SessionAboutDTO, type SessionEventDTO, type SetupChoice } from '../shared/types.ts';
+import { LIMITS, type RunRequest, type SessionAboutDTO, type SessionEventDTO, type SetupChoice } from '../shared/types.ts';
 
 // The keyholder's fixes, each on a Plugin whose client, clone and GitHub are stand-ins, so no
 // server runs. GitHub's command line shows the drafts of acme/app merged and those of acme/open
@@ -355,4 +355,51 @@ test('steps in a script of three bytes a character go in batches that each fit a
   await steps.end();
   assert.deepEqual(sent.flatMap((s) => s.events), [1, 2, 3, 4, 5, 6, 7, 8, 9], 'every step goes, in order');
   assert.ok(sent.every((s) => s.ct <= LIMITS.docCiphertextLength), `each message is one the server takes, but they seal to ${sent.map((s) => s.ct).join(', ')} characters`);
+});
+
+test('a runner that goes and comes back leaves the work in flight with what runs it, and reports none of it cut short (S-agent-4)', async (t) => {
+  const dataDir = await fs.mkdtemp(path.join(home, 'runner-'));
+  await fs.mkdir(path.join(dataDir, 'laptop'));
+  const account = await accountText();
+  for (const file of [path.join(dataDir, 'account.json'), path.join(dataDir, 'laptop', 'account.json')]) await fs.writeFile(file, account);
+  // Every client the plugin loads checks in with no news, and its reports are kept.
+  let checkIns = 0;
+  const reports: Array<[string, string | undefined]> = [];
+  t.mock.method(AgentClient.prototype, 'sync', async () => (checkIns++, []));
+  t.mock.method(AgentClient.prototype, 'send', async (_chat: number, { run }: { run: { kind: string; note?: string } }) => (reports.push([run.kind, run.note]), { id: reports.length }));
+  const checkedIn = async (count: number) => {
+    while (checkIns < count) await new Promise((resolve) => setImmediate(resolve));
+  };
+  let applied = 0;
+  let runner = new AbortController();
+  const bench = { harnesses: async () => [{ name: 'Fake', path: '/bin/fake', offers: { knobs: [] } }], apply: async () => void applied++, folders: async () => [], refusal: async () => undefined } as unknown as Bench;
+  const plugin = new Plugin({ code: '', dataDir, cloneRoot: dataDir, bench, runner: { up: async () => runner.signal } });
+  try {
+    assert.equal(await plugin.start(), true);
+    let serving = plugin.loop();
+    // The second check-in is the watch's, after what a start reports.
+    await checkedIn(2);
+    // A round that waits for something other than the runner, as a run waits for its repository's clone.
+    const taken = { message: 7, conversation: CHAT, card: 'K-7' };
+    const waits = (signal: AbortSignal) => new Promise<RunResult>((_, reject) => signal.addEventListener('abort', () => reject(new Error('Cancelled.'))));
+    const round = (plugin as unknown as { runs: Runs }).runs.follow(taken, { card: 'K-7', docId: 'roadmap', section: 'k7' } as RunRequest, 'CI failed', { branch: 'agent/k-7' }, waits);
+    // The owner logs out, so the runner goes and the check-ins stop, and logs in again.
+    runner.abort();
+    await serving;
+    runner = new AbortController();
+    assert.equal(await plugin.start(), true);
+    serving = plugin.loop();
+    await checkedIn(4);
+    assert.equal(applied, 2, "the runner that came back has the owner's choice");
+    assert.deepEqual(await plugin.working(), ['K-7'], 'the round still runs, so an update waits for it');
+    // The owner's stop reaches the round.
+    void plugin.handle({ id: 8, conversationId: CHAT, senderId: OWNER, security: 'encrypted', content: { run: { kind: 'cancel', request: 7 } } } as unknown as OpenedMessage);
+    await round;
+    assert.deepEqual(reports, [['fixing', 'CI failed'], ['failed', 'Cancelled.']], 'it is reported failed once, as it stopped');
+    runner.abort();
+    await serving;
+  } finally {
+    runner.abort();
+    freeLock(path.join(dataDir, 'watch.lock'));
+  }
 });
