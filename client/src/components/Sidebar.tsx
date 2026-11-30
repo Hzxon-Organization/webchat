@@ -69,9 +69,9 @@ interface SidebarProps {
   onNotifications: () => void;
 }
 
-/** Unread messages in a tab: channels count in Projects, every other chat in Chats. Muted chats count in neither. */
+/** Unread messages in a tab: channels count in Projects, every other chat in Chats. The user's chats with their agents count in neither, since Agents shows them, nor do muted chats. */
 const unreadIn = (tab: SidebarTab) => (s: State) =>
-  Object.values(s.conversations).reduce((sum, c) => ((c.type === 'channel') === (tab === 'projects') ? sum + loudUnread(c) : sum), 0);
+  Object.values(s.conversations).reduce((sum, c) => ((c.type === 'channel') === (tab === 'projects') && !agentOf(s, c) ? sum + loudUnread(c) : sum), 0);
 
 const newestFirst = (a: ChatConversation, b: ChatConversation) =>
   (b.lastMessage?.createdAt ?? b.updatedAt) - (a.lastMessage?.createdAt ?? a.updatedAt);

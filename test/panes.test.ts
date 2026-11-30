@@ -23,7 +23,7 @@ Object.assign(globalThis, {
   addEventListener: events.addEventListener.bind(events),
   removeEventListener: events.removeEventListener.bind(events),
   matchMedia: () => ({ matches: false, addEventListener: () => {} }),
-  document: Object.assign(new EventTarget(), { visibilityState: 'visible', hasFocus: () => true }),
+  document: Object.assign(new EventTarget(), { visibilityState: 'visible', hasFocus: () => true, documentElement: { dataset: {} } }),
   setInterval: (...args: Parameters<typeof setInterval>) => setInterval(...args).unref(),
   requestAnimationFrame: (run: () => void) => setTimeout(run),
 });
@@ -32,8 +32,10 @@ Object.assign(globalThis, {
 // the client modules. tsx still loads them.
 const clientStore = '../client/src/store.ts';
 const agentAsks = '../client/src/components/AgentAsks.tsx';
+const sidebar = '../client/src/components/Sidebar.tsx';
 const { store } = await import(clientStore);
 const { AgentAsks } = await import(agentAsks);
+const { Rail } = await import(sidebar);
 
 const ME = 1;
 const AGENT = 2;
@@ -73,5 +75,23 @@ describe("An agent's link or connect request in client/src/components/AgentAsks.
     assert.equal(shown('failed'), true);
     store.set((s: object) => ({ ...s, messages: { 9: [request, { ...answer, id: 2 }] }, pending: {} }));
     assert.equal(renderToStaticMarkup(React.createElement(AgentAsks)), '', 'once the server has it');
+  });
+});
+
+describe("The places' dots in client/src/components/Sidebar.tsx", () => {
+  test("an agent's unread answer dots Agents, not Chats, whose list leaves its chat out", () => {
+    // Each place with a dot, and the dot's kind.
+    const dots = () =>
+      [...renderToStaticMarkup(React.createElement(Rail, { onNotifications: () => {} })).matchAll(/rail-dot (\w+)".*?rail-label">(\w+)</g)].map(
+        ([, dot, place]) => `${place} ${dot}`,
+      );
+    store.set((s: { conversations: Record<number, object> }) => ({ ...s, conversations: { 9: { ...s.conversations[9], unread: 2 } } }));
+    assert.deepEqual(dots(), ['Agents warn']);
+    store.set((s: { users: object; conversations: object }) => ({
+      ...s,
+      users: { ...s.users, 3: { id: 3, username: 'bo', displayName: 'Bo', agentOwner: null } },
+      conversations: { ...s.conversations, 10: { id: 10, type: 'direct', members: [{ userId: ME }, { userId: 3 }], unread: 1, muted: false } },
+    }));
+    assert.deepEqual(dots(), ['Chats accent', 'Agents warn']);
   });
 });
