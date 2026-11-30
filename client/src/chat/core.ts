@@ -932,8 +932,8 @@ async function uploadFile(entry: StoredUnsent, blob: Blob) {
 }
 
 /** Sends a photo or file (R-005) as a message of its own. Its text says the same in words. */
-export function sendFile(conversationId: number, { blob, file }: Attachment) {
-  return sendContent(conversationId, { text: fileText(file), file }, false, newClientId(), blob);
+export function sendFile(conversationId: number, { blob, file }: Attachment, urgent: boolean, replyTo: QuotedMessage | null) {
+  return sendContent(conversationId, { text: fileText(file), file, ...(replyTo && { replyTo }) }, urgent, newClientId(), blob);
 }
 
 /** Takes a message that was not sent out of its chat and off this device, which keeps it until then. */

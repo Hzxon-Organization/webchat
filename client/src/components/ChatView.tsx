@@ -890,8 +890,10 @@ function Composer({ conversationId, addressee, blockedReason, replyTo, onCancelR
 
   function submit() {
     if ((!text.trim() && !attachment) || blockedReason) return;
-    // The file goes as a message of its own, before the text that comes with it.
-    if (attachment) void sendFile(conversationId, attachment);
+    // The file goes as a message of its own, before the text that comes with it. The urgency and the
+    // quote go with the text, or with the file when it comes alone.
+    const alone = !text.trim();
+    if (attachment) void sendFile(conversationId, attachment, alone && urgent, alone && replyTo ? quoteOf(replyTo) : null);
     setAttachment(null);
     if (text.trim()) void sendMessage(conversationId, text, urgent, replyTo ? quoteOf(replyTo) : null);
     edit('');

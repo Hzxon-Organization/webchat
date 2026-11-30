@@ -35,7 +35,7 @@ delete (globalThis as { BroadcastChannel?: unknown }).BroadcastChannel;
 
 // In variables, so the tools tsconfig, which has no DOM types, does not typecheck the client modules.
 const [clientCore, clientApi, clientKeyring, clientFiles, clientStore] = ['../client/src/chat/core.ts', '../client/src/api.ts', '../client/src/e2ee/keyring.ts', '../client/src/files.ts', '../client/src/store.ts'];
-const { onIncoming, openDocs, retryMessage, sendContent, shouldAlert } = await import(clientCore);
+const { onIncoming, openDocs, retryMessage, sendContent, sendFile, shouldAlert } = await import(clientCore);
 const { api } = await import(clientApi);
 const { keyring } = await import(clientKeyring);
 const { openFile, RefusedFileError } = await import(clientFiles);
@@ -194,5 +194,22 @@ describe('Sending on the page, in client/src/chat/core.ts', () => {
     assert.deepEqual(note!.card, card);
     assert.equal(trusted!.trust?.fingerprint, 'f1');
     assert.ok(trusted!.trust!.sentAt > 1);
+  });
+
+  test('a photo sent on its own can carry the urgency and the quote of its message box', async () => {
+    const CHAT = 31;
+    const open = await chatWithBo(CHAT);
+    const sent: Sent[] = [];
+    globalThis.fetch = async (url, init) => {
+      if (String(url) === `/api/conversations/${CHAT}/files`) return Response.json({ id: 'f'.repeat(22), url: 'https://files.test/up' });
+      if (String(url) === 'https://files.test/up') return new Response(null);
+      sent.push(JSON.parse(String(init?.body)) as Sent);
+      return stored(CHAT, 1, sent[0]!);
+    };
+    const photo = { blob: new Blob([new Uint8Array([0xff, 0xd8, 0xff])]), file: { id: '', key: '', name: 'board.jpg', type: 'image/jpeg', size: 3 } };
+    const quote = { id: 4, senderId: BO, text: 'Send me a photo of the whiteboard.' };
+    await sendFile(CHAT, photo, true, quote);
+    assert.equal(sent[0]!.urgent, true);
+    assert.deepEqual((await open(sent[0]!)).replyTo, quote);
   });
 });
