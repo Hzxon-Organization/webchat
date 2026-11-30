@@ -1,12 +1,12 @@
-// The keyholder's half of the agent (R-030, D-092, docs/decisions/locked-room.md): it holds the agent's
-// keys and its own `gh` login, and serves every folder the owner connected or had it clone, while
-// a runner as the owner works in those folders. It checks in once for all those folders, and takes their run requests,
+// The agent (R-030, D-092, D-166): it holds the agent's keys, works with its owner's own `gh` login
+// (D-167), and serves every folder the owner connected or had it clone, while a runner in the same
+// process works in those folders. It checks in once for all those folders, and takes their run requests,
 // checked as the daemon checks them (D-089); a request for a repository with no folder waits for
 // the owner to have it cloned (D-108). For each run it adds a worktree inside the folder and runs a
 // background Claude there, restricted and sandboxed, with the card on stdin (D-097). The turn ends
 // with a JSON answer, and this server pushes the branch and opens the draft pull request. It then
-// watches the draft, and when CI fails on it, it conflicts, or someone who may push reviews it, the
-// same Claude session takes another turn.
+// watches the draft, and when CI fails on it or it conflicts, the same Claude session takes another
+// turn; a review takes one once the owner says go.
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -113,7 +113,7 @@ export class Plugin {
   private polling = false;
   /** When a request came or a run or turn last went, which sets how often it checks in. */
   private lastWork = Date.now();
-  /** The agent's GitHub login, whose own reviews start a round on their own; the owner's wait for their go when it is another account (D-105, docs/decisions/locked-room.md). */
+  /** The owner's GitHub login, which the agent works as (D-167), for `status`. */
   private login?: string;
   /** Whether a GitHub login may push to a repository, by "repo login". */
   private readonly writers = new Map<string, boolean>();
@@ -1556,7 +1556,7 @@ export class Plugin {
       ...(this.runs!.running.length ? [`Working on ${this.runs!.running.map((r) => r.card).join(', ')}.`] : []),
       `Watching ${this.watched.length} draft pull requests.`,
       `Linked: ${linked.join(', ') || 'none'}.`,
-      signed ? `GitHub: the agent is signed in${github ? ` as ${github}` : ''}.` : 'GitHub: the agent is not signed in.',
+      signed ? `GitHub: the agent works as ${github ?? 'your gh login'}.` : 'GitHub: gh is not signed in on this laptop. Run `gh auth login`.',
     ].join('\n');
     return { text, paired: true, server: this.client.api.baseUrl, signedIn: signed, ...(github && { github }), asleep, ...(sandbox && { refusal: sandbox }), linked, folders };
   }
@@ -1575,9 +1575,9 @@ export class Plugin {
   }
 
   /**
-   * Looks at each pull request this server opened. When CI failed on its last push, it conflicts, or
-   * its owner reviewed it, the model gets another round, at most three. A review by someone else who
-   * may push waits for the owner's go, and the owner's own rounds count toward no limit (D-105).
+   * Looks at each pull request this server opened. When CI failed on its last push or it conflicts,
+   * the model gets another round, at most three. A review by anyone who may push, its owner included,
+   * waits for the owner's go, and those rounds count toward no limit (D-105).
    * Watching stops when someone else pushes, it is closed or merged, or the owner cancels its run.
    * A plan that waits for its owner's go ends on a stop, or after 7 days.
    */
@@ -1710,19 +1710,11 @@ export class Plugin {
     }
     const notes = await this.reviewNotes(pull, view);
     if (notes.length) pull.seenNote = notes.map((n) => n.at).sort().at(-1)!;
-    // A lookup that failed is tried again next time; until then every review waits for the go.
-    const login = (this.login ??= await gh(['api', 'user', '--jq', '.login']).catch(() => undefined));
-    const list = (from: typeof notes) => from.map((n) => `- ${n.author}: ${n.text}`).join('\n');
-    const own = notes.filter((n) => n.author === login);
-    if (own.length) {
-      why.push('your review');
-      details.push(list(own));
-    }
-    // Text others wrote runs with the owner's login, so it waits for their go, shown in full (D-105).
-    const others = notes.filter((n) => n.author !== login);
-    if (others.length) {
-      const names = [...new Set(others.map((n) => n.author))].join(', ');
-      const text = `${names} asked for changes on ${pull.pull.repo}#${pull.pull.number}:\n\n${list(others)}`.slice(0, LIMITS.messageLength);
+    // Every review waits for the owner's go, shown in full, theirs too: the agent works with their own
+    // GitHub login, so a review of theirs and a note the agent's harness left look the same (D-105, D-167).
+    if (notes.length) {
+      const names = [...new Set(notes.map((n) => n.author))].join(', ');
+      const text = `${names} asked for changes on ${pull.pull.repo}#${pull.pull.number}:\n\n${notes.map((n) => `- ${n.author}: ${n.text}`).join('\n')}`.slice(0, LIMITS.messageLength);
       const shown = await this.runs!.report(pull.taken, { kind: 'review', note: `${names} asked for changes`, pull: pull.pull }, text);
       // The go runs this text, as the report showed it, cut where it was cut.
       pull.waiting = [...(pull.waiting ?? []), { report: shown.id, line: `review from ${names}`, details: text }];

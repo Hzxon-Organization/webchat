@@ -1152,20 +1152,20 @@ change was reverted, so messages stay in bubbles and no decision replaced it.
 
 ### D-085: An agent runtime is a member account, and its daemon a headless client
 
-Status: Accepted 2026-11-05 in #85, changed in #130 and #147. Changed in #310: the keyholder of D-151 holds the account.
+Status: Accepted 2026-11-05 in #85, changed in #130 and #147. Changed in #310: the keyholder of D-151 holds the account. Changed in #352: the agent runs as its owner (D-166).
 
 A coding agent a student runs for a project (R-027) joins as an account of its own, made by pairing
-with its owner (D-093). Its keyholder, a headless client in `agent/` that runs as the role account
-`_webchat` (D-151), uses the page's `/api` routes and keeps its keys, login key, session cookie and
-pins in `~/.webchat/laptop/account.json` . It checks in with `POST /api/sync` every 15 seconds, or
+with its owner (D-093). The agent, a headless client in `agent/` that runs as its owner in one
+process (D-166), uses the page's `/api` routes and keeps its keys, login key, session cookie and
+pins in `~/.webchat/laptop/account.json`. It checks in with `POST /api/sync` every 15 seconds, or
 every 60 after an idle hour (D-141), sends sealed messages and edits doc sections under the section
 lock, using code from `client/src/chat.ts` and `shared/keyring.ts` (K-40). Why: rule 5 gives keys
 only to members; the owner's keys would expose their direct messages.
 
-Cost: one account per runtime. Private keys sit in a file in the clear, readable only by the role
-account (Node has no key store). Two keyholders must not share an account file. The agent never
-makes keys; after a removal (D-044) it waits for a member's browser. The busy columns of migrations
-14 and 18 are unused.
+Cost: one account per runtime. Private keys sit in a file in the clear, in a folder of mode 700
+that any program of the owner's can read (Node has no key store). Two agents must not share an
+account file. The agent never makes keys; after a removal (D-044) it waits for a member's browser.
+The busy columns of migrations 14 and 18 are unused.
 
 ### D-086: A run is a request message and the reports that name it
 
@@ -1252,22 +1252,22 @@ Cost: the hash covers the SQL without comments and spacing, so a comment fix pas
 change hidden in a comment that the SQL later reads; none does. An alias such as `const r = req;
 r.query` passes the text check. The token check sees only the routes the tests call.
 
-### D-092: The agent's keyholder pushes each run's branch and opens its draft
+### D-092: The agent pushes each run's branch and opens its draft
 
-Status: Accepted 2026-11-05 in #100, proposed in #99, as an agent that runs inside Claude Code. Its runs moved to a background harness in #117, one process serves every folder since #131 (D-094), and the plugin stopped hosting in #209. Changed in #168 (R-042), #177 and #209 (docs/roadmap/new-locked-room.md).
+Status: Accepted 2026-11-05 in #100, proposed in #99, as an agent that runs inside Claude Code. Its runs moved to a background harness in #117, one process serves every folder since #131 (D-094), and the plugin stopped hosting in #209. Changed in #168 (R-042), #177 and #209 (docs/roadmap/new-locked-room.md). Changed in #352: with its owner's own GitHub login (D-167).
 
-The keyholder, `agent/plugin.ts` run as the role account (docs/decisions/locked-room.md), is the trusted
-part: it keeps the agent's keys and its own `gh` login, checks requests as D-089 says, has the runner
-add a worktree under `.claude/worktrees` in the owner's folder, and pushes only that run's `agent/*`
-branch, from a bundle it accepted, never forced and with git hooks off. Its draft opens on an empty
-claim commit before any code, and closes, keeping the branch, when the run fails (D-118). The model
-works in a harness the runner starts, as the owner, with no credentials of the agent's (D-097). A draft
-gets three rounds of fixes for failed CI, conflicts and reviews by writers, each a turn of the run's
-session. Why: one program for every laptop, and the agent's keys where no harness can read them.
+The agent's `agent/plugin.ts` is the part that pushes: it keeps the agent's keys, works with its
+owner's own `gh` login (D-167), checks requests as D-089 says, has the runner add a worktree under
+`.claude/worktrees` in the owner's folder, and pushes only that run's `agent/*` branch, from a
+bundle it accepted, never forced and with git hooks off. Its draft opens on an empty claim commit
+before any code, and closes, keeping the branch, when the run fails (D-118). The model works in a
+harness the runner starts, in the owner's own setup (D-165). A draft gets three rounds of fixes for
+failed CI and conflicts, each a turn of the run's session, and a round for each review its owner
+lets through (D-105). Why: one program for every laptop.
 
-Cost: a teammate's card runs with the agent's GitHub login, whatever that login reaches, and the owner
-reviews the draft. A Claude Code plugin no longer hosts the agent: its last release only runs
-`webchat-agent`, and a plugin user without administrator rights has no agent.
+Cost: a teammate's card runs with the owner's GitHub login, whatever that login reaches, and a
+harness could push with it too; the owner reviews the draft. A Claude Code plugin no longer hosts
+the agent: its last release only runs `webchat-agent`.
 
 ### D-093: An agent pairs through a one-time code, and runs only in the repository its owner signed
 
@@ -1452,20 +1452,23 @@ Cost: each turn reads the board. An agent in two projects that share a card id c
 
 ### D-105: A card runs from a brief its owner saw and signed
 
-Status: Accepted 2026-11-06 in #122 (R-035), changed in #168 (R-042). Changed in #310: every linked harness that takes cards runs them, on the agent's own login.
+Status: Accepted 2026-11-06 in #122 (R-035), changed in #168 (R-042). Changed in #310: every linked harness that takes cards runs them. Changed in #352: on the owner's own login, and every review waits for their go (D-167).
 
 A card's play button opens its brief in the Coding agents pane: the card and the decisions the team
 holds, without the superseded ones, raw, each teammate's passage marked with their name, and a line
-that the agent follows it with its own GitHub login (D-092). Start sends the request in the owner's
-direct chat with the agent, with the hash of that brief and the card's status; the agent refuses one
-without the hash or whose brief changed. The agent names `AGENT_LEVEL.cards` only while its `gh`
-login works and a linked harness takes cards (D-119, D-152). A review by anyone but the owner waits
-for the owner's go, which names the review's report; only the text that report showed runs. CI,
-conflicts and the owner's reviews start a round on their own, uncounted. A go also resumes a run
-that waits for a decision (D-118). Watching outlasts Ready for review and ends with a report. Why:
-text teammates wrote runs with the agent's login, so the owner sees it first.
+that the agent follows it with the owner's GitHub login (D-167). Start sends the request in the
+owner's direct chat with the agent, with the hash of that brief and the card's status; the agent
+refuses one without the hash or whose brief changed. The agent names `AGENT_LEVEL.cards` only while
+its `gh` login works and a linked harness takes cards (D-119, D-152). Every review on the agent's
+pull request, the owner's own included, waits for the owner's go, which names the review's report;
+only the text that report showed runs, and none starts a round by itself. CI and conflicts start a
+round on their own. A go also resumes a run that waits for a decision (D-118). Watching outlasts
+Ready for review and ends with a report. Why: text teammates wrote runs with the owner's login, so
+the owner sees it first; and with one login, the owner's reviews and notes the agent's harness left
+look the same.
 
-Cost: a card edited between the brief and the claim must be started again.
+Cost: a card edited between the brief and the claim must be started again. The owner's own review
+takes one more click.
 
 ### D-106: Parallel pull requests never append at the same spot
 
@@ -2142,21 +2145,24 @@ agent`.
 
 ### D-151: The agent's secrets live under a separate OS user
 
-Status: Accepted 2026-11-13, built in #206, #207, #208 and #209. Proposed 2026-11-12 in #193 (docs/roadmap/new-locked-room.md).
+Status: Superseded by D-166 in #352. Accepted 2026-11-13, built in #206, #207, #208 and #209. Proposed 2026-11-12 in #193 (docs/roadmap/new-locked-room.md).
 
-Setup creates a hidden account, `_webchat`, with the owner's password once. Its keyholder holds the
-agent's keys, its own `gh` login and a full clone of each repository, in a folder only it can read,
-and does every fetch, push and draft; its program, `git` and `gh` are root-owned. A runner, as the
-owner, starts the harnesses. They share one local socket with no secret and no authority. Git
+Setup created a hidden account, `_webchat`, with the owner's password once. Its keyholder held the
+agent's keys, its own `gh` login and a full clone of each repository, in a folder only it could
+read, and did every fetch, push and draft; its program, `git` and `gh` were root-owned. A runner, as
+the owner, started the harnesses. They share one local socket with no secret and no authority. Git
 crosses only as bundles: the keyholder sends the base, and accepts a run's bundle only when it holds
 the run's one `agent/*` branch. It writes the board's copy with git plumbing, never a checkout. The
 runner commits for a harness that cannot. Only the owner's signed messages carry authority, so
 connecting a folder or linking a harness from the laptop is a request the owner approves. With no
 runner the agent shows offline and requests fail.
 
-Cost: a laptop without admin rights cannot run the agent, and the plugin no longer hosts it. Each
-repository is copied on disk; runs need the owner logged in. An administrator's password reads the
-agent's files. The model still reads the owner's files (docs/decisions/harness-rulebook.md).
+Since D-166 the keyholder and the runner run in one process as the owner, and the socket, the
+bundles, the plumbing and the requests stay as they were. The room's code stays in
+`agent/lockroom.ts`, and only `uninstall` reaches it.
+
+Cost: a laptop without admin rights could not run the agent. Each repository is copied on disk;
+runs need the owner logged in.
 
 ### D-152: The owner links each harness, from the list WebChat supports
 
@@ -2191,36 +2197,39 @@ owner can still type the command, which files a request the owner must approve; 
 which lives in the keyholder's folder (docs/decisions/locked-room.md). Adding an agent in the page opens its
 direct chat, so the agent has a keyed chat to send into.
 
-### D-154: A root-owned updater moves the agent to its server's release
+### D-154: The updater moves the agent to its server's release
 
-Status: Accepted 2026-11-13 in #210 (docs/roadmap/new-agent-self-update.md).
+Status: Accepted 2026-11-13 in #210 (docs/roadmap/new-agent-self-update.md). Changed in #352: it runs as the owner (D-166).
 
-Setup installs a job that runs `webchat-agent update` as root every 15 minutes, from the root-owned
-program: a LaunchDaemon, or a systemd timer. It reads the server from a root-owned `update.json`, asks
-`GET /api/config` for the release, and only for a newer `x.y.z` downloads that release's file and its
-`.sha256` from the address built into the agent, with no login. A file that fails the checksum or its
-`--version` is dropped. The swap is a rename and waits until the keyholder reports nothing running, or 24
-hours; root restarts the keyholder, the runner restarts itself, and a keyholder that does not answer as the
-new release in 2 minutes is rolled back and that release skipped. Why: no one reruns the line.
+A login service runs `webchat-agent update` as the owner every 15 minutes, from the installed
+program in `~/.webchat/bin`: a LaunchAgent, or a `systemd --user` timer. It reads the server from
+the agent's account, asks `GET /api/config` for the release, and only for a newer `x.y.z` downloads
+that release's file and its `.sha256` from the address built into the agent, with no login. A file
+that fails the checksum or its `--version` is dropped. The swap is a rename and waits until the
+agent reports nothing running, however long that takes; then it restarts the agent's login
+service, and an agent that does not answer as the new release in 2 minutes is rolled back and that
+release skipped. Why: no one reruns the line. Until #352 it ran as root from a root-owned program,
+and went ahead after 24 hours of cards.
 
-Cost: a changed release runs as root on every laptop within 15 minutes, and its checksum comes from the
-same place. While the repository is private nobody updates: the download is refused and `doctor` warns.
+Cost: a changed release runs on every laptop within 15 minutes, and its checksum comes from the
+same place. A card that never ends holds the release back. While the repository is private nobody
+updates: the download is refused and `doctor` warns.
 
 ### D-155: The agent installs with one line from GitHub releases
 
-Status: Accepted 2026-11-13 in #199. Proposed 2026-11-12 in #193 (docs/roadmap/new-agent-build.md).
+Status: Accepted 2026-11-13 in #199. Proposed 2026-11-12 in #193 (docs/roadmap/new-agent-build.md). Changed in #352: no password, and nothing installed but a harness (D-166, D-167).
 
 The Connect dialog shows one line for the server's own release. The script and a single file per
 OS and processor, with Node inside, come from that GitHub release and are checked against its
-checksums, never served by WebChat. Setup checks read-only first, then asks once: a summary, the
-harnesses to link, the password. It adds only what the agent needs: git through the package
-manager, and on Linux the `bubblewrap` and `socat` that Claude Code's sandbox needs, a checked `gh`
-for `_webchat`, and a missing harness's own installer. It never changes a security setting. A laptop without admin rights is not supported. A root-owned updater
-follows the server's release, forward only. `doctor` reruns the checks. Why: one line, one
-password and two approvals in the browser.
+checksums, never served by WebChat. Setup checks read-only first, then asks once: a summary and the
+harnesses to link. It asks for no password and installs only a missing harness, with that
+harness's own installer; for `git` and `gh` it says what to run. It never changes a security
+setting. An updater follows the server's release, forward only. `doctor` reruns the checks. Why:
+one line and two approvals in the browser.
 
 Cost: a build per OS and processor in every release, two for now (docs/decisions/self-hosted-ci.md).
-A tampered server could show a different line, as it could change the page (README). Going back to an older release takes running the line again.
+A tampered server could show a different line, as it could change the page (README). Going back to
+an older release takes running the line again.
 
 ### D-156: A session may be handed over to another harness, with a summary its owner sees
 
@@ -2378,7 +2387,7 @@ A card run has no browser lab, so no screenshots, and the picks of D-115 no long
 
 ### D-166: The agent runs as its owner in one process, and the locked room is out of use
 
-Status: Proposed 2026-11-30 in #332. It changes D-085, D-151, D-154 and D-155.
+Status: Accepted 2026-12-01 in #352, proposed 2026-11-30 in #332. It changes D-085, D-151, D-154 and D-155.
 
 The agent is one process that runs as its owner, started by a login service. It holds the agent's
 keys in the owner's folder and runs the harnesses itself. Setup makes no account or group, runs
@@ -2394,7 +2403,7 @@ that has the agent must install it again.
 
 ### D-167: The agent uses its owner's own GitHub login
 
-Status: Proposed 2026-11-30 in #332. It changes D-092, D-105 and D-151.
+Status: Accepted 2026-12-01 in #352, proposed 2026-11-30 in #332. It changes D-092, D-105 and D-151. With one login, every review on the agent's pull request waits for the owner's go (D-105).
 
 The agent fetches, pushes and opens pull requests with the `git` and `gh` its owner already has,
 signed in as them. Setup installs no `gh` and offers no device sign-in for a second account. A

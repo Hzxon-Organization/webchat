@@ -224,8 +224,9 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
                   onCopyError={() => setNote('Select the text, then copy it.')}
                 />
                 <Text as="p" color="secondary">
-                  It installs the agent and keeps it running whenever you are logged in. It needs a Mac or Linux, and an
-                  account that can use sudo.
+                  It installs the agent for your account, with no password, and keeps it running whenever you are logged
+                  in. It needs a Mac or Linux. If setup once asked for your administrator password, run webchat-agent
+                  uninstall first.
                   {/windows/i.test(navigator.userAgent) && ' On Windows, open Ubuntu on WSL2 and run it there.'}
                 </Text>
               </>

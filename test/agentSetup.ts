@@ -1,146 +1,130 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import { claudeHarness, claudeSettings, pathDirs, restrictedSettings, sandboxProblem } from '../agent/claude.ts';
+import pkg from '../package.json' with { type: 'json' };
 import { AgentClient } from '../agent/client.ts';
-import { layoutFor, programOf, updateConfigOf, type Cmd } from '../agent/lockroom.ts';
-import { doctor, linksFrom, pairInto, setup, turnedOff, uninstall } from '../agent/setup.ts';
+import { callRoom, Room, type Handlers, type RoomStatus } from '../agent/room.ts';
+import { agentSocket, doctor, linksFrom, ROOM_GONE, setup, status, turnedOff, uninstall } from '../agent/setup.ts';
 import { harnessFinder, supported, supportedList } from '../agent/harnesses.ts';
 import { versionAtLeast } from '../agent/harness.ts';
 import { newPairingCode } from '../shared/e2ee.ts';
 import { FAKE_CLAUDE, FAKE_CODEX } from './fakes.ts';
-import { sh, FAKE_GH, withEnv, setEnv, approve, fakeLaptop } from './agentHelpers.ts';
+import { sh, FAKE_GH, withEnv, setEnv, approve, fakeLaptop, waitFor } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
+import { testLayout } from './fakeRoom.ts';
 
 export function setupTests(w: World) {
-  test('sets an agent up with one command: builds its room, pairs it as the role account, installs the runner’s login service, replaces it on a second run, and removes it (docs/roadmap/new-agent-setup.md)', { timeout: 30_000 }, async () => {
+  test('sets an agent up with one command as its owner, with no password and nothing as root: pairs it, installs its login services, replaces them on a second run, and removes them (D-166)', { timeout: 30_000 }, async () => {
     const dir = await fs.mkdtemp(path.join(w.home, 'setup-'));
     const { bin, laptopHome, agentHome, log, restore, program, layout, room, unitFile } = await fakeLaptop(dir);
     const said: string[] = [];
     const print = console.log;
     console.log = (...words: unknown[]) => void said.push(words.join(' '));
     const asked: string[] = [];
-    const account = path.join(layout.data, 'laptop', 'account.json');
-    // The role account's `pair` is setup's own function, with the code from stdin.
-    room.onPair = ({ code, picks }) => pairInto(account, code, picks as Parameters<typeof pairInto>[2]);
-    const options = { home: agentHome, program, layout, root: room.root, read: room.read, ghArchive: async () => Buffer.from('archive'), browserArchive: async () => Buffer.from('package'), ask: async (question: string) => (asked.push(question), 'y') };
+    const options = { home: agentHome, program, layout, ask: async (question: string) => (asked.push(question), 'y') };
     const commands = async () => (await fs.readFile(log, 'utf8')).trim().split('\n');
+    // The agent answers on its socket once its login service starts it, as `webchat-agent run` does.
+    const agent = new Room({ version: pkg.version });
+    await agent.listen(agentSocket(agentHome), { status: async () => ({ text: 'Taking cards.', paired: true, asleep: false }), working: async () => [] } as unknown as Handlers);
+    const installed = path.join(agentHome, 'bin', 'webchat-agent');
+    const updaterFile = process.platform === 'darwin' ? path.join(laptopHome, 'Library/LaunchAgents/webchat-agent-update.plist') : path.join(laptopHome, '.config/systemd/user/webchat-agent-update.timer');
     try {
-      // Not an administrator: it says so alone, asks nothing and changes nothing.
-      process.env.FAKE_GROUPS = 'staff';
-      await assert.rejects(setup(`${w.baseUrl}#${newPairingCode()}`, options), /Nothing was changed/);
-      // Only the read-only check that `systemctl --user` runs, on Linux, reaches the services.
-      const ran = existsSync(log) ? (await commands()).filter((line) => line !== 'systemctl --user show-environment') : [];
-      assert.deepEqual([asked.length, existsSync(unitFile), ran, said.filter((line) => /Administrator/.test(line)).length, room.log.length, existsSync(layout.data), existsSync(layout.programDir)], [0, false, [], 1, 0, false, false]);
-      process.env.FAKE_GROUPS = 'staff admin sudo';
-
       const code = newPairingCode();
-      const [agent] = await Promise.all([approve(w.alice, code, 'Laptop'), setup(`${w.baseUrl}#${code}`, options)]);
-      assert.match(asked[0]!, /pair with .* you approve the agent in WebChat[\s\S]*login service[\s\S]*changes no security setting/);
+      const [paired] = await Promise.all([approve(w.alice, code, 'Laptop'), setup(`${w.baseUrl}#${code}`, options)]);
+      assert.match(asked[0]!, /pair with .* you approve the agent in WebChat[\s\S]*login service[\s\S]*asks for no password and changes no security setting/);
       assert.match(asked[0]!, /\[x\] Claude Code 2\.1\.300, signed in\n {2}\[x\] Codex 0\.58\.0, signed in/, 'both are ticked: found and signed in');
-      assert.ok(said.some((line) => /^ {2}ok {2,}Claude Code 2\.1\.300, signed in: found, not linked\.$/.test(line)), said.join('\n'));
+      assert.ok(said.some((line) => /^ {2}ok {2,}GitHub CLI: signed in as alice, which the agent works as$/.test(line)), said.join('\n'));
       assert.ok(said.includes('Paired with Alice.'));
-      // The account is in the role account's folder, paired with the code on stdin and never in an argument; the runner's service runs the installed program, with the login shell's PATH.
-      const saved = JSON.parse(await fs.readFile(account, 'utf8')) as { userId: number; owner: number; picked: string[] };
-      assert.deepEqual([saved.userId, saved.owner, saved.picked], [agent.id, w.alice.id, ['Claude Code', 'Codex']]);
-      assert.deepEqual(room.log.filter((cmd) => cmd.argv.at(-1) === 'pair').map((cmd) => [cmd.as, cmd.argv.some((word) => word.includes(code))]), [[layout.user, false]]);
-      assert.equal(await fs.readFile(programOf(layout), 'utf8'), 'the program');
-      assert.equal(await fs.readFile(path.join(layout.programDir, 'bin', 'gh'), 'utf8'), 'archive');
-      assert.equal(await fs.readFile(path.join(layout.programDir, 'chrome-devtools-mcp', 'package.json'), 'utf8'), 'package', 'the browser’s pinned package (R-046)');
+      // The account is in the owner's folder, mode 700; the program is a copy there, which the login service runs with the login shell's PATH.
+      const saved = JSON.parse(await fs.readFile(path.join(agentHome, 'laptop', 'account.json'), 'utf8')) as { userId: number; owner: number; picked: string[] };
+      assert.deepEqual([saved.userId, saved.owner, saved.picked], [paired.id, w.alice.id, ['Claude Code', 'Codex']]);
+      assert.equal((await fs.stat(agentHome)).mode & 0o777, 0o700);
+      assert.equal(await fs.readFile(installed, 'utf8'), 'the program');
       const unit = await fs.readFile(unitFile, 'utf8');
-      assert.ok(unit.includes(`${programOf(layout)}`) && unit.includes(bin) && /runner/.test(unit), unit);
-      assert.equal(await fs.readlink(path.join(laptopHome, '.local', 'bin', 'webchat-agent')), programOf(layout));
+      assert.ok(unit.includes(installed) && unit.includes(bin) && /\brun\b/.test(unit), unit);
+      assert.match(await fs.readFile(updaterFile, 'utf8'), process.platform === 'darwin' ? /<string>update<\/string>[\s\S]*StartInterval/ : /OnCalendar/);
+      assert.equal(await fs.readlink(path.join(laptopHome, '.local', 'bin', 'webchat-agent')), installed);
       const first = await commands();
       assert.ok(first.some((line) => (process.platform === 'darwin' ? line.startsWith(`launchctl bootstrap gui/${process.getuid!()} ${unitFile}`) : line === 'systemctl --user restart webchat-agent')), first.join('\n'));
+      // No password and nothing as root: no sudo, nothing of the room, and no system service.
+      assert.deepEqual(first.filter((line) => /^sudo|system\/|^systemctl (?!--user)/.test(line)), []);
+      assert.deepEqual([room.log.length, existsSync(layout.data), existsSync(layout.programDir)], [0, false, false]);
 
-      // The updater: stopped before the program is built over, installed after the keyholder's service, with the paired server in the settings only root writes.
-      const at = (match: (cmd: Cmd) => boolean) => room.log.findIndex(match);
-      const stop = at((cmd) => cmd.soft === true && cmd.argv.some((word) => word.includes(layout.updaterLabel)));
-      assert.ok(stop >= 0 && stop < at((cmd) => cmd.argv.at(-1) === programOf(layout)), 'stopped first');
-      assert.ok(at((cmd) => cmd.argv.at(-1) === layout.unit) < at((cmd) => cmd.argv.at(-1) === layout.updaterUnit), 'installed after the keyholder');
-      assert.equal(JSON.parse(await fs.readFile(updateConfigOf(layout), 'utf8')).server, w.baseUrl);
-      assert.match(await fs.readFile(layout.updaterUnit, 'utf8'), /update/);
-
-      // A second run, with no code, pairs nothing again and replaces the service.
-      room.system.made = true;
+      // A second run, with no code, pairs nothing again and replaces the services.
       said.length = 0;
       await setup(undefined, options);
       assert.equal(asked.length, 2);
       assert.doesNotMatch(asked[1]!, /pair with|to link/);
       assert.ok(!said.includes('Approve the agent in WebChat, in the window that shows the code.'));
       assert.ok((await commands()).length > first.length);
+      said.length = 0;
+      await status(agentHome, layout);
+      assert.deepEqual(said.slice(0, 1).concat(said.slice(-1)), ['Agent: running, and paired', 'Taking cards.']);
 
-      // A run that fails after it stopped the updater starts it again, so the agent still follows the server's release.
-      const before = room.log.length;
-      await assert.rejects(setup(undefined, { ...options, ghArchive: async () => Promise.reject(new Error('offline')) }), /offline/);
-      const failed = room.log.slice(before);
-      const stopped = failed.findIndex((cmd) => cmd.soft === true && cmd.argv.some((word) => word.includes(layout.updaterLabel)));
-      assert.ok(stopped >= 0 && failed.findIndex((cmd, i) => i > stopped && cmd.argv.at(-1) === layout.updaterUnit) > stopped, 'started again');
-
-      // Declined, uninstall removes nothing; agreed, it leaves no service, no folder and no account.
+      // Declined, uninstall removes nothing; agreed, it leaves no service, no folder and no link, and asks root for nothing.
       const gone = { layout, root: room.root, read: room.read };
       await assert.rejects(uninstall(agentHome, async () => false, gone), /Nothing was removed/);
       assert.equal(existsSync(unitFile), true);
       await uninstall(agentHome, async () => true, gone);
-      assert.deepEqual([unitFile, layout.data, layout.ipc, layout.programDir, layout.unit, layout.updaterUnit, path.join(laptopHome, '.local', 'bin', 'webchat-agent')].map((file) => existsSync(file)), [false, false, false, false, false, false, false]);
-      assert.equal(room.system.made, false);
-      assert.match((await commands()).at(-1) ?? '', process.platform === 'darwin' ? /^launchctl bootout|^launchctl bootstrap/ : /^systemctl --user daemon-reload/);
+      assert.deepEqual([unitFile, updaterFile, installed, path.join(agentHome, 'laptop'), path.join(laptopHome, '.local', 'bin', 'webchat-agent')].map((file) => existsSync(file)), [false, false, false, false, false]);
+      assert.deepEqual([room.log.length, (await commands()).filter((line) => line.startsWith('sudo'))], [0, []]);
+    } finally {
+      agent.close();
+      console.log = print;
+      restore();
+    }
+  });
+
+  test('on a laptop with the locked room, setup changes nothing and says to uninstall, status says the same, and uninstall removes the room (D-166)', { timeout: 30_000 }, async () => {
+    const dir = await fs.mkdtemp(path.join(w.home, 'room-'));
+    const { agentHome, log, restore, program, layout, room } = await fakeLaptop(dir);
+    const said: string[] = [];
+    const print = console.log;
+    console.log = (...words: unknown[]) => void said.push(words.join(' '));
+    try {
+      await fs.mkdir(layout.programDir, { recursive: true });
+      room.system.made = true;
+      let asked = 0;
+      await assert.rejects(setup(`${w.baseUrl}#${newPairingCode()}`, { home: agentHome, program, layout, ask: async () => (asked++, 'y') }), (error: Error) => error.message === `${ROOM_GONE} Nothing was changed.`);
+      assert.deepEqual([asked, existsSync(log), existsSync(agentHome)], [0, false, false]);
+      await status(agentHome, layout);
+      assert.deepEqual(said, [ROOM_GONE]);
+      await uninstall(agentHome, async () => true, { layout, root: room.root, read: room.read });
+      assert.ok(room.log.some((cmd) => cmd.argv[0] === 'rm' && cmd.argv.includes(layout.programDir)), 'the room’s own plan ran');
+      assert.deepEqual([existsSync(layout.programDir), room.system.made], [false, false]);
     } finally {
       console.log = print;
       restore();
     }
   });
 
-  test('moves a plugin’s or the daemon’s account into the keyholder’s folder without pairing again: the newer cursor wins, and a live Claude Code window stops it (docs/decisions/locked-room.md)', { timeout: 30_000 }, async () => {
-    const dir = await fs.mkdtemp(path.join(w.home, 'move-'));
-    const { laptopHome, agentHome, restore, program, layout, room } = await fakeLaptop(dir);
-    const [plugin, daemon] = [path.join(laptopHome, '.claude', 'plugins', 'data', 'webchat-webchat'), path.join(agentHome, 'laptop')];
-    const restoreClaude = setEnv({ CLAUDE_CONFIG_DIR: path.join(laptopHome, '.claude') });
-    const print = console.log;
-    console.log = () => undefined;
-    const pairings = async () => (await w.instance.sql.query<{ n: string }>('SELECT count(*) AS n FROM webchat.pairings'))[0]!.n;
-    const options = { home: agentHome, program, layout, root: room.root, read: room.read, ghArchive: async () => Buffer.from('archive'), browserArchive: async () => Buffer.from('package'), ask: async () => 'y' };
-    const setupOf = (from: string) => JSON.stringify({ choice: { claudeMd: false, skills: [], noAttribution: false, linked: [] }, from });
-    const kept = (...parts: string[]) => fs.readFile(path.join(layout.data, 'laptop', ...parts), 'utf8').catch(() => undefined);
+  test('`run` is the whole agent in one process: it takes its account, and serves status, sleep and wake on its socket in the owner’s folder (D-166)', { timeout: 30_000 }, async () => {
+    const dir = await fs.mkdtemp(path.join(w.home, 'run-'));
+    const agentHome = path.join(dir, '.webchat');
+    const code = newPairingCode();
+    await Promise.all([approve(w.alice, code, 'Laptop'), AgentClient.pair(path.join(agentHome, 'laptop', 'account.json'), w.baseUrl, code)]);
+    // A PATH of node and the system's tools only, so no harness of this machine's is found.
+    const env = { ...process.env, HOME: dir, WEBCHAT_AGENT_HOME: agentHome, PATH: [path.dirname(process.execPath), '/usr/bin', '/bin'].join(path.delimiter) };
+    const child = spawn(process.execPath, ['--import', 'tsx', 'agent/index.ts', 'run'], { env, stdio: 'ignore' });
+    const ended = new Promise((resolve) => child.once('close', resolve));
+    const socket = agentSocket(agentHome);
+    const said = () => callRoom<RoomStatus>(socket, 'status', {}, pkg.version).catch(() => undefined);
+    const command = async (name: string) => (await sh(process.execPath, ['--import', 'tsx', 'agent/index.ts', name], { env })).stdout.trim();
     try {
-      // A plugin's account, paired for real, and an older copy of it as the daemon kept it.
-      await fs.mkdir(path.join(plugin, 'laptop'), { recursive: true });
-      const code = newPairingCode();
-      await Promise.all([approve(w.alice, code, 'Laptop'), AgentClient.pair(path.join(plugin, 'account.json'), w.baseUrl, code)]);
-      const file = JSON.parse(await fs.readFile(path.join(plugin, 'account.json'), 'utf8')) as { cursor: number; userId: number };
-      await fs.mkdir(path.join(daemon, 'laptop'), { recursive: true });
-      await fs.writeFile(path.join(daemon, 'account.json'), JSON.stringify({ ...file, cursor: file.cursor - 1 }));
-      await fs.writeFile(path.join(daemon, 'laptop', 'setup.json'), setupOf('daemon'));
-      await fs.writeFile(path.join(plugin, 'laptop', 'setup.json'), setupOf('plugin'));
-      await fs.writeFile(path.join(plugin, 'codex-threads.json'), 'threads');
-      await fs.mkdir(path.join(plugin, 'repos', 'acme__app'), { recursive: true });
-      await fs.writeFile(path.join(plugin, 'repos', 'acme__app', 'connected'), '/work/app');
-      await fs.writeFile(path.join(plugin, 'laptop', 'claude.json'), 'settings');
-      const before = await pairings();
-
-      // A Claude Code window that holds the plugin's lock stops setup before it changes anything.
-      await fs.writeFile(path.join(plugin, 'watch.lock'), String(process.pid));
-      await assert.rejects(setup(undefined, options), /Nothing was changed/);
-      assert.deepEqual([room.log.length, existsSync(layout.data)], [0, false]);
-      await fs.rm(path.join(plugin, 'watch.lock'));
-
-      await setup(undefined, options);
-      // The plugin's account, the one that saw more, is in the keyholder's folder as it was: the same agent and cursor, with no new pairing.
-      const moved = JSON.parse((await kept('account.json'))!) as { cursor: number; userId: number };
-      assert.deepEqual([moved.cursor, moved.userId, await pairings()], [file.cursor, file.userId, before]);
-      assert.deepEqual([await kept('laptop', 'setup.json'), await kept('repos', 'acme__app', 'connected'), await kept('laptop', 'claude.json')], [setupOf('plugin'), '/work/app', undefined]);
-      assert.equal(await fs.readFile(path.join(agentHome, 'runner', 'codex-threads.json'), 'utf8'), 'threads', 'the runner keeps its own files');
-      // Once the keyholder took it, the plugin's copy is gone and the daemon's older one is left, which the owner can delete.
-      assert.deepEqual([existsSync(path.join(plugin, 'account.json')), existsSync(path.join(plugin, 'repos', 'acme__app', 'connected')), existsSync(path.join(daemon, 'account.json'))], [false, false, true]);
-      // The account went in as the role account, through stdin, in a folder only it reads.
-      const writes = room.log.filter((cmd) => cmd.as === layout.user && cmd.stdin);
-      assert.ok(writes.length >= 3 && writes.every((cmd) => cmd.argv[2]!.includes('umask 077')));
+      await waitFor('it takes its account, with its runner beside it', async () => !!(await said())?.paired);
+      assert.equal(socket, path.join(agentHome, 'keyholder.sock'));
+      assert.equal((await said())?.runner, true);
+      assert.match(await command('sleep'), /goes to sleep/);
+      assert.equal((await said())?.asleep, true);
+      await command('wake');
+      await waitFor('it wakes', async () => (await said())?.asleep === false);
     } finally {
-      console.log = print;
-      restoreClaude();
-      restore();
+      child.kill();
+      await ended;
     }
   });
 
@@ -186,8 +170,7 @@ export function setupTests(w: World) {
 
       // One doctor line per supported harness, for each state a row can be in (docs/decisions/harness-linking.md).
       console.log = (...words: unknown[]) => void said.push(words.join(' '));
-      // A keyholder installed on this machine would answer on the default socket, and its linked list wins over setup.json.
-      const noRoom = { ...layoutFor(process.platform === 'darwin' ? 'darwin' : 'linux'), ipc: path.join(dir, 'no-ipc') };
+      const noRoom = testLayout(path.join(dir, 'no-room'));
       const doctorSays = async (linked: string[], env: Record<string, string> = {}) => {
         await fs.mkdir(path.join(agentHome, 'laptop', 'laptop'), { recursive: true });
         await fs.writeFile(path.join(agentHome, 'laptop', 'laptop', 'setup.json'), JSON.stringify({ choice: { claudeMd: false, skills: [], noAttribution: false, linked } }));
@@ -203,11 +186,10 @@ export function setupTests(w: World) {
       await fs.rm(path.join(userHome, '.local', 'bin', 'codex'));
       assert.deepEqual(await doctorSays(['Codex']), ['Claude Code 2.1.300, signed in: found, not linked.', 'Codex: linked, needs attention.']);
       assert.deepEqual(await doctorSays([]), ['Claude Code 2.1.300, signed in: found, not linked.', 'Codex: not installed.']);
-      // A stopped keyholder names no server, so doctor reads the one setup gave the updater.
-      const configured = { ...noRoom, programDir: dir };
-      await fs.writeFile(updateConfigOf(configured), JSON.stringify({ server: w.baseUrl }));
+      // A stopped agent names no server, so doctor reads the one its account holds.
+      await fs.writeFile(path.join(agentHome, 'laptop', 'account.json'), JSON.stringify({ server: w.baseUrl }));
       said.length = 0;
-      await doctor(agentHome, configured);
+      await doctor(agentHome, noRoom);
       process.exitCode = 0;
       assert.ok(said.some((line) => line.includes(`Network: ${w.baseUrl} answers`)), said.join('\n'));
     } finally {

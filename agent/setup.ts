@@ -1,12 +1,13 @@
-// The daemon's setup commands (docs/roadmap/new-agent-setup.md, docs/decisions/agent-install.md).
-// `setup` checks the laptop read-only, asks once, then builds the locked room (docs/decisions/locked-room.md,
-// agent/lockroom.ts): the role account, the root-owned program, the keyholder service that runs as it
-// and a login service for the runner. `doctor` repeats the checks, `status` says what runs, and
-// `uninstall` takes it all away. Nothing here changes a security setting: where one blocks the
-// agent, it prints the fix.
+// The agent's setup commands (docs/roadmap/new-agent-setup.md, D-155, D-166, D-167). `setup` checks
+// the laptop read-only, asks once, then installs the agent as its owner: the program in the agent's
+// own folder, a login service that runs it, and one that runs `update` every 15 minutes. It makes no
+// account, runs nothing as root and asks for no password. `doctor` repeats the checks, `status` says
+// what runs, `update` follows the server's release, and `uninstall` takes it all away, with the
+// locked room of an earlier release (agent/lockroom.ts), which only uninstall still reaches. Nothing
+// here changes a security setting: where one blocks the agent, it prints the fix.
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, openSync } from 'node:fs';
+import { existsSync, openSync, realpathSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,46 +16,48 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import tty from 'node:tty';
 import { promisify } from 'node:util';
 import pkg from '../package.json' with { type: 'json' };
-import { HARNESS_ROW_WORDS, HARNESS_WARNING, harnessRow, type ConfigDTO, type HarnessState, type PairingPick, type SetupChoice } from '../shared/types.ts';
+import { AGENT_RELEASES, HARNESS_ROW_WORDS, HARNESS_WARNING, harnessRow, type ConfigDTO, type HarnessState, type PairingPick, type SetupChoice } from '../shared/types.ts';
 import { Api } from './api.ts';
 import { onPath } from './claude.ts';
 import { AgentClient, readPairing, type AccountFile } from './client.ts';
-import { BROWSER_ASSET, BROWSER_VERSION } from './browser.ts';
-import { GH_VERSION, ghAsset, pinnedArchive } from './gh.ts';
+import { BROWSER_ASSET } from './browser.ts';
+import { ghAsset, pinnedArchive } from './gh.ts';
 import { harnessFinder, SUPPORTED, supported } from './harnesses.ts';
 import { sha256 } from './keep.ts';
 import {
-  bootstrap, createPlan, foldersPlan, browserPlan, freeIds, ghOf, ghPlan, idsOf, inspectRoom, layoutFor, loginPlan, pairPlan, programOf, programPlan, quoted, realRoot, refusals, RELEASE, runAll, servicePlan, signedInPlan, socketOf, stopUpdaterPlan, uninstallPlan, updateConfigOf, updaterPlan, xml,
+  bootstrap, createPlan, foldersPlan, browserPlan, freeIds, ghPlan, idsOf, inspectRoom, layoutFor, programOf, programPlan, quoted, realRoot, RELEASE, runAll, selfRoot, socketOf, uninstallPlan, updaterTimerUnit, xml,
   type Layout, type Read, type Root,
 } from './lockroom.ts';
-import { finishMove, moveAccount, newest, sources } from './move.ts';
 import { callRoom, type RoomStatus } from './room.ts';
 import { messageOf } from './runs.ts';
-import { compareReleases, describeState, readState } from './update.ts';
+import { compareReleases, describeState, ownLayout, readState, tick, type TickOptions } from './update.ts';
 
 const exec = promisify(execFile);
-/** The service's name on both systems: webchat-agent.plist, webchat-agent.service. */
+/** The services' names on both systems: webchat-agent.plist, webchat-agent.service, and the updater's. */
 const NAME = 'webchat-agent';
+const UPDATER = 'webchat-agent-update';
+/** Seconds between the updater's checks. A check is one small request, and a release is rare. */
+const CHECK_SECONDS = 15 * 60;
 /** Claude Code's own installer, which puts `claude` in ~/.local/bin. */
 const CLAUDE_INSTALL = 'curl -fsSL https://claude.ai/install.sh | bash';
 /** Codex's own installer, from https://learn.chatgpt.com/docs/codex/cli. */
 const CODEX_INSTALL = 'curl -fsSL https://chatgpt.com/codex/install.sh | sh';
 const GIB = 2 ** 30;
 
-/** One line of the summary. `needs` names what setup would install for a `todo`. */
+/** What `status`, `doctor`, setup and the room's old services say on a laptop that has the locked room (D-166). */
+export const ROOM_GONE =
+  'This laptop has the agent’s locked room from an earlier release, which is out of use. Run `webchat-agent uninstall`: it asks for your administrator password one last time. Then run the line in WebChat’s Connect dialog to pair again.';
+
+/** One line of the summary. `needs` names the harness setup would install for a `todo`. */
 interface Row {
   level: 'ok' | 'warn' | 'todo' | 'fail';
   text: string;
   fix?: string;
-  needs?: 'git' | 'bubblewrap' | 'socat' | 'claude' | 'codex';
+  needs?: 'claude' | 'codex';
 }
 const ok = (text: string): Row => ({ level: 'ok', text });
 const run = (cmd: string, args: string[]) => exec(cmd, args, { timeout: 30_000 }).then((r) => r.stdout);
 const works = (cmd: string, args: string[]) => run(cmd, args).then(() => true, () => false);
-
-/** Whether the groups `id -Gn` names make an account an administrator: `admin` on macOS, `sudo`, `wheel` or `admin` on Linux. */
-export const isAdmin = (groups: string, platform: NodeJS.Platform) =>
-  groups.split(/\s+/).some((group) => (platform === 'darwin' ? group === 'admin' : ['sudo', 'wheel', 'admin'].includes(group)));
 
 const MARK = '__webchat_path__';
 
@@ -74,17 +77,16 @@ async function loginPath() {
   return pathFrom(printed) || process.env.PATH || '';
 }
 
-/** The LaunchAgent: it starts at login and again whenever the runner exits. */
-export const launchdPlist = (program: string, pathEnv: string, log: string) => `<?xml version="1.0" encoding="UTF-8"?>
+/** A LaunchAgent: it starts at login, and then again whenever it exits, or every `every` seconds. */
+export const launchdPlist = (label: string, args: string[], pathEnv: string, log: string, every?: number) => `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>${NAME}</string>
+  <string>${xml(label)}</string>
   <key>ProgramArguments</key>
   <array>
-    <string>${xml(program)}</string>
-    <string>runner</string>
+${args.map((arg) => `    <string>${xml(arg)}</string>`).join('\n')}
   </array>
   <key>EnvironmentVariables</key>
   <dict>
@@ -93,8 +95,7 @@ export const launchdPlist = (program: string, pathEnv: string, log: string) => `
   </dict>
   <key>RunAtLoad</key>
   <true/>
-  <key>KeepAlive</key>
-  <true/>
+${every ? `  <key>StartInterval</key>\n  <integer>${every}</integer>` : '  <key>KeepAlive</key>\n  <true/>'}
   <key>StandardOutPath</key>
   <string>${xml(log)}</string>
   <key>StandardErrorPath</key>
@@ -103,68 +104,69 @@ export const launchdPlist = (program: string, pathEnv: string, log: string) => `
 </plist>
 `;
 
-/** The `systemd --user` unit. RestartSec keeps a runner that fails at once from hitting systemd's start limit. */
-export const systemdUnit = (program: string, pathEnv: string) => `[Unit]
-Description=WebChat agent
+/** A `systemd --user` unit, restarted when it exits, or a oneshot that a timer starts. RestartSec keeps one that fails at once from hitting systemd's start limit. */
+export const systemdUnit = ([program, ...args]: string[], pathEnv: string, oneshot = false) => `[Unit]
+Description=WebChat agent${oneshot ? ' updater' : ''}
 After=network-online.target
 
 [Service]
-ExecStart=${quoted(program, true)} runner
+${oneshot ? 'Type=oneshot' : 'Restart=always\nRestartSec=10'}
+ExecStart=${quoted(program!, true)} ${args.join(' ')}
 Environment=${quoted(`PATH=${pathEnv}`)}
-Restart=always
-RestartSec=10
-
-[Install]
-WantedBy=default.target
-`;
+${oneshot ? '' : '\n[Install]\nWantedBy=default.target\n'}`;
 
 const mac = () => process.platform === 'darwin';
-const plistFile = () => path.join(os.homedir(), 'Library', 'LaunchAgents', `${NAME}.plist`);
-const unitFile = () => path.join(process.env.XDG_CONFIG_HOME ?? path.join(os.homedir(), '.config'), 'systemd', 'user', `${NAME}.service`);
+const plistFile = (label: string) => path.join(os.homedir(), 'Library', 'LaunchAgents', `${label}.plist`);
+const unitFile = (name: string) => path.join(process.env.XDG_CONFIG_HOME ?? path.join(os.homedir(), '.config'), 'systemd', 'user', name);
 const domain = () => `gui/${process.getuid!()}`;
 const accountFile = (home: string) => path.join(home, 'laptop', 'account.json');
 const readAccount = (home: string) => fs.readFile(accountFile(home), 'utf8').then((text) => JSON.parse(text) as AccountFile, () => null);
+/** Where `~/.local/bin/webchat-agent` is, the name the installer gives the program. */
+const linkFile = () => path.join(os.homedir(), '.local', 'bin', 'webchat-agent');
+/** The agent's own socket, where the commands find it. */
+export const agentSocket = (home: string) => socketOf(ownLayout(home));
+const logFile = (home: string) => path.join(home, 'agent.log');
 
-/** Installs the service, or replaces the one there, and starts it. */
-async function installService(program: string, pathEnv: string, home: string) {
+/** The files of both services, as each system names them. */
+const serviceFiles = () => (mac() ? [plistFile(NAME), plistFile(UPDATER)] : [`${NAME}.service`, `${UPDATER}.service`, `${UPDATER}.timer`].map(unitFile));
+
+/** Installs the agent's service and the updater's, or replaces those there, and starts them. */
+async function installServices(program: string, pathEnv: string, home: string) {
   if (mac()) {
-    const file = plistFile();
-    await fs.mkdir(path.dirname(file), { recursive: true });
-    await fs.writeFile(file, launchdPlist(program, pathEnv, path.join(home, 'agent.log')));
-    await runAll((cmd) => run(cmd.argv[0]!, cmd.argv.slice(1)), [{ argv: ['launchctl', 'bootout', `${domain()}/${NAME}`], soft: true }, bootstrap(domain(), file)]);
+    for (const [label, args, log, every] of [[NAME, [program, 'run'], logFile(home)], [UPDATER, [program, 'update'], path.join(home, 'update.log'), CHECK_SECONDS]] as const) {
+      const file = plistFile(label);
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      await fs.writeFile(file, launchdPlist(label, [...args], pathEnv, log, every));
+      await runAll((cmd) => run(cmd.argv[0]!, cmd.argv.slice(1)), [{ argv: ['launchctl', 'bootout', `${domain()}/${label}`], soft: true }, bootstrap(domain(), file)]);
+    }
     return;
   }
-  const file = unitFile();
-  await fs.mkdir(path.dirname(file), { recursive: true });
-  await fs.writeFile(file, systemdUnit(program, pathEnv));
-  for (const args of [['daemon-reload'], ['enable', NAME], ['restart', NAME]]) await run('systemctl', ['--user', ...args]);
+  const [agent, updater, timer] = serviceFiles();
+  await fs.mkdir(path.dirname(agent!), { recursive: true });
+  await fs.writeFile(agent!, systemdUnit([program, 'run'], pathEnv));
+  await fs.writeFile(updater!, systemdUnit([program, 'update'], pathEnv, true));
+  await fs.writeFile(timer!, updaterTimerUnit());
+  for (const args of [['daemon-reload'], ['enable', NAME], ['restart', NAME], ['enable', '--now', `${UPDATER}.timer`]]) await run('systemctl', ['--user', ...args]);
 }
 
-async function removeService() {
-  if (mac()) {
-    await run('launchctl', ['bootout', `${domain()}/${NAME}`]).catch(() => undefined);
-    await fs.rm(plistFile(), { force: true });
-    return;
-  }
-  await run('systemctl', ['--user', 'disable', '--now', NAME]).catch(() => undefined);
-  await fs.rm(unitFile(), { force: true });
-  await run('systemctl', ['--user', 'daemon-reload']).catch(() => undefined);
+async function removeServices() {
+  if (mac()) for (const label of [UPDATER, NAME]) await run('launchctl', ['bootout', `${domain()}/${label}`]).catch(() => undefined);
+  else await run('systemctl', ['--user', 'disable', '--now', `${UPDATER}.timer`, NAME]).catch(() => undefined);
+  await Promise.all(serviceFiles().map((file) => fs.rm(file, { force: true })));
+  if (!mac()) await run('systemctl', ['--user', 'daemon-reload']).catch(() => undefined);
 }
+
+/** The agent's login service, which the updater restarts after a swap. */
+const restartAgent = () => [mac() ? { argv: ['launchctl', 'kickstart', '-k', `${domain()}/${NAME}`] } : { argv: ['systemctl', '--user', 'restart', NAME] }];
 
 async function serviceState(): Promise<'running' | 'stopped' | 'missing'> {
-  if (!existsSync(mac() ? plistFile() : unitFile())) return 'missing';
+  if (!existsSync(serviceFiles()[0]!)) return 'missing';
   const said = mac() ? await run('launchctl', ['print', `${domain()}/${NAME}`]).catch(() => '') : await run('systemctl', ['--user', 'is-active', NAME]).catch(() => '');
   return (mac() ? /state = running/.test(said) : said.trim() === 'active') ? 'running' : 'stopped';
 }
 
-const adminRow = async (): Promise<Row> =>
-  isAdmin(await run('id', ['-Gn']).catch(() => ''), process.platform)
-    ? ok('Administrator: this account can install software')
-    : {
-        level: 'fail',
-        text: 'Administrator: this account is not one.',
-        fix: 'The agent installs software, and later keeps its keys under an account of its own, so it needs an administrator.\nAsk whoever set up this laptop to make you one, or use another laptop.',
-      };
+/** Whether the locked room of an earlier release is on this laptop, by any of its files (D-166). */
+const roomThere = (l: Layout) => [l.unit, l.updaterUnit, l.programDir, l.data, l.ipc].some((file) => existsSync(file));
 
 async function systemRow(): Promise<Row> {
   const name = mac()
@@ -187,39 +189,19 @@ async function serviceRow(): Promise<Row> {
   };
 }
 
-/** The keyholder runs only git that root owns: Apple's command line tools, or /usr/bin/git. Homebrew's is the owner's to change. */
-async function gitRow(packager: string, layout: Layout): Promise<Row> {
-  if (await rootOwned(layout.git, layout)) return ok(`git: ${layout.git}`);
-  return mac() || packager ? { level: 'todo', text: `git: not installed at ${layout.git}, where the agent needs a root-owned one.`, needs: 'git' } : { level: 'fail', text: 'git: not installed, and there is neither apt-get nor dnf to install it. Install it yourself.' };
+/** The owner's own git, which the agent fetches and pushes with (D-167). Setup installs none: it says how. */
+async function gitRow(): Promise<Row> {
+  const git = await onPath('git');
+  if (git) return ok(`git: ${git}`);
+  return { level: 'fail', text: 'git: not installed.', fix: mac() ? 'Run `xcode-select --install`, which installs Apple’s command line tools with git.' : 'Install git with your system’s packager, such as `sudo apt-get install git`.' };
 }
 
-/** Claude Code's sandbox on Linux needs bubblewrap and socat, and Ubuntu may forbid the user namespaces bubblewrap uses. */
-async function sandboxRows(packager: string): Promise<Row[]> {
-  const rows: Row[] = [];
-  for (const [tool, needs] of [['bwrap', 'bubblewrap'], ['socat', 'socat']] as const) {
-    if (await onPath(tool)) rows.push(ok(`${needs}: installed`));
-    else rows.push(packager ? { level: 'todo', text: `${needs}: not installed. Claude Code's sandbox needs it.`, needs } : { level: 'fail', text: `${needs}: not installed. Install it yourself.` });
-  }
-  if ((await fs.readFile('/proc/sys/kernel/apparmor_restrict_unprivileged_userns', 'utf8').catch(() => '')).trim() === '1') {
-    rows.push({
-      level: 'warn',
-      text: 'Sandbox: Ubuntu’s AppArmor forbids the user namespaces that bubblewrap uses, so every card and answer fails.',
-      // From Claude Code's sandbox page, "Ubuntu and AppArmor": a profile that lets only bubblewrap use them, not the system-wide switch.
-      fix: `Setup changes no security setting. If \`which bwrap\` says /usr/bin/bwrap, run this to let only bubblewrap use them:
-sudo tee /etc/apparmor.d/bwrap > /dev/null <<'EOF'
-abi <abi/4.0>,
-include <tunables/global>
-
-profile bwrap /usr/bin/bwrap flags=(unconfined) {
-  userns,
-  include if exists <local/bwrap>
-}
-EOF
-sudo systemctl reload apparmor
-https://code.claude.com/docs/en/sandboxing has the details, under "Ubuntu and AppArmor".`,
-    });
-  }
-  return rows;
+/** The owner's own `gh`, signed in as them, which the agent opens pull requests with (D-167). Setup installs none and signs nobody in. */
+async function ghRow(): Promise<Row> {
+  const why = 'Cards, clones and private repositories need it.';
+  if (!(await onPath('gh'))) return { level: 'warn', text: `GitHub CLI: not installed. ${why}`, fix: 'Install it from https://cli.github.com, then run `gh auth login`.' };
+  const login = (await run('gh', ['api', 'user', '--jq', '.login']).catch(() => '')).trim();
+  return login ? ok(`GitHub CLI: signed in as ${login}, which the agent works as`) : { level: 'warn', text: `GitHub CLI: not signed in. ${why}`, fix: 'Run `gh auth login`.' };
 }
 
 async function diskRow(): Promise<Row> {
@@ -263,7 +245,7 @@ interface Found {
 async function harnessRows(home: string, said?: RoomStatus): Promise<{ rows: Row[]; found: Found[] }> {
   const dataDir = path.join(home, 'laptop');
   const adapters = await harnessFinder({ dataDir })();
-  // The keyholder holds what the owner linked; a laptop from before the room still has it in a file the owner reads.
+  // The running agent holds what the owner linked; a stopped one has it in its file.
   const stored: Partial<SetupChoice> | undefined = said?.linked ? { linked: said.linked } : (await fs.readFile(path.join(dataDir, 'laptop', 'setup.json'), 'utf8').then((t) => JSON.parse(t) as { choice?: SetupChoice }, () => null))?.choice;
   const found: Found[] = await Promise.all(
     adapters.map(async (adapter, i) => {
@@ -286,103 +268,47 @@ async function harnessRows(home: string, said?: RoomStatus): Promise<{ rows: Row
   return { rows, found };
 }
 
-/** What the running keyholder says about itself, or undefined when it does not answer. */
-const askRoom = (layout: Layout) => callRoom<RoomStatus>(socketOf(layout), 'status', {}, pkg.version).catch(() => undefined);
+/** What the running agent says about itself, or undefined when it does not answer. */
+const askAgent = (home: string) => callRoom<RoomStatus>(agentSocket(home), 'status', {}, pkg.version).catch(() => undefined);
 
-/** Whether root owns a file that nobody else writes, by `stat`. */
-async function rootOwned(file: string, layout: Layout) {
-  const stat = await fs.stat(file).catch(() => null);
-  return !!stat && stat.uid === layout.rootUid && !(stat.mode & 0o022);
-}
-
-/** Read-only commands, which need no sudo: `dscl` and `getent` list accounts to anyone. */
+/** Read-only commands: `dscl` and `getent` list accounts to anyone. */
 export const read: Read = (argv) => run(argv[0]!, argv.slice(1)).then((out) => out, () => undefined);
 
 /** Whether macOS turned a service off under Login Items, by its plist, in the output of `sfltool dumpbtm`, which needs no sudo. */
 export const turnedOff = (dump: string, plist: string) => dump.split(/^\s*UUID:/m).some((item) => item.includes(`URL: ${plist}\n`) && /Disposition: \[disabled/.test(item));
 
-/** The keyholder's service as the system says it, without sudo. */
-async function keyholderState(layout: Layout): Promise<'running' | 'stopped' | 'unloaded' | 'missing'> {
-  if (!existsSync(layout.unit)) return 'missing';
-  if (!mac()) return (await run('systemctl', ['is-active', layout.label]).catch(() => '')).trim() === 'active' ? 'running' : 'stopped';
-  const said = await run('launchctl', ['print', `system/${layout.label}`]).catch(() => undefined);
-  return said === undefined ? 'unloaded' : /state = running/.test(said) ? 'running' : 'stopped';
+const logHint = (home: string) => (mac() ? `Its log is ${logFile(home)}.` : `Its log is in \`journalctl --user -u ${NAME}\`.`);
+
+/** The agent's login service, and what the running agent says of its pairing. */
+async function agentRow(home: string, said?: RoomStatus): Promise<Row> {
+  const state = await serviceState();
+  if (state === 'missing') return { level: 'todo', text: 'Agent: not installed. Setup installs it.' };
+  if (state === 'stopped') {
+    const off = mac() && turnedOff(await run('sfltool', ['dumpbtm']).catch(() => ''), plistFile(NAME));
+    return { level: 'warn', text: 'Agent: installed, but not running.', fix: off ? `macOS turned it off: turn it on under System Settings > General > Login Items > Allow in the Background. ${logHint(home)}` : logHint(home) };
+  }
+  if (!said) return { level: 'warn', text: `Agent: running, but it does not answer on ${agentSocket(home)}.`, fix: logHint(home) };
+  return said.paired ? ok('Agent: running, and paired') : { level: 'warn', text: 'Agent: running, and not paired.', fix: said.text };
 }
 
-/** Why a service of the room does not run on macOS. Unloaded is what `launchctl bootout` leaves, and setup loads it again. */
-async function stoppedFix(plist: string, loaded: boolean, log: string) {
-  if (turnedOff(await run('sfltool', ['dumpbtm']).catch(() => ''), plist)) return `macOS turned it off: turn it on under System Settings > General > Login Items > Allow in the Background. ${log}`;
-  return loaded ? `It stops after it starts. ${log}` : `It was stopped, as \`launchctl bootout\` does. Run \`webchat-agent setup\` to start it again. ${log}`;
-}
-
-const keyholderFix = (layout: Layout, state: 'stopped' | 'unloaded') => (mac() ? stoppedFix(layout.unit, state === 'stopped', keyholderLog(layout)) : keyholderLog(layout));
-
-/** Whether the updater's job is loaded, as the system says it without sudo: a loaded LaunchDaemon, or an active timer. */
-async function updaterLoaded(layout: Layout) {
-  if (!existsSync(layout.updaterUnit)) return false;
-  return mac() ? works('launchctl', ['print', `system/${layout.updaterLabel}`]) : (await run('systemctl', ['is-active', `${layout.updaterLabel}.timer`]).catch(() => '')).trim() === 'active';
-}
-
-const updaterLog = (layout: Layout) => (mac() ? `Its log is ${layout.updaterLog}.` : `Its log is in \`journalctl -u ${layout.updaterLabel}\`.`);
-
-/** The updater: installed, loaded, and what its last check found, from the state file that root writes and anyone reads. */
-async function updaterRow(layout: Layout): Promise<Row> {
-  if (!existsSync(layout.updaterUnit)) return { level: 'todo', text: 'Updater: not installed. Setup installs it.' };
-  if (!(await updaterLoaded(layout))) return { level: 'warn', text: 'Updater: installed, but not loaded.', fix: mac() ? await stoppedFix(layout.updaterUnit, false, updaterLog(layout)) : updaterLog(layout) };
-  const state = await readState(layout);
+/** The updater: installed, and what its last check found, from the state file it keeps. */
+async function updaterRow(home: string): Promise<Row> {
+  if (!existsSync(serviceFiles().at(-1)!)) return { level: 'todo', text: 'Updater: not installed. Setup installs it.' };
+  const log = mac() ? `Its log is ${path.join(home, 'update.log')}.` : `Its log is in \`journalctl --user -u ${UPDATER}\`.`;
+  const state = await readState(ownLayout(home));
   if (!state) return ok('Updater: installed, and has not checked yet');
   const now = Date.now();
   const { text, fix } = describeState(state, now);
-  if (now - state.at > 24 * 60 * 60_000) return { level: 'warn', text: `Updater: no check for over a day. The last one: ${text}.`, fix: updaterLog(layout) };
+  if (now - state.at > 24 * 60 * 60_000) return { level: 'warn', text: `Updater: no check for over a day. The last one: ${text}.`, fix: log };
   return fix ? { level: 'warn', text: `Updater: ${text}.`, fix } : ok(`Updater: ${text}, checked ${Math.round((now - state.at) / 60_000)} min ago`);
 }
 
-/** The locked room: the account, what root owns, the service, the owner's group and the agent's own GitHub login. */
-async function roomRows(layout: Layout, home: string, said?: RoomStatus): Promise<Row[]> {
-  const owner = os.userInfo().username;
-  const found = await inspectRoom(layout, read);
-  const refused = refusals(layout, owner, found);
-  if (refused.length) return refused.map((text) => ({ level: 'fail', text: `Agent account: ${text}` }));
-  const rows: Row[] = [];
-  if (!ghAsset(process.platform, os.arch())) rows.push({ level: 'fail', text: `GitHub CLI: none ships for ${process.platform} on ${os.arch()}.` });
-  // A live Claude Code window holds the plugin's account, which setup moves; it must be closed first.
-  const moving = newest((await sources(path.join(home, 'laptop'))).filter((s) => s.plugin && s.holder));
-  if (moving) rows.push({ level: 'fail', text: `Agent account: a Claude Code window runs the plugin's agent (process ${moving.holder}).`, fix: 'Quit every Claude Code window, then run setup again: it moves that account into the agent’s own folder.' });
-  if (found.user === 'none') return [...rows, { level: 'todo', text: `Agent account: ${layout.user} is not made yet. Setup makes it, with your administrator password.` }];
-  rows.push(ok(`Agent account: ${layout.user}, made by setup`));
-  const installed = await Promise.all([programOf(layout), ghOf(layout)].map((file) => rootOwned(file, layout)));
-  rows.push(installed.every(Boolean) ? ok(`Agent program and GitHub CLI: root-owned in ${layout.programDir}`) : { level: 'todo', text: `Agent program and GitHub CLI: missing, or not owned by root alone, in ${layout.programDir}.` });
-  // A room built before R-046 lacks it: runs then have no browser, and setup installs it.
-  if (mac() && !(await rootOwned(path.join(layout.programDir, 'chrome-devtools-mcp', 'package.json'), layout))) rows.push({ level: 'todo', text: `Browser: chrome-devtools-mcp is missing in ${layout.programDir}, so runs cannot check their work in a browser.` });
-  const state = await keyholderState(layout);
-  rows.push(state === 'running' ? ok(`Keyholder service: running${said ? (said.runner ? ', the runner is connected' : ', no runner connected') : ''}`) : { level: state === 'missing' ? 'todo' : 'warn', text: `Keyholder service: ${state === 'missing' ? 'not installed' : 'installed, but not running'}.`, ...((state === 'stopped' || state === 'unloaded') && { fix: await keyholderFix(layout, state) }) });
-  rows.push(await updaterRow(layout));
-  if (!found.members.includes(owner)) rows.push({ level: 'todo', text: `Group: you are not in ${layout.ipcGroup}, which opens the agent’s socket.` });
-  else if (!(await run('id', ['-Gn']).catch(() => '')).split(/\s+/).includes(layout.ipcGroup)) rows.push({ level: 'warn', text: `Group: you are in ${layout.ipcGroup}, but this session started before that.`, fix: 'Log out and log in again, so the commands and the runner can reach the keyholder.' });
-  if (said && state === 'running' && said.signedIn === false) rows.push({ level: 'warn', text: 'GitHub: the agent is not signed in. Cards and clones need it.', fix: 'Run `webchat-agent setup` and answer yes to its GitHub sign-in. A second GitHub account is best: whatever the agent’s login reaches, the agent reaches.' });
-  return rows;
-}
-
-/** The packager that installs software here, when there is one: macOS has none to offer, since Apple's installer brings git. */
-const packagerOf = async () => (mac() ? '' : ((await onPath('apt-get')) && 'apt-get') || ((await onPath('dnf')) && 'dnf') || '');
-
 /** The read-only checks. The caller's PATH is already the login shell's. */
 async function checks(home: string, layout: Layout, server?: string) {
-  const packager = await packagerOf();
-  const said = await askRoom(layout);
-  const [system, admin, service, git, sandbox, disk, network, { rows: harnessRowsList, found }, room] = await Promise.all([
-    systemRow(),
-    adminRow(),
-    serviceRow(),
-    gitRow(packager, layout),
-    mac() ? [] : sandboxRows(packager),
-    diskRow(),
-    // A stopped keyholder names no server; the updater's config holds the one setup paired with.
-    networkRow(server ?? said?.server ?? (await fs.readFile(updateConfigOf(layout), 'utf8').then((text) => (JSON.parse(text) as { server?: string }).server, () => undefined))),
-    harnessRows(home, said),
-    roomRows(layout, home, said),
-  ]);
-  return { packager, admin, found, said, rows: [system, admin, service, git, ...sandbox, disk, network, ...harnessRowsList, ...room] as Row[] };
+  const said = await askAgent(home);
+  const [system, service, git, gh, disk, network, { rows: harnesses, found }, agent, updater] = await Promise.all([systemRow(), serviceRow(), gitRow(), ghRow(), diskRow(), networkRow(server ?? said?.server), harnessRows(home, said), agentRow(home, said), updaterRow(home)]);
+  const room: Row[] = roomThere(layout) ? [{ level: 'fail', text: 'Locked room: this laptop has the agent’s locked room from an earlier release.', fix: ROOM_GONE }] : [];
+  return { found, rows: [...room, system, service, git, gh, disk, network, ...harnesses, agent, updater] };
 }
 
 function show(rows: Row[]) {
@@ -392,42 +318,27 @@ function show(rows: Row[]) {
   }
 }
 
-/** One thing setup does for the packages and the harness, as the question says it, with the commands that do it. */
+/** One thing setup does for a harness, as the question says it, with the commands that do it. */
 interface Step {
   say: string;
   commands: string[][];
 }
 
-export function installSteps(needs: Array<NonNullable<Row['needs']>>, platform: NodeJS.Platform, packager: string): Step[] {
+/** A missing harness installs with its own installer, as its owner would install it: no sudo (D-166). */
+export function installSteps(needs: Array<NonNullable<Row['needs']>>): Step[] {
   const steps: Step[] = [];
-  const packages = needs.filter((n) => n !== 'claude' && n !== 'codex' && !(platform === 'darwin' && n === 'git'));
-  if (platform === 'darwin' && needs.includes('git')) steps.push({ say: 'install git with Apple’s command line tools: their installer opens a window', commands: [['xcode-select', '--install']] });
-  if (packages.length) {
-    const commands = packager === 'apt-get' ? [['sudo', 'apt-get', 'update']] : [];
-    steps.push({ say: `install ${new Intl.ListFormat('en').format(packages)} with ${packager}: it asks for your password`, commands: [...commands, ['sudo', packager, 'install', '-y', ...packages]] });
-  }
   if (needs.includes('claude')) steps.push({ say: `install Claude Code with its own installer: ${CLAUDE_INSTALL}`, commands: [['sh', '-c', CLAUDE_INSTALL]] });
   if (needs.includes('codex')) steps.push({ say: `install Codex with its own installer: ${CODEX_INSTALL}`, commands: [['sh', '-c', CODEX_INSTALL]] });
   return steps;
 }
 
-/** Runs a command with the terminal as its output, so an installer or a password prompt shows. */
+/** Runs a command with the terminal as its output, so an installer shows. */
 const inherit = (cmd: string, args: string[]) =>
   new Promise<void>((resolve, reject) =>
     spawn(cmd, args, { stdio: ['ignore', 'inherit', 'inherit'] })
       .on('error', reject)
       .on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`${[cmd, ...args].join(' ')} failed with code ${code}.`)))),
   );
-
-/** `xcode-select --install` returns when its window opens, so wait until the tools are there. */
-async function waitForTools() {
-  console.log('Finish Apple’s installer window. Setup goes on when it is done.');
-  for (let waited = 0; waited < 30 * 60_000; waited += 5000) {
-    if (await works('xcode-select', ['-p'])) return;
-    await sleep(5000);
-  }
-  throw new Error('Apple’s installer did not finish within 30 minutes. Run `webchat-agent setup` again once it has.');
-}
 
 /**
  * Asks on the terminal, not on stdin: the line runs under `curl … | sh`, where stdin is the script.
@@ -477,25 +388,17 @@ export async function pairInto(file: string, pasted: string, picks?: PairingPick
 
 interface Options {
   home: string;
-  /** The webchat-agent file this runs from, which setup installs root-owned. Empty when this is not the single file. */
+  /** The webchat-agent file this runs from, which setup copies into the agent's folder. Empty when this is not the single file. */
   program: string;
   /** Asks the one question and returns what was typed. */
   ask?: (question: string) => Promise<string>;
-  /** The room's names and places. Tests give one of their own. */
+  /** Where the locked room of an earlier release would be. Tests give one of their own. */
   layout?: Layout;
-  /** Runs what needs root. Left out, setup asks for the administrator password once and runs `sudo`. */
-  root?: Root;
-  /** The GitHub CLI's archive, checked against its pinned sum. Tests give one of their own. */
-  ghArchive?: () => Promise<Buffer>;
-  /** The browser's package, checked the same way (R-046). */
-  browserArchive?: () => Promise<Buffer>;
-  /** What setup reads of the accounts and groups, which tests answer for a layout that is not on this system. */
-  read?: Read;
 }
 
 const defaultLayout = () => layoutFor(mac() ? 'darwin' : 'linux');
 
-/** Asks for the administrator password once, and keeps sudo's cache warm while setup runs. Returns what stops that. */
+/** Asks for the administrator password once, and keeps sudo's cache warm while uninstall removes the room. Returns what stops that. */
 async function openSudo() {
   await inherit('sudo', ['-v']);
   const keep = setInterval(() => void run('sudo', ['-n', '-v']).catch(() => undefined), 60_000);
@@ -509,12 +412,9 @@ export async function verifiedProgram(program: string, hash: string) {
   return bytes;
 }
 
-/** Where `~/.local/bin/webchat-agent` is, the name the installer gives the program. */
-const linkFile = () => path.join(os.homedir(), '.local', 'bin', 'webchat-agent');
-
 /**
- * Makes the account and groups, the folders, and the root-owned program and `gh`: all of the room but
- * its service, which waits for the account the owner pairs or moves in. `look` reads the system's lists.
+ * The locked room's account and groups, folders, and root-owned program and `gh`, as setup built them
+ * before D-166. No command reaches it: test/room.real.test.ts keeps it. `look` reads the system's lists.
  */
 export async function buildRoom(
   root: Root,
@@ -528,24 +428,14 @@ export async function buildRoom(
   await root(browserPlan(layout, await browser()));
 }
 
-export async function setup(pasted: string | undefined, { home, program, ask = askLine, layout = defaultLayout(), root: given, ghArchive: fetchGh, browserArchive: fetchBrowser, read: look = read }: Options) {
+export async function setup(pasted: string | undefined, { home, program, ask = askLine, layout = defaultLayout() }: Options) {
+  // Nothing is moved out of the room: it goes first, and the owner pairs again (D-166).
+  if (roomThere(layout)) throw new Error(`${ROOM_GONE} Nothing was changed.`);
   if (!program) throw new Error('Setup installs the webchat-agent file that a release ships. Run the line in WebChat’s Connect dialog.');
-  const owner = os.userInfo().username;
-  const daemon = path.join(home, 'laptop');
-  const account = await readAccount(home);
-  const source = newest(await sources(daemon));
-  const said = await askRoom(layout);
-  const server = pasted ? readPairing(pasted, '').server : (account ?? source)?.server ?? said?.server;
-  const built = (await inspectRoom(layout, look)).user === 'ours';
-  if (!server && !built) throw new Error('Paste the whole code that WebChat shows: webchat-agent setup <code>.');
-  const hash = await sha256(program);
+  const server = pasted ? readPairing(pasted, '').server : (await readAccount(home))?.server;
+  if (!server) throw new Error('Paste the whole code that WebChat shows: webchat-agent setup <code>.');
   const pathEnv = (process.env.PATH = servicePath(await loginPath(), os.homedir()));
-  const { packager, admin, rows, found } = await checks(home, layout, server);
-  // Before anything else, and alone: the rest of the summary would only bury it.
-  if (admin.level === 'fail') {
-    show([admin]);
-    throw new Error('Nothing was changed.');
-  }
+  const { rows, found } = await checks(home, layout, server);
   console.log('This laptop:');
   show(rows);
   if (rows.some((row) => row.level === 'fail')) throw new Error('Fix what failed above, then run setup again. Nothing was changed.');
@@ -553,86 +443,52 @@ export async function setup(pasted: string | undefined, { home, program, ask = a
   // The owner picks what to link only with a new pairing, since the picks ride it (docs/decisions/harness-linking.md).
   const ticked = found.filter((f) => f.program && f.signedIn);
   const describe = (f: Found) => (f.program ? `${f.name}${f.version ? ` ${f.version}` : ''}, ${f.signedIn === undefined ? 'sign-in unknown' : f.signedIn ? 'signed in' : 'not signed in'}` : `${f.name}, not installed${f.id === 'codex' ? ': linking it installs it' : ''}`);
-  const stepsFor = (picks: Found[]) => installSteps([...rows.flatMap((row) => row.needs ?? []), ...(picks.some((f) => f.id === 'codex' && !f.program) ? ['codex' as const] : [])], process.platform, packager);
-  const moves = !pasted && !!source && !said?.paired;
+  const stepsFor = (picks: Found[]) => installSteps([...rows.flatMap((row) => row.needs ?? []), ...(picks.some((f) => f.id === 'codex' && !f.program) ? ['codex' as const] : [])]);
+  const installed = programOf(ownLayout(home));
   const plan = [
     ...(pasted ? [`pair with ${server}: you approve the agent in WebChat`] : []),
-    ...(built ? [] : [`make the hidden account ${layout.user}, which holds the agent’s keys where no program of yours can read them, and the group ${layout.ipcGroup} with only you in it: this needs your administrator password`]),
-    `install the agent, GitHub’s CLI ${GH_VERSION} and the browser’s chrome-devtools-mcp ${BROWSER_VERSION}, owned by root, in ${layout.programDir}, and run the keyholder from there as ${layout.user}: ${mac() ? 'a LaunchDaemon' : 'a systemd service'} in ${path.dirname(layout.unit)}`,
-    ...(moves ? [`move the agent’s account from ${source.dir} into its own folder, without pairing again`] : []),
     ...stepsFor(ticked).map((step) => step.say),
-    `install an updater that moves the agent to ${server ?? 'its server'}’s release, forward only, whenever nothing runs: it runs as root, ${mac() ? 'a LaunchDaemon' : 'a systemd timer'} in ${path.dirname(layout.updaterUnit)}`,
-    `install a login service that runs the agent’s runner as you, a ${mac() ? 'LaunchAgent' : 'systemd user unit'} in ${path.dirname(mac() ? plistFile() : unitFile())}`,
+    `install the agent in ${path.dirname(installed)}, in a folder only you can open, and link it as ${linkFile()}`,
+    `install a login service that runs it as you, and one that moves it to ${server}’s release every 15 minutes, forward only, while no card runs: ${mac() ? 'LaunchAgents' : 'systemd user units'} in ${path.dirname(serviceFiles()[0]!)}`,
   ];
   const warned = (f: Found) => (f.program && HARNESS_WARNING[f.name] ? `\n      Warning: ${HARNESS_WARNING[f.name]}` : '');
   const offer = pasted ? `\nCoding agents to link, which WebChat shows you before you approve:\n${found.map((f) => `  [${ticked.includes(f) ? 'x' : ' '}] ${describe(f)}${warned(f)}`).join('\n')}\n` : '';
-  const answer = await ask(`${offer}\nSetup will:\n${plan.map((line) => `  - ${line}`).join('\n')}\nIt changes no security setting. Continue? [y/N]${pasted ? ', or type the coding agents to link, such as "claude codex", or "none"' : ''} `);
+  const answer = await ask(`${offer}\nSetup will:\n${plan.map((line) => `  - ${line}`).join('\n')}\nIt asks for no password and changes no security setting. Continue? [y/N]${pasted ? ', or type the coding agents to link, such as "claude codex", or "none"' : ''} `);
   const picks = pasted ? linksFrom(answer, found) : yes(answer) ? [] : undefined;
   if (!picks) throw new Error('Nothing was changed.');
-  const steps = stepsFor(picks);
 
-  const stopSudo = given ? () => undefined : await openSudo();
-  const root = given ?? realRoot;
-  let updating = false;
-  try {
-    await fs.mkdir(home, { recursive: true, mode: 0o700 });
-    // A check must not swap the program under setup, which may install an older one on purpose: that is how going back works.
-    await runAll(root, stopUpdaterPlan(layout));
-    await buildRoom(root, layout, { owner, program, hash, look, gh: fetchGh, browser: fetchBrowser });
-    // First, while the owner is at WebChat: the code lapses after 10 minutes, and Apple's installer can take longer.
-    if (pasted) await root(pairPlan(layout, { code: pasted, picks: picks.map((f) => ({ name: f.name, ...(f.version && { version: f.version }), ...(f.signedIn !== undefined && { signedIn: f.signedIn }) })) }));
-    for (const step of steps) for (const [cmd, ...args] of step.commands) await inherit(cmd, args);
-    if (rows.some((row) => row.needs === 'git') && mac()) await waitForTools();
+  // Mode 700 keeps the laptop's other accounts out of the agent's keys; a session of the owner's can read them (D-166).
+  await fs.mkdir(path.dirname(installed), { recursive: true, mode: 0o700 });
+  await fs.chmod(home, 0o700);
+  // First, while the owner is at WebChat: the code lapses after 10 minutes, and an installer can take longer.
+  if (pasted) await pairInto(accountFile(home), pasted, picks.map((f) => ({ name: f.name, ...(f.version && { version: f.version }), ...(f.signedIn !== undefined && { signedIn: f.signedIn }) })));
+  for (const step of stepsFor(picks)) for (const [cmd, ...args] of step.commands) await inherit(cmd, args);
 
-    // The old login service holds the daemon's account, so it stops before the account moves; a plugin's window must be closed.
-    let moved: string[] = [];
-    if (moves && (await root({ argv: ['test', '-e', path.join(layout.data, 'laptop', 'account.json')] }).then(() => false, () => true))) {
-      await removeService();
-      const busy = (await sources(daemon)).find((s) => s.holder);
-      if (busy) throw new Error(`The agent’s account is in use by process ${busy.holder}. Quit every Claude Code window, then run setup again.`);
-      moved = await moveAccount(root, layout, source, path.join(home, 'runner'));
-    }
-    await runAll(root, servicePlan(layout, programOf(layout)));
-    await runAll(root, updaterPlan(layout, programOf(layout), server ? { server } : undefined));
-    updating = true;
-    if (await root(signedInPlan(layout)).then(() => false, () => true)) {
-      const reply = await ask('\nThe agent needs its own GitHub login for cards and clones. A second GitHub account is best: whatever its login reaches, the agent reaches. Sign it in now? GitHub shows a code to enter at github.com/login/device. [y/N] ');
-      if (yes(reply)) await root(loginPlan(layout));
-      else console.log('Skipped. `webchat-agent doctor` reminds you; `webchat-agent setup` signs it in later.');
-    }
-
-    await fs.mkdir(path.join(home, 'runner'), { recursive: true, mode: 0o700 });
-    await installService(programOf(layout), pathEnv, home);
-    await fs.mkdir(path.dirname(linkFile()), { recursive: true });
-    await fs.rm(linkFile(), { force: true });
-    await fs.symlink(programOf(layout), linkFile());
-    for (let tries = 0; (await serviceState()) !== 'running'; tries++) {
-      if (tries === 10) throw new Error(`The login service is installed but does not run. ${logHint(home)}`);
-      await sleep(1000);
-    }
-    // Asked as the owner, in the ipc group, since a session that began before setup is not in it yet.
-    const paired = { argv: ['env', `WEBCHAT_SOCKET=${socketOf(layout)}`, programOf(layout), 'status'], as: owner, group: layout.ipcGroup };
-    for (let tries = 0; !/^Paired: yes$/m.test(await root(paired).catch(() => '')); tries++) {
-      if (tries === 20) throw new Error(`The keyholder does not take the agent’s account. ${keyholderLog(layout)}`);
-      await sleep(2000);
-    }
-    await finishMove(moved);
-    if (moved.length) console.log('The agent’s account is in its own folder now, and your copy is deleted.');
-  } finally {
-    // A run that fails after it stopped the updater starts the one there again, or the agent would stop following the server.
-    if (!updating && existsSync(layout.updaterUnit)) await runAll(root, updaterPlan(layout, programOf(layout))).catch(() => undefined);
-    stopSudo();
+  // By a rename, so a running agent's file is never written to.
+  if (!existsSync(installed) || realpathSync(program) !== realpathSync(installed)) {
+    await fs.copyFile(program, `${installed}.new`);
+    await fs.chmod(`${installed}.new`, 0o755);
+    await fs.rename(`${installed}.new`, installed);
   }
-  console.log('The agent runs as a system service and a login service, and shows as online in WebChat within a minute.');
+  await installServices(installed, pathEnv, home);
+  await fs.mkdir(path.dirname(linkFile()), { recursive: true });
+  await fs.rm(linkFile(), { force: true });
+  await fs.symlink(installed, linkFile());
+  for (let tries = 0; (await serviceState()) !== 'running'; tries++) {
+    if (tries === 10) throw new Error(`The login service is installed but does not run. ${logHint(home)}`);
+    await sleep(1000);
+  }
+  for (let tries = 0; !(await askAgent(home))?.paired; tries++) {
+    if (tries === 20) throw new Error(`The agent does not take its account. ${logHint(home)}`);
+    await sleep(2000);
+  }
+  console.log('The agent runs as you, from a login service, and shows as online in WebChat within a minute.');
   const left = (await checks(home, layout, server)).rows.filter((row) => row.level !== 'ok');
   if (left.length) {
     console.log('\nStill to do:');
     show(left);
   }
 }
-
-const logHint = (home: string) => (mac() ? `Its log is ${path.join(home, 'agent.log')}.` : `Its log is in \`journalctl --user -u ${NAME}\`.`);
-const keyholderLog = (layout: Layout) => (mac() ? `Its log is ${layout.log}.` : `Its log is in \`journalctl -u ${layout.label}\`.`);
 
 export async function doctor(home: string, layout = defaultLayout()) {
   process.env.PATH = servicePath(await loginPath(), os.homedir());
@@ -643,30 +499,39 @@ export async function doctor(home: string, layout = defaultLayout()) {
 }
 
 export async function status(home: string, layout = defaultLayout()) {
-  const [keyholder, login, account] = [await keyholderState(layout), await serviceState(), await readAccount(home)];
-  console.log(`Keyholder service: ${keyholder === 'running' ? 'running' : keyholder === 'missing' ? 'not installed. Run `webchat-agent setup <code>`.' : `installed, but not running. ${await keyholderFix(layout, keyholder)}`}`);
-  console.log(`Runner service: ${{ running: 'running', stopped: `installed, but not running. ${logHint(home)}`, missing: 'not installed. Run `webchat-agent setup`.' }[login]}`);
-  const updater = await updaterRow(layout);
-  console.log(updater.text + (updater.fix ? `\n${updater.fix.replace(/^/gm, '  ')}` : ''));
-  if (account) console.log(`Account from before the room, still in ${accountFile(home)}: ${account.username} on ${account.server}. Run \`webchat-agent setup\` to move it.`);
+  if (roomThere(layout)) return void console.log(ROOM_GONE);
+  const said = await askAgent(home);
+  for (const { text, fix } of [await agentRow(home, said), await updaterRow(home)]) console.log(text + (fix ? `\n${fix.replace(/^/gm, '  ')}` : ''));
+  if (said) console.log(said.text);
+}
+
+/**
+ * `webchat-agent update`, which the updater's login service runs as the owner: one check of `tick`
+ * on the owner's install, with the release address the program pins and the server it paired with.
+ * It never restarts the agent while a card runs, however long that takes.
+ */
+export async function update(home: string, options: Partial<TickOptions> = {}) {
+  const server = (await readAccount(home))?.server;
+  return tick({ layout: ownLayout(home), root: selfRoot, config: { ...(server && { server }), releases: AGENT_RELEASES, suffix: '' }, restart: restartAgent(), waitMs: Infinity, ...options });
 }
 
 export async function uninstall(home: string, ask = confirm, { layout = defaultLayout(), root: given, read: look = read }: { layout?: Layout; root?: Root; read?: Read } = {}) {
   const found = await inspectRoom(layout, look);
   if ([found.user, found.group, found.ipc].includes('foreign')) throw new Error(`${layout.user} or ${layout.ipcGroup} is not an account setup made, so setup leaves it alone. Nothing was removed.`);
-  if (!(await ask(`This stops the agent on this laptop and deletes its keys, the account ${layout.user} and the agent’s copies of your repositories. Continue? [y/N] `))) throw new Error('Nothing was removed.');
-  const built = found.user !== 'none' || found.ipc !== 'none' || [layout.unit, layout.updaterUnit, layout.data, layout.ipc, layout.programDir].some((file) => existsSync(file));
-  const stopSudo = given || !built ? () => undefined : await openSudo();
-  try {
-    if (built) await runAll(given ?? realRoot, uninstallPlan(layout, found.user === 'ours'));
-  } finally {
-    stopSudo();
+  const room = found.user !== 'none' || found.ipc !== 'none' || roomThere(layout);
+  if (!(await ask(`This stops the agent on this laptop and deletes its keys${room ? `, the locked room with its account ${layout.user}, and the agent’s copies of your repositories there. The room needs your administrator password` : ''}. Continue? [y/N] `))) throw new Error('Nothing was removed.');
+  if (room) {
+    const stopSudo = given ? () => undefined : await openSudo();
+    try {
+      await runAll(given ?? realRoot, uninstallPlan(layout, found.user === 'ours'));
+    } finally {
+      stopSudo();
+    }
   }
-  await removeService();
-  // The account and the agent.log that a laptop from before the room kept in the owner's folders.
-  await Promise.all([path.join(home, 'runner'), path.join(home, 'laptop'), path.join(home, 'agent.log'), linkFile()].map((file) => fs.rm(file, { recursive: true, force: true })));
-  console.log('Removed both services and the agent’s account on this laptop.');
+  await removeServices();
+  // What the agent keeps in its folder, and what a laptop from before the room kept there.
+  await Promise.all([...['bin', 'laptop', 'runner', 'agent.log', 'update.log', path.basename(agentSocket(home))].map((name) => path.join(home, name)), linkFile()].map((file) => fs.rm(file, { recursive: true, force: true })));
+  console.log('Removed the agent’s services and its account on this laptop.');
   console.log('The agent stays in WebChat until you remove it under Coding agents. The repositories it cloned in ~/WebChat stay on this laptop.');
-  console.log('The agent’s GitHub login is signed out here, but it stays valid on GitHub until you revoke it: github.com/settings/applications, under Authorized OAuth Apps.');
-  console.log('Revoking “GitHub CLI” there revokes every `gh` login of that GitHub account, including your own on your laptop. If the agent used your own account, run `gh auth login` again afterwards.');
+  if (room) console.log('The room’s own GitHub login is signed out here, but it stays valid on GitHub until you revoke it: github.com/settings/applications, under Authorized OAuth Apps. Revoking “GitHub CLI” there revokes every `gh` login of that account, your own included.');
 }

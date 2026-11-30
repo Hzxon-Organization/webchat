@@ -94,7 +94,7 @@ if (args[0] === 'pr' && args[1] === 'create') {
 } else if (args[0] === 'run') {
   console.log('FAIL test/sum.test.js: expected 3, got 4');
 } else if (args[0] === 'api') {
-  console.log(args[1].endsWith('/permission') ? '{"permission":"write"}' : '[]');
+  console.log(args[1] === 'user' ? 'alice' : args[1].endsWith('/permission') ? '{"permission":"write"}' : '[]');
 }
 `;
 export const PASSWORD = 'correct horse battery';
@@ -184,9 +184,9 @@ export async function fakeLaptop(dir: string) {
   // One script stands in for launchctl and systemctl: it logs what it was asked and says the service runs.
   const service = `#!/bin/sh\necho "$(basename "$0") $*" >> "${log}"\ncase "$*" in *"print "*) echo "state = running";; *is-active*) echo active;; esac\n`;
   for (const name of ['launchctl', 'systemctl']) await fake(name, service);
-  // Everything the laptop would need is there, so setup installs nothing and runs no sudo.
-  for (const name of ['git', 'xcode-select', 'bwrap', 'socat']) await fake(name, '#!/bin/sh\n');
-  await fake('id', '#!/bin/sh\necho "$FAKE_GROUPS"\n');
+  // Everything the laptop would need is there, so setup installs nothing; a sudo would only be logged, and fail.
+  await fake('git', '#!/bin/sh\n');
+  await fake('sudo', `#!/bin/sh\necho "sudo $*" >> "${log}"\nexit 1\n`);
   await fake('gh', FAKE_GH);
   await fake('claude', FAKE_CLAUDE);
   await fake('codex', FAKE_CODEX);
@@ -197,7 +197,6 @@ export async function fakeLaptop(dir: string) {
     SHELL: path.join(bin, 'shell'),
     PATH: `${bin}${path.delimiter}${process.env.PATH}`,
     FAKE_GH_STATE: ghState,
-    FAKE_GROUPS: 'staff admin sudo',
   });
   const program = path.join(dir, 'webchat-agent');
   await fs.writeFile(program, 'the program', { mode: 0o755 });

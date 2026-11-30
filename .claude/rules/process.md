@@ -41,5 +41,4 @@ docs/decisions.md that explains it. The process itself is in AGENTS.md.
 - Tests in `test/chat.test.ts` run in order and share state (D-036).
 - Never change or remove a line of `FROZEN_MIGRATIONS` in `test/rules.test.ts`; the hash skips SQL comments, so a comment may change (D-091).
 - A new test that sends from Alice in `test/chat.test.ts` may hit her 30 sends per 10 seconds; clear the `send:` rate limit rows after it (D-091).
-- `test/room.real.test.ts` builds a real locked room with passwordless sudo; run it (`WEBCHAT_REAL_ROOM=1`) only on a machine you can spare (docs/decisions/locked-room.md).
-- The `room` job runs only on the owner's self-hosted Linux runner, and only when `agent/**`, that test or `ci.yml` changes (docs/decisions/locked-room.md).
+- `test/room.real.test.ts` keeps the locked room's real build, skipped: no command builds a room, and its keyholder command now idles, so the `room` job only passes, for the ruleset that requires it, until the owner drops it there (D-166).

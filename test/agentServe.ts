@@ -206,20 +206,22 @@ export function serveTests(w: World) {
         assert.deepEqual(await reportsOn(asked), ['I am back on K-7: CI failed: test', `I finished K-7 on ${branch} (acme/app#1). The test passes.`]);
         assert.equal(JSON.parse(await fs.readFile(ghState, 'utf8')).pulls.length, 1, 'the fix went to the same pull request');
 
-        // A teammate's review waits for Alice's go, with the comments in full (D-105).
-        const reviewed = { reviews: [{ author: { login: 'bob' }, body: 'Please rename sum.', submittedAt: new Date().toISOString() }], updatedAt: new Date().toISOString() };
+        // A teammate's review waits for Alice's go, with the comments in full, and so does hers: the
+        // agent pushes with her own GitHub login, `alice`, so GitHub cannot tell its notes from hers (D-105, D-167).
+        const at = new Date().toISOString();
+        const reviewed = { reviews: [{ author: { login: 'bob' }, body: 'Please rename sum.', submittedAt: at }, { author: { login: 'alice' }, body: 'And keep it short.', submittedAt: at }], updatedAt: at };
         await fs.writeFile(ghState, JSON.stringify({ ...gh, pulls: [{ ...gh.pulls[0], view: reviewed }] }));
         await plugin.pollPulls();
-        assert.equal((await turns()).length, 3, 'nothing runs before the go');
+        assert.equal((await turns()).length, 3, 'nothing runs before the go, not even for her own review');
         const [review] = (await w.alice.sync()).filter((m) => m.senderId === agent.id && m.content?.run?.kind === 'review');
-        assert.equal(review?.content?.text, 'bob asked for changes on acme/app#1:\n\n- bob: Please rename sum.');
+        assert.equal(review?.content?.text, 'bob, alice asked for changes on acme/app#1:\n\n- bob: Please rename sum.\n- alice: And keep it short.');
         // A go without the review runs only Alice's words, and none of Bob's text she did not approve.
         await w.alice.send(general, { text: 'Let the agent fix it', run: { kind: 'fix', request: asked, review: review!.id, note: 'Call it add.', sentAt: Date.now() } });
         await withEnv({ FAKE_CLAUDE_ANSWER: JSON.stringify({ outcome: 'done', note: 'Renamed.' }) }, async () => (await checkIn()).handled);
         const [, , , go] = await turns();
-        assert.ok(go!.input.includes('Please rename sum.') && go!.input.includes('Call it add.'), "the round has the review and Alice's words");
+        assert.ok(go!.input.includes('Please rename sum.') && go!.input.includes('And keep it short.') && go!.input.includes('Call it add.'), "the round has the reviews and Alice's words");
         assert.ok(go!.input.startsWith('You are fixing the draft') && !go!.input.includes("OWNER'S WORDS"), 'a draft that is not paused gets the fix brief');
-        assert.deepEqual(await reportsOn(asked), ['I am back on K-7: review from bob', `I finished K-7 on ${branch} (acme/app#1). Renamed.`]);
+        assert.deepEqual(await reportsOn(asked), ['I am back on K-7: review from bob, alice', `I finished K-7 on ${branch} (acme/app#1). Renamed.`]);
 
         // Someone else pushes to it: it is theirs now, and Claude runs no more.
         await git(worktree, 'commit', '-q', '--allow-empty', '-m', 'By hand');

@@ -14,6 +14,9 @@ import type { SessionAboutDTO, SessionEventDTO } from '../shared/types.ts';
 import { parts } from '../agent/conversations.ts';
 import { worktreeGit } from '../agent/bench.ts';
 import { FAKE_CLAUDE, FAKE_CODEX } from './fakes.ts';
+import pkg from '../package.json' with { type: 'json' };
+import { askUpdater, callRoom } from '../agent/room.ts';
+import { ROOM_GONE } from '../agent/setup.ts';
 import { sh, git, runClaude, withEnv, setEnv, waitFor } from './agentHelpers.ts';
 
 test("runs git in a worktree on the git folder its checkout lists, whatever the worktree's .git file says", async () => {
@@ -409,6 +412,33 @@ test('a login service from before the room that still runs `serve` is told to ru
   } finally {
     child.kill();
     await ended;
+  }
+});
+
+test('the locked room’s old services idle once its updater brings the new program: the keyholder answers that updater as the new release and says how to remove the room, and neither exits (D-166)', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-retired-'));
+  const socket = path.join(dir, 'keyholder.sock');
+  const said: Buffer[] = [];
+  const children = ['keyholder', 'runner'].map((command) => {
+    const child = spawn(process.execPath, ['--import', 'tsx', 'agent/index.ts', command], { env: { ...process.env, WEBCHAT_SOCKET: socket, WEBCHAT_AGENT_HOME: dir }, stdio: ['ignore', 'ignore', 'pipe'] });
+    child.stderr.on('data', (chunk: Buffer) => said.push(chunk)).on('error', () => undefined);
+    return { child, ended: new Promise((resolve) => child.once('close', resolve)) };
+  });
+  try {
+    await waitFor('the keyholder answers as this release', async () => (await askUpdater(socket))?.version === pkg.version);
+    assert.deepEqual((await askUpdater(socket))?.busy, [], 'nothing runs, so the updater keeps this program');
+    const status = await callRoom<{ text: string; paired: boolean }>(socket, 'status', {}, pkg.version);
+    assert.deepEqual([status.text, status.paired], [ROOM_GONE, false]);
+    await assert.rejects(callRoom(socket, 'wake', {}, pkg.version), /webchat-agent uninstall/);
+    await waitFor('both say so', () => Buffer.concat(said).toString().split(ROOM_GONE).length === 3);
+    await sleep(300);
+    assert.deepEqual(children.map(({ child }) => child.exitCode), [null, null], 'both are still running');
+  } finally {
+    for (const { child, ended } of children) {
+      child.kill();
+      await ended;
+    }
+    await fs.rm(dir, { recursive: true, force: true });
   }
 });
 

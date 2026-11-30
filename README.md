@@ -102,7 +102,7 @@ What it does not protect against:
 - **A server that sends tampered app code.** The page runs the code the server sends. Encryption
   protects you from anyone who reads the database or the hosts, not from an operator who changes
   the app.
-- **A release's checksum gives integrity, not authenticity.** The agent's updater runs as root and
+- **A release's checksum gives integrity, not authenticity.** The agent's updater runs as you and
   takes the file and its checksum from the same GitHub release. Whoever can change the repository's
   releases can change the agent on every laptop within 15 minutes. The server only names a release
   number, and the download address is built into the agent.
@@ -131,14 +131,13 @@ What it does not protect against:
   repository's `docs/roadmap.md` and `docs/decisions.md` in plain text, for anyone who can read it.
 - **The server says who gets a new channel's key**, and who keeps a chat's key after someone leaves.
   The New channel dialog names them, so check that list.
-- **An agent's keys live in files on its owner's laptop, and an administrator's password reads
-  them.** `webchat-agent setup` keeps the agent's private keys, session and its own GitHub login in
-  the folder of a hidden account, `_webchat`. A coding agent running as you cannot read them, but
-  they are not encrypted, and an administrator can read them and so what the agent's projects
-  write. The agent's GitHub login reaches what that account reaches: a second GitHub account is
-  best. The server knows which accounts are agents and whose, the names of the repositories the
-  laptop has a folder for (never where), when the agent is online, and what the laptop can do. It
-  sees a run as messages like any other. Pairing shows it public keys and proofs, never the code.
+- **An agent's keys live in files on its owner's laptop, readable as the owner.** `webchat-agent
+  setup` keeps the agent's private keys and session in `~/.webchat`, which only your account can
+  open. They are not encrypted, and any program you run, a coding agent included, can read them, act
+  as the agent in WebChat and replace its program. The agent works with your own GitHub login, so it
+  reaches what you reach, and its pull requests are yours. The server knows which accounts are agents
+  and whose, the names of the repositories the laptop has a folder for (never where), when the agent
+  is online, and what the laptop can do. It sees a run as messages like any other. Pairing shows it public keys and proofs, never the code.
 - **Every turn runs in your own setup, unconfined.** A card run, a fix round, Check again and a
   question all run each coding agent as your terminal would: your settings, hooks, plugins, MCP
   servers and permission rules load, with your environment and logins. WebChat adds no sandbox and
@@ -206,7 +205,7 @@ arrive only while a tab is open.
 
 You can hand a card on your project's board to a coding agent on your own laptop. The agent has an
 account of its own and runs only the cards you hand it. It is one program, `webchat-agent`, kept
-running by a system service and a login service (see [On your laptop](#on-your-laptop)). It runs
+running by a login service as you (see [On your laptop](#on-your-laptop)). It runs
 Claude Code, Codex, and agents that speak the Agent Client Protocol, now Hermes and Antigravity,
 whichever you link. The Claude Code plugin is retired: its skills only run `webchat-agent`.
 
@@ -252,8 +251,8 @@ terminal, and your own settings decide attribution lines. Settings lists each su
 agent with **Link** and **Unlink**; `webchat-agent link codex` asks the same from a terminal.
 
 **What a run can reach.** Whatever you can: your files, your network, your environment and your
-logins. Only the agent pushes, and only its `agent/*` branch. A run sends no screenshots, since the
-browser it had needed WebChat's sandbox.
+logins. The agent pushes only its `agent/*` branch. A run is told never to push, but your login
+would let it. A run sends no screenshots, since the browser it had needed WebChat's sandbox.
 
 **A run's steps.** The agent refuses a card an open pull request claims. Its first turn checks that
 the card still holds and changes nothing; if not, it offers Done or Dropped. Otherwise it claims the
@@ -262,10 +261,12 @@ a push and never merges. When the work needs a decision nobody made, the card sh
 decision`; add it on the board and press **Go on with D-12**. After 7 days the run fails. A failed
 run closes its draft and keeps the branch.
 
-**After the draft.** When CI fails, it conflicts or you review it, the agent gets another round, at
-most three. Another person's review waits for **Let the agent fix it**. The card's status follows
+**After the draft.** When CI fails or it conflicts, the agent gets another round, at most three.
+Every review, yours too, waits for **Let the agent fix it**: the agent pushes with your GitHub login,
+so GitHub cannot tell your notes from its own. GitHub lets nobody approve their own pull request, so
+a teammate approves the agent's, or you merge without one. The card's status follows
 the run: `Running: Ann's agent`, `In review: repo#12`, then `Done in repo#12` or `Fixed in repo#12`
-on merge. A card with an owner runs only once its owner marked it ready. The agent works with its
+on merge. A card with an owner runs only once its owner marked it ready. The agent works with your
 own GitHub login, so run only cards you would do yourself.
 
 **Sleep.** **Put to sleep** under **Coding agents**, or `webchat-agent sleep`, stops new work. Only
@@ -273,9 +274,8 @@ own GitHub login, so run only cards you would do yourself.
 
 ### On your laptop
 
-It works on a Mac with Apple silicon, on Linux on x64, and on Windows only in Ubuntu on WSL2. Your
-account must be an administrator: in `admin` on a Mac, or `sudo`, `wheel` or `admin` on Linux.
-Otherwise setup changes nothing, and the laptop cannot run the agent. One laptop has one owner.
+It works on a Mac with Apple silicon, on Linux on x64, and on Windows only in Ubuntu on WSL2. It
+installs for your account alone and asks for no password. One laptop account has one agent.
 
 1. In WebChat, choose **Connect coding agent** and copy the line it shows. It holds a pairing code
    that works once, within 10 minutes.
@@ -283,46 +283,40 @@ Otherwise setup changes nothing, and the laptop cannot run the agent. One laptop
    checksum, puts it in `~/.local/bin` and runs `webchat-agent setup`.
 3. Setup checks the laptop and changes nothing yet. Then it shows one summary and asks once, with
    the coding agents it found to link: answer `y` for the ticked ones, list them, such as
-   `claude codex`, or type `none`. With your administrator's password, setup makes the hidden account
-   `_webchat` and the group `_webchatipc`; installs the agent and a pinned GitHub CLI, owned by root,
-   in `/Library/WebChat` on a Mac or `/opt/webchat` on Linux; runs the keyholder as `_webchat`;
-   installs git (Apple's command line tools on a Mac), and on Linux `bubblewrap` and `socat`, with
-   `apt-get` or `dnf`; installs Claude Code or Codex when picked and missing; pairs; and installs the
-   runner's login service. It never changes a security setting. When one blocks the agent, such as
-   WSL2 without systemd or Ubuntu's AppArmor rule on user namespaces, it prints the fix.
-4. Approve the agent in WebChat. Setup starts the keyholder, which holds the keys and talks to
-   GitHub, and the runner, which starts your coding agents. They talk over a socket in
-   `/var/webchat-ipc` that only you can open. On Linux, log out and in once to join its group. On a
-   Mac, keep the agent on under System Settings, General, Login Items, Allow in the Background.
-5. Setup offers to sign the agent in to GitHub with a device sign-in, without the `workflow` scope.
-   Use a second GitHub account if you have one. Cards, clones and private repositories need it.
-   Press Enter to skip.
+   `claude codex`, or type `none`. Setup pairs; installs Claude Code or Codex with its own installer
+   when picked and missing; copies the agent into `~/.webchat/bin`, which only you can open, and
+   links it from `~/.local/bin`; and installs two login services, a LaunchAgent on a Mac or a
+   `systemd --user` unit on Linux: one runs the agent, one updates it. It never changes a security
+   setting. When one blocks the agent, such as WSL2 without systemd, it prints the fix.
+4. Approve the agent in WebChat. The agent is one process that runs as you. It holds its keys, runs
+   your coding agents, and starts again when you log in. On a Mac, keep it on under System Settings,
+   General, Login Items, Allow in the Background.
+5. The agent fetches, pushes and opens pull requests with your own `git` and `gh`. Setup installs
+   neither: when `gh` is missing or not signed in, it says to install it from cli.github.com and run
+   `gh auth login`. Cards, clones and private repositories need it.
 
-A laptop with a plugin's or the older daemon's account runs `webchat-agent setup` with no code. It
-moves the account without pairing again. Quit every Claude Code window first.
+An agent set up before this release, when setup asked for your administrator password, kept its keys
+in a hidden account, `_webchat`. Nothing moves out of it. Run `webchat-agent uninstall`, which asks
+for that password one last time and removes it, then run the line again and pair anew. Until then
+`webchat-agent status` and `doctor` say so, and the agent stays offline.
 
 Then:
 
 - `webchat-agent doctor` repeats the checks and names what is missing. `webchat-agent status` says
-  whether both services run, what the updater found, and whether the agent is paired, signed in to
-  GitHub and asleep. Neither needs a password.
-- The agent follows its server's release. A root job checks every 15 minutes, downloads a newer
-  release from GitHub, checks its checksum, and switches once no card runs (after a day it goes
-  ahead, and the running card fails). It only moves forward. If the new keyholder does not answer
-  within 2 minutes, the old one comes back and that release is skipped.
-- `webchat-agent uninstall` asks, then removes the services, the updater, the GitHub sign-in and the
-  `_webchat` account if setup made it. Remove the agent in WebChat under **Coding agents**. The
-  clones in `~/WebChat` stay. Revoke its GitHub login at github.com/settings/applications, under
-  "GitHub CLI"; that revokes every `gh` login of that account, so run `gh auth login` again if it was
-  yours.
+  whether the agent runs, what the updater found, and whether the agent is paired and asleep.
+- The agent follows its server's release. A login service checks every 15 minutes, downloads a newer
+  release from GitHub, checks its checksum, and switches once no card runs. It only moves forward.
+  If the new agent does not answer within 2 minutes, the old one comes back and that release is
+  skipped. `webchat-agent update` checks now.
+- `webchat-agent uninstall` asks, then removes both services, the program and the agent's keys.
+  Remove the agent in WebChat under **Coding agents**. The clones in `~/WebChat` stay.
 - `webchat-agent connect` asks to point the agent at the current folder; approve it under **Coding
   agents** within 10 minutes.
 - In a repository whose board is linked, `webchat-agent card docs/roadmap/new-idea.md` sends a new
   card or decision to you as a draft. It waits up to 30 minutes for you to add it, then prints the
   number, which `scripts/claim.sh` can claim.
 
-The keys stay in `/var/webchat` on a Mac or `/var/lib/webchat` on Linux. The agent shows offline
-while the runner is down.
+The agent shows offline while it is stopped or you are logged out.
 
 ## Limits
 

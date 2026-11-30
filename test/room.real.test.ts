@@ -6,6 +6,9 @@
 // passwordless sudo and the single file from `npm run build:agent`, so it runs only in CI (the
 // `room` job) or on a machine you can spare, with WEBCHAT_REAL_ROOM=1. With WEBCHAT_NEXT_AGENT, a
 // second build at release 99.0.0, it also swaps the program for real (docs/decisions/agent-self-update.md).
+//
+// The room is out of use (D-166): setup builds none, and the program's `keyholder` command only
+// idles, so this test is skipped. It stays as the record of what the room held.
 import assert from 'node:assert/strict';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -26,7 +29,6 @@ import { buildRoom, read, uninstall } from '../agent/setup.ts';
 import { readState } from '../agent/update.ts';
 
 const sh = promisify(execFile);
-const real = process.env.WEBCHAT_REAL_ROOM === '1';
 
 /** Stands in for the harness's `claude`: for each turn it tries to read the file it was told of, and answers with what the system said. */
 const fakeClaude = (canary: string) => `#!${process.execPath}
@@ -59,7 +61,7 @@ async function until<T>(check: () => Promise<T | undefined | false>, ms: number,
   return assert.fail(await what());
 }
 
-test('builds the room for real: a harness cannot read the agent’s account, nobody else opens the socket, and uninstall leaves nothing', { skip: real ? false : 'set WEBCHAT_REAL_ROOM=1 on a machine with passwordless sudo, after `npm run build:agent`', timeout: 420_000 }, async () => {
+test('builds the room for real: a harness cannot read the agent’s account, nobody else opens the socket, and uninstall leaves nothing', { skip: 'the locked room is out of use (D-166)', timeout: 420_000 }, async () => {
   const platform = process.platform === 'darwin' ? 'darwin' : 'linux';
   const layout = layoutFor(platform, 'test');
   const owner = os.userInfo().username;

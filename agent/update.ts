@@ -4,6 +4,9 @@
 // that release's file from GitHub, forward only. It trusts only what root owns: `update.json` that
 // setup wrote, the program it runs from, and the pinned release address in `shared/types.ts`. The
 // keyholder never writes its program, and the server only names a version.
+//
+// The room is out of use (D-166), and `tick` now runs as the owner: `update` in agent/setup.ts gives
+// it the owner's own install, settings that no file holds, and the owner's login service to restart.
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -161,6 +164,9 @@ export interface TickOptions {
   healthMs?: number;
   waitMs?: number;
   pollMs?: number;
+  /** The owner's updater gives its settings, which no file holds, and restarts its own login service (D-166). */
+  config?: Config;
+  restart?: Cmd[];
 }
 
 /**
@@ -171,7 +177,7 @@ export interface TickOptions {
  * restarts, and if it does not answer as the new release in time, the old program comes back and that
  * release is skipped until a newer one.
  */
-export async function tick({ layout: l, root, version = pkg.version, fetcher = fetch, now = Date.now, arch = os.arch(), healthMs = HEALTH_MS, waitMs = DAY_MS, pollMs = 1000 }: TickOptions) {
+export async function tick({ layout: l, root, version = pkg.version, fetcher = fetch, now = Date.now, arch = os.arch(), healthMs = HEALTH_MS, waitMs = DAY_MS, pollMs = 1000, config: given, restart = restartPlan(l) }: TickOptions) {
   const before = await readState(l);
   const record = async (outcome: Outcome, release?: string, detail?: string, bad = before?.bad ?? []) => {
     const at = now();
@@ -188,7 +194,7 @@ export async function tick({ layout: l, root, version = pkg.version, fetcher = f
 
   let config: Config;
   try {
-    config = await readConfig(updateConfigOf(l), l.rootUid);
+    config = given ?? (await readConfig(updateConfigOf(l), l.rootUid));
   } catch (error) {
     return record('bad-config', undefined, messageOf(error));
   }
@@ -234,17 +240,24 @@ export async function tick({ layout: l, root, version = pkg.version, fetcher = f
   if (busy.length && now() - (before?.outcome === 'waiting' && before.release === release ? before.since : now()) < waitMs) return record('waiting', release, busy.join(', '));
 
   try {
-    await runAll(root, [...swapPlan(l, release), ...restartPlan(l)]);
+    await runAll(root, [...swapPlan(l, release), ...restart]);
     let started: boolean;
     const end = Date.now() + healthMs;
     while (!(started = (await askUpdater(socketOf(l)))?.version === release) && Date.now() < end) await sleep(pollMs);
     if (!started) throw new Error(`the keyholder did not answer as ${release} within ${Math.round(healthMs / 1000)} seconds`);
   } catch (error) {
-    await runAll(root, rollbackPlan(l));
+    await runAll(root, rollbackPlan(l, restart));
     return record('rolled-back', release, messageOf(error), [...(before?.bad ?? []), release]);
   }
   return (await asRoot(cleanupPlan(l), release)) || record('updated', release);
 }
+
+/**
+ * The places of the owner's own install (D-166): the program and the updater's files in the agent's
+ * `bin` folder, and the socket in the agent's folder. Its `unit` is empty, so `tick` never writes the
+ * room's service file; the owner's login services are setup's.
+ */
+export const ownLayout = (home: string): Layout => ({ ...layoutFor(process.platform === 'darwin' ? 'darwin' : 'linux'), programDir: path.join(home, 'bin'), ipc: home, unit: '', rootUid: process.getuid!() });
 
 /** `webchat-agent update`: the layout comes from the settings file next to the program, which only root could have written. */
 export async function runUpdate() {

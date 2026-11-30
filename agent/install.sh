@@ -4,7 +4,9 @@
 #
 #   curl -fsSL <release address>/install.sh | sh -s -- <pairing code>
 #
-# The file is checked against its checksum in the release before anything is installed.
+# The file is checked against its checksum in the release before anything is installed. All of it
+# runs as you, with no password: setup copies the file into the agent's own folder and links it
+# here (D-166).
 set -eu
 base=@BASE@
 

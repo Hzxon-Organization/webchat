@@ -15,7 +15,8 @@ import { promisify } from 'node:util';
 import { gzipSync } from 'node:zlib';
 import { programOf, socketOf, stagedOf, unitText, updateConfigOf, type Cmd } from '../agent/lockroom.ts';
 import { askUpdater, Room, type Handlers } from '../agent/room.ts';
-import { compareReleases, describeState, readConfig, readState, readSum, tick } from '../agent/update.ts';
+import { agentSocket, update } from '../agent/setup.ts';
+import { compareReleases, describeState, ownLayout, readConfig, readState, readSum, tick } from '../agent/update.ts';
 import { AGENT_RELEASES } from '../shared/types.ts';
 import { scriptRoot, testLayout } from './fakeRoom.ts';
 
@@ -272,5 +273,114 @@ describe('the updater', () => {
     for (const bad of ['', hash, `${hash}  other.gz`, `${hash.slice(1)}  webchat-agent-linux-x64.gz`, `${hash.toUpperCase()}  webchat-agent-linux-x64.gz`, `${hash}  webchat-agent-linux-x64.gz  extra`]) {
       assert.equal(readSum(bad, 'webchat-agent-linux-x64.gz'), undefined, bad);
     }
+  });
+});
+
+// The same check as the owner (D-166): the program in the agent's own folder, the owner's login
+// service restarted, the pinned release address, and nothing that runs as root or as anyone else.
+describe('the owner’s updater', () => {
+  let home: string;
+  let release: string;
+  let busy: string[];
+  let room: Room | undefined;
+  let server: http.Server;
+  let files: Map<string, Buffer>;
+  let log: Cmd[];
+  let root: ReturnType<typeof scriptRoot>['root'];
+  const asset = `webchat-agent-${process.platform === 'darwin' ? 'darwin' : 'linux'}-${ARCH}.gz`;
+  const programFile = () => programOf(ownLayout(home));
+  const installed = async () => (await sh(programFile(), ['--version'])).stdout.trim();
+  /** The agent, at the version of its program file, as its login service would start it. */
+  const agent = async () => {
+    room?.close();
+    room = new Room({ version: await installed() });
+    await room.listen(agentSocket(home), { working: async () => busy } as Handlers);
+  };
+  const base = () => `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const publish = (version: string, sum?: string) => {
+    const gz = gzipSync(program(version));
+    files.set(`/releases/download/v${version}/${asset}`, gz);
+    files.set(`/releases/download/v${version}/${asset}.sha256`, Buffer.from(`${sum ?? sha(gz)}  ${asset}\n`));
+  };
+  const check = async (options: Parameters<typeof update>[1] = {}) => update(home, { root, config: { server: base(), releases: `${base()}/releases/download`, suffix: '' }, version: await installed(), arch: ARCH, healthMs: 400, pollMs: 20, ...options });
+  const restarts = () => log.filter((cmd) => /kickstart|restart/.test(cmd.argv.join(' ')));
+
+  beforeEach(async () => {
+    mock.method(console, 'log', () => undefined);
+    home = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-own-update-')));
+    [release, busy, files] = ['0.9.0', [], new Map()];
+    server = http.createServer((req, res) => {
+      if (req.url === '/api/config') return void res.setHeader('content-type', 'application/json').end(JSON.stringify({ vapidPublicKey: '', kdfSalt: '', release }));
+      const file = files.get(req.url!);
+      if (!file) return void res.writeHead(404).end();
+      res.end(file);
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    await fs.mkdir(path.dirname(programFile()), { recursive: true });
+    await fs.writeFile(programFile(), program('0.9.0'), { mode: 0o755 });
+    ({ root, log } = scriptRoot(agent));
+    await agent();
+  });
+  afterEach(async () => {
+    room?.close();
+    server.close();
+    server.closeAllConnections();
+    mock.restoreAll();
+    await fs.rm(home, { recursive: true, force: true });
+  });
+
+  test('moves the program in the agent’s folder forward and restarts the owner’s own login service, never as root or as anyone else', async () => {
+    publish('0.11.0');
+    release = '0.11.0';
+    assert.equal((await check()).outcome, 'updated');
+    assert.equal(await installed(), '0.11.0');
+    assert.deepEqual(
+      restarts().map((cmd) => cmd.argv.join(' ')),
+      [process.platform === 'darwin' ? `launchctl kickstart -k gui/${process.getuid!()}/webchat-agent` : 'systemctl --user restart webchat-agent'],
+    );
+    assert.ok(log.every((cmd) => !cmd.as && cmd.argv[0] !== 'sudo' && !cmd.argv.some((word) => word.startsWith('system/'))));
+    assert.equal((await readState(ownLayout(home)))?.outcome, 'updated', 'doctor and status read it in the agent’s folder');
+    release = '0.10.0';
+    assert.equal((await check()).outcome, 'older', 'forward only');
+  });
+
+  test('restarts nothing while a card runs, however long it runs', async () => {
+    publish('0.11.0');
+    release = '0.11.0';
+    busy = ['K-1'];
+    assert.equal((await check()).outcome, 'waiting');
+    assert.equal((await check({ now: () => Date.now() + 30 * 24 * 60 * 60_000 })).outcome, 'waiting', 'a month later too');
+    assert.deepEqual([await installed(), restarts().length], ['0.9.0', 0]);
+    busy = [];
+    assert.equal((await check()).outcome, 'updated');
+  });
+
+  test('refuses a file that fails its checksum, and keeps the old program until the new one answers', async () => {
+    release = '0.11.0';
+    publish('0.11.0', 'a'.repeat(64));
+    assert.equal((await check()).outcome, 'bad-checksum');
+    assert.deepEqual([await installed(), restarts().length], ['0.9.0', 0]);
+    let starts = 0;
+    ({ root, log } = scriptRoot(async () => {
+      // The first start after the swap never answers, as a broken release would not.
+      if (++starts === 1) return void room?.close();
+      await agent();
+    }));
+    publish('0.11.0');
+    const state = await check();
+    assert.deepEqual([state.outcome, state.bad, await installed(), restarts().length], ['rolled-back', ['0.11.0'], '0.9.0', 2]);
+    assert.equal((await askUpdater(agentSocket(home)))?.version, '0.9.0', 'the old program runs again');
+  });
+
+  test('takes the server from the agent’s account and the release address from the program, never from the server', async () => {
+    await fs.mkdir(path.join(home, 'laptop'));
+    await fs.writeFile(path.join(home, 'laptop', 'account.json'), JSON.stringify({ server: base() }));
+    release = '0.11.0';
+    const asked: string[] = [];
+    const state = await update(home, { root, version: '0.9.0', arch: ARCH, fetcher: async (url) => (asked.push(String(url)), new Response(null, { status: 404 })) });
+    assert.equal(state.outcome, 'refused');
+    assert.ok(asked.length && asked.every((url) => url.startsWith(`${AGENT_RELEASES}/v0.11.0/`)), asked.join('\n'));
+    await fs.rm(path.join(home, 'laptop'), { recursive: true });
+    assert.equal((await update(home, { root, version: '0.9.0' })).outcome, 'no-server', 'not paired yet');
   });
 });

@@ -487,7 +487,7 @@ export function swapPlan(l: Layout, release: string): Cmd[] {
 export const restartPlan = (l: Layout): Cmd[] => [l.platform === 'darwin' ? { argv: ['launchctl', 'kickstart', '-k', `system/${l.label}`] } : { argv: ['systemctl', 'restart', l.label] }];
 
 /** Puts the kept program back, if the swap got as far as replacing it, drops the staged file of the release it skips, and restarts the keyholder. */
-export const rollbackPlan = (l: Layout): Cmd[] => [{ argv: ['sh', '-c', 'p="$1/webchat-agent.previous"; [ ! -e "$p" ] || [ "$p" -ef "$1/webchat-agent" ] || mv -f "$p" "$1/webchat-agent"; rm -rf "$1/.staged"', 'sh', l.programDir] }, ...restartPlan(l)];
+export const rollbackPlan = (l: Layout, restart = restartPlan(l)): Cmd[] => [{ argv: ['sh', '-c', 'p="$1/webchat-agent.previous"; [ ! -e "$p" ] || [ "$p" -ef "$1/webchat-agent" ] || mv -f "$p" "$1/webchat-agent"; rm -rf "$1/.staged"', 'sh', l.programDir] }, ...restart];
 
 /** What a finished swap leaves: the kept program and any staged file. */
 export const cleanupPlan = (l: Layout): Cmd[] => [{ argv: ['rm', '-rf', path.join(l.programDir, '.staged'), path.join(l.programDir, 'webchat-agent.previous')] }];

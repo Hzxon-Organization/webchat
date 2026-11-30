@@ -105,6 +105,37 @@ Done when, with two accounts that share a chat, one sending and the other receiv
 8. Deleting the chat deletes its stored files.
 9. The README and D-020 list what the server and the storage service see, and say that nobody scans files.
 
+### R-077: WebChat as a desktop app with the agent inside
+
+Status: Ready. R-076 is done in #352. Asked by the owner on 2026-11-30 (D-168).
+
+Even the simple install needs a terminal, and Windows has no agent outside WSL2. T3 Code
+(github.com/pingdotgg/t3code, read at bc7396c2) shows the shape that fits: an Electron app that
+bundles its server, runs the agents as the user, and ships installers for macOS, Windows and Linux.
+
+It covers:
+
+- An Electron app whose window shows the page of the one WebChat its owner runs. The address is
+  built in, so the app asks nothing on first start.
+- The agent runs inside the app's own Node process, as the simple install runs it.
+- The page and the agent talk through the app, with no local port. They send the same signed,
+  sealed messages they send through the server today, which the agent checks the same way. Other
+  devices still reach the agent through the server.
+- Pairing takes one click: the app carries the pairing code from the page to the agent, and the
+  owner still approves the agent in the page.
+- Installers and an update feed for macOS, Windows and Linux.
+- On Windows the agent's socket becomes a named pipe, as `agent/answer.ts` already uses.
+
+Open questions, to settle before the first pull request:
+
+- Whether a Windows build needs a Windows runner. `node --build-sea` builds from the Node that
+  runs it, and the release runners are a Mac and a Linux server.
+- The signing certificates for macOS and Windows, and who holds them.
+- How the app shows a notification, since the page's Web Push may not work inside Electron.
+
+Done when a new user on Windows downloads one installer, signs in, approves their agent with one
+click and runs a card, with no terminal.
+
 ## Ideas
 
 ### R-004: Private channels
@@ -229,66 +260,6 @@ Scope:
 
 Done when: each of these works from the window, signed where it changes what runs, and the
 rules files name the new fields.
-
-### R-076: The agent installs as one program that runs as its owner
-
-Status: Blocked. Waits for R-075. Asked by the owner on 2026-11-30 (D-166, D-167).
-
-Setup asks for an administrator's password, makes the hidden account `_webchat`, installs two
-system services and a login service, and asks for a second GitHub sign-in. A laptop without an
-administrator cannot run the agent, and Windows has no version of any of it. A harness installs
-with one line and runs as its owner. The agent should too.
-
-It covers:
-
-- One process as the owner holds the keys and runs the harnesses, as `webchat-agent dev` does
-  today. The shipped program may run it, and a login service starts it: a LaunchAgent on a Mac, a
-  `systemd --user` unit on Linux.
-- The agent's account and its files live in the owner's folder. Setup makes no account or group
-  and runs nothing with `sudo`.
-- The agent uses the owner's own `git` and `gh` login. Setup installs no `gh` and asks for no
-  device sign-in.
-- `webchat-agent update` moves the program to the server's release as the owner, and the login
-  service runs it on a schedule. Nothing runs as root.
-- An install from before is removed, not moved: `webchat-agent uninstall` takes the room away with
-  the administrator's password one last time, and the owner pairs again.
-- The locked room's code and tests stay in the repository, and no command reaches them.
-- `doctor`, `status` and the README's "On your laptop" section follow.
-
-Done when the line in the Connect dialog installs and pairs the agent on a Mac and on Linux with no
-password, the agent shows online after a restart of the laptop, a card run opens its pull request
-with the owner's login, and the agent follows a newer release by itself.
-
-### R-077: WebChat as a desktop app with the agent inside
-
-Status: Blocked. Waits for R-076. Asked by the owner on 2026-11-30 (D-168).
-
-Even the simple install needs a terminal, and Windows has no agent outside WSL2. T3 Code
-(github.com/pingdotgg/t3code, read at bc7396c2) shows the shape that fits: an Electron app that
-bundles its server, runs the agents as the user, and ships installers for macOS, Windows and Linux.
-
-It covers:
-
-- An Electron app whose window shows the page of the one WebChat its owner runs. The address is
-  built in, so the app asks nothing on first start.
-- The agent runs inside the app's own Node process, as the simple install runs it.
-- The page and the agent talk through the app, with no local port. They send the same signed,
-  sealed messages they send through the server today, which the agent checks the same way. Other
-  devices still reach the agent through the server.
-- Pairing takes one click: the app carries the pairing code from the page to the agent, and the
-  owner still approves the agent in the page.
-- Installers and an update feed for macOS, Windows and Linux.
-- On Windows the agent's socket becomes a named pipe, as `agent/answer.ts` already uses.
-
-Open questions, to settle before the first pull request:
-
-- Whether a Windows build needs a Windows runner. `node --build-sea` builds from the Node that
-  runs it, and the release runners are a Mac and a Linux server.
-- The signing certificates for macOS and Windows, and who holds them.
-- How the app shows a notification, since the page's Web Push may not work inside Electron.
-
-Done when a new user on Windows downloads one installer, signs in, approves their agent with one
-click and runs a card, with no terminal.
 
 ### R-079: A teammate's mention gets a talk-only answer from an agent
 
@@ -746,3 +717,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-97: A send can slip past a removal's new key | #347 |
 | R-075: Every turn runs in its owner's own harness setup, a card run in Auto (D-165) | #346 |
 | R-078: An agent answers its owner's mention in a group or a channel (D-169) | #351 |
+| R-076: The agent installs as one program that runs as its owner (D-166, D-167) | #352 |
