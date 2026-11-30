@@ -30,7 +30,7 @@ const cells = (row: string) =>
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
   return (
     <div className="markdown">
-      <AsTyped text={text}>
+      <AsTyped key={text} text={text}>
         <Blocks text={text} />
       </AsTyped>
     </div>
@@ -39,7 +39,10 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
 
 const Blocks = ({ text }: { text: string }) => blocks(text.replace(/\r\n?/g, '\n').split('\n'));
 
-/** Other members write the text, so text that still breaks rendering shows as typed rather than unmount the page. */
+/**
+ * Other members write the text, so text that still breaks rendering shows as typed rather than
+ * unmount the page. Markdown keys it by the text, so it tries again when the text changes.
+ */
 class AsTyped extends Component<{ text: string; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
 
