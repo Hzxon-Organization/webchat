@@ -66,6 +66,7 @@ import {
   newSectionId,
   replaceSection,
   rewriteCard,
+  stopEditing,
   takeCard,
   type Editing,
 } from '../docs';
@@ -73,7 +74,7 @@ import type { ChatDoc, ChatMessage } from '../e2ee/keyring';
 import { importEntries } from '../boardLink';
 import { useLinkedRepos } from '../linkedRepos';
 import { holdReloadWhile } from '../build';
-import { actions, senderName, useAppState } from '../store';
+import { actions, senderName, store, useAppState } from '../store';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Heading } from '@astryxdesign/core/Heading';
@@ -601,6 +602,13 @@ function BoardColumnView({
     onEditing(true);
     try {
       const { card, ...section } = await beginEditing(target, id, saved, pos, false);
+      // The card or the board may have closed meanwhile, and then no editor shows to free the card.
+      const { boardOpen, boardCard } = store.get();
+      if (boardOpen !== projectId || boardCard !== id) {
+        onEditing(false);
+        void stopEditing(target.id, id).catch(() => undefined);
+        return;
+      }
       const lines = card?.reviews.map((r) => r.line) ?? [];
       // A draft on the device may be older than the card, so it gets the review lines that stand now.
       setEditing({

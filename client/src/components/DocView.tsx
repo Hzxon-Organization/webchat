@@ -30,7 +30,7 @@ import {
 } from '../docs';
 import type { ChatDoc } from '../e2ee/keyring';
 import { keyedQueue } from '../queue';
-import { actions, senderName, useAppState } from '../store';
+import { actions, senderName, store, useAppState } from '../store';
 import { Dialog } from './Dialog';
 import { formatAgo, formatListTime } from './format';
 import { BackIcon, FileIcon, HistoryIcon, PencilIcon, PlusIcon, PrinterIcon } from './icons';
@@ -70,7 +70,10 @@ export function DocView({ doc }: { doc: ChatDoc }) {
   async function edit(id: string, saved: string, pos: number, isNew = false) {
     setError('');
     try {
-      setEditingSection(await beginEditing(doc, id, saved, pos, isNew));
+      const section = await beginEditing(doc, id, saved, pos, isNew);
+      // The doc may have closed meanwhile, and then no editor shows to free the section.
+      if (store.get().docOpen !== doc.id) return void stopEditing(doc.id, id).catch(() => undefined);
+      setEditingSection(section);
     } catch (err) {
       setError((err as Error).message);
     }
