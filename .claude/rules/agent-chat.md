@@ -23,7 +23,7 @@ docs/decisions.md that explains it.
 - A signed `card` mark asks for exactly one new draft, fenced as the owner's words; the agent keeps only that draft (R-071).
 - What a session runs with travels as the sealed `about` of its `events` messages. The runner's parts cross the socket as data, through `readAbout` (R-072).
 - The runner rechecks a signed `model` and `effort` against `offers()`. A signed `mode` counts only in own setup; a restricted run keeps WebChat's mode (D-115, R-072).
-- Pages show controls only with `AGENT_LEVEL.controls`, and the mode and setup switch only with `AGENT_LEVEL.switches` (R-072, docs/decisions/new-setup-switch.md).
+- Pages show controls only with `AGENT_LEVEL.controls`, and the mode and setup switch only with `AGENT_LEVEL.switches` (R-072, D-162).
 - A hand over takes two signed replies: one naming the harness, then one carrying the summary as the owner edited it. A card run and its fix rounds never hand over (D-156).
-- An own-setup turn in a connected folder makes no scratch copy that a later restricted turn would reuse (docs/decisions/new-setup-switch.md).
+- An own-setup turn in a connected folder makes no scratch copy that a later restricted turn would reuse (D-162).
 - Terminal sessions are listed and resumed only in own setup in a connected folder, on the owner's signed ask, and checked as data by `readTerminalSessions` (R-072).

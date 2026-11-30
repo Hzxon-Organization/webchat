@@ -30,4 +30,4 @@ docs/decisions.md that explains it.
 - The updater trusts only root-owned `update.json` and the release address in `AGENT_RELEASES`, never one the server names. A release that is not `x.y.z` is refused (D-154).
 - The updater never uses a GitHub login and never opens the role account's files. Any failed check keeps the old program (D-154).
 - The updater restarts the keyholder only when idle or after 24 hours busy, and restores the old program if the new one does not answer within 2 minutes (D-154).
-- The keyholder service never exits on a refused sign-in: each launchd restart uses up the rate limit the next pairing needs (D-068, docs/roadmap/new-removed-agent-restart.md).
+- The keyholder service never exits on a refused sign-in: each launchd restart uses up the rate limit the next pairing needs (D-068, K-87).

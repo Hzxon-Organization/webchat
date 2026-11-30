@@ -247,7 +247,7 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
     // A hand over moves the session to the other harness, which says anew what it runs with (D-156).
     if (prompt.kind === 'reply' && prompt.handover?.summary !== undefined) {
       thread.harness = prompt.handover.harness;
-      // Until the new session says what it runs with, the setup the switch asked for (docs/decisions/new-setup-switch.md).
+      // Until the new session says what it runs with, the setup the switch asked for (D-162).
       thread.about = prompt.handover.own === undefined ? undefined : { own: prompt.handover.own };
     }
     // A cancel changes nothing until the agent says it stopped.

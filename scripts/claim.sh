@@ -23,9 +23,9 @@
 # names the first. The claim-tag workflow deletes the tag when the pull request merges or closes.
 # The script deletes it itself if the claim fails after taking it.
 #
-# The entry is read from docs/roadmap.md, the board's copy, or from
-# docs/roadmap/<id>.md, which comes first (R-040). The board gives every
-# decision number, so a claim reserves none (D-117).
+# The entry is read from docs/roadmap.md, or from docs/roadmap/<id>.md, which
+# comes first (R-040). A claim reserves no decision number: the pull request
+# adds its decision with the next free one (D-163).
 set -eu
 
 usage='usage: scripts/claim.sh -c "<what you checked>" [-t "<files you expect to change>"] <K-12|R-005|Q-1> "<pull request title>"'
@@ -42,7 +42,7 @@ shift $((OPTIND - 1))
 item=${1:?$usage}
 title=${2:?$usage}
 if [ $# -gt 2 ]; then
-  echo "A claim takes no decision number: the board gives every number. Propose the decision as a file under docs/decisions/ (D-117)." >&2
+  echo "A claim takes no decision number. Add the decision to docs/decisions.md with the next free number (D-163)." >&2
   exit 1
 fi
 if [ -z "$checked" ]; then
@@ -119,7 +119,7 @@ if [ -n "$others" ]; then
   echo "$others" >&2
 fi
 
-# WebChat's agent reads open pull requests for this start, "Claims K-12", and sets the card Running (R-040).
+# Other claims and WebChat's agent read open pull requests for this start, "Claims K-12" (R-040).
 body="Claims $item. Checked $(date +%Y-%m-%d): $checked"
 body="$body Work in progress: the diff comes with later commits."
 # Its own line, after the one the agent reads, which stays as it is.

@@ -443,7 +443,7 @@ export class Plugin {
     const asks = this.linkedHarnesses().some((h) => h.asks) ? AGENT_LEVEL.asks : 0;
     const own = this.linkedHarnesses().some((h) => h.offers.knobs.includes('own')) ? AGENT_LEVEL.own : 0;
     // A terminal's session goes on only in the owner's own setup, so the adapters that run it list
-    // them, and a session switches into it and out (docs/decisions/new-setup-switch.md).
+    // them, and a session switches into it and out (D-162).
     const sessions = own ? AGENT_LEVEL.sessions | AGENT_LEVEL.switches : 0;
     this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | asks | own | sessions | ((await signedIn()) && !(await this.noHarness()) ? AGENT_LEVEL.cards : 0);
   }
@@ -1371,7 +1371,7 @@ export class Plugin {
     const { repo } = conversation;
     const folder = repo ? await this.folderFor(repo, signal, () => this.client!.send(conversation.chat, { text: noCopy(repo), prompt: { kind: 'nocopy', to: conversation.root } })) : undefined;
     // Sessions outside WebChat claim with draft pull requests, which the sandboxed shell cannot list (R-041).
-    // An own session's turn also compares what its folder changes with the drafts (docs/roadmap/new-own-session-overlap.md).
+    // An own session's turn also compares what its folder changes with the drafts (R-074).
     const listing = folder && openPulls(folder.repo, own ? 'number,title,headRefName,body,files' : undefined);
     const board = await this.board(conversation.project);
     // A prompt with neither a project nor a repository runs in an empty folder, with no board.
@@ -1426,7 +1426,7 @@ export class Plugin {
   /**
    * A line for each open draft on another branch that changes a file an own session's folder changes,
    * by the overlap check's rule. It blocks nothing: WebChat does not run a harness in its owner's
-   * setup, and a session there claims nothing (docs/roadmap/new-own-session-overlap.md).
+   * setup, and a session there claims nothing (R-074).
    */
   private async overlapNote(dir: string, pulls: Array<Pull & Footprint> | undefined) {
     if (!pulls?.length) return '';

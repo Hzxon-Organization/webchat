@@ -163,7 +163,7 @@ export class Conversations {
     if (handover?.summary !== undefined) {
       this.onEnd(conversation);
       Object.assign(conversation, { harness: handover.harness, session: randomUUID(), answered: false, ownSetup: undefined, resumed: undefined });
-      // The owner's signed word switches the setup, as their typed prompt chose it (docs/decisions/new-setup-switch.md).
+      // The owner's signed word switches the setup, as their typed prompt chose it (D-162).
       if (handover.own !== undefined) conversation.own = handover.own || undefined;
       conversation.prompt = handoverBrief(handover.summary);
       return this.turn(conversation, conversation.prompt);

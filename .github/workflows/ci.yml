@@ -1,6 +1,6 @@
-# Runs the checks a pull request must pass: the doc id and board copy checks, then typecheck, the
-# tests and the build. A change to the docs alone skips all but the first two, so a docs pull
-# request holds one runner for seconds.
+# Runs the checks a pull request must pass: the doc id check, then typecheck, the tests and the
+# build. A change to the docs alone skips all but the first, so a docs pull request holds one runner
+# for seconds.
 # They also run on main and in the merge queue. See D-076 in docs/decisions.md.
 name: ci
 
@@ -40,21 +40,6 @@ jobs:
             dupes=$(grep -oE "^### ($1):" "$2" | tr -d '#: ' | sort | uniq -d)
             if [ -n "$dupes" ]; then
               echo "::error file=$2::Two headings share an id: $(echo $dupes)"
-              status=1
-            fi
-          done
-          exit $status
-      # The two files are copies of the board, which only the owner's agent writes, on agent/board
-      # (R-040, D-117).
-      - name: Check that no copy of the board was edited by hand
-        if: github.event_name == 'pull_request' && github.head_ref != 'agent/board'
-        env:
-          BASE: ${{ github.base_ref }}
-        run: |
-          status=0
-          for file in $(git diff --name-only "origin/$BASE...HEAD" -- docs/roadmap.md docs/decisions.md); do
-            if git grep -q -e '^This file is a copy of the' "origin/$BASE" -- "$file"; then
-              echo "::error file=$file::$file is a copy of the project's board, so propose the change as a file under ${file%.md}/ instead (R-040)."
               status=1
             fi
           done
