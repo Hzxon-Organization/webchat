@@ -253,6 +253,7 @@ export function codexHarness(program: string, dataDir: string): Harness {
     return new Promise<unknown>((resolve, reject) => {
       let done = false;
       let text = '';
+      let final = false;
       // A turn's end that came before turn/start's answer named the turn.
       let early: Completed | undefined;
       const dog = watchdog(IDLE_MS, t.quiet ?? new Quiet(), () => finish(new Error(`the agent printed nothing for ${IDLE_MS / 60_000} minutes.`)));
@@ -286,7 +287,10 @@ export function codexHarness(program: string, dataDir: string): Harness {
           if (method === 'item/completed' && params.item?.type === 'fileChange') for (const change of params.item.changes ?? []) t.events?.(cutStep({ kind: 'edit', title: shownPath(t.cwd, change.path), detail: change.diff, at }));
           if (method === 'thread/tokenUsage/updated' && params.tokenUsage?.last?.inputTokens) t.about?.({ context: params.tokenUsage.last.inputTokens });
           // The last message of the turn is its answer, the final one if Codex marks it.
-          if (method === 'item/completed' && params.item?.type === 'agentMessage' && (params.item.phase === 'final_answer' || !text)) text = params.item.text ?? '';
+          if (method === 'item/completed' && params.item?.type === 'agentMessage' && (params.item.phase === 'final_answer' || !final)) {
+            text = params.item.text ?? '';
+            final = params.item.phase === 'final_answer';
+          }
           if (method !== 'turn/completed') return;
           // The end can come in the same read as turn/start's answer, before that answer names the turn.
           if (turn.id === undefined) return void (early = params);

@@ -48,3 +48,39 @@ for (const [name, fake, harnessOf] of [['Codex', FAKE_CODEX, codexHarness], ['Cl
     }
   });
 }
+
+/** A Codex whose turn sends the agent messages in FAKE_CODEX_MESSAGES, each with its phase or none, and ends. */
+const MESSAGES_CODEX = String.raw`#!/usr/bin/env node
+import readline from 'node:readline';
+const send = (message) => process.stdout.write(JSON.stringify(message) + '\n');
+for await (const line of readline.createInterface({ input: process.stdin })) {
+  const { id, method } = JSON.parse(line);
+  if (method === 'initialize') send({ id, result: {} });
+  else if (method === 'thread/start') send({ id, result: { thread: { id: 'thread-1' } } });
+  else if (method === 'turn/start') {
+    send({ id, result: { turn: { id: 'turn-1' } } });
+    for (const item of JSON.parse(process.env.FAKE_CODEX_MESSAGES)) send({ method: 'item/completed', params: { item: { type: 'agentMessage', ...item } } });
+    send({ method: 'turn/completed', params: { turn: { id: 'turn-1', status: 'completed' } } });
+  }
+}
+`;
+
+test("Codex: a turn's answer is its last message, or the one Codex marks final", async () => {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-phase-')));
+  const program = path.join(dir, 'codex');
+  await fs.writeFile(program, MESSAGES_CODEX, { mode: 0o755 });
+  process.env.CODEX_HOME = path.join(dir, 'home');
+  const harness = codexHarness(program, dir);
+  const ask = (session: string, messages: object[]) => {
+    process.env.FAKE_CODEX_MESSAGES = JSON.stringify(messages);
+    return harness.turn({ cwd: dir, session, resume: false, message: 'What does sum.js do?', schema: SCHEMA, setup: {}, signal: new AbortController().signal });
+  };
+  try {
+    assert.deepEqual(await ask('s-1', [{ text: 'I will read sum.js first.' }, { text: '{"reply":"It adds."}' }]), { reply: 'It adds.' }, 'with no phase, the last');
+    assert.deepEqual(await ask('s-2', [{ phase: 'commentary', text: 'Reading.' }, { phase: 'final_answer', text: '{"reply":"Marked."}' }, { text: 'Done.' }]), { reply: 'Marked.' }, 'the final one, whatever comes after it');
+  } finally {
+    delete process.env.FAKE_CODEX_MESSAGES;
+    await harness.end?.();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
