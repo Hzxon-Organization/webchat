@@ -6,7 +6,8 @@ import type { EnvelopeDTO } from '../shared/types.ts';
 // The page's modules run in a browser. This stands in for the little of it they touch when they
 // load: attention.ts listens on the window and the document, and checks again every 10 seconds,
 // which must not keep this process alive. api.ts opens a BroadcastChannel, which Node has too and
-// which would keep it alive as well. The keyring keeps its keys in IndexedDB, here a map.
+// which would keep it alive as well. The keyring keeps its keys in IndexedDB, here a map, which
+// clearKeys's key ranges empty.
 const noop = () => undefined;
 const events = { addEventListener: noop, removeEventListener: noop };
 const realSetInterval = globalThis.setInterval;
@@ -21,7 +22,7 @@ Object.assign(globalThis, {
         const tx = { oncomplete: noop, objectStore: () => store };
         // keystore sets oncomplete after it makes the request, so complete on the next tick.
         const answer = (result: unknown) => (queueMicrotask(() => tx.oncomplete()), { result });
-        const store = { get: (key: string) => answer(rows.get(key)), put: (value: unknown, key: string) => answer(rows.set(key, value)), delete: () => answer(undefined) };
+        const store = { get: (key: string) => answer(rows.get(key)), put: (value: unknown, key: string) => answer(rows.set(key, value)), delete: (key: unknown) => answer(typeof key === 'string' ? rows.delete(key) : rows.clear()) };
         return tx;
       };
       const request = { result: { transaction }, onsuccess: noop };
@@ -171,6 +172,7 @@ describe('Sending on the page, in client/src/chat/core.ts', () => {
 
   const stored = (chatId: number, id: number, body: Sent) =>
     Response.json({ id, conversationId: chatId, senderId: ME, kind: 'message', body: '', createdAt: 1, ...body }, { status: 201 });
+  const photo = { blob: new Blob([new Uint8Array([0xff, 0xd8, 0xff])]), file: { id: '', key: '', name: 'board.jpg', type: 'image/jpeg', size: 3 } };
 
   test('a retry sends every sealed field the message held, with fresh send times (D-051, D-061)', async () => {
     const CHAT = 30;
@@ -206,11 +208,28 @@ describe('Sending on the page, in client/src/chat/core.ts', () => {
       sent.push(JSON.parse(String(init?.body)) as Sent);
       return stored(CHAT, 1, sent[0]!);
     };
-    const photo = { blob: new Blob([new Uint8Array([0xff, 0xd8, 0xff])]), file: { id: '', key: '', name: 'board.jpg', type: 'image/jpeg', size: 3 } };
     const quote = { id: 4, senderId: BO, text: 'Send me a photo of the whiteboard.' };
     await sendFile(CHAT, photo, true, quote);
     assert.equal(sent[0]!.urgent, true);
     assert.deepEqual((await open(sent[0]!)).replyTo, quote);
+  });
+
+  test("an upload that ends after sign-out writes nothing of the file back on the device (D-051)", async () => {
+    const CHAT = 32;
+    await chatWithBo(CHAT);
+    let finish: (() => void) | undefined;
+    globalThis.fetch = async (url) => {
+      if (String(url) === `/api/conversations/${CHAT}/files`) return Response.json({ id: 'f'.repeat(22), url: 'https://files.test/up' });
+      if (String(url) !== 'https://files.test/up') return Response.json({ error: 'Chat not found.' }, { status: 404 });
+      await new Promise<void>((resolve) => (finish = resolve));
+      return new Response(null);
+    };
+    const sending = sendFile(CHAT, photo, false, null);
+    while (!finish) await new Promise((resolve) => setTimeout(resolve, 5));
+    await sessionExpired();
+    finish();
+    await sending;
+    assert.deepEqual([...rows.keys()].filter((key) => key.startsWith('unsent:')), []);
   });
 });
 

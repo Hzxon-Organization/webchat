@@ -930,7 +930,8 @@ async function uploadFile(entry: StoredUnsent, blob: Blob) {
   const res = await fetch(url, { method: 'PUT', body: sealed.data }).catch(() => null);
   if (!res?.ok) throw new ApiError(res?.status ?? 0, 'The file did not upload. Check your connection and try again.');
   entry.content.file = { ...entry.content.file!, id, key: sealed.key };
-  keystore.setUnsent(entry).catch(() => undefined);
+  // Only while this tab keeps it: a sign-out meanwhile removed it, plain bytes and all (D-051).
+  if (unsent.has(entry.clientId)) keystore.setUnsent(entry).catch(() => undefined);
 }
 
 /** Sends a photo or file (R-005) as a message of its own. Its text says the same in words. */
