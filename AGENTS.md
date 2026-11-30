@@ -20,8 +20,8 @@ run a card for its owner. The owner runs the only deployment, as
 - [docs/roadmap.md](docs/roadmap.md) lists features (R), known issues (K) and open questions (Q).
   Pick from it when you are asked what to do next.
 
-Both files are copies of the project's board in WebChat, which the owner's agent writes. Never edit
-them. [docs/roadmap/README.md](docs/roadmap/README.md) says how to propose a change.
+Both files are the source of truth for WebChat's own work, edited by hand in this repository. No
+board in WebChat writes them (D-163). Step 3 below says how to change them.
 
 ## Commands
 
@@ -78,17 +78,22 @@ its own roadmap item. Nothing coordinates them except what is on GitHub (D-062).
    request may cover it, or it may depend on a dropped item (D-107). If it no longer holds, claim
    nothing: open a small pull request that sets its status to Dropped or Done, with the reason.
    Otherwise fetch main, cut a branch named for the item, such as `claude/k12-bad-push-keys`, and
-   run `scripts/claim.sh`. It opens a draft pull request whose body starts with `Claims K-12`, and
-   the owner's agent then marks the card Running. If it refuses, pick another item. Work that is
+   run `scripts/claim.sh`. It opens a draft pull request whose body starts with `Claims K-12`. If
+   it refuses, pick another item. Work that is
    not a roadmap item claims by hand: a draft first, with a title and body that say what it covers.
 2. **Work on that branch** and push to the same pull request. Do not merge or rebase on main while
    you work. Merge main when the work is done, and again when GitHub says the branch is behind:
    main takes only a branch that holds the newest main and passed its checks there (D-076). A
    branch stacked on another runs `scripts/restack.sh <parent-branch>` when its parent lands,
    instead of merging main, because the squash makes the parent's own lines conflict (D-106).
-3. **Propose roadmap and decision changes as files.** A pull request that finishes an item adds
-   `docs/roadmap/<id>.md` with the new status line, such as `Status: Done in #170.` New entries and
-   decisions follow [docs/roadmap/README.md](docs/roadmap/README.md). Never number an entry.
+3. **Edit the roadmap and decisions in place.** A pull request that finishes an item moves it to
+   the Done table of `docs/roadmap.md` as one row that names the pull request. A new entry takes
+   the next free number of its kind and goes under the section its status names. It holds
+   `### K-12: Title`, the `Status:` line, then why it matters, what it covers and when it is done.
+   A status is one of Ready, Idea, Blocked, Running, In review, Done, Fixed or Dropped. A dropped
+   item keeps its number and says why. A new decision goes at the end of `docs/decisions.md`: its
+   current state, why and what it costs, in at most 12 lines (D-090). When main takes your number
+   first, CI's id check fails, so take the next one.
 4. **Check before you mark ready.** Run `npm run typecheck`, `npm test` and `npm run build`. For a
    change people can see, also try it in a browser with two accounts, at desktop width and at 375
    pixels, in light and dark mode.
@@ -118,8 +123,8 @@ Rules that hold throughout:
 These files are the source of truth only while they stay current and short. Update them in the same
 pull request as the change they describe.
 
-- Propose a decision you make as a file (step 3). When a decision changes, propose its entry
-  rewritten to the new state and name the pull request; git keeps the history. When it replaces an
+- Add a decision you make to `docs/decisions.md` (step 3). When a decision changes, rewrite its
+  entry to the new state and name the pull request; git keeps the history. When it replaces an
   older decision, mark the old one superseded and link the new one.
 - When a decision adds a constraint that someone editing an area must hold, add one line to that
   area's file in `.claude/rules/`. Do the same when an agent does something wrong that the code

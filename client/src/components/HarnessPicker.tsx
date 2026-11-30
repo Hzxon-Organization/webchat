@@ -161,7 +161,7 @@ export const effortWord = (effort: string) => (effort === 'xhigh' ? 'Extra high'
  * The harness, model and effort picker that the ask box's model button opens: a rail of harnesses,
  * the models of the one picked, and the efforts its picked model takes. A harness that cannot take
  * the question is greyed; `locked` keeps a running session on its harness. The permission mode is
- * the shield's (docs/decisions/new-setup-switch.md).
+ * the shield's (D-162).
  */
 export function ModelPicker({
   list,

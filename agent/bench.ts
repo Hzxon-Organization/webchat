@@ -106,7 +106,7 @@ export interface Bench {
   end(session?: string): Promise<void>;
   /** The newest sessions the owner's terminal started with a harness in a folder (R-072). */
   sessions(harness: string, dir: string): Promise<TerminalSessionDTO[]>;
-  /** An own session's folder: its branch, and the files it changes, committed since the default branch or not yet committed (docs/roadmap/new-own-session-overlap.md). */
+  /** An own session's folder: its branch, and the files it changes, committed since the default branch or not yet committed (R-074). */
   changes(dir: string): Promise<{ branch: string; files: string[] }>;
 }
 

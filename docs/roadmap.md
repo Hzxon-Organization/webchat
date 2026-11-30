@@ -1,6 +1,7 @@
 # Roadmap
 
-This file is a copy of the Roadmap column of the project's board in WebChat, which its owner's agent writes. Do not edit it by hand: a pull request proposes a new entry as a file under `docs/roadmap/`, named by a short name such as `new-bark-banner.md`, or a change to one as `docs/roadmap/K-12.md`.
+Features (R), known issues (K) and open questions (Q) for WebChat itself. Edit an entry in place, as
+step 3 of "How to work here" in AGENTS.md says (D-163).
 
 ## Running
 
@@ -204,7 +205,46 @@ off on the board. This changes D-117, so the owner decides it first.
 Done when: a board change reaches main with no click from the owner, and a pull request that
 touches anything else on `agent/board` waits for them.
 
+### R-073: Finish the parts of the agents window that need the agent
+
+Status: Idea. Proposed 2026-11-22 with the agents window redesign (#298).
+
+Why: the agents window design (the Claude Design canvas, artboards Main and ModelPicker) shows
+controls that the page could not drive. The agent has no message for them, so #298 left
+them out instead of showing controls that do nothing.
+
+Scope:
+
+- A folder browser for Add folder: done another way. Choose folder sends the owner's signed
+  `pick`, and the runner opens the laptop's own folder window (Finder, or zenity on Linux). The
+  folder picked files a connect request, which the owner still approves
+  (docs/decisions/connect-approval.md). It needs someone at the laptop.
+- New folder by cloning: the owner clones a project's repository on a laptop from Add folder,
+  without a run or a question waiting for it. Today `askClone` needs one.
+- Effort for a session's model, as the picker's third column shows it: a signed `effort` field
+  on `prompt` and `reply`, which the harness adapters pass on where the harness takes one. Done:
+  Claude Code takes `--effort`, Codex each model's efforts as it lists them, and the picker shows
+  only the picked model's. The permission mode moved to the shield under the ask box
+  (D-162).
+- Switching a running session between the owner's own setup and restricted: done by a hand over
+  to the same harness (D-162).
+
+Done when: each of these works from the window, signed where it changes what runs, and the
+rules files name the new fields.
+
 ## Known issues
+
+### K-1: The iOS 16.4 banner stays after Bark is linked
+
+Status: Open. Found by the owner on an iPhone before iOS 16.4. #159 fixed it and was reverted in #169.
+
+On iOS before 16.4 the sidebar always shows "Notifications on iPhone need iOS 16.4. Tap to get alerts through the Bark app instead." It stays after the user links Bark and their alerts already arrive through it. A warning that never goes away teaches people to ignore the banner, and it suggests that their alerts are broken when they are not.
+
+Cause: `AlertSetupBanner` in `client/src/components/Sidebar.tsx` shows the warning while `push.permission !== 'granted'`. That can never change on these phones, which have no Web Push (`oldIos` in `client/src/push.ts`). The page never asks whether Bark is linked. Only `NotificationDialog` fetches `GET /api/bark` (`BarkDTO`), and only while the dialog is open (D-054).
+
+Fix: on iOS before 16.4, the page fetches the Bark state, or keeps the dialog's answer in the store, and hides the warning once `link.devices` has at least one phone. While Bark is linked but no phone has registered, the warning stays, since nothing reaches the user yet. Other browsers keep their banner, and the alert sound banner is unchanged.
+
+Done when: an iOS 15 user agent with a linked Bark device shows no notification warning, one without a link or device still shows it, and a test proves both.
 
 ### K-80: A reverted run's card stays Done
 
@@ -237,6 +277,120 @@ plugin's data folder, and the plugin runs git there with `--git-dir` and `--work
 `worktreeGit` does for a card's worktree. A test plants a config in the scratch folder and shows
 that nothing runs.
 
+### K-90: The agent's overlap gate misses renamed files and files past 100
+
+Status: Idea. Found on 2026-11-30 by the review that fixed the same gap in the `overlap` check.
+
+Why: before a card's work starts and before each push, the owner's agent asks whether an earlier
+open draft holds a file the run needs (`heldBy` in `agent/plugin.ts`). It reads the drafts' files
+from `gh pr list --json files`, which asks GraphQL for a pull request's first 100 files and names a
+renamed file by its new path only. The run's own files come from `git diff --name-only`
+(`agent/keep.ts`), which also names a rename by its new path. So a draft that moves a file the run
+edits, or changes it after its 100th file, holds nothing, and the two runs conflict. The `overlap`
+check reads such a list again from REST (`scripts/overlap.ts`). The agent does not.
+
+Done when: the gate counts a renamed file's old path on both sides and reads a list of 100 files
+again, as the check does, and a test shows that a draft which renamed a file holds its old path.
+
+### K-91: Astryx screens still lay out with raw `<div>` elements
+
+Status: Idea. Found on 2026-11-30 in a review of main at 760f0ee.
+
+Why: the Astryx block in AGENTS.md says "No <div>", since components handle layout and spacing,
+and no raw hex colors. R-053 moved every screen to Astryx. Yet 20 of the 33 components that import
+Astryx still render raw `<div>` elements, 138 in all, most in `AgentsView.tsx` (20) and
+`AgentThread.tsx` (16). `MembersDialog.tsx` wraps its header and body in `<div className=…>` inside
+an Astryx `Dialog`, and `HarnessLogo` fills Claude Code's mark with `#D97757`. A session that
+follows the block's self-check on a small change must then rewrite the whole screen, or leave the
+rule broken.
+
+What: D-129 keeps message bubbles, the reaction tray, board cards and doc sections in their own
+markup, so those stay. The rest moves to Astryx layout components and tokens, one area per pull
+request, as R-053 went.
+
+Done when: outside the markup D-129 keeps, no component that imports Astryx renders a raw `<div>`
+or a hex color, and each area moved is checked at desktop width and 375 pixels in light and dark
+mode.
+
+### K-92: Two tests read the board's copies, which a docs-only change never tests
+
+Status: Idea. Found on 2026-11-30 in a review of main at 760f0ee.
+
+Why: two tests in `test/boardCopy.test.ts` parse this repository's `docs/decisions.md` and
+`docs/roadmap.md` (R-040). The `checks` job of `ci.yml` skips typecheck, tests and build when only
+`docs/` or Markdown changed, and `.claude/rules/process.md` says no check may read those files
+(D-076). An `agent/board` copy changes nothing else. So a copy the tests would refuse merges with
+green checks, and the next pull request that changes code fails, though it changed neither file.
+
+What: drop the two tests, move their check to a job that runs on docs changes, such as `doc-ids`,
+or run the tests when a copy changes. Each way changes the CI line of `.claude/rules/process.md`,
+which #320 changes now, so this waits for it.
+
+Done when: no check that a docs-only change skips reads `docs/` or Markdown, and a copy the parser
+refuses fails its own pull request.
+
+### K-93: 38 decisions run past the 12-line limit
+
+Status: Idea. Found on 2026-11-30 in a review of main at 760f0ee.
+
+Why: a decision entry is its current state, why and what it costs, in at most 12 lines (D-090).
+Sessions read an entry by its number, so a short one costs little to read. Without their status
+line, 38 of the 151 entries in `docs/decisions.md` are longer, such as D-076 (21 lines) and D-055,
+D-088, D-121 and D-122 (20 each). So are 20 of the 48 proposal files under `docs/decisions/`.
+
+What: `docs/decisions.md` is the board's copy, so only the owner can shorten those entries, on the
+board. A proposal file can be cut before the owner adds it.
+
+Done when: every decision on the board fits in 12 lines after its status line, or D-090 sets a
+limit that the entries keep.
+
+### K-94: 46 corners use raw pixels instead of `--radius`
+
+Status: Idea. Found on 2026-11-30 in a review of main at 760f0ee.
+
+Why: `.claude/rules/client.md` says every corner uses `--radius` (D-083). But 46 `border-radius`
+values under `client/src/styles/` are raw pixels, against 68 that use the token. Board lanes take
+12px, cards 10px and chips 11px (`board.css`), and `github.css`, `agents.css`, `chat.css`,
+`layout.css`, `docs.css`, `encryption.css` and `late.css` hold the rest. A change to `--radius`
+(6px, in `base.css`) leaves all of them as they are, so the rule describes a page the CSS does not
+build.
+
+What: the owner decides which gives way. The rule could allow a second token for large surfaces,
+or the CSS could move to the token. Also, `.pulls-open:hover` in `github.css` sits outside
+`@media (hover: hover)`, against the line before it in client.md, though it only sets the color
+the link already has.
+
+Done when: every corner uses a radius token from `base.css`, or client.md and D-083 name the
+corners that may differ and why.
+
+### K-95: A cancelled room job leaves the test room installed until the next one
+
+Status: Idea. Found on 2026-11-30 by the review that made the real room test remove what a cancelled run left.
+
+Why: the `room` job of `ci.yml` builds a real `_webchattest` account with its folders, its
+keyholder service and a timer that runs the test's build as root, on the owner's Linux server
+(`test/room.real.test.ts`). The test removes them in `finally`, which a cancelled job, the job's
+timeout or node's `--test-timeout` under `--test-force-exit` skips. The next run now removes them
+before it starts. But the job runs only when the agent changes, so they can stay for days.
+
+Done when: the job has a cleanup step with `if: always()` that removes a room of setup's own under
+the `test` layout, as the test's `finally` does, and a cancelled run leaves nothing behind.
+
+### K-96: A run's progress still counts as unread and rings Bark
+
+Status: Idea. Found on 2026-11-30 in a code review. The page's half is fixed in #324.
+
+An agent sends each progress line of a card's run as an ordinary sealed message in its owner's
+direct chat, up to 240 a run. It sends how each question ended and each setup answer the same way.
+The page no longer sounds, toasts or notifies for them. The server cannot read what they are, so
+it counts each one as unread and pushes it. The tab title and the app badge climb while a run
+works, and an iPhone with Bark rings every 30 seconds while its owner is away from the page.
+
+Fix: the agent sends these as messages of kind `sync`, as it sends its board traffic (D-139). The
+server neither counts nor pushes those. Cost: the server then sees which messages are an agent's
+notes to its owner's pane, which D-020's list and the README section "What it does not protect
+against" must name. Done when a running card leaves the unread counts, the app badge and Bark alone.
+
 ## Open questions
 
 ### Q-1: Should updates move to WebSockets?
@@ -262,6 +416,26 @@ Status: Open.
 WebChat stays at 0.y.z while it is in early development (D-055). Version 1.0.0 would promise that
 no upgrade within 1.x needs a step from the person who runs it. Decide what must hold first, for
 example an upgrade path that people who self-host can trust.
+
+### Q-8: Can a project have its own invite code?
+
+Status: Idea.
+
+Why: the new design's member settings show an invite code for the project, with New code and Copy.
+The project switcher offers Join with an invite code, and the Members menu offers Copy invite link.
+The app frame pull request leaves all three out, because nothing behind them exists yet.
+
+What stands in the way: a deployment has one invite code, for signing up, and everyone on it can
+already find everyone else (D-002). Joining a project is not something a newcomer can do alone.
+Someone already in the project must wrap every channel's key for them under the project's lock
+(D-025, D-026), and only a member's browser holds those keys. So a code cannot let someone in by
+itself. At most it could ask to join, and a member online would then let them in.
+
+The question: is "ask to join, a member approves" worth a server change, a migration and a new
+place where a request waits? Or does Add Member, which already finds anyone on the deployment,
+cover it, so the design drops the code?
+
+Done when the owner picks one, and the design or a new R-item follows.
 
 ## Dropped
 
@@ -465,7 +639,6 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-71: A backlog of proposal files hits the send limit, and a new install sends them all again | #224 |
 | R-044: Make and number a card from the terminal | #225 |
 | R-045: R-045: The Coding agents row's name says nothing of board work | #227 |
-| K-1: The iOS 16.4 banner stays after Bark is linked | #228 |
 | K-73: The owner is asked about shell commands the sandbox already holds | #233 |
 | R-046: A run checks its work in a browser that reaches only its own dev server | #235, #240 |
 | R-055: Support Hermes as a harness | #243 |
@@ -482,5 +655,9 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-78: A proposal draft older than the newest 50 messages never reaches the board | #283 |
 | R-072: The member's own harness, with its whole session shown, in WebChat | #284, #285, #287, #288, #289 |
 | R-071: A card from a harness session, and a prompt box in the new card form | #286 |
+| K-87: A removed agent's keyholder restarts until no pairing can sign in | #301 |
+| K-88: Doctor blames macOS and forgets the server when the keyholder is stopped | #303 |
+| K-89: Setup loses the answer to its second question | #306 |
+| R-074: A session in its owner's own setup warns when its changes overlap a draft | #319 |
 | K-74: An agent's card draft loses everything past 4,000 characters | Fixed |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |

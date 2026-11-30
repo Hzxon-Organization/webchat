@@ -70,7 +70,7 @@ describe('the bench', () => {
     assert.deepEqual(await bench.checkout(path.join(root, 'nothing')), { exists: false, repo: null });
   });
 
-  test('reads what an own session changes: its branch since the default one, and what is not committed (docs/roadmap/new-own-session-overlap.md)', async () => {
+  test('reads what an own session changes: its branch since the default one, and what is not committed (R-074)', async () => {
     // A checkout from a bundle has origin/main and no origin/HEAD.
     const dir = path.join(root, 'own');
     await bench.clone(dir, 'acme/app', await base('own'), 'origin/main');

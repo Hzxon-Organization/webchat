@@ -1,6 +1,6 @@
 // A session's controls (R-072): one picker for the harness, its model and its effort, the shield
 // that picks where it runs and its permission mode in the user's own setup, and the summary that
-// hands the session to another harness or setup (D-156, docs/decisions/new-setup-switch.md). The
+// hands the session to another harness or setup (D-156, D-162). The
 // model, effort and mode go with the next reply; picking another harness or setup asks the session
 // for a summary, which the user reads and may edit before the new session starts from it.
 import { Button } from '@astryxdesign/core/Button';
@@ -52,7 +52,7 @@ export function Controls({
   );
 }
 
-/** A session's shield: where it runs, and switching it to the other setup by a hand over (docs/decisions/new-setup-switch.md). */
+/** A session's shield: where it runs, and switching it to the other setup by a hand over (D-162). */
 export function ThreadSetup({ thread, agent, choice, onChoice, isDisabled }: { thread: Thread; agent: UserDTO; choice: Choice; onChoice: (choice: Choice) => void; isDisabled: boolean }) {
   const { own: owns } = useHarnessPick(agent, true);
   // What the session says it runs with, else what its prompt asked for.
@@ -226,7 +226,7 @@ export const ShieldIcon = ({ own }: { own: boolean }) => (
 /** The summary for a hand over, as plain text the user may edit, and the button that hands it over (D-156). */
 export function Summary({ thread, message }: { thread: Thread; message: ChatMessage }) {
   const harness = message.prompt?.kind === 'summary' ? message.prompt.harness : '';
-  // The setup it switches to, if it does (docs/decisions/new-setup-switch.md).
+  // The setup it switches to, if it does (D-162).
   const own = message.prompt?.kind === 'summary' ? message.prompt.own : undefined;
   const to = own === undefined ? harness : `${harness} ${own ? 'in your own setup' : 'restricted by WebChat'}`;
   // Once handed over, the summary as the user sent it, edits and all.

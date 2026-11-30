@@ -29,7 +29,7 @@ docs/decisions.md that explains it.
 - A knob is declared only when the adapter honors it inside the sandbox, with no change of permission or sandbox mode. Permission mode, plugins, hooks and MCP servers are never knobs, except `own` (D-157).
 - What a harness offers reaches only its owner, sealed in `setupState` (D-115).
 - Own setup (`Turn.own`) runs only a conversation whose signed prompt says `own` and whose signed `SetupChoice.own` names that harness: never a card run, fix round, Check again or `webchat-agent card` (D-157).
-- Own setup works in the connected folder and never stores it as `scratch`, which an ended conversation removes. Only a signed hand over moves a conversation between setups (D-157, docs/decisions/new-setup-switch.md).
-- An own-setup turn loads nothing of WebChat's but the approval endpoint, and the rulebook does not judge its asks (D-157, docs/decisions/new-codex-own-setup.md).
-- An own-setup answer's overlap note blocks nothing, since the session claims nothing (docs/roadmap/new-own-session-overlap.md).
-- Codex's models come only from its own `model/list`; with none read, offer none and run Codex's default (docs/decisions/new-codex-own-setup.md).
+- Own setup works in the connected folder and never stores it as `scratch`, which an ended conversation removes. Only a signed hand over moves a conversation between setups (D-157, D-162).
+- An own-setup turn loads nothing of WebChat's but the approval endpoint, and the rulebook does not judge its asks (D-157, D-161).
+- An own-setup answer's overlap note blocks nothing, since the session claims nothing (R-074).
+- Codex's models come only from its own `model/list`; with none read, offer none and run Codex's default (D-161).

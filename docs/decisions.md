@@ -1,15 +1,16 @@
 # Decisions
 
-This file is a copy of the Decisions column of the project's board in WebChat, which its owner's agent writes. Do not edit it by hand: a pull request proposes a new decision as a file under `docs/decisions/`, or a change to one as `docs/decisions/D-12.md`. Find an entry by its number, such as D-021.
+Why WebChat is the way it is. Find an entry by its number, such as D-021. Edit an entry in place, as
+step 3 of "How to work here" in AGENTS.md says (D-163).
 
 ### D-001: Audience and product direction
 
-Status: Accepted 2026-11-01.
+Status: Accepted 2026-11-01. Changed in #310: the board exists (D-082).
 
 WebChat exists because urgent WhatsApp messages reached friends late (74d53ff). Its main users are
 college students who run several group projects at once. The product grows toward three tools they
 already know, in one place: chat like WhatsApp, projects and channels like Slack, and task tracking
-like Jira. The task board is set aside for later; it is roadmap item R-001.
+like Jira, which the project board brings (D-082).
 
 Cost: judge each new feature by whether it helps a student team plan and finish its projects.
 
@@ -25,17 +26,22 @@ online status, and can start a chat with them.
 Cost: there is no privacy between the people on one deployment, and one deployment cannot host
 separate communities. A class, a club or a group of friends each runs its own deployment.
 
-### D-003: Free hosting first
+### D-003: Free hosting stays possible; the owner's deployment runs on a VPS
 
-Status: Accepted 2026-11-01 in 74d53ff.
+Status: Accepted 2026-11-01 in 74d53ff. Changed 2026-11-29 in #320: the owner's deployment left Vercel.
 
-WebChat must run at no cost: Vercel's Hobby plan for the app and Supabase's free Postgres for the
-data. The function runs in Singapore (`sin1` in `vercel.json`), in the same region as the database.
-A self-hosted Node process with PGlite or any Postgres is the alternative.
+WebChat can run at no cost: Vercel's Hobby plan for the app and Supabase's free Postgres for the
+data, with the function in Singapore (`sin1` in `vercel.json`), the database's region. A
+self-hosted Node process with PGlite or any Postgres is the alternative. The owner's deployment
+takes it since the Hobby plan's limits disabled the Vercel one on 2026-11-29: a Tencent Cloud VPS
+in Tokyo with Postgres 18 beside it, at a Tailscale Funnel address, set up by `deploy/setup.sh`.
+It builds main within 5 minutes of a merge and keeps the build before when the new one fails.
 
 Cost: Vercel Hobby is for personal, non-commercial use. Supabase pauses a free project after about a
 week without activity. Hobby cron jobs run only once a day (D-034). The free plan's limits are the
-reason for D-004.
+reason for D-004. The VPS's updates and off-disk backups are the owner's, and a change to `deploy/`
+reaches it only when setup.sh runs again. Funnel ties the address to the tailnet and the machine's
+key, whose expiry must stay off, and does not publish its bandwidth.
 
 ### D-004: No open connections: check-ins and Web Push
 
@@ -115,41 +121,40 @@ Cost: third-party scripts, fonts, analytics or CDNs need a change to the policy.
 
 ### D-010: Migrations only grow at the end
 
-Status: Accepted 2026-11-01 in 10ba6d8.
+Status: Accepted 2026-11-01 in 10ba6d8. Changed in #310: the list of migrations is the folder.
 
-`SCHEMA` in `server/db.ts` creates the original tables. Every later change is a numbered file under
-`server/migrations/` (D-106). Each one runs once, in order, in a transaction that holds an advisory lock, because
-several serverless instances can start at once. `webchat.meta` records how many have run. So far:
-1 is end-to-end encryption, 2 is the GitHub connector, 3 is projects with replies and reactions, 4
-is group owners, 5 is key rotation, leaving and handing over, 6 is sharing new pull requests into
-projects, and 7 pulls back delivered pointers that went past a chat's newest event (D-022).
-When two branches add migrations, the one that reaches main first keeps its number, because a
-database that already ran that number would skip the other.
+`SCHEMA` in `server/db/schema.ts` creates the original tables. Every later change is a numbered file
+under `server/migrations/` (D-106). Each one runs once, in order, in a transaction that holds an
+advisory lock, because several serverless instances can start at once. `webchat.meta` records how
+many have run. The folder is the list: each file's name says what it adds. When two branches add
+migrations, the one that reaches main first keeps its number, because a database that already ran
+that number would skip the other.
 
 Cost: a mistake in a migration on main is fixed with a new migration, never by editing the old one.
 
 ### D-011: Limits live in one place
 
-Status: Accepted 2026-11-01 in 74d53ff.
+Status: Accepted 2026-11-01 in 74d53ff. Changed in #310: the ciphertext limit follows the padding of D-059.
 
-`LIMITS` in `shared/types.ts` holds the sizes that the server enforces and the page respects: 4,000
-characters per message, 160 per quote, 24,000 per ciphertext, the lengths of names, 50 messages per
-history page, and 20 people added to a project or group at once. Express accepts JSON bodies of up
-to 256 KB (`server/app.ts`). That caps batch requests: adding 20 people to a project sends every
-channel's key wrapped for each of them. Removing someone sends a new key for every channel, wrapped
-for each person who stays, with the old key inside (D-044). A copy takes about 110 bytes, so 256 KB
-holds about 2,300 copies, for example 40 people with 58 channels. A body over the limit, or one
-that is not JSON, gets a JSON error the page can show.
+`LIMITS` in `shared/types/limits.ts` holds the sizes that the server enforces and the page respects:
+4,000 characters per message, 160 per quote, 43,712 characters of ciphertext (the 32 KB band of
+D-059 in base64url), the lengths of names, 50 messages per history page, and 20 people added to a
+project or group at once. Express accepts JSON bodies of up to 256 KB (`server/app.ts`). That caps
+batch requests: adding 20 people to a project sends every channel's key wrapped for each of them.
+Removing someone sends a new key for every channel, wrapped for each person who stays, with the old
+key inside (D-044). A copy takes about 110 bytes, so 256 KB holds about 2,300 copies, for example
+40 people with 58 channels. A body over the limit, or one that is not JSON, gets a JSON error the
+page can show.
 
 Cost: raising a limit can need a larger body limit too. Check both.
 
 ### D-012: Query strings through the WHATWG URL API
 
-Status: Accepted 2026-11-01 in d4083df.
+Status: Accepted 2026-11-01 in d4083df. Changed in #310: the helper moved.
 
 Reading `req.query` makes Express call Node's `url.parse()`, and Vercel then logs its deprecation
-warning (DEP0169). Routes read query strings with the WHATWG URL API instead. The history route does
-it inline, and the GitHub routes use the `queryOf` helper in `server/api.ts`.
+warning (DEP0169). Routes read query strings with the WHATWG URL API instead: some inline, the
+others through the `queryOf` helper in `server/api/helpers.ts`.
 
 ### D-013: Node and build pinned for Vercel
 
@@ -256,39 +261,35 @@ the chat list, starts with "Not encrypted:".
 
 ### D-020: Known limits of the encryption
 
-Status: Accepted 2026-11-01 in 10ba6d8, changed in #198 and #236.
+Status: Accepted 2026-11-01 in 10ba6d8, changed in #198, #236, #285 and #310.
 
 WebChat accepts these limits and lists them in the README. An operator who changes the app the page
-runs could read messages. The server sees metadata: who talks to whom and when, group, project and
-channel names, who is in which project or group, who added them, who owns each, who left, when a
-chat got a new key, display names, whether a message is urgent, that someone reacted, which messages
-are an agent's board traffic with its owner's page (K-69), which chats each person muted (the mute
-decision, proposed), and a message's size band (D-059). It sees pull request titles and repository names (D-033), which docs a project has,
-their section counts, editors, times and size bands, and who is editing now; it could show an older
-section revision as the newest (D-081). It sees the repositories a project links, whose cards it
-writes in plain text and could fake (D-050), the ones an agent's laptop has folders for, and when
-any Claude Code window there is open (D-094). For a photo or file it sees who uploaded it, to which
-chat, when, how large and which message names it, and the storage service holds the ciphertext;
-nobody scans files (D-123). It
-supplies the member list a new channel's key, or a key after someone leaves, is wrapped for; the New
-channel dialog shows it (D-044). People who leave keep the keys they had (D-044). Someone who writes
-to the database can add unencrypted messages under any member's name, which show as "Not encrypted"
-and never alert (D-019).
+runs could read messages. The server sees metadata: who talks to whom and when; group, project and
+channel names; membership, adds, owners, leavers; key changes; display names; urgent and reaction
+flags; which messages are an agent's board traffic (K-69) or session step batches (R-072); mutes
+(D-126); a message's size band (D-059). It sees pull request titles and repository names (D-033); a
+project's docs, section counts, editors, times, size bands, live editors, and could show an older
+revision as newest (D-081); linked repositories, whose plain-text cards it could fake (D-050); an
+agent laptop's folders and when its keyholder and runner are online (D-094). For a file it sees
+uploader, chat, time and size; nobody scans files (D-123). It supplies the member list a new key is
+wrapped for, and people who leave keep their keys (D-044). A database writer can add unencrypted
+messages under any name, shown "Not encrypted" (D-019).
 
 Cost: a feature that shows the server something new must add it to this list and to the README.
 
 ### D-021: The sync fingerprint is the change detector
 
-Status: Accepted 2026-11-01 in 74d53ff.
+Status: Accepted 2026-11-01 in 74d53ff. Changed in #310: the list follows `stamp` in `server/db/messages.ts`.
 
 `db.stamp` builds one string per user from a single query. It covers the sum of the newest event
 ids in their chats, the read and delivered pointers, how many chats they are in, the sum of the
 times their members joined those chats, how many chats have keys, the sum of the times their keys
 were replaced (D-044), a hash of who owns each of their projects and groups (D-045), how many people
-there are and how many have keys, who is online, which accounts are agents (K-41), a hash of each
-doc's version, and a hash of the doc locks held now (D-081). Owners go in as a hash, not a sum, so
-two handovers at once cannot cancel out. A check-in whose stamp
-matches answers "unchanged" without loading anything else.
+there are and how many have keys, who is online, a hash of every agent with its owner and level
+(K-41, D-089), a hash of the agents' repositories and which are online (D-094, D-103), a hash of
+each doc's version, a hash of the doc locks held now (D-081), and which chats the user muted
+(D-126). Owners go in as a hash, not a sum, so two handovers at once cannot cancel out. A check-in
+whose stamp matches answers "unchanged" without loading anything else.
 
 Cost: any new state that pages must see has to change this string, or pages miss it until
 something else changes.
@@ -363,13 +364,13 @@ so "Slides & Design" becomes `slides-design`. Every project starts with `#genera
 
 ### D-029: Replies carry a quote inside the envelope
 
-Status: Accepted 2026-11-01 in #2.
+Status: Accepted 2026-11-01 in #2. Changed in #310: the ciphertext limit is D-011's.
 
 A reply's encrypted content holds the id and sender of the message it answers and up to 160
 characters of its text, so the quote shows even when the original is not loaded. When the original
 is loaded, the page shows the original, whose signature it checked, instead of the copy the replier
-wrote. Tapping a quote scrolls to the original and highlights it. The ciphertext limit is 24,000
-characters, which leaves room for the quote.
+wrote. Tapping a quote scrolls to the original and highlights it. The ciphertext limit (D-011)
+holds the longest message with its quote, padded (D-059).
 
 Cost: the quote of a message that is not loaded is only as honest as the person who replied.
 
@@ -479,14 +480,17 @@ mode. The pull request says what was checked.
 
 ### D-038: These documents are the source of truth
 
-Status: Accepted 2026-11-01.
+Status: Accepted 2026-11-01. Changed in #310: once the board is linked, it is the source (D-117).
 
 `AGENTS.md` is the entry point for people and agents, and `CLAUDE.md` imports it so Claude Code
-loads it in every session. This file records decisions, and `docs/roadmap.md` records future work,
-known issues and open questions. Each pull request updates them along with the change it makes.
+loads it in every session. Decisions, future work, known issues and open questions live on the
+project's board. Once the board is linked, `docs/decisions.md` and `docs/roadmap.md` are copies its
+owner's agent writes, and a pull request proposes a change as a file (D-117). Each pull request
+updates them, or proposes the change, along with the change it makes.
 
 Cost: these documents are only as good as their upkeep. A pull request that changes a decision
-without updating this file misleads the next agent.
+without proposing the change misleads the next agent, and main's copy lags the board until the
+owner merges the agent's draft.
 
 ### D-039: Owners remove people and delete, before key rotation
 
@@ -506,46 +510,36 @@ or group can remove someone, and the request carries every key wrapped for those
 
 ### D-040: Open tabs reload when the build changes
 
-Status: Accepted 2026-11-01 in #6.
+Status: Accepted 2026-11-01 in #6. Changed 2026-11-30 in #320: the hash covers the service worker.
 
-Every `/api` response carries an `X-WebChat-Build` header that names the running build. On Vercel
-the name is the deployment id. Elsewhere it is `WEBCHAT_BUILD`, or a hash of the built `index.html`.
-Without a built page, as in tests and in development, no header is sent and tabs never reload. The
-page remembers the first value it sees. When a later response carries another, it fetches `/` and
-compares the bundle files under `/assets/`. A tab with the same files keeps the new name and asks
-the service worker to update instead (K-36). A tab whose page loads a new file reloads once it is
-hidden or idle for 30 seconds, and it waits while the composer holds a draft, a message is sending
-or failed, an urgent alert waits, or a doc section or board card is open in its editor
-(`holdReloadWhile` in `client/src/build.ts`; K-63, #141). The reload opens the chat, pane, doc or
-board that was open, through a link such as the `/?chat=` one of a notification click (K-60, #135).
+Every `/api` response carries an `X-WebChat-Build` header: the deployment id on Vercel, otherwise
+`WEBCHAT_BUILD`, or a hash of the built `index.html` and `sw.js`. No built page, no header. When the
+value changes, the page fetches `/` and compares the bundle files under `/assets/`. Same files: it
+keeps the new name and asks the service worker to update (K-36). A new file: it reloads once hidden
+or idle for 30 seconds, waiting while a draft, a sending or failed message, an urgent alert or an
+open editor is held (`holdReloadWhile` in `client/src/build.ts`; K-63, #141). It reopens the open
+chat, pane, doc or board (K-60, #135).
 
-Why: a tab from before a deploy keeps its old code, and a format change makes it show messages it
-cannot decrypt (K-1). A check-in is the only channel to a tab (D-004), so the header rides on it.
+Why: a tab from before a deploy keeps old code and cannot decrypt after a format change (K-1). It
+rides on the check-in (D-004).
 
-Cost: a deploy that changes the page reloads every open tab once, which drops scroll positions and
-any open dialog. Every deploy costs each tab one fetch of the page. A tab with a failed message, an
-undismissed alert or an open editor keeps the old build until they are dealt with. A self-hosted
-server that restarts with the same build does not reload tabs.
+Cost: a deploy that changes the page reloads every open tab once.
 
 ### D-041: Only main deploys from Git
 
 Status: Accepted 2026-11-01 in #7.
 
 `git.deploymentEnabled` in `vercel.json` turns off automatic deployments for every branch but
-`main`. A branch without `vercel.json`, such as one that holds only screenshots, escapes that rule,
-because Vercel reads it from the pushed commit. So the project's settings on Vercel set the Ignored
-Build Step to `[ "$VERCEL_ENV" != production ]`, which skips every build but production. The
+`main`. A branch without `vercel.json`, escapes that, because Vercel reads it from the pushed
+commit. So the Vercel project's Ignored Build Step is `[ "$VERCEL_ENV" != production ]`; the
 `ignoreCommand` in `vercel.json` overrides it, so it runs only on such a branch (#83).
 
-Why: Vercel for GitHub otherwise builds a preview for every push and a production deployment for
-every merge, from Hobby build minutes and the daily deployment cap. A preview of this app is not
-useful. The GitHub connector cannot connect on a preview URL, because the OAuth App has one callback
-URL (D-032). The server runs pending migrations at start (D-010), so a preview that shares the
-production database would apply a branch's new migration before the pull request merges. Changes
-people see are checked locally instead (D-037).
+Why: otherwise every push builds a preview and spends Hobby build minutes. A preview is useless: the
+OAuth App has one callback URL (D-032), and a preview on the production database would run a
+branch's migration (D-010) before merge. Changes people see are checked locally (D-037).
 
-Cost: no preview URL on pull requests. Trying a branch on a real phone, where push needs HTTPS,
-takes a deployment by hand with `vercel deploy`, which the setting does not stop.
+Cost: no preview URL on pull requests. A real phone, where push needs HTTPS, takes `vercel deploy`
+by hand.
 
 ### D-042: A shared pull request is a message with a card inside
 
@@ -588,24 +582,20 @@ member list (R-017). Who added whom shows only from who wrapped each copy, until
 Status: Accepted 2026-11-01 in #13. Replaces the part of D-039 that kept keys the same.
 
 When someone leaves or is removed, the chat gets a new key they never get. The browser that makes it
-wraps it for everyone who stays and encrypts the old key with the new one. The server keeps these
-links in `key_links`, and `ConversationDTO.keyLinks` hands them to members, so the whole history
-stays readable, also for someone added later (D-026, D-043). A page or agent never encrypts with a
-replaced key: it keeps, per chat, every key id a link showed replaced, so a server that drops the
-link cannot make the old key current again (K-43, #146). On removal, the owner's browser makes the new key of every channel, or of the group, in the
-removing request. The server checks under the project's or group's lock that each new key names the
-current one in its link and is wrapped for exactly the people who stay. On leaving, the server sets
-`needs_new_key` on each chat left and refuses messages there with `409 needs_new_key`. The first
-member's browser that checks in or sends makes the key with `PUT /conversations/:id/key`. The others
-get `409 stale_key` and take it. The leaver may have wrapped a member's copy of the old key. It is
-opened without D-015's membership check, since it only goes inside the new key and never encrypts
-again.
+wraps it for everyone who stays and encrypts the old key with it. The server keeps these links in
+`key_links` and hands them out as `ConversationDTO.keyLinks`, so history stays readable, also for
+later joiners (D-026, D-043). A page or agent never encrypts with a replaced key (K-43, #146). On
+removal, the owner's browser makes the new key of every channel, or the group, in the removing
+request; the server checks under the project's or group's lock that it names the current key and is
+wrapped for exactly who stays. On leaving, the server sets `needs_new_key` and refuses messages with
+`409 needs_new_key`. The first member's browser that checks in or sends makes the key with `PUT
+/conversations/:id/key`; others get `409 stale_key` and take it. A copy of the old key the leaver
+wrapped opens without D-015's check; it never encrypts.
 
-Cost: anyone with the current key reads the whole history. After someone leaves, nobody can send in
-that chat until a member's browser makes the key, which waits for a member to be online or for a
-security code check (D-018). Until a page opens the key, a push shows "New encrypted message"
-(D-017). A device signed in after the link was dropped never saw it, and a database restored to
-before a new key leaves its chat unable to send on devices that saw the link.
+Cost: anyone with the current key reads the whole history. After a leave nobody can send until a
+member's browser makes the key (waits for someone online or a code check, D-018). Until then a push
+shows "New encrypted message" (D-017). A dropped link or a restored database can leave a chat
+unsendable on some devices.
 
 ### D-045: People leave on their own, and owners hand over
 
@@ -672,23 +662,22 @@ D-078 makes an exception: an unread urgent message from the last 3 days alerts w
 
 Status: Accepted 2026-11-01 in #17. Supersedes D-046.
 
-A project's owner links a repository by installing the WebChat GitHub App on it and signing in to
-the app once. The server lists the repositories the owner reaches, revokes that token at once, and
-lets the owner link only those, for half an hour. GitHub then sends a signed webhook for every pull
-request event. When a pull request opens, is ready for review, is reopened, merged or closed, the
-server writes a card into each channel that links the repository and pushes it like a message. The
-card is a message of kind "github" with no sender and a plain JSON body. Pages show it with a "Not
-encrypted" mark and rebuild its link from the repository and number (D-042). It names reviewers
-and assignees as GitHub logins, and the viewer's own reads "you". The OAuth App serves only the
-Pull requests pane (D-032 to D-034). Why: a team wants its pull requests in its channel with every
-tab closed. The App gets webhooks and reads pull requests only. The server holds no chat key
-(D-015), and it already reads titles for the pane (D-033).
+A project's owner links a repository by installing the WebChat GitHub App on it and signing in once.
+The server lists the repositories the owner reaches, revokes that token at once, and lets the owner
+link only those, for half an hour. GitHub then sends a signed webhook per pull request event. When
+one opens, is ready for review, reopens, merges or closes, the server writes a card into each
+channel that links the repository and pushes it: kind "github", no sender, plain JSON body. Pages
+mark it "Not encrypted" and rebuild its link (D-042). The OAuth App serves only the pane (D-032 to
+D-034).
+
+Why: a team wants pull requests in its channel with every tab closed; the App only gets webhooks and
+reads pull requests; the server holds no chat key (D-015).
 
 Cost: the cards are the first messages the server writes, not end-to-end encrypted, and a changed
-server could write fake ones; their links still lead only to github.com. The owner registers a
-GitHub App with a public webhook address. A card does not update. Only someone who can install the
-app can link a repository. Cards and pane name no requested team: reading one needs `read:org`, and
-a query that asked without it made GitHub refuse the whole poll.
+server could fake them; links still lead only to github.com. The owner registers a GitHub App with a
+public webhook address. Cards do not update. Only someone who can install the app can link. Cards
+and pane name no requested team, which needs `read:org`; asking without it made GitHub refuse the
+poll.
 
 ### D-051: Drafts and unsent messages stay on the device
 
@@ -761,31 +750,23 @@ fingerprint (D-021).
 
 ### D-055: Versions follow Semantic Versioning and stay at 0.y.z for now
 
-Status: Accepted 2026-11-02 in #25.
+Status: Accepted 2026-11-02 in #25. Changed in #310: release commits build (D-058).
 
-WebChat follows Semantic Versioning 2.0.0. While it is in early development, the major version
-stays 0, and any release may change anything. A version speaks to the people who run WebChat: the
-settings and deploy steps in the README, the Node version `engines` pins (D-013), the stored data
-that migrations upgrade in place (D-010), and tabs that still run the previous build. A change is
-breaking when the person who runs WebChat must act during the upgrade, or when stored data or open
-tabs stop working. The type in a pull request title sets the next version, because the squash merge
-makes the title the commit subject on main (D-035):
+WebChat follows Semantic Versioning 2.0.0, with major 0 in early development, so any release may
+change anything. A version speaks to the people who run WebChat: README settings, the Node `engines`
+pin (D-013), migrations (D-010), tabs on the previous build. Breaking: they must act during the
+upgrade, or stored data or open tabs stop working. The type in a pull request title sets the
+version, since the squash makes it the commit subject (D-035): `fix` bumps the patch, `feat` the
+minor, and a breaking change (`!` or a `BREAKING CHANGE:` footer) also the minor below 1.0.0
+(`bump-minor-pre-major` in `release-please-config.json`). `docs`, `ci` and `chore` make no release
+alone. Release Please (`.github/workflows/release-please.yml`) keeps one release pull request open,
+updating the version files and `CHANGELOG.md`; merging it tags `v0.y.z` and publishes a GitHub
+release, which Vercel builds (D-058). Nobody edits the version or changelog by hand. 1.0.0 is the
+owner's call (Q-4); a `Release-As: 1.0.0` commit body proposes it.
 
-- `fix` bumps the patch, and `feat` bumps the minor.
-- A breaking change, marked with `!` after the type or a `BREAKING CHANGE:` footer, also bumps the
-  minor below 1.0.0 (`bump-minor-pre-major` in `release-please-config.json`).
-- Other types, such as `docs`, `ci` and `chore`, make no release on their own.
-
-Release Please runs on every push to main (`.github/workflows/release-please.yml`). It keeps one
-release pull request open, which updates `package.json`, `package-lock.json` and `CHANGELOG.md`.
-Merging it tags `v0.y.z` and publishes a GitHub release; Vercel does not build that commit (D-058).
-Nobody edits the version or the changelog by hand. Reaching 1.0.0 is the owner's call (Q-4); a
-commit with `Release-As: 1.0.0` in its body proposes it.
-
-Cost: a title with the wrong type gives the wrong version and changelog line. To fix one before the
-release, add a `BEGIN_COMMIT_OVERRIDE` section to the merged pull request's body. Release Please
-opens its pull request with `GITHUB_TOKEN`, so the setting "Allow GitHub Actions to create and
-approve pull requests" must be on, and that pull request starts no other workflow.
+Cost: a wrong type gives a wrong version; fix it with a `BEGIN_COMMIT_OVERRIDE` section in the
+merged pull request's body. Release Please uses `GITHUB_TOKEN`, so "Allow GitHub Actions to create
+and approve pull requests" must be on, and its pull request starts no other workflow.
 
 ### D-056: A 2xx answer whose body does not parse is a failed request
 
@@ -804,24 +785,23 @@ stored it. A retry brings back the stored copy (D-061).
 
 ### D-057: On Vercel, the database calls the GitHub poll every 2 minutes
 
-Status: Accepted 2026-11-02 in #29.
+Status: Accepted 2026-11-02 in #29. Changed in #310: a self-hosted server polls on its timer.
 
 Vercel Hobby runs a cron job at most once a day, so the database keeps the clock. At start on
-Vercel, the server makes sure a Supabase Cron job named `webchat-github-poll` exists; a matching job
-is left alone, even a deactivated one. Every 2 minutes pg_cron runs it, and pg_net calls
-`GET /api/github/poll` with a bearer secret that the server generated and keeps in `webchat.meta`.
-The job reads the secret on every run, so it is not in the job's text. The server enables pg_cron
-and pg_net itself, which Supabase allows its `postgres` role. Every `pollAll` run records its start.
-The pane promises alerts with every tab closed only while the last run is under 10 minutes old, and
-otherwise says alerts need an open tab (K-5). A tab's own poll does not count. A self-hosted server
-polls once at start. Why: those alerts justify the server holding the token (D-033) and must stay
-free (D-003); the database is already part of the free setup. GitHub Actions schedules run at
-most every 5 minutes, are late when GitHub is busy, and stop after 60 days without activity.
+Vercel, the server makes sure a Supabase Cron job `webchat-github-poll` exists. Every 2 minutes
+pg_cron has pg_net call `GET /api/github/poll` with a bearer secret the server generated and keeps
+in `webchat.meta`, read on every run. The server enables pg_cron and pg_net itself. Each `pollAll`
+run records its start. The pane promises alerts with every tab closed only while the last run is
+under 10 minutes old (K-5). A self-hosted server polls at start and every `GITHUB_POLL_SECONDS`
+(D-034).
 
-Cost: the server enables two extensions and adds a job in the owner's database, up to 720 function
-calls a day, about 2% of Hobby's monthly million. Where the role may not enable them, the server
-logs why and the pane says so; `CRON_SECRET` still works. Anyone who can read the database can start
-polls, at most one per account per minute. A paused Supabase project stops the clock.
+Why: these alerts justify holding the token (D-033) and must stay free (D-003). GitHub Actions cron
+runs at most every 5 minutes and stops after 60 days idle.
+
+Cost: two extensions and a job in the owner's database, up to 720 calls a day (about 2% of Hobby's
+monthly million). Where the role cannot enable them, the server logs why and the pane says so;
+`CRON_SECRET` still works. Anyone who can read the database can start polls, at most one per account
+per minute. A paused Supabase project stops the clock.
 
 ### D-058: Vercel skips builds that ship the same app
 
@@ -843,41 +823,35 @@ a second Release Please run to tag.
 
 Status: Accepted 2026-11-03 in #33.
 
-Before `encryptMessage` encrypts the content, it pads it to the smallest power of two from 256
-bytes that holds it, so a ciphertext is 256, 512, 1,024 bytes and so on, plus the AES-GCM tag. The
-server learns which band a message falls in, not its length. A reaction, a reaction taken back and
-a short message all land in the first band and look the same, which the README promises (K-8). The
-padding is one 0x80 byte and then zeros, inside the AES-GCM ciphertext, so it is authenticated with
-the content. The content is JSON, which ends with `}` and never holds a raw zero byte, so
-`decryptContent` tells padded content from the unpadded content of older messages by the last
-byte, and both still open. Nothing in the signed header changes (D-016). `LIMITS.ciphertextLength`
-is the 32 KB band. Doubling bands reveal less than a fixed step, which shows a long message's
-length to within the step, and cost at most half the band in padding.
+Before `encryptMessage` encrypts the content, it pads it to the smallest power of two from 256 bytes
+that holds it, so a ciphertext is 256, 512, 1,024 bytes and so on, plus the AES-GCM tag. The server
+learns the band, not the length. A reaction, a reaction taken back and a short message all land in
+the first band (K-8). The padding is one 0x80 byte and then zeros inside the ciphertext, so it is
+authenticated. Content is JSON, which ends with `}` and holds no raw zero byte, so `decryptContent`
+tells padded from older unpadded content by the last byte, and both open. The signed header does not
+change (D-016). `LIMITS.ciphertextLength` is the 32 KB band. Doubling bands reveal less than a fixed
+step and cost at most half a band.
 
-Cost: every message costs at least 272 bytes of ciphertext, and a message of about 1,000 to 1,800
-bytes of content now pads past the 3,000-byte push payload (D-017) and shows "New message" on the
-lock screen.
+Cost: every message costs at least 272 bytes of ciphertext, and content of about 1,000 to 1,800
+bytes now pads past the 3,000-byte push payload (D-017) and shows "New message" on the lock screen.
 
 ### D-060: The pane names an organization that hides its pull requests
 
 Status: Accepted 2026-11-03 in #34.
 
-An organization that restricts OAuth Apps hides its pull requests from the token until one of its
-owners approves WebChat (D-033). GitHub still answers the poll with the other pull requests, and
-adds one FORBIDDEN error for each one it left out. The error's message names the organization;
-nothing else in the answer does. `graphql` in `server/github.ts` returns those errors next to the
-data, and the poll keeps the organizations they name in the stored lists as `hiddenOrganizations`.
-The pane names them in a banner that links to GitHub's page on asking the owners for approval, and
-the connect card says an organization may need to approve the app.
+An organization that restricts OAuth Apps hides its pull requests from the token until an owner
+approves WebChat (D-033). GitHub still answers the poll with the other pull requests plus one
+FORBIDDEN error per hidden one; only the error's message names the organization. `graphql` in
+`server/github.ts` returns those errors next to the data, and the poll stores the organizations as
+`hiddenOrganizations`. The pane names them in a banner linking to GitHub's page on asking owners for
+approval, and the connect card says an organization may need to approve the app.
 
-Why: course repositories often live in an instructor's organization, and only the owner's approval
-can fix a hidden list, so the pane says so and to whom.
+Why: course repositories often live in an instructor's organization, and only its owner can fix a
+hidden list.
 
-Cost: the server recognizes the restriction by the text of GitHub's error message, which no schema
-fixes. If GitHub rewords it, the banner stops showing. An organization that enforces SAML single
-sign-on hides its pull requests the same way, but its error names no organization, so the pane says
-nothing for it. The banner was built against GitHub's answer as reports describe it, not against a
-real organization.
+Cost: the server matches the text of GitHub's error message; if GitHub rewords it, the banner stops.
+SAML single sign-on hides pull requests the same way but names no organization, so the pane says
+nothing. Not tested against a real organization.
 
 ### D-061: A sender's client id names one message per chat
 
@@ -900,40 +874,38 @@ answers with the first copy's envelope, not the one just sent, which the page ne
 
 ### D-062: An item is claimed with a draft pull request before any code
 
-Status: Accepted 2026-11-03 in #37.
+Status: Accepted 2026-11-03 in #37. Changed in #310: the board gives every number (D-117).
 
 A session that picks a roadmap item claims it on GitHub before it reads or writes code: a branch
 named after the item, an empty commit, and a draft pull request whose title or body names the item.
 `scripts/claim.sh` does this in one command and refuses an item that an open pull request already
 names. Other sessions check the same list before they start. A draft that is abandoned is closed,
-so its item frees up. Decision and roadmap numbers stay sequential; a pull request that merges
-second renumbers its own entry when it resolves conflicts.
+so its item frees up. Once the board is linked, it gives every decision and roadmap number, and a
+session never takes one (D-117).
 
 Why: GitHub's open pull requests are the only state every session can see, so the claim has to be
 there, and first.
 
 Cost: every pull request starts with an empty commit, which the squash merge drops. A claim depends
 on the item id appearing in the branch name and the pull request text, so the script insists on
-both. Numbers for decisions still race, which costs the loser a rename at merge time; the CI check
-in D-063 fails on a duplicate `D-0xx` heading and catches that earlier.
+both.
 
 ### D-063: A check fails a pull request that repeats a decision or roadmap id
 
-Status: Accepted 2026-11-03 in #38.
+Status: Accepted 2026-11-03 in #38. Changed in #310: main's ruleset requires the check.
 
-The `doc-ids` workflow (`.github/workflows/doc-ids.yml`) runs on every pull request. It fails when
+The `checks` job of `.github/workflows/ci.yml` runs it on every pull request and on main, before the
+build steps, which a docs-only change skips. It fails when
 `docs/decisions.md` has two `### D-0xx:` headings with the same number, or `docs/roadmap.md` has two
 `### K-n:`, `### R-nnn:` or `### Q-n:` headings with the same id. It is a few lines of `grep` and
-`sort | uniq -d`, so it adds no dependency. The error names the file and the repeated id, and the
-pull request that merges second renumbers its own entry, as AGENTS.md says.
+`sort | uniq -d`, so it adds no dependency. The error names the file and the repeated id.
 
-Why: sessions take "the next free number" in parallel, and git sees no conflict when the two
+Why: sessions took "the next free number" in parallel, and git sees no conflict when the two
 entries land in different places in the file.
 
-Cost: the check sees only the pull request's merge with main at the time it runs. Two open pull
-requests that take the same number both pass until one merges, and the second has to be updated from
-main to run the check again. Mark the check required in the branch rules, with "Require branches to
-be up to date", or a red result will not stop the merge.
+Cost: the check sees only the pull request's merge with main at the time it runs. Main's ruleset
+requires it on a branch that holds the newest main (D-076), so a pull request that fell behind runs
+it again before it lands. Once the board gives every number (D-117), it guards hand edits only.
 
 ### D-065: One channel name rule for the page and the server
 
@@ -953,21 +925,18 @@ names change more than people expect. The dialog shows the result before it crea
 Status: Accepted 2026-11-03 in #52.
 
 Register, login, the upgrade, the key backup and setting keys share one limit per IP address: 20
-attempts in a fixed window of 15 minutes. Each attempt counts before it runs. When it succeeds, the
-route gives the hit back with `returnRateLimit` in `server/db.ts`, before it answers, not on the
-response's `finish` event, because a Vercel function may stop once its answer is sent. Only
-failures stay counted: a wrong password, an unknown user, a wrong invite code, a taken username, or
-a request that does not parse. A class that signs up together behind one campus address does not
-lock itself out (K-14).
+attempts in a fixed 15-minute window. Each attempt counts before it runs. On success the route gives
+the hit back with `returnRateLimit` in `server/db.ts`, before it answers, not on `finish`, because a
+Vercel function may stop once it answers. Only failures stay counted: wrong password, unknown user,
+wrong invite code, taken username, unparseable request. A class signing up behind one campus address
+does not lock itself out (K-14).
 
-Why: counting first keeps the check atomic. Counting only after a failure would let a burst of
-parallel guesses all pass before any was recorded. Raising the limit for everyone would give
-guessers more tries too.
+Why: counting first keeps the check atomic; counting after a failure would let parallel guesses all
+pass.
 
-Cost: a full window still blocks everyone behind that address, the right password included. One
-student who types 20 wrong passwords locks out the rest of the class for up to 15 minutes. The
-first sign-in of an account from before encryption counts as a failure, because it answers
-"upgrade required".
+Cost: a full window blocks everyone behind that address, the right password included: 20 wrong
+passwords lock out the class for up to 15 minutes. The first sign-in of an account from before
+encryption counts as a failure, because it answers "upgrade required".
 
 ### D-069: A check-in answer older than a change on the page is dropped
 
@@ -1040,29 +1009,17 @@ two tabs that send to one chat at once still race.
 
 Status: Accepted 2026-11-03. Reservation by tag added in #149. Changed in #167 (R-040), #221 and #262.
 
-Once the project's board is linked to this repository, its docs are copies and D-117 holds instead:
-a pull request proposes its change as a file, the board gives every number, and the reservations
-and housekeeping pull requests stop. Until then, a pull request that finishes a roadmap item changes
-only that item's status line, in place. It does not move the entry to Done or add a row to the Done
-table; a housekeeping pull request does both for every finished item at once. New decision entries go at the end of their topic section,
-and `.gitattributes` merges `docs/decisions.md` with git's union driver. `scripts/claim.sh` takes a
-decision number as a third argument, refuses one that an open pull request already reserves, then
-pushes the tag `reserve/D-xxx`. The remote creates a tag only once, so of two claims seconds apart,
-which both passed the check, only one gets the number: #144 and #145 both took D-109 that way.
-`ci.yml` runs typecheck, the tests and the build, and `doc-ids.yml` the id check (D-063), on every
-pull request and on main. A change to `docs/` or Markdown alone skips the first three, which read
-none of those files, so it holds no runner; `doc-ids` still checks it.
+`ci.yml` runs typecheck, tests and build, and `doc-ids.yml` the id check (D-063), on every pull
+request and on main. A change to `docs/` or Markdown alone skips the first three. GitHub's merge
+queue needs a repository an organization owns, so main's ruleset requires the checks to pass on a
+branch that holds the newest main.
 
-Why: a status line changed in place touches different lines for different items, so parallel merges
-go through clean. The union driver is safe for `decisions.md` because entries are never deleted. It
-is not used for the roadmap, where entries move: union would restore what one side removed.
+The board is linked, so D-117 replaced the rest of this decision: status lines edited in place, the
+union merge driver for `docs/decisions.md`, housekeeping pull requests, and decision numbers that
+`scripts/claim.sh` reserved with `reserve/D-xxx` tags. A number reserved then stays taken.
 
-Cost: the Done section and its table lag behind until the next housekeeping pull request, so the
-status lines are the current index. The union driver can interleave two entries added at the same
-place in an odd order, which the next edit tidies. A merge queue needs a repository an organization
-owns, so main's ruleset requires the checks to pass on a branch that holds the newest main: every
-merge puts the other open pull requests behind, and each merges main and runs the checks again
-before it lands. A number whose claim is closed stays taken.
+Cost: each merge puts the other open pull requests behind, and each must merge main and run its
+checks again.
 
 ### D-077: A request gives up when its answer has not started after a minute
 
@@ -1119,21 +1076,18 @@ to 5,760 calls a day. Without pg_cron and pg_net, an urgent message rings once.
 
 Status: Accepted 2026-11-03 in #71.
 
-Each device makes one account, and the browser counts as the device. Signing up, signing in and
-signing out set the `webchat_device` cookie. It holds only `1` and lasts 400 days, the most
-browsers allow, and each sign-in starts the 400 days again. Sign-up refuses a browser that sends it,
-with "This device already has a WebChat account." Signing in to another account on the same device
-still works.
+Each device makes one account, and the browser counts as the device. Signing up, in and out set the
+`webchat_device` cookie: value `1`, 400 days (the browser maximum), restarted at each sign-in.
+Sign-up refuses a browser that sends it, with "This device already has a WebChat account." Signing
+in to another account on the same device still works.
 
-Why: the owner wants one device, one account. A web page cannot read a hardware id. A limit per IP
-address would stop a class that signs up together behind one campus address, which D-068 protects.
-A browser fingerprint would make phones of the same model look like one device. A cookie without an
-id cannot tie a device to an account.
+Why: the owner wants one device, one account. A page cannot read a hardware id. An IP limit would
+stop a class behind one campus address, which D-068 protects. A fingerprint would merge phones of
+one model. A cookie without an id cannot tie a device to an account.
 
-Cost: it is easy to get around. A private window, another browser, or clearing the site's data
-allows one more account. Someone who signs in on a friend's phone or a shared computer stops that
-browser from signing up for 400 days. Testing two accounts still needs two hosts, such as
-`alice.localhost` and `bob.localhost`.
+Cost: easy to get around: a private window, another browser or cleared site data allows one more
+account. Signing in on a friend's phone or shared computer blocks that browser's sign-ups for 400
+days. Testing two accounts needs two hosts, such as `alice.localhost` and `bob.localhost`.
 
 ### D-081: Docs live in a project, keyed by #general, with one editor per section
 
@@ -1155,16 +1109,16 @@ newest (D-020). Docs are Markdown only, exported only as PDF through print.
 
 ### D-082: The project board is two docs whose sections are cards
 
-Status: Accepted 2026-11-04 in #75, changed in #166 (R-041), #167 (R-040) and #188.
+Status: Accepted 2026-11-04 in #75, changed in #166 (R-041), #167 (R-040), #188 and #310: the lanes of #299 (D-158).
 
 A project's board (R-021) is two docs, Decisions and Roadmap, whose sections are cards, each with
 its lock and history (D-081). A `board` field in the sealed title marks them, so the server cannot
 tell a board from a doc, and the sidebar leaves them out of Docs. The first card added makes them.
 A card's number, title and status come from its first two lines, `### D-3: Title` and `Status:
-Accepted 2026-11-04.`, as in `docs/decisions.md`. The Roadmap shows lanes, Ready, Running and In
-review, and still reads `Next`, `Planned` and `In progress` in them. `addCard` marks a card's first
-revision `opened`, so its author owns it (the board-lanes decision). "Copy as Markdown" gives a
-column as a linked repository's copy (D-117). Why: no migration or key code.
+Accepted 2026-11-04.`, as in `docs/decisions.md`. The Roadmap shows the lanes Idea, Ready, Running
+and In review, with Done on request; the Decisions show Proposed and Accepted, with Superseded on
+request (D-150). `addCard` marks a card's first revision `opened`, so its author owns it. "Copy as
+Markdown" gives a column as a linked repository's copy (D-117). Why: no migration or key code.
 
 Cost: a page from before the title lock (D-116) could take a number twice, which the board warns
 about. Two tabs making a board doc at once make two: the board shows the oldest, the other is in
@@ -1172,25 +1126,21 @@ Docs. Status is wording, not a field, so an unknown status sorts with the open i
 
 ### D-083: A work tool's palette and type
 
-Status: Accepted 2026-11-04 in #77 (R-022), the first step of the rebrand. Changed in #252 for Astryx (docs/decisions/new-astryx-migration.md). Changed in #254 to warm neutrals.
+Status: Accepted 2026-11-04 in #77 (R-022), the first step of the rebrand. Changed in #252 for Astryx (docs/decisions/new-astryx-migration.md). Changed in #254 to warm neutrals. Changed in #310: the icons follow the accent, and the chat's composer and bubbles have rounder corners (#295).
 
-The page uses warm neutrals, in the manner of an editor such as Cursor, with one orange accent
-(`#c2410c` light, `#f97a3d` dark). Light mode is an off-white with a hint of yellow, and dark mode
-a warm near black. Success has its own green, `--ok`, so passed checks, added lines and the online
-dot do not borrow the accent. The sidebar is tinted and sets `--panel`, `--panel-2` and `--hover`
-to its own shades, and points Astryx's surface tokens at them, so every row and field inside it
-follows. Panels are flat: a 1px line, no shadow. Only dialogs, toasts and the reaction tray cast
-one. Every corner, avatars included, has the 6px `--radius`. Small status dots stay round. Avatar
-colors are muted and warm, so they sit with the palette. On a wide screen the messages and the
-composer keep an 860px reading column. The fonts are the system's, so the page loads nothing from
-a font host. These variables live in `styles.css`, and `astryxTheme.ts` points Astryx's tokens at
-them, so a color or corner still changes in `styles.css` alone. Astryx sets the type scale.
+One orange accent, `#c2410c` light and `#f97a3d` dark, on warm neutrals: off-white with a hint of
+yellow, and a warm near black. Success has its own green, `--ok`,. The sidebar sets `--panel`,
+`--panel-2` and `--hover` and points Astryx's surface tokens at them. Panels are flat, a 1px line
+with no shadow; only dialogs, toasts and the reaction tray cast one. Every corner, avatars included,
+has the 6px `--radius`, except the chat's pill composer and 12px bubbles (#295). Messages and
+composer keep an 860px column. Fonts are the system's. The variables live in `styles.css` and
+`astryxTheme.ts` points Astryx's tokens at them, so a color or corner changes in `styles.css` alone.
 
-Why: the features are for project work, but the look said consumer messenger. The cool gray and
-indigo still read as a generic dashboard; warm neutrals read as a tool for writing and code.
+Why: the look said consumer messenger for project work; cool gray and indigo read as a generic
+dashboard.
 
-Cost: people and projects share one avatar shape. The favicon, the installed app's icon and the
-`theme-color` meta tag are still teal.
+Cost: people and projects share one avatar shape. The favicon, installed app icons and `theme-color`
+take the light accent, in dark mode too.
 
 ### D-084: Messages are one feed, not bubbles
 
@@ -1201,22 +1151,20 @@ change was reverted, so messages stay in bubbles and no decision replaced it.
 
 ### D-085: An agent runtime is a member account, and its daemon a headless client
 
-Status: Accepted 2026-11-05 in #85, changed in #130 and #147.
+Status: Accepted 2026-11-05 in #85, changed in #130 and #147. Changed in #310: the keyholder of D-151 holds the account.
 
 A coding agent a student runs for a project (R-027) joins as an account of its own, made by pairing
-with its owner since #100 (D-093). Its daemon, a headless client in `agent/`, uses the page's `/api`
-routes and keeps its keys, login key, session cookie and pins in `~/.webchat/<name>/account.json`,
-or the Claude Code plugin's data folder (D-092). It checks in with `POST /api/sync` every 15
-seconds, opens keys and messages, sends sealed messages and edits doc sections under the section
-lock, with code ported from `client/src/chat.ts` and the page's key checks in `shared/keyring.ts`
-(K-40). Since #130 its check-ins say nothing about runs: it runs several cards at once (D-099), and
-the owner's pane counts them from the run messages. Why: rule 5 gives keys only to members, and the
-owner's keys would expose their direct messages.
+with its owner (D-093). Its keyholder, a headless client in `agent/` that runs as the role account
+`_webchat` (D-151), uses the page's `/api` routes and keeps its keys, login key, session cookie and
+pins in `~/.webchat/laptop/account.json` . It checks in with `POST /api/sync` every 15 seconds, or
+every 60 after an idle hour (D-141), sends sealed messages and edits doc sections under the section
+lock, using code from `client/src/chat.ts` and `shared/keyring.ts` (K-40). Why: rule 5 gives keys
+only to members; the owner's keys would expose their direct messages.
 
-Cost: one account per runtime. Private keys sit in a file in the clear, readable only by its owner,
-since Node has no unexportable key store (README lists this). Two daemons must not share an account
-file. The daemon never makes keys, so after a removal (D-044) it waits for a member's browser. The
-busy columns of migrations 14 and 18 are unused.
+Cost: one account per runtime. Private keys sit in a file in the clear, readable only by the role
+account (Node has no key store). Two keyholders must not share an account file. The agent never
+makes keys; after a removal (D-044) it waits for a member's browser. The busy columns of migrations
+14 and 18 are unused.
 
 ### D-086: A run is a request message and the reports that name it
 
@@ -1243,29 +1191,19 @@ Status: Accepted 2026-11-05 in #94 (R-028).
 `DELETE /api/auth/account` deletes the signed-in account. The server treats it as leaving every
 group and channel at once (D-044, D-045): the person's member rows and wrapped keys go, and each
 chat needs a new key before anyone sends again. It refuses, with `owner`, while the person owns a
-project or group with other people in it, so they hand it over or delete it first. Groups and
-projects with nobody else in them are deleted, and so are the person's direct chats. Sessions,
-push subscriptions, Bark and GitHub links go too. The `users` row stays, with `deleted_at` set, the
-display name "Deleted account", the username `deleted-<id>`, an empty password hash and no keys. A
-deleted id counts as "Person not found" wherever someone would key a chat for it. The answer clears
-the session cookie and the device cookie of D-080.
+project or group with other people in it. Chats with nobody else in them are deleted, direct chats
+too, with sessions and push, Bark and GitHub links. The `users` row stays, with `deleted_at` set,
+the display name "Deleted account", the username `deleted-<id>`, an empty password hash and no keys.
+A deleted id is "Person not found" when keying a chat. The answer clears the session cookie and the
+device cookie of D-080. Why: `messages.sender_id`, docs and revisions point at the row.  A hyphen is
+not allowed in usernames, so nobody can sign up as the stand-in.
 
-Why: `messages.sender_id`, docs and revisions point at the row, and other members keep their copy
-of what the person wrote, so the row has to stay for those messages to keep a sender. Leaving is
-the one path that already rotates keys the way rule 5 demands, so deletion reuses it instead of
-adding a second. The username is freed because a name is the person's, not the server's; a hyphen
-is not allowed in usernames, so nobody can sign up as the stand-in. The device cookie is cleared
-because the device has no account any more, which is what D-080 counts.
-
-Cost: a direct chat is deleted for the other person too, since a direct chat with one member has
-nobody to name it. Someone can delete an account and sign up again on the same device, which is
-one way around D-080's one account per device; the invite code still gates it. The page shows
-"Deleted account" on old messages, and pickers hide those rows, but their ids stay in the users list
-every page loads. Deleting asks for a confirm, not the password.
+Cost: a direct chat is deleted for the other person too. Deleting and signing up again on the same
+device sidesteps D-080; the invite code still gates it.
 
 ### D-089: An agent runs the cards its owner hands it
 
-Status: Accepted 2026-11-05 in #95 (K-42, K-45).
+Status: Accepted 2026-11-05 in #95 (K-42, K-45). Changed in #310: the run's status is the card's status line (D-100), and the agent's own login runs it (D-092).
 
 An agent account belongs to the owner who approved its pairing (D-093, since #100). The server keeps
 the owner on the account, and the sync fingerprint (D-021) carries it. A card's play button lists
@@ -1273,32 +1211,28 @@ only the viewer's own agents, and none while someone holds the card's lock. The 
 owner's id and pins the keys the pairing proved. It runs a request only when the owner sent it,
 proved by signature against the pins. The owner's page signs the send time into `run`; the daemon
 refuses a time over 10 minutes from its own clock, or none. Others' requests fail with a report. The
-brief holds the card as on the board and every decision. The run card in #general is the run's
-status. Why: a username allow list trusts the server (K-42, K-45).
+brief holds the card as on the board and every decision. The card's status line is the run's
+status (D-100). Why: a username allow list trusts the server (K-42, K-45).
 
-Cost: the owner vouches for card and decisions by clicking; a teammate's text runs with the owner's
-credentials. The `agent` column of migration 13 is unused. A teammate's agent was R-029, which was dropped.
+Cost: the owner vouches for card and decisions by clicking; a teammate's text runs with the agent's
+GitHub login. The `agent` column of migration 13 is unused. A teammate's agent was R-029, which was dropped.
 
 ### D-090: Documents say the current state, and an area's rules load with its code
 
 Status: Accepted 2026-11-05 in #97.
 
 AGENTS.md holds only what the code cannot say: where the knowledge lives, the commands, the rules
-that must hold, and the process. It has no map of the code; agents read the repository. The
-constraints of each area live in `.claude/rules/<area>.md` behind a `paths` filter, one line per
-constraint ending in its decision number, so Claude Code loads them when the area's files are
-edited and any other agent reads the one file for its area. A decision entry states the decision
-as it stands, why, and the cost, in at most 12 lines; a change rewrites the entry and git keeps the
-history. A finished roadmap item becomes one row in the Done table and its entry goes. The pull
-request template asks how the change was tested and how to undo it.
+that must hold, and the process. It has no map of the code. The constraints of each area live in
+`.claude/rules/<area>.md` behind a `paths` filter, one line per constraint ending in its decision
+number, so Claude Code loads them when the area's files are edited. A decision entry states the
+decision as it stands, why, and the cost, in at most 12 lines; a change rewrites the entry and git
+keeps the history. A finished roadmap item becomes one row in the Done table and its entry goes. The
+pull request template asks how the change was tested and how to undo it. Why: on 2026-11-05 the
+three documents an agent was told to read came to about 55,000 tokens, and entries narrated every
+pull request, so agents met several versions of the truth.
 
-Why: on 2026-11-05 the three documents an agent was told to read came to about 55,000 tokens, and
-entries narrated every pull request that touched them, so agents met several versions of the truth
-and picked one. The Claude Code team keeps its shared instruction file near two thousand tokens,
-scopes area rules by path, and rewrites instead of appending.
-
-Cost: how a decision changed is in git history, not in the entry. A rules file and the log can
-drift apart, and the doc-ids check does not read the rules files.
+Cost: how a decision changed is in git history, not in the entry. A rules file and the log can drift
+apart, and the doc-ids check does not read the rules files.
 
 ### D-091: The rules that a test can state have one
 
@@ -1306,20 +1240,16 @@ Status: Accepted 2026-11-05 in #98.
 
 Rules 3, 6, 7 and 8 of "Rules that must hold" in AGENTS.md each have a test, so breaking one fails
 `npm test` and the pull request. `test/rules.test.ts` keeps one SHA-256 per entry of `MIGRATIONS`
-and compares them in order, so an edit, a reorder or a removal fails and a new migration appends
-one line, which the failure prints; the same file fails on `req.query` outside a comment under
-`server/` and `api/`. `test/chat.test.ts` sends the longest message and checks that the push
-payload is at most 3,000 bytes with no envelope and no plain text. `test/github.test.ts` fails any
-`/api/github` answer that carries a GitHub token. Rules 1, 2, 4 and 5 hold for every future change
-rather than one path, so no test states them in general; the chat and e2ee tests cover the paths
-that exist.
+and compares them in order, so an edit, a reorder or a removal fails and a new migration appends one
+line, which the failure prints; it also fails on `req.query` outside a comment under `server/` and
+`api/`. `test/chat.test.ts` sends the longest message and checks that the push payload is at most
+3,000 bytes with no envelope and no plain text. `test/github.test.ts` fails any `/api/github` answer
+that carries a GitHub token. Rules 1, 2, 4 and 5 hold for every future change, so no test states
+them in general. Why: a rule in prose depends on a reader (D-090).
 
-Why: AGENTS.md said that breaking a rule is a bug even when every test passes, which named the gap:
-a rule in prose depends on a reader, and D-090 concluded that such a rule belongs in a test or CI.
-
-Cost: the hash covers the SQL without its comments and spacing, so a comment fix passes but so
-would a change hidden in a comment that the SQL later reads; none does. An alias such as `const r = req; r.query` passes the text check. The token
-check sees only the routes the GitHub tests call.
+Cost: the hash covers the SQL without comments and spacing, so a comment fix passes, as would a
+change hidden in a comment that the SQL later reads; none does. An alias such as `const r = req;
+r.query` passes the text check. The token check sees only the routes the tests call.
 
 ### D-092: The agent's keyholder pushes each run's branch and opens its draft
 
@@ -1340,41 +1270,37 @@ reviews the draft. A Claude Code plugin no longer hosts the agent: its last rele
 
 ### D-093: An agent pairs through a one-time code, and runs only in the repository its owner signed
 
-Status: Accepted 2026-11-05 in #100. The code carries the address since #101 (R-031), changed in #131.
+Status: Accepted 2026-11-05 in #100. The code carries the address since #101 (R-031), changed in #131. Changed in #310: the keyholder checks in (D-094).
 
 The owner's page shows 128 random bits as a code, after its own address as `<address>#<code>`, so
 the agent needs no address setting and a browser never sends the code. The agent sends new keys and
 a random login key with an HMAC of the keys under the code, filed under the code's SHA-256. The page
 checks the HMAC; on approval the server makes the owner's agent account, with a random username and
 no key backup. The approval carries an HMAC of the owner's id and keys and the agent's keys, which
-the agent checks and pins. A pairing works once and lapses after 10 minutes. A plugin's check-ins
-name the GitHub repositories its laptop has folders for (D-094); the page signs the one its menu
-showed into the request, and the plugin runs it only in that repository's folder (D-101, D-108). An
-agent remembers each request's signed client id while it could run, across restarts (K-47). Why: no
-invite code, password or security code to compare.
+the agent checks and pins. A pairing works once and lapses after 10 minutes. The keyholder's
+check-ins name the GitHub repositories its laptop has folders for (D-094); the page signs the one
+its menu showed into the request, and the agent runs it only in that repository's folder (D-101,
+D-108). An agent remembers each request's signed client id while it could run (K-47).
 
-Cost: the server sees which repositories an agent's laptop has folders for, for those its owner
-connected or had cloned (D-101). Deleting an account deletes its agents. A new code makes a new
-account, and the old one stays, asleep.
+Cost: the server sees which repositories an agent's laptop has folders for (D-101). Deleting an
+account deletes its agents. A new code makes a new account, and the old one stays, asleep.
 
 ### D-094: One agent process serves every folder on its laptop
 
 Status: Accepted 2026-11-05 in #104, rewritten in #131 (R-036), changed in #132 and #209 (docs/roadmap/new-locked-room.md). The doorbell went in #117 (D-097).
 
 The keyholder starts with no folder, and serves every folder the owner connected or had cloned
-(D-101, D-108); a second process on the same data folder waits for the lock and takes over when the first
-ends. It keeps one copy of the account, the harnesses' settings it sends, the watched pull requests and
-the conversations in `laptop/` of its data folder, and a mark per repository under `repos/`. One
-check-in names every repository with a folder, which `agent_repos` keeps with its last check-in, and the
-level of what the laptop can do, which the agent's own row keeps (migration 20); a folder it no longer
-names leaves at once (#132). A request for a repository with no folder waits for its owner to have it
-cloned. Why: a student with three projects should need one agent, and be able to work on a repository
-never cloned on the laptop.
+(D-101, D-108); a second process on the same data folder waits for the lock and takes over when the
+first ends. It keeps one copy of the account, the harnesses' settings it sends, the watched pull
+requests and the conversations in `laptop/` of its data folder, and a mark per repository under
+`repos/`. One check-in names every repository with a folder, which `agent_repos` keeps with its last
+check-in, and the level of what the laptop can do, which the agent's own row keeps (migration 20); a
+folder it no longer names leaves at once (#132). A request for a repository with no folder waits for
+its owner to have it cloned. Why: a student with three projects should need one agent.
 
-Cost: the server learns that the agent is online while the keyholder runs and the runner, which works in
-the owner's folders, is connected, and the names of its folders, never a path. The `agent_repo` column of
-migration 17 and the copies of the account per repository from before are unused. A repository unseen for
-30 days leaves the menu.
+Cost: the server learns that the agent is online while the keyholder runs and the runner is
+connected, and the names of its folders, never a path. The `agent_repo` column of migration 17 is
+unused. A repository unseen for 30 days leaves the menu.
 
 ### D-096: The owner deletes a channel, but never #general
 
@@ -1393,42 +1319,42 @@ owner links it again. Whoever made a channel cannot delete it unless they own th
 
 ### D-097: An agent works in conversations with its owner, each run by a harness the runner starts
 
-Status: Accepted 2026-11-06 in #117, proposed in #112 (R-035). Its spike in #114 checked it on Claude Code 2.1.318. Card runs moved to it in #117. Changed in #165 (R-039) and #209 (docs/roadmap/new-locked-room.md).
+Status: Accepted 2026-11-06 in #117, proposed in #112 (R-035). Its spike in #114 checked it on Claude Code 2.1.318. Card runs moved to it in #117. Changed in #165 (R-039), #209 (docs/roadmap/new-locked-room.md) and #310 (own setup, D-157).
 
-The owner talks with an agent in the Agents pane, in their direct chat. A prompt is an encrypted message
-whose signed field names the repository and, for a card, a hash of the brief the owner saw. The runner
-answers each turn with the harness the owner linked. Claude Code runs as `claude -p --restricted`, which
-reads only managed settings, a settings file the runner writes again before each turn, and what the owner
-chose of their CLAUDE.md and skills (D-115). That file requires the sandbox, blocks reads outside the
-working directories, lets the shell reach only the npm registry (the model reaches the run's own dev server
-through the browser alone, docs/decisions/new-dev-server-sandbox.md), and denies each credential variable by
-name. The turn ends in a JSON answer that the keyholder acts on; a reply resumes the session. A card's
-conversation works in a worktree and opens a draft; a prompt may only answer. A harness no longer proves
-that its shell cannot read the agent's secrets: the keyholder's account holds them
-(docs/decisions/locked-room.md), and a sandbox that lets the shell read more is a warning in Settings.
+The owner talks with an agent in the Agents pane. A prompt is an encrypted message whose signed
+field names the repository and, for a card, a hash of the brief the owner saw. Claude Code runs as
+`claude -p --restricted`: only managed settings, a file the runner rewrites each turn, and what the
+owner chose of their CLAUDE.md and skills (D-115). That file requires the sandbox, blocks reads
+outside the working directories, lets the shell reach only the npm registry
+(docs/decisions/new-dev-server-sandbox.md) and denies each credential variable by name. The owner's
+own setup runs without `--restricted` and that file (D-157); a card run never does. A card's
+conversation works in a worktree and opens a draft; a prompt may only answer. The keyholder's
+account holds the secrets (docs/decisions/locked-room.md); a looser sandbox is a Settings warning.
+
 Why: a plain `-p` run loads the repository's hooks, and the owner can prompt from a phone.
 
-Cost: nobody watches a run live, and a turn waits up to 15 seconds for a check-in. A page a harness reads
-could make it leak repository code. A settings value Claude Code stops accepting drops the sandbox without
-a word. It replaces D-092's doorbell and D-095's monitor mark.
+Cost: nobody watches live; a turn waits up to 15 seconds for a check-in. A page a harness reads
+could make it leak repository code. A setting Claude Code stops accepting drops the sandbox
+silently.
 
 ### D-099: An agent refuses a second request for the card it runs
 
-Status: Accepted 2026-11-05 in #115 (K-51), changed in #130 (R-037).
+Status: Accepted 2026-11-05 in #115 (K-51), changed in #130 (R-037). Changed in #310: runs use the linked harnesses and the agent's own login.
 
-An agent runs several cards at once, with no cap, each in its own worktree and background Claude
-(D-092), and each card once. A request from its owner for the card it is running fails at once
-with "K-1 is already running.", and nothing starts: no run and no worktree. A copy starts no run. A
-request for another card runs beside it. A round of fixes waits while its card runs. The check
-follows the owner and send-time checks. A card is the board's doc and section, since two projects
-can each have a K-1. A run that ended, however it ended, no longer counts, so the owner runs the
-card again at once. Why: two tabs or two devices can each send before they sync, the server cannot
-read which card a request names (D-014), so the agent catches the copy; and students hand an agent
-several cards and expect them all to start.
+An agent runs several cards at once, with no cap, each in its own worktree and harness session
+(D-092, D-119), and each card once. A request from its owner for the card it is running fails at
+once with "K-1 is already running.", and nothing starts: no run and no worktree. A copy starts no
+run. A request for another card runs beside it. A round of fixes waits while its card runs. The
+check follows the owner and send-time checks. A card is the board's doc and section, since two
+projects can each have a K-1. A run that ended, however it ended, no longer counts, so the owner
+runs the card again at once. Why: two tabs or two devices can each send before they sync, the
+server cannot read which card a request names (D-014), so the agent catches the copy; and students
+hand an agent several cards and expect them all to start.
 
-Cost: five cards are five sandboxed Claudes on one laptop and five drafts pushed with the owner's
-login. A copy that reaches the agent after the first run ended runs as a request of its own. A
-request in the same check-in as a cancel is refused, since the cancelled run has not stopped yet.
+Cost: five cards are five sandboxed harness sessions on one laptop and five drafts pushed with the
+agent's GitHub login. A copy that reaches the agent after the first run ended runs as a request of
+its own. A request in the same check-in as a cancel is refused, since the cancelled run has not
+stopped yet.
 
 ### D-100: A card shows its latest run, and its status line follows the run
 
@@ -1464,46 +1390,46 @@ seconds. A repository whose folder is gone stays in the play menu, asleep, for 3
 
 ### D-102: A conversation is a prompt and the messages that name it
 
-Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160.
+Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157).
 
 The owner talks with their agent in their direct chat. A prompt is a message whose sealed `prompt`
 field names the project and, unless it links none, one of its repositories. Replies, cancels,
-answers and failures name the prompt's client id, which its sender signs, unlike the server's
-message id. The agent heeds only its owner's prompts, replies and cancels, in that direct chat, with
-a signed send time within 10 minutes, once each (D-089, K-47). The laptop's window answers from the
-named repository's folder (D-094), and a reply it cannot place hears so. Each conversation is one
-background Claude session in a scratch copy: a repository of its own in the temp folder, holding
-one commit of origin's default branch, so a turn moves none of the owner's branches and nothing
-from it is pushed. Every turn fetches. When the branch moved, the copy moves to it and drops what
-Claude changed there, and the reply names both commits, so Claude rereads the code instead of
-trusting what it remembers. A question about a board alone runs in an empty folder, with the board
-and the decisions the team holds (R-038). A reply resumes the session; turns run one at a time, and
-a cancel stops them. A long answer comes as messages of at most 4,000 characters. A conversation
-left for 24 hours ends, and its copy goes. Why: the owner asks from a phone, and the chat keeps it
-encrypted.
+answers and failures name the prompt's client id, which its sender signs. The agent heeds only its
+owner's prompts, replies and cancels, with a signed send time within 10 minutes, once each (D-089,
+K-47). It answers from the named repository's folder (D-094). Each conversation is one session of
+its harness (D-119) in a scratch copy: a temp-folder repository with one commit of origin's default
+branch, so no owner branch moves and nothing is pushed. Every turn fetches; if the branch moved, the
+copy moves and drops the model's changes, and the reply names both commits. The owner's own setup
+uses their folder, no copy, no fetch (D-157). No folder runs in an empty one (R-038, D-103). A reply
+resumes the session until its owner hands it to another harness (D-156). Turns run one at a time,
+and a cancel stops them. Answers split at 4,000 characters. A conversation idle for 24 hours ends.
 
-Cost: an answer waits up to 15 seconds for a check-in, plus the turn. Every turn fetches origin,
-and a reply after a merge loses what Claude changed in the copy. An answer cut inside a code block shows as two messages.
+Why: the owner asks from a phone, and the chat keeps it encrypted.
+
+Cost: an answer waits up to 15 seconds for a check-in, plus the turn. A reply after a merge loses
+the model's changes in the copy.
 
 ### D-103: The owner asks their agents in a Coding agents pane, by project
 
-Status: Accepted 2026-11-06 in #120 (R-035), rewritten in #132 (R-038) and #155.
+Status: Accepted 2026-11-06 in #120 (R-035), rewritten in #132 (R-038) and #155, changed in #307 to allow a chat outside every project, and to allow one with no folder. Changed in #310: an older agent, not plugin.
 
-A Coding agents row sits at the top of Chats for every user, and agents connect in its pane; a
-board with none of theirs points there. Their direct chats with their agents leave the list, and
-their unread counts move to the row. The pane lists the user's
-projects, each with its linked repositories (D-050) and where the agent stands on each: ready, no
-copy yet, or asleep, with Forget for a folder. Then come its conversations, newest first. A project
-the agent is not in offers to add it. The Ask box asks in one project and one of its repositories,
-or its board alone when it links none, and signs both into the prompt. It sends only to an agent
-whose laptop names `AGENT_LEVEL.answers`; an older plugin gets the steps to update. While a turn
-runs, Send turns into Stop. A question a day old shows Ended (D-102). Why: students think in
-projects, and the agent's worth is that it knows the project's board, decisions and code.
+A Coding agents row tops Chats for every user; agents connect in its pane, and a board with none
+points there. Direct chats with agents leave the list; their unread counts move to the row. The pane
+lists the user's projects, each with its linked repositories (D-050) and where the agent stands on
+each: ready, no copy yet, or asleep, with Forget for a folder. The Ask box asks in one project and
+one of its repositories, or its board alone when it links none, and signs both into the prompt. It
+can also ask in No project, naming a connected folder or, with No folder, none, so the brief holds
+no board; only an agent whose level names `AGENT_LEVEL.anywhere` gets such a prompt. No project is
+the default when the agent is in none of the user's projects. It sends only to an agent whose laptop
+names `AGENT_LEVEL.answers`; an older agent gets the steps to update. While a turn runs, Send turns
+into Stop. A question a day old shows Ended (D-102).
 
-Cost: each pane load fetches every project's linked repositories. A server with no GitHub App lists
-the agent's folders under every project. Messages in an agent chat without a `prompt` field no
-longer show. The level, a number later steps raise, costs a migration. Users with no agent see the
-row too.
+Why: students think in projects, and the agent's worth is that it knows the project's board,
+decisions and code. Some questions are about a folder alone, or about no code at all.
+
+Cost: each pane load fetches every project's linked repositories. The level costs a migration.
+Messages in an agent chat without a `prompt` field no longer show. A chat in No project drafts no
+cards.
 
 ### D-104: An agent drafts cards, and its owner's page adds them
 
@@ -1513,56 +1439,48 @@ When its owner asks, an agent's answer may carry drafts: a new decision, idea or
 to one, named by its doc and section with the hash of the text the agent saw, and checked first
 (D-116). A card run's reports carry them too: the card's new status when it no longer holds, the
 decision it waits for, and what its work asks of the board (D-118). The brief holds only the board
-the owner's page named in the signed prompt, fenced as teammates' text: anyone can add an agent to
-their project. A reply also shows the cards and decisions that changed since. Nothing reaches the
-board until the owner presses the draft's button. Their page then writes it as them: a new card with
-the next free number of its kind at that moment, or the change, read and written under the card's
-lock, only while it has the text the agent saw; otherwise it says who changed it. A note outside
-`prompt` tells the owner's other devices it was added. Why: the agent needs no write access to the
-board, and nothing it drafts lands unseen.
+the owner's page named in the signed prompt, fenced as teammates' text. A reply also shows the cards
+and decisions that changed since. Nothing reaches the board until the owner presses the draft's
+button. Their page then writes it as them: a new card with the next free number of its kind, or the
+change, under the card's lock, only while it has the text the agent saw; otherwise it says who
+changed it. A note outside `prompt` tells the owner's other devices. Why: the agent needs no write
+access to the board, and nothing lands unseen.
 
-Cost: each turn reads the board. An agent in two projects that share a card id cannot change that
-card.
+Cost: each turn reads the board. An agent in two projects that share a card id cannot change it.
 
 ### D-105: A card runs from a brief its owner saw and signed
 
-Status: Accepted 2026-11-06 in #122 (R-035), changed in #168 (R-042).
+Status: Accepted 2026-11-06 in #122 (R-035), changed in #168 (R-042). Changed in #310: every linked harness that takes cards runs them, on the agent's own login.
 
 A card's play button opens its brief in the Coding agents pane: the card and the decisions the team
 holds, without the superseded ones, raw, each teammate's passage marked with their name, and a line
-that the agent follows it with the owner's GitHub login. Start sends the request in the owner's
+that the agent follows it with its own GitHub login (D-092). Start sends the request in the owner's
 direct chat with the agent, with the hash of that brief and the card's status; the agent refuses one
-without the hash or whose brief changed. Plugin sessions name `AGENT_LEVEL.cards` only while `gh` is
-signed in. A review by anyone but the owner waits for the owner's go, which names the review's
-report; only the text that report showed runs. CI, conflicts and the owner's reviews start a round
-on their own, and the owner's rounds count toward no limit. A go also resumes a run that waits for a
-decision (D-118). Watching outlasts Ready for review and
-ends with a report. The daemon takes no cards. Why: text teammates wrote runs with the owner's
-login, so the owner sees it first.
+without the hash or whose brief changed. The agent names `AGENT_LEVEL.cards` only while its `gh`
+login works and a linked harness takes cards (D-119, D-152). A review by anyone but the owner waits
+for the owner's go, which names the review's report; only the text that report showed runs. CI,
+conflicts and the owner's reviews start a round on their own, uncounted. A go also resumes a run
+that waits for a decision (D-118). Watching outlasts Ready for review and ends with a report. Why:
+text teammates wrote runs with the agent's login, so the owner sees it first.
 
-Cost: a card edited between the brief and the claim must be started again. Codex and Hermes no
-longer run cards.
+Cost: a card edited between the brief and the claim must be started again.
 
 ### D-106: Parallel pull requests never append at the same spot
 
 Status: Accepted 2026-11-06 in #124, changed in #167 (R-040).
 
 A new roadmap entry is its own file under `docs/roadmap/`, named by its id, and a housekeeping pull
-request folds it into `docs/roadmap.md`. Once the board is linked, a new entry's file is named by a
-short name, a change's by its id, and the owner's agent folds them into the copy (D-117). Each migration is its own numbered file under
-`server/migrations/`, read in order by `server/db.ts`, which fails on a gap or a repeated number.
-A branch stacked on another one runs `scripts/restack.sh <parent>` when the parent lands, which
-rebases only its own commits onto main.
-
-Why: a replay of every merge of main inside the 120 merged pull requests found 37 with a textual
-conflict; 33 were in `docs/roadmap.md`, where each one inserted its entry at the same spot, and
-git reports two insertions at one spot as a conflict whatever they say. The stacked R-035 steps
-merged main after their parent's squash and conflicted in up to 13 files each; the same steps
-rebased with `--onto` conflict in none, 4 times out of 5. `MIGRATIONS` appended the same way.
+request folds it into `docs/roadmap.md`. Once the board is linked, a new entry's file has a short
+name, a change's its id, and the owner's agent folds them into the copy (D-117). Each migration is
+its own numbered file under `server/migrations/`, read in order by `server/db.ts`, which fails on a
+gap or a repeated number. A branch stacked on another runs `scripts/restack.sh <parent>` when the
+parent lands, which rebases only its own commits onto main. Why: of 120 merged pull requests, 37 had
+a textual conflict, 33 in `docs/roadmap.md`, where each inserted its entry at the same spot. Stacked
+R-035 steps that merged main conflicted in up to 13 files each; rebased, 4 of 5 did not.
 
 Cost: the roadmap is read in two places until housekeeping folds the files in. Vercel ships the
-`.sql` files through `includeFiles`, and `npm run build` copies them into `dist/`. A squash-merged
-parent's last commit must be known to restack; the script says so when it is not.
+`.sql` files through `includeFiles`; `npm run build` copies them to `dist/`. Restack needs the
+squash-merged parent's last commit; the script says so when it is not known.
 
 ### D-107: An item is checked against main and the decisions before it is claimed
 
@@ -1689,13 +1607,14 @@ deletes it instead of leaving.
 
 ### D-115: The owner chooses each harness, and what its runs load of their setup
 
-Status: Accepted 2026-11-07 in #165 (R-039), changed in #176.
+Status: Accepted 2026-11-07 in #165 (R-039), changed in #176. Changed in #310: the `own` knob (D-157).
 
 **Settings** under **Coding agents** asks the agent, sealed in the owner's direct chat, for one row
 per harness on its laptop: version, signed in, cards or why not, the files it reads and the knobs
 its adapter declares. A knob is declared only when the adapter honors it with no code outside the
 sandbox and no change of permission or sandbox mode: model, caps, instructions, skills and
-attribution pass; permission mode, plugins, hooks and MCP servers never do. The owner's `setup`,
+attribution pass; permission mode, plugins, hooks and MCP servers never do, but
+through `own`, which runs a member's session in their own setup (D-157). The owner's `setup`,
 heeded only from them, there, within 10 minutes, once (D-089), names the harnesses turned off,
 which start nothing, and one choice of knobs; `claudeMd` keeps its wire name. Claude Code takes
 CLAUDE.md by `--append-system-prompt-file`, skill copies in a plugin folder of only `skills/`, and
@@ -1723,7 +1642,7 @@ keeps its mark until checked again. Two pages adding a card wait for each other.
 
 ### D-117: The board is the source, and a linked repository keeps a copy
 
-Status: Accepted 2026-11-07 in #167 (R-040), changed in #188 and #189.
+Status: Accepted 2026-11-07 in #167 (R-040), changed in #188 and #189. D-163 keeps this repository's files by hand.
 
 The project's owner links its board to one of its repositories, sealed in the Roadmap's title. Their
 page first imports the repository's entries from their agent, with their own numbers; a board card
@@ -1741,34 +1660,40 @@ syncs while the laptop sleeps; a session that needs a decision number waits for 
 
 ### D-118: A card run follows the repository's workflow
 
-Status: Accepted 2026-11-07 in #168 (R-042), changed in #171 and #178.
+Status: Accepted 2026-11-07 in #168 (R-042), changed in #171 and #178. Changed in #310: the agent,.
 
-The plugin refuses a card that an open pull request claims, as `scripts/claim.sh` does. The run's
-first turn checks, changing nothing, that the card still holds (D-107). If not, it ends `stale`
-with nothing pushed, and the pane offers the card's new status, Done or Dropped with the reason, as
-a change the owner adds (D-104). Otherwise an empty commit and the draft, with the check in its
-body, claim the card before any code, and the work resumes that session. A decision nobody foresaw
-ends a turn as `decision` with its draft: the card shows `Waiting for a decision`, a reminder comes
-after a day, and the owner's go, once they added it, resumes the session; after 7 days the run
-fails. A run that fails before its work is done closes its draft and keeps the branch. The answer
-names the Proposed decisions the work makes true, and its new cards wait in the pane. On merge the
-owner's page sets the card Done or Fixed and those decisions Accepted; on a close without a merge,
-the agent reports `closed` and the page gives the card back the status it had before. Why: runs
-skipped the workflow every session follows (#159), and a closed draft left its card In review.
+The agent refuses a card that an open pull request claims, as `scripts/claim.sh` does. The first
+turn checks, changing nothing, that the card still holds (D-107). If not, it ends `stale`, pushes
+nothing, and the pane offers Done or Dropped with the reason, as a change the owner adds (D-104).
+Otherwise an empty commit and a draft with the check in its body claim the card before any code. A
+decision nobody foresaw ends a turn as `decision` with its draft: the card shows `Waiting for a
+decision`, a reminder comes after a day, and the owner's go resumes the session; after 7 days the
+run fails. A run that fails early closes its draft and keeps the branch. The answer names the
+Proposed decisions the work makes true. On merge the page sets the card Done or Fixed and those
+decisions Accepted; on a close without a merge the card gets its earlier status back (#159).
 
-Cost: a failed run leaves a closed draft. A run paused for a decision, or stopped by its owner
-(docs/decisions/stop-pauses-run.md), holds its card and worktree for up to 7 days. Server tests
-fail only in CI, since the sandbox cannot listen on localhost.
+Cost: a failed run leaves a closed draft. A run paused or stopped
+(docs/decisions/stop-pauses-run.md) holds its card and worktree up to 7 days. Tests fail only in CI.
 
 ### D-119: The owner names the harness in each request
 
-Status: Proposed.
+Status: Proposed. Changed in #310 to the linked harnesses of D-152 and the hand over of D-156, as main has them; this takes the place of D-144's text.
 
-Checked: 2026-11-09. 2026-11-10: read D-119 on the board, docs/decisions/new-harness-pick.md, new-harness-isolation-proof.md, new-daemon-host.md and CHANGELOG 0.9.0 (#179, #180) on main at 6a95ad6; agent/plugin.ts (host, pick, loop level), agent/index.ts, agent/mcp.ts, HarnessPicker.tsx, test/agent.test.ts; D-093, D-097, D-115 to D-117 and R-043. No open pull requests.
+An agent runs the harnesses its owner linked (D-152), unless the owner turned one off in Agent
+settings (D-115). The owner names one, signed, in each card run and each prompt, as the repository
+is named (D-093): a picker in the card's brief (D-105) and in the Ask box (`HarnessPicker`). It lists the harnesses of the agent's sealed setup answer and greys, with the
+reason, one that cannot do what is asked, a card or a question. It preselects the last pick this
+browser remembers, else the first that can. There is no stored or per-project default. A session
+keeps its harness, so replies and fix rounds resume with it, until its owner hands it over (D-156);
+a card run never moves. A request that names none, such as Check again (D-116) or a proposal's
+draft (D-117), runs on the first linked harness. A request naming a harness the laptop lacks, or
+one not linked or turned off, fails with the reason. The server learns nothing: the name travels
+sealed, and the check-in's level names no harness. Why: a team on Codex or another harness could
+not run an agent (R-043), and a pick per request keeps the server out of it.
 
-An agent runs every harness its laptop has that the owner has not turned off in Settings (D-115) and that can run there; one may answer questions yet take no cards (`refusal(dir, purpose)` in `agent/harness.ts`, #180). The owner names one, signed, in each card run and each prompt, as the repository is named (D-093): a line under the repository in the card's brief, and a picker beside it in the Ask box (`HarnessPicker`). Both list the harnesses of the agent's sealed setup answer, those that take no cards greyed with the reason, and preselect the last pick this browser remembers, else the first that takes cards. There is no stored or per-project default. A session keeps the harness that started it, so replies and fix rounds resume with it; another harness is a new conversation, never a switch. A request that names none, from a page before the pick or a turn nobody picks for (Check again, D-116; a proposal's draft, D-117), runs on the host harness: Claude Code, the first adapter in both the plugin and the daemon (`host` in `agent/plugin.ts`). A request naming a harness the laptop lacks or the owner turned off fails with the reason. The server learns nothing: the name travels sealed, and the check-in's level names none; it claims cards while `gh` is signed in and any harness takes turns. Why: a team on Codex or OpenCode could not run an agent (R-043), and a pick per request keeps the server out of it.
-
-Cost: a page that never opened Settings asks each agent for its setup once per load, a sealed message in the direct chat. A reply after the owner turns the session's harness off fails instead of moving on, and so does every unpicked turn while Claude Code is off. The Ask box greys a harness that only answers, such as Codex, so a prompt cannot pick it yet. With only such a harness on, the level still claims cards, and the card request then fails with the reason.
+Cost: a page that never opened Settings asks each agent for its setup once per load, a sealed
+message in the direct chat. A reply after the owner turns the session's harness off fails instead
+of moving on. With none linked, every request fails with the reason to link one.
 
 ### D-120: A harness's questions go to the owner in WebChat, and each harness is one process per session
 
@@ -1786,62 +1711,45 @@ decline; both end 10 minutes after a turn. Cost: idle processes for watched draf
 
 ### D-121: Each harness's sandbox enforces WebChat's rules, and the owner approves from WebChat
 
-Status: Proposed.
+Status: Proposed. Changed in #310: the run's browser (D-122) and own setup (D-157) are exceptions, as main has them.
 
-A harness no longer proves that its shell cannot read the secrets before it takes cards: the locked
-room keeps them out of reach. Each adapter still hands its harness WebChat's rulebook, as
-`claude.ts` and `codex.ts` do: the sandbox required, no reads outside the working folders, network
-for packages only, no MCP servers but WebChat's own approval endpoint, neither the owner's settings
-nor the repository's. Knobs stay as
-D-115 has them. When a harness asks before an action, the owner answers from WebChat, signed
-(docs/decisions/harness-approvals.md).
-`sandboxProblem` becomes a warning. It replaces docs/decisions/new-harness-isolation-proof.md and
-drops docs/decisions/new-sandbox-owned.md. Why: the harness protects the machine; WebChat writes
-what it enforces.
+A harness no longer proves its shell cannot read the secrets: the locked room keeps them out of
+reach (D-151). Each adapter hands its harness the rulebook: sandbox required, no reads outside the
+working folders, network for packages only, no MCP servers but WebChat's approval endpoint and, on
+macOS, the run's browser (D-122). A session in the owner's own setup gets none of this (D-157); a
+card run always does. Knobs stay as in D-115. The owner answers its questions from WebChat, signed
+(D-120). `sandboxProblem` is a warning. It replaces D-145 and drops D-143. A command needs no owner
+when its adapter's `sandboxed()` says the shell cannot leave the sandbox. Claude's adapter says so
+only while `sandboxProblem` finds nothing, which now also names a managed `allowUnsandboxedCommands`
+or `excludedCommands`. Codex and ACP keep asking; an ACP agent (D-135) gets the rulebook only in
+permission answers.
 
-A command needs no owner when its adapter's `sandboxed()` says the shell cannot leave the sandbox:
-Claude Code asks about some commands it still runs there, such as `PORT=3001 npm test`, and the
-owner cannot judge one better than the sandbox. The rulebook's path checks still refuse first.
-Claude's adapter says so only while `sandboxProblem` finds nothing, which now also names a managed
-`allowUnsandboxedCommands` or `excludedCommands`. Codex and ACP do not say so, and keep asking.
-
-Cost: with a harness whose sandbox reads the owner's files, a teammate's text can get them into the
-agent's branch; the README says so. Approvals cover only what a harness asks about.
-
-An ACP agent (docs/decisions/acp-adapter.md) gets the rulebook through its permission answers
-alone: it has no switch for the sandbox, the folders or the network, so `agent/rulebook.ts` judges
-only what it asks about. What the rulebook cannot decide goes to the owner, as for any harness.
+Cost: a harness whose sandbox reads the owner's files can let a teammate's text reach them (README).
+Approvals cover only what a harness asks about.
 
 ### D-122: The runner starts a run's dev server in a sandbox it owns, and a browser reaches only that
 
 Status: Proposed.
 
-On macOS, a Claude Code turn that can ask the owner gets the browser `chrome-devtools-mcp` (pinned
-and installed root-owned by setup, never fetched by a run) and WebChat's `dev_server` tool. The
-runner starts the dev server under a Seatbelt profile of WebChat's own (`devProfile` in
-`agent/browser.ts`). The profile lets it bind and reach only two ports the runner picked, which it
-gets as `PORT` and `PORT_2`. It writes only the working folder and a temp folder of its own. It
-reads no file under a home folder, a volume or a temp folder but those two and the `node` on PATH's
-folder, as the shell reads only its working folders, and no secret folder. It has no DNS, no Mach
-service and no signal outside the sandbox. Chrome runs headless on a temporary profile, and every
-request goes through a proxy in the runner that passes only those ports on `localhost` names. The
-rulebook allows only a named list of the browser's tools, `url`s on those ports, and paths in the
-working folders. The model's shell keeps only the npm registry (D-097).
+On macOS, a Claude Code turn that can ask the owner gets the browser `chrome-devtools-mcp` (pinned,
+root-owned) and WebChat's `dev_server` tool. The runner starts the dev server under a Seatbelt
+profile of its own (`devProfile` in `agent/browser.ts`). It binds and reaches only two ports the
+runner picked (`PORT`, `PORT_2`), writes only the working folder and its own temp folder, reads
+nothing under a home folder, a volume or a temp folder but those and the `node` folder. It has no
+DNS, no Mach service and no signal outside. Chrome runs headless through a runner proxy that passes
+only those ports on `localhost`. The rulebook allows a named list of the browser's tools, `url`s on
+those ports and paths in the working folders. The shell keeps only the npm registry (D-097).
 
-Why: Claude Code's `allowLocalBinding` opens every loopback port on macOS and does nothing on
-Linux, and a dev server is the model's code, which must not run as a plain process of the owner.
-This revisits docs/decisions/new-sandbox-owned.md for the dev server alone. Linux has no browser
-yet: it needs a network namespace that the dev server and Chrome share.
+Why: Claude Code's `allowLocalBinding` opens every loopback port on macOS and does nothing on Linux,
+and a dev server is the model's code, which must not run as a plain process of the owner.
 
-Cost: a sandbox WebChat owns, on `sandbox-exec`, which Apple marks deprecated. A toolchain kept in
-the home folder other than `node`'s does not run there. The ports are free when picked, so another
-local program could take one first, and the browser would reach it. chrome-devtools-mcp runs
-outside every sandbox, as any local MCP server does, so its tool list and path checks carry the
-weight. A release that changes the pin needs setup again.
+Cost: a sandbox on deprecated `sandbox-exec`; a toolchain in the home folder other than `node`'s
+does not run. The ports are free only when picked. The MCP server runs outside every sandbox, so its
+tool list and path checks carry the weight. Linux has no browser yet. A new pin needs setup.
 
 ### D-123: Files are ciphertext in a storage service for 7 days, and the receiving device checks them
 
-Status: Proposed, changed in #236.
+Status: Accepted 2026-11-14 in #236.
 
 Checked: 2026-11-14. Read the held decisions (D-003, D-005, D-009, D-011, D-014, D-016, D-020, D-026, D-042) and the cards; server/app.ts, vercel.json and shared/types.ts at 7305298; Vercel's Blob pricing, private storage and signed URL pages. Open pull request #229 by title only.
 
@@ -1869,28 +1777,22 @@ page of 50 such messages is about 4.4 MB, near Vercel's 4.5 MB response limit.
 
 Status: Proposed.
 
-A Claude Code run with a lab gets WebChat's `send_screenshot` tool, beside `dev_server`: a PNG in
-the working folder and a caption. The runner judges the path, refuses a file over 10 MB by its size,
-and puts the bytes to the keyholder on a side connection, as a bundle goes: an `upload` gives a
-transfer id, good once, for 10 minutes and at most 10 MB, and a `shot` names it, for a live turn.
-The keyholder checks the bytes as data: a PNG by its first bytes, its IHDR at most 1600 pixels on
-the longer side, at most 12 a run, in memory. It encrypts and uploads the file as a page does
-(D-123) and sends an ordinary message with the `file` field, in the owner's direct chat, one at a
-time and 400 ms apart. A card run's message carries a `run` report of kind `note`, which changes no
-state; a question's carries `prompt` of kind `note`. The model reads a fixed sentence for each
-refusal, never the server's error.
+A Claude Code run with a lab gets WebChat's `send_screenshot` tool: a PNG in the working folder and
+a caption. The runner judges the path, refuses a file over 10 MB, and puts the bytes to the
+keyholder on a side connection, as a bundle goes: an `upload` gives a transfer id, good once, for 10
+minutes and 10 MB, and a `shot` names it. The keyholder checks the bytes as data: a PNG by its first
+bytes, IHDR at most 1600 pixels on the longer side, at most 12 a run, in memory. It encrypts and
+uploads as a page does (D-123) and sends a message with the `file` field in the owner's direct chat,
+one at a time, 400 ms apart. A card run's message carries a `run` report of kind `note`, which
+changes no state; a question's carries `prompt` of kind `note`. The model reads a fixed sentence per
+refusal. Why: the runner holds no key, the keyholder may not read the owner's folders (locked-room).
 
-Why: the runner may read the file but holds no key; the keyholder holds the keys but may not read
-the owner's folders (docs/decisions/locked-room.md). The agent cannot resize, so the model takes
-screenshots at device scale 1. A model in a loop must not spend the account's 450 uploads a month.
-
-Cost: the server sees one upload per screenshot, its size and its chat (D-020, D-123). An older
-page drops a `note` report, so it shows no screenshot. A screenshot over 1600 pixels is refused,
-not shrunk.
+Cost: the server sees one upload per screenshot, its size and chat (D-020, D-123). An older page
+drops a `note` report. A screenshot over 1600 pixels is refused, not shrunk.
 
 ### D-126: A person mutes a chat on the server, and urgent messages ignore it
 
-Status: Proposed.
+Status: Accepted 2026-11-18 in #266.
 
 Each member can mute a direct chat, group or channel for themselves, from the chat's header. The
 flag is `muted` on their `webchat.members` row, set only through `PUT /conversations/:id/mute` by
@@ -1919,23 +1821,25 @@ same card with no run column, since run messages reach only their owner (D-100).
 
 ### D-128: Two runs never hold the same file at once
 
-Status: Proposed 2026-11-17 by the owner (docs/roadmap/new-overlap-gate.md).
+Status: Proposed 2026-11-17 by the owner (docs/roadmap/new-overlap-gate.md). Changed in #335: the CI check warns.
 
 A run declares the files it will change, and an overlap with a running card's files blocks it: the
 run waits, and the two card owners choose to wait, stack or fold the cards. The draft with the
-lower number keeps the file. A check in CI holds a session outside WebChat to the same rule
+lower number keeps the file. The `overlap` check in CI names the same overlap for a session outside
+WebChat as a warning, and never fails a pull request for it: the authors agree the order
 (docs/roadmap/new-overlap-ci.md). A change to a shared contract, such as a type, a migration or a
 signed field, is its own card that lands first, and the cards that use it wait for it
-(docs/roadmap/new-after-edge.md). No agent manages the other agents: the rule is in the board and
-in CI, so it holds when every laptop is off. It changes D-116, where a conflict is a warning that
-blocks nothing; that stays so for every conflict but this one. Why: a clash found after a merge
-costs a person's review, and a run that waits costs only time.
+(docs/roadmap/new-after-edge.md). No agent manages the other agents: the gate is in the board, so
+it holds when every laptop is off. It changes D-116, where a conflict is a warning that blocks
+nothing; that stays so for every conflict but a card run's. Why: a clash found after a merge costs
+a person's review, and a run that waits costs only time; a blocked merge outside WebChat cost more.
 
-Cost: two cards in one area run in a row, not at once. A footprint guessed too wide blocks others.
+Cost: two cards in one area run in a row, not at once. A footprint guessed too wide holds others
+back. Two sessions outside WebChat that ignore the warning can still clash, and git shows it.
 
 ### D-129: The app runs on Astryx, under one theme and its reset
 
-Status: Proposed 2026-11-15 in #248 (docs/roadmap/new-astryx-migration.md).
+Status: Accepted 2026-11-15 in #248 to #252 (docs/roadmap/new-astryx-migration.md).
 
 Every screen builds its controls from Astryx components under `webchatTheme`, whose tokens point at
 D-083's variables. `layers.css` orders the cascade: Astryx's reset, `styles.css`, Astryx's
@@ -1945,21 +1849,6 @@ reaction tray, board cards and doc sections keep their own markup: their scroll,
 reaction rules (D-029, D-030, D-109) have no Astryx match. Why: one reference for people and agents
 building UI, and 1,250 fewer lines of CSS. Cost: every page loads Astryx's runtime, about 210 kB
 more JavaScript and 41 kB more CSS, gzipped.
-
-### D-130: The sign-in screen tries Astryx; every other screen keeps styles.css
-
-Status: Proposed 2026-11-15 in #247 (docs/roadmap/new-astryx-pilot.md).
-
-`AuthScreen` is built from Astryx components (`@astryxdesign/core` 0.7.16) under a runtime
-theme, `client/src/astryxTheme.ts`, whose tokens point at D-083's variables, so the palette
-still changes only in `styles.css`. `layers.css` puts `styles.css` in a cascade layer, `app`,
-under Astryx's `astryx-base`: unlayered rules such as `button { color: inherit }` would beat
-every Astryx component. Astryx's reset is left out, since it would change the screens that rely
-on browser defaults. `App` loads the screen lazily, so only signed-out pages fetch Astryx.
-Why: to judge Astryx's look, its accessibility and its cost on one real screen before moving any
-other. Cost: the sign-in page loads 109 kB more JavaScript and 43 kB more CSS, gzipped; the
-signed-in bundle is unchanged. `astryx init` adds a block to AGENTS.md whose rules hold only for
-Astryx screens. Undo: revert #247.
 
 ### D-131: Antigravity runs sandboxed in a folder of its own, and never beside a repository's MCP config
 
@@ -2020,67 +1909,61 @@ only about commands it judges dangerous, so a teammate's text can reach the owne
 
 ### D-135: ACP agents run from a shipped list, one process for each session
 
-Status: Proposed 2026-11-13 in #203 (docs/roadmap/new-acp-adapter.md).
+Status: Proposed 2026-11-13 in #203 (docs/roadmap/new-acp-adapter.md). Changed in #310: ACP agents take cards, as main runs them.
 
 One adapter runs any agent on `agent/acp-agents.ts`, the only source of an ACP command, so one not
 on it is never linked or run. An entry must name the args or environment that make the agent skip
 the owner's settings and MCP servers, with a dated check; the list-shape test refuses one without,
-unless the owner is warned instead (docs/decisions/new-hermes-unconfined.md). The list holds Hermes,
-with no isolation; a real agent joins in its own pull request, after someone runs it. The agent
-starts at a session's first turn and keeps running for its later turns, each a `session/prompt`,
-never in arguments. It ends 10 minutes after a turn, with its session and with the daemon; a later
-turn resumes it. It ends a turn through `submit_answer`, a tool of this program's `answer`
-subcommand, and WebChat checks the answer against that turn's schema. Its permission requests get
-the rulebook's answer once (`agent/rulebook.ts`), never `*_always`, and a question is a no. ACP
-agents answer questions only, as Codex does.
+unless the owner is warned instead (D-134). The agent starts at a session's first turn and keeps
+running for later turns, each a `session/prompt`. It ends 10 minutes after a turn, with its session
+and with the daemon; a later turn resumes it. It ends a turn through `submit_answer`, a tool of this
+program's `answer` subcommand, and WebChat checks the answer against the turn's schema. Its
+permission requests get the rulebook's answer once (`agent/rulebook.ts`), never `*_always`, and a
+question is a no. An agent below its entry's minimum version is refused; otherwise it takes cards.
 
-Cost: an idle agent lives up to 10 minutes for each session. Its sandbox, shell and network are its
-own, and the rulebook reaches only what it asks about. Nothing here was run against a real agent.
+Cost: an idle agent lives up to 10 minutes per session. Its sandbox, shell and network are its own,
+and the rulebook reaches only what it asks about. Nothing here was run against a real agent.
 
 ### D-136: A stopped run pauses and keeps its session
 
-Status: Proposed 2026-11-09 in #178 and #181.
+Status: Proposed 2026-11-09 in #178 and #181. Changed in #310: the agent, not the plugin, acts.
 
-Stop on a run whose work is unfinished pauses it. The plugin kills the harness's process, pushes
-what is committed, and keeps the worktree, the branch, the draft and the session in its watched
-record, as `unfinished.paused` with `stopped`. It reports `paused`, and the card says "Stopped.
-Tell it what to change, or start over." The owner's next words, a `fix` message with a note,
-resume the session with a brief that fences them, orders a look at `git status` first, and asks
-for a decision or card draft when they are a rule for the team (D-104). A second stop closes the draft and keeps the branch, as a failure
-does, and a pause with no words fails after 7 days, as a decision pause does (D-118). While a
-turn runs, the adapter turns the harness's output into one sentence on what the model does, and
-the plugin sends it as a sealed `progress` report at most every 30 seconds and only when it
-changed, to the owner's direct chat, where the pane shows it under "Working…" and the service
-worker shows no notification for it. Why: a run was a black box for up to two hours, and Stop
-threw its work away. The data path forbids a live connection (D-004), so one look and one
-correction per run is what fits.
+Stop on a run whose work is unfinished pauses it. The agent kills the harness's process, pushes what
+is committed, and keeps the worktree, branch, draft and session as `unfinished.paused` with
+`stopped`. It reports `paused`; the card says "Stopped. Tell it what to change, or start over." The
+owner's next words, resume the session with a brief that fences them, orders a look at `git status`
+first, and asks for a decision or card draft when they are a rule for the team (D-104). A second
+stop closes the draft and keeps the branch, as a failure does, and a pause with no words fails after
+7 days (D-118). During a turn the agent sends one sentence on what the model does as a sealed
+`progress` report to the owner's direct chat, at most every 30 seconds and only when changed; the
+pane shows it under "Working…", the service worker no notification (D-004).
 
-Cost: a run makes up to 240 sealed messages in the owner's chat with the agent, which Safari
-shows as notifications (D-047). A paused run holds its card and worktree for up to 7 days.
+Why: a run was a black box for up to two hours, and Stop threw its work away. The data path forbids
+a live connection (D-004), so one look and one correction per run is what fits.
+
+Cost: a run makes up to 240 sealed messages in the owner's chat with the agent, which Safari shows
+as notifications (D-047). A paused run holds its card and worktree for up to 7 days.
 
 ### D-137: CI runs on the owner's own machines
 
 Status: Proposed 2026-11-13 in #211, changed in #213, #215 and #216.
 
 The checks and the id checks run on either of two self-hosted GitHub Actions runners: a Linux server
-of the owner's (`self-hosted`, `linux`) and the owner's Mac (`self-hosted`, `macOS`). Release Please
-runs on the Linux server only. A newer push to a pull request cancels its older CI and id-check
-runs, so they free their runner. A newer push to main cancels main's older CI run the same way, so
-a burst of merges tests only the newest commit, and finding the merge that broke main takes a
-bisect. A self-hosted runner uses none of the account's Actions minutes, which ran out on the
-private repository. The agent's release builds run there too: macOS on Apple silicon on the Mac,
-Linux x64 on the server. The locked room's real-room job runs on Linux only, on that server, with
-passwordless sudo; its macOS leg is dropped.
+(`self-hosted`, `linux`) and the owner's Mac (`self-hosted`, `macOS`). Release Please runs on the
+Linux server only. A newer push cancels the older CI and id-check runs of a pull request, and of
+main, so a burst of merges tests only the newest commit and finding the merge that broke main takes
+a bisect. Self-hosted runners use none of the account's Actions minutes. The agent's release builds
+run there too: macOS on Apple silicon on the Mac, Linux x64 on the server. The locked room's
+real-room job runs on Linux only, with passwordless sudo; its macOS leg is dropped.
 
 Cost: each runner takes one job at a time, and CI waits while both are down. A runner runs whatever
-a pull request's branch holds. The server holds nothing else of value, but the Mac runs jobs as the
-owner, with their files and keys in reach. macOS's room is checked only by unit tests and by hand.
-Intel Macs and ARM Linux get no agent. The release file that runs as root on users' laptops is
-built on the Mac that runs pull requests' branches.
+a pull request's branch holds; the Mac runs jobs as the owner, with their files and keys in reach.
+macOS's room is checked only by unit tests and by hand. Intel Macs and ARM Linux get no agent. The
+root-run release file for users' laptops is built on the Mac that runs pull requests' branches.
 
 ### D-138: A run shows its plan first, and the owner's go or words redirect it
 
-Status: Proposed 2026-11-09 in #182. Extends the redirect of docs/decisions/stop-pauses-run.md (#181).
+Status: Proposed 2026-11-09 in #182. Extends the redirect of D-136 (#181). Changed in #310: Running, the board's word (D-150).
 
 The check turn of a card run also answers with a plan: a few lines on how it will do the work.
 When the card holds, the run reports `planned` with the plan and waits, before the claim commit and
@@ -2092,7 +1975,7 @@ whose adapter declares the knob honors it. Why: one round trip per run fits WebC
 dozens do not (decided 2026-11-09), and a wrong plan costs a minute instead of a draft.
 
 Cost: every run waits for its owner once. No draft claims the card while it waits, so another pull
-request can claim it first; the card shows In progress meanwhile.
+request can claim it first; the card shows Running meanwhile.
 
 ### D-139: An agent's board traffic is a quiet sync message
 
@@ -2124,7 +2007,7 @@ held it, gets one extra subscribe round.
 
 ### D-141: One daemon per laptop is the agent's only host
 
-Status: Proposed 2026-11-12 in #193 (docs/roadmap/new-agent-setup.md). Changed in #209.
+Status: Accepted 2026-11-13 in #209. Proposed 2026-11-12 in #193 (docs/roadmap/new-agent-setup.md).
 
 The agent runs as `webchat-agent`, one per laptop, installed with one line and kept running by the
 system's service managers: a keyholder service and a runner service (docs/decisions/locked-room.md). It
@@ -2171,39 +2054,19 @@ are untested.
 
 Status: Dropped 2026-11-18: a duplicate of D-119, added from an old draft of docs/decisions/new-harness-pick.md. Its text is that file as of #201, newer than D-119's.
 
-An agent runs every harness its owner linked, and each must refuse nothing on its laptop
-(docs/decisions/harness-linking.md). The owner names one, signed, in each card run and each prompt, as
-the repository is named (D-093): a line under the repository in the card's play menu, and a picker
-beside it in the composer, from the harnesses the sealed setup answer lists (D-115), those not linked
-or that take no cards greyed with the reason. There is no stored default and no per-project default;
-the page remembers the last pick in the browser only. A session keeps the harness that started it, so
-replies and fix rounds resume with it; another harness is a new conversation, never a switch. A request
-from before the pick names none and runs on the first linked harness, in the order the owner linked
-them. So do the turns nobody picks for: Check again (D-116) and a proposal's draft (D-117). A request
-naming a harness the owner has not linked fails with the reason. The server learns nothing: the name
-travels sealed, and the check-in's level is the union over the linked harnesses, with no name in it.
+An agent runs every harness its owner linked (docs/decisions/harness-linking.md). The owner names
+one, signed, in each card run and prompt, as the repository is named (D-093): a line in the card's
+play menu and a picker in the composer, from the harnesses the sealed setup answer lists (D-115),
+those not linked or taking no cards greyed with the reason. No default is stored; the page remembers
+the last pick in the browser only. A session keeps its harness, so replies and fix rounds resume
+with it; another harness is a new conversation. A request naming none runs on the first linked
+harness, in link order, as do Check again (D-116) and a proposal's draft (D-117). A request naming
+an unlinked harness fails with the reason. The name travels sealed, and the check-in's level is the
+union over linked harnesses: the server learns nothing.
 
-Cost: a page that never opened Settings asks the agent for its setup once per harness picker, a
-sealed message in the direct chat. A reply after the owner unlinks the session's harness fails with
-that reason instead of moving to another harness. With none linked, every request fails with the
-reason to link one.
-
-### D-146: An agent serves from a daemon or from the Claude Code plugin
-
-Status: Proposed 2026-11-09 in #177 (the daemon-host card).
-
-The plugin class that D-092 runs as an MCP server has a second host: `npm run agent -- serve`
-builds the same `ClaudePlugin` in `~/.webchat/laptop`, with `connect`, `sleep` and `wake` as
-subcommands in place of the `/webchat:` skills. The plugin stays the first install in the README,
-and the daemon is for a laptop with no Claude Code window to keep open. The guard hook stays in
-the Claude adapter, and the daemon runs it through `agent/mcp.ts`. A laptop has one host per
-account: the daemon's folder is its own, so two hosts never share an account file (D-085).
-Why: the trusted half of the agent ran only inside a Claude Code session, whatever harness a
-laptop had.
-
-Cost: the daemon must be kept running, in a terminal or as a launchd or systemd service. Until
-another harness has an adapter, it still needs the `claude` command. Its run needs `tsx`, since
-nothing bundles it. Messages the plugin shares with the pane still name `/webchat:wake`.
+Cost: a page that never opened Settings asks the agent for its setup once per picker. A reply after
+the owner unlinks the session's harness fails with that reason. With none linked, every request
+fails with the reason to link one.
 
 ### D-147: A review counts from its reviewer's own revision, and an answer from the owner's
 
@@ -2259,63 +2122,56 @@ Usernames go into card text, which a linked repository holds in plain text (D-11
 
 ### D-150: The roadmap shows lanes, and Ready and Running are its words
 
-Status: Proposed 2026-11-12 in #188 (docs/roadmap/new-board-lanes.md).
+Status: Proposed 2026-11-12 in #188 (docs/roadmap/new-board-lanes.md). Changed in #310: the four lanes of #299 (D-158).
 
-The Roadmap shows Ready, Running and In review side by side, Open cards in a drawer under them and
-Done folded. Decisions are a tab beside it. Pages write `Ready`, `Running: Ann's agent` and
-`Running: repo#N`, and still read `Next` and `Planned` as Ready and `In progress` as Running. A
-card's owner is the author of its oldest revision, when its sealed content says `opened`, which only
-`addCard` writes, and while they are a member. `GET /api/docs/:id/words` returns each section's
-oldest revision and each author's newest, so the page reads owners without the history. Why: nobody
-saw who opened a card or who works on it.
+The Roadmap shows Idea, Ready, Running and In review as lanes, and Done only on request, newest
+three first. Idea holds the open cards and starts folded into the header. Decisions are a tab
+beside it. Pages write `Ready`, `Running: Ann's agent` and `Running: repo#N`, and still read `Next`
+and `Planned` as Ready and `In progress` as Running. A card's owner is the author of its oldest
+revision, when its sealed content says `opened`, which only `addCard` writes, and while they are a
+member. `GET /api/docs/:id/words` returns each section's oldest revision and each author's newest,
+so the page reads owners without the history. Why: nobody saw who opened a card or who works on it.
 
 Cost: a server can withhold the marked first revision, so a card looks ownerless, and with a member
 who signs a revision marked `opened`, present that member as owner. Cards from before, imported
 ones and those whose opener left have none. Until it reloads (D-040), an older page sorts `Ready`
 and `Running:` cards under Open, and its brief does not refuse a card that says `Running: Ann's
-agent`. An older plugin's copy keeps the old headings until it updates.
+agent`.
 
 ### D-151: The agent's secrets live under a separate OS user
 
-Status: Proposed 2026-11-12 in #193 (docs/roadmap/new-locked-room.md), built in #206, #207, #208 and #209.
+Status: Accepted 2026-11-13, built in #206, #207, #208 and #209. Proposed 2026-11-12 in #193 (docs/roadmap/new-locked-room.md).
 
 Setup creates a hidden account, `_webchat`, with the owner's password once. Its keyholder holds the
-agent's keys, its own `gh` login and a full clone of each repository, in a folder only it can read, and
-does every fetch, push and draft; its program, `git` and `gh` are root-owned, which it checks at start. A
-runner, as the owner, starts the harnesses. They share one local socket that carries no secret and no
-authority. Git crosses only as bundles, both ways: the keyholder sends the base as a bundle, and accepts
-a run's bundle only when it holds the run's one `agent/*` branch. It writes the board's copy with git
-plumbing, never a checkout. For a harness that cannot commit, such as Codex, the runner commits what it
-left. Nothing the owner's account does carries authority, only the owner's signed messages, so connecting
-a folder or linking a harness from the laptop is a request the owner approves. With no runner connected
-the agent shows offline and requests fail at once. Why: the operating system keeps every harness's model
-from WebChat's secrets, so no harness has to prove it.
+agent's keys, its own `gh` login and a full clone of each repository, in a folder only it can read,
+and does every fetch, push and draft; its program, `git` and `gh` are root-owned. A runner, as the
+owner, starts the harnesses. They share one local socket with no secret and no authority. Git
+crosses only as bundles: the keyholder sends the base, and accepts a run's bundle only when it holds
+the run's one `agent/*` branch. It writes the board's copy with git plumbing, never a checkout. The
+runner commits for a harness that cannot. Only the owner's signed messages carry authority, so
+connecting a folder or linking a harness from the laptop is a request the owner approves. With no
+runner the agent shows offline and requests fail.
 
-Cost: a laptop without admin rights cannot run the agent, and the Claude Code plugin no longer hosts it.
-A copy of each repository on disk, and runs need the owner logged in. An administrator's password reads
-the agent's files. The model still reads the owner's own files, as their harness allows
-(docs/decisions/harness-rulebook.md).
+Cost: a laptop without admin rights cannot run the agent, and the plugin no longer hosts it. Each
+repository is copied on disk; runs need the owner logged in. An administrator's password reads the
+agent's files. The model still reads the owner's files (docs/decisions/harness-rulebook.md).
 
 ### D-152: The owner links each harness, from the list WebChat supports
 
-Status: Proposed 2026-11-12 in #193 (docs/roadmap/new-harness-linking.md). Built in #201.
+Status: Accepted 2026-11-13 in #201. Proposed 2026-11-12 in #193 (docs/roadmap/new-harness-linking.md). Changed in #310: the plugin pairs no more (D-141).
 
 Supported harnesses are Claude Code and Codex, through built-in adapters. Setup lists those it found
-and the owner picks which to link, signed-in ones ticked; the picks ride the pairing sealed under the
-code, and the approval dialog shows them, so the server reads nothing. Later, Settings links or
-unlinks one as a signed setup choice (`linked`, in the order the owner linked them), and `webchat-agent
-link <name>` sends a sealed request the owner approves in the pane. Nothing links on its own, and an
-unsupported harness cannot be linked. A request with no pick runs on the first linked harness. An
-agent paired before it links what it found at its first start, minus what its owner turned off. The
-plugin's own pairing asks to link Claude Code only. An adapter may declare a minimum version, which
-refuses a harness below it. Claude Code and Codex keep native adapters and move to their long-running
-protocols for approvals. It changes docs/decisions/new-harness-pick.md: enabled becomes linked. Why:
-the owner chooses every harness, and WebChat runs only harnesses it can hand its rulebook to.
+and the owner picks which to link; the picks ride the pairing sealed under the code and the approval
+dialog shows them, so the server reads nothing. Later, Settings links or unlinks one as a signed
+setup choice (`linked`, in link order), and `webchat-agent link <name>` sends a sealed request the
+owner approves in the pane. Nothing links on its own, and an unsupported harness cannot be linked. A
+request with no pick runs on the first linked harness. An agent paired before this links what it
+found at its first start, minus what its owner turned off. An adapter may declare a minimum version.
+It changes docs/decisions/new-harness-pick.md: enabled becomes linked.
 
-Cost: support for a new harness waits for a release, and Hermes waits for its own card. A harness
-installed later stays unlinked until the owner links it. With none linked the agent still answers
-settings, so the owner can link one, and fails every request with that reason. Pairing needs a column
-for the sealed picks (migration 22).
+Cost: support for a new harness waits for a release, and Hermes for its own card. A harness
+installed later stays unlinked until linked. With none linked the agent still answers settings, and
+fails every request with that reason. Pairing needs a column for the sealed picks (migration 22).
 
 ### D-153: The agent connects a folder only on the owner's approval in WebChat
 
@@ -2335,7 +2191,7 @@ direct chat, so the agent has a keyed chat to send into.
 
 ### D-154: A root-owned updater moves the agent to its server's release
 
-Status: Proposed 2026-11-13 in #210 (docs/roadmap/new-agent-self-update.md).
+Status: Accepted 2026-11-13 in #210 (docs/roadmap/new-agent-self-update.md).
 
 Setup installs a job that runs `webchat-agent update` as root every 15 minutes, from the root-owned
 program: a LaunchDaemon, or a systemd timer. It reads the server from a root-owned `update.json`, asks
@@ -2350,7 +2206,7 @@ same place. While the repository is private nobody updates: the download is refu
 
 ### D-155: The agent installs with one line from GitHub releases
 
-Status: Proposed 2026-11-12 in #193 (docs/roadmap/new-agent-build.md).
+Status: Accepted 2026-11-13 in #199. Proposed 2026-11-12 in #193 (docs/roadmap/new-agent-build.md).
 
 The Connect dialog shows one line for the server's own release. The script and a single file per
 OS and processor, with Node inside, come from that GitHub release and are checked against its
@@ -2366,7 +2222,7 @@ A tampered server could show a different line, as it could change the page (READ
 
 ### D-156: A session may be handed over to another harness, with a summary its owner sees
 
-Status: Proposed.
+Status: Accepted 2026-11-19 in #288.
 
 Checked: 2026-11-18. Read the board's cards and decisions (D-089, D-102, D-115, D-119, D-144, R-043, R-057), docs/decisions/new-harness-pick.md, agent/conversations.ts, agent/plugin.ts and shared/types/agent.ts on main at 7ae616d; open pull requests #253 and #229 by title; docs/roadmap/new-harness-interface.md is not on main.
 
@@ -2385,27 +2241,119 @@ over costs one more turn of the old harness. The summary is model-written, so it
 
 ### D-157: A session a member starts may run in their own harness setup, and shows every step
 
-Status: Proposed.
+Status: Accepted 2026-11-19 in #284 (docs/roadmap/new-harness-interface.md).
 
-Checked: 2026-11-18. Read the board's decisions and cards, docs/decisions/harness-rulebook.md and locked-room.md, agent/bench.ts, agent/plugin.ts (converse), shared/board.ts (cardText) and BoardView.tsx (NewCardForm) on main at 7ae616d; open pull requests #253 and #229 by title only.
-
-Proposed 2026-11-18 (docs/roadmap/new-harness-interface.md). It changes D-020, D-097, D-102, D-115 and D-121.
-
-A session a member starts from the Coding agents pane or the new card form runs as they run that
-harness in a terminal, once they turned on "Use my own setup" for it: in their connected folder,
-with their own settings, hooks, plugins, MCP servers and permission rules, and no sandbox or
-rulebook from WebChat. The switch is off at first and is part of the owner's signed `setup`. The
-agent sends the session's reasoning, tool calls, commands and output to its owner as sealed
-events, shown as plain text. A card run stays restricted. The locked room still keeps the agent's
-keys and `gh` login from every session. Why: members brainstorm in their own harness because
-WebChat's agent hides its steps and lacks their setup, and then the board never gets the result.
-Leaving the board out of a session's brief was considered: a linked board's copy is in the
-checkout anyway.
+It changes D-020, D-097, D-102, D-115 and D-121. A session a member starts from the Coding agents
+pane or the new card form runs as they run that harness in a terminal, once they turned on "Use my
+own setup" for it: in their connected folder, with their own settings, hooks, plugins, MCP servers
+and permission rules, and no sandbox or rulebook from WebChat. The switch is off at first and is
+part of the owner's signed `setup`. The agent sends the session's reasoning, tool calls, commands
+and output to its owner as sealed events. A card run stays restricted. The locked room still keeps
+the agent's keys and `gh` login from every session. Why: members brainstorm in their own harness.
 
 Cost: a teammate's card or a file in the repository can steer a harness that reads the member's
-files, uses their own `gh` login and changes their working tree. The server sees how busy a
-session is, which D-020's list gains. Every step is a message in the owner's chat with the agent,
-and D-133 loads that chat's whole history at each page load.
+files, uses their own `gh` login and changes their working tree. The server sees how busy a session
+is, which D-020's list gains. Every step is a message in the owner's chat with the agent, and D-133
+loads that chat's whole history at each page load.
+
+### D-158: The board shows four lanes and a finished lane on demand
+
+Status: Proposed 2026-11-22 in #299.
+
+The Roadmap shows Idea, Ready, Running and In review as tinted lanes of cards; Done shows only when
+asked for, newest three first. Each lane sorts by newest, oldest, owner or id, shows all cards,
+the user's or those with no owner, and folds into a chip in the header. A new card starts only in
+Idea or Ready, since a run moves it on. A card that waits for the user is tinted amber in its lane,
+which replaces the row of what waits above the lanes; the Ideas and Issues filter goes too. The
+peek's header holds History and Delete only: a run starts from the empty run pane and stops from
+the run's own box. It changes D-082 and D-150, where the Roadmap shows Ready, Running and
+In review, with Open cards in a drawer and Done folded. Cost: what waits in a folded lane or in Done shows nowhere until it is opened,
+and sort and show reset when the page reloads.
+
+### D-159: The chat composer and bubbles are rounded
+
+Status: Proposed 2026-11-22 in #295.
+
+The chat pane follows the new design. The message box is a pill with a round attach button and a
+round Send, and "Mark as urgent" is a pill above it that turns soft red when on. Message bubbles
+have 12px corners, with a 4px corner where a run of messages starts, and the time floats at the
+end of the last line. These are the only corners in the chat pane that skip the 6px `--radius` of
+D-083. A round box reads as the one place to type, as in the phone chat apps students know.
+
+Cost: an exception to "every corner uses `--radius`", which `.claude/rules/client.md` states, so
+that line should name the composer and the bubbles once this is added.
+
+### D-160: A verified mark stays on the device
+
+Status: Proposed 2026-11-22 in #295.
+
+"Mark as verified" in the security code dialog keeps the person's key fingerprint under
+`verified` on this device, and pins their keys as "I checked the code" did (D-018). The chat
+header's shield turns green, and the dialog says Verified, while every other member's keys still
+match their mark. New keys drop the mark, so the user compares the code again. The server never
+learns whom the user verified, and the button shows only while a person is unverified, so the
+user's agents hear "I checked the code" once per key.
+
+Cost: the marks clear at sign-out with the account's other data, unlike pins, so a new sign-in
+on the device starts with nobody verified. Another device of the same user has its own marks.
+
+### D-161: Codex runs the owner's own setup and lists its models
+
+Status: Proposed.
+
+Codex now offers the `own` knob and a list of models, as Claude Code does (D-157, R-072). An
+own-setup turn runs a bare `codex app-server` in the connected folder, so the owner's config,
+hooks, MCP servers and environment load. Its `thread/start` names only the folder and the model
+picked; the owner's config sets the sandbox and when Codex asks. Plan first sets the `read-only`
+sandbox; Asks before it acts and Accepts edits leave it to their config. The models are what
+Codex's own `model/list` shows, minus hidden ones, read once each time the agent looks for
+harnesses, so a new release's model needs no change here. Why: the New chat greyed the switch to
+the owner's own setup and offered only Codex's default model.
+
+Cost: each look for harnesses starts a short-lived app-server. Codex lists no terminal sessions,
+so Sessions from your terminal finds none for it.
+
+### D-162: A session switches setup by a hand over, and Auto is the default mode
+
+Status: Proposed.
+
+The shield under the ask box opens a menu. It picks where a session runs, restricted by WebChat or
+in the owner's own setup, and the permission mode in their own setup. A running session switches
+setup by a hand over to the same harness (D-156). The reply's signed `handover.own` names the
+setup. The session writes a summary, the owner reads it and may edit it, and a new session starts
+from it in the other setup. This replaces D-157's rule that a session's setup is fixed when it
+starts. The permission mode moved out of the model picker to the shield. Auto, Claude Code's
+`--permission-mode auto`, is the new default; Codex leaves it to the owner's config. Why: a
+restricted session sits in a scratch copy and an own one in the folder, so neither can resume the
+other's session. Cost: a switch loses what the summary leaves out.
+
+### D-163: WebChat's own roadmap and decisions live in this repository
+
+Status: Accepted 2026-11-30.
+
+This changes D-117 for this repository only. The owner works on WebChat with one coding agent, so
+`docs/roadmap.md` and `docs/decisions.md` are the source of truth, edited by hand in the pull
+request that changes them. Its 86 waiting proposal files were folded in, and CI no longer fails a
+hand edit. The owner closes any `agent/board` draft unmerged, since it would overwrite both files.
+A new entry takes the next free number, and the id check fails when two pull requests take the
+same one. The board feature and its copy stay for any other project that links a repository. Why:
+the copy lagged the board by eight days and 86 files, and each new entry waited for its card.
+Cost: nothing written here reaches the board.
+
+### D-164: The production service runs in a strict systemd sandbox
+
+Status: Proposed.
+
+`deploy/setup.sh` writes `webchat.service` with no capabilities and no devices. The system is
+read-only except the files folder, and kernel settings and other users' processes are hidden. The
+service may open only Unix and IP sockets, and its system calls are systemd's `@system-service` set
+without `@privileged`. `systemd-analyze security` rates it 1.4 (OK), down from 8.3 (EXPOSED). Why:
+the server faces the internet through Funnel and holds every account's sealed keys, so a hole in it
+or a dependency should reach as little of the machine as possible. It keeps the network, which
+GitHub and push need, and writable executable memory, which V8's JIT needs. A blocked call fails
+with EPERM rather than killing Node, so libuv and V8 fall back. Cost: a server change that starts a
+process, opens another kind of socket or writes outside the files folder works in development but
+fails in production, until the unit allows it.
 
 ## Superseded
 
@@ -2428,22 +2376,20 @@ cards that the GitHub App's webhooks post.
 
 ### D-087: A run is a worktree, a brief and a headless coding agent
 
-Status: Superseded by D-105 in #122. Accepted 2026-11-05 in #87. The daemon takes no cards, and its adapters are gone; the worktree and branch naming stay, for the plugin's runs.
+Status: Superseded by D-105 in #122. Accepted 2026-11-05 in #87. Its adapters went then; the worktree and branch naming stay, and since D-141 the daemon is the agent's only host and runs cards through the harnesses its owner links (D-152).
 
-The daemon runs a card in the project's repository on its owner's machine. `config.json` next to the
+The daemon runs a card in the project's repository on its owner's machine. `config.json` beside the
 account file maps each project name to a local checkout and picks the agent. A run fetches `origin`,
 adds a git worktree on a branch named after the card, such as `agent/k-12-bad-keys`, under the
 account's `runs` folder, and writes a brief outside the repository: the card's Markdown, the board's
-Decisions column and how to finish (small commits, a push, `gh pr create --draft`, never a push to
-main). It runs the agent headless there until its final word. The run fails when no commits are left
-or after 2 hours of silence; else it reports the branch, the pull request `gh` finds and the closing
-line. A rerun gets a numbered branch. Adapters: `claude -p ... --output-format stream-json
---permission-mode acceptEdits` with the shell limited to `git`, `gh pr` and npm scripts; `codex exec
---json`, approvals off, network open; `hermes chat --oneshot --quiet --yolo --format stream-json`.
+Decisions column and how to finish (small commits, a push, `gh pr create --draft`, never main). It
+runs the agent headless there, and fails when no commits are left or after 2 hours of silence. A
+rerun gets a numbered branch. Adapters: `claude -p ... --output-format stream-json --permission-mode
+acceptEdits` (shell limited to `git`, `gh pr`, npm scripts); `codex exec --json`; `hermes chat
+--oneshot --quiet --yolo --format stream-json`.
 
-Cost: finished worktrees and briefs stay on disk. The tool list is no sandbox: it runs with the
-owner's git and GitHub credentials, so D-089 limits who may send runs. The Codex and Hermes
-adapters were wired from their documentation and not run end to end.
+Cost: worktrees and briefs stay on disk. The tool list is no sandbox: the agent runs with the
+owner's git and GitHub credentials, so D-089 limits who may send runs.
 
 ### D-095: A Claude Code session takes runs only while its own monitor hears the doorbell
 
@@ -2473,22 +2419,39 @@ the plugin on, every session in every repository checked in, and the play menu l
 Cost: the owner types the variable, or keeps an alias. macOS hides the environment of its own
 system programs, so this needs a `claude` that is not one. Old `doorbell` files stay unused.
 
+### D-130: The sign-in screen tries Astryx; every other screen keeps styles.css
+
+Status: Superseded by D-129 in #248 to #252, which moved every screen to Astryx with its reset. Proposed 2026-11-15 in #247 (docs/roadmap/new-astryx-pilot.md).
+
+`AuthScreen` was built from Astryx components (`@astryxdesign/core` 0.7.16) under a runtime theme,
+`client/src/astryxTheme.ts`, whose tokens point at D-083's variables. `layers.css` put `styles.css`
+in a cascade layer under Astryx's, and Astryx's reset was left out. `App` loaded the screen lazily,
+so only signed-out pages fetched Astryx. Why: to judge Astryx's look, its accessibility and its
+cost on one real screen before moving any other.
+
 ### D-145: A harness runs cards only when its adapter proves the shell cannot read the secrets
 
 Status: Superseded 2026-11-13 in #209 by docs/decisions/locked-room.md and docs/decisions/harness-rulebook.md: the keyholder's account keeps the secrets from every harness, so no adapter proves it, and `CODEX_GAP`, `acpGap` and `refusal(dir)` are gone. What it says of Codex's turns still holds. Proposed 2026-11-09 in #180, from "A Codex adapter, and a sandbox WebChat owns".
 
-A harness takes cards only when its adapter's `refusal(dir)` proves that its shell cannot read the
-secret folders: the plugin's data, gh's config and the macOS keychain. Without that proof it
-answers questions only, in a conversation's scratch copy, which pushes nothing: `refusal` takes
-the turn's purpose, `cards` or `answers`, and an adapter whose only gap is the owner's login
-refuses the first and allows the second. Settings shows the gap on its row, and a card request
-naming the harness fails with it before the claim check. Codex is the first such harness: its sandbox lets the shell read every folder, as
-far as its documentation shows. Its turns run in one `codex app-server` per session with the owner's MCP servers turned off one by
-name, hooks off, only the core environment variables, no network and writes only in the copy. The
-owner's config.toml and `.rules` still load, since app-server has no flag to skip them
-(docs/decisions/harness-approvals.md). Why:
-D-097 wants the proof before a run pushes with the owner's login.
+A harness takes cards only when its adapter's `refusal(dir)` proves its shell cannot read the secret
+folders: the plugin's data, gh's config and the macOS keychain. Otherwise it answers questions only,
+in a conversation's scratch copy that pushes nothing. `refusal` takes the turn's purpose, `cards` or
+`answers`; an adapter whose only gap is the owner's login refuses the first. Settings shows the gap,
+and a card request naming the harness fails with it. Codex is the first such harness: its sandbox
+lets the shell read every folder. Its turns run in one `codex app-server` per session with the
+owner's MCP servers off by name, hooks off, only core environment variables, no network, and writes
+only in the copy. The owner's config.toml and `.rules` still load, since app-server has no flag to
+skip them (docs/decisions/harness-approvals.md).
 
-Cost: the accepted risk, decided 2026-11-09, is that the model reads the GitHub token and puts it
-in a sealed answer that only the owner reads. Codex reads its own `AGENTS.md` and skills on every
-turn, whatever the owner chose. Briefs go to OpenAI as well as Anthropic.
+Cost: the accepted risk is that the model reads the GitHub token and puts it in a sealed answer only
+the owner reads. Codex reads its own `AGENTS.md` and skills every turn. Briefs go to OpenAI too.
+
+### D-146: An agent serves from a daemon or from the Claude Code plugin
+
+Status: Superseded by D-141 in #209, where the plugin stopped hosting the agent. Proposed 2026-11-09 in #177 (the daemon-host card).
+
+The plugin's agent had a second host: `npm run agent -- serve` built the same class in
+`~/.webchat/laptop`, with `connect`, `sleep` and `wake` as subcommands in place of the `/webchat:`
+skills. The plugin stayed the first install, and the daemon served a laptop with no Claude Code
+window to keep open. Why: the trusted half of the agent ran only inside a Claude Code session,
+whatever harness a laptop had.

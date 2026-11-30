@@ -555,7 +555,7 @@ export function serveTests(w: World) {
         const flagOf = (args: string[], name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
         let args = (await lastTurn()).args;
         assert.deepEqual([flagOf(args, '--model'), flagOf(args, '--effort'), flagOf(args, '--permission-mode')], ['sonnet', 'xhigh', 'plan'], 'her own setup takes the model, the effort and the mode');
-        // What her folder changes, against the open drafts: a note under the answer, which blocks nothing (docs/roadmap/new-own-session-overlap.md).
+        // What her folder changes, against the open drafts: a note under the answer, which blocks nothing (R-074).
         const answerTo = async (to: string) => (await w.alice.sync()).filter((m) => m.senderId === agent.id && m.content?.prompt?.kind === 'answer' && (m.content.prompt as { to: string }).to === to).map((m) => m.content!.text);
         assert.deepEqual(await answerTo(controlled), ['Sure.'], 'a folder that shares no file gets no note');
         const ghOwnBefore = await fs.readFile(ghState, 'utf8');
@@ -584,7 +584,7 @@ export function serveTests(w: World) {
         assert.equal(keptAfter.find((c) => c.root === controlled)?.harness, 'Codex', 'replies go to Codex now');
         await w.alice.sync();
 
-        // A setup switch is a hand over to the same harness in the other setup (docs/decisions/new-setup-switch.md).
+        // A setup switch is a hand over to the same harness in the other setup (D-162).
         await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
         const switching = await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Sure."}', FAKE_CLAUDE_COMMIT: '0' }, () => tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, harness: 'Claude Code' }, 'Look at sums.'));
         const restrictedFirst = await lastTurn();

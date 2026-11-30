@@ -10,7 +10,7 @@ import { type PublicKeysDTO, type UserDTO } from './account.js';
  * it takes a model, a permission mode and a hand over from the session's controls, and 128 that it
  * lists a terminal's sessions in a connected folder and goes on with one (R-072). 512 says a hand
  * over can switch a session between the owner's own setup and restricted
- * (docs/decisions/new-setup-switch.md). Every
+ * (D-162). Every
  * level from 1 up answers, older ones included. The server takes any level under `MAX_AGENT_LEVEL`;
  * it took one under 100 before 64, and an agent follows its server's release, so none meets an
  * older server.
