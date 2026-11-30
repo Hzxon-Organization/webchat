@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -8,6 +9,7 @@ import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import express from 'express';
 import { diskStore } from '../server/files.ts';
+import { LIMITS } from '../shared/types.ts';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -61,5 +63,28 @@ describe('the self-hosted file store (server/files.ts)', () => {
     // It exists, so the route reads it, and the read fails, as for a file swept after the check.
     fs.mkdirSync(path.join(dir, id));
     await assert.rejects(fetch(await downloadUrl(id)));
+  });
+
+  test('an upload address is checked before the body is read', { timeout: 5000 }, async () => {
+    // A forged address that announces 10 MB and sends one byte is refused at once, not after the rest.
+    const forged = new URL(`/api/files/${newId()}/data?size=${LIMITS.fileBytes}&until=${Date.now() + 60_000}&sig=forged`, base);
+    const req = http.request(forged, { method: 'PUT', headers: { 'content-length': LIMITS.fileBytes } });
+    const answered = once(req, 'response');
+    req.write('x');
+    const [res] = (await answered) as [http.IncomingMessage];
+    req.destroy();
+    assert.equal(res.statusCode, 403);
+  });
+
+  test('an upload that starts before its address expires may end after it', async () => {
+    const id = newId();
+    const req = http.request(new URL(await store.uploadUrl(id, 2, Date.now() + 200), base), { method: 'PUT', headers: { 'content-length': 2 } });
+    const answered = once(req, 'response');
+    req.write('a');
+    await sleep(300);
+    req.end('b');
+    const [res] = (await answered) as [http.IncomingMessage];
+    assert.equal(res.statusCode, 204);
+    assert.equal(fs.readFileSync(path.join(dir, id), 'utf8'), 'ab');
   });
 });

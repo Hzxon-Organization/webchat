@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pipeline } from 'node:stream';
+import { promisify } from 'node:util';
 import { del, issueSignedToken, presignUrl } from '@vercel/blob';
 import express from 'express';
 import { FILE_ID, FILE_OVERHEAD } from '../shared/e2ee.js';
@@ -66,9 +67,13 @@ export function diskStore(dir: string, secret: string): FileStore {
   }
 
   const router = express.Router();
-  router.put('/files/:id/data', express.raw({ type: () => true, limit: LIMITS.fileBytes + FILE_OVERHEAD }), async (req, res) => {
+  const readBody = promisify(express.raw({ type: () => true, limit: LIMITS.fileBytes + FILE_OVERHEAD }));
+  router.put('/files/:id/data', async (req, res) => {
     const target = signed(req, 'put');
     if (!target) return void res.status(403).json({ error: 'This upload address is not valid.' });
+    // Read only for a valid address, so a forged one costs no memory, and an upload that starts in
+    // time may end after its address expires, as with a presigned URL.
+    await readBody(req, res);
     const body = req.body as Buffer;
     if (!Buffer.isBuffer(body) || body.length > target.size) return void res.status(413).json({ error: 'The file is larger than its upload address allows.' });
     await fs.promises.mkdir(dir, { recursive: true });
