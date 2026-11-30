@@ -132,6 +132,8 @@ export class Conversations {
     if (mention && (prompt.kind !== 'prompt' || prompt.agent !== this.client.id)) return;
     const text = message.content!.text;
     const live = mention ? this.list.findLast((c) => c.chat === message.conversationId && !c.ended) : undefined;
+    // A new conversation, which goes on the list; a mention in a chat that has one goes on with it.
+    const fresh = !live && prompt.kind === 'prompt';
     const conversation =
       live ?? (prompt.kind === 'prompt'
         ? message.clientId
@@ -149,7 +151,7 @@ export class Conversations {
     // The time the owner's page signed, not the server's, which could play an old message again (K-42).
     // A prompt skipped so stays, and nothing runs until a reply asks again.
     if (Math.abs(Date.now() - prompt.sentAt) > REQUEST_TTL_MS) {
-      if (prompt.kind === 'prompt' && !live) {
+      if (fresh) {
         this.list.push(conversation);
         await this.save();
       }
@@ -161,7 +163,7 @@ export class Conversations {
       return;
     }
     // Queued before anything waits, so a reply or cancel in the same check-in comes after it.
-    if (prompt.kind === 'prompt' && !live) this.list.push(conversation);
+    if (fresh) this.list.push(conversation);
     // A reply's controls hold for the turns after it (R-072).
     if (prompt.model) conversation.model = prompt.model;
     if (prompt.effort) conversation.effort = prompt.effort;
@@ -237,13 +239,9 @@ export class Conversations {
    */
   private async inChat(conversation: Conversation, mention: number, words: string) {
     const page = await this.client.request<MessageDTO[]>('GET', `/conversations/${conversation.chat}/messages?before=${mention}`);
-    const said: string[] = [];
     // Its own answers are in its harness's session already.
-    for (const message of page.filter((m) => m.kind === 'message' && m.senderId !== this.client.id && m.id > (conversation.read ?? 0)).reverse()) {
-      const { content, security, senderId } = await this.client.open(message);
-      if (security !== 'encrypted' || !content?.text) continue;
-      said.push(`${this.client.users.get(senderId!)?.displayName ?? 'Someone'}: ${content.text}`);
-    }
+    const opened = await Promise.all(page.filter((m) => m.kind === 'message' && m.senderId !== this.client.id && m.id > (conversation.read ?? 0)).reverse().map((m) => this.client.open(m)));
+    const said = opened.flatMap(({ content, security, senderId }) => (security === 'encrypted' && content?.text ? [`${this.client.users.get(senderId!)?.displayName ?? 'Someone'}: ${content.text}`] : []));
     const where = this.client.conversations.get(conversation.chat)?.type === 'channel' ? 'a channel' : 'a group';
     return [
       `Your owner mentions you in ${where} of their team, where every member reads your answer. Draft no cards there. Their words:`,

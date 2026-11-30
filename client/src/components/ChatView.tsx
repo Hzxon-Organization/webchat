@@ -14,7 +14,7 @@ import { holdReloadWhile } from '../build';
 import { cancelRun, discardMessage, loadDraft, loadOlder, quoteOf, react, retryMessage, saveDraft, sendFile, sendMessage, setMuted } from '../chat';
 import { downloadFile, formatSize, isExpired, openFile, prepareFile, RefusedFileError, type Attachment } from '../files';
 import type { ChatConversation, ChatMessage } from '../e2ee/keyring';
-import { actions, chatTitle, otherMemberId, senderName, useAppState, type MessageReactions, type State } from '../store';
+import { actions, chatTitle, otherMemberId, senderName, store, useAppState, type MessageReactions, type State } from '../store';
 import { Avatar, nameColor } from './Avatar';
 import { chatText, dayLabel, formatTime, presenceText } from './format';
 import {
@@ -860,9 +860,6 @@ function Composer({ conversationId, addressee, blockedReason, replyTo, onCancelR
   const filesOn = useAppState((s) => s.files);
   const [attachment, setAttachment] = useState<Attachment | null>(null);
   const [fileProblem, setFileProblem] = useState<string | null>(null);
-  const chat = useAppState((s) => s.conversations[conversationId]);
-  const users = useAppState((s) => s.users);
-  const meId = useAppState((s) => s.me?.id);
   /** Why a mention of the user's agent was not sent: the agent is not in this chat (R-078). */
   const [notMember, setNotMember] = useState<string | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -904,16 +901,18 @@ function Composer({ conversationId, addressee, blockedReason, replyTo, onCancelR
     // quote go with the text, or with the file when it comes alone.
     const alone = !text.trim();
     // Only the user's own agent answers their mention, and only in a chat it is in (R-078, D-169).
-    const agent = chat && chat.type !== 'direct' && !alone ? mentioned(text, ownAgents(users, meId)) : undefined;
-    if (agent && !chat!.members.some((m) => m.userId === agent.id)) {
-      setNotMember(`${agent.displayName} is not in this ${chat!.type}, so it cannot answer. Add it as a member first, then send again.`);
+    const { conversations, users, me } = store.get();
+    const chat = conversations[conversationId]!;
+    const agent = chat.type !== 'direct' && !alone ? mentioned(text, ownAgents(users, me?.id)) : undefined;
+    if (agent && !chat.members.some((m) => m.userId === agent.id)) {
+      setNotMember(`${agent.displayName} is not in this ${chat.type}, so it cannot answer. Add it as a member first, then send again.`);
       return;
     }
     setNotMember(null);
     const quote = replyTo ? quoteOf(replyTo) : null;
     if (attachment) void sendFile(conversationId, attachment, alone && urgent, alone ? quote : null);
     setAttachment(null);
-    const prompt = agent && { kind: 'prompt' as const, agent: agent.id, sentAt: Date.now(), own: true as const, ...(chat!.projectId !== null && { project: chat!.projectId }) };
+    const prompt = agent && { kind: 'prompt' as const, agent: agent.id, sentAt: Date.now(), own: true as const, ...(chat.projectId !== null && { project: chat.projectId }) };
     if (!alone) void sendMessage(conversationId, text, urgent, quote, prompt);
     edit('');
     setUrgent(false);
