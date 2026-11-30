@@ -350,7 +350,7 @@ export class Plugin {
     const refused =
       (await this.refusal()) ??
       (run && (await this.pick(run.harness)).refused) ??
-      ((await signedIn()) ? undefined : 'Cards need the agent’s GitHub sign-in. Run `webchat-agent setup` and answer yes to its GitHub question.');
+      ((await signedIn()) ? undefined : 'Cards need your GitHub sign-in. Run `gh auth login` on this laptop.');
     if (refused || !run) return refused;
     // A card that an open pull request claims is taken, as `scripts/claim.sh` refuses it (R-042).
     // A card also waits for the cards its After line names, as its owner's page shows (docs/roadmap/new-after-edge.md).
@@ -978,7 +978,7 @@ export class Plugin {
     if (this.folderOf(key)) return this.settle(key);
     if (this.cloning.has(key)) return;
     if (!isRepoName(asked.repo) || !(await this.linked(key))) return fail(`None of your projects links ${asked.repo}, so I do not clone it.`);
-    if (!(await signedIn())) return fail('Cloning needs the agent’s GitHub sign-in. Run `webchat-agent setup` and answer yes to its GitHub question.');
+    if (!(await signedIn())) return fail('Cloning needs your GitHub sign-in. Run `gh auth login` on this laptop.');
     const [owner, name] = asked.repo.split('/') as [string, string];
     const dir = path.join(this.options.cloneRoot, owner, name);
     // Again after the waits above, in which a second clone of the repository may have started.

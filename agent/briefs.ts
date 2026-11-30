@@ -74,7 +74,9 @@ export function planBrief(pull: { repo: string; number: number }, note: string) 
 /** Text teammates wrote, or the owner, fenced off, so no line of it can pass for the brief's own (D-104). */
 export function fence(title: string, texts: string[], [said, whose] = [TEAMMATES, "TEAMMATES' TEXT"]) {
   const mark = '='.repeat(12);
-  return [`## ${title}`, '', said, '', `${mark} ${whose} START ${mark}`, ...texts, `${mark} ${whose} END ${mark}`].join('\n');
+  // A run of the marks inside the text is broken up, so no line of it can pass for the fence's end.
+  const inside = texts.map((text) => text.replaceAll(mark, `${mark.slice(1)} `));
+  return [`## ${title}`, '', said, '', `${mark} ${whose} START ${mark}`, ...inside, `${mark} ${whose} END ${mark}`].join('\n');
 }
 
 /** The open pull requests in a brief, fenced, since teammates wrote their titles (R-041). */

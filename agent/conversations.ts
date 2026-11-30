@@ -89,6 +89,8 @@ export class Conversations {
   private written: Promise<void> = Promise.resolve();
   /** When each teammate's talk-only turns ran this hour, and whether they heard of the limit. Not on disk. */
   private readonly asked = new Map<number, { at: number[]; told?: boolean }>();
+  /** The talk-only turns that run now, which count as work as a conversation's turns do. */
+  private talking = 0;
 
   constructor(
     private readonly client: AgentClient,
@@ -104,7 +106,7 @@ export class Conversations {
 
   /** Whether a turn runs or waits for one, which keeps an agent that goes to sleep awake (K-66). */
   get busy() {
-    return [...this.turns.values()].some((t) => t.stops.size > 0);
+    return this.talking > 0 || [...this.turns.values()].some((t) => t.stops.size > 0);
   }
 
   /** Reads the file. One that does not parse is a lost list, not a reason to stop the plugin. */
@@ -234,7 +236,10 @@ export class Conversations {
           conversation.session = randomUUID();
         }
         if (!conversation.answered && input !== conversation.prompt) conversation.prompt = `${conversation.prompt}\n\n${input}`;
-        await this.say(conversation, 'failed', stop.signal.aborted ? 'I stopped, as you asked.' : `I could not answer. ${messageOf(error)}`).catch(() => undefined);
+        // In a group or a channel, what went wrong on the owner's laptop is theirs to read, not every member's.
+        const direct = mention ? [...this.client.conversations.values()].find((c) => c.type === 'direct' && c.members.some((m) => m.userId === this.client.owner))?.id : undefined;
+        if (direct !== undefined && !stop.signal.aborted) await this.client.send(direct, { text: `I could not answer your mention. ${messageOf(error)}` }).catch(() => undefined);
+        await this.say(conversation, 'failed', stop.signal.aborted ? 'I stopped, as you asked.' : mention ? 'I could not answer this time.' : `I could not answer. ${messageOf(error)}`).catch(() => undefined);
       } finally {
         turns.stops.delete(stop);
         conversation.working = false;
@@ -277,6 +282,7 @@ export class Conversations {
       'GitHub. Answer from what the chat said and the board alone. When they ask for something that needs a tool, say',
       'you cannot do it here, and that your owner can ask you for it. Share nothing about your owner but what the chat shows.',
     ].join('\n');
+    this.talking++;
     try {
       const input = await this.inChat(conversation, message.id, header, fence(`What ${name} asks`, [message.content!.text]), true);
       const { reply } = await this.answer({ conversation, input, resume: false, signal: new AbortController().signal, talk: true });
@@ -284,6 +290,8 @@ export class Conversations {
     } catch {
       // What went wrong on the owner's laptop is theirs to read, not a teammate's.
       await this.say(conversation, 'failed', 'I could not answer this time.').catch(() => undefined);
+    } finally {
+      this.talking--;
     }
   }
 
@@ -295,9 +303,10 @@ export class Conversations {
   private async inChat(conversation: Conversation, mention: number, header: string, words: string, own = false) {
     const page = await this.client.request<MessageDTO[]>('GET', `/conversations/${conversation.chat}/messages?before=${mention}`);
     // Its own answers are in its harness's session already.
-    const opened = await Promise.all(page.filter((m) => m.kind === 'message' && (own || m.senderId !== this.client.id) && m.id > (conversation.read ?? 0)).reverse().map((m) => this.client.open(m)));
+    const opened = await Promise.all(page.filter((m) => m.kind === 'message' && (own || m.senderId !== this.client.id) && m.id > (conversation.read ?? 0)).map((m) => this.client.open(m)));
     const said = opened.flatMap(({ content, security, senderId }) => (security === 'encrypted' && content?.text ? [`${this.client.users.get(senderId!)?.displayName ?? 'Someone'}: ${content.text}`] : []));
-    return [header, '', words, ...(said.length ? ['', fence('What the chat said before', said)] : [])].join('\n');
+    // The chat first, so the words this turn answers come last, after everything a teammate wrote.
+    return [...(said.length ? [fence('What the chat said before', said), ''] : []), header, '', words].join('\n');
   }
 
   private say(conversation: Conversation, kind: 'answer' | 'failed', text: string) {

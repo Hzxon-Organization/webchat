@@ -25,10 +25,16 @@ export class AppAgent {
     const child = spawn(command!, args, { cwd: this.options.cwd, env: { ...process.env, WEBCHAT_PAIRING: code }, stdio: ['ignore', 'inherit', 'inherit'] });
     this.child = child;
     // As a login service would: it starts again after it exits, such as when nobody approved a code.
-    child.once('exit', () => {
+    const gone = () => {
       if (this.child !== child) return;
       this.child = undefined;
       if (!this.stopped) this.timer = setTimeout(() => void this.start(), this.options.restartMs ?? 10_000);
+    };
+    child.once('exit', gone);
+    // A program that is missing or cannot run never exits: without this the app would stop on the error.
+    child.once('error', (error) => {
+      console.error(error);
+      gone();
     });
     return true;
   }

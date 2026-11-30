@@ -173,7 +173,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     if (!turn || turn.done) return cancelled;
     const action = actionOf(params.toolCall, turn.cwd);
     const verdict = turn.own
-      ? { allow: toolName(action.tool) === 'submit_answer' && (action.kind === 'other' || action.kind === 'think'), ask: true, why: undefined }
+      ? { allow: toolName(action.tool) === 'submit_answer' && (action.kind === 'other' || action.kind === 'think'), ask: true, why: 'I could not ask my owner about it in this run.' }
       : judge(action, { folders: [turn.cwd], secrets: secretDirs(dataDir), tools: ['submit_answer'] });
     let allow = verdict.allow;
     if (!verdict.allow) {

@@ -425,8 +425,9 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
                     <FileBubble file={message.file} sentAt={message.createdAt} />
                   ) : message.pull ? (
                     <PullCard pull={message.pull} />
-                  ) : message.prompt?.kind === 'answer' ? (
-                    // An agent's answer to its owner's mention is Markdown, as in the Coding agents pane (R-078).
+                  ) : message.prompt?.kind === 'answer' && message.senderId !== null && users[message.senderId]?.agentOwner != null ? (
+                    // An agent's answer to a mention is Markdown, as in the Coding agents pane (R-078). Only an
+                    // agent's: a member's own message marked so would hide where its links go.
                     <Markdown text={message.text} />
                   ) : (
                     <span className="bubble-text">{chatText(message.text)}</span>
