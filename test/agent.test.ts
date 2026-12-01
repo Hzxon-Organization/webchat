@@ -48,7 +48,8 @@ describe('agent client (R-027)', () => {
   w.runOfK2 = async () => w.runOf({ card: 'K-2', title: 'Sums are off', section: w.k2, hash: await textHash(briefText(w.k2Text, [])) });
 
   before(async () => {
-    w.home = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-agent-'));
+    // Sockets live under this folder, and macOS's long tmpdir pushes them past the 103-byte socket path limit.
+    w.home = await fs.mkdtemp(path.join(process.platform === 'win32' ? os.tmpdir() : '/tmp', 'webchat-agent-'));
     const config = loadConfig({ PGLITE_DIR: ':memory:', INVITE_CODE: 'friends-only', GITHUB_POLL_SECONDS: '0', SESSION_DAYS: '1', FILES_DIR: path.join(w.home, 'files') });
     w.instance = await createApp({ ...config, logger: { info() {}, warn() {}, error() {} } });
     w.server = http.createServer(w.instance.app);
