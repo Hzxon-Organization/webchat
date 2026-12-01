@@ -13,7 +13,7 @@ import { promisify } from 'node:util';
 import pkg from '../package.json' with { type: 'json' };
 import type { SessionAboutDTO } from '../shared/types.ts';
 import { fits } from './answer.ts';
-import { cutStep, planLine, shownPath, type Ask, type Harness, type Turn } from './harness.ts';
+import { cutStep, partialReply, planLine, shownPath, type Ask, type Harness, type Turn } from './harness.ts';
 import { Peer } from './rpc.ts';
 import { shellPaths } from './rulebook.ts';
 import { hold, IDLE_MS, keep, Quiet, watchdog } from './runner.ts';
@@ -254,6 +254,8 @@ export function codexHarness(program: string, dataDir: string): Harness {
       let done = false;
       let text = '';
       let final = false;
+      // The message Codex writes now, by item, for the page as it is written (R-080).
+      let writing = { item: '', text: '' };
       // A turn's end that came before turn/start's answer named the turn.
       let early: Completed | undefined;
       const dog = watchdog(IDLE_MS, t.quiet ?? new Quiet(), () => finish(new Error(`the agent printed nothing for ${IDLE_MS / 60_000} minutes.`)));
@@ -280,11 +282,17 @@ export function codexHarness(program: string, dataDir: string): Harness {
         cwd: t.cwd,
         ask: t.ask,
         fail: finish,
-        note(method, params: Completed & { item?: { type?: string; text?: string; phase?: string; changes?: { path: string; diff?: string }[] }; plan?: { step: string; status: string }[]; tokenUsage?: { last?: { inputTokens?: number } } }) {
+        note(method, params: Completed & { itemId?: string; delta?: string; item?: { type?: string; text?: string; phase?: string; changes?: { path: string; diff?: string }[] }; plan?: { step: string; status: string }[]; tokenUsage?: { last?: { inputTokens?: number } } }) {
           dog.arm();
           const at = Date.now();
           if (method === 'turn/plan/updated' && params.plan) t.events?.(cutStep({ kind: 'plan', title: 'Plan', detail: params.plan.map((s) => planLine(s.status, s.step)).join('\n'), at }));
           if (method === 'item/completed' && params.item?.type === 'fileChange') for (const change of params.item.changes ?? []) t.events?.(cutStep({ kind: 'edit', title: shownPath(t.cwd, change.path), detail: change.diff, at }));
+          // Its answer is the JSON of the turn's schema, whose reply shows as it is written; its other messages show as they are.
+          if (method === 'item/agentMessage/delta' && t.text && typeof params.delta === 'string') {
+            if (params.itemId !== writing.item) writing = { item: String(params.itemId), text: '' };
+            writing.text += params.delta;
+            t.text(writing.text.trimStart().startsWith('{') ? partialReply(writing.text) : writing.text);
+          }
           if (method === 'thread/tokenUsage/updated' && params.tokenUsage?.last?.inputTokens) t.about?.({ context: params.tokenUsage.last.inputTokens });
           // The last message of the turn is its answer, the final one if Codex marks it.
           if (method === 'item/completed' && params.item?.type === 'agentMessage' && (params.item.phase === 'final_answer' || !final)) {

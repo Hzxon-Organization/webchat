@@ -101,7 +101,7 @@ export interface Bench {
   /** Removes a scratch copy. */
   drop(scratch: string): Promise<void>;
   /** Runs one turn, and returns its answer for the schema with what it loaded of the owner's setup (D-097). */
-  turn(turn: TurnJob, options: { signal: AbortSignal; progress?: (sentence: string) => void; events?: (event: SessionEventDTO) => void; about?: (about: SessionAboutDTO) => void; permit?: () => Permit | undefined }): Promise<{ answer: unknown; applied: { claudeMd: boolean; skills: string[]; noAttribution: boolean; own?: string[] } }>;
+  turn(turn: TurnJob, options: { signal: AbortSignal; progress?: (sentence: string) => void; events?: (event: SessionEventDTO) => void; about?: (about: SessionAboutDTO) => void; text?: (text: string) => void; permit?: () => Permit | undefined }): Promise<{ answer: unknown; applied: { claudeMd: boolean; skills: string[]; noAttribution: boolean; own?: string[] } }>;
   /** Ends what a harness keeps running for a session, or for all. */
   end(session?: string): Promise<void>;
   /** The newest sessions the owner's terminal started with a harness in a folder (R-072). */
@@ -365,12 +365,12 @@ export class LocalBench implements Bench {
     return { instructions, skills: skills.length ? folder : undefined, applied: { claudeMd: !!instructions, skills, noAttribution: choice.noAttribution } };
   }
 
-  async turn({ harness: name, cwd, session, resume, message, schema, schemas, setup: choice, own, talk, model: picked, effort: wanted, mode }: TurnJob, { signal, progress, events, about, permit }: Parameters<Bench['turn']>[1]) {
+  async turn({ harness: name, cwd, session, resume, message, schema, schemas, setup: choice, own, talk, model: picked, effort: wanted, mode }: TurnJob, { signal, progress, events, about, text, permit }: Parameters<Bench['turn']>[1]) {
     const harness = this.harness(name);
     // Only a model the harness offers, as data from the keyholder (R-072).
     const model = picked && harness.offers().models?.includes(picked) ? picked : undefined;
     const effort = wanted && harness.offers().efforts?.[model ?? '']?.includes(wanted) ? wanted : undefined;
-    const common = { cwd, session, resume, message, schema, schemas, model, effort, signal, progress, events, about };
+    const common = { cwd, session, resume, message, schema, schemas, model, effort, signal, progress, events, about, text };
     // Nothing of the owner's and nothing to ask: no setup, controls, steps or permit (R-079).
     if (talk) {
       if (!harness.offers().knobs.includes('talk')) throw new Error(`${name} cannot run a talk-only turn.`);

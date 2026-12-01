@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { BarkDTO, GithubDTO, ProjectDTO, UserDTO } from '../../shared/types';
+import type { BarkDTO, GithubDTO, LiveDTO, ProjectDTO, SessionEventDTO, UserDTO } from '../../shared/types';
 import type { ChatConversation, ChatDoc, ChatMessage } from './e2ee/keyring';
 import type { PushState } from './push';
 
@@ -82,6 +82,11 @@ export interface State {
   agentBrief: { projectId: number; docId: string; section: string } | null;
   /** A new card form to open on a board, for a session that drafts it (R-071). */
   newCard: { projectId: number; kind: 'R' | 'K' | 'D'; session: string } | null;
+  /**
+   * What each running session of the user's agent shows now, by chat and prompt, as the desktop
+   * app's agent says it (R-077, R-080): display only, never stored, and gone when its turn ends.
+   */
+  live: Record<string, { events: SessionEventDTO[]; text?: string }>;
 }
 
 const initialState: State = {
@@ -115,6 +120,7 @@ const initialState: State = {
   agentThread: null,
   agentBrief: null,
   newCard: null,
+  live: {},
 };
 
 let state = initialState;
@@ -389,6 +395,16 @@ export const actions = {
   /** Adds messages that are no page of the chat's history, such as a session's steps (R-072). */
   addMessages: (conversationId: number, older: ChatMessage[]) =>
     store.set((s) => ({ ...s, ...withEvents({ ...s, messages: { ...s.messages, [conversationId]: s.messages[conversationId] ?? [] } }, older) })),
+
+  /** Adds what a session shows now; `end` forgets its session, and null every session (R-080). */
+  live: (live: LiveDTO | null, end = false) =>
+    store.set((s) => {
+      if (!live) return { ...s, live: {} };
+      const key = `${live.chat}:${live.to}`;
+      const { [key]: was = { events: [] }, ...rest } = s.live;
+      if (end) return { ...s, live: rest };
+      return { ...s, live: { ...rest, [key]: { events: [...was.events, ...(live.events ?? [])], text: live.text ?? was.text } } };
+    }),
 
   clearHistory: () => store.set((s) => ({ ...s, messages: {}, reactions: {}, historyComplete: {} })),
 

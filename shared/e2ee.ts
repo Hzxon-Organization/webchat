@@ -25,6 +25,8 @@ import {
   FILE_TYPE_LIST,
   type FileDTO,
   type HarnessState,
+  type LiveDTO,
+  type MessageDTO,
   type MessageKind,
   type PairingPick,
   type PermitDTO,
@@ -673,6 +675,29 @@ export function readAbout(raw: unknown): SessionAboutDTO | undefined {
   const commands = Array.isArray(a.commands) ? a.commands.filter((n): n is string => typeof n === 'string' && /^[\w:.-]{1,64}$/.test(n)).slice(0, 200) : undefined;
   const about: SessionAboutDTO = { model: text(a.model), branch: text(a.branch), own: typeof a.own === 'boolean' ? a.own : undefined, plugins: count(a.plugins), skills: count(a.skills), hooks: count(a.hooks), mcp, context: count(a.context), commands };
   return Object.fromEntries(Object.entries(about).filter(([, v]) => v !== undefined)) as SessionAboutDTO;
+}
+
+/**
+ * A stored message that the desktop app hands over instead of the server (R-077): only a sealed one
+ * with a sender and a client id, which its reader still opens and checks as one from the server.
+ */
+export function readMessage(raw: unknown): MessageDTO | undefined {
+  const m = raw as Record<string, unknown> | null;
+  const e = m?.envelope as Record<string, unknown> | null | undefined;
+  if (!m || !e || e.v !== 1 || ![e.kid, e.iv, e.ct, e.sig].every((s) => typeof s === 'string')) return;
+  if (!isId(m.id) || !isId(m.conversationId) || !isId(m.senderId) || !isId(m.createdAt) || typeof m.urgent !== 'boolean') return;
+  if (!(['message', 'reaction', 'sync', 'events'] as unknown[]).includes(m.kind) || typeof m.clientId !== 'string' || !m.clientId) return;
+  const envelope = { v: 1 as const, kid: e.kid as string, iv: e.iv as string, ct: e.ct as string, sig: e.sig as string };
+  return { id: m.id, conversationId: m.conversationId, senderId: m.senderId, kind: m.kind as MessageKind, body: '', envelope, urgent: m.urgent, createdAt: m.createdAt, clientId: m.clientId };
+}
+
+/** What a running session shows, of the right shape: its steps through `readEvents`, its text cut to its end (R-080). */
+export function readLive(raw: unknown): LiveDTO | undefined {
+  const l = raw as Record<string, unknown> | null;
+  if (!l || !isId(l.chat) || typeof l.to !== 'string' || !l.to || l.to.length > 100) return;
+  const events = readEvents(l.events);
+  const text = typeof l.text === 'string' ? l.text.slice(-LIMITS.messageLength) : undefined;
+  return { chat: l.chat, to: l.to, ...(events.length > 0 && { events }), ...(text !== undefined && { text }) };
 }
 
 /** A session's steps of the right shape, each cut to its limits (R-072). */

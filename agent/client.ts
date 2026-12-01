@@ -140,6 +140,9 @@ export function readPairing(pasted: string, server: string) {
   return { server, code: pasted };
 }
 
+/** A message's sender and signed client id, by which the desktop app's copy and the server's count once (R-077). */
+const handedKey = (m: MessageDTO) => `${m.senderId}:${m.clientId}`;
+
 export class AgentClient {
   readonly api: Api;
   readonly id: number;
@@ -157,8 +160,15 @@ export class AgentClient {
    * 15 seconds of the one before (D-021), so an id stays here until it is older than that.
    */
   private readonly seen = new Map<number, number>();
+  /**
+   * Messages the desktop app handed over (R-077), by sender and signed client id, so the server's
+   * copy counts once. Not by the server's id, which the handing process chose and nothing signs.
+   */
+  private readonly handed = new Map<string, number>();
   /** Where this run started. Anything up to here was returned by an earlier run, or is history. */
   private readonly floor: number;
+  /** Takes each message this account sent, as the server stored it, for the desktop app's page (R-077). */
+  sent?: (message: MessageDTO) => void;
   /** Said in every check-in from the plugin: every repository its laptop has a folder for (R-036). */
   repos: string[] | null = null;
   /** Said in every check-in from the plugin: what its sessions can do (D-103). */
@@ -358,7 +368,7 @@ export class AgentClient {
     }
     if (dirty) await this.save();
     const mine = fresh
-      .filter((m) => m.id > this.floor && m.senderId !== this.id && !this.seen.has(m.id) && this.conversations.has(m.conversationId))
+      .filter((m) => this.isNew(m))
       .sort((a, b) => a.id - b.id);
     const newest = Math.max(0, ...fresh.map((m) => m.createdAt));
     for (const [id, sentAt] of this.seen) if (sentAt < newest - 60_000) this.seen.delete(id);
@@ -367,6 +377,29 @@ export class AgentClient {
     let trusted = false;
     for (const m of opened) trusted = (await this.trust(m)) || trusted;
     if (trusted) await this.save();
+    return opened;
+  }
+
+  /** Whether a message of someone else's, in a chat this account is in, was not returned yet, by either road. */
+  private isNew(m: MessageDTO) {
+    return m.id > this.floor && m.senderId !== this.id && !this.seen.has(m.id) && !this.handed.has(handedKey(m)) && this.conversations.has(m.conversationId);
+  }
+
+  /**
+   * A message the desktop app handed over before the server's copy came (R-077), opened and checked
+   * as `sync` opens one: only a signed one, in a chat this account is in, once. Undefined for any
+   * other, or one already returned; the server's copy that follows is dropped as a copy.
+   */
+  async deliver(message: MessageDTO): Promise<OpenedMessage | undefined> {
+    if (!this.isNew(message)) return;
+    const key = handedKey(message);
+    // Noted before the wait, so a check-in meanwhile drops its copy.
+    const now = Date.now();
+    for (const [k, at] of this.handed) if (at < now - REQUEST_TTL_MS) this.handed.delete(k);
+    this.handed.set(key, now);
+    const opened = await this.open(message);
+    if (opened.security !== 'encrypted') return void this.handed.delete(key);
+    if (await this.trust(opened)) await this.save();
     return opened;
   }
 
@@ -455,7 +488,9 @@ export class AgentClient {
     const meta = { conversationId, senderId: this.id, urgent, clientId, kind };
     const envelope = await encryptMessage(key, keyId, this.identity.signPrivate, meta, content);
     try {
-      return await this.request<MessageDTO>('POST', `/conversations/${conversationId}/messages`, { envelope, urgent, clientId, kind, fileId: options.fileId });
+      const message = await this.request<MessageDTO>('POST', `/conversations/${conversationId}/messages`, { envelope, urgent, clientId, kind, fileId: options.fileId });
+      this.sent?.(message);
+      return message;
     } catch (error) {
       // A server from before K-69 knows no sync kind; there the message goes as it used to.
       if (kind === 'sync' && error instanceof ApiError && error.message === 'Unknown message kind.') return this.send(conversationId, content, { urgent, kind: 'message' });

@@ -78,3 +78,29 @@ describe('The board a request opens, in client/src/store.ts', () => {
     assert.deepEqual([store.get().boardOpen, store.get().boardCard], [4, null]);
   });
 });
+
+describe('What the desktop app brings from the agent, in client/src/store.ts (R-077, R-080)', () => {
+  beforeEach(() => actions.reset());
+  const message = (id: number) => ({ id, conversationId: 7, senderId: 2, clientId: `c-${id}`, kind: 'message', text: `Answer ${id}` });
+
+  test('an agent’s message shows once in its chat, whichever road brings it first', () => {
+    actions.setHistory(7, [], true);
+    actions.addMessages(7, [message(5)]);
+    assert.equal(actions.applySync([], [], [chat(7)], [message(5), message(6)], [], localEditCount()), true);
+    actions.addMessages(7, [message(6)]);
+    assert.deepEqual(store.get().messages[7].map((m: { id: number }) => m.id), [5, 6]);
+  });
+
+  test('a session’s live steps add up and its text replaces the last, until its turn ends or the app loses the agent', () => {
+    const step = { kind: 'read', title: 'sum.js', at: 1 };
+    actions.live({ chat: 7, to: 'p-1', events: [step] });
+    actions.live({ chat: 7, to: 'p-1', text: 'It a' });
+    actions.live({ chat: 7, to: 'p-1', text: 'It adds.' });
+    assert.deepEqual(store.get().live['7:p-1'], { events: [step], text: 'It adds.' });
+    actions.live({ chat: 7, to: 'p-1' }, true);
+    assert.equal(store.get().live['7:p-1'], undefined);
+    actions.live({ chat: 7, to: 'p-2', text: 'Hm' });
+    actions.live(null);
+    assert.deepEqual(store.get().live, {});
+  });
+});

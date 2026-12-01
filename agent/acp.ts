@@ -66,6 +66,8 @@ function actionOf(call: ToolCall, cwd: string): Action {
 type ConfigOption = { category?: string; currentValue?: unknown };
 type Update = {
   sessionUpdate?: string;
+  /** The message a chunk belongs to, when the agent says; a new one starts a new message (R-080). */
+  messageId?: string;
   kind?: Action['kind'];
   status?: string;
   locations?: { path: string }[];
@@ -118,7 +120,7 @@ interface Live {
   timer?: NodeJS.Timeout;
   /** Marks that the agent said something, for the idle watch of the turn. */
   touch?: () => void;
-  turn?: { progress?: (sentence: string) => void; events?: Turn['events']; about?: Turn['about']; ask?: Turn['ask']; cwd: string; own?: boolean; done: boolean; last: string; denied?: string; fail?: (error: Error) => void };
+  turn?: { progress?: (sentence: string) => void; events?: Turn['events']; about?: Turn['about']; text?: Turn['text']; ask?: Turn['ask']; cwd: string; own?: boolean; done: boolean; last: string; writing?: { message?: string; text: string }; denied?: string; fail?: (error: Error) => void };
   /** What the session runs with, as the agent said it, which can come between turns, given to each turn. */
   about: SessionAboutDTO;
 }
@@ -210,7 +212,15 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     // What an agent replays on `session/load` comes between turns, and is dropped here.
     if (!turn) return;
     if (turn.events) for (const step of acpSteps(update, turn.cwd)) turn.events(step);
-    if (update.sessionUpdate === 'agent_message_chunk') turn.last = (turn.last + ((!Array.isArray(update.content) && update.content?.text) || '')).slice(-2000);
+    const chunk = (update.sessionUpdate === 'agent_message_chunk' && !Array.isArray(update.content) && update.content?.text) || '';
+    if (update.sessionUpdate === 'agent_message_chunk') turn.last = (turn.last + chunk).slice(-2000);
+    // The chunks append to the message the agent writes now, which shows as it is written; a tool call or a new message id starts the next (R-080).
+    if (update.sessionUpdate === 'tool_call') turn.writing = undefined;
+    if (update.sessionUpdate === 'agent_message_chunk' && turn.text) {
+      if (!turn.writing || turn.writing.message !== update.messageId) turn.writing = { message: update.messageId, text: '' };
+      turn.writing.text += chunk;
+      turn.text(turn.writing.text);
+    }
     const word = update.kind && WORDS[update.kind];
     if (update.sessionUpdate === 'tool_call' && word && !turn.done) {
       // Hermes reports the path its tool was given, which may be relative to the working folder.
@@ -381,7 +391,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
       }
       if (live) clearTimeout(live.timer);
       else lives.set(t.session, (live = await open(t)));
-      const turn = (live.turn = { progress: t.progress, events: t.events, about: t.about, ask: t.ask, cwd: t.cwd, own: t.own, done: false, last: '' });
+      const turn = (live.turn = { progress: t.progress, events: t.events, about: t.about, text: t.text, ask: t.ask, cwd: t.cwd, own: t.own, done: false, last: '' });
       t.about?.(live.about);
       try {
         return await converse(live, t, turn);

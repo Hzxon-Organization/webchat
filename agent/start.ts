@@ -1,7 +1,7 @@
 // The agent as one process that runs as its owner (D-166): the Plugin, which holds the keys and
 // serves the commands on a socket, and a runner beside it, which starts the harnesses in the owner's
 // folders. The login service runs it as `webchat-agent run`, `dev` runs it for working on WebChat,
-// and the desktop app will start it itself (R-077).
+// and the desktop app starts it as `webchat-agent desktop` (R-077).
 import os from 'node:os';
 import path from 'node:path';
 import pkg from '../package.json' with { type: 'json' };
@@ -14,7 +14,7 @@ import { Room, runRunner } from './room.ts';
 export async function startAgent({ home, socket, code = '' }: { home: string; socket: string; code?: string }) {
   process.umask(0o077);
   const room = new Room({ version: pkg.version });
-  const plugin = new Plugin({ code, dataDir: path.join(home, 'laptop'), cloneRoot: path.join(os.homedir(), 'WebChat'), bench: room.bench, runner: room });
+  const plugin = new Plugin({ code, dataDir: path.join(home, 'laptop'), cloneRoot: path.join(os.homedir(), 'WebChat'), bench: room.bench, runner: room, pages: room });
   await room.listen(socket, plugin);
   // The runner's own files, apart from the account's.
   const runnerDir = path.join(home, 'runner');

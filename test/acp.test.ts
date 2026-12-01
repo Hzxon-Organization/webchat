@@ -68,7 +68,9 @@ async function prompt(params) {
   const n = prompts++;
   log({ prompt: params.prompt[0].text, n });
   if (env.FAKE_ACP_NOTE) out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'tool_call', toolCallId: 't1', kind: 'read', title: 'Reading secrets', locations: [{ path: 'sum.js' }] } } });
-  if (env.FAKE_ACP_TEXT) out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: env.FAKE_ACP_TEXT } } } });
+  // Two chunks of one message, as an agent streams it.
+  const chunk = (text) => out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'agent_message_chunk', messageId: 'm' + n, content: { type: 'text', text } } } });
+  if (env.FAKE_ACP_TEXT) [env.FAKE_ACP_TEXT.slice(0, 7), env.FAKE_ACP_TEXT.slice(7)].forEach(chunk);
   if (env.FAKE_ACP_BARE) process.stdout.write('null\n' + JSON.stringify({ jsonrpc: '2.0', method: 'session/update' }) + '\n');
   for (const item of JSON.parse(env.FAKE_ACP_ASK ?? '[]')) {
     const reply = await ask('session/request_permission', { sessionId: 'acp-1', toolCall: item.toolCall, options: item.options ?? OPTIONS });
@@ -339,7 +341,10 @@ describe('the ACP adapter', () => {
     assert.equal((await logged('prompt')).length, 3);
     process.env.FAKE_ACP_ANSWERS = '[]';
     process.env.FAKE_ACP_TEXT = 'I think it adds.';
-    await assert.rejects(adapter().turn(turn({ session: 's2' })), /^Error: I think it adds\./);
+    const texts: string[] = [];
+    await assert.rejects(adapter().turn(turn({ session: 's2', text: (t) => texts.push(t) })), /^Error: I think it adds\./);
+    // The chunks append to one message, which shows as it is written; each prompt is a message of its own (R-080).
+    assert.deepEqual(texts, ['I think', 'I think it adds.', 'I think', 'I think it adds.', 'I think', 'I think it adds.']);
   });
 
   test('permission requests get the rulebook\'s answer, once, and never a standing rule', async () => {
