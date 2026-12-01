@@ -67,7 +67,9 @@ jobs:
         if: steps.changed.outputs.run == 'true'
         with:
           node-version: 26
-          cache: npm
+          # Only on GitHub's own machines: a self-hosted runner keeps ~/.npm between jobs, and its
+          # upload of that cache to GitHub hung a job on the Mac runner.
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - if: steps.changed.outputs.run == 'true'
         run: npm ci
       - if: steps.changed.outputs.run == 'true'
