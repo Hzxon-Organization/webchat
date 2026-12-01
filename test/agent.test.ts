@@ -48,7 +48,9 @@ describe('agent client (R-027)', () => {
   w.runOfK2 = async () => w.runOf({ card: 'K-2', title: 'Sums are off', section: w.k2, hash: await textHash(briefText(w.k2Text, [])) });
 
   before(async () => {
-    w.home = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-agent-'));
+    // A short folder on macOS, whose own temp folder is 49 bytes long: nodejs.org's Node cannot listen on
+    // a socket path over 103 bytes, and the tests' sockets sit several folders below this one.
+    w.home = await fs.mkdtemp(path.join(process.platform === 'darwin' ? '/tmp' : os.tmpdir(), 'webchat-agent-'));
     const config = loadConfig({ PGLITE_DIR: ':memory:', INVITE_CODE: 'friends-only', GITHUB_POLL_SECONDS: '0', SESSION_DAYS: '1', FILES_DIR: path.join(w.home, 'files') });
     w.instance = await createApp({ ...config, logger: { info() {}, warn() {}, error() {} } });
     w.server = http.createServer(w.instance.app);
