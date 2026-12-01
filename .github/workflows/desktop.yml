@@ -65,4 +65,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           shopt -s nullglob
-          gh release upload "$TAG" --clobber *.dmg *.zip *.exe *.AppImage *.blockmap latest*.yml
+          sh ../../scripts/release-upload.sh "$TAG" *.dmg *.zip *.exe *.AppImage *.blockmap latest*.yml
