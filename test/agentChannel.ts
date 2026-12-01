@@ -57,7 +57,7 @@ export function channelTests(w: World) {
       checkIns++;
       return got;
     };
-    void plugin.loop().catch(() => undefined);
+    const serving = plugin.loop().catch(() => undefined);
     // Its first check-in and the watch's, then nothing for 15 seconds.
     await waitFor('it checked in', () => checkIns === 2);
 
@@ -130,7 +130,11 @@ export function channelTests(w: World) {
       assert.equal(checkIns, 2);
     } finally {
       channel.close();
+      // A turn or a loop left running writes into the home the suite's after hook removes. Sleep
+      // ends the loop at once only when nothing runs.
+      await waitFor('the turn ends', async () => (await plugin.working()).length === 0);
       await plugin.goToSleep();
+      await serving;
       room.close();
     }
   });

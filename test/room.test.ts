@@ -96,7 +96,7 @@ describe('the room', () => {
     running = [];
     closers = [];
     work = async () => ({ note: 'done' });
-    room = new Room({ version: VERSION, transferMs: 200 });
+    room = new Room({ version: VERSION });
     await room.listen(file, handlers);
   });
   afterEach(async () => {
@@ -318,9 +318,14 @@ describe('the room', () => {
     const id = room.transfer(source, 'get');
     assert.equal((await get(id)).toString(), 'bundle bytes');
     assert.equal((await get(id)).length, 0, 'used twice');
-    const late = room.transfer(source, 'get');
+    // A room of its own: a window this short expires a git bundle on a busy machine.
+    const quick = new Room({ version: VERSION, transferMs: 200 });
+    const quickFile = path.join(root, 'quick.sock');
+    await quick.listen(quickFile, handlers);
+    closers.push(() => quick.close());
+    const late = quick.transfer(source, 'get');
     await wait(300);
-    assert.equal((await get(late)).length, 0, 'too late');
+    assert.equal((await talk(quickFile, `${JSON.stringify({ transfer: late, op: 'get' })}\n`)).length, 0, 'too late');
     assert.equal((await get('0'.repeat(32))).length, 0, 'never minted');
     assert.equal((await talk(file, `${JSON.stringify({ transfer: room.transfer(source, 'put'), op: 'get' })}\n`)).length, 0, 'the other way round');
 
