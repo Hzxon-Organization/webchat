@@ -101,7 +101,7 @@ export interface Bench {
   /** Removes a scratch copy. */
   drop(scratch: string): Promise<void>;
   /** Runs one turn, and returns its answer for the schema with what it loaded of the owner's setup (D-097). */
-  turn(turn: TurnJob, options: { signal: AbortSignal; progress?: (sentence: string) => void; events?: (event: SessionEventDTO) => void; about?: (about: SessionAboutDTO) => void; text?: (text: string) => void; permit?: () => Permit | undefined }): Promise<{ answer: unknown; applied: { claudeMd: boolean; skills: string[]; noAttribution: boolean; own?: string[] } }>;
+  turn(turn: TurnJob, options: { signal: AbortSignal; progress?: (sentence: string) => void; events?: (event: SessionEventDTO) => void; about?: (about: SessionAboutDTO) => void; text?: (text: string, thinking?: boolean) => void; permit?: () => Permit | undefined }): Promise<{ answer: unknown; applied: { claudeMd: boolean; skills: string[]; noAttribution: boolean; own?: string[] } }>;
   /** Ends what a harness keeps running for a session, or for all. */
   end(session?: string): Promise<void>;
   /** The newest sessions the owner's terminal started with a harness in a folder (R-072). */

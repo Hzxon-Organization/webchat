@@ -29,6 +29,7 @@ export function channelTests(w: World) {
       apply: async () => undefined,
       async turn(t) {
         turns.push(t.message);
+        t.text?.('Sum adds, I think', true);
         t.events?.({ kind: 'read', title: 'sum.js', at: Date.now() });
         t.text?.('It a');
         t.text?.('It adds.');
@@ -81,10 +82,11 @@ export function channelTests(w: World) {
       const answer = () => heard.flatMap(({ method, params }) => (method === 'message' ? [readMessage((params as { message: unknown }).message)!] : []));
       await waitFor('the answer comes through the app', () => answer().length >= 2);
       const live = heard.filter((h) => h.method === 'live').map((h) => readLive(h.params));
-      assert.deepEqual(live.map((l) => [l?.chat, l?.to, l?.events?.[0]?.title, l?.text]), [
-        [direct, sent.clientId, 'sum.js', undefined],
-        [direct, sent.clientId, undefined, 'It a'],
-        [direct, sent.clientId, undefined, 'It adds.'],
+      assert.deepEqual(live.map((l) => [l?.chat, l?.to, l?.events?.[0]?.title, l?.text, l?.thinking]), [
+        [direct, sent.clientId, undefined, 'Sum adds, I think', true],
+        [direct, sent.clientId, 'sum.js', undefined, undefined],
+        [direct, sent.clientId, undefined, 'It a', undefined],
+        [direct, sent.clientId, undefined, 'It adds.', undefined],
       ]);
       const stored = (await owner.sync()).filter((m) => m.senderId === agent.id);
       assert.deepEqual(
@@ -97,6 +99,7 @@ export function channelTests(w: World) {
         ['answer', 'It adds.'],
       ]);
       assert.ok(!stored.some((m) => JSON.stringify(m.content).includes('It a"')), 'the text it wrote on the way never reached the server');
+      assert.ok(!stored.some((m) => JSON.stringify(m.content).includes('I think')), 'nor its reasoning');
 
       // The check-in copy is a copy, and comes to nothing.
       const copies = await sync();

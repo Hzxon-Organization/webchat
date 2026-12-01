@@ -69,6 +69,8 @@ type Update = {
   /** The message a chunk belongs to, when the agent says; a new one starts a new message (R-080). */
   messageId?: string;
   kind?: Action['kind'];
+  /** A tool call's title, in the agent's words. */
+  title?: string;
   status?: string;
   locations?: { path: string }[];
   /** A message chunk's one block, or a tool call's list, in which a diff names a file it changed. */
@@ -93,10 +95,19 @@ export function acpAbout(update: Update): SessionAboutDTO | undefined {
   if (update.sessionUpdate === 'available_commands_update' && Array.isArray(update.availableCommands)) return { commands: update.availableCommands.map((c) => c.name).filter((n): n is string => typeof n === 'string') };
 }
 
-/** The steps the session's details show from an update: the plan, and each file a finished tool call changed (R-072). */
+/** The step each kind of tool call shows as it starts; an edit shows its change once it finished. */
+const STEPS: Partial<Record<Action['kind'], SessionEventDTO['kind']>> = { read: 'read', search: 'search', execute: 'command', fetch: 'tool', other: 'tool' };
+
+/** The steps the session's details show from an update: the plan, each tool call as it starts, and each file a finished tool call changed (R-072, R-080). */
 export function acpSteps(update: Update, cwd: string): SessionEventDTO[] {
   const at = Date.now();
   if (update.sessionUpdate === 'plan' && Array.isArray(update.entries)) return [cutStep({ kind: 'plan', title: 'Plan', detail: update.entries.map((e) => planLine(e.status, e.content ?? '')).join('\n'), at })];
+  const kind = update.sessionUpdate === 'tool_call' && update.kind && STEPS[update.kind];
+  // Its answer is no step of its work, whatever the agent calls it, such as Antigravity's "Run mcp_webchat_submit_answer".
+  if (kind && !update.title?.endsWith('submit_answer')) {
+    const where = update.locations?.[0]?.path;
+    return [cutStep({ kind, title: where ? shownPath(cwd, path.resolve(cwd, where)) : (update.title ?? ''), at })];
+  }
   // A tool call's content is a list; only its diffs name a file it changed, once the call has finished.
   if ((update.sessionUpdate !== 'tool_call' && update.sessionUpdate !== 'tool_call_update') || update.status !== 'completed' || !Array.isArray(update.content)) return [];
   return update.content.filter((c) => c.type === 'diff' && c.path).map((c) => cutStep({ kind: 'edit', title: shownPath(cwd, c.path!), detail: `${c.oldText ? `- ${c.oldText}\n` : ''}+ ${c.newText ?? ''}`, at }));
@@ -120,7 +131,7 @@ interface Live {
   timer?: NodeJS.Timeout;
   /** Marks that the agent said something, for the idle watch of the turn. */
   touch?: () => void;
-  turn?: { progress?: (sentence: string) => void; events?: Turn['events']; about?: Turn['about']; text?: Turn['text']; ask?: Turn['ask']; cwd: string; own?: boolean; done: boolean; last: string; writing?: { message?: string; text: string }; denied?: string; fail?: (error: Error) => void };
+  turn?: { progress?: (sentence: string) => void; events?: Turn['events']; about?: Turn['about']; text?: Turn['text']; ask?: Turn['ask']; cwd: string; own?: boolean; done: boolean; last: string; writing?: { message?: string; thinking: boolean; text: string }; denied?: string; fail?: (error: Error) => void };
   /** What the session runs with, as the agent said it, which can come between turns, given to each turn. */
   about: SessionAboutDTO;
 }
@@ -212,14 +223,16 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     // What an agent replays on `session/load` comes between turns, and is dropped here.
     if (!turn) return;
     if (turn.events) for (const step of acpSteps(update, turn.cwd)) turn.events(step);
-    const chunk = (update.sessionUpdate === 'agent_message_chunk' && !Array.isArray(update.content) && update.content?.text) || '';
+    const thinking = update.sessionUpdate === 'agent_thought_chunk';
+    const chunk = ((update.sessionUpdate === 'agent_message_chunk' || thinking) && !Array.isArray(update.content) && update.content?.text) || '';
     if (update.sessionUpdate === 'agent_message_chunk') turn.last = (turn.last + chunk).slice(-2000);
-    // The chunks append to the message the agent writes now, which shows as it is written; a tool call or a new message id starts the next (R-080).
+    // The chunks append to the message or the reasoning the agent writes now, which shows as it is
+    // written, marked as reasoning or not; a tool call, a new message id or the other kind starts the next (R-080).
     if (update.sessionUpdate === 'tool_call') turn.writing = undefined;
-    if (update.sessionUpdate === 'agent_message_chunk' && turn.text) {
-      if (!turn.writing || turn.writing.message !== update.messageId) turn.writing = { message: update.messageId, text: '' };
+    if (chunk && turn.text) {
+      if (!turn.writing || turn.writing.message !== update.messageId || turn.writing.thinking !== thinking) turn.writing = { message: update.messageId, thinking, text: '' };
       turn.writing.text += chunk;
-      turn.text(turn.writing.text);
+      turn.text(turn.writing.text, thinking);
     }
     const word = update.kind && WORDS[update.kind];
     if (update.sessionUpdate === 'tool_call' && word && !turn.done) {

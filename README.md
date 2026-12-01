@@ -349,7 +349,9 @@ app starts no second one, and **Pair this laptop** shows that line instead.
 
 In the app, the page and the agent on this laptop talk through the app, with no wait for a
 check-in. Your agent starts the moment you press send, each step shows as it happens, and the
-answer shows as your harness writes it, then the finished answer takes its place. The text it
+answer shows as your harness writes it, then the finished answer takes its place. With
+Antigravity and Hermes, which hand in their answer whole, you see their reasoning, labelled
+Thinking, while they work. The text it
 writes on the way never goes to the server. Your other devices see the same conversation through
 the server, as before. This works with the install line's agent too.
 

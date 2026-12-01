@@ -1341,7 +1341,7 @@ export class Plugin {
     // Only a page that shows the steps asks for them; an older one would show each batch as a message (R-072).
     const steps = talk?.events ? this.steps(talk.chat, talk.to, { own, ...(talk.branch && { branch: talk.branch }) }) : undefined;
     // What the harness writes, as it writes it, only to the desktop app's page that listens as the turn starts (R-080).
-    const live = talk && this.options.pages?.paged ? (text: string) => this.options.pages!.live({ chat: talk.chat, to: talk.to, text }) : undefined;
+    const live = talk && this.options.pages?.paged ? (text: string, thinking?: boolean) => this.options.pages!.live({ chat: talk.chat, to: talk.to, text, ...(thinking && { thinking: true as const }) }) : undefined;
     const { answer, applied } = await this.bench.turn({ harness: harness.name, cwd, session, resume, message, schema, schemas, setup: this.setup.choice, ...(own && { own }), ...(model && { model }), ...(effort && { effort }), ...(own && mode && { mode }) }, { signal, progress: progress?.line, events: steps?.add, about: steps?.about, text: live, permit }).finally(async () => {
       // Before the answer, so the timeline is whole when it ends.
       await steps?.end();

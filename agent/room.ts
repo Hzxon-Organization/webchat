@@ -159,7 +159,7 @@ interface Turn {
   progress?: (sentence: string) => void;
   events?: (event: SessionEventDTO) => void;
   about?: (about: SessionAboutDTO) => void;
-  text?: (text: string) => void;
+  text?: (text: string, thinking?: boolean) => void;
   permit?: Permit;
   /** The screenshots the runner was let put, by transfer id: the file each lands in (R-046). */
   uploads: Map<string, string>;
@@ -308,7 +308,7 @@ export class Room {
         if (about) this.turns.get(String(id))?.about?.(about);
         // Display only, cut as the page cuts it (R-080).
         const said = record(params).text;
-        if (role === 'runner' && method === 'text' && typeof said === 'string') this.turns.get(String(id))?.text?.(said.slice(-LIMITS.messageLength));
+        if (role === 'runner' && method === 'text' && typeof said === 'string') this.turns.get(String(id))?.text?.(said.slice(-LIMITS.messageLength), record(params).thinking === true);
       },
     });
     socket.once('close', () => {
@@ -657,7 +657,7 @@ export async function connectRunner({ file, bench, version }: { file: string; be
               }
             : undefined;
           try {
-            return await bench.turn(params as unknown as TurnJob, { signal: controller.signal, progress: (sentence) => peer.notify('progress', { id, sentence }), events: (event) => peer.notify('events', { id, events: [event] }), about: (about) => peer.notify('about', { id, about }), ...(params.texts === true && { text: (text: string) => peer.notify('text', { id, text }) }), permit });
+            return await bench.turn(params as unknown as TurnJob, { signal: controller.signal, progress: (sentence) => peer.notify('progress', { id, sentence }), events: (event) => peer.notify('events', { id, events: [event] }), about: (about) => peer.notify('about', { id, about }), ...(params.texts === true && { text: (text: string, thinking?: boolean) => peer.notify('text', { id, text, ...(thinking && { thinking }) }) }), permit });
           } finally {
             turns.delete(id);
           }

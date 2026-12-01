@@ -214,6 +214,8 @@ export interface LiveDTO {
   events?: SessionEventDTO[];
   /** The whole text of what the harness is writing now, which replaces the last. */
   text?: string;
+  /** Set when `text` is the agent's reasoning, not an answer it writes. */
+  thinking?: true;
 }
 
 /**

@@ -86,7 +86,7 @@ export interface State {
    * What each running session of the user's agent shows now, by chat and prompt, as the desktop
    * app's agent says it (R-077, R-080): display only, never stored, and gone when its turn ends.
    */
-  live: Record<string, { events: SessionEventDTO[]; text?: string }>;
+  live: Record<string, { events: SessionEventDTO[]; text?: string; thinking?: boolean }>;
 }
 
 const initialState: State = {
@@ -403,7 +403,8 @@ export const actions = {
       const key = `${live.chat}:${live.to}`;
       const { [key]: was = { events: [] }, ...rest } = s.live;
       if (end) return { ...s, live: rest };
-      return { ...s, live: { ...rest, [key]: { events: [...was.events, ...(live.events ?? [])], text: live.text ?? was.text } } };
+      const text = live.text === undefined ? { text: was.text, thinking: was.thinking } : { text: live.text, thinking: !!live.thinking };
+      return { ...s, live: { ...rest, [key]: { events: [...was.events, ...(live.events ?? [])], ...text } } };
     }),
 
   clearHistory: () => store.set((s) => ({ ...s, messages: {}, reactions: {}, historyComplete: {} })),

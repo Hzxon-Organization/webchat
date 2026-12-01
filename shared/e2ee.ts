@@ -697,7 +697,7 @@ export function readLive(raw: unknown): LiveDTO | undefined {
   if (!l || !isId(l.chat) || typeof l.to !== 'string' || !l.to || l.to.length > 100) return;
   const events = readEvents(l.events);
   const text = typeof l.text === 'string' ? l.text.slice(-LIMITS.messageLength) : undefined;
-  return { chat: l.chat, to: l.to, ...(events.length > 0 && { events }), ...(text !== undefined && { text }) };
+  return { chat: l.chat, to: l.to, ...(events.length > 0 && { events }), ...(text !== undefined && { text, ...(l.thinking === true && { thinking: true as const }) }) };
 }
 
 /** A session's steps of the right shape, each cut to its limits (R-072). */

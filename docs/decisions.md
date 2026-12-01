@@ -2448,7 +2448,8 @@ stored it, and the agent opens it through `deliver`, as a check-in would, keyed 
 client id so the server's copy counts once. Each message the agent sends comes back the same way,
 and the page counts it by its id. While a page listens, a session's steps go to it one by one and
 the text its harness writes goes to it as it grows; neither is stored, and the server still gets
-the steps in batches. Claude Code, Codex and ACP agents stream their text.
+the steps in batches. Claude Code, Codex and ACP agents stream their text. An ACP agent answers
+only through `submit_answer`, which comes whole, so its reasoning streams instead, labelled.
 
 Cost: a download of about 150 MiB, signing certificates for two systems, and a Windows runner to
 build on. The first releases are unsigned, so macOS and Windows warn on first open, and macOS does

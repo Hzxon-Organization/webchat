@@ -115,9 +115,10 @@ export interface Turn {
   about?: (about: SessionAboutDTO) => void;
   /**
    * Takes the whole text the harness is writing now, each time it grows, for an adapter that can
-   * read its partial output; '' when it became a step. Display only, for the desktop app's page (R-080).
+   * read its partial output; '' when it became a step. `thinking` marks the agent's reasoning, not
+   * its answer. Display only, for the desktop app's page (R-080).
    */
-  text?: (text: string) => void;
+  text?: (text: string, thinking?: boolean) => void;
   /**
    * Asks the owner before an action the harness would ask about, and rejects when the run cannot go
    * on. Set only when the owner's page can show the question; without it an adapter refuses such an

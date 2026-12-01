@@ -678,4 +678,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | R-076: The agent installs as one program that runs as its owner (D-166, D-167) | #352 |
 | R-079: A teammate's mention gets a talk-only answer from an agent (D-169) | #353 |
 | R-077: WebChat as a desktop app with the agent inside, which the page talks to through the app (D-168) | #354, #357 |
-| R-080: An agent's steps and answer show in the desktop app as its harness writes them (D-168) | #357 |
+| R-080: An agent's steps, reasoning and answer show in the desktop app as its harness writes them (D-168) | #357 |

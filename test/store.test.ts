@@ -94,9 +94,11 @@ describe('What the desktop app brings from the agent, in client/src/store.ts (R-
   test('a session’s live steps add up and its text replaces the last, until its turn ends or the app loses the agent', () => {
     const step = { kind: 'read', title: 'sum.js', at: 1 };
     actions.live({ chat: 7, to: 'p-1', events: [step] });
+    actions.live({ chat: 7, to: 'p-1', text: 'Sum adds', thinking: true });
+    assert.equal(store.get().live['7:p-1'].thinking, true, 'reasoning, as the agent marks it');
     actions.live({ chat: 7, to: 'p-1', text: 'It a' });
     actions.live({ chat: 7, to: 'p-1', text: 'It adds.' });
-    assert.deepEqual(store.get().live['7:p-1'], { events: [step], text: 'It adds.' });
+    assert.deepEqual(store.get().live['7:p-1'], { events: [step], text: 'It adds.', thinking: false }, 'the answer it writes replaces its reasoning');
     actions.live({ chat: 7, to: 'p-1' }, true);
     assert.equal(store.get().live['7:p-1'], undefined);
     actions.live({ chat: 7, to: 'p-2', text: 'Hm' });
