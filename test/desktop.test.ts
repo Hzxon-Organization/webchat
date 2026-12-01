@@ -1,6 +1,8 @@
 // The desktop app's rules that need no Electron (R-077): what its window may load, open and offer,
 // the one agent per laptop, and the pairing code it hands its agent.
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import net from 'node:net';
@@ -8,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { agentSocket } from '../agent/socket.ts';
-import { AppAgent } from '../desktop/agent.ts';
+import { AppAgent, repoTs } from '../desktop/agent.ts';
 import { appOrigin, mayBridge, mayNavigate, mayOpenWindow, mayUse, opensOutside, ORIGIN, pairingFor } from '../desktop/policy.ts';
 import { newPairingCode } from '../shared/e2ee.ts';
 import { waitFor } from './agentHelpers.ts';
@@ -83,4 +85,22 @@ test('the app runs one agent: none while another answers on the socket, and it h
   await agent.stop();
   await new Promise((resolve) => setTimeout(resolve, 200));
   assert.equal((await lines()).length, 2, 'a stopped agent does not start again');
+});
+
+test('the repository’s agent, which the app runs for work on it, starts itself again from any folder, as it does for an ACP agent’s answer server (R-077)', { timeout: 30_000 }, async () => {
+  const run = promisify(execFile);
+  const repo = path.resolve(import.meta.dirname, '..');
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-self-'));
+  try {
+    // What the agent names as itself, run as the app runs it: `selfArgv` in agent/harnesses.ts.
+    const self = path.join(dir, 'self.ts');
+    await fs.writeFile(self, 'console.log(JSON.stringify([process.execPath, ...process.execArgv]));\n');
+    const [command, ...args] = repoTs(repo);
+    const argv = JSON.parse((await run(command!, [...args, self], { cwd: repo })).stdout) as string[];
+    // Started again with those arguments from a folder outside the repository, as a harness starts it.
+    const again = await run(argv[0]!, [...argv.slice(1), path.join(repo, 'agent', 'index.ts'), '--version'], { cwd: dir }).catch((error: { stderr?: string }) => ({ stdout: '', stderr: error.stderr ?? '' }));
+    assert.match(again.stdout, /^\d+\.\d+\.\d+/, again.stderr);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
 });

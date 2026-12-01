@@ -19,3 +19,4 @@ docs/decisions.md that explains it.
 - The release's `desktop` job holds back no other job: nothing needs it, and it continues on error (D-168).
 - The local channel is the main process's one connection to the agent's socket as a `page`, its own agent's or a login service's. A page may only `deliver` a stored message; the agent refuses every other method from it (D-168).
 - What the agent says goes only to windows whose main frame shows the built-in origin (D-168).
+- For work on the app, it runs the repository's agent through tsx's own program (`repoTs`), never `node --import tsx`: the agent starts itself again from a harness's folder, where a bare `tsx` does not resolve (D-168).

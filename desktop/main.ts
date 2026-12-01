@@ -6,7 +6,7 @@ import updater from 'electron-updater';
 import os from 'node:os';
 import path from 'node:path';
 import { agentSocket } from '../agent/socket.ts';
-import { AppAgent } from './agent.ts';
+import { AppAgent, repoTs } from './agent.ts';
 import { Channel } from './channel.ts';
 import { appOrigin, mayBridge, mayNavigate, mayOpenWindow, mayUse, opensOutside, pairingFor } from './policy.ts';
 
@@ -18,7 +18,7 @@ const repo = path.join(app.getAppPath(), '..');
 const socket = process.env.WEBCHAT_SOCKET ?? agentSocket(home);
 const agent = new AppAgent({
   // The release's agent program for this system, which the build puts beside the app; for work on the app, the repository's.
-  argv: app.isPackaged ? [path.join(process.resourcesPath, process.platform === 'win32' ? 'webchat-agent.exe' : 'webchat-agent'), 'desktop'] : ['node', '--import', 'tsx', path.join(repo, 'agent', 'index.ts'), 'desktop'],
+  argv: app.isPackaged ? [path.join(process.resourcesPath, process.platform === 'win32' ? 'webchat-agent.exe' : 'webchat-agent'), 'desktop'] : [...repoTs(repo), path.join(repo, 'agent', 'index.ts'), 'desktop'],
   socket,
   cwd: app.isPackaged ? undefined : repo,
 });

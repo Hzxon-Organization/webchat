@@ -3,7 +3,16 @@
 // the agent is built for, and the agent starts its own program again for the tools of a turn, which
 // in Electron's process would be the app.
 import { spawn, type ChildProcess } from 'node:child_process';
+import path from 'node:path';
 import { answers } from '../agent/socket.ts';
+
+/**
+ * How the app runs a TypeScript file of the repository, for work on the app: through tsx's own
+ * program, which hands Node its loader by absolute path. The agent starts itself again with the
+ * arguments it was given, from a harness's folder, for an ACP agent's answer server; a bare
+ * `--import tsx` resolves only from the repository, so that server never started.
+ */
+export const repoTs = (repo: string) => [path.join(repo, 'node_modules', '.bin', 'tsx')];
 
 export class AppAgent {
   private child?: ChildProcess;
