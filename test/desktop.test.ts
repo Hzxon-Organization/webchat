@@ -11,6 +11,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { agentSocket } from '../agent/socket.ts';
 import { AppAgent, repoTs } from '../desktop/agent.ts';
+import { Channel } from '../desktop/channel.ts';
 import { appOrigin, mayBridge, mayNavigate, mayOpenWindow, mayUse, opensOutside, ORIGIN, pairingFor } from '../desktop/policy.ts';
 import { newPairingCode } from '../shared/e2ee.ts';
 import { waitFor } from './agentHelpers.ts';
@@ -101,6 +102,25 @@ test('the repository’s agent, which the app runs for work on it, starts itself
     const again = await run(argv[0]!, [...argv.slice(1), path.join(repo, 'agent', 'index.ts'), '--version'], { cwd: dir }).catch((error: { stderr?: string }) => ({ stdout: '', stderr: error.stderr ?? '' }));
     assert.match(again.stdout, /^\d+\.\d+\.\d+/, again.stderr);
   } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('the app’s channel waits quietly while no agent answers on its socket, and connects once one does (R-077)', { timeout: 15_000 }, async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-channel-'));
+  const socket = path.join(dir, 'keyholder.sock');
+  const heard: string[] = [];
+  const channel = new Channel({ socket, heard: (method) => heard.push(method), retryMs: 20 });
+  const server = net.createServer((s) => s.on('data', () => s.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'live', params: {} })}\n`)));
+  try {
+    // No socket yet, as while the app's agent starts or after it stopped: a refused connection is no crash.
+    channel.open();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await new Promise<void>((resolve) => server.listen(socket, resolve));
+    await waitFor('the channel connects once the agent listens', () => heard.includes('live'));
+  } finally {
+    channel.close();
+    server.close();
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
