@@ -1,0 +1,66 @@
+# Builds the desktop app (R-077) on each system, with that system's agent program beside the app.
+# A release calls it with its tag and gets the installers and the update feed. Run by hand, it
+# builds the commit it is run on and uploads nothing, to show the three builds work before a release.
+# Windows builds on a GitHub-hosted runner, for this workflow only, since the owner has no Windows
+# machine. Unsigned, so macOS and Windows warn on first open.
+name: desktop
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      tag:
+        description: The release's tag, to build it and upload to it. Left out, nothing is uploaded.
+        type: string
+        default: ''
+
+jobs:
+  build:
+    # A release goes on without its installers; a run by hand shows what failed.
+    continue-on-error: ${{ inputs.tag != '' }}
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [[self-hosted, macos, arm64], [self-hosted, linux, x64], windows-latest]
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - run: npm ci
+      # The agent's program, as `npm run build:agent` builds it, whose shell line Windows lacks.
+      - run: |
+          npx vite build --config vite.agent.config.ts
+          node --build-sea agent/sea.json
+          case "$RUNNER_OS" in
+            macOS) codesign --sign - dist/agent/webchat-agent ;;
+            Windows) mv dist/agent/webchat-agent dist/agent/webchat-agent.exe ;;
+          esac
+      - working-directory: desktop
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          npm ci
+          npm run build
+          npx electron-builder --publish never ${TAG:+-c.extraMetadata.version="${TAG#v}"}
+          ls -l release
+      - if: inputs.tag != ''
+        working-directory: desktop/release
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          gh release upload "$TAG" --clobber *.dmg *.zip *.exe *.AppImage *.blockmap latest*.yml

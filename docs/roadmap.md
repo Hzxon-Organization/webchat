@@ -398,8 +398,12 @@ On Windows the agent serves its commands on a named pipe, named after the agent'
 first: the desktop app then finds an agent that answers and starts none. Whether another account
 can also open the real pipe was never checked, since nothing has run on Windows.
 
-Done when the pipe lets only its owner's account connect, a test on Windows shows it, and a pipe
-someone else made first does not stop the app's agent.
+Whoever opens the pipe as a page also hears a session's live steps, reasoning and answer text
+(R-080), which cross it as plain text. On macOS and Linux only the owner's own programs reach the
+socket; on Windows that is what this item must make true.
+
+Done when the pipe lets only its owner's account connect or listen, a test on Windows shows it, and
+a pipe someone else made first does not stop the app's agent.
 
 ## Open questions
 

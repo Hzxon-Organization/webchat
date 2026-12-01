@@ -94,53 +94,11 @@ jobs:
           sed "s|@BASE@|https://github.com/${{ github.repository }}/releases/download/$TAG|g" agent/install.sh > install.sh
           gh release upload "$TAG" install.sh
 
-  # The desktop app's installers and its update feed (R-077), each built on its own system with that
-  # system's agent program beside the app. Windows builds on a GitHub-hosted runner, for this job
-  # only, since the owner has no Windows machine. Unsigned, so macOS and Windows warn on first open.
-  # It holds back no other job: nothing needs it, and its failure leaves the release as it is.
+  # The desktop app's installers and its update feed (R-077), built by desktop.yml for the release's
+  # tag. It holds back no other job: nothing needs it, and its failure leaves the release as it is.
   desktop:
     needs: release-please
     if: needs.release-please.outputs.created == 'true'
-    continue-on-error: true
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [[self-hosted, macos, arm64], [self-hosted, linux, x64], windows-latest]
-    runs-on: ${{ matrix.runner }}
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.release-please.outputs.tag }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 26
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            desktop/package-lock.json
-      - run: npm ci
-      # The agent's program, as `npm run build:agent` builds it, whose shell line Windows lacks.
-      - run: |
-          npx vite build --config vite.agent.config.ts
-          node --build-sea agent/sea.json
-          case "$RUNNER_OS" in
-            macOS) codesign --sign - dist/agent/webchat-agent ;;
-            Windows) mv dist/agent/webchat-agent dist/agent/webchat-agent.exe ;;
-          esac
-      - working-directory: desktop
-        env:
-          TAG: ${{ needs.release-please.outputs.tag }}
-        run: |
-          npm ci
-          npm run build
-          npx electron-builder --publish never -c.extraMetadata.version="${TAG#v}"
-      - working-directory: desktop/release
-        env:
-          TAG: ${{ needs.release-please.outputs.tag }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          shopt -s nullglob
-          gh release upload "$TAG" --clobber *.dmg *.zip *.exe *.AppImage *.blockmap latest*.yml
+    uses: ./.github/workflows/desktop.yml
+    with:
+      tag: ${{ needs.release-please.outputs.tag }}
