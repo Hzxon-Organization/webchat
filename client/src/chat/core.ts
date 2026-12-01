@@ -6,7 +6,7 @@
 //
 // Everything the server sends is decrypted on the way in, and every message is encrypted on the
 // way out (see e2ee/keyring.ts). The store only ever holds readable text.
-import { encryptFile, type MessageContent, type QuotedMessage } from '../../../shared/e2ee';
+import { encryptFile, readLive, readMessage, type MessageContent, type QuotedMessage } from '../../../shared/e2ee';
 import { LIMITS, previewOf, showsEveryPush, type ConversationDTO, type DocDTO, type MessageDTO, type PromptDTO, type PublicKeysDTO, type SendMessageInput, type SyncResponse, type UserDTO, type WorkerToPageMessage } from '../../../shared/types';
 import { showUnreadInTab, sound } from '../alerts';
 import { announceAccountChange, api, ApiError, sendAwayBeacon, setTabUser } from '../api';
@@ -806,6 +806,9 @@ const sealAndSend = (
     const message = await api.sendMessage(conversationId, { envelope, ...meta, fileId: content.file?.id });
     // This device knows what it sent, so it never needs to decrypt it.
     keyring.rememberContent(message.id, { conversationId, senderId: meId, ...meta }, envelope, content);
+    // In the desktop app, an agent of the user's in the chat gets it at once, not at its next check-in (R-077).
+    const state = store.get();
+    if (state.conversations[conversationId]?.members.some((m) => state.users[m.userId]?.agentOwner === meId)) window.webchatDesktop?.deliver?.(message).catch(() => undefined);
     return message;
   });
 
@@ -822,6 +825,34 @@ export function sendMessage(conversationId: number, body: string, urgent: boolea
   if (!text) return Promise.resolve();
   return sendContent(conversationId, { text, ...(replyTo && { replyTo }), ...(prompt && { prompt }) }, urgent);
 }
+
+/**
+ * What the user's agent on this laptop says through the desktop app (R-077): a message it sent, which
+ * opens and shows as its check-in copy would and counts once by its id, or what a session shows now,
+ * which only shows (R-080). When the app loses the agent, the live sessions go.
+ */
+async function fromAgent(method: string, params: unknown) {
+  if (!running || method === 'closed') return actions.live(null);
+  if (method === 'live') {
+    const live = readLive(params);
+    if (live && store.get().conversations[live.chat]) actions.live(live);
+    return;
+  }
+  const raw = method === 'message' ? readMessage((params as { message?: unknown } | null)?.message) : undefined;
+  const conversation = raw && store.get().conversations[raw.conversationId];
+  if (!conversation) return;
+  const message = await keyring.open(raw, conversation, currentLookup());
+  if (!running) return;
+  // Into a chat already loaded, as a check-in puts it; one not loaded yet loads its history whole when opened.
+  if (store.get().messages[message.conversationId]) actions.addMessages(message.conversationId, [message]);
+  // Its answer, or how its turn failed, ends what the session showed live.
+  const { prompt } = message;
+  if (prompt?.kind === 'answer' || prompt?.kind === 'failed') actions.live({ chat: message.conversationId, to: prompt.to }, true);
+  if (seen.has(message.id)) return;
+  seen.add(message.id);
+  if (shouldAlert(message, conversation)) onIncoming(message);
+}
+window.webchatDesktop?.onAgent?.((method, params) => void fromAgent(method, params));
 
 /** How a message the server has not confirmed shows in its chat, while it sends and after it failed. */
 function unsentMessage(entry: StoredUnsent): ChatMessage {

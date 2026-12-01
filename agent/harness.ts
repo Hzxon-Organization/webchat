@@ -46,6 +46,32 @@ export function shownPath(cwd: string, file: string) {
 /** A plan step as a `[x] Step` line, from the status words each harness uses. */
 export const planLine = (status: unknown, step: string) => `${status === 'completed' ? '[x]' : status === 'in_progress' || status === 'inProgress' ? '[~]' : '[ ]'} ${step}`;
 
+/**
+ * The `reply` of a structured answer the harness is still writing, as far as its JSON goes, so a
+ * conversation's answer shows as it is written (R-080). '' before the reply starts.
+ */
+export function partialReply(json: string) {
+  const start = /"reply"\s*:\s*"/.exec(json);
+  if (!start) return '';
+  let out = '';
+  for (let i = start.index + start[0].length; i < json.length; i++) {
+    const c = json[i]!;
+    if (c === '"') break;
+    if (c !== '\\') {
+      out += c;
+      continue;
+    }
+    // An escape cut off at the end waits for the rest.
+    const next = json[++i];
+    if (next === undefined || (next === 'u' && i + 4 >= json.length)) break;
+    if (next === 'u') {
+      out += String.fromCharCode(parseInt(json.slice(i + 1, i + 5), 16));
+      i += 4;
+    } else out += ({ n: '\n', t: '\t', r: '\r', b: '\b', f: '\f' } as Record<string, string>)[next] ?? next;
+  }
+  return out;
+}
+
 /** A step cut to `LIMITS`, its detail kept at its end, where a command's output ends. */
 export const cutStep = (s: SessionEventDTO): SessionEventDTO => ({ ...s, title: s.title.slice(0, LIMITS.eventTitleLength), ...(s.detail && { detail: s.detail.slice(-LIMITS.eventDetailLength) }) });
 
@@ -87,6 +113,12 @@ export interface Turn {
   events?: (event: SessionEventDTO) => void;
   /** Takes what the session runs with, a part at a time, as the harness says it (R-072). */
   about?: (about: SessionAboutDTO) => void;
+  /**
+   * Takes the whole text the harness is writing now, each time it grows, for an adapter that can
+   * read its partial output; '' when it became a step. `thinking` marks the agent's reasoning, not
+   * its answer. Display only, for the desktop app's page (R-080).
+   */
+  text?: (text: string, thinking?: boolean) => void;
   /**
    * Asks the owner before an action the harness would ask about, and rejects when the run cannot go
    * on. Set only when the owner's page can show the question; without it an adapter refuses such an

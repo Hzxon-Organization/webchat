@@ -16,7 +16,7 @@ import { SANDBOX } from '../agent/harness.ts';
 import { Peer } from '../agent/rpc.ts';
 import { acpRow, harnessFinder, SUPPORTED, supported, supportedList } from '../agent/harnesses.ts';
 import type { Ask, Harness, Reply, Turn } from '../agent/harness.ts';
-import { HARNESS_WARNING, LIMITS } from '../shared/types.ts';
+import { HARNESS_WARNING, LIMITS, type SessionEventDTO } from '../shared/types.ts';
 
 /**
  * Stands in for an ACP agent. It is also the MCP client that a real agent is: at a session's start
@@ -67,8 +67,12 @@ let authed = false;
 async function prompt(params) {
   const n = prompts++;
   log({ prompt: params.prompt[0].text, n });
+  // Its reasoning, in two chunks, before anything else, as Antigravity streams it.
+  if (env.FAKE_ACP_THOUGHT) [env.FAKE_ACP_THOUGHT.slice(0, 7), env.FAKE_ACP_THOUGHT.slice(7)].forEach((text) => out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text } } } }));
   if (env.FAKE_ACP_NOTE) out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'tool_call', toolCallId: 't1', kind: 'read', title: 'Reading secrets', locations: [{ path: 'sum.js' }] } } });
-  if (env.FAKE_ACP_TEXT) out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: env.FAKE_ACP_TEXT } } } });
+  // Two chunks of one message, as an agent streams it.
+  const chunk = (text) => out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'agent_message_chunk', messageId: 'm' + n, content: { type: 'text', text } } } });
+  if (env.FAKE_ACP_TEXT) [env.FAKE_ACP_TEXT.slice(0, 7), env.FAKE_ACP_TEXT.slice(7)].forEach(chunk);
   if (env.FAKE_ACP_BARE) process.stdout.write('null\n' + JSON.stringify({ jsonrpc: '2.0', method: 'session/update' }) + '\n');
   for (const item of JSON.parse(env.FAKE_ACP_ASK ?? '[]')) {
     const reply = await ask('session/request_permission', { sessionId: 'acp-1', toolCall: item.toolCall, options: item.options ?? OPTIONS });
@@ -216,6 +220,10 @@ describe('the ACP adapter', () => {
     const diff = { type: 'diff', path: '/w/src/a.ts', oldText: 'a', newText: 'b' };
     assert.deepEqual(steps({ sessionUpdate: 'tool_call_update', status: 'completed', content: [{ type: 'content' }, diff] }), [{ kind: 'edit', title: 'src/a.ts', detail: '- a\n+ b' }]);
     assert.deepEqual(steps({ sessionUpdate: 'tool_call', status: 'in_progress', content: [diff] }), [], 'only a finished call changed the file');
+    // A tool call shows as it starts, as Antigravity and Hermes name it; its answer is no step of its work (R-080).
+    assert.deepEqual(steps({ sessionUpdate: 'tool_call', kind: 'read', title: 'File sum.js', status: 'in_progress', locations: [{ path: 'src/sum.js' }] }), [{ kind: 'read', title: 'src/sum.js' }]);
+    assert.deepEqual(steps({ sessionUpdate: 'tool_call', kind: 'execute', title: 'npm test' }), [{ kind: 'command', title: 'npm test' }]);
+    for (const title of ['Run mcp_webchat_submit_answer', 'mcp__webchat__submit_answer', 'submit_answer']) assert.deepEqual(steps({ sessionUpdate: 'tool_call', kind: 'other', title }), [], title);
     assert.deepEqual(acpAbout({ sessionUpdate: 'usage_update', used: 5300 }), { context: 5300 });
     assert.deepEqual(acpAbout({ sessionUpdate: 'config_option_update', configOptions: [{ category: 'mode', currentValue: 'ask' }, { category: 'model', currentValue: 'gemini-3-pro' }] }), { model: 'gemini-3-pro' });
     assert.deepEqual(acpAbout({ sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'review' }, {}] }), { commands: ['review'] });
@@ -339,7 +347,20 @@ describe('the ACP adapter', () => {
     assert.equal((await logged('prompt')).length, 3);
     process.env.FAKE_ACP_ANSWERS = '[]';
     process.env.FAKE_ACP_TEXT = 'I think it adds.';
-    await assert.rejects(adapter().turn(turn({ session: 's2' })), /^Error: I think it adds\./);
+    const texts: string[] = [];
+    await assert.rejects(adapter().turn(turn({ session: 's2', text: (t) => texts.push(t) })), /^Error: I think it adds\./);
+    // The chunks append to one message, which shows as it is written; each prompt is a message of its own (R-080).
+    assert.deepEqual(texts, ['I think', 'I think it adds.', 'I think', 'I think it adds.', 'I think', 'I think it adds.']);
+  });
+
+  test('passes on the reasoning the agent streams, marked as reasoning, and each tool call as a step once it starts (R-080)', async () => {
+    process.env.FAKE_ACP_THOUGHT = 'Hmm, sum adds.';
+    process.env.FAKE_ACP_NOTE = '1';
+    const texts: Array<[string, boolean]> = [];
+    const steps: SessionEventDTO[] = [];
+    assert.deepEqual(await adapter().turn(turn({ text: (text, thinking) => texts.push([text, !!thinking]), events: (step) => steps.push(step) })), { reply: 'It adds.' });
+    assert.deepEqual(texts, [['Hmm, su', true], ['Hmm, sum adds.', true]]);
+    assert.deepEqual(steps.map(({ kind, title }) => [kind, title]), [['read', 'sum.js']]);
   });
 
   test('permission requests get the rulebook\'s answer, once, and never a standing rule', async () => {

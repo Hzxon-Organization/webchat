@@ -179,10 +179,15 @@ export function AgentThread({
 
   // The newest message stays in view as answers and steps come in.
   const steps = thread.steps ?? [];
+  // In the desktop app, what the turn does and writes now, before its batch or its answer comes; display only (R-077, R-080).
+  const live = useAppState((s) => s.live[`${thread.conversationId}:${thread.root}`]);
+  const batched = useMemo(() => new Set(steps.flatMap((s) => s.events.map((e) => JSON.stringify(e)))), [steps]);
+  const liveSteps = useMemo(() => (working && live ? live.events.filter((e) => !batched.has(JSON.stringify(e))) : []), [working, live, batched]);
+  const liveText = working && live?.text ? live.text : '';
   useEffect(() => {
     const el = list.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [thread.messages.length, steps.length]);
+  }, [thread.messages.length, steps.length, liveSteps, liveText]);
   // A question's steps page apart from the chat's history, back to its prompt (R-072).
   const since = thread.kind === 'question' ? thread.messages[0]!.id : 0;
   useEffect(() => {
@@ -362,6 +367,14 @@ export function AgentThread({
           );
         })}
         {stepsBefore(thread.messages.length)}
+        {liveSteps.length > 0 && <SessionSteps events={liveSteps} />}
+        {/* Reasoning is labelled, so it never reads as the answer being written. */}
+        {liveText && live!.thinking && (
+          <Text type="label" color="secondary">
+            Thinking
+          </Text>
+        )}
+        {liveText && <SessionSteps events={[{ kind: 'text', title: '', detail: liveText, at: 0 }]} />}
         {working && (
           <Text as="p" color="secondary">
             {waiting}

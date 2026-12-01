@@ -29,3 +29,5 @@ docs/decisions.md that explains it.
 - A hand over takes two signed replies: one naming the harness, then one carrying the summary as the owner edited it. A card run and its fix rounds never hand over (D-156).
 - An own-setup turn in a connected folder makes no scratch copy that a later restricted turn would reuse (D-162).
 - Terminal sessions are listed and resumed only in own setup in a connected folder, on the owner's signed ask, and checked as data by `readTerminalSessions` (R-072).
+- A message the desktop app hands over goes only through `AgentClient.deliver`: opened and checked as a check-in's, once per sender and signed client id, never by the server's id, which the page process chose (D-168).
+- A session's live steps and text (`LiveDTO`) go only to the desktop app's pages: never to the server, never stored. The page shows them only through `SessionSteps`, as plain text, and never as an answer, a draft or a card. An agent's reasoning is marked `thinking` and shows under a "Thinking" label (D-168, R-080).

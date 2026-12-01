@@ -12,6 +12,8 @@ import { LocalBench, PrerequisitesMissing, type Permit } from '../agent/bench.ts
 import type { Ask, Harness, Turn } from '../agent/harness.ts';
 import { Quiet } from '../agent/runner.ts';
 import { askUpdater, callRoom, connectRunner, LINE_MAX, Room, runRunner, type Handlers } from '../agent/room.ts';
+import { Channel } from '../desktop/channel.ts';
+import type { MessageDTO } from '../shared/types.ts';
 
 const sh = promisify(execFile);
 const VERSION = '1.2.3';
@@ -64,6 +66,7 @@ describe('the room', () => {
     requestLink: async (harness) => (calls.push(`link ${harness}`), `Asked to link ${harness}.`),
     requestConnect: async (dir, repo) => (calls.push(`connect ${repo} ${dir}`), `Asked to connect ${repo}.`),
     requestCard: async (repo, file) => (calls.push(`card ${repo} ${file}`), { text: 'Added.', card: 'R-7' }),
+    deliver: async (message) => void calls.push(`deliver ${message.id}`),
   };
   const harness = {
     name: 'Claude Code',
@@ -149,6 +152,47 @@ describe('the room', () => {
     await runner();
     assert.ok(room.runner, 'the updater held no slot');
     assert.equal(await askUpdater(path.join(root, 'nobody.sock')), undefined);
+  });
+
+  test('lets the desktop app’s page hand over a sealed message at any version and ask nothing else, and tells it what the agent says (R-077, R-080)', async () => {
+    const line = (id: number, method: string, params: object) => `${JSON.stringify({ id, method, params })}\n`;
+    const sealed = { id: 5, conversationId: 2, senderId: 1, kind: 'message', body: '', envelope: { v: 1, kid: 'k', iv: 'i', ct: 'c', sig: 's' }, urgent: false, createdAt: 1, clientId: 'c-1' };
+    const said = (await talk(file, line(1, 'hello', { role: 'page', version: '0.0.1' }) + line(2, 'deliver', { message: sealed }) + line(3, 'deliver', { message: { ...sealed, envelope: null } }) + line(4, 'status', {})))
+      .toString()
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l) as { id: number; result?: unknown; error?: { message: string } })
+      .sort((a, b) => a.id - b.id);
+    assert.deepEqual([said[0]?.result, said[1]?.result, said[2]?.result], [{ version: VERSION }, {}, {}]);
+    assert.match(said[3]!.error!.message, /page may not ask status/);
+    assert.deepEqual(calls, ['deliver 5'], 'only the sealed one reached the agent');
+
+    // The app's end, as desktop/main.ts holds it, hears the agent's messages and live sessions.
+    const heard: unknown[] = [];
+    const channel = new Channel({ socket: file, heard: (method, params) => heard.push([method, params]) });
+    channel.open();
+    closers.push(() => channel.close());
+    while (!room.paged) await wait(10);
+    room.message(sealed as MessageDTO);
+    room.live({ chat: 2, to: 'c-1', text: 'It a' });
+    await wait(100);
+    assert.deepEqual(heard, [
+      ['message', { message: sealed }],
+      ['live', { chat: 2, to: 'c-1', text: 'It a' }],
+    ]);
+
+    // A turn's text crosses from the runner only for a turn that asks for it.
+    const given: boolean[] = [];
+    work = async (turn) => {
+      given.push(!!turn.text);
+      turn.text?.('It adds.');
+      return { note: 'done' };
+    };
+    await runner();
+    const texts: string[] = [];
+    await room.bench.turn(job(root), { signal: new AbortController().signal, text: (text) => texts.push(text) });
+    await run(room.bench, root);
+    assert.deepEqual([given, texts], [[true, false], ['It adds.']]);
   });
 
   test('a runner leaves for its login service only when a keyholder of another version refuses it and its own program changed', async () => {

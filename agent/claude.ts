@@ -17,7 +17,7 @@ import { LIMITS, type PermissionMode, type SessionAboutDTO, type SessionEventDTO
 import { SESSION_ID } from '../shared/e2ee.ts';
 import { fits } from './answer.ts';
 import { APPROVE_TOOL, openApprover, TOOL_TIMEOUT_MS, type Call } from './approve.ts';
-import { cutStep, isCredential, olderThan, planLine, SANDBOX, secretDirs, shownPath, type Ask, type Harness, type Turn } from './harness.ts';
+import { cutStep, isCredential, partialReply, olderThan, planLine, SANDBOX, secretDirs, shownPath, type Ask, type Harness, type Turn } from './harness.ts';
 import { line } from './plugin.ts';
 import { shellPaths, within } from './rulebook.ts';
 import { hold, IDLE_MS, keep, Quiet, watchdog, type Final } from './runner.ts';
@@ -77,6 +77,8 @@ export function claudeArgs({ settings, session, resume, schema, claudeMd, skills
     '--output-format',
     'stream-json',
     '--verbose',
+    // Its partial messages, so a turn's text shows as it is written (R-080).
+    '--include-partial-messages',
     '--json-schema',
     JSON.stringify(schema),
     resume ? '--resume' : '--session-id',
@@ -232,6 +234,34 @@ export function claudeEvents(output: string, cwd: string, open: Map<string, Sess
     }
   }
   return steps.map(cutStep);
+}
+
+/**
+ * The text Claude Code writes now, from one line of its partial messages (R-080): a text block's
+ * words, or the reply of its structured answer as far as it goes. '' when a text block ends, since
+ * its words become a step; undefined for every other line, and for a subagent's.
+ */
+export function claudeText(output: string, block: { kind?: 'text' | 'answer'; json: string }): string | undefined {
+  if (!output.startsWith('{"type":"stream_event"')) return undefined;
+  let line: { parent_tool_use_id?: unknown; event?: { type?: string; content_block?: { type?: string; name?: string }; delta?: { text?: unknown; partial_json?: unknown } } } | null;
+  try {
+    line = JSON.parse(output) as typeof line;
+  } catch {
+    return undefined;
+  }
+  const event = line?.event;
+  if (!event || line?.parent_tool_use_id) return undefined;
+  if (event.type === 'content_block_start') {
+    const started = event.content_block;
+    block.kind = started?.type === 'text' ? 'text' : started?.type === 'tool_use' && started.name === 'StructuredOutput' ? 'answer' : undefined;
+    block.json = '';
+    return undefined;
+  }
+  if (event.type === 'content_block_stop') return block.kind === 'text' ? ((block.kind = undefined), '') : undefined;
+  const delta = block.kind === 'text' ? event.delta?.text : event.delta?.partial_json;
+  if (event.type !== 'content_block_delta' || typeof delta !== 'string') return undefined;
+  block.json += delta;
+  return block.kind === 'text' ? block.json : partialReply(block.json);
 }
 
 /**
@@ -436,6 +466,9 @@ export function claudeHarness(program: string, dataDir: string): Harness {
       // The commands of this turn that wait for their output, and the folder as the harness names it, past any link (R-072).
       const open = new Map<string, SessionEventDTO>();
       const real = t.events ? realpathSync(t.cwd) : t.cwd;
+      // The block its partial messages write now, and the text last shown of it (R-080).
+      const block: Parameters<typeof claudeText>[1] = { json: '' };
+      let shown = '';
       const dog = watchdog(IDLE_MS, t.quiet ?? new Quiet(), () => finish(new Error(`the agent printed nothing for ${IDLE_MS / 60_000} minutes.`)));
       const onAbort = () => finish(new Error(CANCELLED));
       function finish(error?: Error, answer?: unknown) {
@@ -469,6 +502,8 @@ export function claudeHarness(program: string, dataDir: string): Harness {
             talking = checked === true;
           }
           if (t.events) for (const step of claudeEvents(output, real, open)) t.events(step);
+          const text = t.text && claudeText(output, block);
+          if (text !== undefined && text !== shown) t.text!((shown = text));
           const about = t.about && claudeAbout(output);
           if (about) t.about!(about);
           const result = claudeResult(output);

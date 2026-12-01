@@ -6,7 +6,8 @@ import updater from 'electron-updater';
 import os from 'node:os';
 import path from 'node:path';
 import { agentSocket } from '../agent/socket.ts';
-import { AppAgent } from './agent.ts';
+import { AppAgent, repoTs } from './agent.ts';
+import { Channel } from './channel.ts';
 import { appOrigin, mayBridge, mayNavigate, mayOpenWindow, mayUse, opensOutside, pairingFor } from './policy.ts';
 
 // For work on the app, a local server; a packaged app ignores it.
@@ -14,10 +15,11 @@ const origin = appOrigin(process.env.WEBCHAT_DESKTOP_URL, app.isPackaged);
 // The agent's folder and socket, as agent/index.ts finds them.
 const home = process.env.WEBCHAT_AGENT_HOME ?? path.join(os.homedir(), '.webchat');
 const repo = path.join(app.getAppPath(), '..');
+const socket = process.env.WEBCHAT_SOCKET ?? agentSocket(home);
 const agent = new AppAgent({
   // The release's agent program for this system, which the build puts beside the app; for work on the app, the repository's.
-  argv: app.isPackaged ? [path.join(process.resourcesPath, process.platform === 'win32' ? 'webchat-agent.exe' : 'webchat-agent'), 'desktop'] : ['node', '--import', 'tsx', path.join(repo, 'agent', 'index.ts'), 'desktop'],
-  socket: process.env.WEBCHAT_SOCKET ?? agentSocket(home),
+  argv: app.isPackaged ? [path.join(process.resourcesPath, process.platform === 'win32' ? 'webchat-agent.exe' : 'webchat-agent'), 'desktop'] : [...repoTs(repo), path.join(repo, 'agent', 'index.ts'), 'desktop'],
+  socket,
   cwd: app.isPackaged ? undefined : repo,
 });
 
@@ -67,8 +69,25 @@ ipcMain.handle('webchat:pair', async (event, text: unknown) => {
   return { ok: true, text: 'This app’s agent has the code. Approve it here when it shows.' };
 });
 
+// The local channel (R-077): what the agent says goes only to windows that show the built-in origin.
+const channel = new Channel({
+  socket,
+  heard: (method, params) => {
+    for (const window of BrowserWindow.getAllWindows()) if (mayBridge(window.webContents.mainFrame.origin, origin)) window.webContents.send('webchat:agent', method, params);
+  },
+});
+
+// The page hands its agent a message as the server stored it, which the server delivers too.
+ipcMain.handle('webchat:deliver', (event, message: unknown) => {
+  if (!mayBridge(event.senderFrame?.origin, origin)) throw new Error('Only WebChat’s own page may talk to this laptop’s agent.');
+  channel.deliver(message);
+});
+
 app.on('window-all-closed', () => app.quit());
-app.on('will-quit', () => void agent.stop());
+app.on('will-quit', () => {
+  channel.close();
+  void agent.stop();
+});
 
 // Not a top-level await: the app gets ready only after this module has run (Electron's ESM guide).
 // A second copy stops here: it opens no window and starts no agent.
@@ -76,6 +95,7 @@ if (first) void app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_contents, permission, grant, details) => grant(mayUse(permission, details.requestingUrl, origin)));
   session.defaultSession.setPermissionCheckHandler((_contents, permission, requestingOrigin) => mayUse(permission, requestingOrigin, origin));
   open();
+  channel.open();
   await agent.start();
   // The update feed is the GitHub release's; it installs on the next quit.
   if (app.isPackaged) await updater.autoUpdater.checkForUpdatesAndNotify().catch((error: unknown) => console.error(error));

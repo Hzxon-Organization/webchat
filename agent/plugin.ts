@@ -16,7 +16,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { pairingId, textHash } from '../shared/e2ee.ts';
 import { cardsOf, copyOf, entriesOf, proposalOf, readCard, usernamesOf, type DocSection } from '../shared/board.ts';
-import { AGENT_LEVEL, isHeld, isRepoName, LIMITS, setupWords, type BoardSyncDTO, type CardDraftDTO, type DocDTO, type HarnessState, type AskDTO, type PairingPick, type ProjectDTO, type ProjectReposDTO, type RunFix, type RunRequest, type SessionAboutDTO, type SessionEventDTO, type SetupChoice } from '../shared/types.ts';
+import { AGENT_LEVEL, isHeld, isRepoName, LIMITS, setupWords, type BoardSyncDTO, type CardDraftDTO, type DocDTO, type HarnessState, type AskDTO, type PairingPick, type ProjectDTO, type ProjectReposDTO, type RunFix, type MessageDTO, type RunRequest, type SessionAboutDTO, type SessionEventDTO, type SetupChoice } from '../shared/types.ts';
 import { ApiError } from './api.ts';
 import { AgentClient, checkInEvery, readPairing, SYNC_INTERVAL_MS, type OpenedMessage, type TakenRequest } from './client.ts';
 import { Conversations, type Answerer, type Conversation } from './conversations.ts';
@@ -223,6 +223,7 @@ export class Plugin {
     const fresh = !client || client.pairing !== paired!.pairing;
     if (!client || fresh) client = await paired!.copyTo(this.file('account.json'));
     this.client = client;
+    client.sent = (message) => this.options.pages?.message(message);
     client.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup;
     // A torn file links nothing new: only the owner links a harness (docs/decisions/harness-linking.md).
     this.setup = await readState(this.file('setup.json'), this.setup, { ...this.setup, choice: { linked: [], ...this.setup.choice } });
@@ -868,7 +869,16 @@ export class Plugin {
     await this.openDraft(BOARD_BRANCH, base, 'docs: Copy the board', body, copy.repo);
   }
 
+  /** A message the desktop app's page handed over, which starts its work at once, as its check-in copy would (R-077). */
+  async deliver(message: MessageDTO) {
+    // Asleep, or with no runner, the check-ins stop too, and nothing is taken.
+    if (!this.stop || this.stop.signal.aborted) return;
+    const opened = await this.client!.deliver(message);
+    if (opened) this.handle(opened);
+  }
+
   /** Acts on one message. A turn takes long, so the loop does not wait for it: check-ins go on meanwhile. */
+
   handle(message: OpenedMessage) {
     this.lastWork = Date.now();
     const { run, prompt } = message.content ?? {};
@@ -1280,6 +1290,8 @@ export class Plugin {
     };
     return {
       add: (event: SessionEventDTO) => {
+        // The desktop app's page sees each step at once; the server still gets them in batches (R-077).
+        this.options.pages?.live({ chat, to, events: [event] });
         queue.push(event);
         timer ??= setTimeout(flush, EVENTS_MS);
       },
@@ -1328,7 +1340,9 @@ export class Plugin {
     const { model, effort } = talk ?? {};
     // Only a page that shows the steps asks for them; an older one would show each batch as a message (R-072).
     const steps = talk?.events ? this.steps(talk.chat, talk.to, { own, ...(talk.branch && { branch: talk.branch }) }) : undefined;
-    const { answer, applied } = await this.bench.turn({ harness: harness.name, cwd, session, resume, message, schema, schemas, setup: this.setup.choice, ...(own && { own }), ...(model && { model }), ...(effort && { effort }), ...(own && mode && { mode }) }, { signal, progress: progress?.line, events: steps?.add, about: steps?.about, permit }).finally(async () => {
+    // What the harness writes, as it writes it, only to the desktop app's page that listens as the turn starts (R-080).
+    const live = talk && this.options.pages?.paged ? (text: string, thinking?: boolean) => this.options.pages!.live({ chat: talk.chat, to: talk.to, text, ...(thinking && { thinking: true as const }) }) : undefined;
+    const { answer, applied } = await this.bench.turn({ harness: harness.name, cwd, session, resume, message, schema, schemas, setup: this.setup.choice, ...(own && { own }), ...(model && { model }), ...(effort && { effort }), ...(own && mode && { mode }) }, { signal, progress: progress?.line, events: steps?.add, about: steps?.about, text: live, permit }).finally(async () => {
       // Before the answer, so the timeline is whole when it ends.
       await steps?.end();
       progress?.end();

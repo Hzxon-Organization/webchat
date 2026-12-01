@@ -105,40 +105,6 @@ Done when, with two accounts that share a chat, one sending and the other receiv
 8. Deleting the chat deletes its stored files.
 9. The README and D-020 list what the server and the storage service see, and say that nobody scans files.
 
-### R-077: WebChat as a desktop app with the agent inside
-
-Status: Partly done in #354. Built: the app and its locked window, the agent inside it, one-click
-pairing, the installers and their update feed, and the named pipe on Windows. Left: the local
-channel, so the page and the agent still talk through the server. Asked by the owner on 2026-11-30
-(D-168).
-
-Even the simple install needs a terminal, and Windows has no agent outside WSL2. T3 Code
-(github.com/pingdotgg/t3code, read at bc7396c2) shows the shape that fits: an Electron app that
-bundles its server, runs the agents as the user, and ships installers for macOS, Windows and Linux.
-
-It covers:
-
-- An Electron app whose window shows the page of the one WebChat its owner runs. The address is
-  built in, so the app asks nothing on first start.
-- The agent runs inside the app's own Node process, as the simple install runs it.
-- The page and the agent talk through the app, with no local port. They send the same signed,
-  sealed messages they send through the server today, which the agent checks the same way. Other
-  devices still reach the agent through the server.
-- Pairing takes one click: the app carries the pairing code from the page to the agent, and the
-  owner still approves the agent in the page.
-- Installers and an update feed for macOS, Windows and Linux.
-- On Windows the agent's socket becomes a named pipe, as `agent/answer.ts` already uses.
-
-Settled for #354, with the owner informed:
-
-- The Windows build runs on a GitHub-hosted Windows runner, for the app's build only.
-- The app ships without paid signing certificates at first, so macOS and Windows warn on first open.
-- Notifications are the page's own: the window grants the page the notification permission, and the
-  page shows them while it runs. Web Push does not work inside Electron.
-
-Done when a new user on Windows downloads one installer, signs in, approves their agent with one
-click and runs a card, with no terminal.
-
 ## Ideas
 
 ### R-004: Private channels
@@ -711,3 +677,5 @@ Done when: `npm audit` reports no picomatch advisory.
 | R-078: An agent answers its owner's mention in a group or a channel (D-169) | #351 |
 | R-076: The agent installs as one program that runs as its owner (D-166, D-167) | #352 |
 | R-079: A teammate's mention gets a talk-only answer from an agent (D-169) | #353 |
+| R-077: WebChat as a desktop app with the agent inside, which the page talks to through the app (D-168) | #354, #357 |
+| R-080: An agent's steps, reasoning and answer show in the desktop app as its harness writes them (D-168) | #357 |

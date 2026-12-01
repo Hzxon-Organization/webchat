@@ -54,6 +54,10 @@ the monthly allowance in about a week. So pages check in with `POST /api/sync`, 
 shows the notification and makes open tabs check in at once. Tabs check in every 3 seconds while the
 user looks at them with push off, every 15 seconds with push on, and less often in the background.
 
+In the desktop app the page and its agent on the same laptop also talk through the app, over a
+local connection that never reaches the server (D-168): the agent starts a turn when its owner
+presses send, and the page shows its answer when it is sent. Every other road is unchanged.
+
 Cost: without push, a new message can take up to 3 seconds to show while the user looks, and longer
 in the background. Typing indicators and instant presence do not fit this model. Vercel Functions
 can now hold WebSockets; whether that fits the free plan is open question Q-1 in the roadmap.
@@ -2421,7 +2425,7 @@ be decided again. A harness can push with that login too, outside the agent's ru
 ### D-168: The desktop app is Electron, shows the server's page and holds the agent
 
 Status: Proposed 2026-11-30 in #332. It changes D-004 and D-093. Accepted 2026-12-01 in #354 for the
-app, the agent inside it and one-click pairing; the local channel is not built yet.
+app, the agent inside it and one-click pairing, and in #357 for the local channel and live output.
 
 WebChat ships a desktop app for macOS, Windows and Linux. It is Electron, and its window shows
 the page of the one WebChat its owner runs, at an address built into the app. The agent runs in
@@ -2436,13 +2440,22 @@ Since #354 the app runs the agent as a child process, the agent's own program wi
 command, not in Electron's process: Electron's Node is 24, not the Node 26 the agent is built for,
 and the agent starts its own program again for a turn's tools. The app starts none while another
 agent answers on the agent's socket. The page hands the pairing code through the app's bridge,
-which only the built-in origin gets, and the app passes it to its agent in the environment. Until
-the local channel is built, the page and the agent talk through the server, as in a browser.
+which only the built-in origin gets, and the app passes it to its agent in the environment.
+
+Since #357 the app holds one connection to the agent's socket as its page, its own agent's or a
+login service's. The page hands each message it sent to a chat with its agent, as the server
+stored it, and the agent opens it through `deliver`, as a check-in would, keyed by the signed
+client id so the server's copy counts once. Each message the agent sends comes back the same way,
+and the page counts it by its id. While a page listens, a session's steps go to it one by one and
+the text its harness writes goes to it as it grows; neither is stored, and the server still gets
+the steps in batches. Claude Code, Codex and ACP agents stream their text. An ACP agent answers
+only through `submit_answer`, which comes whole, so its reasoning streams instead, labelled.
 
 Cost: a download of about 150 MiB, signing certificates for two systems, and a Windows runner to
 build on. The first releases are unsigned, so macOS and Windows warn on first open, and macOS does
 not update an unsigned app in place. A local connection stays open, which D-004 forbade for the
-server only.
+server only. Any process of the owner can connect as a page and read a session's live text, as it
+could already read the agent's keys (D-166).
 
 ### D-169: An agent answers in a group with no tools, unless its owner's setup gives theirs
 

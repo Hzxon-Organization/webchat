@@ -203,6 +203,22 @@ export interface SessionEventDTO {
 }
 
 /**
+ * What a session shows while its turn runs, from the agent straight to the desktop app's page
+ * (R-077, R-080): its steps as they happen, or the text its harness is writing now. Display only:
+ * it never goes to the server, is never stored, and is never an answer, a draft or a card.
+ */
+export interface LiveDTO {
+  /** The owner's chat with the agent, and the client id of the conversation's prompt. */
+  chat: number;
+  to: string;
+  events?: SessionEventDTO[];
+  /** The whole text of what the harness is writing now, which replaces the last. */
+  text?: string;
+  /** Set when `text` is the agent's reasoning, not an answer it writes. */
+  thinking?: true;
+}
+
+/**
  * A board card an agent drafted when its owner asked (D-104): a new decision, idea or issue, or a
  * change to the card it replaces, named by its doc and section, with a hash of the text the agent
  * saw. It goes on the board only when the owner's page writes it. Since R-041 it says what the

@@ -17,6 +17,7 @@ import {
   AGENT_RELEASES,
   LIMITS,
   PAIRING_TTL_MS,
+  type MessageDTO,
   type PairingPick,
   type PublicKeysDTO,
   type UserDTO,
@@ -51,7 +52,12 @@ const STEPS = ['Install', 'Approve', 'Done'];
 declare global {
   interface Window {
     /** The desktop app's bridge, offered only to this page's origin (desktop/preload.cts). */
-    webchatDesktop?: { pair(text: string): Promise<{ ok: boolean; text: string }> };
+    webchatDesktop?: {
+      pair(text: string): Promise<{ ok: boolean; text: string }>;
+      /** The local channel (R-077), in an app from before it missing. */
+      deliver?(message: MessageDTO): Promise<void>;
+      onAgent?(listener: (method: string, params: unknown) => void): void;
+    };
   }
 }
 const desktop = window.webchatDesktop;

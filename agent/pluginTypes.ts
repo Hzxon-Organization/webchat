@@ -1,4 +1,4 @@
-import { type PermissionMode, type RunRequest } from '../shared/types.ts';
+import { type LiveDTO, type MessageDTO, type PermissionMode, type RunRequest } from '../shared/types.ts';
 import { type TakenRequest } from './client.ts';
 import { type Bench } from './bench.ts';
 import type { Harness } from './harness.ts';
@@ -38,6 +38,11 @@ export interface PluginOptions {
   runner?: { up(): Promise<AbortSignal> };
   /** Finds the harnesses again, which `harnesses` holds as found when the host started: every minute, so one installed later shows (docs/decisions/harness-linking.md). */
   find?: () => Promise<Harness[]>;
+  /**
+   * The desktop app's pages, when the app connected (R-077): they get each message the agent sends,
+   * and a session's steps and text as they happen, which go nowhere else (R-080).
+   */
+  pages?: { readonly paged: boolean; message(message: MessageDTO): void; live(live: LiveDTO): void };
 }
 
 /** A linked board's copy in its repository, as the agent keeps it on disk (R-040). */

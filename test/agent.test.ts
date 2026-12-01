@@ -10,6 +10,7 @@ import { briefText, type RunRequest, type RunDTO } from '../shared/types.ts';
 import { textHash } from '../shared/e2ee.ts';
 import { type World } from './agentHelpers.ts';
 import { accountTests } from './agentAccount.ts';
+import { channelTests } from './agentChannel.ts';
 import { connectTests } from './agentConnect.ts';
 import { pairingTests } from './agentPairing.ts';
 import { promptTests } from './agentPrompts.ts';
@@ -70,6 +71,7 @@ describe('agent client (R-027)', () => {
   promptTests(w);
   accountTests(w);
   setupTests(w);
+  channelTests(w);
 });
 
 await import('./agentHarness.ts');

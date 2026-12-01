@@ -154,7 +154,9 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
       const edit = { method: 'item/completed', params: { threadId: thread, turnId: turn, item: { type: 'fileChange', id: 'f1', changes: [{ path: process.cwd() + '/sum.js', kind: { type: 'update' }, diff: '+ fixed' }], status: 'completed' } } };
       const usage = { method: 'thread/tokenUsage/updated', params: { threadId: thread, turnId: turn, tokenUsage: { last: { inputTokens: 12000 }, total: {}, modelContextWindow: null } } };
       const end = { method: 'turn/completed', params: { threadId: thread, turn: { id: turn, status: env('FAKE_CODEX_FAIL') ? 'failed' : 'completed', ...(env('FAKE_CODEX_FAIL') && { error: { message: env('FAKE_CODEX_FAIL') } }) } } };
-      process.stdout.write([started, plan, edit, usage, answer, end].map((m) => JSON.stringify(m)).join('\\n') + '\\n');
+      // The answer as Codex writes it, in two pieces, before the message that holds it whole.
+      const delta = (piece) => ({ method: 'item/agentMessage/delta', params: { threadId: thread, turnId: turn, itemId: 'm1', delta: piece } });
+      process.stdout.write([started, plan, edit, usage, delta(said.slice(0, 14)), delta(said.slice(14)), answer, end].map((m) => JSON.stringify(m)).join('\\n') + '\\n');
       continue;
     }
     send(started);

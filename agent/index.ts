@@ -51,7 +51,7 @@ async function tell(method: string, params: object = {}) {
 async function retired(keyholder: boolean) {
   console.error(ROOM_GONE);
   const gone = () => Promise.reject(new Error(ROOM_GONE));
-  if (keyholder) await new Room({ version: pkg.version }).listen(socketFile(), { working: async () => [], status: async () => ({ text: ROOM_GONE, paired: false, asleep: false }), goToSleep: gone, wake: gone, requestLink: gone, requestConnect: gone, requestCard: gone });
+  if (keyholder) await new Room({ version: pkg.version }).listen(socketFile(), { working: async () => [], status: async () => ({ text: ROOM_GONE, paired: false, asleep: false }), goToSleep: gone, wake: gone, requestLink: gone, requestConnect: gone, requestCard: gone, deliver: async () => undefined });
   idle();
 }
 

@@ -16,8 +16,8 @@ import path from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { isRepoName, LIMITS, SKILL_NAME, type SessionAboutDTO, type SessionEventDTO, type SetupChoice } from '../shared/types.ts';
-import { MODEL_NAME, readAbout, readEfforts, readEvents, readTerminalSessions } from '../shared/e2ee.ts';
+import { isRepoName, LIMITS, SKILL_NAME, type LiveDTO, type MessageDTO, type SessionAboutDTO, type SessionEventDTO, type SetupChoice } from '../shared/types.ts';
+import { MODEL_NAME, readAbout, readEfforts, readEvents, readMessage, readTerminalSessions } from '../shared/e2ee.ts';
 import { fits } from './answer.ts';
 import { NO_RUNNER, PrerequisitesMissing, type Bench, type Folder, type HarnessInfo, type LocalBench, type Permit, type TurnJob } from './bench.ts';
 import type { Ask, Reply } from './harness.ts';
@@ -50,12 +50,14 @@ export interface Handlers {
   requestLink(harness: string): Promise<string>;
   requestConnect(dir: string, repo: string): Promise<string>;
   requestCard(repo: string, file: string, text: string): Promise<{ text: string; card?: string }>;
+  /** Takes a message the desktop app's page handed over, which counts only as the server's copy would (R-077). */
+  deliver(message: MessageDTO): Promise<void>;
 }
 
 /** What `status` answers: the agent's own, and whether a runner is connected. */
 export type RoomStatus = AgentStatus & { runner: boolean };
 
-type Hello = { role: 'runner' | 'cli' | 'updater'; version: string; uid: number; user: string; home: string };
+type Hello = { role: 'runner' | 'cli' | 'updater' | 'page'; version: string; uid: number; user: string; home: string };
 
 const mismatch = () => new Error('The runner sent something that does not fit, so I did not use it.');
 const record = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
@@ -157,6 +159,7 @@ interface Turn {
   progress?: (sentence: string) => void;
   events?: (event: SessionEventDTO) => void;
   about?: (about: SessionAboutDTO) => void;
+  text?: (text: string, thinking?: boolean) => void;
   permit?: Permit;
   /** The screenshots the runner was let put, by transfer id: the file each lands in (R-046). */
   uploads: Map<string, string>;
@@ -173,6 +176,8 @@ export class Room {
   readonly bench = new SocketBench(this);
   private handlers?: Handlers;
   private readonly sockets = new Set<net.Socket>();
+  /** The desktop app's connections for its page (R-077), which get the agent's messages and live sessions as they happen. */
+  private readonly pages = new Set<Peer>();
 
   constructor(private readonly options: { version: string; transferMs?: number }) {}
 
@@ -193,6 +198,21 @@ export class Room {
     await new Promise<void>((resolve, reject) => this.server!.once('error', reject).listen(file, resolve));
     // The folder's mode and group decide who may connect; the owner's own processes can, which is why nothing here is trusted.
     if (!pipe) await fs.chmod(file, 0o770);
+  }
+
+  /** Whether a desktop app's page listens now (R-080). */
+  get paged() {
+    return this.pages.size > 0;
+  }
+
+  /** Tells the desktop app's pages of a message the agent sent, as the server stored it (R-077). */
+  message(message: MessageDTO) {
+    for (const page of this.pages) page.notify('message', { message });
+  }
+
+  /** Tells the desktop app's pages what a session shows now; it goes nowhere else (R-080). */
+  live(live: LiveDTO) {
+    for (const page of this.pages) page.notify('live', live);
   }
 
   close() {
@@ -270,6 +290,13 @@ export class Room {
         if (role === 'runner') return this.fromRunner(method, record(params));
         if (role === 'cli') return this.fromCli(method, record(params));
         if (role === 'updater') return this.fromUpdater(method);
+        // The page may only hand over a stored message, checked as data here and as a message by the client (R-077).
+        if (role === 'page') {
+          if (method !== 'deliver') throw new RpcError(-32601, `The page may not ask ${method}.`);
+          const message = readMessage(record(params).message);
+          if (message) await this.handlers!.deliver(message);
+          return {};
+        }
         throw new RpcError(FIRST, 'Say hello first.');
       },
       notified: (method, params) => {
@@ -279,9 +306,13 @@ export class Room {
         if (role === 'runner' && method === 'events') for (const event of readEvents(record(params).events)) this.turns.get(String(id))?.events?.(event);
         const about = role === 'runner' && method === 'about' ? readAbout(record(params).about) : undefined;
         if (about) this.turns.get(String(id))?.about?.(about);
+        // Display only, cut as the page cuts it (R-080).
+        const said = record(params).text;
+        if (role === 'runner' && method === 'text' && typeof said === 'string') this.turns.get(String(id))?.text?.(said.slice(-LIMITS.messageLength), record(params).thinking === true);
       },
     });
     socket.once('close', () => {
+      this.pages.delete(peer);
       if (!mine || this.runner !== mine) return;
       this.runner = undefined;
       // Fails the turns and requests waiting on it, which settles what they left open.
@@ -292,8 +323,10 @@ export class Room {
 
   private hello(peer: Peer, params: Record<string, unknown>, set: (role: Hello['role'], runner?: NonNullable<Room['runner']>) => void) {
     const { role, version, uid, user, home } = params;
-    if (role !== 'runner' && role !== 'cli' && role !== 'updater') throw new RpcError(FIRST, 'Say who you are.');
-    if (role !== 'updater' && version !== this.options.version) throw new RpcError(VERSION, `The keyholder is version ${this.options.version} and you are ${String(version)}. Update the older one.`);
+    if (role !== 'runner' && role !== 'cli' && role !== 'updater' && role !== 'page') throw new RpcError(FIRST, 'Say who you are.');
+    // The page's messages are WebChat's own, which an agent of any version reads by their kinds, so the app meets a login service's agent of another version (R-077).
+    if (role === 'page') this.pages.add(peer);
+    if (role !== 'updater' && role !== 'page' && version !== this.options.version) throw new RpcError(VERSION, `The keyholder is version ${this.options.version} and you are ${String(version)}. Update the older one.`);
     if (role === 'runner') {
       if (this.runner) throw new RpcError(BUSY, 'Another runner is connected.');
       const gone = new AbortController();
@@ -481,17 +514,17 @@ export class SocketBench implements Bench {
     await this.call('drop', { scratch });
   }
 
-  async turn(job: TurnJob, { signal, progress, events, about, permit }: Parameters<Bench['turn']>[1]) {
+  async turn(job: TurnJob, { signal, progress, events, about, text, permit }: Parameters<Bench['turn']>[1]) {
     // A cancel sent ahead of the turn would name a turn the runner does not have yet.
     if (signal.aborted) throw new Error('the owner cancelled the run.');
     const id = randomUUID();
     const asked = permit?.();
     // Before the request goes, so no line the runner sends for it comes first.
-    this.room.turns.set(id, { progress, events, about, permit: asked, uploads: new Map() });
+    this.room.turns.set(id, { progress, events, about, text, permit: asked, uploads: new Map() });
     const cancel = () => this.room.runner?.peer.notify('cancel', { id });
     signal.addEventListener('abort', cancel, { once: true });
     try {
-      const { answer, applied } = record(await this.call('turn', { ...job, id, asks: !!asked }));
+      const { answer, applied } = record(await this.call('turn', { ...job, id, asks: !!asked, texts: !!text }));
       const misfit = fits(job.schema, answer);
       const { claudeMd, skills, noAttribution, own } = record(applied);
       if (misfit || typeof claudeMd !== 'boolean' || typeof noAttribution !== 'boolean') throw new Error(`The runner's answer does not fit: ${misfit ?? 'what it loaded'}.`);
@@ -624,7 +657,7 @@ export async function connectRunner({ file, bench, version }: { file: string; be
               }
             : undefined;
           try {
-            return await bench.turn(params as unknown as TurnJob, { signal: controller.signal, progress: (sentence) => peer.notify('progress', { id, sentence }), events: (event) => peer.notify('events', { id, events: [event] }), about: (about) => peer.notify('about', { id, about }), permit });
+            return await bench.turn(params as unknown as TurnJob, { signal: controller.signal, progress: (sentence) => peer.notify('progress', { id, sentence }), events: (event) => peer.notify('events', { id, events: [event] }), about: (about) => peer.notify('about', { id, about }), ...(params.texts === true && { text: (text: string, thinking?: boolean) => peer.notify('text', { id, text, ...(thinking && { thinking }) }) }), permit });
           } finally {
             turns.delete(id);
           }

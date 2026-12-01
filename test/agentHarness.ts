@@ -7,9 +7,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { claudeArgs, claudeHarness, claudeSettings, restrictedSettings, sandboxProblem } from '../agent/claude.ts';
+import { claudeArgs, claudeHarness, claudeSettings, claudeText, restrictedSettings, sandboxProblem } from '../agent/claude.ts';
 import { codexHarness } from '../agent/codex.ts';
-import type { Ask, Harness, Reply, Turn } from '../agent/harness.ts';
+import { partialReply, type Ask, type Harness, type Reply, type Turn } from '../agent/harness.ts';
 import type { SessionAboutDTO, SessionEventDTO } from '../shared/types.ts';
 import { parts } from '../agent/conversations.ts';
 import { worktreeGit } from '../agent/bench.ts';
@@ -117,6 +117,31 @@ test('answers through Codex app-server, one process for a session, and resumes i
   }
 });
 
+test('reads the text Claude Code writes from its partial messages: its words, then its reply as far as the JSON goes, and never a subagent’s (R-080)', () => {
+  const line = (event: object, parent: string | null = null) => JSON.stringify({ type: 'stream_event', event, parent_tool_use_id: parent, session_id: 's' });
+  const block = { json: '' };
+  const read = (...lines: string[]) => lines.map((l) => claudeText(l, block));
+  const delta = (delta: object, parent?: string) => line({ type: 'content_block_delta', index: 0, delta }, parent);
+  assert.deepEqual(
+    read(
+      line({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }),
+      delta({ type: 'text_delta', text: 'Let me ' }),
+      delta({ type: 'text_delta', text: 'look.' }, 'toolu_1'),
+      delta({ type: 'text_delta', text: 'look.' }),
+      line({ type: 'content_block_stop', index: 0 }),
+      line({ type: 'content_block_start', index: 1, content_block: { type: 'tool_use', name: 'StructuredOutput', input: {} } }),
+      delta({ type: 'input_json_delta', partial_json: '{"reply": "It a' }),
+      delta({ type: 'input_json_delta', partial_json: 'dds.\\n\\u00e9\\' }),
+      delta({ type: 'input_json_delta', partial_json: '"x"}' }),
+      line({ type: 'content_block_stop', index: 1 }),
+      JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'Let me look.' }] } }),
+    ),
+    [undefined, 'Let me ', undefined, 'Let me look.', '', undefined, 'It a', 'It adds.\né', 'It adds.\né"x', undefined, undefined],
+  );
+  assert.equal(partialReply('{"drafts": [], "reply": "Hi \\u00'), 'Hi ', 'an escape cut off waits for the rest');
+  assert.equal(partialReply('{"note": "x"}'), '');
+});
+
 test("lists Codex's models, runs the one picked, and runs the owner's own setup with none of WebChat's arguments (D-157, R-072)", async () => {
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-codex-own-')));
   const program = path.join(dir, 'codex');
@@ -131,8 +156,9 @@ test("lists Codex's models, runs the one picked, and runs the owner's own setup 
     assert.ok(harness.offers().knobs.includes('own'));
     const schema = { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] };
     const turn = (session: string, extra: Partial<Turn>) => harness.turn({ cwd: dir, session, resume: false, message: 'Hi', schema, setup: {}, signal: new AbortController().signal, ...extra });
-    const [restrictedAbout, ownAbout, steps]: [SessionAboutDTO, SessionAboutDTO, SessionEventDTO[]] = [{}, {}, []];
-    await turn('s-restricted', { model: 'gpt-5.5-mini', effort: 'high', about: (a) => Object.assign(restrictedAbout, a), events: (e) => steps.push(e) });
+    const [restrictedAbout, ownAbout, steps, texts]: [SessionAboutDTO, SessionAboutDTO, SessionEventDTO[], string[]] = [{}, {}, [], []];
+    await turn('s-restricted', { model: 'gpt-5.5-mini', effort: 'high', about: (a) => Object.assign(restrictedAbout, a), events: (e) => steps.push(e), text: (t) => texts.push(t) });
+    assert.deepEqual(texts, ['It a', 'It adds.'], 'the reply of its answer shows as Codex writes it (R-080)');
     await turn('s-own', { own: true, model: 'gpt-5.5-codex', about: (a) => Object.assign(ownAbout, a) });
     assert.deepEqual(restrictedAbout, { model: 'gpt-5.5-mini', skills: 1, hooks: 0, mcp: ['github'], context: 12000 }, "the details read Codex's own lists, with no hooks in a restricted run");
     assert.equal(ownAbout.hooks, 1, 'their own setup counts their hooks');

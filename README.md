@@ -347,6 +347,14 @@ The agent runs while the app is open, as you, with its files in `~/.webchat`. Cl
 quits the app and stops the agent. When the install line's agent already runs on this laptop, the
 app starts no second one, and **Pair this laptop** shows that line instead.
 
+In the app, the page and the agent on this laptop talk through the app, with no wait for a
+check-in. Your agent starts the moment you press send, each step shows as it happens, and the
+answer shows as your harness writes it, then the finished answer takes its place. With
+Antigravity and Hermes, which hand in their answer whole, you see their reasoning, labelled
+Thinking, while they work. The text it
+writes on the way never goes to the server. Your other devices see the same conversation through
+the server, as before. This works with the install line's agent too.
+
 The app checks for a new release when it starts and installs it when you quit. On a Mac, an unsigned
 app cannot update itself: download the new `.dmg` from the release.
 
