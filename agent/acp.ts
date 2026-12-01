@@ -12,7 +12,7 @@ import pkg from '../package.json' with { type: 'json' };
 import { HARNESS_WARNING, type SessionAboutDTO, type SessionEventDTO } from '../shared/types.ts';
 import type { AcpAgent } from './acp-agents.ts';
 import { listenForAnswers } from './answer.ts';
-import { cutStep, isCredential, olderThan, planLine, secretDirs, shownPath, type Harness, type Turn } from './harness.ts';
+import { cutStep, isCredential, olderThan, planLine, SANDBOX, secretDirs, shownPath, type Harness, type Turn } from './harness.ts';
 import { Peer, RpcError } from './rpc.ts';
 import { IDLE_MS, Quiet, watchdog } from './runner.ts';
 import { judge, toolName, type Action } from './rulebook.ts';
@@ -357,8 +357,9 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
       const old = olderThan(name, await versionOf(), agent.min);
       if (old) return old;
     },
+    // What its own sandbox lets its shell reach set it apart only while WebChat's sandbox holds the others (D-165).
     async warning() {
-      return HARNESS_WARNING[name];
+      return SANDBOX.on ? HARNESS_WARNING[name] : undefined;
     },
     // ACP has no switch for the owner's instructions or skills, and D-115 lets an adapter declare only what it honors; own setup it runs (D-165).
     offers: () => ({ knobs: ['own'] }),

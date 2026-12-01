@@ -152,16 +152,19 @@ What it does not protect against:
 - **A question works in your folder.** It changes your working tree as your own session would. A
   chat that started in WebChat's old sandbox does not go on: start a new one.
 - **What is said in a chat with an agent in it reaches that agent's AI provider when it answers.**
-  When you mention your agent in a group or a channel it is a member of, its turn reads the chat's
-  messages since its last answer there, up to 50, and its harness sends them with your words to the
-  AI provider it uses. That is every member's words, not only yours. A member agent holds the chat's
-  key like anyone in it.
-- **A teammate's mention reaches someone else's AI provider.** When you mention a teammate's agent in
-  a chat that its owner is in too, your words and the chat's last 50 messages go to the AI provider
-  of that agent's harness, on its owner's subscription, at your request. In a channel, its project's
-  board goes too. That turn is talk-only: it has no tools, so it cannot read files, run commands or
-  reach GitHub. Each teammate may ask one agent 5 times an hour. Its owner can turn this off in Agent
-  settings. Only Claude Code answers this way; an agent with no harness that can stays silent.
+  When anyone mentions an agent in a group or a channel, its turn reads the chat's last 50 messages,
+  and its harness sends them with the asker's words to the AI provider it uses. That is every
+  member's words. A member agent holds the chat's key like anyone in it.
+- **A mention in a group gets a talk-only answer.** The turn has no tools, so it cannot read files,
+  run commands or reach GitHub. That holds for your own mention too, since the turn reads what
+  teammates wrote. **Full setup in groups** in Agent settings gives your own mentions your tools.
+  A teammate's mention counts only in a chat the agent's owner is in too. It runs on that owner's
+  subscription, at most 5 times an hour, and the owner can turn teammates off. In a channel, its
+  project's board goes too. Only Claude Code answers this way; an agent with no harness that can
+  stays silent.
+- **A talk-only turn still knows whose agent it is.** Claude Code tells the model which account is
+  signed in, including its email. The turn is told to share nothing about its owner, but a teammate
+  can ask.
 - **Photos and files: who sent one, to which chat, when, and how large.** The browser encrypts a
   file before upload. Its key, name, type and preview travel only inside the encrypted message.
   A folder on the server holds the ciphertext. Files are deleted after 7 days.

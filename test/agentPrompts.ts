@@ -201,7 +201,8 @@ export function promptTests(w: World) {
       if (fail) throw new Error(fail);
       calls.push(input);
       return { reply: 'Here is **my** answer.', drafts: [{ kind: 'R', title: 'A card', body: 'Never posted.' }] as never };
-    });
+      // The owner's setup gives their mentions their tools, which is off at first (D-169).
+    }, undefined, undefined, undefined, () => true);
     const hear = async () => {
       for (const m of await agent.sync()) await conversations.handle(m);
     };
@@ -277,6 +278,7 @@ export function promptTests(w: World) {
 
     const calls: Array<{ input: string; talk?: true; session: string }> = [];
     let talks = true;
+    let full = false;
     const busy: boolean[] = [];
     const conversations = new Conversations(
       agent,
@@ -289,6 +291,7 @@ export function promptTests(w: World) {
       undefined,
       undefined,
       async () => talks,
+      () => full,
     );
     const ask = (sentAt = Date.now(), to = agent.id) => ({ kind: 'prompt' as const, agent: to, sentAt });
     const hear = async (change: (m: OpenedMessage) => OpenedMessage = (m) => m) => {
@@ -349,10 +352,27 @@ export function promptTests(w: World) {
     assert.equal(calls.length, LIMITS.teammateAsksPerHour);
     assert.deepEqual(await fromAgent(), [], 'heard once');
 
-    // The owner's own mention still runs as R-078 has it, outside the limit.
+    // The owner's own mention is talk-only too, since its turn reads what teammates wrote, outside the limit (D-169).
     await owner.send(team, { text: '@Aide and you?', prompt: { ...ask(), own: true } });
     await hear();
     assert.equal(calls.length, LIMITS.teammateAsksPerHour + 1);
+    assert.equal(calls.at(-1)!.talk, true);
+    assert.match(calls.at(-1)!.input, /Your owner mentions you in a group[^]*talk-only turn: you have no tools[^]*OWNER'S WORDS START =+\n@Aide and you\?\n/);
+    assert.equal((await fromAgent()).at(-1)?.[0], `${TALK_ONLY}\n\nI cannot run anything here.`);
+
+    // With no harness that runs without tools, the owner hears what to change, and no turn runs.
+    talks = false;
+    await owner.send(team, { text: '@Aide now?', prompt: ask() });
+    await hear();
+    talks = true;
+    assert.equal(calls.length, LIMITS.teammateAsksPerHour + 1);
+    assert.match((await fromAgent()).at(-1)![0]!, /In a group I answer without tools/);
+
+    // Their setup can give their own mentions their tools, which runs as R-078 has it.
+    full = true;
+    await owner.send(team, { text: '@Aide with tools?', prompt: { ...ask(), own: true } });
+    await hear();
+    assert.equal(calls.length, LIMITS.teammateAsksPerHour + 2);
     assert.equal(calls.at(-1)!.talk, undefined);
     assert.match(calls.at(-1)!.input, /Your owner mentions you in a group/);
   });

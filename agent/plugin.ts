@@ -233,7 +233,7 @@ export class Plugin {
     else if (!this.setup.choice.linked) this.setup.choice.linked = this.harnesses.filter((h) => h.path && !this.setup.choice.off?.includes(h.name)).map((h) => h.name);
     await this.saveSetup();
     this.runs = new Runs(client, (job) => this.run(job), (run) => this.cardRefusal(run), (taken, why) => this.abandon(taken, why));
-    this.conversations = new Conversations(client, this.file('conversations.json'), (job) => this.converse(job), (conversation) => this.endSession(conversation.session), (scratch) => this.bench.drop(scratch), async () => !!(await this.talker()));
+    this.conversations = new Conversations(client, this.file('conversations.json'), (job) => this.converse(job), (conversation) => this.endSession(conversation.session), (scratch) => this.bench.drop(scratch), async (owner) => !!(await this.talker(!owner)), () => !!this.setup.choice.groupOwn);
     this.permits = new Permits(client, (message) => this.ownersOwn(message));
     this.recovering = true;
     await this.conversations.load();
@@ -1426,9 +1426,9 @@ export class Plugin {
     return { reply: [String(answer.reply ?? ''), note].filter(Boolean).join('\n\n'), drafts: card ? drafts.filter((d) => !d.replaces && d.kind === card.kind).slice(0, 1) : drafts.slice(0, 2) };
   }
 
-  /** The first linked harness that runs a talk-only turn, while its owner's setup lets teammates ask (R-079). */
-  private async talker() {
-    if (this.setup.choice.noTalk) return undefined;
+  /** The first linked harness that runs a talk-only turn; for a teammate, only while its owner's setup lets them ask (R-079). */
+  private async talker(teammate = false) {
+    if (teammate && this.setup.choice.noTalk) return undefined;
     for (const harness of this.linkedHarnesses()) if (harness.offers.knobs.includes('talk') && !(await this.harnessRefusal(harness))) return harness;
   }
 

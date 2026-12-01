@@ -41,6 +41,7 @@ const same = (a: SetupChoice, b: SetupChoice) =>
   a.noAttribution === b.noAttribution &&
   !a.noPlan === !b.noPlan &&
   !a.noTalk === !b.noTalk &&
+  !a.groupOwn === !b.groupOwn &&
   sorted(a.skills) === sorted(b.skills) &&
   sorted(a.off) === sorted(b.off) &&
   sorted(a.own) === sorted(b.own) &&
@@ -293,6 +294,10 @@ function SetupForm({ agent }: { agent: UserDTO }) {
                 {h.knobs.includes('talk') &&
                   knob('Answer teammates', 'A teammate’s mention gets a talk-only answer, with no files, commands or tools.', !choice.noTalk, () =>
                     setEdit({ ...choice, noTalk: !choice.noTalk }),
+                  )}
+                {h.knobs.includes('talk') &&
+                  knob('Full setup in groups', 'Your own mention in a group runs with your files and tools.', !!choice.groupOwn, () =>
+                    setEdit({ ...choice, groupOwn: !choice.groupOwn }),
                   )}
               </div>
             </section>

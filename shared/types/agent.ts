@@ -73,6 +73,8 @@ export interface SetupChoice {
   own?: string[];
   /** Whether a teammate's mention goes unanswered. A page from before it sends none, which keeps talk-only answers on (R-079). */
   noTalk?: boolean;
+  /** Whether the owner's own mention in a group or a channel runs with their tools. Off, it gets a talk-only answer (D-169). */
+  groupOwn?: boolean;
 }
 
 /** A harness the owner's agent found on its laptop, as Settings shows it (D-115). */
