@@ -23,14 +23,18 @@ export class Channel {
       this.socket = socket;
       this.send('hello', { role: 'page', version: '' });
     });
-    readline.createInterface({ input: socket }).on('line', (line) => {
-      try {
-        const { id, method, params } = JSON.parse(line) as { id?: unknown; method?: unknown; params?: unknown };
-        if (id === undefined && typeof method === 'string') this.options.heard(method, params);
-      } catch {
-        // A line that is no JSON is dropped, as the agent's `Peer` drops one.
-      }
-    });
+    readline
+      .createInterface({ input: socket })
+      .on('line', (line) => {
+        try {
+          const { id, method, params } = JSON.parse(line) as { id?: unknown; method?: unknown; params?: unknown };
+          if (id === undefined && typeof method === 'string') this.options.heard(method, params);
+        } catch {
+          // A line that is no JSON is dropped, as the agent's `Peer` drops one.
+        }
+      })
+      // readline passes on its socket's error, such as no agent on the socket yet; the close below retries.
+      .on('error', () => undefined);
     socket.on('error', () => undefined).once('close', () => {
       if (this.socket === socket) this.options.heard('closed', undefined);
       this.socket = undefined;
