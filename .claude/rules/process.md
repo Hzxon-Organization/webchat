@@ -24,6 +24,7 @@ docs/decisions.md that explains it. The process itself is in AGENTS.md.
 - CI runs on the owner's self-hosted runners and spends no Actions minutes; Release Please runs only on the Linux one (docs/decisions/self-hosted-ci.md).
 - A self-hosted runner keeps its folders between jobs, so a job writes outside its checkout only under `$RUNNER_TEMP` (docs/decisions/self-hosted-ci.md).
 - The release's `agent` job needs `gh` installed on both runners (docs/decisions/self-hosted-ci.md).
+- A release job uploads through `scripts/release-upload.sh`, which tries four times and replaces a half-sent file: one slow upload from the Mac runner dropped the Mac app from 0.19.0.
 - Below 1.0.0, `!` or `BREAKING CHANGE:` bumps only the minor (D-055).
 - Release Please needs "Allow GitHub Actions to create and approve pull requests" on (D-055).
 - A Release Please commit deploys, since `GET /api/config` names the version it sets; the ignore script skips only commits that change none of the app (D-058).
