@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.19.0](https://github.com/Hzxon/webchat/compare/v0.18.0...v0.19.0) (2026-12-01)
+
+
+### Features
+
+* **agent:** Answer a group mention talk-only ([#356](https://github.com/Hzxon/webchat/issues/356)) ([2ad8ce9](https://github.com/Hzxon/webchat/commit/2ad8ce9fed92b8dec846a6727c85de7cfd9021b6))
+* **agent:** Answer its owner's mention in a group ([#351](https://github.com/Hzxon/webchat/issues/351)) ([d08ac71](https://github.com/Hzxon/webchat/commit/d08ac71d60dc1cf8b2839599fda2ec6c57b176f1))
+* **agent:** Give a teammate a talk-only answer ([#353](https://github.com/Hzxon/webchat/issues/353)) ([f086174](https://github.com/Hzxon/webchat/commit/f0861744e713d6bc7436a5f0b2c4a261c1cb1e05))
+* **agent:** Install as one program for its owner ([#352](https://github.com/Hzxon/webchat/issues/352)) ([ac62c48](https://github.com/Hzxon/webchat/commit/ac62c48b3d78a73b94405a388d85026bcd5565a6))
+* **agent:** Run every turn in the owner's setup ([#346](https://github.com/Hzxon/webchat/issues/346)) ([f475601](https://github.com/Hzxon/webchat/commit/f475601865d8633d723d8320d9c6456cda28ae23))
+* **agents:** Fill details for every harness ([#317](https://github.com/Hzxon/webchat/issues/317)) ([760f0ee](https://github.com/Hzxon/webchat/commit/760f0ee3228427ce04271fcc46fefab4ba71a937))
+* **agent:** Warn on own-session overlaps ([#319](https://github.com/Hzxon/webchat/issues/319)) ([652b8da](https://github.com/Hzxon/webchat/commit/652b8da8dabddd1f781afb53b8c149b7ecf6d0ba))
+* **board:** Add proposals at once, in plain words ([#341](https://github.com/Hzxon/webchat/issues/341)) ([bf7c9a7](https://github.com/Hzxon/webchat/commit/bf7c9a7cf388a52d5f9064da0642caf69bf87d30))
+* **desktop:** Ship WebChat as a desktop app ([#354](https://github.com/Hzxon/webchat/issues/354)) ([94cdf6d](https://github.com/Hzxon/webchat/commit/94cdf6dbda6c14abe30ab95edb6f1b0f51717b43))
+* **desktop:** Talk to the agent through the app ([#357](https://github.com/Hzxon/webchat/issues/357)) ([4b0be70](https://github.com/Hzxon/webchat/commit/4b0be705afd2fedca12533a07c0d70d88fdaec28))
+
+
+### Bug Fixes
+
+* **agent:** Harden group answers after review ([#355](https://github.com/Hzxon/webchat/issues/355)) ([d9b7ae0](https://github.com/Hzxon/webchat/commit/d9b7ae0689f93b8c13d7aa470cc13e217dc41168))
+* **agent:** Harden the runner and harness adapters ([#321](https://github.com/Hzxon/webchat/issues/321)) ([756b8d0](https://github.com/Hzxon/webchat/commit/756b8d08058344b94c2910c04f97227dccfe4dde))
+* **agent:** Keep the keyholder running and in sync ([#322](https://github.com/Hzxon/webchat/issues/322)) ([6a2f37d](https://github.com/Hzxon/webchat/commit/6a2f37dbbc5c60d2e109be29fd294289c920db8d))
+* **chat:** Act only on verified messages and files ([#324](https://github.com/Hzxon/webchat/issues/324)) ([b5abc03](https://github.com/Hzxon/webchat/commit/b5abc037744d7261c29855d90571a2f2c08d679d))
+* **client:** Stop page freezes and lost doc edits ([#325](https://github.com/Hzxon/webchat/issues/325)) ([90db38b](https://github.com/Hzxon/webchat/commit/90db38ba478e93a8a6057edf675991ef92c1db91))
+* **server:** Check the chat key under its lock ([#347](https://github.com/Hzxon/webchat/issues/347)) ([2a9c972](https://github.com/Hzxon/webchat/commit/2a9c9722cc40aa151271671c3d25ac3f52490411))
+* **server:** Close races, leaks and crash paths ([#323](https://github.com/Hzxon/webchat/issues/323)) ([7a5e822](https://github.com/Hzxon/webchat/commit/7a5e82296bc25d47f225a99e1da0f5cc54e6e853))
+
 ## [0.18.0](https://github.com/Hzxon/webchat/compare/v0.17.0...v0.18.0) (2026-11-22)
 
 
