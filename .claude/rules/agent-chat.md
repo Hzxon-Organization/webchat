@@ -9,7 +9,7 @@ Each line is a constraint the code cannot state on its own. The number names the
 docs/decisions.md that explains it.
 
 - A conversation message's sealed `prompt` names its client id, never the server's message id. The plugin heeds only its owner's, signed within 10 minutes, once per id: in their direct chat, or in a group or a channel it is in when the signed `agent` names it (D-102, D-089, K-47, D-169).
-- A teammate's mention, signed `agent`, gets only a talk-only turn, through `Conversations.teammate`: a member of a chat the owner is in too, signed, within 10 minutes, once per id, within `LIMITS.teammateAsksPerHour`, unless the owner's signed `noTalk` is set. It keeps no conversation, drafts nothing, and a failure tells the teammate nothing of the owner's laptop (D-169, R-079).
+- A mention in a group or a channel, signed `agent`, gets only a talk-only turn, through `Conversations.talk`, the owner's own too unless their signed `groupOwn` is set: a member of a chat the owner is in too, signed, within 10 minutes, once per id, within `LIMITS.teammateAsksPerHour`, unless the owner's signed `noTalk` is set. It keeps no conversation, drafts nothing, and a failure tells the teammate nothing of the owner's laptop (D-169, R-079).
 - A mention's turn reads at most one page (`LIMITS.pageSize`) of the chat since its last turn there, through `inChat`, fenced as teammates' text, and posts no drafts there (D-169, D-104).
 - A restricted conversation runs in a scratch repository in the temp folder, never a worktree of the owner's checkout, whose `.git` it would share. Nothing from it is pushed (D-102, R-038).
 - The keyholder forgets a folder only on its owner's signed `forget`, and removes its mark, never its files (D-101).

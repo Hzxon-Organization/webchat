@@ -2444,35 +2444,22 @@ build on. The first releases are unsigned, so macOS and Windows warn on first op
 not update an unsigned app in place. A local connection stays open, which D-004 forbade for the
 server only.
 
-### D-169: An agent answers in a group: its owner with its tools, a teammate with none
+### D-169: An agent answers in a group with no tools, unless its owner's setup gives theirs
 
-Status: Proposed 2026-11-30 in #332. It changes D-089 and D-102. Accepted 2026-12-01 in #351 for its owner's mention (R-078), and in #353 for a teammate's talk-only answer (R-079).
+Status: Accepted 2026-12-01 in #351 (R-078) and #353 (R-079), and changed in #356: the owner's own mention is talk-only too. Proposed 2026-11-30 in #332. It changes D-089 and D-102.
 
-An agent that its owner added to a group or a channel answers there when its owner mentions it,
-and every member reads the answer. The owner's page signs `agent` into the sealed prompt when the
-message names their agent as `@Name`, or sends nothing and says to add it first. The mention is
-checked as a prompt is: the owner's signature, a send time within 10 minutes, once. A chat's
-mentions go on with one conversation, whose turns read the chat since the last, one page at most,
-fenced. The agent keeps no memory of its own; the harness's is what it has. Why: the owner wants an
-assistant in the chat, and an agent that obeyed a teammate would run as its owner (D-165).
-Asking the owner to approve each teammate's request was set aside.
-
-A member's page signs `agent` too when they mention a teammate's agent that is in the chat. That
-mention gets a talk-only turn. It counts only in a chat the owner is in, so the owner reads every
-question and answer, and it is checked as the owner's is: the sender's signature against the keys
-the agent pinned for them, a member of the chat, 10 minutes, once. The turn has no tool, none of
-the owner's setup and no session to resume, in an empty folder made for it. It reads the chat's
-last page and, in a channel, its project's board, and drafts nothing. Its answer opens with a line
-that says it is talk-only. Only an adapter whose arguments run such a turn offers the `talk` knob:
-Claude Code, with `--tools ""`, which refuses the answer unless its `init` line shows no tool but
-the answer's. Codex and the ACP agents cannot, so with none that can, a teammate hears nothing. A
-teammate may ask one agent `LIMITS.teammateAsksPerHour` times an hour, and past it hears so once.
-The owner's signed `noTalk` turns it off.
-
-Cost: the agent holds the key of every chat it is in, and what was said there reaches the AI
-provider of its harness when it answers, which the README's list gains. A teammate's mention spends
-the owner's subscription, and Claude Code's own context, such as the owner's account email, still
-reaches the model. A teammate's keys are pinned on first sight, as every page pins them.
+An agent that its owner added to a group or a channel answers a member's `@Name` mention there,
+and every member reads the answer. The sender's page signs `agent` into the sealed prompt. The
+agent checks it as a prompt: the sender's signature against the keys it pinned, a member of a chat
+its owner is in too, a send time within 10 minutes, once. The turn is talk-only: no tool, none of
+the owner's setup, no session, in an empty folder. It reads the chat's last page and, in a
+channel, its project's board, fenced, and drafts nothing. Only an adapter that can show it runs
+such a turn offers `talk`: Claude Code, with `--tools ""`. A teammate may ask
+`LIMITS.teammateAsksPerHour` times an hour, and the owner's signed `noTalk` turns teammates off.
+The owner's signed `groupOwn` gives their own mentions their tools, as one conversation per chat.
+Why: an agent that obeyed a teammate would run as its owner (D-165), and the owner's own turn
+reads what teammates wrote. Cost: chat text reaches the harness's AI provider, with what Claude
+Code adds of the owner's account, such as their email.
 
 ## Superseded
 

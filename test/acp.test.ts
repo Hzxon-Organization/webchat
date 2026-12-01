@@ -12,6 +12,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { acpAbout, acpHarness, acpSteps } from '../agent/acp.ts';
 import { ACP_AGENTS, type AcpAgent } from '../agent/acp-agents.ts';
 import { fits, listenForAnswers } from '../agent/answer.ts';
+import { SANDBOX } from '../agent/harness.ts';
 import { Peer } from '../agent/rpc.ts';
 import { acpRow, harnessFinder, SUPPORTED, supported, supportedList } from '../agent/harnesses.ts';
 import type { Ask, Harness, Reply, Turn } from '../agent/harness.ts';
@@ -554,7 +555,14 @@ describe('the ACP adapter', () => {
     assert.deepEqual(harness.offers(), { knobs: ['own'] });
     assert.equal(await harness.warning?.(), undefined);
     const hermes = ACP_AGENTS.find((a) => a.id === 'hermes')!;
-    assert.equal(await acpHarness({ agent: hermes, program: '', self: SELF, dataDir: data }).warning?.(), HARNESS_WARNING.Hermes, 'Settings shows the owner what an unconfined agent can reach');
+    const unconfined = acpHarness({ agent: hermes, program: '', self: SELF, dataDir: data });
+    assert.equal(await unconfined.warning?.(), undefined, 'with no sandbox for any harness, an unconfined one needs no mark of its own (D-165)');
+    SANDBOX.on = true;
+    try {
+      assert.equal(await unconfined.warning?.(), HARNESS_WARNING.Hermes, 'with the sandbox on, Settings shows the owner what an unconfined agent can reach');
+    } finally {
+      SANDBOX.on = false;
+    }
     assert.equal(await acpHarness({ agent: { ...FAKE, min: '0.4.0' }, program, self: SELF, dataDir: data }).refusal(), 'Fake 0.3.1 is older than 0.4.0, which I need. Update it.');
   });
 

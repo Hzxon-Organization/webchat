@@ -423,6 +423,18 @@ server neither counts nor pushes those. Cost: the server then sees which message
 notes to its owner's pane, which D-020's list and the README section "What it does not protect
 against" must name. Done when a running card leaves the unread counts, the app badge and Bark alone.
 
+### K-98: The agent's pipe on Windows has a name anyone can guess
+
+Status: Idea. Found on 2026-12-01 by the security review of #354. The owner chose to leave it until a Windows build runs.
+
+On Windows the agent serves its commands on a named pipe, named after the agent's folder
+(`agentSocket` in `agent/socket.ts`). Another account on the same computer can make that pipe
+first: the desktop app then finds an agent that answers and starts none. Whether another account
+can also open the real pipe was never checked, since nothing has run on Windows.
+
+Done when the pipe lets only its owner's account connect, a test on Windows shows it, and a pipe
+someone else made first does not stop the app's agent.
+
 ## Open questions
 
 ### Q-1: Should updates move to WebSockets?
