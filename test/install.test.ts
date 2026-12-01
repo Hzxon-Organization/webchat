@@ -52,3 +52,21 @@ test('the installer installs nothing when a byte changed', async () => {
   await assert.rejects(install(), /does not match the release's checksum/);
   assert.equal(existsSync(path.join(home, '.local/bin/webchat-agent')), false);
 });
+
+// scripts/release-upload.sh against a `gh` that fails a set number of times first.
+async function upload(failures: number) {
+  const bin = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-upload-'));
+  const calls = path.join(bin, 'calls');
+  await fs.writeFile(path.join(bin, 'gh'), `#!/bin/sh\necho "$*" >> ${calls}\n[ "$(wc -l < ${calls})" -gt ${failures} ]\n`, { mode: 0o755 });
+  const ran = await promisify(execFile)('sh', ['scripts/release-upload.sh', 'v9.9.9', 'app.dmg', 'app.zip'], { env: { PATH: `${bin}:${process.env.PATH}`, RELEASE_UPLOAD_WAIT: '0' } }).then(() => 0, (error: { code: number }) => error.code);
+  return { ran, calls: (await fs.readFile(calls, 'utf8')).trim().split('\n') };
+}
+
+test('a release upload that fails is tried again, replacing what it left, and gives up after four tries', async () => {
+  const slow = await upload(2);
+  assert.equal(slow.ran, 0, 'the third try got through');
+  assert.deepEqual(slow.calls, Array(3).fill('release upload v9.9.9 --clobber app.dmg app.zip'));
+  const down = await upload(9);
+  assert.equal(down.ran, 1, 'a release with no way up fails the job');
+  assert.equal(down.calls.length, 4);
+});
