@@ -1,6 +1,7 @@
 // What the desktop app's window may load, open and offer, as functions with no Electron in them, so
 // the tests read them (R-077, D-168). The window shows a page from a server, so it holds to the
 // one origin built into the app.
+import path from 'node:path';
 
 /** The one WebChat this app shows. A new address needs a new release. */
 export const ORIGIN = 'https://webchat.tailaf4844.ts.net';
@@ -15,6 +16,16 @@ const originOf = (url: string) => (URL.canParse(url) ? new URL(url).origin : '')
 
 /** The origin the window shows: the built-in one, or for work on the app a local server; a packaged app ignores that. */
 export const appOrigin = (local: string | undefined, packaged: boolean) => (!packaged && local ? originOf(local) || ORIGIN : ORIGIN);
+
+/**
+ * For work on the app, the port where Chromium's DevTools answers on this machine, so an MCP client
+ * such as chrome-devtools-mcp can drive the window (D-178). A packaged app opens none: whoever
+ * reached it could read every chat the page has open.
+ */
+export const debugPort = (port: string | undefined, packaged: boolean) => (!packaged && port && /^[1-9][0-9]{3,4}$/.test(port) ? port : undefined);
+
+/** For work on the app, the folder the folder window answers with, since DevTools cannot reach a native window; a packaged app always asks (D-178). */
+export const testPick = (dir: string | undefined, packaged: boolean) => (!packaged && dir && path.isAbsolute(dir) ? dir : undefined);
 
 /** Whether the window may go to the address, rather than stop. */
 export const mayNavigate = (url: string, origin: string) => [origin, GITHUB].includes(originOf(url));

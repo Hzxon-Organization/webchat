@@ -8,10 +8,16 @@ import path from 'node:path';
 import { agentSocket } from '../agent/socket.ts';
 import { AppAgent, repoTs } from './agent.ts';
 import { Channel } from './channel.ts';
-import { appOrigin, mayBridge, mayNavigate, mayOpenWindow, mayUse, opensOutside, pairingFor } from './policy.ts';
+import { appOrigin, debugPort, mayBridge, mayNavigate, mayOpenWindow, mayUse, opensOutside, pairingFor, testPick } from './policy.ts';
 
 // For work on the app, a local server; a packaged app ignores it.
 const origin = appOrigin(process.env.WEBCHAT_DESKTOP_URL, app.isPackaged);
+// For work on the app, a data folder of its own: the installed app's would hold its lock, so this copy
+// would quit, and its sign-in and keys, which DevTools would reach (D-178).
+if (!app.isPackaged) app.setPath('userData', path.join(app.getPath('appData'), 'WebChat Dev'));
+// For work on the app, DevTools on this machine, for an MCP client (D-178); before ready, as switches must be.
+const port = debugPort(process.env.WEBCHAT_DESKTOP_DEBUG_PORT, app.isPackaged);
+if (port) app.commandLine.appendSwitch('remote-debugging-port', port);
 // The agent's folder and socket, as agent/index.ts finds them.
 const home = process.env.WEBCHAT_AGENT_HOME ?? path.join(os.homedir(), '.webchat');
 const repo = path.join(app.getAppPath(), '..');
@@ -75,7 +81,8 @@ ipcMain.handle('webchat:pickFolder', async (event) => {
   if (!mayBridge(event.senderFrame?.origin, origin)) throw new Error('Only WebChat’s own page may open a folder window.');
   const window = BrowserWindow.fromWebContents(event.sender);
   const options = { title: 'Choose a copy of a repository for your WebChat agent', properties: ['openDirectory' as const] };
-  const { canceled, filePaths } = await (window ? dialog.showOpenDialog(window, options) : dialog.showOpenDialog(options));
+  const picked = testPick(process.env.WEBCHAT_DESKTOP_PICK, app.isPackaged);
+  const { canceled, filePaths } = picked ? { canceled: false, filePaths: [picked] } : await (window ? dialog.showOpenDialog(window, options) : dialog.showOpenDialog(options));
   const dir = filePaths[0];
   if (canceled || !dir) return { ok: false, text: '' };
   // The agent reads one folder per line.

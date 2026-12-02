@@ -2678,3 +2678,16 @@ page can only open the window. Elsewhere `pick` and `webchat-agent connect` stil
 Why: someone picking a folder in the app's own window just said yes, so the approval added a click
 and taught them to approve without reading. Cost: an app beside an install-line agent runs none,
 so its button says to use that agent's. A page could open folder windows the owner did not ask for.
+
+### D-178: A coding agent drives a test copy of the desktop app over DevTools
+
+Status: Accepted 2026-12-02. It adds to D-168.
+
+An unpackaged app opens Chromium's DevTools on 127.0.0.1 at `WEBCHAT_DESKTOP_DEBUG_PORT`, and
+chrome-devtools-mcp 1.13.0, the version package.json pins, connects with `--browserUrl`. A test
+copy keeps its own data folder, `WebChat Dev`. `WEBCHAT_DESKTOP_PICK` answers its folder window,
+which DevTools cannot reach. A packaged app ignores both, and these functions sit in `policy.ts`.
+Why: a coding agent could not see or click the app, so Add folder went untested in Electron (R-082).
+Cost: DevTools has no password, so any program of the owner can read the test copy's chats while it
+runs. Only test accounts belong in it, with its own `WEBCHAT_AGENT_HOME`.
+
