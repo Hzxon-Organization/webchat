@@ -140,7 +140,9 @@ export async function createApp(config: Config): Promise<WebChatApp> {
       const copy = copies.find((c) => compressed.has(name + c.suffix) && req.acceptsEncodings(c.encoding));
       if (!copy) return next();
       res.type(path.extname(name));
-      res.sendFile(path.join(assetsDir, name + copy.suffix), {
+      // With `root`, a dot folder above the app, such as `.claude`, does not make it a hidden file.
+      res.sendFile(name + copy.suffix, {
+        root: assetsDir,
         headers: { 'Content-Encoding': copy.encoding, 'Cache-Control': immutable },
       });
     });
