@@ -103,6 +103,18 @@ export const WAKE = 'Your laptop must be awake and logged in, with the webchat-a
 
 export const asleep = (lastSeen: number | null) => `Your agent is asleep${lastSeen ? ` since ${formatSince(lastSeen)}` : ''}`;
 
+/** An agent approved a moment ago has not checked in yet, so it is neither asleep nor old, only starting. */
+export const STARTING = 'Your agent is starting…';
+
+const APP_AGENT_KEY = 'webchat.appAgent';
+
+/**
+ * The agent the desktop app runs, which the page knows only by pairing it through the app: nothing
+ * the app or the agent says names it. An agent paired before that, or elsewhere, is unknown.
+ */
+export const appAgentId = () => Number(localStorage.getItem(APP_AGENT_KEY)) || undefined;
+export const rememberAppAgent = (id: number) => localStorage.setItem(APP_AGENT_KEY, String(id));
+
 /** Why a question or reply, or with `setup` a change of settings, cannot go to the agent now, in plain words, or '' when it can. */
 export function blockedBy(seat: { protocol: number; online: boolean; lastSeen: number | null } | undefined, setup = false) {
   // An older plugin checks in per repository and answers nothing else, nor heeds `setup` (D-103, R-036, D-115).

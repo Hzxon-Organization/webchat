@@ -231,7 +231,7 @@ export function AgentThread({
           const unsent = status === 'failed' && (
             <div className="send-failed-row">
               <button className="send-failed" onClick={() => retryMessage(message)}>
-                <AlertIcon width={14} height={14} /> Not sent. Tap to retry.
+                <AlertIcon width={14} height={14} /> Not sent. Retry
               </button>
               <button className="send-discard" onClick={() => discardMessage(message)}>
                 Remove
