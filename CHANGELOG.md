@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.20.0](https://github.com/Hzxon/webchat/compare/v0.19.0...v0.20.0) (2026-12-02)
+
+
+### Features
+
+* **desktop:** Install the app with one command ([#366](https://github.com/Hzxon/webchat/issues/366)) ([33f61b2](https://github.com/Hzxon/webchat/commit/33f61b282fba202d98fdebd549bfc5528afb2e18))
+
+
+### Bug Fixes
+
+* **deps:** Override desktop minimatch to 11 ([#361](https://github.com/Hzxon/webchat/issues/361)) ([c3fc0f8](https://github.com/Hzxon/webchat/commit/c3fc0f844a57ea5af7e325475f15b3d0c1d5ffa0))
+
 ## [0.19.0](https://github.com/Hzxon/webchat/compare/v0.18.0...v0.19.0) (2026-12-01)
 
 
