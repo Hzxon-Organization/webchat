@@ -46,17 +46,6 @@
   margin-right: 4px;
 }
 
-.unlock-icon {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 48px;
-  height: 48px;
-  border-radius: var(--radius);
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
 .security-code-digits {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

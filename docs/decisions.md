@@ -1851,7 +1851,7 @@ back. Two sessions outside WebChat that ignore the warning can still clash, and 
 
 ### D-129: The app runs on Astryx, under one theme and its reset
 
-Status: Accepted 2026-11-15 in #248 to #252 (docs/roadmap/new-astryx-migration.md).
+Status: Accepted 2026-11-15 in #248 to #252 (docs/roadmap/new-astryx-migration.md). Being replaced by D-181, one screen at a time (R-083).
 
 Every screen builds its controls from Astryx components under `webchatTheme`, whose tokens point at
 D-083's variables. `layers.css` orders the cascade: Astryx's reset, `styles.css`, Astryx's
@@ -2718,3 +2718,18 @@ Why: Lighthouse's mobile profile measured the sign-in screen at LCP 10.69 s unco
 through a brotli proxy, for the same code. Tailscale Funnel passes bytes through as they are.
 Cost: the build takes a few seconds longer and `dist/client` holds three copies of each bundle. A
 bundle added outside `assets`, or after the server starts, goes out uncompressed.
+
+### D-181: New screens use CSS Modules on D-083's variables, and Astryx loads only after sign-in
+
+Status: Accepted 2026-12-03. Replaces D-129 one screen at a time (R-083).
+
+A screen's styles live in a `.module.css` file next to it, with every rule inside `@layer app`, and
+name colors only through D-083's variables in `styles/base.css`. Shared controls live in
+`client/src/ui/`. The sign-in, unlock, loading and error screens use no Astryx. Everything after
+sign-in is `ChatLayout.tsx`, loaded with `React.lazy`, and Astryx, its CSS and the popover polyfill
+load with it. CI fails when a first visit loads more than 120 kB brotli (`scripts/size-budget.mjs`).
+Why: on Lighthouse's mobile profile, main's cold sign-in took LCP 3.80 s with brotli against 1.96 s
+before Astryx. A first visit loaded 422.6 kB brotli at start and now loads 105.0 kB.
+Cost: until R-083 moves the other screens, a signed-in phone on a cold cache still loads all of
+Astryx, and the app has two ways to build a control.
+

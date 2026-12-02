@@ -46,6 +46,19 @@ repository is said in the chat, and an app beside an install-line agent says to 
 
 ## Ready
 
+### R-083: Move the signed-in screens off Astryx
+
+Status: Ready. Proposed 2026-12-03 after the Astryx cost measurement; D-181 moved the sign-in path.
+
+Why: a signed-in phone on a cold cache still loads all of Astryx, about 258 kB brotli, and
+Lighthouse's mobile profile put that load at LCP 4.12 s against the 2.5 s target.
+Scope: rebuild each screen's controls with CSS Modules on D-083's variables and the parts in
+`client/src/ui/`, a few screens per pull request, starting with the sidebar and the chat. The last
+one removes `@astryxdesign/core`, `astryxTheme.ts`, `overrides.css`, the popover polyfill and the
+Astryx layers in `index.html`.
+Done when no file imports `@astryxdesign`, the size budget covers the chat screen, and a signed-in
+cold load on Lighthouse's mobile profile has LCP ≤ 2.5 s.
+
 ### R-014: Cards for pasted pull request links
 
 Status: Ready.

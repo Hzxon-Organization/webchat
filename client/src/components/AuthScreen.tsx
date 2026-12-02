@@ -1,15 +1,9 @@
 import { useState, type FormEvent } from 'react';
-import { Banner } from '@astryxdesign/core/Banner';
-import { Button } from '@astryxdesign/core/Button';
-import { Card } from '@astryxdesign/core/Card';
-import { Center } from '@astryxdesign/core/Center';
-import { Heading } from '@astryxdesign/core/Heading';
-import { Stack } from '@astryxdesign/core/Stack';
-import { Tab, TabList } from '@astryxdesign/core/TabList';
-import { Text } from '@astryxdesign/core/Text';
-import { TextInput } from '@astryxdesign/core/TextInput';
 import { register, signIn } from '../e2ee/account';
+import { Field } from '../ui/Field';
+import styles from './Auth.module.css';
 
+// No Astryx here: a first visit loads this screen alone, and Astryx only after sign-in (D-181).
 export function AuthScreen({ onSignedIn }: { onSignedIn: () => void }) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [username, setUsername] = useState('');
@@ -22,8 +16,8 @@ export function AuthScreen({ onSignedIn }: { onSignedIn: () => void }) {
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError('');
-    // TextInput sets no native required or minLength, so the page checks before a request that
-    // would count as a failed sign-in. The server never sees the password, so only the page can.
+    // A blank field would count as a failed sign-in, and the server never sees the password, so
+    // the page checks before a request.
     const fields = mode === 'login' ? [username, password] : [username, displayName, password, inviteCode];
     if (fields.some((value) => !value.trim())) {
       setError('Fill in every field.');
@@ -45,74 +39,73 @@ export function AuthScreen({ onSignedIn }: { onSignedIn: () => void }) {
     }
   }
 
+  const tab = (value: typeof mode, label: string) => (
+    <button
+      type="button"
+      role="tab"
+      id={`auth-tab-${value}`}
+      aria-selected={mode === value}
+      aria-controls="auth-form"
+      className={styles.tab}
+      onClick={() => setMode(value)}
+    >
+      {label}
+    </button>
+  );
+
   return (
-    // Centered on the block axis, the card jumped as Create account added fields; it hangs from the top instead.
-    <Center height="100%" axis="horizontal" paddingBlockStart={10}>
-      <Stack as="main" gap={5} padding={4} width="min(400px, 100%)">
-        <Card>
-          <Stack gap={5}>
-            <Stack direction="horizontal" gap={3} align="center">
-              <img src="/favicon.svg" alt="" width="48" height="48" />
-              <Stack gap={0.5}>
-                <Heading level={1}>WebChat</Heading>
-                <Text color="secondary">Chats, project channels and a board for your group projects.</Text>
-              </Stack>
-            </Stack>
+    <div className={styles.page}>
+      <main className={styles.card}>
+        <div className={styles.header}>
+          <img src="/favicon.svg" alt="" width="48" height="48" />
+          <div>
+            <h1 className={styles.title}>WebChat</h1>
+            <p className={styles.lede}>Chats, project channels and a board for your group projects.</p>
+          </div>
+        </div>
 
-            <TabList
-              value={mode}
-              onChange={(value) => setMode(value as 'login' | 'register')}
-              layout="fill"
-              hasDivider
-              role="tablist"
-            >
-              <Tab value="login" label="Sign in" panelId="auth-form" />
-              <Tab value="register" label="Create account" panelId="auth-form" />
-            </TabList>
+        <div role="tablist" className={styles.tabs}>
+          {tab('login', 'Sign in')}
+          {tab('register', 'Create account')}
+        </div>
 
-            <Stack as="form" id="auth-form" role="tabpanel" gap={4} onSubmit={submit}>
-              <TextInput
-                hasAutoFocus
-                label="Username"
-                value={username}
-                onChange={setUsername}
-                autoComplete="username"
+        {/* The panel is a div: axe forbids role="tabpanel" on a form. */}
+        <div role="tabpanel" id="auth-form" aria-labelledby={`auth-tab-${mode}`}>
+          <form className={styles.form} onSubmit={submit}>
+            <Field autoFocus label="Username" value={username} onChange={setUsername} autoComplete="username" autoCapitalize="none" />
+            {mode === 'register' && <Field label="Your name" value={displayName} onChange={setDisplayName} />}
+            <Field
+              type="password"
+              label="Password"
+              value={password}
+              onChange={setPassword}
+              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+              description={
+                mode === 'register'
+                  ? 'Your password also locks your encrypted messages. If you forget it, your message history cannot be recovered.'
+                  : undefined
+              }
+            />
+            {mode === 'register' && (
+              <Field
+                label="Invite code"
+                value={inviteCode}
+                onChange={setInviteCode}
                 autoCapitalize="none"
+                description="Ask the person who runs this server."
               />
-              {mode === 'register' && <TextInput label="Your name" value={displayName} onChange={setDisplayName} />}
-              <TextInput
-                type="password"
-                label="Password"
-                value={password}
-                onChange={setPassword}
-                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                description={
-                  mode === 'register'
-                    ? 'Your password also locks your encrypted messages. If you forget it, your message history cannot be recovered.'
-                    : undefined
-                }
-              />
-              {mode === 'register' && (
-                <TextInput
-                  label="Invite code"
-                  value={inviteCode}
-                  onChange={setInviteCode}
-                  autoCapitalize="none"
-                  description="Ask the person who runs this server."
-                />
-              )}
-              {error && <Banner status="error" title={error} />}
-              <Button
-                type="submit"
-                variant="primary"
-                width="100%"
-                isLoading={busy}
-                label={busy ? 'Securing your keys…' : mode === 'login' ? 'Sign in' : 'Create account'}
-              />
-            </Stack>
-          </Stack>
-        </Card>
-      </Stack>
-    </Center>
+            )}
+            {error && (
+              <p role="alert" className={styles.error}>
+                {error}
+              </p>
+            )}
+            <button type="submit" className={`btn btn-primary ${styles.wide}`} disabled={busy}>
+              {busy ? 'Securing your keys…' : mode === 'login' ? 'Sign in' : 'Create account'}
+            </button>
+          </form>
+        </div>
+      </main>
+    </div>
   );
 }

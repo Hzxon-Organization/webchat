@@ -138,8 +138,9 @@ pull request as the change they describe.
 - When a document and the code disagree, the code is what runs. Fix the document, or record the bug
   in the roadmap.
 
-The block below is written by `astryx init`. R-053 moved every screen to Astryx, so its rules hold
-everywhere but in the markup that D-129 keeps.
+The block below is written by `astryx init`. R-053 moved every screen to Astryx. D-181 now moves
+them off it one at a time (R-083): its rules hold only in screens that still import Astryx, never
+in `client/src/ui/`, a `.module.css` file or the markup that D-129 keeps.
 
 <!-- ASTRYX:START -->
 Astryx v0.7.16 · 174 components
