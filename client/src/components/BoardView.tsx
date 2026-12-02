@@ -76,16 +76,12 @@ import { importEntries } from '../boardLink';
 import { useLinkedRepos } from '../linkedRepos';
 import { holdReloadWhile } from '../build';
 import { actions, senderName, store, useAppState } from '../store';
-import { Banner } from '@astryxdesign/core/Banner';
-import { Button } from '@astryxdesign/core/Button';
-import { Heading } from '@astryxdesign/core/Heading';
-import { IconButton } from '@astryxdesign/core/IconButton';
-import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
-import { EmptyState } from '@astryxdesign/core/EmptyState';
-import { Selector } from '@astryxdesign/core/Selector';
-import { Stack, StackItem } from '@astryxdesign/core/Stack';
-import { Text } from '@astryxdesign/core/Text';
-import { TextInput } from '@astryxdesign/core/TextInput';
+import { Banner } from '../ui/Banner';
+import { Field } from '../ui/Field';
+import { IconButton } from '../ui/IconButton';
+import { SegmentedControl, SegmentedControlItem } from '../ui/SegmentedControl';
+import { Select } from '../ui/Select';
+import styles from './BoardView.module.css';
 import { AgentDraft } from './AgentDraft';
 import { AgentThread, Box } from './AgentThread';
 import {
@@ -253,28 +249,35 @@ function BoardLink({ project, agentId, repos }: { project: ProjectDTO; agentId: 
 
   return (
     <div className="board-link">
-      <Text as="p" color="secondary">
+      {/* A div, not a p: the select's wrapper is a block. */}
+      <div className={styles.linkText}>
         Keep <code>docs/roadmap.md</code> and <code>docs/decisions.md</code> of{' '}
-        <Selector
-          label="Repository"
-          isLabelHidden
-          options={repos.map((r) => ({ value: r, label: r }))}
-          value={repo}
-          onChange={setRepo}
-          isDisabled={!!asked}
-        />{' '}
+        <span className={styles.inline}>
+          <Select
+            label="Repository"
+            isLabelHidden
+            size="sm"
+            options={repos.map((r) => ({ value: r, label: r }))}
+            value={repo}
+            onChange={setRepo}
+            disabled={!!asked}
+          />
+        </span>{' '}
         as copies of this board. Their entries come onto the board first. Card text is then plain text in the
         repository, which everyone who can read it reads.
-      </Text>
-      <Button
-        label="Link"
-        isDisabled={!!asked}
+      </div>
+      <button
+        type="button"
+        className="btn btn-secondary"
+        disabled={!!asked}
         onClick={() => {
           setError('');
           setLate(false);
           askLink(agentId, project.id, repo).then(setAsked, (err: Error) => setError(err.message));
         }}
-      />
+      >
+        Link
+      </button>
       {asked && !complete && !failed && (
         <span className="doc-note">
           {late
@@ -897,12 +900,14 @@ function BoardColumnView({
         {(moves.length > 0 || take) && (
           <p className="board-card-run">
             {take && (
-              <Button
-                size="sm"
-                label="Take"
-                tooltip="Become its owner, who marks it ready and closes it"
+              <button
+                type="button"
+                className="btn btn-secondary sm"
+                title="Become its owner, who marks it ready and closes it"
                 onClick={() => run(takeCard(doc!, card.id))}
-              />
+              >
+                Take
+              </button>
             )}
             {moves.map(([kind, label]) => {
               const ok = moved(card, kind, me!) !== null;
@@ -935,12 +940,12 @@ function BoardColumnView({
                       )
                     : move(card, kind);
               return (
-                <Button
+                <button
                   key={kind}
-                  size="sm"
-                  label={label}
-                  isDisabled={!ok}
-                  tooltip={
+                  type="button"
+                  className="btn btn-secondary sm"
+                  disabled={!ok}
+                  title={
                     ok
                       ? kind === 'ask'
                         ? 'Sends the card’s owner a message asking them to mark it ready'
@@ -948,7 +953,9 @@ function BoardColumnView({
                       : why
                   }
                   onClick={() => run(act())}
-                />
+                >
+                  {label}
+                </button>
               );
             })}
           </p>
@@ -956,14 +963,16 @@ function BoardColumnView({
         {chooses && waits && (
           <p className="board-card-run">
             {CHOICES.map(([choice, label, tip]) => (
-              <Button
+              <button
                 key={choice}
-                size="sm"
-                label={label(waits)}
-                isDisabled={chosen === choice}
-                tooltip={chosen === choice ? 'Chosen' : tip(waits)}
+                type="button"
+                className="btn btn-secondary sm"
+                disabled={chosen === choice}
+                title={chosen === choice ? 'Chosen' : tip(waits)}
                 onClick={() => run(choose(card, waits, choice))}
-              />
+              >
+                {label(waits)}
+              </button>
             ))}
           </p>
         )}
@@ -976,8 +985,12 @@ function BoardColumnView({
             {r.answer && <span>{r.answer === 'accepted' ? 'Accepted' : 'Declined'}</span>}
             {canMove && moved(card, { accept: r.who }, me) !== null && (
               <>
-                <Button size="sm" label="Accept" onClick={() => run(move(card, { accept: r.who }))} />
-                <Button size="sm" label="Decline" onClick={() => run(move(card, { decline: r.who }))} />
+                <button type="button" className="btn btn-secondary sm" onClick={() => run(move(card, { accept: r.who }))}>
+                  Accept
+                </button>
+                <button type="button" className="btn btn-secondary sm" onClick={() => run(move(card, { decline: r.who }))}>
+                  Decline
+                </button>
               </>
             )}
           </p>
@@ -986,43 +999,54 @@ function BoardColumnView({
           <p className="board-card-run">
             {reviewer && changes === null && (
               <>
-                <Button size="sm" label="Approve" onClick={() => run(move(card, 'approve'))} />
-                <Button size="sm" label="Ask for changes" onClick={() => setChanges('')} />
+                <button type="button" className="btn btn-secondary sm" onClick={() => run(move(card, 'approve'))}>
+                  Approve
+                </button>
+                <button type="button" className="btn btn-secondary sm" onClick={() => setChanges('')}>
+                  Ask for changes
+                </button>
               </>
             )}
             {reviewer && changes !== null && (
               <>
-                <TextInput
-                  label="What to change"
-                  isLabelHidden
+                {/* It appears inside the open peek, so React's autoFocus works here. */}
+                <input
+                  className={`field-input ${styles.changes}`}
+                  aria-label="What to change"
                   value={changes}
-                  onChange={(v) => setChanges(v.slice(0, 200))}
+                  maxLength={200}
+                  onChange={(e) => setChanges(e.target.value)}
                   placeholder="What to change, in one line"
-                  hasAutoFocus
+                  autoFocus
                 />
-                <Button
-                  size="sm"
-                  label="Send"
-                  isDisabled={!changes.trim()}
+                <button
+                  type="button"
+                  className="btn btn-secondary sm"
+                  disabled={!changes.trim()}
                   onClick={() => run(move(card, { changes }).then(() => setChanges(null)))}
-                />
-                <Button size="sm" label="Cancel" onClick={() => setChanges(null)} />
+                >
+                  Send
+                </button>
+                <button type="button" className="btn btn-secondary sm" onClick={() => setChanges(null)}>
+                  Cancel
+                </button>
               </>
             )}
             {askable.length > 0 && changes === null && (
               <>
-                <Selector
+                <Select
                   label="Reviewer"
                   isLabelHidden
+                  size="sm"
                   placeholder="Ask for a review…"
                   options={askable.map((id) => ({ value: String(id), label: nameOf(id) }))}
                   value={asking}
                   onChange={setAsking}
                 />
-                <Button
-                  size="sm"
-                  label="Ask"
-                  isDisabled={!asking}
+                <button
+                  type="button"
+                  className="btn btn-secondary sm"
+                  disabled={!asking}
                   onClick={() => {
                     const id = Number(asking);
                     setAsking('');
@@ -1036,7 +1060,9 @@ function BoardColumnView({
                       ),
                     );
                   }}
-                />
+                >
+                  Ask
+                </button>
               </>
             )}
           </p>
@@ -1045,13 +1071,17 @@ function BoardColumnView({
         {threads.some((t) => t.root === sessionOf(card.body)) && (
           <p className="board-card-run">
             <span>Drafted in a session with your agent.</span>
-            <Button variant="ghost" size="sm" label="Open the session" onClick={() => actions.setAgentsOpen(true, sessionOf(card.body)!)} />
+            <button type="button" className="btn btn-quiet" onClick={() => actions.setAgentsOpen(true, sessionOf(card.body)!)}>
+              Open the session
+            </button>
           </p>
         )}
         {check && card.kind && !card.failed && (
           <p className="board-card-run">
             <span>Your agent checks it against the board, the code and the open pull requests.</span>
-            <Button variant="ghost" size="sm" label="Check again" onClick={() => run(check(card.cardId))} />
+            <button type="button" className="btn btn-quiet" onClick={() => run(check(card.cardId))}>
+              Check again
+            </button>
           </p>
         )}
         {shown ? <Markdown text={shown} /> : <p className="doc-note">Nothing more.</p>}
@@ -1133,14 +1163,7 @@ function BoardColumnView({
     </SegmentedControl>
   );
   const back = (
-    <IconButton
-      className="back-button"
-      variant="ghost"
-      label="Back to projects"
-      tooltip="Back to projects"
-      icon={<BackIcon />}
-      onClick={() => actions.setBoardOpen(null)}
-    />
+    <IconButton className="back-button" variant="ghost" label="Back to projects" icon={<BackIcon />} onClick={() => actions.setBoardOpen(null)} />
   );
 
   // Decisions read as one list of rows, newest first: the id, the title and a line of the text, and where each stands.
@@ -1181,7 +1204,7 @@ function BoardColumnView({
             {back}
             <h1 className="board-title">Board</h1>
             {roadmapOnly && layout === 'board' && (
-              <IconButton variant="ghost" label="Sort and show" tooltip="Sort and show" icon={<DotsIcon />} onClick={() => setSheet(true)} />
+              <IconButton variant="ghost" label="Sort and show" icon={<DotsIcon />} onClick={() => setSheet(true)} />
             )}
           </header>
           <div className="board-controls">
@@ -1232,25 +1255,34 @@ function BoardColumnView({
           status="info"
           title={`${proposals.length} proposals wait for you`}
           description="Open one to read it, or add them all to the board."
-          endContent={<Button size="sm" label={`Add all ${proposals.length}`} isLoading={addingAll} isDisabled={editorOpen} onClick={() => run(addAll())} />}
+          endContent={
+            <button type="button" className="btn btn-secondary sm" disabled={addingAll || editorOpen} aria-busy={addingAll} onClick={() => run(addAll())}>
+              Add all {proposals.length}
+            </button>
+          }
         />
       )}
       {/* An empty board shows one way in, the new card buttons of the lane a card starts in, instead of a row of empty lanes. */}
       {!doc && !proposals.length && !editorOpen ? (
-        <EmptyState
-          title={column === 'decisions' ? 'No decisions yet' : 'No tasks or bugs yet'}
-          description={
-            column === 'decisions'
+        <div className={styles.empty}>
+          <h2 className={styles.emptyTitle}>{column === 'decisions' ? 'No decisions yet' : 'No tasks or bugs yet'}</h2>
+          <p className={styles.note}>
+            {column === 'decisions'
               ? 'Write down what the team decided and why, so nobody has to ask again.'
-              : 'Add the first card. Everyone in the project sees it here and can pick it up.'
-          }
-          actions={addOf(lanes.find((lane) => lane.kind === 'ready') ?? lanes[0]!)?.map(
-            (entry, i) =>
-              entry && 'label' in entry && (
-                <Button key={entry.label} variant={i === 0 ? 'primary' : 'secondary'} label={entry.label} onClick={entry.onSelect} />
-              ),
-          )}
-        />
+              : 'Add the first card. Everyone in the project sees it here and can pick it up.'}
+          </p>
+          <div className={styles.emptyActions}>
+            {addOf(lanes.find((lane) => lane.kind === 'ready') ?? lanes[0]!)?.map(
+              (entry, i) =>
+                entry &&
+                'label' in entry && (
+                  <button key={entry.label} type="button" className={`btn ${i === 0 ? 'btn-primary' : 'btn-secondary'}`} onClick={entry.onSelect}>
+                    {entry.label}
+                  </button>
+                ),
+            )}
+          </div>
+        </div>
       ) : !roadmapOnly ? (
         decisionsList()
       ) : layout === 'list' ? (
@@ -1378,7 +1410,9 @@ function BoardColumnView({
             />
           ) : history ? (
             <>
-              <Button label="Back to the card" onClick={() => setHistory(false)} />
+              <button type="button" className="btn btn-secondary" onClick={() => setHistory(false)}>
+                Back to the card
+              </button>
               <SectionHistory doc={doc!} section={peek!} nameOf={nameOf} onClose={() => setHistory(false)} />
             </>
           ) : (
@@ -1475,15 +1509,13 @@ function NewCardForm({
           <AgentThread key={thread.root} thread={thread} seat={asker?.seat} agentId={asker?.seat.agent.id ?? 0} inForm={ask} />
         ) : (
           <>
-            <StackItem size="fill">
-              <Stack padding={5}>
-                <Text as="p" color="secondary">
-                  {asker
-                    ? 'Your agent drafts this card from what you tell it.'
-                    : 'To draft cards with your coding agent, connect it in the Coding agents pane.'}
-                </Text>
-              </Stack>
-            </StackItem>
+            <div className={styles.fill}>
+              <p className={styles.note}>
+                {asker
+                  ? 'Your agent drafts this card from what you tell it.'
+                  : 'To draft cards with your coding agent, connect it in the Coding agents pane.'}
+              </p>
+            </div>
             {asker && (
               <footer className="composer">
                 <Box
@@ -1506,22 +1538,25 @@ function NewCardForm({
       >
         {preview ? (
           <>
-            <Heading level={2}>{title.trim() || 'Untitled'}</Heading>
+            <h2 className={styles.heading}>{title.trim() || 'Untitled'}</h2>
             <div className="board-card-body">
               <Markdown text={body.trim() || prompts} />
             </div>
           </>
         ) : (
           <>
-            <TextInput
+            {/* The dialog focuses it on open; autoFocus does when Edit brings it back from the preview. */}
+            <Field
               label="Title"
               value={title}
               onChange={(v) => {
                 setTitle(v);
                 setNeedTitle(false);
               }}
-              status={needTitle ? { type: 'error', message: 'A card needs a title.' } : undefined}
-              hasAutoFocus
+              description={needTitle ? 'A card needs a title.' : undefined}
+              aria-invalid={needTitle}
+              autoFocus
+              data-autofocus
             />
             <textarea
               className="field-input doc-textarea"
@@ -1534,7 +1569,7 @@ function NewCardForm({
             />
           </>
         )}
-        {draft?.checked && <Text color="secondary">Checked: {draft.checked}</Text>}
+        {draft?.checked && <span className={styles.muted}>Checked: {draft.checked}</span>}
         {/* Nothing is blocked: the user weighs what the check found, a conflict as a warning (R-041). */}
         {draft?.related?.map((r) => (
           <Banner
@@ -1544,11 +1579,13 @@ function NewCardForm({
           />
         ))}
         <div className="doc-editor-actions">
-          <Text color="secondary" className="doc-editor-status">
-            {error}
-          </Text>
-          <Button label="Cancel" onClick={onCancel} />
-          <Button variant="primary" label="Done" isDisabled={busy} onClick={() => void done()} />
+          <span className={`doc-editor-status ${styles.muted}`}>{error}</span>
+          <button type="button" className="btn btn-secondary" onClick={onCancel}>
+            Cancel
+          </button>
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void done()}>
+            Done
+          </button>
         </div>
       </div>
     </CardPeek>
