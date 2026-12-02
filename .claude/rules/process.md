@@ -20,7 +20,7 @@ docs/decisions.md that explains it. The process itself is in AGENTS.md.
 - Never use the union driver for `docs/roadmap.md`, where entries move (D-076).
 - The `checks` job's id check reads only `docs/decisions.md` and `docs/roadmap.md`, where every entry lives (D-063, D-163).
 - A change to `docs/` or Markdown alone skips typecheck, tests and build, so none of those may read docs files; the id and board-copy steps run first, on every change (D-076).
-- "Protect main" requires `checks`, `room` and `overlap` on the newest main, squash only, with no merge queue or auto-merge (D-076).
+- "Protect main" requires `checks` and `overlap` on the newest main, squash only, with no merge queue or auto-merge (D-076).
 - CI runs on the owner's self-hosted runners and spends no Actions minutes; Release Please runs only on the Linux one (docs/decisions/self-hosted-ci.md).
 - A self-hosted runner keeps its folders between jobs, so a job writes outside its checkout only under `$RUNNER_TEMP` (docs/decisions/self-hosted-ci.md).
 - The release's `agent` job needs `gh` installed on both runners (docs/decisions/self-hosted-ci.md).
@@ -41,5 +41,4 @@ docs/decisions.md that explains it. The process itself is in AGENTS.md.
 - Tests in `test/chat.test.ts` run in order and share state (D-036).
 - Never change or remove a line of `FROZEN_MIGRATIONS` in `test/rules.test.ts`; the hash skips SQL comments, so a comment may change (D-091).
 - A new test that sends from Alice in `test/chat.test.ts` may hit her 30 sends per 10 seconds; clear the `send:` rate limit rows after it (D-091).
-- No command builds a room and its keyholder command idles, so the `room` job only passes, for the ruleset that requires it, until the owner drops it there (D-166).
 - `desktop/install.sh` and `install.ps1` ship as `install-desktop.*` with every release; the job replaces `@BASE@`, and the scripts read the version from the tag at its end (D-173).
