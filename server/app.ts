@@ -124,12 +124,34 @@ export async function createApp(config: Config): Promise<WebChatApp> {
 
   const clientDir = config.clientDir;
   if (clientDir && fs.existsSync(path.join(clientDir, 'index.html'))) {
+    const immutable = 'public, max-age=31536000, immutable';
+    // `npm run build` writes a .br and a .gz copy of each text bundle (scripts/compress.ts, D-180).
+    // Brotli goes first even though Chrome lists gzip first. The list is read once, since every
+    // deploy restarts the server.
+    const assetsDir = path.join(clientDir, 'assets');
+    const compressed = new Set(fs.existsSync(assetsDir) ? fs.readdirSync(assetsDir) : []);
+    const copies = [
+      { encoding: 'br', suffix: '.br' },
+      { encoding: 'gzip', suffix: '.gz' },
+    ];
+    app.get('/assets/:name', (req, res, next) => {
+      res.vary('Accept-Encoding');
+      const { name } = req.params;
+      const copy = copies.find((c) => compressed.has(name + c.suffix) && req.acceptsEncodings(c.encoding));
+      if (!copy) return next();
+      res.type(path.extname(name));
+      // With `root`, a dot folder above the app, such as `.claude`, does not make it a hidden file.
+      res.sendFile(name + copy.suffix, {
+        root: assetsDir,
+        headers: { 'Content-Encoding': copy.encoding, 'Cache-Control': immutable },
+      });
+    });
     app.use(
       express.static(clientDir, {
         setHeaders(res, filePath) {
           // Hashed bundles never change. The page and the service worker must always be re-checked.
           if (filePath.includes(`${path.sep}assets${path.sep}`)) {
-            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+            res.setHeader('Cache-Control', immutable);
           } else {
             res.setHeader('Cache-Control', 'no-cache');
           }
