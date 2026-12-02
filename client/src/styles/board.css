@@ -71,10 +71,6 @@
   min-width: 0;
 }
 
-.board-none {
-  margin: 4px 16px 12px;
-}
-
 .board-count {
   color: var(--muted);
   font-size: 13px;

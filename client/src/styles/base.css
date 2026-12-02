@@ -25,6 +25,9 @@
   --sidebar: #f2f1ed;
   --sidebar-2: #f9f9f6;
   --sidebar-hover: #e7e6e0;
+  /* A segmented control's selected option sits above its track, so it reads as raised in both modes. */
+  --segment-track: var(--hover);
+  --segment-thumb: var(--panel);
   /* Only what floats over the page casts a shadow: dialogs, toasts and the reaction tray. */
   --shadow: 0 4px 12px rgb(0 0 0 / 0.08), 0 12px 32px rgb(0 0 0 / 0.12);
   --backdrop: rgb(20 18 11 / 0.5);
@@ -62,6 +65,8 @@
   --sidebar: #1b1913;
   --sidebar-2: #25231c;
   --sidebar-hover: #2a2820;
+  --segment-track: var(--bg);
+  --segment-thumb: var(--line);
   --shadow: 0 4px 12px rgb(0 0 0 / 0.4), 0 12px 32px rgb(0 0 0 / 0.45);
   --backdrop: rgb(0 0 0 / 0.6);
   --quote-bg: rgb(255 255 255 / 0.06);

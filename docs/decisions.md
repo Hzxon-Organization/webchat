@@ -2685,9 +2685,20 @@ Status: Accepted 2026-12-02. It adds to D-168.
 
 An unpackaged app opens Chromium's DevTools on 127.0.0.1 at `WEBCHAT_DESKTOP_DEBUG_PORT`, and
 chrome-devtools-mcp 1.13.0, the version package.json pins, connects with `--browserUrl`. A test
-copy keeps its own data folder, `WebChat Dev`. `WEBCHAT_DESKTOP_PICK` answers its folder window,
-which DevTools cannot reach. A packaged app ignores both, and these functions sit in `policy.ts`.
+copy keeps its own data folder, `WebChat Dev`, or the one `--user-data-dir` names (#380).
+`WEBCHAT_DESKTOP_PICK` answers its folder window, which DevTools cannot reach. A packaged app ignores both, and these functions sit in `policy.ts`.
 Why: a coding agent could not see or click the app, so Add folder went untested in Electron (R-082).
 Cost: DevTools has no password, so any program of the owner can read the test copy's chats while it
 runs. Only test accounts belong in it, with its own `WEBCHAT_AGENT_HOME`.
 
+### D-179: On macOS, closing the desktop app's window hides it
+
+Status: Accepted 2026-12-02 in #380. It adds to D-168.
+
+On macOS, closing the window hides it, and only Quit (Cmd+Q or the app menu) ends the app. Clicking
+the Dock icon shows the window again. The page keeps running while hidden, with background
+throttling off, so its 10-second check-in goes on and it shows its own alerts when push is off. On
+Windows and Linux closing still quits, since the app has no tray icon to bring it back.
+Why: quitting on close stopped the owner's agent and every alert, which a Mac user does not expect
+from a red close button.
+Cost: a hidden page still checks in every 10 seconds and holds its memory until Quit.

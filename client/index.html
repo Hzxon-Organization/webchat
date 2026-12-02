@@ -10,6 +10,13 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <title>WebChat</title>
+    <!-- The first statement that names a layer fixes its place, and the build links Astryx's CSS
+         before the page's, so the order goes here, ahead of every stylesheet. The popover
+         polyfill's stand-in for the browser's popover styles goes below everything, where the
+         browser's own would sit. -->
+    <style>
+      @layer popover-polyfill, reset, app, astryx-base, astryx-theme, app-overrides;
+    </style>
   </head>
   <body>
     <div id="root"></div>

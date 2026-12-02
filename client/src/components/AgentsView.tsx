@@ -9,11 +9,13 @@ import { IconButton } from '@astryxdesign/core/IconButton';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AGENT_LEVEL, asksAnywhere, listsSessions, type PermissionMode, type UserDTO } from '../../../shared/types';
 import {
+  appAgentId,
   asleep,
   blockedBy,
   ownAgents,
   seatFor,
   short,
+  STARTING,
   THREAD_STATE,
   threadCard,
   threadProject,
@@ -301,7 +303,9 @@ function AgentsSidebar({
       ? 'No agent connected'
       : awake
         ? `Online${running ? ` · ${running} ${running === 1 ? 'card' : 'cards'} running` : ''}`
-        : asleep(Math.max(0, ...agents.map((a) => a.lastSeen ?? 0)) || null);
+        : agents.some((a) => a.lastSeen === null)
+          ? STARTING
+          : asleep(Math.max(0, ...agents.map((a) => a.lastSeen ?? 0)) || null);
 
   const row = (t: Thread, nested: boolean, start?: ReactNode, end?: ReactNode) => {
     const pull = pullOf(t);
@@ -403,7 +407,7 @@ function AgentsSidebar({
       <div className="agents-side-list">
         <button type="button" className="agents-row" aria-current={selected === 'new' || undefined} onClick={onNew}>
           <NewChatIcon width={18} height={18} />
-          New chat
+          Ask your agent
         </button>
         {waiting.length > 0 && (
           <>
@@ -412,7 +416,7 @@ function AgentsSidebar({
           </>
         )}
         <div className="agents-side-h agents-side-h-row">
-          <h3>Projects</h3>
+          <h3>Chats by project</h3>
           <IconButton
               variant="ghost"
               label="Add folder"
@@ -491,7 +495,9 @@ function SleepPanel({ agents, threads, onClose }: { agents: UserDTO[]; threads: 
           const running = runningOf(a);
           const going = asked.has(a.id) && a.online;
           const sub = !a.online
-            ? 'Asleep'
+            ? a.lastSeen === null
+              ? 'Starting…'
+              : 'Asleep'
             : going
               ? running
                 ? `Finishes ${running} ${running === 1 ? 'card' : 'cards'}, then sleeps`
@@ -529,6 +535,9 @@ function AddFolder({ agents, onClose }: { agents: UserDTO[]; onClose: () => void
   // In the desktop app, its own folder window (R-082), open while this waits.
   const [picking, setPicking] = useState(false);
   const appPick = window.webchatDesktop?.pickFolder;
+  // This laptop shows once: the app's own agent, when the page knows it, is This computer's row.
+  const appAgent = appPick && agents.find((a) => a.id === appAgentId());
+  const others = agents.filter((a) => a !== appAgent);
   const q = query.trim().toLowerCase();
   const folders = agents.flatMap((agent) =>
     agent.agentRepos
@@ -562,7 +571,7 @@ function AddFolder({ agents, onClose }: { agents: UserDTO[]; onClose: () => void
           <LaptopIcon />
           <span className="agents-sleep-text">
             <strong>This computer</strong>
-            <span>{picking ? 'Waiting for the folder window…' : 'Connects at once'}</span>
+            <span>{picking ? 'Waiting for the folder window…' : (appAgent?.displayName ?? 'Connects at once')}</span>
           </span>
           <Button
             size="sm"
@@ -581,7 +590,7 @@ function AddFolder({ agents, onClose }: { agents: UserDTO[]; onClose: () => void
           />
         </div>
       )}
-      {agents.map((a) => (
+      {others.map((a) => (
         <div key={a.id} className="agents-folder-row">
           <LaptopIcon />
           <span className="agents-row-title">{a.displayName}</span>
@@ -601,9 +610,7 @@ function AddFolder({ agents, onClose }: { agents: UserDTO[]; onClose: () => void
           )}
         </div>
       ))}
-      <p className="agents-popover-note">
-        {appPick ? 'This computer connects the folder you pick at once. ' : ''}Choose folder under a laptop opens a folder window there. Its agent asks you here before it works there.
-      </p>
+      {others.length > 0 && <p className="agents-popover-note">Choose folder under a laptop opens a folder window on it. You approve the folder here.</p>}
     </Popover>
   );
 }
@@ -665,9 +672,11 @@ function NewChat({ threads, onClose }: { threads: Thread[]; onClose: () => void 
   // With no repository, the agent answers from the board alone, on its laptop (R-038).
   const blocked = !agent
     ? 'Connect your agent first: Connect agent, below the list.'
-    : outside && !repo && !asksAnywhere(agent.protocol)
-      ? 'Your agent is too old to answer with no folder. Run webchat-agent setup in a terminal on your laptop to update it.'
-      : blockedBy(seatFor(agent, repo ?? ''));
+    : agent.lastSeen === null
+      ? STARTING
+      : outside && !repo && !asksAnywhere(agent.protocol)
+        ? 'Your agent is too old to answer with no folder. Run webchat-agent setup in a terminal on your laptop to update it.'
+        : blockedBy(seatFor(agent, repo ?? ''));
   const loading = !!project && !linked[project.id];
   // Until a project's repositories load, the box speaks of code, as most questions are about it.
   const code = !!repo || loading;
@@ -711,7 +720,7 @@ function NewChat({ threads, onClose }: { threads: Thread[]; onClose: () => void 
       <header className="agents-head agents-new-head">
         <IconButton variant="ghost" label="Close" icon={<CloseIcon />} onClick={onClose} />
         <div className="agents-head-text">
-          <strong>New chat</strong>
+          <strong>Ask your agent</strong>
         </div>
       </header>
       <div className="agents-new-body">
@@ -724,7 +733,7 @@ function NewChat({ threads, onClose }: { threads: Thread[]; onClose: () => void 
               <TerminalSessions key={`${project?.id ?? ''}:${repo}`} agent={agent} project={project} repo={repo} />
             </div>
           )}
-          {blocked && <Banner status="warning" title={blocked} />}
+          {blocked && <Banner status={blocked === STARTING ? 'info' : 'warning'} title={blocked} />}
           <div className="agents-new-chips">
             {modelButton}
             {modeButton}

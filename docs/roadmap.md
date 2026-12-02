@@ -392,6 +392,19 @@ notes to its owner's pane, which D-020's list and the section "What it does not 
 docs/security.md must name. Done when a running card leaves the unread counts, the app badge and
 Bark alone.
 
+### K-99: The Mac desktop app may not update itself
+
+Status: Blocked. Found on 2026-12-02 from the code, in the audit of the desktop app (#380). It needs
+the owner: only they can get an Apple Developer ID.
+
+The Mac app is ad-hoc signed (`identity: '-'` in `desktop/electron-builder.yml`). electron-updater
+installs a Mac update through Squirrel.Mac, which usually refuses an update whose signature does
+not match the running app's designated requirement. An ad-hoc signature changes with every build,
+so each update may fail and leave the owner on the old version without a word. Nobody has tested it.
+
+Done when the Mac app is signed with a Developer ID and notarized, and an installed release updates
+itself to the next one.
+
 ### K-98: The agent's pipe on Windows has a name anyone can guess
 
 Status: Idea. Found on 2026-12-01 by the security review of #354. The owner chose to leave it until a Windows build runs.

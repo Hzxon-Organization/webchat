@@ -66,3 +66,16 @@ describe("The build name of a server without one in its settings (D-040)", () =>
     assert.notEqual(buildId({ build: undefined, clientDir }), first);
   });
 });
+
+describe('The cascade layer order', () => {
+  // The build links Astryx's stylesheets before the page's, and the first statement that names a
+  // layer fixes its place. Declared any later, the page's layer lands above Astryx's components,
+  // and `button { color: inherit }` greyed out the label of every primary button.
+  test('is declared in index.html, ahead of every stylesheet, with the page under Astryx', () => {
+    const html = fs.readFileSync(path.join(import.meta.dirname, '../client/index.html'), 'utf8');
+    const head = html.slice(0, html.indexOf('</head>'));
+    const order = /<style>\s*@layer ([^;]+);/.exec(head)?.[1]?.split(/\s*,\s*/);
+    assert.deepEqual(order, ['popover-polyfill', 'reset', 'app', 'astryx-base', 'astryx-theme', 'app-overrides']);
+    assert.ok(!/rel="stylesheet"/.test(head.slice(0, head.indexOf('<style>'))));
+  });
+});
