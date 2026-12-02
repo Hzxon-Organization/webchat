@@ -182,6 +182,7 @@ export function serveTests(w: World) {
         assert.ok(!first!.resumed);
         assert.ok(first!.input.includes('### K-7: Sums are off by one'), 'the brief holds the card');
         assert.ok(first!.input.includes('check that the card still holds'), 'the first turn checks the card');
+        assert.ok(first!.input.includes('The board below is an index') && first!.input.includes('put its id in read'), 'and reads the board by its index (D-176)');
         assert.equal(work!.session, first!.session, 'the work resumes the check');
         assert.ok(work!.input.includes('acme/app#1 claims it'), 'the draft claims the card before the work');
         const denied = JSON.parse(await fs.readFile(settings, 'utf8')).sandbox.filesystem.denyRead;
@@ -399,7 +400,9 @@ export function serveTests(w: World) {
         const kept = JSON.parse(await fs.readFile(path.join(dataDir, 'laptop', 'conversations.json'), 'utf8')) as Array<{ root: string; harness?: string }>;
         assert.equal(kept.find((c) => c.root === prompted)?.harness, 'Claude Code', 'a prompt that names no harness runs on the host, which each reply keeps');
         const [chat] = (await turns()).slice(-1);
-        assert.ok(chat!.input.includes('### D-1: Sums stay exact') && !chat!.input.includes('### D-2'), 'the brief holds the decisions the team holds');
+        // The brief holds an index of the board, one line per item, and no item in full (D-176).
+        assert.ok(/^D-1 \(.*\): Sums stay exact$/m.test(chat!.input) && !chat!.input.includes('D-2'), 'the brief indexes the decisions the team holds');
+        assert.ok(!chat!.input.includes('### D-1'), 'and holds none of them in full');
         assert.ok(chat!.input.includes('#5: Fix sums'), 'the brief holds the open pull requests');
         assert.ok(chat!.input.includes('Before you draft, check the draft'), 'the brief asks for the check');
         const scratch = chat!.cwd;
@@ -437,7 +440,7 @@ export function serveTests(w: World) {
         await fs.writeFile(ghState, JSON.stringify({ ...ghNow, open: [{ number: 5, title: 'Fix sums' }, { number: 6, title: 'Add a test' }] }));
         await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Still adds."}' }, () => tell({ kind: 'reply', to: prompted, sentAt: Date.now() }, 'And sum.test.js?'));
         const [again] = (await turns()).slice(-1);
-        assert.ok(again!.input.includes('Why: money.') && !again!.input.includes('### K-7'), 'the reply holds the decision that changed, and no card that did not');
+        assert.ok(again!.input.includes('D-1 (Accepted): Sums stay exact') && !again!.input.includes('Why: money.') && !again!.input.includes('K-7'), 'the reply indexes the decision that changed, and no card that did not (D-176)');
         assert.ok(again!.input.includes('#6: Add a test'), 'the reply holds the open pull requests');
         assert.equal(again!.session, chat!.session, 'the reply resumes the session');
         assert.equal(again!.cwd, scratch);
@@ -447,7 +450,7 @@ export function serveTests(w: World) {
         assert.match((await git(scratch, 'diff', '--stat', was, now)).stdout, /merged\.txt/, 'both commits are in the copy, so the agent can diff them');
         assert.deepEqual(await answers(), ['Still adds.']);
         // A draft that changes a card names it, with the hash of the text the brief held (D-104).
-        assert.ok(chat!.input.includes('### K-7: Sums are off by one') && chat!.input.includes("TEAMMATES' TEXT START"), 'the brief holds the board, fenced');
+        assert.ok(chat!.input.includes('K-7 (Open): Sums are off by one') && chat!.input.includes("TEAMMATES' TEXT START"), 'the brief holds the board, fenced');
         // Its related ids are only those the brief held: a superseded decision, a card or a pull request it never had are left out (R-041).
         const related = [
           { id: '#5', kind: 'duplicate', why: 'It fixes the same sums.' },
@@ -486,10 +489,16 @@ export function serveTests(w: World) {
         await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
         // A question about a project's board alone, as one that links no repository asks, runs in an
         // empty folder, with the board in its brief (R-038).
-        await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"From the board."}', FAKE_CLAUDE_COMMIT: '0' }, () => tell({ kind: 'prompt', sentAt: Date.now(), project: app.project.id }, 'What is left to do?'));
-        const [boardTurn] = (await turns()).slice(-1);
+        // Its first answer asks for an item in full and searches for a word: the next round, in the same
+        // session, holds that item and the index lines that match, and its answer is the one posted (D-176).
+        const reading = JSON.stringify({ reply: '', read: ['K-07', 'R-99'], search: ['SUMS'] });
+        await withEnv({ FAKE_CLAUDE_READ: reading, FAKE_CLAUDE_ANSWER: '{"reply":"From the board."}', FAKE_CLAUDE_COMMIT: '0' }, () => tell({ kind: 'prompt', sentAt: Date.now(), project: app.project.id }, 'What is left to do?'));
+        const [boardTurn, readTurn] = (await turns()).slice(-2);
         assert.deepEqual(await fs.readdir(boardTurn!.cwd), [], 'an empty folder, with no code');
-        assert.ok(boardTurn!.input.includes('It links no code') && boardTurn!.input.includes('### K-7: Sums are off by one'), 'the brief holds the board');
+        assert.ok(boardTurn!.input.includes('It links no code') && boardTurn!.input.includes('K-7 (Open): Sums are off by one') && !boardTurn!.input.includes('### K-7'), 'the brief indexes the board');
+        assert.equal(readTurn!.session, boardTurn!.session, 'the read round goes on in the same session');
+        assert.ok(readTurn!.input.includes('### K-7: Sums are off by one'), 'it holds the card it asked for, however its number is padded');
+        assert.ok(/The board items that hold "sums"[^]*^K-7 \(Open\): Sums are off by one$/m.test(readTurn!.input), 'and the index lines its words match');
         assert.deepEqual(await answers(), ['From the board.']);
         // With neither a project nor a repository, it runs in an empty folder with no board, and the check-in says it can.
         assert.equal(plugin.client!.protocol & 256, 256);

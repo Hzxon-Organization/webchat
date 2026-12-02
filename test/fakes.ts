@@ -79,7 +79,11 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
     // A minute at most, so a test that fails before the stop leaves no process behind.
     for (const until = Date.now() + 60_000; !fs.existsSync(env('FAKE_CLAUDE_HOLD')) && Date.now() < until; ) await new Promise((resolve) => setTimeout(resolve, 20));
   }
-  const answer = check
+  // A first round that asks to read board items, answered by the round that gets them (D-176).
+  const reading = env('FAKE_CLAUDE_READ') && !input.includes('The board items you asked for');
+  const answer = reading
+    ? JSON.parse(env('FAKE_CLAUDE_READ'))
+    : check
     ? JSON.parse(env('FAKE_CLAUDE_CHECK') ?? '{"outcome":"holds","note":"","checked":"Read K-7 and sum.js on main."}')
     : env('FAKE_CLAUDE_ANSWER')
       ? JSON.parse(env('FAKE_CLAUDE_ANSWER'))

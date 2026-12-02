@@ -33,6 +33,12 @@ export const DRAFTS = {
   },
 };
 
+/** How an answer asks for board items before it answers, from the brief's index (D-176). */
+const READ = {
+  read: { type: 'array', items: { type: 'string' }, description: 'Ids from the board index whose full text you need before you answer, such as D-12. Leave the rest of the answer empty when you set it.' },
+  search: { type: 'array', items: { type: 'string' }, description: 'Words to find board items by, when no title in the index says enough.' },
+};
+
 export const ANSWER = {
   type: 'object',
   properties: {
@@ -56,6 +62,7 @@ export const CHECK = {
     checked: { type: 'string', description: "One line on what your check read: the card's Checked line, the code at which commit, the decisions and the cards." },
     plan: { type: 'string', description: 'For holds: how you will do the work, in a few short lines: what you will change, and how you will test it.' },
     touches: { type: 'array', items: { type: 'string' }, description: 'For holds: the files you expect to change, as paths from the root of the repository; a folder ends in /.' },
+    ...READ,
   },
   required: ['outcome', 'note', 'checked'],
 };
@@ -69,6 +76,7 @@ export const REPLY = {
   properties: {
     reply: { type: 'string', description: 'Your answer to your owner, in Markdown.' },
     drafts: { ...DRAFTS, description: 'Only when your owner asks you to draft a board card or decision, or a change to one: at most a card and the decision it needs, or a contract card and the card after it.' },
+    ...READ,
   },
   required: ['reply'],
 };

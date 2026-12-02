@@ -28,8 +28,8 @@ import { messageOf, REQUEST_TTL_MS, Runs, type Runner, type RunResult } from './
 import { type AgentStatus, type Answer, type Asked, type BoardCopy, type Filed, type Overlap, type Place, type Planned, type PluginOptions, type Pull, type PullView, type Watched, type Who } from './pluginTypes.ts';
 import { cardKey, choiceOf, choosers, overlaps, stackedLine, type Pull as Footprint } from '../shared/overlap.ts';
 import { ANSWER, CHECK, REPLY, TALK } from './pluginSchemas.ts';
-import { OWNER, cardAsk, checkBrief, fence, fixBrief, goBrief, inParts, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, workBrief } from './briefs.ts';
-import { draftsOf, line } from './drafts.ts';
+import { OWNER, afterReads, boardIndex, cardAsk, checkBrief, fence, fixBrief, goBrief, inParts, namedIn, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, workBrief } from './briefs.ts';
+import { draftsOf, line, strings } from './drafts.ts';
 import { freeLock, markOf, noCopy, readState, shown, takeLock, writeState } from './pluginFiles.ts';
 export { line } from './drafts.ts';
 export type { AgentStatus, PluginOptions } from './pluginTypes.ts';
@@ -1113,7 +1113,8 @@ export class Plugin {
     const { branch, worktree } = await this.bench.prepare({ dir: folder.dir, slug: slugOf(`${request.card}-${request.title}`), taken: await this.keep.branches(folder.repo), tip: base.tip });
     const place: Place = { branch, worktree, base: base.ref, tip: base.tip };
     const session = randomUUID();
-    const check = (await this.ask(worktree, session, false, checkBrief(request.card, place, card, decisions, cards), CHECK, signal, harness, { taken, asks: request.asks })) as Record<string, unknown>;
+    const ask = (resume: boolean, message: string) => this.ask(worktree, session, resume, message, CHECK, signal, harness, { taken, asks: request.asks }) as Promise<Record<string, unknown>>;
+    const check = await afterReads(await ask(false, checkBrief(request.card, place, card, decisions, cards)), [...decisions, ...cards], (message) => ask(true, message));
     const date = new Date().toISOString().slice(0, 10);
     if (check.outcome === 'stale') {
       this.endSession(session);
@@ -1125,7 +1126,7 @@ export class Plugin {
       return { kind: 'stale', branch, note: why, card: { kind: now.kind, title: now.title, body: now.body, status, checked: line(check.checked, 500), replaces } };
     }
     // The files it expects to change, on a line of its own as `scripts/claim.sh -t` writes it, which the overlap rule reads (docs/roadmap/new-overlap-gate.md).
-    const touches = (Array.isArray(check.touches) ? check.touches : []).filter((t): t is string => typeof t === 'string' && /^[^\s,`]{1,200}$/.test(t)).slice(0, 100);
+    const touches = strings(check.touches).filter((t) => /^[^\s,`]{1,200}$/.test(t)).slice(0, 100);
     const body = `Claims ${request.card}. Checked ${date}: ${line(check.checked, 500)}${touches.length ? `\n\nTouches: ${touches.join(', ')}` : ''}`;
     const held: Planned = { ...place, taken, request, session, harness: harness.name, repo: folder.repo, body, at: Date.now() };
     // The plan gate, on unless the owner turned off the knob its harness declares (docs/decisions/redirect-plan-gate.md).
@@ -1422,7 +1423,8 @@ export class Plugin {
       ? [
           ...(moved ? [moved, ''] : []),
           `Your owner replies:\n\n${input}`,
-          ...(changed.length ? ['', fence('Cards and decisions that changed on the board since', changed)] : []),
+          ...(namedIn(input, changed).length ? ['', fence('The board items your owner names', namedIn(input, changed))] : []),
+          ...(changed.length ? ['', fence('Cards and decisions that changed on the board since', boardIndex(changed))] : []),
           ...(listed !== (conversation.pulls ?? '') ? ['', listed] : []),
         ].join('\n')
       : promptBrief(input, board, folder?.repo, listed, own);
@@ -1430,7 +1432,9 @@ export class Plugin {
     const asked = card ? `${message}\n\n${cardAsk(card)}` : message;
     // Never the owner's folder as `scratch`, which an ended conversation removes.
     const cwd = own && folder ? folder.dir : scratch!;
-    const answer = (await this.ask(cwd, conversation.session, resume, asked, REPLY, signal, harness, { chat: conversation.chat, to: conversation.root, asks: conversation.asks, own, events: conversation.events, ...(base && { branch: base.ref.replace(/^origin\//, '') }), model: conversation.model, effort: conversation.effort, mode })) as { reply?: unknown; drafts?: unknown };
+    const who = { chat: conversation.chat, to: conversation.root, asks: conversation.asks, own, events: conversation.events, ...(base && { branch: base.ref.replace(/^origin\//, '') }), model: conversation.model, effort: conversation.effort, mode };
+    const first = (await this.ask(cwd, conversation.session, resume, asked, REPLY, signal, harness, who)) as Record<string, unknown>;
+    const answer = await afterReads(first, items.map((c) => c.text), async (message) => (await this.ask(cwd, conversation.session, true, message, REPLY, signal, harness, who)) as Record<string, unknown>);
     // Only once the turn read them, so a turn cut short tells the next one again.
     conversation.seen = seen;
     conversation.pulls = listed;

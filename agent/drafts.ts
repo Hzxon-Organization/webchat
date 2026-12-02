@@ -5,6 +5,9 @@ import { type Conversation } from './conversations.ts';
 /** A value as one line of at most `max` characters, or '' when it is no string. */
 export const line = (value: unknown, max: number) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 
+/** The strings in a value the model gave as a list, or none. */
+export const strings = (value: unknown) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []);
+
 /** The drafts in a turn's answer that have the right shape, as `draftOf` reads each. */
 export function draftsOf(raw: unknown, seen: NonNullable<Conversation['seen']>, held: Set<string>) {
   const drafts: CardDraftDTO[] = [];
