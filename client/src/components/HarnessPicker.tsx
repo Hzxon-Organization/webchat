@@ -6,10 +6,10 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { UserDTO } from '../../../shared/types';
 import { SearchIcon } from './icons';
-import { Selector } from '@astryxdesign/core/Selector';
 import { blockedBy, useAgentChat } from '../agents';
 import { askSetup } from '../chat';
 import { useAppState } from '../store';
+import { Select } from '../ui/Select';
 
 const PICK_KEY = 'webchat.harness';
 /** The agents this page asked for their setup, so an open picker asks each once. */
@@ -88,7 +88,7 @@ export function HarnessPicker({
   return (
     <div className="agents-repo">
       with
-      <Selector
+      <Select
         label="Coding agent"
         isLabelHidden
         size="sm"

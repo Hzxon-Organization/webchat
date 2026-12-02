@@ -3,14 +3,12 @@
 // approves or declines it here; the answer is a signed message the agent checks, so only the
 // owner's page can link a harness or connect a folder.
 import { useEffect, useState } from 'react';
-import { Banner } from '@astryxdesign/core/Banner';
-import { Button } from '@astryxdesign/core/Button';
-import { Stack } from '@astryxdesign/core/Stack';
-import { Text } from '@astryxdesign/core/Text';
 import { HARNESS_WARNING, type AskDTO } from '../../../shared/types';
 import { useAgentChats } from '../agents';
 import { answerAsk } from '../chat';
 import { useAppState } from '../store';
+import { Banner } from '../ui/Banner';
+import styles from './Agents.module.css';
 
 /** How long a request waits for its answer: the agent drops it after the same 10 minutes. */
 const FRESH_MS = 10 * 60_000;
@@ -61,12 +59,12 @@ export function AgentAsks() {
   }
 
   return (
-    <Stack gap={2}>
+    <div className={styles.stack2}>
       {asks.map((a) =>
         'note' in a ? (
-          <Text key={a.key} as="p" weight="semibold">
+          <p key={a.key} className={styles.strong}>
             {a.note}
-          </Text>
+          </p>
         ) : (
           <Banner
             key={a.key}
@@ -94,31 +92,34 @@ export function AgentAsks() {
               )
             }
             endContent={
-              <Stack direction="horizontal" gap={2}>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  label="Approve"
+              <span className={styles.row}>
+                <button
+                  type="button"
+                  className="btn btn-primary sm"
                   aria-label={
                     a.request.kind === 'link'
                       ? `Approve linking ${a.request.harness}`
                       : `Approve connecting ${a.request.repo}`
                   }
-                  isDisabled={busy === a.to}
+                  disabled={busy === a.to}
                   onClick={() => void answer(a.chat, a.to, a.request, 'approve')}
-                />
-                <Button
-                  size="sm"
-                  label="Decline"
-                  isDisabled={busy === a.to}
+                >
+                  Approve
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary sm"
+                  disabled={busy === a.to}
                   onClick={() => void answer(a.chat, a.to, a.request, 'decline')}
-                />
-              </Stack>
+                >
+                  Decline
+                </button>
+              </span>
             }
           />
         ),
       )}
-    </Stack>
+    </div>
   );
 }
 
@@ -203,13 +204,12 @@ export function QuestionCard({
       <div className="qfoot">
         <span className="qhint">Press 1, 2 or 3 to choose</span>
         <span className="qgap" />
-        <Button variant="ghost" label="Skip" onClick={() => setSkipped(true)} />
-        <Button
-          variant="primary"
-          label="Submit"
-          isDisabled={!picked || isDisabled}
-          onClick={() => onAnswer(picked!)}
-        />
+        <button type="button" className="btn btn-quiet" onClick={() => setSkipped(true)}>
+          Skip
+        </button>
+        <button type="button" className="btn btn-primary" disabled={!picked || isDisabled} onClick={() => onAnswer(picked!)}>
+          Submit
+        </button>
       </div>
     </div>
   );

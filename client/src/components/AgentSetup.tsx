@@ -5,13 +5,6 @@
 // last run loaded. Save sends a new choice, and the agent's answer to it confirms it. Nothing of it
 // reaches the server unsealed.
 import { useEffect, useMemo, useState } from 'react';
-import { Banner } from '@astryxdesign/core/Banner';
-import { Button } from '@astryxdesign/core/Button';
-import { Dialog as AstryxDialog, DialogHeader } from '@astryxdesign/core/Dialog';
-import { List } from '@astryxdesign/core/List';
-import { Selector } from '@astryxdesign/core/Selector';
-import { Switch } from '@astryxdesign/core/Switch';
-import { Text } from '@astryxdesign/core/Text';
 import {
   HARNESS_ROW_WORDS,
   HARNESS_WARNING,
@@ -26,10 +19,14 @@ import {
 import { blockedBy, ownAgents, useAgentChat, WAKE } from '../agents';
 import { askSetup } from '../chat';
 import { useAppState } from '../store';
+import { Banner } from '../ui/Banner';
+import { Dialog } from '../ui/Dialog';
+import { CheckItem, List } from '../ui/List';
+import { Select } from '../ui/Select';
+import { Switch } from '../ui/Switch';
 import { AgentAsks } from './AgentAsks';
-import { usePhone } from './AgentDialog';
 import { HarnessLogo } from './HarnessPicker';
-import { PickItem } from './PickItem';
+import styles from './Agents.module.css';
 
 /** How long the dialog waits for the agent's answer before it says none came. */
 const ANSWER_MS = 60_000;
@@ -61,24 +58,11 @@ export function AgentSetup({ onClose }: { onClose: () => void }) {
   const agents = useMemo(() => ownAgents(users, meId), [users, meId]);
   const [picked, setPicked] = useState(agents[0]?.id);
   const agent = agents.find((a) => a.id === picked) ?? agents[0];
-  const phone = usePhone();
-  const close = (open: boolean) => !open && onClose();
   return (
-    <AstryxDialog
-      isOpen
-      onOpenChange={close}
-      purpose="form"
-      width={900}
-      maxHeight="min(680px, 90dvh)"
-      variant={phone ? 'fullscreen' : 'standard'}
-      padding={0}
-    >
-      <div className="agents-dialog-head">
-        <DialogHeader title="Agent settings" onOpenChange={close} />
-      </div>
+    <Dialog title="Agent settings" onClose={onClose} width={900} maxHeight="min(680px, 90dvh)" phoneFullscreen flush>
       {agents.length > 1 && (
         <div className="setup-agent">
-          <Selector
+          <Select
             label="Agent"
             isLabelHidden
             value={String(agent?.id)}
@@ -88,7 +72,7 @@ export function AgentSetup({ onClose }: { onClose: () => void }) {
         </div>
       )}
       {agent && <SetupForm key={agent.id} agent={agent} />}
-    </AstryxDialog>
+    </Dialog>
   );
 }
 
@@ -128,17 +112,13 @@ function SetupForm({ agent }: { agent: UserDTO }) {
   if (blocked)
     return (
       <div className="setup-wait">
-        <Text as="p" color="secondary">
-          {blocked}
-        </Text>
+        <p className={styles.muted}>{blocked}</p>
       </div>
     );
   if (!answer)
     return (
       <div className="setup-wait">
-        <Text as="p" color="secondary">
-          {late ? `Your agent did not answer. ${WAKE}` : 'Asking your agent what it can load…'}
-        </Text>
+        <p className={styles.muted}>{late ? `Your agent did not answer. ${WAKE}` : 'Asking your agent what it can load…'}</p>
       </div>
     );
   // An agent that knows linking keeps the list and the off list itself: Link and Unlink send them at once, so an unsaved edit never carries stale ones.
@@ -179,7 +159,7 @@ function SetupForm({ agent }: { agent: UserDTO }) {
         <strong>{label}</strong>
         <Help text={text} />
       </span>
-      <Switch label={label} isLabelHidden value={value} isDisabled={isDisabled} onChange={onChange} />
+      <Switch label={label} isLabelHidden value={value} disabled={isDisabled} onChange={onChange} />
     </div>
   );
 
@@ -232,7 +212,9 @@ function SetupForm({ agent }: { agent: UserDTO }) {
             </span>
             {/* Unlink takes effect at once, as its own signed choice, apart from Apply. */}
             {h.linked && (
-              <Button size="sm" variant="destructive" label="Unlink" aria-label={`Unlink ${h.name}`} isDisabled={busy} onClick={() => relink(h)} />
+              <button type="button" className="btn btn-danger sm" aria-label={`Unlink ${h.name}`} disabled={busy} onClick={() => relink(h)}>
+                Unlink
+              </button>
             )}
           </div>
           {help && (
@@ -258,7 +240,9 @@ function SetupForm({ agent }: { agent: UserDTO }) {
               </ol>
               {row === 'found' && (
                 <span>
-                  <Button variant="primary" label={`Link ${h.name}`} isDisabled={busy} onClick={() => relink(h)} />
+                  <button type="button" className="btn btn-primary" disabled={busy} onClick={() => relink(h)}>
+                    Link {h.name}
+                  </button>
                 </span>
               )}
             </section>
@@ -268,7 +252,7 @@ function SetupForm({ agent }: { agent: UserDTO }) {
               <span className="setup-help-h">What its runs and answers load</span>
               <div className="setup-knobs">
                 {h.knobs.includes('own') && !honors('claudeMd') && (
-                  <Text color="secondary">Every run and answer loads your own setup of {h.name}: its settings, hooks, plugins, MCP servers and permission rules. WebChat adds no sandbox.</Text>
+                  <p className={styles.muted}>Every run and answer loads your own setup of {h.name}: its settings, hooks, plugins, MCP servers and permission rules. WebChat adds no sandbox.</p>
                 )}
                 {h.linked === undefined &&
                   answer.harnesses &&
@@ -311,9 +295,9 @@ function SetupForm({ agent }: { agent: UserDTO }) {
                 </span>
               </span>
               {skills.length > 0 ? (
-                <List edge="flush">
+                <List>
                   {skills.map((s) => (
-                    <PickItem
+                    <CheckItem
                       key={s.name}
                       label={s.name}
                       description={<Help text={s.description} />}
@@ -323,27 +307,27 @@ function SetupForm({ agent }: { agent: UserDTO }) {
                   ))}
                 </List>
               ) : (
-                <Text as="p" color="secondary">
-                  No skills in {h.skills} on the laptop.
-                </Text>
+                <p className={styles.muted}>No skills in {h.skills} on the laptop.</p>
               )}
             </section>
           )}
           {/* An older agent refuses what its harness would ask about, so the owner learns to update it. */}
           {!takesAsks(agent.protocol) && (
-            <Text as="p" color="secondary">
+            <p className={styles.muted}>
               Update your agent to be asked before an action its harness would ask about; until then it refuses it.
-            </Text>
+            </p>
           )}
           {late && <Banner status="error" title={`Your agent did not answer. ${WAKE}`} />}
         </div>
       </div>
       <footer className="setup-foot">
         {/* The foot holds Apply alone, and once the agent confirms, what the next run loads. */}
-        <Text color="secondary">
+        <span className={styles.muted}>
           {saving && !waiting && same(choice, answer.choice) ? `Saved. The next run and answer load ${setupWords(answer.choice)}.` : ''}
-        </Text>
-        <Button variant="primary" type="submit" isLoading={busy} isDisabled={same(choice, answer.choice)} label="Apply" />
+        </span>
+        <button type="submit" className="btn btn-primary" disabled={busy || same(choice, answer.choice)}>
+          Apply
+        </button>
       </footer>
     </form>
   );
@@ -377,7 +361,7 @@ function helpFor(h: HarnessState, row: Exclude<HarnessRow, 'linked'>): { problem
 /** Help that fits on one line shows under its option; longer help waits behind a ? that opens on click. */
 function Help({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
-  if (text.length <= 80) return <Text color="secondary">{text}</Text>;
+  if (text.length <= 80) return <span className={styles.muted}>{text}</span>;
   return (
     <span className="setup-help">
       <button
@@ -393,7 +377,7 @@ function Help({ text }: { text: string }) {
       >
         ?
       </button>
-      {open && <Text color="secondary">{text}</Text>}
+      {open && <span className={styles.muted}>{text}</span>}
     </span>
   );
 }
