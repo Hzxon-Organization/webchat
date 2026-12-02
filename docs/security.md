@@ -1,0 +1,110 @@
+# Security
+
+For everyone who uses WebChat. The [README](../README.md) explains how to install it.
+
+All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.ts)).
+
+- **Your password never leaves the browser.** PBKDF2 (600,000 rounds) and HKDF turn it into a login
+  key, which the server stores only as a scrypt hash, and a backup key.
+- **Account keys** are a P-256 ECDH pair, which receives chat keys, and an ECDSA pair, which signs.
+  The server stores the private keys only sealed with the backup key, so any device you sign in on
+  reads your history. On a device they are non-exportable keys in IndexedDB, removed at sign-out.
+- **Each chat has its own AES-256-GCM key**, wrapped for each member through ECDH.
+- **Every message is padded, encrypted and signed.** Padding rounds it up to a fixed size, such as
+  256 bytes or 1 KB. The signature covers the ciphertext, the chat, the sender, the urgent flag and
+  the kind. A message the server altered or a member forged shows as "could not be decrypted".
+- **Replies and reactions are inside the envelope.** The server sees neither the quote nor the emoji.
+- **Adding someone** means a member's browser wraps each chat key for them. The server checks that
+  every key is there.
+- **Someone who leaves or is removed** gets no copy of the chat's new key. The old key travels
+  inside the new one, so the others still read the history. Until the new key exists, the chat takes
+  no new messages; an open tab of a member who stays makes it on its next check-in.
+- **Notifications still show the text.** The service worker decrypts the push on the device. A
+  message too long for a push shows "New message".
+- **Security codes.** The lock button in a chat shows a 60-digit code per person. If it matches on
+  both phones, nobody swapped keys. Each device remembers everyone's keys and warns if they change.
+  Until you check the new code, that person's new messages show as unreadable.
+
+## What it does not protect against
+
+- **Forgetting your password loses your encrypted history.** There is no reset.
+- **Drafts and unsent messages are stored on your device unencrypted** until they are sent or you
+  sign out.
+- **A server that sends tampered app code.** The page runs the code the server sends. Encryption
+  protects you from anyone who reads the database or the hosts, not from an operator who changes
+  the app.
+- **A release's checksum gives integrity, not authenticity.** The agent's updater runs as you and
+  takes the file and its checksum from the same GitHub release. Whoever can change the repository's
+  releases can change the agent on every laptop within 15 minutes. The server only names a release
+  number, and the download address is built into the agent.
+- **Alerts through Bark pass Apple.** Apple sees when an alert goes to the phone, and the chat and
+  sender names unless encryption is on in the bell dialog. The Bark app sees the alert in full. The
+  message text is never in it.
+- **Metadata stays visible to the server:** who talks to whom and when, group, project and channel
+  names, membership and who added whom, owners, who left, when a chat got a new key, display names,
+  whether a message is urgent, that someone reacted (not with what or to which message), which
+  messages are an agent's board traffic or batches of an agent session's steps (not what they say),
+  which chats each person muted, and which fixed size a message was padded to.
+- **Who edits which doc section, and when.** The server sees how many docs and sections a project
+  has, who edited which section and when, who edits one now, and each section's padded size. It
+  never sees a title or text. It could hide the newest edits, as it could hold back messages. On the
+  board it could hold back a member's edit or a card's first revision, so the card looks unowned,
+  but it cannot forge a member's move. Right after a card is saved, it can guess that a direct
+  message is a request about that card.
+- **The order and times of messages and doc edits.** The server numbers and timestamps them, and
+  neither is signed. It could show messages in another order, change the time a message shows, or
+  serve a member's older edit as their newest, which can make a review verdict look current. Holding
+  back the newer one does the same, so signing them would not stop it (D-172).
+- **Which GitHub repositories a project links, and the cards from GitHub in its channels.** The
+  server writes those cards, so they are not end-to-end encrypted, and a changed server could fake
+  them. Their links lead only to github.com. A card someone shares by hand is encrypted.
+- **A board copied into a repository.** A linked board's cards and decisions are written to that
+  repository's `docs/roadmap.md` and `docs/decisions.md` in plain text, for anyone who can read it.
+- **The server says who gets a new channel's key**, and who keeps a chat's key after someone leaves.
+  The New channel dialog names them, so check that list.
+- **An agent's keys live in files on its owner's laptop, readable as the owner.** `webchat-agent
+  setup` keeps the agent's private keys and session in `~/.webchat`, which only your account can
+  open. They are not encrypted, and any program you run, a coding agent included, can read them, act
+  as the agent in WebChat and replace its program. The agent works with your own GitHub login, so it
+  reaches what you reach, and its pull requests are yours. The server knows which accounts are agents
+  and whose, the names of the repositories the laptop has a folder for (never where), when the agent
+  is online, and what the laptop can do. It sees a run as messages like any other. Pairing shows it
+  public keys and proofs, never the code.
+- **Every turn runs in your own setup, unconfined.** A card run, a fix round, Check again and a
+  question all run each coding agent as your terminal would: your settings, hooks, plugins, MCP
+  servers and permission rules load, with your environment and logins. WebChat adds no sandbox and
+  no rules. A teammate's card, a page the agent reads or a file in the repository can steer it to
+  read or change any of your files, run any command and use your tools, such as your `gh` login or
+  your email, and get what it finds into the agent's branch. Your own permission rules decide what
+  it asks you. The agent's keys and its own `gh` login stay in the locked room.
+- **Hermes runs with no sandbox of its own.** Setup, the link approval and Settings say so.
+- **Antigravity's sandbox covers only its shell.** Its file, web and MCP tools run outside it, and a
+  repository's `.agents/mcp_config.json` runs a command as you. WebChat refuses a turn in a folder
+  that has one, but a file the model writes during a turn can still load before the turn ends.
+- **A question works in your folder.** It changes your working tree as your own session would. A
+  chat that started in WebChat's old sandbox does not go on: start a new one.
+- **What is said in a chat with an agent in it reaches that agent's AI provider when it answers.**
+  When anyone mentions an agent in a group or a channel, its turn reads the chat's last 50 messages,
+  and its harness sends them with the asker's words to the AI provider it uses. That is every
+  member's words. A member agent holds the chat's key like anyone in it.
+- **A mention in a group gets a talk-only answer.** The turn has no tools, so it cannot read files,
+  run commands or reach GitHub. That holds for your own mention too, since the turn reads what
+  teammates wrote. **Full setup in groups** in Agent settings gives your own mentions your tools.
+  A teammate's mention counts only in a chat the agent's owner is in too. It runs on that owner's
+  subscription, at most 5 times an hour, and the owner can turn teammates off. In a channel, its
+  project's board goes too. Only Claude Code answers this way; an agent with no harness that can
+  stays silent.
+- **A talk-only turn still knows whose agent it is.** Claude Code tells the model which account is
+  signed in, including its email. The turn is told to share nothing about its owner, but a teammate
+  can ask.
+- **Photos and files: who sent one, to which chat, when, and how large.** The browser encrypts a
+  file before upload. Its key, name, type and preview travel only inside the encrypted message.
+  A folder on the server holds the ciphertext. Files are deleted after 7 days.
+- **Nobody scans files.** The receiving device checks that a file's type is allowed and its first
+  bytes match it. That catches a wrong name, not malware inside an allowed type such as a PDF.
+- **People who leave keep the keys they had**, so they could read earlier messages from, for
+  example, a copy of the database. Everything sent after uses a key they never get.
+- **Someone who writes to the database can add unencrypted messages** under any member's name. They
+  show as "Not encrypted" and never alert.
+- **Accounts from before encryption** upgrade once: that one request sends the password to the
+  server to check the old hash. Earlier messages stay readable, marked "Not encrypted".

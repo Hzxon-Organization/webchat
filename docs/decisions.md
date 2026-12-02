@@ -268,7 +268,7 @@ the chat list, starts with "Not encrypted:".
 
 Status: Accepted 2026-11-01 in 10ba6d8, changed in #198, #236, #285 and #310.
 
-WebChat accepts these limits and lists them in the README. An operator who changes the app the page
+WebChat accepts these limits and lists them in docs/security.md. An operator who changes the app the page
 runs could read messages. The server sees metadata: who talks to whom and when; group, project and
 channel names; membership, adds, owners, leavers; key changes; display names; urgent and reaction
 flags; which messages are an agent's board traffic (K-69) or session step batches (R-072); mutes
@@ -280,7 +280,8 @@ uploader, chat, time and size; nobody scans files (D-123). It supplies the membe
 wrapped for, and people who leave keep their keys (D-044). A database writer can add unencrypted
 messages under any name, shown "Not encrypted" (D-019).
 
-Cost: a feature that shows the server something new must add it to this list and to the README.
+Cost: a feature that shows the server something new must add it to this list and to
+docs/security.md.
 
 ### D-021: The sync fingerprint is the change detector
 
