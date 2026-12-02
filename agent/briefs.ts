@@ -132,6 +132,7 @@ export function promptBrief(input: string, board: Board | undefined, repo: strin
     "  the first one's title, so it runs only once the first is done. Your owner adds both or neither.",
     'When a card needs a decision, draft both; a new decision starts as Proposed. In each draft, checked says in',
     'one line what you read, and related lists each card, decision or pull request it repeats or goes against.',
+    'verdict is clear only when related is empty; otherwise duplicate or conflict, the worst one you found.',
     '',
     input,
     ...(decisions.length ? ['', fence(`The decisions of ${board!.project}`, decisions)] : []),

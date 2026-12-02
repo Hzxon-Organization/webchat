@@ -262,7 +262,7 @@ export async function addDraft(doc: ChatDoc, draft: CardDraftDTO) {
   if (draft.after && !contract) return null;
   // The check's line goes on top, so the board shows the card checked (R-041).
   const typed = contract ? `After: ${contract.cardId}\n\n${draft.body.trim()}` : draft.body.trim();
-  const body = draft.checked ? withChecked(typed, draft.checked) : typed;
+  const body = withChecked(draft.title, typed, draft);
   const change = draft.replaces;
   if (!change) return (await addCard(doc, newSectionId(), draft.kind, (id) => cardText(id, draft.title, NEW_STATUS[draft.kind], body))).id;
   // Read and written under the card's lock, so nobody's save lands in between.

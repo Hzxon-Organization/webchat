@@ -17,6 +17,7 @@
 import {
   isRepoName,
   LIMITS,
+  verdictOf,
   type AskDTO,
   type BoardSyncDTO,
   type CardNoteDTO,
@@ -727,11 +728,13 @@ function readDraft(raw: Record<string, unknown> | undefined): CardDraftDTO | und
     const kind = r?.kind === 'duplicate' || r?.kind === 'conflict' ? (r.kind as 'duplicate' | 'conflict') : undefined;
     return typeof r?.id === 'string' && (CARD_ID.test(r.id) || /^#\d{1,7}$/.test(r.id)) && kind && why !== undefined ? [{ id: r.id, kind, why }] : [];
   });
+  const verdict = verdictOf(raw.verdict, related.length);
   const draft: CardDraftDTO = {
     kind: raw.kind,
     title,
     body,
     ...(checked && !/[\r\n]/.test(checked) && { checked }),
+    ...(verdict && { verdict }),
     ...(related.length && { related: related.slice(0, LIMITS.relatedPerDraft) }),
     ...(status && !/[\r\n]/.test(status) && { status }),
     ...(after && !/[\r\n]/.test(after) && { after }),

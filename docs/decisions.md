@@ -1638,14 +1638,14 @@ the harness's vendor each turn. One choice of knobs serves every harness until o
 
 ### D-116: The agent checks a new card, and the board numbers it under a lock
 
-Status: Accepted 2026-11-07 in #166 (R-041).
+Status: Accepted 2026-11-07 in #166 (R-041). Changed in #372: the Checked line's form and when it holds are D-175.
 
 Every conversation turn reads the decisions the team holds, and with a repository, its open pull
 requests, which the plugin lists with its own `gh`. Before it drafts, the agent checks the draft
 against the cards, the decisions, the code and those pull requests. A draft may be a decision, and
 carries `checked`, one line on what it read, and `related`: the ids the brief held that it repeats
 or goes against. The pane lists them, conflicts as warnings, and blocks nothing. An added draft's
-card gets a `Checked:` line; an open idea or issue without one shows as Unchecked, and Check again
+card gets a `Checked:` line; an open card without one that holds shows as Unchecked (D-175), and Check again
 asks the clicker's agent. A page numbers a new card under the lock of its column doc's title: lock,
 read, save, unlock. Why: a card repeated or contradicted the board, unseen until it ran (#159).
 
@@ -2377,14 +2377,14 @@ fails in production, until the unit allows it.
 
 ### D-165: Every turn runs in its owner's own harness setup, with no sandbox of WebChat's
 
-Status: Accepted 2026-12-01 in #346, proposed in #332. It changes D-097, D-115, D-157 and D-162.
+Status: Accepted 2026-12-01 in #346, proposed in #332. It changes D-097, D-115, D-157 and D-162. Changed in #373: Antigravity's sandbox and refused file hold only on the restricted path.
 
 Every turn of every linked harness runs as its owner runs that harness in a terminal: a card run,
 a fix round and a conversation alike, with their settings, hooks, plugins, MCP servers and
 permission rules. A card run uses Auto. WebChat's sandbox, rulebook and restricted arguments stay
-in the code behind one switch, and nothing uses them. The page offers no restricted setup. Two
-things stay: Antigravity refuses a folder with `.agents/mcp_config.json`, and an ACP turn answers
-only through `submit_answer`. Why: the owner wants the agent to work like the harness itself, and
+in the code behind one switch, and nothing uses them. The page offers no restricted setup. One
+thing stays: an ACP turn answers only through `submit_answer`. Antigravity runs as `agy acp`,
+without `--sandbox`, and loads a folder's `.agents/mcp_config.json` as it does in a terminal. Why: the owner wants the agent to work like the harness itself, and
 T3 Code runs agents the same way, as the user with no sandbox. The switch is `SANDBOX.on` in
 `agent/harness.ts`, read by `turnSetup`; the restricted tests turn it on. A chat that started
 restricted fails with a request to start a new one, since its session sits in a scratch copy.
@@ -2638,3 +2638,16 @@ own setup runs as the owner's terminal does (D-157), and the owner already conne
 extension. Restricted runs keep only the lab's chrome-devtools-mcp (D-122), and talk-only turns
 keep no tool (R-079). Cost: a turn can act in the owner's real Chrome, with their sign-ins. Each
 site still asks the owner first in the extension. Without the extension, the flag adds nothing.
+
+### D-175: A card's check names its verdict and holds only for the text it read
+
+Status: Accepted 2026-12-02 in #372. It changes D-116.
+
+A draft's check says `clear`, `duplicate` or `conflict`; the agent keeps a verdict only when it
+agrees with `related`. The page writes `Checked: 2026-12-02, conflict D-5, text 1a2b3c4d. …`: the
+hash covers the title and body, bar the Checked, review and session lines. Any edit clears the
+check, and a line without a verdict and hash counts for nothing. Open ideas and issues and Proposed
+decisions show Unchecked until a check holds. A check runs only when an agent drafts a card or
+someone presses Check again, and a board change never makes it stale: a run's first turn checks the
+card again (D-118). Why: an empty `related` read as clean whether or not the agent looked, and a
+check outlived any edit. Cost: every card checked before this shows Unchecked until checked again.

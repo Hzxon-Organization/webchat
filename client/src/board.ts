@@ -2,10 +2,11 @@
 // the format of this repository's docs/decisions.md and docs/roadmap.md. A card is Markdown that
 // starts with "### D-3: Title" and a "Status:" line. This module only reads and writes that text,
 // so the tests run it without a browser.
-import { cardText, CHECKED, groupOf, laneOf, WAITING, WAITS, withReviews, type Card, type CardKind, type Lane, type Review, type Waits } from '../../shared/board';
+import { cardText, CHECKED, checkHash, groupOf, SESSION, laneOf, WAITING, WAITS, withReviews, type Card, type CardKind, type Lane, type Review, type Waits } from '../../shared/board';
 import type { DocContent } from '../../shared/e2ee';
 import { RUN_PICKUP_MS, type CardAskDTO, type CardDraftDTO, type ProjectDTO, type RunReport, type UserDTO } from '../../shared/types';
 import type { Thread } from './agents';
+import type { Chip } from './components/BoardParts';
 import type { ChatConversation, ChatDoc, ChatMessage } from './e2ee/keyring';
 import type { PendingStatus } from './store';
 
@@ -136,23 +137,41 @@ export function afterWarnings({ loop, dropped }: Waits) {
 export const takeable = (card: Card, name: string) => card.owner === undefined && startable(card, name);
 
 /**
- * A card body with this check's line on top, in place of any it had: "Checked: 2026-11-07. Read the
- * cards, …", as `scripts/claim.sh -c` records a check (R-041, D-116). An edit keeps it.
+ * A card body with this check's line on top, in place of any it had: "Checked: 2026-12-02, conflict
+ * D-5, text 1a2b3c4d. Read the cards, …" (R-041, D-116). The hash is of the title and this body, so
+ * an edit leaves the line but clears the check. A draft with no verdict leaves the body as it is.
  */
-export const withChecked = (body: string, checked: string, today = new Date()) =>
-  [`Checked: ${dateOf(today)}. ${checked}`, body.replace(new RegExp(CHECKED.source, 'gm'), '').trim()].filter(Boolean).join('\n\n');
+export function withChecked(title: string, body: string, draft: Pick<CardDraftDTO, 'verdict' | 'checked' | 'related'>, today = new Date()) {
+  if (!draft.verdict || !draft.checked) return body;
+  const rest = body.replace(new RegExp(CHECKED.source, 'gm'), '').trim();
+  const ids = (draft.related ?? []).map((r) => ` ${r.id}`).join('');
+  return [`Checked: ${dateOf(today)}, ${draft.verdict}${ids}, text ${checkHash(title, rest)}. ${draft.checked}`, rest].filter(Boolean).join('\n\n');
+}
 
 /** A card body with a line naming the session it was drafted in, by its prompt's client id, which only its owner's pane opens (R-071). */
 export const withSession = (body: string, session: string) => `${body}\n\nSession: ${session}`;
 
 /** The session a card was drafted in, from its `Session:` line (R-071). */
-export const sessionOf = (body: string) => /^Session: ([\w-]{1,64})$/m.exec(body)?.[1];
+export const sessionOf = (body: string) => SESSION.exec(body)?.[1];
 
 /** A day as the cards write it, 2026-11-07, in the user's time zone. */
 export const dateOf = (day: Date) => `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
 
-/** Whether a card shows as Unchecked: an idea or issue still open that no agent has checked (R-041). */
-export const unchecked = (card: Card) => (card.kind === 'R' || card.kind === 'K') && !card.checked && laneOf(card.status) !== 'done';
+/**
+ * Whether a card shows as Unchecked: an idea or issue still open, or a Proposed decision, whose text
+ * no agent's check read as it is now (R-041, the check-binding decision).
+ */
+export function unchecked(card: Card) {
+  const open = card.kind === 'D' ? groupOf('decisions', card.status) === 0 : (card.kind === 'R' || card.kind === 'K') && laneOf(card.status) !== 'done';
+  return open && !card.check?.holds;
+}
+
+/** The chip a card's check shows: Unchecked, or the cards a check that holds found it repeats or goes against. */
+export function checkChip(card: Card): Chip | undefined {
+  if (unchecked(card)) return { tone: 'muted', label: 'Not checked by an agent yet' };
+  const check = card.check;
+  if (check?.holds && check.verdict !== 'clear') return { tone: 'warn', label: `${check.verdict === 'conflict' ? 'Conflicts with' : 'Repeats'} ${check.related.join(', ')}` };
+}
 /** The status a user's page sets on a card once their agent takes it (D-100). */
 export const workingStatus = (name: string) => `Running: ${name}’s agent`;
 

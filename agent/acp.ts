@@ -392,8 +392,9 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     async apply() {},
     async turn(t) {
       if (t.signal.aborted) throw new Error(CANCELLED);
-      // Checked on every turn: the agent reads such a file again for its next turn.
-      const unsafe = agent.refuseFiles?.find((file) => existsSync(path.join(t.cwd, file)));
+      // Checked on every turn: the agent reads such a file again for its next turn. Own setup has
+      // no sandbox to leave, and loads the file as the agent in a terminal does (D-165).
+      const unsafe = !t.own && agent.refuseFiles?.find((file) => existsSync(path.join(t.cwd, file)));
       if (unsafe) throw new Error(`${name} would run the commands in ${unsafe} outside its sandbox, so I do not run it in a folder that has one. Remove it, or pick another coding agent.`);
       let live = lives.get(t.session);
       if (live?.turn) throw new Error('a turn of this session is running already.');
