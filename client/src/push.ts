@@ -24,6 +24,8 @@ const isStandalone =
   window.matchMedia('(display-mode: standalone)').matches ||
   (navigator as Navigator & { standalone?: boolean }).standalone === true;
 export const oldIos = (iosVersion(navigator.userAgent) ?? Infinity) < 16.4;
+/** Electron has no Web Push service, so the desktop app never subscribes: the page notifies while it runs. */
+export const desktopApp = window.webchatDesktop !== undefined;
 
 let registration: Promise<ServiceWorkerRegistration | null> | undefined;
 
@@ -50,7 +52,7 @@ function base64UrlToBytes(value: string): Uint8Array<ArrayBuffer> {
 
 export async function getPushState(): Promise<PushState> {
   const permission: PermissionState = 'Notification' in window ? Notification.permission : 'unsupported';
-  const pushSupported = 'PushManager' in window && 'serviceWorker' in navigator;
+  const pushSupported = !desktopApp && 'PushManager' in window && 'serviceWorker' in navigator;
   const reg = pushSupported ? await registerServiceWorker() : null;
   const subscription = reg ? await reg.pushManager.getSubscription().catch(() => null) : null;
   return {
@@ -73,7 +75,7 @@ export async function enableNotifications(): Promise<PushState> {
 
 async function subscribeThisDevice() {
   const reg = await registerServiceWorker();
-  if (!reg || !('PushManager' in window)) return;
+  if (!reg || desktopApp || !('PushManager' in window)) return;
   const subscribe = async () => {
     const { vapidPublicKey } = await api.config();
     return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64UrlToBytes(vapidPublicKey) });
