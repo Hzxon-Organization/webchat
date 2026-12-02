@@ -2377,7 +2377,7 @@ fails in production, until the unit allows it.
 
 ### D-165: Every turn runs in its owner's own harness setup, with no sandbox of WebChat's
 
-Status: Accepted 2026-12-01 in #346, proposed in #332. It changes D-097, D-115, D-157 and D-162. Changed 2026-12-02: Antigravity's sandbox and refused file hold only on the restricted path.
+Status: Accepted 2026-12-01 in #346, proposed in #332. It changes D-097, D-115, D-157 and D-162. Changed in #373: Antigravity's sandbox and refused file hold only on the restricted path.
 
 Every turn of every linked harness runs as its owner runs that harness in a terminal: a card run,
 a fix round and a conversation alike, with their settings, hooks, plugins, MCP servers and
