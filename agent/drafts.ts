@@ -1,4 +1,4 @@
-import { LIMITS, type CardDraftDTO } from '../shared/types.ts';
+import { LIMITS, verdictOf, type CardDraftDTO } from '../shared/types.ts';
 import { type Conversation } from './conversations.ts';
 
 /** A value the model gave, as one line of at most `max` characters, or '' when it is no text. */
@@ -38,12 +38,14 @@ export function draftOf(raw: Record<string, unknown> | undefined, seen: NonNulla
     const id = line(r?.id, 16);
     return held.has(id) && (r.kind === 'duplicate' || r.kind === 'conflict') ? [{ id, kind: r.kind as 'duplicate' | 'conflict', why: line(r.why, LIMITS.relatedWhyLength) }] : [];
   });
+  const verdict = verdictOf(raw.verdict, related.length);
   return {
     kind,
     title,
     body,
     ...(card && { replaces: { card: replaced, doc: card.doc, section: card.section, seen: card.hash } }),
     ...(checked && { checked }),
+    ...(verdict && { verdict }),
     ...(related.length && { related: related.slice(0, LIMITS.relatedPerDraft) }),
   };
 }
