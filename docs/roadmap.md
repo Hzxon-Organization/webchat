@@ -105,6 +105,21 @@ Done when, with two accounts that share a chat, one sending and the other receiv
 8. Deleting the chat deletes its stored files.
 9. The README and D-020 list what the server and the storage service see, and say that nobody scans files.
 
+### R-081: Install the desktop app with one short command
+
+Status: Ready. Raised 2026-12-02 by the owner.
+
+Installing the desktop app means finding the right file in the release, downloading it and, on a
+Mac, opening a disk image and copying the app. The agent already installs with one `curl` line
+(docs/decisions/agent-install.md). The app should too, at an address that never changes.
+
+It covers a `curl … | sh` line for macOS on Apple silicon and Linux on x64, and an `irm … | iex`
+line for Windows, both at `releases/latest/download/`, each fetching the app of the release it came
+with.
+
+Done when each release carries both scripts, the README shows both lines, and a test installs the
+app from a release in a folder.
+
 ## Ideas
 
 ### R-004: Private channels
