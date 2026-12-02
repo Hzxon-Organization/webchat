@@ -540,7 +540,7 @@ describe('the ACP adapter', () => {
     assert.equal((await logged('in')).filter((e) => e.in === 'session/prompt').length, 1, 'no prompt reached the agent');
   });
 
-  test('in own setup the agent gets the whole environment and no isolation, the owner decides each request, and a refused file still refuses (D-165)', async () => {
+  test('in own setup the agent gets the whole environment and no isolation, the owner decides each request, and a refused file runs as in its own terminal (D-165)', async () => {
     Object.assign(process.env, { GH_TOKEN: 'canary-gh', FAKE_LOGIN_TOKEN: 'canary-login' });
     const call = (title: string, kind: string, ...paths: string[]) => ({ toolCall: { toolCallId: title, title, kind, rawInput: { command: `run ${title}` }, locations: paths.map((p) => ({ path: p })) } });
     process.env.FAKE_ACP_ASK = JSON.stringify([
@@ -565,7 +565,14 @@ describe('the ACP adapter', () => {
     assert.doesNotMatch(prompt, /run no shell commands/);
     await fs.mkdir(path.join(work, '.agents'));
     await fs.writeFile(path.join(work, '.agents', 'mcp_config.json'), '{}');
-    await assert.rejects(harness.turn(turn({ own: true, resume: true })), /\.agents\/mcp_config\.json/);
+    delete process.env.FAKE_ACP_ASK;
+    assert.deepEqual(await adapter({}, { ...FAKE, refuseFiles: ['.agents/mcp_config.json'] }).turn(turn({ own: true })), { reply: 'It adds.' });
+  });
+
+  test('Antigravity runs sandboxed only on the restricted path, as plain agy acp in own setup (D-165)', () => {
+    const agy = ACP_AGENTS.find((a) => a.id === 'antigravity')!;
+    assert.deepEqual(agy.args, ['acp']);
+    assert.ok(agy.isolation?.args.includes('--sandbox'));
   });
 
   test('refusal and found say what this laptop has', async () => {
