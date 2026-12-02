@@ -19,7 +19,7 @@ export interface AcpAgent {
    * owner reads before linking it (docs/decisions/new-hermes-unconfined.md).
    */
   isolation?: { args: string[]; env: Record<string, string>; checked: string };
-  /** Files in the working folder that would let it run something outside its sandbox: a turn there is refused (docs/decisions/new-antigravity-harness.md). */
+  /** Files in the working folder that would let it run something outside its sandbox: a restricted turn there is refused (docs/decisions/new-antigravity-harness.md, D-165). */
   refuseFiles?: string[];
   /** What prints its version, `--version` when left out. */
   version?: string[];
@@ -46,8 +46,9 @@ export const ACP_AGENTS: readonly AcpAgent[] = [
     id: 'antigravity',
     name: 'Antigravity',
     program: 'agy',
-    args: ['acp', '--sandbox'],
-    isolation: { args: ['--gemini-dir', '{data}'], env: {}, checked: '2026-11-14: agy acp --gemini-dir <folder> read that folder\'s config/mcp_config.json, not ~/.gemini\'s, and still signed in from the keyring' },
+    args: ['acp'],
+    // `--sandbox` is here, not in `args`, so own setup runs it as `agy acp` in a terminal does (D-165).
+    isolation: { args: ['--sandbox', '--gemini-dir', '{data}'], env: {}, checked: '2026-11-14: agy acp --gemini-dir <folder> read that folder\'s config/mcp_config.json, not ~/.gemini\'s, and still signed in from the keyring' },
     // It loads the working folder's own MCP servers, even ones written mid-session, and runs them outside its sandbox.
     refuseFiles: ['.agents/mcp_config.json'],
     min: '1.5.9',
