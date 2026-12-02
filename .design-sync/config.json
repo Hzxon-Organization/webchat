@@ -64,9 +64,6 @@
     },
     "RunStep": {
       "cardMode": "column"
-    },
-    "Text": {
-      "cardMode": "column"
     }
   },
   "readmeHeader": ".design-sync/conventions.md"

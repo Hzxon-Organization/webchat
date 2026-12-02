@@ -25,12 +25,11 @@ built as a small library in `design/board-kit/`. Read this before a re-sync.
 - `design/board-kit/src/index.ts` re-exports the app's own components from `client/src/components/`.
   Only `BoardTheme` is written in the kit: it wraps Astryx's `Theme` with the app's `webchatTheme`
   and sets `data-theme` on the page, as `client/src/main.tsx` and `colorMode.ts` do.
-- The stylesheet is the app's whole CSS (`client/src/layers.css`) plus Astryx's, in the app's
-  order. So the bundle's CSS also holds chat and sidebar rules the board's parts do not use.
+- The stylesheet is the app's whole CSS (`client/src/layers.css`). So the bundle's CSS also holds chat and sidebar rules the board's parts do not use.
 - Six icons are exported for use inside the parts but left out of the component list
   (`componentSrcMap` sets them to `null`).
-- The four Astryx controls in the list (`Banner`, `Button`, `IconButton`, `Text`) are the ones the
-  board's parts are built with. Astryx's other components are not in this design system.
+- `Banner` and `IconButton` come from `client/src/ui/`; buttons are the global `.btn` classes
+  (D-181).
 
 ## Previews
 
