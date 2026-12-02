@@ -2705,3 +2705,16 @@ Otherwise a message right after closing was marked read with no alert.
 Why: quitting on close stopped the owner's agent and every alert, which a Mac user does not expect
 from a red close button.
 Cost: a hidden page still checks in every 10 seconds and holds its memory until Quit.
+
+### D-180: The server sends the built bundles compressed, made at build time
+
+Status: Accepted 2026-12-02 in #386.
+
+`npm run build` writes a brotli and a gzip copy of each JavaScript, CSS, SVG and JSON file in
+`dist/client/assets` (`scripts/compress.ts`, Node's `zlib`). `server/app.ts` sends the brotli copy
+to a browser that accepts it, else the gzip one, else the file itself, with `Vary: Accept-Encoding`
+and the same year-long cache. The page, `sw.js` and API answers stay uncompressed.
+Why: Lighthouse's mobile profile measured the sign-in screen at LCP 10.69 s uncompressed and 3.80 s
+through a brotli proxy, for the same code. Tailscale Funnel passes bytes through as they are.
+Cost: the build takes a few seconds longer and `dist/client` holds three copies of each bundle. A
+bundle added outside `assets`, or after the server starts, goes out uncompressed.
