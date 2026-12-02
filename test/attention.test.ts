@@ -1,0 +1,23 @@
+// Whether the user looks at the page, in the desktop app (D-179). A hidden window keeps its page
+// running, and with background throttling off Electron reports it visible and focused, so only the
+// app can say it is hidden.
+import './fakeBrowser.ts';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+let shown: (visible: boolean) => void = () => {};
+Object.assign(globalThis, { webchatDesktop: { pair: async () => ({ ok: true, text: '' }), onShown: (listener: typeof shown) => (shown = listener) } });
+// A path in a variable, so the tools' typecheck, which has no DOM, does not follow it.
+const clientAttention = '../client/src/attention.ts';
+const { attention } = await import(clientAttention);
+const input = () => (globalThis as unknown as EventTarget).dispatchEvent(new Event('pointerdown'));
+
+test('the page in a hidden desktop window counts as away, though Electron calls it visible and focused', () => {
+  input();
+  assert.equal(attention.isAttentive(), true, 'shown, focused and just used');
+  shown(false);
+  assert.equal(attention.isAttentive(), false, 'its window closed to the Dock');
+  shown(true);
+  input();
+  assert.equal(attention.isAttentive(), true, 'shown again and used');
+});

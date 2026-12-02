@@ -73,3 +73,25 @@ a { display: inline-block; padding: 8px 20px; border-radius: 6px; background: va
 <h1>WebChat can’t reach its server</h1>
 <p>Check your connection. WebChat runs over Tailscale, so if Tailscale is off, turn it on, then retry.</p>
 <a href="${origin}/">Retry</a>`)}`;
+
+/**
+ * The app's menu. On macOS the File menu is Close Window, which Cmd+W presses; elsewhere it is Quit.
+ * Reload and DevTools only for work on the app.
+ */
+export const menu = (packaged: boolean, mac: boolean) => [
+  ...(mac ? [{ role: 'appMenu' as const }] : []),
+  { role: 'fileMenu' as const },
+  { role: 'editMenu' as const },
+  {
+    label: 'View',
+    submenu: [
+      ...(packaged ? [] : [{ role: 'reload' as const }, { role: 'toggleDevTools' as const }, { type: 'separator' as const }]),
+      { role: 'resetZoom' as const },
+      { role: 'zoomIn' as const },
+      { role: 'zoomOut' as const },
+      { type: 'separator' as const },
+      { role: 'togglefullscreen' as const },
+    ],
+  },
+  { role: 'windowMenu' as const },
+];

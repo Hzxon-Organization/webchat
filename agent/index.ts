@@ -86,6 +86,9 @@ async function main([command, ...args]: string[]) {
       delete process.env.WEBCHAT_PAIRING;
       if (process.platform !== 'win32') process.env.PATH = servicePath(await loginPath(), os.homedir());
       // Only the app holds this process's stdin, so a line there is a folder its owner picked in the app (D-177).
+      // Its end is the app gone, even killed, which stops nothing: an agent left running holds the
+      // keyholder's socket, and the app's next agent could never start.
+      process.stdin.once('end', () => process.exit(0));
       return startAgent({ home, socket: socketFile(), code, picks: process.stdin });
     }
     case 'dev': {

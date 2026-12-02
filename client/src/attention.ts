@@ -5,11 +5,13 @@
 const IDLE_AFTER_MS = 2 * 60_000;
 
 let lastInputAt = Date.now();
+// In the desktop app a hidden window's page still calls itself visible and focused (D-179).
+let windowHidden = false;
 let attentive = compute();
 const listeners = new Set<(attentive: boolean) => void>();
 
 function compute(): boolean {
-  return document.visibilityState === 'visible' && document.hasFocus() && Date.now() - lastInputAt < IDLE_AFTER_MS;
+  return !windowHidden && document.visibilityState === 'visible' && document.hasFocus() && Date.now() - lastInputAt < IDLE_AFTER_MS;
 }
 
 function update() {
@@ -31,6 +33,10 @@ window.addEventListener('focus', onInput);
 window.addEventListener('blur', update);
 document.addEventListener('visibilitychange', () => (document.visibilityState === 'visible' ? onInput() : update()));
 setInterval(update, 10_000);
+window.webchatDesktop?.onShown?.((shown) => {
+  windowHidden = !shown;
+  update();
+});
 
 export const attention = {
   isAttentive: () => attentive,
