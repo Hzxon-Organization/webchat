@@ -1,0 +1,90 @@
+/* The text and layout of the project, notification and pull request dialogs and the GitHub pane (D-181). */
+@layer app {
+  .note,
+  .strong {
+    margin: 0;
+  }
+
+  .note {
+    color: var(--muted);
+  }
+
+  .strong {
+    font-weight: 600;
+  }
+
+  .form,
+  .section {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .section {
+    gap: 12px;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .divider {
+    width: 100%;
+    margin: 0;
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .heading {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .state {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* A channel name field with a # inside, where the name will go. */
+  .hash {
+    position: relative;
+  }
+
+  .hash > svg {
+    position: absolute;
+    bottom: 14px;
+    left: 12px;
+    color: var(--muted);
+    pointer-events: none;
+  }
+
+  .hash input {
+    padding-left: 34px;
+  }
+
+  /* layout.css spaces the sidebar's search from the list's edges; a dialog's body already does. */
+  label.search {
+    margin: 0;
+  }
+
+  /* Astryx's reset takes the underline away, and color alone does not mark a link inside text. */
+  .link {
+    text-decoration: underline;
+  }
+
+  /* `.github-settings` in chat-cards.css leaves no space above the switch row; the element in the
+     selector lets this win over it whatever order the files load in. */
+  section.settings {
+    padding-top: 12px;
+  }
+
+  .withIcon {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+}
