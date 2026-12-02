@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertDialog } from '@astryxdesign/core/AlertDialog';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 
 type Ask = {
   title: string;
@@ -22,19 +22,17 @@ export function ConfirmHost() {
     done: (yes: boolean) => void;
   } | null>(null);
   show = (ask, done) => setOpen({ ask, done });
+  if (!open) return null;
   const close = (yes: boolean) => {
-    open?.done(yes);
+    open.done(yes);
     setOpen(null);
   };
   return (
-    <AlertDialog
-      isOpen={!!open}
-      onOpenChange={(o) => !o && close(false)}
-      title={open?.ask.title ?? ''}
-      description={open?.ask.body ?? ''}
-      actionLabel={open?.ask.confirmLabel ?? ''}
-      actionVariant={open?.ask.destructive === false ? 'primary' : 'destructive'}
-      onAction={() => close(true)}
+    <ConfirmDialog
+      {...open.ask}
+      destructive={open.ask.destructive !== false}
+      onConfirm={() => close(true)}
+      onCancel={() => close(false)}
     />
   );
 }
