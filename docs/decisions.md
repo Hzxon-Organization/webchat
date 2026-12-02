@@ -2395,7 +2395,7 @@ A card run has no browser lab, so no screenshots, and the picks of D-115 no long
 
 ### D-166: The agent runs as its owner in one process, and the locked room is out of use
 
-Status: Accepted 2026-12-01 in #352, proposed 2026-11-30 in #332. It changes D-085, D-151, D-154 and D-155. Changed in #367: the room's build code went. Later the `room` CI job went, and "Protect main" stopped requiring it.
+Status: Accepted 2026-12-01 in #352, proposed 2026-11-30 in #332. It changes D-085, D-151, D-154 and D-155. Changed in #367: the room's build code went. Changed in #376: the `room` CI job went, and "Protect main" stopped requiring it.
 
 The agent is one process that runs as its owner, started by a login service. It holds the agent's
 keys in the owner's folder and runs the harnesses itself. Setup makes no account or group, runs
