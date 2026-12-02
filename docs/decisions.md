@@ -2627,3 +2627,14 @@ Mac and Linux script puts the app in `~/Applications`, as you, with no password,
 and, on a Mac, opening a disk image and passing a warning. curl sets no quarantine, so the Mac opens
 the app without one. Cost: the line checks no checksum; HTTPS from GitHub is all it trusts. A
 release whose desktop job failed serves a line that cannot download, until the next release.
+
+### D-174: An own-setup Claude Code turn turns on Claude in Chrome
+
+Status: Accepted 2026-12-02 in #370.
+
+`claudeArgs` passes `--chrome` on the own-setup path only. A `claude -p` run loads the Claude in
+Chrome tools only with that flag, so an agent turn lacked a browser the owner's terminal has. Why:
+own setup runs as the owner's terminal does (D-157), and the owner already connected the
+extension. Restricted runs keep only the lab's chrome-devtools-mcp (D-122), and talk-only turns
+keep no tool (R-079). Cost: a turn can act in the owner's real Chrome, with their sign-ins. Each
+site still asks the owner first in the extension. Without the extension, the flag adds nothing.

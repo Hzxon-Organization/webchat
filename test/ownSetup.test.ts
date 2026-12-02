@@ -38,6 +38,13 @@ test('with the sandbox on, turns run as before D-165: a card run restricted, a q
   assert.deepEqual(claudeHarness('', dir).offers().knobs, ['claudeMd', 'skills', 'noAttribution', 'noPlan', 'own', 'talk']);
 });
 
+test('only an own-setup Claude Code turn turns on Claude in Chrome (D-174)', () => {
+  const args = (more: object) => claudeArgs({ settings: '/s.json', session: 's', resume: false, schema: {}, ...more });
+  assert.ok(args({ own: true }).includes('--chrome'), 'own setup');
+  assert.ok(!args({}).includes('--chrome'), 'a restricted run keeps the lab browser (D-122)');
+  assert.ok(!args({ own: true, talk: true }).includes('--chrome'), 'a talk-only turn has no tool');
+});
+
 test('only Claude Code offers a talk-only turn, with no tool and none of the owner\'s setup, and refuses one whose init line shows more (R-079, D-169)', () => {
   assert.deepEqual(harnesses().filter((h) => h.offers().knobs.includes('talk')).map((h) => h.name), ['Claude Code'], 'Codex and the ACP agents cannot prove a turn with no tool');
   const args = claudeArgs({ settings: '/s.json', session: 's', resume: false, schema: {}, talk: true, own: true, mcp: '/m.json', skills: '/k', claudeMd: '/c.md', mode: 'auto' });

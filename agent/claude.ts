@@ -89,8 +89,9 @@ export function claudeArgs({ settings, session, resume, schema, claudeMd, skills
   if (talk) return ['-p', '--input-format', 'stream-json', '--restricted', '--safe-mode', '--tools', '', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence', '--permission-prompts', 'none', ...tail];
   const asking = mcp ? ['--mcp-config', mcp, '--permission-prompt-tool', APPROVE_TOOL, '--disallowedTools', APPROVE_TOOL] : ['--permission-prompts', 'none'];
   // The owner's own setup, as their terminal runs it: their settings, hooks, plugins, MCP servers,
-  // permission mode and rules load, and WebChat's endpoint only joins them to ask (D-157).
-  if (own) return ['-p', '--input-format', 'stream-json', ...(mode ? ['--permission-mode', mode] : []), ...asking, ...tail];
+  // permission mode and rules load, and WebChat's endpoint only joins them to ask (D-157). A -p run
+  // loads Claude in Chrome only with --chrome, as the owner's terminal does with /chrome (D-174).
+  if (own) return ['-p', '--input-format', 'stream-json', '--chrome', ...(mode ? ['--permission-mode', mode] : []), ...asking, ...tail];
   return [
     '-p',
     '--input-format',
