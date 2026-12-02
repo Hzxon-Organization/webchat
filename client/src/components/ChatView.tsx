@@ -526,7 +526,7 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
                     variant="ghost"
                     size="sm"
                     icon={<AlertIcon width={14} height={14} />}
-                    label="Not sent. Tap to retry."
+                    label="Not sent. Try again"
                     onClick={() => retryMessage(message)}
                   />
                   <Button variant="ghost" size="sm" label="Remove" onClick={() => discardMessage(message)} />
