@@ -48,3 +48,28 @@ export const pairingFor = (text: unknown, origin: string) => {
   const at = text.lastIndexOf('#');
   return text.slice(0, at) === origin && /^[0-9a-f]{4}(-[0-9a-f]{4}){7}$/.test(text.slice(at + 1)) ? text : undefined;
 };
+
+/** The page's background, `--bg` in client/src/styles/base.css, so the window paints it before the page loads. */
+export const BACKGROUND = { light: '#ebeae5', dark: '#0d0c07' };
+
+/** The unread count in a title the page sets, `(N) WebChat`, or none for a title that is not the count, such as an urgent message's flashing name. */
+export const badgeCount = (title: string) => {
+  if (title === 'WebChat') return 0;
+  const count = /^\((\d+)\) WebChat$/.exec(title)?.[1];
+  return count ? Number(count) : undefined;
+};
+
+/** What the window shows when the page does not load. Its link back is a navigation the window allows, so it needs no script. */
+export const offlinePage = (origin: string) =>
+  `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><meta charset="utf-8"><title>WebChat is offline</title>
+<style>
+:root { color-scheme: light dark; --bg: ${BACKGROUND.light}; --text: #26251e; --muted: #6b6a62; --accent: #c2410c; --on-accent: #ffffff; }
+@media (prefers-color-scheme: dark) { :root { --bg: ${BACKGROUND.dark}; --text: #edecec; --muted: #a3a199; --accent: #f97a3d; --on-accent: #14120b; } }
+body { margin: 0; min-height: 100vh; display: grid; place-content: center; justify-items: center; padding: 24px; box-sizing: border-box; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, sans-serif; text-align: center; }
+h1 { font-size: 20px; margin: 0 0 8px; }
+p { color: var(--muted); max-width: 26em; margin: 0 auto 20px; }
+a { display: inline-block; padding: 8px 20px; border-radius: 6px; background: var(--accent); color: var(--on-accent); text-decoration: none; font-weight: 600; }
+</style>
+<h1>WebChat can’t reach its server</h1>
+<p>Check your connection. WebChat runs over Tailscale, so if Tailscale is off, turn it on, then retry.</p>
+<a href="${origin}/">Retry</a>`)}`;

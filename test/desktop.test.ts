@@ -12,7 +12,7 @@ import { test } from 'node:test';
 import { agentSocket } from '../agent/socket.ts';
 import { AppAgent, repoTs } from '../desktop/agent.ts';
 import { Channel } from '../desktop/channel.ts';
-import { appOrigin, debugPort, mayBridge, mayNavigate, mayOpenWindow, mayUse, opensOutside, ORIGIN, pairingFor, testPick } from '../desktop/policy.ts';
+import { appOrigin, badgeCount, debugPort, mayBridge, mayNavigate, mayOpenWindow, mayUse, offlinePage, opensOutside, ORIGIN, pairingFor, testPick } from '../desktop/policy.ts';
 import { newPairingCode } from '../shared/e2ee.ts';
 import { waitFor } from './agentHelpers.ts';
 
@@ -55,6 +55,20 @@ test('the bridge hands the agent only a pairing code from the built-in origin', 
   for (const text of [`https://evil.example#${code}`, `${ORIGIN}/#${code}`, `${ORIGIN}#${code}x`, `${ORIGIN}#`, code, 42, undefined]) {
     assert.equal(pairingFor(text, ORIGIN), undefined, String(text));
   }
+});
+
+test('the Dock badge follows the unread count in the page’s title and keeps it while an urgent name flashes', () => {
+  assert.equal(badgeCount('(3) WebChat'), 3);
+  assert.equal(badgeCount('WebChat'), 0);
+  for (const title of ['URGENT: Alice', 'WebChat is offline', 'GitHub', '(3) WebChat extra']) assert.equal(badgeCount(title), undefined, title);
+});
+
+test('a page that does not load leaves a page that says so and links back to the origin', () => {
+  const page = decodeURIComponent(offlinePage(ORIGIN).replace(/^data:text\/html;charset=utf-8,/, ''));
+  assert.ok(page.includes(`<a href="${ORIGIN}/">Retry</a>`));
+  assert.ok(mayNavigate(`${ORIGIN}/`, ORIGIN), 'Retry is a navigation the window allows');
+  assert.ok(page.includes('Tailscale') && page.includes('prefers-color-scheme: dark'));
+  assert.ok(!page.includes('<script'), 'it runs nothing');
 });
 
 test('the agent’s socket is a file in its folder, and a named pipe per folder on Windows', () => {

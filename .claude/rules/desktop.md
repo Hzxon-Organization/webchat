@@ -10,7 +10,7 @@ docs/decisions.md that explains it.
 
 - The app shows one origin, `ORIGIN` in `desktop/policy.ts`, and nothing else names it. A new address needs a new release (D-168).
 - `WEBCHAT_DESKTOP_URL` points the app at a local server for work on it; a packaged app ignores it (D-168).
-- DevTools (`debugPort`) and the stand-in folder window (`testPick`) are for work on the app only, and an unpackaged app keeps the `WebChat Dev` data folder. A packaged app never opens a DevTools port: it holds the owner's keys (D-178).
+- DevTools (`debugPort`) and the stand-in folder window (`testPick`) are for work on the app only, and an unpackaged app keeps the `WebChat Dev` data folder, or the one `--user-data-dir` names. A packaged app never opens a DevTools port: it holds the owner's keys (D-178).
 - Every rule of the window is a function in `desktop/policy.ts`, which imports no Electron, so `test/desktop.test.ts` reads it (D-168).
 - The window keeps context isolation, the sandbox and no Node integration. The preload is a plain CommonJS script whose `require` loads only Electron (D-168).
 - The bridge is offered only to the built-in origin, by the preload, and the main process checks the sender's origin again on every call (D-168).
@@ -23,3 +23,5 @@ docs/decisions.md that explains it.
 - What the agent says goes only to windows whose main frame shows the built-in origin (D-168).
 - For work on the app, it runs the repository's agent through tsx's own program (`repoTs`), never `node --import tsx`: the agent starts itself again from a harness's folder, where a bare `tsx` does not resolve (D-168).
 - `overrides` pins `tar` to 8 for electron-builder, which still asks for 7, because every fix for tar 7's advisories is in 8 only. Tar 8 dropped Node streams, so node-gyp's download of headers breaks: the app takes no native module while the override stands. Drop it once electron-builder asks for tar 8.
+- On macOS, closing the window hides it and only Quit ends the app; the page keeps `backgroundThrottling: false` so it checks in while hidden. Windows and Linux quit on close, since there is no tray (D-179).
+- The menu offers Reload and DevTools only in an unpackaged app; a packaged one holds the owner's keys (D-178).
