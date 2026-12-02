@@ -1,16 +1,15 @@
 import { useMemo, useState } from 'react';
-import { Banner } from '@astryxdesign/core/Banner';
-import { Button } from '@astryxdesign/core/Button';
-import { List } from '@astryxdesign/core/List';
-import { Text } from '@astryxdesign/core/Text';
-import { TextInput } from '@astryxdesign/core/TextInput';
 import { LIMITS } from '../../../shared/types';
 import { createProject, openConversation, startDirectChat, startGroupChat } from '../chat';
 import { useAppState } from '../store';
+import { Banner } from '../ui/Banner';
+import { Field } from '../ui/Field';
+import { List } from '../ui/List';
 import { Avatar } from './Avatar';
 import { Dialog } from './Dialog';
 import { PickItem } from './PickItem';
 import { presenceText } from './format';
+import styles from './NewChatDialog.module.css';
 
 const NO_KEYS = 'Must sign in again to turn on encryption';
 
@@ -76,36 +75,35 @@ export function NewChatDialog({ initialMode = 'person', onClose }: { initialMode
       onClose={onClose}
       footer={
         project ? (
-          <Button
-            variant="primary"
-            onClick={() => void startProject()}
-            isLoading={busy}
-            isDisabled={!groupName.trim()}
-            label="Create project"
-          />
+          <button type="button" className="btn btn-primary" onClick={() => void startProject()} disabled={busy || !groupName.trim()}>
+            Create project
+          </button>
         ) : (
-          <Button variant="primary" onClick={() => void startChat()} isLoading={busy} isDisabled={picked.size === 0} label="Start chat" />
+          <button type="button" className="btn btn-primary" onClick={() => void startChat()} disabled={busy || picked.size === 0}>
+            Start chat
+          </button>
         )
       }
     >
       {(project || picked.size > 1) && (
-        <TextInput
+        <Field
           label={project ? 'Project name' : 'Group name'}
           value={groupName}
-          onChange={(v) => setGroupName(v.slice(0, project ? LIMITS.projectNameLength : LIMITS.groupTitleLength))}
+          maxLength={project ? LIMITS.projectNameLength : LIMITS.groupTitleLength}
+          onChange={setGroupName}
           placeholder={project ? 'Capstone, Thesis, Robotics club' : 'Optional'}
-          hasAutoFocus={project}
+          data-autofocus={project || undefined}
         />
       )}
 
-      <TextInput
-        label="Search people"
-        isLabelHidden
+      <input
+        className="field-input"
+        aria-label="Search people"
         placeholder="Search people"
         type="search"
         value={query}
-        onChange={setQuery}
-        hasAutoFocus={!project}
+        onChange={(e) => setQuery(e.target.value)}
+        data-autofocus={!project || undefined}
       />
 
       {people.length > 0 && (
@@ -127,9 +125,7 @@ export function NewChatDialog({ initialMode = 'person', onClose }: { initialMode
         </div>
       )}
       {people.length === 0 && (
-        <Text as="p" color="secondary">
-          {query ? 'Nobody matches.' : 'No one else has joined yet. Share the site address and the invite code.'}
-        </Text>
+        <p className={styles.empty}>{query ? 'Nobody matches.' : 'No one else has joined yet. Share the site address and the invite code.'}</p>
       )}
 
       {error && <Banner status="error" title={error} />}

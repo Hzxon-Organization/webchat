@@ -1,10 +1,4 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from 'react';
-import { Banner } from '@astryxdesign/core/Banner';
-import { Button } from '@astryxdesign/core/Button';
-import { IconButton } from '@astryxdesign/core/IconButton';
-import { Stack } from '@astryxdesign/core/Stack';
-import { Text } from '@astryxdesign/core/Text';
-import { TextInput } from '@astryxdesign/core/TextInput';
 import type { QuotedMessage } from '../../../shared/e2ee';
 import { githubCardEvent } from '../../../shared/github';
 import { FILE_EXTENSIONS, FILE_TYPE_LIST, isPhotoType, LIMITS, RUN_PICKUP_MS, type CardNoteDTO, type FileDTO, type GithubCardDTO, type PullCardDTO, type PullEvent, type RunReport, type RunRequest, type UserDTO } from '../../../shared/types';
@@ -15,8 +9,11 @@ import { cancelRun, discardMessage, loadDraft, loadOlder, quoteOf, react, retryM
 import { downloadFile, formatSize, isExpired, openFile, prepareFile, RefusedFileError, type Attachment } from '../files';
 import type { ChatConversation, ChatMessage } from '../e2ee/keyring';
 import { actions, chatTitle, otherMemberId, senderName, store, useAppState, type MessageReactions, type State } from '../store';
+import { Banner } from '../ui/Banner';
+import { IconButton } from '../ui/IconButton';
 import { Avatar, nameColor } from './Avatar';
 import { chatText, dayLabel, formatTime, presenceText } from './format';
+import styles from './ChatView.module.css';
 import {
   AlertIcon,
   ArrowUpIcon,
@@ -146,22 +143,18 @@ export function ChatView({ conversation, onAddPeople, onMembers }: ChatViewProps
         ) : (
           <Avatar name={title} seed={otherId ?? conversation.id + 3} size={36} online={otherId ? users[otherId]?.online : false} />
         )}
-        <Stack gap={0} className="chat-header-text">
-          <Text weight="semibold" maxLines={1}>
-            {title}
-          </Text>
-          <Text type="supporting" color="secondary" maxLines={1}>
-            {subtitle}
-          </Text>
-        </Stack>
-        <Stack direction="horizontal" gap={0.5}>
+        <div className="chat-header-text">
+          <strong>{title}</strong>
+          <span>{subtitle}</span>
+        </div>
+        <div className={styles.tools}>
           {membersOf && (
             <>
-              <IconButton variant="ghost" label="Members" tooltip="Members" onClick={() => onMembers(membersOf)} icon={<UsersIcon />} />
+              <IconButton variant="ghost" label="Members" onClick={() => onMembers(membersOf)} icon={<UsersIcon />} />
               <IconButton
                 variant="ghost"
                 label="Add people"
-                tooltip="Add people"
+               
                 onClick={() => onAddPeople(membersOf)}
                 icon={<UserPlusIcon />}
               />
@@ -170,7 +163,6 @@ export function ChatView({ conversation, onAddPeople, onMembers }: ChatViewProps
           <IconButton
             variant="ghost"
             label={conversation.muted ? 'Unmute' : 'Mute'}
-            tooltip={conversation.muted ? 'Unmute' : 'Mute'}
             onClick={() => void setMuted(conversation.id, !conversation.muted)}
             icon={conversation.muted ? <BellOffIcon /> : <BellIcon />}
           />
@@ -178,7 +170,7 @@ export function ChatView({ conversation, onAddPeople, onMembers }: ChatViewProps
             <IconButton
               variant="ghost"
               label="Search this chat"
-              tooltip="Search this chat"
+             
               onClick={() => setQuery((q) => (q === null ? '' : null))}
               icon={<SearchIcon />}
             />
@@ -186,36 +178,39 @@ export function ChatView({ conversation, onAddPeople, onMembers }: ChatViewProps
           <IconButton
             variant="ghost"
             label={allVerified ? 'Verified. Encryption and security codes' : 'Encryption and security codes'}
-            tooltip={allVerified ? 'Verified. Encryption and security codes' : 'Encryption and security codes'}
             onClick={() => setShowCodes(true)}
             icon={<ShieldIcon className={allVerified ? 'shield-verified' : undefined} />}
           />
-        </Stack>
+        </div>
       </header>
       {changed.length > 0 && (
         <Banner
           status="warning"
           container="section"
           title={`${changed.join(', ')}’s security code changed. Check it with them before trusting new messages.`}
-          endContent={<Button size="sm" label="Check" onClick={() => setShowCodes(true)} />}
+          endContent={
+            <button type="button" className="btn btn-secondary sm" onClick={() => setShowCodes(true)}>
+              Check
+            </button>
+          }
         />
       )}
       {query !== null && (
-        <Stack direction="horizontal" gap={1} vAlign="center" className="chat-search">
-          <TextInput
-            type="search"
-            label="Search this chat"
-            isLabelHidden
-            placeholder="Search this chat"
-            startIcon={SearchIcon}
-            hasAutoFocus
-            width="100%"
-            value={query}
-            onChange={setQuery}
-            onKeyDown={(e) => e.key === 'Escape' && setQuery(null)}
-          />
+        <div className="chat-search">
+          <label className="side-search">
+            <SearchIcon width={16} height={16} />
+            <input
+              type="search"
+              aria-label="Search this chat"
+              placeholder="Search this chat"
+              autoFocus
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => e.key === 'Escape' && setQuery(null)}
+            />
+          </label>
           <IconButton variant="ghost" label="Close search" onClick={() => setQuery(null)} icon={<CloseIcon />} />
-        </Stack>
+        </div>
       )}
       <MessageList conversation={conversation} filter={query?.trim().toLowerCase() ?? ''} onShowCodes={() => setShowCodes(true)} onReply={setReplyTo} />
       <Composer
@@ -362,19 +357,15 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
         </button>
       )}
       {loaded && !complete && (
-        <Stack hAlign="center">
-          <Button variant="ghost" size="sm" onClick={() => void showOlder()} isLoading={loadingOlder} label="Show earlier messages" />
-        </Stack>
+        <button type="button" className={`btn btn-quiet ${styles.older}`} onClick={() => void showOlder()} disabled={loadingOlder}>
+          Show earlier messages
+        </button>
       )}
       {filter && shown.length === 0 && (
-        <Stack padding={10} hAlign="center">
-          <Text color="secondary">No loaded message matches.</Text>
-        </Stack>
+        <p className={styles.empty}>No loaded message matches.</p>
       )}
       {messages.length === 0 && complete && (
-        <Stack padding={10} hAlign="center">
-          <Text color="secondary">No messages yet. Say hello.</Text>
-        </Stack>
+        <p className={styles.empty}>No messages yet. Say hello.</p>
       )}
       {shown.map((message, i) => {
         const previous = shown[i - 1];
@@ -461,13 +452,13 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
                     <IconButton
                       size="sm"
                       label="React"
-                      tooltip="React"
+                     
                       onClick={() => setTrayFor((current) => (current === message.id ? null : message.id))}
                       icon={<SmilePlusIcon width={17} height={17} />}
                     />
-                    <IconButton size="sm" label="Reply" tooltip="Reply" onClick={() => onReply(message)} icon={<ReplyIcon width={17} height={17} />} />
+                    <IconButton size="sm" label="Reply" onClick={() => onReply(message)} icon={<ReplyIcon width={17} height={17} />} />
                     {copyable && (
-                      <IconButton size="sm" label="Copy text" tooltip="Copy text" onClick={() => void copyText(message.text)} icon={<CopyIcon width={17} height={17} />} />
+                      <IconButton size="sm" label="Copy text" onClick={() => void copyText(message.text)} icon={<CopyIcon width={17} height={17} />} />
                     )}
                   </span>
                 )}
@@ -526,16 +517,15 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
               </div>
               {marks && <ReactionChips marks={marks} target={message} onToggle={(emoji) => void react(message, emoji)} />}
               {status === 'failed' && (
-                <Stack direction="horizontal" gap={1} hAlign={mine ? 'end' : 'start'}>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    icon={<AlertIcon width={14} height={14} />}
-                    label="Not sent. Try again"
-                    onClick={() => retryMessage(message)}
-                  />
-                  <Button variant="ghost" size="sm" label="Remove" onClick={() => discardMessage(message)} />
-                </Stack>
+                <div className={`${styles.failed} ${mine ? styles.mine : ''}`}>
+                  <button type="button" className="btn btn-quiet" onClick={() => retryMessage(message)}>
+                    <AlertIcon width={14} height={14} />
+                    Not sent. Try again
+                  </button>
+                  <button type="button" className="btn btn-quiet" onClick={() => discardMessage(message)}>
+                    Remove
+                  </button>
+                </div>
               )}
             </div>
           </Fragment>
@@ -603,14 +593,16 @@ export function FileBubble({ file, sentAt }: { file: FileDTO; sentAt: number }) 
           <FileIcon width={22} height={22} />
           {about}
           {!gone && (
-            <Button
-              size="sm"
-              isDisabled={!file.id}
+            <button
+              type="button"
+              className="btn btn-secondary sm"
+              disabled={!file.id}
               onClick={() => void downloadFile(file).catch(fail)}
               aria-label={`Download ${file.name}`}
-              icon={<DownloadIcon width={16} height={16} />}
-              label="Download"
-            />
+            >
+              <DownloadIcon width={16} height={16} />
+              Download
+            </button>
           )}
         </span>
       )}
@@ -684,14 +676,16 @@ function RunCard({ run, state, users, onCancel }: { run: RunRequest; state: RunR
       </span>
       {state?.note && <span className="pull-people">{state.note}</span>}
       {going && onCancel && (
-        <Button
-          size="sm"
-          label="Cancel"
+        <button
+          type="button"
+          className="btn btn-secondary sm"
           onClick={(e) => {
             e.stopPropagation();
             onCancel();
           }}
-        />
+        >
+          Cancel
+        </button>
       )}
     </span>
   );
@@ -947,13 +941,11 @@ function Composer({ conversationId, addressee, blockedReason, replyTo, onCancelR
       {replyTo && (
         <div className="composer-reply">
           <Quote quote={quoteOf(replyTo)} original={replyTo} />
-          <IconButton variant="ghost" label="Cancel reply" tooltip="Cancel reply" onClick={onCancelReply} icon={<CloseIcon width={18} height={18} />} />
+          <IconButton variant="ghost" label="Cancel reply" onClick={onCancelReply} icon={<CloseIcon width={18} height={18} />} />
         </div>
       )}
       {fileProblem && (
-        <Text as="p" type="supporting" color="secondary">
-          {fileProblem}
-        </Text>
+        <p className={styles.note}>{fileProblem}</p>
       )}
       {notMember && <Banner status="warning" title={notMember} />}
       {attachment && (
@@ -963,7 +955,7 @@ function Composer({ conversationId, addressee, blockedReason, replyTo, onCancelR
             <span className="file-name">{attachment.file.name}</span>
             <span className="file-size">{formatSize(attachment.file.size)} · Kept for 7 days</span>
           </span>
-          <IconButton variant="ghost" label="Remove file" tooltip="Remove file" onClick={() => setAttachment(null)} icon={<CloseIcon width={18} height={18} />} />
+          <IconButton variant="ghost" label="Remove file" onClick={() => setAttachment(null)} icon={<CloseIcon width={18} height={18} />} />
         </div>
       )}
       <button

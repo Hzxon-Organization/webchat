@@ -1,6 +1,4 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Stack } from '@astryxdesign/core/Stack';
-import { Text } from '@astryxdesign/core/Text';
 import { Theme } from '@astryxdesign/core/theme';
 import { openConversation } from './chat';
 import type { ChatDoc } from './e2ee/keyring';
@@ -165,11 +163,9 @@ function ChatLayout() {
           <ChatView key={active.id} conversation={active} onAddPeople={addPeople} onMembers={showMembers} />
         ) : (
           <section className="chat chat-empty">
-            <Stack gap={3} hAlign="center" maxWidth={420} className="chat-empty-card">
-              <Text as="p" color="secondary" justify="center">
-                End-to-end encrypted chats, project channels and boards. Pick one from the sidebar to start.
-              </Text>
-            </Stack>
+            <div className="chat-empty-card">
+              <p>End-to-end encrypted chats, project channels and boards. Pick one from the sidebar to start.</p>
+            </div>
           </section>
         )}
       </div>

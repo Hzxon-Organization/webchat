@@ -508,9 +508,18 @@
 /* Search in a chat: a field under the header that narrows the loaded messages. */
 
 .chat-search {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   padding: 6px 8px 6px 16px;
   border-bottom: 1px solid var(--line);
   background: var(--panel);
+}
+
+/* The sidebar's search field, filling the row. */
+.chat-search .side-search {
+  flex: 1;
+  margin: 0;
 }
 
 /* Empty chat pane */
@@ -531,7 +540,7 @@
 }
 
 .chat-empty-card p {
-  margin: 0 0 8px;
+  margin: 0;
 }
 
 /* Urgent alert */
