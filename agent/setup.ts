@@ -6,7 +6,6 @@
 // locked room of an earlier release (agent/lockroom.ts), which only uninstall still reaches. Nothing
 // here changes a security setting: where one blocks the agent, it prints the fix.
 import { execFile, spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { existsSync, openSync, realpathSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -20,12 +19,9 @@ import { AGENT_RELEASES, HARNESS_ROW_WORDS, HARNESS_WARNING, harnessRow, type Co
 import { Api } from './api.ts';
 import { onPath } from './claude.ts';
 import { AgentClient, readPairing, type AccountFile } from './client.ts';
-import { BROWSER_ASSET } from './browser.ts';
-import { ghAsset, pinnedArchive } from './gh.ts';
 import { harnessFinder, SUPPORTED, supported } from './harnesses.ts';
-import { sha256 } from './keep.ts';
 import {
-  bootstrap, createPlan, foldersPlan, browserPlan, freeIds, ghPlan, idsOf, inspectRoom, layoutFor, programOf, programPlan, quoted, realRoot, RELEASE, runAll, selfRoot, uninstallPlan, updaterTimerUnit, xml,
+  bootstrap, inspectRoom, layoutFor, programOf, quoted, realRoot, RELEASE, runAll, selfRoot, uninstallPlan, updaterTimerUnit, xml,
   type Layout, type Read, type Root,
 } from './lockroom.ts';
 import { callRoom, type RoomStatus } from './room.ts';
@@ -405,29 +401,6 @@ async function openSudo() {
   await inherit('sudo', ['-v']);
   const keep = setInterval(() => void run('sudo', ['-n', '-v']).catch(() => undefined), 60_000);
   return () => clearInterval(keep);
-}
-
-/** The program's bytes, read again now and checked against the hash taken when setup started, so a swap in between is caught. */
-export async function verifiedProgram(program: string, hash: string) {
-  const bytes = await fs.readFile(program);
-  if (createHash('sha256').update(bytes).digest('hex') !== hash) throw new Error(`${program} changed while setup ran, so setup did not install it. Run setup again.`);
-  return bytes;
-}
-
-/**
- * The locked room's account and groups, folders, and root-owned program and `gh`, as setup built them
- * before D-166. No command reaches it: test/room.real.test.ts keeps it. `look` reads the system's lists.
- */
-export async function buildRoom(
-  root: Root,
-  layout: Layout,
-  { owner, program, hash, look = read, gh = () => pinnedArchive(ghAsset(process.platform, os.arch())!), browser = () => pinnedArchive(BROWSER_ASSET) }: { owner: string; program: string; hash: string; look?: Read; gh?: () => Promise<Buffer>; browser?: () => Promise<Buffer> },
-) {
-  const ids = layout.platform === 'darwin' ? freeIds([...idsOf((await look(['dscl', '.', '-list', '/Users', 'UniqueID'])) ?? ''), ...idsOf((await look(['dscl', '.', '-list', '/Groups', 'PrimaryGroupID'])) ?? '')], 2) : [];
-  await runAll(root, [...createPlan(layout, owner, await inspectRoom(layout, look), ids), ...foldersPlan(layout), ...programPlan(layout, await verifiedProgram(program, hash))]);
-  if ((await sha256(programOf(layout))) !== hash) throw new Error(`${programOf(layout)} is not the program you ran. Run setup again.`);
-  await root(ghPlan(layout, await gh()));
-  await root(browserPlan(layout, await browser()));
 }
 
 export async function setup(pasted: string | undefined, { home, program, ask = askLine, layout = defaultLayout() }: Options) {

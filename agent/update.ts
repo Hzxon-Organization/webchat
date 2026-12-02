@@ -11,12 +11,11 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { isSea } from 'node:sea';
 import { setTimeout as sleep } from 'node:timers/promises';
 import pkg from '../package.json' with { type: 'json' };
 import { AGENT_RELEASES, type ConfigDTO } from '../shared/types.ts';
 import { Api } from './api.ts';
-import { cleanupPlan, layoutFor, programOf, put, RELEASE, restartPlan, rollbackPlan, runAll, selfRoot, servicePlan, socketOf, stagedOf, stagePlan, stateOf, swapPlan, unitText, updateConfigOf, type Cmd, type Layout, type Root } from './lockroom.ts';
+import { cleanupPlan, layoutFor, programOf, put, RELEASE, restartPlan, rollbackPlan, runAll, servicePlan, socketOf, stagedOf, stagePlan, stateOf, swapPlan, unitText, updateConfigOf, type Cmd, type Layout, type Root } from './lockroom.ts';
 import { askUpdater } from './room.ts';
 import { messageOf } from './runs.ts';
 
@@ -258,13 +257,3 @@ export async function tick({ layout: l, root, version = pkg.version, fetcher = f
  * room's service file; the owner's login services are setup's.
  */
 export const ownLayout = (home: string): Layout => ({ ...layoutFor(process.platform === 'darwin' ? 'darwin' : 'linux'), programDir: path.join(home, 'bin'), ipc: home, unit: '', rootUid: process.getuid!() });
-
-/** `webchat-agent update`: the layout comes from the settings file next to the program, which only root could have written. */
-export async function runUpdate() {
-  const program = process.execPath;
-  if (!isSea() || process.getuid?.() !== 0) throw new Error('The updater runs as root from the installed program: `webchat-agent setup` installs it.');
-  const { suffix } = await readConfig(path.join(path.dirname(program), 'update.json'), 0);
-  const layout = layoutFor(process.platform === 'darwin' ? 'darwin' : 'linux', suffix);
-  if (programOf(layout) !== program) throw new Error(`${program} is not the program in ${layout.programDir}.`);
-  await tick({ layout, root: selfRoot });
-}

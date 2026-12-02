@@ -89,7 +89,7 @@ jobs:
         run: npm ci && npm run typecheck
 
   # The locked room is out of use (D-166): no command builds one, and the program's keyholder command
-  # only idles, so test/room.real.test.ts is skipped. "Protect main" still requires this check, so
+  # only idles, so nothing tests a real room. "Protect main" still requires this check, so
   # the job stays and passes at once until the owner drops it from the ruleset, then it goes.
   room:
     runs-on: [self-hosted, linux]

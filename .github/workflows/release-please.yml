@@ -25,33 +25,6 @@ jobs:
       created: ${{ steps.release.outputs.release_created }}
       tag: ${{ steps.release.outputs.tag_name }}
 
-  # Ships the Claude Code plugin on the `plugin` branch, which is its marketplace: the plugin folder
-  # as the release's tag has it. The plugin is skills only now, with no program to build, since the
-  # agent runs from `webchat-agent setup` (docs/decisions/locked-room.md). Each release adds one commit there.
-  plugin:
-    needs: release-please
-    if: needs.release-please.outputs.created == 'true'
-    runs-on: [self-hosted, linux]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.release-please.outputs.tag }}
-      - env:
-          TAG: ${{ needs.release-please.outputs.tag }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          # The runner keeps its folders between jobs and empties only this one. Detached, since a
-          # worktree an earlier job left may still hold the branch (docs/decisions/self-hosted-ci.md).
-          dist=$RUNNER_TEMP/plugin
-          git worktree prune
-          if git fetch -q origin plugin; then git worktree add -q --detach "$dist" FETCH_HEAD; else git worktree add -q --orphan "$dist"; fi
-          rsync -a --delete --exclude .git plugin/ "$dist"/
-          cd "$dist"
-          git add -A
-          git commit -q -m "build(plugin): Ship $TAG"
-          git push -q origin HEAD:refs/heads/plugin
-
   # Builds the agent as one file per OS and processor, with Node inside, each on its own kind of
   # machine, where it must print the release before it ships with its checksum. One of them also
   # adds the install script, with this release's address (docs/decisions/agent-install.md).

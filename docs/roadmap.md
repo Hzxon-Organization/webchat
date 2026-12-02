@@ -361,19 +361,6 @@ the link already has.
 Done when: every corner uses a radius token from `base.css`, or client.md and D-083 name the
 corners that may differ and why.
 
-### K-95: A cancelled room job leaves the test room installed until the next one
-
-Status: Idea. Found on 2026-11-30 by the review that made the real room test remove what a cancelled run left.
-
-Why: the `room` job of `ci.yml` builds a real `_webchattest` account with its folders, its
-keyholder service and a timer that runs the test's build as root, on the owner's Linux server
-(`test/room.real.test.ts`). The test removes them in `finally`, which a cancelled job, the job's
-timeout or node's `--test-timeout` under `--test-force-exit` skips. The next run now removes them
-before it starts. But the job runs only when the agent changes, so they can stay for days.
-
-Done when: the job has a cleanup step with `if: always()` that removes a room of setup's own under
-the `test` layout, as the test's `finally` does, and a cancelled run leaves nothing behind.
-
 ### K-96: A run's progress still counts as unread and rings Bark
 
 Status: Idea. Found on 2026-11-30 in a code review. The page's half is fixed in #324.
@@ -521,6 +508,19 @@ Done when: a Claude Code agent behaves as before and the tests pass; Settings li
 harnesses the laptop has, each with its state and knobs; a card run and a conversation each
 show the harness the owner picked; a request from an old page runs on the host harness; a
 request naming a harness that is not enabled fails with the reason.
+
+### K-95: A cancelled room job leaves the test room installed until the next one
+
+Status: Dropped on 2026-12-02 in #367. The real room test is gone with the code that built a room, and the `room` job only echoes a line, so no run makes a room to leave behind.
+
+Why: the `room` job of `ci.yml` builds a real `_webchattest` account with its folders, its
+keyholder service and a timer that runs the test's build as root, on the owner's Linux server
+(`test/room.real.test.ts`). The test removes them in `finally`, which a cancelled job, the job's
+timeout or node's `--test-timeout` under `--test-force-exit` skips. The next run now removes them
+before it starts. But the job runs only when the agent changes, so they can stay for days.
+
+Done when: the job has a cleanup step with `if: always()` that removes a room of setup's own under
+the `test` layout, as the test's `finally` does, and a cancelled run leaves nothing behind.
 
 ### K-77: picomatch has a ReDoS advisory with no patched release
 
