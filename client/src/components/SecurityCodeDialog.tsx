@@ -1,16 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Banner } from '@astryxdesign/core/Banner';
-import { Button } from '@astryxdesign/core/Button';
-import { Heading } from '@astryxdesign/core/Heading';
-import { Stack } from '@astryxdesign/core/Stack';
-import { Text } from '@astryxdesign/core/Text';
 import { safetyCode } from '../../../shared/e2ee';
 import type { UserDTO } from '../../../shared/types';
 import { verifyKeys } from '../chat';
 import { keyring, type ChatConversation } from '../e2ee/keyring';
 import { actions, useAppState } from '../store';
+import { Banner } from '../ui/Banner';
 import { Dialog } from './Dialog';
 import { ShieldIcon } from './icons';
+import styles from './SecurityCodeDialog.module.css';
 
 const VerifiedBadge = () => (
   <span className="verified-badge">
@@ -74,33 +71,45 @@ export function SecurityCodeDialog({ conversation, onClose }: { conversation: Ch
         single?.code && (
           <>
             {verified[single.userId] && <VerifiedBadge />}
-            <Button label="Close" onClick={onClose} />
+            <button type="button" className="btn btn-secondary" onClick={onClose}>
+              Close
+            </button>
             {!verified[single.userId] && (
-              <Button
-                variant="primary"
-                label="Mark as verified"
+              <button
+                type="button"
+                className="btn btn-primary"
                 onClick={() => {
                   verify(single);
                   onClose();
                 }}
-              />
+              >
+                Mark as verified
+              </button>
             )}
           </>
         )
       }
     >
-      <Text as="p">
+      <p className={styles.text}>
         {single
           ? `Compare this code with the one on ${single.name.split(' ')[0]}’s phone, in person or on a call. If they match, nobody is reading in between.`
           : 'Compare the code with each person, in person or on a call. If they match, nobody is reading in between.'}
-      </Text>
+      </p>
       {rows.map((row) => (
-        <Stack key={row.userId} as="section" gap={2}>
+        <section key={row.userId} className={styles.row}>
           {!single && (
-            <Stack direction="horizontal" vAlign="center" hAlign="between">
-              <Heading level={3}>{row.name}</Heading>
-              {verified[row.userId] ? <VerifiedBadge /> : row.code && <Button size="sm" label="Mark as verified" onClick={() => verify(row)} />}
-            </Stack>
+            <div className={styles.head}>
+              <h3 className={styles.name}>{row.name}</h3>
+              {verified[row.userId] ? (
+                <VerifiedBadge />
+              ) : (
+                row.code && (
+                  <button type="button" className="btn btn-secondary sm" onClick={() => verify(row)}>
+                    Mark as verified
+                  </button>
+                )
+              )}
+            </div>
           )}
           {row.code ? (
             <p className="security-code-digits" aria-label={`Security code with ${row.name}`}>
@@ -109,9 +118,7 @@ export function SecurityCodeDialog({ conversation, onClose }: { conversation: Ch
               ))}
             </p>
           ) : (
-            <Text as="p" weight="semibold">
-              {row.name} has not set up encryption yet.
-            </Text>
+            <p className={`${styles.text} ${styles.missing}`}>{row.name} has not set up encryption yet.</p>
           )}
           {warnings[row.userId] && (
             <Banner
@@ -120,7 +127,7 @@ export function SecurityCodeDialog({ conversation, onClose }: { conversation: Ch
               description="If you did not expect this, compare the code with them before you mark them as verified."
             />
           )}
-        </Stack>
+        </section>
       ))}
     </Dialog>
   );

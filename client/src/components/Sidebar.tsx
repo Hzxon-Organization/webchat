@@ -1,14 +1,4 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { Banner } from '@astryxdesign/core/Banner';
-import { Button } from '@astryxdesign/core/Button';
-import {
-  DropdownMenu,
-  DropdownMenuDivider,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-} from '@astryxdesign/core/DropdownMenu';
 import type { ProjectDTO } from '../../../shared/types';
 import { agentOf, proposalsWaiting, useAgentThreads } from '../agents';
 import { sound } from '../alerts';
@@ -30,6 +20,8 @@ import {
   type SidebarTab,
   type State,
 } from '../store';
+import { Banner } from '../ui/Banner';
+import { Menu, MenuDivider, MenuGroup, MenuItem, MenuRadioGroup, MenuRadioItem } from '../ui/Menu';
 import { Avatar } from './Avatar';
 import { formatListTime } from './format';
 import {
@@ -214,11 +206,8 @@ function AccountMenu({ className, onNotifications }: { className: string; onNoti
   }
 
   return (
-    <DropdownMenu
+    <Menu
       placement="end"
-      alignment="end"
-      // Astryx caps a menu at 300px, a little under this one's rows, so it scrolled.
-      menuMaxHeight={400}
       renderTrigger={(trigger) => (
         <button {...trigger} type="button" className={`account-tile ${className}`} aria-label={`Your account, ${me.displayName}`}>
           <Avatar name={me.displayName} seed={me.id} size={36} />
@@ -226,22 +215,22 @@ function AccountMenu({ className, onNotifications }: { className: string; onNoti
         </button>
       )}
     >
-      <DropdownMenuGroup title={`${me.displayName} · @${me.username}`}>
-        <DropdownMenuItem label="Notifications" icon={BellIcon} onClick={onNotifications} />
-      </DropdownMenuGroup>
-      <DropdownMenuDivider />
-      <DropdownMenuGroup title="Theme">
-        <DropdownMenuRadioGroup label="Theme" value={theme} onChange={(value) => setColorChoice(value as ColorChoice)}>
-          <DropdownMenuRadioItem value="system" label="System" />
-          <DropdownMenuRadioItem value="light" label="Light" />
-          <DropdownMenuRadioItem value="dark" label="Dark" />
-        </DropdownMenuRadioGroup>
-      </DropdownMenuGroup>
-      <DropdownMenuDivider />
-      <DropdownMenuItem label="Sign out" icon={LogoutIcon} onClick={() => void signOut()} />
-      <DropdownMenuDivider />
-      <DropdownMenuItem label="Delete account" variant="destructive" icon={TrashIcon} onClick={() => void removeAccount()} />
-    </DropdownMenu>
+      <MenuGroup title={`${me.displayName} · @${me.username}`}>
+        <MenuItem label="Notifications" icon={<BellIcon />} onClick={onNotifications} />
+      </MenuGroup>
+      <MenuDivider />
+      <MenuGroup title="Theme">
+        <MenuRadioGroup label="Theme" value={theme} onChange={(value) => setColorChoice(value as ColorChoice)}>
+          <MenuRadioItem value="system" label="System" />
+          <MenuRadioItem value="light" label="Light" />
+          <MenuRadioItem value="dark" label="Dark" />
+        </MenuRadioGroup>
+      </MenuGroup>
+      <MenuDivider />
+      <MenuItem label="Sign out" icon={<LogoutIcon />} onClick={() => void signOut()} />
+      <MenuDivider />
+      <MenuItem label="Delete account" destructive icon={<TrashIcon />} onClick={() => void removeAccount()} />
+    </Menu>
   );
 }
 
@@ -470,7 +459,9 @@ function ProjectSide(props: SideProps) {
             A project gives a team its own channels, like #general for planning and #design for drafts. Everyone in the project can read
             every channel.
           </p>
-          <Button variant="primary" label="New project" onClick={onNewProject} />
+          <button type="button" className="btn btn-primary" onClick={onNewProject}>
+            New project
+          </button>
         </div>
       </>
     );
@@ -479,8 +470,8 @@ function ProjectSide(props: SideProps) {
   return (
     <>
       <header className="side-head">
-        <DropdownMenu
-          menuWidth="min(320px, calc(100vw - 32px))"
+        <Menu
+          width="min(320px, calc(100vw - 32px))"
           renderTrigger={(trigger) => (
             <button {...trigger} type="button" className="switcher" aria-label={`Switch project, now ${project.name}`}>
               <ProjectTile project={project} size={28} />
@@ -489,26 +480,26 @@ function ProjectSide(props: SideProps) {
             </button>
           )}
         >
-          <DropdownMenuGroup title="Your projects">
+          <MenuGroup title="Your projects">
             {sortedProjects.map((p) => (
-              <DropdownMenuItem
+              <MenuItem
                 key={p.id}
                 icon={<ProjectTile project={p} size={26} />}
                 label={p.name}
                 description={`${p.memberIds.length} ${p.memberIds.length === 1 ? 'member' : 'members'}${unreadOf(p.id) ? ` · ${unreadOf(p.id)} new` : ''}`}
-                endContent={
+                end={
                   p.id === project.id ? <CheckMark /> : unreadOf(p.id) > 0 && <span className="side-dot" aria-label="Unread" role="img" />
                 }
                 onClick={() => pick(p.id)}
               />
             ))}
-          </DropdownMenuGroup>
-          <DropdownMenuDivider />
-          <DropdownMenuItem label="New project" icon={PlusIcon} onClick={onNewProject} />
-          <DropdownMenuDivider />
-          <DropdownMenuItem label={`${project.name} settings`} icon={<GearIcon />} onClick={() => onMembers(project.id)} />
-          {githubApp && <DropdownMenuItem label="GitHub repositories" icon={GithubIcon} onClick={() => onRepos(project.id)} />}
-        </DropdownMenu>
+          </MenuGroup>
+          <MenuDivider />
+          <MenuItem label="New project" icon={<PlusIcon />} onClick={onNewProject} />
+          <MenuDivider />
+          <MenuItem label={`${project.name} settings`} icon={<GearIcon />} onClick={() => onMembers(project.id)} />
+          {githubApp && <MenuItem label="GitHub repositories" icon={<GithubIcon />} onClick={() => onRepos(project.id)} />}
+        </Menu>
         <SearchButton label="Search this project" onClick={onSearch} />
       </header>
       {banners}
@@ -671,25 +662,9 @@ function MembersFoot({ project, onAddPeople, onMembers }: { project: ProjectDTO;
 
   return (
     <div className="side-foot">
-      <DropdownMenu
-        placement="above"
-        header={
-          <div className="member-peek" aria-label={`${count} members`}>
-            <p className="member-peek-label">
-              {count} {count === 1 ? 'member' : 'members'}
-            </p>
-            {people.map(({ id, user }) => (
-              <div key={id} className="member-peek-row">
-                <Avatar name={user?.displayName ?? 'Someone'} seed={id} size={26} />
-                <span className="member-peek-name">
-                  {user?.displayName ?? 'Someone'}
-                  {id === me?.id && <small>You</small>}
-                </span>
-                <small>{id === project.ownerId ? 'Owner' : user?.agentOwner != null ? 'Agent' : 'Member'}</small>
-              </div>
-            ))}
-          </div>
-        }
+      {/* Opens beside the row, where the peek fits; a phone falls back to below, lifted to fit. */}
+      <Menu
+        placement="end"
         renderTrigger={(trigger) => (
           <button {...trigger} type="button" className="side-row">
             <UsersIcon width={18} height={18} />
@@ -698,10 +673,26 @@ function MembersFoot({ project, onAddPeople, onMembers }: { project: ProjectDTO;
           </button>
         )}
       >
-        <DropdownMenuItem label="Add Member" icon={PlusIcon} onClick={onAddPeople} />
-        <DropdownMenuDivider />
-        <DropdownMenuItem label="Manage members" icon={<GearIcon />} onClick={onMembers} />
-      </DropdownMenu>
+        <div className="member-peek" role="group" aria-label={`${count} members`}>
+          <p className="member-peek-label">
+            {count} {count === 1 ? 'member' : 'members'}
+          </p>
+          {people.map(({ id, user }) => (
+            <div key={id} className="member-peek-row">
+              <Avatar name={user?.displayName ?? 'Someone'} seed={id} size={26} />
+              <span className="member-peek-name">
+                {user?.displayName ?? 'Someone'}
+                {id === me?.id && <small>You</small>}
+              </span>
+              <small>{id === project.ownerId ? 'Owner' : user?.agentOwner != null ? 'Agent' : 'Member'}</small>
+            </div>
+          ))}
+        </div>
+        <MenuDivider />
+        <MenuItem label="Add Member" icon={<PlusIcon />} onClick={onAddPeople} />
+        <MenuDivider />
+        <MenuItem label="Manage members" icon={<GearIcon />} onClick={onMembers} />
+      </Menu>
     </div>
   );
 }
@@ -732,34 +723,16 @@ function RowMenu(props: {
   }
 
   return (
-    <DropdownMenu
-      alignment="end"
+    <Menu
       renderTrigger={(trigger) => (
         <button {...trigger} type="button" className="btn btn-icon sm side-more" aria-label={`Options for ${name}`} title="Options">
           <MoreIcon width={18} height={18} />
         </button>
       )}
-      items={[
-        ...(onRename
-          ? [
-              {
-                label: 'Rename',
-                icon: <PencilIcon width={16} height={16} />,
-                onClick: onRename,
-              },
-            ]
-          : []),
-        ...(onDelete
-          ? [
-              {
-                label: 'Delete',
-                icon: <TrashIcon width={16} height={16} />,
-                onClick: () => void remove(onDelete),
-              },
-            ]
-          : []),
-      ]}
-    />
+    >
+      {onRename && <MenuItem label="Rename" icon={<PencilIcon />} onClick={onRename} />}
+      {onDelete && <MenuItem label="Delete" icon={<TrashIcon />} onClick={() => void remove(onDelete)} />}
+    </Menu>
   );
 }
 
@@ -789,8 +762,11 @@ function AlertSetupBanner({ onOpen }: { onOpen: () => void }) {
         status="warning"
         container="section"
         title={text}
-        endContent={<Button size="sm" label="Set up" onClick={onOpen} />}
-        isDismissable
+        endContent={
+          <button type="button" className="btn btn-secondary sm" onClick={onOpen}>
+            Set up
+          </button>
+        }
         dismissLabel="Hide this warning"
         onDismiss={() => {
           setClosed(text);

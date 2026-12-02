@@ -509,8 +509,7 @@
 .member-peek {
   display: grid;
   gap: 1px;
-  padding: 6px;
-  border-bottom: 1px solid var(--line);
+  padding: 2px;
 }
 
 .member-peek-label {
