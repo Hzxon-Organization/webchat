@@ -93,8 +93,12 @@ jobs:
           TAG: ${{ needs.release-please.outputs.tag }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          sed "s|@BASE@|https://github.com/${{ github.repository }}/releases/download/$TAG|g" agent/install.sh > install.sh
-          sh scripts/release-upload.sh "$TAG" install.sh
+          base=https://github.com/${{ github.repository }}/releases/download/$TAG
+          sed "s|@BASE@|$base|g" agent/install.sh > install.sh
+          # The desktop app's lines (R-081), at releases/latest/download/, which follows each release.
+          sed "s|@BASE@|$base|g" desktop/install.sh > install-desktop.sh
+          sed "s|@BASE@|$base|g" desktop/install.ps1 > install-desktop.ps1
+          sh scripts/release-upload.sh "$TAG" install.sh install-desktop.sh install-desktop.ps1
 
   # The desktop app's installers and its update feed (R-077), built by desktop.yml for the release's
   # tag. It holds back no other job: nothing needs it, and its failure leaves the release as it is.

@@ -70,3 +70,34 @@ test('a release upload that fails is tried again, replacing what it left, and gi
   assert.equal(down.ran, 1, 'a release with no way up fails the job');
   assert.equal(down.calls.length, 4);
 });
+
+// desktop/install.sh against a release in a folder named for its tag, on the system that runs the
+// tests: it puts that release's app into ~/Applications (R-081).
+const desktop = `${process.platform}-${process.arch}`;
+test('the desktop line installs the app of its own release', { skip: !['darwin-arm64', 'linux-x64'].includes(desktop) }, async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-desktop-'));
+  const tag = path.join(root, 'v9.9.9');
+  const home = path.join(root, 'home');
+  await fs.mkdir(tag);
+  const run = promisify(execFile);
+  if (desktop === 'darwin-arm64') {
+    const app = path.join(root, 'image', 'WebChat.app', 'Contents');
+    await fs.mkdir(app, { recursive: true });
+    await fs.writeFile(path.join(app, 'version'), '9.9.9');
+    await run('hdiutil', ['create', '-quiet', '-srcfolder', path.join(root, 'image'), '-format', 'UDZO', path.join(tag, 'WebChat-9.9.9-arm64.dmg')]);
+  } else {
+    await fs.writeFile(path.join(tag, 'WebChat-9.9.9.AppImage'), '9.9.9');
+  }
+  await fs.mkdir(path.join(home, 'Applications', 'WebChat.app', 'Contents'), { recursive: true });
+  await fs.writeFile(path.join(home, 'Applications', 'WebChat.app', 'Contents', 'old'), '');
+  const script = path.join(root, 'install-desktop.sh');
+  await fs.writeFile(script, (await fs.readFile('desktop/install.sh', 'utf8')).replaceAll('@BASE@', pathToFileURL(tag).href));
+  const { stdout } = await run('sh', [script], { env: { PATH: process.env.PATH, HOME: home } });
+  assert.match(stdout, /Installed WebChat 9\.9\.9/);
+  if (desktop === 'darwin-arm64') {
+    assert.equal(await fs.readFile(path.join(home, 'Applications/WebChat.app/Contents/version'), 'utf8'), '9.9.9');
+    assert.equal(existsSync(path.join(home, 'Applications/WebChat.app/Contents/old')), false, 'the older app is replaced, not merged');
+  } else {
+    assert.equal(await fs.readFile(path.join(home, 'Applications/WebChat.AppImage'), 'utf8'), '9.9.9');
+  }
+});
