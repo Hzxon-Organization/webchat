@@ -1,10 +1,5 @@
 // One conversation with the user's coding agent, as the Coding agents pane shows it and, for a card's
 // run, the card's peek beside the card (the card-run-in-peek decision, proposed in #259).
-import { Banner } from '@astryxdesign/core/Banner';
-import { Button } from '@astryxdesign/core/Button';
-import { IconButton } from '@astryxdesign/core/IconButton';
-import { List, ListItem } from '@astryxdesign/core/List';
-import { Text } from '@astryxdesign/core/Text';
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { LIMITS, switchesSetup, takesControls, type RunRequest, type SessionEventDTO } from '../../../shared/types';
 import { blockedBy, THREAD_STATE, threadProject, WAKE, type Seat, type Thread } from '../agents';
@@ -12,6 +7,10 @@ import { KIND_NAMES } from '../board';
 import { answerPermit, askClone, askFix, cancelRun, discardMessage, loadSteps, retryMessage, saveDraft, tellAgent } from '../chat';
 import type { ChatMessage } from '../e2ee/keyring';
 import { actions, useAppState } from '../store';
+import { Banner } from '../ui/Banner';
+import { IconButton } from '../ui/IconButton';
+import { List, ListItem } from '../ui/List';
+import styles from './Agents.module.css';
 import { FileBubble, useAutoGrow, useDraft } from './ChatView';
 import { formatAgo, formatTime } from './format';
 import { AlertIcon, SendIcon, StopIcon } from './icons';
@@ -61,7 +60,7 @@ export function Box(props: {
   return (
     <>
     {offered.length > 0 && (
-      <List edge="flush">
+      <List>
         {offered.map((c) => (
           <ListItem key={c} label={`/${c}`} onClick={() => edit(`/${c} `)} />
         ))}
@@ -91,15 +90,9 @@ export function Box(props: {
           </button>
         )
       ) : stop && !text.trim() ? (
-        <IconButton variant="primary" label="Stop" icon={<StopIcon />} isDisabled={stop.stopping} onClick={stop.onStop} />
+        <IconButton variant="primary" label="Stop" icon={<StopIcon />} disabled={stop.stopping} onClick={stop.onStop} />
       ) : (
-        <IconButton
-          variant="primary"
-          label="Send"
-          icon={<SendIcon />}
-          onClick={send}
-          isDisabled={!text.trim() || !canSend}
-        />
+        <IconButton variant="primary" label="Send" icon={<SendIcon />} onClick={send} disabled={!text.trim() || !canSend} />
       )}
     </div>
     </>
@@ -242,9 +235,7 @@ export function AgentThread({
             return (
               <div key={message.clientId ?? message.id}>
                 {stepsBefore(i)}
-                <Text as="p" color="secondary">
-                  You asked it to stop.
-                </Text>
+                <p className={styles.muted}>You asked it to stop.</p>
                 {unsent}
               </div>
             );
@@ -298,21 +289,25 @@ export function AgentThread({
             <>
               {message === review && !notNow && (
                 <div className="agents-draft-actions">
-                  <Button
-                    variant="primary"
-                    label="Let the agent fix it"
-                    isDisabled={!!blocked}
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={!!blocked}
                     onClick={() => void askFix(thread.conversationId, request!.id, '', review.id)}
-                  />
-                  <Button label="Not now" onClick={() => setNotNow(true)} />
+                  >
+                    Let the agent fix it
+                  </button>
+                  <button type="button" className="btn btn-secondary" onClick={() => setNotNow(true)}>
+                    Not now
+                  </button>
                 </div>
               )}
               {message === decision && decided && (
                 <div className="agents-draft-actions">
-                  <Button
-                    variant="primary"
-                    label={`Go on with ${decided}`}
-                    isDisabled={!!blocked}
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={!!blocked}
                     onClick={() =>
                       void askFix(
                         thread.conversationId,
@@ -320,15 +315,17 @@ export function AgentThread({
                         `I added the decision as ${decided}. Go on with the work.`,
                       )
                     }
-                  />
+                  >
+                    Go on with {decided}
+                  </button>
                 </div>
               )}
               {message === nocopy && (
                 <div className="agents-draft-actions">
-                  <Button
-                    variant="primary"
-                    label="Clone it"
-                    isDisabled={!!blocked}
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={!!blocked}
                     onClick={() =>
                       void askClone(
                         thread.conversationId,
@@ -336,7 +333,9 @@ export function AgentThread({
                         request ? { request: request.id } : { to: thread.root },
                       )
                     }
-                  />
+                  >
+                    Clone it
+                  </button>
                 </div>
               )}
               {unsent}
@@ -370,15 +369,11 @@ export function AgentThread({
         {liveSteps.length > 0 && <SessionSteps events={liveSteps} />}
         {/* Reasoning is labelled, so it never reads as the answer being written. */}
         {liveText && live!.thinking && (
-          <Text type="label" color="secondary">
-            Thinking
-          </Text>
+          <span className={styles.label}>Thinking</span>
         )}
         {liveText && <SessionSteps events={[{ kind: 'text', title: '', detail: liveText, at: 0 }]} />}
         {working && (
-          <Text as="p" color="secondary">
-            {waiting}
-          </Text>
+          <p className={styles.muted}>{waiting}</p>
         )}
     </>
   );
@@ -388,13 +383,16 @@ export function AgentThread({
         {thread.kind === 'proposal' ? null : thread.state === 'ended' ? (
           <div className="agents-ended">
             <Banner status="info" title="This conversation ended after a day with no reply." />
-            <Button
-              label="Ask again"
+            <button
+              type="button"
+              className="btn btn-secondary"
               onClick={() => {
                 saveDraft('agents:ask', thread.messages[0]!.text);
                 actions.setAgentsOpen(true);
               }}
-            />
+            >
+              Ask again
+            </button>
           </div>
         ) : paused || planned ? (
           // The owner's words resume the run's session; a second stop ends it, and Start again follows (docs/decisions/stop-pauses-run.md).
@@ -410,18 +408,18 @@ export function AgentThread({
                 }
               />
               {planned && (
-                <Button
-                  variant="primary"
-                  label="Go"
-                  isDisabled={!!blocked || stopping}
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={!!blocked || stopping}
                   onClick={() => void askFix(thread.conversationId, request!.id, '')}
-                />
+                >
+                  Go
+                </button>
               )}
-              <Button
-                label={stopping ? 'Stopping…' : planned ? 'Stop' : 'Start over'}
-                isDisabled={stopping}
-                onClick={stop}
-              />
+              <button type="button" className="btn btn-secondary" disabled={stopping} onClick={stop}>
+                {stopping ? 'Stopping…' : planned ? 'Stop' : 'Start over'}
+              </button>
             </div>
             <Box
               name={`agents:${thread.root}`}
@@ -433,7 +431,9 @@ export function AgentThread({
         ) : thread.state === 'unfinished' ? (
           <div className="agents-ended">
             <Banner status="info" title="It stopped before a draft was ready." />
-            <Button label="Start again" onClick={again} />
+            <button type="button" className="btn btn-secondary" onClick={again}>
+              Start again
+            </button>
           </div>
         ) : thread.state === 'done' ||
           thread.state === 'stale' ||
@@ -540,13 +540,9 @@ export function AgentThread({
       <div className="agents-session">
       {/* On a phone the details hide behind a button, which shows only there. */}
       {rail && (
-        <Button
-          className="agents-details-toggle"
-          size="sm"
-          variant="ghost"
-          label={showDetails ? 'Hide details' : 'Details'}
-          onClick={() => setShowDetails(!showDetails)}
-        />
+        <button type="button" className="btn btn-quiet sm agents-details-toggle" onClick={() => setShowDetails(!showDetails)}>
+          {showDetails ? 'Hide details' : 'Details'}
+        </button>
       )}
       <div className="messages" ref={list}>
         {rows}

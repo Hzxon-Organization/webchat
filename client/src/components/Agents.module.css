@@ -1,0 +1,51 @@
+/* The text and stacks the coding-agent screens share, where they had Astryx's Text and Stack (R-083). */
+@layer app {
+  .text,
+  .muted,
+  .strong {
+    margin: 0;
+  }
+
+  .muted,
+  .label {
+    color: var(--muted);
+  }
+
+  .strong {
+    font-weight: 600;
+  }
+
+  .label {
+    font-weight: 500;
+  }
+
+  .stack1,
+  .stack2,
+  .details {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .stack2 {
+    gap: 8px;
+  }
+
+  .details {
+    gap: 16px;
+    padding: 16px;
+  }
+
+  .row {
+    display: flex;
+    gap: 8px;
+  }
+
+  /* Its top stays put while the steps change its height; centred, it jumped with each one. */
+  @media (min-width: 601px) {
+    dialog.pinned[open] {
+      align-items: start;
+      padding-top: 10dvh;
+    }
+  }
+}

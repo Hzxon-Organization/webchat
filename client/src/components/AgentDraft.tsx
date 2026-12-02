@@ -5,9 +5,6 @@
 // button stand the cards, decisions and pull requests the agent's check found it repeats or goes
 // against, and the card it writes carries the check's line (R-041). A proposal's draft can be
 // dismissed instead, by a note in the same chat, so it waits on none of the owner's devices.
-import { Banner } from '@astryxdesign/core/Banner';
-import { Button } from '@astryxdesign/core/Button';
-import { Selector } from '@astryxdesign/core/Selector';
 import { useEffect, useMemo, useState } from 'react';
 import type { Card } from '../../../shared/board';
 import { textHash } from '../../../shared/e2ee';
@@ -18,6 +15,8 @@ import { noteAdded, noteDismissed, syncNow, tellAgent } from '../chat';
 import { addDraft, boardCards, createBoard, sectionHistory } from '../docs';
 import type { ChatMessage } from '../e2ee/keyring';
 import { actions, senderName, useAppState } from '../store';
+import { Banner } from '../ui/Banner';
+import { Select } from '../ui/Select';
 import { formatSince } from './format';
 import { Markdown } from './Markdown';
 
@@ -157,7 +156,9 @@ export function AgentDraft({
 
   const kind = KIND_NAMES[draft.kind];
   const dismissButton = thread.kind === 'proposal' && (
-    <Button variant="ghost" label="Dismiss" isDisabled={busy} onClick={() => void dismiss()} />
+    <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => void dismiss()}>
+      Dismiss
+    </button>
   );
   // What the change adds or rewrites, marked so a small edit shows.
   const now = new Set(paragraphsOf(current?.body ?? ''));
@@ -214,7 +215,9 @@ export function AgentDraft({
         <p className="agents-draft-done">
           {change ? `Updated ${added}` : `Added as ${kind} ${added}`}.{' '}
           {projectId !== null && projectId !== boardOpen && (
-            <Button variant="ghost" size="sm" label="Open the board" onClick={() => actions.setBoardOpen(projectId)} />
+            <button type="button" className="btn btn-quiet sm" onClick={() => actions.setBoardOpen(projectId)}>
+              Open the board
+            </button>
           )}
         </p>
       ) : thread.kind === 'proposal' && thread.state === 'ended' ? (
@@ -230,9 +233,10 @@ export function AgentDraft({
             }
           />
           {thread.kind === 'question' && (
-            <Button
-              label="Ask it to redo this"
-              isDisabled={redone || thread.state === 'working' || thread.state === 'ended'}
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={redone || thread.state === 'working' || thread.state === 'ended'}
               onClick={() => {
                 setRedone(true);
                 void tellAgent(
@@ -242,14 +246,16 @@ export function AgentDraft({
                   `${change.card} changed on the board since your draft. Draft the change again from what it says now.`,
                 );
               }}
-            />
+            >
+              Ask it to redo this
+            </button>
           )}
           {dismissButton && <div className="agents-draft-actions">{dismissButton}</div>}
         </>
       ) : (
         <div className="agents-draft-actions">
           {!change && shared.length > 1 && (
-            <Selector
+            <Select
               label="Board"
               isLabelHidden
               placeholder="Pick a board"
@@ -264,20 +270,14 @@ export function AgentDraft({
           {!change && shared.length === 0 && (
             <Banner status="warning" title="Add your agent to a project first, under the project’s people." />
           )}
-          <Button
-            variant="primary"
-            label={
-              change
-                ? `Update ${change.card}`
-                : `Add as ${kind} ${idOf(
-                    (cards ?? []).map((c) => c.cardId),
-                    draft.kind,
-                  )}`
-            }
-            isDisabled={cards === null || projectId === null || (!!change && !current) || (!!draft.after && !contract)}
-            isLoading={busy}
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={busy || cards === null || projectId === null || (!!change && !current) || (!!draft.after && !contract)}
             onClick={() => void add()}
-          />
+          >
+            {change ? `Update ${change.card}` : `Add as ${kind} ${idOf((cards ?? []).map((c) => c.cardId), draft.kind)}`}
+          </button>
           {dismissButton}
         </div>
       )}

@@ -2,10 +2,6 @@
 // decisions it follows, as the agent will get them, raw, so nothing Markdown hides is missed, with
 // each passage a teammate wrote marked. The page signs a hash of exactly this text into the
 // request, so the agent refuses to run it once the card or a decision changed.
-import { Banner } from '@astryxdesign/core/Banner';
-import { Button } from '@astryxdesign/core/Button';
-import { Selector } from '@astryxdesign/core/Selector';
-import { Text } from '@astryxdesign/core/Text';
 import { useEffect, useMemo, useState } from 'react';
 import type { Card, DocSection } from '../../../shared/board';
 import { textHash } from '../../../shared/e2ee';
@@ -16,6 +12,9 @@ import { requestRun } from '../chat';
 import { useLinkedRepos } from '../linkedRepos';
 import { boardCards, loadSections } from '../docs';
 import { actions, senderName, useAppState, type State } from '../store';
+import { Banner } from '../ui/Banner';
+import { Select } from '../ui/Select';
+import styles from './Agents.module.css';
 import { HarnessPicker, useHarnessPick } from './HarnessPicker';
 
 const NONE: string[] = [];
@@ -123,9 +122,7 @@ export function AgentBrief({ brief }: { brief: NonNullable<State['agentBrief']> 
       <div className="agents-brief">
         <p className="agents-draft-head">What your agent will follow</p>
         {!loaded ? (
-          <Text as="p" color="secondary">
-            Loading the card…
-          </Text>
+          <p className={styles.muted}>Loading the card…</p>
         ) : !card ? (
           <Banner status="error" title="This card is no longer on the board." />
         ) : (
@@ -153,7 +150,7 @@ export function AgentBrief({ brief }: { brief: NonNullable<State['agentBrief']> 
               Your agent follows this text with your GitHub login. To change what it does, edit the card.
             </p>
             {inProject.length > 1 ? (
-              <Selector
+              <Select
                 label="Runs in"
                 value={seat ? seatKey(seat) : ''}
                 onChange={setPicked}
@@ -173,13 +170,9 @@ export function AgentBrief({ brief }: { brief: NonNullable<State['agentBrief']> 
             )}
             {blocked && <Banner status="warning" title={blocked} />}
             <div className="agents-draft-actions">
-              <Button
-                variant="primary"
-                label="Start"
-                isDisabled={!!blocked}
-                isLoading={busy}
-                onClick={() => void start()}
-              />
+              <button type="button" className="btn btn-primary" disabled={!!blocked || busy} onClick={() => void start()}>
+                Start
+              </button>
             </div>
           </>
         )}

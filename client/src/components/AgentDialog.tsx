@@ -4,14 +4,7 @@
 // page then waits for the agent's keys, which the code proves, and the owner names the agent, picks
 // its projects and approves. No invite code or password. Install also lists the owner's agents, so
 // one can be removed (R-033).
-import { Banner } from '@astryxdesign/core/Banner';
-import { Button } from '@astryxdesign/core/Button';
-import { CodeBlock } from '@astryxdesign/core/CodeBlock';
-import { Dialog as AstryxDialog, DialogHeader } from '@astryxdesign/core/Dialog';
-import { List, ListItem } from '@astryxdesign/core/List';
-import { Text } from '@astryxdesign/core/Text';
-import { TextInput } from '@astryxdesign/core/TextInput';
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { newPairingCode } from '../../../shared/e2ee';
 import {
   AGENT_RELEASES,
@@ -27,26 +20,15 @@ import { api, ApiError } from '../api';
 import { holdReloadWhile } from '../build';
 import { connectAgent, pairingKeys, removeAgent } from '../chat';
 import { useAppState } from '../store';
+import { Banner } from '../ui/Banner';
+import { CodeBlock } from '../ui/CodeBlock';
+import { Dialog } from '../ui/Dialog';
+import { Field } from '../ui/Field';
+import { CheckItem, List, ListItem } from '../ui/List';
 import { HarnessLogo } from './HarnessPicker';
-import { PickItem } from './PickItem';
 import { presenceText } from './format';
 import { confirmAction } from './ConfirmHost';
-
-const PHONE = '(max-width: 760px)';
-const WIDTH = 640;
-const phoneQuery = () => window.matchMedia(PHONE);
-
-/** Whether the screen is a phone's, where the agents' dialogs take the whole screen. */
-export function usePhone() {
-  return useSyncExternalStore(
-    (change) => {
-      const query = phoneQuery();
-      query.addEventListener('change', change);
-      return () => query.removeEventListener('change', change);
-    },
-    () => phoneQuery().matches,
-  );
-}
+import styles from './Agents.module.css';
 
 declare global {
   interface Window {
@@ -199,25 +181,34 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
     }
   }
 
-  const phone = usePhone();
   const step = done ? 2 : keys ? 1 : 0;
-  const close = (open: boolean) => !open && onClose();
   return (
-    <AstryxDialog
-      isOpen
-      onOpenChange={close}
-      purpose="form"
-      width={WIDTH}
+    <Dialog
+      title="Connect agent"
+      onClose={onClose}
+      width={640}
       maxHeight="min(780px, 90dvh)"
-      // Its top stays put while the steps change its height; centred, it jumped with each one. Wider
-      // than a phone, it is always WIDTH wide, so this offset centres it.
-      position={phone ? undefined : { top: '10dvh', start: `calc(50% - ${WIDTH / 2}px)` }}
-      variant={phone ? 'fullscreen' : 'standard'}
-      padding={0}
+      className={styles.pinned}
+      phoneFullscreen
+      flush
+      footer={
+        step > 0 &&
+        (step === 1 ? (
+          <>
+            <button type="button" className="btn btn-secondary" onClick={onClose}>
+              Cancel
+            </button>
+            <button type="submit" form="connect-approve" className="btn btn-primary" disabled={busy || !name.trim()}>
+              Approve
+            </button>
+          </>
+        ) : (
+          <button type="button" className="btn btn-primary" onClick={onClose}>
+            Start a chat
+          </button>
+        ))
+      }
     >
-      <div className="agents-dialog-head">
-        <DialogHeader title="Connect agent" onOpenChange={close} />
-      </div>
       {/* Where the owner is; the agent's answer moves it on. */}
       <ol className="connect-steps" aria-label="Steps">
         {STEPS.map((label, i) => (
@@ -257,10 +248,10 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
             {desktop && !handed && (
               <>
                 <h3 className="connect-h">Pair the agent in this app</h3>
-                <Text as="p" color="secondary">
-                  The app hands your agent the code, so there is nothing to copy. Then you approve it here.
-                </Text>
-                <Button variant="primary" label="Pair this laptop" isLoading={busy} onClick={() => void hand()} />
+                <p className={styles.muted}>The app hands your agent the code, so there is nothing to copy. Then you approve it here.</p>
+                <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void hand()}>
+                  Pair this laptop
+                </button>
               </>
             )}
             {release && (!desktop || handed?.ok === false) && (
@@ -270,16 +261,15 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
                 <CodeBlock
                   code={installLine(release, `${location.origin}#${code}`)}
                   isWrapped
-                  width="100%"
                   onCopy={() => setNote('Copied.')}
                   onCopyError={() => setNote('Select the text, then copy it.')}
                 />
-                <Text as="p" color="secondary">
+                <p className={styles.muted}>
                   It installs the agent for your account, with no password, and keeps it running whenever you are logged
                   in. It needs a Mac or Linux. If setup once asked for your administrator password, run webchat-agent
                   uninstall first.
                   {/windows/i.test(navigator.userAgent) && ' On Windows, open Ubuntu on WSL2 and run it there.'}
-                </Text>
+                </p>
               </>
             )}
             {/* In the app, the agent waits only once the owner pairs it. */}
@@ -290,21 +280,22 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
               </div>
             )}
             {mine.length > 0 && (
-              <List edge="flush" header="Your agents">
+              <List header="Your agents">
                 {mine.map((agent) => (
                   <ListItem
                     key={agent.id}
                     label={agent.displayName}
                     description={presenceText(agent)}
                     endContent={
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        label="Remove"
+                      <button
+                        type="button"
+                        className="btn btn-quiet sm"
                         aria-label={`Remove ${agent.displayName}`}
                         onClick={() => void remove(agent)}
-                        isDisabled={busy}
-                      />
+                        disabled={busy}
+                      >
+                        Remove
+                      </button>
                     }
                   />
                 ))}
@@ -320,10 +311,10 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
               void approve();
             }}
           >
-            <Text as="p">Your agent sent the code. Name it, and pick any projects it joins: it reads their channels.</Text>
+            <p className={styles.text}>Your agent sent the code. Name it, and pick any projects it joins: it reads their channels.</p>
             {/* Display only: Unlink in Agent settings takes one back. */}
             {picks.length > 0 && (
-              <List edge="flush" header="Harnesses it links, and runs your questions and cards with">
+              <List header="Harnesses it links, and runs your questions and cards with">
                 {picks.map((p) => (
                   <ListItem
                     key={p.name}
@@ -338,15 +329,15 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
                 ))}
               </List>
             )}
-            <TextInput
+            <Field
               label="Name"
               description="Your team sees this name in projects and on cards it runs."
               value={name}
               onChange={(v) => setName(v.slice(0, LIMITS.displayNameLength))}
             />
-            <List edge="flush" header="Projects it joins">
+            <List header="Projects it joins">
               {sorted.map((project) => (
-                <PickItem
+                <CheckItem
                   key={project.id}
                   label={project.name}
                   checked={picked.has(project.id)}
@@ -358,18 +349,6 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
         )}
         {error && <Banner status="error" title={error} />}
       </div>
-      {step > 0 && (
-        <footer className="connect-foot">
-          {step === 1 ? (
-            <>
-              <Button label="Cancel" onClick={onClose} />
-              <Button variant="primary" type="submit" form="connect-approve" isLoading={busy} isDisabled={!name.trim()} label="Approve" />
-            </>
-          ) : (
-            <Button variant="primary" label="Start a chat" onClick={onClose} />
-          )}
-        </footer>
-      )}
-    </AstryxDialog>
+    </Dialog>
   );
 }
