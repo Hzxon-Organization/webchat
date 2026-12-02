@@ -81,6 +81,7 @@ import { Button } from '@astryxdesign/core/Button';
 import { Heading } from '@astryxdesign/core/Heading';
 import { IconButton } from '@astryxdesign/core/IconButton';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
+import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Selector } from '@astryxdesign/core/Selector';
 import { Stack, StackItem } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
@@ -1234,8 +1235,23 @@ function BoardColumnView({
           endContent={<Button size="sm" label={`Add all ${proposals.length}`} isLoading={addingAll} isDisabled={editorOpen} onClick={() => run(addAll())} />}
         />
       )}
-      {!doc && !editorOpen && <p className="doc-note board-none">No {column === 'decisions' ? 'decisions' : 'tasks or bugs'} yet.</p>}
-      {!roadmapOnly ? (
+      {/* An empty board shows one way in, the new card buttons of the lane a card starts in, instead of a row of empty lanes. */}
+      {!doc && !proposals.length && !editorOpen ? (
+        <EmptyState
+          title={column === 'decisions' ? 'No decisions yet' : 'No tasks or bugs yet'}
+          description={
+            column === 'decisions'
+              ? 'Write down what the team decided and why, so nobody has to ask again.'
+              : 'Add the first card. Everyone in the project sees it here and can pick it up.'
+          }
+          actions={addOf(lanes.find((lane) => lane.kind === 'ready') ?? lanes[0]!)?.map(
+            (entry, i) =>
+              entry && 'label' in entry && (
+                <Button key={entry.label} variant={i === 0 ? 'primary' : 'secondary'} label={entry.label} onClick={entry.onSelect} />
+              ),
+          )}
+        />
+      ) : !roadmapOnly ? (
         decisionsList()
       ) : layout === 'list' ? (
         <div className="board-list">

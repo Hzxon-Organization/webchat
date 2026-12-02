@@ -40,8 +40,8 @@ docs/decisions.md that explains it. Encryption, GitHub and projects have their o
 - While a conversation's turn runs, the pane offers Stop instead of Send, so each answer follows what it answers (D-103).
 - A question signs its project and one of its repositories, or with No project one of the agent's folders; No folder goes only to an agent whose level has `anywhere` (D-103, D-104).
 - A photo shows only from bytes decrypted and checked with `fileTypeOf`; any other file is only downloaded, never opened; uploads skip `request`, whose timer would cut them (D-123, D-077).
-- Safari before 17 runs Astryx's layers on `@oddbird/popover-polyfill`: keep its layer first in `layers.css`, and style an open layer with `.\:popover-open` too, since `:popover-open` in CSS fails there (D-052).
-- Load stylesheets only through `layers.css`; an unlayered one restyles every Astryx component (the astryx-migration decision, proposed in #248).
+- Safari before 17 runs Astryx's layers on `@oddbird/popover-polyfill`: keep its layer first in the `@layer` order in `index.html`, and style an open layer with `.\:popover-open` too, since `:popover-open` in CSS fails there (D-052).
+- Load stylesheets only through `layers.css`; an unlayered one restyles every Astryx component. The layer order lives in `index.html`, ahead of every stylesheet, since the build links Astryx's CSS first (the astryx-migration decision, proposed in #248).
 - An Astryx field has no `maxLength` or native `required`: cut the value in `onChange` and check empty fields before a request (the astryx-migration decision, proposed in #248).
 - A class on an Astryx component wins only from `overrides.css`, the layer above Astryx's; keep it to states no prop covers (the astryx-migration decision, proposed in #248).
 - A session's steps are never thread messages: page them apart with `loadSteps` and show them only through `SessionSteps`, as plain text, never Markdown (R-072).
