@@ -47,7 +47,7 @@ import {
   runnerOf,
   takeable,
   threadOf,
-  unchecked,
+  checkChip,
   waitingFace,
   workingStatus,
   type BoardColumn,
@@ -635,7 +635,7 @@ function BoardColumnView({
   async function add(kind: CardKind, status: string | undefined, title: string, body: string, from?: Drafted) {
     const target = doc ?? (await createBoard(projectId, column));
     const id = newSectionId();
-    const text = from ? withSession(from.draft.checked ? withChecked(body, from.draft.checked) : body, from.thread.root) : body;
+    const text = from ? withSession(withChecked(title, body, from.draft), from.thread.root) : body;
     const { id: cardId } = await addCard(target, id, kind, (cardId) => cardText(cardId, title, status ?? NEW_STATUS[kind], text));
     if (from) await noteAdded(from.thread.conversationId, from.thread.root, from.message.clientId!, cardId);
     // Its peek shows once it loads.
@@ -761,6 +761,7 @@ function BoardColumnView({
     const cardRun = runs?.get(card.id);
     const need = needs.find((n) => n.card === card)?.need;
     const pull = pullOf(column, card, cardRun);
+    const checkMark = checkChip(card);
     const person = (id: number) => (
       <>
         {avatarOf(id, 20)} {nameOf(id)}
@@ -792,8 +793,8 @@ function BoardColumnView({
       ['Runs it', cardRun ? [...new Set([nameOf(cardRun.runtime), cardRun.harness])].filter(Boolean).join(' · ') : !pull && runnerOf(card.status)],
       ['Repository', cardRun?.repo],
       ['Pull request', pull && <PullNumber pull={pull} title={titleOf(card)} />],
-      // No agent checked it against the board, the code and the open pull requests yet (R-041).
-      ['Checked', column === 'roadmap' && unchecked(card) && <StateChip chip={{ tone: 'muted', label: 'Not checked by an agent yet' }} />],
+      // No agent checked it, as it is now, against the board, the code and the open pull requests (R-041).
+      ['Checked', checkMark && <StateChip chip={checkMark} />],
       ['Editing', lock && nameOf(lock.userId)],
     ];
   };

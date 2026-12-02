@@ -31,6 +31,7 @@ docs/decisions.md that explains it.
 - Only the review buttons change a review: moves, drafts, run reports and hand edits keep the lines that stand, an edit through `keepReviews` under its lock (the card-review decision, #190).
 - A page numbers a new card only through `addCard`, under its column doc's `title` lock, from the cards loaded under that lock (D-116).
 - A draft's `related` ids are only ones the brief held (D-116).
+- A card's check holds only while `checkHash` of its title and body matches its Checked line; only `withChecked` writes that line, and only for a draft with a verdict (D-175).
 - Only the project's owner links its board, through the `repo` in the Roadmap doc's sealed title. The agent copies only its owner's boards, one per repository (D-117).
 - `copyOf` in `shared/board.ts` is the one board copy, for the page and the agent. The agent pushes only `agent/board`, never forced (D-117, D-092).
 - A card whose `After:` line names a card not Done or Fixed waits; no page writes a status for the wait (R-048).

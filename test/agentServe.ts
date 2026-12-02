@@ -456,11 +456,12 @@ export function serveTests(w: World) {
           { id: 'K-99', kind: 'duplicate', why: 'Not on the board.' },
           { id: '#9', kind: 'duplicate', why: 'Not open.' },
         ];
-        const card = { kind: 'issue', title: 'Sums are off by two', body: 'Seen: in the tests.', replaces: 'K-7', checked: 'Read 1 card, 1 decision, the code and 2 open pull requests.', related };
+        const card = { kind: 'issue', title: 'Sums are off by two', body: 'Seen: in the tests.', replaces: 'K-7', checked: 'Read 1 card, 1 decision, the code and 2 open pull requests.', verdict: 'duplicate', related };
         // A full card, past a chat message's 4,000 characters and its 32 KB padding band, reaches the
         // owner whole: three-byte characters, a check and a related reason fill the message.
         const long = `Why: money.\n\nDone when: ${'两个账户在聊天中都能看到照片。'.repeat(700)}`.slice(0, LIMITS.docSectionLength);
-        const decision = { kind: 'decision', title: 'Sums round to cents', body: long, checked: '读'.repeat(LIMITS.checkedLength), related: [{ id: 'D-1', kind: 'conflict', why: '冲'.repeat(LIMITS.relatedWhyLength) }] };
+        // A verdict that disagrees with related, clear with a conflict, is left out, so the page writes no check.
+        const decision = { kind: 'decision', title: 'Sums round to cents', body: long, checked: '读'.repeat(LIMITS.checkedLength), verdict: 'clear', related: [{ id: 'D-1', kind: 'conflict', why: '冲'.repeat(LIMITS.relatedWhyLength) }] };
         await withEnv({ FAKE_CLAUDE_ANSWER: JSON.stringify({ reply: 'Here is the change.', drafts: [card, decision] }), FAKE_CLAUDE_COMMIT: '0' }, () =>
           tell({ kind: 'reply', to: prompted, sentAt: Date.now() }, 'Draft a change to K-7.'),
         );
@@ -472,7 +473,7 @@ export function serveTests(w: World) {
             {
               kind: 'answer',
               to: prompted,
-              card: { kind: 'K', title: 'Sums are off by two', body: 'Seen: in the tests.', replaces: { card: 'K-7', doc: board.id, section, seen }, checked: card.checked, related: related.slice(0, 2) },
+              card: { kind: 'K', title: 'Sums are off by two', body: 'Seen: in the tests.', replaces: { card: 'K-7', doc: board.id, section, seen }, checked: card.checked, verdict: 'duplicate', related: related.slice(0, 2) },
             },
           ],
           ['Decision draft: Sums round to cents', { kind: 'answer', to: prompted, card: { kind: 'D', title: 'Sums round to cents', body: long, checked: decision.checked, related: decision.related } }],
@@ -576,7 +577,7 @@ export function serveTests(w: World) {
 
         // The new card form asks for one checked draft of its kind, from its fields as they stand (R-071).
         await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
-        const two = JSON.stringify({ reply: 'Checked.', drafts: [{ kind: 'idea', title: 'Sums add cents', body: 'Why: totals.', checked: 'Read sum.js.' }, { kind: 'decision', title: 'Cents stay exact', body: 'Why.', checked: 'Read sum.js.' }] });
+        const two = JSON.stringify({ reply: 'Checked.', drafts: [{ kind: 'idea', title: 'Sums add cents', body: 'Why: totals.', checked: 'Read sum.js.', verdict: 'clear' }, { kind: 'decision', title: 'Cents stay exact', body: 'Why.', checked: 'Read sum.js.', verdict: 'clear' }] });
         const form = { kind: 'R' as const, title: 'Sums add cents', body: 'My edit: keep two places.' };
         const carded = await withEnv({ FAKE_CLAUDE_ANSWER: two, FAKE_CLAUDE_COMMIT: '0' }, () => tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, card: form }, 'Turn this into an idea.'));
         const cardTurn2 = await lastTurn();
@@ -872,7 +873,7 @@ export function serveTests(w: World) {
         assert.equal(JSON.parse(await fs.readFile(ghState, 'utf8')).pulls.length, pullsBefore + 1, 'still one draft');
         // A session with no card sends one from its working tree, checked, and gets the number Alice's page gives it (R-044).
         const typed = '### R: From the terminal\n\nStatus: Idea.\n\nWhy: no merge first.\n';
-        const checkedDraft = { kind: 'idea', title: 'From the terminal', body: 'Why: no merge first.', checked: 'Read the board and the code.' };
+        const checkedDraft = { kind: 'idea', title: 'From the terminal', body: 'Why: no merge first.', checked: 'Read the board and the code.', verdict: 'clear' };
         const fromTerminal = (waitMs?: number) => plugin.requestCard('acme/app', 'docs/roadmap/new-terminal.md', typed, waitMs);
         const typedCard = withEnv({ FAKE_CLAUDE_ANSWER: JSON.stringify({ reply: 'No card covers it.', drafts: [checkedDraft] }) }, () => fromTerminal());
         let drafted: Awaited<ReturnType<typeof fromAgent>>[number] | undefined;
@@ -892,7 +893,7 @@ export function serveTests(w: World) {
         await assert.rejects(plugin.requestCard('acme/web', 'docs/roadmap/new-x.md', typed), /no copy|Connect it/i);
         assert.equal((await fromAgent()).filter((m) => m.kind === 'proposal').length, 0, 'nothing refused reaches the owner');
         // A check that finds the card changes a contract and uses it proposes the split: the contract card, then the card after it (docs/roadmap/new-after-edge.md).
-        const contractDraft = { kind: 'idea', title: 'Totals type', body: 'Why: the terminal card needs it.', checked: 'Read shared/types.ts.' };
+        const contractDraft = { kind: 'idea', title: 'Totals type', body: 'Why: the terminal card needs it.', checked: 'Read shared/types.ts.', verdict: 'clear' };
         const afterDraft = { ...checkedDraft, after: 'Totals type' };
         const split = await withEnv({ FAKE_CLAUDE_ANSWER: JSON.stringify({ reply: 'It changes a shared type and uses it.', drafts: [contractDraft, afterDraft] }) }, () => fromTerminal(10));
         assert.ok((await turns()).at(-1)!.input.includes('split it: a shared type, a migration'), "the check's brief asks for the split");
@@ -1011,10 +1012,10 @@ export function serveTests(w: World) {
 
         // A run that finds a decision nobody foresaw stops for it, with its claim and its work so far
         // pushed, and holds the card. The plan gate's knob is off, so no plan waits for a go first.
-        const needed = { kind: 'decision', title: 'Sums round half to even', body: 'Why: money.', checked: 'Read sum.js.' };
+        const needed = { kind: 'decision', title: 'Sums round half to even', body: 'Why: money.', checked: 'Read sum.js.', verdict: 'clear' };
         const paused = await runK7({ FAKE_CLAUDE_ANSWER: JSON.stringify({ outcome: 'decision', note: 'Rounding needs a rule.', drafts: [needed] }) });
         assert.deepEqual(paused.said.map((r) => r.text), ['I am on K-7: Sums are off by one', 'K-7 needs a decision first: Sums round half to even. Add it on the board, then tell me to go on.']);
-        assert.deepEqual(paused.said[1]!.run.card, { kind: 'D', title: 'Sums round half to even', body: 'Why: money.', checked: 'Read sum.js.' });
+        assert.deepEqual(paused.said[1]!.run.card, { kind: 'D', title: 'Sums round half to even', body: 'Why: money.', checked: 'Read sum.js.', verdict: 'clear' });
         const number = pullsBeforeRuns + 1;
         const pausedPull = (await pullsNow())[number - 1]!;
         assert.deepEqual(pausedPull, { head: pausedPull.head, base: 'main', draft: true, ...claim }, 'the claim opened the draft, and nothing edited it');
@@ -1036,7 +1037,7 @@ export function serveTests(w: World) {
             { section: d1, envelope: await w.alice.sealDoc(decisionsNow, d1, { text: '### D-1: Sums round half to even\n\nStatus: Proposed.\n\nWhy: money.', pos: 1 }) },
           ],
         });
-        const gap = { kind: 'issue', title: 'Totals round twice', body: 'Seen: in totals.js.', checked: 'Read totals.js.' };
+        const gap = { kind: 'issue', title: 'Totals round twice', body: 'Seen: in totals.js.', checked: 'Read totals.js.', verdict: 'clear' };
         const finished = { outcome: 'done', note: 'Sums round half to even.', title: 'fix: Round sums half to even', body: 'As D-1 says.', decisions: ['D-1', 'D-9'], drafts: [gap] };
         await w.alice.send(general, { text: 'Go on with D-1', run: { kind: 'fix', request: paused.id, note: 'I added the decision as D-1. Go on with the work.', sentAt: Date.now() } });
         await withEnv({ FAKE_CLAUDE_ANSWER: JSON.stringify(finished) }, async () => (await checkIn()).handled);
@@ -1049,7 +1050,7 @@ export function serveTests(w: World) {
           `I finished K-7 on ${pausedPull.head} (acme/app#${number}). Sums round half to even.`,
           'Card draft: Totals round twice',
         ]);
-        assert.deepEqual(goneOn[2]!.run.card, { kind: 'K', title: 'Totals round twice', body: 'Seen: in totals.js.', checked: 'Read totals.js.' }, 'a gap the run found waits for Alice');
+        assert.deepEqual(goneOn[2]!.run.card, { kind: 'K', title: 'Totals round twice', body: 'Seen: in totals.js.', checked: 'Read totals.js.', verdict: 'clear' }, 'a gap the run found waits for Alice');
         assert.deepEqual((await pullsNow())[number - 1]!.edited, { title: 'fix: Round sums half to even', body: 'As D-1 says.' });
         // Once it is merged, the agent says so, with the decision the work made true, which Alice's
         // page accepts; a decision the board does not have is left out.

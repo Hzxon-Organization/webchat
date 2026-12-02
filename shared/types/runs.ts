@@ -225,12 +225,20 @@ export interface LiveDTO {
  * agent's check read, and which cards, decisions or open pull requests (`#12`) it repeats or goes
  * against, each one the brief held (D-116).
  */
+export const VERDICTS = ['clear', 'duplicate', 'conflict'] as const;
+export type CheckVerdict = (typeof VERDICTS)[number];
+
+/** A check's verdict, only when it agrees with its related ids: clear with none, any other with some (D-175). */
+export const verdictOf = (raw: unknown, related: number) => VERDICTS.find((v) => v === raw && (v === 'clear') === (related === 0));
+
 export interface CardDraftDTO {
   kind: 'D' | 'R' | 'K' | 'Q';
   title: string;
   body: string;
   replaces?: { card: string; doc: string; section: string; seen: string };
   checked?: string;
+  /** What the check found; a verdict other than clear names its cards in `related` (D-175). */
+  verdict?: CheckVerdict;
   related?: Array<{ id: string; kind: 'duplicate' | 'conflict'; why: string }>;
   /** A proposal's new status line for the card it changes, as its file in the repository says (R-040). */
   status?: string;

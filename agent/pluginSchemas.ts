@@ -1,5 +1,7 @@
 
 
+import { VERDICTS } from '../shared/types.ts';
+
 /** Cards and decisions a turn drafts, for its owner's page to add (D-104, D-116). */
 export const DRAFTS = {
   type: 'array',
@@ -11,6 +13,7 @@ export const DRAFTS = {
       body: { type: 'string', description: 'What goes under the title and the status line, in Markdown, shaped like the cards on the board.' },
       replaces: { type: 'string', description: 'The card or decision your draft changes, such as K-12 or D-3. Leave it out for a new one.' },
       checked: { type: 'string', description: 'One line on what your check read: the cards, the decisions, the code at which commit, and the open pull requests.' },
+      verdict: { type: 'string', enum: [...VERDICTS], description: 'clear when the draft repeats and goes against nothing; otherwise list each card, decision or pull request in related.' },
       after: { type: 'string', description: 'For the second card of a split: the title of the contract card you drafted before it.' },
       related: {
         type: 'array',
@@ -26,7 +29,7 @@ export const DRAFTS = {
         },
       },
     },
-    required: ['kind', 'title', 'body', 'checked'],
+    required: ['kind', 'title', 'body', 'checked', 'verdict'],
   },
 };
 
