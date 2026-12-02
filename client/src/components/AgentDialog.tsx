@@ -1,9 +1,9 @@
-// Pairs a coding agent with this account (R-030, D-093), in three steps: Install, Approve, Done. The
-// page makes a one-time code, which the owner's install line hands the agent, or in the desktop app a
-// button, through the app's bridge (R-077). The page then waits
-// for the agent's keys, which the code proves, and the owner names the agent, picks its projects and
-// approves. No invite code or password. Install also lists the owner's agents, so one can be
-// removed (R-033).
+// Pairs a coding agent with this account (R-030, D-093), in three steps: Install (Pair in the desktop
+// app, which installs nothing), Approve, Done. The page makes a one-time code, which the owner's
+// install line hands the agent, or in the desktop app a button, through the app's bridge (R-077). The
+// page then waits for the agent's keys, which the code proves, and the owner names the agent, picks
+// its projects and approves. No invite code or password. Install also lists the owner's agents, so
+// one can be removed (R-033).
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { CodeBlock } from '@astryxdesign/core/CodeBlock';
@@ -22,7 +22,7 @@ import {
   type PublicKeysDTO,
   type UserDTO,
 } from '../../../shared/types';
-import { ownAgents } from '../agents';
+import { ownAgents, rememberAppAgent } from '../agents';
 import { api, ApiError } from '../api';
 import { holdReloadWhile } from '../build';
 import { connectAgent, pairingKeys, removeAgent } from '../chat';
@@ -33,6 +33,7 @@ import { presenceText } from './format';
 import { confirmAction } from './ConfirmHost';
 
 const PHONE = '(max-width: 760px)';
+const WIDTH = 640;
 const phoneQuery = () => window.matchMedia(PHONE);
 
 /** Whether the screen is a phone's, where the agents' dialogs take the whole screen. */
@@ -46,8 +47,6 @@ export function usePhone() {
     () => phoneQuery().matches,
   );
 }
-
-const STEPS = ['Install', 'Approve', 'Done'];
 
 declare global {
   interface Window {
@@ -63,6 +62,7 @@ declare global {
   }
 }
 const desktop = window.webchatDesktop;
+const STEPS = [desktop ? 'Pair' : 'Install', 'Approve', 'Done'];
 
 /** The release's own installer, which checks the agent file against the release's checksum before it installs it (docs/decisions/agent-install.md). */
 const installLine = (release: string, pasted: string) =>
@@ -72,12 +72,14 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
   const projects = useAppState((s) => s.projects);
   const users = useAppState((s) => s.users);
   const meId = useAppState((s) => s.me?.id);
+  const meName = useAppState((s) => s.me?.displayName);
   const mine = useMemo(() => ownAgents(users, meId), [users, meId]);
   const [code] = useState(newPairingCode);
   const [keys, setKeys] = useState<PublicKeysDTO | null>(null);
   // The harnesses the agent asks to link, which its code opens: shown before the owner approves.
   const [picks, setPicks] = useState<PairingPick[]>([]);
-  const [name, setName] = useState('Claude Code');
+  // The owner's name, since teammates see it; never a harness's, as an agent may link several.
+  const [name, setName] = useState(() => (meName ? `${meName}’s agent` : 'My agent').slice(0, LIMITS.displayNameLength));
   const [picked, setPicked] = useState<Set<number>>(() => new Set());
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -184,6 +186,8 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
     setError('');
     try {
       const agent = await connectAgent(code, keys!, name.trim(), [...picked]);
+      // Paired through the app, it is the app's own agent, which Add folder shows as This computer.
+      if (handed?.ok) rememberAppAgent(agent.id);
       const joined = sorted.filter((p) => picked.has(p.id)).map((p) => p.name);
       setDone({ name: agent.displayName, projects: joined.join(', ') || 'No project yet' });
     } catch (err) {
@@ -201,8 +205,11 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
       isOpen
       onOpenChange={close}
       purpose="form"
-      width={640}
+      width={WIDTH}
       maxHeight="min(780px, 90dvh)"
+      // Its top stays put while the steps change its height; centred, it jumped with each one. Wider
+      // than a phone, it is always WIDTH wide, so this offset centres it.
+      position={phone ? undefined : { top: '10dvh', start: `calc(50% - ${WIDTH / 2}px)` }}
       variant={phone ? 'fullscreen' : 'standard'}
       padding={0}
     >
@@ -223,7 +230,7 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
           <>
             <h3 className="connect-h is-title">{done.name} connected</h3>
             <dl className="connect-summary" aria-label="What was set up">
-              <dt>Laptop</dt>
+              <dt>Name</dt>
               <dd>{done.name}</dd>
               {picks.length > 0 && (
                 <>
@@ -273,7 +280,8 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
                 </Text>
               </>
             )}
-            {!error && (
+            {/* In the app, the agent waits only once the owner pairs it. */}
+            {!error && (!desktop || handed) && (
               <div className="connect-wait" role="status">
                 <strong>{note || 'Waiting for your agent…'}</strong>
                 <span>The {desktop ? 'code' : 'install line'} expires in {Math.round(PAIRING_TTL_MS / 60_000)} minutes</span>
