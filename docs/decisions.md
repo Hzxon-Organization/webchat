@@ -810,11 +810,11 @@ per minute. A paused Supabase project stops the clock.
 
 ### D-058: Vercel skips builds that ship the same app
 
-Status: Accepted 2026-11-02 in #30. `agent/` and `plugin/` joined the skipped paths in #103. Release commits build since #199.
+Status: Accepted 2026-11-02 in #30. `agent/` and `plugin/` joined the skipped paths in #103, and `plugin/` left with the plugin in #367. Release commits build since #199.
 
 Vercel builds every push to main (D-041). `scripts/ignore-build.sh`, the Ignored Build Step in
 `vercel.json`, skips a commit when nothing outside `docs/`, `test/`, `.github/`, `scripts/`,
-`agent/`, `plugin/` and Markdown files changed since the last deployment, whose commit Vercel names
+`agent/` and Markdown files changed since the last deployment, whose commit Vercel names
 in `VERCEL_GIT_PREVIOUS_SHA`, so those deploys do not make every open tab check a new build (K-36).
 When that commit is unknown or not in Vercel's shallow clone, the build runs. A Release Please
 commit builds: it changes package.json's version, which `GET /api/config` names, so the Connect
@@ -2018,12 +2018,13 @@ held it, gets one extra subscribe round.
 
 ### D-141: One daemon per laptop is the agent's only host
 
-Status: Accepted 2026-11-13 in #209. Proposed 2026-11-12 in #193 (docs/roadmap/new-agent-setup.md).
+Status: Accepted 2026-11-13 in #209. Proposed 2026-11-12 in #193 (docs/roadmap/new-agent-setup.md). The plugin's folder and release job went in #367; D-166 changed the services.
 
 The agent runs as `webchat-agent`, one per laptop, installed with one line and kept running by the
 system's service managers: a keyholder service and a runner service (docs/decisions/locked-room.md). It
-runs the harnesses the owner links. The Claude Code plugin retired as a host in #209: its last release
-only has skills that run `webchat-agent connect`, `sleep` and `wake`, and setup moves its account. It
+runs the harnesses the owner links. The Claude Code plugin retired as a host in #209. Its last release,
+on the `plugin` branch, only has skills that run `webchat-agent connect`, `sleep` and `wake`. #367
+removed its folder and release job: the branch stays as it is, so an installed copy still updates. It
 replaces docs/decisions/new-daemon-host.md, where the plugin stayed the first install. Why: one way to
 start the agent, online with no window open, and no harness needed only to host it.
 
@@ -2393,12 +2394,13 @@ A card run has no browser lab, so no screenshots, and the picks of D-115 no long
 
 ### D-166: The agent runs as its owner in one process, and the locked room is out of use
 
-Status: Accepted 2026-12-01 in #352, proposed 2026-11-30 in #332. It changes D-085, D-151, D-154 and D-155.
+Status: Accepted 2026-12-01 in #352, proposed 2026-11-30 in #332. It changes D-085, D-151, D-154 and D-155. Changed in #367: the room's build code went.
 
 The agent is one process that runs as its owner, started by a login service. It holds the agent's
 keys in the owner's folder and runs the harnesses itself. Setup makes no account or group, runs
 nothing as root and asks for no password. `webchat-agent update` follows the server's release as
-the owner. The locked room's code and tests stay in the repository, and no command reaches them.
+the owner. Of the locked room's code, only what finds and removes a room stays, with the updater's plans:
+#367 removed the code that built one, its own `gh`, the account move and the root updater.
 A laptop with a room removes it with `webchat-agent uninstall` and pairs again; nothing is moved.
 Why: a harness installs with one line and no administrator, and the room has no Windows version.
 With no sandbox (D-165), a session already reads the owner's folders.

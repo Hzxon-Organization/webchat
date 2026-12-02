@@ -32,7 +32,7 @@ describe("the build check in scripts/ignore-build.sh (D-058)", () => {
   const deployed = commit('client/src/main.tsx');
 
   test('skips commits that change only the docs, the tests, the CI, the scripts and the agent (K-36)', () => {
-    for (const file of ['docs/roadmap.md', 'test/chat.test.ts', '.github/workflows/ci.yml', 'scripts/claim.sh', 'README.md', 'agent/plugin.ts', 'plugin/hooks/hooks.json']) {
+    for (const file of ['docs/roadmap.md', 'test/chat.test.ts', '.github/workflows/ci.yml', 'scripts/claim.sh', 'README.md', 'agent/plugin.ts']) {
       commit(file);
     }
     assert.equal(skips(deployed), true);

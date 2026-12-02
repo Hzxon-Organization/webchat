@@ -217,8 +217,7 @@ You can hand a card on your project's board to a coding agent on your own laptop
 account of its own and runs only the cards you hand it. It is one program, `webchat-agent`, kept
 running by a login service as you, or by the desktop app while it is open (see [Install](#install)).
 It runs Claude Code, Codex, and agents that speak the Agent Client Protocol, now Hermes and
-Antigravity, whichever you link. The Claude Code plugin is retired: its skills only run
-`webchat-agent`.
+Antigravity, whichever you link.
 
 The agent checks in every 15 seconds, or every minute after an idle hour, so a card can wait up to a
 minute to start.

@@ -28,11 +28,10 @@ docs/decisions.md that explains it. The process itself is in AGENTS.md.
 - Below 1.0.0, `!` or `BREAKING CHANGE:` bumps only the minor (D-055).
 - Release Please needs "Allow GitHub Actions to create and approve pull requests" on (D-055).
 - A Release Please commit deploys, since `GET /api/config` names the version it sets; the ignore script skips only commits that change none of the app (D-058).
-- The Claude Code plugin ships from the `plugin` branch, which the release job builds from the tag; Release Please sets `plugin/.claude-plugin/plugin.json`'s version (D-092).
 - Each agent binary is built on its own OS and processor and run with `--version` before it ships (docs/decisions/agent-install.md).
 - `agent/install.sh` installs nothing that misses its `.sha256` in the release; the job replaces every `@BASE@` with the release's address (docs/decisions/agent-install.md).
 - `npm run build:agent` needs Node from nodejs.org: Homebrew's has single executables disabled. On macOS the file is signed ad hoc, or the system kills it (docs/decisions/agent-install.md).
-- A file under `docs/`, `test/`, `.github/`, `scripts/`, `deploy/`, `agent/` or `plugin/`, or any Markdown, never ships; move a file the app reads at runtime out first (D-058).
+- A file under `docs/`, `test/`, `.github/`, `scripts/`, `deploy/` or `agent/`, or any Markdown, never ships; move a file the app reads at runtime out first (D-058).
 - A change under `deploy/` reaches the server only when `deploy/setup.sh` runs there again: the deploy service runs the copy of `deploy.sh` it installed (D-003).
 - A commit of main deploys only after `checks` passes on it: the `deploy` job writes it to `/srv/webchat-trigger/main`, the one place outside `$RUNNER_TEMP` a job writes, so keep that job on the Linux runner whose container shares the folder (D-170).
 - `engines` pins Node 26.x; changing it also changes the requirement in `docs/hosting.md` (D-013).
@@ -42,5 +41,5 @@ docs/decisions.md that explains it. The process itself is in AGENTS.md.
 - Tests in `test/chat.test.ts` run in order and share state (D-036).
 - Never change or remove a line of `FROZEN_MIGRATIONS` in `test/rules.test.ts`; the hash skips SQL comments, so a comment may change (D-091).
 - A new test that sends from Alice in `test/chat.test.ts` may hit her 30 sends per 10 seconds; clear the `send:` rate limit rows after it (D-091).
-- `test/room.real.test.ts` keeps the locked room's real build, skipped: no command builds a room, and its keyholder command now idles, so the `room` job only passes, for the ruleset that requires it, until the owner drops it there (D-166).
+- No command builds a room and its keyholder command idles, so the `room` job only passes, for the ruleset that requires it, until the owner drops it there (D-166).
 - `desktop/install.sh` and `install.ps1` ship as `install-desktop.*` with every release; the job replaces `@BASE@`, and the scripts read the version from the tag at its end (D-173).

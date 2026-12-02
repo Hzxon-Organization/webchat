@@ -1,10 +1,10 @@
-// What setup builds for the locked room (docs/decisions/locked-room.md): a role account that holds
-// the agent's keys, its folders, its root-owned program and the system service that runs it. Every
-// command that runs as root is a `Cmd` made by a pure function here, and runs through one `Root`,
-// which tests replace with a recorder. Root writes generated content through its stdin, into a
+// The locked room of an earlier release (docs/decisions/locked-room.md): a role account that held
+// the agent's keys, its folders, its root-owned program and the system service that ran it. Setup
+// builds none since D-166: what stays here finds a room, removes it, and moves the updater's program.
+// Every command that runs as root is a `Cmd` made by a pure function here, and runs through one
+// `Root`, which tests replace with a recorder. Root writes generated content through its stdin, into a
 // folder only root can write, never through a file the owner could swap.
 import { spawn } from 'node:child_process';
-import fs from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -84,7 +84,6 @@ export const stateOf = (l: Layout) => path.join(l.programDir, 'update-state.json
 export const stagedOf = (l: Layout, release: string) => path.join(l.programDir, '.staged', `webchat-agent-${release}`);
 /** A release as the server and the release files name it: three numbers, nothing else, so no plan can carry more. */
 export const RELEASE = /^\d+\.\d+\.\d+$/;
-const rootGroup = (l: Layout) => (l.platform === 'darwin' ? 'wheel' : 'root');
 
 /** One command for root, or for the role account with `as`. `stdin` is how content reaches it; a code never goes in `argv`. */
 export interface Cmd {
@@ -149,8 +148,6 @@ export const selfRoot = rootVia((cmd) => {
 
 /** Writes `stdin` to `dst` by way of a sibling and a rename, so a running program is never written to. */
 export const put = (dst: string, mode: '644' | '755', stdin: string | Buffer): Cmd => ({ argv: ['sh', '-c', `set -e; umask 022; cat > "$1.new"; chmod ${mode} "$1.new"; mv -f "$1.new" "$1"`, 'sh', dst], stdin });
-/** Writes a file into the role account's folder, as that account, readable by it alone. */
-export const putAs = (l: Layout, dst: string, stdin: string | Buffer): Cmd => ({ argv: ['sh', '-c', 'set -e; umask 077; mkdir -p "$(dirname "$1")"; cat > "$1"', 'sh', dst], as: l.user, stdin });
 
 /** The program's PATH: only folders that root owns, so nothing the owner can write runs as the keyholder. */
 export const keyholderPath = (l: Layout) => [...new Set([path.join(l.programDir, 'bin'), path.dirname(l.git), '/usr/bin', '/bin', '/usr/sbin', '/sbin'])].join(':');
@@ -243,16 +240,6 @@ RestartSec=10
 WantedBy=multi-user.target
 `;
 
-/** The ids from `dscl . -list <kind> <key>`: the last word of each line. */
-export const idsOf = (listing: string) => listing.split('\n').flatMap((line) => /\s(-?\d+)\s*$/.exec(line)?.[1] ?? []).map(Number);
-
-/** `count` ids in 450-499, the range for role accounts, that nothing uses. */
-export function freeIds(taken: number[], count: number) {
-  const free = Array.from({ length: 50 }, (_, i) => 450 + i).filter((id) => !taken.includes(id));
-  if (free.length < count) throw new Error('Every id from 450 to 499 is in use, so setup cannot make a role account. Nothing was changed.');
-  return free.slice(0, count);
-}
-
 export type Own = 'none' | 'ours' | 'foreign';
 export interface Found {
   user: Own;
@@ -281,93 +268,6 @@ export async function inspectRoom(l: Layout, read: Read): Promise<Found> {
   return { user, group: of(group), ipc: of(ipc), members: ipc?.trim().split(':')[3]?.split(',').filter(Boolean) ?? [] };
 }
 
-/** Why setup must not go on, as words for the owner. Empty when it may. */
-export function refusals(l: Layout, owner: string, found: Found) {
-  const out: string[] = [];
-  if ([found.user, found.group, found.ipc].includes('foreign')) out.push(`An account or group named ${l.user} or ${l.ipcGroup} exists that setup did not make, so setup leaves it alone. Remove it yourself or ask whoever made it.`);
-  const others = found.members.filter((member) => member !== owner);
-  if (others.length) out.push(`${l.ipcGroup} already holds ${others.join(', ')}. The agent has one owner per laptop: whoever is in that group can use it.`);
-  return out;
-}
-
-/** The account, the groups and the owner's place in the ipc group. Idempotent: it makes only what is missing. */
-export function createPlan(l: Layout, owner: string, found: Found, ids: number[]): Cmd[] {
-  const [first = 0, second = 0] = ids;
-  if (l.platform === 'darwin') {
-    const group = (name: string, id: number): Cmd => ({ argv: ['dseditgroup', '-o', 'create', '-i', String(id), '-r', MARK, name] });
-    const fresh = found.user === 'none';
-    // A role account takes its group's id, so an account half made has no id to go on: start it over.
-    const cmds: Cmd[] = [...(fresh && found.group === 'ours' ? [{ argv: ['dseditgroup', '-o', 'delete', l.user], soft: true } satisfies Cmd] : [])];
-    if (found.ipc === 'none') cmds.push(group(l.ipcGroup, second));
-    if (fresh) {
-      cmds.push(group(l.user, first));
-      cmds.push({ argv: ['sysadminctl', '-addUser', l.user, '-fullName', MARK, '-UID', String(first), '-GID', String(first), '-shell', '/usr/bin/false', '-roleAccount'] });
-      cmds.push({ argv: ['dscl', '.', 'create', `/Users/${l.user}`, 'IsHidden', '1'] });
-    }
-    if (!found.members.includes(owner)) cmds.push({ argv: ['dseditgroup', '-o', 'edit', '-a', owner, '-t', 'user', l.ipcGroup] });
-    return cmds;
-  }
-  return [
-    ...(found.user === 'none' ? [{ argv: ['useradd', '--system', '--user-group', '--no-create-home', '--home-dir', l.data, '--shell', '/usr/sbin/nologin', '--comment', MARK, l.user] }] : []),
-    ...(found.ipc === 'none' ? [{ argv: ['groupadd', '--system', l.ipcGroup] }] : []),
-    ...(found.members.includes(owner) ? [] : [{ argv: ['usermod', '-aG', l.ipcGroup, owner] }]),
-  ];
-}
-
-/** The folders: only the account reads its own; only its owner and it reach the socket; root owns what runs. */
-export function foldersPlan(l: Layout): Cmd[] {
-  const dirs: Cmd[] = [
-    { argv: ['install', '-d', '-o', l.user, '-g', l.user, '-m', '700', l.data] },
-    { argv: ['install', '-d', '-o', l.user, '-g', l.ipcGroup, '-m', '2750', l.ipc] },
-    // Some `install` drop the setgid bit, which gives the socket the group.
-    { argv: ['chmod', '2750', l.ipc] },
-    { argv: ['install', '-d', '-o', 'root', '-g', rootGroup(l), '-m', '755', l.programDir, path.join(l.programDir, 'bin')] },
-  ];
-  if (!l.log) return dirs;
-  return [
-    ...dirs,
-    { argv: ['install', '-d', '-o', 'root', '-g', rootGroup(l), '-m', '755', path.dirname(l.log)] },
-    // launchd opens the log as the account, and cannot make it in a folder only root writes.
-    { argv: ['touch', l.log] },
-    { argv: ['chown', `${l.user}:${l.ipcGroup}`, l.log] },
-    { argv: ['chmod', '640', l.log] },
-  ];
-}
-
-/** The program, from bytes setup already checked against its own hash. */
-export const programPlan = (l: Layout, bytes: Buffer) => [put(programOf(l), '755', bytes)];
-
-/**
- * Installs `gh` from a release archive, which setup checked against its pinned sum. The archive goes
- * into a folder of root's own, and only `bin/gh` comes out of it.
- */
-export const ghPlan = (l: Layout, archive: Buffer): Cmd => ({
-  argv: [
-    'sh',
-    '-c',
-    'set -e; umask 022; d=$(mktemp -d "$1/.gh.XXXXXX"); trap \'rm -rf "$d"\' EXIT; cat > "$d/archive"; tar -xof "$d/archive" -C "$d"; install -m 755 -o root -g "$2" "$d"/*/bin/gh "$1/bin/gh"',
-    'sh',
-    l.programDir,
-    rootGroup(l),
-  ],
-  stdin: archive,
-});
-
-/**
- * Installs the browser's MCP server, chrome-devtools-mcp, from its npm tarball, which setup checked
- * against its pinned sum (R-046): the package replaces the one before, root-owned.
- */
-export const browserPlan = (l: Layout, archive: Buffer): Cmd => ({
-  argv: [
-    'sh',
-    '-c',
-    'set -e; umask 022; d=$(mktemp -d "$1/.browser.XXXXXX"); trap \'rm -rf "$d"\' EXIT; cat > "$d/archive"; tar -xzof "$d/archive" -C "$d"; rm -rf "$1/chrome-devtools-mcp"; mv "$d/package" "$1/chrome-devtools-mcp"',
-    'sh',
-    l.programDir,
-  ],
-  stdin: archive,
-});
-
 /** What the keyholder's service file says: the updater compares it with the file on disk after a release. */
 export const unitText = (l: Layout, program: string) => (l.platform === 'darwin' ? keyholderPlist(l, program) : keyholderUnit(l, program));
 
@@ -377,60 +277,8 @@ export function servicePlan(l: Layout, program: string): Cmd[] {
   return [put(l.unit, '644', unitText(l, program)), { argv: ['systemctl', 'daemon-reload'] }, { argv: ['systemctl', 'enable', l.label] }, { argv: ['systemctl', 'restart', l.label] }];
 }
 
-/** The updater's PATH: only folders root owns, as the keyholder's. */
-const updaterPath = '/usr/bin:/bin:/usr/sbin:/sbin';
 /** Minutes between checks. A check is one small request, and a release is rare. */
 const CHECK_MINUTES = 15;
-
-/** The updater's LaunchDaemon: it runs as root, at load and every 15 minutes, which launchd also catches up after sleep. */
-export const updaterPlist = (l: Layout, program: string) => `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key>
-  <string>${xml(l.updaterLabel)}</string>
-  <key>ProgramArguments</key>
-  <array>
-    <string>${xml(program)}</string>
-    <string>update</string>
-  </array>
-  <key>RunAtLoad</key>
-  <true/>
-  <key>StartInterval</key>
-  <integer>${CHECK_MINUTES * 60}</integer>
-  <key>Umask</key>
-  <integer>18</integer>
-  <key>ProcessType</key>
-  <string>Background</string>
-  <key>EnvironmentVariables</key>
-  <dict>
-    <key>PATH</key>
-    <string>${updaterPath}</string>
-  </dict>
-  <key>StandardOutPath</key>
-  <string>${xml(l.updaterLog)}</string>
-  <key>StandardErrorPath</key>
-  <string>${xml(l.updaterLog)}</string>
-</dict>
-</plist>
-`;
-
-/** The updater as a oneshot: root, but with the disk read-only except its own folder and the keyholder's unit, which a release may change. The timer starts it. */
-export const updaterService = (l: Layout, program: string) => `[Unit]
-Description=WebChat agent updater
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-Type=oneshot
-ExecStart=${quoted(program, true)} update
-UMask=0022
-ProtectHome=yes
-ProtectSystem=strict
-ReadWritePaths=${l.programDir} ${path.dirname(l.unit)}
-PrivateTmp=yes
-Environment=${quoted(`PATH=${updaterPath}`)}
-`;
 
 /** The timer: wall-clock quarter hours, which `Persistent` catches up after a suspend, a little apart across laptops. */
 export const updaterTimerUnit = () => `[Unit]
@@ -445,13 +293,6 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 `;
-
-/** Installs the updater and starts it, replacing one that runs. `config` is what it reads of this laptop; left out, the one there stays. */
-export function updaterPlan(l: Layout, program: string, config?: { server?: string; releases?: string; suffix?: string }): Cmd[] {
-  const configure = config ? [put(updateConfigOf(l), '644', JSON.stringify(config))] : [];
-  if (l.platform === 'darwin') return [...configure, put(l.updaterUnit, '644', updaterPlist(l, program)), ...stopUpdaterPlan(l), bootstrap('system', l.updaterUnit)];
-  return [...configure, put(l.updaterUnit, '644', updaterService(l, program)), put(l.updaterTimer, '644', updaterTimerUnit()), { argv: ['systemctl', 'daemon-reload'] }, { argv: ['systemctl', 'enable', '--now', `${l.updaterLabel}.timer`] }];
-}
 
 /** Stops the updater, so it cannot swap the program under setup or restart the keyholder under uninstall. */
 export const stopUpdaterPlan = (l: Layout): Cmd[] => [l.platform === 'darwin' ? { argv: ['launchctl', 'bootout', `system/${l.updaterLabel}`], soft: true } : { argv: ['systemctl', 'stop', `${l.updaterLabel}.timer`, `${l.updaterLabel}.service`], soft: true }];
@@ -496,18 +337,8 @@ function assertRelease(release: string) {
   if (!RELEASE.test(release)) throw new Error(`${release} is not a release number.`);
 }
 
-/** What the account's own `gh` runs with: the keyholder's variables, and what a sign-in needs to print its code and open no browser. */
+/** What the account's own `gh` runs with: the keyholder's variables, so uninstall signs it out. */
 const ghAs = (l: Layout, args: string[], env: Record<string, string> = keyholderEnv(l)): Cmd => ({ argv: [...cleanEnv(env), ghOf(l), ...args], as: l.user });
-
-export const signedInPlan = (l: Layout): Cmd => ghAs(l, ['auth', 'status', '--hostname', 'github.com']);
-/** The device sign-in: default scopes only, no `workflow`, and the token in a file of its folder, not a keychain. */
-export const loginPlan = (l: Layout): Cmd => {
-  const { GH_PROMPT_DISABLED: _off, ...env } = keyholderEnv(l);
-  return { ...ghAs(l, ['auth', 'login', '--hostname', 'github.com', '--git-protocol', 'https', '--web', '--insecure-storage', '--skip-ssh-key'], { ...env, GH_BROWSER: '/usr/bin/true', TERM: process.env.TERM || 'dumb' }), stdio: 'tty' };
-};
-
-/** Pairs as the role account. The code and the picks go on stdin, so no process list shows the code. */
-export const pairPlan = (l: Layout, input: { code: string; picks?: unknown }): Cmd => ({ argv: [...cleanEnv(keyholderEnv(l)), programOf(l), 'pair'], as: l.user, stdin: JSON.stringify(input), stdio: 'show' });
 
 /** The paths uninstall removes with `rm -rf` must be a folder of their own, never a system one. */
 function assertOwn(l: Layout) {
@@ -539,25 +370,3 @@ export function uninstallPlan(l: Layout, ours: boolean): Cmd[] {
   return [...stop, ...files, ...gone, { argv: ['rm', '-rf', l.data] }];
 }
 
-/**
- * Why the keyholder must not start, or undefined: it runs as the role account, its data folder is its
- * own with mode 700, and each program it runs belongs to root and is writable by no one else, up every
- * parent folder, since whoever can write there runs code as the keyholder (docs/decisions/locked-room.md).
- */
-export async function selfProblem({ user, uid, data, programs, rootUid = 0, io = fs }: { user: string; uid: number; data: string; programs: string[]; rootUid?: number; io?: Pick<typeof fs, 'stat' | 'realpath'> }) {
-  if (!user.startsWith('_webchat')) return `The keyholder runs as its role account only, and this is ${user}. Run \`webchat-agent setup\`.`;
-  const own = await io.stat(data).catch(() => null);
-  if (!own || own.uid !== uid || (own.mode & 0o777) !== 0o700) return `${data} is not the keyholder's own folder with mode 700.`;
-  for (const program of programs) {
-    const real = await io.realpath(program).catch(() => '');
-    if (!real) return `${program} is missing.`;
-    // The link's own folders too: whoever can write there can point it elsewhere.
-    for (const start of new Set([program, real])) {
-      for (let dir = start; ; dir = path.dirname(dir)) {
-        const stat = await io.stat(dir);
-        if (stat.uid !== rootUid || stat.mode & 0o022) return `${dir} is not owned by root alone, and ${program} runs as the keyholder.`;
-        if (dir === path.dirname(dir)) break;
-      }
-    }
-  }
-}

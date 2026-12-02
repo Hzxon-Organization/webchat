@@ -1,7 +1,6 @@
 // The root-owned updater (docs/decisions/agent-self-update.md) against a fake server and a fake
 // release folder on this machine, a real keyholder `Room` on a temporary socket, and a root that runs
-// the `sh` plans for real in a temporary folder. Nothing here needs root. The same swap on a real
-// system service is in test/room.real.test.ts.
+// the `sh` plans for real in a temporary folder. Nothing here needs root.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
