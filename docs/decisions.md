@@ -2462,7 +2462,7 @@ could already read the agent's keys (D-166).
 
 ### D-169: An agent answers in a group with no tools, unless its owner's setup gives theirs
 
-Status: Accepted 2026-12-01 in #351 (R-078) and #353 (R-079), and changed in #356: the owner's own mention is talk-only too. D-180 limits a teammate's mention to a login billed per use. Proposed 2026-11-30 in #332. It changes D-089 and D-102.
+Status: Accepted 2026-12-01 in #351 (R-078) and #353 (R-079), and changed in #356: the owner's own mention is talk-only too. D-181 limits a teammate's mention to a login billed per use. Proposed 2026-11-30 in #332. It changes D-089 and D-102.
 
 An agent that its owner added to a group or a channel answers a member's `@Name` mention there,
 and every member reads the answer. The sender's page signs `agent` into the sealed prompt. The
@@ -2706,7 +2706,20 @@ Why: quitting on close stopped the owner's agent and every alert, which a Mac us
 from a red close button.
 Cost: a hidden page still checks in every 10 seconds and holds its memory until Quit.
 
-### D-180: A teammate's mention runs only on a login billed per use
+### D-180: The server sends the built bundles compressed, made at build time
+
+Status: Accepted 2026-12-02 in #386.
+
+`npm run build` writes a brotli and a gzip copy of each JavaScript, CSS, SVG and JSON file in
+`dist/client/assets` (`scripts/compress.ts`, Node's `zlib`). `server/app.ts` sends the brotli copy
+to a browser that accepts it, else the gzip one, else the file itself, with `Vary: Accept-Encoding`
+and the same year-long cache. The page, `sw.js` and API answers stay uncompressed.
+Why: Lighthouse's mobile profile measured the sign-in screen at LCP 10.69 s uncompressed and 3.80 s
+through a brotli proxy, for the same code. Tailscale Funnel passes bytes through as they are.
+Cost: the build takes a few seconds longer and `dist/client` holds three copies of each bundle. A
+bundle added outside `assets`, or after the server starts, goes out uncompressed.
+
+### D-181: A teammate's mention runs only on a login billed per use
 
 Status: Proposed 2026-12-03. It changes D-169.
 
@@ -2720,15 +2733,3 @@ and its Usage Policy bans services that "route requests through consumer subscri
 and Antigravity's terms forbid sharing a plan in the same way.
 Cost: on a subscription, teammates' mentions go unanswered, with no word to them. The check reads the
 harness list, which refreshes each minute, so a login changed just now counts a minute late.
-### D-180: The server sends the built bundles compressed, made at build time
-
-Status: Accepted 2026-12-02 in #386.
-
-`npm run build` writes a brotli and a gzip copy of each JavaScript, CSS, SVG and JSON file in
-`dist/client/assets` (`scripts/compress.ts`, Node's `zlib`). `server/app.ts` sends the brotli copy
-to a browser that accepts it, else the gzip one, else the file itself, with `Vary: Accept-Encoding`
-and the same year-long cache. The page, `sw.js` and API answers stay uncompressed.
-Why: Lighthouse's mobile profile measured the sign-in screen at LCP 10.69 s uncompressed and 3.80 s
-through a brotli proxy, for the same code. Tailscale Funnel passes bytes through as they are.
-Cost: the build takes a few seconds longer and `dist/client` holds three copies of each bundle. A
-bundle added outside `assets`, or after the server starts, goes out uncompressed.

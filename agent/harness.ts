@@ -161,7 +161,7 @@ export interface Harness {
   offers(): { instructions?: string; skills?: string; knobs: string[]; models?: string[]; efforts?: Record<string, string[]> };
   /**
    * What the laptop has of it: where it is, its version, whether it is signed in, and whether that
-   * login is a personal subscription, which only its owner may use (D-180), each left out when it
+   * login is a personal subscription, which only its owner may use (D-181), each left out when it
    * cannot tell.
    */
   found(): Promise<{ path?: string; version?: string; signedIn?: boolean; subscription?: boolean }>;

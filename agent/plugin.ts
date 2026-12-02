@@ -1460,7 +1460,7 @@ export class Plugin {
 
   /**
    * The first linked harness that runs a talk-only turn; for a teammate, only while its owner's setup
-   * lets them ask (R-079), and only on a login billed per use, never the owner's own subscription (D-180).
+   * lets them ask (R-079), and only on a login billed per use, never the owner's own subscription (D-181).
    */
   private async talker(teammate = false) {
     if (teammate && this.setup.choice.noTalk) return undefined;
