@@ -12,7 +12,7 @@ import { test } from 'node:test';
 import { agentSocket } from '../agent/socket.ts';
 import { AppAgent, repoTs } from '../desktop/agent.ts';
 import { Channel } from '../desktop/channel.ts';
-import { appOrigin, mayBridge, mayNavigate, mayOpenWindow, mayUse, opensOutside, ORIGIN, pairingFor } from '../desktop/policy.ts';
+import { appOrigin, debugPort, mayBridge, mayNavigate, mayOpenWindow, mayUse, opensOutside, ORIGIN, pairingFor, testPick } from '../desktop/policy.ts';
 import { newPairingCode } from '../shared/e2ee.ts';
 import { waitFor } from './agentHelpers.ts';
 
@@ -20,6 +20,13 @@ test('the window holds to the built-in origin: it loads only that page and GitHu
   assert.equal(appOrigin(undefined, false), ORIGIN);
   assert.equal(appOrigin('http://r077-alice.localhost:5173/chat', false), 'http://r077-alice.localhost:5173', 'a local server, for work on the app');
   assert.equal(appOrigin('http://r077-alice.localhost:5173', true), ORIGIN, 'a packaged app ignores it');
+  // DevTools and a stand-in folder window only for work on the app (D-178).
+  assert.equal(debugPort('9333', false), '9333');
+  assert.equal(debugPort('9333', true), undefined, 'a packaged app opens no DevTools port');
+  for (const bad of [undefined, '', '0', '9333 --inspect', '123456']) assert.equal(debugPort(bad, false), undefined, String(bad));
+  assert.equal(testPick('/Users/alice/app', false), '/Users/alice/app');
+  assert.equal(testPick('/Users/alice/app', true), undefined, 'a packaged app always asks');
+  assert.equal(testPick('alice/app', false), undefined, 'only an absolute folder');
 
   assert.ok(mayNavigate(`${ORIGIN}/chat/3`, ORIGIN));
   assert.ok(mayNavigate('https://github.com/login/oauth/authorize?client_id=x', ORIGIN), 'GitHub’s sign-in returns to the page');
