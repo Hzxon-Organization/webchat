@@ -33,7 +33,7 @@ export interface RunResult {
  * Does the work of one run, given the card, its board's cards and the decisions it follows as
  * Markdown. Where the coding agent runs. It stops when the signal aborts.
  */
-export type Runner = (job: { request: RunRequest; taken: TakenRequest; card: string; cards: string[]; decisions: string; projectId: number; signal: AbortSignal }) => Promise<RunResult>;
+export type Runner = (job: { request: RunRequest; taken: TakenRequest; card: string; cards: string[]; decisions: string[]; projectId: number; signal: AbortSignal }) => Promise<RunResult>;
 
 /** A request older than this when the daemon first sees it is not run: nobody is waiting for it. */
 export const REQUEST_TTL_MS = 10 * 60_000;
@@ -115,7 +115,7 @@ export class Runs {
       const held = decisions ? (await this.client.sections(decisions)).map((s) => s.text) : [];
       if ((await textHash(briefText(card.text, held))) !== run.hash) throw new Error('The card or a decision changed since you opened it. Open the card again and press Start.');
       await this.report(taken, { kind: 'claimed' }, `I am on ${run.card}: ${run.title}`);
-      return this.runner({ request: run, taken, card: card.text, cards: sections.map((s) => s.text), decisions: heldDecisions(held).join('\n\n'), projectId, signal });
+      return this.runner({ request: run, taken, card: card.text, cards: sections.map((s) => s.text), decisions: heldDecisions(held), projectId, signal });
     });
   }
 

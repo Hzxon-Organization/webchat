@@ -1638,9 +1638,9 @@ the harness's vendor each turn. One choice of knobs serves every harness until o
 
 ### D-116: The agent checks a new card, and the board numbers it under a lock
 
-Status: Accepted 2026-11-07 in #166 (R-041). Changed in #372: the Checked line's form and when it holds are D-175.
+Status: Accepted 2026-11-07 in #166 (R-041). Changed in #372: the Checked line's form and when it holds are D-175. Changed in #375: a turn reads the board by its index (D-176).
 
-Every conversation turn reads the decisions the team holds, and with a repository, its open pull
+Every conversation turn reads the index of the decisions the team holds (D-176), and with a repository, its open pull
 requests, which the plugin lists with its own `gh`. Before it drafts, the agent checks the draft
 against the cards, the decisions, the code and those pull requests. A draft may be a decision, and
 carries `checked`, one line on what it read, and `related`: the ids the brief held that it repeats
@@ -2651,3 +2651,17 @@ decisions show Unchecked until a check holds. A check runs only when an agent dr
 someone presses Check again, and a board change never makes it stale: a run's first turn checks the
 card again (D-118). Why: an empty `related` read as clean whether or not the agent looked, and a
 check outlived any edit. Cost: every card checked before this shows Unchecked until checked again.
+
+### D-176: A turn reads the board by its index, and asks for the items it needs
+
+Status: Accepted 2026-12-02 in #375. It changes D-116.
+
+A check or conversation brief holds one line per held decision and card: its id, status and title.
+It holds in full only the card under check and the items the card or the prompt names, and a
+reply lists what changed since as index lines too. An answer asks for more with `read` (ids) and
+`search` (words); the agent sends those items, or the index lines that match, in the same
+session, and the model answers again, at most twice. Nothing goes to disk, so every harness reads
+the board alike. The owner's signed brief still hashes the card and every held decision (D-105).
+Why: WebChat's own board was about 220 KB, so each check began with some 55,000 tokens, as
+Anthropic's guidance on context engineering warns against. Cost: a check may miss a decision
+whose title hides that it bears on the card, and a read costs a round.

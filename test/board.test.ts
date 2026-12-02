@@ -743,3 +743,24 @@ describe("The new card form's prompt in client/src/board.ts (R-071)", () => {
     assert.equal(fitsPrompt('a'.repeat(LIMITS.messageLength), card('a'.repeat(LIMITS.docSectionLength))), true);
   });
 });
+
+describe('The board index a brief holds, in agent/briefs.ts (D-176)', async () => {
+  const { boardIndex, boardRead, namedIn } = await import('../agent/briefs.ts');
+  const texts = ['### D-1: Sums stay exact\n\nStatus: Accepted 2026-11-04.\n\nWhy: money.', '### R-005: Photos\n\nStatus: Ready.\n\nSend sums of photos.', 'A note with no heading.'];
+
+  test('an index is one line per item, its id, status and title, and leaves out text with no heading', () => {
+    assert.deepEqual(boardIndex(texts), ['D-1 (Accepted 2026-11-04): Sums stay exact', 'R-005 (Ready): Photos']);
+  });
+
+  test('a brief holds in full only the items its text names, however their numbers are padded', () => {
+    assert.deepEqual(namedIn('Does R-5 go against D-1?', texts), texts.slice(0, 2));
+    assert.deepEqual(namedIn('Nothing named here.', texts), []);
+  });
+
+  test('a read sends the items asked for and the index lines its words match, and says when it is the last', () => {
+    const read = boardRead(texts, ['R-5'], ['SUMS'], false);
+    assert.ok(read.includes('### R-005: Photos') && !read.includes('Why: money.'), 'only the item asked for, in full');
+    assert.match(read, /hold "sums"[^]*D-1 \(Accepted 2026-11-04\): Sums stay exact\nR-005 \(Ready\): Photos/);
+    assert.match(boardRead(texts, ['K-9'], [], true), /None of the ids you asked for is on the board\.[^]*That is the last read/);
+  });
+});
