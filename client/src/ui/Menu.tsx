@@ -26,9 +26,10 @@ type Props = {
   /** Spread the props on the button that opens the menu. */
   renderTrigger: (trigger: TriggerProps) => ReactNode;
   children: ReactNode;
-  /** `below` opens under the trigger, start edges aligned; `end` opens beside it, bottom edges
+  /** `below` opens under the trigger, start edges aligned, and `below-end` with end edges aligned;
+   * `above` opens over it, or below when there is no room; `end` opens beside it, bottom edges
    * aligned, or below when there is no room. */
-  placement?: 'below' | 'end';
+  placement?: 'below' | 'below-end' | 'above' | 'end';
   /** A CSS width; the menu is at least 220px wide by default. */
   width?: string;
   maxHeight?: number;
@@ -63,8 +64,9 @@ export function Menu({ renderTrigger, children, placement = 'below', width, maxH
     const at = trigger.current!.getBoundingClientRect();
     // With no room beside the trigger, such as on a phone, it opens below instead.
     const beside = placement === 'end' && at.right + GAP + box.offsetWidth <= innerWidth - EDGE;
-    const top = beside ? at.bottom - box.offsetHeight : at.bottom + GAP;
-    const left = beside ? at.right + GAP : at.left;
+    const above = placement === 'above' && at.top - GAP - box.offsetHeight >= EDGE;
+    const top = beside ? at.bottom - box.offsetHeight : above ? at.top - GAP - box.offsetHeight : at.bottom + GAP;
+    const left = beside ? at.right + GAP : placement === 'below-end' ? at.right - box.offsetWidth : at.left;
     box.style.top = `${Math.max(EDGE, Math.min(top, innerHeight - box.offsetHeight - EDGE))}px`;
     box.style.left = `${Math.max(EDGE, Math.min(left, innerWidth - box.offsetWidth - EDGE))}px`;
     const items = box.querySelectorAll<HTMLElement>(ITEMS);

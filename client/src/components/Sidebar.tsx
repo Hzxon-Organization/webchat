@@ -662,9 +662,8 @@ function MembersFoot({ project, onAddPeople, onMembers }: { project: ProjectDTO;
 
   return (
     <div className="side-foot">
-      {/* Opens beside the row, where the peek fits; a phone falls back to below, lifted to fit. */}
       <Menu
-        placement="end"
+        placement="above"
         renderTrigger={(trigger) => (
           <button {...trigger} type="button" className="side-row">
             <UsersIcon width={18} height={18} />
@@ -724,6 +723,7 @@ function RowMenu(props: {
 
   return (
     <Menu
+      placement="below-end"
       renderTrigger={(trigger) => (
         <button {...trigger} type="button" className="btn btn-icon sm side-more" aria-label={`Options for ${name}`} title="Options">
           <MoreIcon width={18} height={18} />
