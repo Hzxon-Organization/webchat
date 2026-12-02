@@ -20,3 +20,4 @@ docs/decisions.md that explains it.
 - The local channel is the main process's one connection to the agent's socket as a `page`, its own agent's or a login service's. A page may only `deliver` a stored message; the agent refuses every other method from it (D-168).
 - What the agent says goes only to windows whose main frame shows the built-in origin (D-168).
 - For work on the app, it runs the repository's agent through tsx's own program (`repoTs`), never `node --import tsx`: the agent starts itself again from a harness's folder, where a bare `tsx` does not resolve (D-168).
+- `overrides` pins `tar` to 8 for electron-builder, which still asks for 7, because every fix for tar 7's advisories is in 8 only. Tar 8 dropped Node streams, so node-gyp's download of headers breaks: the app takes no native module while the override stands. Drop it once electron-builder asks for tar 8.

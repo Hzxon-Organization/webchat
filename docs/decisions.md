@@ -1966,7 +1966,7 @@ Linux server only. A newer push cancels the older CI and id-check runs of a pull
 main, so a burst of merges tests only the newest commit and finding the merge that broke main takes
 a bisect. Self-hosted runners use none of the account's Actions minutes. The agent's release builds
 run there too: macOS on Apple silicon on the Mac, Linux x64 on the server. The locked room's
-real-room job runs on Linux only, with passwordless sudo; its macOS leg is dropped.
+real-room job is gone with the room (D-166).
 
 Cost: each runner takes one job at a time, and CI waits while both are down. A runner runs whatever
 a pull request's branch holds; the Mac runs jobs as the owner, with their files and keys in reach.
@@ -2377,14 +2377,14 @@ fails in production, until the unit allows it.
 
 ### D-165: Every turn runs in its owner's own harness setup, with no sandbox of WebChat's
 
-Status: Accepted 2026-12-01 in #346, proposed in #332. It changes D-097, D-115, D-157 and D-162.
+Status: Accepted 2026-12-01 in #346, proposed in #332. It changes D-097, D-115, D-157 and D-162. Changed in #373: Antigravity's sandbox and refused file hold only on the restricted path.
 
 Every turn of every linked harness runs as its owner runs that harness in a terminal: a card run,
 a fix round and a conversation alike, with their settings, hooks, plugins, MCP servers and
 permission rules. A card run uses Auto. WebChat's sandbox, rulebook and restricted arguments stay
-in the code behind one switch, and nothing uses them. The page offers no restricted setup. Two
-things stay: Antigravity refuses a folder with `.agents/mcp_config.json`, and an ACP turn answers
-only through `submit_answer`. Why: the owner wants the agent to work like the harness itself, and
+in the code behind one switch, and nothing uses them. The page offers no restricted setup. One
+thing stays: an ACP turn answers only through `submit_answer`. Antigravity runs as `agy acp`,
+without `--sandbox`, and loads a folder's `.agents/mcp_config.json` as it does in a terminal. Why: the owner wants the agent to work like the harness itself, and
 T3 Code runs agents the same way, as the user with no sandbox. The switch is `SANDBOX.on` in
 `agent/harness.ts`, read by `turnSetup`; the restricted tests turn it on. A chat that started
 restricted fails with a request to start a new one, since its session sits in a scratch copy.
@@ -2395,7 +2395,7 @@ A card run has no browser lab, so no screenshots, and the picks of D-115 no long
 
 ### D-166: The agent runs as its owner in one process, and the locked room is out of use
 
-Status: Accepted 2026-12-01 in #352, proposed 2026-11-30 in #332. It changes D-085, D-151, D-154 and D-155. Changed in #367: the room's build code went.
+Status: Accepted 2026-12-01 in #352, proposed 2026-11-30 in #332. It changes D-085, D-151, D-154 and D-155. Changed in #367: the room's build code went. Changed in #376: the `room` CI job went, and "Protect main" stopped requiring it.
 
 The agent is one process that runs as its owner, started by a login service. It holds the agent's
 keys in the owner's folder and runs the harnesses itself. Setup makes no account or group, runs
