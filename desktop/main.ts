@@ -1,7 +1,7 @@
 // WebChat's desktop app (R-077, D-168): one window that shows the page of the one WebChat its owner
 // runs, and the owner's coding agent inside. The window is locked down, since it shows a page from a
 // server: the rules are in policy.ts.
-import { app, BrowserWindow, ipcMain, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, session, shell } from 'electron';
 import updater from 'electron-updater';
 import os from 'node:os';
 import path from 'node:path';
@@ -67,6 +67,21 @@ ipcMain.handle('webchat:pair', async (event, text: unknown) => {
   if (!code) throw new Error('That is no pairing code from this WebChat.');
   if (!(await agent.pair(code))) return { ok: false, text: 'An agent from the install line already runs on this laptop, so this app runs none. To pair that one, run the line above.' };
   return { ok: true, text: 'This app’s agent has the code. Approve it here when it shows.' };
+});
+
+// Add folder in the app (R-082, D-177): the app's own folder window, so the folder is the owner's
+// pick at this laptop, and the page only opens the window. The agent connects it with no approval.
+ipcMain.handle('webchat:pickFolder', async (event) => {
+  if (!mayBridge(event.senderFrame?.origin, origin)) throw new Error('Only WebChat’s own page may open a folder window.');
+  const window = BrowserWindow.fromWebContents(event.sender);
+  const options = { title: 'Choose a copy of a repository for your WebChat agent', properties: ['openDirectory' as const] };
+  const { canceled, filePaths } = await (window ? dialog.showOpenDialog(window, options) : dialog.showOpenDialog(options));
+  const dir = filePaths[0];
+  if (canceled || !dir) return { ok: false, text: '' };
+  // The agent reads one folder per line.
+  if (/[\r\n]/.test(dir)) return { ok: false, text: 'That folder’s name holds a line break. Rename it, then pick it again.' };
+  if (!agent.pick(dir)) return { ok: false, text: 'An agent from the install line runs on this laptop, so this app runs none. Choose the folder under that agent.' };
+  return { ok: true, text: `Your agent connects ${path.basename(dir)} and says so in its chat.` };
 });
 
 // The local channel (R-077): what the agent says goes only to windows that show the built-in origin.

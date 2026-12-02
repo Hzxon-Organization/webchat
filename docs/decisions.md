@@ -2665,3 +2665,16 @@ the board alike. The owner's signed brief still hashes the card and every held d
 Why: WebChat's own board was about 220 KB, so each check began with some 55,000 tokens, as
 Anthropic's guidance on context engineering warns against. Cost: a check may miss a decision
 whose title hides that it bears on the card, and a read costs a round.
+
+### D-177: In the desktop app, a folder picked in its own window connects at once
+
+Status: Accepted 2026-12-02 for R-082. It changes D-101 and D-168.
+
+Add folder in WebChat.app offers This computer. The main process opens Electron's folder window,
+and writes the folder picked to its own agent's stdin, one line each. The agent marks it when it is
+a checkout of a GitHub repository, and says so in the owner's chat, with no connect request. Only
+the app holds that pipe, so neither the page, a harness nor another process can write a pick; the
+page can only open the window. Elsewhere `pick` and `webchat-agent connect` still need approval.
+Why: someone picking a folder in the app's own window just said yes, so the approval added a click
+and taught them to approve without reading. Cost: an app beside an install-line agent runs none,
+so its button says to use that agent's. A page could open folder windows the owner did not ask for.

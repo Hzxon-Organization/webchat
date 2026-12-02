@@ -133,6 +133,17 @@ export function connectTests(w: World) {
     await nothing('a decline');
     await said();
     assert.equal(failures.length, 4, 'each refusal is said, and a decline or an approval of nothing is not');
+    // A folder its owner picked in the desktop app's own window connects with no approval, and the agent says so (R-082, D-177).
+    await plugin.connectPicked('relative/app');
+    await plugin.connectPicked(w.home);
+    await nothing('a relative folder, and one that is no copy of a repository');
+    await plugin.connectPicked(folder);
+    assert.equal(await fs.readFile(mark, 'utf8'), folder);
+    assert.deepEqual(plugin.client!.repos, ['acme/app']);
+    const told = (await w.alice.sync()).filter((m) => m.senderId === agent.id && !m.content?.ask).map((m) => m.content?.text ?? '');
+    assert.match(told.at(-2)!, /is not a copy of a GitHub repository/);
+    assert.match(told.at(-1)!, /^Connected acme\/app: I work in /);
+    await fs.rm(mark);
     // A folder connected already asks nothing.
     await connect(dataDir, 'acme/app', folder);
     assert.match(await terminal.requestConnect(folder, 'acme/app'), /connected to this folder already/);

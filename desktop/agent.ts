@@ -31,8 +31,10 @@ export class AppAgent {
     if (this.child) return true;
     if (await answers(this.options.socket)) return false;
     const [command, ...args] = this.options.argv;
-    const child = spawn(command!, args, { cwd: this.options.cwd, env: { ...process.env, WEBCHAT_PAIRING: code }, stdio: ['ignore', 'inherit', 'inherit'] });
+    const child = spawn(command!, args, { cwd: this.options.cwd, env: { ...process.env, WEBCHAT_PAIRING: code }, stdio: ['pipe', 'inherit', 'inherit'] });
     this.child = child;
+    // A write after the agent exits fails with EPIPE; its restart takes the next pick.
+    child.stdin!.on('error', () => undefined);
     // As a login service would: it starts again after it exits, such as when nobody approved a code.
     const gone = () => {
       if (this.child !== child) return;
@@ -53,6 +55,16 @@ export class AppAgent {
     await this.stop();
     this.stopped = false;
     return this.start(code);
+  }
+
+  /**
+   * Hands the agent a folder its owner picked in the app's folder window, on the agent's stdin, which
+   * only this app holds (D-177). False when this app runs no agent.
+   */
+  pick(dir: string) {
+    if (!this.child?.stdin?.writable) return false;
+    this.child.stdin.write(`${dir}\n`);
+    return true;
   }
 
   /** Stops the agent this app runs, when the app quits. */

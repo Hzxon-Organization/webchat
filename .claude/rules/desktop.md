@@ -13,7 +13,8 @@ docs/decisions.md that explains it.
 - Every rule of the window is a function in `desktop/policy.ts`, which imports no Electron, so `test/desktop.test.ts` reads it (D-168).
 - The window keeps context isolation, the sandbox and no Node integration. The preload is a plain CommonJS script whose `require` loads only Electron (D-168).
 - The bridge is offered only to the built-in origin, by the preload, and the main process checks the sender's origin again on every call (D-168).
-- The bridge carries no authority of its own: what the page sends through it, the server could already deliver, and the agent checks it as one from the server (D-168, D-093).
+- The bridge carries no authority of its own: what the page sends through it, the server could already deliver, and the agent checks it as one from the server (D-168, D-093). The one exception is `pickFolder`, where the page only opens the app's folder window and the owner's pick is the authority (D-177).
+- Only the main process writes to its agent's stdin, and only a folder picked in its own folder window, one line each (D-177).
 - The app starts no agent while another answers on the agent's socket, since two would serve one account (D-085, D-168).
 - The main process never awaits `app.whenReady()` at the top level: Electron gets ready only after the ESM entry has run.
 - The app is built by `.github/workflows/desktop.yml`: the release calls it with its tag, and a run by hand builds a commit and uploads nothing. For a release it holds back no other job: nothing needs it, and it continues on error (D-168).
