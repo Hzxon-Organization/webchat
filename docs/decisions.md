@@ -2462,7 +2462,7 @@ could already read the agent's keys (D-166).
 
 ### D-169: An agent answers in a group with no tools, unless its owner's setup gives theirs
 
-Status: Accepted 2026-12-01 in #351 (R-078) and #353 (R-079), and changed in #356: the owner's own mention is talk-only too. Proposed 2026-11-30 in #332. It changes D-089 and D-102.
+Status: Accepted 2026-12-01 in #351 (R-078) and #353 (R-079), and changed in #356: the owner's own mention is talk-only too. D-180 limits a teammate's mention to a login billed per use. Proposed 2026-11-30 in #332. It changes D-089 and D-102.
 
 An agent that its owner added to a group or a channel answers a member's `@Name` mention there,
 and every member reads the answer. The sender's page signs `agent` into the sealed prompt. The
@@ -2705,3 +2705,18 @@ Otherwise a message right after closing was marked read with no alert.
 Why: quitting on close stopped the owner's agent and every alert, which a Mac user does not expect
 from a red close button.
 Cost: a hidden page still checks in every 10 seconds and holds its memory until Quit.
+
+### D-180: A teammate's mention runs only on a login billed per use
+
+Status: Proposed 2026-12-03. It changes D-169.
+
+A teammate's mention gets a talk-only turn only while the harness that answers says its login is
+billed per use. For Claude Code that is an `authMethod` of `api_key`, `api_key_helper` or
+`third_party` in `claude auth status`. A Claude subscription (`claude.ai`, or `oauth_token` from
+`claude setup-token`) answers only its owner, and a login the adapter cannot read counts as one. The
+owner's own mentions are unchanged. Hermes's warning tells the owner to give it an API key provider.
+Why: Anthropic's Consumer Terms say "You also may not make your Account available to anyone else",
+and its Usage Policy bans services that "route requests through consumer subscriptions". OpenAI's
+and Antigravity's terms forbid sharing a plan in the same way.
+Cost: on a subscription, teammates' mentions go unanswered, with no word to them. The check reads the
+harness list, which refreshes each minute, so a login changed just now counts a minute late.

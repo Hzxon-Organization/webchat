@@ -522,6 +522,11 @@ export function serveTests(w: World) {
           const heard = (await w.carol.sync()).filter((m) => m.senderId === agent.id).map((m) => m.content?.text);
           return { ran: (await turns()).slice(before), heard };
         };
+        // Claude Code signed in with Alice's subscription, as the fake is by default, never answers a
+        // teammate: the plan is hers alone. An API key login does (D-180).
+        assert.deepEqual(await carolAsks('@Claude Code what is left?'), { ran: [], heard: [] });
+        const restoreAuth = setEnv({ FAKE_CLAUDE_AUTH: 'api_key' });
+        await setup(w.alice, direct);
         const talked = await carolAsks('@Claude Code read sum.js and run the tests');
         assert.equal(talked.ran.length, 1);
         const talkTurn = talked.ran[0]!;
@@ -541,6 +546,7 @@ export function serveTests(w: World) {
         await setup(w.alice, direct, { ...chosen, off: [], noTalk: true });
         assert.deepEqual(await carolAsks('@Claude Code and now?'), { ran: [], heard: [] });
         await setup(w.alice, direct, { ...chosen, off: [] });
+        restoreAuth();
         await w.alice.sync();
 
         // Her own setup (D-157) is off at first, so a question she typed runs restricted all the same.

@@ -391,6 +391,9 @@ export const CLAUDE_MODELS = ['opus', 'sonnet', 'haiku'];
 const LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'];
 export const CLAUDE_EFFORTS = Object.fromEntries(['', ...CLAUDE_MODELS].map((model) => [model, LEVELS]));
 
+/** The `authMethod` values of `claude auth status` that Anthropic bills per use: an API key, a key helper, or a cloud provider such as Bedrock (D-180). */
+const CLAUDE_PER_USE = ['api_key', 'api_key_helper', 'third_party'];
+
 /** The first release with `--permission-prompts`, which a turn with no way to ask passes (claude.ts `claudeArgs`; Claude Code's changelog, 2.1.259). */
 export const CLAUDE_MIN_VERSION = '2.1.259';
 
@@ -546,7 +549,9 @@ export function claudeHarness(program: string, dataDir: string): Harness {
       // `auth status` prints its JSON and exits 1 when signed out.
       const status = await exec(program, ['auth', 'status'], { timeout: 10_000 }).then((r) => r.stdout, (e: { stdout?: string }) => e.stdout ?? '');
       const loggedIn = /"loggedIn":\s*(true|false)/.exec(status)?.[1];
-      return { path: program, version: await versionOf(), ...(loggedIn && { signedIn: loggedIn === 'true' }) };
+      const method = /"authMethod":\s*"([^"]*)"/.exec(status)?.[1];
+      // Only a login billed per use may answer teammates; any other, `claude.ai` and `oauth_token` included, is the owner's plan (D-180).
+      return { path: program, version: await versionOf(), ...(loggedIn && { signedIn: loggedIn === 'true' }), ...(method && { subscription: !CLAUDE_PER_USE.includes(method) }) };
     },
     // The turn runs under the plugin's settings alone, so the owner's do not count (D-097).
     async apply({ noAttribution }) {

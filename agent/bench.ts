@@ -29,6 +29,7 @@ export interface HarnessInfo {
   path?: string;
   version?: string;
   signedIn?: boolean;
+  subscription?: boolean;
   offers: ReturnType<Harness['offers']>;
   /** Whether it asks the owner before an action. */
   asks: boolean;

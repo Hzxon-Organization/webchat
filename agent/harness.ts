@@ -159,8 +159,12 @@ export interface Harness {
    * `talk`, which says its arguments run `Turn.talk` with no tool (R-079).
    */
   offers(): { instructions?: string; skills?: string; knobs: string[]; models?: string[]; efforts?: Record<string, string[]> };
-  /** What the laptop has of it: where it is, its version, and whether it is signed in, each left out when it cannot tell. */
-  found(): Promise<{ path?: string; version?: string; signedIn?: boolean }>;
+  /**
+   * What the laptop has of it: where it is, its version, whether it is signed in, and whether that
+   * login is a personal subscription, which only its owner may use (D-180), each left out when it
+   * cannot tell.
+   */
+  found(): Promise<{ path?: string; version?: string; signedIn?: boolean; subscription?: boolean }>;
   /** Takes the owner's choice for its knobs: before any proof or turn, and again whenever it changes. */
   apply(choice: SetupChoice): Promise<void>;
   /** Runs one turn, and resolves to its answer for the schema. */

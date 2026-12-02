@@ -114,7 +114,7 @@ export type HarnessRow = 'linked' | 'attention' | 'found' | 'missing';
  */
 export const HARNESS_WARNING: Record<string, string> = {
   Hermes:
-    'Hermes runs with no sandbox and loads your own Hermes setup: your config, memory, plugins, hooks and MCP servers. A teammate’s question or card can make it read or change your files and use your tools, such as your email. The agent’s keys stay out of its reach.',
+    'Hermes runs with no sandbox and loads your own Hermes setup: your config, memory, plugins, hooks and MCP servers. A teammate’s question or card can make it read or change your files and use your tools, such as your email. The agent’s keys stay out of its reach. Give Hermes a model provider with an API key: a Claude subscription’s login or an Antigravity plugin that uses agy as Hermes’s model breaks Anthropic’s or Google’s terms, and either can lose you that account.',
   Antigravity:
     'Antigravity runs its shell in its own sandbox, apart from your Antigravity setup, but its file, web and MCP tools are outside that sandbox. A repository’s .agents/mcp_config.json would run a command as you, so WebChat refuses a turn in a folder that has one. A file the model writes during a turn can still load before the turn ends.',
 };
