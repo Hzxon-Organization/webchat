@@ -2630,7 +2630,7 @@ release whose desktop job failed serves a line that cannot download, until the n
 
 ### D-174: An own-setup Claude Code turn turns on Claude in Chrome
 
-Status: Accepted 2026-12-02 in #PR.
+Status: Accepted 2026-12-02 in #370.
 
 `claudeArgs` passes `--chrome` on the own-setup path only. A `claude -p` run loads the Claude in
 Chrome tools only with that flag, so an agent turn lacked a browser the owner's terminal has. Why:
