@@ -1,14 +1,6 @@
 // A shared doc in a project: its sections as Markdown, who is editing which, and each section's
 // history (R-020). Editing a section locks it, so two people never write over each other.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Banner } from '@astryxdesign/core/Banner';
-import { Button } from '@astryxdesign/core/Button';
-import { CodeBlock } from '@astryxdesign/core/CodeBlock';
-import { IconButton } from '@astryxdesign/core/IconButton';
-import { List, ListItem } from '@astryxdesign/core/List';
-import { Stack } from '@astryxdesign/core/Stack';
-import { Text } from '@astryxdesign/core/Text';
-import { TextInput } from '@astryxdesign/core/TextInput';
 import type { DocSection } from '../../../shared/board';
 import { LIMITS } from '../../../shared/types';
 import { ApiError } from '../api';
@@ -32,7 +24,13 @@ import {
 import type { ChatDoc } from '../e2ee/keyring';
 import { keyedQueue } from '../queue';
 import { actions, senderName, store, useAppState } from '../store';
+import { Banner } from '../ui/Banner';
+import { CodeBlock } from '../ui/CodeBlock';
+import { Field } from '../ui/Field';
+import { IconButton } from '../ui/IconButton';
+import { List, ListItem } from '../ui/List';
 import { Dialog } from './Dialog';
+import styles from './DocView.module.css';
 import { formatAgo, formatListTime } from './format';
 import { BackIcon, FileIcon, HistoryIcon, PencilIcon, PlusIcon, PrinterIcon } from './icons';
 import { Markdown } from './Markdown';
@@ -104,23 +102,19 @@ export function DocView({ doc }: { doc: ChatDoc }) {
         <span className="avatar avatar-square doc-avatar">
           <FileIcon />
         </span>
-        <Stack gap={0} className="chat-header-text">
-          <Text weight="semibold" maxLines={1}>
-            {doc.name}
-          </Text>
-          <Text type="supporting" color="secondary" maxLines={1}>
+        <span className="chat-header-text">
+          <strong>{doc.name}</strong>
+          <span>
             {project?.name} · {nameOf(doc.updatedBy)} edited {formatAgo(doc.updatedAt)} · {words} words
-          </Text>
-        </Stack>
-        <IconButton variant="ghost" label="Export to PDF" tooltip="Export to PDF" onClick={() => print()} icon={<PrinterIcon />} />
+          </span>
+        </span>
+        <IconButton variant="ghost" label="Export to PDF" onClick={() => print()} icon={<PrinterIcon />} />
       </header>
       <div className="doc-scroll">
         <article className="doc-page">
           <h1 className="doc-title">{doc.name}</h1>
           {error && <Banner status="error" title={error} />}
-          {sections === null && !error && <Text as="p" color="secondary">
-              Loading…
-            </Text>}
+          {sections === null && !error && <p className={styles.note}>Loading…</p>}
           {shown.map((section, index) => {
             if (editing?.id === section.id) {
               return (
@@ -144,16 +138,14 @@ export function DocView({ doc }: { doc: ChatDoc }) {
                     variant="ghost"
                     size="sm"
                     label="Edit section"
-                    tooltip="Edit"
                     onClick={() => void edit(section.id, section.text, section.pos)}
-                    isDisabled={editing !== null || !!lock || section.failed}
+                    disabled={editing !== null || !!lock || section.failed}
                     icon={<PencilIcon width={18} height={18} />}
                   />
                   <IconButton
                     variant="ghost"
                     size="sm"
                     label="Section history"
-                    tooltip="History"
                     onClick={() => setHistoryOf(section)}
                     icon={<HistoryIcon width={18} height={18} />}
                   />
@@ -161,34 +153,26 @@ export function DocView({ doc }: { doc: ChatDoc }) {
                     variant="ghost"
                     size="sm"
                     label="Add a section below"
-                    tooltip="Add a section below"
                     onClick={() => addAfter(index)}
-                    isDisabled={editing !== null}
+                    disabled={editing !== null}
                     icon={<PlusIcon width={18} height={18} />}
                   />
                 </div>
                 {section.failed ? (
-                  <Text as="p" color="secondary">
-                    This section could not be decrypted.
-                  </Text>
+                  <p className={styles.note}>This section could not be decrypted.</p>
                 ) : section.text.trim() ? (
                   <Markdown text={section.text} />
                 ) : (
-                  <Text as="p" color="secondary">
-                    Empty section
-                  </Text>
+                  <p className={styles.note}>Empty section</p>
                 )}
               </div>
             );
           })}
           {sections !== null && (
-            <Button
-              className="doc-add"
-              label="Add a section"
-              icon={<PlusIcon width={18} height={18} />}
-              onClick={() => addAfter(list.length - 1)}
-              isDisabled={editing !== null}
-            />
+            <button type="button" className="btn btn-secondary doc-add" onClick={() => addAfter(list.length - 1)} disabled={editing !== null}>
+              <PlusIcon width={18} height={18} />
+              Add a section
+            </button>
           )}
         </article>
       </div>
@@ -350,12 +334,18 @@ export function SectionEditor({
         autoFocus
       />
       <div className="doc-editor-actions">
-        {!editing.isNew && canDelete && <Button variant="destructive" label="Delete" onClick={() => void remove()} />}
-        <Text color="secondary" className="doc-editor-status">
-          {status}
-        </Text>
-        <Button label="Cancel" onClick={() => void cancel()} />
-        <Button variant="primary" label="Done" onClick={() => void done()} />
+        {!editing.isNew && canDelete && (
+          <button type="button" className="btn btn-danger" onClick={() => void remove()}>
+            Delete
+          </button>
+        )}
+        <span className={`doc-editor-status ${styles.muted}`}>{status}</span>
+        <button type="button" className="btn btn-secondary" onClick={() => void cancel()}>
+          Cancel
+        </button>
+        <button type="button" className="btn btn-primary" onClick={() => void done()}>
+          Done
+        </button>
       </div>
     </div>
   );
@@ -381,18 +371,19 @@ export function RenameDialog({ doc, onClose }: { doc: ChatDoc; onClose: () => vo
 
   return (
     <Dialog title="Rename doc" onClose={onClose}>
-      <Stack
-        as="form"
-        gap={4}
-        onSubmit={(e: React.FormEvent) => {
+      <form
+        className={styles.form}
+        onSubmit={(e) => {
           e.preventDefault();
           if (name.trim()) void save();
         }}
       >
-        <TextInput label="Title" value={name} onChange={(v) => setName(v.slice(0, LIMITS.docTitleLength))} hasAutoFocus />
+        <Field label="Title" value={name} onChange={(v) => setName(v.slice(0, LIMITS.docTitleLength))} data-autofocus />
         {error && <Banner status="error" title={error} />}
-        <Button variant="primary" type="submit" isLoading={busy} isDisabled={!name.trim()} label="Save" />
-      </Stack>
+        <button type="submit" className="btn btn-primary" disabled={busy || !name.trim()} aria-busy={busy}>
+          Save
+        </button>
+      </form>
     </Dialog>
   );
 }
@@ -440,40 +431,35 @@ export function SectionHistory(props: HistoryProps) {
 
   return (
     <>
-      {entries === null && !error && (
-        <Text as="p" color="secondary">
-          Loading…
-        </Text>
-      )}
+      {entries === null && !error && <p className={styles.note}>Loading…</p>}
       {entries && (
-        <List edge="flush" listStyle="decimal">
+        <List listStyle="decimal">
           {entries.map(({ revision }, i) => (
             <ListItem
               key={revision.id}
               label={nameOf(revision.authorId)}
-              endContent={<Text color="secondary">{formatListTime(revision.updatedAt)}</Text>}
+              endContent={<span className={styles.muted}>{formatListTime(revision.updatedAt)}</span>}
               isSelected={i === picked}
               onClick={() => setPicked(i)}
             />
           ))}
         </List>
       )}
-      {entry && !entry.content && (
-        <Text as="p" color="secondary">
-          This version could not be decrypted.
-        </Text>
-      )}
+      {entry && !entry.content && <p className={styles.note}>This version could not be decrypted.</p>}
       {diff && (
         <CodeBlock
           title="What this version changed"
           isDiff
-          hasLanguageLabel={false}
           hasCopyButton={false}
           code={diff.map((line) => (line.kind === 'added' ? '+' : line.kind === 'removed' ? '-' : ' ') + line.text).join('\n')}
         />
       )}
       {error && <Banner status="error" title={error} />}
-      {picked > 0 && entry?.content && <Button onClick={() => void restore()} isDisabled={busy} label="Restore this version" />}
+      {picked > 0 && entry?.content && (
+        <button type="button" className="btn btn-secondary" onClick={() => void restore()} disabled={busy}>
+          Restore this version
+        </button>
+      )}
     </>
   );
 }
