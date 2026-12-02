@@ -76,7 +76,7 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   no rules. A teammate's card, a page the agent reads or a file in the repository can steer it to
   read or change any of your files, run any command and use your tools, such as your `gh` login or
   your email, and get what it finds into the agent's branch. Your own permission rules decide what
-  it asks you. The agent's keys and its own `gh` login stay in the locked room.
+  it asks you.
 - **Hermes runs with no sandbox of its own.** Setup, the link approval and Settings say so.
 - **Antigravity's sandbox covers only its shell.** Its file, web and MCP tools run outside it, and a
   repository's `.agents/mcp_config.json` runs a command as you. WebChat refuses a turn in a folder
