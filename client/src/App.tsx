@@ -6,8 +6,10 @@ import { AuthScreen } from './components/AuthScreen';
 import { UnlockScreen } from './components/UnlockScreen';
 import styles from './components/Auth.module.css';
 
-// The chats, and Astryx with them, load only once the account is ready (D-181).
-const SignedIn = lazy(() => import('./ChatLayout'));
+// The chats load only once the server knows the session, so a first visit downloads the sign-in screen
+// alone; for a signed-in visit the download overlaps the decryption (D-181).
+const loadChats = () => import('./ChatLayout');
+const SignedIn = lazy(loadChats);
 
 type Phase = 'loading' | 'signed-out' | 'locked' | 'signed-in' | 'error';
 
@@ -20,7 +22,7 @@ export function App() {
 
   const start = useCallback(() => {
     setPhase('loading');
-    startChat(() => setPhase('signed-out'))
+    startChat(() => setPhase('signed-out'), () => void loadChats())
       .then((result) => {
         if (result.status === 'locked') {
           setLockedUser(result.me);

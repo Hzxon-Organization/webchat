@@ -4,10 +4,9 @@ import { createProject, openConversation, startDirectChat, startGroupChat } from
 import { useAppState } from '../store';
 import { Banner } from '../ui/Banner';
 import { Field } from '../ui/Field';
-import { List } from '../ui/List';
+import { CheckItem, List } from '../ui/List';
 import { Avatar } from './Avatar';
 import { Dialog } from './Dialog';
-import { PickItem } from './PickItem';
 import { presenceText } from './format';
 import styles from './NewChatDialog.module.css';
 
@@ -110,14 +109,14 @@ export function NewChatDialog({ initialMode = 'person', onClose }: { initialMode
         <div className="people-list">
           <List hasDividers>
             {people.map((user) => (
-              <PickItem
+              <CheckItem
                 key={user.id}
                 label={user.displayName}
                 description={user.keys ? (about(user.id) ?? presenceText(user)) : NO_KEYS}
                 start={<Avatar name={user.displayName} seed={user.id} size={32} online={user.online} />}
                 checked={picked.has(user.id)}
                 onChange={() => toggle(user.id)}
-                isDisabled={busy || !user.keys}
+                disabled={busy || !user.keys}
                 isCheckboxEnd
               />
             ))}

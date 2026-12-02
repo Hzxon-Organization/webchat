@@ -21,7 +21,7 @@ test('CSS Modules name no raw colors', () => {
   }
 });
 
-// A module outside a layer would beat every Astryx component it touches (layers.css).
+// Global styles sit in the `app` layer (layers.css); a module outside it would beat every one of them.
 test('CSS Modules keep their rules in the page layer', () => {
   for (const { name, css } of modules) assert.match(css, /^@layer app \{[\s\S]*\}$/, `${name} must wrap its rules in @layer app`);
 });

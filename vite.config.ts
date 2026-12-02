@@ -47,18 +47,9 @@ export default defineConfig({
     target: browserTargets,
     rolldownOptions: {
       output: {
-        // Without it the split Astryx chunks ran before React was set up, and the page failed to
-        // start with "Cannot read properties of undefined (reading 'createContext')".
-        strictExecutionOrder: true,
-        // Libraries change only on a dependency bump, so they keep their cache across deploys and
-        // keep the app's own chunk under Vite's 500 kB warning. Astryx loads only after sign-in
-        // (D-181), with the chats; `maxSize`, in source bytes, splits it into pieces under 500 kB
-        // minified.
+        // React changes only on a dependency bump, so it keeps its cache across deploys.
         codeSplitting: {
-          groups: [
-            { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
-            { name: 'astryx', test: /node_modules[\\/]@astryxdesign[\\/]/, maxSize: 2_400_000 },
-          ],
+          groups: [{ name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ }],
         },
       },
     },

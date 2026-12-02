@@ -1,4 +1,4 @@
-/* Module rules sit in the page's layer, like styles.css, so Astryx's components still win over them (D-181). */
+/* Module rules sit in the page's layer with styles.css, so they compete by specificity (D-181). */
 @layer app {
   /* The dialog element covers the screen and is the backdrop. `::backdrop` inherits no variables
      before Chrome 122 and Safari 17.4, so it would lose `--backdrop` on the iPhones D-052 keeps. */

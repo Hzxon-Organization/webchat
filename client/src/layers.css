@@ -1,6 +1,6 @@
-/* Astryx's styles live in cascade layers, and unlayered CSS beats every layer. Our element rules,
-   such as `button { color: inherit }`, would then restyle its components. So styles.css goes in a
-   layer above Astryx's reset and under its components, and overrides.css, which must beat a
-   component's own styles, in the layer above them all. index.html names the order. */
+/* reset.css sits in a layer below everything else, as Astryx's reset did, so any rule of the page
+   or of a CSS Module beats it whatever its specificity. Modules share the `app` layer with
+   styles.css, where a module's class and a global rule compete by specificity, then by source order
+   (D-181). index.html names the order, ahead of every stylesheet. */
+@import './styles/reset.css' layer(reset);
 @import './styles.css' layer(app);
-@import './overrides.css' layer(app-overrides);

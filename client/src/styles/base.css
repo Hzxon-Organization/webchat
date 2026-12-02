@@ -98,8 +98,8 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* A dialog takes the browser's CanvasText, not the body's color, and Astryx's Dialog sets only its
-   background. iOS 15 drew a card's text in the peek dark on the dark panel. */
+/* A dialog takes the browser's CanvasText, not the body's color. iOS 15 drew a card's text in the
+   peek dark on the dark panel. */
 dialog {
   color: var(--text);
 }
@@ -112,8 +112,7 @@ textarea {
   color: inherit;
 }
 
-/* Astryx's reset makes headings plain text. The screens not yet on Astryx expect the browser's;
-   Astryx's Heading wins over these from its higher layer (layers.css). */
+/* reset.css makes headings plain text; a heading with no class of its own keeps the browser's weight. */
 h1,
 h2,
 h3,
@@ -170,7 +169,7 @@ a {
   color: var(--read);
 }
 
-/* One button set for every screen not drawn by Astryx: primary for the one action, secondary for the
+/* One button set for every screen: primary for the one action, secondary for the
    way back, quiet and icon-only for the rest, and danger. */
 .btn {
   display: inline-flex;

@@ -24,7 +24,7 @@ export function Avatar({ name, seed, size = 44, online, square }: AvatarProps) {
       style={{ width: size, height: size, fontSize: size * 0.34 }}
     >
       {initials(name)}
-      {online && <span className="avatar-online" aria-label="online" />}
+      {online && <span className="avatar-online" role="img" aria-label="online" />}
     </span>
   );
 }

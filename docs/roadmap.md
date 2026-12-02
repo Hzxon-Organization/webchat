@@ -5,6 +5,19 @@ step 3 of "How to work here" in AGENTS.md says (D-163).
 
 ## Running
 
+### R-083: Move the signed-in screens off Astryx
+
+Status: In review. Proposed 2026-12-03 after the Astryx cost measurement; done on `claude/css-modules-sign-in`, waiting for its pull request.
+
+Why: a signed-in phone on a cold cache loaded all of Astryx, about 258 kB brotli, and
+Lighthouse's mobile profile put that load at LCP 4.12 s against the 2.5 s target.
+Scope: rebuild each screen's controls with CSS Modules on D-083's variables and the parts in
+`client/src/ui/`, a few screens per pull request, starting with the sidebar and the chat. The last
+one removes `@astryxdesign/core`, `astryxTheme.ts`, `overrides.css`, the popover polyfill and the
+Astryx layers in `index.html`.
+Done when no file imports `@astryxdesign`, the size budget covers the chat screen, and a signed-in
+cold load on Lighthouse's mobile profile has LCP ≤ 2.5 s.
+
 ### Q-6: How does a pull request get tested on the main it lands on?
 
 Status: Running. Raised 2026-11-17 from the parallel work design. The owner chose the second way that day, and #262 set it in main's ruleset. The day's measurement is still open.
@@ -45,19 +58,6 @@ Done when the folder picked in WebChat.app is connected with no approval, a pick
 repository is said in the chat, and an app beside an install-line agent says to use that agent.
 
 ## Ready
-
-### R-083: Move the signed-in screens off Astryx
-
-Status: Ready. Proposed 2026-12-03 after the Astryx cost measurement; D-181 moved the sign-in path.
-
-Why: a signed-in phone on a cold cache still loads all of Astryx, about 258 kB brotli, and
-Lighthouse's mobile profile put that load at LCP 4.12 s against the 2.5 s target.
-Scope: rebuild each screen's controls with CSS Modules on D-083's variables and the parts in
-`client/src/ui/`, a few screens per pull request, starting with the sidebar and the chat. The last
-one removes `@astryxdesign/core`, `astryxTheme.ts`, `overrides.css`, the popover polyfill and the
-Astryx layers in `index.html`.
-Done when no file imports `@astryxdesign`, the size budget covers the chat screen, and a signed-in
-cold load on Lighthouse's mobile profile has LCP ≤ 2.5 s.
 
 ### R-014: Cards for pasted pull request links
 

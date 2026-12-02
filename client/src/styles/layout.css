@@ -182,14 +182,10 @@
   width: var(--side-width, 300px);
   min-width: 0;
   border-right: 1px solid var(--line);
-  /* The tint reaches every row, field and banner inside, because they read these same variables.
-     Astryx's tokens took their value where the theme set them, so they are pointed here again. */
+  /* The tint reaches every row, field and banner inside, because they read these same variables. */
   --panel: var(--sidebar);
   --panel-2: var(--sidebar-2);
   --hover: var(--sidebar-hover);
-  --color-background-surface: var(--panel);
-  --color-background-card: var(--panel);
-  --color-background-body: var(--panel);
   background: var(--panel);
 }
 
@@ -546,21 +542,6 @@
 }
 
 /* Member settings and Add Member: rows in one bordered list, Done at the foot. */
-.mhead {
-  padding: 14px 12px 10px 20px;
-}
-
-.mbody {
-  display: grid;
-  gap: 18px;
-  padding: 4px 20px 12px;
-  overflow-y: auto;
-}
-
-.mbody .side-search {
-  margin: 0;
-}
-
 .mlbl,
 .mlbl-row {
   margin: 0 0 6px;
@@ -635,16 +616,20 @@
   font-size: 13px;
 }
 
-.mfoot {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 12px 20px 16px;
-  border-top: 1px solid var(--line);
-}
-
 .mfoot-done {
   margin-left: auto;
+}
+
+/* The back button shows only where the chat covers the list, as in the narrow layout above. */
+.back-button {
+  display: none;
+  margin-left: -8px;
+}
+
+@media (max-width: 760px) {
+  .back-button {
+    display: inline-flex;
+  }
 }
 
 /* Paper has no places to go to. */

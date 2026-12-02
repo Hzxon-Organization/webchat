@@ -71,7 +71,7 @@
     margin: 0;
   }
 
-  /* Astryx's reset takes the underline away, and color alone does not mark a link inside text. */
+  /* reset.css takes the underline away, and color alone does not mark a link inside text. */
   .link {
     text-decoration: underline;
   }

@@ -1,18 +1,11 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Theme } from '@astryxdesign/core/theme';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { openConversation } from './chat';
 import type { ChatDoc } from './e2ee/keyring';
 import { formatRoute, parseRoute, routeOf } from './route';
 import { actions, store, useAppState } from './store';
-import { webchatTheme } from './astryxTheme';
-import { colorMode, subscribeColorMode } from './colorMode';
 import { Toasts, UrgentAlert } from './components/Alerts';
 import { ChatView } from './components/ChatView';
-import { BoardView } from './components/BoardView';
 import { ConfirmHost } from './components/ConfirmHost';
-import { DocView, RenameDialog } from './components/DocView';
-import { AgentsView } from './components/AgentsView';
-import { GithubView } from './components/GithubView';
 import { MembersDialog, type MembersTarget } from './components/MembersDialog';
 import { NewChatDialog, type NewChatMode } from './components/NewChatDialog';
 import { NotificationDialog } from './components/NotificationDialog';
@@ -21,22 +14,21 @@ import { clampSide, Rail, Sidebar, SidebarResizer } from './components/Sidebar';
 import { fitToVisualViewport } from './viewport';
 import { runSignature } from './agents';
 import { followRuns } from './runStatus';
-import '@astryxdesign/core/reset.css';
-import '@astryxdesign/core/astryx.css';
 
-// Everything after sign-in loads only then, with Astryx, so a first visit downloads neither (D-181).
-// Astryx's tooltips and menus open, close and light-dismiss through the Popover API, which Safari
-// gained in 17. The build supports iOS 15.4 (D-052), so older Safari loads a polyfill first.
-if (!('showPopover' in HTMLElement.prototype)) await import('@oddbird/popover-polyfill');
-
+// The panes a chat list does not show at start load when first opened, so a cold signed-in load on a
+// phone downloads only the sidebar and the chat (D-181).
+const BoardView = lazy(() => import('./components/BoardView').then((m) => ({ default: m.BoardView })));
+const DocView = lazy(() => import('./components/DocView').then((m) => ({ default: m.DocView })));
+const RenameDialog = lazy(() => import('./components/DocView').then((m) => ({ default: m.RenameDialog })));
+const AgentsView = lazy(() => import('./components/AgentsView').then((m) => ({ default: m.AgentsView })));
+const GithubView = lazy(() => import('./components/GithubView').then((m) => ({ default: m.GithubView })));
+// Everything after sign-in loads only then, so a first visit downloads only the sign-in screen (D-181).
 export default function SignedIn() {
-  // Always light or dark, never Astryx's 'system', which would remove the data-theme styles.css keys on.
-  const mode = useSyncExternalStore(subscribeColorMode, colorMode);
   return (
-    <Theme theme={webchatTheme} mode={mode}>
+    <>
       <ChatLayout />
       <ConfirmHost />
-    </Theme>
+    </>
   );
 }
 
@@ -151,29 +143,35 @@ function ChatLayout() {
             <SidebarResizer width={sideWidth} onChange={resize} />
           </>
         )}
-        {githubOpen ? (
-          <GithubView />
-        ) : agentsOpen ? (
-          <AgentsView />
-        ) : doc ? (
-          <DocView key={doc.id} doc={doc} />
-        ) : board ? (
-          <BoardView key={board.id} project={board} />
-        ) : active ? (
-          <ChatView key={active.id} conversation={active} onAddPeople={addPeople} onMembers={showMembers} />
-        ) : (
-          <section className="chat chat-empty">
-            <div className="chat-empty-card">
-              <p>End-to-end encrypted chats, project channels and boards. Pick one from the sidebar to start.</p>
-            </div>
-          </section>
-        )}
+        <Suspense fallback={<section className="chat chat-empty" />}>
+          {githubOpen ? (
+            <GithubView />
+          ) : agentsOpen ? (
+            <AgentsView />
+          ) : doc ? (
+            <DocView key={doc.id} doc={doc} />
+          ) : board ? (
+            <BoardView key={board.id} project={board} />
+          ) : active ? (
+            <ChatView key={active.id} conversation={active} onAddPeople={addPeople} onMembers={showMembers} />
+          ) : (
+            <section className="chat chat-empty">
+              <div className="chat-empty-card">
+                <p>End-to-end encrypted chats, project channels and boards. Pick one from the sidebar to start.</p>
+              </div>
+            </section>
+          )}
+        </Suspense>
       </div>
       {dialog?.kind === 'new-chat' && <NewChatDialog initialMode={dialog.mode} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'notifications' && <NotificationDialog onClose={() => setDialog(null)} />}
       {dialog?.kind === 'new-channel' && <NewChannelDialog projectId={dialog.projectId} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'new-doc' && <NewDocDialog projectId={dialog.projectId} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'rename-doc' && <RenameDialog doc={dialog.doc} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'rename-doc' && (
+        <Suspense fallback={null}>
+          <RenameDialog doc={dialog.doc} onClose={() => setDialog(null)} />
+        </Suspense>
+      )}
       {dialog?.kind === 'add-people' && <AddPeopleDialog target={dialog.target} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'members' && (
         <MembersDialog target={dialog.target} onAdd={() => addPeople(dialog.target)} onClose={() => setDialog(null)} />

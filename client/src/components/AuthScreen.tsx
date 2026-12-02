@@ -3,7 +3,6 @@ import { register, signIn } from '../e2ee/account';
 import { Field } from '../ui/Field';
 import styles from './Auth.module.css';
 
-// No Astryx here: a first visit loads this screen alone, and Astryx only after sign-in (D-181).
 export function AuthScreen({ onSignedIn }: { onSignedIn: () => void }) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [username, setUsername] = useState('');
