@@ -1,20 +1,22 @@
 // WebChat's desktop app (R-077, D-168): one window that shows the page of the one WebChat its owner
 // runs, and the owner's coding agent inside. The window is locked down, since it shows a page from a
 // server: the rules are in policy.ts.
-import { app, BrowserWindow, dialog, ipcMain, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, shell } from 'electron';
 import updater from 'electron-updater';
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { agentSocket } from '../agent/socket.ts';
 import { AppAgent, repoTs } from './agent.ts';
 import { Channel } from './channel.ts';
-import { appOrigin, debugPort, mayBridge, mayNavigate, mayOpenWindow, mayUse, opensOutside, pairingFor, testPick } from './policy.ts';
+import { appOrigin, BACKGROUND, badgeCount, debugPort, mayBridge, mayNavigate, mayOpenWindow, mayUse, offlinePage, opensOutside, pairingFor, testPick } from './policy.ts';
 
 // For work on the app, a local server; a packaged app ignores it.
 const origin = appOrigin(process.env.WEBCHAT_DESKTOP_URL, app.isPackaged);
 // For work on the app, a data folder of its own: the installed app's would hold its lock, so this copy
-// would quit, and its sign-in and keys, which DevTools would reach (D-178).
-if (!app.isPackaged) app.setPath('userData', path.join(app.getPath('appData'), 'WebChat Dev'));
+// would quit, and its sign-in and keys, which DevTools would reach (D-178). A test copy's
+// --user-data-dir keeps a folder of its own, so test copies side by side do not share a lock.
+if (!app.isPackaged && !app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', path.join(app.getPath('appData'), 'WebChat Dev'));
 // For work on the app, DevTools on this machine, for an MCP client (D-178); before ready, as switches must be.
 const port = debugPort(process.env.WEBCHAT_DESKTOP_DEBUG_PORT, app.isPackaged);
 if (port) app.commandLine.appendSwitch('remote-debugging-port', port);
@@ -29,10 +31,25 @@ const agent = new AppAgent({
   cwd: app.isPackaged ? undefined : repo,
 });
 
+// Where the window was, so it opens there again.
+const bounds = path.join(app.getPath('userData'), 'window.json');
+let main: BrowserWindow | undefined;
+let quitting = false;
+
 function open() {
-  const window = new BrowserWindow({
-    width: 1280,
-    height: 860,
+  const saved = (() => {
+    try {
+      return JSON.parse(fs.readFileSync(bounds, 'utf8')) as Electron.Rectangle;
+    } catch {
+      return { width: 1280, height: 860 };
+    }
+  })();
+  const window = (main = new BrowserWindow({
+    ...saved,
+    // Wider than the page's phone layout, which starts at 760 pixels.
+    minWidth: 800,
+    minHeight: 560,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? BACKGROUND.dark : BACKGROUND.light,
     webPreferences: {
       preload: path.join(import.meta.dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -40,15 +57,59 @@ function open() {
       sandbox: true,
       // The preload offers the bridge only on this origin.
       additionalArguments: [`--webchat-origin=${origin}`],
+      // Hidden on macOS, the page still checks in every 10 seconds and shows its own alerts (D-179).
+      backgroundThrottling: false,
     },
+  }));
+  // A page that did not load says so and offers Retry; -3 is a load the next one replaced.
+  window.webContents.on('did-fail-load', (_event, code, _text, _url, mainFrame) => {
+    if (mainFrame && code !== -3) void window.loadURL(offlinePage(origin));
   });
-  void window.loadURL(origin);
+  // The Dock and taskbar show the unread count the page puts in its title.
+  window.webContents.on('page-title-updated', (_event, title) => {
+    const count = badgeCount(title);
+    if (count !== undefined) app.setBadgeCount(count);
+  });
+  window.on('close', (event) => {
+    fs.writeFileSync(bounds, JSON.stringify(window.getNormalBounds()));
+    // On macOS closing only hides the window, so the agent and the alerts go on until Quit (D-179).
+    if (process.platform === 'darwin' && !quitting) {
+      event.preventDefault();
+      window.hide();
+    }
+  });
+  void window.loadURL(origin).catch(() => undefined);
 }
+
+Menu.setApplicationMenu(
+  Menu.buildFromTemplate([
+    ...(process.platform === 'darwin' ? [{ role: 'appMenu' as const }] : []),
+    { role: 'editMenu' },
+    {
+      label: 'View',
+      submenu: [
+        ...(app.isPackaged ? [] : [{ role: 'reload' as const }, { role: 'toggleDevTools' as const }, { type: 'separator' as const }]),
+        { role: 'resetZoom' },
+        { role: 'zoomIn' },
+        { role: 'zoomOut' },
+        { type: 'separator' },
+        { role: 'togglefullscreen' },
+      ],
+    },
+    { role: 'windowMenu' },
+  ]),
+);
 
 // A second copy would show a second window over the same agent.
 const first = app.requestSingleInstanceLock();
 if (!first) app.quit();
-app.on('second-instance', () => BrowserWindow.getAllWindows()[0]?.focus());
+app.on('second-instance', () => {
+  if (main?.isMinimized()) main.restore();
+  main?.show();
+  main?.focus();
+});
+app.on('activate', () => main?.show());
+app.on('before-quit', () => (quitting = true));
 
 app.on('web-contents-created', (_event, contents) => {
   const keep = (event: Electron.Event<{ url: string }>) => {
