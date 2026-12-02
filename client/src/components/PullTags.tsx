@@ -1,4 +1,4 @@
-import { Badge } from '@astryxdesign/core/Badge';
+import { Badge } from '../ui/Badge';
 import type { PullCardDTO, PullChecks, PullReview, RunReport } from '../../../shared/types';
 
 export type Tone = 'ok' | 'danger' | 'warn' | 'info' | 'muted';

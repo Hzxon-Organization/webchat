@@ -1,6 +1,4 @@
 import { useMemo } from 'react';
-import { List, ListItem } from '@astryxdesign/core/List';
-import { Text } from '@astryxdesign/core/Text';
 import type { PullRequestDTO } from '../../../shared/types';
 import { agentOf } from '../agents';
 import { openConversation, sharePull } from '../chat';
@@ -8,6 +6,8 @@ import { chatTitle, useAppState } from '../store';
 import { Dialog } from './Dialog';
 import { HashIcon, UsersIcon } from './icons';
 import { Avatar } from './Avatar';
+import { List, ListItem } from '../ui/List';
+import styles from './Dialogs.module.css';
 
 /** Picks the chat a pull request goes to. The card lands there and the chat opens. */
 export function SharePullDialog({ pull, onClose }: { pull: PullRequestDTO; onClose: () => void }) {
@@ -33,15 +33,13 @@ export function SharePullDialog({ pull, onClose }: { pull: PullRequestDTO; onClo
 
   return (
     <Dialog title="Share to" onClose={onClose}>
-      <Text as="p" color="secondary">
+      <p className={styles.note}>
         {pull.title} ({pull.repo}#{pull.number})
-      </Text>
+      </p>
       {sorted.length === 0 ? (
-        <Text as="p" weight="semibold">
-          No chats yet. Start one from the chat list first.
-        </Text>
+        <p className={styles.strong}>No chats yet. Start one from the chat list first.</p>
       ) : (
-        <List edge="flush">
+        <List>
           {sorted.map((conversation) => {
             const other =
               conversation.type === 'direct' ? conversation.members.find((m) => m.userId !== meId) : undefined;

@@ -1,16 +1,4 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { Banner } from '@astryxdesign/core/Banner';
-import { Button } from '@astryxdesign/core/Button';
-import { CodeBlock } from '@astryxdesign/core/CodeBlock';
-import { Divider } from '@astryxdesign/core/Divider';
-import { Heading } from '@astryxdesign/core/Heading';
-import { Link } from '@astryxdesign/core/Link';
-import { List, ListItem } from '@astryxdesign/core/List';
-import { MetadataList, MetadataListItem } from '@astryxdesign/core/MetadataList';
-import { Stack } from '@astryxdesign/core/Stack';
-import { StatusDot } from '@astryxdesign/core/StatusDot';
-import { Switch } from '@astryxdesign/core/Switch';
-import { Text } from '@astryxdesign/core/Text';
 import type { BarkDTO } from '../../../shared/types';
 import { sound } from '../alerts';
 import { api } from '../api';
@@ -18,6 +6,13 @@ import { refreshPushState } from '../chat';
 import { desktopApp, disablePushHere, enableNotifications } from '../push';
 import { actions, useAppState } from '../store';
 import { Dialog } from './Dialog';
+import { Banner } from '../ui/Banner';
+import { CodeBlock } from '../ui/CodeBlock';
+import { List, ListItem } from '../ui/List';
+import { MetadataList, MetadataListItem } from '../ui/MetadataList';
+import { StatusDot } from '../ui/StatusDot';
+import { Switch } from '../ui/Switch';
+import styles from './Dialogs.module.css';
 
 const BARK_APP_STORE = 'https://apps.apple.com/app/id1403753865';
 
@@ -35,10 +30,10 @@ export function CopyRow({ value, onCopied }: { value: string; onCopied: (note: s
 /** A setting's state, with a dot that says whether it is fine. */
 function State({ ok, children }: { ok?: boolean; children: ReactNode }) {
   return (
-    <Stack direction="horizontal" gap={2} vAlign="center">
+    <span className={styles.state}>
       {ok !== undefined && <StatusDot variant={ok ? 'success' : 'warning'} label={ok ? 'Fine' : 'Needs attention'} />}
-      <Text>{children}</Text>
-    </Stack>
+      <span>{children}</span>
+    </span>
   );
 }
 
@@ -94,11 +89,11 @@ export function NotificationDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog title="Notifications" onClose={onClose}>
-      <Text as="p" color="secondary">
+      <p className={styles.note}>
         {desktopApp
           ? 'New messages show up as notifications while WebChat runs. On a Mac that includes when its window is closed, until you quit WebChat.'
           : 'New messages show up instantly while this tab is open. With push turned on, they also reach this device when the tab or browser window is closed.'}
-      </Text>
+      </p>
 
       <MetadataList>
         <MetadataListItem label={desktopApp ? 'Permission' : 'Browser permission'}>
@@ -128,22 +123,19 @@ export function NotificationDialog({ onClose }: { onClose: () => void }) {
         />
       )}
 
-      <Stack direction="horizontal" gap={2} wrap="wrap">
+      <div className={styles.actions}>
         {/* Without Web Push the permission still lets the open page notify, so the button asks for it.
             Once it is allowed there, as in the desktop app, nothing is left to turn on. */}
         {(push?.permission === 'default' || (push?.permission === 'granted' && push.pushSupported)) && !push.subscribed && (
-          <Button
-            variant="primary"
-            isDisabled={busy}
-            onClick={() => void act(enableNotifications)}
-            label="Turn on notifications"
-          />
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void act(enableNotifications)}>
+            Turn on notifications
+          </button>
         )}
         {canTest && (
-          <Button
-            variant="primary"
-            isDisabled={busy}
-            label="Send a test notification"
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={busy}
             onClick={() =>
               void act(async () => {
                 const { sent, failed } = await api.testPush();
@@ -154,67 +146,60 @@ export function NotificationDialog({ onClose }: { onClose: () => void }) {
                 );
               })
             }
-          />
+          >
+            Send a test notification
+          </button>
         )}
         {push?.subscribed && (
-          <Button isDisabled={busy} onClick={() => void act(disablePushHere)} label="Turn off on this device" />
+          <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void act(disablePushHere)}>
+            Turn off on this device
+          </button>
         )}
-      </Stack>
-      {note && (
-        <Text as="p" weight="semibold">
-          {note}
-        </Text>
-      )}
+      </div>
+      {note && <p className={styles.strong}>{note}</p>}
 
       {/* Bark matters only where Web Push cannot work: iOS before 16.4. */}
       {push?.oldIos && bark !== null && (
-        <Stack as="section" gap={3}>
-          <Divider />
-          <Heading level={3}>iPhone without push: the Bark app</Heading>
+        <section className={styles.section}>
+          <hr className={styles.divider} />
+          <h3 className={styles.heading}>iPhone without push: the Bark app</h3>
           {bark === undefined ? (
-            <Text as="p" color="secondary">
-              Checking…
-            </Text>
+            <p className={styles.note}>Checking…</p>
           ) : !bark.configured ? (
-            <Text as="p" color="secondary">
+            <p className={styles.note}>
               Alerts through the Bark app are not set up on this server. Ask the person who runs it.
-            </Text>
+            </p>
           ) : !bark.link ? (
             <>
-              <Text as="p" color="secondary">
+              <p className={styles.note}>
                 An iPhone before iOS 16.4 cannot get Web Push. Install the free Bark app and link it here: alerts then
                 reach it through Apple with the chat and sender names, never the message text.
-              </Text>
-              <Stack direction="horizontal" gap={2}>
-                <Button isDisabled={busy} onClick={() => void barkAct(api.linkBark)} label="Link Bark" />
-              </Stack>
+              </p>
+              <div className={styles.actions}>
+                <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void barkAct(api.linkBark)}>
+                  Link Bark
+                </button>
+              </div>
             </>
           ) : (
             <>
-              <List listStyle="decimal" edge="flush">
+              <List listStyle="decimal">
                 <ListItem
                   label={
-                    <Text>
+                    <>
                       Install{' '}
-                      <Link href={BARK_APP_STORE} target="_blank">
+                      <a className={styles.link} href={BARK_APP_STORE} target="_blank" rel="noopener noreferrer">
                         Bark
-                      </Link>{' '}
+                      </a>{' '}
                       from the App Store.
-                    </Text>
+                    </>
                   }
                 />
                 <ListItem
                   label="In Bark, open the server list and add this server URL:"
                   description={<CopyRow value={bark.link.serverUrl} onCopied={setNote} />}
                 />
-                <ListItem
-                  label={
-                    <Text>
-                      Optional: turn on encryption below, then in Bark open Push Encryption, choose AES256 and GCM, and
-                      type the key. Apple then sees nothing of the alert.
-                    </Text>
-                  }
-                />
+                <ListItem label="Optional: turn on encryption below, then in Bark open Push Encryption, choose AES256 and GCM, and type the key. Apple then sees nothing of the alert." />
               </List>
               <MetadataList>
                 <MetadataListItem label="Phones linked">
@@ -225,23 +210,30 @@ export function NotificationDialog({ onClose }: { onClose: () => void }) {
                 </MetadataListItem>
               </MetadataList>
               {bark.link.cipherKey && <CopyRow value={bark.link.cipherKey} onCopied={setNote} />}
-              <Stack direction="horizontal" gap={2} wrap="wrap">
+              <div className={styles.actions}>
                 {phones === 0 && (
-                  <Button isDisabled={busy} onClick={() => void barkAct(api.bark)} label="Check again" />
+                  <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void barkAct(api.bark)}>
+                    Check again
+                  </button>
                 )}
-                <Button
-                  isDisabled={busy}
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={busy}
                   onClick={() => void barkAct(() => api.setBarkEncryption(!bark.link?.cipherKey))}
-                  label={bark.link.cipherKey ? 'Turn encryption off' : 'Turn encryption on'}
-                />
-                <Button isDisabled={busy} onClick={() => void barkAct(api.unlinkBark)} label="Unlink Bark" />
-              </Stack>
+                >
+                  {bark.link.cipherKey ? 'Turn encryption off' : 'Turn encryption on'}
+                </button>
+                <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void barkAct(api.unlinkBark)}>
+                  Unlink Bark
+                </button>
+              </div>
             </>
           )}
-        </Stack>
+        </section>
       )}
 
-      <Divider />
+      <hr className={styles.divider} />
       <Switch
         label="Message sounds"
         description="Urgent messages always ring, even with this off."
