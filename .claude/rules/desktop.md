@@ -24,4 +24,6 @@ docs/decisions.md that explains it.
 - For work on the app, it runs the repository's agent through tsx's own program (`repoTs`), never `node --import tsx`: the agent starts itself again from a harness's folder, where a bare `tsx` does not resolve (D-168).
 - `overrides` pins `tar` to 8 for electron-builder, which still asks for 7, because every fix for tar 7's advisories is in 8 only. Tar 8 dropped Node streams, so node-gyp's download of headers breaks: the app takes no native module while the override stands. Drop it once electron-builder asks for tar 8.
 - On macOS, closing the window hides it and only Quit ends the app; the page keeps `backgroundThrottling: false` so it checks in while hidden. Windows and Linux quit on close, since there is no tray (D-179).
+- A hidden window's page still reports itself visible and focused, so `attention.ts` heeds the bridge's `onShown`, which the main process sends on `hide` and `show` (D-179).
+- The menu is `menu` in `policy.ts`. Keep its `fileMenu`: on macOS that is Close Window, which Cmd+W presses.
 - The menu offers Reload and DevTools only in an unpackaged app; a packaged one holds the owner's keys (D-178).

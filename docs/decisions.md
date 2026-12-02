@@ -2698,7 +2698,10 @@ Status: Accepted 2026-12-02 in #380. It adds to D-168.
 On macOS, closing the window hides it, and only Quit (Cmd+Q or the app menu) ends the app. Clicking
 the Dock icon shows the window again. The page keeps running while hidden, with background
 throttling off, so its 10-second check-in goes on and it shows its own alerts when push is off. On
-Windows and Linux closing still quits, since the app has no tray icon to bring it back.
+Windows and Linux closing still quits, since the app has no tray icon to bring it back. With its
+throttling off, a hidden page still calls itself visible and focused, so the main process tells it
+through the bridge when the window hides and shows, and the page counts a hidden window as away.
+Otherwise a message right after closing was marked read with no alert.
 Why: quitting on close stopped the owner's agent and every alert, which a Mac user does not expect
 from a red close button.
 Cost: a hidden page still checks in every 10 seconds and holds its memory until Quit.

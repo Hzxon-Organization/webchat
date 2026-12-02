@@ -9,7 +9,7 @@ import path from 'node:path';
 import { agentSocket } from '../agent/socket.ts';
 import { AppAgent, repoTs } from './agent.ts';
 import { Channel } from './channel.ts';
-import { appOrigin, BACKGROUND, badgeCount, debugPort, mayBridge, mayNavigate, mayOpenWindow, mayUse, offlinePage, opensOutside, pairingFor, testPick } from './policy.ts';
+import { appOrigin, BACKGROUND, badgeCount, debugPort, mayBridge, mayNavigate, mayOpenWindow, mayUse, menu, offlinePage, opensOutside, pairingFor, testPick } from './policy.ts';
 
 // For work on the app, a local server; a packaged app ignores it.
 const origin = appOrigin(process.env.WEBCHAT_DESKTOP_URL, app.isPackaged);
@@ -70,6 +70,9 @@ function open() {
     const count = badgeCount(title);
     if (count !== undefined) app.setBadgeCount(count);
   });
+  // Hidden, the page still calls itself visible and focused, since its throttling is off (D-179).
+  window.on('hide', () => window.webContents.send('webchat:shown', false));
+  window.on('show', () => window.webContents.send('webchat:shown', true));
   window.on('close', (event) => {
     fs.writeFileSync(bounds, JSON.stringify(window.getNormalBounds()));
     // On macOS closing only hides the window, so the agent and the alerts go on until Quit (D-179).
@@ -81,24 +84,7 @@ function open() {
   void window.loadURL(origin).catch(() => undefined);
 }
 
-Menu.setApplicationMenu(
-  Menu.buildFromTemplate([
-    ...(process.platform === 'darwin' ? [{ role: 'appMenu' as const }] : []),
-    { role: 'editMenu' },
-    {
-      label: 'View',
-      submenu: [
-        ...(app.isPackaged ? [] : [{ role: 'reload' as const }, { role: 'toggleDevTools' as const }, { type: 'separator' as const }]),
-        { role: 'resetZoom' },
-        { role: 'zoomIn' },
-        { role: 'zoomOut' },
-        { type: 'separator' },
-        { role: 'togglefullscreen' },
-      ],
-    },
-    { role: 'windowMenu' },
-  ]),
-);
+Menu.setApplicationMenu(Menu.buildFromTemplate(menu(app.isPackaged, process.platform === 'darwin')));
 
 // A second copy would show a second window over the same agent.
 const first = app.requestSingleInstanceLock();

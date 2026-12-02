@@ -13,5 +13,7 @@ if (location.origin === origin) {
     // The local channel (R-077): the page's stored messages to the agent, and what the agent says back.
     deliver: (message: unknown) => electron.ipcRenderer.invoke('webchat:deliver', message),
     onAgent: (listener: (method: string, params: unknown) => void) => electron.ipcRenderer.on('webchat:agent', (_event, method: string, params: unknown) => listener(method, params)),
+    // Whether the window shows: hidden, the page still reports itself visible and focused (D-179).
+    onShown: (listener: (shown: boolean) => void) => electron.ipcRenderer.on('webchat:shown', (_event, shown: boolean) => listener(shown)),
   });
 }

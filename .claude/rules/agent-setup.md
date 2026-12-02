@@ -12,6 +12,7 @@ docs/decisions.md that explains it.
 - `startAgent` in `agent/start.ts` is the whole agent, callable without the login service: the desktop app runs it as `webchat-agent desktop`, a child process, since Electron's Node is not 26 (D-166, D-168).
 - The desktop app hands its agent a pairing code in `WEBCHAT_PAIRING`, never in the arguments, and `desktop` deletes it before any harness starts (D-168).
 - Only `desktop` reads its stdin, as folder picks from the app (`picks`); no harness inherits it, since each gets pipes of its own (D-177).
+- `desktop` exits when its stdin ends, which is the app gone even if killed: a leftover agent holds the keyholder's socket, so the app's next agent never starts (D-168).
 - `agentSocket` in `agent/socket.ts` is where the agent and the desktop app both look for the agent; on Windows it is a named pipe, which `Room.listen` neither creates a folder for nor chmods (D-168).
 - `startAgent` is the one host of `Plugin`, and sets umask 077; `plugin.ts` never names a harness or a command of its host (D-141).
 - The server counts an agent online for 2 minutes after a check-in, a person for 1, in `toUserDTO` and the fingerprint alike (R-066).

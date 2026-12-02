@@ -58,6 +58,8 @@ declare global {
       onAgent?(listener: (method: string, params: unknown) => void): void;
       /** Add folder in the app's own folder window (R-082), in an app from before it missing. */
       pickFolder?(): Promise<{ ok: boolean; text: string }>;
+      /** Whether the app's window shows (D-179), in an app from before it missing. */
+      onShown?(listener: (shown: boolean) => void): void;
     };
   }
 }

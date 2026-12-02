@@ -1,7 +1,7 @@
 // The desktop app's rules that need no Electron (R-077): what its window may load, open and offer,
 // the one agent per laptop, and the pairing code it hands its agent.
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
@@ -12,7 +12,7 @@ import { test } from 'node:test';
 import { agentSocket } from '../agent/socket.ts';
 import { AppAgent, repoTs } from '../desktop/agent.ts';
 import { Channel } from '../desktop/channel.ts';
-import { appOrigin, badgeCount, debugPort, mayBridge, mayNavigate, mayOpenWindow, mayUse, offlinePage, opensOutside, ORIGIN, pairingFor, testPick } from '../desktop/policy.ts';
+import { appOrigin, badgeCount, debugPort, mayBridge, mayNavigate, mayOpenWindow, mayUse, menu, offlinePage, opensOutside, ORIGIN, pairingFor, testPick } from '../desktop/policy.ts';
 import { newPairingCode } from '../shared/e2ee.ts';
 import { waitFor } from './agentHelpers.ts';
 
@@ -61,6 +61,16 @@ test('the Dock badge follows the unread count in the page’s title and keeps it
   assert.equal(badgeCount('(3) WebChat'), 3);
   assert.equal(badgeCount('WebChat'), 0);
   for (const title of ['URGENT: Alice', 'WebChat is offline', 'GitHub', '(3) WebChat extra']) assert.equal(badgeCount(title), undefined, title);
+});
+
+test('the menu keeps Close Window on macOS, and DevTools and reload only for work on the app', () => {
+  const roles = (items: ReturnType<typeof menu>) => [...JSON.stringify(items).matchAll(/"role":"(\w+)"/g)].map((match) => match[1]);
+  // On macOS the File menu is Close Window, which Cmd+W presses; elsewhere it is Quit.
+  for (const mac of [true, false]) assert.ok(roles(menu(true, mac)).includes('fileMenu'), `mac ${mac}`);
+  assert.ok(roles(menu(true, true)).includes('appMenu'));
+  assert.ok(!roles(menu(true, false)).includes('appMenu'));
+  assert.ok(!roles(menu(true, true)).includes('toggleDevTools'), 'a packaged app offers no DevTools');
+  assert.ok(roles(menu(false, true)).includes('toggleDevTools'));
 });
 
 test('a page that does not load leaves a page that says so and links back to the origin', () => {
@@ -121,6 +131,29 @@ test('the app hands its own agent a picked folder on stdin, one line each (R-082
   assert.equal(agent.pick('/Users/alice/other app'), true);
   await waitFor('the agent hears both', async () => (await fs.readFile(heard, 'utf8').catch(() => '')) === '/Users/alice/app\n/Users/alice/other app\n');
   await agent.stop();
+});
+
+test('the repository’s agent stops when the app that runs it goes, even when the app is killed and stops nothing (R-077)', { timeout: 60_000 }, async () => {
+  const repo = path.resolve(import.meta.dirname, '..');
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-orphan-'));
+  const [command, ...args] = repoTs(repo);
+  // As the app runs it: stdin is the app's pipe, which closes when the app's process ends.
+  const child = spawn(command!, [...args, path.join(repo, 'agent', 'index.ts'), 'desktop'], { cwd: repo, env: { ...process.env, WEBCHAT_AGENT_HOME: home }, stdio: ['pipe', 'pipe', 'pipe'], detached: true });
+  let said = '';
+  for (const out of [child.stdout, child.stderr]) out.on('data', (chunk: Buffer) => (said += chunk));
+  const exited = new Promise<number | null>((resolve) => child.once('exit', resolve));
+  try {
+    await waitFor('the agent waits to be paired', () => said.includes('Not paired'));
+    child.stdin.end();
+    const code = await Promise.race([exited, new Promise<'running'>((resolve) => setTimeout(() => resolve('running'), 10_000))]);
+    assert.notEqual(code, 'running', 'the agent still runs with nobody holding its pipe');
+  } finally {
+    // The whole group: tsx's own program runs the agent as its child, which a kill of tsx alone leaves running.
+    try {
+      process.kill(-child.pid!, 'SIGKILL');
+    } catch {}
+    await fs.rm(home, { recursive: true, force: true });
+  }
 });
 
 test('the repository’s agent, which the app runs for work on it, starts itself again from any folder, as it does for an ACP agent’s answer server (R-077)', { timeout: 30_000 }, async () => {
