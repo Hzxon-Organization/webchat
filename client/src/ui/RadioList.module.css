@@ -1,0 +1,56 @@
+@layer app {
+  .list {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .legend {
+    margin-bottom: 6px;
+    padding: 0;
+    font-weight: 500;
+  }
+
+  .item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 8px;
+    border-radius: var(--radius);
+    cursor: pointer;
+  }
+
+  @media (hover: hover) {
+    .item:hover {
+      background: var(--hover);
+    }
+  }
+
+  .radio {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    /* Lines the circle up with the label's first line. */
+    margin: 1px 0 0;
+    accent-color: var(--accent);
+  }
+
+  .text {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .label {
+    font-weight: 500;
+  }
+
+  .description {
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.4;
+  }
+}
