@@ -2720,3 +2720,15 @@ and its Usage Policy bans services that "route requests through consumer subscri
 and Antigravity's terms forbid sharing a plan in the same way.
 Cost: on a subscription, teammates' mentions go unanswered, with no word to them. The check reads the
 harness list, which refreshes each minute, so a login changed just now counts a minute late.
+### D-180: The server sends the built bundles compressed, made at build time
+
+Status: Accepted 2026-12-02 in #386.
+
+`npm run build` writes a brotli and a gzip copy of each JavaScript, CSS, SVG and JSON file in
+`dist/client/assets` (`scripts/compress.ts`, Node's `zlib`). `server/app.ts` sends the brotli copy
+to a browser that accepts it, else the gzip one, else the file itself, with `Vary: Accept-Encoding`
+and the same year-long cache. The page, `sw.js` and API answers stay uncompressed.
+Why: Lighthouse's mobile profile measured the sign-in screen at LCP 10.69 s uncompressed and 3.80 s
+through a brotli proxy, for the same code. Tailscale Funnel passes bytes through as they are.
+Cost: the build takes a few seconds longer and `dist/client` holds three copies of each bundle. A
+bundle added outside `assets`, or after the server starts, goes out uncompressed.

@@ -27,6 +27,7 @@ docs/decisions.md that explains it. Encryption, GitHub and projects have their o
 - A tab with no push subscription gets no push and checks in every 3 seconds (D-007).
 - A push endpoint moves to another account only with its stored keys; the endpoint alone is not proof. A refusal answers `409 endpoint_taken`, and the page subscribes anew.
 - Every `/api` response carries `X-WebChat-Build`; send none without a built page (D-040).
+- Send a bundle in `dist/client/assets` from its build-time `.br` or `.gz` copy with `Vary: Accept-Encoding`; compress nothing per request (D-180).
 - Count a sign-in attempt before it runs, never on the `finish` event: the function may stop after the answer (D-068).
 - Sign-up refuses a browser that sends the `webchat_device` cookie; sign-up, sign-in and sign-out set it (D-080).
 - Account deletion goes through the leave path so chat keys rotate; keep the `users` row with `deleted_at` (D-088).
