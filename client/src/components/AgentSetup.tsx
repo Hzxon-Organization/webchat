@@ -295,7 +295,7 @@ function SetupForm({ agent }: { agent: UserDTO }) {
                 </span>
               </span>
               {skills.length > 0 ? (
-                <List>
+                <List isFlush>
                   {skills.map((s) => (
                     <CheckItem
                       key={s.name}

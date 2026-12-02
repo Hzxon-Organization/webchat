@@ -489,7 +489,7 @@ function Pulls({ github, account }: { github: GithubDTO; account: GithubAccountD
             onClick={() => void refresh()}
           />
         )}
-        <button type="button" className="btn btn-quiet" onClick={() => setSettings(true)}>
+        <button type="button" className="btn btn-ghost" onClick={() => setSettings(true)}>
           Alerts
         </button>
       </footer>
@@ -798,7 +798,7 @@ function Activity({ events }: { events: GithubEventDTO[] }) {
       {events.length === 0 ? (
         <p className={styles.note}>Reviews, checks, comments, and merges on these pull requests will show up here.</p>
       ) : (
-        <List hasDividers>
+        <List hasDividers isFlush>
           {events.slice(0, 20).map((event) => {
             const { title, body } = describeGithubEvent(event);
             return (

@@ -212,7 +212,7 @@ export function ProjectReposDialog({ projectId, onClose }: { projectId: number; 
         Everyone in the project sees each card, even without access to the repository. The server writes the cards, so
         they are not end-to-end encrypted.
       </p>
-      <List>
+      <List isFlush>
         {view?.repos.map((linked) => (
           <ListItem
             key={linked.repoId}
@@ -227,7 +227,7 @@ export function ProjectReposDialog({ projectId, onClose }: { projectId: number; 
               isOwner && (
                 <button
                   type="button"
-                  className="btn btn-quiet"
+                  className="btn btn-ghost"
                   aria-label={`Unlink ${linked.repo}`}
                   onClick={() => void run(() => api.unlinkRepo(projectId, linked.repoId))}
                   disabled={busy}

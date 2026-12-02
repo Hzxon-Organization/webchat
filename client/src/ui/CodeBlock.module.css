@@ -1,5 +1,6 @@
 @layer app {
   .block {
+    position: relative;
     min-width: 0;
     border: 1px solid var(--line);
     border-radius: var(--radius);
@@ -11,7 +12,19 @@
     font-size: 12px;
   }
 
-  /* The title grows to fill the bar; without one, the copy button still sits at the end. */
+  .floating {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    background: var(--panel-2);
+  }
+
+  /* Keeps the first lines clear of the floating copy button. */
+  .floating + .pre {
+    padding-right: 40px;
+  }
+
+  /* The title grows to fill the bar. */
   .bar {
     display: flex;
     align-items: center;

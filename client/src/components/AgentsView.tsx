@@ -456,7 +456,7 @@ function AgentsSidebar({
         )}
         {/* A chat loads its newest page first, so older conversations wait for a tap. */}
         {partial && (
-          <button type="button" className="btn btn-quiet sm" onClick={() => partial.split(',').forEach((id) => void loadOlder(Number(id)))}>
+          <button type="button" className="btn btn-ghost sm" onClick={() => partial.split(',').forEach((id) => void loadOlder(Number(id)))}>
             Show earlier chats
           </button>
         )}

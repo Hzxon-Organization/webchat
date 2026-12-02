@@ -156,7 +156,7 @@ export function AgentDraft({
 
   const kind = KIND_NAMES[draft.kind];
   const dismissButton = thread.kind === 'proposal' && (
-    <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => void dismiss()}>
+    <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void dismiss()}>
       Dismiss
     </button>
   );
@@ -215,7 +215,7 @@ export function AgentDraft({
         <p className="agents-draft-done">
           {change ? `Updated ${added}` : `Added as ${kind} ${added}`}.{' '}
           {projectId !== null && projectId !== boardOpen && (
-            <button type="button" className="btn btn-quiet sm" onClick={() => actions.setBoardOpen(projectId)}>
+            <button type="button" className="btn btn-ghost sm" onClick={() => actions.setBoardOpen(projectId)}>
               Open the board
             </button>
           )}

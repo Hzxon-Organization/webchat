@@ -18,21 +18,26 @@ type Props = {
 
 /** Text to read or copy as it is: a command, a key, a diff. */
 export function CodeBlock({ code, title, isDiff, isWrapped, maxHeight, size = 'md', hasCopyButton = true, onCopy, onCopyError }: Props) {
+  const copy = hasCopyButton && (
+    <IconButton
+      variant="ghost"
+      size="sm"
+      label="Copy code"
+      className={title ? undefined : styles.floating}
+      icon={<CopyIcon width={16} height={16} />}
+      onClick={() => navigator.clipboard.writeText(code).then(onCopy, onCopyError)}
+    />
+  );
   return (
     <div className={`${styles.block} ${size === 'sm' ? styles.sm : ''}`}>
-      {(title || hasCopyButton) && (
+      {/* With no title, the copy button floats over the code instead of adding a bar. */}
+      {title ? (
         <div className={styles.bar}>
-          {title && <span className={styles.title}>{title}</span>}
-          {hasCopyButton && (
-            <IconButton
-              variant="ghost"
-              size="sm"
-              label="Copy"
-              icon={<CopyIcon width={16} height={16} />}
-              onClick={() => navigator.clipboard.writeText(code).then(onCopy, onCopyError)}
-            />
-          )}
+          <span className={styles.title}>{title}</span>
+          {copy}
         </div>
+      ) : (
+        copy
       )}
       {/* A scrolling region takes focus, so keyboard users can scroll it too. */}
       <pre className={`${styles.pre} ${isWrapped ? styles.wrapped : ''}`} style={{ maxHeight }} tabIndex={0}>

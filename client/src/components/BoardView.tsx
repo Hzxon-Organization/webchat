@@ -1071,7 +1071,7 @@ function BoardColumnView({
         {threads.some((t) => t.root === sessionOf(card.body)) && (
           <p className="board-card-run">
             <span>Drafted in a session with your agent.</span>
-            <button type="button" className="btn btn-quiet" onClick={() => actions.setAgentsOpen(true, sessionOf(card.body)!)}>
+            <button type="button" className="btn btn-ghost" onClick={() => actions.setAgentsOpen(true, sessionOf(card.body)!)}>
               Open the session
             </button>
           </p>
@@ -1079,7 +1079,7 @@ function BoardColumnView({
         {check && card.kind && !card.failed && (
           <p className="board-card-run">
             <span>Your agent checks it against the board, the code and the open pull requests.</span>
-            <button type="button" className="btn btn-quiet" onClick={() => run(check(card.cardId))}>
+            <button type="button" className="btn btn-ghost" onClick={() => run(check(card.cardId))}>
               Check again
             </button>
           </p>

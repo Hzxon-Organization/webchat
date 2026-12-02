@@ -6,16 +6,18 @@ type ListProps = {
   header?: string;
   hasDividers?: boolean;
   listStyle?: 'decimal';
+  /** Lines the rows' text up with the content around the list, with no inset. */
+  isFlush?: boolean;
   children: ReactNode;
 };
 
 /** Rows of like things: people, files, events. */
-export function List({ header, hasDividers, listStyle, children }: ListProps) {
+export function List({ header, hasDividers, listStyle, isFlush, children }: ListProps) {
   const id = useId();
   const Tag = listStyle === 'decimal' ? 'ol' : 'ul';
   const list = (
     <Tag
-      className={[styles.list, hasDividers && styles.dividers, listStyle && styles.decimal].filter(Boolean).join(' ')}
+      className={[styles.list, hasDividers && styles.dividers, listStyle && styles.decimal, isFlush && styles.flush].filter(Boolean).join(' ')}
       aria-labelledby={header ? id : undefined}
     >
       {children}
@@ -23,7 +25,7 @@ export function List({ header, hasDividers, listStyle, children }: ListProps) {
   );
   if (!header) return list;
   return (
-    <div className={styles.group}>
+    <div className={`${styles.group} ${isFlush ? styles.flush : ''}`}>
       <p id={id} className={styles.header}>
         {header}
       </p>

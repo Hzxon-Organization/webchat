@@ -60,7 +60,7 @@ export function Box(props: {
   return (
     <>
     {offered.length > 0 && (
-      <List>
+      <List isFlush>
         {offered.map((c) => (
           <ListItem key={c} label={`/${c}`} onClick={() => edit(`/${c} `)} />
         ))}
@@ -540,7 +540,7 @@ export function AgentThread({
       <div className="agents-session">
       {/* On a phone the details hide behind a button, which shows only there. */}
       {rail && (
-        <button type="button" className="btn btn-quiet sm agents-details-toggle" onClick={() => setShowDetails(!showDetails)}>
+        <button type="button" className="btn btn-ghost sm agents-details-toggle" onClick={() => setShowDetails(!showDetails)}>
           {showDetails ? 'Hide details' : 'Details'}
         </button>
       )}

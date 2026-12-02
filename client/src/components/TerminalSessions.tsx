@@ -19,7 +19,7 @@ export function TerminalSessions({ agent, project, repo }: { agent: UserDTO; pro
   );
   if (!asked)
     return (
-      <button type="button" className="btn btn-quiet sm" onClick={() => void askSessions(agent.id, repo).then(setAsked)}>
+      <button type="button" className="btn btn-ghost sm" onClick={() => void askSessions(agent.id, repo).then(setAsked)}>
         Sessions from your terminal
       </button>
     );
@@ -27,7 +27,7 @@ export function TerminalSessions({ agent, project, repo }: { agent: UserDTO; pro
   if (!answer.harness) return <p className={styles.muted}>Turn on your own setup for a coding agent in my settings to go on with a terminal’s session here.</p>;
   if (!answer.sessions.length) return <p className={styles.muted}>No sessions of {answer.harness} in {repo} on your laptop.</p>;
   return (
-    <List header={`${answer.harness} sessions in ${repo}`}>
+    <List header={`${answer.harness} sessions in ${repo}`} isFlush>
       {answer.sessions.map((s) => (
         <ListItem
           key={s.id}

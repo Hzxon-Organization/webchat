@@ -183,7 +183,7 @@ export function NotificationDialog({ onClose }: { onClose: () => void }) {
             </>
           ) : (
             <>
-              <List listStyle="decimal">
+              <List listStyle="decimal" isFlush>
                 <ListItem
                   label={
                     <>

@@ -433,7 +433,7 @@ export function SectionHistory(props: HistoryProps) {
     <>
       {entries === null && !error && <p className={styles.note}>Loading…</p>}
       {entries && (
-        <List listStyle="decimal">
+        <List listStyle="decimal" isFlush>
           {entries.map(({ revision }, i) => (
             <ListItem
               key={revision.id}

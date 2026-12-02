@@ -204,7 +204,7 @@ export function QuestionCard({
       <div className="qfoot">
         <span className="qhint">Press 1, 2 or 3 to choose</span>
         <span className="qgap" />
-        <button type="button" className="btn btn-quiet" onClick={() => setSkipped(true)}>
+        <button type="button" className="btn btn-ghost" onClick={() => setSkipped(true)}>
           Skip
         </button>
         <button type="button" className="btn btn-primary" disabled={!picked || isDisabled} onClick={() => onAnswer(picked!)}>

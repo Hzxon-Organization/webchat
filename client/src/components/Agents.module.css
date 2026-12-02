@@ -27,8 +27,10 @@
     gap: 4px;
   }
 
+  /* Fills the centred column, so a banner wraps inside it rather than widening it on a phone. */
   .stack2 {
     gap: 8px;
+    align-self: stretch;
   }
 
   .details {

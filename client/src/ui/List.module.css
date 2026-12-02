@@ -114,4 +114,10 @@
     margin: 0;
     accent-color: var(--accent);
   }
+
+  .flush .header,
+  .flush .main,
+  .flush.decimal > .row::before {
+    padding-inline: 0;
+  }
 }

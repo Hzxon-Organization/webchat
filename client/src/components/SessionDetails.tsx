@@ -24,14 +24,14 @@ export function SessionDetails({ thread }: { thread: Thread }) {
   return (
     <div className={styles.details}>
       {plan.length > 0 && (
-        <List header="Plan">
+        <List header="Plan" isFlush>
           {plan.map((line, i) => (
             <ListItem key={i} label={line.slice(4)} description={PLAN_MARKS[line.slice(0, 3)]} />
           ))}
         </List>
       )}
       {changed.length > 0 && (
-        <List header="Changed files">
+        <List header="Changed files" isFlush>
           {changed.map((file) => (
             <ListItem key={file} label={file} />
           ))}

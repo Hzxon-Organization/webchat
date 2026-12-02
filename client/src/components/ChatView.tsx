@@ -357,7 +357,7 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
         </button>
       )}
       {loaded && !complete && (
-        <button type="button" className={`btn btn-quiet ${styles.older}`} onClick={() => void showOlder()} disabled={loadingOlder}>
+        <button type="button" className={`btn btn-ghost ${styles.older}`} onClick={() => void showOlder()} disabled={loadingOlder}>
           Show earlier messages
         </button>
       )}
@@ -518,11 +518,11 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
               {marks && <ReactionChips marks={marks} target={message} onToggle={(emoji) => void react(message, emoji)} />}
               {status === 'failed' && (
                 <div className={`${styles.failed} ${mine ? styles.mine : ''}`}>
-                  <button type="button" className="btn btn-quiet" onClick={() => retryMessage(message)}>
+                  <button type="button" className="btn btn-ghost" onClick={() => retryMessage(message)}>
                     <AlertIcon width={14} height={14} />
                     Not sent. Try again
                   </button>
-                  <button type="button" className="btn btn-quiet" onClick={() => discardMessage(message)}>
+                  <button type="button" className="btn btn-ghost" onClick={() => discardMessage(message)}>
                     Remove
                   </button>
                 </div>

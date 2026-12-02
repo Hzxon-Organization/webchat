@@ -39,7 +39,7 @@ export function SharePullDialog({ pull, onClose }: { pull: PullRequestDTO; onClo
       {sorted.length === 0 ? (
         <p className={styles.strong}>No chats yet. Start one from the chat list first.</p>
       ) : (
-        <List>
+        <List isFlush>
           {sorted.map((conversation) => {
             const other =
               conversation.type === 'direct' ? conversation.members.find((m) => m.userId !== meId) : undefined;

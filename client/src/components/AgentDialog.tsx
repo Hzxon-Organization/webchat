@@ -280,7 +280,7 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
               </div>
             )}
             {mine.length > 0 && (
-              <List header="Your agents">
+              <List header="Your agents" isFlush>
                 {mine.map((agent) => (
                   <ListItem
                     key={agent.id}
@@ -289,7 +289,7 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
                     endContent={
                       <button
                         type="button"
-                        className="btn btn-quiet sm"
+                        className="btn btn-ghost sm"
                         aria-label={`Remove ${agent.displayName}`}
                         onClick={() => void remove(agent)}
                         disabled={busy}
@@ -314,7 +314,7 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
             <p className={styles.text}>Your agent sent the code. Name it, and pick any projects it joins: it reads their channels.</p>
             {/* Display only: Unlink in Agent settings takes one back. */}
             {picks.length > 0 && (
-              <List header="Harnesses it links, and runs your questions and cards with">
+              <List header="Harnesses it links, and runs your questions and cards with" isFlush>
                 {picks.map((p) => (
                   <ListItem
                     key={p.name}
@@ -335,7 +335,7 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
               value={name}
               onChange={(v) => setName(v.slice(0, LIMITS.displayNameLength))}
             />
-            <List header="Projects it joins">
+            <List header="Projects it joins" isFlush>
               {sorted.map((project) => (
                 <CheckItem
                   key={project.id}
