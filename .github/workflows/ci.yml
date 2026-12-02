@@ -88,15 +88,6 @@ jobs:
           ELECTRON_SKIP_BINARY_DOWNLOAD: 1
         run: npm ci && npm run typecheck
 
-  # The locked room is out of use (D-166): no command builds one, and the program's keyholder command
-  # only idles, so nothing tests a real room. "Protect main" still requires this check, so
-  # the job stays and passes at once until the owner drops it from the ruleset, then it goes.
-  room:
-    runs-on: [self-hosted, linux]
-    timeout-minutes: 5
-    steps:
-      - run: echo "The locked room is out of use (D-166)."
-
   # Deploys a commit of main once its checks pass (D-170). The Linux runner's container shares one
   # folder with the owner's server, whose path unit deploys the commit written there. A newer push
   # cancels this run with the rest, so only the newest commit that passed deploys.
