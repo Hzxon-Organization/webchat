@@ -223,7 +223,6 @@
   opacity: 0;
   pointer-events: none;
   transform: translateY(-50%);
-  transition: opacity 0.12s;
 }
 
 .theirs .message-tools {
@@ -260,7 +259,7 @@
   border-radius: var(--radius);
   background: var(--panel);
   box-shadow: var(--shadow), 0 0 0 1px var(--line);
-  animation: tray-in 0.12s ease-out;
+  animation: fade-in 0.12s var(--ease-entrance);
 }
 
 .theirs .reaction-tray {
@@ -271,10 +270,9 @@
   right: 0;
 }
 
-@keyframes tray-in {
+@keyframes fade-in {
   from {
     opacity: 0;
-    transform: translateY(4px);
   }
 }
 
@@ -286,13 +284,11 @@
   background: transparent;
   font-size: 22px;
   line-height: 1;
-  transition: transform 0.1s;
 }
 
 @media (hover: hover) {
   .tray-emoji:hover {
     background: var(--hover);
-    transform: scale(1.12);
   }
 }
 
@@ -662,7 +658,26 @@
   border-radius: var(--radius);
   background: var(--panel);
   box-shadow: var(--shadow);
-  animation: toast-in 0.18s ease-out;
+  animation: toast-in 0.18s var(--ease-entrance);
+  transition:
+    opacity var(--duration-exit) var(--ease-standard),
+    transform var(--duration-exit) var(--ease-standard);
+}
+
+/* Leaves through the edge it came in from. */
+.toast.is-leaving {
+  opacity: 0;
+  transform: translateY(-8px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation-name: fade-in;
+  }
+
+  .toast.is-leaving {
+    transform: none;
+  }
 }
 
 @keyframes toast-in {

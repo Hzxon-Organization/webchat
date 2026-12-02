@@ -1,8 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { IconButton } from '@astryxdesign/core/IconButton';
 import { dismissUrgent, openConversation, previewText } from '../chat';
-import { actions, chatTitle, senderName, useAppState } from '../store';
+import { actions, chatTitle, senderName, useAppState, type Toast } from '../store';
 import { formatTime } from './format';
 import { BellRingIcon, CloseIcon } from './icons';
 
@@ -55,10 +55,25 @@ export function UrgentAlert() {
 /** Small pop-ups for messages in other chats while the user is looking at the app. */
 export function Toasts() {
   const toasts = useAppState((s) => s.toasts);
+  // A dismissed toast stays a moment to play its exit. It is kept during render, not in an
+  // effect, so React reuses its node instead of mounting a new one that would enter again.
+  const [leaving, setLeaving] = useState<Toast[]>([]);
+  const [prev, setPrev] = useState(toasts);
+  if (prev !== toasts) {
+    setPrev(toasts);
+    setLeaving([...leaving, ...prev.filter((old) => !toasts.some((t) => t.id === old.id))]);
+  }
+  useEffect(() => {
+    if (leaving.length === 0) return;
+    // Matches --duration-exit, the length of the leaving transition in chat.css.
+    const timer = setTimeout(() => setLeaving([]), 175);
+    return () => clearTimeout(timer);
+  }, [leaving]);
+  const shown = [...toasts, ...leaving].sort((a, b) => a.id - b.id);
   return (
     <div className="toasts" aria-live="polite">
-      {toasts.map((toast) => (
-        <div key={toast.id} className="toast">
+      {shown.map((toast) => (
+        <div key={toast.id} className={leaving.includes(toast) ? 'toast is-leaving' : 'toast'} inert={leaving.includes(toast)}>
           <button
             className="toast-main"
             onClick={() => {

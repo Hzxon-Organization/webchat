@@ -258,6 +258,7 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
   const [trayFor, setTrayFor] = useState<number | null>(null);
   /** The message just jumped to from a quote, highlighted for a moment. */
   const [flashId, setFlashId] = useState<number | null>(null);
+  const flashTimer = useRef<number>(undefined);
   const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
   // An agent's reports fold into the card of the request they name, when that request is here.
   // Only the agent the request names reports on it, so nobody else can mark it done.
@@ -285,9 +286,13 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
   function jumpTo(id: number) {
     const el = document.getElementById(`message-${id}`);
     if (!el) return;
-    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+    // A second jump to the same message keeps its class, so restart the running flash instead.
+    for (const flash of el.querySelector('.bubble')?.getAnimations() ?? []) flash.currentTime = 0;
+    clearTimeout(flashTimer.current);
     setFlashId(id);
-    setTimeout(() => setFlashId((current) => (current === id ? null : current)), 1600);
+    flashTimer.current = window.setTimeout(() => setFlashId(null), 1600);
   }
 
   function onBubbleClick(event: MouseEvent, id: number) {
