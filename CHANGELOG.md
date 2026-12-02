@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.21.0](https://github.com/Hzxon/webchat/compare/v0.20.0...v0.21.0) (2026-12-02)
+
+
+### Features
+
+* **agent:** Read the board by index in checks ([#375](https://github.com/Hzxon/webchat/issues/375)) ([a983599](https://github.com/Hzxon/webchat/commit/a9835994e85ac41950cdeb3d3675f5476f71747c))
+* **agent:** Run own-setup Antigravity unsandboxed ([#373](https://github.com/Hzxon/webchat/issues/373)) ([3edc880](https://github.com/Hzxon/webchat/commit/3edc88052302c7bf8ac7c7befbcc91d6af7a1f21))
+* **agent:** Turn on Claude in Chrome in own setup ([#370](https://github.com/Hzxon/webchat/issues/370)) ([9aab4ee](https://github.com/Hzxon/webchat/commit/9aab4ee5aabd0b780c68cc96bd21b5cb15ac5fbd))
+* **board:** Bind a card's check to its text ([#372](https://github.com/Hzxon/webchat/issues/372)) ([0cae09f](https://github.com/Hzxon/webchat/commit/0cae09f9d71ff10291a1755fa3d176ffb867003f))
+
 ## [0.20.0](https://github.com/Hzxon/webchat/compare/v0.19.0...v0.20.0) (2026-12-02)
 
 
