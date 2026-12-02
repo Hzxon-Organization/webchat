@@ -15,7 +15,7 @@ import type { BarkDTO } from '../../../shared/types';
 import { sound } from '../alerts';
 import { api } from '../api';
 import { refreshPushState } from '../chat';
-import { disablePushHere, enableNotifications } from '../push';
+import { desktopApp, disablePushHere, enableNotifications } from '../push';
 import { actions, useAppState } from '../store';
 import { Dialog } from './Dialog';
 
@@ -95,19 +95,22 @@ export function NotificationDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog title="Notifications" onClose={onClose}>
       <Text as="p" color="secondary">
-        New messages show up instantly while this tab is open. With push turned on, they also reach this device when the
-        tab or browser window is closed.
+        {desktopApp
+          ? 'New messages show up as notifications while WebChat runs. On a Mac that includes when its window is closed, until you quit WebChat.'
+          : 'New messages show up instantly while this tab is open. With push turned on, they also reach this device when the tab or browser window is closed.'}
       </Text>
 
       <MetadataList>
-        <MetadataListItem label="Browser permission">
+        <MetadataListItem label={desktopApp ? 'Permission' : 'Browser permission'}>
           <State ok={push?.permission === 'granted'}>{permissionText}</State>
         </MetadataListItem>
-        <MetadataListItem label="Push on this device">
-          <State ok={!!push?.subscribed}>
-            {push?.subscribed ? 'On' : push?.pushSupported ? 'Off' : 'Not available'}
-          </State>
-        </MetadataListItem>
+        {!desktopApp && (
+          <MetadataListItem label="Push on this device">
+            <State ok={!!push?.subscribed}>
+              {push?.subscribed ? 'On' : push?.pushSupported ? 'Off' : 'Not available'}
+            </State>
+          </MetadataListItem>
+        )}
       </MetadataList>
 
       {push?.needsInstall && (
@@ -126,9 +129,9 @@ export function NotificationDialog({ onClose }: { onClose: () => void }) {
       )}
 
       <Stack direction="horizontal" gap={2} wrap="wrap">
-        {/* Without Web Push the permission still lets the open tab notify, so only a browser with no
-            Notification at all, such as iOS before 16.4, loses the button. */}
-        {push?.permission !== 'denied' && push?.permission !== 'unsupported' && !push?.subscribed && (
+        {/* Without Web Push the permission still lets the open page notify, so the button asks for it.
+            Once it is allowed there, as in the desktop app, nothing is left to turn on. */}
+        {(push?.permission === 'default' || (push?.permission === 'granted' && push.pushSupported)) && !push.subscribed && (
           <Button
             variant="primary"
             isDisabled={busy}
