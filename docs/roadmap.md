@@ -29,6 +29,21 @@ The ways to answer it:
 Answered when one way is chosen, its cost on the self-hosted runners is measured for a day with
 ten open pull requests, and a card or a settings change carries it out.
 
+### R-082: Add folder in the desktop app connects with one pick
+
+Status: Running. Proposed 2026-12-02 in a review of Add folder against the Claude desktop app and T3 Code.
+
+Why: in WebChat.app the owner clicked Choose folder, picked the folder in Finder, then approved a
+request for that same folder. The approval guards against a page, but from the app's own window it
+only adds a click.
+
+Scope: This computer in Add folder opens the app's folder window, shows a waiting line until it
+closes, and the app's agent connects the folder (D-177). The signed `pick` and its approval stay
+for the browser and for other laptops.
+
+Done when the folder picked in WebChat.app is connected with no approval, a pick that is no
+repository is said in the chat, and an app beside an install-line agent says to use that agent.
+
 ## Ready
 
 ### R-014: Cards for pasted pull request links

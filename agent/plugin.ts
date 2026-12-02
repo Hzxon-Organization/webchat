@@ -1061,6 +1061,20 @@ export class Plugin {
     await this.sendAsks();
   }
 
+  /**
+   * Connects the folder its owner picked in the desktop app's own folder window, which only the app
+   * hands this process, on its stdin (R-082, D-177): that pick is their word at the laptop, as their
+   * approval is, so it asks nothing more. It says in their chat what came of it.
+   */
+  async connectPicked(dir: string) {
+    if (!path.isAbsolute(dir)) return;
+    const { repo } = await this.bench.checkout(dir);
+    if (repo) await this.mark(repo, dir);
+    const chat = this.client ? this.ownerChat() : undefined;
+    if (chat === undefined) return;
+    await this.client!.send(chat, { text: repo ? `Connected ${repo}: I work in ${shown(dir)}.` : `${shown(dir)} is not a copy of a GitHub repository. Pick a folder that is.` });
+  }
+
   /** Whether a project that holds both the owner and this agent links the repository, in lower case (D-050, D-108). */
   private async linked(repo: string) {
     const client = this.client!;

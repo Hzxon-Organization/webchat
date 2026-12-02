@@ -85,7 +85,8 @@ async function main([command, ...args]: string[]) {
       // Not passed on to the harnesses this process starts.
       delete process.env.WEBCHAT_PAIRING;
       if (process.platform !== 'win32') process.env.PATH = servicePath(await loginPath(), os.homedir());
-      return startAgent({ home, socket: socketFile(), code });
+      // Only the app holds this process's stdin, so a line there is a folder its owner picked in the app (D-177).
+      return startAgent({ home, socket: socketFile(), code, picks: process.stdin });
     }
     case 'dev': {
       // Over a socket in a folder of its own, for working on WebChat beside an installed agent; never shipped.

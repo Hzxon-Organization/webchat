@@ -57,6 +57,8 @@ declare global {
       /** The local channel (R-077), in an app from before it missing. */
       deliver?(message: MessageDTO): Promise<void>;
       onAgent?(listener: (method: string, params: unknown) => void): void;
+      /** Add folder in the app's own folder window (R-082), in an app from before it missing. */
+      pickFolder?(): Promise<{ ok: boolean; text: string }>;
     };
   }
 }

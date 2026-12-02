@@ -526,6 +526,9 @@ function SleepPanel({ agents, threads, onClose }: { agents: UserDTO[]; threads: 
  */
 function AddFolder({ agents, onClose }: { agents: UserDTO[]; onClose: () => void }) {
   const [query, setQuery] = useState('');
+  // In the desktop app, its own folder window (R-082), open while this waits.
+  const [picking, setPicking] = useState(false);
+  const appPick = window.webchatDesktop?.pickFolder;
   const q = query.trim().toLowerCase();
   const folders = agents.flatMap((agent) =>
     agent.agentRepos
@@ -554,6 +557,30 @@ function AddFolder({ agents, onClose }: { agents: UserDTO[]; onClose: () => void
       {folders.length === 0 && <p className="agents-popover-note">{q ? 'No folder matches.' : 'No folder yet.'}</p>}
       <hr />
       <span className="agents-popover-h">Laptops</span>
+      {appPick && (
+        <div className="agents-folder-row">
+          <LaptopIcon />
+          <span className="agents-sleep-text">
+            <strong>This computer</strong>
+            <span>{picking ? 'Waiting for the folder window…' : 'Connects at once'}</span>
+          </span>
+          <Button
+            size="sm"
+            label="Choose folder"
+            aria-label="Choose a folder on this computer"
+            isDisabled={picking}
+            onClick={() => {
+              setPicking(true);
+              void appPick()
+                .then(
+                  (r) => r.text && actions.addToast({ conversationId: null, title: r.ok ? 'Folder picked' : 'No folder connected', body: r.text }),
+                  (err: Error) => actions.addToast({ conversationId: null, title: 'Folder window not opened', body: err.message }),
+                )
+                .finally(() => setPicking(false));
+            }}
+          />
+        </div>
+      )}
       {agents.map((a) => (
         <div key={a.id} className="agents-folder-row">
           <LaptopIcon />
@@ -574,7 +601,9 @@ function AddFolder({ agents, onClose }: { agents: UserDTO[]; onClose: () => void
           )}
         </div>
       ))}
-      <p className="agents-popover-note">Choose folder opens a folder window on that laptop. Your agent asks you here before it works there.</p>
+      <p className="agents-popover-note">
+        {appPick ? 'This computer connects the folder you pick at once. ' : ''}Choose folder under a laptop opens a folder window there. Its agent asks you here before it works there.
+      </p>
     </Popover>
   );
 }

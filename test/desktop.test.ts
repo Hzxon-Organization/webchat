@@ -86,6 +86,20 @@ test('the app runs one agent: none while another answers on the socket, and it h
   await agent.stop();
   await new Promise((resolve) => setTimeout(resolve, 200));
   assert.equal((await lines()).length, 2, 'a stopped agent does not start again');
+  assert.equal(agent.pick('/Users/alice/app'), false, 'a stopped agent takes no pick');
+});
+
+test('the app hands its own agent a picked folder on stdin, one line each (R-082, D-177)', { timeout: 15_000 }, async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'r082-desktop-'));
+  const heard = path.join(dir, 'heard');
+  const program = `require('readline').createInterface({ input: process.stdin }).on('line', (line) => require('fs').appendFileSync(process.argv[1], line + '\\n'));`;
+  const agent = new AppAgent({ argv: [process.execPath, '-e', program, heard], socket: path.join(dir, 'keyholder.sock') });
+  assert.equal(agent.pick('/Users/alice/app'), false, 'no agent yet');
+  assert.equal(await agent.start(), true);
+  assert.equal(agent.pick('/Users/alice/app'), true);
+  assert.equal(agent.pick('/Users/alice/other app'), true);
+  await waitFor('the agent hears both', async () => (await fs.readFile(heard, 'utf8').catch(() => '')) === '/Users/alice/app\n/Users/alice/other app\n');
+  await agent.stop();
 });
 
 test('the repository’s agent, which the app runs for work on it, starts itself again from any folder, as it does for an ACP agent’s answer server (R-077)', { timeout: 30_000 }, async () => {
