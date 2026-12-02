@@ -4,7 +4,7 @@
 // each member's word, so the agent's copy shows what the page shows. The module imports only types
 // and shared/overlap.ts, which imports only types, so the page, the agent and the tests load it.
 import type { DocContent } from './e2ee.js';
-import type { DocRevisionDTO, UserDTO } from './types.js';
+import type { CheckVerdict, DocRevisionDTO, UserDTO } from './types.js';
 import { cardKey } from './overlap.js';
 
 export type CardKind = 'D' | 'R' | 'K' | 'Q';
@@ -96,8 +96,8 @@ export interface Card extends DocSection {
   status: string;
   /** What is under the heading and the status line. */
   body: string;
-  /** The line after "Checked:" that an agent's check left, or '' for a card never checked (R-041). */
-  checked: string;
+  /** What an agent's check left on its Checked line, or none for a card never checked (R-041, the check-binding decision). */
+  check?: Check;
   /** The cards its "After:" line names, which must be Done or Fixed before it runs (docs/roadmap/new-after-edge.md). */
   after: string[];
   /** From `cardsOf`, for a card whose `after` names one that is not Done or Fixed: those cards, the dropped ones among them, and a loop of After lines through it. */
@@ -151,7 +151,7 @@ export function parseCard(section: DocSection): Card {
     title: card ? card.title : (section.text.split('\n').find((l) => l.trim())?.replace(/^#+\s*/, '') ?? ''),
     status: card?.status ?? '',
     body,
-    checked: CHECKED.exec(body)?.[1]?.trim() ?? '',
+    check: card ? readCheck(card.title, body) : undefined,
     after: AFTER.exec(body)?.[1]?.match(/\b[RKQ]-\d+\b/g) ?? [],
     written: section.text,
     reviews: [],
@@ -159,6 +159,40 @@ export function parseCard(section: DocSection): Card {
 }
 
 export const CHECKED = /^Checked:(.*)$/m;
+
+/** The session a card was drafted in, which only its owner's pane opens (R-071). */
+export const SESSION = /^Session: ([\w-]{1,64})$/m;
+
+/** A card's Checked line: `Checked: 2026-12-02, conflict D-5 #12, text 1a2b3c4d. Read the board.` */
+export interface Check {
+  verdict: CheckVerdict;
+  /** The cards, decisions and pull requests the check found it repeats or goes against. */
+  related: string[];
+  /** Whether the card's text is still the text the check read: any edit clears a check. */
+  holds: boolean;
+}
+
+const CHECK_LINE = /^\d{4}-\d{2}-\d{2}, (clear|duplicate|conflict)((?: (?:[DRKQ]-\d{1,6}|#\d{1,7}))*), text ([0-9a-f]{8})\./;
+/**
+ * The hash a Checked line names, of the title and the body's non-blank lines bar the marks. It
+ * only tells an edited card from the one checked: anyone may rewrite a card (D-148), so it guards
+ * against mistakes, not people, and FNV-1a keeps `parseCard` synchronous.
+ */
+export function checkHash(title: string, body: string) {
+  // Lines a page writes without anyone changing what a card asks: the check's own, reviews and the session it came from.
+  const marks = [CHECKED, REVIEW, SESSION];
+  const lines = body.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !marks.some((m) => m.test(l)));
+  let hash = 0x811c9dc5;
+  for (const c of [title.trim(), ...lines].join('\n')) hash = Math.imul(hash ^ c.codePointAt(0)!, 0x01000193) >>> 0;
+  return hash.toString(16).padStart(8, '0');
+}
+
+/** The check a card's Checked line records, or none when it has no line in that form. */
+function readCheck(title: string, body: string): Check | undefined {
+  const m = CHECK_LINE.exec(CHECKED.exec(body)?.[1]?.trim() ?? '');
+  if (!m) return;
+  return { verdict: m[1] as CheckVerdict, related: m[2]!.trim().split(' ').filter(Boolean), holds: m[3] === checkHash(title, body) };
+}
 export const AFTER = /^After:(.*)$/m;
 
 export interface Waits {

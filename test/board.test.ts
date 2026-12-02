@@ -8,7 +8,7 @@ import { LIMITS, type CardAskDTO, type PromptDTO } from '../shared/types.ts';
 const clientBoard = '../client/src/board.ts';
 const sharedBoard = '../shared/board.ts';
 
-const { afterWarnings, cardRuns, cardTemplate, statusMove, standsAt, waitsFor, waitingFace, GOING, draftGroup, duplicates, fitsPrompt, idOf, linkOf, moved, needsYou, otherRun, runnerOf, startable, takeable, unchecked, withChecked, workingStatus } = await import(clientBoard);
+const { afterWarnings, cardRuns, cardTemplate, statusMove, standsAt, waitsFor, waitingFace, GOING, draftGroup, duplicates, fitsPrompt, idOf, linkOf, moved, needsYou, otherRun, runnerOf, startable, takeable, unchecked, checkChip, withChecked, workingStatus } = await import(clientBoard);
 const { cardOf, cardsOf, cardSections, cardText, groupOf, keepReviews, parseCard, standing, usernamesOf, withReviews, withStatus } = await import(sharedBoard);
 
 const section = (id: string, text: string) => ({ id, text, pos: 1, failed: false });
@@ -129,26 +129,39 @@ describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
     assert.ok(!standsAt(from, waiting, waiting), 'a card the move already made moves no more, so a second tab pushes nobody again');
   });
 
-  test('a card reads its Checked line, and has an empty check without one (R-041)', () => {
-    const checked = (body: string) => parseCard(section('a', `### K-1: Bug\n\nStatus: Open.\n\n${body}`)).checked;
-    assert.equal(checked('Checked: 2026-11-07. Read 3 cards.\n\nSeen: here'), '2026-11-07. Read 3 cards.');
-    assert.equal(checked('Seen: here'), '');
-  });
-
-  test('a new check goes on top of the body and replaces the old one (R-041)', () => {
-    const body = 'Why: x.\n\nChecked: 2026-01-01. Old.';
+  test('a check names its verdict and cards, and holds only for the text it read (the check-binding decision)', () => {
+    const read = (text: string) => parseCard(section('a', text)).check;
+    const draft = { verdict: 'conflict', checked: 'Read 3 cards.', related: [{ id: 'D-5', kind: 'conflict', why: 'x' }, { id: '#12', kind: 'duplicate', why: 'y' }] };
     // Built from local parts, since withChecked writes the day in the local time zone.
-    assert.equal(withChecked(body, 'Read 3 cards.', new Date(2026, 10, 7)), 'Checked: 2026-11-07. Read 3 cards.\n\nWhy: x.');
+    const body = withChecked('Bug', 'Seen: here\n\nChecked: 2026-01-01. Old.', draft, new Date(2026, 11, 2));
+    assert.match(body, /^Checked: 2026-12-02, conflict D-5 #12, text [0-9a-f]{8}\. Read 3 cards\.\n\nSeen: here$/);
+    const text = cardText('K-1', 'Bug', 'Open', body);
+    assert.deepEqual(read(text), { verdict: 'conflict', related: ['D-5', '#12'], holds: true });
+    assert.equal(read(text.replace('Seen: here', 'Seen: there'))?.holds, false, 'an edit of the body clears it');
+    assert.equal(read(text.replace('Bug', 'Bugs'))?.holds, false, 'and so does one of the title');
+    assert.equal(read(withStatus(text, 'Ready'))?.holds, true, 'a status move keeps it');
+    assert.equal(read(cardText('K-1', 'Bug', 'Open', withReviews(`${body}\n\nSession: s-1`, ['Review: @dan Approved.'])))?.holds, true, 'as do reviews and the session line');
+    assert.equal(read('### K-1: Bug\n\nStatus: Open.\n\nChecked: 2026-11-07. Read 3 cards.'), undefined, 'a line without a verdict and hash is no check');
+    assert.equal(withChecked('Bug', 'Seen: here', { checked: 'Read 3 cards.' }), 'Seen: here', 'a draft with no verdict writes no line');
   });
 
-  test('only an open idea or issue with no check shows as unchecked (R-041)', () => {
+  test('an open idea or issue, or a Proposed decision, is unchecked until a check holds (R-041)', () => {
     const isUnchecked = (text: string) => unchecked(parseCard(section('a', text)));
-    const issue = '### K-1: Bug\n\nStatus: Open.\n\nSeen: here';
-    assert.equal(isUnchecked(issue), true);
-    assert.equal(isUnchecked(`${issue}\n\nChecked: 2026-11-07. Read 3 cards.`), false, 'a Checked line clears it');
+    const checked = (id: string, title: string, status: string) => cardText(id, title, status, withChecked(title, 'Seen: here', { verdict: 'clear', checked: 'Read.' }));
+    assert.equal(isUnchecked('### K-1: Bug\n\nStatus: Open.\n\nSeen: here'), true);
+    assert.equal(isUnchecked(checked('K-1', 'Bug', 'Open')), false, 'a check that holds clears it');
+    assert.equal(isUnchecked(checked('K-1', 'Bug', 'Open').replace('here', 'there')), true, 'an edit brings it back');
     assert.equal(isUnchecked('### R-2: Idea\n\nStatus: Done in #12.'), false, 'a done idea needs no check');
     assert.equal(isUnchecked('### R-3: Idea\n\nStatus: Dropped on 2026-11-04.'), false, 'nor does a dropped one');
-    assert.equal(isUnchecked('### D-1: Keys rotate\n\nStatus: Proposed.'), false, 'a decision is never unchecked');
+    assert.equal(isUnchecked('### D-1: Keys rotate\n\nStatus: Proposed.'), true, 'a Proposed decision is checked too');
+    assert.equal(isUnchecked(checked('D-1', 'Keys rotate', 'Proposed')), false);
+    assert.equal(isUnchecked('### D-2: Keys stay\n\nStatus: Accepted 2026-11-04.'), false, 'an Accepted one is settled');
+    const chip = (text: string) => checkChip(parseCard(section('a', text)))?.label;
+    const found = (verdict: string, related: Array<{ id: string }>) => cardText('K-1', 'Bug', 'Open', withChecked('Bug', 'Seen: here', { verdict, checked: 'Read.', related }));
+    assert.equal(chip('### K-1: Bug\n\nStatus: Open.'), 'Not checked by an agent yet');
+    assert.equal(chip(found('conflict', [{ id: 'D-5' }, { id: '#12' }])), 'Conflicts with D-5, #12');
+    assert.equal(chip(found('duplicate', [{ id: 'R-3' }])), 'Repeats R-3');
+    assert.equal(chip(found('clear', [])), undefined, 'a clear check shows nothing');
   });
 
   test('a card without the heading is titled by its first line and has no number', () => {
