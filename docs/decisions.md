@@ -2611,3 +2611,16 @@ reordering and rollback without changing an id, so a signed order would stop not
 send time would add something, a time the server cannot backdate, and it would need rules for
 offline sends and clock skew. Cost: a changed server can reorder messages, change the time one
 shows, or serve a member's older edit as their newest, such as a review verdict that looks current.
+
+### D-173: The desktop app installs with one line per system
+
+Status: Accepted 2026-12-02 in #366 (R-081).
+
+Each release carries `install-desktop.sh` for macOS and Linux and `install-desktop.ps1` for
+Windows. The release job writes the release's address over `@BASE@`, and the script takes the
+version from the tag at its end, so `releases/latest/download/` always gives the newest app. The
+Mac and Linux script puts the app in `~/Applications`, as you, with no password, like the agent
+(D-166). The Windows script runs the installer silently. Why: the hand install meant picking a file
+and, on a Mac, opening a disk image and passing a warning. curl sets no quarantine, so the Mac opens
+the app without one. Cost: the line checks no checksum; HTTPS from GitHub is all it trusts. A
+release whose desktop job failed serves a line that cannot download, until the next release.

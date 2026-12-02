@@ -87,6 +87,24 @@ You can delete your account from the sidebar.
 The desktop app is WebChat in its own window, with your coding agent inside. It needs no terminal,
 and it runs on macOS with Apple silicon, Windows and Linux.
 
+Install it with one line. On a Mac or on Linux, in a terminal:
+
+```bash
+curl -fsSL https://github.com/Hzxon/webchat/releases/latest/download/install-desktop.sh | sh
+```
+
+On Windows, in PowerShell:
+
+```powershell
+irm https://github.com/Hzxon/webchat/releases/latest/download/install-desktop.ps1 | iex
+```
+
+The line installs the latest release for you alone, with no password: on a Mac as
+`~/Applications/WebChat.app`, on Linux as `~/Applications/WebChat.AppImage`, and on Windows in the
+Start menu. A Mac opens an app installed this way with no warning. Then sign in, as in step 3 below.
+
+To install it by hand instead:
+
 1. Download it from the latest [GitHub release](https://github.com/Hzxon/webchat/releases/latest):
    the `.dmg` on a Mac, the `.exe` on Windows, or the `.AppImage` on Linux. On Linux, make the
    AppImage executable, then open it.
@@ -100,7 +118,7 @@ and it runs on macOS with Apple silicon, Windows and Linux.
    agent in WebChat.
 
 The app checks for a new release when it starts and installs it when you quit. On a Mac, an unsigned
-app cannot update itself: download the new `.dmg` from the release.
+app cannot update itself: run the install line again, or download the new `.dmg` from the release.
 
 ### Coding agent on your laptop
 
