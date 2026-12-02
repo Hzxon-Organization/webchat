@@ -91,3 +91,13 @@ dialog:has(.peek-body) .astryx-dialog-header {
     margin: var(--spacing-1) var(--spacing-4) 0;
   }
 }
+
+/* Astryx draws the selected option in --panel on a light wash, so in dark mode it sat below its
+   track and looked sunken. The theme has no hook for either color. */
+.astryx-segmented-control {
+  background: var(--segment-track);
+}
+
+.astryx-segmented-control-item[aria-checked='true'] {
+  background: var(--segment-thumb);
+}

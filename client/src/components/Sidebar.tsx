@@ -104,11 +104,9 @@ const GearIcon = () => (
   </svg>
 );
 
-/** A project's tile: its first letter on one of the palette's soft tones, so it never looks like a person. */
+/** A project's tile, drawn as the channel header draws it (ChatView), so a project looks the same everywhere. */
 const ProjectTile = ({ project, size }: { project: ProjectDTO; size: number }) => (
-  <span className={`ptile tone-${project.id % 4}`} style={{ width: size, height: size }} aria-hidden="true">
-    {project.name.trim().charAt(0).toUpperCase() || '?'}
-  </span>
+  <Avatar name={project.name} seed={project.id + 5} size={size} square />
 );
 
 const CheckMark = () => (
@@ -219,6 +217,8 @@ function AccountMenu({ className, onNotifications }: { className: string; onNoti
     <DropdownMenu
       placement="end"
       alignment="end"
+      // Astryx caps a menu at 300px, a little under this one's rows, so it scrolled.
+      menuMaxHeight={400}
       renderTrigger={(trigger) => (
         <button {...trigger} type="button" className={`account-tile ${className}`} aria-label={`Your account, ${me.displayName}`}>
           <Avatar name={me.displayName} seed={me.id} size={36} />
@@ -239,6 +239,7 @@ function AccountMenu({ className, onNotifications }: { className: string; onNoti
       </DropdownMenuGroup>
       <DropdownMenuDivider />
       <DropdownMenuItem label="Sign out" icon={LogoutIcon} onClick={() => void signOut()} />
+      <DropdownMenuDivider />
       <DropdownMenuItem label="Delete account" variant="destructive" icon={TrashIcon} onClick={() => void removeAccount()} />
     </DropdownMenu>
   );
@@ -355,7 +356,7 @@ function ChatsSide({ query, search, banners, onSearch, onNewChat, onNotification
         {sorted.map((c) => (
           <ChatRow key={c.id} conversation={c} />
         ))}
-        {sorted.length === 0 && <p className="side-empty">{query ? 'No chats match.' : 'No chats yet. Press + to message a friend.'}</p>}
+        {sorted.length === 0 && <p className="side-empty">{query ? 'No chats match.' : 'No chats yet. Press New chat to message a friend.'}</p>}
       </div>
     </>
   );

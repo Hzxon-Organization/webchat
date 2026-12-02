@@ -1,6 +1,7 @@
 // The board's parts: tinted lanes of white cards, the same lanes as groups of rows, a lane's menu,
 // and a proposal's face. Each takes plain values; BoardView fills them from the board's docs.
 import { useState, useSyncExternalStore, type ReactNode, type SVGProps } from 'react';
+import { initials } from './Avatar';
 import { CloseIcon, FileIcon, PlusIcon, PullRequestIcon } from './icons';
 import type { Tone } from './PullTags';
 
@@ -125,12 +126,8 @@ export function PullNumber({ pull, title }: { pull: PullMark; title?: string }) 
 /** A state chip, such as "Asking you". */
 export const StateChip = ({ chip }: { chip: Chip }) => <span className={`board-chip is-${chip.tone}`}>{chip.label}</span>;
 
-// A person's face on the board: their initials in a soft tint, the tint following their seed.
-const TINTS = ['accent', 'warn', 'ok', 'muted'];
-const initials = (name: string) => {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  return (words.length > 1 ? words[0]![0]! + words.at(-1)![0]! : (words[0] ?? '?').slice(0, 2)).toUpperCase();
-};
+// A person's face on the board: their initials in a soft tint, in the order of Avatar's tones, so a person wears one tint everywhere.
+const TINTS = ['accent', 'ok', 'warn', 'muted'];
 
 /** A person as a round face with their initials, as the board, its header and the peek's facts show them. */
 export const Face = ({ person, size = 22 }: { person: Person; size?: number }) => (

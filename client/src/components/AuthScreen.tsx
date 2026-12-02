@@ -46,7 +46,8 @@ export function AuthScreen({ onSignedIn }: { onSignedIn: () => void }) {
   }
 
   return (
-    <Center height="100%">
+    // Centered on the block axis, the card jumped as Create account added fields; it hangs from the top instead.
+    <Center height="100%" axis="horizontal" paddingBlockStart={10}>
       <Stack as="main" gap={5} padding={4} width="min(400px, 100%)">
         <Card>
           <Stack gap={5}>
@@ -54,17 +55,24 @@ export function AuthScreen({ onSignedIn }: { onSignedIn: () => void }) {
               <img src="/favicon.svg" alt="" width="48" height="48" />
               <Stack gap={0.5}>
                 <Heading level={1}>WebChat</Heading>
-                <Text color="secondary">Messages from friends, the moment they are sent.</Text>
+                <Text color="secondary">Chats, project channels and a board for your group projects.</Text>
               </Stack>
             </Stack>
 
-            <TabList value={mode} onChange={(value) => setMode(value as 'login' | 'register')} layout="fill" hasDivider>
-              <Tab value="login" label="Sign in" />
-              <Tab value="register" label="Create account" />
+            <TabList
+              value={mode}
+              onChange={(value) => setMode(value as 'login' | 'register')}
+              layout="fill"
+              hasDivider
+              role="tablist"
+            >
+              <Tab value="login" label="Sign in" panelId="auth-form" />
+              <Tab value="register" label="Create account" panelId="auth-form" />
             </TabList>
 
-            <Stack as="form" gap={4} onSubmit={submit}>
+            <Stack as="form" id="auth-form" role="tabpanel" gap={4} onSubmit={submit}>
               <TextInput
+                hasAutoFocus
                 label="Username"
                 value={username}
                 onChange={setUsername}
