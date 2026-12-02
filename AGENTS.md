@@ -51,7 +51,8 @@ each rule explains why it exists.
 
 1. The server never sees what users write. Text, quotes, reaction emoji and any future content are
    encrypted and signed in the browser. When a change makes new data visible to the server, list it
-   in the README section "What it does not protect against". See D-014 and D-020.
+   in the section "What it does not protect against" of [docs/security.md](docs/security.md). See
+   D-014 and D-020.
 2. Bind into the signature every field that the server could change and the client relies on. Add a
    new field so that old messages still verify, the way `kind` was added. See D-016.
 3. Migrations only grow at the end. Add a new numbered file under `server/migrations/`. Never edit,

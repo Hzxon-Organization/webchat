@@ -43,8 +43,8 @@ Scope: after decrypting a message, the page spots pull request links and asks a 
 `GET /api/github/pull`, for the title and status, with the viewer's own token. The server caches the
 answer for a minute. The card shows the same tags as the pane.
 
-Constraint: the server learns which pull request a viewer looked up. List that in the README and in
-D-020. Without a connected account, the link stays a plain link.
+Constraint: the server learns which pull request a viewer looked up. List that in docs/security.md
+and in D-020. Without a connected account, the link stays a plain link.
 
 ### R-015: Catch comment-only reviews
 
@@ -85,9 +85,9 @@ Constraints:
 - The server takes the upload on a route of its own and keeps the ciphertext in `FILES_DIR` (D-171). The page uploads to whatever address the server answers (D-005).
 - The server counts uploads and stored bytes and refuses a new upload before either limit of D-123.
 - No scheduler: the server refuses a download address for a file older than 7 days, and deletes expired ciphertext when it next gives an upload address.
-- No scan on the server: it holds only ciphertext (D-014). The README says that nobody scans files and that the checks above catch a wrong type, not malware inside an allowed one.
+- No scan on the server: it holds only ciphertext (D-014). docs/security.md says that nobody scans files and that the checks above catch a wrong type, not malware inside an allowed one.
 - The Content Security Policy must allow the storage hosts in `connect-src` and `blob:` in `img-src`, in `server/app.ts` (D-009).
-- The server learns who uploaded a file, to which chat, when and how large, and the storage service holds the ciphertext. D-020 and the README list that.
+- The server learns who uploaded a file, to which chat, when and how large, and the storage service holds the ciphertext. D-020 and docs/security.md list that.
 - A new `files` table ties each file to its chat, in a new migration (D-010). The upload does not go through `request`, whose timer would cut a slow upload after a minute (D-077).
 - Tests run against a fake storage service and check that no plain text and no key reaches it (D-036).
 
@@ -103,7 +103,7 @@ Done when, with two accounts that share a chat, one sending and the other receiv
 6. Someone outside the chat gets no download address.
 7. A file older than 7 days gets no download address either. Its ciphertext is gone after the next upload, and its message still shows the name and the preview.
 8. Deleting the chat deletes its stored files.
-9. The README and D-020 list what the server and the storage service see, and say that nobody scans files.
+9. docs/security.md and D-020 list what the server and the storage service see, and say that nobody scans files.
 
 ## Ideas
 
@@ -373,8 +373,9 @@ works, and an iPhone with Bark rings every 30 seconds while its owner is away fr
 
 Fix: the agent sends these as messages of kind `sync`, as it sends its board traffic (D-139). The
 server neither counts nor pushes those. Cost: the server then sees which messages are an agent's
-notes to its owner's pane, which D-020's list and the README section "What it does not protect
-against" must name. Done when a running card leaves the unread counts, the app badge and Bark alone.
+notes to its owner's pane, which D-020's list and the section "What it does not protect against" of
+docs/security.md must name. Done when a running card leaves the unread counts, the app badge and
+Bark alone.
 
 ### K-98: The agent's pipe on Windows has a name anyone can guess
 
