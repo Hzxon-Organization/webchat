@@ -1,6 +1,7 @@
 // The board's parts: tinted lanes of white cards, the same lanes as groups of rows, a lane's menu,
 // and a proposal's face. Each takes plain values; BoardView fills them from the board's docs.
-import { useState, useSyncExternalStore, type ReactNode, type SVGProps } from 'react';
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type SVGProps } from 'react';
+import { createPortal } from 'react-dom';
 import { initials } from './Avatar';
 import { CloseIcon, FileIcon, PlusIcon, PullRequestIcon } from './icons';
 import type { Tone } from './PullTags';
@@ -150,13 +151,46 @@ const Owner = ({ owner }: { owner: Person | null }) =>
     <span className="board-no-owner" role="img" title="No owner" aria-label="No owner" />
   );
 
-/** A menu that floats under its button; at phone width it is a sheet from the bottom. */
-export function BoardMenu({ label, entries, onClose }: { label: string; entries: MenuEntry[]; onClose: () => void }) {
+/** A menu that floats under its button, the anchor; at phone width it is a sheet from the bottom.
+ * Without an anchor it shows in place, which only the phone's sheets do. */
+export function BoardMenu({ label, entries, anchor, onClose }: { label: string; entries: MenuEntry[]; anchor?: HTMLElement | null; onClose: () => void }) {
   const first = entries.findIndex((e) => e && !('heading' in e));
-  return (
+  const menu = useRef<HTMLDivElement>(null);
+  const phone = useNarrow();
+  // Safari does not focus a clicked button, so the anchor, when there is one, is the opener.
+  const [opener] = useState(() => anchor ?? (document.activeElement as HTMLElement | null));
+  // The trigger has the focus back before a choice runs, so a dialog it opens returns there.
+  const close = () => {
+    opener?.focus();
+    onClose();
+  };
+
+  // Fixed coordinates in a portal, so the lanes' sideways scroll does not clip it (D-052, D-181).
+  useLayoutEffect(() => {
+    if (!anchor || phone) return;
+    const box = menu.current!;
+    const at = anchor.getBoundingClientRect();
+    box.style.top = `${at.bottom + 4}px`;
+    box.style.left = `${Math.max(8, Math.min(at.right, innerWidth - 8) - box.offsetWidth)}px`;
+    return () => box.removeAttribute('style');
+  }, [anchor, phone]);
+
+  const content = (
     <>
-      <button type="button" className="board-menu-back" aria-label="Close" onClick={onClose} />
-      <div className="board-menu" role="menu" aria-label={label} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      <button type="button" className="board-menu-back" aria-label="Close" onClick={close} />
+      <div
+        ref={menu}
+        className="board-menu"
+        role="menu"
+        aria-label={label}
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape') return;
+          // A menu inside the card's peek closes alone, not with the peek.
+          e.preventDefault();
+          e.stopPropagation();
+          close();
+        }}
+      >
         <span className="board-menu-grab" aria-hidden="true" />
         {entries.map((entry, i) =>
           entry === null ? (
@@ -173,7 +207,7 @@ export function BoardMenu({ label, entries, onClose }: { label: string; entries:
               aria-checked={entry.isChecked}
               autoFocus={i === first}
               onClick={() => {
-                onClose();
+                close();
                 entry.onSelect();
               }}
             >
@@ -185,15 +219,18 @@ export function BoardMenu({ label, entries, onClose }: { label: string; entries:
       </div>
     </>
   );
+  return anchor ? createPortal(content, document.body) : content;
 }
 
 /** A button that opens a menu under it. With one choice it makes it at once. */
 export function MenuButton({ label, icon, entries }: { label: string; icon: ReactNode; entries: MenuEntry[] }) {
   const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
   const only = entries.length === 1 && entries[0] && 'onSelect' in entries[0] ? entries[0] : undefined;
   return (
     <span className="board-menu-anchor">
       <button
+        ref={button}
         type="button"
         className="board-icon-button"
         aria-label={only?.label ?? label}
@@ -204,7 +241,7 @@ export function MenuButton({ label, icon, entries }: { label: string; icon: Reac
       >
         {icon}
       </button>
-      {open && <BoardMenu label={label} entries={entries} onClose={() => setOpen(false)} />}
+      {open && <BoardMenu label={label} entries={entries} anchor={button.current} onClose={() => setOpen(false)} />}
     </span>
   );
 }
