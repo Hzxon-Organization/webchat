@@ -2787,10 +2787,11 @@ in `CLAUDE_MODELS` and an agent release. A saved favorite with an old alias stop
 
 Status: Proposed 2026-12-03 in #392, for R-085. It changes D-101 and D-103.
 
-A folder the owner approves or picks in the desktop app joins whatever it holds. The first folder
-of a GitHub repository is still that repository's `repos/` mark, which card runs, pulls and clones
-use. Any other, with no GitHub origin or a second checkout, is a workspace: a random id under
-`workspaces/`. The agent sends its owner the list, sealed, when it changes; the check-in leaves
+A folder the owner picks, in the pane's Add folder or the desktop app, always joins as a
+workspace: a random id under `workspaces/`, never tied to a team's repository. Only a clone, or an
+approved request that names a repository from `webchat-agent connect` in its first checkout, makes
+that repository's `repos/` mark, which card runs, pulls and clones use. Any other approved folder is a
+workspace too. The agent sends its owner the list, sealed, when it changes; the check-in leaves
 workspaces out. A prompt may sign a workspace instead of a repository, and runs in its folder in
 the owner's own setup only. Why: the pane is T3 Code's half of WebChat, where a person opens a
 folder on a machine. Cost: a workspace has no board, card runs or drafts. A new list is one more

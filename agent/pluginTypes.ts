@@ -158,7 +158,7 @@ export interface PullView {
 }
 
 /** What a command filed for the serving agent to ask its owner: `at` is when the command ran. */
-export type Filed = ({ kind: 'link'; harness: string } | { kind: 'connect'; repo?: string; dir: string }) & { at?: number };
+export type Filed = ({ kind: 'link'; harness: string } | { kind: 'connect'; repo?: string; dir: string; workspace?: true }) & { at?: number };
 
 /** A request sent and not answered: what it asked (a harness name, or a repository, '' for a folder with none), for a connect the folder, and when the agent sent it. */
 export interface Asked {
