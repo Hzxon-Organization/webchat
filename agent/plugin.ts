@@ -16,7 +16,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { pairingId, textHash } from '../shared/e2ee.ts';
 import { cardsOf, proposalOf, readCard, usernamesOf, type DocSection } from '../shared/board.ts';
-import { AGENT_LEVEL, isHeld, isRepoName, LIMITS, WORKSPACE_ID, setupWords, type DocDTO, type HarnessState, type AskDTO, type PairingPick, type ProjectDTO, type ProjectReposDTO, type RunFix, type MessageDTO, type RunRequest, type SessionAboutDTO, type SessionEventDTO, type SetupChoice, type WorkspaceDTO } from '../shared/types.ts';
+import { AGENT_LEVEL, isHeld, isRepoName, LIMITS, projectRefused, WORKSPACE_ID, setupWords, type DocDTO, type HarnessState, type AskDTO, type PairingPick, type ProjectDTO, type ProjectReposDTO, type RunFix, type MessageDTO, type RunRequest, type SessionAboutDTO, type SessionEventDTO, type SetupChoice, type WorkspaceDTO } from '../shared/types.ts';
 import { ApiError } from './api.ts';
 import { AgentClient, checkInEvery, readPairing, SYNC_INTERVAL_MS, type OpenedMessage, type TakenRequest } from './client.ts';
 import { Conversations, type Answerer, type Conversation } from './conversations.ts';
@@ -924,7 +924,7 @@ export class Plugin {
     const used = new Set([...this.spaces].flatMap(([id, s]) => (s.name && id !== project.workspace ? [id, ...(s.also ?? [])] : [])));
     const chat = this.ownerChat();
     if (!ids.every((id) => this.spaces.has(id) && !used.has(id))) {
-      if (chat !== undefined) await this.client!.send(chat, { text: `I could not make the project ${project.name}: one of its folders is not connected on this machine, or is in another project already.` });
+      if (chat !== undefined) await this.client!.send(chat, { text: projectRefused(project.name) });
       return;
     }
     await writeState(projectOf(this.options.dataDir, project.workspace), JSON.stringify({ name: project.name, also: project.also }));
