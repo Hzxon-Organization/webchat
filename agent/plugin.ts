@@ -288,13 +288,13 @@ export class Plugin {
     const said = JSON.stringify(list);
     const chat = this.ownerChat();
     if (said === (this.setup.spaces ?? '[]') || chat === undefined) return;
-    await this.client!.send(chat, { text: `${list.length} workspaces`, workspaces: list }, { kind: 'sync' });
+    await this.client!.send(chat, { text: `${list.length} projects`, workspaces: list }, { kind: 'sync' });
     this.setup.spaces = said;
     await this.saveSetup();
   }
 
   /**
-   * Marks a folder its owner approved or picked: the first of its repository as that repository's
+   * Marks a folder its owner approved: the first of the repository it names as that repository's
    * folder, which card runs use, and any other as a workspace (D-185).
    */
   private async connect(dir: string, repo?: string) {
@@ -638,11 +638,14 @@ export class Plugin {
     }
   }
 
-  /** The repository a connect request names, or '' for a folder with no GitHub origin, while the folder still matches and is not connected yet. */
+  /**
+   * The repository a connect request names, or '' for a workspace's or a folder with no GitHub origin,
+   * while the folder still matches and is not connected yet.
+   */
   private async connectable(filed: Extract<Filed, { kind: 'connect' }>) {
     const { exists, repo } = await this.bench.checkout(filed.dir);
-    if (!exists || (repo ?? '').toLowerCase() !== (filed.repo ?? '').toLowerCase()) return;
-    return this.connected(filed.dir) ? undefined : (repo ?? '');
+    if (!exists || (!filed.workspace && (repo ?? '').toLowerCase() !== (filed.repo ?? '').toLowerCase())) return;
+    return this.connected(filed.dir) ? undefined : filed.workspace ? '' : (repo ?? '');
   }
 
   /** Whether a folder is connected already, as a repository's folder or a workspace. */
@@ -682,9 +685,10 @@ export class Plugin {
     } else if (approved && asked.kind === 'connect') {
       // The folder may have moved or changed its origin since it asked.
       const have = await this.bench.checkout(dir);
-      if (!have.exists || (have.repo ?? '').toLowerCase() !== asked.what.toLowerCase()) return void (await send(`${shown(dir)} has moved or changed its repository since, so I connect nothing. ${again}`, 'failed'));
-      await this.connect(dir, have.repo ?? undefined);
-      await send(`Connected ${asked.what || 'a workspace'}: I work in ${shown(dir)}.`, 'done');
+      // A request that named no repository joins as a workspace, whatever origin the folder has (D-185).
+      if (!have.exists || (asked.what && (have.repo ?? '').toLowerCase() !== asked.what.toLowerCase())) return void (await send(`${shown(dir)} has moved or changed its repository since, so I connect nothing. ${again}`, 'failed'));
+      await this.connect(dir, asked.what ? (have.repo ?? undefined) : undefined);
+      await send(`Connected ${asked.what || 'a project'}: I work in ${shown(dir)}.`, 'done');
     }
   }
 
@@ -1093,6 +1097,7 @@ export class Plugin {
   /**
    * Opens a folder window on the laptop on its owner's word in the pane, and asks them to connect the
    * folder they pick, as `webchat-agent connect` does: the pick itself marks nothing (docs/decisions/connect-approval.md).
+   * A pick is always a workspace, never a repository's folder for a team's cards (D-185).
    */
   private async pickOnWord(message: OpenedMessage) {
     if (!this.fromOwner(message, message.content!.pick!.sentAt)) return;
@@ -1100,23 +1105,22 @@ export class Plugin {
     const dir = await this.bench.pickFolder().catch(async (error: unknown) => void (await say(`I could not open a folder window: ${messageOf(error)}`)));
     if (!dir) return;
     if (this.connected(dir)) return void (await say(`${shown(dir)} is connected already.`));
-    const { repo } = await this.bench.checkout(dir);
-    await this.fileAsk({ kind: 'connect', ...(repo && { repo }), dir });
+    await this.fileAsk({ kind: 'connect', dir, workspace: true });
     await this.sendAsks();
   }
 
   /**
    * Connects the folder its owner picked in the desktop app's own folder window, which only the app
    * hands this process, on its stdin (R-082, D-177): that pick is their word at the laptop, as their
-   * approval is, so it asks nothing more. It says in their chat what came of it.
+   * approval is, so it asks nothing more. It joins as a workspace, as a pick in the pane does (D-185).
+   * It says in their chat what came of it.
    */
   async connectPicked(dir: string) {
     if (!path.isAbsolute(dir)) return;
-    const { repo } = await this.bench.checkout(dir);
-    await this.connect(dir, repo ?? undefined);
+    await this.connect(dir);
     const chat = this.client ? this.ownerChat() : undefined;
     if (chat === undefined) return;
-    await this.client!.send(chat, { text: `Connected ${repo ?? 'a workspace'}: I work in ${shown(dir)}.` });
+    await this.client!.send(chat, { text: `Connected a project: I work in ${shown(dir)}.` });
   }
 
   /** Whether a project that holds both the owner and this agent links the repository, in lower case (D-050, D-108). */
@@ -1448,7 +1452,7 @@ export class Plugin {
     const space = workspace ? this.spaces.get(workspace) : undefined;
     if (workspace && !space) throw new Error('That folder is no longer connected on this laptop. Add it again under Add folder.');
     // A workspace may hold no git, so it runs only in the owner's own setup, which makes no scratch copy (D-185).
-    if (space && !own) throw new Error('A workspace runs only in your own setup.');
+    if (space && !own) throw new Error('A project runs only in your own setup.');
     const checkout = !space && repo ? await this.folderFor(repo, signal, () => this.client!.send(conversation.chat, { text: noCopy(repo), prompt: { kind: 'nocopy', to: conversation.root } })) : undefined;
     const folder = space ?? checkout;
     // Sessions outside WebChat claim with draft pull requests, which the sandboxed shell cannot list (R-041).
