@@ -2772,3 +2772,14 @@ workspaces out. A prompt may sign a workspace instead of a repository, and runs 
 the owner's own setup only. Why: the pane is T3 Code's half of WebChat, where a person opens a
 folder on a machine. Cost: a workspace has no board, card runs or drafts. A new list is one more
 quiet message in the owner's chat. Card runs cannot pick a workspace yet.
+### D-184: Every request names its model and effort
+
+Status: Proposed 2026-12-03.
+
+The ask box never shows "Default". With nothing picked, the page picks the harness's first model
+and medium effort, or its first effort, and the request names both, so the label is what runs.
+Claude Code offers full model ids, such as `claude-opus-5-5`, which the page shows as Opus 5.5.
+A harness that lists no models shows its own name. Why: "Default" did not say which model or
+effort would run, and the page cannot know the harness's own default. Cost: the owner's own
+default model or effort no longer applies to a new chat, and each new Claude model needs a line
+in `CLAUDE_MODELS` and an agent release. A saved favorite with an old alias stops showing.

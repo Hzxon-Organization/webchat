@@ -23,7 +23,7 @@ const agentBrief = '../client/src/components/AgentBrief.tsx';
 const { store } = await import(clientStore);
 const { AgentAsks } = await import(agentAsks);
 const { Rail } = await import(sidebar);
-const { offered } = await import(harnessPicker);
+const { modelName, offered } = await import(harnessPicker);
 const { seatsOf } = await import(agentBrief);
 
 const ME = 1;
@@ -86,17 +86,24 @@ describe("The places' dots in client/src/components/Sidebar.tsx", () => {
 });
 
 describe('The model and effort New chat signs, in client/src/components/HarnessPicker.tsx (R-072)', () => {
-  test('a pick made for another harness or laptop gives way to the default where this one does not offer it', () => {
+  test('a pick made for another harness or laptop gives way to a model and effort this one offers', () => {
     const laptopA = [
       { name: 'Codex', models: ['gpt-5-codex'], efforts: { '': ['low', 'high', 'xhigh'] } },
-      { name: 'Claude Code', models: ['opus'], efforts: { '': ['low', 'high'] } },
+      { name: 'Claude Code', models: ['claude-opus-5-5', 'claude-sonnet-5-5'], efforts: { '': ['low', 'medium', 'high'] } },
     ];
     assert.deepEqual(offered(laptopA, 'Codex', 'gpt-5-codex', 'xhigh'), { model: 'gpt-5-codex', effort: 'xhigh' });
-    assert.deepEqual(offered(laptopA, 'Claude Code', 'gpt-5-codex', 'xhigh'), { model: undefined, effort: undefined });
-    assert.deepEqual(offered(laptopA, 'Claude Code', 'gpt-5-codex', 'high'), { model: undefined, effort: 'high' }, 'an effort its default model takes');
-    const laptopB = [{ name: 'Codex', models: ['o3'] }];
-    assert.deepEqual(offered(laptopB, 'Codex', 'gpt-5-codex', 'high'), { model: undefined, effort: undefined });
+    assert.deepEqual(offered(laptopA, 'Claude Code', 'gpt-5-codex', 'xhigh'), { model: 'claude-opus-5-5', effort: 'medium' }, 'its first model, at medium');
+    assert.deepEqual(offered(laptopA, 'Claude Code', 'claude-sonnet-5-5', 'high'), { model: 'claude-sonnet-5-5', effort: 'high' });
+    assert.deepEqual(offered(laptopA, 'Codex', undefined, undefined), { model: 'gpt-5-codex', effort: 'low' }, 'its first effort when it has no medium');
+    const laptopB = [{ name: 'Hermes' }];
+    assert.deepEqual(offered(laptopB, 'Hermes', 'gpt-5-codex', 'high'), { model: undefined, effort: undefined }, 'a harness that lists no models');
     assert.deepEqual(offered(undefined, undefined, 'gpt-5-codex', 'high'), { model: undefined, effort: undefined }, 'before the agent lists its harnesses');
+  });
+
+  test('a model shows by its name, never as Default', () => {
+    assert.equal(modelName('claude-opus-5-5'), 'Opus 5.5');
+    assert.equal(modelName('claude-fable-5-2'), 'Fable 5.2');
+    assert.equal(modelName('gpt-5-codex'), 'gpt-5-codex');
   });
 });
 
