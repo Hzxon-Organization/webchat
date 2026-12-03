@@ -103,13 +103,14 @@ fragment Pull on PullRequest {
   latestReviews(first: ${LIMITS.pullPeople}) { nodes { state author { login } } }
 }`;
 
+/**
+ * One search per request: four searches of 30 pull requests in one request ran past GitHub's
+ * time limit of about 10 seconds, and GitHub answered 502 (K-102).
+ */
 const PULLS_QUERY = `
-query Pulls($reviewQuery: String!, $authoredQuery: String!, $mergedQuery: String!, $teamQuery: String!, $team: Boolean!, $first: Int!) {
+query Pulls($query: String!, $first: Int!) {
   viewer { login }
-  reviewRequested: search(type: ISSUE, query: $reviewQuery, first: $first) { nodes { ...Pull } }
-  authored: search(type: ISSUE, query: $authoredQuery, first: $first) { nodes { ...Pull } }
-  merged: search(type: ISSUE, query: $mergedQuery, first: $first) { nodes { ...Pull } }
-  team: search(type: ISSUE, query: $teamQuery, first: $first) @include(if: $team) { nodes { ...Pull } }
+  search(type: ISSUE, query: $query, first: $first) { nodes { ...Pull } }
 }
 ${PULL_FIELDS}`;
 
@@ -203,10 +204,7 @@ interface PullNode {
 
 interface PullsResult {
   viewer: { login: string };
-  reviewRequested: { nodes: Array<PullNode | null> | null } | null;
-  authored: { nodes: Array<PullNode | null> | null } | null;
-  merged: { nodes: Array<PullNode | null> | null } | null;
-  team?: { nodes: Array<PullNode | null> | null } | null;
+  search: { nodes: Array<PullNode | null> | null } | null;
 }
 
 interface StatesResult {
@@ -429,23 +427,23 @@ export function createGithub(db: Db, push: Push, config: Config) {
   async function fetchPulls(token: string, login: string, teamRepos: string[]) {
     const scope = 'is:pr is:open archived:false sort:updated-desc';
     const team = await visibleRepos(token, teamRepos.slice(0, TEAM_REPOS));
-    const { data, errors } = await graphql<PullsResult>(token, PULLS_QUERY, {
-      reviewQuery: `${scope} review-requested:${login}`,
-      authoredQuery: `${scope} author:${login}`,
-      mergedQuery: `is:pr is:merged sort:updated-desc author:${login}`,
-      teamQuery: `is:pr archived:false sort:updated-desc ${team.repos.map((r) => `repo:${r}`).join(' ')}`,
-      team: team.repos.length > 0,
-      first: PULLS_PER_LIST,
-    });
+    const search = (query: string) => graphql<PullsResult>(token, PULLS_QUERY, { query, first: PULLS_PER_LIST });
+    const [reviewRequested, authored, merged, teamPulls] = await Promise.all([
+      search(`${scope} review-requested:${login}`),
+      search(`${scope} author:${login}`),
+      search(`is:pr is:merged sort:updated-desc author:${login}`),
+      team.repos.length > 0 ? search(`is:pr archived:false sort:updated-desc ${team.repos.map((r) => `repo:${r}`).join(' ')}`) : undefined,
+    ]);
+    const answers = [reviewRequested, authored, merged, teamPulls].flatMap((answer) => (answer ? [answer] : []));
     const pulls: PullListsDTO = {
-      reviewRequested: toPulls(data.reviewRequested),
-      authored: toPulls(data.authored),
-      merged: toPulls(data.merged),
-      team: toPulls(data.team ?? null),
+      reviewRequested: toPulls(reviewRequested.data.search),
+      authored: toPulls(authored.data.search),
+      merged: toPulls(merged.data.search),
+      team: toPulls(teamPulls?.data.search ?? null),
       // An organization that restricts OAuth Apps hides its repositories from the lookup too (K-6).
-      hiddenOrganizations: hiddenOrganizations([...team.errors, ...errors]),
+      hiddenOrganizations: hiddenOrganizations([...team.errors, ...answers.flatMap((answer) => answer.errors)]),
     };
-    return { login: data.viewer.login, pulls };
+    return { login: reviewRequested.data.viewer.login, pulls };
   }
 
   /** Merged or closed events for the user's pull requests that left the open list. */

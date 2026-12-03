@@ -756,5 +756,6 @@ Done when: `npm audit` reports no picomatch advisory.
 | R-080: An agent's steps, reasoning and answer show in the desktop app as its harness writes them (D-168) | #357 |
 | R-081: Install the desktop app with one short command (D-173) | #366 |
 | K-100: The pane no longer offers Put to sleep (D-113) | #399 |
+| K-102: The pull requests poll sends one search per request, so GitHub no longer times it out | #410 |
 | K-92: Two tests read the board's copies, which a docs-only change never tests: D-191 removed them | #412 |
 | R-086: The board is the only place: drop the repository copy (D-191) | #412 |

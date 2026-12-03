@@ -166,9 +166,13 @@ async function startFakeGithub() {
             errors: [{ type: 'INSUFFICIENT_SCOPES', message: "The 'combinedSlug' field requires one of the following scopes: ['read:org']" }],
           });
         }
+        // GitHub answers 502 when a request runs past about 10 seconds, which several searches of 30
+        // pull requests in one request do (K-102).
+        if ((query.match(/\bsearch\(/g) ?? []).length > 1) return json(502, { message: 'Server Error' });
         if (query.includes('query Pulls')) {
-          state.searches.push(body.variables.reviewQuery, body.variables.authoredQuery);
-          const teamRepos = body.variables.team ? [...String(body.variables.teamQuery).matchAll(/repo:(\S+)/g)].map((m) => m[1]!.toLowerCase()) : [];
+          const search = String(body.variables.query);
+          state.searches.push(search);
+          const teamRepos = [...search.matchAll(/repo:(\S+)/g)].map((m) => m[1]!.toLowerCase());
           // search is non-null, so its refusal takes the whole answer with it.
           if (teamRepos.some((repo) => state.unseen.includes(repo))) {
             return json(200, {
@@ -179,25 +183,27 @@ async function startFakeGithub() {
           // A pull request in a restricted organization comes back as a null node, with a
           // FORBIDDEN error next to the data that names the organization.
           const errors: unknown[] = [];
-          const nodes = (list: FakePull[], name: string) =>
+          const nodes = (list: FakePull[]) =>
             list.map((p, index) => {
               const owner = (p.repo ?? 'acme/app').split('/')[0]!;
               if (!state.restricted.includes(owner)) return toNode(p);
               errors.push({
                 type: 'FORBIDDEN',
-                path: [name, 'nodes', index],
+                path: ['search', 'nodes', index],
                 extensions: { saml_failure: false },
                 locations: [{ line: 4, column: 3 }],
                 message: restriction(owner),
               });
               return null;
             });
-          const data = {
-            viewer: { login: 'octo' },
-            reviewRequested: { nodes: nodes(state.reviewRequested, 'reviewRequested') },
-            authored: { nodes: nodes(state.authored, 'authored') },
-            team: { nodes: nodes(state.team.filter((p) => teamRepos.includes((p.repo ?? 'acme/app').toLowerCase())), 'team') },
-          };
+          const list = search.includes('review-requested:')
+            ? state.reviewRequested
+            : search.includes('is:merged')
+              ? []
+              : search.includes('author:')
+                ? state.authored
+                : state.team.filter((p) => teamRepos.includes((p.repo ?? 'acme/app').toLowerCase()));
+          const data = { viewer: { login: 'octo' }, search: { nodes: nodes(list) } };
           return json(200, errors.length > 0 ? { data, errors } : { data });
         }
         if (query.includes('query Repos')) {
