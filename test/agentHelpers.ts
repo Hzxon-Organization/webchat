@@ -11,6 +11,7 @@ import { claudeResult } from '../agent/claude.ts';
 import { AgentClient } from '../agent/client.ts';
 import { repoHome } from '../agent/keep.ts';
 import type { Final } from '../agent/runner.ts';
+import { checkHash } from '../shared/board.ts';
 import { newChatKeyBytes, newKeyId, pairingId, pairingProof, wrapChatKey } from '../shared/e2ee.ts';
 import type { DocDTO, FirstChatKeyInput, PairingDTO, RunDTO, RunRequest, UserDTO } from '../shared/types.ts';
 import { fakeRoom, testLayout } from './fakeRoom.ts';
@@ -44,6 +45,10 @@ export interface World {
 
 // The server never sees how the login key was derived, so fewer PBKDF2 rounds keep tests fast.
 export const KDF_ROUNDS = 1000;
+/** A Checked line of a check that cleared a card with this title and body, which a run needs (R-089). */
+export const clearLine = (title: string, body = '') => `Checked: 2026-12-03, clear, text ${checkHash(title, body)}. Read the board.`;
+/** The card most run tests start, cleared by a check. */
+export const K7 = `### K-7: Sums are off by one\n\nStatus: Open.\n\n${clearLine('Sums are off by one')}`;
 export const sh = promisify(execFile);
 export const git = (dir: string, ...args: string[]) => sh('git', ['-C', dir, '-c', 'user.name=Claude', '-c', 'user.email=claude@example.com', ...args]);
 /** The mark that the owner's approval writes when they connect a folder (docs/decisions/connect-approval.md). */

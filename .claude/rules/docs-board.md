@@ -32,6 +32,7 @@ docs/decisions.md that explains it.
 - A page numbers a new card only through `addCard`, under its column doc's `title` lock, from the cards loaded under that lock (D-116).
 - A draft's `related` ids are only ones the brief held (D-116).
 - A card's check holds only while `checkHash` of its title and body matches its Checked line; only `withChecked` writes that line, and only for a draft with a verdict (D-175).
+- A card goes on through `addCard`, is picked or taken, or runs only while `checkBlock` finds a clear check that holds; the agent's `cardRefusal` checks it too, and nothing overrides it (D-194).
 - Nothing writes a board into a repository. The Pull requests page and `webchat-agent card` find a team's board through the repositories the team links, never a `repo` in a sealed title (D-191, D-050).
 - `copyOf` in `shared/board.ts` is only Copy as Markdown (D-191).
 - A card whose `After:` line names a card not Done or Fixed waits; no page writes a status for the wait (R-048).
