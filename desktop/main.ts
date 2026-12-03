@@ -62,6 +62,8 @@ function open() {
       additionalArguments: [`--webchat-origin=${origin}`],
       // Hidden on macOS, the page still checks in every 10 seconds and shows its own alerts (D-179).
       backgroundThrottling: false,
+      // Alerts sound from launch, before the first click a browser would wait for.
+      autoplayPolicy: 'no-user-gesture-required',
     },
   }));
   // A page that did not load says so and offers Retry; -3 is a load the next one replaced.

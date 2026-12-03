@@ -1055,7 +1055,8 @@ device's IndexedDB, and pages on that device do not alert for it again. Open cha
 read, which ends the alert on every device. This is an exception to D-049. The 3 days match how
 long an urgent push waits for an offline device (K-21).
 
-Cost: browsers hold sound until the first tap or key, so the alert at open is often silent. When
+Cost: browsers hold sound until the first tap or key, so the alert at open is often silent. The
+desktop app allows sound without a tap, and the page no longer asks for one with a banner. When
 the push reached the device, its notification and the page's alert both show. Each other device
 alerts once. Only a chat's newest unread urgent message alerts at open.
 
