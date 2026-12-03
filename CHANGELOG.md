@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.24.0](https://github.com/Hzxon/webchat/compare/v0.23.0...v0.24.0) (2026-12-03)
+
+
+### Features
+
+* **agents:** Drop Put to sleep from the pane ([#399](https://github.com/Hzxon/webchat/issues/399)) ([e78939c](https://github.com/Hzxon/webchat/commit/e78939cdc4db2ebfd7e2d01d151d772bad33f492))
+* **agents:** Float the prompt box and show limits ([#400](https://github.com/Hzxon/webchat/issues/400)) ([fe30a27](https://github.com/Hzxon/webchat/commit/fe30a27bdb286a408c9d0829eca97936e0481278))
+* **agents:** Keep picked folders out of teams ([#398](https://github.com/Hzxon/webchat/issues/398)) ([a76b2b3](https://github.com/Hzxon/webchat/commit/a76b2b3003d5d05e30273aaaf4612aea72387ffe))
+* **agents:** Open the model picker upward ([#409](https://github.com/Hzxon/webchat/issues/409)) ([9ba7e30](https://github.com/Hzxon/webchat/commit/9ba7e307b6d184b38f8425207a26fc365a7ba8dc))
+* **agents:** Show the mode the harness runs in ([#395](https://github.com/Hzxon/webchat/issues/395)) ([f8c4bba](https://github.com/Hzxon/webchat/commit/f8c4bba1b2fd5c7461334e9f978cf9ef3ec66549))
+* **board:** Make the board the only place ([#412](https://github.com/Hzxon/webchat/issues/412)) ([6f8fa41](https://github.com/Hzxon/webchat/commit/6f8fa416f1ed2241f59411b699c4560f853abfdf))
+* Call projects teams on every screen ([#397](https://github.com/Hzxon/webchat/issues/397)) ([9935e85](https://github.com/Hzxon/webchat/commit/9935e8549047353b193ead469ece4df81e330dfd))
+* **client:** Redesign the sign-in screen ([#402](https://github.com/Hzxon/webchat/issues/402)) ([9aec229](https://github.com/Hzxon/webchat/commit/9aec229fe9d79b20dc41594bbe5c15b2f5ae0e61))
+* **github:** Show only a team's own pull requests ([#401](https://github.com/Hzxon/webchat/issues/401)) ([edf4211](https://github.com/Hzxon/webchat/commit/edf4211dad4ca49a6418b5c437e37abc6ca51bf0))
+* Split the frame's panes by tone, not lines ([#403](https://github.com/Hzxon/webchat/issues/403)) ([ca7065e](https://github.com/Hzxon/webchat/commit/ca7065e53b58c9400e0b4da931e459df97632e36))
+
+
+### Bug Fixes
+
+* **board:** Fit card faces to phones and the list ([#404](https://github.com/Hzxon/webchat/issues/404)) ([e812dcb](https://github.com/Hzxon/webchat/commit/e812dcbc81c540d1584869667e59ff6a30dfd9f5))
+* **board:** Fix accessibility of board cards ([#407](https://github.com/Hzxon/webchat/issues/407)) ([faf376a](https://github.com/Hzxon/webchat/commit/faf376abc7ed59c4e908c7245c3db7cb9509c7b7))
+* **board:** Guard card drafts, show errors in peek ([#405](https://github.com/Hzxon/webchat/issues/405)) ([4cb6fe1](https://github.com/Hzxon/webchat/commit/4cb6fe1bc10effff62b852e6f3ffd63f53edaad6))
+* **board:** Keep board menus whole and in focus ([#406](https://github.com/Hzxon/webchat/issues/406)) ([a22edc0](https://github.com/Hzxon/webchat/commit/a22edc024567e25d4aa01da5082e697ea20471bf))
+* **client:** Define the motion variables ([#408](https://github.com/Hzxon/webchat/issues/408)) ([4dafa25](https://github.com/Hzxon/webchat/commit/4dafa2543e4b9e22fffc39b340eb49cda74cd292))
+* **client:** Drop the alert sound click banner ([#413](https://github.com/Hzxon/webchat/issues/413)) ([9f09183](https://github.com/Hzxon/webchat/commit/9f091834d5252bc261b7f224dce8ca321633dd3a))
+* **github:** Line up the footer with the sidebar ([#411](https://github.com/Hzxon/webchat/issues/411)) ([f9ccd25](https://github.com/Hzxon/webchat/commit/f9ccd257c9dde12772ef2ec53147f4773c23eb24))
+* **github:** Split the poll into one search each ([#410](https://github.com/Hzxon/webchat/issues/410)) ([213edc3](https://github.com/Hzxon/webchat/commit/213edc3889b1f465874e925e4096aec32f2ce228))
+
 ## [0.23.0](https://github.com/Hzxon/webchat/compare/v0.22.0...v0.23.0) (2026-12-03)
 
 
