@@ -1,6 +1,6 @@
 // One conversation with the user's coding agent, as the Coding agents pane shows it and, for a card's
 // run, the card's peek beside the card (the card-run-in-peek decision, proposed in #259).
-import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { LIMITS, switchesSetup, takesControls, type RunRequest, type SessionEventDTO } from '../../../shared/types';
 import { blockedBy, THREAD_STATE, threadProject, WAKE, type Seat, type Thread } from '../agents';
 import { KIND_NAMES } from '../board';
@@ -26,6 +26,9 @@ import { SessionSteps } from './SessionSteps';
  * A message box that sends on Enter, as the chat's does, and grows with its text. While the agent
  * works, Send turns into Stop, and the text waits.
  */
+/** The pill box's text field holds one line within this height: 22px of line and 10px of padding. */
+const ONE_LINE = 40;
+
 export function Box(props: {
   name: string;
   placeholder: string;
@@ -42,6 +45,13 @@ export function Box(props: {
   const [text, edit] = useDraft(name);
   const input = useRef<HTMLTextAreaElement>(null);
   useAutoGrow(input, text);
+  // A prompt that needs a second line stacks over the controls and takes the box's whole width. It
+  // stays so until the box is empty, since the wider text would fit one line again and flip back.
+  const [tall, setTall] = useState(false);
+  useLayoutEffect(() => {
+    if (!text) setTall(false);
+    else if (pill && !tall && input.current && input.current.scrollHeight > ONE_LINE) setTall(true);
+  }, [text, pill, tall]);
   function send() {
     if (!text.trim() || !canSend) return;
     edit('');
@@ -66,7 +76,7 @@ export function Box(props: {
         ))}
       </List>
     )}
-    <div className={pill ? 'composer-row agents-pill' : 'composer-row'}>
+    <div className={pill ? `composer-row agents-pill${tall ? ' is-tall' : ''}` : 'composer-row'}>
       <textarea
         ref={input}
         rows={1}
