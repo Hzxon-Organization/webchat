@@ -58,7 +58,7 @@ export interface Permit {
 }
 
 /** What the keyholder says while no runner is connected: the agent shows offline. */
-export const NO_RUNNER = 'Your laptop has not started the part of this agent that works in your folders, so the agent shows offline. It comes back when you log in.';
+export const NO_RUNNER = 'Your machine has not started the part of this agent that works in your folders, so the agent shows offline. It comes back when you log in.';
 
 /** The base a bundle was cut from is missing in the folder it was sent to, so it must be sent whole. */
 export class PrerequisitesMissing extends Error {
@@ -181,7 +181,7 @@ export class LocalBench implements Bench {
 
   private harness(name: string) {
     const harness = this.list.find((h) => h.name === name);
-    if (!harness) throw new Error(`I have no ${name} on this laptop.`);
+    if (!harness) throw new Error(`I have no ${name} on this machine.`);
     return harness;
   }
 

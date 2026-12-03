@@ -40,9 +40,9 @@ export interface PluginOptions {
   find?: () => Promise<Harness[]>;
   /**
    * The desktop app's pages, when the app connected (R-077): they get each message the agent sends,
-   * and a session's steps and text as they happen, which go nowhere else (R-080).
+   * and a session's steps and text as they happen, which go nowhere else (R-080), and the agent's account.
    */
-  pages?: { readonly paged: boolean; message(message: MessageDTO): void; live(live: LiveDTO): void };
+  pages?: { readonly paged: boolean; message(message: MessageDTO): void; live(live: LiveDTO): void; account(id: number): void };
 }
 
 /** Where a run's work happens. */

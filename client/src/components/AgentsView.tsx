@@ -161,7 +161,7 @@ export function AgentsView() {
           <div className="agents-new">
             <h1>Connect your coding agent</h1>
             <p className="agents-empty">
-              Your coding agent is Claude Code, Codex or another harness on your laptop. It answers your questions about
+              Your coding agent is Claude Code, Codex or another harness on your machine. It answers your questions about
               your team’s code and works on the roadmap cards you hand it.
             </p>
             <button type="button" className="btn btn-primary" onClick={() => setDialog('connect')}>
@@ -542,7 +542,7 @@ function AddFolder({ agents, spaces, onClose }: { agents: UserDTO[]; spaces: Spa
       ))}
       {folders.length === 0 && <p className="agents-popover-note">{q ? 'No folder matches.' : 'No folder yet.'}</p>}
       <hr />
-      <span className="agents-popover-h">Laptops</span>
+      <span className="agents-popover-h">Machines</span>
       {appPick && (
         <div className="agents-folder-row">
           <LaptopIcon />
@@ -581,7 +581,7 @@ function AddFolder({ agents, spaces, onClose }: { agents: UserDTO[]; spaces: Spa
               aria-label={`Choose a folder on ${a.displayName}`}
               onClick={() =>
                 void pickFolder(a.id).then(
-                  () => actions.addToast({ conversationId: null, title: 'Look at that laptop', body: 'A folder window opens there. Pick a folder, then approve it here.' }),
+                  () => actions.addToast({ conversationId: null, title: 'Look at that machine', body: 'A folder window opens there. Pick a folder, then approve it here.' }),
                   (err: Error) => actions.addToast({ conversationId: null, title: 'Folder window not opened', body: err.message }),
                 )
               }
@@ -591,7 +591,7 @@ function AddFolder({ agents, spaces, onClose }: { agents: UserDTO[]; spaces: Spa
           )}
         </div>
       ))}
-      {others.length > 0 && <p className="agents-popover-note">Choose folder under a laptop opens a folder window on it. You approve the folder here.</p>}
+      {others.length > 0 && <p className="agents-popover-note">Choose folder under a machine opens a folder window on it. You approve the folder here.</p>}
     </Popover>
   );
 }
@@ -665,7 +665,7 @@ function NewChat({ threads, spaces, onClose }: { threads: Thread[]; spaces: Spac
     : agent.lastSeen === null
       ? STARTING
       : outside && !repo && !folder?.workspace && !asksAnywhere(agent.protocol)
-        ? 'Your agent is too old to answer with no folder. Run webchat-agent setup in a terminal on your laptop to update it.'
+        ? 'Your agent is too old to answer with no folder. Run webchat-agent setup in a terminal on your machine to update it.'
         : blockedBy(seatFor(agent, repo ?? ''));
   const loading = !!project && !linked[project.id];
   // Until a project's repositories load, the box speaks of code, as most questions are about it.

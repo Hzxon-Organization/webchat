@@ -151,7 +151,7 @@ export function setupTests(w: World) {
       const where = async () => Promise.all((await find()).map(async (h) => (await h.found()).path));
       const [claude, codex] = await find();
       assert.deepEqual(await where(), [path.join(bin, 'claude'), undefined, undefined, undefined], 'Codex, Hermes and Antigravity are not found, and still listed');
-      assert.equal(await codex!.refusal(), 'I cannot find Codex on this laptop.');
+      assert.equal(await codex!.refusal(), 'I cannot find Codex on this machine.');
       // Installed later, in a folder the installers use, it shows at the next look, and the adapter before it stays.
       await fake(path.join(userHome, '.local', 'bin'), 'codex', FAKE_CODEX);
       assert.deepEqual(await where(), [path.join(bin, 'claude'), path.join(userHome, '.local', 'bin', 'codex'), undefined, undefined]);

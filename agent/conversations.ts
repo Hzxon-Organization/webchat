@@ -130,7 +130,7 @@ export class Conversations {
         this.onEnd(conversation);
         conversation.session = randomUUID();
       }
-      await this.say(conversation, 'failed', 'I stopped, because Claude Code closed on your laptop. Send it again.').catch(() => undefined);
+      await this.say(conversation, 'failed', 'I stopped, because Claude Code closed on your machine. Send it again.').catch(() => undefined);
     }
     await this.save();
   }

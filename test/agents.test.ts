@@ -265,7 +265,7 @@ describe('A harness row in shared/types.ts (docs/decisions/harness-linking.md)',
     const h = (rest: Partial<HarnessState>): HarnessState => ({ name: 'Codex', knobs: [], ...rest });
     assert.equal(harnessRow(h({ linked: true, path: '/bin/codex' })), 'linked');
     assert.equal(harnessRow(h({ linked: true, path: '/bin/codex', attention: 'Not signed in.' })), 'attention');
-    assert.equal(harnessRow(h({ linked: true, attention: 'I cannot find Codex on this laptop.' })), 'attention', 'linked, then uninstalled');
+    assert.equal(harnessRow(h({ linked: true, attention: 'I cannot find Codex on this machine.' })), 'attention', 'linked, then uninstalled');
     assert.equal(harnessRow(h({ linked: false, path: '/bin/codex', attention: 'ignored' })), 'found');
     assert.equal(harnessRow(h({ linked: false })), 'missing');
   });

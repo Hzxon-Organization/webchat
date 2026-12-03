@@ -512,7 +512,7 @@ describe('the ACP adapter', () => {
     await assert.rejects(adapter().turn(turn()), /Fake speaks ACP version 2, and I speak 1\./);
     delete process.env.FAKE_ACP_PROTOCOL;
     process.env.FAKE_ACP_SIGNIN = 'terminal';
-    await assert.rejects(adapter().turn(turn()), /Fake needs you to sign in: run fake-acp on your laptop once\./);
+    await assert.rejects(adapter().turn(turn()), /Fake needs you to sign in: run fake-acp on your machine once\./);
     assert.equal((await logged('in')).filter((e) => e.in === 'authenticate').length, 0);
     process.env.FAKE_ACP_SIGNIN = 'agent';
     assert.deepEqual(await adapter().turn(turn()), { reply: 'It adds.' });
@@ -576,7 +576,7 @@ describe('the ACP adapter', () => {
   });
 
   test('refusal and found say what this laptop has', async () => {
-    assert.equal(await acpHarness({ agent: FAKE, program: '', self: SELF, dataDir: data }).refusal(), 'I cannot find Fake on this laptop.');
+    assert.equal(await acpHarness({ agent: FAKE, program: '', self: SELF, dataDir: data }).refusal(), 'I cannot find Fake on this machine.');
     const harness = adapter();
     assert.equal(await harness.refusal(), undefined);
     assert.deepEqual(await harness.found(), { path: program, version: '0.3.1' });

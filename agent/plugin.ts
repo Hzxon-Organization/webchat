@@ -38,7 +38,7 @@ const exec = promisify(execFile);
 const gh = (args: string[]) => exec('gh', args, { maxBuffer: 32 * 1024 * 1024 }).then((r) => r.stdout.trim());
 const signedIn = () => gh(['auth', 'status', '--hostname', 'github.com']).then(() => true, () => false);
 /** How the owner wakes the agent, for "To wake me, …". */
-const WAKE = 'run webchat-agent wake in a terminal on your laptop';
+const WAKE = 'run webchat-agent wake in a terminal on your machine';
 /** How long a run or a turn waits for its owner to have its repository cloned (R-036). */
 const CLONE_WAIT_MS = 30 * 60_000;
 const DAY_MS = 24 * 60 * 60_000;
@@ -83,7 +83,7 @@ const openPulls = (repo: string, fields = 'number,title') =>
 export const NO_REPOSITORY = 'This folder is no GitHub repository, so there is nothing to connect here. Your agent works in every folder it knows, and offers to clone the others when you ask it in WebChat.';
 
 /** Why every request fails until the owner links a harness. */
-const NONE_LINKED = 'You have linked no coding agent on this laptop, so I start nothing. Link one in my settings under Coding agents.';
+const NONE_LINKED = 'You have linked no coding agent on this machine, so I start nothing. Link one in my settings under Coding agents.';
 
 /** How long `webchat-agent card` waits for its owner to add the draft; it stays in the pane after. */
 const CARD_WAIT_MS = 30 * 60_000;
@@ -193,7 +193,7 @@ export class Plugin {
     for (;;) {
       const asleep = existsSync(this.asleep);
       if (!asleep && (await takeLock(path.join(dataDir, 'watch.lock')))) break;
-      this.problem = asleep ? this.asleepWords : 'Another process on this laptop serves your agent. This one takes over when that one closes.';
+      this.problem = asleep ? this.asleepWords : 'Another process on this machine serves your agent. This one takes over when that one closes.';
       this.nudge = new AbortController();
       await sleep(60_000, undefined, { ref: false, signal: this.nudge.signal }).catch(() => undefined);
     }
@@ -217,6 +217,7 @@ export class Plugin {
     const fresh = !client || client.pairing !== paired!.pairing;
     if (!client || fresh) client = await paired!.copyTo(this.file('account.json'));
     this.client = client;
+    this.options.pages?.account(client.id);
     client.sent = (message) => this.options.pages?.message(message);
     client.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup;
     // A torn file links nothing new: only the owner links a harness (docs/decisions/harness-linking.md).
@@ -349,7 +350,7 @@ export class Plugin {
    */
   private async pick(name?: string): Promise<{ harness?: HarnessInfo; refused?: string }> {
     const harness = name === undefined ? this.linkedHarnesses()[0] : this.harnesses.find((h) => h.name === name);
-    if (!harness) return { refused: name === undefined ? NONE_LINKED : `I have no ${name} on this laptop. Pick another coding agent.` };
+    if (!harness) return { refused: name === undefined ? NONE_LINKED : `I have no ${name} on this machine. Pick another coding agent.` };
     return { harness, refused: await this.harnessRefusal(harness) };
   }
 
@@ -368,7 +369,7 @@ export class Plugin {
   /** Why the work in one folder fails before it starts, or undefined (D-097). */
   private folderRefusal(folder: Folder) {
     // A harness's shell reads the repository's .git, where an https address can hold a login.
-    if (/^https?:\/\/[^/]*@/i.test(folder.origin)) return `The address of ${folder.repo} on this laptop holds a password, which I must not see. Take the login out of the address of origin there.`;
+    if (/^https?:\/\/[^/]*@/i.test(folder.origin)) return `The address of ${folder.repo} on this machine holds a password, which I must not see. Take the login out of the address of origin there.`;
   }
 
   /** Why its runs fail before they start, which Runs asks before each claim: they also push and open drafts with this laptop's GitHub login (D-092). */
@@ -378,7 +379,7 @@ export class Plugin {
     const refused =
       (await this.refusal()) ??
       (run && (await this.pick(run.harness)).refused) ??
-      ((await signedIn()) ? undefined : 'Cards need your GitHub sign-in. Run `gh auth login` on this laptop.');
+      ((await signedIn()) ? undefined : 'Cards need your GitHub sign-in. Run `gh auth login` on this machine.');
     if (refused || !run) return refused;
     // A card that an open pull request claims is taken, as `scripts/claim.sh` refuses it (R-042).
     // A card also waits for the cards its After line names, as its owner's page shows (docs/roadmap/new-after-edge.md).
@@ -583,7 +584,7 @@ export class Plugin {
       if (what === undefined || Object.values(asks).some((a) => a.kind === filed.kind && (what || filed.kind === 'link' ? a.what.toLowerCase() === what.toLowerCase() : a.dir === filed.dir) && now - a.at <= REQUEST_TTL_MS)) continue;
       const [text, ask]: [string, AskDTO] =
         filed.kind === 'link'
-          ? [`Link ${what} on this laptop? Approve or decline it in WebChat, under Coding agents.`, { kind: 'link', step: 'request', harness: what }]
+          ? [`Link ${what} on this machine? Approve or decline it in WebChat, under Coding agents.`, { kind: 'link', step: 'request', harness: what }]
           : [`Connect ${what ? `${what} in ` : ''}${shown(filed.dir)}? Approve or decline it in WebChat, under Coding agents.`, { kind: 'connect', step: 'request', ...(what && { repo: what }), folder: shown(filed.dir) }];
       const sent = await this.client!.send(chat, { text, ask });
       asks[sent.clientId!] = { kind: filed.kind, what, ...(filed.kind === 'connect' && { dir: filed.dir }), at: now } as Asked;
@@ -832,7 +833,7 @@ export class Plugin {
     if (this.folderOf(key)) return this.settle(key);
     if (this.cloning.has(key)) return;
     if (!isRepoName(asked.repo) || !(await this.linked(key))) return fail(`None of your teams links ${asked.repo}, so I do not clone it.`);
-    if (!(await signedIn())) return fail('Cloning needs your GitHub sign-in. Run `gh auth login` on this laptop.');
+    if (!(await signedIn())) return fail('Cloning needs your GitHub sign-in. Run `gh auth login` on this machine.');
     const [owner, name] = asked.repo.split('/') as [string, string];
     const dir = path.join(this.options.cloneRoot, owner, name);
     // Again after the waits above, in which a second clone of the repository may have started.
@@ -1246,7 +1247,7 @@ export class Plugin {
     // A project that links no repository asks about its board alone, in an empty folder (R-038).
     const { repo, workspace } = conversation;
     const space = workspace ? this.spaces.get(workspace) : undefined;
-    if (workspace && !space) throw new Error('That folder is no longer connected on this laptop. Add it again under Add folder.');
+    if (workspace && !space) throw new Error('That folder is no longer connected on this machine. Add it again under Add folder.');
     // A workspace may hold no git, so it runs only in the owner's own setup, which makes no scratch copy (D-185).
     if (space && !own) throw new Error('A project runs only in your own setup.');
     const checkout = !space && repo ? await this.folderFor(repo, signal, () => this.client!.send(conversation.chat, { text: noCopy(repo), prompt: { kind: 'nocopy', to: conversation.root } })) : undefined;
@@ -1260,7 +1261,7 @@ export class Plugin {
     // Every turn fetches, so a reply after a merge reads the merged code, not the first turn's. In
     // their own setup the turn works in their folder as it stands, which nothing here moves.
     const base = checkout && !own ? await this.fetchBase(checkout).catch(() => {
-      throw new Error('The laptop could not get your team’s code from GitHub. Check that it is online, then ask again.');
+      throw new Error('The machine could not get your team’s code from GitHub. Check that it is online, then ask again.');
     }) : undefined;
     // In their own setup the turn works in their folder, so it makes no copy: one without git would
     // be kept for a later restricted turn, such as after a hand over (D-156).
@@ -1474,7 +1475,7 @@ export class Plugin {
       ...(this.runs!.running.length ? [`Working on ${this.runs!.running.map((r) => r.card).join(', ')}.`] : []),
       `Watching ${this.watched.length} draft pull requests.`,
       `Linked: ${linked.join(', ') || 'none'}.`,
-      signed ? `GitHub: the agent works as ${github ?? 'your gh login'}.` : 'GitHub: gh is not signed in on this laptop. Run `gh auth login`.',
+      signed ? `GitHub: the agent works as ${github ?? 'your gh login'}.` : 'GitHub: gh is not signed in on this machine. Run `gh auth login`.',
     ].join('\n');
     return { text, paired: true, server: this.client.api.baseUrl, signedIn: signed, ...(github && { github }), asleep, ...(sandbox && { refusal: sandbox }), linked, folders };
   }
