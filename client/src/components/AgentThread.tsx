@@ -117,6 +117,7 @@ export function AgentThread({
   agentId,
   inForm,
   details,
+  railToggled,
   panel,
 }: {
   thread: Thread;
@@ -126,6 +127,8 @@ export function AgentThread({
   inForm?: (text: string) => Promise<unknown>;
   /** Shows what the session runs with beside it, as the pane does (R-072). */
   details?: boolean;
+  /** The header's details button was pressed: it hides the rail on a wide screen and shows it on a phone. */
+  railToggled?: boolean;
   /** Reads as a run's panel beside its card: a heading with where it stands, and each message as a step, not a bubble (R-047). */
   panel?: boolean;
 }) {
@@ -210,7 +213,6 @@ export function AgentThread({
   const newest = steps.at(-1);
   // What the session runs with, once it said anything, beside the timeline (R-072).
   const rail = !!details && (steps.length > 0 || !!thread.about);
-  const [showDetails, setShowDetails] = useState(false);
 
   const blocked = blockedBy(seat);
   let waiting: string;
@@ -551,12 +553,6 @@ export function AgentThread({
     );
   return (
     <div className="agents-session">
-      {/* On a phone the details hide behind a button, which shows only there. */}
-      {rail && (
-        <button type="button" className="btn btn-ghost sm agents-details-toggle" onClick={() => setShowDetails(!showDetails)}>
-          {showDetails ? 'Hide details' : 'Details'}
-        </button>
-      )}
       <div className="messages" ref={list}>
         {/* One block, so the rows keep their own flow while the box below takes the column's foot. */}
         <div>{rows}</div>
@@ -564,7 +560,7 @@ export function AgentThread({
         <footer className="composer">{foot}</footer>
       </div>
       {rail && (
-        <aside className={`agents-rail${showDetails ? ' is-open' : ''}`}>
+        <aside className={`agents-rail${railToggled ? ' is-toggled' : ''}`}>
           <SessionDetails thread={thread} />
         </aside>
       )}

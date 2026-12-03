@@ -27,7 +27,7 @@ import { useLinkedRepos } from '../linkedRepos';
 import { actions, useAppState } from '../store';
 import { Banner } from '../ui/Banner';
 import { IconButton } from '../ui/IconButton';
-import { BackIcon, BellIcon, CloseIcon, FolderIcon, NewChatIcon, PlusIcon, SearchIcon } from './icons';
+import { BackIcon, BellIcon, CloseIcon, FolderIcon, NewChatIcon, PanelRightIcon, PlusIcon, SearchIcon } from './icons';
 import { AgentBrief } from './AgentBrief';
 import { Avatar } from './Avatar';
 import { AgentDialog } from './AgentDialog';
@@ -83,6 +83,7 @@ export function AgentsView() {
   };
   const shown = thread ? 'thread' : brief ? 'brief' : composing ? 'new' : null;
   const [width, setWidth] = useState(300);
+  const [railToggled, setRailToggled] = useState(false);
   const resize = (w: number) => setWidth(Math.max(220, Math.min(480, w)));
   const drag = (e: React.PointerEvent) => {
     e.preventDefault();
@@ -134,11 +135,12 @@ export function AgentsView() {
       <div className="agents-main">
         {thread ? (
           <>
-            <ThreadHead thread={thread} agent={agentOf(thread)} onBack={back} />
+            <ThreadHead thread={thread} agent={agentOf(thread)} onBack={back} onRail={() => setRailToggled(!railToggled)} />
             <AgentThread
               key={thread.root}
               thread={thread}
               details
+              railToggled={railToggled}
               seat={seatOf(thread)}
               agentId={conversations[thread.conversationId]?.members.find((m) => m.userId !== meId)?.userId ?? 0}
             />
@@ -175,13 +177,14 @@ export function AgentsView() {
 }
 
 /** The open conversation's head, as a path: its project, then its title. Where it runs shows on hover. */
-function ThreadHead({ thread, agent, onBack }: { thread: Thread; agent: UserDTO | undefined; onBack: () => void }) {
+function ThreadHead({ thread, agent, onBack, onRail }: { thread: Thread; agent: UserDTO | undefined; onBack: () => void; onRail: () => void }) {
   const docs = useAppState((s) => s.docs);
   const conversations = useAppState((s) => s.conversations);
   const projects = useAppState((s) => s.projects);
   const card = thread.kind === 'card' ? threadCard(thread, docs, conversations) : undefined;
   const project = projects[card?.projectId ?? thread.project ?? -1];
   // Where it runs, as "Ann's laptop · Claude Code"; a proposal is its repository's.
+  const title = titleOf(thread);
   const where =
     thread.kind === 'proposal'
       ? `Proposed in ${short(thread.repo)}`
@@ -193,13 +196,14 @@ function ThreadHead({ thread, agent, onBack }: { thread: Thread; agent: UserDTO 
         {project ? <Avatar name={project.name} seed={project.id + 5} size={22} square /> : <FolderIcon width={18} height={18} />}
         <span>{project?.name ?? (thread.repo ? short(thread.repo) : 'No team')}</span>
         <span aria-hidden="true">/</span>
-        <strong>{titleOf(thread)}</strong>
+        <span className="agents-head-title">{title.length > 50 ? `${title.slice(0, 49)}…` : title}</span>
       </div>
       {card && (
         <button type="button" className="btn btn-secondary" onClick={() => actions.setBoardOpen(card.projectId, card.section)}>
           Open card
         </button>
       )}
+      {thread.about && <IconButton variant="ghost" size="sm" label="Show or hide details" icon={<PanelRightIcon width={16} height={16} />} onClick={onRail} />}
     </header>
   );
 }

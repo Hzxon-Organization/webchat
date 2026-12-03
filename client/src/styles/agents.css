@@ -237,6 +237,11 @@
     border: 1px solid var(--line);
     border-radius: calc(var(--radius) * 2);
   }
+
+  /* The header's details button hides them here; on a phone it shows them. */
+  .agents-rail.is-toggled {
+    display: none;
+  }
 }
 
 @media (max-width: 760px) {
@@ -248,14 +253,14 @@
     display: none;
   }
 
-  /* Open, the details take the timeline's place, under their button. */
-  .agents-rail.is-open {
+  /* Open, the details take the timeline's place. */
+  .agents-rail.is-toggled {
     display: block;
     flex: 1 1 auto;
     width: auto;
   }
 
-  .agents-session:has(.agents-rail.is-open) > .messages {
+  .agents-session:has(.agents-rail.is-toggled) > .messages {
     display: none;
   }
 }
@@ -590,23 +595,22 @@
   gap: 10px;
 }
 
-.agents-head-text > :not(strong) {
+.agents-head-text > :not(.agents-head-title) {
   flex: none;
 }
 
-.agents-head-text strong,
 .agents-head-text span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.agents-head-text strong {
+.agents-head-text .agents-head-title {
   min-width: 0;
   font-size: 15px;
 }
 
-.agents-head-text > span:not(.avatar) {
+.agents-head-text > span:not(.avatar, .agents-head-title) {
   color: var(--muted);
   font-size: 15px;
 }
@@ -1896,15 +1900,3 @@
   }
 }
 
-/* The Details button of a session shows only on a phone, where the details rail hides (R-072). */
-.agents-details-toggle {
-  display: none;
-}
-
-@media (max-width: 760px) {
-  .agents-details-toggle {
-    display: inline-flex;
-    align-self: flex-end;
-    margin: 4px 16px 0;
-  }
-}
