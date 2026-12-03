@@ -2881,5 +2881,6 @@ owner's signed `project`, which names the main workspace, the name and the other
 Its sealed list then carries `name` and `also`. A chat starts in the main folder and gets the others
 through each harness: `--add-dir` for Claude Code and Antigravity, Codex's `writable_roots`. Hermes
 drops ACP's `additionalDirectories`, so it refuses a project of several folders. Why: a student's
-project spans folders, and a folder's name says little. Cost: a project lives on one machine, and
-an agy older than its `--add-dir` fails to start in one.
+project spans folders, and a folder's name says little. New project is the only way a folder joins:
+the pane's Add folder is gone, and with it Forget. Cost: a project lives on one machine, an agy
+older than its `--add-dir` fails to start in one, and the pane cannot forget a folder.

@@ -1,6 +1,6 @@
 // New project (R-088): a name, the machine, and folders on it, the first one main. Each folder joins
-// as Add folder joins it, picked in the app or approved; Create only names and groups folders the
-// agent already holds, in a signed message (D-193).
+// when picked, at once in the app or approved for another machine; Create only names and groups
+// folders the agent already holds, in a signed message (D-193).
 import { useEffect, useState } from 'react';
 import { LIMITS, projectRefused, type UserDTO } from '../../../shared/types';
 import { appAgentId, folderName, projectsOf, useAgentChats, type Workspace } from '../agents';
