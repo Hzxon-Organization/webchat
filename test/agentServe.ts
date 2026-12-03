@@ -523,7 +523,7 @@ export function serveTests(w: World) {
           return { ran: (await turns()).slice(before), heard };
         };
         // Claude Code signed in with Alice's subscription, as the fake is by default, never answers a
-        // teammate: the plan is hers alone. An API key login does (D-181).
+        // teammate: the plan is hers alone. An API key login does (D-182).
         assert.deepEqual(await carolAsks('@Claude Code what is left?'), { ran: [], heard: [] });
         const restoreAuth = setEnv({ FAKE_CLAUDE_AUTH: 'api_key' });
         await setup(w.alice, direct);
