@@ -145,9 +145,9 @@
     padding-inline: max(6%, calc((100% - 768px) / 2));
   }
 
-  /* The reply box takes 75% of the timeline, which the details rail narrows. */
+  /* The reply box takes 90% of the timeline, which the details rail narrows. */
   .agents-window .messages > .composer {
-    margin-inline: 12.5%;
+    margin-inline: 5%;
     padding-inline: 0;
   }
 }
