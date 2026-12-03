@@ -177,7 +177,7 @@ ipcMain.handle('webchat:pickFolder', async (event) => {
   if (canceled || !dir) return { ok: false, text: '' };
   // The agent reads one folder per line.
   if (/[\r\n]/.test(dir)) return { ok: false, text: 'That folder’s name holds a line break. Rename it, then pick it again.' };
-  if (!agent.pick(dir)) return { ok: false, text: 'An agent from the install line runs on this machine, so this app runs none. In New project, pick that agent's machine.' };
+  if (!agent.pick(dir)) return { ok: false, text: 'An agent from the install line runs on this machine, so this app runs none. In New project, pick that agent’s machine.' };
   // The folder as the agent lists it, home as ~ (`shown` in agent/pluginFiles.ts), so New project finds one it holds already (R-088).
   const folder = dir.startsWith(os.homedir() + path.sep) ? `~${dir.slice(os.homedir().length)}` : dir;
   return { ok: true, text: `Your agent connects ${path.basename(dir)} and says so in its chat.`, folder };
