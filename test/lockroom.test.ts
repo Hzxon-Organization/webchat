@@ -1,5 +1,5 @@
 // The pure parts of the locked room that remain (docs/decisions/locked-room.md, D-166): the command
-// lists uninstall and the updater run, and the service files. They run on any machine, and nothing
+// lists uninstall and the updater run, and the updater's timer. They run on any machine, and nothing
 // here runs as root. The whole of setup against a server is in test/agent.test.ts.
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import {
-  cleanupPlan, inspectRoom, layoutFor, programOf, put, restartPlan, rollbackPlan, runAll, selfRoot, servicePlan, stagePlan, swapPlan, uninstallPlan, updaterTimerUnit,
+  bootstrap, cleanupPlan, inspectRoom, layoutFor, put, restartPlan, rollbackPlan, runAll, selfRoot, stagePlan, swapPlan, uninstallPlan, updaterTimerUnit,
   type Cmd, type Found,
 } from '../agent/lockroom.ts';
 import { uninstall } from '../agent/setup.ts';
@@ -124,7 +124,7 @@ test('loading a service tries again while launchd still lets go of the one it re
     if (cmd.argv[1] === 'bootstrap' && refused-- > 0) throw new Error('launchctl failed with code 5. Bootstrap failed: 5: Input/output error');
     return '';
   };
-  await runAll(root, servicePlan(mac, programOf(mac)));
+  await runAll(root, [{ argv: ['launchctl', 'bootout', `system/${mac.label}`], soft: true }, bootstrap('system', mac.unit)]);
   assert.equal(refused, -1, 'loaded on the third try');
 });
 

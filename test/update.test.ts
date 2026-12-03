@@ -12,10 +12,10 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, mock, test } from 'node:test';
 import { promisify } from 'node:util';
 import { gzipSync } from 'node:zlib';
-import { programOf, socketOf, stagedOf, updateConfigOf, type Cmd } from '../agent/lockroom.ts';
+import { programOf, socketOf, stagedOf, type Cmd } from '../agent/lockroom.ts';
 import { askUpdater, Room, type Handlers } from '../agent/room.ts';
 import { agentSocket, update } from '../agent/setup.ts';
-import { compareReleases, describeState, ownLayout, readState, readSum, tick } from '../agent/update.ts';
+import { compareReleases, describeState, ownLayout, readState, readSum, tick, type Config } from '../agent/update.ts';
 import { AGENT_RELEASES } from '../shared/types.ts';
 import { scriptRoot, testLayout } from './fakeRoom.ts';
 
@@ -34,6 +34,7 @@ describe('the updater', () => {
   let starts: boolean;
   let room: Room | undefined;
   let server: http.Server;
+  let config: Config;
   let files: Map<string, Buffer | string | number>;
   let requests: string[];
   let log: Cmd[];
@@ -56,7 +57,7 @@ describe('the updater', () => {
     files.set(`${base}.sha256`, `${sum ?? sha(gz)}  ${asset}\n`);
   };
   /** One check, as the program that is installed now: the updater runs from the file it may replace. */
-  const run = async (options: Partial<Parameters<typeof tick>[0]> = {}) => tick({ layout: layout(), root, version: await installed(), arch: ARCH, healthMs: 400, pollMs: 20, ...options });
+  const run = async (options: Partial<Parameters<typeof tick>[0]> = {}) => tick({ layout: layout(), root, version: await installed(), arch: ARCH, healthMs: 400, pollMs: 20, config, ...options });
   const askVersion = async () => (await askUpdater(socketOf(layout())))?.version;
   const words = () => log.map((cmd) => cmd.argv.join(' '));
   const restarts = () => words().filter((line) => /kickstart|systemctl restart/.test(line));
@@ -81,8 +82,8 @@ describe('the updater', () => {
     const l = layout();
     await fs.mkdir(l.programDir, { recursive: true });
     await fs.writeFile(programOf(l), program('0.9.0'), { mode: 0o755 });
-    // An explicit mode, because a umask such as 0002 gives the group write, and readConfig refuses that.
-    await fs.writeFile(updateConfigOf(l), JSON.stringify({ server: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, releases: `http://127.0.0.1:${(server.address() as AddressInfo).port}/releases/download` }), { mode: 0o644 });
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    config = { server: base, releases: `${base}/releases/download`, suffix: '' };
     ({ root, log } = scriptRoot(keyholder));
     await keyholder();
   });
@@ -222,9 +223,9 @@ describe('the updater', () => {
 
   test('records a root command that fails, rather than stop with nothing said', async () => {
     const l = layout();
-    await fs.writeFile(l.unit, 'the unit of an older release');
+    await fs.mkdir(path.join(l.programDir, '.staged'));
     const real = root;
-    root = async (cmd) => (cmd.argv.at(-1) === l.unit ? Promise.reject(new Error('Read-only file system')) : real(cmd));
+    root = async (cmd) => (cmd.argv[0] === 'rm' ? Promise.reject(new Error('Read-only file system')) : real(cmd));
     const state = await run();
     assert.deepEqual([state.outcome, state.release], ['stuck', '0.9.0']);
     assert.match(state.detail ?? '', /Read-only file system/);
