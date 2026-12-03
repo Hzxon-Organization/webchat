@@ -3,6 +3,7 @@
 // server: the rules are in policy.ts.
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, shell } from 'electron';
 import updater from 'electron-updater';
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -84,7 +85,41 @@ function open() {
   void window.loadURL(origin).catch(() => undefined);
 }
 
-Menu.setApplicationMenu(Menu.buildFromTemplate(menu(app.isPackaged, process.platform === 'darwin')));
+// The update feed is the GitHub release's (R-084, D-183). On macOS the app downloads nothing:
+// Squirrel.Mac may refuse a release whose ad-hoc signature differs (K-99), so the owner's yes runs
+// that release's install line, which replaces ~/Applications/WebChat.app, and the app restarts.
+const { autoUpdater } = updater;
+autoUpdater.autoDownload = process.platform !== 'darwin';
+const releases = 'https://github.com/Hzxon/webchat/releases';
+const installed = path.join(os.homedir(), 'Applications', 'WebChat.app');
+
+async function checkForUpdates(asked: boolean) {
+  const say = async (message: string, buttons = ['OK']) => (await dialog.showMessageBox({ message, buttons, defaultId: 0, cancelId: buttons.length - 1 })).response === 0;
+  const result = await autoUpdater.checkForUpdates().catch((error: unknown) => console.error(error));
+  if (!result?.isUpdateAvailable) {
+    if (asked) await say(result ? `You have the newest WebChat, ${app.getVersion()}.` : 'WebChat could not reach its releases on GitHub. Try again later.');
+    return;
+  }
+  const { version } = result.updateInfo;
+  if (process.platform !== 'darwin') {
+    await result.downloadPromise;
+    if (await say(`WebChat ${version} is ready. It installs when you quit.`, ['Restart now', 'Later'])) autoUpdater.quitAndInstall();
+    return;
+  }
+  if (!(await say(`WebChat ${version} is out. You have ${app.getVersion()}.`, ['Update and restart', 'Later']))) return;
+  // The install line puts the app only in ~/Applications, so an app elsewhere gets the release's page.
+  if (!app.getPath('exe').startsWith(installed + path.sep)) return void shell.openExternal(`${releases}/tag/v${version}`);
+  // The address is an argument, never part of the script, since the version comes from the feed.
+  execFile('/bin/sh', ['-c', 'curl -fsSL "$1" | sh', 'sh', `${releases}/download/v${version}/install-desktop.sh`], (error, _out, err) => {
+    if (!error) {
+      app.relaunch();
+      return app.quit();
+    }
+    void say(`WebChat ${version} did not install: ${err.trim().split('\n').at(-1) || error.message}. Run the install line from the README instead.`);
+  });
+}
+
+Menu.setApplicationMenu(Menu.buildFromTemplate(menu(app.isPackaged, process.platform === 'darwin', () => void checkForUpdates(true))));
 
 // A second copy would show a second window over the same agent.
 const first = app.requestSingleInstanceLock();
@@ -166,6 +201,7 @@ if (first) void app.whenReady().then(async () => {
   open();
   channel.open();
   await agent.start();
-  // The update feed is the GitHub release's; it installs on the next quit.
-  if (app.isPackaged) await updater.autoUpdater.checkForUpdatesAndNotify().catch((error: unknown) => console.error(error));
+  // Elsewhere an update downloads and installs on the next quit; on macOS the owner is asked.
+  if (app.isPackaged && process.platform === 'darwin') await checkForUpdates(false);
+  else if (app.isPackaged) await autoUpdater.checkForUpdatesAndNotify().catch((error: unknown) => console.error(error));
 });

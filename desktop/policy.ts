@@ -76,22 +76,35 @@ a { display: inline-block; padding: 8px 20px; border-radius: 6px; background: va
 
 /**
  * The app's menu. On macOS the File menu is Close Window, which Cmd+W presses; elsewhere it is Quit.
- * Reload and DevTools only for work on the app.
+ * Reload and DevTools only for work on the app, and Check for Updates… only in a packaged one, which
+ * has an update feed (R-084): on macOS in the app menu, elsewhere in Help.
  */
-export const menu = (packaged: boolean, mac: boolean) => [
-  ...(mac ? [{ role: 'appMenu' as const }] : []),
-  { role: 'fileMenu' as const },
-  { role: 'editMenu' as const },
-  {
-    label: 'View',
-    submenu: [
-      ...(packaged ? [] : [{ role: 'reload' as const }, { role: 'toggleDevTools' as const }, { type: 'separator' as const }]),
-      { role: 'resetZoom' as const },
-      { role: 'zoomIn' as const },
-      { role: 'zoomOut' as const },
-      { type: 'separator' as const },
-      { role: 'togglefullscreen' as const },
-    ],
-  },
-  { role: 'windowMenu' as const },
-];
+export const menu = (packaged: boolean, mac: boolean, checkForUpdates: () => void) => {
+  const update = packaged ? [{ label: 'Check for Updates…', click: checkForUpdates }] : [];
+  return [
+    ...(mac
+      ? [
+          {
+            role: 'appMenu' as const,
+            // Electron's own app menu, with Check for Updates… under About.
+            submenu: [{ role: 'about' as const }, ...update, { type: 'separator' as const }, { role: 'services' as const }, { type: 'separator' as const }, { role: 'hide' as const }, { role: 'hideOthers' as const }, { role: 'unhide' as const }, { type: 'separator' as const }, { role: 'quit' as const }],
+          },
+        ]
+      : []),
+    { role: 'fileMenu' as const },
+    { role: 'editMenu' as const },
+    {
+      label: 'View',
+      submenu: [
+        ...(packaged ? [] : [{ role: 'reload' as const }, { role: 'toggleDevTools' as const }, { type: 'separator' as const }]),
+        { role: 'resetZoom' as const },
+        { role: 'zoomIn' as const },
+        { role: 'zoomOut' as const },
+        { type: 'separator' as const },
+        { role: 'togglefullscreen' as const },
+      ],
+    },
+    { role: 'windowMenu' as const },
+    ...(!mac && packaged ? [{ role: 'help' as const, submenu: update }] : []),
+  ];
+};

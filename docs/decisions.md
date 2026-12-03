@@ -2746,3 +2746,16 @@ and its Usage Policy bans services that "route requests through consumer subscri
 and Antigravity's terms forbid sharing a plan in the same way.
 Cost: on a subscription, teammates' mentions go unanswered, with no word to them. The check reads the
 harness list, which refreshes each minute, so a login changed just now counts a minute late.
+
+### D-183: The desktop app updates by hand on macOS
+
+Status: Proposed 2026-12-03, for R-084.
+
+A packaged app offers Check for Updates… in its menu: the app menu on macOS, Help elsewhere. On
+Windows and Linux electron-updater still downloads an update and installs it on quit; the menu
+item checks now and offers a restart. On macOS the app downloads nothing itself. When the feed
+names a newer release, at start or from the menu, it asks the owner, then runs that release's
+`install-desktop.sh`, which replaces ~/Applications/WebChat.app, and restarts. An app found
+elsewhere opens the release's page instead. Why: Squirrel.Mac may refuse an ad-hoc signed update
+(K-99), and the install line is the road every Mac copy came by (D-173). Cost: the update trusts
+GitHub's release over HTTPS, as the install line does, without electron-updater's checksum.

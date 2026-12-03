@@ -63,14 +63,20 @@ test('the Dock badge follows the unread count in the page’s title and keeps it
   for (const title of ['URGENT: Alice', 'WebChat is offline', 'GitHub', '(3) WebChat extra']) assert.equal(badgeCount(title), undefined, title);
 });
 
-test('the menu keeps Close Window on macOS, and DevTools and reload only for work on the app', () => {
+test('the menu keeps Close Window on macOS, DevTools and reload only for work on the app, and updates only when packaged', () => {
+  const check = () => undefined;
   const roles = (items: ReturnType<typeof menu>) => [...JSON.stringify(items).matchAll(/"role":"(\w+)"/g)].map((match) => match[1]);
   // On macOS the File menu is Close Window, which Cmd+W presses; elsewhere it is Quit.
-  for (const mac of [true, false]) assert.ok(roles(menu(true, mac)).includes('fileMenu'), `mac ${mac}`);
-  assert.ok(roles(menu(true, true)).includes('appMenu'));
-  assert.ok(!roles(menu(true, false)).includes('appMenu'));
-  assert.ok(!roles(menu(true, true)).includes('toggleDevTools'), 'a packaged app offers no DevTools');
-  assert.ok(roles(menu(false, true)).includes('toggleDevTools'));
+  for (const mac of [true, false]) assert.ok(roles(menu(true, mac, check)).includes('fileMenu'), `mac ${mac}`);
+  assert.ok(roles(menu(true, true, check)).includes('appMenu'));
+  assert.ok(!roles(menu(true, false, check)).includes('appMenu'));
+  assert.ok(!roles(menu(true, true, check)).includes('toggleDevTools'), 'a packaged app offers no DevTools');
+  assert.ok(roles(menu(false, true, check)).includes('toggleDevTools'));
+  // A packaged app has an update feed (R-084); a copy for work on the app has none.
+  for (const mac of [true, false]) {
+    assert.ok(JSON.stringify(menu(true, mac, check)).includes('Check for Updates…'), `mac ${mac}`);
+    assert.ok(!JSON.stringify(menu(false, mac, check)).includes('Check for Updates…'), `mac ${mac}`);
+  }
 });
 
 test('a page that does not load leaves a page that says so and links back to the origin', () => {

@@ -27,3 +27,4 @@ docs/decisions.md that explains it.
 - A hidden window's page still reports itself visible and focused, so `attention.ts` heeds the bridge's `onShown`, which the main process sends on `hide` and `show` (D-179).
 - The menu is `menu` in `policy.ts`. Keep its `fileMenu`: on macOS that is Close Window, which Cmd+W presses.
 - The menu offers Reload and DevTools only in an unpackaged app; a packaged one holds the owner's keys (D-178).
+- On macOS the app never updates through Squirrel.Mac (`autoDownload` stays off): Check for Updates… runs the release's `install-desktop.sh`, which installs only into ~/Applications (D-183, K-99).
