@@ -717,8 +717,9 @@ export function readEvents(raw: unknown): SessionEventDTO[] {
     const kind = EVENT_KINDS.find((k) => k === e?.kind);
     const title = typeof e?.title === 'string' ? e.title.slice(0, LIMITS.eventTitleLength) : undefined;
     if (!kind || title === undefined || !isId(e!.at)) return [];
+    const label = typeof e!.label === 'string' && e!.label ? e!.label.slice(0, LIMITS.eventTitleLength) : undefined;
     const detail = typeof e!.detail === 'string' && e!.detail ? e!.detail.slice(-LIMITS.eventDetailLength) : undefined;
-    return [{ kind, title, at: e!.at, ...(detail && { detail }) }];
+    return [{ kind, title, at: e!.at, ...(label && { label }), ...(detail && { detail }) }];
   });
 }
 
