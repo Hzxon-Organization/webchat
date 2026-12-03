@@ -370,10 +370,15 @@ export function runTests(w: World) {
     assert.deepEqual(claudeAbout(init), { model: 'claude-x', mode: 'Accept edits', plugins: 2, skills: 1, mcp: ['github'], commands: ['s'] }, 'its skills are commands the box offers too');
     const answer = JSON.stringify({ type: 'assistant', message: { content: [], usage: { input_tokens: 10, cache_creation_input_tokens: 1000, cache_read_input_tokens: 20000, output_tokens: 5 } } });
     assert.deepEqual(claudeAbout(answer), { context: 21010 });
-    const limit = JSON.stringify({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'five_hour', unifiedWindows: { five_hour: { utilization: 0.29, status: 'allowed' }, seven_day: { utilization: 0.674, status: 'allowed' } } } });
-    assert.deepEqual(claudeAbout(limit), { limits: { session: 29, week: 67 } }, 'the share of each limit used, as a percentage');
+    const limit = JSON.stringify({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'five_hour', unifiedWindows: { five_hour: { utilization: 0.29, resetsAt: 1796324400, status: 'allowed' }, seven_day: { utilization: 0.674, status: 'allowed' }, seven_day_overage_included: { utilization: 0.69, resetsAt: 1796626800 } } } });
+    assert.deepEqual(claudeAbout(limit), { limits: { session: 29, week: 67, fable: 69 }, ends: { session: 1796324400, fable: 1796626800 } }, 'the share of each limit used, as a percentage, and when each window ends');
     assert.equal(claudeAbout(JSON.stringify({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed' } })), undefined);
+    // The model's context window, from the line that ends a turn: the largest of the models it used.
+    const result = JSON.stringify({ type: 'result', modelUsage: { 'claude-haiku-5-5': { contextWindow: 200000 }, 'claude-opus-5-5': { contextWindow: 1000000 } } });
+    assert.deepEqual(claudeAbout(result), { window: 1000000 });
+    assert.equal(claudeAbout(JSON.stringify({ type: 'result', result: 'Done.' })), undefined);
     assert.deepEqual(readAbout({ limits: { session: 29, week: 101 } }), { limits: { session: 29 } }, 'a share past 100 is dropped');
+    assert.deepEqual(readAbout({ limits: { fable: 69 }, ends: { session: 1796324400, week: -1, fable: 'soon' }, window: 1000000 }), { limits: { fable: 69 }, ends: { session: 1796324400 }, window: 1000000 });
     assert.equal(claudeAbout('{"type":"user"}'), undefined);
   });
 
