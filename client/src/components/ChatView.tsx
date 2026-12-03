@@ -818,11 +818,24 @@ export function useAutoGrow(input: RefObject<HTMLTextAreaElement | null>, text: 
   useLayoutEffect(() => {
     const el = input.current;
     if (!el) return;
-    el.style.height = 'auto';
-    // scrollHeight leaves out the border, and box-sizing is border-box, so add it back.
-    const height = el.scrollHeight + el.offsetHeight - el.clientHeight;
-    el.style.height = `${Math.min(height, 150)}px`;
-    el.style.overflowY = height > 150 ? 'auto' : 'hidden';
+    const grow = () => {
+      el.style.height = 'auto';
+      // scrollHeight leaves out the border, and box-sizing is border-box, so add it back.
+      const height = el.scrollHeight + el.offsetHeight - el.clientHeight;
+      el.style.height = `${Math.min(height, 150)}px`;
+      el.style.overflowY = height > 150 ? 'auto' : 'hidden';
+    };
+    grow();
+    // The same text takes more lines when the box narrows, such as when a button beside it appears
+    // or a dialog finishes opening, so a change of width measures again.
+    let width = el.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      grow();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
   }, [input, text]);
 }
 
