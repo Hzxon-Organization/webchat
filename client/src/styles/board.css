@@ -172,7 +172,9 @@
 }
 
 .board-lane-head,
-.board-group-head {
+.board-group-head,
+.board-lane-head h3,
+.board-group-head h3 {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -183,6 +185,10 @@
 
 .board-lane-head {
   padding: 8px 4px 4px 12px;
+}
+
+.board-lane-head h3 {
+  flex: 1;
 }
 
 .board-lane-head .board-count {
@@ -244,10 +250,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* A long title stops at three lines on the face; the peek and the button's name keep all of it. */
 .board-card-open strong {
+  display: -webkit-box;
+  overflow: hidden;
   font-size: 14px;
   line-height: 1.3;
   overflow-wrap: anywhere;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
 }
 
 .board-card.is-finished strong,
@@ -297,6 +308,25 @@
 
 .board-pull a {
   color: inherit;
+}
+
+/* The pull request number and Pick take a touch at least 24px square (WCAG 2.2), without looking bigger. */
+.board-card-foot a,
+.board-card-foot button {
+  position: relative;
+}
+
+.board-card-foot a::after,
+.board-card-foot button::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 24px;
+  min-width: 100%;
+  height: 24px;
+  min-height: 100%;
+  transform: translate(-50%, -50%);
 }
 
 .card-facts .board-pull a {
@@ -428,7 +458,7 @@
   background: var(--lane);
 }
 
-.board-group-head .board-count {
+.board-group-head h3 {
   margin-right: auto;
 }
 
@@ -488,6 +518,18 @@
 .board-row .board-card-foot {
   flex: none;
   flex-wrap: nowrap;
+}
+
+/* A row's warnings take a line of their own under it. */
+.board-row {
+  flex-wrap: wrap;
+}
+
+.board-row-warning {
+  flex-basis: 100%;
+  margin: -6px 0 10px;
+  color: var(--warn);
+  font-size: 12px;
 }
 
 /* The pull request keeps its column in a row, so the owners line up. */
@@ -647,7 +689,10 @@
 
 .peek-switch {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
+  gap: 8px;
   margin-bottom: 16px;
 }
 
@@ -692,6 +737,12 @@
 }
 
 /* Where the user's latest run of the card stands (R-027), and the card's moves and reviews. */
+/* Why a control beside it is off: a disabled control's title reaches no touch or keyboard user. */
+.board-why {
+  color: var(--muted);
+  font-size: 13px;
+}
+
 .board-card-run {
   display: flex;
   flex-wrap: wrap;
@@ -872,6 +923,12 @@
     font-size: 20px;
   }
 
+  /* The shown lane's + matches the header's other buttons. */
+  .board-head .board-icon-button {
+    width: 44px;
+    height: 44px;
+  }
+
   .board-controls {
     display: flex;
     align-items: center;
@@ -939,6 +996,10 @@
 
   .board-row-open {
     padding: 0;
+  }
+
+  .board-row-warning {
+    margin: 0;
   }
 
   .board-row .board-card-foot {

@@ -223,7 +223,7 @@ export function BoardMenu({ label, entries, anchor, onClose }: { label: string; 
 }
 
 /** A button that opens a menu under it. With one choice it makes it at once. */
-function MenuButton({ label, icon, entries }: { label: string; icon: ReactNode; entries: MenuEntry[] }) {
+export function MenuButton({ label, icon, entries }: { label: string; icon: ReactNode; entries: MenuEntry[] }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const only = entries.length === 1 && entries[0] && 'onSelect' in entries[0] ? entries[0] : undefined;
@@ -271,10 +271,13 @@ export function BoardLane({
 }) {
   return (
     <section className={`board-lane${onHide ? ' is-finished' : ''}`} aria-label={name}>
-      <h3 className="board-lane-head">
-        <LaneIcon kind={kind} />
-        {name}
-        <span className="board-count">{count}</span>
+      {/* The buttons sit outside the heading, so it reads as the lane's name and count only. */}
+      <div className="board-lane-head">
+        <h3>
+          <LaneIcon kind={kind} />
+          {name}
+          <span className="board-count">{count}</span>
+        </h3>
         {add && <MenuButton label={`New card in ${name}`} icon={<PlusIcon width={16} height={16} />} entries={add} />}
         {menu && <MenuButton label={`More for ${name}`} icon={<DotsIcon />} entries={menu} />}
         {onHide && (
@@ -282,7 +285,7 @@ export function BoardLane({
             <CloseIcon width={16} height={16} />
           </button>
         )}
-      </h3>
+      </div>
       <div className="board-lane-cards">{children}</div>
     </section>
   );
@@ -300,12 +303,14 @@ export const FoldChip = ({ name, kind, count, onUnfold }: { name: string; kind: 
 /** One lane as a group of one-line rows, for the List view. */
 export const BoardGroup = ({ name, kind, count, add, children }: { name: string; kind: LaneKind; count: number; add?: MenuEntry[]; children?: ReactNode }) => (
   <section className="board-group" aria-label={name}>
-    <h3 className="board-group-head">
-      <LaneIcon kind={kind} />
-      {name}
-      <span className="board-count">{count}</span>
+    <div className="board-group-head">
+      <h3>
+        <LaneIcon kind={kind} />
+        {name}
+        <span className="board-count">{count}</span>
+      </h3>
       {add && <MenuButton label={`New card in ${name}`} icon={<PlusIcon width={16} height={16} />} entries={add} />}
-    </h3>
+    </div>
     {children}
   </section>
 );
