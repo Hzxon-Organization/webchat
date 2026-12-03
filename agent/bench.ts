@@ -81,7 +81,7 @@ export interface Bench {
   /** Whether a folder exists, and the GitHub repository it pushes to, from origin's address as configured. */
   checkout(dir: string): Promise<{ exists: boolean; repo: string | null }>;
   /** Opens a folder window on the laptop's screen, and returns the folder the owner picked, or null when they cancel. */
-  pickFolder(): Promise<string | null>;
+  pickFolder(prompt?: string): Promise<string | null>;
   /**
    * Takes a bundle of a remote branch, `base` such as `origin/main`, into a checkout. It becomes
    * origin's default branch unless `other` says it is another branch, such as one a run stacks on.
@@ -240,10 +240,10 @@ export class LocalBench implements Bench {
     return { exists: existsSync(dir), repo: repoOfUrl(await originUrl(dir)) };
   }
 
-  async pickFolder() {
-    const prompt = 'Choose a folder for your WebChat agent';
+  async pickFolder(prompt = 'Choose a folder for your WebChat agent') {
     // `activate` brings the window to the front, as a background service opens it behind other windows.
-    const [command, args] = process.platform === 'darwin' ? ['osascript', ['-e', 'activate', '-e', `POSIX path of (choose folder with prompt "${prompt}")`]] : ['zenity', ['--file-selection', '--directory', `--title=${prompt}`]];
+    // The prompt can come over the socket, so it stays an AppleScript string.
+    const [command, args] = process.platform === 'darwin' ? ['osascript', ['-e', 'activate', '-e', `POSIX path of (choose folder with prompt "${prompt.replace(/["\\\p{Cc}]/gu, '')}")`]] : ['zenity', ['--file-selection', '--directory', `--title=${prompt}`]];
     try {
       return path.resolve((await exec(command, args)).stdout.trim());
     } catch (error) {

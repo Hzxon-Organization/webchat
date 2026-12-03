@@ -456,8 +456,8 @@ export class SocketBench implements Bench {
     return { exists, repo };
   }
 
-  async pickFolder() {
-    const dir = await this.call('pickFolder', {});
+  async pickFolder(prompt?: string) {
+    const dir = await this.call('pickFolder', prompt === undefined ? {} : { prompt });
     if (dir !== null && !(typeof dir === 'string' && path.isAbsolute(dir))) throw mismatch();
     return dir;
   }
@@ -608,7 +608,7 @@ export async function connectRunner({ file, bench, version }: { file: string; be
         case 'changes':
           return bench.changes(String(params.dir));
         case 'pickFolder':
-          return bench.pickFolder();
+          return bench.pickFolder(typeof params.prompt === 'string' ? params.prompt : undefined);
         case 'take':
         case 'clone':
           return fetched(String(params.transfer), async (bundle) => {

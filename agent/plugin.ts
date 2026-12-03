@@ -810,39 +810,48 @@ export class Plugin {
   /**
    * Clones a repository the laptop has no folder for, on its owner's signed request, then lets the
    * runs and turns that wait for it go on (R-036, D-108). Only one that a project of the owner's
-   * links, only into the clone root, and with the owner's `gh` login: the background Claude never
-   * reaches GitHub. Notes go where the owner pressed the button.
+   * links, only into the clone root or a folder the owner picks in a folder window on the laptop,
+   * and with the owner's `gh` login: the background Claude never reaches GitHub. The owner may pick
+   * a checkout they have instead, which is used only when its origin is that repository. Notes go
+   * where the owner pressed the button.
    */
   private async clone(message: OpenedMessage) {
     const client = this.client!;
     const { run, prompt } = message.content!;
     const chat = message.conversationId;
     // Notes go where the owner pressed the button: a note leaves the run or turn going, an end says
-    // why nothing waits on it any more.
+    // why nothing waits on it any more, and an offer shows the clone buttons again.
+    type Say = 'note' | 'end' | 'offer';
     const asked =
       run?.kind === 'clone'
-        ? { ...run, again: 'Start the card again.', say: (text: string, end = false) => this.runs!.report({ message: run.request, conversation: chat, card: '' }, { kind: end ? 'failed' : 'claimed', note: text }, text) }
+        ? { ...run, again: 'Start the card again.', say: (text: string, as: Say = 'note') => this.runs!.report({ message: run.request, conversation: chat, card: '' }, { kind: ({ note: 'claimed', end: 'failed', offer: 'nocopy' } as const)[as], note: text }, text) }
         : prompt?.kind === 'clone'
-          ? { ...prompt, again: 'Reply to ask again.', say: (text: string, end = false) => client.send(chat, { text, prompt: { kind: end ? 'failed' : 'note', to: prompt.to } }) }
+          ? { ...prompt, again: 'Reply to ask again.', say: (text: string, as: Say = 'note') => client.send(chat, { text, prompt: { kind: ({ note: 'note', end: 'failed', offer: 'nocopy' } as const)[as], to: prompt.to } }) }
           : undefined;
     if (!asked || !this.fromOwner(message, asked.sentAt)) return;
     const { say } = asked;
     const key = asked.repo.toLowerCase();
-    const fail = (text: string) => (this.waiting.get(key)?.size ? this.settle(key, new Error(text)) : say(text, true));
+    const fail = (text: string) => (this.waiting.get(key)?.size ? this.settle(key, new Error(text)) : say(text, 'end'));
     if (this.folderOf(key)) return this.settle(key);
     if (this.cloning.has(key)) return;
     if (!isRepoName(asked.repo) || !(await this.linked(key))) return fail(`None of your teams links ${asked.repo}, so I do not clone it.`);
     if (!(await signedIn())) return fail('Cloning needs your GitHub sign-in. Run `gh auth login` on this laptop.');
     const [owner, name] = asked.repo.split('/') as [string, string];
-    const dir = path.join(this.options.cloneRoot, owner, name);
     // Again after the waits above, in which a second clone of the repository may have started.
     if (this.cloning.has(key)) return;
     this.cloning.add(key);
     try {
+      // The owner picks the folder at the laptop itself, so no message names a path the agent writes to.
+      const mine = asked.pick === 'checkout';
+      const picked = asked.pick ? await this.bench.pickFolder(mine ? `Choose your copy of ${asked.repo}` : `Choose where to clone ${asked.repo}`) : undefined;
+      if (picked === null) return await say(`${noCopy(asked.repo)} You closed the folder window, so I ${mine ? 'used' : 'cloned'} nothing.`, 'offer');
+      const dir = mine ? picked! : picked ? path.join(picked, name) : path.join(this.options.cloneRoot, owner, name);
       // A folder there already is used only when it is a checkout of this repository.
       const have = await this.bench.checkout(dir);
       if (have.exists) {
-        if (have.repo?.toLowerCase() !== key) return await fail(`${shown(dir)} holds something else. Move it away, then ask again.`);
+        if (have.repo?.toLowerCase() !== key) {
+          return await (mine ? say(`${noCopy(asked.repo)} ${shown(dir)} is not a checkout of it, so I used nothing.`, 'offer') : fail(`${shown(dir)} holds something else. Move it away, then ask again.`));
+        }
       } else {
         await say(`Cloning ${asked.repo} into ${shown(dir)}. This can take a while.`);
         // The agent's own clone is made first, and the folder from a bundle of it: the owner's account never fetches from GitHub.
@@ -860,8 +869,10 @@ export class Plugin {
       await fs.writeFile(mark, dir);
       // The scan lets what waits go on, so whether anything waited is read before it.
       const waited = !!this.waiting.get(key)?.size;
+      const using = `I work on ${asked.repo} in ${shown(dir)} now.`;
+      if (mine && waited) await say(using);
       await this.scan();
-      if (!waited) await say(`Cloned ${asked.repo} into ${shown(dir)}. ${asked.again}`, true);
+      if (!waited) await say(`${mine ? using : `Cloned ${asked.repo} into ${shown(dir)}.`} ${asked.again}`, 'end');
     } catch (error) {
       await fail(messageOf(error));
     } finally {
