@@ -623,6 +623,15 @@
   text-align: center;
 }
 
+/* The greeting that names the owner, above the question. */
+.agents-new-hello {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 17px;
+  font-weight: 400;
+}
+
 .agents-new-form {
   width: 100%;
   max-width: 768px;
@@ -888,8 +897,8 @@
   right: -54px;
   z-index: 40;
   display: flex;
-  width: 560px;
-  height: 400px;
+  width: 480px;
+  height: 320px;
   max-width: calc(100vw - 32px);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -987,7 +996,7 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  min-height: 40px;
+  min-height: 34px;
   padding: 4px 8px;
   border: 0;
   border-radius: var(--radius);
@@ -1001,7 +1010,7 @@
 .model-picker-list button > span {
   flex: 1;
   min-width: 0;
-  font-size: 15px;
+  font-size: 14px;
 }
 
 .model-picker-list button[aria-pressed='true'] {
@@ -1052,7 +1061,7 @@
 
 /* The picker's third column: the efforts the picked model takes. */
 .model-picker-efforts {
-  flex: 0 0 180px;
+  flex: 0 0 150px;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -1303,7 +1312,7 @@
     left: 8px;
     width: auto;
     max-width: none;
-    height: min(400px, 70dvh);
+    height: min(320px, 70dvh);
   }
 
   .model-picker-efforts {
