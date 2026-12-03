@@ -865,7 +865,7 @@ export class Plugin {
     if (made) await this.keep.push(copy.repo, BOARD_BRANCH);
     const open = JSON.parse(await gh(['pr', 'list', '--repo', copy.repo, '--head', BOARD_BRANCH, '--state', 'open', '--json', 'number'])) as unknown[];
     if (open.length || !(await this.keep.ahead(copy.repo, base, BOARD_BRANCH))) return;
-    const body = 'The board of this project in WebChat, which its owner’s agent copies here. Merge it to update `docs/roadmap.md` and `docs/decisions.md`. The agent pushes each later change of the board to this branch.';
+    const body = 'The board of this team in WebChat, which its owner’s agent copies here. Merge it to update `docs/roadmap.md` and `docs/decisions.md`. The agent pushes each later change of the board to this branch.';
     await this.openDraft(BOARD_BRANCH, base, 'docs: Copy the board', body, copy.repo);
   }
 
@@ -987,7 +987,7 @@ export class Plugin {
     const fail = (text: string) => (this.waiting.get(key)?.size ? this.settle(key, new Error(text)) : say(text, true));
     if (this.folderOf(key)) return this.settle(key);
     if (this.cloning.has(key)) return;
-    if (!isRepoName(asked.repo) || !(await this.linked(key))) return fail(`None of your projects links ${asked.repo}, so I do not clone it.`);
+    if (!isRepoName(asked.repo) || !(await this.linked(key))) return fail(`None of your teams links ${asked.repo}, so I do not clone it.`);
     if (!(await signedIn())) return fail('Cloning needs your GitHub sign-in. Run `gh auth login` on this laptop.');
     const [owner, name] = asked.repo.split('/') as [string, string];
     const dir = path.join(this.options.cloneRoot, owner, name);
@@ -1407,7 +1407,7 @@ export class Plugin {
     const listing = folder && openPulls(folder.repo, own ? 'number,title,headRefName,body,files' : undefined);
     const board = await this.board(conversation.project);
     // A prompt with neither a project nor a repository runs in an empty folder, with no board.
-    if (!folder && conversation.project !== undefined && !board) throw new Error('I am not in that project, so I cannot read its board. Add me to it, then ask again.');
+    if (!folder && conversation.project !== undefined && !board) throw new Error('I am not in that team, so I cannot read its board. Add me to it, then ask again.');
     // Every turn fetches, so a reply after a merge reads the merged code, not the first turn's. In
     // their own setup the turn works in their folder as it stands, which nothing here moves.
     const base = folder && !own ? await this.fetchBase(folder).catch(() => {

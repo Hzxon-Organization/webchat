@@ -95,14 +95,14 @@ export function createContext({ db, push, bark, github, githubApp, files, config
   }
 
   async function requireProjectMember(projectId: number, userId: number) {
-    if (!(await db.isProjectMember(projectId, userId))) throw new HttpError(404, 'Project not found.');
+    if (!(await db.isProjectMember(projectId, userId))) throw new HttpError(404, 'Team not found.');
   }
 
   /** Only a project's owner can remove people from it, delete it or its channels, or hand it over. */
   async function requireProjectOwner(projectId: number, userId: number) {
     await requireProjectMember(projectId, userId);
     if ((await db.getProject(projectId))?.created_by !== userId) {
-      throw new HttpError(403, 'Only the owner of this project can do that.', 'not_owner');
+      throw new HttpError(403, 'Only the owner of this team can do that.', 'not_owner');
     }
   }
 
@@ -122,7 +122,7 @@ export function createContext({ db, push, bark, github, githubApp, files, config
    */
   async function newOwnerOf(body: { userId?: unknown } | undefined) {
     const userId = positiveInt(body?.userId, 'userId');
-    if ((await db.getUser(userId))?.agent_owner) throw new HttpError(400, 'An agent cannot own a project or group.', 'agent_owner');
+    if ((await db.getUser(userId))?.agent_owner) throw new HttpError(400, 'An agent cannot own a team or group.', 'agent_owner');
     return userId;
   }
 

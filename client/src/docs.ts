@@ -26,7 +26,7 @@ function openRevisions(doc: ChatDoc, revisions: DocRevisionDTO[]) {
 /** Creates a doc in a project, with a title and the sections of a template, or a column of the board. Returns its id. */
 export async function createDoc(projectId: number, title: string, sections: string[], board?: DocContent['board']): Promise<string> {
   const general = generalOf(store.get(), projectId);
-  if (!general) throw new Error('Project not found.');
+  if (!general) throw new Error('Team not found.');
   const id = newKeyId();
   const dto = await withChatKey(general.id, async (key, keyId) => {
     const seal = (section: string, content: DocContent) => keyring.sealDoc(key, keyId, { conversationId: general.id, docId: id, section }, content);

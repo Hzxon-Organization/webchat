@@ -13,7 +13,7 @@
 </p>
 
 WebChat puts your chats and your group projects in one place. Chat one to one or in groups. Give
-each project its own channels, shared docs and a board of decisions and roadmap cards. Urgent
+each team its own channels, shared docs and a board of decisions and roadmap cards. Urgent
 messages are never missed: you get an alert the moment someone presses send, on your desktop and
 your phone.
 

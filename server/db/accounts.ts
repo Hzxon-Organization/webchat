@@ -27,7 +27,7 @@ export function accountsQueries(sql: Sql, { removeAccount }: Helpers) {
           'SELECT id FROM webchat.users WHERE agent_owner = $1 AND deleted_at IS NULL ORDER BY id',
           [userId],
         )) {
-          if (!(await removeAccount(tx, id))) throw new Error(`Agent ${id} owns a project or group with others in it.`);
+          if (!(await removeAccount(tx, id))) throw new Error(`Agent ${id} owns a team or group with others in it.`);
         }
         return true;
       });
@@ -43,7 +43,7 @@ export function accountsQueries(sql: Sql, { removeAccount }: Helpers) {
           tx.query<UserRow>('SELECT * FROM webchat.users WHERE id = $1 AND agent_owner = $2 AND deleted_at IS NULL FOR UPDATE', [agentId, ownerId]),
         );
         if (!agent) return false;
-        if (!(await removeAccount(tx, agentId))) throw new Error(`Agent ${agentId} owns a project or group with others in it.`);
+        if (!(await removeAccount(tx, agentId))) throw new Error(`Agent ${agentId} owns a team or group with others in it.`);
         await tx.query('UPDATE webchat.users SET agent_owner = NULL WHERE id = $1', [agentId]);
         return true;
       }),

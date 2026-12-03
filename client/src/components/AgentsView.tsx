@@ -421,7 +421,7 @@ function AgentsSidebar({
           </>
         )}
         <div className="agents-side-h agents-side-h-row">
-          <h3>Chats by project</h3>
+          <h3>Chats by team</h3>
           <IconButton
               variant="ghost"
               label="Add folder"
@@ -450,7 +450,7 @@ function AgentsSidebar({
         })}
         {loose.length > 0 && (
           <>
-            <h3 className="agents-side-h">No project</h3>
+            <h3 className="agents-side-h">No team</h3>
             {loose.map((t) => row(t, false))}
           </>
         )}
@@ -760,7 +760,7 @@ function NewChat({ threads, onClose }: { threads: Thread[]; onClose: () => void 
             <Box
               name="agents:ask"
               pill
-              placeholder={code ? 'Ask about your code' : project ? 'Ask about your project' : 'Ask anything'}
+              placeholder={code ? 'Ask about your code' : project ? 'Ask about your team' : 'Ask anything'}
               canSend={!blocked && !loading}
               onSend={ask}
               model={modelButton}
@@ -770,13 +770,13 @@ function NewChat({ threads, onClose }: { threads: Thread[]; onClose: () => void 
             <div className="agents-where agents-new-where">
               <span>
                 <FolderIcon width={16} height={16} />
-                <select aria-label="Project" value={String(project?.id ?? 0)} onChange={(e) => setPicked({ project: Number(e.target.value) })}>
+                <select aria-label="Team" value={String(project?.id ?? 0)} onChange={(e) => setPicked({ project: Number(e.target.value) })}>
                   {askable.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name}
                     </option>
                   ))}
-                  <option value={0}>No project</option>
+                  <option value={0}>No team</option>
                 </select>
               </span>
               <span>

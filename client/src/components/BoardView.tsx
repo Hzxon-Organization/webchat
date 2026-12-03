@@ -1163,7 +1163,7 @@ function BoardColumnView({
     </SegmentedControl>
   );
   const back = (
-    <IconButton className="back-button" variant="ghost" label="Back to projects" icon={<BackIcon />} onClick={() => actions.setBoardOpen(null)} />
+    <IconButton className="back-button" variant="ghost" label="Back to teams" icon={<BackIcon />} onClick={() => actions.setBoardOpen(null)} />
   );
 
   // Decisions read as one list of rows, newest first: the id, the title and a line of the text, and where each stands.
@@ -1269,7 +1269,7 @@ function BoardColumnView({
           <p className={styles.note}>
             {column === 'decisions'
               ? 'Write down what the team decided and why, so nobody has to ask again.'
-              : 'Add the first card. Everyone in the project sees it here and can pick it up.'}
+              : 'Add the first card. Everyone in the team sees it here and can pick it up.'}
           </p>
           <div className={styles.emptyActions}>
             {addOf(lanes.find((lane) => lane.kind === 'ready') ?? lanes[0]!)?.map(

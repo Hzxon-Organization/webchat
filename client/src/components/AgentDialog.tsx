@@ -136,7 +136,7 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
   async function remove(agent: UserDTO) {
     const yes = await confirmAction({
       title: `Remove ${agent.displayName}?`,
-      body: 'It leaves every project, and its sessions stop taking cards. This cannot be undone.',
+      body: 'It leaves every team, and its sessions stop taking cards. This cannot be undone.',
       confirmLabel: 'Remove',
     });
     if (!yes) return;
@@ -173,7 +173,7 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
       // Paired through the app, it is the app's own agent, which Add folder shows as This computer.
       if (handed?.ok) rememberAppAgent(agent.id);
       const joined = sorted.filter((p) => picked.has(p.id)).map((p) => p.name);
-      setDone({ name: agent.displayName, projects: joined.join(', ') || 'No project yet' });
+      setDone({ name: agent.displayName, projects: joined.join(', ') || 'No team yet' });
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -239,7 +239,7 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
                   </dd>
                 </>
               )}
-              <dt>Projects</dt>
+              <dt>Teams</dt>
               <dd>{done.projects}</dd>
             </dl>
           </>
@@ -311,7 +311,7 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
               void approve();
             }}
           >
-            <p className={styles.text}>Your agent sent the code. Name it, and pick any projects it joins: it reads their channels.</p>
+            <p className={styles.text}>Your agent sent the code. Name it, and pick any teams it joins: it reads their channels.</p>
             {/* Display only: Unlink in Agent settings takes one back. */}
             {picks.length > 0 && (
               <List header="Harnesses it links, and runs your questions and cards with" isFlush>
@@ -331,11 +331,11 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
             )}
             <Field
               label="Name"
-              description="Your team sees this name in projects and on cards it runs."
+              description="Your team sees this name in teams and on cards it runs."
               value={name}
               onChange={(v) => setName(v.slice(0, LIMITS.displayNameLength))}
             />
-            <List header="Projects it joins" isFlush>
+            <List header="Teams it joins" isFlush>
               {sorted.map((project) => (
                 <CheckItem
                   key={project.id}

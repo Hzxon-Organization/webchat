@@ -90,7 +90,7 @@ export function AgentBrief({ brief }: { brief: NonNullable<State['agentBrief']> 
       loaded.card.owner === undefined
         ? 'Only an open or Ready card runs.'
         : 'Only a Ready card runs, and only its owner marks it ready.';
-  else if (!seat) blocked = 'Your agent is not in this project. Add it under the project’s people, then start.';
+  else if (!seat) blocked = 'Your agent is not in this team. Add it under the team’s people, then start.';
   else if (!seat.online) blocked = `${asleep(seat.lastSeen)}. ${WAKE}`;
   else if (!runsCards(seat.protocol))
     blocked = `${short(seat.repo)} can’t take cards yet. Link a coding agent in Agent settings, then connect a folder with Choose folder under Add folder in the agents window, which you approve here. Running webchat-agent status says what is missing.`;

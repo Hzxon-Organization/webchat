@@ -111,7 +111,7 @@ const CheckMark = () => (
     strokeWidth="2"
     strokeLinecap="round"
     strokeLinejoin="round"
-    aria-label="Current project"
+    aria-label="Current team"
     role="img"
   >
     <polyline points="5 12.5 10 17 19 7" />
@@ -146,7 +146,7 @@ export function Rail({ onNotifications }: { onNotifications: () => void }) {
         onClick={() => go('chats')}
       />
       <RailItem
-        label="Projects"
+        label="Teams"
         icon={<FolderIcon />}
         current={!agentsOpen && tab === 'projects'}
         dot={projectsDot && 'accent'}
@@ -185,7 +185,7 @@ function AccountMenu({ className, onNotifications }: { className: string; onNoti
   if (!me) return null;
 
   async function removeAccount() {
-    const warning = 'You leave every project and group, your direct chats are deleted for both people, and your username is freed.';
+    const warning = 'You leave every team and group, your direct chats are deleted for both people, and your username is freed.';
     if (
       !(await confirmAction({
         title: 'Delete your account?',
@@ -291,7 +291,7 @@ export function Sidebar(props: SidebarProps) {
   );
 
   return (
-    <aside className="sidebar" aria-label={tab === 'projects' ? 'Project' : 'Chats'}>
+    <aside className="sidebar" aria-label={tab === 'projects' ? 'Team' : 'Chats'}>
       {tab === 'chats' ? (
         <ChatsSide {...props} query={query} search={search} banners={banners} onSearch={toggleSearch} />
       ) : (
@@ -451,16 +451,16 @@ function ProjectSide(props: SideProps) {
     return (
       <>
         <header className="side-head">
-          <h1 className="side-title">Projects</h1>
+          <h1 className="side-title">Teams</h1>
         </header>
         {banners}
         <div className="side-list side-intro">
           <p>
-            A project gives a team its own channels, like #general for planning and #design for drafts. Everyone in the project can read
+            A team gets its own channels, like #general for planning and #design for drafts. Everyone in the team can read
             every channel.
           </p>
           <button type="button" className="btn btn-primary" onClick={onNewProject}>
-            New project
+            New team
           </button>
         </div>
       </>
@@ -473,14 +473,14 @@ function ProjectSide(props: SideProps) {
         <Menu
           width="min(320px, calc(100vw - 32px))"
           renderTrigger={(trigger) => (
-            <button {...trigger} type="button" className="switcher" aria-label={`Switch project, now ${project.name}`}>
+            <button {...trigger} type="button" className="switcher" aria-label={`Switch team, now ${project.name}`}>
               <ProjectTile project={project} size={28} />
               <span className="switcher-name">{project.name}</span>
               <DownIcon width={14} height={14} />
             </button>
           )}
         >
-          <MenuGroup title="Your projects">
+          <MenuGroup title="Your teams">
             {sortedProjects.map((p) => (
               <MenuItem
                 key={p.id}
@@ -495,12 +495,12 @@ function ProjectSide(props: SideProps) {
             ))}
           </MenuGroup>
           <MenuDivider />
-          <MenuItem label="New project" icon={<PlusIcon />} onClick={onNewProject} />
+          <MenuItem label="New team" icon={<PlusIcon />} onClick={onNewProject} />
           <MenuDivider />
           <MenuItem label={`${project.name} settings`} icon={<GearIcon />} onClick={() => onMembers(project.id)} />
           {githubApp && <MenuItem label="GitHub repositories" icon={<GithubIcon />} onClick={() => onRepos(project.id)} />}
         </Menu>
-        <SearchButton label="Search this project" onClick={onSearch} />
+        <SearchButton label="Search this team" onClick={onSearch} />
       </header>
       {banners}
       {search}
@@ -634,7 +634,7 @@ function ProjectList(props: {
             <RowMenu
               name={d.name}
               question={{
-                title: `Delete “${d.name}” for everyone in the project?`,
+                title: `Delete “${d.name}” for everyone in the team?`,
                 body: 'This cannot be undone.',
               }}
               onRename={() => onRenameDoc(d)}

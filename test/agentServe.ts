@@ -505,7 +505,7 @@ export function serveTests(w: World) {
         await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Anything."}', FAKE_CLAUDE_COMMIT: '0' }, () => tell({ kind: 'prompt', sentAt: Date.now() }, 'What is a monad?'));
         const [looseTurn] = (await turns()).slice(-1);
         assert.deepEqual(await fs.readdir(looseTurn!.cwd), [], 'an empty folder, with no code');
-        assert.ok(looseTurn!.input.includes('about no project and no code') && !looseTurn!.input.includes('### K-7'), 'no board in the brief');
+        assert.ok(looseTurn!.input.includes('about no team and no code') && !looseTurn!.input.includes('### K-7'), 'no board in the brief');
         assert.deepEqual((await answers()).slice(-1), ['Anything.']);
 
         // A teammate's mention in a channel gets a talk-only turn: no tool, none of Alice's setup, in an
@@ -750,7 +750,7 @@ export function serveTests(w: World) {
         await clone(w.alice, direct, unlinked, 'acme/other');
         await (await checkIn()).handled;
         await waits;
-        assert.deepEqual(await reportsOn(unlinked), ['I could not run K-7: None of your projects links acme/other, so I do not clone it.']);
+        assert.deepEqual(await reportsOn(unlinked), ['I could not run K-7: None of your teams links acme/other, so I do not clone it.']);
         const webRun = await inDirect('acme/web');
         const webWaits = (await checkIn()).handled;
         await offered(webRun, 'acme/web');

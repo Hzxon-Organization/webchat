@@ -9,8 +9,8 @@ export function projectsRoutes(router: Router, { db, push, githubApp, config, sw
   /** Creates a project with its #general channel. Starting alone is fine; members can add people later. */
   router.post('/projects', requireAuth, async (req, res) => {
     const me = currentUser(res);
-    if (me.agent_owner !== null) throw new HttpError(403, 'An agent cannot own a project or group.', 'agent_owner');
-    const name = text(req.body?.name, 'Project name', 1, LIMITS.projectNameLength);
+    if (me.agent_owner !== null) throw new HttpError(403, 'An agent cannot own a team or group.', 'agent_owner');
+    const name = text(req.body?.name, 'Team name', 1, LIMITS.projectNameLength);
     const memberIds = userIds(req.body?.memberIds, 'memberIds', me.id);
     if (memberIds.length > LIMITS.addMembersAtOnce) throw new HttpError(400, 'Too many people at once.');
     const allIds = [me.id, ...memberIds];
@@ -43,7 +43,7 @@ export function projectsRoutes(router: Router, { db, push, githubApp, config, sw
     await requireProjectOwner(projectId, me.id);
     const result = await db.deleteChannel(projectId, conversationId);
     if (result === 'not_found') throw new HttpError(404, 'Channel not found.');
-    if (result === 'general') throw new HttpError(400, 'A project keeps its #general channel. Delete the project instead.');
+    if (result === 'general') throw new HttpError(400, 'A team keeps its #general channel. Delete the team instead.');
     inBackground(sweepFiles(), config.logger);
     res.status(204).end();
   });
@@ -66,7 +66,7 @@ export function projectsRoutes(router: Router, { db, push, githubApp, config, sw
     if (result !== true) throw projectRefusal(result);
     // The adder can be removed again the moment the change commits.
     const project = await db.projectFor(me.id, projectId);
-    if (!project) throw new HttpError(403, 'You are no longer in this project.', 'not_member');
+    if (!project) throw new HttpError(403, 'You are no longer in this team.', 'not_member');
     // #general is the project's first channel.
     const general = channelKeys.length > 0 ? Math.min(...channelKeys.map((k) => k.conversationId)) : null;
     inBackground(notifyAddedToProject(push, config, project, general, me, added), config.logger);
@@ -121,9 +121,9 @@ export function projectsRoutes(router: Router, { db, push, githubApp, config, sw
       throw new HttpError(409, 'Choose the repository on GitHub again, then link it within half an hour.', 'no_grant');
     }
     const result = await db.linkProjectRepo(projectId, grant, positiveInt(req.body?.conversationId, 'conversationId'), me.id);
-    if (result === 'no_channel') throw new HttpError(400, 'Pick a channel of this project.');
+    if (result === 'no_channel') throw new HttpError(400, 'Pick a channel of this team.');
     if (result === 'too_many') {
-      throw new HttpError(409, `A project links at most ${LIMITS.reposPerProject} repositories.`, 'too_many_repos');
+      throw new HttpError(409, `A team links at most ${LIMITS.reposPerProject} repositories.`, 'too_many_repos');
     }
     res.json(await reposView(projectId, me.id));
   });
