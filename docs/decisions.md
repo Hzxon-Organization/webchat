@@ -1591,14 +1591,17 @@ links, so this chat's members hold it.
 
 ### D-113: The owner puts the agent to sleep, and only a command on the laptop wakes it
 
-Status: Accepted 2026-11-07 in #153 (K-66). Changed in #209 (docs/roadmap/new-locked-room.md).
+Status: Accepted 2026-11-07 in #153 (K-66). Changed in #209 (docs/roadmap/new-locked-room.md). Changed in #399 (K-100): the pane no longer offers Put to sleep.
 
-A file `asleep` in the keyholder's data folder is the one switch. The pane's **Put to sleep** sends a
-sealed `sleep` message, which counts only from the owner, in their direct chat, signed within 10 minutes,
-once (D-089). `webchat-agent sleep` writes the file too, over the keyholder's socket. The keyholder then
+A file `asleep` in the keyholder's data folder is the one switch. `webchat-agent sleep` writes it over
+the keyholder's socket. A sealed `sleep` message, which older pages send, writes it too; it counts only
+from the owner, in their direct chat, signed within 10 minutes, once (D-089). The keyholder then
 starts nothing new, finishes what runs, stops checking in and frees `watch.lock`. Only `webchat-agent
 wake` removes it. Both commands carry no authority: any process that runs as the owner can send them,
 and the worst it does is stop or start the agent. Why: closing every session was the only off switch.
+
+The pane dropped its button in #399: the agent runs only what its owner hands it, and the one thing
+that runs unasked, a teammate's mention, has its own switch, Answer teammates (D-169).
 
 Cost: a sleeping agent hears nothing, so the page cannot wake it. Waking needs the laptop, and a program
 of the owner's can wake it too.
@@ -2787,10 +2790,11 @@ in `CLAUDE_MODELS` and an agent release. A saved favorite with an old alias stop
 
 Status: Proposed 2026-12-03 in #392, for R-085. It changes D-101 and D-103.
 
-A folder the owner approves or picks in the desktop app joins whatever it holds. The first folder
-of a GitHub repository is still that repository's `repos/` mark, which card runs, pulls and clones
-use. Any other, with no GitHub origin or a second checkout, is a workspace: a random id under
-`workspaces/`. The agent sends its owner the list, sealed, when it changes; the check-in leaves
+A folder the owner picks, in the pane's Add folder or the desktop app, always joins as a
+workspace: a random id under `workspaces/`, never tied to a team's repository. Only a clone, or an
+approved request that names a repository from `webchat-agent connect` in its first checkout, makes
+that repository's `repos/` mark, which card runs, pulls and clones use. Any other approved folder is a
+workspace too. The agent sends its owner the list, sealed, when it changes; the check-in leaves
 workspaces out. A prompt may sign a workspace instead of a repository, and runs in its folder in
 the owner's own setup only. Why: the pane is T3 Code's half of WebChat, where a person opens a
 folder on a machine. Cost: a workspace has no board, card runs or drafts. A new list is one more
@@ -2820,3 +2824,13 @@ team, and showing every repository the user touches mixed other teams' work into
 lists stay the server's 30 per kind (D-034), filtered on the page, so a team may see fewer than 30.
 A pull request in a repository no team links shows nowhere. Old `#/github` links open the landing
 pane.
+### D-188: People see projects, the code keeps workspaces
+
+Status: Proposed 2026-12-03.
+
+Every word a person reads about a folder connected on its own says "project" where it said
+"workspace": the Coding agents sidebar heading and the agent's answers. The code, the sealed
+`workspaces` list, the `workspace` prompt field and the agent's `workspaces/` folder keep
+`workspace`. Why: D-187 freed "project" on screen, and a student's project is a folder of their own
+work, apart from a team's repository. Cost: as with D-187, code and screens use two words for one
+thing. Renaming the sealed fields would break agents and pages on older releases.

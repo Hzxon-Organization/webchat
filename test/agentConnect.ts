@@ -135,14 +135,13 @@ export function connectTests(w: World) {
     await said();
     assert.equal(failures.length, 4, 'each refusal is said, and a decline or an approval of nothing is not');
     // A folder its owner picked in the desktop app's own window connects with no approval, and the agent says so (R-082, D-177).
+    // Even a checkout of a team's repository joins as a workspace: only a request naming the repository makes its folder (D-185).
     await plugin.connectPicked('relative/app');
     await nothing('a relative folder');
     await plugin.connectPicked(folder);
-    assert.equal(await fs.readFile(mark, 'utf8'), folder);
-    assert.deepEqual(plugin.client!.repos, ['acme/app']);
+    await nothing('a pick is a workspace');
     const told = (await w.alice.sync()).filter((m) => m.senderId === agent.id && !m.content?.ask).map((m) => m.content?.text ?? '');
-    assert.match(told.at(-1)!, /^Connected acme\/app: I work in /);
-    await fs.rm(mark);
+    assert.match(told.at(-1)!, /^Connected a project: I work in /);
     // A folder connected already asks nothing.
     await connect(dataDir, 'acme/app', folder);
     assert.match(await terminal.requestConnect(folder, 'acme/app'), /connected to this folder already/);
@@ -201,7 +200,7 @@ export function connectTests(w: World) {
     const seen: string[] = [];
     await waitFor('the failure is said', async () => (seen.push(...(await fromAgent()).map((m) => m.content?.text ?? '')), seen.some((t) => /no longer connected/.test(t))));
 
-    // A repository's first folder stays its folder; a second checkout becomes a workspace.
+    // A pick never makes a repository's folder, even its first checkout: both become workspaces.
     const first = path.join(w.home, 'spaces-app');
     const second = path.join(w.home, 'spaces-app-2');
     for (const dir of [first, second]) {
@@ -210,15 +209,15 @@ export function connectTests(w: World) {
     }
     await plugin.connectPicked(first);
     await plugin.connectPicked(second);
-    assert.equal(await fs.readFile(path.join(dataDir, 'repos', 'acme__app', 'connected'), 'utf8'), first);
+    assert.equal(existsSync(path.join(dataDir, 'repos', 'acme__app', 'connected')), false);
     const both = listed(await fromAgent())!;
-    assert.deepEqual(both.map((s) => `${s.folder} ${s.repo ?? ''}`).sort(), [`${notes} `, `${second} acme/app`].sort());
-    assert.deepEqual(plugin.client!.repos, ['acme/app'], 'the check-in names the repository once');
+    assert.deepEqual(both.map((s) => `${s.folder} ${s.repo ?? ''}`).sort(), [`${notes} `, `${first} acme/app`, `${second} acme/app`].sort());
+    assert.deepEqual(plugin.client!.repos, [], 'the check-in names no workspace');
 
     // Forget takes the workspace's mark, never its files.
     await w.alice.send(direct, { text: 'Forget', forget: { workspace: space!.id, sentAt: Date.now() } });
     await handle();
-    assert.deepEqual(listed(await fromAgent())!.map((s) => s.folder), [second]);
+    assert.deepEqual(listed(await fromAgent())!.map((s) => s.folder).sort(), [first, second].sort());
     assert.ok(existsSync(notes));
 
     // From a terminal or a page's pick, a folder with no repository asks to connect with none, and the owner's approval repeats that.
@@ -229,6 +228,6 @@ export function connectTests(w: World) {
     assert.deepEqual([ask.repo, ask.folder], [undefined, notes]);
     await w.alice.send(direct, { text: 'Approve it', ask: { kind: 'connect', step: 'approve', to: request.clientId!, sentAt: Date.now(), folder: ask.folder } });
     await handle();
-    assert.deepEqual(listed(await fromAgent())!.map((s) => s.folder).sort(), [notes, second].sort());
+    assert.deepEqual(listed(await fromAgent())!.map((s) => s.folder).sort(), [notes, first, second].sort());
   });
 }
