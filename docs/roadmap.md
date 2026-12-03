@@ -7,7 +7,7 @@ step 3 of "How to work here" in AGENTS.md says (D-163).
 
 ### R-086: The board is the only place: drop the repository copy
 
-Status: Running. Proposed 2026-12-03 by the owner.
+Status: Running in #412. Proposed 2026-12-03 by the owner.
 
 Why: students use only the board, and agents in WebChat already read the decisions and the taken
 numbers from it (D-116). The repository copy of D-117 served only readers outside WebChat, needed
