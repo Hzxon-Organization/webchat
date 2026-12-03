@@ -52,11 +52,11 @@ export function askClone(conversationId: number, repo: string, waiting: { reques
  * (D-157); `card` asks for one draft from the new card form (R-071); `resume` goes on with a
  * terminal's session (R-072), with the model, effort and permission mode the ask box picked. The agent's laptop answers. Returns the conversation, by the prompt's client id.
  */
-export async function askAgent(agentId: number, project: number | undefined, repo: string | undefined, question: string, { harness, own, card, resume, model, effort, mode }: { harness?: string; own?: true; card?: CardAskDTO; resume?: string; model?: string; effort?: string; mode?: PermissionMode } = {}) {
+export async function askAgent(agentId: number, project: number | undefined, repo: string | undefined, question: string, { harness, own, card, resume, model, effort, mode, workspace }: { harness?: string; own?: true; card?: CardAskDTO; resume?: string; model?: string; effort?: string; mode?: PermissionMode; workspace?: string } = {}) {
   const conversationId = await startDirectChat(agentId);
   const clientId = newClientId();
   // The message shows as sending at once, so the pane can open its conversation.
-  void sendContent(conversationId, { text: question.trim(), prompt: { kind: 'prompt', sentAt: Date.now(), asks: true, events: true, ...(project && { project }), ...(repo && { repo }), ...(harness && { harness }), ...(own && { own }), ...(card && { card }), ...(resume && { resume }), ...(model && { model }), ...(effort && { effort }), ...(mode && { mode }) } }, false, clientId);
+  void sendContent(conversationId, { text: question.trim(), prompt: { kind: 'prompt', sentAt: Date.now(), asks: true, events: true, ...(project && { project }), ...(repo && { repo }), ...(workspace && { workspace }), ...(harness && { harness }), ...(own && { own }), ...(card && { card }), ...(resume && { resume }), ...(model && { model }), ...(effort && { effort }), ...(mode && { mode }) } }, false, clientId);
   return clientId;
 }
 
@@ -111,8 +111,10 @@ export async function askLink(agentId: number, project: number, repo: string) {
 }
 
 /** Has the user's agent forget its folder of a repository: the mark goes, never the files (R-038, D-101). */
-export async function forgetFolder(agentId: number, repo: string) {
-  await sendContent(await startDirectChat(agentId), { text: `Forget the folder of ${repo}`, forget: { repo, sentAt: Date.now() } }, false);
+export async function forgetFolder(agentId: number, folder: { repo: string } | { workspace: string; folder: string }) {
+  const text = 'repo' in folder ? `Forget the folder of ${folder.repo}` : `Forget ${folder.folder}`;
+  const forget = 'repo' in folder ? { repo: folder.repo } : { workspace: folder.workspace };
+  await sendContent(await startDirectChat(agentId), { text, forget: { ...forget, sentAt: Date.now() } }, false);
 }
 
 /** Has the user's agent open a folder window on its laptop, for Add folder; the folder picked comes back as a connect request to approve. */

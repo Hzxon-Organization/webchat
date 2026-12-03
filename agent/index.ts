@@ -108,8 +108,7 @@ async function main([command, ...args]: string[]) {
     case 'connect': {
       const dir = process.env.INIT_CWD ?? process.cwd();
       const { repo } = await new LocalBench([]).checkout(dir);
-      if (!repo) throw new Error(NO_REPOSITORY);
-      return tell('request', { kind: 'connect', repo, dir });
+      return tell('request', { kind: 'connect', ...(repo && { repo }), dir });
     }
     case 'card': {
       // The text goes with the request, as the socket carries it.

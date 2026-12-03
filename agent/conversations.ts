@@ -24,6 +24,8 @@ export interface Conversation {
   chat: number;
   /** The repository its prompt names, as "owner/name", or none for a question about the board alone (R-038). */
   repo?: string;
+  /** The workspace its prompt names in place of a repository (R-085). */
+  workspace?: string;
   /** The harness its prompt names, or none for the host's; the plugin writes the one that answered, which every reply resumes. */
   harness?: string;
   /** The background Claude session its turns share. A new one until a turn has answered. */
@@ -154,7 +156,7 @@ export class Conversations {
     const conversation =
       live ?? (prompt.kind === 'prompt'
         ? message.clientId
-          ? { root: message.clientId, chat: message.conversationId, repo: prompt.repo, harness: prompt.harness, session: randomUUID(), answered: false, prompt: text, last: Date.now(), project: prompt.project, asks: prompt.asks, ...(prompt.own && { own: prompt.own }), ...(prompt.events && { events: prompt.events }), ...(prompt.model && { model: prompt.model }), ...(prompt.effort && { effort: prompt.effort }), ...(prompt.mode && { mode: prompt.mode }), ...(prompt.resume && { session: prompt.resume, answered: true, resumed: true as const, ownSetup: true }) }
+          ? { root: message.clientId, chat: message.conversationId, repo: prompt.repo, ...(prompt.workspace && { workspace: prompt.workspace }), harness: prompt.harness, session: randomUUID(), answered: false, prompt: text, last: Date.now(), project: prompt.project, asks: prompt.asks, ...(prompt.own && { own: prompt.own }), ...(prompt.events && { events: prompt.events }), ...(prompt.model && { model: prompt.model }), ...(prompt.effort && { effort: prompt.effort }), ...(prompt.mode && { mode: prompt.mode }), ...(prompt.resume && { session: prompt.resume, answered: true, resumed: true as const, ownSetup: true }) }
           : undefined
         : this.list.find((c) => c.root === prompt.to && c.chat === message.conversationId));
     // A copy the server posted again under a new id does nothing (K-47).

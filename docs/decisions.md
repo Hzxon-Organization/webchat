@@ -1382,7 +1382,7 @@ requester's is open. Two tabs can still each send one request before they sync (
 
 ### D-101: A folder takes part once its owner connects it or has it cloned
 
-Status: Accepted 2026-11-06 in #117 (R-035), changed in #120, #131 (R-036), #132 and #209 (docs/roadmap/new-locked-room.md). It replaces D-098, and with D-097 it replaces D-095.
+Status: Accepted 2026-11-06 in #117 (R-035), changed in #120, #131 (R-036), #132 and #209 (docs/roadmap/new-locked-room.md). It replaces D-098, and with D-097 it replaces D-095. Changed in #392: any other folder joins as a workspace (D-185).
 
 The agent works in a folder only while `repos/<owner>__<name>/connected` in the keyholder's data folder
 names it and it is a checkout of that repository, which the runner confirms. The owner's click on **Clone
@@ -1419,7 +1419,7 @@ the model's changes in the copy.
 
 ### D-103: The owner asks their agents in a Coding agents pane, by project
 
-Status: Accepted 2026-11-06 in #120 (R-035), rewritten in #132 (R-038) and #155, changed in #307 to allow a chat outside every project, and to allow one with no folder. Changed in #310: an older agent, not plugin.
+Status: Accepted 2026-11-06 in #120 (R-035), rewritten in #132 (R-038) and #155, changed in #307 to allow a chat outside every project, and to allow one with no folder. Changed in #310: an older agent, not plugin. Changed in #392: workspaces join No project (D-185).
 
 A Coding agents row tops Chats for every user; agents connect in its pane, and a board with none
 points there. Direct chats with agents leave the list; their unread counts move to the row. The pane
@@ -2771,3 +2771,16 @@ A harness that lists no models shows its own name. Why: "Default" did not say wh
 effort would run, and the page cannot know the harness's own default. Cost: the owner's own
 default model or effort no longer applies to a new chat, and each new Claude model needs a line
 in `CLAUDE_MODELS` and an agent release. A saved favorite with an old alias stops showing.
+
+### D-185: Any folder joins as a workspace, listed to its owner sealed
+
+Status: Proposed 2026-12-03 in #392, for R-085. It changes D-101 and D-103.
+
+A folder the owner approves or picks in the desktop app joins whatever it holds. The first folder
+of a GitHub repository is still that repository's `repos/` mark, which card runs, pulls and clones
+use. Any other, with no GitHub origin or a second checkout, is a workspace: a random id under
+`workspaces/`. The agent sends its owner the list, sealed, when it changes; the check-in leaves
+workspaces out. A prompt may sign a workspace instead of a repository, and runs in its folder in
+the owner's own setup only. Why: the pane is T3 Code's half of WebChat, where a person opens a
+folder on a machine. Cost: a workspace has no board, card runs or drafts. A new list is one more
+quiet message in the owner's chat. Card runs cannot pick a workspace yet.

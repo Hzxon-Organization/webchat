@@ -35,6 +35,8 @@ import {
   type PullCardDTO,
   type PullChecks,
   type PromptDTO,
+  type WorkspaceDTO,
+  WORKSPACE_ID,
   type SessionEventDTO,
   type SessionAboutDTO,
   type PermissionMode,
@@ -387,8 +389,10 @@ export interface MessageContent {
   added?: { to: string; draft: string; card: string };
   /** The owner's note that they dismissed the proposal draft it names, so it waits on no device of theirs. The agent ignores it. */
   dismissed?: { to: string };
-  /** The owner has their agent forget its folder of a repository: the mark goes, never the files (R-038, D-101). */
-  forget?: { repo: string; sentAt: number };
+  /** The owner has their agent forget its folder of a repository, or a workspace: the mark goes, never the files (R-038, D-101, R-085). */
+  forget?: { repo?: string; workspace?: string; sentAt: number };
+  /** The agent's workspaces, which it sends its owner when they change (R-085, D-185). */
+  workspaces?: WorkspaceDTO[];
   /**
    * The owner checked a person's security code, so their agents pin the same keys and open what the
    * page opens: a card's brief hashes the same on both sides (K-57, D-110).
@@ -594,8 +598,9 @@ export function readPrompt(raw: Record<string, unknown> | undefined): PromptDTO 
     // A project with no repository asks about its board alone (R-038); with neither, it asks in an empty folder.
     const repo = typeof raw.repo === 'string' && isRepoName(raw.repo) ? raw.repo : undefined;
     if ((raw.repo !== undefined && !repo) || !isId(raw.sentAt)) return;
+    const workspace = typeof raw.workspace === 'string' && WORKSPACE_ID.test(raw.workspace) ? raw.workspace : undefined;
     const harness = short(raw.harness, LIMITS.harnessFieldLength);
-    return { kind: 'prompt', sentAt: raw.sentAt, ...(isId(raw.agent) && { agent: raw.agent }), ...(repo && { repo }), ...(isId(raw.project) && { project: raw.project }), ...(harness && { harness }), ...(raw.asks === true && { asks: true as const }), ...(raw.own === true && { own: true as const }), ...(raw.events === true && { events: true as const }), ...readCardAsk(raw.card), ...readControls(raw), ...(typeof raw.resume === 'string' && SESSION_ID.test(raw.resume) && { resume: raw.resume }) };
+    return { kind: 'prompt', sentAt: raw.sentAt, ...(isId(raw.agent) && { agent: raw.agent }), ...(repo && { repo }), ...(workspace && { workspace }), ...(isId(raw.project) && { project: raw.project }), ...(harness && { harness }), ...(raw.asks === true && { asks: true as const }), ...(raw.own === true && { own: true as const }), ...(raw.events === true && { events: true as const }), ...readCardAsk(raw.card), ...readControls(raw), ...(typeof raw.resume === 'string' && SESSION_ID.test(raw.resume) && { resume: raw.resume }) };
   }
   const to = short(raw?.to, 64);
   if (!raw || !to) return;
@@ -808,6 +813,16 @@ function readBoardSync(raw: Record<string, unknown> | undefined): BoardSyncDTO |
   }
 }
 
+/** The workspaces of the right shape, at most 100. */
+function readWorkspaces(raw: unknown[]): WorkspaceDTO[] {
+  return raw.slice(0, 100).flatMap((w) => {
+    const { id, folder, repo } = (w ?? {}) as Record<string, unknown>;
+    const path = short(folder, LIMITS.harnessFieldLength);
+    if (typeof id !== 'string' || !WORKSPACE_ID.test(id) || !path) return [];
+    return [{ id, folder: path, ...(typeof repo === 'string' && isRepoName(repo) && { repo }) }];
+  });
+}
+
 /** An ask or its answer, if it has the right shape: `to` names the request by its client id. */
 function readAsk(raw: Record<string, unknown> | undefined): AskDTO | undefined {
   const kind = raw?.kind;
@@ -815,7 +830,8 @@ function readAsk(raw: Record<string, unknown> | undefined): AskDTO | undefined {
   const to = short(raw.to, 64);
   const harness = short(raw.harness, LIMITS.harnessFieldLength);
   const [repo, folder] = [short(raw.repo, 100), short(raw.folder, LIMITS.harnessFieldLength)];
-  const place = repo && folder && isRepoName(repo) ? { repo, folder } : undefined;
+  // A folder with no GitHub origin connects with no repository (R-085).
+  const place = folder && (!repo || isRepoName(repo)) ? { folder, ...(repo && { repo }) } : undefined;
   if (raw.step === 'request') {
     if (kind === 'link') return harness ? { kind, step: 'request', harness } : undefined;
     return place && { kind, step: 'request', ...place };
@@ -897,7 +913,8 @@ function readContent(value: unknown): MessageContent {
     prompt?: Record<string, unknown>;
     added?: Record<string, unknown>;
     dismissed?: Record<string, unknown>;
-    forget?: { repo?: unknown; sentAt?: unknown };
+    forget?: { repo?: unknown; workspace?: unknown; sentAt?: unknown };
+    workspaces?: unknown;
     trust?: { user?: unknown; fingerprint?: unknown; sentAt?: unknown };
     sleep?: { sentAt?: unknown };
     pick?: { sentAt?: unknown };
@@ -934,6 +951,8 @@ function readContent(value: unknown): MessageContent {
   const dismissed = short(raw.dismissed?.to, 64);
   if (dismissed) content.dismissed = { to: dismissed };
   if (typeof raw.forget?.repo === 'string' && isRepoName(raw.forget.repo) && isId(raw.forget.sentAt)) content.forget = { repo: raw.forget.repo, sentAt: raw.forget.sentAt };
+  else if (typeof raw.forget?.workspace === 'string' && WORKSPACE_ID.test(raw.forget.workspace) && isId(raw.forget.sentAt)) content.forget = { workspace: raw.forget.workspace, sentAt: raw.forget.sentAt };
+  if (Array.isArray(raw.workspaces)) content.workspaces = readWorkspaces(raw.workspaces);
   const fingerprint = short(raw.trust?.fingerprint, 64);
   if (isId(raw.trust?.user) && fingerprint && isId(raw.trust.sentAt)) content.trust = { user: raw.trust.user, fingerprint, sentAt: raw.trust.sentAt };
   if (isId(raw.sleep?.sentAt)) content.sleep = { sentAt: raw.sleep.sentAt };

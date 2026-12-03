@@ -8,7 +8,7 @@
 // watches the draft, and when CI fails on it or it conflicts, the same Claude session takes another
 // turn; a review takes one once the owner says go.
 import { execFile } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -16,7 +16,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { pairingId, textHash } from '../shared/e2ee.ts';
 import { cardsOf, copyOf, entriesOf, proposalOf, readCard, usernamesOf, type DocSection } from '../shared/board.ts';
-import { AGENT_LEVEL, isHeld, isRepoName, LIMITS, setupWords, type BoardSyncDTO, type CardDraftDTO, type DocDTO, type HarnessState, type AskDTO, type PairingPick, type ProjectDTO, type ProjectReposDTO, type RunFix, type MessageDTO, type RunRequest, type SessionAboutDTO, type SessionEventDTO, type SetupChoice } from '../shared/types.ts';
+import { AGENT_LEVEL, isHeld, isRepoName, LIMITS, WORKSPACE_ID, setupWords, type BoardSyncDTO, type CardDraftDTO, type DocDTO, type HarnessState, type AskDTO, type PairingPick, type ProjectDTO, type ProjectReposDTO, type RunFix, type MessageDTO, type RunRequest, type SessionAboutDTO, type SessionEventDTO, type SetupChoice, type WorkspaceDTO } from '../shared/types.ts';
 import { ApiError } from './api.ts';
 import { AgentClient, checkInEvery, readPairing, SYNC_INTERVAL_MS, type OpenedMessage, type TakenRequest } from './client.ts';
 import { Conversations, type Answerer, type Conversation } from './conversations.ts';
@@ -30,7 +30,7 @@ import { cardKey, choiceOf, choosers, overlaps, stackedLine, type Pull as Footpr
 import { ANSWER, CHECK, REPLY, TALK } from './pluginSchemas.ts';
 import { OWNER, afterReads, boardIndex, cardAsk, checkBrief, fence, fixBrief, goBrief, inParts, namedIn, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, workBrief } from './briefs.ts';
 import { draftsOf, line, strings } from './drafts.ts';
-import { freeLock, markOf, noCopy, readState, shown, takeLock, writeState } from './pluginFiles.ts';
+import { freeLock, markOf, noCopy, spaceMarkOf, readState, shown, takeLock, writeState } from './pluginFiles.ts';
 export { line } from './drafts.ts';
 export type { AgentStatus, PluginOptions } from './pluginTypes.ts';
 
@@ -105,6 +105,8 @@ export class Plugin {
   private readonly home: string;
   /** Every folder the laptop has, by repository in lower case, as GitHub ignores case (R-036). */
   private folders = new Map<string, Folder>();
+  /** Every other folder the owner connected, by its id: one with no GitHub origin, or a second checkout (R-085, D-185). */
+  private spaces = new Map<string, { dir: string; repo?: string }>();
   /** The runs and turns that wait for a repository's clone, by repository in lower case, and the clones going. */
   private readonly waiting = new Map<string, Set<{ resolve: () => void; reject: (error: Error) => void }>>();
   private readonly cloning = new Set<string>();
@@ -124,7 +126,7 @@ export class Plugin {
   /** Cuts short the minute a waiting process sleeps, so a wake here serves at once. */
   private nudge?: AbortController;
   /** What runs and turns load from the owner's Claude setup, as they chose, and what the last one loaded (R-039). Kept on disk. */
-  private setup: { choice: SetupChoice; applied?: SetupChoice & { at: number }; asks?: Record<string, Asked> } = { choice: { claudeMd: false, skills: [], noAttribution: false } };
+  private setup: { choice: SetupChoice; applied?: SetupChoice & { at: number }; asks?: Record<string, Asked>; spaces?: string } = { choice: { claudeMd: false, skills: [], noAttribution: false } };
   /** The harnesses as the laptop last had them, found again every minute. */
   private harnesses: HarnessInfo[] = [];
   private readonly bench: Bench;
@@ -262,8 +264,42 @@ export class Plugin {
     const found = await this.bench.folders(marks.filter((m) => m.dir));
     this.folders = new Map(found.map((f) => [f.repo.toLowerCase(), f] as const));
     this.client!.repos = [...this.folders.keys()];
+    await this.scanSpaces();
     // A folder the owner connected in another process lets the runs and turns that wait for it go on.
     for (const key of this.waiting.keys()) if (this.folders.has(key)) this.settle(key);
+  }
+
+  /**
+   * Reads the workspaces' marks, keeps those whose folder still exists, and sends the owner the list,
+   * sealed, when it changed: the server never learns of them, so the check-in leaves them out (D-185).
+   */
+  private async scanSpaces() {
+    const { dataDir } = this.options;
+    const ids = (await fs.readdir(path.join(dataDir, 'workspaces')).catch(() => [] as string[])).filter((id) => WORKSPACE_ID.test(id));
+    const found = await Promise.all(
+      ids.map(async (id) => {
+        const dir = await fs.readFile(spaceMarkOf(dataDir, id), 'utf8').catch(() => '');
+        const have = dir ? await this.bench.checkout(dir) : undefined;
+        return have?.exists ? [[id, { dir, ...(have.repo && { repo: have.repo }) }] as const] : [];
+      }),
+    );
+    this.spaces = new Map(found.flat());
+    const list: WorkspaceDTO[] = [...this.spaces].map(([id, { dir, repo }]) => ({ id, folder: shown(dir), ...(repo && { repo }) }));
+    const said = JSON.stringify(list);
+    const chat = this.ownerChat();
+    if (said === (this.setup.spaces ?? '[]') || chat === undefined) return;
+    await this.client!.send(chat, { text: `${list.length} workspaces`, workspaces: list }, { kind: 'sync' });
+    this.setup.spaces = said;
+    await this.saveSetup();
+  }
+
+  /**
+   * Marks a folder its owner approved or picked: the first of its repository as that repository's
+   * folder, which card runs use, and any other as a workspace (D-185).
+   */
+  private async connect(dir: string, repo?: string) {
+    if (this.connected(dir)) return;
+    await this.writeMark(repo && !this.folderOf(repo) ? markOf(this.options.dataDir, repo) : spaceMarkOf(this.options.dataDir, randomBytes(8).toString('hex')), dir);
   }
 
   /** The folder of a repository, whatever the case of its name: GitHub ignores it. */
@@ -560,12 +596,13 @@ export class Plugin {
    * Asks the owner to connect this folder, for `webchat-agent connect`: it marks nothing, and the
    * serving agent does when the owner approves in WebChat (docs/decisions/connect-approval.md).
    */
-  async requestConnect(dir: string, repo: string) {
+  async requestConnect(dir: string, repo?: string) {
     const { dataDir } = this.options;
     if (!existsSync(path.join(dataDir, 'account.json'))) return 'This agent is not paired, so there is no owner to ask. Pair first: see `webchat-agent setup`.';
-    if ((await fs.readFile(markOf(dataDir, repo), 'utf8').catch(() => '')) === dir) return `${repo} is connected to this folder already.`;
-    await this.fileAsk({ kind: 'connect', repo, dir });
-    return `Asked your agent's owner to connect ${repo} in ${shown(dir)}. They approve it in WebChat under Coding agents, within 10 minutes; nothing changes until then. The agent must be running: see \`webchat-agent status\`.`;
+    if (repo && (await fs.readFile(markOf(dataDir, repo), 'utf8').catch(() => '')) === dir) return `${repo} is connected to this folder already.`;
+    if (this.connected(dir)) return `${shown(dir)} is connected already.`;
+    await this.fileAsk({ kind: 'connect', ...(repo && { repo }), dir });
+    return `Asked your agent's owner to connect ${repo ? `${repo} in ` : ''}${shown(dir)}. They approve it in WebChat under Coding agents, within 10 minutes; nothing changes until then. The agent must be running: see \`webchat-agent status\`.`;
   }
 
   /**
@@ -589,22 +626,28 @@ export class Plugin {
       await fs.rm(file, { force: true });
       if (typeof filed?.at !== 'number' || now - filed.at > REQUEST_TTL_MS) continue;
       const what = filed.kind === 'link' ? this.harnesses.find((h) => h.name === filed.harness && !this.isLinked(h))?.name : filed.kind === 'connect' ? await this.connectable(filed) : undefined;
-      if (!what || Object.values(asks).some((a) => a.kind === filed.kind && a.what.toLowerCase() === what.toLowerCase() && now - a.at <= REQUEST_TTL_MS)) continue;
+      // One request waits per harness or repository, and per folder with none (D-153, D-185).
+      if (what === undefined || Object.values(asks).some((a) => a.kind === filed.kind && (what || filed.kind === 'link' ? a.what.toLowerCase() === what.toLowerCase() : a.dir === filed.dir) && now - a.at <= REQUEST_TTL_MS)) continue;
       const [text, ask]: [string, AskDTO] =
         filed.kind === 'link'
           ? [`Link ${what} on this laptop? Approve or decline it in WebChat, under Coding agents.`, { kind: 'link', step: 'request', harness: what }]
-          : [`Connect ${what} in ${shown(filed.dir)}? Approve or decline it in WebChat, under Coding agents.`, { kind: 'connect', step: 'request', repo: what, folder: shown(filed.dir) }];
+          : [`Connect ${what ? `${what} in ` : ''}${shown(filed.dir)}? Approve or decline it in WebChat, under Coding agents.`, { kind: 'connect', step: 'request', ...(what && { repo: what }), folder: shown(filed.dir) }];
       const sent = await this.client!.send(chat, { text, ask });
       asks[sent.clientId!] = { kind: filed.kind, what, ...(filed.kind === 'connect' && { dir: filed.dir }), at: now } as Asked;
       await this.keepSetup();
     }
   }
 
-  /** The repository a connect request names, when its folder is still a checkout of it and not marked yet. */
+  /** The repository a connect request names, or '' for a folder with no GitHub origin, while the folder still matches and is not connected yet. */
   private async connectable(filed: Extract<Filed, { kind: 'connect' }>) {
-    const { repo } = await this.bench.checkout(filed.dir);
-    if (repo?.toLowerCase() !== String(filed.repo).toLowerCase()) return;
-    return (await fs.readFile(markOf(this.options.dataDir, repo), 'utf8').catch(() => '')) === filed.dir ? undefined : repo;
+    const { exists, repo } = await this.bench.checkout(filed.dir);
+    if (!exists || (repo ?? '').toLowerCase() !== (filed.repo ?? '').toLowerCase()) return;
+    return this.connected(filed.dir) ? undefined : (repo ?? '');
+  }
+
+  /** Whether a folder is connected already, as a repository's folder or a workspace. */
+  private connected(dir: string) {
+    return [...this.folders.values(), ...this.spaces.values()].some((f) => f.dir === dir);
   }
 
   /**
@@ -623,7 +666,7 @@ export class Plugin {
     const send = (text: string, step: 'done' | 'failed') => this.client!.send(message.conversationId, { text, ask: { kind: asked.kind, step, to: ask.to } });
     const again = `Run \`webchat-agent ${asked.kind}\` again.`;
     const stale = Date.now() - asked.at > REQUEST_TTL_MS;
-    const changed = ask.step === 'approve' && ask.kind === 'connect' && (ask.repo !== asked.what || ask.folder !== shown(dir));
+    const changed = ask.step === 'approve' && ask.kind === 'connect' && ((ask.repo ?? '') !== asked.what || ask.folder !== shown(dir));
     if (stale || changed) await send(stale ? `That request is older than 10 minutes. ${again}` : `That approval names another repository or folder than the request did, so I connect nothing. ${again}`, 'failed');
     const approved = ask.step === 'approve' && !stale && !changed;
     const harness = approved && asked.kind === 'link' && this.harnesses.find((h) => h.name === asked.what);
@@ -638,9 +681,10 @@ export class Plugin {
       await this.sendSetupState(message.conversationId, message.clientId);
     } else if (approved && asked.kind === 'connect') {
       // The folder may have moved or changed its origin since it asked.
-      if ((await this.bench.checkout(dir)).repo?.toLowerCase() !== asked.what.toLowerCase()) return void (await send(`${shown(dir)} is no longer a checkout of ${asked.what}, so I connect nothing. ${again}`, 'failed'));
-      await this.mark(asked.what, dir);
-      await send(`Connected ${asked.what}: I work in ${shown(dir)}.`, 'done');
+      const have = await this.bench.checkout(dir);
+      if (!have.exists || (have.repo ?? '').toLowerCase() !== asked.what.toLowerCase()) return void (await send(`${shown(dir)} has moved or changed its repository since, so I connect nothing. ${again}`, 'failed'));
+      await this.connect(dir, have.repo ?? undefined);
+      await send(`Connected ${asked.what || 'a workspace'}: I work in ${shown(dir)}.`, 'done');
     }
   }
 
@@ -1039,9 +1083,10 @@ export class Plugin {
   /** Forgets a folder on its owner's word in the pane: its mark goes, never its files (R-038, D-101). */
   private async forget(message: OpenedMessage) {
     const { forget } = message.content!;
-    const folder = forget && this.folderOf(forget.repo);
-    if (!folder || !this.fromOwner(message, forget.sentAt)) return;
-    await fs.rm(markOf(this.options.dataDir, folder.repo), { force: true });
+    if (!forget || !this.fromOwner(message, forget.sentAt)) return;
+    const folder = forget.repo && this.folderOf(forget.repo);
+    if (folder) await fs.rm(markOf(this.options.dataDir, folder.repo), { force: true });
+    if (forget.workspace && this.spaces.has(forget.workspace)) await fs.rm(path.dirname(spaceMarkOf(this.options.dataDir, forget.workspace)), { recursive: true, force: true });
     await this.scan();
   }
 
@@ -1054,10 +1099,9 @@ export class Plugin {
     const say = (text: string) => this.client!.send(message.conversationId, { text });
     const dir = await this.bench.pickFolder().catch(async (error: unknown) => void (await say(`I could not open a folder window: ${messageOf(error)}`)));
     if (!dir) return;
+    if (this.connected(dir)) return void (await say(`${shown(dir)} is connected already.`));
     const { repo } = await this.bench.checkout(dir);
-    if (!repo) return void (await say(`${shown(dir)} is not a copy of a GitHub repository. Pick a folder that is.`));
-    if ((await fs.readFile(markOf(this.options.dataDir, repo), 'utf8').catch(() => '')) === dir) return void (await say(`${repo} is connected to this folder already.`));
-    await this.fileAsk({ kind: 'connect', repo, dir });
+    await this.fileAsk({ kind: 'connect', ...(repo && { repo }), dir });
     await this.sendAsks();
   }
 
@@ -1069,10 +1113,10 @@ export class Plugin {
   async connectPicked(dir: string) {
     if (!path.isAbsolute(dir)) return;
     const { repo } = await this.bench.checkout(dir);
-    if (repo) await this.mark(repo, dir);
+    await this.connect(dir, repo ?? undefined);
     const chat = this.client ? this.ownerChat() : undefined;
     if (chat === undefined) return;
-    await this.client!.send(chat, { text: repo ? `Connected ${repo}: I work in ${shown(dir)}.` : `${shown(dir)} is not a copy of a GitHub repository. Pick a folder that is.` });
+    await this.client!.send(chat, { text: `Connected ${repo ?? 'a workspace'}: I work in ${shown(dir)}.` });
   }
 
   /** Whether a project that holds both the owner and this agent links the repository, in lower case (D-050, D-108). */
@@ -1400,17 +1444,22 @@ export class Plugin {
     if (resume && own !== !!conversation.ownSetup) throw new Error(SANDBOX.on ? `You turned your own setup ${own ? 'on' : 'off'} for ${harness.name} since this conversation started. Switch it under the shield below the box, or start a new one.` : 'This conversation started in WebChat’s sandbox, which no longer runs. Start a new chat: it runs in your own setup.');
     conversation.ownSetup = own;
     // A project that links no repository asks about its board alone, in an empty folder (R-038).
-    const { repo } = conversation;
-    const folder = repo ? await this.folderFor(repo, signal, () => this.client!.send(conversation.chat, { text: noCopy(repo), prompt: { kind: 'nocopy', to: conversation.root } })) : undefined;
+    const { repo, workspace } = conversation;
+    const space = workspace ? this.spaces.get(workspace) : undefined;
+    if (workspace && !space) throw new Error('That folder is no longer connected on this laptop. Add it again under Add folder.');
+    // A workspace may hold no git, so it runs only in the owner's own setup, which makes no scratch copy (D-185).
+    if (space && !own) throw new Error('A workspace runs only in your own setup.');
+    const checkout = !space && repo ? await this.folderFor(repo, signal, () => this.client!.send(conversation.chat, { text: noCopy(repo), prompt: { kind: 'nocopy', to: conversation.root } })) : undefined;
+    const folder = space ?? checkout;
     // Sessions outside WebChat claim with draft pull requests, which the sandboxed shell cannot list (R-041).
     // An own session's turn also compares what its folder changes with the drafts (R-074).
-    const listing = folder && openPulls(folder.repo, own ? 'number,title,headRefName,body,files' : undefined);
+    const listing = folder?.repo ? openPulls(folder.repo, own ? 'number,title,headRefName,body,files' : undefined) : undefined;
     const board = await this.board(conversation.project);
     // A prompt with neither a project nor a repository runs in an empty folder, with no board.
     if (!folder && conversation.project !== undefined && !board) throw new Error('I am not in that project, so I cannot read its board. Add me to it, then ask again.');
     // Every turn fetches, so a reply after a merge reads the merged code, not the first turn's. In
     // their own setup the turn works in their folder as it stands, which nothing here moves.
-    const base = folder && !own ? await this.fetchBase(folder).catch(() => {
+    const base = checkout && !own ? await this.fetchBase(checkout).catch(() => {
       throw new Error('The laptop could not get your team’s code from GitHub. Check that it is online, then ask again.');
     }) : undefined;
     // In their own setup the turn works in their folder, so it makes no copy: one without git would
@@ -1595,9 +1644,8 @@ export class Plugin {
     return { repo, number };
   }
 
-  /** Writes the mark that names a repository's folder, and reads the marks again when this process serves. */
-  private async mark(repo: string, dir: string) {
-    const mark = markOf(this.options.dataDir, repo);
+  /** Writes a folder's mark, a repository's or a workspace's, and reads the marks again when this process serves. */
+  private async writeMark(mark: string, dir: string) {
     await fs.mkdir(path.dirname(mark), { recursive: true, mode: 0o700 });
     await fs.writeFile(mark, dir);
     if (this.client) await this.scan();
