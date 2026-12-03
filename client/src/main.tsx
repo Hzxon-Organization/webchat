@@ -7,6 +7,8 @@ import './layers.css';
 import './colorMode';
 
 void registerServiceWorker();
+// The desktop app on macOS hides its title bar, so the page keeps a strip that drags the window (D-186).
+if (window.webchatDesktop?.titleBar) document.documentElement.dataset.titleBar = '';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -1,0 +1,31 @@
+/* The left padding clears macOS's traffic lights, which desktop/main.ts places at x 16 (D-186). */
+@layer app {
+  .bar {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 40px;
+    padding: 0 8px 0 84px;
+    -webkit-app-region: drag;
+    user-select: none;
+  }
+
+  .bar button {
+    -webkit-app-region: no-drag;
+  }
+
+  .forward {
+    transform: scaleX(-1);
+  }
+
+  .title {
+    margin-left: 12px;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

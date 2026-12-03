@@ -50,6 +50,8 @@ function open() {
     // Wider than the page's phone layout, which starts at 760 pixels.
     minWidth: 800,
     minHeight: 560,
+    // On macOS the page draws the title bar, under the traffic lights (D-186); TitleBar.module.css clears them.
+    ...(process.platform === 'darwin' && { titleBarStyle: 'hidden' as const, trafficLightPosition: { x: 16, y: 14 } }),
     backgroundColor: nativeTheme.shouldUseDarkColors ? BACKGROUND.dark : BACKGROUND.light,
     webPreferences: {
       preload: path.join(import.meta.dirname, 'preload.cjs'),
