@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.22.0](https://github.com/Hzxon/webchat/compare/v0.21.0...v0.22.0) (2026-12-03)
+
+
+### Features
+
+* **client:** Replace Astryx with CSS Modules ([#388](https://github.com/Hzxon/webchat/issues/388)) ([2271644](https://github.com/Hzxon/webchat/commit/22716440d6f8d50d4e1322549a9a790900fdbf5b))
+* **client:** Trim and tune the chat's animations ([#384](https://github.com/Hzxon/webchat/issues/384)) ([495e33c](https://github.com/Hzxon/webchat/commit/495e33c824b2a304605d87714a964712006c31b8))
+* **desktop:** Connect a folder picked in the app ([#377](https://github.com/Hzxon/webchat/issues/377)) ([5a62f9c](https://github.com/Hzxon/webchat/commit/5a62f9c65d2191bd2e2d5d15862b7bcf0a05e90f))
+* **desktop:** Keep the app open, show load errors ([#380](https://github.com/Hzxon/webchat/issues/380)) ([aa7af7e](https://github.com/Hzxon/webchat/commit/aa7af7eec968b9ba82a33a1d7c9e51ee48605d48))
+* **desktop:** Let an agent drive a test copy ([#379](https://github.com/Hzxon/webchat/issues/379)) ([388e103](https://github.com/Hzxon/webchat/commit/388e1035daa6f35569ad390c7ec68e39aea200f1))
+
+
+### Bug Fixes
+
+* **agents:** Answer teammates only on API billing ([#387](https://github.com/Hzxon/webchat/issues/387)) ([a6c2386](https://github.com/Hzxon/webchat/commit/a6c2386b8434b6bb3b3fbf841781fa7295d74653))
+* **agents:** Clean up the agent screens in the app ([#382](https://github.com/Hzxon/webchat/issues/382)) ([a96292f](https://github.com/Hzxon/webchat/commit/a96292f015ecedc264f3fc8cdade6551c9244ce2))
+* **client:** Fit notifications to the desktop app ([#381](https://github.com/Hzxon/webchat/issues/381)) ([646b366](https://github.com/Hzxon/webchat/commit/646b366cb9d66c3134a6fdb03f0b62e157c032c1))
+* **client:** Polish sidebar, sign-in and board UI ([#383](https://github.com/Hzxon/webchat/issues/383)) ([c3509a2](https://github.com/Hzxon/webchat/commit/c3509a2e9cd4226e6468fa1b94d11fd17d573df0))
+* **desktop:** Fix close alerts, Cmd+W, lost agents ([#385](https://github.com/Hzxon/webchat/issues/385)) ([3f44c1e](https://github.com/Hzxon/webchat/commit/3f44c1e51070c3887e979956d1c1ca25187f89fb))
+
+
+### Performance Improvements
+
+* **server:** Send built client files compressed ([#386](https://github.com/Hzxon/webchat/issues/386)) ([10392fe](https://github.com/Hzxon/webchat/commit/10392feed774999827ac8390a6ef1628ac78c39a))
+
 ## [0.21.0](https://github.com/Hzxon/webchat/compare/v0.20.0...v0.21.0) (2026-12-02)
 
 
