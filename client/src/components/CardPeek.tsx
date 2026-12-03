@@ -87,7 +87,8 @@ export function CardPeek({
       {/* Each pane scrolls on its own, so the run's newest step and its question stay in view; on a phone the whole peek scrolls. */}
       <div className="peek-body">
         <article className="peek-card">
-          <div className="peek-switch" title={editOff}>
+          <div className="peek-switch">
+            {editOff && <span className="board-why">{editOff}</span>}
             <SegmentedControl
               label="Show the card as"
               size="sm"

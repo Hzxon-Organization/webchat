@@ -172,7 +172,9 @@
 }
 
 .board-lane-head,
-.board-group-head {
+.board-group-head,
+.board-lane-head h3,
+.board-group-head h3 {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -183,6 +185,10 @@
 
 .board-lane-head {
   padding: 8px 4px 4px 12px;
+}
+
+.board-lane-head h3 {
+  flex: 1;
 }
 
 .board-lane-head .board-count {
@@ -452,7 +458,7 @@
   background: var(--lane);
 }
 
-.board-group-head .board-count {
+.board-group-head h3 {
   margin-right: auto;
 }
 
@@ -683,7 +689,10 @@
 
 .peek-switch {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
+  gap: 8px;
   margin-bottom: 16px;
 }
 
@@ -691,6 +700,10 @@
   margin: 0 0 18px;
   font-size: 22px;
   line-height: 1.25;
+}
+
+.peek-error {
+  margin-bottom: 16px;
 }
 
 .peek-line {
@@ -724,6 +737,12 @@
 }
 
 /* Where the user's latest run of the card stands (R-027), and the card's moves and reviews. */
+/* Why a control beside it is off: a disabled control's title reaches no touch or keyboard user. */
+.board-why {
+  color: var(--muted);
+  font-size: 13px;
+}
+
 .board-card-run {
   display: flex;
   flex-wrap: wrap;
