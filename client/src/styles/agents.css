@@ -222,6 +222,17 @@
   background: var(--sidebar);
 }
 
+/* On a wide screen the details float beside the timeline, as a card as tall as what it holds. */
+@media (min-width: 761px) {
+  .agents-rail {
+    align-self: flex-start;
+    max-height: calc(100% - 24px);
+    margin: 12px 12px 12px 0;
+    border: 1px solid var(--line);
+    border-radius: calc(var(--radius) * 2);
+  }
+}
+
 @media (max-width: 760px) {
   .agents-session {
     flex-direction: column;
