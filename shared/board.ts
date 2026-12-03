@@ -5,7 +5,7 @@
 // and shared/overlap.ts, which imports only types, so the page, the agent and the tests load it.
 import type { DocContent } from './e2ee.js';
 import type { CheckVerdict, DocRevisionDTO, UserDTO } from './types.js';
-import { cardKey } from './overlap.js';
+import { cardKey, CHOICE } from './overlap.js';
 
 export type CardKind = 'D' | 'R' | 'K' | 'Q';
 
@@ -160,6 +160,9 @@ export function parseCard(section: DocSection): Card {
 
 export const CHECKED = /^Checked:(.*)$/m;
 
+/** A member's ask that the owner mark the card ready, which marking it ready removes. */
+export const ASKED = /^Asked: \d{4}-\d{2}-\d{2}\. @\S+ asks its owner to mark it ready\.$/gm;
+
 /** The session a card was drafted in, which only its owner's pane opens (R-071). */
 export const SESSION = /^Session: ([\w-]{1,64})$/m;
 
@@ -174,13 +177,25 @@ export interface Check {
 
 const CHECK_LINE = /^\d{4}-\d{2}-\d{2}, (clear|duplicate|conflict)((?: (?:[DRKQ]-\d{1,6}|#\d{1,7}))*), text ([0-9a-f]{8})\./;
 /**
+ * Why a card may not go on the board, be taken or run, or undefined once a check that holds says
+ * clear (R-089). Only a new check lifts it. The server cannot read a card, so the page and the agent
+ * hold this, each for what it does.
+ */
+export function checkBlock({ check }: Pick<Card, 'check'>) {
+  if (!check?.holds) return 'No agent’s check read this card as it is. Ask your agent to check it again.';
+  if (check.verdict !== 'clear')
+    return `The check found it ${check.verdict === 'conflict' ? 'goes against' : 'repeats'} ${check.related.join(', ')}. Change it or the card it names, then check it again.`;
+}
+
+/**
  * The hash a Checked line names, of the title and the body's non-blank lines bar the marks. It
  * only tells an edited card from the one checked: anyone may rewrite a card (D-148), so it guards
  * against mistakes, not people, and FNV-1a keeps `parseCard` synchronous.
  */
 export function checkHash(title: string, body: string) {
-  // Lines a page writes without anyone changing what a card asks: the check's own, reviews and the session it came from.
-  const marks = [CHECKED, REVIEW, SESSION];
+  // Lines a page writes without anyone changing what a card asks: the check's own, reviews, the session it came from,
+  // an ask to mark it ready and an overlap choice, so neither blocks a card the check cleared (R-089).
+  const marks = [CHECKED, REVIEW, SESSION, new RegExp(ASKED.source), CHOICE];
   const lines = body.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !marks.some((m) => m.test(l)));
   let hash = 0x811c9dc5;
   for (const c of [title.trim(), ...lines].join('\n')) hash = Math.imul(hash ^ c.codePointAt(0)!, 0x01000193) >>> 0;

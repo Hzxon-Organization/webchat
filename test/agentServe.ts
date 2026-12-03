@@ -15,7 +15,7 @@ import { TALK_ONLY } from '../agent/conversations.ts';
 import { newKeyId, newPairingCode, pairingId, openPicks, textHash, permitHash, type MessageContent } from '../shared/e2ee.ts';
 import { briefText, harnessRow, LIMITS, type CardDraftDTO, type RunReport, type CreateProjectResponse, type PermitDTO, type PromptDTO, type RunRequest, type SetupChoice } from '../shared/types.ts';
 import { FAKE_CLAUDE, FAKE_CODEX } from './fakes.ts';
-import { sh, git, connect, disconnect, FAKE_GH, newChatKey, withEnv, setEnv, waitFor, approve } from './agentHelpers.ts';
+import { sh, git, connect, disconnect, FAKE_GH, newChatKey, withEnv, setEnv, waitFor, approve, clearLine, K7 } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
 
 export function serveTests(w: World) {
@@ -109,11 +109,11 @@ export function serveTests(w: World) {
           ...board,
           revisions: [
             { section: 'title', envelope: await w.alice.sealDoc(board, 'title', { text: 'Roadmap', board: 'roadmap' }) },
-            { section, envelope: await w.alice.sealDoc(board, section, { text: '### K-7: Sums are off by one\n\nStatus: Open.', pos: 1 }) },
+            { section, envelope: await w.alice.sealDoc(board, section, { text: K7, pos: 1 }) },
           ],
         });
         // The hash of the brief Alice saw: the card, and no decisions on this board (D-105).
-        const brief = await textHash(briefText('### K-7: Sums are off by one\n\nStatus: Open.', []));
+        const brief = await textHash(briefText(K7, []));
         const today = new Date().toISOString().slice(0, 10);
         // The claim-tag workflow deletes a claim's tag when its pull request merges or closes; here nothing does, so each request starts with the card free.
         const freeClaims = (bare = origin) => sh('git', ['--git-dir', bare, 'for-each-ref', '--format=%(refname)', 'refs/tags/claim']).then(({ stdout }) => Promise.all(stdout.split('\n').filter(Boolean).map((ref) => sh('git', ['--git-dir', bare, 'update-ref', '-d', ref]))));
@@ -467,7 +467,7 @@ export function serveTests(w: World) {
         await withEnv({ FAKE_CLAUDE_ANSWER: JSON.stringify({ reply: 'Here is the change.', drafts: [card, decision] }), FAKE_CLAUDE_COMMIT: '0' }, () =>
           tell({ kind: 'reply', to: prompted, sentAt: Date.now() }, 'Draft a change to K-7.'),
         );
-        const seen = await textHash('### K-7: Sums are off by one\n\nStatus: Open.');
+        const seen = await textHash(K7);
         assert.deepEqual((await w.alice.sync()).filter((m) => m.senderId === agent.id).map((m) => [m.content?.text, m.content?.prompt]), [
           ['Here is the change.', { kind: 'answer', to: prompted }],
           [
@@ -923,7 +923,7 @@ export function serveTests(w: World) {
         // takes it, as a claimed one is; once that card is Done, it runs (docs/roadmap/new-after-edge.md).
         await w.alice.sync();
         const boardDoc = w.alice.docs.find((d) => d.id === board.id)!;
-        const [k7Text, contract] = ['### K-7: Sums are off by one\n\nStatus: Open.', newKeyId().slice(0, 11)];
+        const [k7Text, contract] = [K7, newKeyId().slice(0, 11)];
         const afterK12 = (status: string, removed = false) => w.alice.editSection(boardDoc, contract, () => ({ text: `### K-12: Totals type\n\nStatus: ${status}.`, pos: 2, removed }));
         await afterK12('Ready');
         await w.alice.editSection(boardDoc, section, () => ({ text: `${k7Text}\n\nAfter: K-12`, pos: 1 }));
@@ -932,6 +932,11 @@ export function serveTests(w: World) {
         assert.deepEqual((await runK7()).said.map((r) => r.text), ['I could not run K-7: K-7 waits for K-12, which must be Done or Fixed first. Start it once they are.']);
         assert.equal((await turns()).length, turnsBeforeAfter, 'no Claude ran for it');
         await afterK12('Done on 2026-11-18');
+        await plugin.client!.sync();
+        // The After line came after the check, so no check read K-7 as it is, and no run starts (R-089).
+        assert.deepEqual((await runK7()).said.map((r) => r.text), ['I could not run K-7: No agent’s check read this card as it is. Ask your agent to check it again.']);
+        assert.equal((await turns()).length, turnsBeforeAfter, 'no Claude ran for it');
+        await w.alice.editSection(boardDoc, section, () => ({ text: `### K-7: Sums are off by one\n\nStatus: Open.\n\n${clearLine('Sums are off by one', 'After: K-12')}\n\nAfter: K-12`, pos: 1 }));
         await plugin.client!.sync();
         const afterDone = await runK7({ FAKE_CLAUDE_CHECK: JSON.stringify({ outcome: 'stale', status: 'Done', note: 'sum.js adds exactly already.', checked: 'Read K-7.' }) });
         assert.equal(afterDone.said[0]?.text, 'I am on K-7: Sums are off by one', 'K-12 is Done, so K-7 runs');
@@ -946,7 +951,7 @@ export function serveTests(w: World) {
         assert.deepEqual(stale.said[1]!.run.card, {
           kind: 'K',
           title: 'Sums are off by one',
-          body: '',
+          body: clearLine('Sums are off by one'),
           status: `Done on ${today}: sum.js adds exactly already`,
           checked: 'Read K-7 and sum.js on main.',
           replaces: { card: 'K-7', doc: board.id, section, seen: await textHash((await k7Now()).trim()) },

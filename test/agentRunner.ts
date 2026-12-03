@@ -11,7 +11,7 @@ import { callRoom, connectRunner, Room, type RoomStatus } from '../agent/room.ts
 import { newKeyId, newPairingCode, textHash } from '../shared/e2ee.ts';
 import { briefText, type CreateProjectResponse } from '../shared/types.ts';
 import { FAKE_CODEX } from './fakes.ts';
-import { sh, git, connect, FAKE_GH, newChatKey, withEnv, setEnv, waitFor, approve } from './agentHelpers.ts';
+import { sh, git, connect, FAKE_GH, newChatKey, withEnv, setEnv, waitFor, approve, K7 } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
 
 export function runnerTests(w: World) {
@@ -145,7 +145,7 @@ export function runnerTests(w: World) {
       await w.alice.sync();
       const board = { id: newKeyId(), conversationId: general };
       const section = newKeyId().slice(0, 11);
-      const card = '### K-7: Sums are off by one\n\nStatus: Open.';
+      const card = K7;
       await w.alice.request('POST', '/docs', {
         ...board,
         revisions: [
