@@ -840,6 +840,29 @@ function BoardColumnView({
             (kind !== 'again' || card.reviews.some((r) => r.answer === 'accepted')),
         )
       : [];
+    // Why a move is off, or nothing when it is on.
+    const offWhy = (kind: (typeof MOVES)[number][0]) =>
+      moved(card, kind, me!) !== null
+        ? undefined
+        : kind === 'ask'
+          ? 'You asked already'
+          : kind === 'review'
+            ? 'An agent or a pull request runs it'
+            : card.owner === undefined
+              ? 'It has no owner'
+              : card.owner !== meId
+                ? `Only ${whom(card.owner)} can`
+                : kind === 'again'
+                  ? 'Answer every requested change first'
+                  : openChange(card.reviews)
+                    ? 'A requested change is open'
+                    : 'It needs an approval';
+    // The moves that are off, grouped by why, for the note beside them: a disabled button's title reaches no touch or keyboard user.
+    const off = new Map<string, string[]>();
+    for (const [kind, label] of moves) {
+      const why = offWhy(kind);
+      if (why) off.set(why, [...(off.get(why) ?? []), label]);
+    }
     // Members who are people and have no line on the card yet, whom anyone may ask for a review.
     const askable =
       canMove && inReview
@@ -863,6 +886,7 @@ function BoardColumnView({
         ...(need ? [{ tone: 'warn' as const, label: NEEDS[need] }] : cardRun ? [{ tone: RUN_STATES[cardRun.state][0], label: RUN_STATES[cardRun.state][1] }] : []),
         ...(card.waits ? [{ tone: 'muted' as const, label: waitingFace(card.waits) }] : card.status.startsWith(WAITING) ? [{ tone: 'muted' as const, label: WAITING }] : []),
         ...(verdict ? [{ tone: 'muted' as const, label: REVIEWS[verdict][1] }] : []),
+        ...(lock ? [{ tone: 'warn' as const, label: `${nameOf(lock.userId)} is editing` }] : []),
       ];
       const props = {
         title: titleOf(card),
@@ -911,21 +935,7 @@ function BoardColumnView({
               </button>
             )}
             {moves.map(([kind, label]) => {
-              const ok = moved(card, kind, me!) !== null;
-              const why =
-                kind === 'ask'
-                  ? 'You asked already'
-                  : kind === 'review'
-                    ? 'An agent or a pull request runs it'
-                    : card.owner === undefined
-                      ? 'It has no owner'
-                      : card.owner !== meId
-                        ? `Only ${whom(card.owner)} can`
-                        : kind === 'again'
-                          ? 'Answer every requested change first'
-                          : openChange(card.reviews)
-                            ? 'A requested change is open'
-                            : 'It needs an approval';
+              const ok = !offWhy(kind);
               const act = () =>
                 kind === 'ask'
                   ? ask(card, card.owner!, 'ask', 'ready', `Asks you to mark ${card.cardId} ready: ${card.title}`)
@@ -946,19 +956,18 @@ function BoardColumnView({
                   type="button"
                   className="btn btn-secondary sm"
                   disabled={!ok}
-                  title={
-                    ok
-                      ? kind === 'ask'
-                        ? 'Sends the card’s owner a message asking them to mark it ready'
-                        : undefined
-                      : why
-                  }
+                  title={ok && kind === 'ask' ? 'Sends the card’s owner a message asking them to mark it ready' : undefined}
                   onClick={() => run(act())}
                 >
                   {label}
                 </button>
               );
             })}
+            {off.size > 0 && (
+              <span className="board-why">
+                {[...off].map(([why, labels]) => `${labels.join(', ')}: ${why}.`).join(' ')}
+              </span>
+            )}
           </p>
         )}
         {chooses && waits && (
@@ -996,8 +1005,9 @@ function BoardColumnView({
             )}
           </p>
         ))}
+        {/* A div, as the Select inside renders a div, which a p cannot hold. */}
         {(reviewer || askable.length > 0) && (
-          <p className="board-card-run">
+          <div className="board-card-run">
             {reviewer && changes === null && (
               <>
                 <button type="button" className="btn btn-secondary sm" onClick={() => run(move(card, 'approve'))}>
@@ -1066,7 +1076,7 @@ function BoardColumnView({
                 </button>
               </>
             )}
-          </p>
+          </div>
         )}
         {/* A card drafted in a session names it; only its owner has the session, in their pane (R-071). */}
         {threads.some((t) => t.root === sessionOf(card.body)) && (
@@ -1146,7 +1156,6 @@ function BoardColumnView({
       type="button"
       className="board-quiet-button"
       aria-pressed={finished}
-      aria-label={`${finished ? 'Hide' : 'Show'} ${done.cards.length} ${done.name.toLowerCase()}`}
       onClick={() => {
         setFinished(!finished);
         if (!finished) setTab(done.group);
