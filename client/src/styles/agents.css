@@ -793,6 +793,15 @@
   line-height: 22px;
 }
 
+/* Beside the model button on a phone, the placeholder stays one line and ends in an ellipsis. Chromium
+   draws the ellipsis only when the empty box and its placeholder both clip. */
+.composer-row.agents-pill textarea:placeholder-shown,
+.composer-row.agents-pill textarea::placeholder {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .agents-chip-row {
   display: flex;
   flex-wrap: wrap;
