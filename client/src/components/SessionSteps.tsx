@@ -79,7 +79,7 @@ export function SessionSteps({ events }: { events: SessionEventDTO[] }) {
     else groups.push([event]);
   }
   return (
-    <div className={styles.stack2}>
+    <div className={`${styles.stack2} ${styles.steps}`}>
       {groups.map((group, i) =>
         FOLDS.has(group[0]!.kind) ? (
           <Collapsible key={i} trigger={foldLine(group)}>
