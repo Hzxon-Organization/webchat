@@ -38,8 +38,8 @@ declare global {
       /** The local channel (R-077), in an app from before it missing. */
       deliver?(message: MessageDTO): Promise<void>;
       onAgent?(listener: (method: string, params: unknown) => void): void;
-      /** Add folder in the app's own folder window (R-082), in an app from before it missing. */
-      pickFolder?(): Promise<{ ok: boolean; text: string }>;
+      /** New project's Choose… in the app's own folder window (R-082), in an app from before it missing. */
+      pickFolder?(): Promise<{ ok: boolean; text: string; folder?: string }>;
       /** Whether the app's window shows (D-179), in an app from before it missing. */
       onShown?(listener: (shown: boolean) => void): void;
       /** Whether the window has no title bar of its own, so the page draws one (D-186). */
@@ -172,7 +172,7 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
     setError('');
     try {
       const agent = await connectAgent(code, keys!, name.trim(), [...picked]);
-      // Paired through the app, it is the app's own agent, which Add folder shows as This computer.
+      // Paired through the app, it is the app's own agent, which New project shows as This computer.
       if (handed?.ok) rememberAppAgent(agent.id);
       const joined = sorted.filter((p) => picked.has(p.id)).map((p) => p.name);
       setDone({ name: agent.displayName, projects: joined.join(', ') || 'No team yet' });
