@@ -657,6 +657,10 @@
   line-height: 1.25;
 }
 
+.peek-error {
+  margin-bottom: 16px;
+}
+
 .peek-line {
   margin: 22px 0;
   border: 0;
