@@ -209,6 +209,8 @@ export interface SessionEventDTO {
   kind: 'thinking' | 'read' | 'search' | 'command' | 'edit' | 'tool' | 'text' | 'plan';
   /** Its line: the command, the file, the pattern or the tool, or the text's first line. */
   title: string;
+  /** A command's one line in the harness's own words, such as Claude Code's description of it. */
+  label?: string;
   /** The reasoning, the text, a command's output, an edit's change, or a plan's steps as `[x] Step` lines, cut to its end. */
   detail?: string;
   at: number;

@@ -73,7 +73,7 @@ export function partialReply(json: string) {
 }
 
 /** A step cut to `LIMITS`, its detail kept at its end, where a command's output ends. */
-export const cutStep = (s: SessionEventDTO): SessionEventDTO => ({ ...s, title: s.title.slice(0, LIMITS.eventTitleLength), ...(s.detail && { detail: s.detail.slice(-LIMITS.eventDetailLength) }) });
+export const cutStep = (s: SessionEventDTO): SessionEventDTO => ({ ...s, title: s.title.slice(0, LIMITS.eventTitleLength), ...(s.label && { label: s.label.slice(0, LIMITS.eventTitleLength) }), ...(s.detail && { detail: s.detail.slice(-LIMITS.eventDetailLength) }) });
 
 /** One turn: `message` goes on stdin, never in arguments, which `ps` shows. */
 export interface Turn {
