@@ -42,6 +42,8 @@ declare global {
       pickFolder?(): Promise<{ ok: boolean; text: string }>;
       /** Whether the app's window shows (D-179), in an app from before it missing. */
       onShown?(listener: (shown: boolean) => void): void;
+      /** Whether the window has no title bar of its own, so the page draws one (D-186). */
+      titleBar?: boolean;
     };
   }
 }

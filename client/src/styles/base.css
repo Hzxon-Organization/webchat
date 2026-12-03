@@ -34,6 +34,8 @@
   --backdrop: rgb(20 18 11 / 0.5);
   --quote-bg: rgb(38 37 30 / 0.05);
   --quote-hover: rgb(38 37 30 / 0.09);
+  --scrollbar: rgb(38 37 30 / 0.22);
+  --scrollbar-hover: rgb(38 37 30 / 0.4);
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --radius: 6px;
   color-scheme: light;
@@ -73,6 +75,8 @@
   --backdrop: rgb(0 0 0 / 0.6);
   --quote-bg: rgb(255 255 255 / 0.06);
   --quote-hover: rgb(255 255 255 / 0.1);
+  --scrollbar: rgb(255 255 255 / 0.2);
+  --scrollbar-hover: rgb(255 255 255 / 0.35);
   color-scheme: dark;
 }
 
@@ -98,6 +102,38 @@ body {
   color: var(--text);
   font: 14px/1.35 system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
+}
+
+/* A thin rounded thumb with no track, as macOS draws its overlay scroll bars. Firefox, which has no
+   ::-webkit-scrollbar, gets the thin standard bar; Chromium ignores these pseudo-elements once
+   scrollbar-width is set, so only Firefox sets it. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: var(--scrollbar) padding-box;
+}
+
+@media (hover: hover) {
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--scrollbar-hover);
+  }
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar) transparent;
+  }
 }
 
 /* A dialog takes the browser's CanvasText, not the body's color. iOS 15 drew a card's text in the

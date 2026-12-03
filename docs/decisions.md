@@ -2759,3 +2759,15 @@ names a newer release, at start or from the menu, it asks the owner, then runs t
 elsewhere opens the release's page instead. Why: Squirrel.Mac may refuse an ad-hoc signed update
 (K-99), and the install line is the road every Mac copy came by (D-173). Cost: the update trusts
 GitHub's release over HTTPS, as the install line does, without electron-updater's checksum.
+
+### D-186: The desktop app draws its own title bar on macOS
+
+Status: Proposed 2026-12-03.
+
+On macOS the window hides its title bar (`titleBarStyle: 'hidden'`) and keeps the traffic lights.
+The preload tells the page `titleBar: true`, and the page draws a 40-pixel bar over the rail and
+the frame: Toggle sidebar, Back, Forward and the open view's name. The bar drags the window and
+its buttons do not. Before the chats load, and on the offline page, a 40-pixel strip drags it.
+Windows and Linux keep the system's bar. Why: one bar in the page's own colors, as other Mac apps
+draw, with history and the sidebar at hand. Cost: a new app showing a page from before this change
+has no drag strip and the traffic lights sit over the rail, so the server ships first.

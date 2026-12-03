@@ -14,6 +14,8 @@ if (location.origin === origin) {
     deliver: (message: unknown) => electron.ipcRenderer.invoke('webchat:deliver', message),
     onAgent: (listener: (method: string, params: unknown) => void) => electron.ipcRenderer.on('webchat:agent', (_event, method: string, params: unknown) => listener(method, params)),
     // Whether the window shows: hidden, the page still reports itself visible and focused (D-179).
+    // On macOS the window hides its title bar, so the page draws its own (D-186).
+    titleBar: process.platform === 'darwin',
     onShown: (listener: (shown: boolean) => void) => electron.ipcRenderer.on('webchat:shown', (_event, shown: boolean) => listener(shown)),
   });
 }

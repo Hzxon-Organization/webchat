@@ -28,6 +28,7 @@ import { Banner } from '../ui/Banner';
 import { IconButton } from '../ui/IconButton';
 import { BackIcon, BellIcon, CloseIcon, FolderIcon, NewChatIcon, PlusIcon, SearchIcon } from './icons';
 import { AgentBrief } from './AgentBrief';
+import { Avatar } from './Avatar';
 import { AgentDialog } from './AgentDialog';
 import { AgentAsks } from './AgentAsks';
 import { AgentSetup } from './AgentSetup';
@@ -172,11 +173,13 @@ export function AgentsView() {
   );
 }
 
-/** The open conversation's head: its title, where it runs, and its card on the board. */
+/** The open conversation's head, as a path: its project, then its title. Where it runs shows on hover. */
 function ThreadHead({ thread, agent, onBack }: { thread: Thread; agent: UserDTO | undefined; onBack: () => void }) {
   const docs = useAppState((s) => s.docs);
   const conversations = useAppState((s) => s.conversations);
+  const projects = useAppState((s) => s.projects);
   const card = thread.kind === 'card' ? threadCard(thread, docs, conversations) : undefined;
+  const project = projects[card?.projectId ?? thread.project ?? -1];
   // Where it runs, as "Ann's laptop · Claude Code"; a proposal is its repository's.
   const where =
     thread.kind === 'proposal'
@@ -185,9 +188,11 @@ function ThreadHead({ thread, agent, onBack }: { thread: Thread; agent: UserDTO 
   return (
     <header className="agents-head">
       <span className="agents-back"><IconButton variant="ghost" label="Back to the list" icon={<BackIcon />} onClick={onBack} /></span>
-      <div className="agents-head-text">
+      <div className="agents-head-text" title={where}>
+        {project ? <Avatar name={project.name} seed={project.id + 5} size={22} square /> : <FolderIcon width={18} height={18} />}
+        <span>{project?.name ?? (thread.repo ? short(thread.repo) : 'No project')}</span>
+        <span aria-hidden="true">/</span>
         <strong>{titleOf(thread)}</strong>
-        <span>{where}</span>
       </div>
       {card && (
         <button type="button" className="btn btn-secondary" onClick={() => actions.setBoardOpen(card.projectId, card.section)}>
