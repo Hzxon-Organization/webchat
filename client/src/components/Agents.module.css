@@ -104,8 +104,8 @@
   }
 
   .bar {
+    position: relative;
     height: 4px;
-    overflow: hidden;
     border-radius: 2px;
     background: var(--line);
   }
@@ -113,7 +113,18 @@
   .bar > span {
     display: block;
     height: 100%;
+    border-radius: inherit;
     background: var(--muted);
+  }
+
+  /* How far the limit's window has run: a share past it is used faster than the window runs. */
+  .bar > .tick {
+    position: absolute;
+    top: -4px;
+    bottom: -4px;
+    width: 1px;
+    border-radius: 0;
+    background: var(--text);
   }
 
   /* Its top stays put while the steps change its height; centred, it jumped with each one. */

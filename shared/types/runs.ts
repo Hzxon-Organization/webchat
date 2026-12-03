@@ -195,8 +195,12 @@ export interface SessionAboutDTO {
   hooks?: number;
   mcp?: string[];
   context?: number;
-  /** How much of the plan's usage limits is used, 0 to 100: the 5-hour window and the week, as the harness reports them. */
-  limits?: { session?: number; week?: number };
+  /** How much of the plan's usage limits is used, 0 to 100: the 5-hour window, the week, and the week of one model, which Claude Code calls the Fable limit, as the harness reports them. */
+  limits?: { session?: number; week?: number; fable?: number };
+  /** When each of those windows ends, in seconds since 1970. */
+  ends?: { session?: number; week?: number; fable?: number };
+  /** The model's context window, in tokens, which `context` fills. */
+  window?: number;
   /** The harness's own commands and skills, which the box offers after a slash. */
   commands?: string[];
 }
