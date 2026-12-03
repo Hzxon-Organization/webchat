@@ -33,9 +33,17 @@
     align-self: stretch;
   }
 
+  /* The session's details: each part a section of its own, split by a line. */
   .details {
-    gap: 16px;
-    padding: 16px;
+    gap: 0;
+  }
+
+  .details > * {
+    padding: 14px 16px;
+  }
+
+  .details > * + * {
+    border-top: 1px solid var(--line);
   }
 
   /* A folded run of steps: one line each, in a box, each opening to its output. */
