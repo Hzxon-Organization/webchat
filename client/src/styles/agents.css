@@ -228,42 +228,19 @@
   background: var(--sidebar);
 }
 
-/* On a wide screen the details float over the timeline's right edge, as a card as tall as what it
-   holds. The column and the reply box share one width that fits beside them, 336px less than the
-   timeline, and one left edge, so opening them only moves the two left, as far as they must. Below
-   480px wide they narrow instead. */
+/* On a wide screen the details sit beside the timeline, as a card as tall as what it holds. The
+   reply box takes the message column's edges, so the two stay one column, centered in the timeline. */
 @media (min-width: 761px) {
-  .agents-session {
-    position: relative;
-    --rail: 0px;
-  }
-
-  .agents-session:has(> .agents-rail:not(.is-toggled)) {
-    --rail: 304px;
-  }
-
   .agents-rail {
-    position: absolute;
-    top: 0;
-    right: 0;
-    z-index: 1;
+    align-self: flex-start;
     max-height: calc(100% - 20px);
     margin: 8px 12px 12px 0;
     border: 1px solid var(--line);
     border-radius: calc(var(--radius) * 2);
   }
 
-  .agents-session > .messages:not(.is-panel) {
-    --col: min(768px, 88%, max(100% - 336px, 480px), 100% - var(--rail) - 32px);
-    --left: max(16px, min((100% - var(--col)) / 2, 100% - var(--rail) - var(--col) - 16px));
-  }
-
-  .agents-session > .messages:not(.is-panel) > div {
-    padding-inline: var(--left) calc(100% - var(--col) - var(--left));
-  }
-
   .agents-session > .messages:not(.is-panel) > .composer {
-    margin-inline: var(--left) calc(100% - var(--col) - var(--left));
+    margin-inline: max(6%, calc((100% - 768px) / 2));
   }
 
   /* The header's details button hides them here; on a phone it shows them. */
