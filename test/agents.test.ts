@@ -4,7 +4,7 @@ import { ASK_WAIT_MS, harnessRow, type HarnessState } from '../shared/types.ts';
 
 // In a variable, so the tools tsconfig, which has no DOM types, does not typecheck the client module.
 const clientAgents = '../client/src/agents.ts';
-const { agentOf, mentioned, proposalsWaiting, seatFor, threadCard, threadsOf, THREAD_TTL_MS, waitingProposals } = await import(clientAgents);
+const { agentOf, mentioned, proposalsWaiting, seatFor, threadCard, threadsOf, threadTitle, THREAD_TTL_MS, waitingProposals } = await import(clientAgents);
 
 const ME = 1;
 const AGENT = 2;
@@ -140,6 +140,13 @@ describe('Conversations with an agent in client/src/agents.ts (D-102, D-103)', (
     assert.deepEqual(threadCard(run, docs, conversations), { projectId: 4, section: 's' });
     assert.equal(threadCard(run, {}, conversations), undefined, 'a board the page does not hold');
     assert.equal(threadCard(asked, docs, conversations), undefined);
+  });
+
+  test("a conversation's title is a card by its id and title, and a question by all its words", () => {
+    const request = { ...say(ME, {}, 'r1'), prompt: null, text: 'Run K-7: Sums', run: { kind: 'request', card: 'K-7', title: 'Sums', docId: 'd', section: 's', runtime: AGENT, repo: 'team/app', sentAt: 1, hash: 'h' } };
+    const question = { ...say(ME, { kind: 'prompt', sentAt: 1 }, 'q1'), text: 'Run these as four commands' };
+    assert.equal(threadTitle(threadsOf([request], ME, AGENT, {}, 100)[0]), 'K-7: Sums');
+    assert.equal(threadTitle(threadsOf([question], ME, AGENT, {}, 100)[0]), 'Run these as four commands');
   });
 
   test('a run or a question waits for the owner while the laptop has no copy, and works once they have it cloned (R-036)', () => {

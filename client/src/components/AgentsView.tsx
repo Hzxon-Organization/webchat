@@ -16,6 +16,7 @@ import {
   THREAD_STATE,
   threadCard,
   threadProject,
+  threadTitle,
   useAgentThreads,
   useWorkspaces,
   projectsOf,
@@ -38,9 +39,6 @@ import { TerminalSessions } from './TerminalSessions';
 import { NewProject } from './NewProject';
 import { effortsOf, ModelButton, offered, useHarnessPick } from './HarnessPicker';
 import { Popover, SetupButton } from './SessionControls';
-
-/** A conversation's line in the sidebar: a card by its id and title, anything else by its first words. */
-const titleOf = (t: Thread) => t.messages[0]!.text.replace(/^Run /, '');
 
 /** States that wait for the user: a question, a review's go, a plan's go, or a draft to add. */
 const WAITS: ReadonlySet<Thread['state']> = new Set(['asking', 'waiting', 'planned']);
@@ -204,7 +202,7 @@ function ThreadHead({
   const card = thread.kind === 'card' ? threadCard(thread, docs, conversations) : undefined;
   const project = projects[card?.projectId ?? thread.project ?? -1];
   // Where it runs, as "Ann's laptop · Claude Code"; a proposal is its repository's.
-  const title = titleOf(thread);
+  const title = threadTitle(thread);
   const where =
     thread.kind === 'proposal'
       ? `Proposed in ${short(thread.repo)}`
@@ -306,7 +304,7 @@ function AgentsSidebar({
   // Searching narrows every list to the chats whose title holds the words.
   const [query, setQuery] = useState<string | null>(null);
   const q = query?.trim().toLowerCase();
-  const shown = useMemo(() => (q ? all.filter((t) => titleOf(t).toLowerCase().includes(q)) : all), [all, q]);
+  const shown = useMemo(() => (q ? all.filter((t) => threadTitle(t).toLowerCase().includes(q)) : all), [all, q]);
   const [menu, setMenu] = useState<'gear' | 'project' | null>(null);
   const folderProjects = useMemo(() => projectsOf(spaces), [spaces]);
   const toggle = (m: NonNullable<typeof menu>) => setMenu(menu === m ? null : m);
@@ -366,7 +364,7 @@ function AgentsSidebar({
         onClick={() => actions.setAgentsOpen(true, t.root)}
       >
         {start}
-        <span className="agents-row-title">{titleOf(t)}</span>
+        <span className="agents-row-title">{threadTitle(t)}</span>
         {end ?? (pull && <PullMark pull={pull} />)}
       </button>
     );

@@ -27,6 +27,16 @@ export const debugPort = (port: string | undefined, packaged: boolean) => (!pack
 /** For work on the app, the folder the folder window answers with, since DevTools cannot reach a native window; a packaged app always asks (D-178). */
 export const testPick = (dir: string | undefined, packaged: boolean) => (!packaged && dir && path.isAbsolute(dir) ? dir : undefined);
 
+/**
+ * Why the app cannot reach its agent's socket, if it cannot. Electron's Node connects to a Unix
+ * socket only by a path of at most 104 bytes (measured on macOS with Electron's Node 24), though
+ * the agent's Node 26 listens on a longer one, so a long WEBCHAT_AGENT_HOME leaves the page deaf.
+ */
+export const socketProblem = (socket: string, platform: NodeJS.Platform) => {
+  const bytes = Buffer.byteLength(socket);
+  return platform !== 'win32' && bytes > 104 ? `The agent's socket, ${socket}, is ${bytes} bytes long, and this app reaches one of at most 104 bytes, so its page never hears its agent. Set WEBCHAT_AGENT_HOME to a shorter folder.` : undefined;
+};
+
 /** Whether the window may go to the address, rather than stop. */
 export const mayNavigate = (url: string, origin: string) => [origin, GITHUB].includes(originOf(url));
 
