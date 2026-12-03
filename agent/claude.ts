@@ -265,6 +265,9 @@ export function claudeText(output: string, block: { kind?: 'text' | 'answer'; js
   return block.kind === 'text' ? block.json : partialReply(block.json);
 }
 
+/** Claude Code's permission modes, by the names its own mode switch shows. */
+const CLAUDE_MODES: Record<string, string> = { default: 'Default', acceptEdits: 'Accept edits', plan: 'Plan', auto: 'Auto', dontAsk: "Don't ask", bypassPermissions: 'Bypass permissions' };
+
 /**
  * What one line of Claude Code's output says the session runs with (R-072): its model, plugins,
  * skills and MCP servers from the line that starts it, and the context the newest turn sent from
@@ -272,7 +275,7 @@ export function claudeText(output: string, block: { kind?: 'text' | 'answer'; js
  */
 export function claudeAbout(output: string): SessionAboutDTO | undefined {
   if (!output.includes('"subtype":"init"') && !(output.includes('"type":"assistant"') && output.includes('"usage"'))) return undefined;
-  let event: { type?: string; subtype?: string; model?: unknown; plugins?: unknown; skills?: unknown; mcp_servers?: unknown; slash_commands?: unknown; message?: { usage?: Record<string, unknown> } } | null;
+  let event: { type?: string; subtype?: string; model?: unknown; permissionMode?: unknown; plugins?: unknown; skills?: unknown; mcp_servers?: unknown; slash_commands?: unknown; message?: { usage?: Record<string, unknown> } } | null;
   try {
     event = JSON.parse(output) as typeof event;
   } catch {
@@ -284,7 +287,8 @@ export function claudeAbout(output: string): SessionAboutDTO | undefined {
     const mcp = list(event.mcp_servers)?.map((s) => String((s as { name?: unknown })?.name ?? '')).filter(Boolean);
     // Its own commands and skills, by name, which the box offers after a slash.
     const commands = [...(list(event.slash_commands) ?? []), ...(skills ?? [])].filter((c): c is string => typeof c === 'string');
-    return { ...(typeof event.model === 'string' && { model: event.model }), ...(plugins && { plugins: plugins.length }), ...(skills && { skills: skills.length }), ...(mcp && { mcp }), ...(commands.length && { commands: [...new Set(commands)] }) };
+    const mode = CLAUDE_MODES[String(event.permissionMode)];
+    return { ...(typeof event.model === 'string' && { model: event.model }), ...(mode && { mode }), ...(plugins && { plugins: plugins.length }), ...(skills && { skills: skills.length }), ...(mcp && { mcp }), ...(commands.length && { commands: [...new Set(commands)] }) };
   }
   const usage = event?.type === 'assistant' ? event.message?.usage : undefined;
   if (!usage) return undefined;
