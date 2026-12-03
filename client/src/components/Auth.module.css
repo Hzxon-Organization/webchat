@@ -87,7 +87,7 @@
     display: grid;
     grid-template-rows: auto 1fr auto;
     gap: 32px;
-    padding: 40px 56px;
+    padding: 40px clamp(24px, 4vw, 56px);
     background: var(--sidebar);
   }
 
@@ -197,9 +197,27 @@
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
-    height: 174px;
     padding: 10px;
     container-type: inline-size;
+  }
+
+  /* R-14 shares Ready's cell, so the lanes grow with its title and foot at any width. Every cell is
+     placed by hand, since an auto-placed lane would step around R-14. */
+  .lanes > * {
+    grid-row: 1;
+  }
+
+  .lanes > :nth-child(1),
+  .mover {
+    grid-column: 1;
+  }
+
+  .lanes > :nth-child(2) {
+    grid-column: 2;
+  }
+
+  .lanes > :nth-child(3) {
+    grid-column: 3;
   }
 
   .lanes :global(.board-lane) {
@@ -218,7 +236,6 @@
   }
 
   .lanes .sceneCard {
-    height: 110px;
     gap: 8px;
     padding: 10px 12px;
   }
@@ -227,18 +244,30 @@
     font-size: 13px;
   }
 
-  /* R-15 closes the gap R-14 leaves. */
+  /* Narrow lanes, beside a narrow window's form, give the cards' words the room. */
+  @container (max-width: 420px) {
+    .lanes :global(.board-lane-head),
+    .lanes .sceneCard strong {
+      font-size: 12px;
+    }
+
+    .lanes .sceneCard {
+      padding: 8px;
+    }
+  }
+
+  /* R-15 stretches to R-14's height and closes the gap R-14 leaves. */
   .other {
+    flex: 1;
     animation: close 420ms var(--ease-out) 1000ms backwards;
   }
 
-  /* One lane is a third of the lanes' content box less the two gaps, plus one gap. */
+  /* Placed as Ready's own card. One lane is a third of the lanes' content box less the two gaps,
+     plus one gap. */
   .mover {
     --step: calc((100cqw - 16px) / 3 + 8px);
-    position: absolute;
-    top: 43px;
-    left: 18px;
-    width: calc((100cqw - 16px) / 3 - 16px);
+    align-self: start;
+    margin: 33px 8px 10px;
     transform: translateX(calc(var(--step) * 2));
     animation: travel 5420ms linear;
   }
@@ -269,7 +298,7 @@
   .thread {
     display: flex;
     flex-direction: column;
-    height: 190px;
+    min-height: 190px;
     padding: 2px 14px 14px;
   }
 
