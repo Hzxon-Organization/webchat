@@ -61,8 +61,8 @@ export interface State {
   verified: Record<number, true>;
   /** The GitHub connector's state; null until loaded. */
   github: GithubDTO | null;
-  /** The pull requests pane is showing instead of a chat. */
-  githubOpen: boolean;
+  /** The project whose pull requests show instead of a chat. */
+  githubOpen: number | null;
   /** The project whose repositories dialog is open. GitHub sends its owner back to it after linking. */
   reposFor: number | null;
   docs: Record<string, ChatDoc>;
@@ -109,7 +109,7 @@ const initialState: State = {
   keyWarnings: {},
   verified: {},
   github: null,
-  githubOpen: false,
+  githubOpen: null,
   reposFor: null,
   docs: {},
   docOpen: null,
@@ -225,7 +225,7 @@ let localEdits = 0;
 export const localEditCount = () => localEdits;
 
 /** Shows one of the panes that take the chat's place: the chat itself, a doc, a board, the pull requests or the agents. */
-const show = (s: State, pane: Partial<State>): State => ({ ...s, activeId: null, githubOpen: false, docOpen: null, boardOpen: null, agentsOpen: false, ...pane });
+const show = (s: State, pane: Partial<State>): State => ({ ...s, activeId: null, githubOpen: null, docOpen: null, boardOpen: null, agentsOpen: false, ...pane });
 
 function editChats(update: (current: State) => State) {
   localEdits++;
@@ -440,8 +440,9 @@ export const actions = {
 
   setGithub: (github: GithubDTO) => store.set((s) => ({ ...s, github })),
 
-  /** Shows the pull requests pane in place of the open chat, or closes it. */
-  setGithubOpen: (githubOpen: boolean) => store.set((s) => (githubOpen ? show(s, { githubOpen }) : { ...s, githubOpen })),
+  /** Shows a project's pull requests in place of the open chat, or closes them. */
+  setGithubOpen: (githubOpen: number | null) =>
+    store.set((s) => (githubOpen === null ? { ...s, githubOpen } : show(s, { githubOpen, tab: 'projects' }))),
 
   /** Shows the Coding agents pane in place of the open chat, at a conversation or at the list, or closes it. */
   setAgentsOpen: (open: boolean, agentThread: string | null = null) =>
@@ -484,6 +485,17 @@ export const actions = {
     store.set((s) => (s.toasts.some((t) => t.id === id) ? { ...s, toasts: s.toasts.filter((t) => t.id !== id) } : s)),
 };
 
+/** The team the user last picked in the sidebar, kept across loads. */
+export const PICKED_KEY = 'webchat.project';
+
+export function rememberedProject() {
+  try {
+    return Number(localStorage.getItem(PICKED_KEY)) || null;
+  } catch {
+    return null;
+  }
+}
+
 /** The project's #general: its first channel, which it keeps as long as it exists (D-081). */
 export function generalOf(state: State, projectId: number): ChatConversation | undefined {
   return Object.values(state.conversations)
@@ -493,7 +505,7 @@ export function generalOf(state: State, projectId: number): ChatConversation | u
 
 /** The address a reload after a deploy opens, so the user keeps their place (D-040). */
 export function reloadPath(state: State): string {
-  if (state.githubOpen) return '/?github=open';
+  if (state.githubOpen !== null) return `/?github=open&project=${state.githubOpen}`;
   if (state.docOpen) return `/?doc=${state.docOpen}`;
   if (state.boardOpen !== null)
     return `/?board=${state.boardOpen}${state.boardCard ? `&card=${encodeURIComponent(state.boardCard)}` : ''}`;
