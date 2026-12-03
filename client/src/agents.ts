@@ -21,6 +21,8 @@ export interface Thread {
   conversationId: number;
   /** The repository it is about, or '' for a question about its project's board alone (R-038). */
   repo: string;
+  /** For a question: the workspace its prompt names, in place of a repository (R-085). */
+  workspace?: string;
   /** The harness its request named, or none for the laptop's host. */
   harness?: string;
   /** For a question: the project its prompt names, whose board the agent reads (D-104, R-038); for a proposal, its board's. */
@@ -244,7 +246,7 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
     if (prompt.kind === 'prompt') {
       if (message.senderId === meId && message.clientId) {
         const state = pending[message.clientId] === 'failed' ? 'unsent' : 'working';
-        threads.set(message.clientId, { kind: 'question', root: message.clientId, conversationId: message.conversationId, repo: prompt.repo ?? '', harness: prompt.harness, project: prompt.project, messages: [message], state, last: message.createdAt, added: {} });
+        threads.set(message.clientId, { kind: 'question', root: message.clientId, conversationId: message.conversationId, repo: prompt.repo ?? '', ...(prompt.workspace && { workspace: prompt.workspace }), harness: prompt.harness, project: prompt.project, messages: [message], state, last: message.createdAt, added: {} });
       }
       continue;
     }
@@ -359,6 +361,24 @@ export const runSignature = (state: State) =>
   agentChats(state)
     .flatMap((c) => (state.messages[c.id] ?? []).filter((m) => m.run || m.board?.kind === 'claims').map((m) => `${m.id}:${m.run?.kind ?? 'claims'}`))
     .join();
+
+/** A folder's last name, as the sidebar names a workspace: "notes" for "~/code/notes". */
+export const folderName = (folder: string) => folder.split(/[\\/]/).filter(Boolean).pop() ?? folder;
+
+/** Each of the given agents' workspaces, from the newest list each sent its owner, sealed (R-085, D-184). */
+export function useWorkspaces(agents: UserDTO[]) {
+  const chats = useAgentChats();
+  const messages = useAppState((s) => s.messages);
+  return useMemo(
+    () =>
+      agents.flatMap((agent) => {
+        const chat = chats.find((c) => c.members.some((m) => m.userId === agent.id));
+        const list = chat && messages[chat.id]?.findLast((m) => m.senderId === agent.id && m.workspaces)?.workspaces;
+        return (list ?? []).map((w) => ({ agent, ...w }));
+      }),
+    [agents, chats, messages],
+  );
+}
 
 export const seatKey = (seat: Seat) => `${seat.agent.id}:${seat.repo}`;
 

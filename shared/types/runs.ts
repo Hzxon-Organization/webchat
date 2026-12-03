@@ -141,7 +141,8 @@ export type PromptDTO =
   // `model`, `effort` and `mode` are the session's controls (R-072); a mode counts only in the user's own setup.
   // `resume` goes on with a session a terminal started in the folder, by its id (R-072).
   // `agent` names the agent a message in a group or a channel mentions, which answers there (R-078).
-  | { kind: 'prompt'; agent?: number; repo?: string; sentAt: number; project?: number; harness?: string; asks?: true; own?: true; events?: true; card?: CardAskDTO; model?: string; effort?: string; mode?: PermissionMode; resume?: string }
+  // `workspace` names a folder of the agent's own list in place of a repository (R-085, D-184).
+  | { kind: 'prompt'; agent?: number; repo?: string; workspace?: string; sentAt: number; project?: number; harness?: string; asks?: true; own?: true; events?: true; card?: CardAskDTO; model?: string; effort?: string; mode?: PermissionMode; resume?: string }
   // A batch of the session's steps, in a message of kind `events` (R-072).
   | { kind: 'events'; to: string; events: SessionEventDTO[]; about?: SessionAboutDTO }
   // `handover` asks for a summary to hand the session to another harness, or, with the summary as
@@ -267,6 +268,20 @@ export type BoardSyncDTO =
  * A request about a board card, sent to the member asked in their direct chat with the asker, so
  * only they get a push (the card-notes decision). It names the card inside the sealed content only.
  */
+/** A workspace's id: random, made by the agent when its owner approves the folder (R-085). */
+export const WORKSPACE_ID = /^[0-9a-f]{16}$/;
+
+/**
+ * A folder the agent works in besides a repository's first one, as it tells its owner, sealed: the
+ * server never sees it (R-085, D-184). `folder` is its path with the home as ~, `repo` its GitHub
+ * repository when it has one.
+ */
+export interface WorkspaceDTO {
+  id: string;
+  folder: string;
+  repo?: string;
+}
+
 export interface CardNoteDTO {
   kind: 'ready' | 'review' | 'waiting';
   card: string;
@@ -279,13 +294,14 @@ export interface CardNoteDTO {
  * their direct chat, sealed (docs/decisions/harness-linking.md, docs/decisions/connect-approval.md).
  * `kind` says what is asked; each kind has its own steps. The laptop's `request` names what it asks,
  * and the approval or decline names the request by its message's client id (`to`) with the signed
- * time it was sent. A connect's approval also signs the repository and the folder the owner saw.
+ * time it was sent. A connect's approval also signs the repository and the folder the owner saw;
+ * a folder with no GitHub origin has no repository (R-085).
  */
 export type AskDTO =
   | { kind: 'link'; step: 'request'; harness: string }
-  | { kind: 'connect'; step: 'request'; repo: string; folder: string }
+  | { kind: 'connect'; step: 'request'; repo?: string; folder: string }
   | { kind: 'link'; step: 'approve'; to: string; sentAt: number }
-  | { kind: 'connect'; step: 'approve'; to: string; sentAt: number; repo: string; folder: string }
+  | { kind: 'connect'; step: 'approve'; to: string; sentAt: number; repo?: string; folder: string }
   | { kind: 'link' | 'connect'; step: 'decline'; to: string; sentAt: number }
   | { kind: 'link' | 'connect'; step: 'done' | 'failed'; to: string; note?: string };
 

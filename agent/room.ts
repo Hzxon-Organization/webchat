@@ -48,7 +48,7 @@ export interface Handlers {
   /** The cards and questions that a restart would cut short. */
   working(): Promise<string[]>;
   requestLink(harness: string): Promise<string>;
-  requestConnect(dir: string, repo: string): Promise<string>;
+  requestConnect(dir: string, repo?: string): Promise<string>;
   requestCard(repo: string, file: string, text: string): Promise<{ text: string; card?: string }>;
   /** Takes a message the desktop app's page handed over, which counts only as the server's copy would (R-077). */
   deliver(message: MessageDTO): Promise<void>;
@@ -380,7 +380,8 @@ export class Room {
           return { text: await handlers.requestLink(named.name) };
         }
         // Only the names are taken; the keyholder asks the runner about the folder again before it asks the owner.
-        if (kind !== 'connect' || typeof repo !== 'string' || !isRepoName(repo) || typeof dir !== 'string' || !path.isAbsolute(dir)) throw new Error('Name a repository and the folder it is in.');
+        // A folder with no GitHub origin names no repository (R-085).
+        if (kind !== 'connect' || (repo !== undefined && (typeof repo !== 'string' || !isRepoName(repo))) || typeof dir !== 'string' || !path.isAbsolute(dir)) throw new Error('Name the folder, and its repository if it has one.');
         return { text: await handlers.requestConnect(dir, repo) };
       }
       case 'sleep':
