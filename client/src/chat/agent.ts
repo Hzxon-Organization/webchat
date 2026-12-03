@@ -99,21 +99,14 @@ export function answerAsk(conversationId: number, to: string, request: Extract<A
   return sendContent(conversationId, { text: step === 'approve' ? 'Approve it' : 'Decline it', ask }, false);
 }
 
-/** Has the user's agent forget its folder of a repository: the mark goes, never the files (R-038, D-101). */
-export async function forgetFolder(agentId: number, folder: { repo: string } | { workspace: string; folder: string }) {
-  const text = 'repo' in folder ? `Forget the folder of ${folder.repo}` : `Forget ${folder.folder}`;
-  const forget = 'repo' in folder ? { repo: folder.repo } : { workspace: folder.workspace };
-  await sendContent(await startDirectChat(agentId), { text, forget: { ...forget, sentAt: Date.now() } }, false);
-}
-
 /** Has the user's agent make a project of workspaces it holds: a name, and the main one before the others (R-088). */
 export async function makeProject(agentId: number, project: { workspace: string; name: string; also: string[] }) {
   await sendContent(await startDirectChat(agentId), { text: `Make the project ${project.name}`, project: { ...project, sentAt: Date.now() } }, false);
 }
 
-/** Has the user's agent open a folder window on its laptop, for Add folder; the folder picked comes back as a connect request to approve. */
+/** Has the user's agent open a folder window on its laptop, for New project; the folder picked comes back as a connect request to approve. */
 export async function pickFolder(agentId: number) {
-  await sendContent(await startDirectChat(agentId), { text: 'Choose a folder on this laptop', pick: { sentAt: Date.now() } }, false);
+  await sendContent(await startDirectChat(agentId), { text: 'Choose a folder on this machine', pick: { sentAt: Date.now() } }, false);
 }
 
 /** Replies in a conversation with an agent, or stops its turn. Both name the prompt's client id (D-102). */

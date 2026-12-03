@@ -286,7 +286,7 @@ export function serveTests(w: World) {
         assert.deepEqual({ ...shown, applied: { ...shown.applied, at: 0 } }, { ...offer, choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Claude Code', 'Codex'], noPlan: true }, applied: { claudeMd: false, skills: [], noAttribution: false, at: 0 } });
         const claudeCode = { name: 'Claude Code', path: path.join(bin, 'claude'), linked: true, attention: undefined, version: '2.1.300', signedIn: true, answers: undefined, refusal: undefined, instructions: path.join(claudeDir, 'CLAUDE.md'), skills: path.join(claudeDir, 'skills'), knobs: ['claudeMd', 'skills', 'noAttribution', 'noPlan', 'own', 'talk'], models: ['claude-opus-5-5', 'claude-fable-5-2', 'claude-sonnet-5-5', 'claude-haiku-5-5'], efforts: { '': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-opus-5-5': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-fable-5-2': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-sonnet-5-5': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-haiku-5-5': ['low', 'medium', 'high', 'xhigh', 'max'] } };
         const codexState = { name: 'Codex', path: path.join(bin, 'codex'), linked: true, attention: undefined, version: '0.58.0', signedIn: true, answers: undefined, refusal: undefined, instructions: '~/.codex/AGENTS.md', skills: '~/.agents/skills', knobs: ['own'], models: ['gpt-5.5-codex', 'gpt-5.5-mini'], efforts: { 'gpt-5.5-codex': ['low', 'medium', 'high', 'xhigh'], 'gpt-5.5-mini': ['low', 'medium', 'high'], '': ['low', 'medium', 'high', 'xhigh'] } };
-        assert.deepEqual(harnesses, [claudeCode, codexState], 'the pane learns each harness the laptop has, the knobs it honors');
+        assert.deepEqual(harnesses, [claudeCode, codexState], 'the pane learns each harness the machine has, the knobs it honors');
         // Turned off, Claude Code leaves the linked harnesses, and only Codex is left; a page from before the list keeps it off.
         const [{ harnesses: offHarnesses }] = await setup(w.alice, direct, { claudeMd: false, skills: [], noAttribution: false, off: ['Claude Code'] });
         assert.deepEqual(
@@ -305,7 +305,7 @@ export function serveTests(w: World) {
         const turnsBeforePrompts = (await turns()).length;
         await tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, harness: 'Gemini' }, 'What does sum.js do?');
         const refusedPrompt = (await w.alice.sync()).filter((m) => m.senderId === agent.id && m.content?.prompt?.kind === 'failed').map((m) => m.content?.text);
-        assert.deepEqual(refusedPrompt, ['I could not answer. I have no Gemini on this laptop. Pick another coding agent.']);
+        assert.deepEqual(refusedPrompt, ['I could not answer. I have no Gemini on this machine. Pick another coding agent.']);
         assert.equal((await turns()).length, turnsBeforePrompts, 'no Claude ran for it');
         // One naming Codex is answered by it, in a scratch copy.
         await tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, harness: 'Codex' }, 'What does sum.js do?');
@@ -335,7 +335,7 @@ export function serveTests(w: World) {
         assert.equal(plugin.client!.protocol, 357, 'with none linked the agent still answers settings');
         assert.match((await plugin.status()).text, /Every card fails at once: You have linked no coding agent[\s\S]*Linked: none\./);
         await lkPlain();
-        assert.deepEqual(await lkFailures(), ['I could not answer. You have linked no coding agent on this laptop, so I start nothing. Link one in my settings under Coding agents.']);
+        assert.deepEqual(await lkFailures(), ['I could not answer. You have linked no coding agent on this machine, so I start nothing. Link one in my settings under Coding agents.']);
 
         // `webchat-agent link`: the laptop asks in the owner's direct chat, and only her signed word links it, once (D-089, K-47).
         const lkAsks = async () => (await w.alice.sync()).filter((m) => m.senderId === agent.id && m.content?.ask).map((m) => m.content!);
@@ -373,7 +373,7 @@ export function serveTests(w: World) {
         const lkHeard = await lkAnswer(w.alice, direct, 'approve', lkAsked!, { harness: 'Claude Code' });
         assert.deepEqual(await lkLinked(), ['Claude Code', 'Codex']);
         assert.equal(plugin.client!.protocol, 1023);
-        assert.ok((await lkAsks()).some((c) => c.ask?.step === 'done'), 'the laptop says it linked it');
+        assert.ok((await lkAsks()).some((c) => c.ask?.step === 'done'), 'the machine says it linked it');
         // The same message again, or another that names the same request, changes nothing.
         await lkLink('Claude Code');
         await plugin.handle(lkHeard.find((m) => m.content?.ask)!);
@@ -721,7 +721,7 @@ export function serveTests(w: World) {
         // Caught: after 60 seconds it takes the lock again, in a folder the suite has removed by then.
         void second.start().catch(() => undefined);
         await waitFor('the second window waits', () => second.problem.startsWith('Another'));
-        assert.match(second.problem, /Another process on this laptop serves your agent/);
+        assert.match(second.problem, /Another process on this machine serves your agent/);
 
         // Alice and the agent have sent many messages in a few seconds by now (D-091).
         const unthrottle = () => w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
@@ -740,7 +740,7 @@ export function serveTests(w: World) {
         const offered = async (id: number, repo: string) => {
           // Each look reads only what came since, so a seen offer stays seen.
           let seen = false;
-          await waitFor('the agent offers a clone', async () => (seen ||= (await reportsOn(id)).includes(`I have no copy of ${repo} on this laptop.`)));
+          await waitFor('the agent offers a clone', async () => (seen ||= (await reportsOn(id)).includes(`I have no copy of ${repo} on this machine.`)));
         };
         const clone = (from: AgentClient, chat: number, id: number, repo: string) => from.send(chat, { text: `Clone ${repo}`, run: { kind: 'clone', request: id, repo, sentAt: Date.now() } });
         const unlinked = await inDirect('acme/other');
@@ -817,7 +817,7 @@ export function serveTests(w: World) {
             await (await checkIn()).handled;
           };
           await pickClone();
-          assert.deepEqual(await reportsOn(id), [`I have no copy of acme/web on this laptop. ${offer}`]);
+          assert.deepEqual(await reportsOn(id), [`I have no copy of acme/web on this machine. ${offer}`]);
           await pickClone();
           await handled;
           return reportsOn(id);

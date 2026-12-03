@@ -325,7 +325,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
       // -32000: it wants a sign-in. Only a method the agent runs itself, once; a terminal one is the owner's to do.
       if (!(error instanceof RpcError && error.code === -32000)) throw error;
       const methodId = (init.authMethods as { id: string; type?: string }[] | undefined)?.find((m) => !m.type || m.type === 'agent')?.id;
-      if (!methodId) throw new Error(`${name} needs you to sign in: run ${path.basename(program)} on your laptop once.`);
+      if (!methodId) throw new Error(`${name} needs you to sign in: run ${path.basename(program)} on your machine once.`);
       await live.peer.request('authenticate', { methodId });
       result = await live.peer.request(method, params);
     }
@@ -391,7 +391,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     name,
     asks: true,
     async refusal() {
-      if (!program) return `I cannot find ${name} on this laptop.`;
+      if (!program) return `I cannot find ${name} on this machine.`;
       const old = olderThan(name, await versionOf(), agent.min);
       if (old) return old;
     },

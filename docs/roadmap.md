@@ -5,24 +5,6 @@ step 3 of "How to work here" in AGENTS.md says (D-163).
 
 ## Running
 
-### R-088: New project: a name and several folders on one machine
-
-Status: Running. Proposed 2026-12-03 by the owner.
-
-Why: a project is one connected folder, named after it (D-185, D-188). A student's project often
-spans folders, such as an app and its notes, and its folder name says little. Claude's own New
-environment dialog takes a name and several folders.
-
-Scope: Projects ⊕ opens New project: a name, the machine, and folders from that machine's recents
-or a folder window, the first one main. Each folder still joins as today, picked in the app or
-approved for another machine. Create sends the agent a signed, sealed grouping, and the sidebar
-shows the name with its folders. A chat starts in the main folder and every harness also gets the
-others. The server sees no name or folder.
-
-Done when a project of two folders made in the app shows by its name, a chat in it reads and
-changes a file in the second folder, with each harness, and Forget of the project keeps both
-folders on disk.
-
 ### R-085: Workspaces: any folder on a laptop, with its conversations
 
 Status: In review in #392. Proposed 2026-12-03 by the owner.
@@ -779,3 +761,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | R-086: The board is the only place: drop the repository copy (D-191) | #412 |
 | K-103: A slow All search no longer fails the pull requests poll: the last All list stays | #414 |
 | R-087: Choose where the agent clones a repository, or use a checkout you already have (D-108) | #417 |
+| R-088: New project: a name and several folders on one machine; it replaces Add folder and its Forget (D-193) | #419, #420 |

@@ -552,7 +552,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
     secrets,
     async refusal() {
       if (process.platform === 'win32') return 'Claude Code’s sandbox does not run on Windows, so I cannot work here. It runs in WSL2.';
-      if (!program) return 'I cannot find Claude Code on this laptop.';
+      if (!program) return 'I cannot find Claude Code on this machine.';
       return olderThan('Claude Code', await versionOf(), CLAUDE_MIN_VERSION);
     },
     // The settings are the plugin's own, so a managed setting is all that can undo them: a warning only, since the room keeps the secrets from the shell (docs/decisions/locked-room.md).

@@ -14,7 +14,7 @@ export const spaceMarkOf = (dataDir: string, id: string) => path.join(dataDir, '
 export const projectOf = (dataDir: string, id: string) => path.join(dataDir, 'workspaces', id, 'project.json');
 
 /** What the agent says when the laptop has no folder of a repository (R-036). */
-export const noCopy = (repo: string) => `I have no copy of ${repo} on this laptop.`;
+export const noCopy = (repo: string) => `I have no copy of ${repo} on this machine.`;
 
 /** A folder as the owner reads it, with their home as ~. */
 export const shown = (dir: string) => (dir.startsWith(os.homedir() + path.sep) ? `~${dir.slice(os.homedir().length)}` : dir);

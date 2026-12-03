@@ -98,10 +98,10 @@ export function seatFor(agent: UserDTO, repo: string): Seat | undefined {
   return { repo, online: agent.online, lastSeen: agent.lastSeen ?? 0, protocol: agent.protocol, agent, noFolder: !seat || agent.online };
 }
 
-const UPDATE = 'Your agent is too old for this. Run webchat-agent setup in a terminal on your laptop to update it.';
+const UPDATE = 'Your agent is too old for this. Run webchat-agent setup in a terminal on your machine to update it.';
 
 /** What wakes the agent: one service serves every folder on the laptop (R-036). */
-export const WAKE = 'Your laptop must be awake and logged in, with the webchat-agent services running. If you put your agent to sleep, run webchat-agent wake in a terminal there.';
+export const WAKE = 'Your machine must be awake and logged in, with the webchat-agent services running. If you put your agent to sleep, run webchat-agent wake in a terminal there.';
 
 export const asleep = (lastSeen: number | null) => `Your agent is asleep${lastSeen ? ` since ${formatSince(lastSeen)}` : ''}`;
 
@@ -111,8 +111,8 @@ export const STARTING = 'Your agent is starting…';
 const APP_AGENT_KEY = 'webchat.appAgent';
 
 /**
- * The agent the desktop app runs, which the page knows only by pairing it through the app: nothing
- * the app or the agent says names it. An agent paired before that, or elsewhere, is unknown.
+ * The agent the desktop app runs, which names its account over the local channel (D-177), however
+ * it was paired. The app passes the name on only from the agent it runs itself.
  */
 export const appAgentId = () => Number(localStorage.getItem(APP_AGENT_KEY)) || undefined;
 export const rememberAppAgent = (id: number) => localStorage.setItem(APP_AGENT_KEY, String(id));

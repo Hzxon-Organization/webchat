@@ -15,7 +15,7 @@ import {
   type PublicKeysDTO,
   type UserDTO,
 } from '../../../shared/types';
-import { ownAgents, rememberAppAgent } from '../agents';
+import { ownAgents } from '../agents';
 import { api, ApiError } from '../api';
 import { holdReloadWhile } from '../build';
 import { connectAgent, pairingKeys, removeAgent } from '../chat';
@@ -38,8 +38,8 @@ declare global {
       /** The local channel (R-077), in an app from before it missing. */
       deliver?(message: MessageDTO): Promise<void>;
       onAgent?(listener: (method: string, params: unknown) => void): void;
-      /** Add folder in the app's own folder window (R-082), in an app from before it missing. */
-      pickFolder?(): Promise<{ ok: boolean; text: string }>;
+      /** New project's Choose… in the app's own folder window (R-082), in an app from before it missing. */
+      pickFolder?(): Promise<{ ok: boolean; text: string; folder?: string }>;
       /** Whether the app's window shows (D-179), in an app from before it missing. */
       onShown?(listener: (shown: boolean) => void): void;
       /** Whether the window has no title bar of its own, so the page draws one (D-186). */
@@ -172,8 +172,6 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
     setError('');
     try {
       const agent = await connectAgent(code, keys!, name.trim(), [...picked]);
-      // Paired through the app, it is the app's own agent, which Add folder shows as This computer.
-      if (handed?.ok) rememberAppAgent(agent.id);
       const joined = sorted.filter((p) => picked.has(p.id)).map((p) => p.name);
       setDone({ name: agent.displayName, projects: joined.join(', ') || 'No team yet' });
     } catch (err) {
@@ -235,7 +233,7 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
                       <span key={p.name} className="connect-harness">
                         <HarnessLogo name={p.name} size={16} />
                         {p.name}
-                        {p.signedIn === false && <span className="is-warn">Sign in on the laptop to use it</span>}
+                        {p.signedIn === false && <span className="is-warn">Sign in on the machine to use it</span>}
                       </span>
                     ))}
                   </dd>
@@ -252,13 +250,13 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
                 <h3 className="connect-h">Pair the agent in this app</h3>
                 <p className={styles.muted}>The app hands your agent the code, so there is nothing to copy. Then you approve it here.</p>
                 <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void hand()}>
-                  Pair this laptop
+                  Pair this machine
                 </button>
               </>
             )}
             {release && (!desktop || handed?.ok === false) && (
               <>
-                <h3 className="connect-h">Run this line in a terminal on your laptop</h3>
+                <h3 className="connect-h">Run this line in a terminal on your machine</h3>
                 {/* Long lines wrap, so the dialog never scrolls sideways. */}
                 <CodeBlock
                   code={installLine(release, `${location.origin}#${code}`)}

@@ -154,7 +154,7 @@ describe('the room', () => {
     assert.equal(await askUpdater(path.join(root, 'nobody.sock')), undefined);
   });
 
-  test('lets the desktop app’s page hand over a sealed message at any version and ask nothing else, and tells it what the agent says (R-077, R-080)', async () => {
+  test('lets the desktop app’s page hand over a sealed message at any version and ask nothing else, and tells it what the agent says and which account it is (R-077, R-080, D-177)', async () => {
     const line = (id: number, method: string, params: object) => `${JSON.stringify({ id, method, params })}\n`;
     const sealed = { id: 5, conversationId: 2, senderId: 1, kind: 'message', body: '', envelope: { v: 1, kid: 'k', iv: 'i', ct: 'c', sig: 's' }, urgent: false, createdAt: 1, clientId: 'c-1' };
     const said = (await talk(file, line(1, 'hello', { role: 'page', version: '0.0.1' }) + line(2, 'deliver', { message: sealed }) + line(3, 'deliver', { message: { ...sealed, envelope: null } }) + line(4, 'status', {})))
@@ -175,11 +175,20 @@ describe('the room', () => {
     while (!room.paged) await wait(10);
     room.message(sealed as MessageDTO);
     room.live({ chat: 2, to: 'c-1', text: 'It a' });
+    room.account(9);
     await wait(100);
     assert.deepEqual(heard, [
       ['message', { message: sealed }],
       ['live', { chat: 2, to: 'c-1', text: 'It a' }],
+      ['self', { id: 9 }],
     ]);
+    // A page that connects later hears the account at once, so the app knows its own agent (D-177).
+    const later: unknown[] = [];
+    const again = new Channel({ socket: file, heard: (method, params) => later.push([method, params]) });
+    again.open();
+    closers.push(() => again.close());
+    await wait(100);
+    assert.deepEqual(later, [['self', { id: 9 }]]);
 
     // A turn's text crosses from the runner only for a turn that asks for it.
     const given: boolean[] = [];

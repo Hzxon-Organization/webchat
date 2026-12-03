@@ -29,7 +29,7 @@ export function runnerTests(w: World) {
       const agent = await approve(w.alice, code, 'Sleepy');
       await waitFor('the first window serves', () => first.problem === '');
       serve(second);
-      await waitFor('the second window waits', () => /Another process on this laptop/.test(second.problem));
+      await waitFor('the second window waits', () => /Another process on this machine/.test(second.problem));
 
       // Nothing runs, so the agent sleeps at once on Alice's word in the pane, and says so.
       await w.alice.sync();
@@ -39,7 +39,7 @@ export function runnerTests(w: World) {
       for (const message of await first.client!.sync()) await first.handle(message);
       await waitFor('the first window sleeps', () => /asleep/.test(first.problem));
       const said = (await w.alice.sync()).filter((m) => m.senderId === agent.id).map((m) => m.content?.text);
-      assert.deepEqual(said, ['I go to sleep now. To wake me, run webchat-agent wake in a terminal on your laptop.']);
+      assert.deepEqual(said, ['I go to sleep now. To wake me, run webchat-agent wake in a terminal on your machine.']);
       // The watch is free, and no window takes it while the agent sleeps.
       assert.equal(existsSync(path.join(dataDir, 'watch.lock')), false);
       assert.match((await second.status()).text, /Your agent is asleep/);

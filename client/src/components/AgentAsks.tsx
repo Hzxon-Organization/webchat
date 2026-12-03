@@ -72,12 +72,12 @@ export function AgentAsks() {
             title={
               a.request.kind === 'link' ? (
                 <>
-                  <strong>{a.agent}</strong> asks to link <strong>{a.request.harness}</strong> on its laptop.
+                  <strong>{a.agent}</strong> asks to link <strong>{a.request.harness}</strong> on its machine.
                 </>
               ) : (
                 <>
                   <strong>{a.agent}</strong> asks to connect {a.request.repo && <><strong>{a.request.repo}</strong> in </>}
-                  <code>{a.request.folder}</code> on its laptop.
+                  <code>{a.request.folder}</code> on its machine.
                 </>
               )
             }

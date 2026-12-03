@@ -130,7 +130,7 @@ function SetupForm({ agent }: { agent: UserDTO }) {
   // A chosen skill that left the laptop stays listed, so it can be turned off.
   const skills = [
     ...answer.skills,
-    ...choice.skills.filter((name) => !offered.has(name)).map((name) => ({ name, description: 'Not on the laptop' })),
+    ...choice.skills.filter((name) => !offered.has(name)).map((name) => ({ name, description: 'Not on the machine' })),
   ];
   const off = choice.off ?? [];
   const busy = saving && waiting && !late;
@@ -261,7 +261,7 @@ function SetupForm({ agent }: { agent: UserDTO }) {
                   honors('claudeMd') &&
                   knob(
                     `Follow my ${h.instructions.split('/').pop()}`,
-                    answer.claudeMd ? h.instructions : 'Not on the laptop',
+                    answer.claudeMd ? h.instructions : 'Not on the machine',
                     choice.claudeMd,
                     () => setEdit({ ...choice, claudeMd: !choice.claudeMd }),
                     !answer.claudeMd && !choice.claudeMd,
@@ -307,7 +307,7 @@ function SetupForm({ agent }: { agent: UserDTO }) {
                   ))}
                 </List>
               ) : (
-                <p className={styles.muted}>No skills in {h.skills} on the laptop.</p>
+                <p className={styles.muted}>No skills in {h.skills} on the machine.</p>
               )}
             </section>
           )}
@@ -339,10 +339,10 @@ type Steps = Array<[string, string?]>;
 function helpFor(h: HarnessState, row: Exclude<HarnessRow, 'linked'>): { problem: string; steps: Steps } {
   if (row === 'found')
     return {
-      problem: `${h.name} is on your laptop, but not linked`,
+      problem: `${h.name} is on your machine, but not linked`,
       steps: [
         [`Read what ${h.name} can reach${HARNESS_WARNING[h.name] ? ', above' : ''}.`],
-        [`Make sure ${h.name} works on the laptop. Run it once in a terminal and sign in if it asks.`, h.path],
+        [`Make sure ${h.name} works on the machine. Run it once in a terminal and sign in if it asks.`, h.path],
         [`Press Link ${h.name}. Your agent links it and confirms here.`],
         ['Choose what its runs load. The switches show here once it is linked.'],
       ],
@@ -350,11 +350,11 @@ function helpFor(h: HarnessState, row: Exclude<HarnessRow, 'linked'>): { problem
   if (row === 'attention')
     return {
       problem: h.attention ?? `${h.name} is linked, but needs attention`,
-      steps: [['On the laptop, fix what it says above.'], ['Open these settings again. It shows as linked once it can run.']],
+      steps: [['On the machine, fix what it says above.'], ['Open these settings again. It shows as linked once it can run.']],
     };
   return {
-    problem: `${h.name} is not on your laptop`,
-    steps: [[`Install ${h.name} on the laptop.`], ['Restart your agent. It looks for harnesses each time it starts.'], ['Come back here and press Link.']],
+    problem: `${h.name} is not on your machine`,
+    steps: [[`Install ${h.name} on the machine.`], ['Restart your agent. It looks for harnesses each time it starts.'], ['Come back here and press Link.']],
   };
 }
 

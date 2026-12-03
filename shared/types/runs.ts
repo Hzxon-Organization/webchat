@@ -284,6 +284,9 @@ export const WORKSPACE_ID = /^[0-9a-f]{16}$/;
  * repository when it has one. A project's main folder carries its `name` and the ids of the other
  * folders in it, `also` (R-088).
  */
+/** What the agent answers a `project` it cannot make, which the New project dialog waits for (R-088). */
+export const projectRefused = (name: string) => `I could not make the project ${name}: one of its folders is not connected on this machine, or is in another project already.`;
+
 export interface WorkspaceDTO {
   id: string;
   folder: string;

@@ -1,11 +1,11 @@
 // New project (R-088): a name, the machine, and folders on it, the first one main. Each folder joins
-// as Add folder joins it, picked in the app or approved; Create only names and groups folders the
-// agent already holds, in a signed message (D-193).
+// when picked, at once in the app or approved for another machine; Create only names and groups
+// folders the agent already holds, in a signed message (D-193).
 import { useEffect, useState } from 'react';
-import { LIMITS, type UserDTO } from '../../../shared/types';
-import { appAgentId, folderName, projectsOf, type Workspace } from '../agents';
+import { LIMITS, projectRefused, type UserDTO } from '../../../shared/types';
+import { appAgentId, folderName, projectsOf, useAgentChats, type Workspace } from '../agents';
 import { makeProject, pickFolder } from '../chat';
-import { actions } from '../store';
+import { actions, useAppState } from '../store';
 import { Badge } from '../ui/Badge';
 import { Banner } from '../ui/Banner';
 import { Dialog } from '../ui/Dialog';
@@ -25,7 +25,11 @@ export function NewProject({ agents, spaces, onClose }: { agents: UserDTO[]; spa
   // The folders the machine listed when a folder window opened: the first new one it lists joins.
   const [before, setBefore] = useState<Set<string> | null>(null);
   const [busy, setBusy] = useState(false);
+  // Sent: the agent's chat holds messages up to `after`, and a newer one may refuse the project.
+  const [sent, setSent] = useState<{ workspace: string; name: string; after: number } | null>(null);
   const [error, setError] = useState('');
+  const chat = useAgentChats().find((c) => c.members.some((m) => m.userId === agentId));
+  const said = useAppState((s) => (chat ? s.messages[chat.id] : undefined));
   const agent = agents.find((a) => a.id === agentId);
   const here = spaces.filter((w) => w.agent.id === agentId);
   // A folder is in one project at most, as the agent holds it.
@@ -39,17 +43,29 @@ export function NewProject({ agents, spaces, onClose }: { agents: UserDTO[]; spa
     setPicked((p) => [...p, fresh.id]);
   }, [spaces, agentId, before]);
 
+  // The project is made once the agent lists it; the pane shows no plain answer of the agent's, so a refusal shows here.
+  useEffect(() => {
+    if (!sent) return;
+    if (spaces.some((w) => w.agent.id === agentId && w.id === sent.workspace && w.name === sent.name)) return onClose();
+    const refused = said?.find((m) => m.id > sent.after && m.senderId === agentId && m.text === projectRefused(sent.name));
+    if (!refused) return;
+    setSent(null);
+    setError(refused.text);
+  }, [sent, spaces, said, agentId, onClose]);
+
   async function choose() {
     if (!agent) return;
     setError('');
     setBefore(new Set(here.map((w) => w.id)));
     try {
       if (isApp(agent)) {
-        const said = await appPick!();
-        if (!said.ok) {
-          setBefore(null);
-          setError(said.text);
-        }
+        const picked = await appPick!();
+        // A folder the agent holds already makes no new one to wait for.
+        const known = picked.ok && here.find((w) => w.folder === picked.folder);
+        if (!picked.ok || known) setBefore(null);
+        if (!picked.ok) setError(picked.text);
+        else if (known && grouped.has(known.id)) setError(`${folderName(known.folder)} is in another project already.`);
+        else if (known) setPicked((p) => (p.includes(known.id) ? p : [...p, known.id]));
       } else {
         await pickFolder(agent.id);
         actions.addToast({ conversationId: null, title: 'Look at that machine', body: 'A folder window opens there. Pick a folder, then approve it here.' });
@@ -65,7 +81,7 @@ export function NewProject({ agents, spaces, onClose }: { agents: UserDTO[]; spa
     setError('');
     try {
       await makeProject(agentId!, { workspace: picked[0]!, name: name.trim(), also: picked.slice(1) });
-      onClose();
+      setSent({ workspace: picked[0]!, name: name.trim(), after: Math.max(0, ...(said ?? []).map((m) => m.id)) });
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -80,7 +96,7 @@ export function NewProject({ agents, spaces, onClose }: { agents: UserDTO[]; spa
       onClose={onClose}
       busy={busy}
       footer={
-        <button type="button" className="btn btn-primary" disabled={busy || !name.trim() || !picked.length} onClick={() => void create()}>
+        <button type="button" className="btn btn-primary" disabled={busy || !!sent || !name.trim() || !picked.length} onClick={() => void create()}>
           Create project
         </button>
       }
@@ -142,6 +158,7 @@ export function NewProject({ agents, spaces, onClose }: { agents: UserDTO[]; spa
       )}
       {before && <p className={styles.empty}>Waiting for the folder…</p>}
       {picked.length > 1 && <p className={styles.empty}>Chats start in the main folder, and can read and change the others too.</p>}
+      {sent && <p className={styles.empty}>{agent?.online ? 'Your agent is making the project…' : 'Your agent is asleep. It makes the project when it wakes, within 10 minutes.'}</p>}
       {error && <Banner status="error" title={error} />}
     </Dialog>
   );

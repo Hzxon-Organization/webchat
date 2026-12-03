@@ -178,6 +178,8 @@ export class Room {
   private readonly sockets = new Set<net.Socket>();
   /** The desktop app's connections for its page (R-077), which get the agent's messages and live sessions as they happen. */
   private readonly pages = new Set<Peer>();
+  /** The agent's account, once it is paired, which a page hears so it knows the app's own agent (D-177). */
+  private self?: number;
 
   constructor(private readonly options: { version: string; transferMs?: number }) {}
 
@@ -213,6 +215,12 @@ export class Room {
   /** Tells the desktop app's pages what a session shows now; it goes nowhere else (R-080). */
   live(live: LiveDTO) {
     for (const page of this.pages) page.notify('live', live);
+  }
+
+  /** Tells the desktop app's pages which account the agent is, now and on each connection. */
+  account(id: number) {
+    this.self = id;
+    for (const page of this.pages) page.notify('self', { id });
   }
 
   close() {
@@ -325,7 +333,10 @@ export class Room {
     const { role, version, uid, user, home } = params;
     if (role !== 'runner' && role !== 'cli' && role !== 'updater' && role !== 'page') throw new RpcError(FIRST, 'Say who you are.');
     // The page's messages are WebChat's own, which an agent of any version reads by their kinds, so the app meets a login service's agent of another version (R-077).
-    if (role === 'page') this.pages.add(peer);
+    if (role === 'page') {
+      this.pages.add(peer);
+      if (this.self) peer.notify('self', { id: this.self });
+    }
     if (role !== 'updater' && role !== 'page' && version !== this.options.version) throw new RpcError(VERSION, `The keyholder is version ${this.options.version} and you are ${String(version)}. Update the older one.`);
     if (role === 'runner') {
       if (this.runner) throw new RpcError(BUSY, 'Another runner is connected.');

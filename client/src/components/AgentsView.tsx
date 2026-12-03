@@ -4,9 +4,8 @@
 // chat with the agent (D-102). On a phone the list, a conversation and a new question each take the
 // whole screen.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { AGENT_LEVEL, asksAnywhere, listsSessions, type PermissionMode, type UserDTO } from '../../../shared/types';
+import { asksAnywhere, listsSessions, type PermissionMode, type UserDTO } from '../../../shared/types';
 import {
-  appAgentId,
   asleep,
   blockedBy,
   folderName,
@@ -20,10 +19,9 @@ import {
   useAgentThreads,
   useWorkspaces,
   projectsOf,
-  type Seat,
   type Thread,
 } from '../agents';
-import { askAgent, forgetFolder, loadChat, loadOlder, pickFolder } from '../chat';
+import { askAgent, loadChat, loadOlder } from '../chat';
 import type { ChatConversation } from '../e2ee/keyring';
 import { useLinkedRepos } from '../linkedRepos';
 import { actions, useAppState } from '../store';
@@ -40,13 +38,6 @@ import { TerminalSessions } from './TerminalSessions';
 import { NewProject } from './NewProject';
 import { effortsOf, ModelButton, offered, useHarnessPick } from './HarnessPicker';
 import { Popover, SetupButton } from './SessionControls';
-
-/** Where the agent stands on a folder it has, as Add folder lists it (R-038). */
-function folderState(seat: Seat | undefined): [string, boolean?] {
-  if (!seat || seat.protocol < AGENT_LEVEL.answers) return ['Plugin too old'];
-  if (!seat.online) return ['Asleep'];
-  return seat.noFolder ? ['No copy yet'] : ['Ready', true];
-}
 
 /** A conversation's line in the sidebar: a card by its id and title, anything else by its first words. */
 const titleOf = (t: Thread) => t.messages[0]!.text.replace(/^Run /, '');
@@ -163,7 +154,7 @@ export function AgentsView() {
           <div className="agents-new">
             <h1>Connect your coding agent</h1>
             <p className="agents-empty">
-              Your coding agent is Claude Code, Codex or another harness on your laptop. It answers your questions about
+              Your coding agent is Claude Code, Codex or another harness on your machine. It answers your questions about
               your team’s code and works on the roadmap cards you hand it.
             </p>
             <button type="button" className="btn btn-primary" onClick={() => setDialog('connect')}>
@@ -289,7 +280,7 @@ function AgentsSidebar({
   const [query, setQuery] = useState<string | null>(null);
   const q = query?.trim().toLowerCase();
   const shown = useMemo(() => (q ? all.filter((t) => titleOf(t).toLowerCase().includes(q)) : all), [all, q]);
-  const [menu, setMenu] = useState<'folder' | 'gear' | 'project' | null>(null);
+  const [menu, setMenu] = useState<'gear' | 'project' | null>(null);
   const folderProjects = useMemo(() => projectsOf(spaces), [spaces]);
   const toggle = (m: NonNullable<typeof menu>) => setMenu(menu === m ? null : m);
   // Only projects one of the user's agents is in: an agent reads a project's board only as its member (rule 5).
@@ -457,19 +448,10 @@ function AgentsSidebar({
             </div>
           );
         })}
-        {/* A local folder joins only as a workspace, which screens call a project, so Add folder sits here, never under teams (D-188). */}
+        {/* A local folder joins only through New project, as a workspace, which screens call a project, never under teams (D-188, R-088). */}
         <div className="agents-side-h agents-side-h-row">
           <h3>Projects</h3>
-          <span>
-            <IconButton
-              variant="ghost"
-              label="Add folder"
-              aria-expanded={menu === 'folder'}
-              icon={<FolderPlusIcon />}
-              onClick={() => toggle('folder')}
-            />
-            <IconButton variant="ghost" label="New project" icon={<PlusIcon />} onClick={() => setMenu('project')} />
-          </span>
+          <IconButton variant="ghost" label="New project" icon={<PlusIcon />} onClick={() => setMenu('project')} />
         </div>
         {folderProjects.map((w) => {
           const isOpen = !closed[w.id];
@@ -499,110 +481,8 @@ function AgentsSidebar({
       </div>
       <footer className="agents-side-foot">{own()}</footer>
       {/* Outside the list, whose scrolling would cut them. */}
-      {menu === 'folder' && <AddFolder agents={agents} spaces={spaces} onClose={() => setMenu(null)} />}
       {menu === 'project' && <NewProject agents={agents} spaces={spaces} onClose={() => setMenu(null)} />}
     </aside>
-  );
-}
-
-/**
- * Add folder: the folders each agent works in, with where it stands on each and Forget, which takes
- * the folder's mark only, never its files (D-101). Choose folder opens a folder window on that laptop,
- * and the folder picked comes back as a connect request to approve (docs/decisions/connect-approval.md).
- */
-function AddFolder({ agents, spaces, onClose }: { agents: UserDTO[]; spaces: Spaces; onClose: () => void }) {
-  const [query, setQuery] = useState('');
-  // In the desktop app, its own folder window (R-082), open while this waits.
-  const [picking, setPicking] = useState(false);
-  const appPick = window.webchatDesktop?.pickFolder;
-  // This laptop shows once: the app's own agent, when the page knows it, is This computer's row.
-  const appAgent = appPick && agents.find((a) => a.id === appAgentId());
-  const others = agents.filter((a) => a !== appAgent);
-  const q = query.trim().toLowerCase();
-  // A repository's folder, as the check-ins name it, and every workspace, as the agent listed it sealed (R-085).
-  const folders = [
-    ...agents.flatMap((agent) =>
-      agent.agentRepos.map((s) => {
-        const [label, ready] = folderState(seatFor(agent, s.repo));
-        return { key: `${agent.id}:${s.repo}`, agent, title: short(s.repo), detail: `${s.repo} · ${agent.displayName} · ${label}`, forget: ready ? { repo: s.repo } : undefined };
-      }),
-    ),
-    ...spaces.map((w) => ({ key: `${w.agent.id}:${w.id}`, agent: w.agent, title: folderName(w.folder), detail: `${w.folder} · ${w.agent.displayName}`, forget: { workspace: w.id, folder: w.folder } })),
-  ].filter((f) => !q || f.detail.toLowerCase().includes(q));
-  return (
-    <Popover className="agents-folder" label="Add folder" onClose={onClose}>
-      <label className="agents-folder-search">
-        <SearchIcon width={18} height={18} />
-        <input type="search" value={query} placeholder="Search folders and repositories…" aria-label="Search folders and repositories" onChange={(e) => setQuery(e.target.value)} />
-      </label>
-      <span className="agents-popover-h">Recents</span>
-      {folders.map(({ key, agent, title, detail, forget }) => (
-        <div key={key} className="agents-folder-row">
-          <FolderIcon width={18} height={18} />
-          <span className="agents-sleep-text">
-            <strong>{title}</strong>
-            <span>{detail}</span>
-          </span>
-          {forget && (
-            <button type="button" className="btn btn-secondary sm" aria-label={`Forget the folder of ${title}`} onClick={() => void forgetFolder(agent.id, forget)}>
-              Forget
-            </button>
-          )}
-        </div>
-      ))}
-      {folders.length === 0 && <p className="agents-popover-note">{q ? 'No folder matches.' : 'No folder yet.'}</p>}
-      <hr />
-      <span className="agents-popover-h">Laptops</span>
-      {appPick && (
-        <div className="agents-folder-row">
-          <LaptopIcon />
-          <span className="agents-sleep-text">
-            <strong>This computer</strong>
-            <span>{picking ? 'Waiting for the folder window…' : (appAgent?.displayName ?? 'Connects at once')}</span>
-          </span>
-          <button
-            type="button"
-            className="btn btn-secondary sm"
-            aria-label="Choose a folder on this computer"
-            disabled={picking}
-            onClick={() => {
-              setPicking(true);
-              void appPick()
-                .then(
-                  (r) => r.text && actions.addToast({ conversationId: null, title: r.ok ? 'Folder picked' : 'No folder connected', body: r.text }),
-                  (err: Error) => actions.addToast({ conversationId: null, title: 'Folder window not opened', body: err.message }),
-                )
-                .finally(() => setPicking(false));
-            }}
-          >
-            Choose folder
-          </button>
-        </div>
-      )}
-      {others.map((a) => (
-        <div key={a.id} className="agents-folder-row">
-          <LaptopIcon />
-          <span className="agents-row-title">{a.displayName}</span>
-          <span className={`agents-dot${a.online ? ' is-on' : ''}`} aria-hidden="true" />
-          {a.online && (
-            <button
-              type="button"
-              className="btn btn-secondary sm"
-              aria-label={`Choose a folder on ${a.displayName}`}
-              onClick={() =>
-                void pickFolder(a.id).then(
-                  () => actions.addToast({ conversationId: null, title: 'Look at that laptop', body: 'A folder window opens there. Pick a folder, then approve it here.' }),
-                  (err: Error) => actions.addToast({ conversationId: null, title: 'Folder window not opened', body: err.message }),
-                )
-              }
-            >
-              Choose folder
-            </button>
-          )}
-        </div>
-      ))}
-      {others.length > 0 && <p className="agents-popover-note">Choose folder under a laptop opens a folder window on it. You approve the folder here.</p>}
-    </Popover>
   );
 }
 
@@ -675,7 +555,7 @@ function NewChat({ threads, spaces, onClose }: { threads: Thread[]; spaces: Spac
     : agent.lastSeen === null
       ? STARTING
       : outside && !repo && !folder?.workspace && !asksAnywhere(agent.protocol)
-        ? 'Your agent is too old to answer with no folder. Run webchat-agent setup in a terminal on your laptop to update it.'
+        ? 'Your agent is too old to answer with no folder. Run webchat-agent setup in a terminal on your machine to update it.'
         : blockedBy(seatFor(agent, repo ?? ''));
   const loading = !!project && !linked[project.id];
   // Until a project's repositories load, the box speaks of code, as most questions are about it.
@@ -813,14 +693,6 @@ const AskIcon = () =>
       <circle cx="12" cy="12" r="9" />
       <path d="M9.5 9.5a2.5 2.5 0 1 1 3.3 2.4c-.5.2-.8.6-.8 1.1v.5" />
       <circle cx="12" cy="17" r=".6" fill="currentColor" />
-    </>,
-  );
-const FolderPlusIcon = () =>
-  icon(
-    <>
-      <path d="M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z" />
-      <line x1="12" y1="11" x2="12" y2="16" />
-      <line x1="9.5" y1="13.5" x2="14.5" y2="13.5" />
     </>,
   );
 const BotIcon = () =>
