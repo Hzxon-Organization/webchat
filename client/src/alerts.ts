@@ -24,12 +24,11 @@ function notifySound() {
   for (const listener of soundListeners) listener();
 }
 
-// Browsers keep audio locked until the user interacts with the page once.
+// Browsers keep audio locked until the user interacts with the page once. Sound is on by default,
+// so the first click unlocks it silently; a banner asking for that click showed on every load.
 function unlock() {
   const ctx = audio();
-  if (ctx && ctx.state !== 'running') {
-    void ctx.resume().then(notifySound);
-  }
+  if (ctx && ctx.state !== 'running') void ctx.resume();
 }
 for (const event of ['pointerdown', 'keydown', 'touchstart'] as const) {
   window.addEventListener(event, unlock, { capture: true });
@@ -64,8 +63,6 @@ function ringOnce() {
 
 export const sound = {
   enabled: () => soundOn,
-  /** False until the user has clicked or typed on the page once. */
-  unlocked: () => context?.state === 'running',
   setEnabled(enabled: boolean) {
     soundOn = enabled;
     try {

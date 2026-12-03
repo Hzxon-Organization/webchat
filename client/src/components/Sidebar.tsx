@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { ProjectDTO } from '../../../shared/types';
 import { agentOf, proposalsWaiting, useAgentThreads } from '../agents';
-import { sound } from '../alerts';
 import { notificationWarning, shownWarning } from '../banner';
 import { boardDocs } from '../board';
 import { colorChoice, setColorChoice, subscribeColorMode, type ColorChoice } from '../colorMode';
@@ -740,11 +739,10 @@ function closedWarning() {
   }
 }
 
-/** Nudges the user until alerts can reach them: notifications allowed and sound unlocked. */
+/** Nudges the user until alerts can reach them: notifications allowed. */
 function AlertSetupBanner({ onOpen }: { onOpen: () => void }) {
   const push = useAppState((s) => s.push);
   const bark = useAppState((s) => s.bark);
-  const soundUnlocked = useSyncExternalStore(sound.subscribe, sound.unlocked);
   const [closed, setClosed] = useState(closedWarning);
 
   const text = push && shownWarning(notificationWarning(push, bark), closed);
@@ -773,8 +771,6 @@ function AlertSetupBanner({ onOpen }: { onOpen: () => void }) {
       />
     );
   }
-  if (!soundUnlocked)
-    return <Banner key="sound" status="info" container="section" title="Click anywhere on the page to enable alert sounds." />;
   return null;
 }
 
