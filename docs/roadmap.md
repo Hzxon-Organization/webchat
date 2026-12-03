@@ -430,6 +430,19 @@ them hides the chip with no error, and a change of scale would show a wrong shar
 Done when the agent reads the share from a documented source, such as the SDK's `usage_report`, or
 a test runs the installed Claude Code and fails when the line no longer holds both windows.
 
+### K-103: A slow All search fails the whole pull requests poll
+
+Status: Running. Found on 2026-12-03 after K-102 still left "GitHub answered 502".
+
+The All view searches the newest 30 pull requests of up to 10 repositories, including those of the
+user's own pull requests. In a busy repository, such as `NousResearch/hermes-agent`, GitHub works
+out `reviewDecision` for each one and runs past its limit of about 10 seconds. Measured, that one
+search answers 502 at 10.6 to 11.1 seconds, while the other three take 1 to 4 seconds. The four
+searches share one `Promise.all`, so the pane then shows only the error and alerts stop.
+
+Done when a failed All search keeps the last All list and still saves the other lists and sends
+their alerts, and a test with a fake GitHub that answers 502 to that search alone shows it.
+
 ## Open questions
 
 ### Q-1: Should updates move to WebSockets?
