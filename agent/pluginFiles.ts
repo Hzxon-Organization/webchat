@@ -10,6 +10,9 @@ export const markOf = (dataDir: string, repo: string) => path.join(repoHome(data
 /** The mark that names a workspace's folder, which only the owner's approval or pick in the desktop app writes (R-085, D-185). */
 export const spaceMarkOf = (dataDir: string, id: string) => path.join(dataDir, 'workspaces', id, 'connected');
 
+/** A project's name and its other workspaces, beside its main workspace's mark; only the owner's signed `project` writes it (R-088). */
+export const projectOf = (dataDir: string, id: string) => path.join(dataDir, 'workspaces', id, 'project.json');
+
 /** What the agent says when the laptop has no folder of a repository (R-036). */
 export const noCopy = (repo: string) => `I have no copy of ${repo} on this machine.`;
 

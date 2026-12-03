@@ -1,0 +1,60 @@
+/* Module rules sit in the page's layer with styles.css, so they compete by specificity (D-181). */
+@layer app {
+  .head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .label {
+    font-weight: 500;
+  }
+
+  .empty {
+    margin: 0;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .list {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 6px 4px 6px 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    color: var(--muted);
+  }
+
+  .text {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .text strong,
+  .text span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .text strong {
+    color: var(--text);
+    font-weight: 500;
+  }
+
+  .text span {
+    font-size: 12px;
+  }
+}

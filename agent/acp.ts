@@ -140,6 +140,8 @@ interface Live {
   /** The agent's own id of the session. */
   acp: string;
   cwd: string;
+  /** The project's other folders it started with, as JSON, since only its command line names them (R-088). */
+  also: string;
   /** Ends the process after `TIMING.keep` without a turn. */
   timer?: NodeJS.Timeout;
   /** Marks that the agent said something, for the idle watch of the turn. */
@@ -262,7 +264,8 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     // Own setup reads the owner's settings and MCP servers, as their terminal would (D-165).
     const isolation = t.own ? [] : (agent.isolation?.args ?? []).map((arg) => arg.replaceAll('{data}', home));
     if (isolation.some((arg) => arg.includes(home))) mkdirSync(home, { recursive: true });
-    const child = spawn(program, [...agent.args, ...isolation], { cwd: t.cwd, env: environment(t.own), stdio: ['pipe', 'pipe', 'pipe'] });
+    const folders = (t.also ?? []).flatMap((dir) => [agent.addDir!, dir]);
+    const child = spawn(program, [...agent.args, ...isolation, ...folders], { cwd: t.cwd, env: environment(t.own), stdio: ['pipe', 'pipe', 'pipe'] });
     running.add(child);
     // Kept for the error text, and never forwarded.
     let stderr = '';
@@ -284,7 +287,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
       peer.fail(new Error(why));
       void close(live);
     });
-    const live: Live = { child, peer, listener, exited, gone, acp: '', cwd: t.cwd, about: {} };
+    const live: Live = { child, peer, listener, exited, gone, acp: '', cwd: t.cwd, also: JSON.stringify(t.also ?? []), about: {} };
     child.stdout.on('data', () => live.touch?.());
     const start = new Promise<never>((_, reject) => setTimeout(reject, time.start, new Error(`${name} did not start in ACP mode. Check that "${path.basename(program)} ${agent.args.join(' ')}" runs on its own.`)).unref());
     start.catch(() => undefined);
@@ -408,10 +411,11 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
       // no sandbox to leave, and loads the file as the agent in a terminal does (D-165).
       const unsafe = !t.own && agent.refuseFiles?.find((file) => existsSync(path.join(t.cwd, file)));
       if (unsafe) throw new Error(`${name} would run the commands in ${unsafe} outside its sandbox, so I do not run it in a folder that has one. Remove it, or pick another coding agent.`);
+      if (t.also?.length && !agent.addDir) throw new Error(`${name} can't see more than one folder, and this project has ${t.also.length + 1}. Pick another coding agent.`);
       let live = lives.get(t.session);
       if (live?.turn) throw new Error('a turn of this session is running already.');
       // A session that starts over, or moves to another folder, cannot keep its process.
-      if (live && (!t.resume || live.cwd !== t.cwd)) {
+      if (live && (!t.resume || live.cwd !== t.cwd || live.also !== JSON.stringify(t.also ?? []))) {
         await close(live);
         live = undefined;
       }

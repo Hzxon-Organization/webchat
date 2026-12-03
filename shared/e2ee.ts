@@ -393,6 +393,8 @@ export interface MessageContent {
   forget?: { repo?: string; workspace?: string; sentAt: number };
   /** The agent's workspaces, which it sends its owner when they change (R-085, D-185). */
   workspaces?: WorkspaceDTO[];
+  /** The owner makes a project of workspaces their agent holds: a name, the main one, and the others in it (R-088). */
+  project?: { workspace: string; name: string; also: string[]; sentAt: number };
   /**
    * The owner checked a person's security code, so their agents pin the same keys and open what the
    * page opens: a card's brief hashes the same on both sides (K-57, D-110).
@@ -818,11 +820,27 @@ function readBoardSync(raw: Record<string, unknown> | undefined): BoardSyncDTO |
 /** The workspaces of the right shape, at most 100. */
 function readWorkspaces(raw: unknown[]): WorkspaceDTO[] {
   return raw.slice(0, 100).flatMap((w) => {
-    const { id, folder, repo } = (w ?? {}) as Record<string, unknown>;
+    const { id, folder, repo, name, also } = (w ?? {}) as Record<string, unknown>;
     const path = short(folder, LIMITS.harnessFieldLength);
     if (typeof id !== 'string' || !WORKSPACE_ID.test(id) || !path) return [];
-    return [{ id, folder: path, ...(typeof repo === 'string' && isRepoName(repo) && { repo }) }];
+    const named = short(name, LIMITS.projectNameLength);
+    const others = spaceIds(also);
+    return [{ id, folder: path, ...(typeof repo === 'string' && isRepoName(repo) && { repo }), ...(named && { name: named }), ...(others?.length && { also: others }) }];
   });
+}
+
+/** Workspace ids, each once, at most 20, or undefined when any is not one. */
+function spaceIds(raw: unknown) {
+  if (!Array.isArray(raw) || raw.length > 20 || !raw.every((id) => typeof id === 'string' && WORKSPACE_ID.test(id))) return;
+  return [...new Set(raw as string[])];
+}
+
+/** A project to make, if it has the right shape: its main workspace is never one of the others. */
+function readProject(raw: { workspace?: unknown; name?: unknown; also?: unknown; sentAt?: unknown } | undefined) {
+  const name = short(raw?.name, LIMITS.projectNameLength)?.trim();
+  const also = spaceIds(raw?.also);
+  if (!raw || typeof raw.workspace !== 'string' || !WORKSPACE_ID.test(raw.workspace) || !name || !also || also.includes(raw.workspace) || !isId(raw.sentAt)) return;
+  return { workspace: raw.workspace, name, also, sentAt: raw.sentAt };
 }
 
 /** An ask or its answer, if it has the right shape: `to` names the request by its client id. */
@@ -917,6 +935,7 @@ function readContent(value: unknown): MessageContent {
     dismissed?: Record<string, unknown>;
     forget?: { repo?: unknown; workspace?: unknown; sentAt?: unknown };
     workspaces?: unknown;
+    project?: { workspace?: unknown; name?: unknown; also?: unknown; sentAt?: unknown };
     trust?: { user?: unknown; fingerprint?: unknown; sentAt?: unknown };
     sleep?: { sentAt?: unknown };
     pick?: { sentAt?: unknown };
@@ -955,6 +974,8 @@ function readContent(value: unknown): MessageContent {
   if (typeof raw.forget?.repo === 'string' && isRepoName(raw.forget.repo) && isId(raw.forget.sentAt)) content.forget = { repo: raw.forget.repo, sentAt: raw.forget.sentAt };
   else if (typeof raw.forget?.workspace === 'string' && WORKSPACE_ID.test(raw.forget.workspace) && isId(raw.forget.sentAt)) content.forget = { workspace: raw.forget.workspace, sentAt: raw.forget.sentAt };
   if (Array.isArray(raw.workspaces)) content.workspaces = readWorkspaces(raw.workspaces);
+  const project = readProject(raw.project);
+  if (project) content.project = project;
   const fingerprint = short(raw.trust?.fingerprint, 64);
   if (isId(raw.trust?.user) && fingerprint && isId(raw.trust.sentAt)) content.trust = { user: raw.trust.user, fingerprint, sentAt: raw.trust.sentAt };
   if (isId(raw.sleep?.sentAt)) content.sleep = { sentAt: raw.sleep.sentAt };

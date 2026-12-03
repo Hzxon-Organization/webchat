@@ -150,6 +150,7 @@ export function connectTests(w: World) {
   test('connects any folder as a workspace, lists it to its owner sealed, and answers in it (R-085, D-185)', { timeout: 60_000 }, async () => {
     const dataDir = path.join(w.home, 'spaces', 'laptop');
     const turns: string[] = [];
+    const alsos: (string[] | undefined)[] = [];
     const fake = {
       name: 'Fake',
       asks: false,
@@ -159,6 +160,7 @@ export function connectTests(w: World) {
       apply: async () => undefined,
       async turn(t) {
         turns.push(t.cwd);
+        alsos.push(t.also);
         return { reply: 'Done.' };
       },
     } as Harness;
@@ -213,6 +215,23 @@ export function connectTests(w: World) {
     const both = listed(await fromAgent())!;
     assert.deepEqual(both.map((s) => `${s.folder} ${s.repo ?? ''}`).sort(), [`${notes} `, `${first} acme/app`, `${second} acme/app`].sort());
     assert.deepEqual(plugin.client!.repos, [], 'the check-in names no workspace');
+
+    // The owner makes a project of two of them: a name, the main folder, and the other its chats work in too (R-088).
+    const [main, other] = [both.find((s) => s.folder === first)!, both.find((s) => s.folder === second)!];
+    await w.alice.send(direct, { text: 'Make the project App', project: { workspace: main.id, name: 'App', also: [other.id], sentAt: Date.now() } });
+    await handle();
+    const made = await fromAgent();
+    assert.ok(made.some((m) => m.content?.text === `Made the project App: I work in ${first}, and also in ${second}.`));
+    assert.deepEqual(listed(made)!.find((s) => s.id === main.id), { id: main.id, folder: first, repo: 'acme/app', name: 'App', also: [other.id] });
+    await w.alice.send(direct, { text: 'What is in both?', prompt: { kind: 'prompt', sentAt: Date.now(), workspace: main.id, own: true } });
+    await handle();
+    await waitFor('the project turn ran', async () => turns.length === 2);
+    assert.deepEqual([turns[1], alsos[1]], [first, [second]]);
+    // A folder already in a project, or one not connected, makes no other project.
+    await w.alice.send(direct, { text: 'Again', project: { workspace: space!.id, name: 'Notes', also: [other.id], sentAt: Date.now() } });
+    await handle();
+    assert.ok((await fromAgent()).some((m) => /could not make the project Notes/.test(m.content?.text ?? '')));
+    assert.equal(existsSync(path.join(dataDir, 'workspaces', space!.id, 'project.json')), false);
 
     // Forget takes the workspace's mark, never its files.
     await w.alice.send(direct, { text: 'Forget', forget: { workspace: space!.id, sentAt: Date.now() } });

@@ -2881,3 +2881,17 @@ the agent's answers and its command line. The agent's `laptop` data folder, the 
 the prompts the agent writes for a harness keep "laptop". Why: an agent also runs on a desktop or a
 server, and Add folder, New project and the approval banners name the place a folder lives. Cost:
 code and screens use two words for one thing, as D-188 does, and the README still says "laptop".
+### D-193: A project names one or more folders on one machine
+
+Status: Proposed 2026-12-03 in #419, for R-088. It changes D-185.
+
+New project takes a name, a machine and folders on it, the first one main. Each folder joins as
+before, picked in the app or approved, so the agent holds it as a workspace. Create sends the
+owner's signed `project`, which names the main workspace, the name and the others. The agent writes
+`project.json` beside the main mark only when every folder is connected and in no other project.
+Its sealed list then carries `name` and `also`. A chat starts in the main folder and gets the others
+through each harness: `--add-dir` for Claude Code and Antigravity, Codex's `writable_roots`. Hermes
+drops ACP's `additionalDirectories`, so it refuses a project of several folders. Why: a student's
+project spans folders, and a folder's name says little. New project is the only way a folder joins:
+the pane's Add folder is gone, and with it Forget. Cost: a project lives on one machine, an agy
+older than its `--add-dir` fails to start in one, and the pane cannot forget a folder.

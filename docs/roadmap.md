@@ -761,3 +761,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | R-086: The board is the only place: drop the repository copy (D-191) | #412 |
 | K-103: A slow All search no longer fails the pull requests poll: the last All list stays | #414 |
 | R-087: Choose where the agent clones a repository, or use a checkout you already have (D-108) | #417 |
+| R-088: New project: a name and several folders on one machine; it replaces Add folder and its Forget (D-193) | #419, #420 |

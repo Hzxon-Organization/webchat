@@ -21,6 +21,8 @@ export interface AcpAgent {
   isolation?: { args: string[]; env: Record<string, string>; checked: string };
   /** Files in the working folder that would let it run something outside its sandbox: a restricted turn there is refused (docs/decisions/new-antigravity-harness.md, D-165). */
   refuseFiles?: string[];
+  /** The flag that adds one more folder to its session, repeated per folder; an agent without one refuses a project of several folders (R-088). */
+  addDir?: string;
   /** What prints its version, `--version` when left out. */
   version?: string[];
   /** The first version that speaks what the adapter needs. */
@@ -51,6 +53,8 @@ export const ACP_AGENTS: readonly AcpAgent[] = [
     isolation: { args: ['--sandbox', '--gemini-dir', '{data}'], env: {}, checked: '2026-11-14: agy acp --gemini-dir <folder> read that folder\'s config/mcp_config.json, not ~/.gemini\'s, and still signed in from the keyring' },
     // It loads the working folder's own MCP servers, even ones written mid-session, and runs them outside its sandbox.
     refuseFiles: ['.agents/mcp_config.json'],
+    // `agy acp --help` 1.5.22: "Add a directory to the workspace (repeatable)".
+    addDir: '--add-dir',
     min: '1.5.9',
     checked: '2026-11-14: agy --version printed 1.5.9; a WebChat turn in agy acp --sandbox read sum.js, answered through submit_answer in 28 s and resumed',
   },

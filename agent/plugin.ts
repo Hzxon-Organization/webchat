@@ -16,7 +16,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { pairingId, textHash } from '../shared/e2ee.ts';
 import { cardsOf, proposalOf, readCard, usernamesOf, type DocSection } from '../shared/board.ts';
-import { AGENT_LEVEL, isHeld, isRepoName, LIMITS, WORKSPACE_ID, setupWords, type DocDTO, type HarnessState, type AskDTO, type PairingPick, type ProjectDTO, type ProjectReposDTO, type RunFix, type MessageDTO, type RunRequest, type SessionAboutDTO, type SessionEventDTO, type SetupChoice, type WorkspaceDTO } from '../shared/types.ts';
+import { AGENT_LEVEL, isHeld, isRepoName, LIMITS, projectRefused, WORKSPACE_ID, setupWords, type DocDTO, type HarnessState, type AskDTO, type PairingPick, type ProjectDTO, type ProjectReposDTO, type RunFix, type MessageDTO, type RunRequest, type SessionAboutDTO, type SessionEventDTO, type SetupChoice, type WorkspaceDTO } from '../shared/types.ts';
 import { ApiError } from './api.ts';
 import { AgentClient, checkInEvery, readPairing, SYNC_INTERVAL_MS, type OpenedMessage, type TakenRequest } from './client.ts';
 import { Conversations, type Answerer, type Conversation } from './conversations.ts';
@@ -30,7 +30,7 @@ import { cardKey, choiceOf, choosers, overlaps, stackedLine, type Pull as Footpr
 import { ANSWER, CHECK, REPLY, TALK } from './pluginSchemas.ts';
 import { OWNER, afterReads, boardIndex, cardAsk, checkBrief, fence, fixBrief, goBrief, namedIn, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, workBrief } from './briefs.ts';
 import { draftsOf, line, strings } from './drafts.ts';
-import { freeLock, markOf, noCopy, spaceMarkOf, readState, shown, takeLock, writeState } from './pluginFiles.ts';
+import { freeLock, markOf, noCopy, projectOf, spaceMarkOf, readState, shown, takeLock, writeState } from './pluginFiles.ts';
 export { line } from './drafts.ts';
 export type { AgentStatus, PluginOptions } from './pluginTypes.ts';
 
@@ -105,7 +105,7 @@ export class Plugin {
   /** Every folder the laptop has, by repository in lower case, as GitHub ignores case (R-036). */
   private folders = new Map<string, Folder>();
   /** Every other folder the owner connected, by its id: one with no GitHub origin, or a second checkout (R-085, D-185). */
-  private spaces = new Map<string, { dir: string; repo?: string }>();
+  private spaces = new Map<string, { dir: string; repo?: string; name?: string; also?: string[] }>();
   /** The runs and turns that wait for a repository's clone, by repository in lower case, and the clones going. */
   private readonly waiting = new Map<string, Set<{ resolve: () => void; reject: (error: Error) => void }>>();
   private readonly cloning = new Set<string>();
@@ -272,17 +272,27 @@ export class Plugin {
       ids.map(async (id) => {
         const dir = await fs.readFile(spaceMarkOf(dataDir, id), 'utf8').catch(() => '');
         const have = dir ? await this.bench.checkout(dir) : undefined;
-        return have?.exists ? [[id, { dir, ...(have.repo && { repo: have.repo }) }] as const] : [];
+        if (!have?.exists) return [];
+        const project = await readState<{ name: string; also: string[] } | undefined>(projectOf(dataDir, id), undefined);
+        return [[id, { dir, ...(have.repo && { repo: have.repo }), ...project }] as const];
       }),
     );
     this.spaces = new Map(found.flat());
-    const list: WorkspaceDTO[] = [...this.spaces].map(([id, { dir, repo }]) => ({ id, folder: shown(dir), ...(repo && { repo }) }));
+    const list: WorkspaceDTO[] = [...this.spaces].map(([id, space]) => {
+      const also = this.alsoOf(space);
+      return { id, folder: shown(space.dir), ...(space.repo && { repo: space.repo }), ...(space.name && { name: space.name }), ...(also.length && { also }) };
+    });
     const said = JSON.stringify(list);
     const chat = this.ownerChat();
     if (said === (this.setup.spaces ?? '[]') || chat === undefined) return;
     await this.client!.send(chat, { text: `${list.length} projects`, workspaces: list }, { kind: 'sync' });
     this.setup.spaces = said;
     await this.saveSetup();
+  }
+
+  /** A project's other workspaces that are still connected: one gone, or forgotten, drops out, and the project keeps the rest (R-088). */
+  private alsoOf(space: { also?: string[] }) {
+    return (space.also ?? []).filter((id) => this.spaces.has(id));
   }
 
   /**
@@ -731,6 +741,7 @@ export class Plugin {
     if (run?.kind === 'fix') return this.go(message, run).catch(log);
     if (run?.kind === 'clone' || prompt?.kind === 'clone') return this.clone(message).catch(log);
     if (message.content?.forget) return this.forget(message).catch(log);
+    if (message.content?.project) return this.makeProject(message).catch(log);
     if (message.content?.pick) return this.pickOnWord(message).catch(log);
     if (message.content?.sleep) return this.sleepOnWord(message).catch(log);
     if (message.content?.setup) return this.setupOnWord(message).catch(log);
@@ -900,6 +911,27 @@ export class Plugin {
     if (folder) await fs.rm(markOf(this.options.dataDir, folder.repo), { force: true });
     if (forget.workspace && this.spaces.has(forget.workspace)) await fs.rm(path.dirname(spaceMarkOf(this.options.dataDir, forget.workspace)), { recursive: true, force: true });
     await this.scan();
+  }
+
+  /**
+   * Makes a project on its owner's word in the pane: a name for a workspace, and the other
+   * workspaces its chats may also work in (R-088). Each folder joined on its own, picked or approved,
+   * so this writes no mark; a folder is in one project at most.
+   */
+  private async makeProject(message: OpenedMessage) {
+    const { project } = message.content!;
+    if (!project || !this.fromOwner(message, project.sentAt)) return;
+    const ids = [project.workspace, ...project.also];
+    const used = new Set([...this.spaces].flatMap(([id, s]) => (s.name && id !== project.workspace ? [id, ...(s.also ?? [])] : [])));
+    const chat = this.ownerChat();
+    if (!ids.every((id) => this.spaces.has(id) && !used.has(id))) {
+      if (chat !== undefined) await this.client!.send(chat, { text: projectRefused(project.name) });
+      return;
+    }
+    await writeState(projectOf(this.options.dataDir, project.workspace), JSON.stringify({ name: project.name, also: project.also }));
+    await this.scan();
+    const [main, ...others] = ids.map((id) => shown(this.spaces.get(id)!.dir));
+    if (chat !== undefined) await this.client!.send(chat, { text: `Made the project ${project.name}: I work in ${main}${others.length ? `, and also in ${others.join(', ')}` : ''}.` });
   }
 
   /**
@@ -1189,7 +1221,7 @@ export class Plugin {
   }
 
   /** One turn of `harness` in `cwd`: the message on stdin, the JSON answer `schema` asks for (D-097). A card's turn reports its progress to `taken`. */
-  private async ask(cwd: string, session: string, resume: boolean, message: string, schema: object, signal: AbortSignal, harness: HarnessInfo, who: Who) {
+  private async ask(cwd: string, session: string, resume: boolean, message: string, schema: object, signal: AbortSignal, harness: HarnessInfo, who: Who, also: string[] = []) {
     const taken = 'taken' in who ? who.taken : undefined;
     const progress = taken && this.progress(taken);
     // A page from before questions sets no flag, and gets no question: its harness refuses what it would ask (docs/decisions/harness-approvals.md).
@@ -1213,7 +1245,7 @@ export class Plugin {
     const steps = talk?.events ? this.steps(talk.chat, talk.to, { own, ...(talk.branch && { branch: talk.branch }) }) : undefined;
     // What the harness writes, as it writes it, only to the desktop app's page that listens as the turn starts (R-080).
     const live = talk && this.options.pages?.paged ? (text: string, thinking?: boolean) => this.options.pages!.live({ chat: talk.chat, to: talk.to, text, ...(thinking && { thinking: true as const }) }) : undefined;
-    const { answer, applied } = await this.bench.turn({ harness: harness.name, cwd, session, resume, message, schema, schemas, setup: this.setup.choice, ...(own && { own }), ...(model && { model }), ...(effort && { effort }), ...(own && mode && { mode }) }, { signal, progress: progress?.line, events: steps?.add, about: steps?.about, text: live, permit }).finally(async () => {
+    const { answer, applied } = await this.bench.turn({ harness: harness.name, cwd, ...(also.length && { also }), session, resume, message, schema, schemas, setup: this.setup.choice, ...(own && { own }), ...(model && { model }), ...(effort && { effort }), ...(own && mode && { mode }) }, { signal, progress: progress?.line, events: steps?.add, about: steps?.about, text: live, permit }).finally(async () => {
       // Before the answer, so the timeline is whole when it ends.
       await steps?.end();
       progress?.end();
@@ -1261,6 +1293,8 @@ export class Plugin {
     if (workspace && !space) throw new Error('That folder is no longer connected on this machine. Add it again under Add folder.');
     // A workspace may hold no git, so it runs only in the owner's own setup, which makes no scratch copy (D-185).
     if (space && !own) throw new Error('A project runs only in your own setup.');
+    // A project's other folders, those still connected, as the list the owner sees has them (R-088).
+    const also = space ? this.alsoOf(space).map((id) => this.spaces.get(id)!.dir) : [];
     const checkout = !space && repo ? await this.folderFor(repo, signal, () => this.client!.send(conversation.chat, { text: noCopy(repo), prompt: { kind: 'nocopy', to: conversation.root } })) : undefined;
     const folder = space ?? checkout;
     // Sessions outside WebChat claim with draft pull requests, which the sandboxed shell cannot list (R-041).
@@ -1308,8 +1342,8 @@ export class Plugin {
     // Never the owner's folder as `scratch`, which an ended conversation removes.
     const cwd = own && folder ? folder.dir : scratch!;
     const who = { chat: conversation.chat, to: conversation.root, asks: conversation.asks, own, events: conversation.events, ...(base && { branch: base.ref.replace(/^origin\//, '') }), model: conversation.model, effort: conversation.effort, mode };
-    const first = (await this.ask(cwd, conversation.session, resume, asked, REPLY, signal, harness, who)) as Record<string, unknown>;
-    const answer = await afterReads(first, items.map((c) => c.text), async (message) => (await this.ask(cwd, conversation.session, true, message, REPLY, signal, harness, who)) as Record<string, unknown>);
+    const first = (await this.ask(cwd, conversation.session, resume, asked, REPLY, signal, harness, who, also)) as Record<string, unknown>;
+    const answer = await afterReads(first, items.map((c) => c.text), async (message) => (await this.ask(cwd, conversation.session, true, message, REPLY, signal, harness, who, also)) as Record<string, unknown>);
     // Only once the turn read them, so a turn cut short tells the next one again.
     conversation.seen = seen;
     conversation.pulls = listed;

@@ -281,12 +281,18 @@ export const WORKSPACE_ID = /^[0-9a-f]{16}$/;
 /**
  * A folder the agent works in besides a repository's first one, as it tells its owner, sealed: the
  * server never sees it (R-085, D-185). `folder` is its path with the home as ~, `repo` its GitHub
- * repository when it has one.
+ * repository when it has one. A project's main folder carries its `name` and the ids of the other
+ * folders in it, `also` (R-088).
  */
+/** What the agent answers a `project` it cannot make, which the New project dialog waits for (R-088). */
+export const projectRefused = (name: string) => `I could not make the project ${name}: one of its folders is not connected on this machine, or is in another project already.`;
+
 export interface WorkspaceDTO {
   id: string;
   folder: string;
   repo?: string;
+  name?: string;
+  also?: string[];
 }
 
 /**

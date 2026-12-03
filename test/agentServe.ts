@@ -817,7 +817,7 @@ export function serveTests(w: World) {
             await (await checkIn()).handled;
           };
           await pickClone();
-          assert.deepEqual(await reportsOn(id), [`I have no copy of acme/web on this laptop. ${offer}`]);
+          assert.deepEqual(await reportsOn(id), [`I have no copy of acme/web on this machine. ${offer}`]);
           await pickClone();
           await handled;
           return reportsOn(id);
