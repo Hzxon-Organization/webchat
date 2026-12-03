@@ -388,6 +388,22 @@
   cursor: default;
 }
 
+.agents-project-head {
+  position: relative;
+}
+
+/* Room for the add button, so a long name ends before it. */
+.agents-project-head > .agents-row {
+  padding-right: 40px;
+}
+
+.agents-project-add {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+}
+
 .agents-row.is-nested {
   gap: 8px;
   min-height: 34px;
@@ -1209,6 +1225,15 @@
 @media (hover: hover) {
   .agents-row:not(:disabled, .is-note):hover,
   .agents-chip:hover {
+    background: var(--sidebar-hover);
+  }
+
+  /* With a pointer, a team's add button shows only while its row is hovered or focused; a touch screen always shows it. */
+  .agents-project-head:not(:hover, :focus-within) .agents-project-add {
+    opacity: 0;
+  }
+
+  .agents-project-head:hover > .agents-row {
     background: var(--sidebar-hover);
   }
 
