@@ -148,11 +148,21 @@ export function effortsOf(list: HarnessChoice[] | undefined, p: Pick) {
   return efforts?.[p.model ?? ''] ?? efforts?.[''] ?? [];
 }
 
-/** A model and effort picked, as far as a harness offers them: a model it does not list, or an effort that model does not take, gives way to the default. */
+/**
+ * A model and effort picked, as far as a harness offers them: a model it does not list gives way to
+ * its first, and an effort that model does not take to medium or its first. A request names both,
+ * since the page cannot know which one the harness runs by default, and the user sees what runs (D-184).
+ */
 export function offered(list: HarnessChoice[] | undefined, harness: string | undefined, model?: string, effort?: string) {
-  const kept = model && list?.find((h) => h.name === harness)?.models?.includes(model) ? model : undefined;
-  return { model: kept, effort: harness && effort && effortsOf(list, { harness, model: kept }).includes(effort) ? effort : undefined };
+  const models = list?.find((h) => h.name === harness)?.models;
+  const kept = model && models?.includes(model) ? model : models?.[0];
+  const efforts = harness ? effortsOf(list, { harness, model: kept }) : [];
+  return { model: kept, effort: effort && efforts.includes(effort) ? effort : efforts.includes('medium') ? 'medium' : efforts[0] };
 }
+
+/** A model as the picker shows it, such as `claude-opus-5-5` as Opus 5.5; other harnesses' names as they are. */
+export const modelName = (model: string) =>
+  model.replace(/^claude-([a-z]+)-(\d+)-(\d+)$/, (_, family: string, major: string, minor: string) => `${family.charAt(0).toUpperCase()}${family.slice(1)} ${major}.${minor}`);
 
 /** An effort level as the picker shows it, such as `xhigh` as Extra high. */
 export const effortWord = (effort: string) => (effort === 'xhigh' ? 'Extra high' : effort.charAt(0).toUpperCase() + effort.slice(1));
@@ -174,7 +184,7 @@ export function ModelPicker({
 }: {
   list: HarnessChoice[];
   value: Pick;
-  /** The effort picked, or nothing for the harness's default. */
+  /** The effort picked, or nothing for a session from before every request named one. */
   effort?: string;
   locked?: boolean;
   onPick: (pick: Pick) => void;
@@ -188,11 +198,11 @@ export function ModelPicker({
   const can = (name: string) => !list.find((h) => h.name === name)?.reason && (!locked || name === value.harness);
   const entries: Pick[] =
     tab === ''
-      ? favs.filter((f) => list.some((h) => h.name === f.harness))
+      ? favs.filter((f) => list.some((h) => h.name === f.harness && (h.models ? !!f.model && h.models.includes(f.model) : !f.model)))
       : (list.find((h) => h.name === tab)?.models ?? [undefined]).map((model) => ({ harness: tab, model }));
   const q = query.trim().toLowerCase();
   const efforts = effortsOf(list, value);
-  const shown = entries.filter((e) => !q || (e.model ?? 'default').toLowerCase().includes(q));
+  const shown = entries.filter((e) => !q || (e.model ? `${e.model} ${modelName(e.model)}` : e.harness).toLowerCase().includes(q));
   const choose = (p: Pick) => {
     if (!can(p.harness)) return;
     remember(favs, p);
@@ -245,7 +255,7 @@ export function ModelPicker({
           {shown.map((p, i) => (
             <button key={pickKey(p)} type="button" aria-pressed={pickKey(p) === pickKey(value)} disabled={!can(p.harness)} onClick={() => choose(p)}>
               <HarnessLogo name={p.harness} />
-              <span>{p.model ?? `${p.harness} default`}</span>
+              <span>{p.model ? modelName(p.model) : p.harness}</span>
               {i < 9 && <kbd>⌘{i + 1}</kbd>}
             </button>
           ))}
@@ -255,9 +265,9 @@ export function ModelPicker({
       <div className="model-picker-efforts" role="radiogroup" aria-label="Effort">
         <span className="model-picker-head">Effort</span>
         {efforts.length ? (
-          [undefined, ...efforts].map((e) => (
-            <button key={e ?? ''} type="button" role="radio" aria-checked={e === effort} onClick={() => onEffort(e)}>
-              {e ? effortWord(e) : 'Default'}
+          efforts.map((e) => (
+            <button key={e} type="button" role="radio" aria-checked={e === effort} onClick={() => onEffort(e)}>
+              {effortWord(e)}
             </button>
           ))
         ) : (
@@ -284,11 +294,11 @@ export function ModelButton(props: Omit<Parameters<typeof ModelPicker>[0], 'onCl
       <button
         type="button"
         aria-expanded={open}
-        aria-label={`Harness and model: ${value.harness}, ${value.model ?? 'default model'}`}
+        aria-label={`Harness and model: ${value.harness}${value.model ? `, ${modelName(value.model)}` : ''}`}
         onClick={() => setOpen(!open)}
       >
         <HarnessLogo name={value.harness} />
-        <span>{value.model ?? 'Default'}</span>
+        <span>{value.model ? modelName(value.model) : value.harness}</span>
         {effort && <span className="model-button-mode">{effortWord(effort)}</span>}
       </button>
       {open && (

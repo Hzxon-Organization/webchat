@@ -241,7 +241,7 @@ export class LocalBench implements Bench {
   }
 
   async pickFolder() {
-    const prompt = 'Choose a copy of a repository for your WebChat agent';
+    const prompt = 'Choose a folder for your WebChat agent';
     // `activate` brings the window to the front, as a background service opens it behind other windows.
     const [command, args] = process.platform === 'darwin' ? ['osascript', ['-e', 'activate', '-e', `POSIX path of (choose folder with prompt "${prompt}")`]] : ['zenity', ['--file-selection', '--directory', `--title=${prompt}`]];
     try {

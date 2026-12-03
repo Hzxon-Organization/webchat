@@ -33,12 +33,14 @@ export function Controls({
 }) {
   const { list } = useHarnessPick(agent, true);
   if (!list?.length || !thread.harness) return null;
+  // The effort the session runs with: the newest one sent, which the agent keeps for the turns after.
+  const sent = thread.messages.findLast((m) => (m.prompt?.kind === 'prompt' || m.prompt?.kind === 'reply') && m.prompt.effort)?.prompt;
   return (
     <ModelButton
       up
       list={list}
       value={{ harness: thread.harness, model: choice.model ?? thread.about?.model }}
-      effort={choice.effort}
+      effort={choice.effort ?? (sent && 'effort' in sent ? sent.effort : undefined)}
       locked={isDisabled}
       onEffort={(effort) => onChoice({ ...choice, effort })}
       onPick={({ harness, model }) => {

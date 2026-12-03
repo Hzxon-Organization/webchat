@@ -5,6 +5,24 @@ step 3 of "How to work here" in AGENTS.md says (D-163).
 
 ## Running
 
+### R-085: Workspaces: any folder on a laptop, with its conversations
+
+Status: In review in #392. Proposed 2026-12-03 by the owner.
+
+Why: WebChat pairs T3 Code with a team's projects. In the Coding agents pane the owner thinks in
+folders on a machine, as T3 Code's projects are, but a folder joined only as the one checkout of a
+GitHub repository. A folder with no GitHub origin, or a second checkout, could not join at all.
+
+Scope: an approved folder of any kind becomes a workspace of the agent on that laptop (D-185). A
+repository's first folder stays its folder for card runs. The agent sends its owner a sealed list of
+its workspaces, the pane lists them in Add folder and No project, and a new chat asks in one. The
+server sees no workspace. Naming agents after their machine and picking a workspace for a card run
+are left for later.
+
+Done when a folder with no git connects, shows under No project, takes a chat that runs in it, and
+Forget removes it; and a second checkout of a linked repository does the same, while card runs
+still use the first.
+
 ### R-083: Move the signed-in screens off Astryx
 
 Status: In review in #388. Proposed 2026-12-03 after the Astryx cost measurement.
