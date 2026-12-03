@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.26.1](https://github.com/Hzxon/webchat/compare/v0.26.0...v0.26.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **agent:** Draw limits and toggle the details ([#439](https://github.com/Hzxon/webchat/issues/439)) ([7062eff](https://github.com/Hzxon/webchat/commit/7062effbd1092d34f6691ac80024aed38e38efe2))
+* **agent:** Give a long prompt the box's width ([#435](https://github.com/Hzxon/webchat/issues/435)) ([bdf75e7](https://github.com/Hzxon/webchat/commit/bdf75e73fef1f2e9765f67a57dc164e8445421a8))
+* **agent:** Keep a prompt's first word in titles ([#432](https://github.com/Hzxon/webchat/issues/432)) ([0507931](https://github.com/Hzxon/webchat/commit/0507931aa9a5f80e688ed7eb6540611615a41375))
+* **agent:** Keep the reply placeholder on one line ([#434](https://github.com/Hzxon/webchat/issues/434)) ([7f7c54a](https://github.com/Hzxon/webchat/commit/7f7c54a08444e0f56bbc8a270c71a2c14421fb8c))
+* **agent:** Make a team row's add button clickable ([#436](https://github.com/Hzxon/webchat/issues/436)) ([b0d3ba7](https://github.com/Hzxon/webchat/commit/b0d3ba7f8517b6085c569ad8b13411533a309ef9))
+* **agent:** Name a skill step and space the steps ([#438](https://github.com/Hzxon/webchat/issues/438)) ([6c11066](https://github.com/Hzxon/webchat/commit/6c11066363b5c6751a5e2561bca12d6be0ae9fa9))
+* **agent:** Show a session's answer only once ([#431](https://github.com/Hzxon/webchat/issues/431)) ([9602c3d](https://github.com/Hzxon/webchat/commit/9602c3d44d4071e445ba1d73da2c3af31534fac6))
+* **desktop:** Flag a socket path Electron refuses ([#433](https://github.com/Hzxon/webchat/issues/433)) ([374f755](https://github.com/Hzxon/webchat/commit/374f75554182dd8ea9af013bdecfc5df9caa094e))
+
 ## [0.26.0](https://github.com/Hzxon/webchat/compare/v0.25.0...v0.26.0) (2026-12-03)
 
 
