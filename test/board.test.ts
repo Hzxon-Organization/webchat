@@ -9,9 +9,11 @@ const clientBoard = '../client/src/board.ts';
 const sharedBoard = '../shared/board.ts';
 
 const { afterWarnings, cardRuns, cardTemplate, statusMove, standsAt, waitsFor, waitingFace, GOING, draftGroup, duplicates, fitsPrompt, idOf, moved, needsYou, otherRun, runnerOf, startable, takeable, unchecked, checkChip, withChecked, workingStatus } = await import(clientBoard);
-const { cardOf, cardsOf, cardSections, cardText, groupOf, keepReviews, parseCard, standing, usernamesOf, withReviews, withStatus } = await import(sharedBoard);
+const { cardOf, cardsOf, cardSections, cardText, checkBlock, groupOf, keepReviews, parseCard, standing, usernamesOf, withReviews, withStatus } = await import(sharedBoard);
 
 const section = (id: string, text: string) => ({ id, text, pos: 1, failed: false });
+/** A body with a check that cleared it, which a card needs before anyone picks, takes or runs it (R-089). */
+const cleared = (title: string, body: string) => withChecked(title, body, { verdict: 'clear', checked: 'Read.' });
 
 describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
   test('each template reads back as its kind, number, title and status', () => {
@@ -310,6 +312,35 @@ describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
   });
 });
 
+describe('A card no check cleared is not picked, taken or run (R-089)', () => {
+  const me = { id: 2, username: 'bo', displayName: 'Bo' };
+  const card = (body: string, status = 'Ready') => parseCard(section('s', cardText('K-4', 'Fix it', status, body)));
+  const check = (verdict: string, related: Array<{ id: string }> = []) => withChecked('Fix it', 'Seen: on a phone.', { verdict, checked: 'Read.', related });
+
+  test('no check, an edit since the check, a duplicate or a conflict blocks it, and only a clear check lifts it', () => {
+    const blocked = {
+      'no check': card('Seen: on a phone.'),
+      'an edit since': card(check('clear').replace('phone', 'tablet')),
+      duplicate: card(check('duplicate', [{ id: 'K-2' }])),
+      conflict: card(check('conflict', [{ id: 'D-5' }])),
+    };
+    for (const [why, c] of Object.entries(blocked)) {
+      assert.equal(startable(c, 'Bo'), false, why);
+      assert.equal(takeable(c, 'Bo'), false, why);
+      assert.equal(moved(c, 'pick', me), null, why);
+    }
+    assert.match(checkBlock(blocked.conflict)!, /goes against D-5/);
+    const clear = card(check('clear'));
+    assert.equal(checkBlock(clear), undefined);
+    assert.equal(startable(clear, 'Bo'), true);
+    assert.equal(takeable(clear, 'Bo'), true);
+    assert.ok(moved(clear, 'pick', me)?.includes('Status: Running: Bo.'));
+    assert.equal(startable(card(check('clear'), 'Open'), 'Bo'), true, 'a status move keeps the check');
+    assert.equal(checkBlock(card(`Asked: 2026-12-03. @cy asks its owner to mark it ready.\n\n${check('clear')}`)), undefined, 'as does an ask to mark it ready');
+    assert.equal(checkBlock(card(`${check('clear')}\n\nOverlap with K-12: stack`)), undefined, 'and an overlap choice');
+  });
+});
+
 describe('A card waits for the cards its After line names (docs/roadmap/new-after-edge.md)', async () => {
   const { copyOf } = await import('../shared/board.ts');
   const me = { id: 1, username: 'ann', displayName: 'Ann' };
@@ -325,7 +356,7 @@ describe('A card waits for the cards its After line names (docs/roadmap/new-afte
     assert.equal(startable(k7, 'Ann'), false, 'no run starts, from the brief or a claim');
     assert.equal(moved(k7, 'pick', me), null, 'nobody picks it');
     assert.equal(byId(waiting, 'K-12').waits, undefined);
-    const done = board('### K-12: Totals type\n\nStatus: Done in o/r#3.', '### R-030: Sync it\n\nStatus: Fixed on 2026-11-18.', '### K-7: Sums\n\nStatus: Ready.\n\nAfter: K-12, R-30');
+    const done = board('### K-12: Totals type\n\nStatus: Done in o/r#3.', '### R-030: Sync it\n\nStatus: Fixed on 2026-11-18.', cardText('K-7', 'Sums', 'Ready', cleared('Sums', 'After: K-12, R-30')));
     const free = byId(done, 'K-7');
     assert.equal(free.waits, undefined, 'a padded id matches, and Fixed counts as Done');
     assert.equal(startable(free, 'Ann'), true);
@@ -370,7 +401,7 @@ describe("A card owner's gates in client/src/board.ts (the card-owner decision)"
     { id: 3, username: 'cy', displayName: 'Cy' },
   ];
   const today = new Date(2026, 10, 12);
-  const text = (status: string, body = 'Seen: on a phone.') => `### K-4: Fix it\n\nStatus: ${status}.\n\n${body}`;
+  const text = (status: string, body = cleared('Fix it', 'Seen: on a phone.')) => `### K-4: Fix it\n\nStatus: ${status}.\n\n${body}`;
   const word = (id: number, authorId: number, status: string, body?: string) => ({ id, authorId, text: text(status, body) });
   type Word = ReturnType<typeof word>;
   /** The card as a page shows it from these words, newest first, the newest being the section's text. */
@@ -529,7 +560,7 @@ describe('Reviews on a card in client/src/board.ts (the card-review decision)', 
   const names = { 1: 'ann', 2: 'bo', 3: 'cy', 4: 'dan' };
   const today = new Date(2026, 10, 13);
   type Save = [number, string];
-  const text = (status: string, reviews: string[] = []) => cardText('K-4', 'Fix it', status, withReviews('Seen: on a phone.', reviews));
+  const text = (status: string, reviews: string[] = []) => cardText('K-4', 'Fix it', status, withReviews(cleared('Fix it', 'Seen: on a phone.'), reviews));
 
   test('a hand edit keeps the review lines that stood when it began', () => {
     const asked = 'Review: @dan Changes requested 2026-11-13: The empty state is missing.';

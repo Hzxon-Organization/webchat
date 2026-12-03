@@ -176,7 +176,7 @@ function toolStep(name: string, input: Record<string, unknown>, cwd: string, at:
   const file = field('file_path') && shownPath(cwd, field('file_path'));
   switch (name) {
     case 'Bash':
-      return { kind: 'command', title: field('command'), at };
+      return { kind: 'command', title: field('command'), ...(field('description') && { label: field('description') }), at };
     case 'Read':
       return { kind: 'read', title: file, at };
     case 'WebFetch':

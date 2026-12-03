@@ -3,7 +3,7 @@
 // each passage a teammate wrote marked. The page signs a hash of exactly this text into the
 // request, so the agent refuses to run it once the card or a decision changed.
 import { useEffect, useMemo, useState } from 'react';
-import type { Card, DocSection } from '../../../shared/board';
+import { checkBlock, type Card, type DocSection } from '../../../shared/board';
 import { textHash } from '../../../shared/e2ee';
 import { briefText, isHeld, runsCards, type UserDTO } from '../../../shared/types';
 import { asleep, ownAgents, seatFor, seatKey, short, WAKE, type Seat } from '../agents';
@@ -75,6 +75,7 @@ export function AgentBrief({ brief }: { brief: NonNullable<State['agentBrief']> 
   const lock = doc?.locks.find((l) => l.section === brief.section && l.userId !== meId);
 
   let blocked = '';
+  const unclear = loaded?.card && checkBlock(loaded.card);
   // The brief's hash covers the status line, so a run that starts after this check makes the agent refuse (D-105).
   if (loaded?.card && otherRun(loaded.card.status, meName))
     blocked = `The card says “${loaded.card.status}”, so another run of it goes or waits for review. Start once its status changes.`;
@@ -84,6 +85,8 @@ export function AgentBrief({ brief }: { brief: NonNullable<State['agentBrief']> 
   // Not while it holds what only its owner may write, and only from where a run may start (the card-owner decision).
   else if (loaded?.card?.refused)
     blocked = 'Someone changed this card in a way only its owner can. Move or edit it first.';
+  // Not before a check clears it, which only a new check does (R-089).
+  else if (unclear) blocked = unclear;
   // A run of the user's own that never reported back starts again, as it could before lanes.
   else if (loaded?.card && !startable(loaded.card, meName) && loaded.card.status !== workingStatus(meName))
     blocked =

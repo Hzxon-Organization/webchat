@@ -267,13 +267,16 @@ export function AgentDraft({
           {draft.after && !contract && (
             <Banner status="info" title={`This card waits for “${draft.after}”. Add that card first, so its number goes on this card’s After line.`} />
           )}
+          {!change && draft.verdict !== 'clear' && (
+            <Banner status="warning" title="Only a card the check cleared goes on the board. Change the draft with your agent until its check says clear." />
+          )}
           {!change && shared.length === 0 && (
             <Banner status="warning" title="Add your agent to a team first, under the team’s people." />
           )}
           <button
             type="button"
             className="btn btn-primary"
-            disabled={busy || cards === null || projectId === null || (!!change && !current) || (!!draft.after && !contract)}
+            disabled={busy || cards === null || projectId === null || (!!change && !current) || (!!draft.after && !contract) || (!change && draft.verdict !== 'clear')}
             onClick={() => void add()}
           >
             {change ? `Update ${change.card}` : `Add as ${kind} ${idOf((cards ?? []).map((c) => c.cardId), draft.kind)}`}
