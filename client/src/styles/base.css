@@ -44,9 +44,9 @@
 /* Dark follows the system unless the account menu chose (colorMode.ts); :where keeps the print rules winning. */
 :root:where([data-theme='dark']) {
   --bg: #0d0c07;
-  --panel: #14120b;
-  --panel-2: #1b1913;
-  --hover: #201e18;
+  --panel: #1b1913;
+  --panel-2: #22201a;
+  --hover: #25231c;
   --line: #2b2a23;
   --text: #edecec;
   --muted: #a3a199;
@@ -54,8 +54,8 @@
   --accent-strong: #fb9a6a;
   --accent-soft: #36231a;
   --on-accent: #14120b;
-  --chat-bg: #14120b;
-  --bubble-in: #201e18;
+  --chat-bg: #1b1913;
+  --bubble-in: #25231c;
   --bubble-out: #33231a;
   --read: #60a5fa;
   --read-soft: #15213a;
@@ -66,9 +66,9 @@
   --danger-soft: #3a1616;
   --warn: #fdb022;
   --warn-soft: #33260c;
-  --sidebar: #1b1913;
-  --sidebar-2: #25231c;
-  --sidebar-hover: #2a2820;
+  --sidebar: #15130d;
+  --sidebar-2: #201e18;
+  --sidebar-hover: #23211a;
   --segment-track: var(--bg);
   --segment-thumb: var(--line);
   --shadow: 0 4px 12px rgb(0 0 0 / 0.4), 0 12px 32px rgb(0 0 0 / 0.45);

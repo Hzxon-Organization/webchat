@@ -1136,7 +1136,9 @@ Status: Accepted 2026-11-04 in #77 (R-022), the first step of the rebrand. Chang
 One orange accent, `#c2410c` light and `#f97a3d` dark, on warm neutrals: off-white with a hint of
 yellow, and a warm near black. Success has its own green, `--ok`,. The sidebar sets `--panel`,
 `--panel-2` and `--hover` and points Astryx's surface tokens at them. Panels are flat, a 1px line
-with no shadow; only dialogs, toasts and the reaction tray cast one. Every corner, avatars included,
+with no shadow; only dialogs, toasts and the reaction tray cast one. Inside the app's frame, the
+sidebars and the pane meet without a line: the sidebars are a shade darker than the pane, and in
+dark mode the frame is a step lighter than the window. Every corner, avatars included,
 has the 6px `--radius`, except the chat's pill composer and 12px bubbles (#295). Messages and
 composer keep an 860px column. Fonts are the system's. The variables live in `styles.css` and
 `astryxTheme.ts` points Astryx's tokens at them, so a color or corner changes in `styles.css` alone.
