@@ -736,10 +736,10 @@
 .composer-row.agents-pill {
   align-items: center;
   gap: 10px;
-  min-height: 46px;
+  min-height: 52px;
   padding: 5px 5px 5px 16px;
   border: 1px solid var(--line);
-  border-radius: 23px;
+  border-radius: 26px;
   background: var(--panel);
 }
 
@@ -800,6 +800,11 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* Smaller than the 16 pixels typed text keeps, which stops iOS zooming into the box. */
+.composer-row.agents-pill textarea::placeholder {
+  font-size: 14px;
 }
 
 .agents-chip-row {
@@ -908,7 +913,7 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 14px;
+  font-size: 13px;
   white-space: nowrap;
   cursor: pointer;
 }
