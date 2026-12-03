@@ -33,6 +33,11 @@
     align-self: stretch;
   }
 
+  /* A session's steps stand apart from the prompt above them and the answer below. */
+  .steps {
+    margin-block: 16px;
+  }
+
   /* The session's details: each part a section of its own, split by a line. */
   .details {
     gap: 0;
