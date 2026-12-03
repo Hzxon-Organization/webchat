@@ -2854,13 +2854,14 @@ sessions show no chip; a change to that undocumented line hides it for Claude Co
 
 Status: Proposed 2026-12-03 in #412 (R-086). Supersedes D-117.
 
-A team's roadmap and decisions live only on its board, and no board links a repository. The agent
-no longer imports a repository's entries, writes `docs/roadmap.md` and `docs/decisions.md` to
-`agent/board`, turns proposal files into drafts, or reads `Claims K-12` from open pull requests. A
-card still moves through its run's reports (D-100, D-118) and through a pick by hand. Copy as
-Markdown, through `copyOf`, stays the export. This repository keeps its own files by hand (D-163).
-Why: students use only the board. Agents in WebChat get the decisions and the taken numbers from
-it, and a page numbers each new card (D-116). The copy served only readers outside WebChat, needed
-the owner's laptop awake, and put card text in plain text on GitHub. Cost: nobody outside WebChat
-sees a team's cards, and a pull request opened outside a run never moves its card. A board linked
-today stops syncing, and its `agent/board` draft stays open until its owner closes it.
+A team's roadmap and decisions live only on its board. The agent no longer imports a repository's
+entries, writes `docs/roadmap.md` and `docs/decisions.md` to `agent/board`, turns proposal files
+into drafts, or reads `Claims K-12` from open pull requests. A card moves through its run's reports
+(D-100, D-118) and picks by hand. The Pull requests page and `webchat-agent card` find a team's
+board through the repositories the team links (D-050), not a link on the board. Copy as Markdown
+stays the export. This repository keeps its own files by hand (D-163). Why: students use only the
+board, and agents in WebChat read the decisions and taken numbers from it (D-116). The copy served
+only readers outside WebChat, needed the owner's laptop awake, and put card text on GitHub in plain
+text. Cost: nobody outside WebChat sees a team's cards, and a pull request opened outside a run
+never moves its card. An old `agent/board` draft stays open until its owner closes it. Without the
+GitHub App no team links a repository, so neither the page nor the command finds a board.

@@ -1,15 +1,4 @@
 @layer app {
-  .linkText {
-    flex: 1 1 320px;
-    color: var(--muted);
-  }
-
-  /* The repository picker sits in the sentence. */
-  .inline {
-    display: inline-block;
-    vertical-align: middle;
-  }
-
   /* 16px keeps Safari on iPhone from zooming the page on focus. */
   .changes {
     flex: 1 1 200px;

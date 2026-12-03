@@ -97,14 +97,6 @@ export function answerAsk(conversationId: number, to: string, request: Extract<A
   return sendContent(conversationId, { text: step === 'approve' ? 'Approve it' : 'Decline it', ask }, false);
 }
 
-/** Asks the user's agent for a repository's entries, to link the board to it (R-040). Returns the ask's client id, which its answers name. */
-export async function askLink(agentId: number, project: number, repo: string) {
-  const conversationId = await startDirectChat(agentId);
-  const clientId = newClientId();
-  void sendContent(conversationId, { text: `Link the board to ${repo}`, board: { kind: 'link', project, repo, sentAt: Date.now() } }, false, clientId);
-  return clientId;
-}
-
 /** Has the user's agent forget its folder of a repository: the mark goes, never the files (R-038, D-101). */
 export async function forgetFolder(agentId: number, folder: { repo: string } | { workspace: string; folder: string }) {
   const text = 'repo' in folder ? `Forget the folder of ${folder.repo}` : `Forget ${folder.folder}`;

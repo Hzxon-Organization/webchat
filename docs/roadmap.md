@@ -243,39 +243,6 @@ D-043). The other members see it only in the member count and the member list. W
 list would tell everyone who can read along. The server already knows when each member joined, so
 the notes would show it nothing new. They should not count as unread.
 
-### R-056: A session cites a proposed decision before the board numbers it
-
-Status: Idea. Found on 2026-11-09 in the review of the board as the source of truth (R-040).
-
-Why: a session that makes a decision waits for the owner, who adds it on the board, which numbers it
-(D-117). Several sessions run at once and all wait on one person. Before the board, a session
-reserved a number and went on (D-076).
-
-Scope: code comments, rules lines and the pull request name a proposed decision by its file, such
-as `docs/decisions/agent-board-auto-merge.md`. When the board numbers it, the agent's next copy
-replaces that path with the number everywhere on `agent/board`. This changes D-117, so the owner
-decides it first.
-
-Done when: a session finishes a change that makes a decision without waiting for a number, and
-main never shows a file path where a number should be.
-
-### R-070: The board's copy merges without the owner
-
-Status: Idea. Found on 2026-11-09 in the review of the board as the source of truth (R-040).
-
-Why: main lags the board until the owner merges the `agent/board` pull request (D-117). Each sync
-is one more chore for the owner. Sessions read the repository's copy, so a late merge sends them to
-stale cards. The first copy (#170) changed 2,300 lines of `docs/decisions.md`, too much to review
-by eye, so a review adds little.
-
-Scope: the agent asks GitHub to merge `agent/board` once its checks pass, with
-`gh pr merge --auto --squash`. CI already fails a pull request whose copy anyone else edits, and the
-branch changes only the two copies and the proposal files the owner added. The owner can switch it
-off on the board. This changes D-117, so the owner decides it first.
-
-Done when: a board change reaches main with no click from the owner, and a pull request that
-touches anything else on `agent/board` waits for them.
-
 ### R-073: Finish the parts of the agents window that need the agent
 
 Status: Idea. Proposed 2026-11-22 with the agents window redesign (#298).
@@ -325,10 +292,11 @@ Seen: #159 fixed K-1 and #169 reverted it. Nothing tells the board. Once a run's
 card says `Done in repo#N` or `Fixed in repo#N`, and the plugin stops watching (D-118). A revert
 then leaves a finished card for work that main no longer has. The team only learns of it by hand.
 
-Fix: the owner's agent already lists open pull requests for a linked board (`sendClaims` in
-`agent/plugin.ts`). It also looks at merged ones whose body says `Reverts` or `This reverts commit`
-of a pull request a finished card names. The owner's page then sets that card back to `Open` with a
-line that names the revert, under its lock, as it does for other moves.
+Fix: D-191 removed the agent's look at a linked board's pull requests (`sendClaims`). The owner's
+agent looks instead at merged pull requests whose body says `Reverts` or `This reverts commit` of a
+pull request a finished card names, in the repositories the team links. The owner's page then sets
+that card back to `Open` with a line that names the revert, under its lock, as it does for other
+moves.
 
 Done when: a merged revert of a card's pull request reopens the card, and a test proves it.
 
@@ -382,23 +350,6 @@ request, as R-053 went.
 Done when: outside the markup D-129 keeps, no component that imports Astryx renders a raw `<div>`
 or a hex color, and each area moved is checked at desktop width and 375 pixels in light and dark
 mode.
-
-### K-92: Two tests read the board's copies, which a docs-only change never tests
-
-Status: Idea. Found on 2026-11-30 in a review of main at 760f0ee.
-
-Why: two tests in `test/boardCopy.test.ts` parse this repository's `docs/decisions.md` and
-`docs/roadmap.md` (R-040). The `checks` job of `ci.yml` skips typecheck, tests and build when only
-`docs/` or Markdown changed, and `.claude/rules/process.md` says no check may read those files
-(D-076). An `agent/board` copy changes nothing else. So a copy the tests would refuse merges with
-green checks, and the next pull request that changes code fails, though it changed neither file.
-
-What: drop the two tests, move their check to a job that runs on docs changes, such as `doc-ids`,
-or run the tests when a copy changes. Each way changes the CI line of `.claude/rules/process.md`,
-which #320 changes now, so this waits for it.
-
-Done when: no check that a docs-only change skips reads `docs/` or Markdown, and a copy the parser
-refuses fails its own pull request.
 
 ### K-93: 38 decisions run past the 12-line limit
 
@@ -543,6 +494,39 @@ cover it, so the design drops the code?
 Done when the owner picks one, and the design or a new R-item follows.
 
 ## Dropped
+
+### R-056: A session cites a proposed decision before the board numbers it
+
+Status: Dropped on 2026-12-03 by D-191 in #412. No board numbers a decision for a repository's files any more.
+
+Why: a session that makes a decision waits for the owner, who adds it on the board, which numbers it
+(D-117). Several sessions run at once and all wait on one person. Before the board, a session
+reserved a number and went on (D-076).
+
+Scope: code comments, rules lines and the pull request name a proposed decision by its file, such
+as `docs/decisions/agent-board-auto-merge.md`. When the board numbers it, the agent's next copy
+replaces that path with the number everywhere on `agent/board`. This changes D-117, so the owner
+decides it first.
+
+Done when: a session finishes a change that makes a decision without waiting for a number, and
+main never shows a file path where a number should be.
+
+### R-070: The board's copy merges without the owner
+
+Status: Dropped on 2026-12-03 by D-191 in #412. No board's copy goes to a repository any more.
+
+Why: main lags the board until the owner merges the `agent/board` pull request (D-117). Each sync
+is one more chore for the owner. Sessions read the repository's copy, so a late merge sends them to
+stale cards. The first copy (#170) changed 2,300 lines of `docs/decisions.md`, too much to review
+by eye, so a review adds little.
+
+Scope: the agent asks GitHub to merge `agent/board` once its checks pass, with
+`gh pr merge --auto --squash`. CI already fails a pull request whose copy anyone else edits, and the
+branch changes only the two copies and the proposal files the owner added. The owner can switch it
+off on the board. This changes D-117, so the owner decides it first.
+
+Done when: a board change reaches main with no click from the owner, and a pull request that
+touches anything else on `agent/board` waits for them.
 
 ### R-001: Task board for projects, like Jira
 
@@ -788,3 +772,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | R-080: An agent's steps, reasoning and answer show in the desktop app as its harness writes them (D-168) | #357 |
 | R-081: Install the desktop app with one short command (D-173) | #366 |
 | K-100: The pane no longer offers Put to sleep (D-113) | #399 |
+| K-92: Two tests read the board's copies, which a docs-only change never tests: D-191 removed them | #412 |

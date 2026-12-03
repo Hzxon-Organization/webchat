@@ -49,8 +49,6 @@ export interface KeepOptions {
   gh?: string;
   /** The largest bundle it takes. */
   maxBundle?: number;
-  /** Who its own commits, the board's copy, are by. */
-  identity?: { name: string; email: string };
 }
 
 export class Keep {
@@ -192,63 +190,5 @@ export class Keep {
   /** Gives a claim up, when it fails after `claim` and before its draft opens. */
   release(repo: string, card: string) {
     return this.locked(repo, () => this.git(repo, ['push', '-q', 'origin', `:refs/tags/claim/${card}`]));
-  }
-
-  /** The files under `docs/` that a board's copy and its proposals use, on a commit, with their blobs (R-040). */
-  docFiles(repo: string, commit: string) {
-    return this.locked(repo, async () => {
-      const out = await this.git(repo, ['ls-tree', '-r', commit, '--', 'docs/roadmap.md', 'docs/decisions.md', 'docs/roadmap', 'docs/decisions']);
-      return out.split('\n').flatMap((line) => {
-        const found = /^\d+ blob ([0-9a-f]+)\t(.+\.md)$/.exec(line);
-        return found && !found[2]!.endsWith('/README.md') ? [{ path: found[2]!, blob: found[1]! }] : [];
-      });
-    });
-  }
-
-  /** A blob's text, as git holds it. */
-  show(repo: string, blob: string) {
-    return this.locked(repo, async () => (await exec('git', ['--git-dir', this.dir(repo), 'cat-file', '-p', blob], { maxBuffer: 32 * 1024 * 1024 })).stdout);
-  }
-
-  /**
-   * Commits `files` and the removal of `remove` onto `branch`, on `base`'s tree, as origin has the
-   * branch plus `base` merged in; undefined when that changes nothing. Made with git's plumbing in a
-   * temporary index, with no checkout: a link in the repository, such as `docs`, cannot lead a write
-   * out of the clone, and git refuses to put a file under it.
-   */
-  commitFiles(repo: string, { branch, base, files, remove, message }: { branch: string; base: string; files: Record<string, string>; remove: string[]; message: string }) {
-    return this.locked(repo, async () => {
-      const index = path.join(repoHome(this.options.dataDir, repo), 'index');
-      const { name, email } = this.options.identity ?? { name: 'WebChat agent', email: 'agent@webchat.invalid' };
-      const env = { GIT_INDEX_FILE: index, GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: email };
-      try {
-        await this.git(repo, ['read-tree', base], { env });
-        for (const [file, text] of Object.entries(files)) {
-          const blob = await this.git(repo, ['hash-object', '-w', '--stdin'], { input: text });
-          await this.git(repo, ['update-index', '--add', '--cacheinfo', `100644,${blob},${file}`], { env });
-        }
-        // Mode 0 takes a path out of the index, which `--force-remove` does only with a work tree.
-        if (remove.length) await this.git(repo, ['update-index', '--index-info'], { env, input: remove.map((file) => `0 ${ZERO}\t${file}\n`).join('') });
-        const tree = await this.git(repo, ['write-tree'], { env });
-        const remote = await this.git(repo, ['rev-parse', '--verify', '-q', `refs/remotes/origin/${branch}`]).catch(() => '');
-        const merged = !remote || (await this.can(repo, ['merge-base', '--is-ancestor', base, remote]));
-        // A branch behind the default branch needs it merged in for a removal to show in the pull request.
-        if (tree === (await this.git(repo, ['rev-parse', `${remote || base}^{tree}`])) && (merged || !remove.length)) return;
-        const parents = remote ? (merged ? [remote] : [remote, base]) : [base];
-        const commit = await this.git(repo, ['commit-tree', tree, ...parents.flatMap((p) => ['-p', p]), '-m', message], { env });
-        await this.git(repo, ['update-ref', `refs/heads/${branch}`, commit]);
-        return commit;
-      } finally {
-        await fs.rm(index, { force: true });
-      }
-    });
-  }
-
-  /** How many commits `branch` has that `base` has not, as the clone has them; 0 for a branch it knows nothing of. */
-  ahead(repo: string, base: string, branch: string) {
-    return this.locked(repo, async () => {
-      const tip = (await this.git(repo, ['rev-parse', '--verify', '-q', `refs/heads/${branch}`]).catch(() => '')) || (await this.git(repo, ['rev-parse', '--verify', '-q', `refs/remotes/origin/${branch}`]).catch(() => '')) || base;
-      return Number(await this.git(repo, ['rev-list', '--count', `${base}..${tip}`]));
-    });
   }
 }
