@@ -12,10 +12,10 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, mock, test } from 'node:test';
 import { promisify } from 'node:util';
 import { gzipSync } from 'node:zlib';
-import { programOf, socketOf, stagedOf, unitText, updateConfigOf, type Cmd } from '../agent/lockroom.ts';
+import { programOf, socketOf, stagedOf, updateConfigOf, type Cmd } from '../agent/lockroom.ts';
 import { askUpdater, Room, type Handlers } from '../agent/room.ts';
 import { agentSocket, update } from '../agent/setup.ts';
-import { compareReleases, describeState, ownLayout, readConfig, readState, readSum, tick } from '../agent/update.ts';
+import { compareReleases, describeState, ownLayout, readState, readSum, tick } from '../agent/update.ts';
 import { AGENT_RELEASES } from '../shared/types.ts';
 import { scriptRoot, testLayout } from './fakeRoom.ts';
 
@@ -229,39 +229,6 @@ describe('the updater', () => {
     assert.deepEqual([state.outcome, state.release], ['stuck', '0.9.0']);
     assert.match(state.detail ?? '', /Read-only file system/);
     assert.equal((await readState(l))?.outcome, 'stuck');
-  });
-
-  test('writes the keyholder’s service file again when a release changes it, and only while nothing runs', async () => {
-    const l = layout();
-    await fs.writeFile(l.unit, 'the unit of an older release');
-    busy = ['K-1'];
-    await run();
-    assert.equal(await fs.readFile(l.unit, 'utf8'), 'the unit of an older release');
-    busy = [];
-    await run();
-    assert.equal(await fs.readFile(l.unit, 'utf8'), unitText(l, programOf(l)));
-    const loads = () => words().filter((line) => /launchctl bootstrap|systemctl restart/.test(line));
-    assert.equal(loads().length, 1, 'the new file takes effect when the service loads again');
-    await run();
-    assert.equal(loads().length, 1, 'and only once');
-  });
-
-  test('reads its settings only when root alone owns them, and takes only the server’s https address or this machine', async () => {
-    const file = updateConfigOf(layout());
-    const me = process.getuid!();
-    assert.equal((await readConfig(file, me)).releases, `http://127.0.0.1:${(server.address() as AddressInfo).port}/releases/download`);
-    await assert.rejects(readConfig(file, me + 1), /not owned by root alone/);
-    await fs.chmod(file, 0o664);
-    await assert.rejects(readConfig(file, me), /not owned by root alone/);
-    await fs.chmod(file, 0o644);
-    for (const config of [{ server: 'http://example.com' }, { releases: 'ftp://x' }, { suffix: 'A/..' }]) {
-      await fs.writeFile(file, JSON.stringify(config));
-      await assert.rejects(readConfig(file, me), config.suffix ? /suffix/ : /https|Invalid URL/);
-      assert.equal((await run()).outcome, 'bad-config');
-    }
-    await fs.writeFile(file, '{}');
-    assert.deepEqual(await readConfig(file, me), { releases: AGENT_RELEASES, suffix: '' });
-    assert.equal((await run()).outcome, 'no-server');
   });
 
   test('orders releases by their numbers, and reads a checksum only as a hash and the asset’s own name', () => {

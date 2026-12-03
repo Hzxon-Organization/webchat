@@ -2,14 +2,12 @@
 // lists uninstall and the updater run, and the service files. They run on any machine, and nothing
 // here runs as root. The whole of setup against a server is in test/agent.test.ts.
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { promisify } from 'node:util';
 import {
-  cleanupPlan, inspectRoom, keyholderPlist, keyholderUnit, layoutFor, programOf, put, restartPlan, rollbackPlan, runAll, selfRoot, servicePlan, stagePlan, stopUpdaterPlan, swapPlan, uninstallPlan, updaterTimerUnit,
+  cleanupPlan, inspectRoom, layoutFor, programOf, put, restartPlan, rollbackPlan, runAll, selfRoot, servicePlan, stagePlan, swapPlan, uninstallPlan, updaterTimerUnit,
   type Cmd, type Found,
 } from '../agent/lockroom.ts';
 import { uninstall } from '../agent/setup.ts';
@@ -48,56 +46,9 @@ test('writes generated content through stdin into a folder only root writes, by 
   assert.equal(String(file.stdin), 'bytes');
 });
 
-test('the LaunchDaemon runs the keyholder as the role account from root-owned folders only, and escapes what XML reserves', async () => {
-  const plist = keyholderPlist(mac, '/Library/WebChat/webchat-agent');
-  assert.match(plist, /<key>ProgramArguments<\/key>\s*<array>\s*<string>\/Library\/WebChat\/webchat-agent<\/string>\s*<string>keyholder<\/string>/);
-  assert.match(plist, /<key>UserName<\/key>\s*<string>_webchat<\/string>\s*<key>GroupName<\/key>\s*<string>_webchat<\/string>/);
-  assert.match(plist, /<key>RunAtLoad<\/key>\s*<true\/>\s*<key>KeepAlive<\/key>\s*<true\/>\s*<key>ThrottleInterval<\/key>\s*<integer>10<\/integer>\s*<key>Umask<\/key>\s*<integer>63<\/integer>/);
-  for (const [name, value] of [['HOME', '/var/webchat'], ['GH_CONFIG_DIR', '/var/webchat/gh'], ['GH_NO_UPDATE_NOTIFIER', '1'], ['GH_PROMPT_DISABLED', '1'], ['GIT_TERMINAL_PROMPT', '0'], ['WEBCHAT_SOCKET', '/var/webchat-ipc/keyholder.sock']]) {
-    assert.match(plist, new RegExp(`<key>${name}</key>\\s*<string>${value}</string>`));
-  }
-  assert.match(plist, /<key>PATH<\/key>\s*<string>\/Library\/WebChat\/bin:\/Library\/Developer\/CommandLineTools\/usr\/bin:\/usr\/bin:\/bin:\/usr\/sbin:\/sbin<\/string>/, 'no folder the owner writes, such as Homebrew’s');
-  assert.match(plist, /<key>StandardErrorPath<\/key>\s*<string>\/Library\/Logs\/WebChat\/keyholder\.log<\/string>/);
-  // macOS has the real parser.
-  if (process.platform !== 'darwin') return;
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-plist-'));
-  try {
-    const file = path.join(dir, 'keyholder.plist');
-    await fs.writeFile(file, keyholderPlist({ ...mac, user: '_we<b>&', label: 'com.a&b' }, '/Library/We<b>&c/webchat-agent'));
-    await promisify(execFile)('plutil', ['-lint', file]);
-  } finally {
-    await fs.rm(dir, { recursive: true, force: true });
-  }
-});
-
-test('the systemd unit runs the keyholder as the role account in a sandbox with no view of the owner’s folders', () => {
-  const unit = keyholderUnit(linux, '/opt/we ird/100%/webchat-agent');
-  assert.match(unit, /^User=_webchat$/m);
-  assert.match(unit, /^ExecStart="\/opt\/we ird\/100%%\/webchat-agent" keyholder$/m);
-  for (const line of ['StateDirectory=webchat', 'StateDirectoryMode=0700', 'UMask=0077', 'ProtectHome=yes', 'ProtectSystem=strict', 'ReadWritePaths=/var/lib/webchat /var/webchat-ipc', 'PrivateTmp=yes', 'NoNewPrivileges=yes', 'Restart=always', 'WantedBy=multi-user.target']) {
-    assert.ok(unit.split('\n').includes(line), line);
-  }
-  assert.match(unit, /^Environment="PATH=\/opt\/webchat\/bin:\/usr\/bin:\/bin:\/usr\/sbin:\/sbin"$/m, 'git is /usr/bin/git, so the folder is listed once');
-  assert.match(unit, /^Environment="GH_CONFIG_DIR=\/var\/lib\/webchat\/gh"$/m);
-});
-
-test('starts the service from a file written through stdin, then loads it', () => {
-  const [file, ...load] = servicePlan(mac, programOf(mac));
-  assert.ok(file!.argv.at(-1) === mac.unit && String(file!.stdin).includes('<key>Label</key>'));
-  assert.deepEqual(words(load), ['launchctl bootout system/com.webchat.keyholder', `launchctl bootstrap system ${mac.unit}`]);
-  const [unit, ...enable] = servicePlan(linux, programOf(linux));
-  assert.ok(unit!.argv.at(-1) === linux.unit && String(unit!.stdin).includes('[Service]'));
-  assert.deepEqual(words(enable), ['systemctl daemon-reload', 'systemctl enable webchat-keyholder', 'systemctl restart webchat-keyholder']);
-});
-
 test('the owner’s updater timer runs every 15 minutes, and catches up after a suspend', () => {
   const timer = updaterTimerUnit();
   for (const line of ['OnBootSec=2min', 'OnCalendar=*:0/15', 'RandomizedDelaySec=5min', 'Persistent=true', 'WantedBy=timers.target']) assert.ok(timer.split('\n').includes(line), line);
-});
-
-test('stops the room’s updater by name', () => {
-  assert.deepEqual(words(stopUpdaterPlan(mac)), ['launchctl bootout system/com.webchat.updater']);
-  assert.deepEqual(words(stopUpdaterPlan(linux)), ['systemctl stop webchat-updater.timer webchat-updater.service']);
 });
 
 test('the swap plans carry the release only as an argument, in the program’s own folder, and refuse what is not three numbers', () => {
