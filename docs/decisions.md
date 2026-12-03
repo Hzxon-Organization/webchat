@@ -2837,3 +2837,15 @@ team, and showing every repository the user touches mixed other teams' work into
 lists stay the server's 30 per kind (D-034), filtered on the page, so a team may see fewer than 30.
 A pull request in a repository no team links shows nowhere. Old `#/github` links open the landing
 pane.
+
+### D-190: The box shows how much of the plan's limits is used
+
+Status: Proposed 2026-12-03 in #400.
+
+Under the session's floating box, the usage chip shows the share of the plan's 5-hour limit used,
+with the weekly share in its label. The agent reads both from Claude Code's `rate_limit_event`
+line, whose `unifiedWindows` hold each window's `utilization` as a fraction; Claude Code 2.1.335
+sends them though its docs leave them out. They travel sealed in the session's `about` as
+`limits`, percentages from 0 to 100. Why: what stops a session is the plan's limit, not its
+context, which the details still show. Cost: Codex and ACP agents report no share used, so their
+sessions show no chip; a change to that undocumented line hides it for Claude Code too.
