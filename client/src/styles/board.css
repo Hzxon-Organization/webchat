@@ -907,6 +907,12 @@
     font-size: 20px;
   }
 
+  /* The shown lane's + matches the header's other buttons. */
+  .board-head .board-icon-button {
+    width: 44px;
+    height: 44px;
+  }
+
   .board-controls {
     display: flex;
     align-items: center;
