@@ -2808,3 +2808,13 @@ and the `webchat.project` storage key keep `project`. Why: students already call
 together. "Group projects" in the sense of coursework stays. Cost: code and UI use two words for one
 thing, so a new string must say "team" while its variable says `project`. Renaming the schema and
 routes would need a migration and break agents on older releases.
+### D-188: People see projects, the code keeps workspaces
+
+Status: Proposed 2026-12-03.
+
+Every word a person reads about a folder connected on its own says "project" where it said
+"workspace": the Coding agents sidebar heading and the agent's answers. The code, the sealed
+`workspaces` list, the `workspace` prompt field and the agent's `workspaces/` folder keep
+`workspace`. Why: D-187 freed "project" on screen, and a student's project is a folder of their own
+work, apart from a team's repository. Cost: as with D-187, code and screens use two words for one
+thing. Renaming the sealed fields would break agents and pages on older releases.

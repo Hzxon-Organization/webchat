@@ -141,7 +141,7 @@ export function connectTests(w: World) {
     await plugin.connectPicked(folder);
     await nothing('a pick is a workspace');
     const told = (await w.alice.sync()).filter((m) => m.senderId === agent.id && !m.content?.ask).map((m) => m.content?.text ?? '');
-    assert.match(told.at(-1)!, /^Connected a workspace: I work in /);
+    assert.match(told.at(-1)!, /^Connected a project: I work in /);
     // A folder connected already asks nothing.
     await connect(dataDir, 'acme/app', folder);
     assert.match(await terminal.requestConnect(folder, 'acme/app'), /connected to this folder already/);

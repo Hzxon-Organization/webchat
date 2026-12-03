@@ -288,7 +288,7 @@ export class Plugin {
     const said = JSON.stringify(list);
     const chat = this.ownerChat();
     if (said === (this.setup.spaces ?? '[]') || chat === undefined) return;
-    await this.client!.send(chat, { text: `${list.length} workspaces`, workspaces: list }, { kind: 'sync' });
+    await this.client!.send(chat, { text: `${list.length} projects`, workspaces: list }, { kind: 'sync' });
     this.setup.spaces = said;
     await this.saveSetup();
   }
@@ -688,7 +688,7 @@ export class Plugin {
       // A request that named no repository joins as a workspace, whatever origin the folder has (D-185).
       if (!have.exists || (asked.what && (have.repo ?? '').toLowerCase() !== asked.what.toLowerCase())) return void (await send(`${shown(dir)} has moved or changed its repository since, so I connect nothing. ${again}`, 'failed'));
       await this.connect(dir, asked.what ? (have.repo ?? undefined) : undefined);
-      await send(`Connected ${asked.what || 'a workspace'}: I work in ${shown(dir)}.`, 'done');
+      await send(`Connected ${asked.what || 'a project'}: I work in ${shown(dir)}.`, 'done');
     }
   }
 
@@ -1120,7 +1120,7 @@ export class Plugin {
     await this.connect(dir);
     const chat = this.client ? this.ownerChat() : undefined;
     if (chat === undefined) return;
-    await this.client!.send(chat, { text: `Connected a workspace: I work in ${shown(dir)}.` });
+    await this.client!.send(chat, { text: `Connected a project: I work in ${shown(dir)}.` });
   }
 
   /** Whether a project that holds both the owner and this agent links the repository, in lower case (D-050, D-108). */
@@ -1452,7 +1452,7 @@ export class Plugin {
     const space = workspace ? this.spaces.get(workspace) : undefined;
     if (workspace && !space) throw new Error('That folder is no longer connected on this laptop. Add it again under Add folder.');
     // A workspace may hold no git, so it runs only in the owner's own setup, which makes no scratch copy (D-185).
-    if (space && !own) throw new Error('A workspace runs only in your own setup.');
+    if (space && !own) throw new Error('A project runs only in your own setup.');
     const checkout = !space && repo ? await this.folderFor(repo, signal, () => this.client!.send(conversation.chat, { text: noCopy(repo), prompt: { kind: 'nocopy', to: conversation.root } })) : undefined;
     const folder = space ?? checkout;
     // Sessions outside WebChat claim with draft pull requests, which the sandboxed shell cannot list (R-041).

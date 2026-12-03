@@ -459,9 +459,9 @@ function AgentsSidebar({
             </div>
           );
         })}
-        {/* A local folder joins only as a workspace, so Add folder sits here, never under projects. */}
+        {/* A local folder joins only as a workspace, which screens call a project, so Add folder sits here, never under teams (D-188). */}
         <div className="agents-side-h agents-side-h-row">
-          <h3>Workspaces</h3>
+          <h3>Projects</h3>
           <IconButton
             variant="ghost"
             label="Add folder"
