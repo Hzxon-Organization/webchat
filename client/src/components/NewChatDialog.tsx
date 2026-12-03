@@ -70,12 +70,12 @@ export function NewChatDialog({ initialMode = 'person', onClose }: { initialMode
 
   return (
     <Dialog
-      title={project ? 'New project' : 'New chat'}
+      title={project ? 'New team' : 'New chat'}
       onClose={onClose}
       footer={
         project ? (
           <button type="button" className="btn btn-primary" onClick={() => void startProject()} disabled={busy || !groupName.trim()}>
-            Create project
+            Create team
           </button>
         ) : (
           <button type="button" className="btn btn-primary" onClick={() => void startChat()} disabled={busy || picked.size === 0}>
@@ -86,7 +86,7 @@ export function NewChatDialog({ initialMode = 'person', onClose }: { initialMode
     >
       {(project || picked.size > 1) && (
         <Field
-          label={project ? 'Project name' : 'Group name'}
+          label={project ? 'Team name' : 'Group name'}
           value={groupName}
           maxLength={project ? LIMITS.projectNameLength : LIMITS.groupTitleLength}
           onChange={setGroupName}

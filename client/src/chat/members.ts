@@ -35,7 +35,7 @@ export async function retryIfStale<T>(work: () => Promise<T>): Promise<T> {
 export function createChannel(projectId: number, name: string): Promise<number> {
   return retryIfStale(async () => {
     const project = store.get().projects[projectId];
-    if (!project) throw new Error('Project not found.');
+    if (!project) throw new Error('Team not found.');
     const { input, key } = await firstChatKey(project.memberIds.map(keyRecipient));
     return adoptConversation(await api.createChannel(projectId, { name, key: input }), { keyId: input.keyId, key });
   });
@@ -76,7 +76,7 @@ export function removeProjectMember(projectId: number, userId: number): Promise<
   return retryIfStale(async () => {
     const state = store.get();
     const project = state.projects[projectId];
-    if (!project) throw new Error('Project not found.');
+    if (!project) throw new Error('Team not found.');
     // Removed already, for example from another tab.
     if (!project.memberIds.includes(userId)) return;
     const keysOf = currentLookup();

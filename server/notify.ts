@@ -185,7 +185,7 @@ export function notifyAddedToProject(
   const invite = {
     kind: 'project' as const,
     title: project.name,
-    body: `${adder.display_name} added you to this project.`,
+    body: `${adder.display_name} added you to this team.`,
     tag: `project-${project.id}`,
     conversationId: channelId,
   };

@@ -70,7 +70,7 @@ export interface Conversation {
 export type Answerer = (job: { conversation: Conversation; input: string; resume: boolean; signal: AbortSignal; card?: CardAskDTO; talk?: true }) => Promise<{ reply: string; drafts?: CardDraftDTO[] }>;
 
 /** What a teammate reads above a talk-only answer, so they know what it could not do (R-079). */
-export const TALK_ONLY = '*A talk-only answer: I see only what this chat said and, in a channel, its project’s board. I cannot read files, run anything or reach GitHub.*';
+export const TALK_ONLY = '*A talk-only answer: I see only what this chat said and, in a channel, its team’s board. I cannot read files, run anything or reach GitHub.*';
 
 const HOUR_MS = 60 * 60_000;
 

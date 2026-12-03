@@ -10,7 +10,7 @@ const viewTitle = (s: State) => {
   if (s.githubOpen) return 'Pull requests';
   if (s.agentsOpen) return 'Coding agents';
   if (s.docOpen !== null) return s.docs[s.docOpen]?.name ?? 'WebChat';
-  if (s.boardOpen !== null) return `${s.projects[s.boardOpen]?.name ?? 'Project'} · Board`;
+  if (s.boardOpen !== null) return `${s.projects[s.boardOpen]?.name ?? 'Team'} · Board`;
   if (active) return active.type === 'channel' ? `#${active.title ?? 'channel'}` : chatTitle(active);
   return 'WebChat';
 };

@@ -66,7 +66,7 @@ export function SharePullDialog({ pull, onClose }: { pull: PullRequestDTO; onClo
                 }
                 description={
                   conversation.type === 'channel'
-                    ? (project?.name ?? 'Project')
+                    ? (project?.name ?? 'Team')
                     : conversation.type === 'group'
                       ? 'Group'
                       : `@${user?.username ?? ''}`

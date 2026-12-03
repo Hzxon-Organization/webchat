@@ -59,7 +59,7 @@ export function AuthScreen({ onSignedIn }: { onSignedIn: () => void }) {
           <img src="/favicon.svg" alt="" width="48" height="48" />
           <div>
             <h1 className={styles.title}>WebChat</h1>
-            <p className={styles.lede}>Chats, project channels and a board for your group projects.</p>
+            <p className={styles.lede}>Chats, team channels and a board for your group projects.</p>
           </div>
         </div>
 

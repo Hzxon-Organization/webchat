@@ -17,7 +17,7 @@ export function docsRoutes(router: Router, { db, requireAuth, requireMember, req
       throw new HttpError(400, `A doc needs a title and at most ${LIMITS.docSectionsAtOnce} sections, each once.`);
     }
     await requireMember(conversationId, me.id);
-    if ((await db.getConversation(conversationId))?.type !== 'channel') throw new HttpError(400, 'Docs belong to a project.');
+    if ((await db.getConversation(conversationId))?.type !== 'channel') throw new HttpError(400, 'Docs belong to a team.');
     await requireCurrentKey(conversationId, me.id, revisions.map((r) => r.envelope.kid));
     if (!(await db.takeRateLimit(`docs:${me.id}`, 30, 10_000))) throw new HttpError(429, 'Slow down a little.');
     const refused = await db.createDoc(id, conversationId, me.id, revisions);

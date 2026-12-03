@@ -195,7 +195,7 @@ function ThreadHead({ thread, agent, onBack }: { thread: Thread; agent: UserDTO 
       <span className="agents-back"><IconButton variant="ghost" label="Back to the list" icon={<BackIcon />} onClick={onBack} /></span>
       <div className="agents-head-text" title={where}>
         {project ? <Avatar name={project.name} seed={project.id + 5} size={22} square /> : <FolderIcon width={18} height={18} />}
-        <span>{project?.name ?? (thread.repo ? short(thread.repo) : 'No project')}</span>
+        <span>{project?.name ?? (thread.repo ? short(thread.repo) : 'No team')}</span>
         <span aria-hidden="true">/</span>
         <strong>{titleOf(thread)}</strong>
       </div>
@@ -441,7 +441,7 @@ function AgentsSidebar({
           </>
         )}
         <div className="agents-side-h agents-side-h-row">
-          <h3>Chats by project</h3>
+          <h3>Chats by team</h3>
           <IconButton
               variant="ghost"
               label="Add folder"
@@ -483,7 +483,7 @@ function AgentsSidebar({
         })}
         {loose.length > 0 && (
           <>
-            <h3 className="agents-side-h">No project</h3>
+            <h3 className="agents-side-h">No team</h3>
             {loose.map((t) => row(t, false))}
           </>
         )}
@@ -800,7 +800,7 @@ function NewChat({ threads, spaces, onClose }: { threads: Thread[]; spaces: Spac
             <Box
               name="agents:ask"
               pill
-              placeholder={code ? 'Ask about your code' : project ? 'Ask about your project' : 'Ask anything'}
+              placeholder={code ? 'Ask about your code' : project ? 'Ask about your team' : 'Ask anything'}
               canSend={!blocked && !loading}
               onSend={ask}
               model={modelButton}
@@ -810,13 +810,13 @@ function NewChat({ threads, spaces, onClose }: { threads: Thread[]; spaces: Spac
             <div className="agents-where agents-new-where">
               <span>
                 <FolderIcon width={16} height={16} />
-                <select aria-label="Project" value={String(project?.id ?? 0)} onChange={(e) => setPicked({ project: Number(e.target.value) })}>
+                <select aria-label="Team" value={String(project?.id ?? 0)} onChange={(e) => setPicked({ project: Number(e.target.value) })}>
                   {askable.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name}
                     </option>
                   ))}
-                  <option value={0}>No project</option>
+                  <option value={0}>No team</option>
                 </select>
               </span>
               <span>
