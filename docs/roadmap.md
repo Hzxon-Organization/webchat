@@ -5,6 +5,22 @@ step 3 of "How to work here" in AGENTS.md says (D-163).
 
 ## Running
 
+### R-089: A card that a check did not clear cannot go on the board or run
+
+Status: Running. Proposed 2026-12-03 by the owner.
+
+Why: the agent's check finds a card that repeats or goes against another, but it only warns (D-116,
+D-175). A teammate can add or run the card anyway, so two cards still contradict each other.
+
+Scope: a new idea, issue or Proposed decision goes on the board, is taken or starts a run only while
+a check that holds says `clear`. A `duplicate` or `conflict` verdict, an edit since the check, or no
+check blocks it. Only a new check that says clear lifts the block: no override. The page and the
+agent enforce it, since the server cannot read cards. A team with no linked agent cannot clear a
+card, and cards checked before D-175 stay blocked until checked again. Agent runs keep the owner's
+own setup (D-165).
+
+Done when tests show each block and a clean check lifting it, and the board shows a blocked card.
+
 ### R-085: Workspaces: any folder on a laptop, with its conversations
 
 Status: In review in #392. Proposed 2026-12-03 by the owner.
