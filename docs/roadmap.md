@@ -5,20 +5,6 @@ step 3 of "How to work here" in AGENTS.md says (D-163).
 
 ## Running
 
-### K-102: The pull requests poll times out on GitHub
-
-Status: Running. Found on 2026-12-03 from the pane's alert "GitHub answered 502".
-
-Why: since #296 the poll asks GitHub for four searches of 30 pull requests in one GraphQL request.
-Measured with a real account, it takes 5 to 10 seconds, and GitHub answers 502 when a request runs
-past about 10. The pane then shows "GitHub answered 502. Trying again in a few minutes." until a
-later poll gets through, and alerts stop meanwhile.
-
-Scope: each search goes to GitHub as its own request, and the four run at once. Measured, each
-takes 1 to 3.5 seconds.
-
-Done when no poll request holds more than one search, and the tests show it.
-
 ### R-085: Workspaces: any folder on a laptop, with its conversations
 
 Status: In review in #392. Proposed 2026-12-03 by the owner.
@@ -786,3 +772,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | R-080: An agent's steps, reasoning and answer show in the desktop app as its harness writes them (D-168) | #357 |
 | R-081: Install the desktop app with one short command (D-173) | #366 |
 | K-100: The pane no longer offers Put to sleep (D-113) | #399 |
+| K-102: The pull requests poll sends one search per request, so GitHub no longer times it out | #410 |
