@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.23.0](https://github.com/Hzxon/webchat/compare/v0.22.0...v0.23.0) (2026-12-03)
+
+
+### Features
+
+* **agent:** Connect any folder as a workspace ([#392](https://github.com/Hzxon/webchat/issues/392)) ([b0175b9](https://github.com/Hzxon/webchat/commit/b0175b977239e1e43ef4b97b18c1fee6e8a30303))
+* **agents:** Name the model and effort it runs ([#393](https://github.com/Hzxon/webchat/issues/393)) ([7de82fb](https://github.com/Hzxon/webchat/commit/7de82fb3d1b33eef81e0db73b2ff34d9e58ab5de))
+* **desktop:** Check for updates by hand ([#389](https://github.com/Hzxon/webchat/issues/389)) ([e80986c](https://github.com/Hzxon/webchat/commit/e80986c7d1e0afcfe90a29ce8aab67ecfef87113))
+* **desktop:** Draw the title bar in the page ([#394](https://github.com/Hzxon/webchat/issues/394)) ([87a3773](https://github.com/Hzxon/webchat/commit/87a377362f6097c15a6570968544541e4c1d2ec9))
+
 ## [0.22.0](https://github.com/Hzxon/webchat/compare/v0.21.0...v0.22.0) (2026-12-03)
 
 
