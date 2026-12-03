@@ -174,7 +174,9 @@ ipcMain.handle('webchat:pickFolder', async (event) => {
   // The agent reads one folder per line.
   if (/[\r\n]/.test(dir)) return { ok: false, text: 'That folder’s name holds a line break. Rename it, then pick it again.' };
   if (!agent.pick(dir)) return { ok: false, text: 'An agent from the install line runs on this laptop, so this app runs none. Choose the folder under that agent.' };
-  return { ok: true, text: `Your agent connects ${path.basename(dir)} and says so in its chat.` };
+  // The folder as the agent lists it, home as ~ (`shown` in agent/pluginFiles.ts), so New project finds one it holds already (R-088).
+  const folder = dir.startsWith(os.homedir() + path.sep) ? `~${dir.slice(os.homedir().length)}` : dir;
+  return { ok: true, text: `Your agent connects ${path.basename(dir)} and says so in its chat.`, folder };
 });
 
 // The local channel (R-077): what the agent says goes only to windows that show the built-in origin.
