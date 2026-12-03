@@ -1658,7 +1658,7 @@ keeps its mark until checked again. Two pages adding a card wait for each other.
 
 ### D-117: The board is the source, and a linked repository keeps a copy
 
-Status: Accepted 2026-11-07 in #167 (R-040), changed in #188 and #189. D-163 keeps this repository's files by hand.
+Status: Superseded by D-191. Accepted 2026-11-07 in #167 (R-040), changed in #188 and #189. D-163 keeps this repository's files by hand.
 
 The project's owner links its board to one of its repositories, sealed in the Roadmap's title. Their
 page first imports the repository's entries from their agent, with their own numbers; a board card
@@ -2353,7 +2353,7 @@ other's session. Cost: a switch loses what the summary leaves out.
 
 ### D-163: WebChat's own roadmap and decisions live in this repository
 
-Status: Accepted 2026-11-30.
+Status: Accepted 2026-11-30. D-191 removes the board's copy for every project.
 
 This changes D-117 for this repository only. The owner works on WebChat with one coding agent, so
 `docs/roadmap.md` and `docs/decisions.md` are the source of truth, edited by hand in the pull
@@ -2849,3 +2849,18 @@ sends them though its docs leave them out. They travel sealed in the session's `
 `limits`, percentages from 0 to 100. Why: what stops a session is the plan's limit, not its
 context, which the details still show. Cost: Codex and ACP agents report no share used, so their
 sessions show no chip; a change to that undocumented line hides it for Claude Code too (K-101).
+
+### D-191: The board is the only place, and no repository keeps a copy
+
+Status: Proposed 2026-12-03 (R-086). Supersedes D-117.
+
+A team's roadmap and decisions live only on its board, and no board links a repository. The agent
+no longer imports a repository's entries, writes `docs/roadmap.md` and `docs/decisions.md` to
+`agent/board`, turns proposal files into drafts, or reads `Claims K-12` from open pull requests. A
+card still moves through its run's reports (D-100, D-118) and through a pick by hand. Copy as
+Markdown, through `copyOf`, stays the export. This repository keeps its own files by hand (D-163).
+Why: students use only the board. Agents in WebChat get the decisions and the taken numbers from
+it, and a page numbers each new card (D-116). The copy served only readers outside WebChat, needed
+the owner's laptop awake, and put card text in plain text on GitHub. Cost: nobody outside WebChat
+sees a team's cards, and a pull request opened outside a run never moves its card. A board linked
+today stops syncing, and its `agent/board` draft stays open until its owner closes it.
