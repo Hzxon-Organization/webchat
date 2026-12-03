@@ -2812,6 +2812,17 @@ together. "Group projects" in the sense of coursework stays. Cost: code and UI u
 thing, so a new string must say "team" while its variable says `project`. Renaming the schema and
 routes would need a migration and break agents on older releases.
 
+### D-188: People see projects, the code keeps workspaces
+
+Status: Proposed 2026-12-03.
+
+Every word a person reads about a folder connected on its own says "project" where it said
+"workspace": the Coding agents sidebar heading and the agent's answers. The code, the sealed
+`workspaces` list, the `workspace` prompt field and the agent's `workspaces/` folder keep
+`workspace`. Why: D-187 freed "project" on screen, and a student's project is a folder of their own
+work, apart from a team's repository. Cost: as with D-187, code and screens use two words for one
+thing. Renaming the sealed fields would break agents and pages on older releases.
+
 ### D-189: A team's pull requests are its linked repositories' own
 
 Status: Proposed 2026-12-03.
@@ -2824,13 +2835,3 @@ team, and showing every repository the user touches mixed other teams' work into
 lists stay the server's 30 per kind (D-034), filtered on the page, so a team may see fewer than 30.
 A pull request in a repository no team links shows nowhere. Old `#/github` links open the landing
 pane.
-### D-188: People see projects, the code keeps workspaces
-
-Status: Proposed 2026-12-03.
-
-Every word a person reads about a folder connected on its own says "project" where it said
-"workspace": the Coding agents sidebar heading and the agent's answers. The code, the sealed
-`workspaces` list, the `workspace` prompt field and the agent's `workspaces/` folder keep
-`workspace`. Why: D-187 freed "project" on screen, and a student's project is a folder of their own
-work, apart from a team's repository. Cost: as with D-187, code and screens use two words for one
-thing. Renaming the sealed fields would break agents and pages on older releases.
