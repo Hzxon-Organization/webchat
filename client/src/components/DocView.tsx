@@ -321,7 +321,14 @@ export function SectionEditor({
     <div
       className="doc-section doc-editor"
       onKeyDown={(e) => {
-        if (e.key === 'Escape' && !e.nativeEvent.isComposing) void cancel();
+        if (e.key !== 'Escape' || e.nativeEvent.isComposing) return;
+        if (text === editing.saved) return void cancel();
+        // Kept from a dialog around the editor, such as a card's peek, which would close and leave the question behind.
+        e.preventDefault();
+        e.stopPropagation();
+        void confirmAction({ title: 'Discard your changes?', body: 'What you wrote since you opened the editor is lost.', confirmLabel: 'Discard' }).then(
+          (yes) => void (yes && cancel()),
+        );
       }}
     >
       <textarea
