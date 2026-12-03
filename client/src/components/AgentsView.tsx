@@ -19,6 +19,7 @@ import {
   threadProject,
   useAgentThreads,
   useWorkspaces,
+  projectsOf,
   type Seat,
   type Thread,
 } from '../agents';
@@ -36,6 +37,7 @@ import { AgentAsks } from './AgentAsks';
 import { AgentSetup } from './AgentSetup';
 import { AgentThread, Box, LaptopIcon, BranchIcon } from './AgentThread';
 import { TerminalSessions } from './TerminalSessions';
+import { NewProject } from './NewProject';
 import { effortsOf, ModelButton, offered, useHarnessPick } from './HarnessPicker';
 import { Popover, SetupButton } from './SessionControls';
 
@@ -287,7 +289,8 @@ function AgentsSidebar({
   const [query, setQuery] = useState<string | null>(null);
   const q = query?.trim().toLowerCase();
   const shown = useMemo(() => (q ? all.filter((t) => titleOf(t).toLowerCase().includes(q)) : all), [all, q]);
-  const [menu, setMenu] = useState<'folder' | 'gear' | null>(null);
+  const [menu, setMenu] = useState<'folder' | 'gear' | 'project' | null>(null);
+  const folderProjects = useMemo(() => projectsOf(spaces), [spaces]);
   const toggle = (m: NonNullable<typeof menu>) => setMenu(menu === m ? null : m);
   // Only projects one of the user's agents is in: an agent reads a project's board only as its member (rule 5).
   const mine = useMemo(
@@ -302,10 +305,12 @@ function AgentsSidebar({
     const byProject = new Map<number, Thread[]>();
     const bySpace = new Map<string, Thread[]>();
     const loose: Thread[] = [];
-    const spaceIds = new Set(spaces.map((w) => w.id));
+    // A chat in a folder that joined a project later shows under that project (R-088).
+    const home = new Map(folderProjects.flatMap((p) => [p.id, ...(p.also ?? [])].map((id) => [id, p.id] as const)));
     for (const t of shown) {
-      if (t.workspace && spaceIds.has(t.workspace)) {
-        bySpace.set(t.workspace, [...(bySpace.get(t.workspace) ?? []), t]);
+      const space = t.workspace && home.get(t.workspace);
+      if (space) {
+        bySpace.set(space, [...(bySpace.get(space) ?? []), t]);
         continue;
       }
       const id = threadProject(t, docs, conversations);
@@ -316,7 +321,7 @@ function AgentsSidebar({
       byProject.set(id, [...(byProject.get(id) ?? []), t]);
     }
     return { byProject, bySpace, loose };
-  }, [shown, docs, conversations, mine, spaces]);
+  }, [shown, docs, conversations, mine, folderProjects]);
   const waiting = shown.filter((t) => WAITS.has(t.state));
   const waitingAll = all.filter((t) => WAITS.has(t.state));
 
@@ -455,22 +460,26 @@ function AgentsSidebar({
         {/* A local folder joins only as a workspace, which screens call a project, so Add folder sits here, never under teams (D-188). */}
         <div className="agents-side-h agents-side-h-row">
           <h3>Projects</h3>
-          <IconButton
-            variant="ghost"
-            label="Add folder"
-            aria-expanded={menu === 'folder'}
-            icon={<FolderPlusIcon />}
-            onClick={() => toggle('folder')}
-          />
+          <span>
+            <IconButton
+              variant="ghost"
+              label="Add folder"
+              aria-expanded={menu === 'folder'}
+              icon={<FolderPlusIcon />}
+              onClick={() => toggle('folder')}
+            />
+            <IconButton variant="ghost" label="New project" icon={<PlusIcon />} onClick={() => setMenu('project')} />
+          </span>
         </div>
-        {spaces.map((w) => {
+        {folderProjects.map((w) => {
           const isOpen = !closed[w.id];
           return (
             <div key={w.id} className="agents-project">
-              <button type="button" className="agents-row" aria-expanded={isOpen} title={`${w.folder} · ${w.agent.displayName}`} onClick={() => setClosed({ ...closed, [w.id]: isOpen })}>
+              <button type="button" className="agents-row" aria-expanded={isOpen} title={`${w.folders.join(' · ')} · ${w.agent.displayName}`} onClick={() => setClosed({ ...closed, [w.id]: isOpen })}>
                 <FolderIcon width={18} height={18} />
-                <span className="agents-row-title">{folderName(w.folder)}</span>
+                <span className="agents-row-title">{w.title}</span>
               </button>
+              {isOpen && w.folders.length > 1 && <span className="agents-row-folders">{w.folders.map(folderName).join(' · ')}</span>}
               {isOpen && (bySpace.get(w.id) ?? []).map((t) => row(t, true))}
             </div>
           );
@@ -491,6 +500,7 @@ function AgentsSidebar({
       <footer className="agents-side-foot">{own()}</footer>
       {/* Outside the list, whose scrolling would cut them. */}
       {menu === 'folder' && <AddFolder agents={agents} spaces={spaces} onClose={() => setMenu(null)} />}
+      {menu === 'project' && <NewProject agents={agents} spaces={spaces} onClose={() => setMenu(null)} />}
     </aside>
   );
 }
@@ -640,7 +650,7 @@ function NewChat({ threads, spaces, onClose }: { threads: Thread[]; spaces: Spac
   // with No folder in an empty one on the first agent's laptop, with no board in its brief.
   const folders: Array<{ key: string; agent: UserDTO; name: string; repo?: string; workspace?: string }> = [
     ...agents.flatMap((a) => a.agentRepos.map((s) => ({ key: `${a.id} ${s.repo}`, agent: a, name: short(s.repo), repo: s.repo }))),
-    ...spaces.map((w) => ({ key: `${w.agent.id} ${w.id}`, agent: w.agent, name: folderName(w.folder), workspace: w.id })),
+    ...projectsOf(spaces).map((w) => ({ key: `${w.agent.id} ${w.id}`, agent: w.agent, name: w.title, workspace: w.id })),
   ];
   const outside = picked.project === 0 || !askable.length;
   // The project picked, else the newest conversation's, else the first; then its repository picked, or its first.

@@ -213,6 +213,8 @@ export function codexHarness(program: string, dataDir: string): Harness {
         cwd: t.cwd,
         ...(t.model && { model: t.model }),
         ...(t.own ? t.mode === 'plan' && { sandbox: 'read-only' } : { approvalPolicy: t.ask ? 'on-request' : 'never', sandbox: 'workspace-write' }),
+        // A project's other folders, writable as the working folder is; a config override, so the owner's sandbox mode stays theirs (R-088).
+        ...(t.also?.length && { config: { sandbox_workspace_write: { writable_roots: t.also } } }),
       };
       const stored = t.resume ? threads[t.session] : undefined;
       const opened = await live.peer.request<{ thread: { id: string }; model?: string; sandbox?: { type?: string } }>(stored ? 'thread/resume' : 'thread/start', stored ? { threadId: stored, ...settings } : settings);
@@ -356,7 +358,7 @@ export function codexHarness(program: string, dataDir: string): Harness {
     async apply() {},
     async turn(t) {
       if (t.signal.aborted) throw new Error(CANCELLED);
-      const key = JSON.stringify([t.cwd, !!t.ask, !!t.own, t.model, t.mode]);
+      const key = JSON.stringify([t.cwd, t.also, !!t.ask, !!t.own, t.model, t.mode]);
       let live = lives.get(t.session);
       if (live?.turn) throw new Error('a turn of this session is running already.');
       if (live && (!t.resume || live.key !== key)) {

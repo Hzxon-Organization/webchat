@@ -379,6 +379,18 @@ export function useWorkspaces(agents: UserDTO[]) {
   );
 }
 
+/**
+ * The projects among the workspaces: each one no other names in its `also`, titled by its name or
+ * its folder's, with its folders, the main one first (R-088).
+ */
+export function projectsOf(spaces: Workspace[]) {
+  const byKey = new Map(spaces.map((s) => [`${s.agent.id} ${s.id}`, s]));
+  const inner = new Set(spaces.flatMap((w) => (w.also ?? []).map((id) => byKey.get(`${w.agent.id} ${id}`))));
+  return spaces.filter((w) => !inner.has(w)).map((w) => ({ ...w, title: w.name ?? folderName(w.folder), folders: [w.folder, ...(w.also ?? []).flatMap((id) => byKey.get(`${w.agent.id} ${id}`)?.folder ?? [])] }));
+}
+
+export type Workspace = ReturnType<typeof useWorkspaces>[number];
+
 export const seatKey = (seat: Seat) => `${seat.agent.id}:${seat.repo}`;
 
 /** Messages of several chats in the order they were sent: by id, then those still sending, as the store keeps them. */

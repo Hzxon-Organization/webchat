@@ -2869,3 +2869,17 @@ only readers outside WebChat, needed the owner's laptop awake, and put card text
 text. Cost: nobody outside WebChat sees a team's cards, and a pull request opened outside a run
 never moves its card. An old `agent/board` draft stays open until its owner closes it. Without the
 GitHub App no team links a repository, so neither the page nor the command finds a board.
+
+### D-193: A project names one or more folders on one machine
+
+Status: Proposed 2026-12-03 in #419, for R-088. It changes D-185.
+
+New project takes a name, a machine and folders on it, the first one main. Each folder joins as
+before, picked in the app or approved, so the agent holds it as a workspace. Create sends the
+owner's signed `project`, which names the main workspace, the name and the others. The agent writes
+`project.json` beside the main mark only when every folder is connected and in no other project.
+Its sealed list then carries `name` and `also`. A chat starts in the main folder and gets the others
+through each harness: `--add-dir` for Claude Code and Antigravity, Codex's `writable_roots`. Hermes
+drops ACP's `additionalDirectories`, so it refuses a project of several folders. Why: a student's
+project spans folders, and a folder's name says little. Cost: a project lives on one machine, and
+an agy older than its `--add-dir` fails to start in one.

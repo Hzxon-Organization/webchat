@@ -106,6 +106,11 @@ export async function forgetFolder(agentId: number, folder: { repo: string } | {
   await sendContent(await startDirectChat(agentId), { text, forget: { ...forget, sentAt: Date.now() } }, false);
 }
 
+/** Has the user's agent make a project of workspaces it holds: a name, and the main one before the others (R-088). */
+export async function makeProject(agentId: number, project: { workspace: string; name: string; also: string[] }) {
+  await sendContent(await startDirectChat(agentId), { text: `Make the project ${project.name}`, project: { ...project, sentAt: Date.now() } }, false);
+}
+
 /** Has the user's agent open a folder window on its laptop, for Add folder; the folder picked comes back as a connect request to approve. */
 export async function pickFolder(agentId: number) {
   await sendContent(await startDirectChat(agentId), { text: 'Choose a folder on this laptop', pick: { sentAt: Date.now() } }, false);
