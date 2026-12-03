@@ -339,6 +339,8 @@ export function runTests(w: World) {
       line('assistant', [{ type: 'tool_use', id: 't2', name: 'Bash', input: { command: 'npm test' } }]),
       line('user', [{ type: 'tool_result', tool_use_id: 't2', content: [{ type: 'text', text: 'ok' }] }]),
       line('user', [{ type: 'tool_result', tool_use_id: 'unknown', content: 'ignored' }]),
+      // The structured answer is the reply itself, which the timeline already shows.
+      line('assistant', [{ type: 'tool_use', id: 't4', name: 'StructuredOutput', input: { reply: 'Done.' } }]),
       'not json',
     ].flatMap((l) => claudeEvents(l, '/w', open, 1));
     assert.deepEqual(steps, [
