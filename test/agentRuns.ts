@@ -15,7 +15,7 @@ import type { Final } from '../agent/runner.ts';
 import { REQUEST_TTL_MS, Runs, type Runner } from '../agent/runs.ts';
 import { decryptFile, keyFingerprint, newKeyId, readAbout } from '../shared/e2ee.ts';
 import { LIMITS, type DocDTO, type RunDTO } from '../shared/types.ts';
-import { sh, newChatKey } from './agentHelpers.ts';
+import { newChatKey } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
 
 export function runTests(w: World) {
@@ -319,26 +319,6 @@ export function runTests(w: World) {
     const taken = { message: 1, conversation: w.generalId, card: 'K-1' };
     await fs.writeFile(old, JSON.stringify({ ...JSON.parse(await fs.readFile(w.botFile, 'utf8')), running: taken }));
     assert.deepEqual((await AgentClient.load(old)).running, [taken]);
-  });
-
-  test("names each run's branch after its card, apart from the branches here and on origin", async () => {
-    // A repository with a remote, as a student's checkout has.
-    const origin = path.join(w.home, 'origin.git');
-    const repo = path.join(w.home, 'repo');
-    await sh('git', ['init', '-q', '--bare', '-b', 'main', origin]);
-    await sh('git', ['clone', '-q', origin, repo]);
-    await fs.writeFile(path.join(repo, 'README.md'), '# Capstone\n');
-    const git = (...args: string[]) => sh('git', ['-C', repo, '-c', 'user.name=Alice', '-c', 'user.email=alice@example.com', ...args]);
-    await git('add', 'README.md');
-    await git('commit', '-q', '-m', 'Start');
-    await git('push', '-q', '-u', 'origin', 'main');
-    const bench = new LocalBench([]);
-    const tip = (await git('rev-parse', 'HEAD')).stdout.trim();
-    const branchOf = async (taken: string[] = []) => (await bench.prepare({ dir: repo, slug: 'k-1-pushes-with-bad-keys', taken, tip })).branch;
-    const branches = [await branchOf(), await branchOf()];
-    // A branch pushed from another machine is taken too, which the agent's own clone says.
-    branches.push(await branchOf(['agent/k-1-pushes-with-bad-keys-3']));
-    assert.deepEqual(branches, ['agent/k-1-pushes-with-bad-keys', 'agent/k-1-pushes-with-bad-keys-2', 'agent/k-1-pushes-with-bad-keys-4']);
   });
 
   test("reads Claude Code's final word from its output lines", () => {

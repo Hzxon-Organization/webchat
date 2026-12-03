@@ -1,9 +1,9 @@
 // The root-owned updater (docs/roadmap/new-agent-self-update.md, docs/decisions/agent-self-update.md).
 // `webchat-agent update` runs as root from the installed program, every 15 minutes: a LaunchDaemon or
 // a systemd timer that setup installs. It asks the server for its release and moves the program to
-// that release's file from GitHub, forward only. It trusts only what root owns: `update.json` that
-// setup wrote, the program it runs from, and the pinned release address in `shared/types.ts`. The
-// keyholder never writes its program, and the server only names a version.
+// that release's file from GitHub, forward only. It trusts only the program it runs from and the
+// pinned release address in `shared/types.ts`. The keyholder never writes its program, and the
+// server only names a version.
 //
 // The room is out of use (D-166), and `tick` now runs as the owner: `update` in agent/setup.ts gives
 // it the owner's own install, settings that no file holds, and the owner's login service to restart.
@@ -13,9 +13,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import pkg from '../package.json' with { type: 'json' };
-import { AGENT_RELEASES, type ConfigDTO } from '../shared/types.ts';
+import type { ConfigDTO } from '../shared/types.ts';
 import { Api } from './api.ts';
-import { cleanupPlan, layoutFor, programOf, put, RELEASE, restartPlan, rollbackPlan, runAll, servicePlan, socketOf, stagedOf, stagePlan, stateOf, swapPlan, unitText, updateConfigOf, type Cmd, type Layout, type Root } from './lockroom.ts';
+import { cleanupPlan, layoutFor, put, RELEASE, restartPlan, rollbackPlan, runAll, socketOf, stagedOf, stagePlan, stateOf, swapPlan, type Cmd, type Layout, type Root } from './lockroom.ts';
 import { askUpdater } from './room.ts';
 import { messageOf } from './runs.ts';
 
@@ -25,7 +25,7 @@ const DOWNLOAD_MS = 10 * 60_000;
 const FILE_MAX = 256 * 1024 * 1024;
 const HEALTH_MS = 2 * 60_000;
 
-export type Outcome = 'no-server' | 'bad-config' | 'offline' | 'bad-release' | 'older' | 'current' | 'skipped' | 'refused' | 'bad-checksum' | 'bad-file' | 'waiting' | 'updated' | 'rolled-back' | 'stuck';
+export type Outcome = 'no-server' | 'offline' | 'bad-release' | 'older' | 'current' | 'skipped' | 'refused' | 'bad-checksum' | 'bad-file' | 'waiting' | 'updated' | 'rolled-back' | 'stuck';
 
 /** What the last check found, in a file `doctor` and `status` read. */
 export interface UpdateState {
@@ -59,18 +59,6 @@ export function readSum(text: string, asset: string) {
   return !rest.length && /^[0-9a-f]{64}$/.test(hash ?? '') && name?.replace(/^\*/, '') === asset ? hash : undefined;
 }
 
-/** The settings setup wrote, and only if root owns the file and nobody else writes it. */
-export async function readConfig(file: string, rootUid: number): Promise<Config> {
-  const stat = await fs.stat(file);
-  if (stat.uid !== rootUid || stat.mode & 0o022) throw new Error(`${file} is not owned by root alone.`);
-  const raw = JSON.parse(await fs.readFile(file, 'utf8')) as Record<string, unknown>;
-  const [server, releases, suffix = ''] = ['server', 'releases', 'suffix'].map((key) => (typeof raw[key] === 'string' ? raw[key] : undefined));
-  // The same rule as any request of the agent's: https, or this machine.
-  for (const url of [server, releases]) if (url) new Api(url);
-  if (!/^[a-z]*$/.test(suffix)) throw new Error(`${file} names a suffix that is not letters.`);
-  return { ...(server && { server }), releases: (releases ?? AGENT_RELEASES).replace(/\/+$/, ''), suffix };
-}
-
 export async function readState(l: Layout) {
   try {
     const state = JSON.parse(await fs.readFile(stateOf(l), 'utf8')) as UpdateState;
@@ -86,7 +74,6 @@ export function describeState(s: UpdateState, now: number): { text: string; fix?
   const line = `release ${r}`;
   const table: Record<Outcome, { text: string; fix?: string; soon?: true }> = {
     'no-server': { text: 'not paired yet, so there is no server to follow' },
-    'bad-config': { text: `its settings file is unusable: ${s.detail}`, fix: 'Run `webchat-agent setup` again.', soon: true },
     offline: { text: `could not reach the server (${s.detail})`, fix: 'Check the network.' },
     'bad-release': { text: `the server named a release it cannot use (${s.detail})`, fix: 'Ask whoever runs the server.' },
     current: { text: `follows the server, on release ${r}` },
@@ -164,7 +151,7 @@ export interface TickOptions {
   waitMs?: number;
   pollMs?: number;
   /** The owner's updater gives its settings, which no file holds, and restarts its own login service (D-166). */
-  config?: Config;
+  config: Config;
   restart?: Cmd[];
 }
 
@@ -176,7 +163,7 @@ export interface TickOptions {
  * restarts, and if it does not answer as the new release in time, the old program comes back and that
  * release is skipped until a newer one.
  */
-export async function tick({ layout: l, root, version = pkg.version, fetcher = fetch, now = Date.now, arch = os.arch(), healthMs = HEALTH_MS, waitMs = DAY_MS, pollMs = 1000, config: given, restart = restartPlan(l) }: TickOptions) {
+export async function tick({ layout: l, root, version = pkg.version, fetcher = fetch, now = Date.now, arch = os.arch(), healthMs = HEALTH_MS, waitMs = DAY_MS, pollMs = 1000, config, restart = restartPlan(l) }: TickOptions) {
   const before = await readState(l);
   const record = async (outcome: Outcome, release?: string, detail?: string, bad = before?.bad ?? []) => {
     const at = now();
@@ -191,12 +178,6 @@ export async function tick({ layout: l, root, version = pkg.version, fetcher = f
   // A root command that fails says why in the state, which `doctor` shows, not only in the log.
   const asRoot = (cmds: Cmd[], release: string) => runAll(root, cmds).then(() => undefined, (error: unknown) => record('stuck', release, messageOf(error)));
 
-  let config: Config;
-  try {
-    config = given ?? (await readConfig(updateConfigOf(l), l.rootUid));
-  } catch (error) {
-    return record('bad-config', undefined, messageOf(error));
-  }
   if (!config.server) return record('no-server');
   let release: unknown;
   try {
@@ -210,11 +191,7 @@ export async function tick({ layout: l, root, version = pkg.version, fetcher = f
   if (order === 0) {
     const left = await Promise.all(['.staged', 'webchat-agent.previous'].map((name) => exists(path.join(l.programDir, name))));
     const failed = left.some(Boolean) && (await asRoot(cleanupPlan(l), release));
-    if (failed) return failed;
-    // A release may change the keyholder's own service file: write it, when nothing runs, with the same plan setup uses.
-    const wanted = unitText(l, programOf(l));
-    const stale = (await fs.readFile(l.unit, 'utf8').catch(() => wanted)) !== wanted && !(await askUpdater(socketOf(l)))?.busy.length;
-    return (stale && (await asRoot(servicePlan(l, programOf(l)), release))) || record('current', release);
+    return failed || record('current', release);
   }
   if (before?.bad.includes(release)) return record('skipped', release);
 
@@ -253,7 +230,7 @@ export async function tick({ layout: l, root, version = pkg.version, fetcher = f
 
 /**
  * The places of the owner's own install (D-166): the program and the updater's files in the agent's
- * `bin` folder, and the socket in the agent's folder. Its `unit` is empty, so `tick` never writes the
- * room's service file; the owner's login services are setup's.
+ * `bin` folder, and the socket in the agent's folder. Its `unit` is empty: the owner's login services
+ * are setup's.
  */
-export const ownLayout = (home: string): Layout => ({ ...layoutFor(process.platform === 'darwin' ? 'darwin' : 'linux'), programDir: path.join(home, 'bin'), ipc: home, unit: '', rootUid: process.getuid!() });
+export const ownLayout = (home: string): Layout => ({ ...layoutFor(process.platform === 'darwin' ? 'darwin' : 'linux'), programDir: path.join(home, 'bin'), ipc: home, unit: '' });
