@@ -141,7 +141,7 @@ export type PromptDTO =
   // `model`, `effort` and `mode` are the session's controls (R-072); a mode counts only in the user's own setup.
   // `resume` goes on with a session a terminal started in the folder, by its id (R-072).
   // `agent` names the agent a message in a group or a channel mentions, which answers there (R-078).
-  // `workspace` names a folder of the agent's own list in place of a repository (R-085, D-184).
+  // `workspace` names a folder of the agent's own list in place of a repository (R-085, D-185).
   | { kind: 'prompt'; agent?: number; repo?: string; workspace?: string; sentAt: number; project?: number; harness?: string; asks?: true; own?: true; events?: true; card?: CardAskDTO; model?: string; effort?: string; mode?: PermissionMode; resume?: string }
   // A batch of the session's steps, in a message of kind `events` (R-072).
   | { kind: 'events'; to: string; events: SessionEventDTO[]; about?: SessionAboutDTO }
@@ -264,16 +264,12 @@ export type BoardSyncDTO =
   | { kind: 'proposal'; project: number; repo: string; card: CardDraftDTO }
   | { kind: 'claims'; project: number; repo: string; claims: Array<{ card: string; pull: number }> };
 
-/**
- * A request about a board card, sent to the member asked in their direct chat with the asker, so
- * only they get a push (the card-notes decision). It names the card inside the sealed content only.
- */
 /** A workspace's id: random, made by the agent when its owner approves the folder (R-085). */
 export const WORKSPACE_ID = /^[0-9a-f]{16}$/;
 
 /**
  * A folder the agent works in besides a repository's first one, as it tells its owner, sealed: the
- * server never sees it (R-085, D-184). `folder` is its path with the home as ~, `repo` its GitHub
+ * server never sees it (R-085, D-185). `folder` is its path with the home as ~, `repo` its GitHub
  * repository when it has one.
  */
 export interface WorkspaceDTO {
@@ -282,6 +278,10 @@ export interface WorkspaceDTO {
   repo?: string;
 }
 
+/**
+ * A request about a board card, sent to the member asked in their direct chat with the asker, so
+ * only they get a push (the card-notes decision). It names the card inside the sealed content only.
+ */
 export interface CardNoteDTO {
   kind: 'ready' | 'review' | 'waiting';
   card: string;

@@ -148,7 +148,7 @@ export function connectTests(w: World) {
     assert.match(await terminal.requestConnect(folder, 'acme/app'), /connected to this folder already/);
   });
 
-  test('connects any folder as a workspace, lists it to its owner sealed, and answers in it (R-085, D-184)', { timeout: 60_000 }, async () => {
+  test('connects any folder as a workspace, lists it to its owner sealed, and answers in it (R-085, D-185)', { timeout: 60_000 }, async () => {
     const dataDir = path.join(w.home, 'spaces', 'laptop');
     const turns: string[] = [];
     const fake = {
@@ -168,7 +168,7 @@ export function connectTests(w: World) {
     const starting = plugin.start();
     const agent = await approve(w.alice, code, 'Spaces');
     assert.equal(await starting, true);
-    // This file runs with WebChat's sandbox on, where a workspace runs only in the owner's own setup (D-184).
+    // This file runs with WebChat's sandbox on, where a workspace runs only in the owner's own setup (D-185).
     (plugin as unknown as { setup: { choice: SetupChoice } }).setup.choice.own = ['Fake'];
     await w.alice.sync();
     const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(w.alice, [w.alice.id, agent.id]) })).id;

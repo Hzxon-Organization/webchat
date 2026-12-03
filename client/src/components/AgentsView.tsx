@@ -59,6 +59,8 @@ export function AgentsView() {
   const brief = useAppState((s) => s.agentBrief);
   const { chats, threads } = useAgentThreads();
   const agents = useMemo(() => ownAgents(users, meId), [users, meId]);
+  // Read once here, as it scans every agent chat, and handed to the parts that list folders.
+  const spaces = useWorkspaces(agents);
   const thread = threads.find((t) => t.root === open);
   const [dialog, setDialog] = useState<'connect' | 'settings' | null>(null);
   // A new question: the main pane's default on a wide screen, a screen of its own on a phone.
@@ -103,6 +105,7 @@ export function AgentsView() {
     <section className={`chat agents-window${shown ? ' is-main' : ''}`} style={{ '--agents-side': `${width}px` } as React.CSSProperties}>
       <AgentsSidebar
         threads={threads}
+        spaces={spaces}
         chats={chats}
         agents={agents}
         selected={thread?.root ?? (brief ? '' : 'new')}
@@ -165,7 +168,7 @@ export function AgentsView() {
             </button>
           </div>
         ) : (
-          <NewChat threads={threads} onClose={back} />
+          <NewChat threads={threads} spaces={spaces} onClose={back} />
         )}
       </div>
       {dialog === 'connect' && <AgentDialog onClose={() => setDialog(null)} />}
@@ -246,8 +249,11 @@ function PullMark({ pull }: { pull: { number: number; state: 'draft' | 'ready' |
  * conversations and card runs, folding on its own, and those in no project. Its foot holds the
  * agents' own actions; on a phone they drop from the gear in its head instead.
  */
+type Spaces = ReturnType<typeof useWorkspaces>;
+
 function AgentsSidebar({
   threads: all,
+  spaces,
   chats,
   agents,
   selected,
@@ -256,6 +262,7 @@ function AgentsSidebar({
   onSettings,
 }: {
   threads: Thread[];
+  spaces: Spaces;
   chats: ChatConversation[];
   agents: UserDTO[];
   selected: string;
@@ -271,7 +278,6 @@ function AgentsSidebar({
   const partial = useAppState((s) => chats.filter((c) => s.messages[c.id] && !s.historyComplete[c.id]).map((c) => c.id).join());
   const pullOf = usePullOf();
   const [closed, setClosed] = useState<Record<string, boolean>>({});
-  const spaces = useWorkspaces(agents);
   // Searching narrows every list to the chats whose title holds the words.
   const [query, setQuery] = useState<string | null>(null);
   const q = query?.trim().toLowerCase();
@@ -291,8 +297,9 @@ function AgentsSidebar({
     const byProject = new Map<number, Thread[]>();
     const bySpace = new Map<string, Thread[]>();
     const loose: Thread[] = [];
+    const spaceIds = new Set(spaces.map((w) => w.id));
     for (const t of shown) {
-      if (t.workspace && spaces.some((w) => w.id === t.workspace)) {
+      if (t.workspace && spaceIds.has(t.workspace)) {
         bySpace.set(t.workspace, [...(bySpace.get(t.workspace) ?? []), t]);
         continue;
       }
@@ -484,7 +491,7 @@ function AgentsSidebar({
       </div>
       <footer className="agents-side-foot">{own()}</footer>
       {/* Outside the list, whose scrolling would cut them. */}
-      {menu === 'folder' && <AddFolder agents={agents} onClose={() => setMenu(null)} />}
+      {menu === 'folder' && <AddFolder agents={agents} spaces={spaces} onClose={() => setMenu(null)} />}
       {menu === 'sleep' && <SleepPanel agents={agents} threads={all} onClose={() => setMenu(null)} />}
     </aside>
   );
@@ -561,7 +568,7 @@ function SleepPanel({ agents, threads, onClose }: { agents: UserDTO[]; threads: 
  * the folder's mark only, never its files (D-101). Choose folder opens a folder window on that laptop,
  * and the folder picked comes back as a connect request to approve (docs/decisions/connect-approval.md).
  */
-function AddFolder({ agents, onClose }: { agents: UserDTO[]; onClose: () => void }) {
+function AddFolder({ agents, spaces, onClose }: { agents: UserDTO[]; spaces: Spaces; onClose: () => void }) {
   const [query, setQuery] = useState('');
   // In the desktop app, its own folder window (R-082), open while this waits.
   const [picking, setPicking] = useState(false);
@@ -570,7 +577,6 @@ function AddFolder({ agents, onClose }: { agents: UserDTO[]; onClose: () => void
   const appAgent = appPick && agents.find((a) => a.id === appAgentId());
   const others = agents.filter((a) => a !== appAgent);
   const q = query.trim().toLowerCase();
-  const spaces = useWorkspaces(agents);
   // A repository's folder, as the check-ins name it, and every workspace, as the agent listed it sealed (R-085).
   const folders = [
     ...agents.flatMap((agent) =>
@@ -662,7 +668,7 @@ function AddFolder({ agents, onClose }: { agents: UserDTO[]; onClose: () => void
  * A new question (R-038): the box asks in one of the user's projects, about one of its repositories
  * or its board alone, or in No project, about one of the agent's folders or none, with the harness and model picked, in the user's own setup (D-165).
  */
-function NewChat({ threads, onClose }: { threads: Thread[]; onClose: () => void }) {
+function NewChat({ threads, spaces, onClose }: { threads: Thread[]; spaces: Spaces; onClose: () => void }) {
   const users = useAppState((s) => s.users);
   const meId = useAppState((s) => s.me?.id);
   const projects = useAppState((s) => s.projects);
@@ -694,7 +700,6 @@ function NewChat({ threads, onClose }: { threads: Thread[]; onClose: () => void 
   const askable = mine.filter((p) => agentIn(p.id));
   // Outside every project, a chat runs in one of the user's agents' folders or workspaces (R-085), or
   // with No folder in an empty one on the first agent's laptop, with no board in its brief.
-  const spaces = useWorkspaces(agents);
   const folders: Array<{ key: string; agent: UserDTO; name: string; repo?: string; workspace?: string }> = [
     ...agents.flatMap((a) => a.agentRepos.map((s) => ({ key: `${a.id} ${s.repo}`, agent: a, name: short(s.repo), repo: s.repo }))),
     ...spaces.map((w) => ({ key: `${w.agent.id} ${w.id}`, agent: w.agent, name: folderName(w.folder), workspace: w.id })),

@@ -105,7 +105,7 @@ export class Plugin {
   private readonly home: string;
   /** Every folder the laptop has, by repository in lower case, as GitHub ignores case (R-036). */
   private folders = new Map<string, Folder>();
-  /** Every other folder the owner connected, by its id: one with no GitHub origin, or a second checkout (R-085, D-184). */
+  /** Every other folder the owner connected, by its id: one with no GitHub origin, or a second checkout (R-085, D-185). */
   private spaces = new Map<string, { dir: string; repo?: string }>();
   /** The runs and turns that wait for a repository's clone, by repository in lower case, and the clones going. */
   private readonly waiting = new Map<string, Set<{ resolve: () => void; reject: (error: Error) => void }>>();
@@ -271,7 +271,7 @@ export class Plugin {
 
   /**
    * Reads the workspaces' marks, keeps those whose folder still exists, and sends the owner the list,
-   * sealed, when it changed: the server never learns of them, so the check-in leaves them out (D-184).
+   * sealed, when it changed: the server never learns of them, so the check-in leaves them out (D-185).
    */
   private async scanSpaces() {
     const { dataDir } = this.options;
@@ -280,10 +280,10 @@ export class Plugin {
       ids.map(async (id) => {
         const dir = await fs.readFile(spaceMarkOf(dataDir, id), 'utf8').catch(() => '');
         const have = dir ? await this.bench.checkout(dir) : undefined;
-        return have?.exists ? ([id, { dir, ...(have.repo && { repo: have.repo }) }] as const) : undefined;
+        return have?.exists ? [[id, { dir, ...(have.repo && { repo: have.repo }) }] as const] : [];
       }),
     );
-    this.spaces = new Map(found.filter((f) => f !== undefined));
+    this.spaces = new Map(found.flat());
     const list: WorkspaceDTO[] = [...this.spaces].map(([id, { dir, repo }]) => ({ id, folder: shown(dir), ...(repo && { repo }) }));
     const said = JSON.stringify(list);
     const chat = this.ownerChat();
@@ -295,15 +295,11 @@ export class Plugin {
 
   /**
    * Marks a folder its owner approved or picked: the first of its repository as that repository's
-   * folder, which card runs use, and any other as a workspace (D-184).
+   * folder, which card runs use, and any other as a workspace (D-185).
    */
   private async connect(dir: string, repo?: string) {
     if (this.connected(dir)) return;
-    if (repo && !this.folderOf(repo)) return this.mark(repo, dir);
-    const mark = spaceMarkOf(this.options.dataDir, randomBytes(8).toString('hex'));
-    await fs.mkdir(path.dirname(mark), { recursive: true, mode: 0o700 });
-    await fs.writeFile(mark, dir);
-    if (this.client) await this.scan();
+    await this.writeMark(repo && !this.folderOf(repo) ? markOf(this.options.dataDir, repo) : spaceMarkOf(this.options.dataDir, randomBytes(8).toString('hex')), dir);
   }
 
   /** The folder of a repository, whatever the case of its name: GitHub ignores it. */
@@ -630,7 +626,7 @@ export class Plugin {
       await fs.rm(file, { force: true });
       if (typeof filed?.at !== 'number' || now - filed.at > REQUEST_TTL_MS) continue;
       const what = filed.kind === 'link' ? this.harnesses.find((h) => h.name === filed.harness && !this.isLinked(h))?.name : filed.kind === 'connect' ? await this.connectable(filed) : undefined;
-      // One request waits per harness or repository, and per folder with none (D-153, D-184).
+      // One request waits per harness or repository, and per folder with none (D-153, D-185).
       if (what === undefined || Object.values(asks).some((a) => a.kind === filed.kind && (what || filed.kind === 'link' ? a.what.toLowerCase() === what.toLowerCase() : a.dir === filed.dir) && now - a.at <= REQUEST_TTL_MS)) continue;
       const [text, ask]: [string, AskDTO] =
         filed.kind === 'link'
@@ -1451,7 +1447,7 @@ export class Plugin {
     const { repo, workspace } = conversation;
     const space = workspace ? this.spaces.get(workspace) : undefined;
     if (workspace && !space) throw new Error('That folder is no longer connected on this laptop. Add it again under Add folder.');
-    // A workspace may hold no git, so it runs only in the owner's own setup, which makes no scratch copy (D-184).
+    // A workspace may hold no git, so it runs only in the owner's own setup, which makes no scratch copy (D-185).
     if (space && !own) throw new Error('A workspace runs only in your own setup.');
     const checkout = !space && repo ? await this.folderFor(repo, signal, () => this.client!.send(conversation.chat, { text: noCopy(repo), prompt: { kind: 'nocopy', to: conversation.root } })) : undefined;
     const folder = space ?? checkout;
@@ -1648,9 +1644,8 @@ export class Plugin {
     return { repo, number };
   }
 
-  /** Writes the mark that names a repository's folder, and reads the marks again when this process serves. */
-  private async mark(repo: string, dir: string) {
-    const mark = markOf(this.options.dataDir, repo);
+  /** Writes a folder's mark, a repository's or a workspace's, and reads the marks again when this process serves. */
+  private async writeMark(mark: string, dir: string) {
     await fs.mkdir(path.dirname(mark), { recursive: true, mode: 0o700 });
     await fs.writeFile(mark, dir);
     if (this.client) await this.scan();

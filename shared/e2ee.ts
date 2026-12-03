@@ -391,7 +391,7 @@ export interface MessageContent {
   dismissed?: { to: string };
   /** The owner has their agent forget its folder of a repository, or a workspace: the mark goes, never the files (R-038, D-101, R-085). */
   forget?: { repo?: string; workspace?: string; sentAt: number };
-  /** The agent's workspaces, which it sends its owner when they change (R-085, D-184). */
+  /** The agent's workspaces, which it sends its owner when they change (R-085, D-185). */
   workspaces?: WorkspaceDTO[];
   /**
    * The owner checked a person's security code, so their agents pin the same keys and open what the

@@ -365,7 +365,7 @@ export const runSignature = (state: State) =>
 /** A folder's last name, as the sidebar names a workspace: "notes" for "~/code/notes". */
 export const folderName = (folder: string) => folder.split(/[\\/]/).filter(Boolean).pop() ?? folder;
 
-/** Each of the given agents' workspaces, from the newest list each sent its owner, sealed (R-085, D-184). */
+/** Each of the given agents' workspaces, from the newest list each sent its owner, sealed (R-085, D-185). */
 export function useWorkspaces(agents: UserDTO[]) {
   const chats = useAgentChats();
   const messages = useAppState((s) => s.messages);

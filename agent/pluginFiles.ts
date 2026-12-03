@@ -7,7 +7,7 @@ import { repoHome } from './keep.ts';
 /** The mark that names a repository's folder on this laptop, which only the owner's connect or clone writes (D-101, D-108). */
 export const markOf = (dataDir: string, repo: string) => path.join(repoHome(dataDir, repo), 'connected');
 
-/** The mark that names a workspace's folder, which only the owner's approval or pick in the desktop app writes (R-085, D-184). */
+/** The mark that names a workspace's folder, which only the owner's approval or pick in the desktop app writes (R-085, D-185). */
 export const spaceMarkOf = (dataDir: string, id: string) => path.join(dataDir, 'workspaces', id, 'connected');
 
 /** What the agent says when the laptop has no folder of a repository (R-036). */
