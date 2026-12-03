@@ -10,6 +10,14 @@
     padding: max(16px, calc(50dvh - 200px)) 16px 16px;
   }
 
+  /* Where the Create account card, about 650px with the bottom padding, can fit, the top edge rises
+     so it does; on shorter windows it scrolls anyway, so the sign-in card stays centered. */
+  @media (min-height: 680px) {
+    .page {
+      padding-top: min(calc(50dvh - 200px), calc(100dvh - 650px));
+    }
+  }
+
   .centered {
     display: grid;
     place-items: center;
