@@ -232,8 +232,8 @@
 @media (min-width: 761px) {
   .agents-rail {
     align-self: flex-start;
-    max-height: calc(100% - 24px);
-    margin: 12px 12px 12px 0;
+    max-height: calc(100% - 20px);
+    margin: 8px 12px 12px 0;
     border: 1px solid var(--line);
     border-radius: calc(var(--radius) * 2);
   }
@@ -241,6 +241,12 @@
   /* The header's details button hides them here; on a phone it shows them. */
   .agents-rail.is-toggled {
     display: none;
+  }
+
+  /* The header's button reads as pressed while the rail shows. */
+  .agents-rail-toggle:not(.is-toggled) {
+    background: var(--hover);
+    color: var(--text);
   }
 }
 
@@ -262,6 +268,11 @@
 
   .agents-session:has(.agents-rail.is-toggled) > .messages {
     display: none;
+  }
+
+  .agents-rail-toggle.is-toggled {
+    background: var(--hover);
+    color: var(--text);
   }
 }
 
@@ -753,6 +764,8 @@
 .agents-session > .messages:not(.is-panel) {
   display: flex;
   flex-direction: column;
+  /* The first row's own margin is the gap under the header, level with the rail's. */
+  padding-top: 0;
   padding-bottom: 0;
 }
 

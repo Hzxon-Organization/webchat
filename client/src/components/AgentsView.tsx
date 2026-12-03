@@ -135,7 +135,7 @@ export function AgentsView() {
       <div className="agents-main">
         {thread ? (
           <>
-            <ThreadHead thread={thread} agent={agentOf(thread)} onBack={back} onRail={() => setRailToggled(!railToggled)} />
+            <ThreadHead thread={thread} agent={agentOf(thread)} onBack={back} railToggled={railToggled} onRail={() => setRailToggled(!railToggled)} />
             <AgentThread
               key={thread.root}
               thread={thread}
@@ -177,7 +177,19 @@ export function AgentsView() {
 }
 
 /** The open conversation's head, as a path: its project, then its title. Where it runs shows on hover. */
-function ThreadHead({ thread, agent, onBack, onRail }: { thread: Thread; agent: UserDTO | undefined; onBack: () => void; onRail: () => void }) {
+function ThreadHead({
+  thread,
+  agent,
+  onBack,
+  railToggled,
+  onRail,
+}: {
+  thread: Thread;
+  agent: UserDTO | undefined;
+  onBack: () => void;
+  railToggled: boolean;
+  onRail: () => void;
+}) {
   const docs = useAppState((s) => s.docs);
   const conversations = useAppState((s) => s.conversations);
   const projects = useAppState((s) => s.projects);
@@ -203,7 +215,7 @@ function ThreadHead({ thread, agent, onBack, onRail }: { thread: Thread; agent: 
           Open card
         </button>
       )}
-      {thread.about && <IconButton variant="ghost" size="sm" label="Show or hide details" icon={<PanelRightIcon width={16} height={16} />} onClick={onRail} />}
+      {thread.about && <IconButton variant="ghost" size="sm" className={`agents-rail-toggle${railToggled ? ' is-toggled' : ''}`} label="Show or hide details" icon={<PanelRightIcon width={16} height={16} />} onClick={onRail} />}
     </header>
   );
 }
