@@ -817,9 +817,16 @@
   text-overflow: ellipsis;
 }
 
-/* Smaller than the 16 pixels typed text keeps, which stops iOS zooming into the box. */
+/* Smaller than the 16 pixels typed text keeps on a touch screen, which stops iOS zooming into the box. */
 .composer-row.agents-pill textarea::placeholder {
   font-size: 14px;
+}
+
+/* With a pointer, no zoom threatens, so typed text matches the placeholder. */
+@media (hover: hover) {
+  .composer-row.agents-pill textarea {
+    font-size: 14px;
+  }
 }
 
 .agents-chip-row {
