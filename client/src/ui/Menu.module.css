@@ -1,0 +1,90 @@
+/* Module rules sit in the page's layer with styles.css, so they compete by specificity (D-181). */
+@layer app {
+  /* Flat like every panel: only dialogs, toasts and the reaction tray cast a shadow (D-083). */
+  .menu {
+    position: fixed;
+    z-index: 50;
+    box-sizing: border-box;
+    min-width: 220px;
+    max-width: calc(100vw - 16px);
+    padding: 4px;
+    overflow-y: auto;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--panel);
+    color: var(--text);
+  }
+
+  .heading {
+    padding: 8px 8px 4px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+  }
+
+  .divider {
+    height: 1px;
+    margin: 4px -4px;
+    background: var(--line);
+  }
+
+  .item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 36px;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: var(--radius);
+    background: transparent;
+    font-size: 14px;
+    text-align: start;
+  }
+
+  .item:focus {
+    outline: none;
+    background: var(--hover);
+  }
+
+  .destructive {
+    color: var(--danger);
+  }
+
+  .destructive:focus {
+    background: var(--danger-soft);
+  }
+
+  .icon {
+    display: flex;
+    flex: none;
+    color: var(--muted);
+  }
+
+  .destructive .icon {
+    color: inherit;
+  }
+
+  .icon > svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .description {
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .check {
+    flex: none;
+    color: var(--accent);
+  }
+}

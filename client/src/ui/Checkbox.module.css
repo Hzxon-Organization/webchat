@@ -1,0 +1,29 @@
+@layer app {
+  .row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    cursor: pointer;
+  }
+
+  .box {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    /* Lines the box up with the label's first line. */
+    margin: 1px 0 0;
+    accent-color: var(--accent);
+  }
+
+  .text {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .description {
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.4;
+  }
+}

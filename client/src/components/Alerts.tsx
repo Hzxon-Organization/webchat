@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button } from '@astryxdesign/core/Button';
-import { IconButton } from '@astryxdesign/core/IconButton';
 import { dismissUrgent, openConversation, previewText } from '../chat';
 import { actions, chatTitle, senderName, useAppState, type Toast } from '../store';
+import { IconButton } from '../ui/IconButton';
 import { formatTime } from './format';
 import { BellRingIcon, CloseIcon } from './icons';
 
@@ -39,13 +38,12 @@ export function UrgentAlert() {
           {urgent.length > 1 ? ` · ${urgent.length - 1} more urgent` : ''}
         </p>
         <div className="urgent-actions">
-          <Button
-            variant="destructive"
-            ref={open}
-            label="Open chat"
-            onClick={() => void openConversation(first.conversationId)}
-          />
-          <Button label="Dismiss" onClick={() => dismissUrgent(first)} />
+          <button type="button" className="btn btn-danger" ref={open} onClick={() => void openConversation(first.conversationId)}>
+            Open chat
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={() => dismissUrgent(first)}>
+            Dismiss
+          </button>
         </div>
       </div>
     </div>

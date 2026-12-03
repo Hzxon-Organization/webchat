@@ -1,4 +1,4 @@
-import { Button, Face, CardPeek, HistoryIcon, Markdown, RunAsk, RunPanel, RunStep, StateChip, TrashIcon } from '@webchat/board-kit';
+import { Face, CardPeek, HistoryIcon, Markdown, RunAsk, RunPanel, RunStep, StateChip, TrashIcon } from '@webchat/board-kit';
 
 const act = () => undefined;
 const BODY = `**Why:** a push key that the push service rejects stays in the database. Every new message tries it again and logs an error.
@@ -77,7 +77,9 @@ export const Draft = () => (
   <CardPeek title="Bark banner for iOS 15" onClose={act} isEditing={false} editOff="Add it to the board to edit it">
     <Markdown text={`A new idea for the board.\n\n**Why:** an iPhone on iOS 15 gets no alert for an urgent message.\n\n**Done when:** the phone rings through Bark.`} />
     <p className="board-card-run">
-      <Button variant="primary" label="Add as idea R-15" onClick={act} />
+      <button type="button" className="btn btn-primary" onClick={act}>
+        Add as idea R-15
+      </button>
     </p>
   </CardPeek>
 );

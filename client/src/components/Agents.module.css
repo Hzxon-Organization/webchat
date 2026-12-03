@@ -1,0 +1,53 @@
+/* The text and stacks the coding-agent screens share, which replaced Astryx's Text and Stack (D-181). */
+@layer app {
+  .text,
+  .muted,
+  .strong {
+    margin: 0;
+  }
+
+  .muted,
+  .label {
+    color: var(--muted);
+  }
+
+  .strong {
+    font-weight: 600;
+  }
+
+  .label {
+    font-weight: 500;
+  }
+
+  .stack1,
+  .stack2,
+  .details {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  /* Fills the centred column, so a banner wraps inside it rather than widening it on a phone. */
+  .stack2 {
+    gap: 8px;
+    align-self: stretch;
+  }
+
+  .details {
+    gap: 16px;
+    padding: 16px;
+  }
+
+  .row {
+    display: flex;
+    gap: 8px;
+  }
+
+  /* Its top stays put while the steps change its height; centred, it jumped with each one. */
+  @media (min-width: 601px) {
+    dialog.pinned[open] {
+      align-items: start;
+      padding-top: 10dvh;
+    }
+  }
+}

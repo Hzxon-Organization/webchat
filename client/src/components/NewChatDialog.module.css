@@ -1,0 +1,6 @@
+@layer app {
+  .empty {
+    margin: 0;
+    color: var(--muted);
+  }
+}

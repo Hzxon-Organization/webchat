@@ -704,19 +704,18 @@ chat's first page, until a retry brings back the stored copy (D-061).
 
 ### D-052: The build supports iOS 15.4 and later
 
-Status: Accepted 2026-11-01 in #20. Safari before 17 loads a popover polyfill since the fix for Astryx's tooltips and menus on old iPhones.
+Status: Accepted 2026-11-01 in #20. The popover polyfill for Astryx is gone with Astryx (D-181).
 
 `browserTargets` in `vite.config.ts` names the browsers the page and the service worker must run
 in: Chrome and Edge 111, Firefox 114, and Safari and iOS 15.4. Vite's default starts at Safari 16.4.
 With it, Lightning CSS wrote `max-width` media queries as `width<=` ranges. Safari before 16.4 drops
 a query it cannot parse, so iPhones on older iOS got the desktop layout. iOS 15.4 is the floor
-because the page needs `<dialog>` and `Array.prototype.at`. Astryx needs the Popover API, which
-Safari gained in 17, so `main.tsx` loads `@oddbird/popover-polyfill` (11 kB) where it is missing.
+because the page needs `<dialog>` and `Array.prototype.at`. Safari gained the Popover API only in
+17, so menus and dialogs position themselves and use no `popover` attribute (D-181).
 
 Cost: the code cannot use CSS or JavaScript that iOS 15.4 lacks without a fallback. Push on iPhone
 still needs iOS 16.4. Raising the floor is a deliberate change to `browserTargets`, and the README's
-line moves with it. On Safari before 17, CSS that names `:popover-open` is dropped, and a layer
-opens centered on the screen instead of beside its trigger.
+line moves with it.
 
 ### D-053: The chat fits the part of a touch screen still visible
 
@@ -1851,7 +1850,7 @@ back. Two sessions outside WebChat that ignore the warning can still clash, and 
 
 ### D-129: The app runs on Astryx, under one theme and its reset
 
-Status: Accepted 2026-11-15 in #248 to #252 (docs/roadmap/new-astryx-migration.md).
+Status: Superseded by D-181 (R-083). Accepted 2026-11-15 in #248 to #252 (docs/roadmap/new-astryx-migration.md).
 
 Every screen builds its controls from Astryx components under `webchatTheme`, whose tokens point at
 D-083's variables. `layers.css` orders the cascade: Astryx's reset, `styles.css`, Astryx's
@@ -2718,3 +2717,17 @@ Why: Lighthouse's mobile profile measured the sign-in screen at LCP 10.69 s unco
 through a brotli proxy, for the same code. Tailscale Funnel passes bytes through as they are.
 Cost: the build takes a few seconds longer and `dist/client` holds three copies of each bundle. A
 bundle added outside `assets`, or after the server starts, goes out uncompressed.
+
+### D-181: Screens use CSS Modules on D-083's variables, with no component library
+
+Status: Accepted 2026-12-03 in #388 (R-083). Supersedes D-129.
+
+A screen's styles live in a `.module.css` file next to it, inside `@layer app` with `styles.css`,
+and name colors only through D-083's variables. Shared controls live in `client/src/ui/`, and
+buttons are the global `.btn` classes. `styles/reset.css`, in a layer under the rest, keeps the
+base Astryx's reset gave. Every screen after sign-in is `ChatLayout.tsx`, loaded with
+`React.lazy`. CI fails when a first visit loads more than 120 kB brotli (`scripts/size-budget.mjs`).
+Why: on Lighthouse's mobile profile, cold loads took LCP 3.80 s at sign-in and 4.12 s signed in
+with Astryx, and now take 1.96 s and 2.40 s. A first visit loads 102.4 kB brotli, down from 422.6 kB.
+Cost: the app owns its dialog, menu and form controls, and their accessibility, with no library
+to update them.

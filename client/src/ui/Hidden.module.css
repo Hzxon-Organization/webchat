@@ -1,0 +1,11 @@
+/* Hidden from sight only: screen readers still read it, and an input still takes focus. */
+@layer app {
+  .hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

@@ -1,0 +1,105 @@
+/* The screens a page shows before the chats load: sign-in, unlock, loading and a failed start (D-181). */
+@layer app {
+  /* Hangs from the top: centered on the block axis, the card jumped as Create account added fields. */
+  .page {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    min-height: 100%;
+    padding: 40px 16px 16px;
+  }
+
+  .centered {
+    display: grid;
+    place-items: center;
+    gap: 12px;
+    min-height: 100%;
+    padding: 16px;
+    color: var(--muted);
+    text-align: center;
+  }
+
+  .card {
+    display: grid;
+    gap: 20px;
+    align-content: start;
+    width: min(400px, 100%);
+    padding: 20px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--panel);
+  }
+
+  .header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .title {
+    margin: 0 0 2px;
+    font-size: 20px;
+    font-weight: 600;
+  }
+
+  .lede {
+    margin: 0;
+    color: var(--muted);
+    line-height: 1.4;
+  }
+
+  .icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 48px;
+    height: 48px;
+    border-radius: var(--radius);
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+
+  .tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .tab {
+    height: 40px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    background: none;
+    color: var(--muted);
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .tab[aria-selected='true'] {
+    border-bottom-color: var(--accent);
+    color: var(--text);
+  }
+
+  .tab:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  .form {
+    display: grid;
+    gap: 16px;
+  }
+
+  .wide {
+    width: 100%;
+  }
+
+  .error {
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: var(--radius);
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
+}

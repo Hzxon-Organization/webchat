@@ -18,13 +18,7 @@
 
 /* A long reason on a greyed option would widen the select past its card. */
 .agents-repo select {
-  min-width: 0;
   max-width: 100%;
-  padding: 4px 6px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--panel);
-  color: var(--text);
 }
 
 .agents-empty {
@@ -101,14 +95,6 @@
   align-items: center;
   gap: 8px;
   margin-top: 4px;
-}
-
-.agents-draft-actions select {
-  padding: 6px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--panel);
-  color: var(--text);
 }
 
 .agents-brief {
@@ -1391,15 +1377,14 @@
   color: var(--accent-strong);
 }
 
-/* The agents' dialogs run edge to edge, so their head keeps its own padding. */
-.agents-dialog-head {
-  padding: 14px 16px 12px 20px;
+/* Agent settings: the harnesses in a list beside the one picked, and Apply in a foot. The dialogs
+   run edge to edge, and their head has no space below it. */
+.setup-agent {
+  padding: 12px 20px 0;
 }
 
-/* Agent settings: the harnesses in a list beside the one picked, and Apply in a foot. */
-.setup-agent,
 .setup-wait {
-  padding: 0 20px 12px;
+  padding: 12px 20px;
 }
 
 .setup {
@@ -1407,6 +1392,7 @@
   flex-direction: column;
   min-height: 0;
   height: min(600px, 80dvh);
+  margin-top: 12px;
   border-top: 1px solid var(--line);
 }
 
@@ -1617,8 +1603,7 @@
   font-weight: 500;
 }
 
-.setup-foot,
-.connect-foot {
+.setup-foot {
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -1638,7 +1623,7 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   margin: 0;
-  padding: 0 20px 14px;
+  padding: 12px 20px 14px;
   border-bottom: 1px solid var(--line);
   list-style: none;
   color: var(--muted);
@@ -1823,5 +1808,18 @@
 
   .setup-title {
     flex-wrap: wrap;
+  }
+}
+
+/* The Details button of a session shows only on a phone, where the details rail hides (R-072). */
+.agents-details-toggle {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .agents-details-toggle {
+    display: inline-flex;
+    align-self: flex-end;
+    margin: 4px 16px 0;
   }
 }

@@ -1,4 +1,4 @@
-import { Banner, Button, RunAsk, RunPanel, RunStep } from '@webchat/board-kit';
+import { Banner, RunAsk, RunPanel, RunStep } from '@webchat/board-kit';
 
 // The panel fills a column that gives it a height, as the peek's right pane does; that pane styles it.
 const column = { display: 'flex', flexDirection: 'column', width: 420, height: 480, background: 'var(--lane)' } as const;
@@ -34,8 +34,12 @@ export const PlanReady = () => (
       footer={
         <div className="agents-ended">
           <Banner status="info" title="Go on with this plan, or tell it what to change." />
-          <Button variant="primary" label="Go" onClick={answer} />
-          <Button label="Stop" onClick={answer} />
+          <button type="button" className="btn btn-primary" onClick={answer}>
+            Go
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={answer}>
+            Stop
+          </button>
         </div>
       }
     >
@@ -56,7 +60,9 @@ export const Failed = () => (
       footer={
         <div className="agents-ended">
           <Banner status="info" title="It stopped before a draft was ready." />
-          <Button label="Start again" onClick={answer} />
+          <button type="button" className="btn btn-secondary" onClick={answer}>
+            Start again
+          </button>
         </div>
       }
     >

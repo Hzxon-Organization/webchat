@@ -1,0 +1,83 @@
+@layer app {
+  /* On a narrow screen the actions wrap under the text instead of pushing the banner wider. */
+  .banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--panel-2);
+    line-height: 1.4;
+  }
+
+  .icon {
+    display: flex;
+    flex: none;
+    align-self: flex-start;
+    /* Lines the 18px mark up with the title's first line. */
+    margin-top: 1px;
+    color: var(--tone, inherit);
+  }
+
+  /* The mark stays beside the text; only the actions wrap under them. */
+  .body {
+    display: flex;
+    flex: 1 1 180px;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .text {
+    display: grid;
+    flex: 1;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .title {
+    font-weight: 600;
+  }
+
+  /* --ok on --ok-soft reads 4.41:1, under AA for small text, so a success title keeps the text color. */
+  .error .title,
+  .warning .title,
+  .info .title {
+    color: var(--tone);
+  }
+
+  .description {
+    color: var(--muted);
+  }
+
+  /* A tone sets its tint and the color of its mark and title. */
+  .error {
+    --tone: var(--danger);
+    --tint: var(--danger-soft);
+  }
+
+  .warning {
+    --tone: var(--warn);
+    --tint: var(--warn-soft);
+  }
+
+  .success {
+    --tone: var(--ok);
+    --tint: var(--ok-soft);
+  }
+
+  /* Blue, so news never reads as the orange of a warning or of the brand. */
+  .info {
+    --tone: var(--read);
+    --tint: var(--read-soft);
+  }
+
+  .error,
+  .warning,
+  .success,
+  .info {
+    border-color: transparent;
+    background: var(--tint);
+  }
+}

@@ -1,0 +1,28 @@
+/* The peek's panes reach the dialog's edges, so its header keeps a padding and a line of its own. */
+@layer app {
+  .peek > * > header {
+    min-height: 52px;
+    padding: 0 10px 0 20px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  /* The body is a column, so the panes fill a phone's full screen and the run's question can stick to its foot. */
+  .peek > * > div {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+
+  .label {
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  @media (max-width: 760px) {
+    .peek > * > header {
+      min-height: 56px;
+      padding: 0 4px 0 16px;
+    }
+  }
+}

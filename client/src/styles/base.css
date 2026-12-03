@@ -15,6 +15,7 @@
   --bubble-in: #efeee9;
   --bubble-out: #f8e9de;
   --read: #2563eb;
+  --read-soft: #eef3fe;
   --ok: #1a7a59;
   --ok-soft: #dcefe6;
   --danger: #b91c1c;
@@ -55,6 +56,7 @@
   --bubble-in: #201e18;
   --bubble-out: #33231a;
   --read: #60a5fa;
+  --read-soft: #15213a;
   --ok: #3fbf8f;
   --ok-soft: #132a20;
   --danger: #f87171;
@@ -98,8 +100,8 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* A dialog takes the browser's CanvasText, not the body's color, and Astryx's Dialog sets only its
-   background. iOS 15 drew a card's text in the peek dark on the dark panel. */
+/* A dialog takes the browser's CanvasText, not the body's color. iOS 15 drew a card's text in the
+   peek dark on the dark panel. */
 dialog {
   color: var(--text);
 }
@@ -112,8 +114,7 @@ textarea {
   color: inherit;
 }
 
-/* Astryx's reset makes headings plain text. The screens not yet on Astryx expect the browser's;
-   Astryx's Heading wins over these from its higher layer (layers.css). */
+/* reset.css makes headings plain text; a heading with no class of its own keeps the browser's weight. */
 h1,
 h2,
 h3,
@@ -170,7 +171,7 @@ a {
   color: var(--read);
 }
 
-/* One button set for every screen not drawn by Astryx: primary for the one action, secondary for the
+/* One button set for every screen: primary for the one action, secondary for the
    way back, quiet and icon-only for the rest, and danger. */
 .btn {
   display: inline-flex;
@@ -220,6 +221,13 @@ a {
   color: var(--muted);
 }
 
+/* A text button in the body color, for actions beside content; quiet is the muted one. */
+.btn-ghost {
+  height: 32px;
+  padding: 0 8px;
+  color: var(--text);
+}
+
 .btn-danger-quiet {
   height: 32px;
   padding: 0 10px;
@@ -252,6 +260,7 @@ a {
 
   .btn-secondary:hover,
   .btn-quiet:hover,
+  .btn-ghost:hover,
   .btn-icon:hover {
     background: var(--hover);
     color: var(--text);
