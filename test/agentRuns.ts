@@ -13,7 +13,7 @@ import { Permits, SHOT } from '../agent/permits.ts';
 import { connectRunner, Room } from '../agent/room.ts';
 import type { Final } from '../agent/runner.ts';
 import { REQUEST_TTL_MS, Runs, type Runner } from '../agent/runs.ts';
-import { decryptFile, keyFingerprint, newKeyId } from '../shared/e2ee.ts';
+import { decryptFile, keyFingerprint, newKeyId, readAbout } from '../shared/e2ee.ts';
 import { LIMITS, type DocDTO, type RunDTO } from '../shared/types.ts';
 import { sh, newChatKey } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
@@ -383,11 +383,15 @@ export function runTests(w: World) {
     assert.deepEqual(await claudeSessions(path.join(dir, 'missing')), []);
   });
 
-  test('reads what a Claude Code session runs with: its start line, and the context of each answer (R-072)', () => {
+  test('reads what a Claude Code session runs with: its start line, the context of each answer, and its limits (R-072)', () => {
     const init = JSON.stringify({ type: 'system', subtype: 'init', model: 'claude-x', permissionMode: 'acceptEdits', plugins: [{ name: 'a' }, { name: 'b' }], skills: ['s'], mcp_servers: [{ name: 'github', status: 'connected' }] });
     assert.deepEqual(claudeAbout(init), { model: 'claude-x', mode: 'Accept edits', plugins: 2, skills: 1, mcp: ['github'], commands: ['s'] }, 'its skills are commands the box offers too');
     const answer = JSON.stringify({ type: 'assistant', message: { content: [], usage: { input_tokens: 10, cache_creation_input_tokens: 1000, cache_read_input_tokens: 20000, output_tokens: 5 } } });
     assert.deepEqual(claudeAbout(answer), { context: 21010 });
+    const limit = JSON.stringify({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'five_hour', unifiedWindows: { five_hour: { utilization: 0.29, status: 'allowed' }, seven_day: { utilization: 0.674, status: 'allowed' } } } });
+    assert.deepEqual(claudeAbout(limit), { limits: { session: 29, week: 67 } }, 'the share of each limit used, as a percentage');
+    assert.equal(claudeAbout(JSON.stringify({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed' } })), undefined);
+    assert.deepEqual(readAbout({ limits: { session: 29, week: 101 } }), { limits: { session: 29 } }, 'a share past 100 is dropped');
     assert.equal(claudeAbout('{"type":"user"}'), undefined);
   });
 
