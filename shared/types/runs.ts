@@ -179,6 +179,8 @@ export interface CardAskDTO {
  */
 export interface SessionAboutDTO {
   model?: string;
+  /** The permission mode it runs with, by its harness's own name, such as Auto or Full Access. */
+  mode?: string;
   branch?: string;
   own?: boolean;
   plugins?: number;

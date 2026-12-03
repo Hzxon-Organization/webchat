@@ -39,7 +39,7 @@ export function SessionDetails({ thread }: { thread: Thread }) {
       )}
       <div className={styles.stack1}>
         <p className={styles.strong}>{[thread.harness, about.model].filter(Boolean).join(' · ') || 'Coding agent'}</p>
-        {about.own !== undefined && <p className={styles.muted}>{about.own ? 'Your own setup' : 'Restricted by WebChat'}</p>}
+        {about.own === false ? <p className={styles.muted}>Restricted by WebChat</p> : about.mode && <p className={styles.muted}>Mode: {about.mode}</p>}
         {counts.length > 0 && <p className={styles.muted}>{counts.join(', ')}</p>}
         {about.mcp && about.mcp.length > 0 && <p className={styles.muted}>MCP: {about.mcp.join(', ')}</p>}
         {about.context !== undefined && (

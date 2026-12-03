@@ -144,6 +144,9 @@ async function codexAbout(peer: Peer, threadId: string, cwd: string, own: boolea
   };
 }
 
+/** Codex's permission modes, by its sandbox, as its /permissions picker names them. */
+const CODEX_MODES: Record<string, string> = { readOnly: 'Read Only', workspaceWrite: 'Default', dangerFullAccess: 'Full Access' };
+
 /** The parts of turn/completed a turn reads. */
 type Completed = { turn?: { id?: string; status?: string; error?: { message?: string } } };
 
@@ -212,9 +215,10 @@ export function codexHarness(program: string, dataDir: string): Harness {
         ...(t.own ? t.mode === 'plan' && { sandbox: 'read-only' } : { approvalPolicy: t.ask ? 'on-request' : 'never', sandbox: 'workspace-write' }),
       };
       const stored = t.resume ? threads[t.session] : undefined;
-      const opened = await live.peer.request<{ thread: { id: string }; model?: string }>(stored ? 'thread/resume' : 'thread/start', stored ? { threadId: stored, ...settings } : settings);
+      const opened = await live.peer.request<{ thread: { id: string }; model?: string; sandbox?: { type?: string } }>(stored ? 'thread/resume' : 'thread/start', stored ? { threadId: stored, ...settings } : settings);
       live.thread = opened.thread.id;
-      if (t.about) t.about({ ...(opened.model && { model: opened.model }), ...(await codexAbout(live.peer, live.thread, t.cwd, !!t.own)) });
+      const mode = CODEX_MODES[opened.sandbox?.type ?? ''];
+      if (t.about) t.about({ ...(opened.model && { model: opened.model }), ...(mode && { mode }), ...(await codexAbout(live.peer, live.thread, t.cwd, !!t.own)) });
       if (threads[t.session] !== live.thread) {
         threads[t.session] = live.thread;
         // At once, so two sessions that start together cannot interleave their writes.

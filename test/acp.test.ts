@@ -225,7 +225,7 @@ describe('the ACP adapter', () => {
     assert.deepEqual(steps({ sessionUpdate: 'tool_call', kind: 'execute', title: 'npm test' }), [{ kind: 'command', title: 'npm test' }]);
     for (const title of ['Run mcp_webchat_submit_answer', 'mcp__webchat__submit_answer', 'submit_answer']) assert.deepEqual(steps({ sessionUpdate: 'tool_call', kind: 'other', title }), [], title);
     assert.deepEqual(acpAbout({ sessionUpdate: 'usage_update', used: 5300 }), { context: 5300 });
-    assert.deepEqual(acpAbout({ sessionUpdate: 'config_option_update', configOptions: [{ category: 'mode', currentValue: 'ask' }, { category: 'model', currentValue: 'gemini-3-pro' }] }), { model: 'gemini-3-pro' });
+    assert.deepEqual(acpAbout({ sessionUpdate: 'config_option_update', configOptions: [{ category: 'mode', currentValue: 'auto', options: [{ value: 'default', name: 'Default' }, { value: 'auto', name: 'Auto' }] }, { category: 'model', currentValue: 'gemini-3-pro' }] }), { model: 'gemini-3-pro', mode: 'Auto' }, 'its mode by the name the agent gives it');
     assert.deepEqual(acpAbout({ sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'review' }, {}] }), { commands: ['review'] });
     assert.equal(acpAbout({ sessionUpdate: 'agent_message_chunk' }), undefined);
   });
