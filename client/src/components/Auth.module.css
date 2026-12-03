@@ -88,7 +88,6 @@
     grid-template-rows: auto 1fr auto;
     gap: 32px;
     padding: 40px 56px;
-    border-right: 1px solid var(--line);
     background: var(--sidebar);
   }
 
@@ -176,7 +175,7 @@
   .window {
     overflow: hidden;
     border: 1px solid var(--line);
-    border-radius: 12px;
+    border-radius: var(--radius);
     background: var(--panel);
   }
 
@@ -206,6 +205,11 @@
   .lanes :global(.board-lane) {
     min-width: 0;
     max-width: none;
+  }
+
+  /* R-15 rises from under the lane's edge; a scrolling lane would flash a scrollbar. */
+  .lanes :global(.board-lane-cards) {
+    overflow: hidden;
   }
 
   .lanes :global(.board-lane-head) {
@@ -422,8 +426,6 @@
       grid-template-rows: auto;
       gap: 10px;
       padding: 20px;
-      border-right: 0;
-      border-bottom: 1px solid var(--line);
     }
 
     .scene,
