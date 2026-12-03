@@ -42,6 +42,17 @@ The ways to answer it:
 Answered when one way is chosen, its cost on the self-hosted runners is measured for a day with
 ten open pull requests, and a card or a settings change carries it out.
 
+### R-084: Check for updates in the desktop app
+
+Status: In review. Proposed 2026-12-03 by the owner.
+
+Why: the desktop app looked for an update only when it started, and on a Mac that update goes
+through Squirrel.Mac, which may refuse the ad-hoc signed app (K-99) without a word.
+Scope: Check for Updates… in the menu of a packaged app, and on a Mac an update that runs the
+release's install line instead of Squirrel.Mac, then restarts the app (D-183).
+Done when the owner can update the app by hand from its menu on each system, and a Mac with
+WebChat in ~/Applications moves to the next release.
+
 ### R-082: Add folder in the desktop app connects with one pick
 
 Status: Running. Proposed 2026-12-02 in a review of Add folder against the Claude desktop app and T3 Code.
@@ -417,6 +428,9 @@ so each update may fail and leave the owner on the old version without a word. N
 
 Done when the Mac app is signed with a Developer ID and notarized, and an installed release updates
 itself to the next one.
+
+Until then the Mac app does not use Squirrel.Mac: it asks, then runs the release's install line
+(R-084, D-183). A signed app could go back to updating in place.
 
 ### K-98: The agent's pipe on Windows has a name anyone can guess
 
