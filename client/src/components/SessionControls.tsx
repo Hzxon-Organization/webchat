@@ -62,7 +62,8 @@ export function ThreadSetup({ thread, choice, onChoice, isDisabled }: { thread: 
   const sent = thread.messages.findLast((m) => (m.prompt?.kind === 'prompt' || m.prompt?.kind === 'reply') && m.prompt.mode)?.prompt;
   const mode = choice.mode ?? (sent && 'mode' in sent ? sent.mode : undefined) ?? 'default';
   return (
-    <SetupButton own={own} mode={mode} isDisabled={isDisabled} onMode={(m) => onChoice({ ...choice, mode: m })} />
+    // The mode its harness says it runs with, until the owner picks another for the next turn.
+    <SetupButton own={own} mode={mode} label={choice.mode ? undefined : thread.about?.mode} isDisabled={isDisabled} onMode={(m) => onChoice({ ...choice, mode: m })} />
   );
 }
 
@@ -77,10 +78,11 @@ const OWN_TITLE = 'Runs in your folder with your own settings, hooks, plugins, M
 const RESTRICTED_TITLE = 'Runs in WebChat’s sandbox and never reads your settings or secrets.';
 
 /**
- * The shield under the ask box: it says where a session runs and opens its permission mode. Every
- * session runs in the user's own setup (D-165); one from before keeps the mode WebChat set (D-115).
+ * The shield under the ask box: it shows a session's permission mode, by `label` when its harness
+ * named it, and opens the picker. Every session runs in the user's own setup (D-165); one from
+ * before keeps the mode WebChat set (D-115).
  */
-export function SetupButton({ own, mode, isDisabled, onMode }: { own: boolean; mode: PermissionMode; isDisabled?: boolean; onMode: (mode: PermissionMode) => void }) {
+export function SetupButton({ own, mode, label, isDisabled, onMode }: { own: boolean; mode: PermissionMode; label?: string; isDisabled?: boolean; onMode: (mode: PermissionMode) => void }) {
   const [open, setOpen] = useState(false);
   const pick = (act: () => void) => {
     setOpen(false);
@@ -97,8 +99,7 @@ export function SetupButton({ own, mode, isDisabled, onMode }: { own: boolean; m
         onClick={() => setOpen(!open)}
       >
         <ShieldIcon own={own} />
-        {own ? 'Your own setup' : 'Restricted by WebChat'}
-        {own && <span className="model-button-mode">{MODE_WORDS[mode][0]}</span>}
+        {own ? (label ?? MODE_WORDS[mode][0]) : 'Restricted by WebChat'}
       </button>
       {open && (
         <Popover className="setup-menu" label="Permissions" onClose={() => setOpen(false)}>

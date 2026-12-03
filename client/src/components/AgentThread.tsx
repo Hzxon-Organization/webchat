@@ -581,8 +581,8 @@ const CardPlusIcon = () => (
 const CONTEXT_GUIDE = 200_000;
 
 /**
- * Where a session runs, under its box: its branch, its laptop, whether it runs in the user's own
- * setup or restricted by WebChat, and how much context its newest turn sent (R-072). A session's
+ * Where a session runs, under its box: its branch, its laptop, its permission mode by its harness's
+ * name or that it runs restricted by WebChat, and how much context its newest turn sent (R-072). A session's
  * setup is fixed when it starts (D-157), so the mode reads, it does not switch.
  */
 function WhereItRuns({ thread, seat, setup }: { thread: Thread; seat: Seat | undefined; setup?: ReactNode }) {
@@ -590,7 +590,7 @@ function WhereItRuns({ thread, seat, setup }: { thread: Thread; seat: Seat | und
   // A card's branch is the one its run left, which its done report names.
   const done = thread.messages.findLast((m) => m.run && 'branch' in m.run && m.run.branch)?.run;
   const name = about.branch ?? (done && 'branch' in done ? done.branch : undefined);
-  const own = about.own ?? false;
+  const own = about.own !== false;
   const k = about.context === undefined ? undefined : Math.round(about.context / 1000);
   const used = about.context === undefined ? undefined : Math.min(100, Math.round((about.context / CONTEXT_GUIDE) * 100));
   return (
@@ -609,7 +609,7 @@ function WhereItRuns({ thread, seat, setup }: { thread: Thread; seat: Seat | und
       )}
       {/* Only what the agent says it ran in: a card run sends nothing, and since D-165 it runs in own setup. */}
       {setup ||
-        (about.own !== undefined && (
+        ((!own || about.mode) && (
         <span
           className={own ? 'is-own' : undefined}
           title={
@@ -619,7 +619,7 @@ function WhereItRuns({ thread, seat, setup }: { thread: Thread; seat: Seat | und
           }
         >
           <ShieldIcon own={own} />
-          {own ? 'Your own setup' : 'Restricted by WebChat'}
+          {own ? about.mode : 'Restricted by WebChat'}
         </span>
       ))}
       <span className="agents-where-gap" />

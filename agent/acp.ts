@@ -63,7 +63,7 @@ function actionOf(call: ToolCall, cwd: string): Action {
   return { tool: call.name ?? call.title, kind: call.kind ?? 'other', paths: paths.map((p) => path.resolve(cwd, p)) };
 }
 
-type ConfigOption = { category?: string; currentValue?: unknown };
+type ConfigOption = { category?: string; currentValue?: unknown; options?: { value?: unknown; name?: string }[] };
 type Update = {
   sessionUpdate?: string;
   /** The message a chunk belongs to, when the agent says; a new one starts a new message (R-080). */
@@ -87,11 +87,24 @@ const modelOf = (options?: ConfigOption[]) => {
   return typeof value === 'string' ? value : undefined;
 };
 
-/** What an update says the session runs with (R-072): its model, the context it fills and its slash commands. */
+/** The mode a session's config options pick, by the name the agent gives that option's value. */
+const modeOf = (options?: ConfigOption[]) => {
+  const option = options?.find((o) => o.category === 'mode');
+  const name = option?.options?.find((o) => o.value === option.currentValue)?.name;
+  return typeof name === 'string' ? name : undefined;
+};
+
+/** What the config options say the session runs with: its model and its mode. */
+const configAbout = (options?: ConfigOption[]): SessionAboutDTO => {
+  const [model, mode] = [modelOf(options), modeOf(options)];
+  return { ...(model && { model }), ...(mode && { mode }) };
+};
+
+/** What an update says the session runs with (R-072): its model and mode, the context it fills and its slash commands. */
 export function acpAbout(update: Update): SessionAboutDTO | undefined {
   if (update.sessionUpdate === 'usage_update' && Number.isInteger(update.used)) return { context: update.used! };
-  const model = update.sessionUpdate === 'config_option_update' ? modelOf(update.configOptions) : undefined;
-  if (model) return { model };
+  const config = update.sessionUpdate === 'config_option_update' ? configAbout(update.configOptions) : {};
+  if (Object.keys(config).length) return config;
   if (update.sessionUpdate === 'available_commands_update' && Array.isArray(update.availableCommands)) return { commands: update.availableCommands.map((c) => c.name).filter((n): n is string => typeof n === 'string') };
 }
 
@@ -314,8 +327,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
       result = await live.peer.request(method, params);
     }
     live.acp = result?.sessionId ?? stored;
-    const model = modelOf(result?.configOptions);
-    if (model) live.about = { ...live.about, model };
+    live.about = { ...live.about, ...configAbout(result?.configOptions) };
     if (!resume) writeFileSync(file, JSON.stringify({ ...sessions(), [session]: live.acp }));
   }
 
