@@ -1131,12 +1131,14 @@ Docs. Status is wording, not a field, so an unknown status sorts with the open i
 
 ### D-083: A work tool's palette and type
 
-Status: Accepted 2026-11-04 in #77 (R-022), the first step of the rebrand. Changed in #252 for Astryx (docs/decisions/new-astryx-migration.md). Changed in #254 to warm neutrals. Changed in #310: the icons follow the accent, and the chat's composer and bubbles have rounder corners (#295).
+Status: Accepted 2026-11-04 in #77 (R-022), the first step of the rebrand. Changed in #252 for Astryx (docs/decisions/new-astryx-migration.md). Changed in #254 to warm neutrals. Changed in #310: the icons follow the accent, and the chat's composer and bubbles have rounder corners (#295). Changed in #403: the frame's panes split by tone, not lines.
 
 One orange accent, `#c2410c` light and `#f97a3d` dark, on warm neutrals: off-white with a hint of
 yellow, and a warm near black. Success has its own green, `--ok`,. The sidebar sets `--panel`,
 `--panel-2` and `--hover` and points Astryx's surface tokens at them. Panels are flat, a 1px line
-with no shadow; only dialogs, toasts and the reaction tray cast one. Every corner, avatars included,
+with no shadow; only dialogs, toasts and the reaction tray cast one. Inside the app's frame, the
+sidebars and the pane meet without a line: the sidebars are a shade darker than the pane, and in
+dark mode the frame is a step lighter than the window. Every corner, avatars included,
 has the 6px `--radius`, except the chat's pill composer and 12px bubbles (#295). Messages and
 composer keep an 860px column. Fonts are the system's. The variables live in `styles.css` and
 `astryxTheme.ts` points Astryx's tokens at them, so a color or corner changes in `styles.css` alone.
@@ -2811,6 +2813,7 @@ and the `webchat.project` storage key keep `project`. Why: students already call
 together. "Group projects" in the sense of coursework stays. Cost: code and UI use two words for one
 thing, so a new string must say "team" while its variable says `project`. Renaming the schema and
 routes would need a migration and break agents on older releases.
+
 ### D-188: People see projects, the code keeps workspaces
 
 Status: Proposed 2026-12-03.
@@ -2821,3 +2824,28 @@ Every word a person reads about a folder connected on its own says "project" whe
 `workspace`. Why: D-187 freed "project" on screen, and a student's project is a folder of their own
 work, apart from a team's repository. Cost: as with D-187, code and screens use two words for one
 thing. Renaming the sealed fields would break agents and pages on older releases.
+
+### D-189: A team's pull requests are its linked repositories' own
+
+Status: Proposed 2026-12-03.
+
+A team's Pull requests page and its sidebar badge show only pull requests whose repository the team
+links (D-050). A team that links none shows none, with a banner, and its owner a button to link one.
+Without the GitHub App no team can link, so the page shows all of the user's pull requests. The
+open page names its team in the store and the address, `#/github/<id>`. Why: the page sits inside a
+team, and showing every repository the user touches mixed other teams' work into it. Cost: the
+lists stay the server's 30 per kind (D-034), filtered on the page, so a team may see fewer than 30.
+A pull request in a repository no team links shows nowhere. Old `#/github` links open the landing
+pane.
+
+### D-190: The box shows how much of the plan's limits is used
+
+Status: Proposed 2026-12-03 in #400.
+
+Under the session's floating box, the usage chip shows the share of the plan's 5-hour limit used,
+with the weekly share in its label. The agent reads both from Claude Code's `rate_limit_event`
+line, whose `unifiedWindows` hold each window's `utilization` as a fraction; Claude Code 2.1.335
+sends them though its docs leave them out. They travel sealed in the session's `about` as
+`limits`, percentages from 0 to 100. Why: what stops a session is the plan's limit, not its
+context, which the details still show. Cost: Codex and ACP agents report no share used, so their
+sessions show no chip; a change to that undocumented line hides it for Claude Code too (K-101).

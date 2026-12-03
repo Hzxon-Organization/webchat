@@ -679,7 +679,9 @@ export function readAbout(raw: unknown): SessionAboutDTO | undefined {
   const text = (v: unknown) => short(v, LIMITS.harnessFieldLength);
   const mcp = Array.isArray(a.mcp) ? a.mcp.filter((n): n is string => !!text(n)).slice(0, 50) : undefined;
   const commands = Array.isArray(a.commands) ? a.commands.filter((n): n is string => typeof n === 'string' && /^[\w:.-]{1,64}$/.test(n)).slice(0, 200) : undefined;
-  const about: SessionAboutDTO = { model: text(a.model), mode: text(a.mode), branch: text(a.branch), own: typeof a.own === 'boolean' ? a.own : undefined, plugins: count(a.plugins), skills: count(a.skills), hooks: count(a.hooks), mcp, context: count(a.context), commands };
+  const shares = a.limits && typeof a.limits === 'object' ? (a.limits as Record<string, unknown>) : {};
+  const limits = Object.fromEntries((['session', 'week'] as const).flatMap((k) => (Number.isInteger(shares[k]) && (shares[k] as number) >= 0 && (shares[k] as number) <= 100 ? [[k, shares[k]]] : [])));
+  const about: SessionAboutDTO = { model: text(a.model), mode: text(a.mode), branch: text(a.branch), own: typeof a.own === 'boolean' ? a.own : undefined, plugins: count(a.plugins), skills: count(a.skills), hooks: count(a.hooks), mcp, context: count(a.context), limits: Object.keys(limits).length ? limits : undefined, commands };
   return Object.fromEntries(Object.entries(about).filter(([, v]) => v !== undefined)) as SessionAboutDTO;
 }
 

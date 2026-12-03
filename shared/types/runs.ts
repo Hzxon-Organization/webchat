@@ -188,6 +188,8 @@ export interface SessionAboutDTO {
   hooks?: number;
   mcp?: string[];
   context?: number;
+  /** How much of the plan's usage limits is used, 0 to 100: the 5-hour window and the week, as the harness reports them. */
+  limits?: { session?: number; week?: number };
   /** The harness's own commands and skills, which the box offers after a slash. */
   commands?: string[];
 }

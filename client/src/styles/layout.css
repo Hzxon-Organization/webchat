@@ -212,7 +212,6 @@
   flex-direction: column;
   width: var(--side-width, 300px);
   min-width: 0;
-  border-right: 1px solid var(--line);
   /* The tint reaches every row, field and banner inside, because they read these same variables. */
   --panel: var(--sidebar);
   --panel-2: var(--sidebar-2);
@@ -696,7 +695,6 @@
   .sidebar {
     flex: 1;
     width: auto;
-    border-right: 0;
   }
 
   .resizer {
