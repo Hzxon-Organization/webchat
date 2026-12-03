@@ -595,7 +595,8 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 44px;
+  /* The height of .side-foot beside it, so the two top rules form one line. */
+  min-height: 53px;
   padding: 4px 12px calc(4px + env(safe-area-inset-bottom)) 16px;
   border-top: 1px solid var(--line);
   color: var(--muted);
