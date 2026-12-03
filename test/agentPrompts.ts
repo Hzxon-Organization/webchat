@@ -345,7 +345,7 @@ export function promptTests(w: World) {
       await hear();
     }
     assert.equal(calls.length, LIMITS.teammateAsksPerHour);
-    assert.deepEqual((await fromAgent()).at(-1), [`Carol, a teammate may ask me ${LIMITS.teammateAsksPerHour} times an hour, since each answer spends my owner’s subscription. Ask me again later.`, 'failed']);
+    assert.deepEqual((await fromAgent()).at(-1), [`Carol, a teammate may ask me ${LIMITS.teammateAsksPerHour} times an hour, since each answer costs my owner. Ask me again later.`, 'failed']);
     await clear();
     await w.carol.send(team, { text: '@Aide still?', prompt: ask() });
     await hear();

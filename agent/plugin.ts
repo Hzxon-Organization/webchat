@@ -1458,10 +1458,15 @@ export class Plugin {
     return { reply: [String(answer.reply ?? ''), note].filter(Boolean).join('\n\n'), drafts: card ? drafts.filter((d) => !d.replaces && d.kind === card.kind).slice(0, 1) : drafts.slice(0, 2) };
   }
 
-  /** The first linked harness that runs a talk-only turn; for a teammate, only while its owner's setup lets them ask (R-079). */
+  /**
+   * The first linked harness that runs a talk-only turn; for a teammate, only while its owner's setup
+   * lets them ask (R-079), and only on a login billed per use, never the owner's own subscription (D-182).
+   */
   private async talker(teammate = false) {
     if (teammate && this.setup.choice.noTalk) return undefined;
-    for (const harness of this.linkedHarnesses()) if (harness.offers.knobs.includes('talk') && !(await this.harnessRefusal(harness))) return harness;
+    for (const harness of this.linkedHarnesses()) {
+      if (harness.offers.knobs.includes('talk') && !(teammate && harness.subscription !== false) && !(await this.harnessRefusal(harness))) return harness;
+    }
   }
 
   /**

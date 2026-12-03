@@ -280,7 +280,7 @@ export class Conversations {
     this.asked.set(sender, asked);
     const name = this.client.users.get(sender)?.displayName ?? 'A teammate';
     if (!owner && asked.at.length >= LIMITS.teammateAsksPerHour) {
-      if (!asked.told) await this.say(conversation, 'failed', `${name}, a teammate may ask me ${LIMITS.teammateAsksPerHour} times an hour, since each answer spends my owner’s subscription. Ask me again later.`);
+      if (!asked.told) await this.say(conversation, 'failed', `${name}, a teammate may ask me ${LIMITS.teammateAsksPerHour} times an hour, since each answer costs my owner. Ask me again later.`);
       asked.told = true;
       return;
     }

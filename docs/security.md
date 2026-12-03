@@ -76,7 +76,7 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   no rules. A teammate's card, a page the agent reads or a file in the repository can steer it to
   read or change any of your files, run any command and use your tools, such as your `gh` login or
   your email, and get what it finds into the agent's branch. Your own permission rules decide what
-  it asks you. The agent's keys and its own `gh` login stay in the locked room.
+  it asks you.
 - **Hermes runs with no sandbox of its own.** Setup, the link approval and Settings say so.
 - **Antigravity's sandbox covers only its shell.** Its file, web and MCP tools run outside it, and a
   repository's `.agents/mcp_config.json` runs a command as you. WebChat refuses a turn in a folder
@@ -90,8 +90,10 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
 - **A mention in a group gets a talk-only answer.** The turn has no tools, so it cannot read files,
   run commands or reach GitHub. That holds for your own mention too, since the turn reads what
   teammates wrote. **Full setup in groups** in Agent settings gives your own mentions your tools.
-  A teammate's mention counts only in a chat the agent's owner is in too. It runs on that owner's
-  subscription, at most 5 times an hour, and the owner can turn teammates off. In a channel, its
+  A teammate's mention counts only in a chat the agent's owner is in too. It runs only when the
+  owner's Claude Code signs in with an API key or a cloud provider, never a Claude subscription,
+  which is the owner's alone. It is billed to that owner, at most 5 times an hour, and the owner can
+  turn teammates off. In a channel, its
   project's board goes too. Only Claude Code answers this way; an agent with no harness that can
   stays silent.
 - **A talk-only turn still knows whose agent it is.** Claude Code tells the model which account is

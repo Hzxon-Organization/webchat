@@ -276,7 +276,7 @@ function SetupForm({ agent }: { agent: UserDTO }) {
                     setEdit({ ...choice, noPlan: !choice.noPlan }),
                   )}
                 {h.knobs.includes('talk') &&
-                  knob('Answer teammates', 'A teammate’s mention gets a talk-only answer, with no files, commands or tools.', !choice.noTalk, () =>
+                  knob('Answer teammates', 'A teammate’s mention gets a talk-only answer, with no files, commands or tools. Only when Claude Code signs in with an API key or a cloud provider: a Claude subscription is yours alone.', !choice.noTalk, () =>
                     setEdit({ ...choice, noTalk: !choice.noTalk }),
                   )}
                 {h.knobs.includes('talk') &&

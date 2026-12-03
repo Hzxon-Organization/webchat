@@ -16,7 +16,7 @@ import readline from 'node:readline';
 const args = process.argv.slice(2);
 // What the adapter asks of the laptop's Claude Code for Settings (D-115).
 if (args[0] === '--version' || args.join(' ') === 'auth status') {
-  console.log(args[0] === '--version' ? (process.env.FAKE_CLAUDE_VERSION ?? '2.1.300') + ' (Claude Code)' : '{"loggedIn": true}');
+  console.log(args[0] === '--version' ? (process.env.FAKE_CLAUDE_VERSION ?? '2.1.300') + ' (Claude Code)' : JSON.stringify({ loggedIn: true, authMethod: process.env.FAKE_CLAUDE_AUTH ?? 'claude.ai' }));
   process.exit(0);
 }
 const env = (name) => {
