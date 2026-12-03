@@ -28,4 +28,5 @@ docs/decisions.md that explains it.
 - The menu is `menu` in `policy.ts`. Keep its `fileMenu`: on macOS that is Close Window, which Cmd+W presses.
 - The menu offers Reload and DevTools only in an unpackaged app; a packaged one holds the owner's keys (D-178).
 - On macOS the app never updates through Squirrel.Mac (`autoDownload` stays off): Check for Updates… runs the release's `install-desktop.sh`, which installs only into ~/Applications (D-183, K-99).
+- Electron's Node connects to a Unix socket only by a path of at most 104 bytes, though the agent's Node 26 listens on a longer one: `socketProblem` in `policy.ts` says so at start, since the channel retries in silence.
 - On macOS the window has no title bar: the page draws it when the bridge says `titleBar`, and any page the window shows keeps a 40-pixel strip that drags it (D-186).

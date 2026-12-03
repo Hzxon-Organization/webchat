@@ -12,7 +12,7 @@ import { test } from 'node:test';
 import { agentSocket } from '../agent/socket.ts';
 import { AppAgent, repoTs } from '../desktop/agent.ts';
 import { Channel } from '../desktop/channel.ts';
-import { appOrigin, badgeCount, debugPort, mayBridge, mayNavigate, mayOpenWindow, mayUse, menu, offlinePage, opensOutside, ORIGIN, pairingFor, testPick } from '../desktop/policy.ts';
+import { appOrigin, badgeCount, debugPort, mayBridge, mayNavigate, mayOpenWindow, mayUse, menu, offlinePage, opensOutside, ORIGIN, pairingFor, socketProblem, testPick } from '../desktop/policy.ts';
 import { newPairingCode } from '../shared/e2ee.ts';
 import { waitFor } from './agentHelpers.ts';
 
@@ -27,6 +27,11 @@ test('the window holds to the built-in origin: it loads only that page and GitHu
   assert.equal(testPick('/Users/alice/app', false), '/Users/alice/app');
   assert.equal(testPick('/Users/alice/app', true), undefined, 'a packaged app always asks');
   assert.equal(testPick('alice/app', false), undefined, 'only an absolute folder');
+  // Electron's Node reaches a Unix socket only by a path of at most 104 bytes, which a long WEBCHAT_AGENT_HOME passes.
+  assert.equal(socketProblem(agentSocket('/Users/alice/.webchat', 'darwin'), 'darwin'), undefined);
+  assert.equal(socketProblem(`/${'a'.repeat(103)}`, 'darwin'), undefined);
+  assert.match(socketProblem(`/${'a'.repeat(104)}`, 'darwin') ?? '', /105 bytes.*WEBCHAT_AGENT_HOME/);
+  assert.equal(socketProblem(agentSocket(`C:\\${'a'.repeat(200)}`, 'win32'), 'win32'), undefined, 'a named pipe has no such limit');
 
   assert.ok(mayNavigate(`${ORIGIN}/chat/3`, ORIGIN));
   assert.ok(mayNavigate('https://github.com/login/oauth/authorize?client_id=x', ORIGIN), 'GitHub’s sign-in returns to the page');

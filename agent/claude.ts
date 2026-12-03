@@ -205,10 +205,15 @@ function toolStep(name: string, input: Record<string, unknown>, cwd: string, at:
 const resultText = (content: unknown) =>
   typeof content === 'string' ? content : Array.isArray(content) ? content.map((c: { text?: unknown }) => (typeof c?.text === 'string' ? c.text : '')).join('\n') : '';
 
+/** Where `open` keeps the newest words, which no tool call's id can be. */
+const WORDS = '';
+
 /**
  * The steps one line of Claude Code's stream-json output holds, for the owner's timeline (R-072):
  * its reasoning, its words and each tool call. A command waits in `open`, by its call's id, until
- * its output comes. Every field is cut to its limits, a long output to its end.
+ * its output comes, and its words wait there for the block after them: words the structured answer
+ * follows are that answer's draft, which the reply shows. Every field is cut to its limits, a long
+ * output to its end.
  */
 export function claudeEvents(output: string, cwd: string, open: Map<string, SessionEventDTO>, at = Date.now()): SessionEventDTO[] {
   const assistant = output.includes('"type":"assistant"');
@@ -225,8 +230,15 @@ export function claudeEvents(output: string, cwd: string, open: Map<string, Sess
   const said = event?.type === 'assistant';
   for (const block of blocks) {
     const words = typeof block.thinking === 'string' ? block.thinking : typeof block.text === 'string' ? block.text : '';
+    const held = said && open.get(WORDS);
+    if (held) {
+      if (block.type !== 'tool_use' || block.name !== 'StructuredOutput') steps.push(held);
+      open.delete(WORDS);
+    }
     if (said && (block.type === 'thinking' || block.type === 'text') && words.trim()) {
-      steps.push({ kind: block.type, title: words.trim().split('\n')[0]!, detail: words, at });
+      const step: SessionEventDTO = { kind: block.type, title: words.trim().split('\n')[0]!, detail: words, at };
+      if (block.type === 'text') open.set(WORDS, step);
+      else steps.push(step);
     } else if (said && block.type === 'tool_use' && typeof block.id === 'string' && block.name !== 'StructuredOutput') {
       // The structured answer is the reply itself, which reaches the timeline as the answer.
       const step = toolStep(String(block.name), (block.input ?? {}) as Record<string, unknown>, cwd, at);

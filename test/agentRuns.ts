@@ -349,6 +349,18 @@ export function runTests(w: World) {
       { kind: 'command', title: 'npm test', label: 'Run the tests', detail: 'ok', at: 1 },
     ]);
     assert.equal(open.size, 0, 'the command left the open list with its output');
+    // Words the structured answer follows are that answer's draft, which the reply bubble shows.
+    const answered = [
+      line('assistant', [{ type: 'text', text: 'Let me look.' }]),
+      line('assistant', [{ type: 'tool_use', id: 't5', name: 'Read', input: { file_path: '/w/sum.js' } }]),
+      line('assistant', [{ type: 'text', text: 'It adds `a` and `b`.' }]),
+      line('assistant', [{ type: 'tool_use', id: 't6', name: 'StructuredOutput', input: { reply: 'It adds `a` and `b`.' } }]),
+    ].flatMap((l) => claudeEvents(l, '/w', open, 1));
+    assert.deepEqual(answered, [
+      { kind: 'text', title: 'Let me look.', detail: 'Let me look.', at: 1 },
+      { kind: 'read', title: 'sum.js', at: 1 },
+    ]);
+    assert.equal(open.size, 0, 'the answer dropped the words it follows');
     // A skill by its name, not the tool's arguments as JSON.
     const skill = line('assistant', [{ type: 'tool_use', id: 't7', name: 'Skill', input: { skill: 'hzxon-prompting' } }]);
     assert.deepEqual(claudeEvents(skill, '/w', open, 1), [{ kind: 'tool', title: 'Skill hzxon-prompting', at: 1 }]);
