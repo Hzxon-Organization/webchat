@@ -197,7 +197,7 @@
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
-    height: 162px;
+    height: 174px;
     padding: 10px;
     container-type: inline-size;
   }
@@ -217,13 +217,13 @@
     font-size: 13px;
   }
 
-  .sceneCard {
-    height: 98px;
+  .lanes .sceneCard {
+    height: 110px;
     gap: 8px;
     padding: 10px 12px;
   }
 
-  .sceneCard strong {
+  .lanes .sceneCard strong {
     font-size: 13px;
   }
 
@@ -354,9 +354,10 @@
     }
   }
 
+  /* R-15 starts past its lane's 10px bottom padding, which is inside the clip, so no edge shows. */
   @keyframes close {
     from {
-      transform: translateY(106px);
+      transform: translateY(calc(100% + 12px));
     }
   }
 
