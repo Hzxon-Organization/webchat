@@ -228,14 +228,40 @@
   background: var(--sidebar);
 }
 
-/* On a wide screen the details float beside the timeline, as a card as tall as what it holds. */
+/* On a wide screen the details float over the timeline's right edge, as a card as tall as what it
+   holds. The column and the box take a width that fits beside them, 336px less than the timeline, so
+   opening them only moves the two left, as far as they must. Below 480px wide they narrow instead. */
 @media (min-width: 761px) {
+  .agents-session {
+    position: relative;
+    --rail: 0px;
+  }
+
+  .agents-session:has(> .agents-rail:not(.is-toggled)) {
+    --rail: 304px;
+  }
+
   .agents-rail {
-    align-self: flex-start;
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 1;
     max-height: calc(100% - 20px);
     margin: 8px 12px 12px 0;
     border: 1px solid var(--line);
     border-radius: calc(var(--radius) * 2);
+  }
+
+  .agents-session > .messages:not(.is-panel) > div {
+    --col: min(768px, 88%, max(100% - 336px, 480px), 100% - var(--rail) - 32px);
+    --left: max(16px, min((100% - var(--col)) / 2, 100% - var(--rail) - var(--col) - 16px));
+    padding-inline: var(--left) calc(100% - var(--col) - var(--left));
+  }
+
+  .agents-session > .messages:not(.is-panel) > .composer {
+    --box: min(85%, max(100% - 336px, 480px), 100% - var(--rail) - 32px);
+    --left: max(16px, min((100% - var(--box)) / 2, 100% - var(--rail) - var(--box) - 16px));
+    margin-inline: var(--left) calc(100% - var(--box) - var(--left));
   }
 
   /* The header's details button hides them here; on a phone it shows them. */
