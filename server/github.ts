@@ -424,7 +424,7 @@ export function createGithub(db: Db, push: Push, config: Config) {
     return { repos: Object.values(data).flatMap((repo) => (repo ? [repo.nameWithOwner] : [])), errors };
   }
 
-  async function fetchPulls(token: string, login: string, teamRepos: string[]) {
+  async function fetchPulls(token: string, login: string, teamRepos: string[], lastTeam: PullRequestDTO[] | undefined) {
     const scope = 'is:pr is:open archived:false sort:updated-desc';
     const team = await visibleRepos(token, teamRepos.slice(0, TEAM_REPOS));
     const search = (query: string) => graphql<PullsResult>(token, PULLS_QUERY, { query, first: PULLS_PER_LIST });
@@ -432,14 +432,18 @@ export function createGithub(db: Db, push: Push, config: Config) {
       search(`${scope} review-requested:${login}`),
       search(`${scope} author:${login}`),
       search(`is:pr is:merged sort:updated-desc author:${login}`),
-      team.repos.length > 0 ? search(`is:pr archived:false sort:updated-desc ${team.repos.map((r) => `repo:${r}`).join(' ')}`) : undefined,
+      // In a busy repository this search alone can run past GitHub's time limit and answer 502.
+      // It makes no events, so the user's own lists and their alerts go on without it (K-103).
+      team.repos.length > 0
+        ? search(`is:pr archived:false sort:updated-desc ${team.repos.map((r) => `repo:${r}`).join(' ')}`).catch(() => null)
+        : undefined,
     ]);
     const answers = [reviewRequested, authored, merged, teamPulls].flatMap((answer) => (answer ? [answer] : []));
     const pulls: PullListsDTO = {
       reviewRequested: toPulls(reviewRequested.data.search),
       authored: toPulls(authored.data.search),
       merged: toPulls(merged.data.search),
-      team: toPulls(teamPulls?.data.search ?? null),
+      team: teamPulls === null ? (lastTeam ?? []) : toPulls(teamPulls?.data.search ?? null),
       // An organization that restricts OAuth Apps hides its repositories from the lookup too (K-6).
       hiddenOrganizations: hiddenOrganizations([...team.errors, ...answers.flatMap((answer) => answer.errors)]),
     };
@@ -512,7 +516,7 @@ export function createGithub(db: Db, push: Push, config: Config) {
       // All shows the repositories of the user's projects, and those their own pull requests were in last time.
       const ownRepos = [...(before?.authored ?? []), ...(before?.reviewRequested ?? [])].map((p) => p.repo);
       const teamRepos = [...new Set([...(await db.githubTeamRepos(userId)), ...ownRepos])];
-      const { login, pulls } = await fetchPulls(token, account.login, teamRepos);
+      const { login, pulls } = await fetchPulls(token, account.login, teamRepos, before?.team);
       const events: NewGithubEvent[] = [];
       if (before) {
         const changes = comparePulls(before, pulls, login);

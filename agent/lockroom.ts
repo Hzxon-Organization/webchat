@@ -33,8 +33,6 @@ export interface Layout {
   updaterLog: string;
   /** The only git the keyholder runs. */
   git: string;
-  /** Who must own the program, git and gh: root, unless a test says otherwise. */
-  rootUid: number;
 }
 
 /** The names and places for a system; a `suffix` such as `test` makes a layout that touches none of the real ones. */
@@ -55,7 +53,6 @@ export const layoutFor = (platform: 'darwin' | 'linux', suffix = ''): Layout =>
         updaterTimer: '',
         updaterLog: `/Library/Logs/WebChat${suffix}/updater.log`,
         git: '/Library/Developer/CommandLineTools/usr/bin/git',
-        rootUid: 0,
       }
     : {
         platform,
@@ -72,14 +69,12 @@ export const layoutFor = (platform: 'darwin' | 'linux', suffix = ''): Layout =>
         updaterTimer: `/etc/systemd/system/webchat${suffix}-updater.timer`,
         updaterLog: '',
         git: '/usr/bin/git',
-        rootUid: 0,
       };
 
 export const programOf = (l: Layout) => path.join(l.programDir, 'webchat-agent');
 export const ghOf = (l: Layout) => path.join(l.programDir, 'bin', 'gh');
 export const socketOf = (l: Layout) => path.join(l.ipc, 'keyholder.sock');
-/** What the updater reads (written by setup) and keeps, both in the root-owned folder. */
-export const updateConfigOf = (l: Layout) => path.join(l.programDir, 'update.json');
+/** What the updater's last check found, in the program's folder. */
 export const stateOf = (l: Layout) => path.join(l.programDir, 'update-state.json');
 export const stagedOf = (l: Layout, release: string) => path.join(l.programDir, '.staged', `webchat-agent-${release}`);
 /** A release as the server and the release files name it: three numbers, nothing else, so no plan can carry more. */
@@ -174,72 +169,6 @@ export const quoted = (value: string, variables = false) => {
   return `"${variables ? escaped.replaceAll('$', () => '$$') : escaped}"`;
 };
 
-/** The LaunchDaemon: it runs as the role account from boot, and again whenever the keyholder exits. */
-export const keyholderPlist = (l: Layout, program: string) => `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key>
-  <string>${xml(l.label)}</string>
-  <key>ProgramArguments</key>
-  <array>
-    <string>${xml(program)}</string>
-    <string>keyholder</string>
-  </array>
-  <key>UserName</key>
-  <string>${xml(l.user)}</string>
-  <key>GroupName</key>
-  <string>${xml(l.user)}</string>
-  <key>RunAtLoad</key>
-  <true/>
-  <key>KeepAlive</key>
-  <true/>
-  <key>ThrottleInterval</key>
-  <integer>10</integer>
-  <key>Umask</key>
-  <integer>63</integer>
-  <key>EnvironmentVariables</key>
-  <dict>
-${Object.entries(keyholderEnv(l))
-  .map(([name, value]) => `    <key>${xml(name)}</key>\n    <string>${xml(value)}</string>`)
-  .join('\n')}
-  </dict>
-  <key>StandardOutPath</key>
-  <string>${xml(l.log)}</string>
-  <key>StandardErrorPath</key>
-  <string>${xml(l.log)}</string>
-</dict>
-</plist>
-`;
-
-/** The system unit. The sandbox lines keep the owner's folders out of its sight, which is the point of the room. */
-export const keyholderUnit = (l: Layout, program: string) => `[Unit]
-Description=WebChat agent keyholder
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-User=${l.user}
-Group=${l.user}
-ExecStart=${quoted(program, true)} keyholder
-StateDirectory=${path.basename(l.data)}
-StateDirectoryMode=0700
-UMask=0077
-ProtectHome=yes
-ProtectSystem=strict
-ReadWritePaths=${l.data} ${l.ipc}
-PrivateTmp=yes
-NoNewPrivileges=yes
-${Object.entries(keyholderEnv(l))
-  .map(([name, value]) => `Environment=${quoted(`${name}=${value}`)}`)
-  .join('\n')}
-Restart=always
-RestartSec=10
-
-[Install]
-WantedBy=multi-user.target
-`;
-
 export type Own = 'none' | 'ours' | 'foreign';
 export interface Found {
   user: Own;
@@ -266,15 +195,6 @@ export async function inspectRoom(l: Layout, read: Read): Promise<Found> {
   const user: Own = passwd === undefined ? 'none' : passwd.split(':')[4]?.includes(MARK) ? 'ours' : 'foreign';
   const of = (line: string | undefined): Own => (line === undefined ? 'none' : user === 'ours' ? 'ours' : 'foreign');
   return { user, group: of(group), ipc: of(ipc), members: ipc?.trim().split(':')[3]?.split(',').filter(Boolean) ?? [] };
-}
-
-/** What the keyholder's service file says: the updater compares it with the file on disk after a release. */
-export const unitText = (l: Layout, program: string) => (l.platform === 'darwin' ? keyholderPlist(l, program) : keyholderUnit(l, program));
-
-/** Writes the service's file and starts it, replacing one that runs. */
-export function servicePlan(l: Layout, program: string): Cmd[] {
-  if (l.platform === 'darwin') return [put(l.unit, '644', unitText(l, program)), { argv: ['launchctl', 'bootout', `system/${l.label}`], soft: true }, bootstrap('system', l.unit)];
-  return [put(l.unit, '644', unitText(l, program)), { argv: ['systemctl', 'daemon-reload'] }, { argv: ['systemctl', 'enable', l.label] }, { argv: ['systemctl', 'restart', l.label] }];
 }
 
 /** Minutes between checks. A check is one small request, and a release is rare. */
