@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.26.0](https://github.com/Hzxon/webchat/compare/v0.25.0...v0.26.0) (2026-12-03)
+
+
+### Features
+
+* **agent:** Ask from a team row in the sidebar ([#425](https://github.com/Hzxon/webchat/issues/425)) ([4c0b849](https://github.com/Hzxon/webchat/commit/4c0b8494363ef803329885eee316e6df91687c43))
+* **agent:** Size the reply box to 75% of the pane ([#426](https://github.com/Hzxon/webchat/issues/426)) ([47b99f4](https://github.com/Hzxon/webchat/commit/47b99f42d4149255e133462bc1736158fe066fba))
+
 ## [0.25.0](https://github.com/Hzxon/webchat/compare/v0.24.0...v0.25.0) (2026-12-03)
 
 
