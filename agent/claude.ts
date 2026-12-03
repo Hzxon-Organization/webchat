@@ -270,12 +270,13 @@ const CLAUDE_MODES: Record<string, string> = { default: 'Default', acceptEdits: 
 
 /**
  * What one line of Claude Code's output says the session runs with (R-072): its model, plugins,
- * skills and MCP servers from the line that starts it, and the context the newest turn sent from
- * each answer's usage. Undefined for every other line.
+ * skills and MCP servers from the line that starts it, the context the newest turn sent from
+ * each answer's usage, and how much of the plan's limits is used from its rate limit line. Undefined
+ * for every other line.
  */
 export function claudeAbout(output: string): SessionAboutDTO | undefined {
-  if (!output.includes('"subtype":"init"') && !(output.includes('"type":"assistant"') && output.includes('"usage"'))) return undefined;
-  let event: { type?: string; subtype?: string; model?: unknown; permissionMode?: unknown; plugins?: unknown; skills?: unknown; mcp_servers?: unknown; slash_commands?: unknown; message?: { usage?: Record<string, unknown> } } | null;
+  if (!output.includes('"subtype":"init"') && !output.includes('"rate_limit_event"') && !(output.includes('"type":"assistant"') && output.includes('"usage"'))) return undefined;
+  let event: { type?: string; subtype?: string; model?: unknown; permissionMode?: unknown; plugins?: unknown; skills?: unknown; mcp_servers?: unknown; slash_commands?: unknown; message?: { usage?: Record<string, unknown> }; rate_limit_info?: { unifiedWindows?: Record<string, { utilization?: unknown } | undefined> } } | null;
   try {
     event = JSON.parse(output) as typeof event;
   } catch {
@@ -289,6 +290,13 @@ export function claudeAbout(output: string): SessionAboutDTO | undefined {
     const commands = [...(list(event.slash_commands) ?? []), ...(skills ?? [])].filter((c): c is string => typeof c === 'string');
     const mode = CLAUDE_MODES[String(event.permissionMode)];
     return { ...(typeof event.model === 'string' && { model: event.model }), ...(mode && { mode }), ...(plugins && { plugins: plugins.length }), ...(skills && { skills: skills.length }), ...(mcp && { mcp }), ...(commands.length && { commands: [...new Set(commands)] }) };
+  }
+  if (event?.type === 'rate_limit_event') {
+    // Each window's share used, as a fraction, which Claude Code 2.1.335 sends though its docs leave it out.
+    const share = (w?: { utilization?: unknown }) => (typeof w?.utilization === 'number' && w.utilization >= 0 ? Math.min(100, Math.round(w.utilization * 100)) : undefined);
+    const windows = event.rate_limit_info?.unifiedWindows;
+    const [session, week] = [share(windows?.five_hour), share(windows?.seven_day)];
+    return session === undefined && week === undefined ? undefined : { limits: { ...(session !== undefined && { session }), ...(week !== undefined && { week }) } };
   }
   const usage = event?.type === 'assistant' ? event.message?.usage : undefined;
   if (!usage) return undefined;
