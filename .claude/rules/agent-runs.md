@@ -25,11 +25,11 @@ docs/decisions.md that explains it.
 - A turn fails after 2 hours with no output, paused while a question waits for the owner; the board stops waiting on an unanswered request after 30 minutes (D-097, D-100).
 - The agent works only in a folder a `connected` mark names; only the owner's signed clone, signed connect approval, and a pick from the desktop app on the agent's stdin write a mark (D-101, D-177).
 - A workspace's mark lives under `workspaces/<id>/`. Only a repository's `repos/` mark serves card runs, pulls and clones, and the check-in never names a workspace: its list goes to the owner sealed (D-185).
-- A folder picked in the pane or the desktop app is always a workspace; only a clone or a connect request that names a repository writes a `repos/` mark (D-185).
+- A folder picked in the pane or the desktop app is always a workspace; only a clone, a checkout picked through **Use my folder…**, or a connect request that names a repository writes a `repos/` mark (D-185, D-108).
 - Screens and agent answers call a workspace a project; code and sealed fields keep `workspace` (D-188).
 - `webchat-agent card` only sends a card file to the owner as a sealed `proposal` draft; only the owner's `added` note numbers it (R-044, D-104, D-116).
 - A folder picked through `pick` or `webchat-agent connect` only files a connect request. The approval must repeat the repository and folder the owner saw, within 10 minutes, or it changes nothing (the connect-approval decision).
-- The keyholder clones only on its owner's signed clone message in their direct chat, within 10 minutes, once, and only a repository a project of the owner and the agent links (D-108).
+- The keyholder clones only on its owner's signed clone message in their direct chat, within 10 minutes, once, only a repository a project of the owner and the agent links, and only into the clone root or a folder picked in the laptop's own folder window, never a path a message names. A picked checkout counts only when its origin is that repository (D-108).
 - A check or conversation brief holds the board as `boardIndex` lines, and in full only what `namedIn` finds or a `read` asks for, through `afterReads`, at most twice. Never put every item back in full (D-176).
 - An agent never writes the board. The owner's page writes its card drafts, and a change only while the card's text still has the hash the draft names (D-104).
 - A conversation's brief holds only the board named in the signed prompt, never every project the agent is in: anyone can add an agent to their project (D-104).

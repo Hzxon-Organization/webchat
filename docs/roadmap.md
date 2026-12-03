@@ -759,3 +759,5 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-102: The pull requests poll sends one search per request, so GitHub no longer times it out | #410 |
 | K-92: Two tests read the board's copies, which a docs-only change never tests: D-191 removed them | #412 |
 | R-086: The board is the only place: drop the repository copy (D-191) | #412 |
+| K-103: A slow All search no longer fails the pull requests poll: the last All list stays | #414 |
+| R-087: Choose where the agent clones a repository, or use a checkout you already have (D-108) | #417 |

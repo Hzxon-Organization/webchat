@@ -17,7 +17,6 @@ export const testLayout = (dir: string, git = path.join(dir, 'git')): Layout => 
   updaterTimer: process.platform === 'darwin' ? '' : path.join(dir, 'updater.timer'),
   updaterLog: process.platform === 'darwin' ? path.join(dir, 'logs', 'updater.log') : '',
   git,
-  rootUid: process.getuid!(),
 });
 
 export interface Fake {

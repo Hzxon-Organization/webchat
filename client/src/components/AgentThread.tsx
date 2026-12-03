@@ -322,20 +322,24 @@ export function AgentThread({
               )}
               {message === nocopy && (
                 <div className="agents-draft-actions">
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    disabled={!!blocked}
-                    onClick={() =>
-                      void askClone(
-                        thread.conversationId,
-                        thread.repo,
-                        request ? { request: request.id } : { to: thread.root },
-                      )
-                    }
-                  >
-                    Clone it
-                  </button>
+                  {([undefined, 'parent', 'checkout'] as const).map((pick) => (
+                    <button
+                      key={pick ?? 'root'}
+                      type="button"
+                      className={pick ? 'btn btn-secondary' : 'btn btn-primary'}
+                      disabled={!!blocked}
+                      onClick={() =>
+                        void askClone(
+                          thread.conversationId,
+                          thread.repo,
+                          request ? { request: request.id } : { to: thread.root },
+                          pick,
+                        )
+                      }
+                    >
+                      {{ root: 'Clone it', parent: 'Choose where…', checkout: 'Use my folder…' }[pick ?? 'root']}
+                    </button>
+                  ))}
                 </div>
               )}
               {unsent}

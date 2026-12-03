@@ -800,6 +800,37 @@ export function serveTests(w: World) {
         assert.deepEqual(await withEnv({ FAKE_CLAUDE_ANSWER: failed }, connectWaits), ['I could not run K-7: Not today.'], 'the run went on in the connected folder');
         await disconnect(dataDir, 'acme/web');
         await plugin.scan();
+        // Alice picks where the clone goes, in a folder window on the laptop, or a checkout she has: a
+        // closed window or a folder of something else marks nothing and offers again (R-036, D-108).
+        const picked = path.join(w.home, 'Code');
+        const pickedDir = path.join(picked, 'web');
+        await fs.mkdir(picked);
+        const picks = [null, picked, picked, pickedDir];
+        (plugin as unknown as { bench: { pickFolder: () => Promise<string | null> } }).bench.pickFolder = async () => picks.shift()!;
+        const pickWaits = (pick: 'parent' | 'checkout', offer: string) => async () => {
+          await freeClaims(webOrigin);
+          const id = (await ask(w.alice, { repo: 'acme/web' })).id;
+          const handled = (await checkIn()).handled;
+          await offered(id, 'acme/web');
+          const pickClone = async () => {
+            await w.alice.send(direct, { text: 'Clone acme/web', run: { kind: 'clone', request: id, repo: 'acme/web', sentAt: Date.now(), pick } });
+            await (await checkIn()).handled;
+          };
+          await pickClone();
+          assert.deepEqual(await reportsOn(id), [`I have no copy of acme/web on this laptop. ${offer}`]);
+          await pickClone();
+          await handled;
+          return reportsOn(id);
+        };
+        const parent = pickWaits('parent', 'You closed the folder window, so I cloned nothing.');
+        assert.deepEqual(await withEnv({ FAKE_CLAUDE_ANSWER: failed }, parent), [`Cloning acme/web into ${pickedDir}. This can take a while.`, 'I could not run K-7: Not today.'], 'the run went on in a clone in the picked folder');
+        assert.ok(existsSync(path.join(pickedDir, 'README.md')));
+        await disconnect(dataDir, 'acme/web');
+        await plugin.scan();
+        const checkout = pickWaits('checkout', `${picked} is not a checkout of it, so I used nothing.`);
+        assert.deepEqual(await withEnv({ FAKE_CLAUDE_ANSWER: failed }, checkout), [`I work on acme/web in ${pickedDir} now.`, 'I could not run K-7: Not today.'], 'the run went on in the picked checkout, with no clone');
+        await disconnect(dataDir, 'acme/web');
+        await plugin.scan();
         // Alice forgets the app's folder from the pane, and Carol cannot: the mark goes, the files stay (R-038).
         const forget = (from: AgentClient, chat: number) => from.send(chat, { text: 'Forget the folder of acme/app', forget: { repo: 'acme/app', sentAt: Date.now() } });
         await forget(w.carol, general);

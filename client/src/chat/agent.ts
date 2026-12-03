@@ -1,5 +1,5 @@
 import { keyFingerprint, openPicks, pairingId, pairingProof, permitHash } from '../../../shared/e2ee';
-import { LIMITS, type CardNoteDTO, type PullCardDTO, type PullRequestDTO, type AskDTO, type CardAskDTO, type PromptDTO, type PermitDTO, type PairingPick, type PermissionMode, type PublicKeysDTO, type RunDTO, type RunRequest, type SetupChoice, type UserDTO } from '../../../shared/types';
+import { LIMITS, type CardNoteDTO, type PullCardDTO, type PullRequestDTO, type AskDTO, type CardAskDTO, type ClonePick, type PromptDTO, type PermitDTO, type PairingPick, type PermissionMode, type PublicKeysDTO, type RunDTO, type RunRequest, type SetupChoice, type UserDTO } from '../../../shared/types';
 import { api } from '../api';
 import { keyring, type ChatMessage } from '../e2ee/keyring';
 import type { Card } from '../../../shared/board';
@@ -36,12 +36,14 @@ export function askFix(conversationId: number, request: number, note: string, re
 
 /**
  * Has the user's agent clone a repository its laptop has no copy of, for the run or conversation
- * that waits on it (R-036, D-108). Signed like a prompt, so only its owner's click clones.
+ * that waits on it (R-036, D-108). Signed like a prompt, so only its owner's click clones. With
+ * `pick`, the agent asks in a folder window on the laptop where to clone it, or which checkout to use.
  */
-export function askClone(conversationId: number, repo: string, waiting: { request: number } | { to: string }) {
+export function askClone(conversationId: number, repo: string, waiting: { request: number } | { to: string }, pick?: ClonePick) {
   const sentAt = Date.now();
-  const asked = 'request' in waiting ? { run: { kind: 'clone' as const, request: waiting.request, repo, sentAt } } : { prompt: { kind: 'clone' as const, to: waiting.to, repo, sentAt } };
-  return sendContent(conversationId, { text: `Clone ${repo}`, ...asked }, false);
+  const where = pick ? { pick } : {};
+  const asked = 'request' in waiting ? { run: { kind: 'clone' as const, request: waiting.request, repo, sentAt, ...where } } : { prompt: { kind: 'clone' as const, to: waiting.to, repo, sentAt, ...where } };
+  return sendContent(conversationId, { text: pick === 'checkout' ? `Use my folder for ${repo}` : `Clone ${repo}`, ...asked }, false);
 }
 
 /**

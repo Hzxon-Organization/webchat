@@ -1517,16 +1517,19 @@ claim takes one more line and one more read of the decisions.
 
 ### D-108: The agent clones only on its owner's click, and only a linked repository
 
-Status: Accepted 2026-11-06 in #131 (R-036). Changed in #209 (docs/roadmap/new-locked-room.md).
+Status: Accepted 2026-11-06 in #131 (R-036). Changed in #209 (docs/roadmap/new-locked-room.md) and
+in the pull request that added **Choose where…** and **Use my folder…**.
 
 A run or a question that names a repository with no folder on the laptop gets "I have no copy of
 owner/repo on this laptop.", and the pane shows **Clone it**. The click sends a message whose sealed `run`
 or `prompt` field asks for the clone and names the repository, signed like a prompt (D-102). The keyholder,
 never a harness, fetches it with the agent's own `gh` login into its own full clone, has the runner make
-the folder from a bundle of it in `~/WebChat/<owner>/<name>`, marks the folder (D-101), says where, and
-lets the run or turn that waits go on, for 30 minutes at most. It clones only for its owner, in their
+the folder from a bundle of it in `~/WebChat/<owner>/<name>`, or with **Choose where…** in `<name>` inside a
+folder the owner picks in a folder window on the laptop, so no message names a path. With **Use my folder…**
+the owner picks a checkout there instead, used with no clone only when its origin is that repository.
+It marks the folder (D-101), says where, and lets the run or turn that waits go on, for 30 minutes at most. It clones only for its owner, in their
 direct chat, signed within 10 minutes, once (D-089), only a repository that a project of the owner and the
-agent links (D-050), and only into that root; a folder there already counts only as a checkout of it. Why:
+agent links (D-050), and only into that root or the picked folder; a folder there already counts only as a checkout of it. Why:
 a student should start from WebChat, with no terminal, and the owner's account never fetches from GitHub.
 
 Cost: a clone takes the laptop's disk twice, and minutes. The server answers which repositories a project
@@ -2796,8 +2799,8 @@ in `CLAUDE_MODELS` and an agent release. A saved favorite with an old alias stop
 Status: Proposed 2026-12-03 in #392, for R-085. It changes D-101 and D-103.
 
 A folder the owner picks, in the pane's Add folder or the desktop app, always joins as a
-workspace: a random id under `workspaces/`, never tied to a team's repository. Only a clone, or an
-approved request that names a repository from `webchat-agent connect` in its first checkout, makes
+workspace: a random id under `workspaces/`, never tied to a team's repository. Only a clone, a checkout picked
+through **Use my folder…** (D-108), or an approved request that names a repository from `webchat-agent connect` in its first checkout, makes
 that repository's `repos/` mark, which card runs, pulls and clones use. Any other approved folder is a
 workspace too. The agent sends its owner the list, sealed, when it changes; the check-in leaves
 workspaces out. A prompt may sign a workspace instead of a repository, and runs in its folder in
