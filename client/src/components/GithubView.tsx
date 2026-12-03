@@ -10,7 +10,7 @@ import type {
   PullRequestDTO,
 } from '../../../shared/types';
 import { api } from '../api';
-import { linkOf, runnerOf } from '../board';
+import { boardDocs, runnerOf } from '../board';
 import { boardCards } from '../docs';
 import { connectGithub, disconnectGithub, refreshGithub, setGithubNotify } from '../github';
 import { actions, useAppState } from '../store';
@@ -97,7 +97,7 @@ export function GithubView({ projectId }: { projectId: number }) {
         />
       )}
       {connected ? (
-        <Pulls github={github!} account={account!} linked={linked} />
+        <Pulls github={github!} account={account!} linked={linked} projectId={projectId} />
       ) : (
         <div className="github-body">
           {!github ? (
@@ -185,56 +185,46 @@ function Face({ login, label = login ?? 'Unknown' }: { login: string | null; lab
 }
 
 /**
- * The board cards the pull requests belong to, found once each time the boards change: a card whose
- * status names the pull request, or whose id the title starts with, on a board that copies to its
- * repository (R-040). Each maps to a function that opens the card's peek.
+ * The team's board cards the pull requests belong to, found once each time the board changes: a
+ * card whose status names the pull request, or whose id the title starts with, for a repository the
+ * team links (D-050, D-191). Each maps to a function that opens the card's peek.
  */
-function usePeeks(pulls: PullRequestDTO[]) {
+function usePeeks(pulls: PullRequestDTO[], projectId: number, repos: string[]) {
   const docs = useAppState((s) => s.docs);
   const conversations = useAppState((s) => s.conversations);
-  const projects = useAppState((s) => s.projects);
-  const [cards, setCards] = useState<Array<{ projectId: number; repo: string; card: Card }>>([]);
-  const repos = [...new Set(pulls.map((p) => p.repo.toLowerCase()))].sort().join();
+  const board = useMemo(() => boardDocs(docs, conversations, projectId).roadmap, [docs, conversations, projectId]);
+  const [cards, setCards] = useState<Card[]>([]);
   useEffect(() => {
     let live = true;
-    const wanted = repos.split(',');
-    const boards = Object.values(docs).filter((d) => linkOf(d, conversations, projects) && wanted.includes(d.repo!.toLowerCase()));
-    void Promise.all(
-      boards.map(async (doc) => {
-        const projectId = conversations[doc.conversationId]?.projectId;
-        if (projectId == null) return [];
-        // A board that does not load leaves its pull requests as links to GitHub.
-        const found = await boardCards(doc).catch(() => []);
-        return found.map((card) => ({ projectId, repo: doc.repo!.toLowerCase(), card }));
-      }),
-    ).then((all) => live && setCards(all.flat()));
+    // A board that does not load leaves its pull requests as links to GitHub.
+    void (board ? boardCards(board).catch(() => []) : Promise.resolve([])).then((found) => live && setCards(found));
     return () => {
       live = false;
     };
-  }, [docs, conversations, projects, repos]);
+  }, [board]);
+  const linked = repos.map((r) => r.toLowerCase()).join();
   return useMemo(() => {
     const peeks = new Map<string, () => void>();
     for (const pull of pulls) {
+      if (!linked.split(',').includes(pull.repo.toLowerCase())) continue;
       const [, kind, number] = /^([KRQD])-(\d+)\b/.exec(pull.title) ?? [];
-      const at = cards.find(
-        ({ repo, card }) =>
-          repo === pull.repo.toLowerCase() &&
-          (runnerOf(card.status) === `${pull.repo}#${pull.number}` || (card.kind === kind && card.number === Number(number))),
-      );
-      if (at) peeks.set(pull.id, () => actions.setBoardOpen(at.projectId, at.card.id));
+      const card = cards.find((c) => runnerOf(c.status) === `${pull.repo}#${pull.number}` || (c.kind === kind && c.number === Number(number)));
+      if (card) peeks.set(pull.id, () => actions.setBoardOpen(projectId, card.id));
     }
     return peeks;
-  }, [pulls, cards]);
+  }, [pulls, cards, linked, projectId]);
 }
 
 function Pulls({
   github,
   account,
   linked,
+  projectId,
 }: {
   github: GithubDTO;
   account: GithubAccountDTO;
   linked: Parameters<typeof linkedPulls>[1];
+  projectId: number;
 }) {
   const [scope, setScope] = useState<'mine' | 'all'>('mine');
   const [layout, setLayout] = useState<'board' | 'list'>('board');
@@ -275,7 +265,7 @@ function Pulls({
   const mergedCount = pulls.filter((p) => p.mergedAt).length;
   const authors = [...new Set(pulls.filter((p) => !p.mergedAt).flatMap((p) => (p.author ? [p.author] : [])))];
   const current = lanes.some((l) => l.key === phoneLane) ? phoneLane : 'draft';
-  const peeks = usePeeks(pulls);
+  const peeks = usePeeks(pulls, projectId, linked?.repos ?? []);
 
   const setPref = (key: LaneKey, change: Partial<{ sort: Sort; show: Show }>) => {
     setPrefs((was) => ({ ...was, [key]: { sort: 'newest', show: 'all', ...was[key], ...change } }));

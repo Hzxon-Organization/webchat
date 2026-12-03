@@ -160,21 +160,21 @@ describe('Conversations with an agent in client/src/agents.ts (D-102, D-103)', (
     assert.deepEqual([thread.project, thread.repo], [4, '']);
   });
 
-  test("a board shows the proposals for it and its repository that wait for the owner's go (K-72, R-047)", () => {
+  test("a board shows the proposals for its project, from any repository, that wait for the owner's go (K-72, R-047, D-191)", () => {
     const propose = (clientId: string, project: number, repo: string) => ({ ...say(AGENT, {}, clientId), prompt: null, board: { kind: 'proposal', project, repo, card: { kind: 'K', title: clientId, body: '' } } });
     const proposals = [propose('a', 4, 'team/app'), propose('b', 4, 'Team/App'), propose('c', 5, 'team/app'), propose('d', 4, 'team/web')];
-    const waiting = (...rest: object[]) => waitingProposals(threadsOf([...proposals, ...rest], ME, AGENT, {}, 100), 4, 'team/app').map((p: { thread: { root: string } }) => p.thread.root).sort();
-    assert.deepEqual(waiting(), ['a', 'b'], 'its project and repository, whatever the case');
-    const [first] = waitingProposals(threadsOf(proposals, ME, AGENT, {}, 100), 4, 'team/app');
+    const waiting = (...rest: object[]) => waitingProposals(threadsOf([...proposals, ...rest], ME, AGENT, {}, 100), 4).map((p: { thread: { root: string } }) => p.thread.root).sort();
+    assert.deepEqual(waiting(), ['a', 'b', 'd'], 'its project, from any repository');
+    const [first] = waitingProposals(threadsOf(proposals, ME, AGENT, {}, 100), 4);
     assert.deepEqual([first.message.clientId, first.draft], [first.thread.root, { kind: 'K', title: first.thread.root, body: '' }], 'with the message and the draft the board shows');
-    assert.deepEqual(waiting({ ...say(ME, {}), prompt: null, added: { to: 'a', draft: 'a', card: 'K-9' } }), ['b'], 'an added draft no longer waits');
-    assert.deepEqual(waiting({ ...say(AGENT, {}), prompt: null, added: { to: 'b', draft: 'b', card: 'K-9' } }), ['a', 'b'], 'only the owner adds');
+    assert.deepEqual(waiting({ ...say(ME, {}), prompt: null, added: { to: 'a', draft: 'a', card: 'K-9' } }), ['b', 'd'], 'an added draft no longer waits');
+    assert.deepEqual(waiting({ ...say(AGENT, {}), prompt: null, added: { to: 'b', draft: 'b', card: 'K-9' } }), ['a', 'b', 'd'], 'only the owner adds');
   });
 
   test('the owner dismisses a proposal, and a newer copy of the same card or change replaces an older one', () => {
     const propose = (clientId: string, card: object) => ({ ...say(AGENT, {}, clientId, ++id), prompt: null, board: { kind: 'proposal', project: 4, repo: 'team/app', card: { body: '', ...card } } });
     const note = (senderId: number, to: string) => ({ ...say(senderId, {}), prompt: null, dismissed: { to } });
-    const waiting = (...messages: object[]) => waitingProposals(threadsOf(messages, ME, AGENT, {}, 100), 4, 'team/app').map((p: { thread: { root: string } }) => p.thread.root);
+    const waiting = (...messages: object[]) => waitingProposals(threadsOf(messages, ME, AGENT, {}, 100), 4).map((p: { thread: { root: string } }) => p.thread.root);
     const one = propose('a', { kind: 'K', title: 'Bug' });
     assert.deepEqual(waiting(one, note(ME, 'a')), [], "the owner's note ends the wait");
     assert.deepEqual(waiting(one, note(AGENT, 'a')), ['a'], 'only the owner dismisses');

@@ -37,7 +37,6 @@ import {
   duplicates,
   fitsPrompt,
   KIND_NAMES,
-  linkOf,
   MOVE_FROM,
   moved,
   NEEDS,
@@ -55,8 +54,8 @@ import {
   type CardRun,
   type Move,
 } from '../board';
-import { inOrder, ownAgents, ready, seatFor, short, useAgentChats, useAgentThreads, waitingProposals, type Seat, type Thread } from '../agents';
-import { askAgent, askFix, askLink, noteAdded, sendCardNote, startDirectChat, syncNow, tellAgent } from '../chat';
+import { inOrder, ownAgents, ready, seatFor, short, useAgentThreads, waitingProposals, type Seat, type Thread } from '../agents';
+import { askAgent, askFix, noteAdded, sendCardNote, startDirectChat, syncNow, tellAgent } from '../chat';
 import {
   addCard,
   addDrafts,
@@ -72,7 +71,6 @@ import {
   type Editing,
 } from '../docs';
 import type { ChatDoc, ChatMessage } from '../e2ee/keyring';
-import { importEntries } from '../boardLink';
 import { useLinkedRepos } from '../linkedRepos';
 import { holdReloadWhile } from '../build';
 import { actions, senderName, store, useAppState } from '../store';
@@ -121,7 +119,6 @@ type Proposal = ReturnType<typeof waitingProposals>[number];
 export function BoardView({ project }: { project: ProjectDTO }) {
   const docs = useAppState((s) => s.docs);
   const conversations = useAppState((s) => s.conversations);
-  const projects = useAppState((s) => s.projects);
   const boards = useMemo(() => boardDocs(docs, conversations, project.id), [docs, conversations, project.id]);
   const [shown, setShown] = useState<BoardColumn>('roadmap');
   // The column that holds the open editor. A tab keeps one lock alive, so a second editor would let the first one's lapse unseen.
@@ -134,12 +131,6 @@ export function BoardView({ project }: { project: ProjectDTO }) {
   // With no GitHub App on the server, the pane's repositories are the agent's folders (R-038).
   const repos = (linked?.configured ? linked.repos : agent?.agentRepos.map((s) => s.repo)) ?? [];
   const repo = repos[0];
-  // One repository takes one board's copy, so a repository another board copies to is not offered (R-040).
-  const copied = new Set(
-    Object.values(docs)
-      .filter((d) => d.id !== boards.roadmap?.id)
-      .map((d) => linkOf(d, conversations, projects)?.toLowerCase()),
-  );
   const seat = agent && seatFor(agent, repo ?? '');
   // Not before the repositories load, so a check never runs on the board alone by mistake.
   const check =
@@ -155,13 +146,9 @@ export function BoardView({ project }: { project: ProjectDTO }) {
             ),
           )
       : undefined;
-  // Only the project's owner links its board to a repository (R-040).
-  const linkedTo = boards.roadmap && linkOf(boards.roadmap, conversations, projects);
-  const free = repos.filter((r) => !copied.has(r.toLowerCase()));
-  const canLink = !linkedTo && project.ownerId === meId && !!linked && !!seat && ready(seat) && free.length > 0;
-  // Proposals on main reach only the owner, as drafts in their chat with their agent, so only their board shows them (D-117, R-047).
+  // Drafts from `webchat-agent card` reach only the owner, in their chat with their agent, so only their board shows them (R-044, R-047).
   const { threads } = useAgentThreads();
-  const proposals = linkedTo && project.ownerId === meId ? waitingProposals(threads, project.id, linkedTo) : [];
+  const proposals = project.ownerId === meId ? waitingProposals(threads, project.id) : [];
   const [layout, setLayout] = useState<Layout>('board');
   // The project's people, not its agents, as the header's faces.
   const me = useAppState((s) => s.me);
@@ -172,7 +159,6 @@ export function BoardView({ project }: { project: ProjectDTO }) {
 
   return (
     <section className="chat board-view">
-      {canLink && <BoardLink project={project} agentId={agent!.id} repos={free} />}
       <div className={`board-columns shows-${shown}`}>
         {COLUMNS.map((column) => (
           <BoardColumnView
@@ -188,7 +174,6 @@ export function BoardView({ project }: { project: ProjectDTO }) {
             layout={layout}
             onLayout={setLayout}
             people={people}
-            linkedTo={linkedTo}
             projectId={project.id}
             doc={boards[column]}
             proposals={proposals.filter((p) => columnOf(p.draft.kind) === column)}
@@ -202,93 +187,6 @@ export function BoardView({ project }: { project: ProjectDTO }) {
         ))}
       </div>
     </section>
-  );
-}
-
-/** How long the link waits for the agent's entries before it says none came. */
-const ANSWER_MS = 60_000;
-
-/**
- * The owner's link of the board to one of the project's repositories (R-040, D-117): their agent
- * sends the repository's entries, the page writes them as cards, then names the repository on the
- * board. From then on the agent keeps the repository's docs as copies.
- */
-function BoardLink({ project, agentId, repos }: { project: ProjectDTO; agentId: number; repos: string[] }) {
-  const chats = useAgentChats();
-  const messages = useAppState((s) => s.messages);
-  const [repo, setRepo] = useState(repos[0]!);
-  const [asked, setAsked] = useState<string | null>(null);
-  const [note, setNote] = useState('');
-  const [error, setError] = useState('');
-  const [late, setLate] = useState(false);
-  const answers = asked
-    ? chats
-        .flatMap((c) => messages[c.id] ?? [])
-        .filter((m) => m.senderId === agentId && m.board && 'to' in m.board && m.board.to === asked)
-    : [];
-  const failed = answers.find((m) => m.board?.kind === 'failed');
-  const parts = new Map(
-    answers.flatMap((m) => (m.board?.kind === 'entries' ? [[m.board.part, m.board] as const] : [])),
-  );
-  const complete = parts.size > 0 && parts.size === [...parts.values()][0]!.parts;
-
-  useEffect(() => {
-    if (!asked || complete || failed) return;
-    const timer = setTimeout(() => setLate(true), ANSWER_MS);
-    return () => clearTimeout(timer);
-  }, [asked, complete, failed]);
-  useEffect(() => {
-    if (!complete) return;
-    const entries = [...parts.entries()].sort(([a], [b]) => a - b).flatMap(([, part]) => part.entries);
-    importEntries(project.id, repo, entries, (done) =>
-      setNote(`Importing ${done} of ${entries.length} entries…`),
-    ).catch((err: Error) => {
-      setError(err.message);
-      setAsked(null);
-    });
-  }, [complete]);
-
-  return (
-    <div className="board-link">
-      {/* A div, not a p: the select's wrapper is a block. */}
-      <div className={styles.linkText}>
-        Keep <code>docs/roadmap.md</code> and <code>docs/decisions.md</code> of{' '}
-        <span className={styles.inline}>
-          <Select
-            label="Repository"
-            isLabelHidden
-            size="sm"
-            options={repos.map((r) => ({ value: r, label: r }))}
-            value={repo}
-            onChange={setRepo}
-            disabled={!!asked}
-          />
-        </span>{' '}
-        as copies of this board. Their entries come onto the board first. Card text is then plain text in the
-        repository, which everyone who can read it reads.
-      </div>
-      <button
-        type="button"
-        className="btn btn-secondary"
-        disabled={!!asked}
-        onClick={() => {
-          setError('');
-          setLate(false);
-          askLink(agentId, project.id, repo).then(setAsked, (err: Error) => setError(err.message));
-        }}
-      >
-        Link
-      </button>
-      {asked && !complete && !failed && (
-        <span className="doc-note">
-          {late
-            ? 'Your agent did not answer. Keep Claude Code open on your laptop, then link again.'
-            : 'Asking your agent for the repository’s entries…'}
-        </span>
-      )}
-      {note && <span className="doc-note">{note}</span>}
-      {(failed || error) && <Banner status="error" title={failed?.text ?? error} />}
-    </div>
   );
 }
 
@@ -394,7 +292,6 @@ function BoardColumnView({
   layout,
   onLayout,
   people,
-  linkedTo,
   projectId,
   doc,
   proposals,
@@ -411,11 +308,9 @@ function BoardColumnView({
   onLayout: (layout: Layout) => void;
   /** The project's people, as faces in the header. */
   people: Person[];
-  /** The repository the board is copied to, once linked (R-040). */
-  linkedTo?: string;
   projectId: number;
   doc: ChatDoc | undefined;
-  /** The drafts from proposal files that wait for the user to add them to this column. */
+  /** The drafts of `webchat-agent card` that wait for the user to add them to this column. */
   proposals: Proposal[];
   check?: (id: string) => Promise<void>;
   /** The user's own agent in the project, which drafts a new card from the form's prompt box (R-071). */
@@ -1250,7 +1145,7 @@ function BoardColumnView({
           {back}
           <strong className="board-title">Board</strong>
           {switcher}
-          <span className="board-gap" title={linkedTo && `Copied to ${linkedTo}`}>
+          <span className="board-gap">
             {note && <span className="doc-note">{note}</span>}
           </span>
           {newDecision}

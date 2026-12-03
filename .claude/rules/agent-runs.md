@@ -38,6 +38,5 @@ docs/decisions.md that explains it.
 - The runner's git in a worktree runs through `worktreeGit` with hooks off, never via the worktree's `.git` file, since the worktree's files are the model's (D-092).
 - The keyholder (`agent/keep.ts`) never runs git in the owner's folders: only in its own bare clone, hooks off, credentials only from the owner's `gh`, and owner's work only as bundles (D-151, D-167).
 - Push a run's work only after `Keep.acceptBundle`. It takes the pack with `index-pack --strict`, never fetch: git before 2.46 ignores `transfer.fsckObjects` for a bundle (D-151).
-- Commit the board's copy with plumbing in a temporary index (`Keep.commitFiles`), never a checkout, so a link such as `docs` cannot lead a write out of the clone (D-151).
 - Every review on an agent's pull request, the owner's own too, waits for the owner's `fix`, and only the report text they saw runs, so nothing posted later rides along (D-105, D-167).
 - The plugin stops watching a draft whose request is not in the owner's direct chat with the agent, since the pane cannot show its reviews (K-58, D-105).

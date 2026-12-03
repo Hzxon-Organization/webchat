@@ -45,18 +45,6 @@ export interface PluginOptions {
   pages?: { readonly paged: boolean; message(message: MessageDTO): void; live(live: LiveDTO): void };
 }
 
-/** A linked board's copy in its repository, as the agent keeps it on disk (R-040). */
-export interface BoardCopy {
-  repo: string;
-  /** The board's versions as last seen, and when they last moved; 0 once their copy went to the repository. */
-  seen: string;
-  moved: number;
-  /** Each proposal file sent as a draft, by path: the blob sent, the draft's client id, and whether the owner added it. */
-  proposals: Record<string, { blob: string; draft: string; added?: boolean }>;
-  /** The cards open pull requests claim, as last sent. */
-  claims?: string;
-}
-
 /** Where a run's work happens. */
 export interface Place {
   branch: string;

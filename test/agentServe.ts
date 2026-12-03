@@ -14,7 +14,6 @@ import { REQUEST_TTL_MS } from '../agent/runs.ts';
 import { TALK_ONLY } from '../agent/conversations.ts';
 import { newKeyId, newPairingCode, pairingId, openPicks, textHash, permitHash, type MessageContent } from '../shared/e2ee.ts';
 import { briefText, harnessRow, LIMITS, type CardDraftDTO, type RunReport, type CreateProjectResponse, type PermitDTO, type PromptDTO, type RunRequest, type SetupChoice } from '../shared/types.ts';
-import { copyOf, readCard } from '../shared/board.ts';
 import { FAKE_CLAUDE, FAKE_CODEX } from './fakes.ts';
 import { sh, git, connect, disconnect, FAKE_GH, newChatKey, withEnv, setEnv, waitFor, approve } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
@@ -815,78 +814,21 @@ export function serveTests(w: World) {
         assert.deepEqual(w.alice.users.get(agent.id)?.agentRepos, []);
         assert.ok(existsSync(path.join(project, 'README.md')));
 
-        // Alice links the board to the repository, whose docs then copy the board (R-040, D-117).
+        // A session with no card sends one from its working tree, and the board of the team that links
+        // the repository numbers it (R-044, D-191).
         await connect(dataDir, 'acme/app', project);
         await plugin.scan();
         await unthrottle();
         await git(project, 'config', 'user.name', 'Alice');
         await git(project, 'config', 'user.email', 'alice@example.com');
-        const docsAt = async (files: Record<string, string>) => {
-          await git(merger, 'pull', '-q', 'origin', 'main');
-          for (const [file, text] of Object.entries(files)) {
-            await fs.mkdir(path.dirname(path.join(merger, file)), { recursive: true });
-            await fs.writeFile(path.join(merger, file), text);
-          }
-          await git(merger, 'add', '-A');
-          await git(merger, 'commit', '-q', '-m', 'Docs');
-          await git(merger, 'push', '-q', 'origin', 'HEAD:main');
-        };
-        await docsAt({
-          'docs/decisions.md': '# Decisions\n\n## A topic\n\n### D-001: Keep sums exact\n\nAccepted 2026-11-01.\n\nWhy: money.\n',
-          'docs/roadmap.md': '# Roadmap\n\n## Known issues\n\n### K-3: Totals lag\n\nStatus: Open.\n',
-          'docs/roadmap/K-9.md': '### K-9: Not folded in yet\n\nStatus: Open.\n',
-          'docs/roadmap/new-thing.md': '### R: A new thing\n\nStatus: Idea.\n\nWhy: tests.\n',
-        });
-        const link = (await w.alice.send(direct, { text: 'Link the board to acme/app', board: { kind: 'link', project: app.project.id, repo: 'acme/app', sentAt: Date.now() } })).clientId!;
-        await (await checkIn()).handled;
         const fromAgent = async () => (await w.alice.sync()).filter((m) => m.senderId === agent.id && m.content?.board).map((m) => ({ ...m.content!.board!, clientId: m.clientId!, sentAs: m.kind }));
-        const [entries] = await fromAgent();
-        assert.deepEqual(entries?.kind === 'entries' && [entries.to, entries.part, entries.parts, entries.entries.map((e) => readCard(e)!.id)], [link, 1, 1, ['D-001', 'K-3', 'K-9']], "the repository's entries, with one not folded in yet, and no proposal");
-        assert.equal(entries.sentAs, 'sync', 'entries are quiet traffic with the page (K-69)');
-        // Alice's page imports them, then names the repository in the Roadmap's title; a teammate's naming counts for nothing.
-        await w.alice.sync();
-        const roadmapDoc = (await w.alice.boardDocs(app.project.id)).roadmap!;
-        await w.carol.sync();
-        await w.carol.editSection(roadmapDoc, 'title', () => ({ text: 'Roadmap', board: 'roadmap', repo: 'acme/app' }));
-        await plugin.client!.sync();
-        await plugin.syncBoards(Date.now() + 11 * 60_000);
-        assert.equal((await fromAgent()).length, 0, 'nothing comes of a link the owner did not write');
-        await w.alice.editSection(roadmapDoc, 'title', () => ({ text: 'Roadmap', board: 'roadmap', repo: 'acme/app' }));
-        await fs.writeFile(ghState, JSON.stringify({ ...JSON.parse(await fs.readFile(ghState, 'utf8')), open: [{ number: 8, title: 'Fix totals', body: 'Claims K-7. Checked it.', headRefName: 'claude/k7-totals' }] }));
-        const pullsBefore = JSON.parse(await fs.readFile(ghState, 'utf8')).pulls.length;
-        await plugin.client!.sync();
-        // A change waits until the board stays unchanged for 10 minutes.
-        const start = Date.now();
-        await plugin.syncBoards(start);
-        const atBoard = (file: string) => sh('git', ['--git-dir', origin, 'show', `agent/board:${file}`]).then((r) => r.stdout, () => null);
-        assert.equal(await atBoard('docs/roadmap.md'), null, 'no copy before the board is quiet');
-        const sent = await fromAgent();
-        const proposal = sent.find((m) => m.kind === 'proposal');
-        assert.deepEqual(proposal?.kind === 'proposal' && proposal.card, { kind: 'R', title: 'A new thing', body: 'Why: tests.' }, 'a proposal on main comes as a draft');
-        assert.equal(proposal?.sentAs, 'message', 'a proposal is news to the owner');
-        assert.deepEqual(sent.find((m) => m.kind === 'claims'), { kind: 'claims', project: app.project.id, repo: 'acme/app', claims: [{ card: 'K-7', pull: 8 }], clientId: sent.find((m) => m.kind === 'claims')!.clientId, sentAs: 'sync' }, 'an open pull request claims K-7, quietly');
-        await plugin.syncBoards(start + 11 * 60_000);
-        const cards = (await w.alice.sections(roadmapDoc)).map((s) => s.text);
-        assert.equal(await atBoard('docs/roadmap.md'), copyOf('roadmap', cards), 'the copy is what Copy as Markdown gives');
-        assert.equal(await atBoard('docs/decisions.md'), copyOf('decisions', []));
-        assert.equal(await atBoard('docs/roadmap/K-9.md'), null, 'the entry the import took in leaves its file');
-        assert.ok((await atBoard('docs/roadmap/new-thing.md'))?.includes('A new thing'), 'a proposal stays until it is on the board');
-        assert.deepEqual(
-          JSON.parse(await fs.readFile(ghState, 'utf8')).pulls.slice(pullsBefore).map((p: { head: string; base: string; draft: boolean; title: string }) => [p.head, p.base, p.draft, p.title]),
-          [['agent/board', 'main', true, 'docs: Copy the board']],
-          'one draft, on agent/board',
+        await assert.rejects(plugin.requestCard('acme/app', 'docs/roadmap/new-x.md', '### R: Unlinked\n\nWhy: x.'), /No team of yours links acme\/app/);
+        await w.instance.sql.query(
+          'INSERT INTO webchat.project_repos (project_id, repo, repo_id, installation_id, conversation_id, added_by, added_at) VALUES ($1, $2, 9, 8, $3, $4, $5)',
+          [app.project.id, 'acme/app', general, w.alice.id, Date.now()],
         );
-        // Alice adds the proposal; the board changes, and the next copy drops its file, on the same draft.
-        await w.alice.send(direct, { text: 'Added R-1 to the board.', added: { to: proposal!.clientId, draft: proposal!.clientId, card: 'R-1' } });
-        await (await checkIn()).handled;
-        await w.alice.editSection(roadmapDoc, newKeyId().slice(0, 11), () => ({ text: '### R-1: A new thing\n\nStatus: Idea.\n\nWhy: tests.', pos: 9 }));
-        await plugin.client!.sync();
-        await plugin.syncBoards(start + 12 * 60_000);
-        await plugin.syncBoards(start + 23 * 60_000);
-        assert.equal(await atBoard('docs/roadmap/new-thing.md'), null, 'the added proposal leaves its file');
-        assert.ok((await atBoard('docs/roadmap.md'))?.includes('### R-1: A new thing'));
-        assert.equal(JSON.parse(await fs.readFile(ghState, 'utf8')).pulls.length, pullsBefore + 1, 'still one draft');
-        // A session with no card sends one from its working tree, checked, and gets the number Alice's page gives it (R-044).
+        const roadmapDoc = (await w.alice.boardDocs(app.project.id)).roadmap!;
+        await fs.writeFile(ghState, JSON.stringify({ ...JSON.parse(await fs.readFile(ghState, 'utf8')), open: [{ number: 8, title: 'Fix totals', body: 'Claims K-7. Checked it.', headRefName: 'claude/k7-totals' }] }));
         const typed = '### R: From the terminal\n\nStatus: Idea.\n\nWhy: no merge first.\n';
         const checkedDraft = { kind: 'idea', title: 'From the terminal', body: 'Why: no merge first.', checked: 'Read the board and the code.', verdict: 'clear' };
         const fromTerminal = (waitMs?: number) => plugin.requestCard('acme/app', 'docs/roadmap/new-terminal.md', typed, waitMs);
@@ -921,37 +863,6 @@ export function serveTests(w: World) {
         // An after that names no card drafted before it is dropped.
         await withEnv({ FAKE_CLAUDE_ANSWER: JSON.stringify({ reply: 'Fine.', drafts: [{ ...checkedDraft, after: 'Nothing' }] }) }, () => fromTerminal(10));
         assert.deepEqual((await fromAgent()).flatMap((m) => (m.kind === 'proposal' ? [m.card] : [])), [{ ...checkedDraft, kind: 'R' }]);
-        // On cards Alice opened, Carol's Ready and Carol's removal do not stand, so the copy shows neither, as the board does (the card-owner decision).
-        const [owned, unremoved] = [newKeyId().slice(0, 11), newKeyId().slice(0, 11)];
-        await w.alice.editSection(roadmapDoc, owned, () => ({ text: '### K-10: Owned\n\nStatus: Open.', pos: 10, opened: true }));
-        await w.alice.editSection(roadmapDoc, unremoved, () => ({ text: '### K-11: Kept\n\nStatus: Open.', pos: 11, opened: true }));
-        await w.carol.sync();
-        await w.carol.editSection(roadmapDoc, owned, () => ({ text: '### K-10: Owned\n\nStatus: Ready.', pos: 10 }));
-        await w.carol.editSection(roadmapDoc, unremoved, () => ({ text: '### K-11: Kept\n\nStatus: Open.', pos: 11, removed: true }));
-        await plugin.client!.sync();
-        await plugin.syncBoards(start + 24 * 60_000);
-        await plugin.syncBoards(start + 35 * 60_000);
-        const copyNow = (await atBoard('docs/roadmap.md'))!;
-        assert.ok(copyNow.includes('### K-10: Owned\n\nStatus: Open.') && !copyNow.includes('## Ready'), "Carol's Ready on Alice's card is not copied");
-        assert.ok(copyNow.includes('### K-11: Kept'), "Carol's removal of Alice's card is not copied");
-
-        // A new install keeps no record of what it sent, and main still holds the added proposal's file
-        // until the copy merges: the board's R-1 has its title, so no draft goes again (K-71).
-        (plugin as unknown as { copies: Record<number, { proposals: object }> }).copies[app.project.id]!.proposals = {};
-        await fromAgent();
-        await plugin.syncBoards(start + 41 * 60_000);
-        assert.deepEqual((await fromAgent()).filter((m) => m.kind === 'proposal' && m.card.title === 'A new thing'), [], 'no draft for a card the board has');
-        // A backlog of 40 proposals goes out under the send limit, and the same round names the claims.
-        await docsAt(Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`docs/roadmap/new-burst-${i}.md`, `### K: Burst ${i}\n\nStatus: Open.\n`])));
-        const ghBefore = JSON.parse(await fs.readFile(ghState, 'utf8'));
-        await fs.writeFile(ghState, JSON.stringify({ ...ghBefore, open: [...ghBefore.open, { number: 9, title: 'Own it', body: 'Claims K-10.', headRefName: 'claude/k10' }] }));
-        await unthrottle();
-        await plugin.syncBoards(start + 47 * 60_000);
-        const burst = await fromAgent();
-        assert.equal(burst.filter((m) => m.kind === 'proposal').length, 40, 'every proposal went out, with no 429');
-        const claimsNow = burst.find((m) => m.kind === 'claims');
-        assert.deepEqual(claimsNow?.kind === 'claims' && claimsNow.claims, [{ card: 'K-7', pull: 8 }, { card: 'K-10', pull: 9 }]);
-        await fs.writeFile(ghState, JSON.stringify(ghBefore));
 
         // A card run follows the repository's workflow (R-042, D-118).
         await unthrottle();

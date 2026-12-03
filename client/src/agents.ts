@@ -323,9 +323,8 @@ function openProposals(threads: Thread[]) {
     });
 }
 
-/** The waiting proposals for a board and its linked repository. */
-export const waitingProposals = (threads: Thread[], projectId: number, repo: string) =>
-  openProposals(threads).filter(({ thread }) => thread.project === projectId && thread.repo.toLowerCase() === repo.toLowerCase());
+/** The waiting proposals for a board, from any repository its team links (D-191). */
+export const waitingProposals = (threads: Thread[], projectId: number) => openProposals(threads).filter(({ thread }) => thread.project === projectId);
 
 /** The user's chats with their agents. */
 /** The user's direct chat with one of their agents, where its sealed setup answers come (R-039). */
@@ -356,10 +355,10 @@ export function useAgentThreads() {
   }, [chats, users, me, messages, pending]);
 }
 
-/** Every run message, and every claim of open pull requests (R-040), in the user's chats with their agents, as one string that changes when one moves. */
+/** Every run message in the user's chats with their agents, as one string that changes when one moves. */
 export const runSignature = (state: State) =>
   agentChats(state)
-    .flatMap((c) => (state.messages[c.id] ?? []).filter((m) => m.run || m.board?.kind === 'claims').map((m) => `${m.id}:${m.run?.kind ?? 'claims'}`))
+    .flatMap((c) => (state.messages[c.id] ?? []).filter((m) => m.run).map((m) => `${m.id}:${m.run!.kind}`))
     .join();
 
 /** A folder's last name, as the sidebar names a workspace: "notes" for "~/code/notes". */
