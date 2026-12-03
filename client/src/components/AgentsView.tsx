@@ -440,16 +440,7 @@ function AgentsSidebar({
             {waiting.map((t) => row(t, false, <AskIcon />, <span className="agents-row-end is-warn">{THREAD_STATE[t.state].label}</span>))}
           </>
         )}
-        <div className="agents-side-h agents-side-h-row">
-          <h3>Chats by team</h3>
-          <IconButton
-              variant="ghost"
-              label="Add folder"
-              aria-expanded={menu === 'folder'}
-              icon={<FolderPlusIcon />}
-              onClick={() => toggle('folder')}
-            />
-        </div>
+        {mine.length > 0 && <h3 className="agents-side-h">Chats by team</h3>}
         {mine.map((p) => {
           const isOpen = !closed[p.id];
           const own = byProject.get(p.id) ?? [];
@@ -468,7 +459,17 @@ function AgentsSidebar({
             </div>
           );
         })}
-        {spaces.length > 0 && <h3 className="agents-side-h">Workspaces</h3>}
+        {/* A local folder joins only as a workspace, which screens call a project, so Add folder sits here, never under teams (D-188). */}
+        <div className="agents-side-h agents-side-h-row">
+          <h3>Projects</h3>
+          <IconButton
+            variant="ghost"
+            label="Add folder"
+            aria-expanded={menu === 'folder'}
+            icon={<FolderPlusIcon />}
+            onClick={() => toggle('folder')}
+          />
+        </div>
         {spaces.map((w) => {
           const isOpen = !closed[w.id];
           return (
