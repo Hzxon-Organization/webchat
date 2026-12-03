@@ -18,7 +18,7 @@ docs/decisions.md that explains it.
 - Only the main process writes to its agent's stdin, and only a folder picked in its own folder window, one line each (D-177).
 - The app starts no agent while another answers on the agent's socket, since two would serve one account (D-085, D-168).
 - The main process never awaits `app.whenReady()` at the top level: Electron gets ready only after the ESM entry has run.
-- The app is built by `.github/workflows/desktop.yml`: the release calls it with its tag, and a run by hand builds a commit and uploads nothing. For a release it holds back no other job: nothing needs it, and it continues on error (D-168).
+- The app is built by `.github/workflows/desktop.yml`: the release calls it with its tag, and a run by hand builds a commit, uploads nothing to a release, and keeps the installers on the run for 7 days under the latest release's version, so their updater stays quiet. For a release it holds back no other job: nothing needs it, and it continues on error (D-168).
 - The local channel is the main process's one connection to the agent's socket as a `page`, its own agent's or a login service's. A page may only `deliver` a stored message; the agent refuses every other method from it (D-168).
 - What the agent says goes only to windows whose main frame shows the built-in origin (D-168).
 - For work on the app, it runs the repository's agent through tsx's own program (`repoTs`), never `node --import tsx`: the agent starts itself again from a harness's folder, where a bare `tsx` does not resolve (D-168).
