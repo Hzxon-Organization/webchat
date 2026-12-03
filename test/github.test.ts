@@ -79,6 +79,8 @@ async function startFakeGithub() {
     restricted: [] as string[],
     /** Repositories the token cannot see, such as a deleted one: GitHub refuses a whole search that names one. */
     unseen: [] as string[],
+    /** Repositories so busy that a search naming one runs past GitHub's time limit (K-103). */
+    slow: [] as string[],
     /** Anyone's pull requests, which the All view's search by repository finds. */
     team: [] as FakePull[],
     /** What the States query answers for pull requests that left the open list. */
@@ -173,6 +175,7 @@ async function startFakeGithub() {
           const search = String(body.variables.query);
           state.searches.push(search);
           const teamRepos = [...search.matchAll(/repo:(\S+)/g)].map((m) => m[1]!.toLowerCase());
+          if (teamRepos.some((repo) => state.slow.includes(repo))) return json(502, { message: 'Server Error' });
           // search is non-null, so its refusal takes the whole answer with it.
           if (teamRepos.some((repo) => state.unseen.includes(repo))) {
             return json(200, {
@@ -607,6 +610,32 @@ describe('GitHub connector', () => {
     github.state.unseen = [];
     github.state.restricted = [];
     github.state.team = [];
+  });
+
+  test('an All search that times out keeps the last All list, and the other lists still update', async () => {
+    const { projectId, generalId } = await addProject('Agents', [userId]);
+    await instance.sql.query(
+      `INSERT INTO webchat.project_repos (project_id, repo, conversation_id, added_at, repo_id, installation_id)
+       VALUES ($1, 'acme/busy', $2, $3, 9103, 77)`,
+      [projectId, generalId, Date.now()],
+    );
+    github.state.team = [{ id: 'PR_busy_4', number: 4, title: 'Speed up CI', author: 'alice', repo: 'acme/busy' }];
+    await pollDue();
+    await request('GET', '/github');
+
+    github.state.slow = ['acme/busy'];
+    github.state.reviewRequested = [{ id: 'PR_theirs_12', number: 12, title: 'Add search', author: 'alice' }];
+    await pollDue();
+    const { data } = await request<GithubDTO>('GET', '/github');
+    assert.equal(data.error, null);
+    assert.deepEqual(data.pulls!.team!.map((p) => p.title), ['Speed up CI'], 'the All list from the last poll stays');
+    assert.deepEqual(data.pulls!.reviewRequested.map((p) => p.number), [12]);
+    assert.ok(data.events.some((e) => e.kind === 'review_requested' && e.number === 12), 'the alert still comes');
+
+    await instance.sql.query('DELETE FROM webchat.projects WHERE id = $1', [projectId]);
+    github.state.slow = [];
+    github.state.team = [];
+    github.state.reviewRequested = [];
   });
 
   let eve: Awaited<ReturnType<typeof addUser>>;
