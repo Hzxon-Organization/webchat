@@ -45,6 +45,12 @@ test('only an own-setup Claude Code turn turns on Claude in Chrome (D-174)', () 
   assert.ok(!args({ own: true, talk: true }).includes('--chrome'), 'a talk-only turn has no tool');
 });
 
+test('a project\'s other folders reach an own-setup Claude Code turn, one --add-dir each, and only the ACP agents with a flag for them (R-088, D-193)', () => {
+  const args = claudeArgs({ settings: '/s.json', session: 's', resume: false, schema: {}, own: true, also: ['/a', '/b'] });
+  assert.deepEqual(args.flatMap((arg, i) => (arg === '--add-dir' ? [args[i + 1]] : [])), ['/a', '/b']);
+  assert.deepEqual(ACP_AGENTS.filter((a) => a.addDir).map((a) => a.name), ['Antigravity'], 'Hermes drops additionalDirectories, so it refuses a project of several folders');
+});
+
 test('only Claude Code offers a talk-only turn, with no tool and none of the owner\'s setup, and refuses one whose init line shows more (R-079, D-169)', () => {
   assert.deepEqual(harnesses().filter((h) => h.offers().knobs.includes('talk')).map((h) => h.name), ['Claude Code'], 'Codex and the ACP agents cannot prove a turn with no tool');
   const args = claudeArgs({ settings: '/s.json', session: 's', resume: false, schema: {}, talk: true, own: true, mcp: '/m.json', skills: '/k', claudeMd: '/c.md', mode: 'auto' });

@@ -403,6 +403,17 @@
   white-space: nowrap;
 }
 
+/* A project's folders under its name (R-088), lined up with the name past the 18px icon and 10px gap. */
+.agents-row-folders {
+  display: block;
+  overflow: hidden;
+  padding: 0 8px 4px 36px;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .agents-row-end {
   color: var(--muted);
   font-size: 12px;

@@ -27,6 +27,7 @@ docs/decisions.md that explains it.
 - A workspace's mark lives under `workspaces/<id>/`. Only a repository's `repos/` mark serves card runs, pulls and clones, and the check-in never names a workspace: its list goes to the owner sealed (D-185).
 - A folder picked in the pane or the desktop app is always a workspace; only a clone, a checkout picked through **Use my folder…**, or a connect request that names a repository writes a `repos/` mark (D-185, D-108).
 - Screens and agent answers call a workspace a project; code and sealed fields keep `workspace` (D-188).
+- Only the owner's signed `project` writes a workspace's `project.json`, and only for workspaces already connected and in no other project; it writes no mark (D-193).
 - `webchat-agent card` only sends a card file to the owner as a sealed `proposal` draft; only the owner's `added` note numbers it (R-044, D-104, D-116).
 - A folder picked through `pick` or `webchat-agent connect` only files a connect request. The approval must repeat the repository and folder the owner saw, within 10 minutes, or it changes nothing (the connect-approval decision).
 - The keyholder clones only on its owner's signed clone message in their direct chat, within 10 minutes, once, only a repository a project of the owner and the agent links, and only into the clone root or a folder picked in the laptop's own folder window, never a path a message names. A picked checkout counts only when its origin is that repository (D-108).

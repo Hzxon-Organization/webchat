@@ -78,6 +78,8 @@ export const cutStep = (s: SessionEventDTO): SessionEventDTO => ({ ...s, title: 
 /** One turn: `message` goes on stdin, never in arguments, which `ps` shows. */
 export interface Turn {
   cwd: string;
+  /** A project's other folders, which the turn may read and change too (R-088). */
+  also?: string[];
   /** The first turn starts this session; a later one with `resume` continues it. */
   session: string;
   resume: boolean;
