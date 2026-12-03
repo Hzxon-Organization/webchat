@@ -139,6 +139,11 @@
   .agents-window .composer {
     padding-inline: max(6%, calc((100% - 768px) / 2));
   }
+
+  /* The reply box takes 75% of the pane, past the messages' column when the pane is wide. */
+  .agents-window .messages > .composer {
+    margin-inline: calc(50% - 37.5cqw);
+  }
 }
 
 .agents-window .bubble {
@@ -541,6 +546,8 @@
 }
 
 .agents-main {
+  /* The reply box sizes itself from this pane, not from the column it sits in. */
+  container-type: inline-size;
   flex: 1;
   min-width: 0;
   min-height: 0;
