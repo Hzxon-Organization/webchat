@@ -46,6 +46,31 @@
     border-top: 1px solid var(--line);
   }
 
+  /* A folded run of steps: one line each, in a box, each opening to its output. */
+  .folded {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+
+  .folded > * {
+    margin: 0;
+    padding: 6px 10px;
+  }
+
+  .folded > * + * {
+    border-top: 1px solid var(--line);
+  }
+
+  /* A long command stays on its line until it is opened. */
+  .foldedLine {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .row {
     display: flex;
     gap: 8px;
