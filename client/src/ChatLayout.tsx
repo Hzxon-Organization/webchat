@@ -74,10 +74,10 @@ function followHash() {
     if (route?.kind === 'chat' && s.conversations[route.id]) void openConversation(route.id);
     else if (route?.kind === 'doc' && s.docs[route.id]) actions.setDocOpen(route.id);
     else if (route?.kind === 'board' && s.projects[route.id]) actions.setBoardOpen(route.id);
-    else if (route?.kind === 'agents' || route?.kind === 'github') {
+    else if (route?.kind === 'github' && s.projects[route.id]) actions.setGithubOpen(route.id);
+    else if (route?.kind === 'agents') {
       actions.setTab('chats');
-      if (route.kind === 'agents') actions.setAgentsOpen(true, route.thread);
-      else actions.setGithubOpen(true);
+      actions.setAgentsOpen(true, route.thread);
     } else actions.closePanes();
     opening = false;
     // A hash naming something this user cannot see gives way to the landing pane's.
@@ -126,7 +126,7 @@ function ChatLayout() {
 
   return (
     <div
-      className={`layout ${activeId !== null || githubOpen || agentsOpen || doc || board ? 'has-active' : ''} ${agentsOpen ? 'agents-open' : ''} ${sideHidden ? 'side-hidden' : ''} ${titleBar ? 'has-title-bar' : ''}`}
+      className={`layout ${activeId !== null || githubOpen !== null || agentsOpen || doc || board ? 'has-active' : ''} ${agentsOpen ? 'agents-open' : ''} ${sideHidden ? 'side-hidden' : ''} ${titleBar ? 'has-title-bar' : ''}`}
       style={{ '--side-width': `${sideWidth}px` } as React.CSSProperties}
     >
       {titleBar && <TitleBar onToggleSide={() => setSideHidden(!sideHidden)} />}
@@ -150,8 +150,8 @@ function ChatLayout() {
           </>
         )}
         <Suspense fallback={<section className="chat chat-empty" />}>
-          {githubOpen ? (
-            <GithubView />
+          {githubOpen !== null ? (
+            <GithubView key={githubOpen} projectId={githubOpen} />
           ) : agentsOpen ? (
             <AgentsView />
           ) : doc ? (

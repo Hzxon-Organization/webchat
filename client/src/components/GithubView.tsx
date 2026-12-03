@@ -16,6 +16,7 @@ import { connectGithub, disconnectGithub, refreshGithub, setGithubNotify } from 
 import { actions, useAppState } from '../store';
 import { Dialog } from './Dialog';
 import { formatAgo } from './format';
+import { linkedPulls, useLinkedRepos } from '../linkedRepos';
 import {
   BackIcon,
   BellIcon,
@@ -37,11 +38,13 @@ import { List, ListItem } from '../ui/List';
 import { Switch } from '../ui/Switch';
 import styles from './Dialogs.module.css';
 
-/** The pull requests pane: takes the place of a chat, with a back button on phones. */
-export function GithubView() {
+/** A team's pull requests pane: takes the place of a chat, with a back button on phones. */
+export function GithubView({ projectId }: { projectId: number }) {
   const github = useAppState((s) => s.github);
   const account = github?.account ?? null;
   const connected = !!(github?.configured && account);
+  const linked = useLinkedRepos([projectId])[projectId];
+  const owner = useAppState((s) => s.projects[projectId]?.ownerId === s.me?.id);
 
   return (
     <section className="chat github-pane">
@@ -80,8 +83,21 @@ export function GithubView() {
           title="Pull request alerts arrive only while a WebChat tab is open. The person who runs this WebChat can turn on alerts with every tab closed: docs/hosting.md in the WebChat repository explains how."
         />
       )}
+      {connected && linked?.configured && linked.repos.length === 0 && (
+        <Banner
+          status="info"
+          title="This team links no GitHub repository, so it shows no pull requests."
+          endContent={
+            owner && (
+              <button type="button" className="btn btn-secondary sm" onClick={() => actions.setReposFor(projectId)}>
+                Link a repository
+              </button>
+            )
+          }
+        />
+      )}
       {connected ? (
-        <Pulls github={github!} account={account!} />
+        <Pulls github={github!} account={account!} linked={linked} />
       ) : (
         <div className="github-body">
           {!github ? (
@@ -103,7 +119,7 @@ const BackButton = () => (
     variant="ghost"
     label="Back to chats"
     icon={<BackIcon />}
-    onClick={() => actions.setGithubOpen(false)}
+    onClick={() => actions.setGithubOpen(null)}
   />
 );
 
@@ -211,7 +227,15 @@ function usePeeks(pulls: PullRequestDTO[]) {
   }, [pulls, cards]);
 }
 
-function Pulls({ github, account }: { github: GithubDTO; account: GithubAccountDTO }) {
+function Pulls({
+  github,
+  account,
+  linked,
+}: {
+  github: GithubDTO;
+  account: GithubAccountDTO;
+  linked: Parameters<typeof linkedPulls>[1];
+}) {
   const [scope, setScope] = useState<'mine' | 'all'>('mine');
   const [layout, setLayout] = useState<'board' | 'list'>('board');
   const [showMerged, setShowMerged] = useState(false);
@@ -232,10 +256,10 @@ function Pulls({ github, account }: { github: GithubDTO; account: GithubAccountD
     // For you also holds the teammates' pull requests the user approved, as the design's Approved lane does.
     const approved = (p: PullRequestDTO) => p.approvedBy?.some((login) => login.toLowerCase() === me);
     const team = scope === 'all' ? (lists.team ?? []) : (lists.team ?? []).filter(approved);
-    return unique([...lists.authored, ...lists.reviewRequested, ...(lists.merged ?? []), ...team]).filter(
+    return linkedPulls(unique([...lists.authored, ...lists.reviewRequested, ...(lists.merged ?? []), ...team]), linked).filter(
       (p) => p.mergedAt || !p.closed,
     );
-  }, [lists, scope, me]);
+  }, [lists, scope, me, linked]);
   const lanes = useMemo(
     () =>
       LANES.filter((l) => l.key !== 'merged' || showMerged).map((lane) => {

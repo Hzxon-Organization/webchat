@@ -2807,3 +2807,16 @@ and the `webchat.project` storage key keep `project`. Why: students already call
 together. "Group projects" in the sense of coursework stays. Cost: code and UI use two words for one
 thing, so a new string must say "team" while its variable says `project`. Renaming the schema and
 routes would need a migration and break agents on older releases.
+
+### D-189: A team's pull requests are its linked repositories' own
+
+Status: Proposed 2026-12-03.
+
+A team's Pull requests page and its sidebar badge show only pull requests whose repository the team
+links (D-050). A team that links none shows none, with a banner, and its owner a button to link one.
+Without the GitHub App no team can link, so the page shows all of the user's pull requests. The
+open page names its team in the store and the address, `#/github/<id>`. Why: the page sits inside a
+team, and showing every repository the user touches mixed other teams' work into it. Cost: the
+lists stay the server's 30 per kind (D-034), filtered on the page, so a team may see fewer than 30.
+A pull request in a repository no team links shows nowhere. Old `#/github` links open the landing
+pane.
