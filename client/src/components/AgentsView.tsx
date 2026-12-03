@@ -195,7 +195,7 @@ function ThreadHead({ thread, agent, onBack }: { thread: Thread; agent: UserDTO 
       <span className="agents-back"><IconButton variant="ghost" label="Back to the list" icon={<BackIcon />} onClick={onBack} /></span>
       <div className="agents-head-text" title={where}>
         {project ? <Avatar name={project.name} seed={project.id + 5} size={22} square /> : <FolderIcon width={18} height={18} />}
-        <span>{project?.name ?? (thread.repo ? short(thread.repo) : 'No project')}</span>
+        <span>{project?.name ?? (thread.repo ? short(thread.repo) : 'No team')}</span>
         <span aria-hidden="true">/</span>
         <strong>{titleOf(thread)}</strong>
       </div>
