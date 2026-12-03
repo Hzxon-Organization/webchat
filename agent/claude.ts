@@ -225,7 +225,8 @@ export function claudeEvents(output: string, cwd: string, open: Map<string, Sess
     const words = typeof block.thinking === 'string' ? block.thinking : typeof block.text === 'string' ? block.text : '';
     if (said && (block.type === 'thinking' || block.type === 'text') && words.trim()) {
       steps.push({ kind: block.type, title: words.trim().split('\n')[0]!, detail: words, at });
-    } else if (said && block.type === 'tool_use' && typeof block.id === 'string') {
+    } else if (said && block.type === 'tool_use' && typeof block.id === 'string' && block.name !== 'StructuredOutput') {
+      // The structured answer is the reply itself, which reaches the timeline as the answer.
       const step = toolStep(String(block.name), (block.input ?? {}) as Record<string, unknown>, cwd, at);
       if (step.kind === 'command') open.set(block.id, step);
       else steps.push(step);

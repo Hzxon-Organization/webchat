@@ -707,12 +707,16 @@
 
 /* The box floats at the foot of the timeline: the answers scroll under it and show around it. */
 .agents-session > .messages:not(.is-panel) {
+  display: flex;
+  flex-direction: column;
   padding-bottom: 0;
 }
 
+/* A short thread leaves the box at the pane's foot too, not under its last answer. */
 .messages > .composer {
   position: sticky;
   bottom: 0;
+  margin-top: auto;
   z-index: 1;
   padding: 16px 0 max(14px, env(safe-area-inset-bottom));
   background: none;

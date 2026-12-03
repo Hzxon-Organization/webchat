@@ -1,8 +1,10 @@
 // What a session runs with, beside its timeline (R-072): the agent's plan, the files it changed, the
-// harness with its plugins, skills, hooks and MCP servers, and how much context the newest turn sent.
+// harness with its plugins, skills and hooks, its branch, how much of the plan's limits is used, and how much
+// context the newest turn sent. Its MCP servers stay out: a harness can name dozens.
 // All of it is the harness's own text, shown as plain text.
-import { useMemo } from 'react';
+import { Fragment, useMemo } from 'react';
 import type { Thread } from '../agents';
+import { BranchIcon } from './AgentThread';
 import { List, ListItem } from '../ui/List';
 import styles from './Agents.module.css';
 
@@ -20,7 +22,8 @@ export function SessionDetails({ thread }: { thread: Thread }) {
     };
   }, [thread.steps]);
   const about = thread.about ?? {};
-  const counts = [counted(about.plugins, 'plugin'), counted(about.skills, 'skill'), counted(about.hooks, 'hook'), counted(about.mcp?.length, 'MCP server')].filter(Boolean);
+  const limits = Object.entries({ Session: about.limits?.session, Weekly: about.limits?.week }).filter((l): l is [string, number] => l[1] !== undefined);
+  const counts = [counted(about.plugins, 'plugin'), counted(about.skills, 'skill'), counted(about.hooks, 'hook')].filter(Boolean);
   return (
     <div className={styles.details}>
       {plan.length > 0 && (
@@ -41,11 +44,32 @@ export function SessionDetails({ thread }: { thread: Thread }) {
         <p className={styles.strong}>{[thread.harness, about.model].filter(Boolean).join(' · ') || 'Coding agent'}</p>
         {about.own === false ? <p className={styles.muted}>Restricted by WebChat</p> : about.mode && <p className={styles.muted}>Mode: {about.mode}</p>}
         {counts.length > 0 && <p className={styles.muted}>{counts.join(', ')}</p>}
-        {about.mcp && about.mcp.length > 0 && <p className={styles.muted}>MCP: {about.mcp.join(', ')}</p>}
-        {about.context !== undefined && (
-          <p className={styles.muted}>Context: {Math.round(about.context / 1000)}k tokens in the newest turn</p>
-        )}
       </div>
+      {about.branch && (
+        <p className={styles.fact} title="Its branch">
+          <BranchIcon />
+          {about.branch}
+        </p>
+      )}
+      {(limits.length > 0 || about.context !== undefined) && (
+        <div className={styles.meters}>
+          {limits.map(([label, used]) => (
+            <Fragment key={label}>
+              <span className={styles.muted}>{label}</span>
+              <span className={styles.bar}>
+                <span style={{ width: `${used}%` }} />
+              </span>
+              <span>{used}%</span>
+            </Fragment>
+          ))}
+          {about.context !== undefined && (
+            <>
+              <span className={styles.muted}>Context</span>
+              <span className={styles.wide}>{Math.round(about.context / 1000)}k tokens</span>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }
