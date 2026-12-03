@@ -1,6 +1,8 @@
 # Builds the desktop app (R-077) on each system, with that system's agent program beside the app.
 # A release calls it with its tag and gets the installers and the update feed. Run by hand, it
-# builds the commit it is run on and uploads nothing, to show the three builds work before a release.
+# builds the commit it is run on and keeps each system's installer on the run for 7 days, to try a
+# change before a release. That build takes the latest release's version from package.json, so its
+# updater offers nothing until a newer release ships.
 # Windows builds on a GitHub-hosted runner, for this workflow only, since the owner has no Windows
 # machine. Unsigned, so macOS and Windows warn on first open.
 name: desktop
@@ -56,7 +58,8 @@ jobs:
         run: |
           npm ci
           npm run build
-          npx electron-builder --publish never ${TAG:+-c.extraMetadata.version="${TAG#v}"}
+          version=${TAG#v}
+          npx electron-builder --publish never -c.extraMetadata.version="${version:-$(node -p "require('../package.json').version")}"
           ls -l release
       - if: inputs.tag != ''
         working-directory: desktop/release
@@ -66,3 +69,13 @@ jobs:
         run: |
           shopt -s nullglob
           sh ../../scripts/release-upload.sh "$TAG" *.dmg *.zip *.exe *.AppImage *.blockmap latest*.yml
+      - if: inputs.tag == ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: WebChat-${{ runner.os }}-${{ github.sha }}
+          path: |
+            desktop/release/*.dmg
+            desktop/release/*.exe
+            desktop/release/*.AppImage
+          if-no-files-found: error
+          retention-days: 7

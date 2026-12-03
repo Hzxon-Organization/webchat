@@ -151,3 +151,15 @@ version starts with 0 and any release may change how it runs. Each release has a
 `v0.1.0`, and `CHANGELOG.md` lists its changes. The server deploys `main`, which can be ahead of the
 latest release. A coding agent follows its server's release, forward only, so update the server
 first.
+
+The desktop app ships only with a release. To try a desktop change before one, run the `desktop`
+workflow by hand on its branch, then download that system's installer from the run:
+
+```bash
+gh workflow run desktop.yml --ref <branch>
+gh run download <run-id> --name WebChat-macOS-<commit>
+```
+
+The run keeps the installers for 7 days. Their version is the latest release's, so the app's
+updater leaves them alone until a newer release ships. Download with `gh`, not the browser: macOS
+blocks an unsigned app that a browser downloaded until you allow it in Privacy & Security.
