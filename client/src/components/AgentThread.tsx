@@ -548,7 +548,8 @@ export function AgentThread({
         </button>
       )}
       <div className="messages" ref={list}>
-        {rows}
+        {/* One block, so the rows keep their own flow while the box below takes the column's foot. */}
+        <div>{rows}</div>
         {/* The box floats at the foot of the timeline, which scrolls under it. */}
         <footer className="composer">{foot}</footer>
       </div>
