@@ -135,7 +135,12 @@ export function AgentsView() {
       <div className="agents-main">
         {thread ? (
           <>
-            <ThreadHead thread={thread} agent={agentOf(thread)} onBack={back} railToggled={railToggled} onRail={() => setRailToggled(!railToggled)} />
+            <ThreadHead
+              thread={thread}
+              agent={agentOf(thread)}
+              space={projectsOf(spaces).find((p) => p.id === thread.workspace || p.also?.includes(thread.workspace!))?.title}
+              onBack={back}
+              railToggled={railToggled} onRail={() => setRailToggled(!railToggled)} />
             <AgentThread
               key={thread.root}
               thread={thread}
@@ -180,12 +185,15 @@ export function AgentsView() {
 function ThreadHead({
   thread,
   agent,
+  space,
   onBack,
   railToggled,
   onRail,
 }: {
   thread: Thread;
   agent: UserDTO | undefined;
+  /** The title of the folder project (R-085) a chat with no team runs in. */
+  space: string | undefined;
   onBack: () => void;
   railToggled: boolean;
   onRail: () => void;
@@ -206,7 +214,7 @@ function ThreadHead({
       <span className="agents-back"><IconButton variant="ghost" label="Back to the list" icon={<BackIcon />} onClick={onBack} /></span>
       <div className="agents-head-text" title={where}>
         {project ? <Avatar name={project.name} seed={project.id + 5} size={22} square /> : <FolderIcon width={18} height={18} />}
-        <span>{project?.name ?? (thread.repo ? short(thread.repo) : 'No team')}</span>
+        <span>{project?.name ?? space ?? (thread.repo ? short(thread.repo) : 'No team')}</span>
         <span aria-hidden="true">/</span>
         <span className="agents-head-title">{title.length > 50 ? `${title.slice(0, 49)}…` : title}</span>
       </div>
