@@ -43,6 +43,41 @@
     gap: 8px;
   }
 
+  .fact {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* A label, a bar and its share on each row, the bars lined up down the rail. */
+  .meters {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 8px 12px;
+    margin: 0;
+  }
+
+  .wide {
+    grid-column: span 2;
+    text-align: right;
+  }
+
+  .bar {
+    height: 4px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: var(--line);
+  }
+
+  .bar > span {
+    display: block;
+    height: 100%;
+    background: var(--muted);
+  }
+
   /* Its top stays put while the steps change its height; centred, it jumped with each one. */
   @media (min-width: 601px) {
     dialog.pinned[open] {
