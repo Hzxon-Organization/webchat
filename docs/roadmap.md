@@ -466,6 +466,19 @@ socket; on Windows that is what this item must make true.
 Done when the pipe lets only its owner's account connect or listen, a test on Windows shows it, and
 a pipe someone else made first does not stop the app's agent.
 
+### K-101: The usage chip reads fields Claude Code does not document
+
+Status: Idea. Found on 2026-12-03 while building D-190 in #400.
+
+The usage chip under a session's box shows how much of the plan's limits is used (D-190). The
+agent reads it from the `unifiedWindows` of Claude Code's `rate_limit_event` line, each window's
+`utilization` as a fraction. Claude Code 2.1.335 sends them, but the Agent SDK reference lists
+only `status`, `resetsAt` and a `utilization` it does not explain. A release that renames or drops
+them hides the chip with no error, and a change of scale would show a wrong share.
+
+Done when the agent reads the share from a documented source, such as the SDK's `usage_report`, or
+a test runs the installed Claude Code and fails when the line no longer holds both windows.
+
 ## Open questions
 
 ### Q-1: Should updates move to WebSockets?
