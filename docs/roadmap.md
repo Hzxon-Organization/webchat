@@ -7,7 +7,7 @@ step 3 of "How to work here" in AGENTS.md says (D-163).
 
 ### R-089: A card that a check did not clear cannot go on the board or run
 
-Status: Running. Proposed 2026-12-03 by the owner.
+Status: In review in #424 (D-194). Proposed 2026-12-03 by the owner.
 
 Why: the agent's check finds a card that repeats or goes against another, but it only warns (D-116,
 D-175). A teammate can add or run the card anyway, so two cards still contradict each other.

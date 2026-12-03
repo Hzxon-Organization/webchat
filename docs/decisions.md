@@ -1646,7 +1646,7 @@ the harness's vendor each turn. One choice of knobs serves every harness until o
 
 ### D-116: The agent checks a new card, and the board numbers it under a lock
 
-Status: Accepted 2026-11-07 in #166 (R-041). Changed in #372: the Checked line's form and when it holds are D-175. Changed in #375: a turn reads the board by its index (D-176).
+Status: Accepted 2026-11-07 in #166 (R-041). Changed in #372: the Checked line's form and when it holds are D-175. Changed in #375: a turn reads the board by its index (D-176). Changed in #424: a check blocks a card it did not clear (D-194).
 
 Every conversation turn reads the index of the decisions the team holds (D-176), and with a repository, its open pull
 requests, which the plugin lists with its own `gh`. Before it drafts, the agent checks the draft
@@ -2649,7 +2649,7 @@ site still asks the owner first in the extension. Without the extension, the fla
 
 ### D-175: A card's check names its verdict and holds only for the text it read
 
-Status: Accepted 2026-12-02 in #372. It changes D-116.
+Status: Accepted 2026-12-02 in #372. It changes D-116. Changed in #424: only a clear check that holds lets a card go on or run (D-194).
 
 A draft's check says `clear`, `duplicate` or `conflict`; the agent keeps a verdict only when it
 agrees with `related`. The page writes `Checked: 2026-12-02, conflict D-5, text 1a2b3c4d. …`: the
@@ -2895,3 +2895,17 @@ drops ACP's `additionalDirectories`, so it refuses a project of several folders.
 project spans folders, and a folder's name says little. New project is the only way a folder joins:
 the pane's Add folder is gone, and with it Forget. Cost: a project lives on one machine, an agy
 older than its `--add-dir` fails to start in one, and the pane cannot forget a folder.
+
+### D-194: Only a card a check cleared goes on the board, is taken or runs
+
+Status: Proposed 2026-12-03 in #424, for R-089. It changes D-116 and D-175.
+
+`addCard` saves a new card, a pick or a take moves one, and a run starts only while its Checked line
+holds and says `clear` (`checkBlock`). `duplicate`, `conflict`, an edit since the check or no check
+blocks it, and only a new clear check lifts it: no override. A draft that is not clear waits, and
+form fields edited after the agent's draft go on unchecked. The page and the agent's `cardRefusal`
+hold it, since the server cannot read a card. An ask to mark a card ready and an overlap choice no
+longer change the check's hash. Why: a warning let a teammate add or run a card that repeats or goes
+against the board. Cost: a team with no linked agent cannot add a card, every card checked before
+D-175 waits for Check again, a hand edit stops a card until checked, and anyone can still type a
+Checked line by hand.
