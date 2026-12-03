@@ -7,7 +7,7 @@ const clientRoute = '../client/src/route.ts';
 
 const { formatRoute, parseRoute, routeOf } = await import(clientRoute);
 
-const closed = { githubOpen: false, agentsOpen: false, agentThread: null, docOpen: null, boardOpen: null, activeId: null };
+const closed = { githubOpen: null, agentsOpen: false, agentThread: null, docOpen: null, boardOpen: null, activeId: null };
 
 describe('The address hash in client/src/route.ts', () => {
   test('every view survives a round trip through the hash', () => {
@@ -17,7 +17,7 @@ describe('The address hash in client/src/route.ts', () => {
       { kind: 'doc', id: 'a1/b c' },
       { kind: 'agents', thread: null },
       { kind: 'agents', thread: 'x y' },
-      { kind: 'github' },
+      { kind: 'github', id: 4 },
     ]) {
       assert.deepEqual(parseRoute(formatRoute(route)), route);
     }
@@ -30,7 +30,7 @@ describe('The address hash in client/src/route.ts', () => {
   });
 
   test('a hash that names nothing the page knows is the landing pane, not an error', () => {
-    for (const hash of ['#/chat/abc', '#/chat/0', '#/chat/-1', '#/chat/1.5', '#/chat', '#/chat/1/2', '#/doc', '#/github/x', '#/nope', '#/doc/%E0%A4%A']) {
+    for (const hash of ['#/chat/abc', '#/chat/0', '#/chat/-1', '#/chat/1.5', '#/chat', '#/chat/1/2', '#/doc', '#/github', '#/github/x', '#/nope', '#/doc/%E0%A4%A']) {
       assert.equal(parseRoute(hash), null, hash);
     }
   });
@@ -41,6 +41,6 @@ describe('The address hash in client/src/route.ts', () => {
     assert.deepEqual(routeOf({ ...closed, activeId: 7, boardOpen: 2 }), { kind: 'board', id: 2 });
     assert.deepEqual(routeOf({ ...closed, boardOpen: 2, docOpen: 'd' }), { kind: 'doc', id: 'd' });
     assert.deepEqual(routeOf({ ...closed, docOpen: 'd', agentsOpen: true, agentThread: 't' }), { kind: 'agents', thread: 't' });
-    assert.deepEqual(routeOf({ ...closed, agentsOpen: true, githubOpen: true }), { kind: 'github' });
+    assert.deepEqual(routeOf({ ...closed, agentsOpen: true, githubOpen: 4 }), { kind: 'github', id: 4 });
   });
 });
