@@ -188,7 +188,7 @@ export function BoardMenu({ label, entries, onClose }: { label: string; entries:
 }
 
 /** A button that opens a menu under it. With one choice it makes it at once. */
-function MenuButton({ label, icon, entries }: { label: string; icon: ReactNode; entries: MenuEntry[] }) {
+export function MenuButton({ label, icon, entries }: { label: string; icon: ReactNode; entries: MenuEntry[] }) {
   const [open, setOpen] = useState(false);
   const only = entries.length === 1 && entries[0] && 'onSelect' in entries[0] ? entries[0] : undefined;
   return (

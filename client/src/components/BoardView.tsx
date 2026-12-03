@@ -97,6 +97,7 @@ import {
   LaneIcon,
   LanesIcon,
   ListIcon,
+  MenuButton,
   ProposalFace,
   PullNumber,
   StateChip,
@@ -878,11 +879,22 @@ function BoardColumnView({
         isLocked: !!lock,
         onOpen: () => openCard(card.id),
       };
-      if (part === 'row') return <CardRow key={card.id} {...props} />;
+      const warnings = [...(same.has(card.id) ? ['Another card has this number. Renumber one of them.'] : []), ...(face && card.waits ? afterWarnings(card.waits) : [])];
+      if (part === 'row')
+        return (
+          <CardRow key={card.id} {...props}>
+            {warnings.map((w) => (
+              <small key={w} className="board-row-warning">
+                {w}
+              </small>
+            ))}
+          </CardRow>
+        );
       return (
         <CardFace key={card.id} {...props} text={card.failed ? undefined : excerpt(face ? withReviews(card.body, []) : card.body)}>
-          {same.has(card.id) && <Banner status="warning" title="Another card has this number. Renumber one of them." />}
-          {face && card.waits && afterWarnings(card.waits).map((w) => <Banner key={w} status="warning" title={w} />)}
+          {warnings.map((w) => (
+            <Banner key={w} status="warning" title={w} />
+          ))}
         </CardFace>
       );
     }
@@ -1099,9 +1111,8 @@ function BoardColumnView({
     const { status } = lane.starts;
     return kinds.map((kind) => ({ label: `New ${KIND_NAMES[kind]}`, onSelect: () => startAdding(kind, status) }));
   };
-  /** A lane's menu: how it sorts, whose cards it shows, folding it, and copying the board. On a phone it starts with the lane's new cards. */
+  /** A lane's menu: how it sorts, whose cards it shows, folding it, and copying the board. */
   const menuOf = (lane: LaneView): MenuEntry[] => [
-    ...(phone && addOf(lane) ? [...addOf(lane)!, null] : []),
     { heading: 'Sort by' },
     ...SORTS.filter(([sort]) => column === 'roadmap' || sort !== 'owner').map(([sort, label]) => ({
       label,
@@ -1204,7 +1215,11 @@ function BoardColumnView({
             {back}
             <h1 className="board-title">Board</h1>
             {roadmapOnly && layout === 'board' && (
-              <IconButton variant="ghost" label="Sort and show" icon={<DotsIcon />} onClick={() => setSheet(true)} />
+              <>
+                {/* The lanes are tabs here, with no heads, so the shown lane's + sits in the header. */}
+                {addOf(tabbed) && <MenuButton label={`New card in ${tabbed.name}`} icon={<PlusIcon width={18} height={18} />} entries={addOf(tabbed)!} />}
+                <IconButton variant="ghost" label={`More for ${tabbed.name}`} icon={<DotsIcon />} onClick={() => setSheet(true)} />
+              </>
             )}
           </header>
           <div className="board-controls">
@@ -1305,7 +1320,7 @@ function BoardColumnView({
             ))}
           </nav>
           <div className="board-lane-cards is-alone">{laneCards(tabbed, 'face')}</div>
-          {sheet && <BoardMenu label="Sort and show" entries={menuOf(tabbed)} onClose={() => setSheet(false)} />}
+          {sheet && <BoardMenu label={`More for ${tabbed.name}`} entries={menuOf(tabbed)} onClose={() => setSheet(false)} />}
         </>
       ) : (
         <BoardLanes>
