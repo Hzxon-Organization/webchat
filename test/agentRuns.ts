@@ -349,6 +349,9 @@ export function runTests(w: World) {
       { kind: 'command', title: 'npm test', label: 'Run the tests', detail: 'ok', at: 1 },
     ]);
     assert.equal(open.size, 0, 'the command left the open list with its output');
+    // A skill by its name, not the tool's arguments as JSON.
+    const skill = line('assistant', [{ type: 'tool_use', id: 't7', name: 'Skill', input: { skill: 'hzxon-prompting' } }]);
+    assert.deepEqual(claudeEvents(skill, '/w', open, 1), [{ kind: 'tool', title: 'Skill hzxon-prompting', at: 1 }]);
     const todo = line('assistant', [{ type: 'tool_use', id: 't3', name: 'TodoWrite', input: { todos: [{ content: 'Read', status: 'completed' }, { content: 'Fix', status: 'in_progress' }, { content: 'Test', status: 'pending' }] } }]);
     assert.deepEqual(claudeEvents(todo, '/w', open, 1), [{ kind: 'plan', title: 'Plan', detail: '[x] Read\n[~] Fix\n[ ] Test', at: 1 }]);
   });

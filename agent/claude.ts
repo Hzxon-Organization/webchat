@@ -190,6 +190,8 @@ function toolStep(name: string, input: Record<string, unknown>, cwd: string, at:
       return { kind: 'edit', title: file, detail: field('content'), at };
     case 'Edit':
       return { kind: 'edit', title: file, detail: `- ${field('old_string')}\n+ ${field('new_string')}`, at };
+    case 'Skill':
+      return { kind: 'tool', title: `Skill ${field('skill')}`, at };
     case 'TodoWrite': {
       const todos = Array.isArray(input.todos) ? (input.todos as Array<{ content?: unknown; status?: unknown }>) : [];
       return { kind: 'plan', title: 'Plan', detail: todos.map((t) => planLine(t.status, String(t.content ?? ''))).join('\n'), at };
