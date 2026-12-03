@@ -433,7 +433,7 @@ function AgentsSidebar({
             {waiting.map((t) => row(t, false, <AskIcon />, <span className="agents-row-end is-warn">{THREAD_STATE[t.state].label}</span>))}
           </>
         )}
-        {mine.length > 0 && <h3 className="agents-side-h">Chats by team</h3>}
+        {mine.length > 0 && <h3 className="agents-side-h">Teams</h3>}
         {mine.map((p) => {
           const isOpen = !closed[p.id];
           const own = byProject.get(p.id) ?? [];
@@ -596,6 +596,11 @@ function AddFolder({ agents, spaces, onClose }: { agents: UserDTO[]; spaces: Spa
   );
 }
 
+function greeting() {
+  const hour = new Date().getHours();
+  return hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+}
+
 /**
  * A new question (R-038): the box asks in one of the user's projects, about one of its repositories
  * or its board alone, or in No project, about one of the agent's folders or none, with the harness and model picked, in the user's own setup (D-165).
@@ -603,6 +608,7 @@ function AddFolder({ agents, spaces, onClose }: { agents: UserDTO[]; spaces: Spa
 function NewChat({ threads, spaces, onClose }: { threads: Thread[]; spaces: Spaces; onClose: () => void }) {
   const users = useAppState((s) => s.users);
   const meId = useAppState((s) => s.me?.id);
+  const myName = useAppState((s) => s.me?.displayName);
   const projects = useAppState((s) => s.projects);
   const docs = useAppState((s) => s.docs);
   const conversations = useAppState((s) => s.conversations);
@@ -686,6 +692,7 @@ function NewChat({ threads, spaces, onClose }: { threads: Thread[]; spaces: Spac
 
   const modelButton = harness && list && (
     <ModelButton
+      up
       list={list}
       value={{ harness, model }}
       effort={effort}
@@ -710,7 +717,10 @@ function NewChat({ threads, spaces, onClose }: { threads: Thread[]; spaces: Spac
       </header>
       <div className="agents-new-body">
         <AgentAsks />
-        <h1>What should your agent look at?</h1>
+        <h1>
+          {myName && <span className="agents-new-hello">{greeting()}, {myName.split(' ')[0]}</span>}
+          What should your agent look at?
+        </h1>
         <div className="agents-new-form">
           {/* A terminal's session, continued here, in the user's own setup (R-072). */}
           {agent && repo && listsSessions(seatFor(agent, repo)?.protocol ?? 0) && (
