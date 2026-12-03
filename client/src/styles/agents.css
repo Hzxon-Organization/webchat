@@ -738,6 +738,19 @@
   background: var(--panel);
 }
 
+/* The box floats at the foot of the timeline: the answers scroll under it and fade out above it. */
+.agents-session > .messages:not(.is-panel) {
+  padding-bottom: 0;
+}
+
+.messages > .composer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding: 24px 0 max(14px, env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, var(--chat-bg) 24px);
+}
+
 .composer-row.agents-pill:focus-within {
   border-color: var(--accent);
 }

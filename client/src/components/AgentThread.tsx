@@ -536,8 +536,7 @@ export function AgentThread({
       </RunPanel>
     );
   return (
-    <>
-      <div className="agents-session">
+    <div className="agents-session">
       {/* On a phone the details hide behind a button, which shows only there. */}
       {rail && (
         <button type="button" className="btn btn-ghost sm agents-details-toggle" onClick={() => setShowDetails(!showDetails)}>
@@ -546,17 +545,15 @@ export function AgentThread({
       )}
       <div className="messages" ref={list}>
         {rows}
+        {/* The box floats at the foot of the timeline, which scrolls under it. */}
+        <footer className="composer">{foot}</footer>
       </div>
       {rail && (
         <aside className={`agents-rail${showDetails ? ' is-open' : ''}`}>
           <SessionDetails thread={thread} />
         </aside>
       )}
-      </div>
-      <footer className="composer">
-        {foot}
-      </footer>
-    </>
+    </div>
   );
 }
 
