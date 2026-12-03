@@ -5,22 +5,6 @@ step 3 of "How to work here" in AGENTS.md says (D-163).
 
 ## Running
 
-### R-086: The board is the only place: drop the repository copy
-
-Status: Running in #412. Proposed 2026-12-03 by the owner.
-
-Why: students use only the board, and agents in WebChat already read the decisions and the taken
-numbers from it (D-116). The repository copy of D-117 served only readers outside WebChat, needed
-the owner's laptop awake, and put card text in plain text on GitHub. Its Link box also refused a
-repository with no folder on the laptop, though the agent reads only its own clone (#206).
-
-Scope: D-191. Remove the Link box, `linkOnWord`, the board import, and the sync loop's copy,
-proposal and claim parts, with `agent/board`. Keep `copyOf` for Copy as Markdown, run reports and
-picks by hand. This drops R-056 and R-070, and K-80 loses the path its fix named.
-
-Done when no page offers Link, the agent pushes nothing to a team's repository, and the tests,
-typecheck and build pass.
-
 ### R-085: Workspaces: any folder on a laptop, with its conversations
 
 Status: In review in #392. Proposed 2026-12-03 by the owner.
@@ -773,3 +757,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | R-081: Install the desktop app with one short command (D-173) | #366 |
 | K-100: The pane no longer offers Put to sleep (D-113) | #399 |
 | K-92: Two tests read the board's copies, which a docs-only change never tests: D-191 removed them | #412 |
+| R-086: The board is the only place: drop the repository copy (D-191) | #412 |

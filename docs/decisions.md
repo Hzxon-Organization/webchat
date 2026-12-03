@@ -2852,7 +2852,7 @@ sessions show no chip; a change to that undocumented line hides it for Claude Co
 
 ### D-191: The board is the only place, and no repository keeps a copy
 
-Status: Proposed 2026-12-03 in #412 (R-086). Supersedes D-117.
+Status: Accepted 2026-12-03 in #412 (R-086). Supersedes D-117.
 
 A team's roadmap and decisions live only on its board. The agent no longer imports a repository's
 entries, writes `docs/roadmap.md` and `docs/decisions.md` to `agent/board`, turns proposal files
