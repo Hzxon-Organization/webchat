@@ -10,7 +10,7 @@ import path from 'node:path';
 import { agentSocket } from '../agent/socket.ts';
 import { AppAgent, repoTs } from './agent.ts';
 import { Channel } from './channel.ts';
-import { appOrigin, BACKGROUND, badgeCount, debugPort, mayBridge, mayNavigate, mayOpenWindow, mayUse, menu, offlinePage, opensOutside, pairingFor, testPick } from './policy.ts';
+import { appOrigin, BACKGROUND, badgeCount, debugPort, mayBridge, mayNavigate, mayOpenWindow, mayUse, menu, offlinePage, opensOutside, pairingFor, socketProblem, testPick } from './policy.ts';
 
 // For work on the app, a local server; a packaged app ignores it.
 const origin = appOrigin(process.env.WEBCHAT_DESKTOP_URL, app.isPackaged);
@@ -25,6 +25,9 @@ if (port) app.commandLine.appendSwitch('remote-debugging-port', port);
 const home = process.env.WEBCHAT_AGENT_HOME ?? path.join(os.homedir(), '.webchat');
 const repo = path.join(app.getAppPath(), '..');
 const socket = process.env.WEBCHAT_SOCKET ?? agentSocket(home);
+// The channel would retry in silence forever.
+const unreachable = socketProblem(socket, process.platform);
+if (unreachable) console.error(unreachable);
 const agent = new AppAgent({
   // The release's agent program for this system, which the build puts beside the app; for work on the app, the repository's.
   argv: app.isPackaged ? [path.join(process.resourcesPath, process.platform === 'win32' ? 'webchat-agent.exe' : 'webchat-agent'), 'desktop'] : [...repoTs(repo), path.join(repo, 'agent', 'index.ts'), 'desktop'],
