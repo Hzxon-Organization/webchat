@@ -2676,13 +2676,15 @@ whose title hides that it bears on the card, and a read costs a round.
 
 ### D-177: In the desktop app, a folder picked in its own window connects at once
 
-Status: Accepted 2026-12-02 for R-082. It changes D-101 and D-168.
+Status: Accepted 2026-12-02 for R-082. It changes D-101 and D-168. Changed in #418.
 
 Add folder in WebChat.app offers This computer. The main process opens Electron's folder window,
 and writes the folder picked to its own agent's stdin, one line each. The agent marks it when it is
 a checkout of a GitHub repository, and says so in the owner's chat, with no connect request. Only
 the app holds that pipe, so neither the page, a harness nor another process can write a pick; the
 page can only open the window. Elsewhere `pick` and `webchat-agent connect` still need approval.
+The agent names its account to the app's page over the local channel, and the app passes that on
+only from the agent it runs, so This computer is that agent however it was paired.
 Why: someone picking a folder in the app's own window just said yes, so the approval added a click
 and taught them to approve without reading. Cost: an app beside an install-line agent runs none,
 so its button says to use that agent's. A page could open folder windows the owner did not ask for.
@@ -2870,6 +2872,15 @@ text. Cost: nobody outside WebChat sees a team's cards, and a pull request opene
 never moves its card. An old `agent/board` draft stays open until its owner closes it. Without the
 GitHub App no team links a repository, so neither the page nor the command finds a board.
 
+### D-192: People see "machine", never "laptop"
+
+Status: Proposed 2026-12-03 in #418.
+
+Every word a person reads about where an agent runs says "machine": the pages, the desktop app,
+the agent's answers and its command line. The agent's `laptop` data folder, the code's names and
+the prompts the agent writes for a harness keep "laptop". Why: an agent also runs on a desktop or a
+server, and Add folder, New project and the approval banners name the place a folder lives. Cost:
+code and screens use two words for one thing, as D-188 does, and the README still says "laptop".
 ### D-193: A project names one or more folders on one machine
 
 Status: Proposed 2026-12-03 in #419, for R-088. It changes D-185.

@@ -70,6 +70,10 @@ function open() {
   window.webContents.on('did-fail-load', (_event, code, _text, _url, mainFrame) => {
     if (mainFrame && code !== -3) void window.loadURL(offlinePage(origin));
   });
+  // The agent names its account once, when the channel connects: a page that loads later hears it here.
+  window.webContents.on('did-finish-load', () => {
+    if (self && mayBridge(window.webContents.mainFrame.origin, origin)) window.webContents.send('webchat:agent', 'self', self);
+  });
   // The Dock and taskbar show the unread count the page puts in its title.
   window.webContents.on('page-title-updated', (_event, title) => {
     const count = badgeCount(title);
@@ -157,7 +161,7 @@ ipcMain.handle('webchat:pair', async (event, text: unknown) => {
   if (!mayBridge(event.senderFrame?.origin, origin)) throw new Error('Only WebChat’s own page may pair this app’s agent.');
   const code = pairingFor(text, origin);
   if (!code) throw new Error('That is no pairing code from this WebChat.');
-  if (!(await agent.pair(code))) return { ok: false, text: 'An agent from the install line already runs on this laptop, so this app runs none. To pair that one, run the line above.' };
+  if (!(await agent.pair(code))) return { ok: false, text: 'An agent from the install line already runs on this machine, so this app runs none. To pair that one, run the line above.' };
   return { ok: true, text: 'This app’s agent has the code. Approve it here when it shows.' };
 });
 
@@ -173,23 +177,29 @@ ipcMain.handle('webchat:pickFolder', async (event) => {
   if (canceled || !dir) return { ok: false, text: '' };
   // The agent reads one folder per line.
   if (/[\r\n]/.test(dir)) return { ok: false, text: 'That folder’s name holds a line break. Rename it, then pick it again.' };
-  if (!agent.pick(dir)) return { ok: false, text: 'An agent from the install line runs on this laptop, so this app runs none. Choose the folder under that agent.' };
+  if (!agent.pick(dir)) return { ok: false, text: 'An agent from the install line runs on this machine, so this app runs none. In New project, pick that agent’s machine.' };
   // The folder as the agent lists it, home as ~ (`shown` in agent/pluginFiles.ts), so New project finds one it holds already (R-088).
   const folder = dir.startsWith(os.homedir() + path.sep) ? `~${dir.slice(os.homedir().length)}` : dir;
   return { ok: true, text: `Your agent connects ${path.basename(dir)} and says so in its chat.`, folder };
 });
 
 // The local channel (R-077): what the agent says goes only to windows that show the built-in origin.
+let self: unknown;
 const channel = new Channel({
   socket,
   heard: (method, params) => {
+    // Only this app's own agent is This computer: one from the install line takes no picks (D-177).
+    if (method === 'self') {
+      if (!agent.running) return;
+      self = params;
+    }
     for (const window of BrowserWindow.getAllWindows()) if (mayBridge(window.webContents.mainFrame.origin, origin)) window.webContents.send('webchat:agent', method, params);
   },
 });
 
 // The page hands its agent a message as the server stored it, which the server delivers too.
 ipcMain.handle('webchat:deliver', (event, message: unknown) => {
-  if (!mayBridge(event.senderFrame?.origin, origin)) throw new Error('Only WebChat’s own page may talk to this laptop’s agent.');
+  if (!mayBridge(event.senderFrame?.origin, origin)) throw new Error('Only WebChat’s own page may talk to this machine’s agent.');
   channel.deliver(message);
 });
 

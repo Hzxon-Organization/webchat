@@ -165,7 +165,7 @@ export function AgentBrief({ brief }: { brief: NonNullable<State['agentBrief']> 
             <HarnessPicker list={list} value={harness} onChange={pick} />
             {!blocked && seat?.noFolder && (
               <p className="agents-hint">
-                Your laptop has no copy of {short(seat.repo)} yet. Your agent asks you before it clones it.
+                Your machine has no copy of {short(seat.repo)} yet. Your agent asks you before it clones it.
               </p>
             )}
             {blocked && <Banner status="warning" title={blocked} />}

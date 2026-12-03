@@ -78,7 +78,7 @@ test('answers through Codex app-server, one process for a session, and resumes i
     const harness = codexHarness(program, dir);
     harnesses.push(harness);
     assert.equal(await harness.refusal(), undefined);
-    assert.equal(await codexHarness('', dir).refusal(), 'I cannot find Codex on this laptop.');
+    assert.equal(await codexHarness('', dir).refusal(), 'I cannot find Codex on this machine.');
     assert.deepEqual(await turn(harness, false, 'What does sum.js do?'), { reply: 'It adds.' }, 'a null for a left-out field is dropped');
     assert.deepEqual(await turn(harness, true, 'And again?'), { reply: 'It adds.' });
     // A restart keeps the thread of each session.

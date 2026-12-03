@@ -339,7 +339,7 @@ export function codexHarness(program: string, dataDir: string): Harness {
     // Its workspace-write sandbox keeps `.git` and the git folder read-only (codex-rs/core/README.md).
     commits: false,
     async refusal() {
-      if (!program) return 'I cannot find Codex on this laptop.';
+      if (!program) return 'I cannot find Codex on this machine.';
     },
     // Codex reads both on every turn, whatever the owner chose: its config has no switch for them.
     offers: () => ({ instructions: path.join(home, 'AGENTS.md'), skills: path.join(os.homedir(), '.agents', 'skills'), knobs: ['own'], ...(models?.length && { models }), ...(efforts && { efforts }) }),

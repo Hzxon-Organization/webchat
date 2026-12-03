@@ -57,6 +57,11 @@ export class AppAgent {
     return this.start(code);
   }
 
+  /** Whether this app runs the agent, rather than one from the install line. */
+  get running() {
+    return Boolean(this.child);
+  }
+
   /**
    * Hands the agent a folder its owner picked in the app's folder window, on the agent's stdin, which
    * only this app holds (D-177). False when this app runs no agent.

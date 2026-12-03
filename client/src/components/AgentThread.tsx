@@ -206,7 +206,7 @@ export function AgentThread({
   let waiting: string;
   if (stopping) waiting = 'Stopping…';
   else if (!seat?.online) {
-    waiting = `Your laptop isn’t answering, so no answer can come yet. ${WAKE} If this waits more than 10 minutes, your agent will ask you to send it again.`;
+    waiting = `Your machine isn’t answering, so no answer can come yet. ${WAKE} If this waits more than 10 minutes, your agent will ask you to send it again.`;
   } else {
     const minutes = Math.floor(
       (now - (thread.messages.findLast((m) => m.senderId === meId && !isCancel(m))?.createdAt ?? thread.last)) / 60_000,
@@ -601,7 +601,7 @@ function WhereItRuns({ thread, seat, setup }: { thread: Thread; seat: Seat | und
         </span>
       )}
       {seat && (
-        <span title="Its laptop">
+        <span title="Its machine">
           <LaptopIcon />
           {seat.agent.displayName}
         </span>

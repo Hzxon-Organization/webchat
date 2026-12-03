@@ -45,7 +45,7 @@ const GIB = 2 ** 30;
 
 /** What `status`, `doctor`, setup and the room's old services say on a laptop that has the locked room (D-166). */
 export const ROOM_GONE =
-  'This laptop has the agent’s locked room from an earlier release, which is out of use. Run `webchat-agent uninstall`: it asks for your administrator password one last time. Then run the line in WebChat’s Connect dialog to pair again.';
+  'This machine has the agent’s locked room from an earlier release, which is out of use. Run `webchat-agent uninstall`: it asks for your administrator password one last time. Then run the line in WebChat’s Connect dialog to pair again.';
 
 /** One line of the summary. `needs` names the harness setup would install for a `todo`. */
 interface Row {
@@ -305,7 +305,7 @@ async function updaterRow(home: string): Promise<Row> {
 async function checks(home: string, layout: Layout, server?: string) {
   const said = await askAgent(home);
   const [system, service, git, gh, disk, network, { rows: harnesses, found }, agent, updater] = await Promise.all([systemRow(), serviceRow(), gitRow(), ghRow(), diskRow(), networkRow(server ?? said?.server), harnessRows(home, said), agentRow(home, said), updaterRow(home)]);
-  const room: Row[] = roomThere(layout) ? [{ level: 'fail', text: 'Locked room: this laptop has the agent’s locked room from an earlier release.', fix: ROOM_GONE }] : [];
+  const room: Row[] = roomThere(layout) ? [{ level: 'fail', text: 'Locked room: this machine has the agent’s locked room from an earlier release.', fix: ROOM_GONE }] : [];
   return { found, rows: [...room, system, service, git, gh, disk, network, ...harnesses, agent, updater] };
 }
 
@@ -411,7 +411,7 @@ export async function setup(pasted: string | undefined, { home, program, ask = a
   if (!server) throw new Error('Paste the whole code that WebChat shows: webchat-agent setup <code>.');
   const pathEnv = (process.env.PATH = servicePath(await loginPath(), os.homedir()));
   const { rows, found } = await checks(home, layout, server);
-  console.log('This laptop:');
+  console.log('This machine:');
   show(rows);
   if (rows.some((row) => row.level === 'fail')) throw new Error('Fix what failed above, then run setup again. Nothing was changed.');
 
@@ -494,7 +494,7 @@ export async function uninstall(home: string, ask = confirm, { layout = defaultL
   const found = await inspectRoom(layout, look);
   if ([found.user, found.group, found.ipc].includes('foreign')) throw new Error(`${layout.user} or ${layout.ipcGroup} is not an account setup made, so setup leaves it alone. Nothing was removed.`);
   const room = found.user !== 'none' || found.ipc !== 'none' || roomThere(layout);
-  if (!(await ask(`This stops the agent on this laptop and deletes its keys${room ? `, the locked room with its account ${layout.user}, and the agent’s copies of your repositories there. The room needs your administrator password` : ''}. Continue? [y/N] `))) throw new Error('Nothing was removed.');
+  if (!(await ask(`This stops the agent on this machine and deletes its keys${room ? `, the locked room with its account ${layout.user}, and the agent’s copies of your repositories there. The room needs your administrator password` : ''}. Continue? [y/N] `))) throw new Error('Nothing was removed.');
   if (room) {
     const stopSudo = given ? () => undefined : await openSudo();
     try {
@@ -506,7 +506,7 @@ export async function uninstall(home: string, ask = confirm, { layout = defaultL
   await removeServices();
   // What the agent keeps in its folder, and what a laptop from before the room kept there.
   await Promise.all([...['bin', 'laptop', 'runner', 'agent.log', 'update.log', path.basename(agentSocket(home))].map((name) => path.join(home, name)), linkFile()].map((file) => fs.rm(file, { recursive: true, force: true })));
-  console.log('Removed the agent’s services and its account on this laptop.');
-  console.log('The agent stays in WebChat until you remove it under Coding agents. The repositories it cloned in ~/WebChat stay on this laptop.');
+  console.log('Removed the agent’s services and its account on this machine.');
+  console.log('The agent stays in WebChat until you remove it under Coding agents. The repositories it cloned in ~/WebChat stay on this machine.');
   if (room) console.log('The room’s own GitHub login is signed out here, but it stays valid on GitHub until you revoke it: github.com/settings/applications, under Authorized OAuth Apps. Revoking “GitHub CLI” there revokes every `gh` login of that account, your own included.');
 }

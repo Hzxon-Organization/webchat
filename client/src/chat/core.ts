@@ -33,7 +33,7 @@ import {
   syncPushSubscription,
 } from '../push';
 import { keyedQueue } from '../queue';
-import { agentChats, agentOf, threadCard, threadsOf } from '../agents';
+import { agentChats, agentOf, rememberAppAgent, threadCard, threadsOf } from '../agents';
 import { actions, chatTitle, localEditCount, loudUnread, reloadPath, senderName, store, type State } from '../store';
 
 
@@ -834,6 +834,8 @@ export function sendMessage(conversationId: number, body: string, urgent: boolea
  * which only shows (R-080). When the app loses the agent, the live sessions go.
  */
 async function fromAgent(method: string, params: unknown) {
+  // The device's, not the session's, so it holds before sign-in too.
+  if (method === 'self') return rememberAppAgent(Number((params as { id?: unknown } | null)?.id));
   if (!running || method === 'closed') return actions.live(null);
   if (method === 'live') {
     const live = readLive(params);

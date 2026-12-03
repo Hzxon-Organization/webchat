@@ -154,7 +154,7 @@ export function AgentsView() {
           <div className="agents-new">
             <h1>Connect your coding agent</h1>
             <p className="agents-empty">
-              Your coding agent is Claude Code, Codex or another harness on your laptop. It answers your questions about
+              Your coding agent is Claude Code, Codex or another harness on your machine. It answers your questions about
               your team’s code and works on the roadmap cards you hand it.
             </p>
             <button type="button" className="btn btn-primary" onClick={() => setDialog('connect')}>
@@ -555,7 +555,7 @@ function NewChat({ threads, spaces, onClose }: { threads: Thread[]; spaces: Spac
     : agent.lastSeen === null
       ? STARTING
       : outside && !repo && !folder?.workspace && !asksAnywhere(agent.protocol)
-        ? 'Your agent is too old to answer with no folder. Run webchat-agent setup in a terminal on your laptop to update it.'
+        ? 'Your agent is too old to answer with no folder. Run webchat-agent setup in a terminal on your machine to update it.'
         : blockedBy(seatFor(agent, repo ?? ''));
   const loading = !!project && !linked[project.id];
   // Until a project's repositories load, the box speaks of code, as most questions are about it.

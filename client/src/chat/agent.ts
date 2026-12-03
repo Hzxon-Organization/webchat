@@ -106,7 +106,7 @@ export async function makeProject(agentId: number, project: { workspace: string;
 
 /** Has the user's agent open a folder window on its laptop, for New project; the folder picked comes back as a connect request to approve. */
 export async function pickFolder(agentId: number) {
-  await sendContent(await startDirectChat(agentId), { text: 'Choose a folder on this laptop', pick: { sentAt: Date.now() } }, false);
+  await sendContent(await startDirectChat(agentId), { text: 'Choose a folder on this machine', pick: { sentAt: Date.now() } }, false);
 }
 
 /** Replies in a conversation with an agent, or stops its turn. Both name the prompt's client id (D-102). */

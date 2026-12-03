@@ -25,7 +25,7 @@ export function TerminalSessions({ agent, project, repo }: { agent: UserDTO; pro
     );
   if (!answer) return <p className={styles.muted}>Asking your agent for its sessions in {repo}…</p>;
   if (!answer.harness) return <p className={styles.muted}>Turn on your own setup for a coding agent in my settings to go on with a terminal’s session here.</p>;
-  if (!answer.sessions.length) return <p className={styles.muted}>No sessions of {answer.harness} in {repo} on your laptop.</p>;
+  if (!answer.sessions.length) return <p className={styles.muted}>No sessions of {answer.harness} in {repo} on your machine.</p>;
   return (
     <List header={`${answer.harness} sessions in ${repo}`} isFlush>
       {answer.sessions.map((s) => (

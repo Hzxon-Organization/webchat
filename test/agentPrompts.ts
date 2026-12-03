@@ -174,7 +174,7 @@ export function promptTests(w: World) {
     const restarted = new Conversations(agent, file, answer);
     await restarted.load();
     await restarted.recover();
-    assert.deepEqual(await said(), [[{ kind: 'failed', to: cut.root }, 'I stopped, because Claude Code closed on your laptop. Send it again.']]);
+    assert.deepEqual(await said(), [[{ kind: 'failed', to: cut.root }, 'I stopped, because Claude Code closed on your machine. Send it again.']]);
     const [saved] = JSON.parse(await fs.readFile(file, 'utf8'));
     assert.ok(!saved.working && saved.session !== cut.session, 'a fresh session');
   });
