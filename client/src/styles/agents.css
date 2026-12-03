@@ -135,14 +135,20 @@
 
 /* A session reads as one centered column of 768 pixels, as a coding agent's app lays out a thread. */
 @media (min-width: 761px) {
-  .agents-window .messages,
+  .agents-window .messages {
+    padding-inline: 0;
+  }
+
+  /* The column's padding goes on the rows, so the reply box can measure the timeline's own width. */
+  .agents-window .messages > div,
   .agents-window .composer {
     padding-inline: max(6%, calc((100% - 768px) / 2));
   }
 
-  /* The reply box takes 75% of the pane, past the messages' column when the pane is wide. */
+  /* The reply box takes 75% of the timeline, which the details rail narrows. */
   .agents-window .messages > .composer {
-    margin-inline: calc(50% - 37.5cqw);
+    margin-inline: 12.5%;
+    padding-inline: 0;
   }
 }
 
@@ -557,8 +563,6 @@
 }
 
 .agents-main {
-  /* The reply box sizes itself from this pane, not from the column it sits in. */
-  container-type: inline-size;
   flex: 1;
   min-width: 0;
   min-height: 0;
