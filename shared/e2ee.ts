@@ -572,7 +572,7 @@ export function readRun(raw: Record<string, unknown> | undefined): RunDTO | unde
     return { kind: 'fix', request: raw.request, sentAt: raw.sentAt, ...(note && { note }), ...(isId(raw.review) && { review: raw.review }) };
   }
   if (raw.kind === 'clone') {
-    return isId(raw.request) && isId(raw.sentAt) && typeof raw.repo === 'string' && isRepoName(raw.repo) ? { kind: 'clone', request: raw.request, repo: raw.repo, sentAt: raw.sentAt } : undefined;
+    return isId(raw.request) && isId(raw.sentAt) && typeof raw.repo === 'string' && isRepoName(raw.repo) ? { kind: 'clone', request: raw.request, repo: raw.repo, sentAt: raw.sentAt, ...((raw.pick === 'parent' || raw.pick === 'checkout') && { pick: raw.pick }) } : undefined;
   }
   const kind = REPORT_KINDS.find((k) => k === raw.kind);
   if (!kind || !isId(raw.request)) return;
@@ -621,7 +621,7 @@ export function readPrompt(raw: Record<string, unknown> | undefined): PromptDTO 
     const about = readAbout(raw.about);
     return { kind: 'events', to, events: readEvents(raw.events), ...(about && { about }) };
   }
-  if (raw.kind === 'clone') return typeof raw.repo === 'string' && isRepoName(raw.repo) && isId(raw.sentAt) ? { kind: 'clone', to, repo: raw.repo, sentAt: raw.sentAt } : undefined;
+  if (raw.kind === 'clone') return typeof raw.repo === 'string' && isRepoName(raw.repo) && isId(raw.sentAt) ? { kind: 'clone', to, repo: raw.repo, sentAt: raw.sentAt, ...((raw.pick === 'parent' || raw.pick === 'checkout') && { pick: raw.pick }) } : undefined;
   if (raw.kind !== 'answer') return;
   const card = readDraft(raw.card as Record<string, unknown> | undefined);
   return card ? { kind: 'answer', to, card } : { kind: 'answer', to };

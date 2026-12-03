@@ -98,6 +98,8 @@ export interface RunFix {
   sentAt: number;
 }
 
+export type ClonePick = 'parent' | 'checkout';
+
 /**
  * The owner has their agent clone a repository its laptop has no folder for, after a "nocopy"
  * report on the request; the run that waits for it then goes on (R-036, D-108). The agent heeds
@@ -108,6 +110,11 @@ export interface RunClone {
   request: number;
   repo: string;
   sentAt: number;
+  /**
+   * The owner picks a folder in a folder window on the laptop instead of the clone root: `parent` to
+   * clone into, or `checkout` to use as the repository's folder, with no clone.
+   */
+  pick?: ClonePick;
 }
 
 /** A board card's status line, without "Status:" and its final period (D-082). */
@@ -158,7 +165,7 @@ export type PromptDTO =
   // The agent's laptop has no folder of the prompt's repository, and the turn waits for a clone; the
   // owner's clone has it made; a note says what the agent does meanwhile, and changes no state (R-036).
   | { kind: 'nocopy'; to: string }
-  | { kind: 'clone'; to: string; repo: string; sentAt: number }
+  | { kind: 'clone'; to: string; repo: string; sentAt: number; pick?: ClonePick }
   | { kind: 'note'; to: string };
 
 /** A session's permission mode in the user's own setup, as Claude Code names them (R-072). */
