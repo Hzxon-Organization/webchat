@@ -15,20 +15,20 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { pairingId, textHash } from '../shared/e2ee.ts';
-import { cardsOf, copyOf, entriesOf, proposalOf, readCard, usernamesOf, type DocSection } from '../shared/board.ts';
-import { AGENT_LEVEL, isHeld, isRepoName, LIMITS, WORKSPACE_ID, setupWords, type BoardSyncDTO, type CardDraftDTO, type DocDTO, type HarnessState, type AskDTO, type PairingPick, type ProjectDTO, type ProjectReposDTO, type RunFix, type MessageDTO, type RunRequest, type SessionAboutDTO, type SessionEventDTO, type SetupChoice, type WorkspaceDTO } from '../shared/types.ts';
+import { cardsOf, proposalOf, readCard, usernamesOf, type DocSection } from '../shared/board.ts';
+import { AGENT_LEVEL, isHeld, isRepoName, LIMITS, WORKSPACE_ID, setupWords, type DocDTO, type HarnessState, type AskDTO, type PairingPick, type ProjectDTO, type ProjectReposDTO, type RunFix, type MessageDTO, type RunRequest, type SessionAboutDTO, type SessionEventDTO, type SetupChoice, type WorkspaceDTO } from '../shared/types.ts';
 import { ApiError } from './api.ts';
 import { AgentClient, checkInEvery, readPairing, SYNC_INTERVAL_MS, type OpenedMessage, type TakenRequest } from './client.ts';
 import { Conversations, type Answerer, type Conversation } from './conversations.ts';
 import { LocalBench, NO_RUNNER, PrerequisitesMissing, type Bench, type Folder, type HarnessInfo } from './bench.ts';
 import { SANDBOX, turnSetup } from './harness.ts';
 import { Keep } from './keep.ts';
-import { Permits, SEND_GAP_MS } from './permits.ts';
+import { Permits } from './permits.ts';
 import { messageOf, REQUEST_TTL_MS, Runs, type Runner, type RunResult } from './runs.ts';
-import { type AgentStatus, type Answer, type Asked, type BoardCopy, type Filed, type Overlap, type Place, type Planned, type PluginOptions, type Pull, type PullView, type Watched, type Who } from './pluginTypes.ts';
+import { type AgentStatus, type Answer, type Asked, type Filed, type Overlap, type Place, type Planned, type PluginOptions, type Pull, type PullView, type Watched, type Who } from './pluginTypes.ts';
 import { cardKey, choiceOf, choosers, overlaps, stackedLine, type Pull as Footprint } from '../shared/overlap.ts';
 import { ANSWER, CHECK, REPLY, TALK } from './pluginSchemas.ts';
-import { OWNER, afterReads, boardIndex, cardAsk, checkBrief, fence, fixBrief, goBrief, inParts, namedIn, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, workBrief } from './briefs.ts';
+import { OWNER, afterReads, boardIndex, cardAsk, checkBrief, fence, fixBrief, goBrief, namedIn, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, workBrief } from './briefs.ts';
 import { draftsOf, line, strings } from './drafts.ts';
 import { freeLock, markOf, noCopy, spaceMarkOf, readState, shown, takeLock, writeState } from './pluginFiles.ts';
 export { line } from './drafts.ts';
@@ -54,7 +54,6 @@ const FAILED = new Set(['FAILURE', 'TIMED_OUT', 'STARTUP_FAILURE', 'ERROR']);
 const PULL_FIELDS = 'state,isDraft,headRefOid,mergeable,statusCheckRollup,reviews,comments,updatedAt';
 
 /** The branch a board's copy goes to, in one draft pull request (R-040, D-117). */
-const BOARD_BRANCH = 'agent/board';
 
 /** A run's branch name from its card, as `agent/<slug>`. */
 const slugOf = (text: string) =>
@@ -134,13 +133,6 @@ export class Plugin {
   private readonly keep: Keep;
   /** The commit of each folder's default branch that was last sent into it, so only what is new goes next. */
   private readonly sent = new Map<string, string>();
-  /** Each linked board's copy, by project. Kept on disk. */
-  private copies: Record<number, BoardCopy> = {};
-  private copying = false;
-  /** Each linked board's cards at the versions last read, when origin and GitHub were last looked at, and the proposal files that came to nothing. */
-  private readonly cards = new Map<number, { versions: string; roadmap: Array<{ doc: string; section: string; text: string; stands: string }>; decisions: Array<{ doc: string; section: string; text: string }> }>();
-  private readonly looked = new Map<number, number>();
-  private readonly skipped = new Set<string>();
   /** Each `webchat-agent card` that waits for its owner to add its draft, by the draft's client id (R-044). */
   private readonly adding = new Map<string, (card: string) => void>();
 
@@ -242,7 +234,6 @@ export class Plugin {
     await this.conversations.load();
     this.watched = await readState<Watched[]>(this.file('pulls.json'), []);
     this.plans = await readState<Planned[]>(this.file('plans.json'), []);
-    this.copies = await readState<Record<number, BoardCopy>>(this.file('boards.json'), {});
     // Sessions from before R-036 watched their drafts in each repository's folder.
     const old = (await fs.readdir(path.join(dataDir, 'repos')).catch(() => [] as string[])).map((name) => path.join(dataDir, 'repos', name, 'pulls.json'));
     for (const file of old) this.watched.push(...(await readState<Watched[]>(file, [])));
@@ -458,7 +449,6 @@ export class Plugin {
         void this.refreshHarnesses().then(() => this.updateLevel()).then(() => this.pollPulls()).catch(log);
         void this.conversations!.sweep().catch(log);
         this.permits!.sweep(new Set([...this.watched, ...this.plans].flatMap((p) => (p.session ? [p.session] : []))));
-        void this.syncBoards().catch(log);
       }, 60_000),
     ];
     const every = () => {
@@ -529,43 +519,6 @@ export class Plugin {
     const busy = await this.sleep();
     const when = busy.length ? `once I finish ${busy.join(' and ')}` : 'now';
     await this.client!.send(message.conversationId, { text: `I go to sleep ${when}. To wake me, ${WAKE}.` });
-  }
-
-  private saveCopies() {
-    return writeState(this.file('boards.json'), JSON.stringify(this.copies, null, 2));
-  }
-
-  /**
-   * Answers its owner's ask to link a board to a repository with the repository's entries, for their
-   * page to import once (R-040, D-117): its docs as the default branch has them, with the entries
-   * not folded in yet, in parts that each fit a message. Those files count as proposals handled, so
-   * the first copy drops them.
-   */
-  private async linkOnWord(message: OpenedMessage) {
-    const ask = message.content!.board as Extract<BoardSyncDTO, { kind: 'link' }>;
-    if (!this.fromOwner(message, ask.sentAt)) return;
-    const to = message.clientId!;
-    const folder = this.folderOf(ask.repo);
-    if (!folder || !this.usable(folder)) {
-      const text = `${noCopy(ask.repo)} Ask me about it under Coding agents, and I offer to clone it.`;
-      return void (await this.client!.send(message.conversationId, { text, board: { kind: 'failed', to } }));
-    }
-    const { ref } = await this.keep.fetch(ask.repo);
-    const entries = new Map<string, string>();
-    const handled: BoardCopy['proposals'] = {};
-    for (const { path: file, blob } of await this.keep.docFiles(ask.repo, ref)) {
-      // A proposal named by a short name stays one; an entry not folded in yet is named by its id (D-106).
-      const pending = !/\/(roadmap|decisions)\.md$/.test(file);
-      if (pending && !/\/[DRKQ]-\d+\.md$/.test(file)) continue;
-      for (const entry of entriesOf(file.startsWith('docs/decisions') ? 'decisions' : 'roadmap', await this.keep.show(ask.repo, blob))) entries.set(readCard(entry)!.id, entry);
-      if (pending) handled[file] = { blob, draft: '', added: true };
-    }
-    this.copies[ask.project] = { repo: ask.repo, seen: '', moved: Date.now(), proposals: handled };
-    await this.saveCopies();
-    const parts = inParts([...entries.values()]);
-    for (const [i, part] of parts.entries()) {
-      await this.client!.send(message.conversationId, { text: `The entries of ${ask.repo}, part ${i + 1} of ${parts.length}`, board: { kind: 'entries', to, part: i + 1, parts: parts.length, entries: part } });
-    }
   }
 
   /** The owner's direct chat with this agent, where they send what the agent acts on. */
@@ -692,14 +645,11 @@ export class Plugin {
     }
   }
 
-  /** Notes that its owner added a proposal's draft to the board, so the next copy drops its file (R-040). */
+  /** Notes that its owner added a draft of `webchat-agent card` to the board, which hands the command its number (R-044). */
   private async proposalAdded(message: OpenedMessage) {
     if (!this.ownersOwn(message)) return;
-    const proposals = Object.values(this.copies).flatMap((c) => Object.values(c.proposals));
     const { draft, card } = message.content!.added!;
-    for (const proposal of proposals) if (proposal.draft === draft) proposal.added = true;
     this.adding.get(draft)?.(card);
-    await this.saveCopies();
   }
 
   /**
@@ -714,14 +664,17 @@ export class Plugin {
     if (!client || !this.runs || chat === undefined) throw new Error(`Your agent is not serving, so it cannot send the draft. ${this.problem}`);
     const folder = this.folderOf(repo);
     if (!folder || !this.usable(folder)) throw new Error(`${noCopy(repo)} Connect it first: see \`webchat-agent connect\`.`);
-    const project = Number(Object.entries(this.copies).find(([, c]) => c.repo.toLowerCase() === repo.toLowerCase())?.[0]);
-    if (!project) throw new Error(`No board in WebChat is linked to ${repo}, so nothing can number a card. Merge the file as a proposal instead.`);
+    // The board of the team that links the repository numbers the card (D-050, D-191).
+    const owned = client.projects.filter((p) => p.ownerId === client.owner && p.memberIds.includes(client.id));
+    const links = await Promise.all(owned.map((p) => client.request<ProjectReposDTO>('GET', `/projects/${p.id}/repos`).then((view) => view.repos.some((r) => r.repo.toLowerCase() === repo.toLowerCase()))));
+    const project = owned.find((_, i) => links[i])?.id;
+    if (!project) throw new Error(`No team of yours links ${repo} in WebChat, so no board can number a card. Link it on the team's Pull requests page first.`);
     const proposal = proposalOf(file, text);
     if (!proposal) throw new Error('That file holds no card: it starts with a heading such as `### R: Title`.');
-    if (proposal.id) throw new Error(`That file changes ${proposal.id}, which has its number: merge it as a proposal.`);
+    if (proposal.id) throw new Error(`That file changes ${proposal.id}, which has its number: change it on the board.`);
     // A draft is an idea, an issue or a decision; a question has no draft (D-104).
     const kind = ({ R: 'idea', K: 'issue', D: 'decision' } as const)[proposal.kind as 'R' | 'K' | 'D'];
-    if (!kind) throw new Error('A question goes on the board as a file: merge it as a proposal.');
+    if (!kind) throw new Error('A question has no draft: add it on the board.');
     const conversation: Conversation = { root: randomUUID(), chat, repo, project, session: randomUUID(), answered: false, last: Date.now() };
     const input = [
       `Your owner wrote this card in a terminal session and wants it on the board. Check it, then put it in drafts as one new ${kind},`,
@@ -750,84 +703,6 @@ export class Plugin {
     return { text: `Your owner added ${card}. Claim it with scripts/claim.sh, and leave ${file} out of the pull request.${split}${said}`, card };
   }
 
-  /**
-   * Keeps each linked board's repository docs as its copy, for the projects its owner owns (R-040,
-   * D-117). Once a board stayed unchanged for 10 minutes, it renders both columns and commits them
-   * to `agent/board`, in one draft pull request it keeps open; it never pushes main and never
-   * forces (D-092). It also sends each proposal file the default branch gained as a card draft, and
-   * names the cards that open pull requests claim, whose status the owner's page then sets. A
-   * repository that two boards link copies only the first.
-   */
-  async syncBoards(now = Date.now()) {
-    const client = this.client!;
-    const chat = this.ownerChat();
-    if (this.copying || chat === undefined || (await this.refusal())) return;
-    this.copying = true;
-    const before = JSON.stringify(this.copies);
-    try {
-      const taken = new Set<string>();
-      for (const project of client.projects) {
-        // A board that fails, as one whose repository refuses the push, leaves the boards after it copied.
-        try {
-          if (project.ownerId !== client.owner || !project.memberIds.includes(client.id)) continue;
-          const docs = await client.boardDocs(project.id);
-          const title = docs.roadmap?.title;
-          // Only the project's owner links its board (R-040).
-          const repo = title?.authorId === client.owner ? (await client.openDoc(docs.roadmap!, title))?.repo : undefined;
-          if (!repo || taken.has(repo.toLowerCase())) continue;
-          taken.add(repo.toLowerCase());
-          let copy = this.copies[project.id];
-          if (copy?.repo !== repo) copy = this.copies[project.id] = { repo, seen: '', moved: now, proposals: {} };
-          // The members are in it too, as who is among them decides which statuses stand.
-          const versions = `${docs.roadmap!.version}:${docs.decisions?.version ?? 0}:${project.memberIds.join()}`;
-          if (versions !== copy.seen) Object.assign(copy, { seen: versions, moved: now });
-          const due = copy.moved > 0 && now - copy.moved >= 10 * 60_000;
-          // Origin and GitHub are looked at every 5 minutes, or when a copy is due.
-          if (!due && now - (this.looked.get(project.id) ?? 0) < 5 * 60_000) continue;
-          const folder = this.folderOf(repo);
-          if (!folder || !this.usable(folder) || !(await signedIn())) continue;
-          this.looked.set(project.id, now);
-          const { roadmap, decisions } = await this.columns(project, versions, docs);
-          const { ref } = await this.keep.fetch(repo);
-          await this.sendClaims(project.id, copy, roadmap, chat);
-          if (due) {
-            await this.pushCopy(copy, ref, { roadmap: copyOf('roadmap', roadmap.map((c) => c.stands)), decisions: copyOf('decisions', decisions.map((c) => c.text)) });
-            copy.moved = 0;
-          }
-          // Last, as a backlog of them can take the round long and run into the send limit (K-71).
-          await this.sendProposals(project.id, copy, ref, [...roadmap, ...decisions], chat);
-        } catch (error) {
-          log(error);
-        }
-      }
-    } finally {
-      this.copying = false;
-      if (JSON.stringify(this.copies) !== before) await this.saveCopies();
-    }
-  }
-
-  /**
-   * A board's cards, read again only when a column changed: each read fetches and opens every card (R-040).
-   * A read that fails throws and is not kept, as the copy of a column read as empty deletes every entry.
-   */
-  private async columns(project: ProjectDTO, versions: string, docs: { roadmap?: DocDTO; decisions?: DocDTO }) {
-    const kept = this.cards.get(project.id);
-    if (kept?.versions === versions) return kept;
-    const [roadmap, decisions] = await Promise.all([this.roadmapOf(project, docs.roadmap), this.cardsOf(docs.decisions)]);
-    this.cards.set(project.id, { versions, roadmap, decisions });
-    return { roadmap, decisions };
-  }
-
-  /**
-   * The Roadmap's cards as every page reads them (the card-owner decision), without the ones whose
-   * removal stands: each with its text as written, which a draft's hash reads (D-105), and the text
-   * that stands, which the copy writes.
-   */
-  private async roadmapOf(project: ProjectDTO, doc?: DocDTO) {
-    if (!doc) return [];
-    return (await this.roadmapCards(project, await this.client!.cardSections(doc))).map((c) => ({ doc: doc.id, section: c.id, text: c.written.trim(), stands: c.text.trim() }));
-  }
-
   /** The Roadmap's cards from their sections, with each card's owner and every member's word on it, as every page reads them. */
   private roadmapCards(project: ProjectDTO, sections: DocSection[]) {
     const client = this.client!;
@@ -837,84 +712,6 @@ export class Plugin {
   /** A column's cards, each with its place, or none for a board without the column. */
   private async cardsOf(doc?: DocDTO) {
     return doc ? (await this.client!.sections(doc)).map((s) => ({ doc: doc.id, section: s.id, text: s.text.trim() })) : [];
-  }
-
-  /**
-   * Sends each proposal file the default branch gained under `docs/roadmap/` or `docs/decisions/` as
-   * a card draft, once per version of the file (R-040). A change names its card on the board, with
-   * the hash of its text, as an agent's draft does (D-104). A new card whose title the board has
-   * already came to the board, though this laptop's record may not know it (K-71). The sends are
-   * paced under the server's limit, and one it refuses anyway leaves the rest to the next round.
-   */
-  private async sendProposals(project: number, copy: BoardCopy, base: string, cards: Array<{ doc: string; section: string; text: string }>, chat: number) {
-    const titleOf = (title: string) => title.trim().toLowerCase();
-    const titles = new Set(cards.flatMap((c) => readCard(c.text)?.title ?? []).map(titleOf));
-    let sent = 0;
-    for (const { path: file, blob } of await this.keep.docFiles(copy.repo, base)) {
-      if (/\/(roadmap|decisions)\.md$/.test(file) || copy.proposals[file]?.blob === blob || this.skipped.has(`${file}:${blob}`)) continue;
-      const proposal = proposalOf(file, await this.keep.show(copy.repo, blob));
-      const card = proposal?.id ? cards.find((c) => readCard(c.text)?.id === proposal.id) : undefined;
-      // A change to a card the board does not have stays a file, as nothing could take it.
-      if (!proposal || (proposal.id && !card) || (!proposal.id && titles.has(titleOf(proposal.title)))) {
-        this.skipped.add(`${file}:${blob}`);
-        continue;
-      }
-      const draft: CardDraftDTO = {
-        kind: proposal.kind,
-        title: proposal.title,
-        body: proposal.body,
-        ...(card && { replaces: { card: proposal.id!, doc: card.doc, section: card.section, seen: await textHash(card.text) } }),
-        ...(card && proposal.status && { status: proposal.status }),
-      };
-      if (sent++) await sleep(SEND_GAP_MS);
-      try {
-        const message = await this.client!.send(chat, { text: `Proposed in ${copy.repo}: ${file}`, board: { kind: 'proposal', project, repo: copy.repo, card: draft } });
-        copy.proposals[file] = { blob, draft: message.clientId! };
-      } catch (error) {
-        if (!(error instanceof ApiError) || error.status !== 429) throw error;
-        return log(error);
-      }
-    }
-  }
-
-  /**
-   * Names the cards that open pull requests claim, as `claimOf` reads them, so the owner's page sets
-   * them Running, as it sets a run's status (R-040, D-100).
-   */
-  private async sendClaims(project: number, copy: BoardCopy, cards: Array<{ text: string }>, chat: number) {
-    const pulls = await openPulls(copy.repo, 'number,title,body,headRefName');
-    if (!pulls) return;
-    // By kind and number, as an id may be padded, such as R-005.
-    const ids = new Map<string, string>(
-      cards.flatMap((c) => {
-        const card = readCard(c.text);
-        return card ? [[cardKey(card.id), card.id] as const] : [];
-      }),
-    );
-    const claims = pulls.flatMap((p) => {
-      const card = ids.get(claimOf(p) ?? '');
-      return card ? [{ card, pull: p.number }] : [];
-    });
-    if (JSON.stringify(claims) === copy.claims) return;
-    const text = `Open pull requests in ${copy.repo} claim ${claims.map((c) => `${c.card} (#${c.pull})`).join(', ') || 'no card'}.`;
-    await this.client!.send(chat, { text, board: { kind: 'claims', project, repo: copy.repo, claims } });
-    copy.claims = JSON.stringify(claims);
-  }
-
-  /**
-   * Writes the board's copy on `agent/board`: from the branch as origin has it, with the default
-   * branch merged in, so the push never forces (D-092). The files of proposals the owner added go,
-   * as the board holds them now. Keeps one draft pull request open on it, which the owner merges.
-   * It is made in the agent's own clone with no checkout: the repository's files never run or write here.
-   */
-  private async pushCopy(copy: BoardCopy, base: string, files: { roadmap: string; decisions: string }) {
-    const remove = Object.entries(copy.proposals).flatMap(([file, proposal]) => (proposal.added ? [file] : []));
-    const made = await this.keep.commitFiles(copy.repo, { branch: BOARD_BRANCH, base, files: { 'docs/roadmap.md': files.roadmap, 'docs/decisions.md': files.decisions }, remove, message: 'docs: Copy the board' });
-    if (made) await this.keep.push(copy.repo, BOARD_BRANCH);
-    const open = JSON.parse(await gh(['pr', 'list', '--repo', copy.repo, '--head', BOARD_BRANCH, '--state', 'open', '--json', 'number'])) as unknown[];
-    if (open.length || !(await this.keep.ahead(copy.repo, base, BOARD_BRANCH))) return;
-    const body = 'The board of this team in WebChat, which its owner’s agent copies here. Merge it to update `docs/roadmap.md` and `docs/decisions.md`. The agent pushes each later change of the board to this branch.';
-    await this.openDraft(BOARD_BRANCH, base, 'docs: Copy the board', body, copy.repo);
   }
 
   /** A message the desktop app's page handed over, which starts its work at once, as its check-in copy would (R-077). */
@@ -939,7 +736,6 @@ export class Plugin {
     if (message.content?.sessions) return this.listSessions(message).catch(log);
     if (message.content?.ask) return this.askOnWord(message).catch(log);
     if (message.content?.permit) return this.permits!.answer(message).catch(log);
-    if (message.content?.board?.kind === 'link') return this.linkOnWord(message).catch(log);
     if (message.content?.added) return this.proposalAdded(message).catch(log);
     return (prompt ? this.conversations! : this.runs!).handle(message).catch(log);
   }

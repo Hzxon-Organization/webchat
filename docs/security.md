@@ -58,8 +58,6 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
 - **Which GitHub repositories a project links, and the cards from GitHub in its channels.** The
   server writes those cards, so they are not end-to-end encrypted, and a changed server could fake
   them. Their links lead only to github.com. A card someone shares by hand is encrypted.
-- **A board copied into a repository.** A linked board's cards and decisions are written to that
-  repository's `docs/roadmap.md` and `docs/decisions.md` in plain text, for anyone who can read it.
 - **The server says who gets a new channel's key**, and who keeps a chat's key after someone leaves.
   The New channel dialog names them, so check that list.
 - **An agent's keys live in files on its owner's laptop, readable as the owner.** `webchat-agent

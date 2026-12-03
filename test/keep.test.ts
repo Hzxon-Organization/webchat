@@ -149,47 +149,4 @@ describe("the keyholder's clone", () => {
     await keep.baseBundle(REPO, again, now.ref, now.tip);
     assert.equal(await verifies(again), true, 'with nothing new, it holds all');
   });
-
-  test("writes the board's copy with plumbing, merged with the default branch and without a proposal the board holds", async () => {
-    const files = { 'docs/roadmap.md': '### R-1: First\n', 'docs/decisions.md': '### D-1: Why\n' };
-    const copy = (ref: string, remove: string[] = []) => keep.commitFiles(REPO, { branch: 'agent/board', base: ref, files, remove, message: 'docs: Copy the board' });
-    const show = (file: string) => atOrigin('show', `agent/board:${file}`);
-    const was = await keep.fetch(REPO);
-    assert.ok(await copy(was.ref));
-    await keep.push(REPO, 'agent/board');
-    assert.equal(await show('docs/roadmap.md'), '### R-1: First');
-    assert.equal(await copy(was.ref), undefined, 'a copy that changes nothing commits nothing');
-    assert.equal(await keep.ahead(REPO, was.ref, 'agent/board'), 1);
-    // The default branch moves on, with a proposal that the board holds since.
-    await git(work, 'switch', '-q', 'main');
-    await fs.mkdir(path.join(work, 'docs', 'roadmap'), { recursive: true });
-    await fs.writeFile(path.join(work, 'docs', 'roadmap', 'new-idea.md'), '### R: Idea\n');
-    await git(work, 'add', '.');
-    await git(work, 'commit', '-q', '-m', 'Propose an idea');
-    await git(work, 'push', '-q', 'origin', 'main');
-    const now = await keep.fetch(REPO);
-    assert.ok(await copy(now.ref, ['docs/roadmap/new-idea.md']));
-    await keep.push(REPO, 'agent/board');
-    assert.equal((await atOrigin('log', '-1', '--format=%P', 'agent/board')).split(' ').length, 2, 'the new commit merges the default branch in, so the push is no force');
-    assert.equal(await show('README.md'), '# App');
-    await assert.rejects(show('docs/roadmap/new-idea.md'), 'the proposal is gone from the copy');
-    assert.ok(await keep.docFiles(REPO, now.ref).then((files) => files.some((f) => f.path === 'docs/roadmap/new-idea.md')), 'and still on the default branch');
-  });
-
-  test('refuses a board copy where a link stands at docs, and writes nothing through it', async () => {
-    const link = 'acme/link';
-    const [linked, outside, clone] = [path.join(root, 'link.git'), path.join(root, 'outside'), path.join(root, 'link')];
-    await stand(link, linked);
-    await sh('git', ['init', '-q', '--bare', '-b', 'main', linked]);
-    await sh('git', ['clone', '-q', linked, clone]);
-    await fs.mkdir(outside);
-    await fs.symlink(outside, path.join(clone, 'docs'));
-    await git(clone, 'add', 'docs');
-    await git(clone, 'commit', '-q', '-m', 'Link docs elsewhere');
-    await git(clone, 'push', '-q', 'origin', 'main');
-    const { ref } = await keep.fetch(link);
-    await assert.rejects(keep.commitFiles(link, { branch: 'agent/board', base: ref, files: { 'docs/roadmap.md': 'x\n' }, remove: [], message: 'docs: Copy the board' }), /docs\/roadmap\.md/);
-    assert.deepEqual(await fs.readdir(outside), [], 'nothing was written through the link');
-    assert.deepEqual(await fs.readdir(repoHome(data, link)), ['git'], 'and nothing was checked out beside the clone');
-  });
 });

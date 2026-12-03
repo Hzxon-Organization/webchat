@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { COPY_MARK, copyOf, entriesOf, proposalOf, readCard } from '../shared/board.ts';
+import { COPY_MARK, copyOf, proposalOf, readCard } from '../shared/board.ts';
 
 // A card in the form the board writes it: heading, status line, then the body if there is one.
 const card = (id: string, title: string, status: string, body = '') => `### ${id}: ${title}\n\nStatus: ${status}.${body && `\n\n${body}`}`;
@@ -42,9 +41,7 @@ test('a heading or status line with a long run of spaces reads at once, as befor
   const spaces = ' '.repeat(60_000);
   assert.equal(timed(() => readCard(`### K-1: a${spaces}x\n\nStatus: Open.`))?.title, `a${spaces}x`);
   assert.equal(timed(() => readCard(`### K-1: Bug\n\nStatus: a${spaces}b.`))?.status, `a${spaces}b`);
-  assert.deepEqual(timed(() => entriesOf('roadmap', `### K-3: a${spaces}x\n\nStatus: Open.\n`)), [`### K-3: a${spaces}x\n\nStatus: Open.`]);
   assert.deepEqual(readCard(`### K-1:${spaces}Bug${spaces}\n\nStatus:${spaces}Open.${spaces}`), { kind: 'K', number: 1, id: 'K-1', title: 'Bug', status: 'Open', body: '' });
-  assert.deepEqual(entriesOf('roadmap', `### K-3: Title${spaces}\n\nStatus: Open.\n`), ['### K-3: Title\n\nStatus: Open.']);
 });
 
 test('a text without a card heading as its first line is no card (R-040)', () => {
@@ -153,197 +150,11 @@ test('the Done table gives the pull requests as Where, escapes pipes and orders 
   ]);
 });
 
-const decisionsFile = `# Decisions
-
-This is the log. It has prose, and mentions a heading, \`### D-9: Not an entry\`.
-
-## How to add an entry
-
-- A list item.
-
-## Product and scope
-
-### D-001: Audience and product direction
-
-Accepted 2026-11-01.
-
-WebChat exists because x.
-
-#### A sub-heading stays in the body
-
-Cost: y.
-
-### D-039: Owners remove people
-
-Partly superseded by D-044 and D-045: removal gives each chat a new key.
-Accepted 2026-11-01 in #4. Replaces D-028.
-
-Body line.
-
-### R-1: Not a decision
-
-Status: Idea.
-
-### D-040: Already has a status
-
-Status: Accepted 2026-11-02 in #6.
-
-## Superseded
-
-Decisions that no longer hold.
-
-### D-028: No leaving or removal before key rotation
-
-Superseded by D-039. Accepted 2026-11-01 in #2.
-
-### D-041: Only a status
-
-Accepted 2026-11-01 in #7.
-`;
-
-test('decisions import without their topics and prose, with a wrapped status joined and a superseded one kept (R-040)', () => {
-  const cards = entriesOf('decisions', decisionsFile);
-  assert.deepEqual(cards, [
-    '### D-001: Audience and product direction\n\nStatus: Accepted 2026-11-01.\n\nWebChat exists because x.\n\n#### A sub-heading stays in the body\n\nCost: y.',
-    '### D-039: Owners remove people\n\nStatus: Partly superseded by D-044 and D-045: removal gives each chat a new key. Accepted 2026-11-01 in #4. Replaces D-028.\n\nBody line.',
-    '### D-040: Already has a status\n\nStatus: Accepted 2026-11-02 in #6.',
-    '### D-028: No leaving or removal before key rotation\n\nStatus: Superseded by D-039. Accepted 2026-11-01 in #2.',
-    '### D-041: Only a status\n\nStatus: Accepted 2026-11-01 in #7.',
-  ]);
-  const [one, two] = cards.map((t) => readCard(t));
-  assert.equal(one?.status, 'Accepted 2026-11-01');
-  assert.equal(two?.status, 'Partly superseded by D-044 and D-045: removal gives each chat a new key. Accepted 2026-11-01 in #4. Replaces D-028');
-  assert.equal(two?.body, 'Body line.');
-});
-
-const roadmapFile = `# Roadmap
-
-Intro prose.
-
-## How to use this file
-
-- Status values: Next, Planned.
-
-## Planned
-
-### R-005: Photos and files
-
-Status: Planned.
-
-Why: students share drafts.
-
-### K-59: Two agents can run one card
-
-Status: Fixed in #143. Found on 2026-11-06 while reading a file for
-the design of R-036.
-
-The board disables the button.
-
-### R-006: An idea with no status
-
-A mention.
-
-## Open questions
-
-### Q-1: Should updates move to WebSockets?
-
-Vercel Functions can now hold WebSockets.
-
-### Q-9: A question with a status
-
-Status: Answered in #117.
-
-## Done
-
-Finished work.
-
-| Work | Where |
-| --- | --- |
-| Chat with push notifications and urgent alerts | 74d53ff |
-| K-36: A deploy reloads a tab only when the page changes | #66 |
-| R-005: Photos and files, finished early | #200 |
-| K-53 to K-56: The plugin refuses runs; the guard resolves links | #118 |
-| Known issues K-1 to K-4: reload after deploy | #6 |
-| K-40: Keyring \\| exists twice | #147
-| K-36: A deploy reloads a tab only when the page changes, again | #67 |
-`;
-
-test('roadmap entries and Done rows import as cards, and a full entry beats a row of the same id (R-040)', () => {
-  assert.deepEqual(entriesOf('roadmap', roadmapFile), [
-    '### R-005: Photos and files\n\nStatus: Planned.\n\nWhy: students share drafts.',
-    '### K-59: Two agents can run one card\n\nStatus: Fixed in #143. Found on 2026-11-06 while reading a file for the design of R-036.\n\nThe board disables the button.',
-    '### R-006: An idea with no status\n\nStatus: Idea.\n\nA mention.',
-    '### Q-1: Should updates move to WebSockets?\n\nStatus: Open.\n\nVercel Functions can now hold WebSockets.',
-    '### Q-9: A question with a status\n\nStatus: Answered in #117.',
-    // The later row wins, in the place of the first.
-    '### K-36: A deploy reloads a tab only when the page changes, again\n\nStatus: Done in #67.',
-    '### K-53: The plugin refuses runs; the guard resolves links\n\nStatus: Done in #118.',
-    '### K-40: Keyring | exists twice\n\nStatus: Done in #147.',
-  ]);
-});
-
-test('one id is one card, zeros aside: an entry beats a row wherever it stands, and the later of two entries wins (R-040)', () => {
-  const file = '## Done\n\n| K-1: A row | #1 |\n| K-2: Another row | #2 |\n\n## Known issues\n\n### K-01: An entry\n\nStatus: Open.\n\n### K-3: First\n\nStatus: Open.\n\n### K-3: Second\n\nStatus: Open.\n';
-  assert.deepEqual(entriesOf('roadmap', file), ['### K-01: An entry\n\nStatus: Open.', '### K-2: Another row\n\nStatus: Done in #2.', '### K-3: Second\n\nStatus: Open.']);
-});
-
-test('only the rows of the Done table become cards, and a row with no Where is Done with no pull request (R-040)', () => {
-  const file = '## Planned\n\n| R-7: A table in prose | Next |\n\n## Done\n\n| Work | Where |\n| --- | --- |\n| R-8: No where |\n| R-9: Empty where | |\n\n## Notes\n\n| R-10: Another table | #10 |\n';
-  assert.deepEqual(entriesOf('roadmap', file), ['### R-8: No where\n\nStatus: Done.', '### R-9: Empty where\n\nStatus: Done.']);
-});
-
 test('text with Windows line endings reads the same as text without (R-040)', () => {
-  assert.deepEqual(entriesOf('decisions', decisionsFile.replace(/\n/g, '\r\n')), entriesOf('decisions', decisionsFile));
-  assert.deepEqual(entriesOf('roadmap', roadmapFile.replace(/\n/g, '\r\n')), entriesOf('roadmap', roadmapFile));
   const text = '### K-12: Push fails\n\nStatus: Fixed in #43.\n\nSeen: here.\nMore.\n';
   assert.deepEqual(readCard(text.replace(/\n/g, '\r\n')), readCard(text));
   assert.deepEqual(proposalOf('docs/roadmap/K-12.md', text.replace(/\n/g, '\r\n')), proposalOf('docs/roadmap/K-12.md', text));
   assert.equal(readCard(text.replace(/\n/g, '\r\n'))?.body, 'Seen: here.\nMore.');
-});
-
-test('the copy of a column imports back as the same cards (R-040)', () => {
-  const sorted = (texts: string[]) => [...texts].sort();
-  const decisions = [
-    card('D-001', 'Held', 'Accepted 2026-11-01 in #2', 'What.\n\nWhy: x.\n\nCost: y.'),
-    card('D-2', 'Replaced', 'Superseded by D-3 in #9'),
-    card('D-3', 'Pipes | are fine', 'Proposed', 'Body.'),
-  ];
-  assert.deepEqual(sorted(entriesOf('decisions', copyOf('decisions', decisions))), sorted(decisions));
-  // A Done card comes back only without a body, and with a status of the form `Done in #N`.
-  const roadmap = [
-    card('R-1', 'Idea', 'Idea', 'Why: x.\n\n- a\n- b'),
-    card('K-2', 'Issue', 'Open', 'Seen: y.'),
-    card('Q-3', 'Question', 'Open'),
-    card('R-004', 'Working', 'In progress: Ann’s agent', 'Body.'),
-    card('R-006', 'Picked', 'Running: Ann’s agent', 'Body.'),
-    card('K-7', 'Waiting', 'Ready', 'Seen: z.'),
-    card('K-5', 'Gone', 'Dropped on 2026-11-04', 'Why.'),
-    card('R-021', 'Project board of decisions and roadmap cards', 'Done in #75'),
-    card('K-36', 'Pipes | in a Done title', 'Done in #66'),
-  ];
-  assert.deepEqual(sorted(entriesOf('roadmap', copyOf('roadmap', roadmap))), sorted(roadmap));
-});
-
-const docs = (name: string) => readFileSync(new URL(`../docs/${name}`, import.meta.url), 'utf8');
-
-test("this repository's decisions import as one card per decision heading, each with a status (R-040)", () => {
-  const file = docs('decisions.md');
-  const ids = (file.match(/^### D-\d+/gm) ?? []).map((h) => h.slice(4));
-  const cards = entriesOf('decisions', file).map((t) => readCard(t));
-  assert.ok(ids.length > 0);
-  assert.deepEqual(cards.map((c) => c?.id), ids);
-  for (const c of cards) assert.ok(c?.status, `${c?.id} has a status`);
-});
-
-test("this repository's roadmap imports a card for each idea, issue and question heading (R-040)", () => {
-  const file = docs('roadmap.md');
-  const ids = (file.match(/^### [RKQ]-\d+/gm) ?? []).map((h) => h.slice(4));
-  const cards = entriesOf('roadmap', file).map((t) => readCard(t));
-  assert.ok(ids.length > 0);
-  assert.ok(cards.every((c) => c !== null));
-  const have = new Set(cards.map((c) => c?.id));
-  assert.deepEqual(ids.filter((id) => !have.has(id)), []);
-  assert.ok(cards.length >= ids.length);
 });
 
 test('a file named by an id proposes a change to that card (R-040)', () => {

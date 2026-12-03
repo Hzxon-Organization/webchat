@@ -19,7 +19,7 @@ docs/decisions.md that explains it. The process itself is in AGENTS.md.
 - `scripts/claim.sh -t` writes the `Touches:` line on its own line after `Claims K-12`, never inside it; `overlap` reads it for a draft with no diff (D-128).
 - Never use the union driver for `docs/roadmap.md`, where entries move (D-076).
 - The `checks` job's id check reads only `docs/decisions.md` and `docs/roadmap.md`, where every entry lives (D-063, D-163).
-- A change to `docs/` or Markdown alone skips typecheck, tests and build, so none of those may read docs files; the id and board-copy steps run first, on every change (D-076).
+- A change to `docs/` or Markdown alone skips typecheck, tests and build, so none of those may read docs files; the id step runs first, on every change (D-076).
 - "Protect main" requires `checks` and `overlap` on the newest main, squash only, with no merge queue or auto-merge (D-076).
 - CI runs on the owner's self-hosted runners and spends no Actions minutes; Release Please runs only on the Linux one (docs/decisions/self-hosted-ci.md).
 - A self-hosted runner keeps its folders between jobs, so a job writes outside its checkout only under `$RUNNER_TEMP` (docs/decisions/self-hosted-ci.md).

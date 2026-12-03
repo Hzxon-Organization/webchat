@@ -9,12 +9,12 @@
 // never while anyone, another tab included, holds it.
 import { newStatus, WAITING, withStatus, type Card } from '../../shared/board';
 import { cardKey, choosers } from '../../shared/overlap';
-import type { BoardSyncDTO, RunRequest } from '../../shared/types';
+import type { RunRequest } from '../../shared/types';
 import { agentChats, inOrder } from './agents';
-import { boardDocs, cardRuns, dateOf, standsAt, startable, statusMove, waitsFor, workingStatus } from './board';
+import { boardDocs, cardRuns, dateOf, standsAt, statusMove, waitsFor, workingStatus } from './board';
 import { sendCardNote, startDirectChat } from './chat';
 import { boardCards, rewriteCard } from './docs';
-import type { ChatDoc, ChatMessage } from './e2ee/keyring';
+import type { ChatDoc } from './e2ee/keyring';
 import { store } from './store';
 
 const tried = new Set<string>();
@@ -64,7 +64,6 @@ export async function followRuns() {
           .catch(() => undefined);
     }
   }
-  await followClaims(messages, me.id, cardsOf);
 }
 
 /** Sets a card's status under its lock, only while `from` allows the status that stands there, and syncs once it moved. Returns whether it moved. */
@@ -84,29 +83,5 @@ async function accept(card: ChatDoc, ids: string[], status: string, key: string,
     if (decision && doc.locks.some((l) => l.section === decision.id)) continue;
     tried.add(`${key}:${id}`);
     if (decision && PROPOSED.test(decision.status)) await move(doc, decision.id, (status) => PROPOSED.test(status), status);
-  }
-}
-
-/**
- * Sets the cards that open pull requests claim to `Running: repo#N`, as the owner's agent names
- * them for a linked board, so a claim made outside WebChat shows there too (R-040). Only a ready
- * card moves, or an open one with no owner, since only an owner marks theirs ready (the card-owner
- * decision); never one that runs, waits for review or is finished.
- */
-async function followClaims(messages: ChatMessage[], meId: number, cardsOf: Cards) {
-  const state = store.get();
-  const newest = new Map<number, Extract<BoardSyncDTO, { kind: 'claims' }>>();
-  for (const m of messages) if (m.board?.kind === 'claims' && m.senderId !== meId) newest.set(m.board.project, m.board);
-  for (const { project, repo, claims } of newest.values()) {
-    const doc = boardDocs(state.docs, state.conversations, project).roadmap;
-    const fresh = claims.filter((c) => !tried.has(`${doc?.id}:${c.card}:${c.pull}`));
-    if (!doc || !fresh.length) continue;
-    const cards = await cardsOf(doc);
-    for (const { card: id, pull } of fresh) {
-      tried.add(`${doc.id}:${id}:${pull}`);
-      const card = cards.find((c) => c.cardId === id);
-      if (!card || !startable(card, state.me?.displayName ?? '') || doc.locks.some((l) => l.section === card.id)) continue;
-      await move(doc, card.id, (status) => status === card.status, `Running: ${repo}#${pull}`);
-    }
   }
 }

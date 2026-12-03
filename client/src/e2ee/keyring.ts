@@ -67,7 +67,7 @@ interface Opened {
   sessionList: MessageContent['sessionList'] | null;
   /** The agent's workspaces, as it last listed them (R-085). */
   workspaces: MessageContent['workspaces'] | null;
-  /** The board's copy in a linked repository, between the owner's page and their agent (R-040). */
+  /** A draft of `webchat-agent card` for the owner's board (R-044), or traffic of a board link from before D-191. */
   board: MessageContent['board'] | null;
   /** A request from the owner's laptop and the owner's answer to it (docs/decisions/harness-linking.md). */
   ask: MessageContent['ask'] | null;

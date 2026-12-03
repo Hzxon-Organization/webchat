@@ -71,10 +71,8 @@ async function stubPlugin(repos: string[], methods: object = {}) {
 /** A draft the agent watches for card K-<number>, whose head is the one GitHub shows. */
 const draft = (number: number, repo: string) => ({ taken: { message: number, conversation: CHAT, card: `K-${number}` }, request: { docId: 'roadmap', section: `k${number}`, card: `K-${number}` }, pull: { repo, number }, harness: 'Fake', head: 'h', fixes: 0, seenHead: '', seenNote: '' });
 
-type Reads = { cardSections: () => Promise<unknown>; sections: () => Promise<unknown> };
-
 /** A client in the owner's direct chat, whose owner has a project for each repository, with its board linked to it. */
-function boardClient(repos: string[], reads: Reads) {
+function boardClient(repos: string[]) {
   return {
     owner: OWNER,
     id: BOT,
@@ -84,49 +82,8 @@ function boardClient(repos: string[], reads: Reads) {
     boardDocs: async (id: number) => ({ roadmap: { id: `roadmap-${id}`, version: 1, title: { authorId: OWNER } }, decisions: { id: `decisions-${id}`, version: 1 } }),
     openDoc: async (doc: { id: string }) => ({ repo: repos[Number(doc.id.split('-')[1])] }),
     send: async () => ({ id: 1, clientId: 'sent' }),
-    ...reads,
   };
 }
-
-/** The agent's own clone, which keeps each copy it commits and fails to fetch `failing`. */
-function clone(copies: Array<{ repo: string; files: Record<string, string> }>, failing?: string) {
-  return {
-    fetch: async (repo: string) => {
-      if (repo === failing) throw new Error(`Permission to ${repo} denied.`);
-      return { ref: 'origin/main' };
-    },
-    commitFiles: async (repo: string, { files }: { files: Record<string, string> }) => (copies.push({ repo, files }), true),
-    push: async () => undefined,
-    ahead: async () => false,
-    docFiles: async () => [],
-  };
-}
-
-const CARD = '### K-3: Totals lag\n\nStatus: Open.';
-const DECISION = '### D-001: Keep sums exact\n\nAccepted 2026-11-01.';
-const board: Reads = {
-  cardSections: async () => [{ id: 'k3', text: CARD, pos: 1, failed: false }],
-  sections: async () => [{ id: 'd1', text: DECISION, pos: 1, failed: false }],
-};
-
-test('a board read that fails makes no copy, and the next look copies the board as it stands (S-agent-1)', async () => {
-  const { plugin, inside } = await stubPlugin(['acme/app']);
-  let fails = true;
-  const failing = (read: () => Promise<unknown>) => () => (fails ? Promise.reject(new Error('fetch failed')) : read());
-  inside.client = boardClient(['acme/app'], { cardSections: failing(board.cardSections), sections: failing(board.sections) });
-  const copies: Array<{ repo: string; files: Record<string, string> }> = [];
-  inside.keep = clone(copies);
-  // The first look reads the board, and the copy is due 10 minutes after it changed.
-  const start = Date.now();
-  await plugin.syncBoards(start).catch(() => undefined);
-  fails = false;
-  await plugin.syncBoards(start + 11 * 60_000).catch(() => undefined);
-  assert.ok(copies.length > 0, 'the board is copied once it reads');
-  for (const { files } of copies) {
-    assert.ok(files['docs/roadmap.md']!.includes(CARD), 'no copy drops the roadmap');
-    assert.ok(files['docs/decisions.md']!.includes(DECISION), 'no copy drops the decisions');
-  }
-});
 
 test('a draft GitHub does not answer for leaves the drafts after it watched (AG3)', async () => {
   const { plugin, inside } = await stubPlugin(['acme/gone', 'acme/app']);
@@ -137,17 +94,6 @@ test('a draft GitHub does not answer for leaves the drafts after it watched (AG3
   await plugin.pollPulls().catch(() => undefined);
   assert.deepEqual(reports, [[2, 'merged']], 'the draft after it is seen merged');
   assert.deepEqual(inside.watched, [gone], 'only the draft GitHub does not answer for is still watched');
-});
-
-test('a board whose repository fails leaves the boards after it copied (AG3)', async () => {
-  const { plugin, inside } = await stubPlugin(['acme/gone', 'acme/app']);
-  inside.client = boardClient(['acme/gone', 'acme/app'], board);
-  const copies: Array<{ repo: string; files: Record<string, string> }> = [];
-  inside.keep = clone(copies, 'acme/gone');
-  const start = Date.now();
-  await plugin.syncBoards(start).catch(() => undefined);
-  await plugin.syncBoards(start + 11 * 60_000).catch(() => undefined);
-  assert.deepEqual(copies.map((c) => c.repo), ['acme/app']);
 });
 
 test('saves of one state file at once leave it whole, holding the last save (AG4)', async () => {
@@ -171,11 +117,9 @@ test('a start reads every state file that parses beside a torn one, and a torn s
   // Two saves at once left the tail of the longer behind the shorter.
   const torn = (value: unknown) => `${JSON.stringify(value)}\n  "fixes": 0\n}]`;
   const plans = [{ session: 'plan', at: 1 }];
-  const copies = { 7: { repo: 'acme/app', seen: '', moved: 0, proposals: {} } };
   await fs.writeFile(path.join(laptop, 'pulls.json'), torn([]));
   await fs.writeFile(path.join(laptop, 'setup.json'), torn({ choice: { linked: ['Fake'] } }));
   await fs.writeFile(path.join(laptop, 'plans.json'), JSON.stringify(plans));
-  await fs.writeFile(path.join(laptop, 'boards.json'), JSON.stringify(copies));
   // The laptop has a harness, which only a first start links on its own.
   const bench = { harnesses: async () => [{ name: 'Fake', path: '/bin/fake' }], apply: async () => undefined, folders: async () => [], refusal: async () => undefined } as unknown as Bench;
   const plugin = new Plugin({ code: '', dataDir, cloneRoot: dataDir, bench });
@@ -184,8 +128,8 @@ test('a start reads every state file that parses beside a torn one, and a torn s
   } finally {
     freeLock(path.join(dataDir, 'watch.lock'));
   }
-  const inside = plugin as unknown as { watched: unknown[]; plans: unknown[]; copies: unknown; setup: { choice: SetupChoice } };
-  assert.deepEqual([inside.watched, inside.plans, inside.copies], [[], plans, copies], 'the files that parse are read');
+  const inside = plugin as unknown as { watched: unknown[]; plans: unknown[]; setup: { choice: SetupChoice } };
+  assert.deepEqual([inside.watched, inside.plans], [[], plans], 'the files that parse are read');
   assert.deepEqual(inside.setup.choice.linked, [], 'a torn setup links no harness');
 });
 
@@ -254,7 +198,7 @@ test('a round on one draft leaves the drafts beside it watched, and no second ro
 test('two clones of one repository at once clone it once (AG8)', async () => {
   const clones: string[] = [];
   const { plugin, inside, dataDir } = await stubPlugin([], { checkout: async () => ({ exists: false }), clone: async (dir: string) => void clones.push(dir), folders: async () => [] });
-  inside.client = { ...boardClient([], board), remember: () => true };
+  inside.client = { ...boardClient([]), remember: () => true };
   inside.runs = { report: async () => ({ id: 1 }) };
   inside.keep = { fetch: async () => ({ ref: 'origin/main', tip: 't' }), baseBundle: async () => undefined };
   const cloning = plugin as unknown as { linked(repo: string): Promise<boolean>; clone(message: unknown): Promise<void> };
@@ -267,7 +211,7 @@ test('two clones of one repository at once clone it once (AG8)', async () => {
 
 test('a run that waits for an earlier draft goes on waiting while GitHub does not list the drafts (AG9)', async () => {
   const { plugin, inside } = await stubPlugin(['acme/flaky']);
-  inside.client = { ...boardClient([], board), docs: [] };
+  inside.client = { ...boardClient([]), docs: [] };
   const goes: number[] = [];
   inside.runs = { cancelled: new Set(), running: [], follow: async (taken: { message: number }) => (goes.push(taken.message), true) };
   const overlap = { number: 1, waits: 'K-1', branch: 'agent/k-1-totals', since: 0, files: ['sum.js'] };

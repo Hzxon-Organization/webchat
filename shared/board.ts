@@ -46,7 +46,7 @@ function parts(text: string) {
   if (first < 0) return null;
   let rest = lines.slice(first + 1);
   const next = rest.findIndex((l) => l.trim());
-  // A status wraps over lines in a file, so it is the whole first paragraph, as `entryText` reads it.
+  // A status wraps over lines in a file, so it is the whole first paragraph.
   let end = rest.findIndex((l, i) => i > next && !l.trim());
   if (end < 0) end = rest.length;
   const status = STATUS.exec(next < 0 ? '' : rest.slice(next, end).map((l) => l.trim()).join(' '));
@@ -542,71 +542,6 @@ export function copyOf(column: Column, texts: string[]): string {
     blocks.push(...(heading === 'Done' ? [doneTable(list)] : list.map((c) => c.text)));
   }
   return blocks.join('\n\n') + '\n';
-}
-
-const KINDS: Record<Column, string> = { decisions: 'D', roadmap: 'RKQ' };
-
-/** An entry's text in the form `readCard` reads: heading, status line, body. */
-function entryText(column: Column, heading: RegExpExecArray, lines: string[]): string {
-  const rest = lines.join('\n').trim();
-  // The first paragraph is the status when it has one, joined: it can wrap over lines, but a
-  // card's status is one line. A decision's has no label.
-  const end = rest.search(/\n[ \t]*\n/);
-  const first = (end < 0 ? rest : rest.slice(0, end)).split('\n').map((l) => l.trim()).join(' ');
-  const after = end < 0 ? '' : rest.slice(end).trim();
-  const [status, body] = /^Status:/.test(first)
-    ? [first, after]
-    : column === 'decisions'
-      ? [`Status: ${first}`, after]
-      : [`Status: ${heading[1] === 'R' ? 'Idea' : 'Open'}.`, rest];
-  return [`### ${heading[1]}-${heading[2]}: ${heading[3]}`, status, body].filter(Boolean).join('\n\n');
-}
-
-/** A row of the Done table, such as `| K-36: Title | #66 |`, as the card it stands for, or null. */
-function doneRow(line: string): string | null {
-  const row = line.trim();
-  if (!row.startsWith('|')) return null;
-  // Cells split at a `|` that is not escaped; a title writes its own as `\|`.
-  const cells = (row.match(/(?:\\.|[^|\\])+/g) ?? []).map((c) => c.replace(/\\\|/g, '|').trim());
-  const id = /^([RKQ]-\d+)(?:\s+to\s+[RKQ]-\d+)?:\s*(.*)$/.exec(cells[0] ?? '');
-  return id && `### ${id[1]}: ${id[2]}\n\nStatus: Done${cells[1] ? ` in ${cells[1]}` : ''}.`;
-}
-
-/**
- * The one-time import when a board is linked: a repository's file as card texts `readCard` reads.
- * What is outside the entries, such as the introduction and the topic headings, has no card to go to.
- */
-export function entriesOf(column: Column, markdown: string): string[] {
-  // A full entry beats a Done row of the same card, and the later of two equals wins, in the place
-  // of the first.
-  const found = new Map<string, { text: string; full: boolean }>();
-  const add = (text: string, full: boolean) => {
-    const { kind, number } = readCard(text)!;
-    const key = `${kind}-${number}`;
-    if (!(found.get(key)?.full && !full)) found.set(key, { text, full });
-  };
-  let entry: { heading: RegExpExecArray; lines: string[] } | null = null;
-  let inDone = false;
-  const close = () => {
-    if (entry) add(entryText(column, entry.heading, entry.lines), true);
-    entry = null;
-  };
-  for (const line of markdown.split(/\r?\n/)) {
-    const level = /^(#{2,3})\s/.exec(line)?.[1];
-    if (level) {
-      close();
-      const heading = HEADING.exec(line);
-      if (heading && KINDS[column].includes(heading[1])) entry = { heading, lines: [] };
-      if (level === '##') inDone = /^##\s+Done\s*$/i.test(line);
-    } else if (entry) {
-      entry.lines.push(line);
-    } else if (inDone && column === 'roadmap') {
-      const row = doneRow(line);
-      if (row) add(row, false);
-    }
-  }
-  close();
-  return [...found.values()].map((e) => e.text);
 }
 
 /**
