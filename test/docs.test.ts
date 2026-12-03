@@ -7,12 +7,13 @@ import './fakeBrowser.ts';
 // The paths live in variables so the tools tsconfig, which has no DOM types, does not typecheck
 // the client modules. tsx still loads them.
 const clientDocs = '../client/src/docs.ts';
+const clientBoard = '../client/src/board.ts';
 const clientApi = '../client/src/api.ts';
 const clientKeyring = '../client/src/e2ee/keyring.ts';
 const clientKeystore = '../client/src/e2ee/keystore.ts';
 const clientStore = '../client/src/store.ts';
 const docView = '../client/src/components/DocView.tsx';
-const { addDrafts, beginEditing, createBoard, restoreSection, startEditing, stopEditing } = await import(clientDocs);
+const { addCard, addDrafts, beginEditing, createBoard, restoreSection, startEditing, stopEditing } = await import(clientDocs);
 const { api } = await import(clientApi);
 const { keyring } = await import(clientKeyring);
 const { keystore } = await import(clientKeystore);
@@ -146,10 +147,11 @@ describe('Proposals added in one go in client/src/docs.ts (D-116)', () => {
       sealingKey: async () => ({}),
       sealDoc: async (_key: object, _keyId: string, _head: object, content: object) => content,
     });
-    const draft = (title: string, after?: string) => ({ draft: { kind: 'D', title, body: `Why ${title}.`, ...(after && { after }) } });
+    const draft = (title: string, after?: string, verdict = 'clear') => ({ draft: { kind: 'D', title, body: `Why ${title}.`, verdict, checked: 'Read.', ...(after && { after }) } });
     const added: string[] = [];
 
-    await addDrafts({ ...doc, board: 'decisions' }, [draft('First'), draft('Waits', 'A card nobody added'), draft('Second')], async (item: { draft: { title: string } }, id: string) => {
+    // A draft the check did not clear keeps waiting too, and takes no number (R-089).
+    await addDrafts({ ...doc, board: 'decisions' }, [draft('First'), draft('Waits', 'A card nobody added'), draft('Clashes', undefined, 'conflict'), draft('Second')], async (item: { draft: { title: string } }, id: string) => {
       added.push(`${id} ${item.draft.title}`);
     });
 
@@ -161,6 +163,31 @@ describe('Proposals added in one go in client/src/docs.ts (D-116)', () => {
     // Each number is taken under the column doc's title lock, which every add lets go.
     assert.equal(calls.filter((c) => c === 'lock doc1 title').length, 2);
     assert.equal(calls.filter((c) => c === 'unlock doc1 title').length, 2);
+  });
+});
+
+describe('Only a card a check cleared goes on the board, in client/src/docs.ts (R-089)', () => {
+  test('a card no check cleared takes no number, saves nothing and lets the column lock go', async () => {
+    const saved: string[] = [];
+    store.set((s: object) => ({ ...s, conversations: { 1: { id: 1, type: 'channel', projectId: 10, keyId: 'k1', members: [] } } }));
+    Object.assign(api, { docSections: async () => [], saveSection: async (_doc: string, section: string) => void saved.push(section) });
+    Object.assign(keyring, { sealingKey: async () => ({}), sealDoc: async (_key: object, _keyId: string, _head: object, content: object) => content });
+    // A Decisions column reads its sections alone; a Roadmap one would read every revision for its owners.
+    const decisions = { ...doc, board: 'decisions' };
+    const { cardText } = await import('../shared/board.ts');
+    const { withChecked } = await import(clientBoard);
+    const add = (body: string) => addCard(decisions, 's1', 'D', (id: string) => cardText(id, 'Bug', 'Proposed', body));
+    const check = (verdict: string, related: Array<{ id: string }> = []) => withChecked('Bug', 'Seen: here', { verdict, checked: 'Read.', related });
+
+    await assert.rejects(add('Seen: here'), /No agent’s check read this card/, 'typed by hand');
+    await assert.rejects(add(check('clear').replace('here', 'there')), /No agent’s check read this card/, 'edited after its check');
+    await assert.rejects(add(check('conflict', [{ id: 'D-5' }])), /goes against D-5/);
+    await assert.rejects(add(check('duplicate', [{ id: 'D-2' }])), /repeats D-2/);
+    assert.deepEqual(saved, []);
+    assert.deepEqual(calls, Array(4).fill(['lock doc1 title', 'unlock doc1 title']).flat(), 'each refusal lets the lock go');
+
+    assert.equal((await add(check('clear'))).id, 'D-1', 'a new check that says clear lifts it');
+    assert.deepEqual(saved, ['s1']);
   });
 });
 

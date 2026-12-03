@@ -536,7 +536,9 @@ function BoardColumnView({
   async function add(kind: CardKind, status: string | undefined, title: string, body: string, from?: Drafted) {
     const target = doc ?? (await createBoard(projectId, column));
     const id = newSectionId();
-    const text = from ? withSession(withChecked(title, body, from.draft), from.thread.root) : body;
+    // The check holds only for the text the agent read: fields edited after it go on unchecked, which `addCard` refuses (R-089).
+    const read = from && from.draft.title.trim() === title && from.draft.body.trim() === body;
+    const text = from ? withSession(read ? withChecked(title, body, from.draft) : body, from.thread.root) : body;
     const { id: cardId } = await addCard(target, id, kind, (cardId) => cardText(cardId, title, status ?? NEW_STATUS[kind], text));
     if (from) await noteAdded(from.thread.conversationId, from.thread.root, from.message.clientId!, cardId);
     // Its peek shows once it loads.

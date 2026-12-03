@@ -72,7 +72,7 @@ export const cardKey = (id: string) => id.replace(/-0+(?=\d)/, '-');
 /** The line a card owner writes on a waiting card, such as `Overlap with K-12: stack`. */
 const choiceLine = (waits: string, choice: Choice) => `Overlap with ${waits}: ${choice}`;
 
-const CHOICE = /^Overlap with (\S+): (wait|stack|fold)\s*$/i;
+export const CHOICE = /^Overlap with (\S+): (wait|stack|fold)\s*$/i;
 
 /** The card a waiting card's status waits for, such as K-12 in `Waiting for K-12: Ann and Bo choose`; none for a decision. */
 export const waitsOn = (status: string) => /^Waiting for ([RKQ]-\d+|#\d+):/.exec(status)?.[1];

@@ -2,7 +2,7 @@
 // the key of the project's #general channel and signed by its author. One person edits a section at
 // a time: editing locks it on the server, and every check-in of the editing tab keeps the lock.
 import { newKeyId, randomBytes, textHash, toBase64Url, type DocContent } from '../../shared/e2ee';
-import { cardsOf, cardSections, cardText, keepReviews, parseCard, sectionOf, usernamesOf, withReviews, type Card, type DocSection } from '../../shared/board';
+import { cardsOf, cardSections, cardText, checkBlock, keepReviews, parseCard, sectionOf, usernamesOf, withReviews, type Card, type DocSection } from '../../shared/board';
 import { cardStatus, type CardDraftDTO, type DocRevisionDTO } from '../../shared/types';
 import { api, ApiError } from './api';
 import { boardDocs, COLUMN_TITLES, contractOf, idOf, NEW_STATUS, takeable, withChecked, type BoardColumn, type CardKind } from './board';
@@ -227,6 +227,7 @@ export async function takeCard(doc: ChatDoc, section: string) {
  * (D-116): it takes the lock, reads the numbers, saves the card, then lets the lock go, so two pages
  * never give one number. Nobody edits a board's title, so the lock blocks nothing else, and a tab
  * that dies holding it loses it after 2 minutes. A page that finds it held tries again for 5 seconds.
+ * Only a card a check cleared goes on (R-089).
  */
 export async function addCard(doc: ChatDoc, section: string, kind: CardKind, text: (id: string) => string) {
   for (let tries = 1; ; tries++) {
@@ -244,6 +245,8 @@ export async function addCard(doc: ChatDoc, section: string, kind: CardKind, tex
     const cards = await boardCards(doc);
     const id = idOf(cards.map((c) => c.cardId), kind);
     const content = { text: text(id), pos: Math.max(0, ...cards.map((c) => c.pos)) + 1 };
+    const blocked = checkBlock(parseCard({ id: section, ...content, failed: false }));
+    if (blocked) throw new Error(blocked);
     await replaceSection(doc, section, { ...content, opened: true });
     return { id, ...content };
   } finally {
@@ -264,6 +267,8 @@ export async function addDraft(doc: ChatDoc, draft: CardDraftDTO) {
   const typed = contract ? `After: ${contract.cardId}\n\n${draft.body.trim()}` : draft.body.trim();
   const body = withChecked(draft.title, typed, draft);
   const change = draft.replaces;
+  // A new card the check did not clear keeps waiting: only a new check lifts it (R-089).
+  if (!change && draft.verdict !== 'clear') return null;
   if (!change) return (await addCard(doc, newSectionId(), draft.kind, (id) => cardText(id, draft.title, NEW_STATUS[draft.kind], body))).id;
   // Read and written under the card's lock, so nobody's save lands in between.
   // The agent saw the text as written; the change starts from the text that stands.
