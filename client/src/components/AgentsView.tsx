@@ -59,6 +59,8 @@ export function AgentsView() {
   const [dialog, setDialog] = useState<'connect' | 'settings' | null>(null);
   // A new question: the main pane's default on a wide screen, a screen of its own on a phone.
   const [composing, setComposing] = useState(false);
+  // The team or project a new question starts in, when it was started from that row.
+  const [start, setStart] = useState<Start>({});
   useEffect(() => {
     if (open || brief) setComposing(false);
   }, [open, brief]);
@@ -103,7 +105,8 @@ export function AgentsView() {
         chats={chats}
         agents={agents}
         selected={thread?.root ?? (brief ? '' : 'new')}
-        onNew={() => {
+        onNew={(at = {}) => {
+          setStart(at);
           actions.setAgentsOpen(true);
           setComposing(true);
         }}
@@ -162,7 +165,7 @@ export function AgentsView() {
             </button>
           </div>
         ) : (
-          <NewChat threads={threads} spaces={spaces} onClose={back} />
+          <NewChat key={JSON.stringify(start)} start={start} threads={threads} spaces={spaces} onClose={back} />
         )}
       </div>
       {dialog === 'connect' && <AgentDialog onClose={() => setDialog(null)} />}
@@ -264,7 +267,7 @@ function AgentsSidebar({
   chats: ChatConversation[];
   agents: UserDTO[];
   selected: string;
-  onNew: () => void;
+  onNew: (at?: Start) => void;
   onConnect: () => void;
   onSettings: () => void;
 }) {
@@ -419,7 +422,7 @@ function AgentsSidebar({
         </label>
       )}
       <div className="agents-side-list">
-        <button type="button" className="agents-row" aria-current={selected === 'new' || undefined} onClick={onNew}>
+        <button type="button" className="agents-row" aria-current={selected === 'new' || undefined} onClick={() => onNew()}>
           <NewChatIcon width={18} height={18} />
           Ask your agent
         </button>
@@ -435,15 +438,18 @@ function AgentsSidebar({
           const own = byProject.get(p.id) ?? [];
           return (
             <div key={p.id} className="agents-project">
-              <button
-                type="button"
-                className="agents-row"
-                aria-expanded={isOpen}
-                onClick={() => setClosed({ ...closed, [p.id]: isOpen })}
-              >
-                <FolderIcon width={18} height={18} />
-                <span className="agents-row-title">{p.name}</span>
-              </button>
+              <div className="agents-project-head">
+                <button
+                  type="button"
+                  className="agents-row"
+                  aria-expanded={isOpen}
+                  onClick={() => setClosed({ ...closed, [p.id]: isOpen })}
+                >
+                  <FolderIcon width={18} height={18} />
+                  <span className="agents-row-title">{p.name}</span>
+                </button>
+                <IconButton variant="ghost" size="sm" className="agents-project-add" label={`Ask in ${p.name}`} icon={<PlusIcon />} onClick={() => onNew({ project: p.id })} />
+              </div>
               {isOpen && own.map((t) => row(t, true))}
             </div>
           );
@@ -457,10 +463,13 @@ function AgentsSidebar({
           const isOpen = !closed[w.id];
           return (
             <div key={w.id} className="agents-project">
-              <button type="button" className="agents-row" aria-expanded={isOpen} title={`${w.folders.join(' · ')} · ${w.agent.displayName}`} onClick={() => setClosed({ ...closed, [w.id]: isOpen })}>
-                <FolderIcon width={18} height={18} />
-                <span className="agents-row-title">{w.title}</span>
-              </button>
+              <div className="agents-project-head">
+                <button type="button" className="agents-row" aria-expanded={isOpen} title={`${w.folders.join(' · ')} · ${w.agent.displayName}`} onClick={() => setClosed({ ...closed, [w.id]: isOpen })}>
+                  <FolderIcon width={18} height={18} />
+                  <span className="agents-row-title">{w.title}</span>
+                </button>
+                <IconButton variant="ghost" size="sm" className="agents-project-add" label={`Ask in ${w.title}`} icon={<PlusIcon />} onClick={() => onNew({ project: 0, repo: `${w.agent.id} ${w.id}` })} />
+              </div>
               {isOpen && w.folders.length > 1 && <span className="agents-row-folders">{w.folders.map(folderName).join(' · ')}</span>}
               {isOpen && (bySpace.get(w.id) ?? []).map((t) => row(t, true))}
             </div>
@@ -486,6 +495,9 @@ function AgentsSidebar({
   );
 }
 
+/** A new question's team, 0 for none, and its repository, or with no team the key of its folder or workspace. */
+type Start = { project?: number; repo?: string };
+
 function greeting() {
   const hour = new Date().getHours();
   return hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
@@ -495,14 +507,14 @@ function greeting() {
  * A new question (R-038): the box asks in one of the user's projects, about one of its repositories
  * or its board alone, or in No project, about one of the agent's folders or none, with the harness and model picked, in the user's own setup (D-165).
  */
-function NewChat({ threads, spaces, onClose }: { threads: Thread[]; spaces: Spaces; onClose: () => void }) {
+function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: Thread[]; spaces: Spaces; onClose: () => void }) {
   const users = useAppState((s) => s.users);
   const meId = useAppState((s) => s.me?.id);
   const myName = useAppState((s) => s.me?.displayName);
   const projects = useAppState((s) => s.projects);
   const docs = useAppState((s) => s.docs);
   const conversations = useAppState((s) => s.conversations);
-  const [picked, setPicked] = useState<{ project?: number; repo?: string }>({});
+  const [picked, setPicked] = useState<Start>(start);
   const agents = useMemo(() => ownAgents(users, meId), [users, meId]);
   const mine = useMemo(
     () =>
