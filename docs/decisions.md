@@ -2673,7 +2673,7 @@ whose title hides that it bears on the card, and a read costs a round.
 
 ### D-177: In the desktop app, a folder picked in its own window connects at once
 
-Status: Accepted 2026-12-02 for R-082. It changes D-101 and D-168.
+Status: Accepted 2026-12-02 for R-082. It changes D-101 and D-168. Changed in #418.
 
 Add folder in WebChat.app offers This computer. The main process opens Electron's folder window,
 and writes the folder picked to its own agent's stdin, one line each. The agent marks it when it is
@@ -2871,7 +2871,7 @@ GitHub App no team links a repository, so neither the page nor the command finds
 
 ### D-192: People see "machine", never "laptop"
 
-Status: Proposed 2026-12-03.
+Status: Proposed 2026-12-03 in #418.
 
 Every word a person reads about where an agent runs says "machine": the pages, the desktop app,
 the agent's answers and its command line. The agent's `laptop` data folder, the code's names and
