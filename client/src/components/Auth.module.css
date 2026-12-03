@@ -1,12 +1,13 @@
 /* The screens a page shows before the chats load: sign-in, unlock, loading and a failed start (D-181). */
 @layer app {
-  /* Hangs from the top: centered on the block axis, the card jumped as Create account added fields. */
+  /* Centers the sign-in card, about 400px tall, from a fixed top edge: true centering made the card
+     jump as Create account added fields, so those grow downward instead. */
   .page {
     display: flex;
     align-items: flex-start;
     justify-content: center;
     min-height: 100%;
-    padding: 40px 16px 16px;
+    padding: max(16px, calc(50dvh - 200px)) 16px 16px;
   }
 
   .centered {
