@@ -336,7 +336,7 @@ export function runTests(w: World) {
     const line = (type: string, content: unknown[]) => JSON.stringify({ type, message: { content } });
     const steps = [
       line('assistant', [{ type: 'text', text: 'Let me look.\nThen test.' }, { type: 'tool_use', id: 't1', name: 'Edit', input: { file_path: '/w/sum.js', old_string: 'a - b', new_string: 'a + b' } }]),
-      line('assistant', [{ type: 'tool_use', id: 't2', name: 'Bash', input: { command: 'npm test' } }]),
+      line('assistant', [{ type: 'tool_use', id: 't2', name: 'Bash', input: { command: 'npm test', description: 'Run the tests' } }]),
       line('user', [{ type: 'tool_result', tool_use_id: 't2', content: [{ type: 'text', text: 'ok' }] }]),
       line('user', [{ type: 'tool_result', tool_use_id: 'unknown', content: 'ignored' }]),
       // The structured answer is the reply itself, which the timeline already shows.
@@ -346,7 +346,7 @@ export function runTests(w: World) {
     assert.deepEqual(steps, [
       { kind: 'text', title: 'Let me look.', detail: 'Let me look.\nThen test.', at: 1 },
       { kind: 'edit', title: 'sum.js', detail: '- a - b\n+ a + b', at: 1 },
-      { kind: 'command', title: 'npm test', detail: 'ok', at: 1 },
+      { kind: 'command', title: 'npm test', label: 'Run the tests', detail: 'ok', at: 1 },
     ]);
     assert.equal(open.size, 0, 'the command left the open list with its output');
     const todo = line('assistant', [{ type: 'tool_use', id: 't3', name: 'TodoWrite', input: { todos: [{ content: 'Read', status: 'completed' }, { content: 'Fix', status: 'in_progress' }, { content: 'Test', status: 'pending' }] } }]);
