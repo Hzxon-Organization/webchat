@@ -5,6 +5,20 @@ step 3 of "How to work here" in AGENTS.md says (D-163).
 
 ## Running
 
+### K-102: The pull requests poll times out on GitHub
+
+Status: Running. Found on 2026-12-03 from the pane's alert "GitHub answered 502".
+
+Why: since #296 the poll asks GitHub for four searches of 30 pull requests in one GraphQL request.
+Measured with a real account, it takes 5 to 10 seconds, and GitHub answers 502 when a request runs
+past about 10. The pane then shows "GitHub answered 502. Trying again in a few minutes." until a
+later poll gets through, and alerts stop meanwhile.
+
+Scope: each search goes to GitHub as its own request, and the four run at once. Measured, each
+takes 1 to 3.5 seconds.
+
+Done when no poll request holds more than one search, and the tests show it.
+
 ### R-085: Workspaces: any folder on a laptop, with its conversations
 
 Status: In review in #392. Proposed 2026-12-03 by the owner.
