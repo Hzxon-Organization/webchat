@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.25.0](https://github.com/Hzxon/webchat/compare/v0.24.0...v0.25.0) (2026-12-03)
+
+
+### Features
+
+* **agent:** Finish New project, drop Add folder ([#420](https://github.com/Hzxon/webchat/issues/420)) ([236786e](https://github.com/Hzxon/webchat/commit/236786e740f7f1bc8ad69424a2901e996de1d280))
+* **agent:** Let the owner pick where to clone ([#417](https://github.com/Hzxon/webchat/issues/417)) ([e0ef05b](https://github.com/Hzxon/webchat/commit/e0ef05bb2c01baa855078674f9f2a0fb8aaf953c))
+* **agent:** Make a project of several folders ([#419](https://github.com/Hzxon/webchat/issues/419)) ([20e8155](https://github.com/Hzxon/webchat/commit/20e81554317b0c2b9eb0e382713787360e558c35))
+
+
+### Bug Fixes
+
+* **agent:** Pin the reply box and tidy the rail ([#423](https://github.com/Hzxon/webchat/issues/423)) ([13dd269](https://github.com/Hzxon/webchat/commit/13dd2697539b59a20a513bdc712be066af9729b8))
+* **auth:** Fit the sign-in scene to any width ([#422](https://github.com/Hzxon/webchat/issues/422)) ([470c1a1](https://github.com/Hzxon/webchat/commit/470c1a10065ad3097499d959d3f46b3752bf2d1d))
+* **auth:** Fix the sign-in board scene's cards ([#421](https://github.com/Hzxon/webchat/issues/421)) ([cd73d7b](https://github.com/Hzxon/webchat/commit/cd73d7b2a5f3afba1feebe46b584d0f93a37baad))
+* **desktop:** Show the app's own agent only once ([#418](https://github.com/Hzxon/webchat/issues/418)) ([1f49081](https://github.com/Hzxon/webchat/commit/1f4908145decb471c06124750b2c19467b589c39))
+* **github:** Keep the poll if the All search fails ([#414](https://github.com/Hzxon/webchat/issues/414)) ([a9e8519](https://github.com/Hzxon/webchat/commit/a9e85192c8c3a7537077930983460f8e3d2d72c4))
+
 ## [0.24.0](https://github.com/Hzxon/webchat/compare/v0.23.0...v0.24.0) (2026-12-03)
 
 
