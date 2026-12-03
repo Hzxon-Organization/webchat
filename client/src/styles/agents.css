@@ -414,11 +414,13 @@
   padding-right: 40px;
 }
 
+/* Centred by its margins, not a transform: `.btn:active` sets its own, which would drop the button
+   under the pointer mid-press and send the click to the row. */
 .agents-project-add {
   position: absolute;
-  top: 50%;
+  inset-block: 0;
   right: 4px;
-  transform: translateY(-50%);
+  margin-block: auto;
 }
 
 .agents-row.is-nested {
