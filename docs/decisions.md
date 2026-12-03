@@ -2848,4 +2848,4 @@ line, whose `unifiedWindows` hold each window's `utilization` as a fraction; Cla
 sends them though its docs leave them out. They travel sealed in the session's `about` as
 `limits`, percentages from 0 to 100. Why: what stops a session is the plan's limit, not its
 context, which the details still show. Cost: Codex and ACP agents report no share used, so their
-sessions show no chip; a change to that undocumented line hides it for Claude Code too.
+sessions show no chip; a change to that undocumented line hides it for Claude Code too (K-101).
