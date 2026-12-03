@@ -2720,7 +2720,7 @@ bundle added outside `assets`, or after the server starts, goes out uncompressed
 
 ### D-181: Screens use CSS Modules on D-083's variables, with no component library
 
-Status: Accepted 2026-12-03 (R-083). Supersedes D-129.
+Status: Accepted 2026-12-03 in #388 (R-083). Supersedes D-129.
 
 A screen's styles live in a `.module.css` file next to it, inside `@layer app` with `styles.css`,
 and name colors only through D-083's variables. Shared controls live in `client/src/ui/`, and

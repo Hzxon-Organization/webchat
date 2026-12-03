@@ -7,7 +7,7 @@ step 3 of "How to work here" in AGENTS.md says (D-163).
 
 ### R-083: Move the signed-in screens off Astryx
 
-Status: In review. Proposed 2026-12-03 after the Astryx cost measurement; done on `claude/css-modules-sign-in`, waiting for its pull request.
+Status: In review in #388. Proposed 2026-12-03 after the Astryx cost measurement.
 
 Why: a signed-in phone on a cold cache loaded all of Astryx, about 258 kB brotli, and
 Lighthouse's mobile profile put that load at LCP 4.12 s against the 2.5 s target.
