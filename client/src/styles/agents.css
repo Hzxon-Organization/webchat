@@ -737,7 +737,7 @@
   align-items: center;
   gap: 10px;
   min-height: 46px;
-  padding: 5px 5px 5px 16px;
+  padding: 4px 5px 4px 16px;
   border: 1px solid var(--line);
   border-radius: 23px;
   background: var(--panel);
