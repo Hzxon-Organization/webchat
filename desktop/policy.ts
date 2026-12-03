@@ -68,6 +68,7 @@ export const offlinePage = (origin: string) =>
 body { margin: 0; min-height: 100vh; display: grid; place-content: center; justify-items: center; padding: 24px; box-sizing: border-box; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, sans-serif; text-align: center; }
 h1 { font-size: 20px; margin: 0 0 8px; }
 p { color: var(--muted); max-width: 26em; margin: 0 auto 20px; }
+body::before { content: ''; position: fixed; inset: 0 0 auto; height: 40px; -webkit-app-region: drag; }
 a { display: inline-block; padding: 8px 20px; border-radius: 6px; background: var(--accent); color: var(--on-accent); text-decoration: none; font-weight: 600; }
 </style>
 <h1>WebChat can’t reach its server</h1>

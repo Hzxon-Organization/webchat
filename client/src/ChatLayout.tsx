@@ -11,6 +11,7 @@ import { NewChatDialog, type NewChatMode } from './components/NewChatDialog';
 import { NotificationDialog } from './components/NotificationDialog';
 import { AddPeopleDialog, NewChannelDialog, NewDocDialog, ProjectReposDialog } from './components/ProjectDialogs';
 import { clampSide, Rail, Sidebar, SidebarResizer } from './components/Sidebar';
+import { TitleBar } from './components/TitleBar';
 import { fitToVisualViewport } from './viewport';
 import { runSignature } from './agents';
 import { followRuns } from './runStatus';
@@ -40,6 +41,9 @@ type OpenDialog =
   | { kind: 'rename-doc'; doc: ChatDoc }
   | { kind: 'add-people'; target: MembersTarget }
   | { kind: 'members'; target: MembersTarget };
+
+// The desktop app on macOS hides its own title bar, so the page draws one (D-186).
+const titleBar = window.webchatDesktop?.titleBar === true;
 
 const WIDTH_KEY = 'webchat.sidebarWidth';
 
@@ -104,6 +108,7 @@ function ChatLayout() {
   const addPeople = (target: MembersTarget) => setDialog({ kind: 'add-people', target });
   const showMembers = (target: MembersTarget) => setDialog({ kind: 'members', target });
   const [sideWidth, setSideWidth] = useState(rememberedWidth);
+  const [sideHidden, setSideHidden] = useState(false);
   const resize = (width: number) => {
     setSideWidth(width);
     try {
@@ -121,9 +126,10 @@ function ChatLayout() {
 
   return (
     <div
-      className={`layout ${activeId !== null || githubOpen || agentsOpen || doc || board ? 'has-active' : ''} ${agentsOpen ? 'agents-open' : ''}`}
+      className={`layout ${activeId !== null || githubOpen || agentsOpen || doc || board ? 'has-active' : ''} ${agentsOpen ? 'agents-open' : ''} ${sideHidden ? 'side-hidden' : ''} ${titleBar ? 'has-title-bar' : ''}`}
       style={{ '--side-width': `${sideWidth}px` } as React.CSSProperties}
     >
+      {titleBar && <TitleBar onToggleSide={() => setSideHidden(!sideHidden)} />}
       <Rail onNotifications={() => setDialog({ kind: 'notifications' })} />
       <div className="frame">
         {/* Coding agents brings its own sidebar (D-103). */}

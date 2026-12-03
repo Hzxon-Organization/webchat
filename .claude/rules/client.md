@@ -38,7 +38,7 @@ docs/decisions.md that explains it. Encryption, GitHub and projects have their o
 - A proposal draft waits until the owner's signed `added` or `dismissed` note names it; only the newest copy per card, or per kind and title, waits (the dismiss-proposals decision, proposed in #280).
 - Each chat with the user's own agent loads its whole history, or drafts past the first page stop waiting (the agent-chat-history decision, proposed in #283).
 - While a conversation's turn runs, the pane offers Stop instead of Send, so each answer follows what it answers (D-103).
-- A question signs its project and one of its repositories, or with No project one of the agent's folders; No folder goes only to an agent whose level has `anywhere` (D-103, D-104).
+- A question signs its project and one of its repositories, or with No project one of the agent's folders or a `workspace` id from its sealed list; No folder goes only to an agent whose level has `anywhere` (D-103, D-104, D-185).
 - A photo shows only from bytes decrypted and checked with `fileTypeOf`; any other file is only downloaded, never opened; uploads skip `request`, whose timer would cut them (D-123, D-077).
 - No Popover API or `:popover-open`: Safari before 17 lacks them, so menus and dialogs portal and position themselves (D-052, D-181).
 - A new or rebuilt screen styles itself with a `.module.css` file whose rules sit in `@layer app` and name colors only through D-083's variables; `test/css-modules.test.ts` checks both (D-181).

@@ -20,7 +20,7 @@
 
 .layout {
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr);
+  grid-template-columns: 56px minmax(0, 1fr);
   /* The part of the screen the on-screen keyboard leaves free, from viewport.ts. */
   height: var(--visible-height, 100%);
   /* viewport-fit=cover lets the page run under an iPhone's notch in landscape. */
@@ -39,6 +39,32 @@
   background: var(--chat-bg);
 }
 
+/* The desktop app's own title bar on macOS (D-186), and its sidebar button. */
+.layout.has-title-bar {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.has-title-bar .rail {
+  padding-top: 4px;
+}
+
+.has-title-bar .frame {
+  margin-top: 0;
+}
+
+.side-hidden :is(.sidebar, .resizer, .agents-side, .agents-resizer) {
+  display: none;
+}
+
+/* Before the chats load, a strip where the title bar will be still drags the window. */
+:root[data-title-bar] body:not(:has(.layout))::before {
+  content: '';
+  position: fixed;
+  inset: 0 0 auto;
+  height: 40px;
+  -webkit-app-region: drag;
+}
+
 .frame > :not(.sidebar, .resizer) {
   flex: 1 1 0;
   min-width: 0;
@@ -55,8 +81,8 @@
 .rail-item {
   display: grid;
   justify-items: center;
-  gap: 4px;
-  width: 64px;
+  gap: 3px;
+  width: 52px;
   padding: 4px 0;
   border: 0;
   background: transparent;
@@ -67,13 +93,18 @@
   position: relative;
   display: inline-grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: calc(var(--radius) + 4px);
+  width: 32px;
+  height: 32px;
+  border-radius: calc(var(--radius) + 2px);
+}
+
+.rail-tile svg {
+  width: 18px;
+  height: 18px;
 }
 
 .rail-label {
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 500;
 }
 

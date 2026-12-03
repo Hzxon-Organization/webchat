@@ -6,13 +6,14 @@ import { fileURLToPath } from 'node:url';
 import pkg from '../package.json' with { type: 'json' };
 import { test } from 'node:test';
 import { claudeHarness } from '../agent/claude.ts';
-import { AgentClient } from '../agent/client.ts';
+import { AgentClient, type OpenedMessage } from '../agent/client.ts';
+import type { Harness } from '../agent/harness.ts';
 import { Plugin } from '../agent/plugin.ts';
 import { Room } from '../agent/room.ts';
 import { REQUEST_TTL_MS } from '../agent/runs.ts';
 import { newPairingCode, type MessageContent } from '../shared/e2ee.ts';
-import { type AskDTO, type CreateProjectResponse } from '../shared/types.ts';
-import { sh, git, connect, newChatKey, approve } from './agentHelpers.ts';
+import { type AskDTO, type CreateProjectResponse, type SetupChoice } from '../shared/types.ts';
+import { sh, git, connect, newChatKey, approve, waitFor } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
 
 export function connectTests(w: World) {
@@ -135,17 +136,99 @@ export function connectTests(w: World) {
     assert.equal(failures.length, 4, 'each refusal is said, and a decline or an approval of nothing is not');
     // A folder its owner picked in the desktop app's own window connects with no approval, and the agent says so (R-082, D-177).
     await plugin.connectPicked('relative/app');
-    await plugin.connectPicked(w.home);
-    await nothing('a relative folder, and one that is no copy of a repository');
+    await nothing('a relative folder');
     await plugin.connectPicked(folder);
     assert.equal(await fs.readFile(mark, 'utf8'), folder);
     assert.deepEqual(plugin.client!.repos, ['acme/app']);
     const told = (await w.alice.sync()).filter((m) => m.senderId === agent.id && !m.content?.ask).map((m) => m.content?.text ?? '');
-    assert.match(told.at(-2)!, /is not a copy of a GitHub repository/);
     assert.match(told.at(-1)!, /^Connected acme\/app: I work in /);
     await fs.rm(mark);
     // A folder connected already asks nothing.
     await connect(dataDir, 'acme/app', folder);
     assert.match(await terminal.requestConnect(folder, 'acme/app'), /connected to this folder already/);
+  });
+
+  test('connects any folder as a workspace, lists it to its owner sealed, and answers in it (R-085, D-185)', { timeout: 60_000 }, async () => {
+    const dataDir = path.join(w.home, 'spaces', 'laptop');
+    const turns: string[] = [];
+    const fake = {
+      name: 'Fake',
+      asks: false,
+      refusal: async () => undefined,
+      offers: () => ({ knobs: ['own'] }),
+      found: async () => ({ path: '/fake' }),
+      apply: async () => undefined,
+      async turn(t) {
+        turns.push(t.cwd);
+        return { reply: 'Done.' };
+      },
+    } as Harness;
+    const code = newPairingCode();
+    const plugin = new Plugin({ harnesses: [fake], cloneRoot: path.join(w.home, 'WebChat'), dataDir, code: `${w.baseUrl}#${code}` });
+    const starting = plugin.start();
+    const agent = await approve(w.alice, code, 'Spaces');
+    assert.equal(await starting, true);
+    // This file runs with WebChat's sandbox on, where a workspace runs only in the owner's own setup (D-185).
+    (plugin as unknown as { setup: { choice: SetupChoice } }).setup.choice.own = ['Fake'];
+    await w.alice.sync();
+    const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(w.alice, [w.alice.id, agent.id]) })).id;
+    await w.alice.sync();
+    await plugin.client!.sync();
+    const fromAgent = async () => (await w.alice.sync()).filter((m) => m.senderId === agent.id);
+    const handle = async () => {
+      for (const m of await plugin.client!.sync()) await plugin.handle(m);
+    };
+    const listed = (messages: OpenedMessage[]) => messages.findLast((m) => m.content?.workspaces)?.content?.workspaces;
+
+    // A folder with no git, picked in the desktop app, is a workspace: the owner learns it sealed, the server not at all.
+    const notes = path.join(w.home, 'spaces-notes');
+    await fs.mkdir(notes);
+    await plugin.connectPicked(notes);
+    const [space] = listed(await fromAgent())!;
+    assert.deepEqual([space?.folder, space?.repo], [notes, undefined]);
+    assert.deepEqual(plugin.client!.repos, []);
+    const rows = await w.instance.sql.query<Record<string, unknown>>('SELECT * FROM webchat.messages WHERE sender_id = $1', [agent.id]);
+    assert.ok(!JSON.stringify(rows).includes('spaces-notes'), 'the server holds the list sealed');
+
+    // A prompt that names it runs there; one that names a workspace the laptop lacks says so.
+    await w.alice.send(direct, { text: 'What is here?', prompt: { kind: 'prompt', sentAt: Date.now(), workspace: space!.id, own: true } });
+    await handle();
+    await waitFor('the turn ran', async () => turns.length === 1);
+    assert.equal(turns[0], notes);
+    await w.alice.send(direct, { text: 'And there?', prompt: { kind: 'prompt', sentAt: Date.now(), workspace: '0'.repeat(16), own: true } });
+    await handle();
+    // A sync returns each message once, so what each try heard adds up.
+    const seen: string[] = [];
+    await waitFor('the failure is said', async () => (seen.push(...(await fromAgent()).map((m) => m.content?.text ?? '')), seen.some((t) => /no longer connected/.test(t))));
+
+    // A repository's first folder stays its folder; a second checkout becomes a workspace.
+    const first = path.join(w.home, 'spaces-app');
+    const second = path.join(w.home, 'spaces-app-2');
+    for (const dir of [first, second]) {
+      await sh('git', ['init', '-q', dir]);
+      await git(dir, 'remote', 'add', 'origin', 'https://github.com/acme/app.git');
+    }
+    await plugin.connectPicked(first);
+    await plugin.connectPicked(second);
+    assert.equal(await fs.readFile(path.join(dataDir, 'repos', 'acme__app', 'connected'), 'utf8'), first);
+    const both = listed(await fromAgent())!;
+    assert.deepEqual(both.map((s) => `${s.folder} ${s.repo ?? ''}`).sort(), [`${notes} `, `${second} acme/app`].sort());
+    assert.deepEqual(plugin.client!.repos, ['acme/app'], 'the check-in names the repository once');
+
+    // Forget takes the workspace's mark, never its files.
+    await w.alice.send(direct, { text: 'Forget', forget: { workspace: space!.id, sentAt: Date.now() } });
+    await handle();
+    assert.deepEqual(listed(await fromAgent())!.map((s) => s.folder), [second]);
+    assert.ok(existsSync(notes));
+
+    // From a terminal or a page's pick, a folder with no repository asks to connect with none, and the owner's approval repeats that.
+    assert.match(await plugin.requestConnect(notes), /Asked your agent's owner to connect .*spaces-notes/);
+    await plugin.sendAsks();
+    const request = (await fromAgent()).find((m) => m.content?.ask?.step === 'request')!;
+    const ask = request.content!.ask as Extract<AskDTO, { kind: 'connect'; step: 'request' }>;
+    assert.deepEqual([ask.repo, ask.folder], [undefined, notes]);
+    await w.alice.send(direct, { text: 'Approve it', ask: { kind: 'connect', step: 'approve', to: request.clientId!, sentAt: Date.now(), folder: ask.folder } });
+    await handle();
+    assert.deepEqual(listed(await fromAgent())!.map((s) => s.folder).sort(), [notes, second].sort());
   });
 }

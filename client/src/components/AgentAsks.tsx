@@ -76,7 +76,7 @@ export function AgentAsks() {
                 </>
               ) : (
                 <>
-                  <strong>{a.agent}</strong> asks to connect <strong>{a.request.repo}</strong> in{' '}
+                  <strong>{a.agent}</strong> asks to connect {a.request.repo && <><strong>{a.request.repo}</strong> in </>}
                   <code>{a.request.folder}</code> on its laptop.
                 </>
               )
@@ -99,7 +99,7 @@ export function AgentAsks() {
                   aria-label={
                     a.request.kind === 'link'
                       ? `Approve linking ${a.request.harness}`
-                      : `Approve connecting ${a.request.repo}`
+                      : `Approve connecting ${a.request.repo ?? a.request.folder}`
                   }
                   disabled={busy === a.to}
                   onClick={() => void answer(a.chat, a.to, a.request, 'approve')}

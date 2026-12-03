@@ -31,7 +31,6 @@ import {
   ChatIcon,
   DownIcon,
   FileIcon,
-  FolderIcon,
   GithubIcon,
   HashIcon,
   LogoutIcon,
@@ -41,7 +40,7 @@ import {
   PlusIcon,
   PullRequestIcon,
   SearchIcon,
-  TerminalIcon,
+  BotIcon,
   Ticks,
   TrashIcon,
   UsersIcon,
@@ -146,15 +145,15 @@ export function Rail({ onNotifications }: { onNotifications: () => void }) {
         onClick={() => go('chats')}
       />
       <RailItem
-        label="Teams"
-        icon={<FolderIcon />}
+        label="Team"
+        icon={<UsersIcon />}
         current={!agentsOpen && tab === 'projects'}
         dot={projectsDot && 'accent'}
         onClick={() => go('projects')}
       />
       <RailItem
         label="Agents"
-        icon={<TerminalIcon />}
+        icon={<BotIcon />}
         current={agentsOpen}
         dot={agentsDot && 'warn'}
         onClick={() => actions.setAgentsOpen(true)}
@@ -210,7 +209,7 @@ function AccountMenu({ className, onNotifications }: { className: string; onNoti
       placement="end"
       renderTrigger={(trigger) => (
         <button {...trigger} type="button" className={`account-tile ${className}`} aria-label={`Your account, ${me.displayName}`}>
-          <Avatar name={me.displayName} seed={me.id} size={36} />
+          <Avatar name={me.displayName} seed={me.id} size={className === 'rail-account' ? 30 : 36} />
           {!alertsReady && <span className="rail-dot danger" aria-label="Alerts are off" role="img" />}
         </button>
       )}
@@ -451,7 +450,7 @@ function ProjectSide(props: SideProps) {
     return (
       <>
         <header className="side-head">
-          <h1 className="side-title">Teams</h1>
+          <h1 className="side-title">Team</h1>
         </header>
         {banners}
         <div className="side-list side-intro">

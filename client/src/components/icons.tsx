@@ -292,10 +292,11 @@ export const StopIcon = (p: IconProps) => (
   </Icon>
 );
 
-export const TerminalIcon = (p: IconProps) => (
+export const BotIcon = (p: IconProps) => (
   <Icon {...p}>
-    <rect x="3" y="4" width="18" height="16" rx="2" />
-    <path d="m7 9 3 3-3 3M13 15h4" />
+    <path d="M12 8V4H8" />
+    <rect x="4" y="8" width="16" height="12" rx="2" />
+    <path d="M2 14h2M20 14h2M15 13v2M9 13v2" />
   </Icon>
 );
 

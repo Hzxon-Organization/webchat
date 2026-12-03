@@ -9,6 +9,7 @@ import {
   appAgentId,
   asleep,
   blockedBy,
+  folderName,
   ownAgents,
   seatFor,
   short,
@@ -17,6 +18,7 @@ import {
   threadCard,
   threadProject,
   useAgentThreads,
+  useWorkspaces,
   type Seat,
   type Thread,
 } from '../agents';
@@ -28,6 +30,7 @@ import { Banner } from '../ui/Banner';
 import { IconButton } from '../ui/IconButton';
 import { BackIcon, BellIcon, CloseIcon, FolderIcon, NewChatIcon, PlusIcon, SearchIcon } from './icons';
 import { AgentBrief } from './AgentBrief';
+import { Avatar } from './Avatar';
 import { AgentDialog } from './AgentDialog';
 import { AgentAsks } from './AgentAsks';
 import { AgentSetup } from './AgentSetup';
@@ -57,6 +60,8 @@ export function AgentsView() {
   const brief = useAppState((s) => s.agentBrief);
   const { chats, threads } = useAgentThreads();
   const agents = useMemo(() => ownAgents(users, meId), [users, meId]);
+  // Read once here, as it scans every agent chat, and handed to the parts that list folders.
+  const spaces = useWorkspaces(agents);
   const thread = threads.find((t) => t.root === open);
   const [dialog, setDialog] = useState<'connect' | 'settings' | null>(null);
   // A new question: the main pane's default on a wide screen, a screen of its own on a phone.
@@ -101,6 +106,7 @@ export function AgentsView() {
     <section className={`chat agents-window${shown ? ' is-main' : ''}`} style={{ '--agents-side': `${width}px` } as React.CSSProperties}>
       <AgentsSidebar
         threads={threads}
+        spaces={spaces}
         chats={chats}
         agents={agents}
         selected={thread?.root ?? (brief ? '' : 'new')}
@@ -163,7 +169,7 @@ export function AgentsView() {
             </button>
           </div>
         ) : (
-          <NewChat threads={threads} onClose={back} />
+          <NewChat threads={threads} spaces={spaces} onClose={back} />
         )}
       </div>
       {dialog === 'connect' && <AgentDialog onClose={() => setDialog(null)} />}
@@ -172,11 +178,13 @@ export function AgentsView() {
   );
 }
 
-/** The open conversation's head: its title, where it runs, and its card on the board. */
+/** The open conversation's head, as a path: its project, then its title. Where it runs shows on hover. */
 function ThreadHead({ thread, agent, onBack }: { thread: Thread; agent: UserDTO | undefined; onBack: () => void }) {
   const docs = useAppState((s) => s.docs);
   const conversations = useAppState((s) => s.conversations);
+  const projects = useAppState((s) => s.projects);
   const card = thread.kind === 'card' ? threadCard(thread, docs, conversations) : undefined;
+  const project = projects[card?.projectId ?? thread.project ?? -1];
   // Where it runs, as "Ann's laptop · Claude Code"; a proposal is its repository's.
   const where =
     thread.kind === 'proposal'
@@ -185,9 +193,11 @@ function ThreadHead({ thread, agent, onBack }: { thread: Thread; agent: UserDTO 
   return (
     <header className="agents-head">
       <span className="agents-back"><IconButton variant="ghost" label="Back to the list" icon={<BackIcon />} onClick={onBack} /></span>
-      <div className="agents-head-text">
+      <div className="agents-head-text" title={where}>
+        {project ? <Avatar name={project.name} seed={project.id + 5} size={22} square /> : <FolderIcon width={18} height={18} />}
+        <span>{project?.name ?? (thread.repo ? short(thread.repo) : 'No project')}</span>
+        <span aria-hidden="true">/</span>
         <strong>{titleOf(thread)}</strong>
-        <span>{where}</span>
       </div>
       {card && (
         <button type="button" className="btn btn-secondary" onClick={() => actions.setBoardOpen(card.projectId, card.section)}>
@@ -244,8 +254,11 @@ function PullMark({ pull }: { pull: { number: number; state: 'draft' | 'ready' |
  * conversations and card runs, folding on its own, and those in no project. Its foot holds the
  * agents' own actions; on a phone they drop from the gear in its head instead.
  */
+type Spaces = ReturnType<typeof useWorkspaces>;
+
 function AgentsSidebar({
   threads: all,
+  spaces,
   chats,
   agents,
   selected,
@@ -254,6 +267,7 @@ function AgentsSidebar({
   onSettings,
 }: {
   threads: Thread[];
+  spaces: Spaces;
   chats: ChatConversation[];
   agents: UserDTO[];
   selected: string;
@@ -268,7 +282,7 @@ function AgentsSidebar({
   // Which chats have loaded only their newest page, as one string, so a new message renders nothing here.
   const partial = useAppState((s) => chats.filter((c) => s.messages[c.id] && !s.historyComplete[c.id]).map((c) => c.id).join());
   const pullOf = usePullOf();
-  const [closed, setClosed] = useState<Record<number, boolean>>({});
+  const [closed, setClosed] = useState<Record<string, boolean>>({});
   // Searching narrows every list to the chats whose title holds the words.
   const [query, setQuery] = useState<string | null>(null);
   const q = query?.trim().toLowerCase();
@@ -283,11 +297,17 @@ function AgentsSidebar({
         .sort((a, b) => a.name.localeCompare(b.name)),
     [projects, meId, agents],
   );
-  // Each project's conversations, and those in none of the user's projects.
-  const { byProject, loose } = useMemo(() => {
+  // Each project's conversations, each workspace's (R-085), and those in none of them.
+  const { byProject, bySpace, loose } = useMemo(() => {
     const byProject = new Map<number, Thread[]>();
+    const bySpace = new Map<string, Thread[]>();
     const loose: Thread[] = [];
+    const spaceIds = new Set(spaces.map((w) => w.id));
     for (const t of shown) {
+      if (t.workspace && spaceIds.has(t.workspace)) {
+        bySpace.set(t.workspace, [...(bySpace.get(t.workspace) ?? []), t]);
+        continue;
+      }
       const id = threadProject(t, docs, conversations);
       if (id == null || !mine.some((p) => p.id === id)) {
         loose.push(t);
@@ -295,8 +315,8 @@ function AgentsSidebar({
       }
       byProject.set(id, [...(byProject.get(id) ?? []), t]);
     }
-    return { byProject, loose };
-  }, [shown, docs, conversations, mine]);
+    return { byProject, bySpace, loose };
+  }, [shown, docs, conversations, mine, spaces]);
   const waiting = shown.filter((t) => WAITS.has(t.state));
   const waitingAll = all.filter((t) => WAITS.has(t.state));
 
@@ -448,6 +468,19 @@ function AgentsSidebar({
             </div>
           );
         })}
+        {spaces.length > 0 && <h3 className="agents-side-h">Workspaces</h3>}
+        {spaces.map((w) => {
+          const isOpen = !closed[w.id];
+          return (
+            <div key={w.id} className="agents-project">
+              <button type="button" className="agents-row" aria-expanded={isOpen} title={`${w.folder} · ${w.agent.displayName}`} onClick={() => setClosed({ ...closed, [w.id]: isOpen })}>
+                <FolderIcon width={18} height={18} />
+                <span className="agents-row-title">{folderName(w.folder)}</span>
+              </button>
+              {isOpen && (bySpace.get(w.id) ?? []).map((t) => row(t, true))}
+            </div>
+          );
+        })}
         {loose.length > 0 && (
           <>
             <h3 className="agents-side-h">No team</h3>
@@ -463,7 +496,7 @@ function AgentsSidebar({
       </div>
       <footer className="agents-side-foot">{own()}</footer>
       {/* Outside the list, whose scrolling would cut them. */}
-      {menu === 'folder' && <AddFolder agents={agents} onClose={() => setMenu(null)} />}
+      {menu === 'folder' && <AddFolder agents={agents} spaces={spaces} onClose={() => setMenu(null)} />}
       {menu === 'sleep' && <SleepPanel agents={agents} threads={all} onClose={() => setMenu(null)} />}
     </aside>
   );
@@ -540,7 +573,7 @@ function SleepPanel({ agents, threads, onClose }: { agents: UserDTO[]; threads: 
  * the folder's mark only, never its files (D-101). Choose folder opens a folder window on that laptop,
  * and the folder picked comes back as a connect request to approve (docs/decisions/connect-approval.md).
  */
-function AddFolder({ agents, onClose }: { agents: UserDTO[]; onClose: () => void }) {
+function AddFolder({ agents, spaces, onClose }: { agents: UserDTO[]; spaces: Spaces; onClose: () => void }) {
   const [query, setQuery] = useState('');
   // In the desktop app, its own folder window (R-082), open while this waits.
   const [picking, setPicking] = useState(false);
@@ -549,11 +582,16 @@ function AddFolder({ agents, onClose }: { agents: UserDTO[]; onClose: () => void
   const appAgent = appPick && agents.find((a) => a.id === appAgentId());
   const others = agents.filter((a) => a !== appAgent);
   const q = query.trim().toLowerCase();
-  const folders = agents.flatMap((agent) =>
-    agent.agentRepos
-      .filter((s) => !q || s.repo.toLowerCase().includes(q))
-      .map((s) => ({ agent, repo: s.repo, state: folderState(seatFor(agent, s.repo)) })),
-  );
+  // A repository's folder, as the check-ins name it, and every workspace, as the agent listed it sealed (R-085).
+  const folders = [
+    ...agents.flatMap((agent) =>
+      agent.agentRepos.map((s) => {
+        const [label, ready] = folderState(seatFor(agent, s.repo));
+        return { key: `${agent.id}:${s.repo}`, agent, title: short(s.repo), detail: `${s.repo} · ${agent.displayName} · ${label}`, forget: ready ? { repo: s.repo } : undefined };
+      }),
+    ),
+    ...spaces.map((w) => ({ key: `${w.agent.id}:${w.id}`, agent: w.agent, title: folderName(w.folder), detail: `${w.folder} · ${w.agent.displayName}`, forget: { workspace: w.id, folder: w.folder } })),
+  ].filter((f) => !q || f.detail.toLowerCase().includes(q));
   return (
     <Popover className="agents-folder" label="Add folder" onClose={onClose}>
       <label className="agents-folder-search">
@@ -561,17 +599,15 @@ function AddFolder({ agents, onClose }: { agents: UserDTO[]; onClose: () => void
         <input type="search" value={query} placeholder="Search folders and repositories…" aria-label="Search folders and repositories" onChange={(e) => setQuery(e.target.value)} />
       </label>
       <span className="agents-popover-h">Recents</span>
-      {folders.map(({ agent, repo, state: [label, ready] }) => (
-        <div key={`${agent.id}:${repo}`} className="agents-folder-row">
+      {folders.map(({ key, agent, title, detail, forget }) => (
+        <div key={key} className="agents-folder-row">
           <FolderIcon width={18} height={18} />
           <span className="agents-sleep-text">
-            <strong>{short(repo)}</strong>
-            <span>
-              {repo} · {agent.displayName} · {label}
-            </span>
+            <strong>{title}</strong>
+            <span>{detail}</span>
           </span>
-          {ready && (
-            <button type="button" className="btn btn-secondary sm" aria-label={`Forget the folder of ${short(repo)}`} onClick={() => void forgetFolder(agent.id, repo)}>
+          {forget && (
+            <button type="button" className="btn btn-secondary sm" aria-label={`Forget the folder of ${title}`} onClick={() => void forgetFolder(agent.id, forget)}>
               Forget
             </button>
           )}
@@ -618,7 +654,7 @@ function AddFolder({ agents, onClose }: { agents: UserDTO[]; onClose: () => void
               aria-label={`Choose a folder on ${a.displayName}`}
               onClick={() =>
                 void pickFolder(a.id).then(
-                  () => actions.addToast({ conversationId: null, title: 'Look at that laptop', body: 'A folder window opens there. Pick a copy of a repository, then approve it here.' }),
+                  () => actions.addToast({ conversationId: null, title: 'Look at that laptop', body: 'A folder window opens there. Pick a folder, then approve it here.' }),
                   (err: Error) => actions.addToast({ conversationId: null, title: 'Folder window not opened', body: err.message }),
                 )
               }
@@ -637,7 +673,7 @@ function AddFolder({ agents, onClose }: { agents: UserDTO[]; onClose: () => void
  * A new question (R-038): the box asks in one of the user's projects, about one of its repositories
  * or its board alone, or in No project, about one of the agent's folders or none, with the harness and model picked, in the user's own setup (D-165).
  */
-function NewChat({ threads, onClose }: { threads: Thread[]; onClose: () => void }) {
+function NewChat({ threads, spaces, onClose }: { threads: Thread[]; spaces: Spaces; onClose: () => void }) {
   const users = useAppState((s) => s.users);
   const meId = useAppState((s) => s.me?.id);
   const projects = useAppState((s) => s.projects);
@@ -667,9 +703,12 @@ function NewChat({ threads, onClose }: { threads: Thread[]; onClose: () => void 
     return repos.length && linked[projectId]?.configured !== false ? repos : [...repos, ''];
   };
   const askable = mine.filter((p) => agentIn(p.id));
-  // Outside every project, a chat runs in one of the user's agents' folders, or with No folder in an
-  // empty one on the first agent's laptop, with no board in its brief.
-  const folders = agents.flatMap((a) => a.agentRepos.map((s) => ({ agent: a, repo: s.repo })));
+  // Outside every project, a chat runs in one of the user's agents' folders or workspaces (R-085), or
+  // with No folder in an empty one on the first agent's laptop, with no board in its brief.
+  const folders: Array<{ key: string; agent: UserDTO; name: string; repo?: string; workspace?: string }> = [
+    ...agents.flatMap((a) => a.agentRepos.map((s) => ({ key: `${a.id} ${s.repo}`, agent: a, name: short(s.repo), repo: s.repo }))),
+    ...spaces.map((w) => ({ key: `${w.agent.id} ${w.id}`, agent: w.agent, name: folderName(w.folder), workspace: w.id })),
+  ];
   const outside = picked.project === 0 || !askable.length;
   // The project picked, else the newest conversation's, else the first; then its repository picked, or its first.
   const project = outside
@@ -677,7 +716,7 @@ function NewChat({ threads, onClose }: { threads: Thread[]; onClose: () => void 
     : (askable.find((p) => p.id === picked.project) ??
       askable.find((p) => threads[0] && p.id === threadProject(threads[0], docs, conversations)) ??
       askable[0]);
-  const folder = outside ? (folders.find((f) => `${f.agent.id} ${f.repo}` === picked.repo) ?? (picked.repo === '' ? undefined : folders[0])) : undefined;
+  const folder = outside ? (folders.find((f) => f.key === picked.repo) ?? (picked.repo === '' ? undefined : folders[0])) : undefined;
   const repos = project ? choicesOf(project.id) : [];
   const repo = outside ? folder?.repo : (repos.find((r) => r === picked.repo) ?? repos[0]);
   const agent = folder?.agent ?? (outside ? agents[0] : project && agentIn(project.id));
@@ -692,7 +731,7 @@ function NewChat({ threads, onClose }: { threads: Thread[]; onClose: () => void 
     ? 'Connect your agent first: Connect agent, below the list.'
     : agent.lastSeen === null
       ? STARTING
-      : outside && !repo && !asksAnywhere(agent.protocol)
+      : outside && !repo && !folder?.workspace && !asksAnywhere(agent.protocol)
         ? 'Your agent is too old to answer with no folder. Run webchat-agent setup in a terminal on your laptop to update it.'
         : blockedBy(seatFor(agent, repo ?? ''));
   const loading = !!project && !linked[project.id];
@@ -709,6 +748,7 @@ function NewChat({ threads, onClose }: { threads: Thread[]; onClose: () => void 
           ...(effort && { effort }),
           own: true,
           mode,
+          ...(folder?.workspace && { workspace: folder.workspace }),
         }),
       );
     } catch (err) {
@@ -790,10 +830,10 @@ function NewChat({ threads, onClose }: { threads: Thread[]; onClose: () => void 
                     ))}
                   </select>
                 ) : (
-                  <select aria-label="Folder" value={folder ? `${folder.agent.id} ${folder.repo}` : ''} onChange={(e) => setPicked({ project: 0, repo: e.target.value })}>
+                  <select aria-label="Folder" value={folder?.key ?? ''} onChange={(e) => setPicked({ project: 0, repo: e.target.value })}>
                     {folders.map((f) => (
-                      <option key={`${f.agent.id} ${f.repo}`} value={`${f.agent.id} ${f.repo}`}>
-                        {short(f.repo)}
+                      <option key={f.key} value={f.key}>
+                        {f.name}
                       </option>
                     ))}
                     <option value="">No folder</option>

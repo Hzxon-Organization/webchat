@@ -500,7 +500,7 @@ export function onIncoming(message: ChatMessage) {
   }
   // A run's progress, how a question ended and an agent's answers to the pane's asks are notes for
   // the pane: read above while in view, since the server counts them, but never news (D-136).
-  if (message.run?.kind === 'progress' || message.permit?.kind === 'settled' || message.setupState || message.sessionList) return;
+  if (message.run?.kind === 'progress' || message.permit?.kind === 'settled' || message.setupState || message.sessionList || message.workspaces) return;
   // Nor is one whose signature does not check out: the server could have made it, or made it urgent (D-016).
   if (message.security === 'failed') return;
 
@@ -879,6 +879,7 @@ function unsentMessage(entry: StoredUnsent): ChatMessage {
     dismissed: entry.content.dismissed ?? null,
     setupState: null,
     sessionList: null,
+    workspaces: null,
     board: entry.content.board ?? null,
     ask: entry.content.ask ?? null,
     permit: entry.content.permit ?? null,
