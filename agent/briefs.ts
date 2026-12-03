@@ -178,11 +178,11 @@ export function promptBrief(input: string, board: Board | undefined, repo: strin
         ]
       : board
       ? [
-          `Your owner asks you this through WebChat, about their project ${board.project}. It links no code, so you`,
+          `Your owner asks you this through WebChat, about their team ${board.project}. It links no code, so you`,
           'are in an empty folder: answer from its board below, and search the web and read pages where it helps.',
         ]
       : [
-          'Your owner asks you this through WebChat, about no project and no code, so you are in an empty folder:',
+          'Your owner asks you this through WebChat, about no team and no code, so you are in an empty folder:',
           'answer from what you know, and search the web and read pages where it helps.',
         ]),
     'Put your answer, in Markdown, in reply. Only when your owner asks you to draft a card or a decision for the',

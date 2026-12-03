@@ -2798,3 +2798,15 @@ workspaces out. A prompt may sign a workspace instead of a repository, and runs 
 the owner's own setup only. Why: the pane is T3 Code's half of WebChat, where a person opens a
 folder on a machine. Cost: a workspace has no board, card runs or drafts. A new list is one more
 quiet message in the owner's chat. Card runs cannot pick a workspace yet.
+
+### D-187: People see teams, the code keeps projects
+
+Status: Proposed 2026-12-03.
+
+Every word a person reads says "team" where it said "project": the sidebar, dialogs, error messages,
+push text, agent answers and the README. The code, the API routes, the database, push `kind` values
+and the `webchat.project` storage key keep `project`. Why: students already call their coursework a
+"project", so the old word named two things, and the feature holds the people who do that work
+together. "Group projects" in the sense of coursework stays. Cost: code and UI use two words for one
+thing, so a new string must say "team" while its variable says `project`. Renaming the schema and
+routes would need a migration and break agents on older releases.

@@ -134,10 +134,10 @@ export function githubId(value: unknown, field: string): number {
 
 /** Turns a refused project change into the error the client acts on. */
 export function projectRefusal(refusal: ProjectChangeRefusal): HttpError {
-  if (refusal === 'name_taken') return new HttpError(409, 'This project already has a channel with that name.', 'name_taken');
-  if (refusal === 'already_member') return new HttpError(409, 'Someone you picked is already in this project.', 'already_member');
+  if (refusal === 'name_taken') return new HttpError(409, 'This team already has a channel with that name.', 'name_taken');
+  if (refusal === 'already_member') return new HttpError(409, 'Someone you picked is already in this team.', 'already_member');
   if (refusal === 'owner') return new HttpError(409, 'Make someone else the owner before you leave.', 'owner');
-  return new HttpError(409, 'The project changed while you were editing. Try again.', 'stale_project');
+  return new HttpError(409, 'The team changed while you were editing. Try again.', 'stale_project');
 }
 
 export function leaveRefusal(refusal: LeaveRefusal): HttpError {

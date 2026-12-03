@@ -95,7 +95,7 @@ export function DocView({ doc }: { doc: ChatDoc }) {
         <IconButton
           className="back-button"
           variant="ghost"
-          label="Back to projects"
+          label="Back to teams"
           onClick={() => actions.setDocOpen(null)}
           icon={<BackIcon />}
         />

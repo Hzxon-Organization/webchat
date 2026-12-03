@@ -163,7 +163,7 @@ function ChatLayout() {
           ) : (
             <section className="chat chat-empty">
               <div className="chat-empty-card">
-                <p>End-to-end encrypted chats, project channels and boards. Pick one from the sidebar to start.</p>
+                <p>End-to-end encrypted chats, team channels and boards. Pick one from the sidebar to start.</p>
               </div>
             </section>
           )}

@@ -87,7 +87,7 @@ export function NewChannelDialog({ projectId, onClose }: { projectId: number; on
             It will be called <strong>#{channel || '…'}</strong>.
           </p>
         )}
-        <p className={styles.note}>Everyone in the project can read it: {names.join(', ')}.</p>
+        <p className={styles.note}>Everyone in the team can read it: {names.join(', ')}.</p>
         {error && <Banner status="error" title={error} />}
         <button type="submit" className="btn btn-primary" disabled={busy || !channel} aria-busy={busy}>
           Create channel
@@ -140,7 +140,7 @@ export function NewDocDialog({ projectId, onClose }: { projectId: number; onClos
             <RadioListItem key={t.name} value={String(i)} label={t.name} description={t.description} />
           ))}
         </RadioList>
-        <p className={styles.note}>Everyone in the project can read and edit it. It is end-to-end encrypted.</p>
+        <p className={styles.note}>Everyone in the team can read and edit it. It is end-to-end encrypted.</p>
         {error && <Banner status="error" title={error} />}
         <button type="submit" className="btn btn-primary" disabled={busy || !title.trim()} aria-busy={busy}>
           Create doc
@@ -209,7 +209,7 @@ export function ProjectReposDialog({ projectId, onClose }: { projectId: number; 
         GitHub.
       </p>
       <p className={styles.note}>
-        Everyone in the project sees each card, even without access to the repository. The server writes the cards, so
+        Everyone in the team sees each card, even without access to the repository. The server writes the cards, so
         they are not end-to-end encrypted.
       </p>
       <List isFlush>

@@ -99,7 +99,7 @@ export function ChatView({ conversation, onAddPeople, onMembers }: ChatViewProps
   const otherId = otherMemberId(conversation, meId);
   const people = conversation.members.length;
   const subtitle = isChannel
-    ? `${project?.name ?? 'Project'} · ${people} ${people === 1 ? 'member' : 'members'}`
+    ? `${project?.name ?? 'Team'} · ${people} ${people === 1 ? 'member' : 'members'}`
     : otherId !== undefined
       ? presenceText(users[otherId])
       : conversation.members

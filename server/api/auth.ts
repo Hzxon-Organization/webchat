@@ -106,7 +106,7 @@ export function authRoutes(router: Router, { db, push, github, files, config, in
     // Read before the deletion takes the token with it, so the grant on GitHub goes too (D-033).
     const githubAccount = await db.githubAccount(me.id);
     if (!(await db.deleteUser(me.id))) {
-      throw new HttpError(409, 'Hand over or delete the projects and groups you own first.', 'owner');
+      throw new HttpError(409, 'Hand over or delete the teams and groups you own first.', 'owner');
     }
     if (githubAccount) await github.revokeGrant(me.id, githubAccount.token);
     res.clearCookie(SESSION_COOKIE, { path: '/' });

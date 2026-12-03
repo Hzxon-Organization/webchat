@@ -113,7 +113,7 @@ export function MembersDialog({
       !(await confirmAction({
         title: `Leave ${name}?`,
         body: `${warning} Someone in it can add you again later.`,
-        confirmLabel: `Leave ${target.kind}`,
+        confirmLabel: `Leave ${target.kind === 'project' ? 'team' : 'group'}`,
       }))
     )
       return;
@@ -128,7 +128,7 @@ export function MembersDialog({
     const yes = await confirmAction({
       title: `Delete ${name} for everyone?`,
       body: `${what} will be deleted for all members. This cannot be undone.`,
-      confirmLabel: `Delete ${target.kind}`,
+      confirmLabel: `Delete ${target.kind === 'project' ? 'team' : 'group'}`,
     });
     if (!yes) return;
     const deleted = await run(() =>

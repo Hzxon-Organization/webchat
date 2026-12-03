@@ -268,7 +268,7 @@ export function AgentDraft({
             <Banner status="info" title={`This card waits for “${draft.after}”. Add that card first, so its number goes on this card’s After line.`} />
           )}
           {!change && shared.length === 0 && (
-            <Banner status="warning" title="Add your agent to a project first, under the project’s people." />
+            <Banner status="warning" title="Add your agent to a team first, under the team’s people." />
           )}
           <button
             type="button"
