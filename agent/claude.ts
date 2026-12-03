@@ -384,8 +384,11 @@ const claudeHome = () => process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir()
  */
 export const claudeSecrets = (dataDir: string) => [...secretDirs(dataDir), path.join(claudeHome(), 'session-env')];
 
-/** The models a session may pick, as aliases `claude --model` takes, so a new release's model needs no change here (R-072). */
-export const CLAUDE_MODELS = ['opus', 'sonnet', 'haiku'];
+/**
+ * The models a session may pick, as full ids `claude --model` takes, so the page names the version
+ * that runs. The page picks the first when the user has picked none; a new model needs a line here (R-072, D-184).
+ */
+export const CLAUDE_MODELS = ['claude-opus-5-5', 'claude-fable-5-2', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
 
 /** The levels `claude --effort` takes, which every model `CLAUDE_MODELS` names takes too, as Claude Code's own model table says. */
 const LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'];
