@@ -235,12 +235,12 @@
     font-size: 13px;
   }
 
-  .sceneCard {
+  .lanes .sceneCard {
     gap: 8px;
     padding: 10px 12px;
   }
 
-  .sceneCard strong {
+  .lanes .sceneCard strong {
     font-size: 13px;
   }
 
@@ -383,9 +383,10 @@
     }
   }
 
+  /* R-15 starts past its lane's 10px bottom padding, which is inside the clip, so no edge shows. */
   @keyframes close {
     from {
-      transform: translateY(calc(100% + 8px));
+      transform: translateY(calc(100% + 12px));
     }
   }
 
