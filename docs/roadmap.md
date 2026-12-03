@@ -758,3 +758,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | R-077: WebChat as a desktop app with the agent inside, which the page talks to through the app (D-168) | #354, #357 |
 | R-080: An agent's steps, reasoning and answer show in the desktop app as its harness writes them (D-168) | #357 |
 | R-081: Install the desktop app with one short command (D-173) | #366 |
+| K-100: The pane no longer offers Put to sleep (D-113) | #399 |

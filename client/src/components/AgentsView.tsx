@@ -22,7 +22,7 @@ import {
   type Seat,
   type Thread,
 } from '../agents';
-import { askAgent, forgetFolder, loadChat, loadOlder, pickFolder, putToSleep } from '../chat';
+import { askAgent, forgetFolder, loadChat, loadOlder, pickFolder } from '../chat';
 import type { ChatConversation } from '../e2ee/keyring';
 import { useLinkedRepos } from '../linkedRepos';
 import { actions, useAppState } from '../store';
@@ -287,7 +287,7 @@ function AgentsSidebar({
   const [query, setQuery] = useState<string | null>(null);
   const q = query?.trim().toLowerCase();
   const shown = useMemo(() => (q ? all.filter((t) => titleOf(t).toLowerCase().includes(q)) : all), [all, q]);
-  const [menu, setMenu] = useState<'folder' | 'sleep' | 'gear' | null>(null);
+  const [menu, setMenu] = useState<'folder' | 'gear' | null>(null);
   const toggle = (m: NonNullable<typeof menu>) => setMenu(menu === m ? null : m);
   // Only projects one of the user's agents is in: an agent reads a project's board only as its member (rule 5).
   const mine = useMemo(
@@ -356,17 +356,10 @@ function AgentsSidebar({
         Connect agent
       </button>
       {agents.length > 0 && (
-        <>
-          <button type="button" role={role} className="agents-row" aria-haspopup="dialog" aria-expanded={menu === 'sleep'} onClick={() => toggle('sleep')}>
-            <MoonIcon />
-            <span className="agents-row-title">Put to sleep</span>
-            <span className="agents-row-end">{agents.filter((a) => a.online).length} awake</span>
-          </button>
-          <button type="button" role={role} className="agents-row" onClick={() => (setMenu(null), onSettings())}>
-            <BotIcon />
-            Agent settings
-          </button>
-        </>
+        <button type="button" role={role} className="agents-row" onClick={() => (setMenu(null), onSettings())}>
+          <BotIcon />
+          Agent settings
+        </button>
       )}
     </>
   );
@@ -497,74 +490,7 @@ function AgentsSidebar({
       <footer className="agents-side-foot">{own()}</footer>
       {/* Outside the list, whose scrolling would cut them. */}
       {menu === 'folder' && <AddFolder agents={agents} spaces={spaces} onClose={() => setMenu(null)} />}
-      {menu === 'sleep' && <SleepPanel agents={agents} threads={all} onClose={() => setMenu(null)} />}
     </aside>
-  );
-}
-
-/**
- * Put to sleep, per agent (K-66, D-113): each agent finishes the cards it runs first, then takes no
- * new work until `webchat-agent wake` on its laptop. A panel above the foot, a sheet on a phone.
- */
-function SleepPanel({ agents, threads, onClose }: { agents: UserDTO[]; threads: Thread[]; onClose: () => void }) {
-  const conversations = useAppState((s) => s.conversations);
-  const [asked, setAsked] = useState<Set<number>>(new Set());
-  const runningOf = (agent: UserDTO) =>
-    threads.filter(
-      (t) => t.kind === 'card' && t.state === 'working' && conversations[t.conversationId]?.members.some((m) => m.userId === agent.id),
-    ).length;
-  const sleep = (agent: UserDTO) => {
-    setAsked((s) => new Set(s).add(agent.id));
-    putToSleep(agent.id).catch((err: Error) => {
-      setAsked((s) => {
-        const next = new Set(s);
-        next.delete(agent.id);
-        return next;
-      });
-      actions.addToast({ conversationId: null, title: `${agent.displayName} did not get it`, body: err.message });
-    });
-  };
-  const awake = agents.filter((a) => a.online && !asked.has(a.id));
-  return (
-    <>
-      <button type="button" className="agents-sheet-backdrop" aria-label="Close" onClick={onClose} />
-      <Popover className="agents-sleep" label="Put agents to sleep" onClose={onClose}>
-        <span className="agents-popover-h">Your agents</span>
-        {agents.map((a) => {
-          const running = runningOf(a);
-          const going = asked.has(a.id) && a.online;
-          const sub = !a.online
-            ? a.lastSeen === null
-              ? 'Starting…'
-              : 'Asleep'
-            : going
-              ? running
-                ? `Finishes ${running} ${running === 1 ? 'card' : 'cards'}, then sleeps`
-                : 'Going to sleep…'
-              : running
-                ? `${running} ${running === 1 ? 'card' : 'cards'} running`
-                : 'Online, idle';
-          return (
-            <div key={a.id} className="agents-sleep-row">
-              <span className={`agents-dot${a.online ? (going ? ' is-going' : ' is-on') : ''}`} aria-hidden="true" />
-              <span className="agents-sleep-text">
-                <strong>{a.displayName}</strong>
-                <span className={going ? 'is-warn' : undefined}>{sub}</span>
-              </span>
-              {a.online && !going && (
-                <button type="button" className="btn btn-secondary sm" aria-label={`Put ${a.displayName} to sleep`} onClick={() => sleep(a)}>
-                  Sleep
-                </button>
-              )}
-            </div>
-          );
-        })}
-        <button type="button" className="agents-row" disabled={awake.length === 0} onClick={() => awake.forEach(sleep)}>
-          <MoonIcon />
-          Sleep all
-        </button>
-      </Popover>
-    </>
   );
 }
 
@@ -876,7 +802,6 @@ const FolderPlusIcon = () =>
       <line x1="9.5" y1="13.5" x2="14.5" y2="13.5" />
     </>,
   );
-const MoonIcon = () => icon(<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" />);
 const BotIcon = () =>
   icon(
     <>

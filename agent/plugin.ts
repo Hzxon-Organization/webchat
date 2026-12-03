@@ -523,7 +523,7 @@ export class Plugin {
     return 'Your agent is waking up. It takes cards and answers questions again within a minute.';
   }
 
-  /** Goes to sleep on its owner's word in the pane, after the work that runs, and says so there (K-66, D-113). */
+  /** Goes to sleep on its owner's word from an older page, after the work that runs, and says so there (K-66, D-113). */
   private async sleepOnWord(message: OpenedMessage) {
     if (!this.fromOwner(message, message.content!.sleep!.sentAt)) return;
     const busy = await this.sleep();

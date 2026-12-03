@@ -1591,14 +1591,17 @@ links, so this chat's members hold it.
 
 ### D-113: The owner puts the agent to sleep, and only a command on the laptop wakes it
 
-Status: Accepted 2026-11-07 in #153 (K-66). Changed in #209 (docs/roadmap/new-locked-room.md).
+Status: Accepted 2026-11-07 in #153 (K-66). Changed in #209 (docs/roadmap/new-locked-room.md). Changed in #399 (K-100): the pane no longer offers Put to sleep.
 
-A file `asleep` in the keyholder's data folder is the one switch. The pane's **Put to sleep** sends a
-sealed `sleep` message, which counts only from the owner, in their direct chat, signed within 10 minutes,
-once (D-089). `webchat-agent sleep` writes the file too, over the keyholder's socket. The keyholder then
+A file `asleep` in the keyholder's data folder is the one switch. `webchat-agent sleep` writes it over
+the keyholder's socket. A sealed `sleep` message, which older pages send, writes it too; it counts only
+from the owner, in their direct chat, signed within 10 minutes, once (D-089). The keyholder then
 starts nothing new, finishes what runs, stops checking in and frees `watch.lock`. Only `webchat-agent
 wake` removes it. Both commands carry no authority: any process that runs as the owner can send them,
 and the worst it does is stop or start the agent. Why: closing every session was the only off switch.
+
+The pane dropped its button in #399: the agent runs only what its owner hands it, and the one thing
+that runs unasked, a teammate's mention, has its own switch, Answer teammates (D-169).
 
 Cost: a sleeping agent hears nothing, so the page cannot wake it. Waking needs the laptop, and a program
 of the owner's can wake it too.

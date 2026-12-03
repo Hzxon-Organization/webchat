@@ -305,10 +305,6 @@
   background: var(--ok);
 }
 
-.agents-dot.is-going {
-  background: var(--warn);
-}
-
 /* Drag, or focus and press the arrow keys, to resize the sidebar. */
 .agents-resizer {
   position: relative;
@@ -416,8 +412,7 @@
   white-space: nowrap;
 }
 
-.agents-row-end.is-warn,
-.agents-sleep-text .is-warn {
+.agents-row-end.is-warn {
   color: var(--warn);
 }
 
@@ -527,7 +522,6 @@
   outline: none;
 }
 
-.agents-sleep-row,
 .agents-folder-row {
   display: flex;
   align-items: center;
@@ -552,17 +546,6 @@
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* Above the foot's three rows. */
-.agents-sleep {
-  right: 8px;
-  bottom: 136px;
-  left: 8px;
-}
-
-.agents-sheet-backdrop {
-  display: none;
 }
 
 .agents-main {
@@ -1283,25 +1266,6 @@
     right: 8px;
     left: 8px;
     width: auto;
-  }
-
-  /* Put to sleep is a sheet from the bottom. */
-  .agents-sheet-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 29;
-    display: block;
-    border: 0;
-    background: var(--backdrop);
-  }
-
-  .agents-sleep {
-    position: fixed;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    padding: 12px 12px max(16px, env(safe-area-inset-bottom));
-    border-radius: var(--radius) var(--radius) 0 0;
   }
 
   .model-picker,
