@@ -738,7 +738,7 @@
   background: var(--panel);
 }
 
-/* The box floats at the foot of the timeline: the answers scroll under it and fade out above it. */
+/* The box floats at the foot of the timeline: the answers scroll under it and show around it. */
 .agents-session > .messages:not(.is-panel) {
   padding-bottom: 0;
 }
@@ -747,8 +747,26 @@
   position: sticky;
   bottom: 0;
   z-index: 1;
-  padding: 24px 0 max(14px, env(safe-area-inset-bottom));
-  background: linear-gradient(transparent, var(--chat-bg) 24px);
+  padding: 16px 0 max(14px, env(safe-area-inset-bottom));
+  background: none;
+}
+
+/* Under the floating box, each item of the row is a chip of its own, so the answers show between them. */
+.messages > .composer .agents-where {
+  gap: 6px;
+  padding: 0;
+}
+
+.messages > .composer .agents-where > :not(.agents-where-gap) {
+  min-height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--panel);
+}
+
+.messages > .composer .agents-where-gap {
+  display: none;
 }
 
 .composer-row.agents-pill:focus-within {

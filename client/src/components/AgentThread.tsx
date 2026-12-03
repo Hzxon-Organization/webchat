@@ -574,12 +574,9 @@ const CardPlusIcon = () => (
   </svg>
 );
 
-/** About 200k tokens, the context most of these models start from; the ring is a guide, not a limit. */
-const CONTEXT_GUIDE = 200_000;
-
 /**
  * Where a session runs, under its box: its branch, its laptop, its permission mode by its harness's
- * name or that it runs restricted by WebChat, and how much context its newest turn sent (R-072). A session's
+ * name or that it runs restricted by WebChat, and how much of its plan's usage limits is used (R-072). A session's
  * setup is fixed when it starts (D-157), so the mode reads, it does not switch.
  */
 function WhereItRuns({ thread, seat, setup }: { thread: Thread; seat: Seat | undefined; setup?: ReactNode }) {
@@ -588,8 +585,9 @@ function WhereItRuns({ thread, seat, setup }: { thread: Thread; seat: Seat | und
   const done = thread.messages.findLast((m) => m.run && 'branch' in m.run && m.run.branch)?.run;
   const name = about.branch ?? (done && 'branch' in done ? done.branch : undefined);
   const own = about.own !== false;
-  const k = about.context === undefined ? undefined : Math.round(about.context / 1000);
-  const used = about.context === undefined ? undefined : Math.min(100, Math.round((about.context / CONTEXT_GUIDE) * 100));
+  const { session, week } = about.limits ?? {};
+  const used = session ?? week;
+  const limits = [session !== undefined && `${session}% of the 5-hour limit used`, week !== undefined && `${week}% of the weekly limit used`].filter(Boolean).join(', ');
   return (
     <div className="agents-where">
       {name && (
@@ -621,11 +619,12 @@ function WhereItRuns({ thread, seat, setup }: { thread: Thread; seat: Seat | und
       ))}
       <span className="agents-where-gap" />
       {used !== undefined && (
-        <span className="agents-ring" role="img" aria-label={`${k}k tokens sent in the newest turn, about ${used}% of a 200k context`} title={`${k}k tokens in the newest turn`}>
+        <span className="agents-ring" role="img" aria-label={limits} title={limits}>
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <circle cx="12" cy="12" r="8" stroke="var(--line)" strokeWidth="3" />
             <circle cx="12" cy="12" r="8" stroke={used > 80 ? 'var(--warn)' : 'var(--muted)'} strokeWidth="3" strokeLinecap="round" pathLength={100} strokeDasharray={`${used} 100`} transform="rotate(-90 12 12)" />
           </svg>
+          {used}%
         </span>
       )}
     </div>
