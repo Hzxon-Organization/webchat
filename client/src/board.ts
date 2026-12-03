@@ -2,7 +2,7 @@
 // the format of this repository's docs/decisions.md and docs/roadmap.md. A card is Markdown that
 // starts with "### D-3: Title" and a "Status:" line. This module only reads and writes that text,
 // so the tests run it without a browser.
-import { cardText, CHECKED, checkHash, groupOf, SESSION, laneOf, WAITING, WAITS, withReviews, type Card, type CardKind, type Lane, type Review, type Waits } from '../../shared/board';
+import { ASKED, cardText, CHECKED, checkBlock, checkHash, groupOf, SESSION, laneOf, WAITING, WAITS, withReviews, type Card, type CardKind, type Lane, type Review, type Waits } from '../../shared/board';
 import type { DocContent } from '../../shared/e2ee';
 import { RUN_PICKUP_MS, type CardAskDTO, type CardDraftDTO, type RunReport, type UserDTO } from '../../shared/types';
 import type { Thread } from './agents';
@@ -46,7 +46,6 @@ export const MOVE_FROM: Record<'ask' | 'ready' | 'pick' | 'review' | 'close' | '
   again: ['review'],
 };
 
-const ASKED = /^Asked: \d{4}-\d{2}-\d{2}\. @\S+ asks its owner to mark it ready\.$/gm;
 
 /** Who picked a running card by hand, or '' when an agent runs it (`workingStatus`) or a pull request claims it (`Running: repo#N`). */
 const pickedBy = (status: string) => (status.startsWith('Running:') && !/['’]s agent$|#\d+$/.test(status) ? runnerOf(status) : '');
@@ -63,8 +62,8 @@ const pickedBy = (status: string) => (status.startsWith('Running:') && !/['’]s
 export function moved(card: Card, move: Move, me: Pick<UserDTO, 'id' | 'username' | 'displayName'>, today = new Date()): string | null {
   // A card that does not open has no kind.
   if (!card.kind || !(typeof move === 'string' ? MOVE_FROM[move] : ['review']).includes(laneOf(card.status))) return null;
-  // A card waits for the cards its After line names (docs/roadmap/new-after-edge.md).
-  if (move === 'pick' && card.waits) return null;
+  // A card waits for the cards its After line names (docs/roadmap/new-after-edge.md), and for a check that clears it (R-089).
+  if (move === 'pick' && (card.waits || checkBlock(card))) return null;
   const mine = card.owner === me.id;
   const asks = `@${me.username} asks its owner to mark it ready.`;
   const write = (status: string, body = card.body) => cardText(card.cardId, card.title, status, body);
@@ -114,11 +113,11 @@ export function moved(card: Card, move: Move, me: Pick<UserDTO, 'id' | 'username
  * Whether a run may start from the card as it stands, as the user's agent, a claim or a take starts
  * one (the card-owner decision): a Ready card, an Open one with no owner, or one the user picked by
  * hand (`Running: <name>`), which their agent then runs and a failure puts back. Never a card that
- * waits for the cards its After line names (docs/roadmap/new-after-edge.md).
+ * waits for the cards its After line names (docs/roadmap/new-after-edge.md), nor one no check cleared (R-089).
  */
 export function startable(card: Card, name: string) {
   const lane = laneOf(card.status);
-  return !!card.kind && !card.waits && (lane === 'ready' || (lane === 'open' && card.owner === undefined) || card.status === `Running: ${name}`);
+  return !!card.kind && !card.waits && !checkBlock(card) && (lane === 'ready' || (lane === 'open' && card.owner === undefined) || card.status === `Running: ${name}`);
 }
 
 /** What a waiting card's face says: the cards its After line names that are not Done or Fixed (docs/roadmap/new-after-edge.md). */

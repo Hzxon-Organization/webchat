@@ -15,7 +15,7 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { pairingId, textHash } from '../shared/e2ee.ts';
-import { cardsOf, proposalOf, readCard, usernamesOf, type DocSection } from '../shared/board.ts';
+import { cardsOf, checkBlock, proposalOf, readCard, usernamesOf, type DocSection } from '../shared/board.ts';
 import { AGENT_LEVEL, isHeld, isRepoName, LIMITS, projectRefused, WORKSPACE_ID, setupWords, type DocDTO, type HarnessState, type AskDTO, type PairingPick, type ProjectDTO, type ProjectReposDTO, type RunFix, type MessageDTO, type RunRequest, type SessionAboutDTO, type SessionEventDTO, type SetupChoice, type WorkspaceDTO } from '../shared/types.ts';
 import { ApiError } from './api.ts';
 import { AgentClient, checkInEvery, readPairing, SYNC_INTERVAL_MS, type OpenedMessage, type TakenRequest } from './client.ts';
@@ -397,7 +397,10 @@ export class Plugin {
     const claim = open?.find((p) => claimOf(p) === cardKey(run.card));
     if (claim) return `${run.repo}#${claim.number} claims ${run.card} already. Pick another card, or ask whoever opened it.`;
     const waits = found?.card.waits;
-    return waits && `${run.card} waits for ${waits.on.join(', ')}, which must be Done or Fixed first. Start it once they are.`;
+    if (waits) return `${run.card} waits for ${waits.on.join(', ')}, which must be Done or Fixed first. Start it once they are.`;
+    // As the page does: no run of a card no check cleared (R-089).
+    const blocked = found && checkBlock(found.card);
+    return blocked;
   }
 
   /**
