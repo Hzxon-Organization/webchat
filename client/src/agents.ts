@@ -296,6 +296,9 @@ export function threadProject(thread: Thread, docs: State['docs'], conversations
 }
 
 /** A card's run, as the board names the card, which shows the run in its peek (the card-run-in-peek decision, proposed in #259). */
+/** A conversation's line in the sidebar: a card by its id and title, without its request's "Run", anything else by its first words. */
+export const threadTitle = (t: Thread) => (t.kind === 'card' ? t.messages[0]!.text.replace(/^Run /, '') : t.messages[0]!.text);
+
 export function threadCard(thread: Thread, docs: State['docs'], conversations: State['conversations']) {
   const run = thread.messages[0]!.run;
   const projectId = threadProject(thread, docs, conversations);
