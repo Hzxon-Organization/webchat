@@ -593,6 +593,7 @@ function BoardColumnView({
       onEditing(false);
     }
     actions.setBoardCard(id);
+    setError('');
     setProposal(null);
     setChanges(null);
     setAsking('');
@@ -1249,7 +1250,8 @@ function BoardColumnView({
           {roadmapOnly && layoutSwitch}
         </header>
       )}
-      {error && <Banner status="error" title={error} />}
+      {/* An open card shows its own error, over the board's. */}
+      {error && !(peek || editsPeek) && <Banner status="error" title={error} onDismiss={() => setError('')} />}
       {proposals.length > 1 && (
         <Banner
           status="info"
@@ -1394,6 +1396,11 @@ function BoardColumnView({
             )
           }
         >
+          {error && (
+            <div className="peek-error">
+              <Banner status="error" title={error} onDismiss={() => setError('')} />
+            </div>
+          )}
           {/* The card being edited shows here, whatever its group, so its editor keeps its text and its lock. */}
           {editsPeek ? (
             <SectionEditor
@@ -1486,6 +1493,16 @@ function NewCardForm({
   // A reload would lose what was typed (K-63).
   useEffect(() => holdReloadWhile(() => true), []);
 
+  /** Escape, Close, the backdrop and Cancel all come here, so typed text goes only when the user says so. */
+  async function cancel() {
+    if (
+      (title.trim() || body.trim()) &&
+      !(await confirmAction({ title: 'Discard this card?', body: 'What you typed is lost.', confirmLabel: 'Discard' }))
+    )
+      return;
+    onCancel();
+  }
+
   async function done() {
     if (!title.trim()) return setNeedTitle(true);
     setBusy(true);
@@ -1500,7 +1517,7 @@ function NewCardForm({
   return (
     <CardPeek
       title={`New ${KIND_NAMES[kind]}`}
-      onClose={onCancel}
+      onClose={() => void cancel()}
       isEditing={!preview}
       onEditing={(on) => setPreview(!on)}
       run={
@@ -1530,12 +1547,8 @@ function NewCardForm({
         )
       }
     >
-      <div
-        className="doc-section doc-editor"
-        onKeyDown={(e) => {
-          if (e.key === 'Escape' && !e.nativeEvent.isComposing) onCancel();
-        }}
-      >
+      {/* The dialog's own Escape reaches cancel through onClose. */}
+      <div className="doc-section doc-editor">
         {preview ? (
           <>
             <h2 className={styles.heading}>{title.trim() || 'Untitled'}</h2>
@@ -1580,7 +1593,7 @@ function NewCardForm({
         ))}
         <div className="doc-editor-actions">
           <span className={`doc-editor-status ${styles.muted}`}>{error}</span>
-          <button type="button" className="btn btn-secondary" onClick={onCancel}>
+          <button type="button" className="btn btn-secondary" onClick={() => void cancel()}>
             Cancel
           </button>
           <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void done()}>
