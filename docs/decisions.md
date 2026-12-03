@@ -1131,12 +1131,14 @@ Docs. Status is wording, not a field, so an unknown status sorts with the open i
 
 ### D-083: A work tool's palette and type
 
-Status: Accepted 2026-11-04 in #77 (R-022), the first step of the rebrand. Changed in #252 for Astryx (docs/decisions/new-astryx-migration.md). Changed in #254 to warm neutrals. Changed in #310: the icons follow the accent, and the chat's composer and bubbles have rounder corners (#295).
+Status: Accepted 2026-11-04 in #77 (R-022), the first step of the rebrand. Changed in #252 for Astryx (docs/decisions/new-astryx-migration.md). Changed in #254 to warm neutrals. Changed in #310: the icons follow the accent, and the chat's composer and bubbles have rounder corners (#295). Changed in #403: the frame's panes split by tone, not lines.
 
 One orange accent, `#c2410c` light and `#f97a3d` dark, on warm neutrals: off-white with a hint of
 yellow, and a warm near black. Success has its own green, `--ok`,. The sidebar sets `--panel`,
 `--panel-2` and `--hover` and points Astryx's surface tokens at them. Panels are flat, a 1px line
-with no shadow; only dialogs, toasts and the reaction tray cast one. Every corner, avatars included,
+with no shadow; only dialogs, toasts and the reaction tray cast one. Inside the app's frame, the
+sidebars and the pane meet without a line: the sidebars are a shade darker than the pane, and in
+dark mode the frame is a step lighter than the window. Every corner, avatars included,
 has the 6px `--radius`, except the chat's pill composer and 12px bubbles (#295). Messages and
 composer keep an 860px column. Fonts are the system's. The variables live in `styles.css` and
 `astryxTheme.ts` points Astryx's tokens at them, so a color or corner changes in `styles.css` alone.
@@ -1591,14 +1593,17 @@ links, so this chat's members hold it.
 
 ### D-113: The owner puts the agent to sleep, and only a command on the laptop wakes it
 
-Status: Accepted 2026-11-07 in #153 (K-66). Changed in #209 (docs/roadmap/new-locked-room.md).
+Status: Accepted 2026-11-07 in #153 (K-66). Changed in #209 (docs/roadmap/new-locked-room.md). Changed in #399 (K-100): the pane no longer offers Put to sleep.
 
-A file `asleep` in the keyholder's data folder is the one switch. The pane's **Put to sleep** sends a
-sealed `sleep` message, which counts only from the owner, in their direct chat, signed within 10 minutes,
-once (D-089). `webchat-agent sleep` writes the file too, over the keyholder's socket. The keyholder then
+A file `asleep` in the keyholder's data folder is the one switch. `webchat-agent sleep` writes it over
+the keyholder's socket. A sealed `sleep` message, which older pages send, writes it too; it counts only
+from the owner, in their direct chat, signed within 10 minutes, once (D-089). The keyholder then
 starts nothing new, finishes what runs, stops checking in and frees `watch.lock`. Only `webchat-agent
 wake` removes it. Both commands carry no authority: any process that runs as the owner can send them,
 and the worst it does is stop or start the agent. Why: closing every session was the only off switch.
+
+The pane dropped its button in #399: the agent runs only what its owner hands it, and the one thing
+that runs unasked, a teammate's mention, has its own switch, Answer teammates (D-169).
 
 Cost: a sleeping agent hears nothing, so the page cannot wake it. Waking needs the laptop, and a program
 of the owner's can wake it too.
@@ -2787,10 +2792,11 @@ in `CLAUDE_MODELS` and an agent release. A saved favorite with an old alias stop
 
 Status: Proposed 2026-12-03 in #392, for R-085. It changes D-101 and D-103.
 
-A folder the owner approves or picks in the desktop app joins whatever it holds. The first folder
-of a GitHub repository is still that repository's `repos/` mark, which card runs, pulls and clones
-use. Any other, with no GitHub origin or a second checkout, is a workspace: a random id under
-`workspaces/`. The agent sends its owner the list, sealed, when it changes; the check-in leaves
+A folder the owner picks, in the pane's Add folder or the desktop app, always joins as a
+workspace: a random id under `workspaces/`, never tied to a team's repository. Only a clone, or an
+approved request that names a repository from `webchat-agent connect` in its first checkout, makes
+that repository's `repos/` mark, which card runs, pulls and clones use. Any other approved folder is a
+workspace too. The agent sends its owner the list, sealed, when it changes; the check-in leaves
 workspaces out. A prompt may sign a workspace instead of a repository, and runs in its folder in
 the owner's own setup only. Why: the pane is T3 Code's half of WebChat, where a person opens a
 folder on a machine. Cost: a workspace has no board, card runs or drafts. A new list is one more
@@ -2807,3 +2813,27 @@ and the `webchat.project` storage key keep `project`. Why: students already call
 together. "Group projects" in the sense of coursework stays. Cost: code and UI use two words for one
 thing, so a new string must say "team" while its variable says `project`. Renaming the schema and
 routes would need a migration and break agents on older releases.
+
+### D-188: People see projects, the code keeps workspaces
+
+Status: Proposed 2026-12-03.
+
+Every word a person reads about a folder connected on its own says "project" where it said
+"workspace": the Coding agents sidebar heading and the agent's answers. The code, the sealed
+`workspaces` list, the `workspace` prompt field and the agent's `workspaces/` folder keep
+`workspace`. Why: D-187 freed "project" on screen, and a student's project is a folder of their own
+work, apart from a team's repository. Cost: as with D-187, code and screens use two words for one
+thing. Renaming the sealed fields would break agents and pages on older releases.
+
+### D-189: A team's pull requests are its linked repositories' own
+
+Status: Proposed 2026-12-03.
+
+A team's Pull requests page and its sidebar badge show only pull requests whose repository the team
+links (D-050). A team that links none shows none, with a banner, and its owner a button to link one.
+Without the GitHub App no team can link, so the page shows all of the user's pull requests. The
+open page names its team in the store and the address, `#/github/<id>`. Why: the page sits inside a
+team, and showing every repository the user touches mixed other teams' work into it. Cost: the
+lists stay the server's 30 per kind (D-034), filtered on the page, so a team may see fewer than 30.
+A pull request in a repository no team links shows nowhere. Old `#/github` links open the landing
+pane.

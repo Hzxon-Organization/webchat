@@ -10,7 +10,7 @@ import { sound } from './alerts';
 import { api, ApiError } from './api';
 import { attention } from './attention';
 import { showLocalNotification } from './push';
-import { actions, store } from './store';
+import { actions, rememberedProject, store } from './store';
 
 let running = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -91,11 +91,11 @@ function handleReturn() {
   const result = query.get('github');
   if (result === null) return;
   history.replaceState(null, '', '/');
-  if (result.startsWith('repos')) {
-    const projectId = Number(query.get('project'));
-    if (store.get().projects[projectId]) actions.setReposFor(projectId);
-  } else {
-    actions.setGithubOpen(true);
+  // A reload names its team. GitHub does not send one back after connecting, so the last team picked opens.
+  const projectId = Number(query.get('project')) || rememberedProject() || 0;
+  if (store.get().projects[projectId]) {
+    if (result.startsWith('repos')) actions.setReposFor(projectId);
+    else actions.setGithubOpen(projectId);
   }
   const toast = RETURN_TOASTS[result];
   if (toast) actions.addToast({ conversationId: null, ...toast });

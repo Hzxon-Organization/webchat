@@ -19,7 +19,7 @@ docs/decisions.md that explains it. Encryption, GitHub and projects have their o
 - Every hover style sits behind `@media (hover: hover)`; opening a chat on a touch screen does not focus the message box (D-053).
 - Warm neutrals plus one orange accent; success uses `--ok`, never the accent; corners use `--radius`; no font host (D-083).
 - Colors and shapes change only in `styles/base.css`'s variables (D-083).
-- Panels are flat with a 1px line; only dialogs, toasts and the reaction tray cast a shadow (D-083).
+- Panels are flat with a 1px line; only dialogs, toasts and the reaction tray cast a shadow; inside the frame, sidebars and pane split by tone, not a line (D-083).
 - A message alerts only when encrypted and above both the loaded cursor and the read pointer; urgent counts only with a valid signature (D-049, D-023, D-078).
 - Drafts and unsent messages live in IndexedDB, are removed at sign-out, and a retry keeps the client id (D-051).
 - A tab holds a Web Lock while it keeps unsent messages, and takes over only the messages of tabs with no lock (D-051).

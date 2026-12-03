@@ -7,6 +7,7 @@ import { boardDocs } from '../board';
 import { colorChoice, setColorChoice, subscribeColorMode, type ColorChoice } from '../colorMode';
 import { deleteAccount, deleteChannel, openConversation, previewText, signOut } from '../chat';
 import { deleteDoc } from '../docs';
+import { linkedPulls, useLinkedRepos } from '../linkedRepos';
 import type { ChatConversation, ChatDoc } from '../e2ee/keyring';
 import {
   actions,
@@ -14,6 +15,8 @@ import {
   generalOf,
   loudUnread,
   otherMemberId,
+  PICKED_KEY,
+  rememberedProject,
   senderName,
   store,
   useAppState,
@@ -401,20 +404,11 @@ function ChatRow({ conversation }: { conversation: ChatConversation }) {
   );
 }
 
-const PICKED_KEY = 'webchat.project';
-
-function rememberedProject() {
-  try {
-    return Number(localStorage.getItem(PICKED_KEY)) || null;
-  } catch {
-    return null;
-  }
-}
-
-/** The project the sidebar shows: the one whose board, doc or channel is open, else the last one picked. */
+/** The project the sidebar shows: the one whose pull requests, board, doc or channel is open, else the last one picked. */
 function useCurrentProject(picked: number | null) {
   return useAppState((s) => {
     const open =
+      s.githubOpen ??
       s.boardOpen ??
       (s.docOpen !== null ? s.conversations[s.docs[s.docOpen]?.conversationId ?? -1]?.projectId : undefined) ??
       (s.activeId !== null ? s.conversations[s.activeId]?.projectId : undefined);
@@ -528,8 +522,9 @@ function ProjectList(props: {
   const activeId = useAppState((s) => s.activeId);
   const docOpen = useAppState((s) => s.docOpen);
   const boardOpen = useAppState((s) => s.boardOpen === project.id);
-  const githubOpen = useAppState((s) => s.githubOpen);
+  const githubOpen = useAppState((s) => s.githubOpen === project.id);
   const github = useAppState((s) => s.github);
+  const repos = useLinkedRepos([project.id])[project.id];
   const docsSeen = useAppState((s) => s.docsSeen);
   const meId = useAppState((s) => s.me?.id);
   const urgent = useAppState((s) => s.urgent);
@@ -551,7 +546,7 @@ function ProjectList(props: {
   }, [conversations, allDocs, project.id, q]);
 
   const updated = (d: ChatDoc) => updatedSince(d, meId, docsSeen);
-  const reviews = github?.pulls?.reviewRequested.length ?? 0;
+  const reviews = linkedPulls(github?.pulls?.reviewRequested ?? [], repos).length;
 
   return (
     <div className="side-list">
@@ -572,7 +567,7 @@ function ProjectList(props: {
               type="button"
               className={`side-row ${githubOpen ? 'is-active' : ''}`}
               aria-current={githubOpen || undefined}
-              onClick={() => actions.setGithubOpen(true)}
+              onClick={() => actions.setGithubOpen(project.id)}
             >
               <PullRequestIcon width={18} height={18} />
               <span className="side-label">Pull requests</span>

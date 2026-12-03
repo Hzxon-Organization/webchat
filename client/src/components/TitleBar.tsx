@@ -7,7 +7,7 @@ import styles from './TitleBar.module.css';
 /** The open view's name, as its own header shows it. */
 const viewTitle = (s: State) => {
   const active = s.activeId === null ? undefined : s.conversations[s.activeId];
-  if (s.githubOpen) return 'Pull requests';
+  if (s.githubOpen !== null) return `${s.projects[s.githubOpen]?.name ?? 'Team'} · Pull requests`;
   if (s.agentsOpen) return 'Coding agents';
   if (s.docOpen !== null) return s.docs[s.docOpen]?.name ?? 'WebChat';
   if (s.boardOpen !== null) return `${s.projects[s.boardOpen]?.name ?? 'Team'} · Board`;
