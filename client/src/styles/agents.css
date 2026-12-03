@@ -414,11 +414,13 @@
   padding-right: 40px;
 }
 
+/* Centred by its margins, not a transform: `.btn:active` sets its own, which would drop the button
+   under the pointer mid-press and send the click to the row. */
 .agents-project-add {
   position: absolute;
-  top: 50%;
+  inset-block: 0;
   right: 4px;
-  transform: translateY(-50%);
+  margin-block: auto;
 }
 
 .agents-row.is-nested {
@@ -776,6 +778,19 @@
 
 .messages > .composer .agents-where-gap {
   display: none;
+}
+
+/* A long prompt takes the box's whole width, and the model and send buttons move under it. */
+.composer-row.agents-pill.is-tall {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  row-gap: 6px;
+  padding-top: 8px;
+  border-radius: 20px;
+}
+
+.composer-row.agents-pill.is-tall textarea {
+  flex: 1 0 100%;
 }
 
 .composer-row.agents-pill:focus-within {
