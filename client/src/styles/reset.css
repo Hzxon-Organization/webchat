@@ -1,0 +1,107 @@
+/* The base every screen was drawn on when Astryx loaded its reset (D-181). layers.css puts it in a
+   layer under the page's, so every other rule wins over it. */
+:where(*, *::before, *::after) {
+  border: 0 solid currentColor;
+}
+
+/* base.css sets border-box on elements; the reset also gave it to their pseudo-elements. */
+:where(*::before, *::after) {
+  box-sizing: border-box;
+}
+
+:where(html) {
+  line-height: 1.5;
+  tab-size: 4;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:where(h1, h2, h3, h4, h5, h6) {
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+:where(h1, h2, h3, h4, h5, h6, p, blockquote, figure, pre, dl, dd) {
+  margin: 0;
+}
+
+:where(a) {
+  color: inherit;
+  text-decoration: inherit;
+}
+
+:where(code, kbd, samp, pre) {
+  font-family: var(--mono);
+  font-size: 1em;
+}
+
+:where(ol, ul, menu) {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+:where(img, svg, video, canvas, iframe) {
+  display: block;
+  vertical-align: middle;
+}
+
+:where(img, video) {
+  max-width: 100%;
+  height: auto;
+}
+
+:where(button, input, optgroup, select, textarea) {
+  margin: 0;
+  padding: 0;
+}
+
+:where(button, [type='button'], [type='reset'], [type='submit']) {
+  appearance: button;
+  background: transparent;
+}
+
+:where([role='button']) {
+  cursor: pointer;
+}
+
+:where(:disabled, [aria-disabled='true']) {
+  cursor: default;
+}
+
+:where(textarea) {
+  resize: vertical;
+}
+
+:where(input, textarea)::placeholder {
+  opacity: 1;
+  color: var(--muted);
+}
+
+:where([type='search'])::-webkit-search-decoration,
+:where([type='search'])::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+
+:where(fieldset, legend) {
+  margin: 0;
+  padding: 0;
+}
+
+:where(table) {
+  border-collapse: collapse;
+}
+
+:where(hr) {
+  height: 0;
+  color: inherit;
+  border-top-width: 1px;
+}
+
+:where(summary) {
+  display: list-item;
+}
+
+:where(dialog) {
+  padding: 0;
+  outline: none;
+}

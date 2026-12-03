@@ -1,0 +1,75 @@
+@layer app {
+  .block {
+    position: relative;
+    min-width: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--panel-2);
+    font-size: 13px;
+  }
+
+  .sm {
+    font-size: 12px;
+  }
+
+  .floating {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    background: var(--panel-2);
+  }
+
+  /* Keeps the first lines clear of the floating copy button. */
+  .floating + .pre {
+    padding-right: 40px;
+  }
+
+  /* The title grows to fill the bar. */
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    min-height: 36px;
+    padding: 2px 2px 2px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--muted);
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pre {
+    margin: 0;
+    padding: 10px 12px;
+    overflow: auto;
+    font-family: var(--mono);
+    line-height: 1.5;
+  }
+
+  .wrapped {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  /* A line fills the row, so its tint runs the width of a wrapped line. */
+  .line {
+    display: block;
+  }
+
+  /* --ok on --ok-soft reads 4.41:1, under AA for small text, so the tint alone marks the line. */
+  .added {
+    background: var(--ok-soft);
+  }
+
+  .removed {
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
+}

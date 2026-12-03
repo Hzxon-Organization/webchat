@@ -1,13 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Banner } from '@astryxdesign/core/Banner';
-import { Button } from '@astryxdesign/core/Button';
-import { Dialog as AstryxDialog, DialogHeader } from '@astryxdesign/core/Dialog';
-import { List, ListItem } from '@astryxdesign/core/List';
-import { RadioList, RadioListItem } from '@astryxdesign/core/RadioList';
-import { Selector } from '@astryxdesign/core/Selector';
-import { Stack } from '@astryxdesign/core/Stack';
-import { Text } from '@astryxdesign/core/Text';
-import { TextInput } from '@astryxdesign/core/TextInput';
 import { LIMITS, toChannelName, type ProjectReposDTO } from '../../../shared/types';
 import { api } from '../api';
 import { addGroupMembers, addProjectMembers, createChannel, openConversation } from '../chat';
@@ -18,6 +9,13 @@ import { Avatar } from './Avatar';
 import { Dialog } from './Dialog';
 import { GithubIcon, HashIcon, SearchIcon } from './icons';
 import type { MembersTarget } from './MembersDialog';
+import { Banner } from '../ui/Banner';
+import { Dialog as Modal } from '../ui/Dialog';
+import { Field } from '../ui/Field';
+import { List, ListItem } from '../ui/List';
+import { RadioList, RadioListItem } from '../ui/RadioList';
+import { Select } from '../ui/Select';
+import styles from './Dialogs.module.css';
 
 /** A project or group from the store, with its members' ids in the order they joined. */
 function useTarget(target: MembersTarget) {
@@ -67,33 +65,34 @@ export function NewChannelDialog({ projectId, onClose }: { projectId: number; on
   if (!project) return null;
   return (
     <Dialog title={`New channel in ${project.name}`} onClose={onClose}>
-      <Stack
-        as="form"
-        gap={4}
-        onSubmit={(e: React.FormEvent) => {
+      <form
+        className={styles.form}
+        onSubmit={(e) => {
           e.preventDefault();
           if (channel) void create();
         }}
       >
-        <TextInput
-          label="Channel name"
-          startIcon={HashIcon}
-          value={name}
-          onChange={(v) => setName(v.slice(0, LIMITS.channelNameLength + 10))}
-          placeholder="design, slides, research"
-          hasAutoFocus
-        />
+        <span className={styles.hash}>
+          <Field
+            label="Channel name"
+            value={name}
+            onChange={(v) => setName(v.slice(0, LIMITS.channelNameLength + 10))}
+            placeholder="design, slides, research"
+            data-autofocus
+          />
+          <HashIcon width={16} height={16} />
+        </span>
         {name && channel !== name && (
-          <Text as="p" color="secondary">
+          <p className={styles.note}>
             It will be called <strong>#{channel || '…'}</strong>.
-          </Text>
+          </p>
         )}
-        <Text as="p" color="secondary">
-          Everyone in the project can read it: {names.join(', ')}.
-        </Text>
+        <p className={styles.note}>Everyone in the project can read it: {names.join(', ')}.</p>
         {error && <Banner status="error" title={error} />}
-        <Button variant="primary" type="submit" isLoading={busy} isDisabled={!channel} label="Create channel" />
-      </Stack>
+        <button type="submit" className="btn btn-primary" disabled={busy || !channel} aria-busy={busy}>
+          Create channel
+        </button>
+      </form>
     </Dialog>
   );
 }
@@ -122,32 +121,31 @@ export function NewDocDialog({ projectId, onClose }: { projectId: number; onClos
   if (!project) return null;
   return (
     <Dialog title={`New doc in ${project.name}`} onClose={onClose}>
-      <Stack
-        as="form"
-        gap={4}
-        onSubmit={(e: React.FormEvent) => {
+      <form
+        className={styles.form}
+        onSubmit={(e) => {
           e.preventDefault();
           if (title.trim()) void create();
         }}
       >
-        <TextInput
+        <Field
           label="Title"
           value={title}
           onChange={(v) => setTitle(v.slice(0, LIMITS.docTitleLength))}
           placeholder="Capstone PRD"
-          hasAutoFocus
+          data-autofocus
         />
         <RadioList label="Start from" value={String(template)} onChange={(v) => setTemplate(Number(v))}>
           {DOC_TEMPLATES.map((t, i) => (
             <RadioListItem key={t.name} value={String(i)} label={t.name} description={t.description} />
           ))}
         </RadioList>
-        <Text as="p" color="secondary">
-          Everyone in the project can read and edit it. It is end-to-end encrypted.
-        </Text>
+        <p className={styles.note}>Everyone in the project can read and edit it. It is end-to-end encrypted.</p>
         {error && <Banner status="error" title={error} />}
-        <Button variant="primary" type="submit" isLoading={busy} isDisabled={!title.trim()} label="Create doc" />
-      </Stack>
+        <button type="submit" className="btn btn-primary" disabled={busy || !title.trim()} aria-busy={busy}>
+          Create doc
+        </button>
+      </form>
     </Dialog>
   );
 }
@@ -205,16 +203,16 @@ export function ProjectReposDialog({ projectId, onClose }: { projectId: number; 
   const channelName = (id: number) => `#${conversations[id]?.title ?? 'channel'}`;
   return (
     <Dialog title={`Repositories in ${project.name}`} onClose={onClose}>
-      <Text as="p" color="secondary">
+      <p className={styles.note}>
         When someone opens a pull request in a linked repository, WebChat posts it into the channel as a card. It posts
         again when the pull request is ready for review, merged or closed. GitHub sends these, so nobody has to connect
         GitHub.
-      </Text>
-      <Text as="p" color="secondary">
+      </p>
+      <p className={styles.note}>
         Everyone in the project sees each card, even without access to the repository. The server writes the cards, so
         they are not end-to-end encrypted.
-      </Text>
-      <List edge="flush">
+      </p>
+      <List isFlush>
         {view?.repos.map((linked) => (
           <ListItem
             key={linked.repoId}
@@ -227,83 +225,77 @@ export function ProjectReposDialog({ projectId, onClose }: { projectId: number; 
             description={`Into ${channelName(linked.conversationId)}`}
             endContent={
               isOwner && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  label="Unlink"
+                <button
+                  type="button"
+                  className="btn btn-ghost"
                   aria-label={`Unlink ${linked.repo}`}
                   onClick={() => void run(() => api.unlinkRepo(projectId, linked.repoId))}
-                  isDisabled={busy}
-                />
+                  disabled={busy}
+                >
+                  Unlink
+                </button>
               )
             }
           />
         ))}
       </List>
-      {view?.repos.length === 0 && (
-        <Text as="p" color="secondary">
-          No repositories linked yet.
-        </Text>
-      )}
-      {!view && !error && (
-        <Text as="p" color="secondary">
-          Loading…
-        </Text>
-      )}
+      {view?.repos.length === 0 && <p className={styles.note}>No repositories linked yet.</p>}
+      {!view && !error && <p className={styles.note}>Loading…</p>}
       {!isOwner ? (
         <>
           {error && <Banner status="error" title={error} />}
-          <Text as="p" color="secondary">
+          <p className={styles.note}>
             Only {users[project.ownerId]?.displayName ?? 'its owner'} can link or unlink repositories.
-          </Text>
+          </p>
         </>
       ) : view && !view.configured ? (
-        <Text as="p" weight="semibold">
+        <p className={styles.strong}>
           The server owner has not set up the WebChat GitHub App yet, so repositories cannot be linked.
-        </Text>
+        </p>
       ) : choices.length > 0 ? (
-        <Stack
-          as="form"
-          gap={4}
-          onSubmit={(e: React.FormEvent) => {
+        <form
+          className={styles.form}
+          onSubmit={(e) => {
             e.preventDefault();
             if (choiceId && channelId)
               void run(() => api.linkRepo(projectId, { repoId: choiceId, conversationId: channelId }));
           }}
         >
-          <Selector
+          <Select
             label="Repository"
             value={String(choiceId)}
             onChange={(v) => setRepoId(Number(v))}
             options={choices.map((c) => ({ value: String(c.repoId), label: c.repo }))}
           />
-          <Selector
+          <Select
             label="Post into"
             value={String(channelId)}
             onChange={(v) => setPicked(Number(v))}
             options={channels.map((c) => ({ value: String(c.id), label: `#${c.title}` }))}
           />
           {error && <Banner status="error" title={error} />}
-          <Button
-            variant="primary"
-            type="submit"
-            isLoading={busy}
-            isDisabled={!choiceId || !channelId}
-            label="Link repository"
-          />
-          <Button label="Add another repository on GitHub" onClick={() => installOnGithub(projectId)} />
-        </Stack>
+          <button type="submit" className="btn btn-primary" disabled={busy || !choiceId || !channelId} aria-busy={busy}>
+            Link repository
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={() => installOnGithub(projectId)}>
+            Add another repository on GitHub
+          </button>
+        </form>
       ) : (
         view && (
-          <Stack gap={4}>
-            <Text as="p" color="secondary">
+          <div className={styles.form}>
+            <p className={styles.note}>
               First install the WebChat app on the repository on GitHub. Only someone who can manage the repository can
               install it.
-            </Text>
+            </p>
             {error && <Banner status="error" title={error} />}
-            <Button variant="primary" label="Install on GitHub" onClick={() => installOnGithub(projectId)} />
-            <Button label="Already installed? Choose a repository" onClick={() => chooseOnGithub(projectId)} />
-          </Stack>
+            <button type="button" className="btn btn-primary" onClick={() => installOnGithub(projectId)}>
+              Install on GitHub
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={() => chooseOnGithub(projectId)}>
+              Already installed? Choose a repository
+            </button>
+          </div>
         )
       )}
     </Dialog>
@@ -368,66 +360,60 @@ export function AddPeopleDialog({ target, onClose }: { target: MembersTarget; on
 
   if (!chat) return null;
   return (
-    <AstryxDialog
-      isOpen
-      onOpenChange={(open) => !open && onClose()}
+    <Modal
+      title="Add Member"
+      onClose={onClose}
       width={460}
       maxHeight="min(680px, 90dvh)"
-      padding={0}
-    >
-      <div className="mhead">
-        <DialogHeader title="Add Member" onOpenChange={(open) => !open && onClose()} />
-      </div>
-      <div className="mbody">
-        <label className="side-search">
-          <SearchIcon width={16} height={16} />
-          <input
-            type="search"
-            placeholder="Search by name or username"
-            aria-label="Search by name or username"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            autoFocus
-          />
-        </label>
-        <section>
-          <h3 className="mlbl">{query.trim() ? 'People' : 'From your chats'}</h3>
-          {people.length > 0 ? (
-            <div className="mlist">
-              {people.map((user) => (
-                <div key={user.id} className="mrow">
-                  <Avatar name={user.displayName} seed={user.id} size={32} />
-                  <span className="mrow-who">
-                    {user.displayName}
-                    <small>{user.keys ? (sharedChat.get(user.id) ?? `@${user.username}`) : NO_KEYS}</small>
-                  </span>
-                  {added.has(user.id) ? (
-                    <span className="mrow-role">Added</span>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn btn-secondary sm"
-                      aria-label={`Add ${user.displayName}`}
-                      onClick={() => void add(user.id)}
-                      disabled={!user.keys || busy}
-                    >
-                      Add
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="mnote">{query.trim() ? 'Nobody matches.' : 'Search for anyone who has joined the site.'}</p>
-          )}
-        </section>
-        {error && <Banner status="error" title={error} />}
-      </div>
-      <footer className="mfoot">
-        <button type="button" className="btn btn-primary mfoot-done" onClick={onClose}>
+      footer={
+        <button type="button" className="btn btn-primary" onClick={onClose}>
           Done
         </button>
-      </footer>
-    </AstryxDialog>
+      }
+    >
+      <label className={`side-search ${styles.search}`}>
+        <SearchIcon width={16} height={16} />
+        <input
+          type="search"
+          placeholder="Search by name or username"
+          aria-label="Search by name or username"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          data-autofocus
+        />
+      </label>
+      <section>
+        <h3 className="mlbl">{query.trim() ? 'People' : 'From your chats'}</h3>
+        {people.length > 0 ? (
+          <div className="mlist">
+            {people.map((user) => (
+              <div key={user.id} className="mrow">
+                <Avatar name={user.displayName} seed={user.id} size={32} />
+                <span className="mrow-who">
+                  {user.displayName}
+                  <small>{user.keys ? (sharedChat.get(user.id) ?? `@${user.username}`) : NO_KEYS}</small>
+                </span>
+                {added.has(user.id) ? (
+                  <span className="mrow-role">Added</span>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-secondary sm"
+                    aria-label={`Add ${user.displayName}`}
+                    onClick={() => void add(user.id)}
+                    disabled={!user.keys || busy}
+                  >
+                    Add
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="mnote">{query.trim() ? 'Nobody matches.' : 'Search for anyone who has joined the site.'}</p>
+        )}
+      </section>
+      {error && <Banner status="error" title={error} />}
+    </Modal>
   );
 }

@@ -152,7 +152,7 @@
   padding-left: 24px;
 }
 
-/* Astryx's reset takes the markers off every list. */
+/* reset.css takes the markers off every list. */
 .markdown ul {
   list-style: disc;
 }

@@ -1,0 +1,27 @@
+@layer app {
+  .text {
+    margin: 0;
+  }
+
+  .missing {
+    font-weight: 600;
+  }
+
+  .row {
+    display: grid;
+    gap: 8px;
+  }
+
+  .head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .name {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+  }
+}

@@ -1,11 +1,10 @@
 // What a session runs with, beside its timeline (R-072): the agent's plan, the files it changed, the
 // harness with its plugins, skills, hooks and MCP servers, and how much context the newest turn sent.
 // All of it is the harness's own text, shown as plain text.
-import { List, ListItem } from '@astryxdesign/core/List';
-import { Stack } from '@astryxdesign/core/Stack';
-import { Text } from '@astryxdesign/core/Text';
 import { useMemo } from 'react';
 import type { Thread } from '../agents';
+import { List, ListItem } from '../ui/List';
+import styles from './Agents.module.css';
 
 const PLAN_MARKS: Record<string, string> = { '[x]': 'Done', '[~]': 'Doing', '[ ]': 'To do' };
 
@@ -23,30 +22,30 @@ export function SessionDetails({ thread }: { thread: Thread }) {
   const about = thread.about ?? {};
   const counts = [counted(about.plugins, 'plugin'), counted(about.skills, 'skill'), counted(about.hooks, 'hook'), counted(about.mcp?.length, 'MCP server')].filter(Boolean);
   return (
-    <Stack gap={4} padding={4}>
+    <div className={styles.details}>
       {plan.length > 0 && (
-        <List edge="flush" header="Plan">
+        <List header="Plan" isFlush>
           {plan.map((line, i) => (
             <ListItem key={i} label={line.slice(4)} description={PLAN_MARKS[line.slice(0, 3)]} />
           ))}
         </List>
       )}
       {changed.length > 0 && (
-        <List edge="flush" header="Changed files">
+        <List header="Changed files" isFlush>
           {changed.map((file) => (
             <ListItem key={file} label={file} />
           ))}
         </List>
       )}
-      <Stack gap={1}>
-        <Text weight="semibold">{[thread.harness, about.model].filter(Boolean).join(' · ') || 'Coding agent'}</Text>
-        {about.own !== undefined && <Text color="secondary">{about.own ? 'Your own setup' : 'Restricted by WebChat'}</Text>}
-        {counts.length > 0 && <Text color="secondary">{counts.join(', ')}</Text>}
-        {about.mcp && about.mcp.length > 0 && <Text color="secondary">MCP: {about.mcp.join(', ')}</Text>}
+      <div className={styles.stack1}>
+        <p className={styles.strong}>{[thread.harness, about.model].filter(Boolean).join(' · ') || 'Coding agent'}</p>
+        {about.own !== undefined && <p className={styles.muted}>{about.own ? 'Your own setup' : 'Restricted by WebChat'}</p>}
+        {counts.length > 0 && <p className={styles.muted}>{counts.join(', ')}</p>}
+        {about.mcp && about.mcp.length > 0 && <p className={styles.muted}>MCP: {about.mcp.join(', ')}</p>}
         {about.context !== undefined && (
-          <Text color="secondary">Context: {Math.round(about.context / 1000)}k tokens in the newest turn</Text>
+          <p className={styles.muted}>Context: {Math.round(about.context / 1000)}k tokens in the newest turn</p>
         )}
-      </Stack>
-    </Stack>
+      </div>
+    </div>
   );
 }

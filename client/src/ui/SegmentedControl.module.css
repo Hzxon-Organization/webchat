@@ -1,0 +1,64 @@
+@layer app {
+  .track {
+    display: inline-flex;
+    flex: none;
+    gap: 2px;
+    padding: 2px;
+    border-radius: var(--radius);
+    background: var(--segment-track);
+  }
+
+  .item {
+    position: relative;
+    display: flex;
+  }
+
+  .segment {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 32px;
+    min-width: 32px;
+    padding: 0 10px;
+    /* Inside the track's 2px, so the two corners stay parallel. */
+    border-radius: calc(var(--radius) - 2px);
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .sm .segment {
+    height: 28px;
+    min-width: 28px;
+    padding: 0 8px;
+  }
+
+  .segment > svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  @media (hover: hover) {
+    input:not(:disabled) + .segment:hover {
+      color: var(--text);
+    }
+  }
+
+  input:checked + .segment {
+    background: var(--segment-thumb);
+    color: var(--text);
+  }
+
+  input:focus-visible + .segment {
+    outline: 2px solid var(--accent);
+    outline-offset: 0;
+  }
+
+  input:disabled + .segment {
+    opacity: 0.45;
+    cursor: default;
+  }
+}

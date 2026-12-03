@@ -1,11 +1,9 @@
 import { Fragment, useState, type ReactNode } from 'react';
-import { Button } from '@astryxdesign/core/Button';
-import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
-import { IconButton } from '@astryxdesign/core/IconButton';
-import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
-import { Text } from '@astryxdesign/core/Text';
+import { Dialog } from '../ui/Dialog';
+import { IconButton } from '../ui/IconButton';
+import { SegmentedControl, SegmentedControlItem } from '../ui/SegmentedControl';
 import { BoardMenu, DotsIcon, useNarrow } from './BoardParts';
-import { CloseIcon } from './icons';
+import styles from './CardPeek.module.css';
 
 /** One of the card's own buttons in the peek's header, such as History or Delete. */
 export type PeekTool = { label: string; icon: ReactNode; onClick: () => void; isDisabled?: boolean };
@@ -15,7 +13,7 @@ export type PeekTool = { label: string; icon: ReactNode; onClick: () => void; is
  * agent's panel, which holds the user's own run of the card or says no agent works on it (the
  * card-run-in-peek decision, proposed in #259). At phone width the peek fills the screen, the run
  * goes under the card, the agent's question stays pinned at the foot, and the card's tools sit
- * behind ⋯ in a sheet. Purpose "form" keeps a backdrop click from closing it once a field was used.
+ * behind ⋯ in a sheet. Once a field was used, a backdrop click no longer closes it.
  *
  * A card that names its `id` reads as a page: the id and the tools in the header, then its title,
  * its facts as a list of names and values, and its text under a line.
@@ -55,44 +53,30 @@ export function CardPeek({
 }) {
   const phone = useNarrow();
   const [more, setMore] = useState(false);
-  const close = (open: boolean) => {
-    if (!open) onClose();
-  };
-  const closeButton = (
-    <IconButton variant="ghost" size="sm" label="Close" tooltip="Close" icon={<CloseIcon width={18} height={18} />} onClick={onClose} />
-  );
-  const moreButton = tools.length > 0 && (
-    <IconButton variant="ghost" size="sm" label="More" tooltip="More" icon={<DotsIcon />} onClick={() => setMore(true)} />
-  );
+  const moreButton = tools.length > 0 && <IconButton variant="ghost" size="sm" label="More" icon={<DotsIcon />} onClick={() => setMore(true)} />;
   const toolButtons = tools.map((tool) => (
-    <IconButton
-      key={tool.label}
-      variant="ghost"
-      size="sm"
-      label={tool.label}
-      tooltip={tool.label}
-      icon={tool.icon}
-      isDisabled={tool.isDisabled}
-      onClick={tool.onClick}
-    />
+    <IconButton key={tool.label} variant="ghost" size="sm" label={tool.label} icon={tool.icon} disabled={tool.isDisabled} onClick={tool.onClick} />
   ));
   return (
-    <Dialog isOpen onOpenChange={close} purpose="form" width={1120} maxHeight="90dvh" padding={0} variant={phone ? 'fullscreen' : 'standard'}>
-      <DialogHeader
-        title={<Text type="label" color="secondary">{id ?? title}</Text>}
-        startContent={phone ? closeButton : undefined}
-        endContent={
-          phone ? (
-            moreButton
-          ) : (
-            <>
-              {toolButtons}
-              {tools.length > 0 && <span className="peek-sep" aria-hidden="true" />}
-              {closeButton}
-            </>
-          )
-        }
-      />
+    <Dialog
+      title={<span className={styles.label}>{id ?? title}</span>}
+      onClose={onClose}
+      width={1120}
+      maxHeight="90dvh"
+      flush
+      phoneFullscreen={phone}
+      className={styles.peek}
+      headerEnd={
+        phone ? (
+          moreButton
+        ) : (
+          <>
+            {toolButtons}
+            {tools.length > 0 && <span className="peek-sep" aria-hidden="true" />}
+          </>
+        )
+      }
+    >
       {more && (
         <BoardMenu
           label="Card"
@@ -103,14 +87,13 @@ export function CardPeek({
       {/* Each pane scrolls on its own, so the run's newest step and its question stay in view; on a phone the whole peek scrolls. */}
       <div className="peek-body">
         <article className="peek-card">
-          <div className="peek-switch">
+          <div className="peek-switch" title={editOff}>
             <SegmentedControl
               label="Show the card as"
               size="sm"
               value={isEditing ? 'edit' : 'preview'}
               onChange={(v) => onEditing?.(v === 'edit')}
-              isDisabled={!!editOff}
-              disabledMessage={editOff}
+              disabled={!!editOff}
             >
               <SegmentedControlItem value="preview" label="Preview" />
               <SegmentedControlItem value="edit" label="Edit" />
@@ -136,7 +119,11 @@ export function CardPeek({
           {run ?? (
             <div className="peek-no-run">
               <p>No agent works on this card.</p>
-              {onRun && <Button variant="primary" size="sm" label={runLabel} onClick={onRun} />}
+              {onRun && (
+                <button type="button" className="btn btn-primary sm" onClick={onRun}>
+                  {runLabel}
+                </button>
+              )}
             </div>
           )}
         </aside>

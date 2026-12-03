@@ -78,6 +78,9 @@ jobs:
         run: npm test
       - if: steps.changed.outputs.run == 'true'
         run: npm run build
+      # A first visit on a phone must stay fast on a cold cache (D-181).
+      - if: steps.changed.outputs.run == 'true'
+        run: node scripts/size-budget.mjs
       # The agent's single file must still build and run (docs/decisions/agent-install.md).
       - if: steps.changed.outputs.run == 'true'
         run: npm run build:agent && dist/agent/webchat-agent --version

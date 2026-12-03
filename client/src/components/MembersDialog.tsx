@@ -1,6 +1,4 @@
 import { useState } from 'react';
-import { Banner } from '@astryxdesign/core/Banner';
-import { Dialog as AstryxDialog, DialogHeader } from '@astryxdesign/core/Dialog';
 import {
   deleteGroup,
   deleteProject,
@@ -15,6 +13,8 @@ import { useAppState } from '../store';
 import { Avatar } from './Avatar';
 import { PlusIcon } from './icons';
 import { confirmAction } from './ConfirmHost';
+import { Banner } from '../ui/Banner';
+import { Dialog } from '../ui/Dialog';
 
 /** Whose members to show or add to: a project's or a group's. */
 export type MembersTarget = { kind: 'project'; projectId: number } | { kind: 'group'; conversationId: number };
@@ -138,89 +138,85 @@ export function MembersDialog({
   }
 
   return (
-    <AstryxDialog
-      isOpen
-      onOpenChange={(open) => !open && onClose()}
+    <Dialog
+      title={`Members of ${name}`}
+      onClose={onClose}
       width={600}
       maxHeight="min(720px, 90dvh)"
-      padding={0}
+      footer={
+        <>
+          {canLeave && (
+            <button type="button" className="btn btn-secondary" onClick={() => void leave()} disabled={busy}>
+              Leave {noun}
+            </button>
+          )}
+          {canManage && (
+            <button
+              type="button"
+              className="btn btn-danger-quiet"
+              onClick={() => void deleteForEveryone()}
+              disabled={busy}
+            >
+              Delete {noun}
+            </button>
+          )}
+          <button type="button" className="btn btn-primary mfoot-done" onClick={onClose}>
+            Done
+          </button>
+        </>
+      }
     >
-      <div className="mhead">
-        <DialogHeader title={`Members of ${name}`} onOpenChange={(open) => !open && onClose()} />
-      </div>
-      <div className="mbody">
-        <section className="mlbl-row">
-          <h3 className="mlbl">Invite people</h3>
-          <button type="button" className="btn btn-secondary sm" onClick={onAdd}>
-            <PlusIcon width={16} height={16} />
-            Add member
-          </button>
-        </section>
-        <section>
-          <h3 className="mlbl">
-            {people.length} {people.length === 1 ? 'member' : 'members'}
-          </h3>
-          <div className="mlist">
-            {people.map((person) => {
-              // An agent can neither remove people nor hand it back, so it never owns one (D-114).
-              const role = person.id === ownerId ? 'Owner' : person.agent ? 'Agent' : 'Member';
-              const manageable = canManage && person.id !== me.id && person.id !== ownerId;
-              return (
-                <div key={person.id} className="mrow">
-                  <Avatar name={person.name} seed={person.id} size={32} />
-                  <span className="mrow-who">{person.name}</span>
-                  {manageable && !person.agent ? (
-                    <button
-                      type="button"
-                      className="btn btn-quiet"
-                      title="Make owner"
-                      aria-label={`${role}. Make ${person.name} the owner of ${name}`}
-                      onClick={() => handOver(person)}
-                      disabled={busy}
-                    >
-                      {role}
-                    </button>
-                  ) : (
-                    <span className="mrow-role">{role}</span>
-                  )}
-                  {manageable && (
-                    <button
-                      type="button"
-                      className="btn btn-danger-quiet"
-                      aria-label={`Remove ${person.name} from ${name}`}
-                      onClick={() => remove(person)}
-                      disabled={busy}
-                    >
-                      Remove
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </section>
-        {error && <Banner status="error" title={error} />}
-      </div>
-      <footer className="mfoot">
-        {canLeave && (
-          <button type="button" className="btn btn-secondary" onClick={() => void leave()} disabled={busy}>
-            Leave {noun}
-          </button>
-        )}
-        {canManage && (
-          <button
-            type="button"
-            className="btn btn-danger-quiet"
-            onClick={() => void deleteForEveryone()}
-            disabled={busy}
-          >
-            Delete {noun}
-          </button>
-        )}
-        <button type="button" className="btn btn-primary mfoot-done" onClick={onClose}>
-          Done
+      <section className="mlbl-row">
+        <h3 className="mlbl">Invite people</h3>
+        <button type="button" className="btn btn-secondary sm" onClick={onAdd}>
+          <PlusIcon width={16} height={16} />
+          Add member
         </button>
-      </footer>
-    </AstryxDialog>
+      </section>
+      <section>
+        <h3 className="mlbl">
+          {people.length} {people.length === 1 ? 'member' : 'members'}
+        </h3>
+        <div className="mlist">
+          {people.map((person) => {
+            // An agent can neither remove people nor hand it back, so it never owns one (D-114).
+            const role = person.id === ownerId ? 'Owner' : person.agent ? 'Agent' : 'Member';
+            const manageable = canManage && person.id !== me.id && person.id !== ownerId;
+            return (
+              <div key={person.id} className="mrow">
+                <Avatar name={person.name} seed={person.id} size={32} />
+                <span className="mrow-who">{person.name}</span>
+                {manageable && !person.agent ? (
+                  <button
+                    type="button"
+                    className="btn btn-quiet"
+                    title="Make owner"
+                    aria-label={`${role}. Make ${person.name} the owner of ${name}`}
+                    onClick={() => handOver(person)}
+                    disabled={busy}
+                  >
+                    {role}
+                  </button>
+                ) : (
+                  <span className="mrow-role">{role}</span>
+                )}
+                {manageable && (
+                  <button
+                    type="button"
+                    className="btn btn-danger-quiet"
+                    aria-label={`Remove ${person.name} from ${name}`}
+                    onClick={() => remove(person)}
+                    disabled={busy}
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+      {error && <Banner status="error" title={error} />}
+    </Dialog>
   );
 }

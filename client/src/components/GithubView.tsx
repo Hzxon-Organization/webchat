@@ -1,11 +1,4 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Banner } from '@astryxdesign/core/Banner';
-import { Button } from '@astryxdesign/core/Button';
-import { IconButton } from '@astryxdesign/core/IconButton';
-import { Link } from '@astryxdesign/core/Link';
-import { List, ListItem } from '@astryxdesign/core/List';
-import { Switch } from '@astryxdesign/core/Switch';
-import { Text } from '@astryxdesign/core/Text';
 import { describeGithubEvent } from '../../../shared/github';
 import type { Card } from '../../../shared/board';
 import type {
@@ -38,6 +31,11 @@ import {
 import { PullChips, PullMark, svg, type Tone } from './PullTags';
 import { SharePullDialog } from './SharePullDialog';
 import { confirmAction } from './ConfirmHost';
+import { Banner } from '../ui/Banner';
+import { IconButton } from '../ui/IconButton';
+import { List, ListItem } from '../ui/List';
+import { Switch } from '../ui/Switch';
+import styles from './Dialogs.module.css';
 
 /** The pull requests pane: takes the place of a chat, with a back button on phones. */
 export function GithubView() {
@@ -63,7 +61,13 @@ export function GithubView() {
         <Banner
           status="warning"
           title={github.error}
-          endContent={github.reconnect && <Button size="sm" label="Connect again" onClick={connectGithub} />}
+          endContent={
+            github.reconnect && (
+              <button type="button" className="btn btn-secondary sm" onClick={connectGithub}>
+                Connect again
+              </button>
+            )
+          }
         />
       )}
       {account && !github?.reconnect && github?.pulls?.hiddenOrganizations?.length ? (
@@ -81,9 +85,7 @@ export function GithubView() {
       ) : (
         <div className="github-body">
           {!github ? (
-            <Text as="p" color="secondary">
-              Loading…
-            </Text>
+            <p className={styles.note}>Loading…</p>
           ) : !github.configured ? (
             <NotConfigured />
           ) : (
@@ -100,7 +102,6 @@ const BackButton = () => (
     className="back-button"
     variant="ghost"
     label="Back to chats"
-    tooltip="Back to chats"
     icon={<BackIcon />}
     onClick={() => actions.setGithubOpen(false)}
   />
@@ -411,9 +412,7 @@ function Pulls({ github, account }: { github: GithubDTO; account: GithubAccountD
         </button>
       </header>
       {!lists ? (
-        <Text as="p" color="secondary" className="pulls-loading">
-          {github.error ? '' : 'Loading your pull requests from GitHub…'}
-        </Text>
+        <p className={`${styles.note} pulls-loading`}>{github.error ? '' : 'Loading your pull requests from GitHub…'}</p>
       ) : layout === 'board' ? (
         <>
           <nav className="pulls-tabs" aria-label="Lanes">
@@ -485,13 +484,14 @@ function Pulls({ github, account }: { github: GithubDTO; account: GithubAccountD
             size="sm"
             variant="ghost"
             label="Check GitHub now"
-            tooltip="Check GitHub now"
             icon={<RefreshIcon className={refreshing ? 'spin' : undefined} width={16} height={16} />}
-            isDisabled={refreshing}
+            disabled={refreshing}
             onClick={() => void refresh()}
           />
         )}
-        <Button size="sm" variant="ghost" label="Alerts" onClick={() => setSettings(true)} />
+        <button type="button" className="btn btn-ghost" onClick={() => setSettings(true)}>
+          Alerts
+        </button>
       </footer>
       {opening && (
         <OpenPullDialog
@@ -626,7 +626,6 @@ function PullCard({
               size="sm"
               variant="ghost"
               label="Share to a chat"
-              tooltip="Share to a chat"
               icon={<ShareIcon width={14} height={14} />}
               onClick={() => setSharing(true)}
             />
@@ -671,17 +670,11 @@ function OpenPullDialog({ onClose }: { onClose: (done?: string) => void }) {
 
   return (
     <Dialog title="Open a pull request" onClose={() => onClose()}>
-      <Text as="p" color="secondary">
-        Pull requests come from GitHub. Pick a branch whose card has none yet.
-      </Text>
+      <p className={styles.note}>Pull requests come from GitHub. Pick a branch whose card has none yet.</p>
       {!branches ? (
-        <Text as="p" color="secondary">
-          Loading branches…
-        </Text>
+        <p className={styles.note}>Loading branches…</p>
       ) : branches.length === 0 && !error ? (
-        <Text as="p" color="secondary">
-          Every recent branch already has a pull request.
-        </Text>
+        <p className={styles.note}>Every recent branch already has a pull request.</p>
       ) : (
         <span className="pulls-branches" role="radiogroup" aria-label="Branch">
           {branches.map((b, i) => (
@@ -698,19 +691,14 @@ function OpenPullDialog({ onClose }: { onClose: (done?: string) => void }) {
           ))}
         </span>
       )}
-      {error && (
-        <Text as="p" weight="semibold">
-          {error}
-        </Text>
-      )}
+      {error && <p className={styles.strong}>{error}</p>}
       <span className="pulls-dialog-foot">
-        <Button label="Cancel" onClick={() => onClose()} />
-        <Button
-          variant="primary"
-          label="Open as draft"
-          isDisabled={busy || !branches?.length}
-          onClick={() => void submit()}
-        />
+        <button type="button" className="btn btn-secondary" onClick={() => onClose()}>
+          Cancel
+        </button>
+        <button type="button" className="btn btn-primary" disabled={busy || !branches?.length} onClick={() => void submit()}>
+          Open as draft
+        </button>
       </span>
     </Dialog>
   );
@@ -737,9 +725,9 @@ function HiddenOrganizations({ names }: { names: string[] }) {
       title={
         <>
           {phrase}{' '}
-          <Link href={REQUEST_APPROVAL_URL} target="_blank" rel="noopener noreferrer">
+          <a className={styles.link} href={REQUEST_APPROVAL_URL} target="_blank" rel="noopener noreferrer">
             You can ask for that approval on GitHub.
-          </Link>
+          </a>
         </>
       }
     />
@@ -776,12 +764,10 @@ function ConnectCard({ alertsWhileClosed }: { alertsWhileClosed: boolean }) {
           ? 'WebChat alerts you when they change, even with this tab closed.'
           : 'WebChat alerts you when they change while any of its tabs is open.'}
       </p>
-      <Button
-        variant="primary"
-        label="Connect GitHub"
-        icon={<GithubIcon width={18} height={18} />}
-        onClick={connectGithub}
-      />
+      <button type="button" className="btn btn-primary github-connect" onClick={connectGithub}>
+        <GithubIcon width={18} height={18} />
+        Connect GitHub
+      </button>
       <p className="github-fineprint">
         GitHub will ask for access to your repositories, private ones included: it has no read-only access for them.
         WebChat only reads pull requests. The access token stays on the server, encrypted, and never reaches this
@@ -810,11 +796,9 @@ function Activity({ events }: { events: GithubEventDTO[] }) {
     <section className="github-section">
       <h3>Recent activity</h3>
       {events.length === 0 ? (
-        <Text as="p" color="secondary">
-          Reviews, checks, comments, and merges on these pull requests will show up here.
-        </Text>
+        <p className={styles.note}>Reviews, checks, comments, and merges on these pull requests will show up here.</p>
       ) : (
-        <List hasDividers edge="flush">
+        <List hasDividers isFlush>
           {events.slice(0, 20).map((event) => {
             const { title, body } = describeGithubEvent(event);
             return (
@@ -826,7 +810,7 @@ function Activity({ events }: { events: GithubEventDTO[] }) {
                 startContent={<span className={`activity-dot tone-${EVENT_TONES[event.kind]}`} />}
                 label={title}
                 description={body}
-                endContent={<Text color="secondary">{formatAgo(event.createdAt)}</Text>}
+                endContent={formatAgo(event.createdAt)}
               />
             );
           })}
@@ -853,14 +837,17 @@ function Settings({ account }: { account: GithubAccountDTO }) {
   }
 
   return (
-    <section className="github-section github-settings">
+    <section className={`github-section github-settings ${styles.settings}`}>
       <Switch
-        labelIcon="bell"
-        label="Alerts for pull request changes"
+        label={
+          <span className={styles.withIcon}>
+            <BellIcon width={16} height={16} />
+            Alerts for pull request changes
+          </span>
+        }
         description="Review requests, reviews, checks, comments, conflicts, and merges. They arrive like messages."
-        labelSpacing="spread"
         value={account.notify}
-        isDisabled={busy}
+        disabled={busy}
         onChange={(checked) => void act(() => setGithubNotify(checked))}
       />
       <div className="github-account">
@@ -869,9 +856,10 @@ function Settings({ account }: { account: GithubAccountDTO }) {
           Connected as <strong>@{account.login}</strong>
           {account.name ? ` (${account.name})` : ''}
         </span>
-        <Button
-          label="Disconnect"
-          isDisabled={busy}
+        <button
+          type="button"
+          className="btn btn-secondary"
+          disabled={busy}
           onClick={async () => {
             const yes = await confirmAction({
               title: 'Disconnect GitHub?',
@@ -880,13 +868,11 @@ function Settings({ account }: { account: GithubAccountDTO }) {
             });
             if (yes) void act(disconnectGithub);
           }}
-        />
+        >
+          Disconnect
+        </button>
       </div>
-      {note && (
-        <Text as="p" weight="semibold">
-          {note}
-        </Text>
-      )}
+      {note && <p className={styles.strong}>{note}</p>}
     </section>
   );
 }

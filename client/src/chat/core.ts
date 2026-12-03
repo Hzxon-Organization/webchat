@@ -283,13 +283,15 @@ export type StartResult = { status: 'ready' } | { status: 'locked'; me: UserDTO 
  * Loads the account's data, starts checking in, and wires up alerts. Returns "locked" when this
  * device does not hold the account's keys yet; the user then unlocks with their password.
  */
-export async function startChat(signedOut: () => void): Promise<StartResult> {
+/** `hasAccount` runs once the server knows the session, before the keys load and the chats decrypt. */
+export async function startChat(signedOut: () => void, hasAccount?: () => void): Promise<StartResult> {
   const run = ++generation;
   teardown();
   onSignedOut = signedOut;
   const data = await api.bootstrap();
   if (run !== generation) return { status: 'stale' };
   setTabUser(data.me.id);
+  hasAccount?.();
   if (!(await keyring.load(data.me.id))) return { status: 'locked', me: data.me };
 
   meId = data.me.id;

@@ -22,16 +22,12 @@
     "build:board-kit": "vite build --config design/board-kit/vite.config.ts && tsc -p design/board-kit/tsconfig.json"
   },
   "dependencies": {
-    "@astryxdesign/core": "^0.7.16",
     "@electric-sql/pglite": "^0.5.14",
-    "@oddbird/popover-polyfill": "^0.7.3",
-    "@stylexjs/stylex": "^0.19.2",
     "express": "^5.3.0",
     "pg": "^8.23.1",
     "web-push": "^3.6.7"
   },
   "devDependencies": {
-    "@astryxdesign/cli": "^0.7.16",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.6",
     "@types/pg": "^8.23.1",

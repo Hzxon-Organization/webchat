@@ -1,0 +1,123 @@
+@layer app {
+  .group {
+    display: grid;
+    gap: 4px;
+  }
+
+  .header {
+    margin: 0;
+    padding: 0 8px;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  .list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .dividers > .row + .row {
+    border-top: 1px solid var(--line);
+  }
+
+  .decimal {
+    counter-reset: row;
+  }
+
+  .decimal > .row::before {
+    counter-increment: row;
+    content: counter(row) '.';
+    flex: none;
+    min-width: 20px;
+    padding-left: 8px;
+    color: var(--muted);
+  }
+
+  .main {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    min-height: 40px;
+    padding: 8px;
+    border: 0;
+    border-radius: var(--radius);
+    background: none;
+    color: inherit;
+    text-align: left;
+    text-decoration: none;
+  }
+
+  .action {
+    cursor: pointer;
+  }
+
+  .off {
+    opacity: 0.55;
+    cursor: default;
+  }
+
+  @media (hover: hover) {
+    .action:not(:disabled):not(.off):hover {
+      background: var(--hover);
+    }
+  }
+
+  .selected {
+    background: var(--accent-soft);
+  }
+
+  .start,
+  .end {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .end {
+    padding-right: 8px;
+    color: var(--muted);
+  }
+
+  .text {
+    display: grid;
+    flex: 1;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .label {
+    overflow-wrap: anywhere;
+  }
+
+  .description {
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+
+  .checkbox {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--accent);
+  }
+
+  .flush .header,
+  .flush .main,
+  .flush.decimal > .row::before {
+    padding-inline: 0;
+  }
+}

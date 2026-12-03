@@ -3,9 +3,6 @@
 // a new question. A conversation is a prompt and the messages that name it, in the user's direct
 // chat with the agent (D-102). On a phone the list, a conversation and a new question each take the
 // whole screen.
-import { Banner } from '@astryxdesign/core/Banner';
-import { Button } from '@astryxdesign/core/Button';
-import { IconButton } from '@astryxdesign/core/IconButton';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AGENT_LEVEL, asksAnywhere, listsSessions, type PermissionMode, type UserDTO } from '../../../shared/types';
 import {
@@ -27,6 +24,8 @@ import { askAgent, forgetFolder, loadChat, loadOlder, pickFolder, putToSleep } f
 import type { ChatConversation } from '../e2ee/keyring';
 import { useLinkedRepos } from '../linkedRepos';
 import { actions, useAppState } from '../store';
+import { Banner } from '../ui/Banner';
+import { IconButton } from '../ui/IconButton';
 import { BackIcon, BellIcon, CloseIcon, FolderIcon, NewChatIcon, PlusIcon, SearchIcon } from './icons';
 import { AgentBrief } from './AgentBrief';
 import { AgentDialog } from './AgentDialog';
@@ -159,7 +158,9 @@ export function AgentsView() {
               Your coding agent is Claude Code, Codex or another harness on your laptop. It answers your questions about
               your team’s code and works on the roadmap cards you hand it.
             </p>
-            <Button variant="primary" label="Connect agent" onClick={() => setDialog('connect')} />
+            <button type="button" className="btn btn-primary" onClick={() => setDialog('connect')}>
+              Connect agent
+            </button>
           </div>
         ) : (
           <NewChat threads={threads} onClose={back} />
@@ -188,7 +189,11 @@ function ThreadHead({ thread, agent, onBack }: { thread: Thread; agent: UserDTO 
         <strong>{titleOf(thread)}</strong>
         <span>{where}</span>
       </div>
-      {card && <Button label="Open card" onClick={() => actions.setBoardOpen(card.projectId, card.section)} />}
+      {card && (
+        <button type="button" className="btn btn-secondary" onClick={() => actions.setBoardOpen(card.projectId, card.section)}>
+          Open card
+        </button>
+      )}
     </header>
   );
 }
@@ -362,7 +367,7 @@ function AgentsSidebar({
             variant="ghost"
             label={`What waits for you, ${waitingAll.length}`}
             icon={<BellIcon width={18} height={18} />}
-            isDisabled={waitingAll.length === 0}
+            disabled={waitingAll.length === 0}
             onClick={() => actions.setAgentsOpen(true, waitingAll.at(-1)!.root)}
           />
           {waitingAll.length > 0 && <span className="agents-bell-dot" aria-hidden="true" />}
@@ -420,7 +425,6 @@ function AgentsSidebar({
           <IconButton
               variant="ghost"
               label="Add folder"
-              tooltip="Add folder"
               aria-expanded={menu === 'folder'}
               icon={<FolderPlusIcon />}
               onClick={() => toggle('folder')}
@@ -452,7 +456,9 @@ function AgentsSidebar({
         )}
         {/* A chat loads its newest page first, so older conversations wait for a tap. */}
         {partial && (
-          <Button variant="ghost" size="sm" label="Show earlier chats" onClick={() => partial.split(',').forEach((id) => void loadOlder(Number(id)))} />
+          <button type="button" className="btn btn-ghost sm" onClick={() => partial.split(',').forEach((id) => void loadOlder(Number(id)))}>
+            Show earlier chats
+          </button>
         )}
       </div>
       <footer className="agents-side-foot">{own()}</footer>
@@ -512,7 +518,11 @@ function SleepPanel({ agents, threads, onClose }: { agents: UserDTO[]; threads: 
                 <strong>{a.displayName}</strong>
                 <span className={going ? 'is-warn' : undefined}>{sub}</span>
               </span>
-              {a.online && !going && <Button size="sm" label="Sleep" aria-label={`Put ${a.displayName} to sleep`} onClick={() => sleep(a)} />}
+              {a.online && !going && (
+                <button type="button" className="btn btn-secondary sm" aria-label={`Put ${a.displayName} to sleep`} onClick={() => sleep(a)}>
+                  Sleep
+                </button>
+              )}
             </div>
           );
         })}
@@ -560,7 +570,11 @@ function AddFolder({ agents, onClose }: { agents: UserDTO[]; onClose: () => void
               {repo} · {agent.displayName} · {label}
             </span>
           </span>
-          {ready && <Button size="sm" label="Forget" aria-label={`Forget the folder of ${short(repo)}`} onClick={() => void forgetFolder(agent.id, repo)} />}
+          {ready && (
+            <button type="button" className="btn btn-secondary sm" aria-label={`Forget the folder of ${short(repo)}`} onClick={() => void forgetFolder(agent.id, repo)}>
+              Forget
+            </button>
+          )}
         </div>
       ))}
       {folders.length === 0 && <p className="agents-popover-note">{q ? 'No folder matches.' : 'No folder yet.'}</p>}
@@ -573,11 +587,11 @@ function AddFolder({ agents, onClose }: { agents: UserDTO[]; onClose: () => void
             <strong>This computer</strong>
             <span>{picking ? 'Waiting for the folder window…' : (appAgent?.displayName ?? 'Connects at once')}</span>
           </span>
-          <Button
-            size="sm"
-            label="Choose folder"
+          <button
+            type="button"
+            className="btn btn-secondary sm"
             aria-label="Choose a folder on this computer"
-            isDisabled={picking}
+            disabled={picking}
             onClick={() => {
               setPicking(true);
               void appPick()
@@ -587,7 +601,9 @@ function AddFolder({ agents, onClose }: { agents: UserDTO[]; onClose: () => void
                 )
                 .finally(() => setPicking(false));
             }}
-          />
+          >
+            Choose folder
+          </button>
         </div>
       )}
       {others.map((a) => (
@@ -596,9 +612,9 @@ function AddFolder({ agents, onClose }: { agents: UserDTO[]; onClose: () => void
           <span className="agents-row-title">{a.displayName}</span>
           <span className={`agents-dot${a.online ? ' is-on' : ''}`} aria-hidden="true" />
           {a.online && (
-            <Button
-              size="sm"
-              label="Choose folder"
+            <button
+              type="button"
+              className="btn btn-secondary sm"
               aria-label={`Choose a folder on ${a.displayName}`}
               onClick={() =>
                 void pickFolder(a.id).then(
@@ -606,7 +622,9 @@ function AddFolder({ agents, onClose }: { agents: UserDTO[]; onClose: () => void
                   (err: Error) => actions.addToast({ conversationId: null, title: 'Folder window not opened', body: err.message }),
                 )
               }
-            />
+            >
+              Choose folder
+            </button>
           )}
         </div>
       ))}

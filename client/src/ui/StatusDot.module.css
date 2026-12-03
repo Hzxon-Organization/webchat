@@ -1,0 +1,25 @@
+@layer app {
+  .dot {
+    display: inline-block;
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+
+  .success {
+    background: var(--ok);
+  }
+
+  .warning {
+    background: var(--warn);
+  }
+
+  .error {
+    background: var(--danger);
+  }
+
+  .neutral {
+    background: var(--muted);
+  }
+}

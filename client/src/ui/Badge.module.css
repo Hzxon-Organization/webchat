@@ -1,0 +1,41 @@
+@layer app {
+  .badge {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    height: 20px;
+    padding: 0 7px;
+    border-radius: var(--radius);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  .neutral {
+    background: var(--hover);
+    color: var(--muted);
+  }
+
+  .info {
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+    color: var(--text);
+  }
+
+  /* --ok on --ok-soft reads 4.41:1, under AA for small text, so the tint alone carries success. */
+  .success {
+    background: var(--ok-soft);
+    color: var(--text);
+  }
+
+  .warning {
+    background: var(--warn-soft);
+    color: var(--warn);
+  }
+
+  .error {
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
+}

@@ -3,15 +3,13 @@
 // that hands the session to another harness (D-156, D-162, D-165). The model, effort and mode go
 // with the next reply; picking another harness asks the session for a summary, which the user
 // reads and may edit before the new session starts from it.
-import { Button } from '@astryxdesign/core/Button';
-import { Stack } from '@astryxdesign/core/Stack';
-import { Text } from '@astryxdesign/core/Text';
-import { TextArea } from '@astryxdesign/core/TextArea';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { LIMITS, type PermissionMode, type UserDTO } from '../../../shared/types';
 import type { Thread } from '../agents';
 import { tellAgent } from '../chat';
 import type { ChatMessage } from '../e2ee/keyring';
+import { TextArea } from '../ui/TextArea';
+import styles from './Agents.module.css';
 import { effortsOf, ModelButton, useHarnessPick } from './HarnessPicker';
 
 export type Choice = { model?: string; effort?: string; mode?: PermissionMode };
@@ -190,28 +188,30 @@ export function Summary({ thread, message }: { thread: Thread; message: ChatMess
   // Only the newest summary hands over, and only once.
   const open = thread.messages.at(-1) === message && thread.state !== 'working';
   return (
-    <Stack gap={2}>
-      <Text weight="semibold">A summary for {to}, which starts from it and the files alone</Text>
+    <div className={styles.stack2}>
+      <p className={styles.strong}>A summary for {to}, which starts from it and the files alone</p>
       <TextArea
         label="Summary"
         isLabelHidden
         rows={6}
         value={text}
-        isDisabled={!open}
+        disabled={!open}
         onChange={(v) => setText(v.slice(0, LIMITS.messageLength))}
       />
       {open && (
-        <Button
-          variant="primary"
-          label={`Hand over to ${to}`}
-          isDisabled={!text.trim()}
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={!text.trim()}
           onClick={() =>
             void tellAgent(thread.conversationId, thread.root, 'reply', `Hand over to ${to}`, {
               handover: { harness, summary: text, ...(own !== undefined && { own }) },
             })
           }
-        />
+        >
+          Hand over to {to}
+        </button>
       )}
-    </Stack>
+    </div>
   );
 }

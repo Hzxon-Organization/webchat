@@ -17,7 +17,7 @@ let choice = remembered();
 
 export const colorChoice = () => choice;
 
-/** The mode the page paints. styles.css keys its dark palette on `data-theme`, which Astryx's root Theme sets too. */
+/** The mode the page paints. styles.css keys its dark palette on `data-theme`. */
 export const colorMode = (): 'light' | 'dark' =>
   choice === 'system' ? (systemDark.matches ? 'dark' : 'light') : choice;
 
@@ -27,7 +27,6 @@ export function subscribeColorMode(listener: () => void) {
 }
 
 function apply() {
-  // Set here as well as by Astryx, whose Theme sets it only in an effect after the first paint.
   document.documentElement.dataset.theme = colorMode();
   for (const listener of listeners) listener();
 }
