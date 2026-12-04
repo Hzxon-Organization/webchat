@@ -5,26 +5,6 @@ step 3 of "How to work here" in AGENTS.md says (D-163).
 
 ## Running
 
-### R-091: Team context: files, folders and skills a team gives its agents
-
-Status: In review in #446 (D-198). Proposed 2026-12-04 by the owner.
-
-Why: each student's agent works on the team's projects knowing nothing of the course: the rubric,
-the spec, the starter code or how the team writes. Each owner would copy them into every folder by
-hand.
-
-Scope: a team's Context library holds files, folders and skills (a folder with a `SKILL.md`, which
-may hold scripts), at most 15 MB per team. Any member uploads, replaces or deletes. A skill and each
-change to it load only once the team's owner approved that version; until then agents keep the last
-approved one. Each member ticks which approved skills their own agent loads, for themselves only.
-An agent loads the ticked skills into a question in that team as `team:<name>`, and the team's files
-as a folder it may read. Card runs follow in R-093. The server sees sizes, counts and who uploaded when, never names or
-contents.
-
-Done when a member uploads a skill, the owner approves it, a teammate ticks it, and a question in
-that team shows the skill applied; and a change waits for approval while the old version still
-loads.
-
 ### R-090: Connect a local folder to a team, for yourself only
 
 Status: Running (D-196). Proposed 2026-12-04 by the owner.
@@ -839,3 +819,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-103: A slow All search no longer fails the pull requests poll: the last All list stays | #414 |
 | R-087: Choose where the agent clones a repository, or use a checkout you already have (D-108) | #417 |
 | R-088: New project: a name and several folders on one machine; it replaces Add folder and its Forget (D-193) | #419, #420 |
+| R-091: A team's context library: files, folders and skills its agents load, each skill approved by the owner (D-198) | #446 |
