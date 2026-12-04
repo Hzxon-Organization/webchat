@@ -2933,3 +2933,15 @@ wins, and `on: false` disconnects. Only the owner's pages read it: the agent ign
 takes a question that names both a team and a workspace. Why: the folder is the owner's own copy,
 so it must not show to teammates, and a note syncs every device of the owner's without the server
 learning anything. Cost: a link lives in the agent's chat, so removing the agent forgets every link.
+### D-197: A question's files ride in its sealed prompt, and the agent keeps them apart
+
+Status: Proposed 2026-12-04, for R-092.
+
+The page uploads each attached file as R-005 does, then sends the prompt or reply with `files`, their
+sealed `FileDTO`s, at most 10. The send names every upload in `fileIds`, so the server keeps them.
+An agent at level 2048 downloads each, refuses one whose bytes do not match its type, and saves it
+under its own `attachments/<conversation>/`, never in a connected folder. That folder joins the
+turn's `also` folders, and the prompt lists the paths. The conversation's end removes it. Why: the
+owner's checkout stays clean, and every harness reads files through its own tools. Cost: a harness
+that takes one folder, such as Hermes, refuses a turn with files; a retry after an hour finds the
+uploads gone; the server sees how many files a prompt names.

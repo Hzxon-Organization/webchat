@@ -51,12 +51,11 @@ export function messagesRoutes(router: Router, { db, push, files, config, sweepF
     if (!(await db.takeRateLimit(`send:${me.id}`, 30, 10_000))) throw new HttpError(429, 'Slow down a little.');
     // A message with a photo or file names its upload, which the server keeps from then on (R-005).
     // What the file is stays sealed in the envelope.
-    if (req.body?.fileId !== undefined) {
-      const fileId = base64url(req.body.fileId, 'File id', 22);
-      if (!(await db.markFileSent(fileId, conversationId, me.id))) {
-        throw new HttpError(409, 'The file is no longer on the server. Attach it again.', 'file_gone');
-      }
-    }
+    // A message to a coding agent names several, in `fileIds` (R-092).
+    const named = [...(req.body?.fileId !== undefined ? [req.body.fileId] : []), ...(Array.isArray(req.body?.fileIds) ? req.body.fileIds : [])];
+    if (named.length > LIMITS.promptFiles) throw new HttpError(400, `A message names at most ${LIMITS.promptFiles} files.`);
+    const marked = await Promise.all(named.map((id) => db.markFileSent(base64url(id, 'File id', 22), conversationId, me.id)));
+    if (marked.includes(false)) throw new HttpError(409, 'The file is no longer on the server. Attach it again.', 'file_gone');
 
     const urgent = req.body?.urgent === true;
     // The urgent flag is signed into the envelope, so it is refused rather than quietly dropped.

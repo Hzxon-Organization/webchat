@@ -32,4 +32,5 @@ docs/decisions.md that explains it.
 - Terminal sessions are listed and resumed only in own setup in a connected folder, on the owner's signed ask, and checked as data by `readTerminalSessions` (R-072).
 - A message the desktop app hands over goes only through `AgentClient.deliver`: opened and checked as a check-in's, once per sender and signed client id, never by the server's id, which the page process chose (D-168).
 - A session's live steps and text (`LiveDTO`) go only to the desktop app's pages: never to the server, never stored. The page shows them only through `SessionSteps`, as plain text, and never as an answer, a draft or a card. An agent's reasoning is marked `thinking` and shows under a "Thinking" label (D-168, R-080).
+- A prompt's `files` are saved only under the agent's `attachments/<conversation>/`, never a connected folder, after `downloadFile` checks their type; the conversation's end removes them (D-197).
 - A `files` ask counts only from the owner, signed within 10 minutes. The `fileList` lists paths of a connected folder alone, through `Bench.files` in the runner, never the keyholder's own reads (D-195).

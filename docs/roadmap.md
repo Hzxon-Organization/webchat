@@ -19,6 +19,20 @@ folder project's menu in the sidebar disconnects it. Teammates see nothing of it
 Done when a connected folder shows only under its team for its owner, on each of their devices, and
 a question there runs in that folder with the team's board in its brief.
 
+### R-092: Attach photos and files to a coding agent's question
+
+Status: Running (D-197). Proposed 2026-12-04 by the owner.
+
+Why: a student asks their agent about a screenshot of an error, a lecture PDF or a brief in Word,
+and had to copy each into the folder by hand first.
+
+Scope: the box in Ask your agent and in a conversation's reply takes up to 10 photos and files, by
+its + button or by pasting, of the types chats allow (R-005). The agent saves them outside the
+owner's folders and its turn reads them. Older agents get no button.
+
+Done when a photo and a PDF attached to a question reach the harness, which reads them, and an ended
+conversation's files are gone from the machine.
+
 ### R-089: A card that a check did not clear cannot go on the board or run
 
 Status: In review in #424 (D-194). Proposed 2026-12-03 by the owner.

@@ -487,7 +487,7 @@ export class Plugin {
     // A terminal's session goes on only in the owner's own setup, so the adapters that run it list
     // them, and a session switches into it and out (D-162).
     const sessions = own ? AGENT_LEVEL.sessions | AGENT_LEVEL.switches : 0;
-    this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | asks | own | sessions | ((await signedIn()) && !(await this.noHarness()) ? AGENT_LEVEL.cards : 0);
+    this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | AGENT_LEVEL.attaches | asks | own | sessions | ((await signedIn()) && !(await this.noHarness()) ? AGENT_LEVEL.cards : 0);
   }
 
   /** The work that keeps an agent awake while it goes to sleep: its running cards and questions. */
@@ -1318,7 +1318,8 @@ export class Plugin {
     // A workspace may hold no git, so it runs only in the owner's own setup, which makes no scratch copy (D-185).
     if (space && !own) throw new Error('A project runs only in your own setup.');
     // A project's other folders, those still connected, as the list the owner sees has them (R-088).
-    const also = space ? this.alsoOf(space).map((id) => this.spaces.get(id)!.dir) : [];
+    // And the folder of the files its owner attached, which only the turn reads (R-092).
+    const also = [...(space ? this.alsoOf(space).map((id) => this.spaces.get(id)!.dir) : []), ...(conversation.attachments ? [conversation.attachments] : [])];
     const checkout = !space && repo ? await this.folderFor(repo, signal, () => this.client!.send(conversation.chat, { text: noCopy(repo), prompt: { kind: 'nocopy', to: conversation.root } })) : undefined;
     const folder = space ?? checkout;
     // Sessions outside WebChat claim with draft pull requests, which the sandboxed shell cannot list (R-041).

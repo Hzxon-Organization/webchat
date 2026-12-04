@@ -5,7 +5,8 @@ import { keyring, type ChatMessage } from '../e2ee/keyring';
 import type { Card } from '../../../shared/board';
 import { ownAgents } from '../agents';
 import { actions, senderName, store } from '../store';
-import { checkKeys, currentLookup, meId, newClientId, reloadAll, sendContent, startDirectChat, syncNow } from './core';
+import type { Attachment } from '../files';
+import { checkKeys, currentLookup, meId, newClientId, reloadAll, sendContent, startDirectChat, syncNow, uploadAll } from './core';
 import { addProjectMembers } from './members';
 
 /**
@@ -54,11 +55,12 @@ export function askClone(conversationId: number, repo: string, waiting: { reques
  * (D-157); `card` asks for one draft from the new card form (R-071); `resume` goes on with a
  * terminal's session (R-072), with the model, effort and permission mode the ask box picked. The agent's laptop answers. Returns the conversation, by the prompt's client id.
  */
-export async function askAgent(agentId: number, project: number | undefined, repo: string | undefined, question: string, { harness, own, card, resume, model, effort, mode, workspace }: { harness?: string; own?: true; card?: CardAskDTO; resume?: string; model?: string; effort?: string; mode?: PermissionMode; workspace?: string } = {}) {
+export async function askAgent(agentId: number, project: number | undefined, repo: string | undefined, question: string, { harness, own, card, resume, model, effort, mode, workspace, attachments = [] }: { harness?: string; own?: true; card?: CardAskDTO; resume?: string; model?: string; effort?: string; mode?: PermissionMode; workspace?: string; attachments?: Attachment[] } = {}) {
   const conversationId = await startDirectChat(agentId);
   const clientId = newClientId();
+  const files = await uploadAll(conversationId, attachments);
   // The message shows as sending at once, so the pane can open its conversation.
-  void sendContent(conversationId, { text: question.trim(), prompt: { kind: 'prompt', sentAt: Date.now(), asks: true, events: true, ...(project && { project }), ...(repo && { repo }), ...(workspace && { workspace }), ...(harness && { harness }), ...(own && { own }), ...(card && { card }), ...(resume && { resume }), ...(model && { model }), ...(effort && { effort }), ...(mode && { mode }) } }, false, clientId);
+  void sendContent(conversationId, { text: question.trim(), prompt: { kind: 'prompt', sentAt: Date.now(), asks: true, events: true, ...(project && { project }), ...(repo && { repo }), ...(workspace && { workspace }), ...(harness && { harness }), ...(own && { own }), ...(card && { card }), ...(resume && { resume }), ...(model && { model }), ...(effort && { effort }), ...(mode && { mode }), ...(files.length > 0 && { files }) } }, false, clientId);
   return clientId;
 }
 
@@ -118,10 +120,11 @@ export async function pickFolder(agentId: number) {
 }
 
 /** Replies in a conversation with an agent, or stops its turn. Both name the prompt's client id (D-102). */
-export function tellAgent(conversationId: number, to: string, kind: 'reply' | 'cancel', text: string, extra: ReplyExtra = {}) {
+export async function tellAgent(conversationId: number, to: string, kind: 'reply' | 'cancel', text: string, extra: ReplyExtra = {}, attachments: Attachment[] = []) {
   // A reply from the new card form carries its fields as they stand, so the draft builds on the user's edits (R-071);
-  // one from the session's controls, a model, an effort, a mode or a hand over (R-072, D-156).
-  const prompt: PromptDTO = kind === 'reply' ? { kind, to, sentAt: Date.now(), ...extra } : { kind, to, sentAt: Date.now() };
+  // one from the session's controls, a model, an effort, a mode or a hand over (R-072, D-156); and photos and files (R-092).
+  const files = await uploadAll(conversationId, attachments);
+  const prompt: PromptDTO = kind === 'reply' ? { kind, to, sentAt: Date.now(), ...extra, ...(files.length > 0 && { files }) } : { kind, to, sentAt: Date.now() };
   return sendContent(conversationId, { text: text.trim(), prompt }, false);
 }
 

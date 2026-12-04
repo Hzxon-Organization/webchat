@@ -33,3 +33,30 @@ test('a session that a failed first turn leaves for a new one ends, as does one 
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+test('a prompt’s files are saved apart from the owner’s folders, named to the turn, and go when it ends (R-092)', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-conversations-'));
+  const file = path.join(dir, 'conversations.json');
+  const png = { id: 'AAAAAAAAAAAAAAAAAAAAAA', key: 'k', name: '../shot.png', type: 'image/png', size: 4 };
+  const attached = { ...client, downloadFile: async () => new Uint8Array([1, 2, 3, 4]) } as unknown as AgentClient;
+  let input = '';
+  let folder: string | undefined;
+  try {
+    const conversations = new Conversations(attached, file, async (job) => {
+      input = job.input;
+      folder = job.conversation.attachments;
+      return { reply: 'A chart.' };
+    });
+    await conversations.handle({ id: 1, conversationId: CHAT, senderId: OWNER, clientId: 'p-1', security: 'encrypted', content: { text: 'What is this?', prompt: { kind: 'prompt', sentAt: Date.now(), files: [png] } } } as unknown as OpenedMessage);
+    const saved = path.join(folder!, 'AAAAAAAA-shot.png');
+    assert.equal(path.dirname(folder!), path.join(dir, 'attachments'), 'under the agent’s own folder, whatever the name says');
+    assert.deepEqual([...(await fs.readFile(saved))], [1, 2, 3, 4]);
+    assert.match(input, /^What is this\?\n\nYour owner attached these files/);
+    assert.ok(input.includes(saved));
+
+    await conversations.sweep(Date.now() + 2 * 24 * 60 * 60_000);
+    await assert.rejects(fs.stat(folder!), 'an ended conversation’s files go');
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});

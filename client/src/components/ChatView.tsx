@@ -561,6 +561,20 @@ function CardNote({ note, text }: { note: CardNoteDTO; text: string }) {
  * download, and never opens inside the page. After 7 days the server has dropped it, which the
  * page tells from the message's time (R-005, D-123).
  */
+/** A file picked for sending, which the composer shows until it goes. */
+export function AttachmentChip({ attachment: { file }, onRemove }: { attachment: Attachment; onRemove: () => void }) {
+  return (
+    <div className="composer-attachment">
+      {file.preview ? <img src={file.preview} alt="" /> : <FileIcon width={22} height={22} />}
+      <span className="file-about">
+        <span className="file-name">{file.name}</span>
+        <span className="file-size">{formatSize(file.size)} · Kept for 7 days</span>
+      </span>
+      <IconButton variant="ghost" label="Remove file" onClick={onRemove} icon={<CloseIcon width={18} height={18} />} />
+    </div>
+  );
+}
+
 export function FileBubble({ file, sentAt }: { file: FileDTO; sentAt: number }) {
   const photo = isPhotoType(file.type);
   const gone = isExpired(sentAt);
@@ -961,16 +975,7 @@ function Composer({ conversationId, addressee, blockedReason, replyTo, onCancelR
         <p className={styles.note}>{fileProblem}</p>
       )}
       {notMember && <Banner status="warning" title={notMember} />}
-      {attachment && (
-        <div className="composer-attachment">
-          {attachment.file.preview ? <img src={attachment.file.preview} alt="" /> : <FileIcon width={22} height={22} />}
-          <span className="file-about">
-            <span className="file-name">{attachment.file.name}</span>
-            <span className="file-size">{formatSize(attachment.file.size)} · Kept for 7 days</span>
-          </span>
-          <IconButton variant="ghost" label="Remove file" onClick={() => setAttachment(null)} icon={<CloseIcon width={18} height={18} />} />
-        </div>
-      )}
+      {attachment && <AttachmentChip attachment={attachment} onRemove={() => setAttachment(null)} />}
       <button
         type="button"
         className="urgent-toggle"
