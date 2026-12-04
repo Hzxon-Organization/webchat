@@ -1,4 +1,4 @@
-// A team's context library (R-091, D-197): what an entry may hold, how its files travel in one
+// A team's context library (R-091, D-198): what an entry may hold, how its files travel in one
 // upload, and which version of a skill an agent loads.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

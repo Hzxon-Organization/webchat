@@ -4,7 +4,7 @@
 // chat with the agent (D-102). On a phone the list, a conversation and a new question each take the
 // whole screen.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { asksAnywhere, listsSessions, type PermissionMode, type UserDTO } from '../../../shared/types';
+import { asksAnywhere, listsSessions, takesFiles, type PermissionMode, type UserDTO } from '../../../shared/types';
 import {
   asleep,
   blockedBy,
@@ -24,6 +24,7 @@ import {
 } from '../agents';
 import { askAgent, loadChat, loadOlder, noteLink } from '../chat';
 import type { ChatConversation } from '../e2ee/keyring';
+import type { Attachment } from '../files';
 import { useLinkedRepos } from '../linkedRepos';
 import { actions, useAppState } from '../store';
 import { Banner } from '../ui/Banner';
@@ -617,7 +618,7 @@ function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: T
   const loading = !!project && !linked[project.id];
   const target = project?.name ?? folder?.name;
 
-  async function ask(text: string) {
+  async function ask(text: string, attachments: Attachment[]) {
     try {
       actions.setAgentsOpen(
         true,
@@ -628,6 +629,7 @@ function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: T
           own: true,
           mode,
           ...(where?.workspace && { workspace: where.workspace }),
+          attachments,
         }),
       );
     } catch (err) {
@@ -686,6 +688,7 @@ function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: T
               placeholder={target ? `Ask in ${target}…` : 'Ask anything'}
               canSend={!blocked && !loading}
               onSend={ask}
+              attach={!!agent && takesFiles(agent.protocol)}
               commands={harness ? fileList.commands?.[harness] : undefined}
               files={fileList.files}
               onWant={fileList.want}

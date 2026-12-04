@@ -805,7 +805,7 @@ const sealAndSend = (
 ): Promise<MessageDTO> =>
   withChatKey(conversationId, async (key, keyId) => {
     const envelope = await keyring.seal(key, keyId, { conversationId, ...meta }, content);
-    const message = await api.sendMessage(conversationId, { envelope, ...meta, fileId: content.file?.id });
+    const message = await api.sendMessage(conversationId, { envelope, ...meta, fileId: content.file?.id, fileIds: content.prompt && 'files' in content.prompt ? content.prompt.files?.map((f) => f.id) : undefined });
     // This device knows what it sent, so it never needs to decrypt it.
     keyring.rememberContent(message.id, { conversationId, senderId: meId, ...meta }, envelope, content);
     // In the desktop app, an agent of the user's in the chat gets it at once, not at its next check-in (R-077).
@@ -980,6 +980,13 @@ export async function uploadSealed(conversationId: number, plain: Uint8Array<Arr
   if (!res?.ok) throw new ApiError(res?.status ?? 0, 'The file did not upload. Check your connection and try again.');
   return { id, key: sealed.key };
 }
+
+/**
+ * Uploads the photos and files of a message to a coding agent before it is sent, which then names
+ * them all in its sealed prompt (R-092). A retry later than an hour finds them gone.
+ */
+export const uploadAll = (conversationId: number, attachments: Attachment[]) =>
+  Promise.all(attachments.map(async ({ blob, file }) => ({ ...file, ...(await uploadSealed(conversationId, new Uint8Array(await blob.arrayBuffer()))) })));
 
 /** Sends a photo or file (R-005) as a message of its own. Its text says the same in words. */
 export function sendFile(conversationId: number, { blob, file }: Attachment, urgent: boolean, replyTo: QuotedMessage | null) {

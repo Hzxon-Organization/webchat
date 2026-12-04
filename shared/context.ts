@@ -1,4 +1,4 @@
-// A team's context library (R-091, D-197): files, folders and skills its members give their agents.
+// A team's context library (R-091, D-198): files, folders and skills its members give their agents.
 // The library is one doc in #general, marked by `context` in its sealed title. Each section is one
 // entry, whose files travel back to back as one encrypted upload that the server keeps until a
 // member deletes it. A skill counts only in the version the team's owner approved.
@@ -55,7 +55,7 @@ export function skillDescription(text: string) {
   return line.length > max ? `${line.slice(0, max - 1)}…` : line;
 }
 
-/** The oldest of the docs, by the tie-break every page and agent uses, so all pick the same one (D-082, D-197). */
+/** The oldest of the docs, by the tie-break every page and agent uses, so all pick the same one (D-082, D-198). */
 export const oldestDoc = <T extends { createdAt: number; id: string }>(docs: T[]) =>
   docs.reduce<T | undefined>((have, d) => (!have || d.createdAt < have.createdAt || (d.createdAt === have.createdAt && d.id < have.id) ? d : have), undefined);
 
