@@ -5,36 +5,6 @@ step 3 of "How to work here" in AGENTS.md says (D-163).
 
 ## Running
 
-### K-104: A card stays Running after its draft merges, once someone else pushed to it
-
-Status: Running (D-200). Found by the owner on 2026-12-04 in Emobilize #19.
-
-Seen: the owner pressed GitHub's Update branch on an agent's draft, then merged it. The agent took
-the merge commit as someone else's push, stopped watching and reported `ended`, which moves no
-card. Nothing saw the merge, so the card kept `Running:` or `In review:` for good.
-
-Fix: after someone else pushes, a finished run's draft stays watched for its end alone. No round
-runs, the owner reads one note, and its merge or close reports as before, which moves the card.
-
-Done when a draft someone else pushed to and then merged moves its card to Done or Fixed, and a
-test proves it.
-
-### R-094: Pick the model, effort and permission mode of a card run
-
-Status: Running (D-199). Proposed 2026-12-04 by the owner.
-
-Why: a card run took no model, effort or mode, and ran in Auto. Antigravity ignored even that: an
-ACP turn never set the agent's mode, so `agy acp` stayed in its Default mode and asked the owner
-before every edit and command of a run.
-
-Scope: the card's Start brief shows the ask box's model button and shield beside the harness. The
-request signs the picks, and the run's check, work and fix rounds pass them on. An own-setup ACP
-turn sets the mode, model and thinking level its session offers, and the picker lists the models
-and levels of the newest session.
-
-Done when a card run of Claude Code, Codex and Antigravity runs with the model, effort and mode
-picked in its brief, and Antigravity in Auto asks before none of a run's safe edits or commands.
-
 ### R-090: Connect a local folder to a team, for yourself only
 
 Status: Running (D-196). Proposed 2026-12-04 by the owner.
@@ -850,3 +820,5 @@ Done when: `npm audit` reports no picomatch advisory.
 | R-087: Choose where the agent clones a repository, or use a checkout you already have (D-108) | #417 |
 | R-088: New project: a name and several folders on one machine; it replaces Add folder and its Forget (D-193) | #419, #420 |
 | R-091: A team's context library: files, folders and skills its agents load, each skill approved by the owner (D-198) | #446 |
+| R-094: Pick a card run's model, effort and permission mode, which Antigravity now honors (D-199) | #451 |
+| K-104: An agent's draft stays watched after someone else pushes, so its merge still finishes the card (D-200) | #454 |

@@ -2978,7 +2978,7 @@ started in Default and asked before every action. Cost: a mode a harness lacks r
 
 ### D-200: A finished run's draft stays watched after someone else pushes
 
-Status: Proposed 2026-12-04 for K-104. It changes R-042's rule that watching ends on such a push.
+Status: Proposed 2026-12-04 in #454 for K-104. It changes R-042's rule that watching ends on such a push.
 
 When a commit the agent did not push lands on a finished run's draft, such as GitHub's Update
 branch, the agent marks the draft `handed`, tells the owner once in a `note` report, and runs no
