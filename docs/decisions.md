@@ -819,7 +819,7 @@ Vercel builds every push to main (D-041). `scripts/ignore-build.sh`, the Ignored
 in `VERCEL_GIT_PREVIOUS_SHA`, so those deploys do not make every open tab check a new build (K-36).
 When that commit is unknown or not in Vercel's shallow clone, the build runs. A Release Please
 commit builds: it changes package.json's version, which `GET /api/config` names, so the Connect
-dialog and the agents follow the server's release (docs/decisions/agent-install.md). The release
+dialog and the agents follow the server's release (D-155). The release
 pull request waits for the owner: it collects every `feat` and `fix` since the last release, so the
 owner merges it when a set of changes is worth a version. Merging it automatically would bump the
 minor at every `feat`, ship a wrong title type before `BEGIN_COMMIT_OVERRIDE` could fix it, and need
@@ -1133,7 +1133,7 @@ Docs. Status is wording, not a field, so an unknown status sorts with the open i
 
 ### D-083: A work tool's palette and type
 
-Status: Accepted 2026-11-04 in #77 (R-022), the first step of the rebrand. Changed in #252 for Astryx (docs/decisions/new-astryx-migration.md). Changed in #254 to warm neutrals. Changed in #310: the icons follow the accent, and the chat's composer and bubbles have rounder corners (#295). Changed in #403: the frame's panes split by tone, not lines.
+Status: Accepted 2026-11-04 in #77 (R-022), the first step of the rebrand. Changed in #252 for Astryx (D-129). Changed in #254 to warm neutrals. Changed in #310: the icons follow the accent, and the chat's composer and bubbles have rounder corners (#295). Changed in #403: the frame's panes split by tone, not lines.
 
 One orange accent, `#c2410c` light and `#f97a3d` dark, on warm neutrals: off-white with a hint of
 yellow, and a warm near black. Success has its own green, `--ok`,. The sidebar sets `--panel`,
@@ -1262,7 +1262,7 @@ r.query` passes the text check. The token check sees only the routes the tests c
 
 ### D-092: The agent pushes each run's branch and opens its draft
 
-Status: Accepted 2026-11-05 in #100, proposed in #99, as an agent that runs inside Claude Code. Its runs moved to a background harness in #117, one process serves every folder since #131 (D-094), and the plugin stopped hosting in #209. Changed in #168 (R-042), #177 and #209 (docs/roadmap/new-locked-room.md). Changed in #352: with its owner's own GitHub login (D-167).
+Status: Accepted 2026-11-05 in #100, proposed in #99, as an agent that runs inside Claude Code. Its runs moved to a background harness in #117, one process serves every folder since #131 (D-094), and the plugin stopped hosting in #209. Changed in #168 (R-042), #177 and #209 (D-151). Changed in #352: with its owner's own GitHub login (D-167).
 
 The agent's `agent/plugin.ts` is the part that pushes: it keeps the agent's keys, works with its
 owner's own `gh` login (D-167), checks requests as D-089 says, has the runner add a worktree under
@@ -1298,7 +1298,7 @@ account deletes its agents. A new code makes a new account, and the old one stay
 
 ### D-094: One agent process serves every folder on its laptop
 
-Status: Accepted 2026-11-05 in #104, rewritten in #131 (R-036), changed in #132 and #209 (docs/roadmap/new-locked-room.md). The doorbell went in #117 (D-097).
+Status: Accepted 2026-11-05 in #104, rewritten in #131 (R-036), changed in #132 and #209 (D-151). The doorbell went in #117 (D-097).
 
 The keyholder starts with no folder, and serves every folder the owner connected or had cloned
 (D-101, D-108); a second process on the same data folder waits for the lock and takes over when the
@@ -1330,17 +1330,17 @@ owner links it again. Whoever made a channel cannot delete it unless they own th
 
 ### D-097: An agent works in conversations with its owner, each run by a harness the runner starts
 
-Status: Accepted 2026-11-06 in #117, proposed in #112 (R-035). Its spike in #114 checked it on Claude Code 2.1.318. Card runs moved to it in #117. Changed in #165 (R-039), #209 (docs/roadmap/new-locked-room.md) and #310 (own setup, D-157). Replaced for every turn by D-165 in #346: the restricted run below holds only while `SANDBOX.on`.
+Status: Accepted 2026-11-06 in #117, proposed in #112 (R-035). Its spike in #114 checked it on Claude Code 2.1.318. Card runs moved to it in #117. Changed in #165 (R-039), #209 (D-151) and #310 (own setup, D-157). Replaced for every turn by D-165 in #346: the restricted run below holds only while `SANDBOX.on`.
 
 The owner talks with an agent in the Agents pane. A prompt is an encrypted message whose signed
 field names the repository and, for a card, a hash of the brief the owner saw. Claude Code runs as
 `claude -p --restricted`: only managed settings, a file the runner rewrites each turn, and what the
 owner chose of their CLAUDE.md and skills (D-115). That file requires the sandbox, blocks reads
 outside the working directories, lets the shell reach only the npm registry
-(docs/decisions/new-dev-server-sandbox.md) and denies each credential variable by name. The owner's
+(D-122) and denies each credential variable by name. The owner's
 own setup runs without `--restricted` and that file (D-157), and since D-165 every turn does. A card's
 conversation works in a worktree and opens a draft; a prompt may only answer. The keyholder's
-account holds the secrets (docs/decisions/locked-room.md); a looser sandbox is a Settings warning.
+account holds the secrets (D-151); a looser sandbox is a Settings warning.
 
 Why: a plain `-p` run loads the repository's hooks, and the owner can prompt from a phone.
 
@@ -1386,12 +1386,12 @@ requester's is open. Two tabs can still each send one request before they sync (
 
 ### D-101: A folder takes part once its owner connects it or has it cloned
 
-Status: Accepted 2026-11-06 in #117 (R-035), changed in #120, #131 (R-036), #132 and #209 (docs/roadmap/new-locked-room.md). It replaces D-098, and with D-097 it replaces D-095. Changed in #392: any other folder joins as a workspace (D-185).
+Status: Accepted 2026-11-06 in #117 (R-035), changed in #120, #131 (R-036), #132 and #209 (D-151). It replaces D-098, and with D-097 it replaces D-095. Changed in #392: any other folder joins as a workspace (D-185).
 
 The agent works in a folder only while `repos/<owner>__<name>/connected` in the keyholder's data folder
 names it and it is a checkout of that repository, which the runner confirms. The owner's click on **Clone
 it** writes the mark for a clone (D-108). Their signed approval of `webchat-agent connect` writes it for a
-checkout they have (docs/decisions/connect-approval.md). The mark lives where no harness can write, and
+checkout they have (D-153). The mark lives where no harness can write, and
 the command only files a request, so a repository's files and a model cannot connect themselves. Forget in
 the pane removes the mark, never the files (R-038). Why: the server should learn only the repositories the
 owner chose, and a student should not need more than a click and one command.
@@ -1518,7 +1518,7 @@ claim takes one more line and one more read of the decisions.
 
 ### D-108: The agent clones only on its owner's click, and only a linked repository
 
-Status: Accepted 2026-11-06 in #131 (R-036). Changed in #209 (docs/roadmap/new-locked-room.md) and
+Status: Accepted 2026-11-06 in #131 (R-036). Changed in #209 (D-151) and
 in the pull request that added **Choose where…** and **Use my folder…**.
 
 A run or a question that names a repository with no folder on the laptop gets "I have no copy of
@@ -1598,7 +1598,7 @@ links, so this chat's members hold it.
 
 ### D-113: The owner puts the agent to sleep, and only a command on the laptop wakes it
 
-Status: Accepted 2026-11-07 in #153 (K-66). Changed in #209 (docs/roadmap/new-locked-room.md). Changed in #399 (K-100): the pane no longer offers Put to sleep.
+Status: Accepted 2026-11-07 in #153 (K-66). Changed in #209 (D-151). Changed in #399 (K-100): the pane no longer offers Put to sleep.
 
 A file `asleep` in the keyholder's data folder is the one switch. `webchat-agent sleep` writes it over
 the keyholder's socket. A sealed `sleep` message, which older pages send, writes it too; it counts only
@@ -1694,7 +1694,7 @@ Proposed decisions the work makes true. On merge the page sets the card Done or 
 decisions Accepted; on a close without a merge the card gets its earlier status back (#159).
 
 Cost: a failed run leaves a closed draft. A run paused or stopped
-(docs/decisions/stop-pauses-run.md) holds its card and worktree up to 7 days. Tests fail only in CI.
+(D-136) holds its card and worktree up to 7 days. Tests fail only in CI.
 
 ### D-119: The owner names the harness in each request
 
@@ -1723,7 +1723,7 @@ Status: Proposed.
 Where the owner's page can show a question (a signed `asks` flag, an `AGENT_LEVEL.asks` bit), a
 harness that asks before an action asks the owner: Allow, Allow for this run or Deny, once, within 10
 minutes of the signing. A question left 7 days ends the run; the 2-hour silence timer stands still
-meanwhile. The rulebook only refuses or asks, but for a command a sandbox holds (docs/decisions/harness-rulebook.md). "For this run" covers exactly the same action, in
+meanwhile. The rulebook only refuses or asks, but for a command a sandbox holds (D-121). "For this run" covers exactly the same action, in
 memory: no rule outlives a run. At most 3 questions are open and 25 asked for a run. Without the
 flag the harness refuses what it would ask, as before. Claude Code is one stream-json process per
 session, asking through its prompt tool; Codex is one `app-server` per session, answering accept or
@@ -1842,15 +1842,15 @@ same card with no run column, since run messages reach only their owner (D-100).
 
 ### D-128: Two runs never hold the same file at once
 
-Status: Proposed 2026-11-17 by the owner (docs/roadmap/new-overlap-gate.md). Changed in #335: the CI check warns.
+Status: Proposed 2026-11-17 by the owner (R-049). Changed in #335: the CI check warns.
 
 A run declares the files it will change, and an overlap with a running card's files blocks it: the
 run waits, and the two card owners choose to wait, stack or fold the cards. The draft with the
 lower number keeps the file. The `overlap` check in CI names the same overlap for a session outside
 WebChat as a warning, and never fails a pull request for it: the authors agree the order
-(docs/roadmap/new-overlap-ci.md). A change to a shared contract, such as a type, a migration or a
+(R-051). A change to a shared contract, such as a type, a migration or a
 signed field, is its own card that lands first, and the cards that use it wait for it
-(docs/roadmap/new-after-edge.md). No agent manages the other agents: the gate is in the board, so
+(R-048). No agent manages the other agents: the gate is in the board, so
 it holds when every laptop is off. It changes D-116, where a conflict is a warning that blocks
 nothing; that stays so for every conflict but a card run's. Why: a clash found after a merge costs
 a person's review, and a run that waits costs only time; a blocked merge outside WebChat cost more.
@@ -1860,7 +1860,7 @@ back. Two sessions outside WebChat that ignore the warning can still clash, and 
 
 ### D-129: The app runs on Astryx, under one theme and its reset
 
-Status: Superseded by D-181 (R-083). Accepted 2026-11-15 in #248 to #252 (docs/roadmap/new-astryx-migration.md).
+Status: Superseded by D-181 (R-083). Accepted 2026-11-15 in #248 to #252.
 
 Every screen builds its controls from Astryx components under `webchatTheme`, whose tokens point at
 D-083's variables. `layers.css` orders the cascade: Astryx's reset, `styles.css`, Astryx's
@@ -1873,7 +1873,7 @@ more JavaScript and 41 kB more CSS, gzipped.
 
 ### D-131: Antigravity runs sandboxed in a folder of its own, and never beside a repository's MCP config
 
-Status: Proposed 2026-11-14 (docs/roadmap/new-antigravity-harness.md).
+Status: Proposed 2026-11-14.
 
 Antigravity joins `agent/acp-agents.ts` as `agy acp --sandbox --gemini-dir <folder>`. The folder
 is the agent's own in the runner's folder, so `agy` reads none of the owner's settings, rules, MCP
@@ -1915,7 +1915,7 @@ fails stops the paging until the next load.
 
 ### D-134: Hermes runs unconfined, and the owner is told before linking it
 
-Status: Proposed 2026-11-14 (docs/roadmap/new-hermes-harness.md). It changes docs/decisions/acp-adapter.md.
+Status: Proposed 2026-11-14. It changes D-135.
 
 Hermes joins `agent/acp-agents.ts` with no isolation and no sandbox. Hermes 0.23.1 runs a session
 started with `--safe-mode` or `--ignore-user-config` in a managed worker, which cannot reach the
@@ -1930,7 +1930,7 @@ only about commands it judges dangerous, so a teammate's text can reach the owne
 
 ### D-135: ACP agents run from a shipped list, one process for each session
 
-Status: Proposed 2026-11-13 in #203 (docs/roadmap/new-acp-adapter.md). Changed in #310: ACP agents take cards, as main runs them.
+Status: Proposed 2026-11-13 in #203 (R-069). Changed in #310: ACP agents take cards, as main runs them.
 
 One adapter runs any agent on `agent/acp-agents.ts`, the only source of an ACP command, so one not
 on it is never linked or run. An entry must name the args or environment that make the agent skip
@@ -2028,14 +2028,14 @@ held it, gets one extra subscribe round.
 
 ### D-141: One daemon per laptop is the agent's only host
 
-Status: Accepted 2026-11-13 in #209. Proposed 2026-11-12 in #193 (docs/roadmap/new-agent-setup.md). The plugin's folder and release job went in #367; D-166 changed the services.
+Status: Accepted 2026-11-13 in #209. Proposed 2026-11-12 in #193. The plugin's folder and release job went in #367; D-166 changed the services.
 
 The agent runs as `webchat-agent`, one per laptop, installed with one line and kept running by the
-system's service managers: a keyholder service and a runner service (docs/decisions/locked-room.md). It
+system's service managers: a keyholder service and a runner service (D-151). It
 runs the harnesses the owner links. The Claude Code plugin retired as a host in #209. Its last release,
 on the `plugin` branch, only has skills that run `webchat-agent connect`, `sleep` and `wake`. #367
 removed its folder and release job: the branch stays as it is, so an installed copy still updates. It
-replaces docs/decisions/new-daemon-host.md, where the plugin stayed the first install. Why: one way to
+replaces D-146, where the plugin stayed the first install. Why: one way to
 start the agent, online with no window open, and no harness needed only to host it.
 
 Cost: a service runs around the clock. It checks in every 15 seconds, and every 60 seconds after an idle
@@ -2044,11 +2044,11 @@ start. A plugin user without administrator rights has no agent.
 
 ### D-142: The server never holds a user's GitHub access
 
-Status: Proposed 2026-11-12 in #193 (docs/roadmap/new-gh-token.md).
+Status: Proposed 2026-11-12 in #193.
 
 A card run pushes and opens drafts with a GitHub login on the owner's laptop, never with a token
 the server issues. The GitHub App keeps reading pull requests only, and the server keeps none of
-its tokens (D-050). This answers docs/roadmap/new-gh-token.md: no. Why: an installation token
+its tokens (D-050). This answers D-142: no. Why: an installation token
 would let WebChat's server push to every repository the App is on, and make it answer for users'
 GitHub accounts.
 
@@ -2056,7 +2056,7 @@ Cost: a GitHub login stays on every laptop that runs cards: the agent's own, in 
 
 ### D-143: A harness without a deny-read list runs under a sandbox WebChat owns
 
-Status: Dropped 2026-11-12 in #193, for docs/decisions/harness-rulebook.md. Proposed 2026-11-09 in #175, the spike of "A Codex adapter, and a sandbox WebChat owns".
+Status: Dropped 2026-11-12 in #193, for D-121. Proposed 2026-11-09 in #175, the spike of "A Codex adapter, and a sandbox WebChat owns".
 
 A harness whose sandbox has no deny-read list runs under `@anthropic-ai/sandbox-runtime` with the
 plugin's policy: `denyRead` on the gh config, keychains and plugin data, `allowWrite` on the
@@ -2074,9 +2074,9 @@ are untested.
 
 ### D-144: The owner names the harness in each request
 
-Status: Dropped 2026-11-18: a duplicate of D-119, added from an old draft of docs/decisions/new-harness-pick.md. Its text is that file as of #201, newer than D-119's.
+Status: Dropped 2026-11-18: a duplicate of D-119, added from an old draft of D-119. Its text is that file as of #201, newer than D-119's.
 
-An agent runs every harness its owner linked (docs/decisions/harness-linking.md). The owner names
+An agent runs every harness its owner linked (D-152). The owner names
 one, signed, in each card run and prompt, as the repository is named (D-093): a line in the card's
 play menu and a picker in the composer, from the harnesses the sealed setup answer lists (D-115),
 those not linked or taking no cards greyed with the reason. No default is stored; the page remembers
@@ -2092,7 +2092,7 @@ fails with the reason to link one.
 
 ### D-147: A review counts from its reviewer's own revision, and an answer from the owner's
 
-Status: Proposed 2026-11-12 in #190 (docs/roadmap/new-board-lanes.md).
+Status: Proposed 2026-11-12 in #190 (D-150).
 
 Any member asks a person in the project to review a card in review: a line under its status,
 `Review: @dan Review required. Asked by @bo 2026-11-12.`, and a direct message. The reviewer
@@ -2109,7 +2109,7 @@ only the owner's draft the card names, else sets `Running: <owner>`; a waiting p
 
 ### D-148: A card's owner holds its gates, read from each member's newest revision
 
-Status: Proposed 2026-11-12 in #189 (docs/roadmap/new-board-lanes.md).
+Status: Proposed 2026-11-12 in #189 (D-150).
 
 A card with an owner shows the status of the newest word, each member's newest revision, whose
 author may set it: Open from anyone; Ready, Running and In review once the owner's own word left
@@ -2127,7 +2127,7 @@ reads every member's word, as a page does (#195).
 
 ### D-149: A request on a card reaches the person asked in their direct chat
 
-Status: Proposed 2026-11-12 in #189 (docs/roadmap/new-board-lanes.md).
+Status: Proposed 2026-11-12 in #189 (D-150).
 
 A member who asks a card's owner to mark it ready writes `Asked: 2026-11-12. @bo asks its owner to
 mark it ready.` under its status line, where the team sees it, then sends the owner a message in
@@ -2144,7 +2144,7 @@ Usernames go into card text, which a linked repository holds in plain text (D-11
 
 ### D-150: The roadmap shows lanes, and Ready and Running are its words
 
-Status: Proposed 2026-11-12 in #188 (docs/roadmap/new-board-lanes.md). Changed in #310: the four lanes of #299 (D-158).
+Status: Proposed 2026-11-12 in #188. Changed in #310: the four lanes of #299 (D-158).
 
 The Roadmap shows Inbox, Ready, Running and In review as lanes, and Done only on request, newest
 three first. Inbox holds the open cards and shows unfolded (#461). Decisions are a tab
@@ -2162,7 +2162,7 @@ agent`.
 
 ### D-151: The agent's secrets live under a separate OS user
 
-Status: Superseded by D-166 in #352. Accepted 2026-11-13, built in #206, #207, #208 and #209. Proposed 2026-11-12 in #193 (docs/roadmap/new-locked-room.md).
+Status: Superseded by D-166 in #352. Accepted 2026-11-13, built in #206, #207, #208 and #209. Proposed 2026-11-12 in #193.
 
 Setup created a hidden account, `_webchat`, with the owner's password once. Its keyholder held the
 agent's keys, its own `gh` login and a full clone of each repository, in a folder only it could
@@ -2183,7 +2183,7 @@ runs need the owner logged in.
 
 ### D-152: The owner links each harness, from the list WebChat supports
 
-Status: Accepted 2026-11-13 in #201. Proposed 2026-11-12 in #193 (docs/roadmap/new-harness-linking.md). Changed in #310: the plugin pairs no more (D-141).
+Status: Accepted 2026-11-13 in #201. Proposed 2026-11-12 in #193. Changed in #310: the plugin pairs no more (D-141).
 
 Supported harnesses are Claude Code and Codex, through built-in adapters. Setup lists those it found
 and the owner picks which to link; the picks ride the pairing sealed under the code and the approval
@@ -2192,7 +2192,7 @@ setup choice (`linked`, in link order), and `webchat-agent link <name>` sends a 
 owner approves in the pane. Nothing links on its own, and an unsupported harness cannot be linked. A
 request with no pick runs on the first linked harness. An agent paired before this links what it
 found at its first start, minus what its owner turned off. An adapter may declare a minimum version.
-It changes docs/decisions/new-harness-pick.md: enabled becomes linked.
+It changes D-119: enabled becomes linked.
 
 Cost: support for a new harness waits for a release, and Hermes for its own card. A harness
 installed later stays unlinked until linked. With none linked the agent still answers settings, and
@@ -2200,7 +2200,7 @@ fails every request with that reason. Pairing needs a column for the sealed pick
 
 ### D-153: The agent connects a folder only on the owner's approval in WebChat
 
-Status: Proposed 2026-11-13 in #202 (docs/roadmap/new-connect-approval.md). Changed in #209.
+Status: Proposed 2026-11-13 in #202. Changed in #209.
 
 `webchat-agent connect` files a request over the keyholder's socket and returns; the keyholder sends it as
 a sealed `ask` of kind `connect`, naming the repository and the folder, and the pane shows both with
@@ -2211,12 +2211,12 @@ lapses 10 minutes after the agent sent it. An unpaired agent refuses, and one re
 
 Cost: the approval waits for the serving agent's next check-in, up to a minute. A model running as the
 owner can still type the command, which files a request the owner must approve; it cannot write the mark,
-which lives in the keyholder's folder (docs/decisions/locked-room.md). Adding an agent in the page opens its
+which lives in the keyholder's folder (D-151). Adding an agent in the page opens its
 direct chat, so the agent has a keyed chat to send into.
 
 ### D-154: The updater moves the agent to its server's release
 
-Status: Accepted 2026-11-13 in #210 (docs/roadmap/new-agent-self-update.md). Changed in #352: it runs as the owner (D-166).
+Status: Accepted 2026-11-13 in #210. Changed in #352: it runs as the owner (D-166).
 
 A login service runs `webchat-agent update` as the owner every 15 minutes, from the installed
 program in `~/.webchat/bin`: a LaunchAgent, or a `systemd --user` timer. It reads the server from
@@ -2234,7 +2234,7 @@ updates: the download is refused and `doctor` warns.
 
 ### D-155: The agent installs with one line from GitHub releases
 
-Status: Accepted 2026-11-13 in #199. Proposed 2026-11-12 in #193 (docs/roadmap/new-agent-build.md). Changed in #352: no password, and nothing installed but a harness (D-166, D-167).
+Status: Accepted 2026-11-13 in #199. Proposed 2026-11-12 in #193. Changed in #352: no password, and nothing installed but a harness (D-166, D-167).
 
 The Connect dialog shows one line for the server's own release. The script and a single file per
 OS and processor, with Node inside, come from that GitHub release and are checked against its
@@ -2244,7 +2244,7 @@ harness's own installer; for `git` and `gh` it says what to run. It never change
 setting. An updater follows the server's release, forward only. `doctor` reruns the checks. Why:
 one line and two approvals in the browser.
 
-Cost: a build per OS and processor in every release, two for now (docs/decisions/self-hosted-ci.md).
+Cost: a build per OS and processor in every release, two for now (D-137).
 A tampered server could show a different line, as it could change the page (README). Going back to
 an older release takes running the line again.
 
@@ -2252,7 +2252,7 @@ an older release takes running the line again.
 
 Status: Accepted 2026-11-19 in #288.
 
-Checked: 2026-11-18. Read the board's cards and decisions (D-089, D-102, D-115, D-119, D-144, R-043, R-057), docs/decisions/new-harness-pick.md, agent/conversations.ts, agent/plugin.ts and shared/types/agent.ts on main at 7ae616d; open pull requests #253 and #229 by title; docs/roadmap/new-harness-interface.md is not on main.
+Checked: 2026-11-18. Read the board's cards and decisions (D-089, D-102, D-115, D-119, D-144, R-043, R-057), D-119, agent/conversations.ts, agent/plugin.ts and shared/types/agent.ts on main at 7ae616d; open pull requests #253 and #229 by title; D-157 is not on main.
 
 An owner may pick another linked harness in a session they started. The harness that ran it
 writes a summary: the goal, what is done and what is next. The owner reads it, may edit it, and
@@ -2260,7 +2260,7 @@ the new harness starts a session of its own from that summary, in the same folde
 thread. The thread marks where the hand over happened. Replies after it go to the new harness,
 which `Conversation` records. A card run and its fix rounds still stay on the harness that
 started them. The model changes within a harness without a hand over, where its adapter can.
-It comes from docs/roadmap/new-harness-interface.md, and changes D-119, where another harness is
+It comes from D-157, and changes D-119, where another harness is
 a new conversation and never a switch, and D-102, where a conversation is one session.
 Why: WebChat supports several harnesses, and an owner should not lose a thread to try another.
 
@@ -2269,7 +2269,7 @@ over costs one more turn of the old harness. The summary is model-written, so it
 
 ### D-157: A session a member starts may run in their own harness setup, and shows every step
 
-Status: Accepted 2026-11-19 in #284 (docs/roadmap/new-harness-interface.md). Replaced in #346 by D-165: every turn runs in own setup, card runs too, with no switch in Settings. This entry holds only while `SANDBOX.on`.
+Status: Accepted 2026-11-19 in #284. Replaced in #346 by D-165: every turn runs in own setup, card runs too, with no switch in Settings. This entry holds only while `SANDBOX.on`.
 
 It changes D-020, D-097, D-102, D-115 and D-121. A session a member starts from the Coding agents
 pane or the new card form runs as they run that harness in a terminal, once they turned on "Use my
@@ -2552,7 +2552,7 @@ system programs, so this needs a `claude` that is not one. Old `doorbell` files 
 
 ### D-130: The sign-in screen tries Astryx; every other screen keeps styles.css
 
-Status: Superseded by D-129 in #248 to #252, which moved every screen to Astryx with its reset. Proposed 2026-11-15 in #247 (docs/roadmap/new-astryx-pilot.md).
+Status: Superseded by D-129 in #248 to #252, which moved every screen to Astryx with its reset. Proposed 2026-11-15 in #247.
 
 `AuthScreen` was built from Astryx components (`@astryxdesign/core` 0.7.16) under a runtime theme,
 `client/src/astryxTheme.ts`, whose tokens point at D-083's variables. `layers.css` put `styles.css`
@@ -2562,7 +2562,7 @@ cost on one real screen before moving any other.
 
 ### D-145: A harness runs cards only when its adapter proves the shell cannot read the secrets
 
-Status: Superseded 2026-11-13 in #209 by docs/decisions/locked-room.md and docs/decisions/harness-rulebook.md: the keyholder's account keeps the secrets from every harness, so no adapter proves it, and `CODEX_GAP`, `acpGap` and `refusal(dir)` are gone. What it says of Codex's turns still holds. Proposed 2026-11-09 in #180, from "A Codex adapter, and a sandbox WebChat owns".
+Status: Superseded 2026-11-13 in #209 by D-151 and D-121: the keyholder's account keeps the secrets from every harness, so no adapter proves it, and `CODEX_GAP`, `acpGap` and `refusal(dir)` are gone. What it says of Codex's turns still holds. Proposed 2026-11-09 in #180, from "A Codex adapter, and a sandbox WebChat owns".
 
 A harness takes cards only when its adapter's `refusal(dir)` proves its shell cannot read the secret
 folders: the plugin's data, gh's config and the macOS keychain. Otherwise it answers questions only,
@@ -2572,7 +2572,7 @@ and a card request naming the harness fails with it. Codex is the first such har
 lets the shell read every folder. Its turns run in one `codex app-server` per session with the
 owner's MCP servers off by name, hooks off, only core environment variables, no network, and writes
 only in the copy. The owner's config.toml and `.rules` still load, since app-server has no flag to
-skip them (docs/decisions/harness-approvals.md).
+skip them (D-120).
 
 Cost: the accepted risk is that the model reads the GitHub token and puts it in a sealed answer only
 the owner reads. Codex reads its own `AGENTS.md` and skills every turn. Briefs go to OpenAI too.

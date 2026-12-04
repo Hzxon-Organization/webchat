@@ -73,7 +73,7 @@ each rule explains why it exists.
 
 ## How to work here
 
-Several agents work on this repository at the same time, each in its own session, and each picks
+Several agents may work on this repository at the same time, each in its own session, and each picks
 its own roadmap item. Nothing coordinates them except what is on GitHub (D-062).
 
 1. **Check that the item still holds, then claim it before you read code.** Read the entry, grep

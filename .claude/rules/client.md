@@ -34,9 +34,9 @@ docs/decisions.md that explains it. Encryption, GitHub and projects have their o
 - History paging goes from the oldest row fetched, not the oldest message shown, and continues while pages hold only reactions (D-030).
 - Alerts on iPhones without Web Push go through the Bark app; `client/src/ios.ts` spots iOS before 16.4 (D-054).
 - Bark link state is not in the sync fingerprint: fetch it once at load on iOS before 16.4, and have the bell dialog write each answer to the store (D-054, D-004).
-- Chats with the user's own agents show only through the one `AgentThread`: in the Coding agents pane, and a card's run also in the board's peek; any new chat list leaves them out (D-103, the card-run-in-peek decision, proposed in #259).
-- A proposal draft waits until the owner's signed `added` or `dismissed` note names it; only the newest copy per card, or per kind and title, waits (the dismiss-proposals decision, proposed in #280).
-- Each chat with the user's own agent loads its whole history, or drafts past the first page stop waiting (the agent-chat-history decision, proposed in #283).
+- Chats with the user's own agents show only through the one `AgentThread`: in the Coding agents pane, and a card's run also in the board's peek; any new chat list leaves them out (D-103, D-127).
+- A proposal draft waits until the owner's signed `added` or `dismissed` note names it; only the newest copy per card, or per kind and title, waits (D-132).
+- Each chat with the user's own agent loads its whole history, or drafts past the first page stop waiting (D-133).
 - While a conversation's turn runs, the pane offers Stop instead of Send, so each answer follows what it answers (D-103).
 - A question signs its project and one of its repositories, or with No project one of the agent's folders or a `workspace` id from its sealed list; No folder goes only to an agent whose level has `anywhere` (D-103, D-104, D-185).
 - A photo shows only from bytes decrypted and checked with `fileTypeOf`; any other file is only downloaded, never opened; uploads skip `request`, whose timer would cut them (D-123, D-077).

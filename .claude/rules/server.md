@@ -1,7 +1,6 @@
 ---
 paths:
   - "server/**"
-  - "api/**"
   - "shared/types.ts"
   - "shared/types/**"
   - "test/api.test.ts"
@@ -21,7 +20,7 @@ docs/decisions.md that explains it. Encryption, GitHub and projects have their o
 - When two branches add a migration, the one that reaches main first keeps its number (D-010).
 - Raising a size in `LIMITS` may need a larger JSON body limit in `server/app.ts` (D-011).
 - A body over the limit, or not JSON, gets a JSON error the page can show (D-011).
-- An agent's message may be as long as a doc section's ciphertext, so a card draft fits; a person's keeps the chat limit (the draft-size decision, proposed in #237).
+- An agent's message may be as long as a doc section's ciphertext, so a card draft fits; a person's keeps the chat limit (D-124).
 - Every API request names its account in `x-webchat-user`; a mismatch answers `409 account_changed` (D-008).
 - Attention lasts 45 seconds after the last check-in; a closing tab ends it with `POST /api/away` (D-007).
 - A tab with no push subscription gets no push and checks in every 3 seconds (D-007).
@@ -45,8 +44,8 @@ docs/decisions.md that explains it. Encryption, GitHub and projects have their o
 - `GET /api/urgent/ring` runs only while an unread urgent message exists; urgent pushes carry a `Topic` header from the hashed tag; a Bark alert for an urgent message is critical (D-079).
 - `conversations.last_event_id` follows reactions, `last_message_id` does not (D-030).
 - A reaction push only wakes a tab the recipient is looking at and notifies nobody (D-030, D-070).
-- Only a member sets their own mute; a muted chat's message pushes as a `sync`, never through Bark, unless urgent (the mute decision, proposed).
-- A `sync` message, an agent's board traffic with its owner's page, is handled like a reaction and is never urgent (the quiet-sync decision, proposed in #198).
+- Only a member sets their own mute; a muted chat's message pushes as a `sync`, never through Bark, unless urgent (D-126).
+- A `sync` message, an agent's board traffic with its owner's page, is handled like a reaction and is never urgent (D-139).
 - Invite pushes show even while the app is open; the server writes project invite text, since project names are not encrypted (D-031, D-043).
 - Everyone on a deployment sees every member's name and online status; sign-up needs `INVITE_CODE` (D-002).
 - `/api/pairings` needs no sign-in, so it holds only public keys and proofs; approving needs the owner's session (D-093).

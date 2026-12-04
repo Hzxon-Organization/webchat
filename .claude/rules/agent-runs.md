@@ -29,7 +29,7 @@ docs/decisions.md that explains it.
 - Screens and agent answers call a workspace a project; code and sealed fields keep `workspace` (D-188).
 - Only the owner's signed `project` writes a workspace's `project.json`, and only for workspaces already connected and in no other project; it writes no mark (D-193).
 - `webchat-agent card` only sends a card file to the owner as a sealed `proposal` draft; only the owner's `added` note numbers it (R-044, D-104, D-116).
-- A folder picked through `pick` or `webchat-agent connect` only files a connect request. The approval must repeat the repository and folder the owner saw, within 10 minutes, or it changes nothing (the connect-approval decision).
+- A folder picked through `pick` or `webchat-agent connect` only files a connect request. The approval must repeat the repository and folder the owner saw, within 10 minutes, or it changes nothing (D-153).
 - The keyholder clones only on its owner's signed clone message in their direct chat, within 10 minutes, once, only a repository a project of the owner and the agent links, and only into the clone root or a folder picked in the laptop's own folder window, never a path a message names. A picked checkout counts only when its origin is that repository (D-108).
 - A check or conversation brief holds the board as `boardIndex` lines, and in full only what `namedIn` finds or a `read` asks for, through `afterReads`, at most twice. Never put every item back in full (D-176).
 - An agent never writes the board. The owner's page writes its card drafts, and a change only while the card's text still has the hash the draft names (D-104).

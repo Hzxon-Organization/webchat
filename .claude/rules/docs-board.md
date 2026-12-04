@@ -21,14 +21,14 @@ docs/decisions.md that explains it.
 
 - Docs exist only in a channel, keyed by #general; a revision is sealed under the `webchat/doc/v1` header binding chat, key id, author, doc and section (D-081).
 - A section save needs its `doc_locks` lock, which lapses 2 minutes after the last check-in; doc versions and held locks are in the sync fingerprint (D-081, D-021).
-- A board is two docs marked by a `board` field in the sealed title. Pages write `Ready` and `Running:`. Only `readCard` reads the old `Next`, `Planned` and `In progress`, so no other code tests the old words (D-082, the board-lanes decision, #188).
-- A card's opener counts only when its oldest revision's sealed content says `opened`, which only `addCard` writes (the board-lanes decision, #188).
-- A card shows the newest revision whose author may set its status (`standing`); only its owner's removal stands. Write Roadmap cards only through `rewriteCard` or `takeCard`, from `text`; `written` is only for hashes (the card-owner decision, #189).
-- A run, a claim or a take starts only where `startable` allows. A card changes owner only through `takeCard` (the card-owner decision, #189).
-- A request on a card is a message in the asker's direct chat with the person asked, so it pushes only them (the card-notes decision, #189).
-- A review verdict counts only while its reviewer's newest revision holds it and is newer than the owner's. Only the owner answers a change (`reviewsOf`) (the card-review decision, #190).
-- While a verdict stands, others' words stand only in Open, as a merge, or as the In review status it names (the card-review decision, #190).
-- Only the review buttons change a review: moves, drafts, run reports and hand edits keep the lines that stand, an edit through `keepReviews` under its lock (the card-review decision, #190).
+- A board is two docs marked by a `board` field in the sealed title. Pages write `Ready` and `Running:`. Only `readCard` reads the old `Next`, `Planned` and `In progress`, so no other code tests the old words (D-082, D-150).
+- A card's opener counts only when its oldest revision's sealed content says `opened`, which only `addCard` writes (D-150).
+- A card shows the newest revision whose author may set its status (`standing`); only its owner's removal stands. Write Roadmap cards only through `rewriteCard` or `takeCard`, from `text`; `written` is only for hashes (D-148).
+- A run, a claim or a take starts only where `startable` allows. A card changes owner only through `takeCard` (D-148).
+- A request on a card is a message in the asker's direct chat with the person asked, so it pushes only them (D-149).
+- A review verdict counts only while its reviewer's newest revision holds it and is newer than the owner's. Only the owner answers a change (`reviewsOf`) (D-147).
+- While a verdict stands, others' words stand only in Open, as a merge, or as the In review status it names (D-147).
+- Only the review buttons change a review: moves, drafts, run reports and hand edits keep the lines that stand, an edit through `keepReviews` under its lock (D-147).
 - A page numbers a new card only through `addCard`, under its column doc's `title` lock, from the cards loaded under that lock (D-116).
 - A draft's `related` ids are only ones the brief held (D-116).
 - A card's check holds only while `checkHash` of its title and body matches its Checked line; only `withChecked` writes that line, and only for a draft with a verdict (D-175).
