@@ -125,7 +125,7 @@ export class Plugin {
   /** Cuts short the minute a waiting process sleeps, so a wake here serves at once. */
   private nudge?: AbortController;
   /** What runs and turns load from the owner's Claude setup, as they chose, and what the last one loaded (R-039). Kept on disk. */
-  private setup: { choice: SetupChoice; applied?: SetupChoice & { at: number }; asks?: Record<string, Asked>; spaces?: string } = { choice: { claudeMd: false, skills: [], noAttribution: false } };
+  private setup: { choice: SetupChoice; applied?: SetupChoice & { at: number }; asks?: Record<string, Asked>; spaces?: string; commands?: Record<string, string[]> } = { choice: { claudeMd: false, skills: [], noAttribution: false } };
   /** The harnesses as the laptop last had them, found again every minute. */
   private harnesses: HarnessInfo[] = [];
   private readonly bench: Bench;
@@ -487,7 +487,7 @@ export class Plugin {
     // A terminal's session goes on only in the owner's own setup, so the adapters that run it list
     // them, and a session switches into it and out (D-162).
     const sessions = own ? AGENT_LEVEL.sessions | AGENT_LEVEL.switches : 0;
-    this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | asks | own | sessions | ((await signedIn()) && !(await this.noHarness()) ? AGENT_LEVEL.cards : 0);
+    this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | asks | own | sessions | ((await signedIn()) && !(await this.noHarness()) ? AGENT_LEVEL.cards : 0);
   }
 
   /** The work that keeps an agent awake while it goes to sleep: its running cards and questions. */
@@ -749,6 +749,7 @@ export class Plugin {
     if (message.content?.sleep) return this.sleepOnWord(message).catch(log);
     if (message.content?.setup) return this.setupOnWord(message).catch(log);
     if (message.content?.sessions) return this.listSessions(message).catch(log);
+    if (message.content?.files) return this.listFiles(message).catch(log);
     if (message.content?.ask) return this.askOnWord(message).catch(log);
     if (message.content?.permit) return this.permits!.answer(message).catch(log);
     if (message.content?.added) return this.proposalAdded(message).catch(log);
@@ -785,6 +786,21 @@ export class Plugin {
     const harness = this.linkedHarnesses().find((h) => turnSetup(h.offers.knobs, { own: !!this.setup.choice.own?.includes(h.name) }).own);
     const sessions = folder && this.usable(folder) && harness ? await this.bench.sessions(harness.name, folder.dir) : [];
     await this.client!.send(message.conversationId, { text: `${sessions.length} sessions in ${repo}`, sessionList: { to: message.clientId!, repo, harness: harness?.name ?? '', sessions } }, { kind: 'sync' });
+  }
+
+  /**
+   * Answers its owner's ask for a connected folder's files and each linked harness's commands, which
+   * the box offers after `@` and `/` (D-195). The list is sealed and quiet, like the sessions'.
+   */
+  private async listFiles(message: OpenedMessage) {
+    const { repo, workspace, sentAt } = message.content!.files!;
+    if (!this.fromOwner(message, sentAt)) return;
+    const folder = repo ? this.folderOf(repo) : undefined;
+    const dir = folder && !this.folderRefusal(folder) ? folder.dir : workspace ? this.spaces.get(workspace)?.dir : undefined;
+    const files = dir ? await this.bench.files(dir) : [];
+    const linked = new Set(this.linkedHarnesses().map((h) => h.name));
+    const commands = Object.fromEntries(Object.entries(this.setup.commands ?? {}).filter(([h]) => linked.has(h)));
+    await this.client!.send(message.conversationId, { text: `${files.length} files`, fileList: { to: message.clientId!, files, commands } }, { kind: 'sync' });
   }
 
   /** Answers a `setup` with what the laptop offers, the choice it keeps, and what its last run or turn loaded. */
@@ -1247,8 +1263,13 @@ export class Plugin {
     // Only a page that shows the steps asks for them; an older one would show each batch as a message (R-072).
     const steps = talk?.events ? this.steps(talk.chat, talk.to, { own, ...(talk.branch && { branch: talk.branch }) }) : undefined;
     // What the harness writes, as it writes it, only to the desktop app's page that listens as the turn starts (R-080).
+    // A harness's commands, kept for the box of a session not started yet (D-195).
+    const about = (more: SessionAboutDTO) => {
+      if (more.commands) this.setup.commands = { ...this.setup.commands, [harness.name]: more.commands };
+      steps?.about(more);
+    };
     const live = talk && this.options.pages?.paged ? (text: string, thinking?: boolean) => this.options.pages!.live({ chat: talk.chat, to: talk.to, text, ...(thinking && { thinking: true as const }) }) : undefined;
-    const { answer, applied } = await this.bench.turn({ harness: harness.name, cwd, ...(also.length && { also }), session, resume, message, schema, schemas, setup: this.setup.choice, ...(own && { own }), ...(model && { model }), ...(effort && { effort }), ...(own && mode && { mode }) }, { signal, progress: progress?.line, events: steps?.add, about: steps?.about, text: live, permit }).finally(async () => {
+    const { answer, applied } = await this.bench.turn({ harness: harness.name, cwd, ...(also.length && { also }), session, resume, message, schema, schemas, setup: this.setup.choice, ...(own && { own }), ...(model && { model }), ...(effort && { effort }), ...(own && mode && { mode }) }, { signal, progress: progress?.line, events: steps?.add, about, text: live, permit }).finally(async () => {
       // Before the answer, so the timeline is whole when it ends.
       await steps?.end();
       progress?.end();

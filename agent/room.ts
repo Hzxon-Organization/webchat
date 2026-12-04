@@ -562,6 +562,11 @@ export class SocketBench implements Bench {
     return { branch: branch.slice(0, 250), files: (files as string[]).slice(0, 1000) };
   }
 
+  async files(dir: string) {
+    // Checked as data: paths, which the page shows as plain text, no more than one message holds.
+    return strings(await this.call('files', { dir }), LIMITS.fileListBytes).filter((f) => f.length <= LIMITS.pathLength);
+  }
+
   async end(session?: string) {
     // Nothing runs when no runner does.
     if (this.room.runner) await this.call('end', { session });
@@ -618,6 +623,8 @@ export async function connectRunner({ file, bench, version }: { file: string; be
           return bench.checkout(String(params.dir));
         case 'changes':
           return bench.changes(String(params.dir));
+        case 'files':
+          return bench.files(String(params.dir));
         case 'pickFolder':
           return bench.pickFolder(typeof params.prompt === 'string' ? params.prompt : undefined);
         case 'take':
