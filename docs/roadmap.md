@@ -821,3 +821,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | R-088: New project: a name and several folders on one machine; it replaces Add folder and its Forget (D-193) | #419, #420 |
 | R-091: A team's context library: files, folders and skills its agents load, each skill approved by the owner (D-198) | #446 |
 | R-094: Pick a card run's model, effort and permission mode, which Antigravity now honors (D-199) | #451 |
+| K-104: An agent's draft stays watched after someone else pushes, so its merge still finishes the card (D-200) | #454 |

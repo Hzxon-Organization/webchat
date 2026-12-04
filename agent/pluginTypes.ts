@@ -56,7 +56,7 @@ export interface Place {
   pull?: { repo: string; number: number };
 }
 
-/** A draft pull request this server opened, watched until it is someone else's. Kept on disk. */
+/** A draft pull request this server opened, watched until it is merged or closed. Kept on disk. */
 export interface Watched extends Place {
   taken: TakenRequest;
   request: RunRequest;
@@ -89,6 +89,8 @@ export interface Watched extends Place {
   stacked?: number;
   /** The Proposed decisions the work made true, which its merge accepts (R-042). */
   decisions?: string[];
+  /** Someone else pushed to it, such as GitHub's Update branch: no round runs, and only its merge or close is watched, which moves the card (K-104). */
+  handed?: true;
 }
 
 /** Why a run waits: an earlier draft holds files it needs, until that draft lets them go or the two card owners choose (docs/roadmap/new-overlap-gate.md). */

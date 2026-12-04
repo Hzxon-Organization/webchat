@@ -1628,7 +1628,8 @@ export class Plugin {
    * Looks at each pull request this server opened. When CI failed on its last push or it conflicts,
    * the model gets another round, at most three. A review by anyone who may push, its owner included,
    * waits for the owner's go, and those rounds count toward no limit (D-105).
-   * Watching stops when someone else pushes, it is closed or merged, or the owner cancels its run.
+   * Watching stops when it is closed or merged, or the owner cancels its run. Once someone else
+   * pushes, no round runs, but its merge or close still moves the card (K-104).
    * A plan that waits for its owner's go ends on a stop, or after 7 days.
    */
   async pollPulls(now = Date.now()) {
@@ -1653,13 +1654,13 @@ export class Plugin {
         try {
           // A round waits while its card runs, and the cards beside it go on (R-037).
           if (this.runs.running.some((r) => r.docId === pull.request.docId && r.section === pull.request.section)) continue;
-          // A draft whose folder is gone, or unsafe now, or whose harness starts nothing now, waits until it is back.
+          // A draft whose folder is gone, or unsafe now, or whose harness starts nothing now, waits until it is back; one handed over needs neither.
           const folder = this.folderOf(pull.pull.repo);
-          if (!folder) continue;
+          if (!folder && !pull.handed) continue;
           const { harness, refused } = await this.pick(pull.harness);
-          if (!harness || refused || this.folderRefusal(folder)) continue;
+          if (!pull.handed && (!harness || refused || this.folderRefusal(folder!))) continue;
           // A run that waits for a decision needs only whether its draft ended.
-          const fields = pull.unfinished?.paused || pull.unfinished?.overlap ? 'state,headRefOid' : PULL_FIELDS;
+          const fields = pull.unfinished?.paused || pull.unfinished?.overlap || pull.handed ? 'state,headRefOid' : PULL_FIELDS;
           const view = JSON.parse(await gh(['pr', 'view', String(pull.pull.number), '--repo', pull.pull.repo, '--json', fields])) as PullView;
           const ended = this.endOf(pull, view, now);
           if (ended && pull.unfinished && view.state !== 'MERGED') {
@@ -1669,6 +1670,14 @@ export class Plugin {
           }
           if (ended) {
             await this.end(pull, ended, view.state);
+            continue;
+          }
+          if (pull.handed) continue;
+          // A finished run's draft is theirs now, but its merge or close still moves the card, which nobody else reports (K-104).
+          if (view.headRefOid !== pull.head) {
+            pull.handed = true;
+            await this.saveWatched();
+            await this.runs.report(pull.taken, { kind: 'note', note: 'Someone else pushed to it.', pull: pull.pull }, `Someone else pushed to ${pull.pull.repo}#${pull.pull.number}, so I fix nothing more on it. I still finish ${pull.request.card} when it is merged.`);
             continue;
           }
           if (pull.unfinished?.overlap) {
@@ -1729,7 +1738,8 @@ export class Plugin {
     if (this.runs!.cancelled.has(pull.taken.message)) return stopped ? 'you started it over' : 'you stopped it';
     if (view.state === 'MERGED') return 'it was merged';
     if (view.state !== 'OPEN') return 'it was closed';
-    if (view.headRefOid !== pull.head) return 'someone else pushed to it';
+    // A run whose work is not done cannot go on from someone else's commits; a finished one stays watched (K-104).
+    if (view.headRefOid !== pull.head && pull.unfinished) return 'someone else pushed to it';
     return pull.unfinished?.paused && now - pull.unfinished.paused > 7 * DAY_MS ? `no ${stopped ? 'words' : 'decision'} came within 7 days` : '';
   }
 

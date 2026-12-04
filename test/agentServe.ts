@@ -225,12 +225,18 @@ export function serveTests(w: World) {
         assert.ok(go!.input.startsWith('You are fixing the draft') && !go!.input.includes("OWNER'S WORDS"), 'a draft that is not paused gets the fix brief');
         assert.deepEqual(await reportsOn(asked), ['I am back on K-7: review from bob, alice', `I finished K-7 on ${branch} (acme/app#1). Renamed.`]);
 
-        // Someone else pushes to it: it is theirs now, and Claude runs no more.
+        // Someone else pushes to it, as GitHub's Update branch does: it is theirs now, and Claude runs
+        // no more, even for failed CI. Its merge still finishes the card (K-104).
         await git(worktree, 'commit', '-q', '--allow-empty', '-m', 'By hand');
         await git(worktree, 'push', '-q', 'origin', `HEAD:${branch}`);
+        await fs.writeFile(ghState, JSON.stringify({ ...gh, pulls: [{ ...gh.pulls[0], view: failing }] }));
+        await plugin.pollPulls();
+        await plugin.pollPulls();
+        assert.deepEqual(await reportsOn(asked), ['Someone else pushed to acme/app#1, so I fix nothing more on it. I still finish K-7 when it is merged.']);
+        await fs.writeFile(ghState, JSON.stringify({ ...gh, pulls: [{ ...gh.pulls[0], view: { state: 'MERGED' } }] }));
         await plugin.pollPulls();
         assert.deepEqual(JSON.parse(await fs.readFile(path.join(dataDir, 'laptop', 'pulls.json'), 'utf8')), []);
-        assert.deepEqual(await reportsOn(asked), ['I stopped watching acme/app#1: someone else pushed to it.']);
+        assert.deepEqual((await reports(asked)).map((r) => [r.run.kind, r.text]), [['merged', 'I stopped watching acme/app#1: it was merged.']]);
         assert.equal((await turns()).length, 4, 'four turns in all');
 
         // Its owner's prompt in their direct chat is answered in a scratch repository of its own, never pushed (R-035).
