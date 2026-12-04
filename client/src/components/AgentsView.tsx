@@ -34,7 +34,7 @@ import { Avatar } from './Avatar';
 import { AgentDialog } from './AgentDialog';
 import { AgentAsks } from './AgentAsks';
 import { AgentSetup } from './AgentSetup';
-import { AgentThread, Box, BranchIcon } from './AgentThread';
+import { AgentThread, Box, BranchIcon, useFileList } from './AgentThread';
 import { TerminalSessions } from './TerminalSessions';
 import { NewProject } from './NewProject';
 import { effortsOf, ModelButton, offered, useHarnessPick } from './HarnessPicker';
@@ -591,6 +591,7 @@ function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: T
   const repo = outside ? folder?.repo : inFolder ? inFolder.repo : (repos.find((r) => r === at.repo) ?? repos[0]);
   const agent = folder?.agent ?? (outside ? agents[0] : project && agentIn(project.id));
   const { list, harness, pick } = useHarnessPick(agent, true);
+  const fileList = useFileList(agent, where?.workspace ? { workspace: where.workspace } : { repo });
   const [pickedModel, setModel] = useState<string>();
   const [pickedEffort, setEffort] = useState<string>();
   // A pick made for another harness, or on another laptop, holds only where this harness offers it.
@@ -676,6 +677,9 @@ function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: T
               placeholder={target ? `Ask in ${target}…` : 'Ask anything'}
               canSend={!blocked && !loading}
               onSend={ask}
+              commands={harness ? fileList.commands?.[harness] : undefined}
+              files={fileList.files}
+              onWant={fileList.want}
               model={modelButton}
             />
           </div>

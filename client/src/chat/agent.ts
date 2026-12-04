@@ -92,6 +92,14 @@ export async function askSessions(agentId: number, repo: string) {
   return clientId;
 }
 
+/** Asks the user's agent for a folder's files and its harnesses' commands, for the box; returns the ask's client id, which the list names (D-195). */
+export async function askFiles(agentId: number, where: { repo?: string; workspace?: string }) {
+  const conversationId = await startDirectChat(agentId);
+  const clientId = newClientId();
+  void sendContent(conversationId, { text: 'Files and commands for the box', files: { ...where, sentAt: Date.now() } }, false, clientId);
+  return clientId;
+}
+
 /** Answers an agent's request, which names it by its client id (docs/decisions/harness-linking.md, docs/decisions/connect-approval.md). A connect's approval signs the repository and folder shown. */
 export function answerAsk(conversationId: number, to: string, request: Extract<AskDTO, { step: 'request' }>, step: 'approve' | 'decline') {
   const sentAt = Date.now();

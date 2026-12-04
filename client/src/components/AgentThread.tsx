@@ -1,10 +1,10 @@
 // One conversation with the user's coding agent, as the Coding agents pane shows it and, for a card's
 // run, the card's peek beside the card (the card-run-in-peek decision, proposed in #259).
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { LIMITS, switchesSetup, takesControls, type RunRequest, type SessionEventDTO } from '../../../shared/types';
-import { blockedBy, folderName, THREAD_STATE, threadProject, WAKE, type Seat, type Thread } from '../agents';
+import { LIMITS, listsFiles, switchesSetup, takesControls, type RunRequest, type SessionEventDTO, type UserDTO } from '../../../shared/types';
+import { blockedBy, folderName, THREAD_STATE, threadProject, useAgentChat, WAKE, type Seat, type Thread } from '../agents';
 import { KIND_NAMES } from '../board';
-import { answerPermit, askClone, askFix, cancelRun, discardMessage, loadSteps, retryMessage, saveDraft, tellAgent } from '../chat';
+import { answerPermit, askClone, askFiles, askFix, cancelRun, discardMessage, loadSteps, retryMessage, saveDraft, tellAgent } from '../chat';
 import type { ChatMessage } from '../e2ee/keyring';
 import { actions, useAppState } from '../store';
 import { Banner } from '../ui/Banner';
@@ -22,6 +22,38 @@ import { Controls, ShieldIcon, Summary, ThreadSetup, type Choice } from './Sessi
 import { SessionDetails } from './SessionDetails';
 import { SessionSteps } from './SessionSteps';
 
+/** This tab's asks for each folder's files, by agent and folder, so a box asks at most once a minute (D-195). */
+const fileAsks = new Map<string, { at: number; to: string[] }>();
+
+/**
+ * A folder's files and the harnesses' commands, as the agent last listed them for this tab, and
+ * `want`, which asks for them again when the last ask is a minute old (D-195).
+ */
+export function useFileList(agent: UserDTO | undefined, where: { repo?: string; workspace?: string }) {
+  const chat = useAgentChat(agent);
+  const key = agent && (where.repo || where.workspace) && listsFiles(agent.protocol) ? `${agent.id} ${where.repo ?? ''} ${where.workspace ?? ''}` : undefined;
+  // The answer to this folder's newest ask, which the answer to the next one replaces when it comes.
+  const list = useAppState((s) => {
+    const asked = key ? fileAsks.get(key)?.to : undefined;
+    return asked?.length && chat ? s.messages[chat.id]?.findLast((m) => m.senderId === agent!.id && asked.includes(m.fileList?.to ?? ''))?.fileList : undefined;
+  });
+  const want = () => {
+    const asks = key ? (fileAsks.get(key) ?? { at: 0, to: [] }) : undefined;
+    if (!asks || Date.now() - asks.at < 60_000) return;
+    fileAsks.set(key!, { ...asks, at: Date.now() });
+    void askFiles(agent!.id, where).then((to) => asks.to.push(to));
+  };
+  return { files: list?.files, commands: list?.commands, want };
+}
+
+/** Paths that hold `query`, those whose name starts with it first. */
+function matchFiles(files: string[], query: string) {
+  const q = query.toLowerCase();
+  const name = (f: string) => f.replace(/\/$/, '').split('/').pop()!.toLowerCase();
+  const rank = (f: string) => (name(f).startsWith(q) ? 0 : f.toLowerCase().startsWith(q) ? 1 : 2);
+  return files.filter((f) => f.toLowerCase().includes(q)).sort((a, b) => rank(a) - rank(b)).slice(0, 8);
+}
+
 /**
  * A message box that sends on Enter, as the chat's does, and grows with its text. While the agent
  * works, Send turns into Stop, and the text waits.
@@ -37,11 +69,14 @@ export function Box(props: {
   stop?: { stopping: boolean; onStop: () => void };
   /** The harness's own commands and skills, offered after a slash (R-072). */
   commands?: string[];
+  /** The folder's files, offered after `@`, and what asks for them and the commands when either offer opens (D-195). */
+  files?: string[];
+  onWant?: () => void;
   /** The model button, between the text and the round button, in the pane's pill box. */
   model?: ReactNode;
   pill?: boolean;
 }) {
-  const { name, placeholder, canSend, onSend, stop, commands, model, pill } = props;
+  const { name, placeholder, canSend, onSend, stop, commands, files, onWant, model, pill } = props;
   const [text, edit] = useDraft(name);
   const input = useRef<HTMLTextAreaElement>(null);
   useAutoGrow(input, text);
@@ -58,21 +93,50 @@ export function Box(props: {
     // Text that could not even be kept as an unsent message comes back into the box.
     onSend(text).catch(() => edit(text));
   }
+  // A slash and a word offer the commands that start with it, and `@` before the caret the files
+  // that hold what follows it; a space ends either offer, and so does Escape until the text changes.
+  const [caret, setCaret] = useState(0);
+  const [active, setActive] = useState(0);
+  const [closed, setClosed] = useState<string>();
+  const typed = /^\/([\w:.-]*)$/.exec(text)?.[1];
+  const mention = typed === undefined ? /(?:^|\s)@(\S*)$/.exec(text.slice(0, caret))?.[1] : undefined;
+  const asking = typed !== undefined || mention !== undefined;
+  useEffect(() => void (asking && onWant?.()), [asking]);
+  const sign = typed !== undefined ? '/' : '@';
+  const offered = closed === text ? [] : typed !== undefined ? (commands ?? []).filter((c) => c.startsWith(typed)).slice(0, 6) : mention !== undefined ? matchFiles(files ?? [], mention) : [];
+  function pick(offer: string) {
+    setActive(0);
+    if (sign === '/') return edit(`/${offer} `);
+    // A folder stays open, so its files come next.
+    const start = caret - mention!.length - 1;
+    const put = offer.endsWith('/') ? `@${offer}` : `@${offer} `;
+    edit(text.slice(0, start) + put + text.slice(caret));
+    const at = start + put.length;
+    setCaret(at);
+    requestAnimationFrame(() => input.current?.setSelectionRange(at, at));
+  }
+  // The row picked, which typing moves back to the first.
+  const current = Math.min(active, offered.length - 1);
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (offered.length && !event.nativeEvent.isComposing) {
+      const move = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+      if (move) setActive((current + move + offered.length) % offered.length);
+      else if (event.key === 'Escape') setClosed(text);
+      else if (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey)) pick(offered[current]!);
+      else return;
+      return event.preventDefault();
+    }
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
       send();
     }
   }
-  // A slash and a word offer the commands that start with it; a space ends the offer.
-  const typed = /^\/([\w:.-]*)$/.exec(text)?.[1];
-  const offered = typed === undefined ? [] : (commands ?? []).filter((c) => c.startsWith(typed)).slice(0, 6);
   return (
     <>
     {offered.length > 0 && (
       <List isFlush>
-        {offered.map((c) => (
-          <ListItem key={c} label={`/${c}`} onClick={() => edit(`/${c} `)} />
+        {offered.map((o, i) => (
+          <ListItem key={o} label={sign + o} isSelected={i === current} onClick={() => pick(o)} />
         ))}
       </List>
     )}
@@ -83,7 +147,12 @@ export function Box(props: {
         value={text}
         maxLength={LIMITS.messageLength}
         placeholder={placeholder}
-        onChange={(e) => edit(e.target.value)}
+        onChange={(e) => {
+          edit(e.target.value);
+          setCaret(e.target.selectionStart);
+          setActive(0);
+        }}
+        onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
         onKeyDown={onKeyDown}
       />
       {model}
@@ -139,6 +208,8 @@ export function AgentThread({
   const meId = useAppState((s) => s.me?.id);
   const docs = useAppState((s) => s.docs);
   const conversations = useAppState((s) => s.conversations);
+  const agent = useAppState((s) => s.users[agentId]);
+  const fileList = useFileList(agent, { repo: thread.repo || undefined, workspace: thread.workspace });
   const list = useRef<HTMLDivElement>(null);
   const [notNow, setNotNow] = useState(false);
   const working = thread.state === 'working';
@@ -519,7 +590,9 @@ export function AgentThread({
                     : tellAgent(thread.conversationId, thread.root, 'reply', text, choice)
               }
               stop={working || asking ? { stopping, onStop: stop } : undefined}
-              commands={thread.about?.commands}
+              commands={thread.about?.commands ?? (thread.harness ? fileList.commands?.[thread.harness] : undefined)}
+              files={fileList.files}
+              onWant={fileList.want}
               pill={!panel}
               model={
                 controls && (

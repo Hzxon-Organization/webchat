@@ -17,6 +17,10 @@ export const LIMITS = {
    * 16-byte tag.
    */
   ciphertextLength: 43_712,
+  /** The bytes of paths one file list holds, so it fits one sealed message beside the commands (D-195). */
+  fileListBytes: 20_000,
+  /** The longest path a file list holds. */
+  pathLength: 512,
   groupTitleLength: 60,
   projectNameLength: 60,
   channelNameLength: 40,

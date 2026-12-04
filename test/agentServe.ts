@@ -321,18 +321,18 @@ export function serveTests(w: World) {
         const lkNotLinked = (name: string) => [`I could not answer. You have not linked ${name}, so I start nothing with it. Link it in my settings under Coding agents.`];
         const [lkOnlyClaude] = await lkLink('Claude Code');
         assert.deepEqual(lkOnlyClaude!.harnesses!.map((h) => [h.name, harnessRow(h)]), [['Claude Code', 'linked'], ['Codex', 'found']]);
-        assert.equal(plugin.client!.protocol, 1023, 'Claude Code linked, and gh signed in: cards, it asks, it runs own setups, sends steps, takes controls, lists sessions, asks anywhere and switches setups');
+        assert.equal(plugin.client!.protocol, 2047, 'Claude Code linked, and gh signed in: cards, it asks, it runs own setups, sends steps, takes controls, lists sessions, asks anywhere, switches setups and lists files');
         await lkCodexPrompt();
         assert.deepEqual(await lkFailures(), lkNotLinked('Codex'));
         assert.equal(await lkHarnessOf(await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"It adds."}' }, lkPlain)), 'Claude Code', 'Claude Code still runs');
         await lkLink('Codex', 'Claude Code');
-        assert.equal(plugin.client!.protocol, 1023);
+        assert.equal(plugin.client!.protocol, 2047);
         assert.equal(await lkHarnessOf(await lkPlain()), 'Codex', 'a prompt that names none runs on the first she linked');
         const [lkOnlyCodex] = await lkLink('Codex');
-        assert.equal(plugin.client!.protocol, 1023, 'Codex takes cards, asks and runs own setups too');
+        assert.equal(plugin.client!.protocol, 2047, 'Codex takes cards, asks and runs own setups too');
         assert.deepEqual(lkOnlyCodex!.harnesses!.map((h) => harnessRow(h)), ['found', 'linked']);
         await lkLink();
-        assert.equal(plugin.client!.protocol, 357, 'with none linked the agent still answers settings');
+        assert.equal(plugin.client!.protocol, 1381, 'with none linked the agent still answers settings');
         assert.match((await plugin.status()).text, /Every card fails at once: You have linked no coding agent[\s\S]*Linked: none\./);
         await lkPlain();
         assert.deepEqual(await lkFailures(), ['I could not answer. You have linked no coding agent on this machine, so I start nothing. Link one in my settings under Coding agents.']);
@@ -372,7 +372,7 @@ export function serveTests(w: World) {
         // Her approve links the harness the laptop recorded, whatever name the message adds, and says so.
         const lkHeard = await lkAnswer(w.alice, direct, 'approve', lkAsked!, { harness: 'Claude Code' });
         assert.deepEqual(await lkLinked(), ['Claude Code', 'Codex']);
-        assert.equal(plugin.client!.protocol, 1023);
+        assert.equal(plugin.client!.protocol, 2047);
         assert.ok((await lkAsks()).some((c) => c.ask?.step === 'done'), 'the machine says it linked it');
         // The same message again, or another that names the same request, changes nothing.
         await lkLink('Claude Code');
@@ -674,6 +674,21 @@ export function serveTests(w: World) {
         // Not in a restricted run: the session is hers, with her setup.
         await tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, harness: 'Claude Code', resume: terminal }, 'Go on.');
         assert.match((await w.alice.sync()).find((m) => m.content?.prompt?.kind === 'failed')?.content?.text ?? '', /only in your own setup/);
+
+        // The box's lists (D-195): the folder's files, folders first, and the commands its last turn of each harness offered.
+        await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
+        await fs.mkdir(path.join(project, 'src'), { recursive: true });
+        await fs.writeFile(path.join(project, 'src', 'sum.ts'), '');
+        await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Hi."}', FAKE_CLAUDE_COMMIT: '0', FAKE_CLAUDE_COMMANDS: 'review,init' }, () => tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, harness: 'Claude Code' }, 'Hi.'));
+        await w.alice.sync();
+        const filesAsk = await w.alice.send(direct, { text: 'Files', files: { repo: 'acme/app', sentAt: Date.now() } });
+        await Promise.all((await plugin.client!.sync()).map((m) => plugin.handle(m)));
+        const fileList = (await w.alice.sync()).find((m) => m.senderId === agent.id && m.content?.fileList)!;
+        assert.equal(fileList.kind, 'sync', 'the list is quiet');
+        const { to, files, commands } = fileList.content!.fileList!;
+        assert.equal(to, filesAsk.clientId);
+        assert.ok(files.indexOf('src/') < files.indexOf('src/sum.ts') && files.includes('README.md'), 'folders and files, the shallowest first');
+        assert.deepEqual(commands['Claude Code'], ['review', 'init']);
 
         // With the sandbox off (D-165), a question runs in her own setup with no `own` in its prompt and
         // none in her setup, in Auto when it names no mode, with Claude Code and Codex alike.

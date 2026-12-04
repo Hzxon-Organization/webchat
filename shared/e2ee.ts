@@ -423,6 +423,9 @@ export interface MessageContent {
   /** The owner asks for the sessions a terminal started in a connected folder, and the agent's list (R-072). */
   sessions?: { repo: string; sentAt: number };
   sessionList?: { to: string; repo: string; harness: string; sessions: TerminalSessionDTO[] };
+  /** The owner asks for a folder's files and the harnesses' commands, which the box offers after `@` and `/`, and the agent's list (D-195). */
+  files?: { repo?: string; workspace?: string; sentAt: number };
+  fileList?: { to: string; files: string[]; commands: Record<string, string[]> };
 }
 
 /** The longest emoji a reaction may carry, in UTF-16 units: family and flag sequences fit. */
@@ -673,6 +676,19 @@ function readCardAsk(raw: unknown): { card?: CardAskDTO } {
 
 const EVENT_KINDS: ReadonlyArray<SessionEventDTO['kind']> = ['thinking', 'read', 'search', 'command', 'edit', 'tool', 'text', 'plan'];
 
+/** A harness's command names, which the box offers after a slash (R-072). */
+const readCommands = (raw: unknown) => (Array.isArray(raw) ? raw.filter((n): n is string => typeof n === 'string' && /^[\w:.-]{1,64}$/.test(n)).slice(0, 200) : undefined);
+
+/** A folder's paths and the harnesses' commands, for the box (D-195). Paths show as plain text and are only typed into the box, so any short line will do. */
+function readFileList(raw: { to?: unknown; files?: unknown; commands?: unknown } | undefined): MessageContent['fileList'] {
+  const to = short(raw?.to, 64);
+  if (!to || !Array.isArray(raw!.files)) return;
+  const files = raw!.files.filter((f): f is string => typeof f === 'string' && f.length > 0 && f.length <= LIMITS.pathLength && !/[\0\n]/.test(f));
+  const named = raw!.commands && typeof raw!.commands === 'object' ? Object.entries(raw!.commands as Record<string, unknown>).slice(0, 10) : [];
+  const commands = Object.fromEntries(named.flatMap(([h, c]) => (short(h, LIMITS.harnessFieldLength) ? [[h, readCommands(c) ?? []]] : [])));
+  return { to, files, commands };
+}
+
 /** What a session runs with, the fields of the right shape (R-072). */
 export function readAbout(raw: unknown): SessionAboutDTO | undefined {
   const a = raw as Record<string, unknown> | null | undefined;
@@ -680,7 +696,7 @@ export function readAbout(raw: unknown): SessionAboutDTO | undefined {
   const count = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) < 1e7 ? (v as number) : undefined);
   const text = (v: unknown) => short(v, LIMITS.harnessFieldLength);
   const mcp = Array.isArray(a.mcp) ? a.mcp.filter((n): n is string => !!text(n)).slice(0, 50) : undefined;
-  const commands = Array.isArray(a.commands) ? a.commands.filter((n): n is string => typeof n === 'string' && /^[\w:.-]{1,64}$/.test(n)).slice(0, 200) : undefined;
+  const commands = readCommands(a.commands);
   // Each limit's field of the right shape, or none.
   const windows = (raw: unknown, fits: (n: number) => boolean) => {
     const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
@@ -955,6 +971,8 @@ function readContent(value: unknown): MessageContent {
     file?: Record<string, unknown>;
     sessions?: { repo?: unknown; sentAt?: unknown };
     sessionList?: Record<string, unknown>;
+    files?: { repo?: unknown; workspace?: unknown; sentAt?: unknown };
+    fileList?: { to?: unknown; files?: unknown; commands?: unknown };
   } | null;
   if (typeof raw?.text !== 'string') throw new TamperedMessageError('malformed content');
   const content: MessageContent = { text: raw.text };
@@ -1008,6 +1026,13 @@ function readContent(value: unknown): MessageContent {
   const list = raw.sessionList;
   const [listTo, listHarness] = [short(list?.to, 64), short(list?.harness, LIMITS.harnessFieldLength)];
   if (listTo && listHarness && typeof list!.repo === 'string' && isRepoName(list!.repo)) content.sessionList = { to: listTo, repo: list!.repo, harness: listHarness, sessions: readTerminalSessions(list!.sessions) };
+  const files = raw.files;
+  if (files && isId(files.sentAt)) {
+    if (typeof files.repo === 'string' && isRepoName(files.repo)) content.files = { repo: files.repo, sentAt: files.sentAt };
+    else if (typeof files.workspace === 'string' && WORKSPACE_ID.test(files.workspace)) content.files = { workspace: files.workspace, sentAt: files.sentAt };
+  }
+  const fileList = readFileList(raw.fileList);
+  if (fileList) content.fileList = fileList;
   return content;
 }
 
