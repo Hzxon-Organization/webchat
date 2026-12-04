@@ -563,6 +563,7 @@ export function AgentThread({
               placeholder="Tell it what to change"
               canSend={!blocked && !stopping}
               onSend={(text) => askFix(thread.conversationId, request!.id, text)}
+              pill
             />
           </>
         ) : thread.state === 'unfinished' ? (
@@ -641,7 +642,7 @@ export function AgentThread({
               commands={thread.about?.commands ?? (thread.harness ? fileList.commands?.[thread.harness] : undefined)}
               files={fileList.files}
               onWant={fileList.want}
-              pill={!panel}
+              pill
               model={
                 controls && (
                   <Controls

@@ -1446,25 +1446,29 @@ function NewCardForm({
         thread ? (
           <AgentThread key={thread.root} thread={thread} seat={asker?.seat} agentId={asker?.seat.agent.id ?? 0} inForm={ask} />
         ) : (
-          <>
-            <div className={styles.fill}>
-              <p className={styles.note}>
-                {asker
-                  ? 'Your agent drafts this card from what you tell it.'
-                  : 'To draft cards with your coding agent, connect it in the Coding agents pane.'}
-              </p>
+          // The session's own frame and pill box, so the box stays put when the first message starts it.
+          <div className="agents-session">
+            <div className="messages">
+              <div className={styles.fill}>
+                <p className={styles.note}>
+                  {asker
+                    ? 'Your agent drafts this card from what you tell it.'
+                    : 'To draft cards with your coding agent, connect it in the Coding agents pane.'}
+                </p>
+              </div>
+              {asker && (
+                <footer className="composer">
+                  <Box
+                    name={`newcard:${projectId}:${kind}`}
+                    placeholder="Describe it to your agent, which drafts it here"
+                    canSend={!working}
+                    onSend={ask}
+                    pill
+                  />
+                </footer>
+              )}
             </div>
-            {asker && (
-              <footer className="composer">
-                <Box
-                  name={`newcard:${projectId}:${kind}`}
-                  placeholder="Describe it to your agent, which drafts it here"
-                  canSend={!working}
-                  onSend={ask}
-                />
-              </footer>
-            )}
-          </>
+          </div>
         )
       }
     >
