@@ -2385,7 +2385,7 @@ fails in production, until the unit allows it.
 
 ### D-165: Every turn runs in its owner's own harness setup, with no sandbox of WebChat's
 
-Status: Accepted 2026-12-01 in #346, proposed in #332. It changes D-097, D-115, D-157 and D-162. Changed in #373: Antigravity's sandbox and refused file hold only on the restricted path.
+Status: Accepted 2026-12-01 in #346, proposed in #332. It changes D-097, D-115, D-157 and D-162. Changed in #373: Antigravity's sandbox and refused file hold only on the restricted path. D-199 lets a card run pick its mode.
 
 Every turn of every linked harness runs as its owner runs that harness in a terminal: a card run,
 a fix round and a conversation alike, with their settings, hooks, plugins, MCP servers and
@@ -2962,3 +2962,16 @@ skills as the plugin `team`, on a harness that declares it; others get only the 
 one upload per entry stays under the rate limit, and a doc brings revisions, locks and sync with no
 new table. Cost: card runs and talk-only turns get none of it yet, a chat keeps the ticks of its
 first prompt, and a library two pages make at once hides the newer.
+
+### D-199: A card run takes a model, an effort and a permission mode from its brief
+
+Status: Proposed 2026-12-04 for R-094. It changes D-165's rule that a card run uses Auto.
+
+The card's Start brief offers the ask box's model button and shield. The request signs `model`,
+`effort` and `mode`, which every turn of the run takes, fix rounds too; no mode still means Auto.
+The runner rechecks model and effort against `offers()`, as for a conversation. Only an agent whose
+level has `AGENT_LEVEL.runControls` gets them, since an older one would run in Auto unseen. An
+own-setup ACP turn sets each through `session/set_config_option`, only to a value its session
+lists: categories `mode`, `model` and `thought_level`, `acceptEdits` as `accept-edits`. ACP lists
+models and levels only in a session, so the picker offers them once one ran. Why: Antigravity
+started in Default and asked before every action. Cost: a mode a harness lacks runs its own.

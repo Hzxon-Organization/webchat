@@ -11,12 +11,12 @@ import { type PublicKeysDTO, type UserDTO } from './account.js';
  * lists a terminal's sessions in a connected folder and goes on with one (R-072). 512 says a hand
  * over can switch a session between the owner's own setup and restricted
  * (D-162), and 1024 that it lists a folder's files and its harnesses' commands for the box (D-195).
- * Every
+ * 4096 says a card run takes the model, effort and permission mode its request names (R-094). Every
  * level from 1 up answers, older ones included. The server takes any level under `MAX_AGENT_LEVEL`;
  * it took one under 100 before 64, and an agent follows its server's release, so none meets an
  * older server.
  */
-export const AGENT_LEVEL = { answers: 1, cards: 2, setup: 4, asks: 8, own: 16, events: 32, controls: 64, sessions: 128, anywhere: 256, switches: 512, lists: 1024, attaches: 2048 } as const;
+export const AGENT_LEVEL = { answers: 1, cards: 2, setup: 4, asks: 8, own: 16, events: 32, controls: 64, sessions: 128, anywhere: 256, switches: 512, lists: 1024, attaches: 2048, runControls: 4096 } as const;
 
 /** The levels the server takes: one bit for each of 16 behaviours. */
 export const MAX_AGENT_LEVEL = 2 ** 16;
@@ -30,6 +30,7 @@ export const listsSessions = (level: number) => (level & AGENT_LEVEL.sessions) !
 export const listsFiles = (level: number) => (level & AGENT_LEVEL.lists) !== 0;
 /** Whether it saves the photos and files a prompt carries for its turn (R-092). */
 export const takesFiles = (level: number) => (level & AGENT_LEVEL.attaches) !== 0;
+export const takesRunControls = (level: number) => (level & AGENT_LEVEL.runControls) !== 0;
 export const switchesSetup = (level: number) => (level & AGENT_LEVEL.switches) !== 0;
 /** Whether it answers a prompt that names neither a project nor a repository, in an empty folder. */
 export const asksAnywhere = (level: number) => (level & AGENT_LEVEL.anywhere) !== 0;

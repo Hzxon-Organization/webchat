@@ -17,9 +17,9 @@ import type { Action } from './rulebook.ts';
 export const SANDBOX = { on: false };
 
 /**
- * Whether a turn runs in its owner's own setup, and in which permission mode. A card's turn passes
- * no `asked`; a conversation's says whether its signed prompt and setup asked for own setup
- * (D-157), and the mode its owner picked. Only an adapter whose knobs hold `own` runs one.
+ * Whether a turn runs in its owner's own setup, and in which permission mode. A card's turn never
+ * asks for own setup, which it gets only while the sandbox is off; a conversation's says whether its
+ * signed prompt and setup asked for it (D-157). Both pass the mode their owner picked (R-094). Only an adapter whose knobs hold `own` runs one.
  */
 export function turnSetup(knobs: string[], asked?: { own: boolean; mode?: PermissionMode }) {
   if (!knobs.includes('own') || (SANDBOX.on && !asked?.own)) return { own: false };

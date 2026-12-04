@@ -321,18 +321,18 @@ export function serveTests(w: World) {
         const lkNotLinked = (name: string) => [`I could not answer. You have not linked ${name}, so I start nothing with it. Link it in my settings under Coding agents.`];
         const [lkOnlyClaude] = await lkLink('Claude Code');
         assert.deepEqual(lkOnlyClaude!.harnesses!.map((h) => [h.name, harnessRow(h)]), [['Claude Code', 'linked'], ['Codex', 'found']]);
-        assert.equal(plugin.client!.protocol, 4095, 'Claude Code linked, and gh signed in: cards, it asks, it runs own setups, sends steps, takes controls, lists sessions, asks anywhere, switches setups, lists files and saves attachments');
+        assert.equal(plugin.client!.protocol, 8191, 'Claude Code linked, and gh signed in: cards, it asks, it runs own setups, sends steps, takes controls, lists sessions, asks anywhere, switches setups, lists files, saves attachments and takes a card run\'s controls');
         await lkCodexPrompt();
         assert.deepEqual(await lkFailures(), lkNotLinked('Codex'));
         assert.equal(await lkHarnessOf(await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"It adds."}' }, lkPlain)), 'Claude Code', 'Claude Code still runs');
         await lkLink('Codex', 'Claude Code');
-        assert.equal(plugin.client!.protocol, 4095);
+        assert.equal(plugin.client!.protocol, 8191);
         assert.equal(await lkHarnessOf(await lkPlain()), 'Codex', 'a prompt that names none runs on the first she linked');
         const [lkOnlyCodex] = await lkLink('Codex');
-        assert.equal(plugin.client!.protocol, 4095, 'Codex takes cards, asks and runs own setups too');
+        assert.equal(plugin.client!.protocol, 8191, 'Codex takes cards, asks and runs own setups too');
         assert.deepEqual(lkOnlyCodex!.harnesses!.map((h) => harnessRow(h)), ['found', 'linked']);
         await lkLink();
-        assert.equal(plugin.client!.protocol, 3429, 'with none linked the agent still answers settings');
+        assert.equal(plugin.client!.protocol, 7525, 'with none linked the agent still answers settings');
         assert.match((await plugin.status()).text, /Every card fails at once: You have linked no coding agent[\s\S]*Linked: none\./);
         await lkPlain();
         assert.deepEqual(await lkFailures(), ['I could not answer. You have linked no coding agent on this machine, so I start nothing. Link one in my settings under Coding agents.']);
@@ -372,7 +372,7 @@ export function serveTests(w: World) {
         // Her approve links the harness the laptop recorded, whatever name the message adds, and says so.
         const lkHeard = await lkAnswer(w.alice, direct, 'approve', lkAsked!, { harness: 'Claude Code' });
         assert.deepEqual(await lkLinked(), ['Claude Code', 'Codex']);
-        assert.equal(plugin.client!.protocol, 4095);
+        assert.equal(plugin.client!.protocol, 8191);
         assert.ok((await lkAsks()).some((c) => c.ask?.step === 'done'), 'the machine says it linked it');
         // The same message again, or another that names the same request, changes nothing.
         await lkLink('Claude Code');
@@ -918,9 +918,9 @@ export function serveTests(w: World) {
           const { decisions: held } = await plugin.client!.boardDocs(app.project.id);
           return textHash(briefText(await k7Now(), held ? (await plugin.client!.sections(held)).map((s) => s.text) : []));
         };
-        const runK7 = async (env: Record<string, string> = {}) =>
+        const runK7 = async (env: Record<string, string> = {}, extra: Partial<RunRequest> = {}) =>
           withEnv(env, async () => {
-            const id = (await ask(w.alice, { hash: await briefNow() })).id;
+            const id = (await ask(w.alice, { hash: await briefNow(), ...extra })).id;
             await (await checkIn()).handled;
             return { id, said: await reports(id) };
           });
@@ -981,6 +981,10 @@ export function serveTests(w: World) {
             [ownCard.args.includes('--restricted'), ownCard.args.includes('--settings'), ownCard.args[ownCard.args.indexOf('--permission-mode') + 1], ownCard.cwd.includes(path.join('.claude', 'worktrees'))],
             [false, false, 'auto', true],
           );
+          // The model, effort and mode she picked for the run go to its turn (R-094).
+          await runK7({ FAKE_CLAUDE_CHECK: JSON.stringify(check) }, { model: 'claude-sonnet-5-5', effort: 'low', mode: 'acceptEdits' });
+          const picked = (await turns()).at(-1)!.args;
+          assert.deepEqual(['--model', '--effort', '--permission-mode'].map((flag) => picked[picked.indexOf(flag) + 1]), ['claude-sonnet-5-5', 'low', 'acceptEdits']);
           assert.deepEqual([(await pullsNow()).length, await branches()], [pullsBeforeRuns, branchesBeforeRuns], 'still nothing pushed but by the keyholder');
         } finally {
           SANDBOX.on = true;

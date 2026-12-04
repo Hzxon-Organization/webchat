@@ -16,10 +16,10 @@ import { addProjectMembers } from './members';
  * answers with reports that name this message, which the pane and the board fold into the card. The
  * text says the same in words. Returns the conversation, by the request's client id.
  */
-export async function requestRun(docId: string, card: Card, runtime: UserDTO, repo: string, hash: string, harness?: string) {
+export async function requestRun(docId: string, card: Card, runtime: UserDTO, repo: string, hash: string, harness?: string, controls: Pick<RunRequest, 'model' | 'effort' | 'mode'> = {}) {
   const conversationId = await startDirectChat(runtime.id);
   const id = `${card.kind}-${card.number}`;
-  const run: RunRequest = { kind: 'request', card: id, title: card.title.slice(0, LIMITS.runNoteLength), docId, section: card.id, runtime: runtime.id, sentAt: Date.now(), repo, hash, was: card.status, asks: true, ...(harness && { harness }) };
+  const run: RunRequest = { kind: 'request', card: id, title: card.title.slice(0, LIMITS.runNoteLength), docId, section: card.id, runtime: runtime.id, sentAt: Date.now(), repo, hash, was: card.status, asks: true, ...(harness && { harness }), ...controls };
   const clientId = newClientId();
   void sendContent(conversationId, { text: `Run ${id}: ${card.title}`, run }, false, clientId);
   return clientId;
