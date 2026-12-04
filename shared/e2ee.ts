@@ -389,6 +389,8 @@ export interface MessageContent {
   added?: { to: string; draft: string; card: string };
   /** The owner's note that they dismissed the proposal draft it names, so it waits on no device of theirs. The agent ignores it. */
   dismissed?: { to: string };
+  /** The owner connects one of their agent's workspaces to a team, or with `on` false disconnects it, for themselves only. The agent ignores it. */
+  link?: { workspace: string; team: number; on: boolean };
   /** The owner has their agent forget its folder of a repository, or a workspace: the mark goes, never the files (R-038, D-101, R-085). */
   forget?: { repo?: string; workspace?: string; sentAt: number };
   /** The agent's workspaces, which it sends its owner when they change (R-085, D-185). */
@@ -956,6 +958,7 @@ function readContent(value: unknown): MessageContent {
     prompt?: Record<string, unknown>;
     added?: Record<string, unknown>;
     dismissed?: Record<string, unknown>;
+    link?: { workspace?: unknown; team?: unknown; on?: unknown };
     forget?: { repo?: unknown; workspace?: unknown; sentAt?: unknown };
     workspaces?: unknown;
     project?: { workspace?: unknown; name?: unknown; also?: unknown; sentAt?: unknown };
@@ -996,6 +999,8 @@ function readContent(value: unknown): MessageContent {
   if (to && draft && card) content.added = { to, draft, card };
   const dismissed = short(raw.dismissed?.to, 64);
   if (dismissed) content.dismissed = { to: dismissed };
+  const link = raw.link;
+  if (typeof link?.workspace === 'string' && WORKSPACE_ID.test(link.workspace) && isId(link.team) && typeof link.on === 'boolean') content.link = { workspace: link.workspace, team: link.team, on: link.on };
   if (typeof raw.forget?.repo === 'string' && isRepoName(raw.forget.repo) && isId(raw.forget.sentAt)) content.forget = { repo: raw.forget.repo, sentAt: raw.forget.sentAt };
   else if (typeof raw.forget?.workspace === 'string' && WORKSPACE_ID.test(raw.forget.workspace) && isId(raw.forget.sentAt)) content.forget = { workspace: raw.forget.workspace, sentAt: raw.forget.sentAt };
   if (Array.isArray(raw.workspaces)) content.workspaces = readWorkspaces(raw.workspaces);

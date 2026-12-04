@@ -440,6 +440,15 @@
   margin-block: auto;
 }
 
+/* A folder connected to a team has a menu beside its add button. */
+.agents-project-add.agents-project-more {
+  right: 36px;
+}
+
+.agents-project-head.has-more > .agents-row {
+  padding-right: 72px;
+}
+
 .agents-row.is-nested {
   gap: 8px;
   min-height: 34px;
@@ -911,6 +920,16 @@
 
 .agents-where-gap {
   flex: 1;
+}
+
+/* Block, not flex, so a long path ends in an ellipsis. */
+.agents-where > .agents-where-path {
+  display: block;
+  max-width: 280px;
+  overflow: hidden;
+  line-height: 28px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* A picker under a new question reads as one: an arrow, and an outline under a pointer. :where keeps

@@ -372,14 +372,19 @@ export const folderName = (folder: string) => folder.split(/[\\/]/).filter(Boole
 export function useWorkspaces(agents: UserDTO[]) {
   const chats = useAgentChats();
   const messages = useAppState((s) => s.messages);
+  const meId = useAppState((s) => s.me?.id);
   return useMemo(
     () =>
       agents.flatMap((agent) => {
         const chat = chats.find((c) => c.members.some((m) => m.userId === agent.id));
         const list = chat && messages[chat.id]?.findLast((m) => m.senderId === agent.id && m.workspaces)?.workspaces;
-        return (list ?? []).map((w) => ({ agent, ...w }));
+        // The teams the owner connected each workspace to, for them alone: the newest note per pair wins.
+        const links = new Map<string, boolean>();
+        for (const m of (chat && messages[chat.id]) ?? []) if (m.link && m.senderId === meId) links.set(`${m.link.workspace} ${m.link.team}`, m.link.on);
+        const teamsOf = (id: string) => [...links].filter(([key, on]) => on && key.startsWith(`${id} `)).map(([key]) => Number(key.split(' ')[1]));
+        return (list ?? []).map((w) => ({ agent, ...w, teams: teamsOf(w.id) }));
       }),
-    [agents, chats, messages],
+    [agents, chats, messages, meId],
   );
 }
 

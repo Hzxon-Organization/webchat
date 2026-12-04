@@ -22,13 +22,14 @@ import {
   projectsOf,
   type Thread,
 } from '../agents';
-import { askAgent, loadChat, loadOlder } from '../chat';
+import { askAgent, loadChat, loadOlder, noteLink } from '../chat';
 import type { ChatConversation } from '../e2ee/keyring';
 import { useLinkedRepos } from '../linkedRepos';
 import { actions, useAppState } from '../store';
 import { Banner } from '../ui/Banner';
 import { IconButton } from '../ui/IconButton';
-import { BackIcon, BellIcon, CloseIcon, FolderIcon, NewChatIcon, PanelRightIcon, PlusIcon, SearchIcon, UsersIcon, DownIcon, BoardIcon } from './icons';
+import { Menu, MenuItem } from '../ui/Menu';
+import { BackIcon, BellIcon, CloseIcon, FolderIcon, NewChatIcon, PanelRightIcon, PlusIcon, SearchIcon, UsersIcon, DownIcon, BoardIcon, MoreIcon } from './icons';
 import { AgentBrief } from './AgentBrief';
 import { Avatar } from './Avatar';
 import { AgentDialog } from './AgentDialog';
@@ -487,11 +488,18 @@ function AgentsSidebar({
           const isOpen = !closed[w.id];
           return (
             <div key={w.id} className="agents-project">
-              <div className="agents-project-head">
+              <div className={`agents-project-head${w.teams.length ? ' has-more' : ''}`}>
                 <button type="button" className="agents-row" aria-expanded={isOpen} title={`${w.folders.join(' · ')} · ${w.agent.displayName}`} onClick={() => setClosed({ ...closed, [w.id]: isOpen })}>
                   <FolderIcon width={18} height={18} />
                   <span className="agents-row-title">{w.title}</span>
                 </button>
+                {w.teams.length > 0 && (
+                  <Menu placement="below-end" renderTrigger={(trigger) => <IconButton {...trigger} variant="ghost" size="sm" className="agents-project-add agents-project-more" label={`More for ${w.title}`} icon={<MoreIcon />} />}>
+                    {w.teams.map((id) => (
+                      <MenuItem key={id} label={`Disconnect from ${projects[id]?.name ?? 'a team you left'}`} onClick={() => void noteLink(w.agent.id, w.id, id, false, `Disconnect ${w.title} from ${projects[id]?.name ?? 'a team'}`)} />
+                    ))}
+                  </Menu>
+                )}
                 <IconButton variant="ghost" size="sm" className="agents-project-add" label={`Ask in ${w.title}`} icon={<PlusIcon />} onClick={() => onNew({ project: 0, repo: `${w.agent.id} ${w.id}` })} />
               </div>
               {isOpen && w.folders.length > 1 && <span className="agents-row-folders">{w.folders.map(folderName).join(' · ')}</span>}
@@ -565,9 +573,9 @@ function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: T
   // Outside every project, a chat runs in one of the user's agents' folders or workspaces (R-085), or
   // with No folder in an empty one on the first agent's laptop, with no board in its brief.
   const spaceList = projectsOf(spaces);
-  const folders: Array<{ key: string; agent: UserDTO; name: string; path: string; repo?: string; workspace?: string }> = [
+  const folders: Array<{ key: string; agent: UserDTO; name: string; path: string; repo?: string; workspace?: string; teams?: number[] }> = [
     ...agents.flatMap((a) => a.agentRepos.map((s) => ({ key: `${a.id} ${s.repo}`, agent: a, name: short(s.repo), path: s.repo, repo: s.repo }))),
-    ...spaceList.map((w) => ({ key: `${w.agent.id} ${w.id}`, agent: w.agent, name: w.title, path: w.folder, workspace: w.id })),
+    ...spaceList.map((w) => ({ key: `${w.agent.id} ${w.id}`, agent: w.agent, name: w.title, path: w.folder, workspace: w.id, teams: w.teams })),
   ];
   // With nothing picked, a question starts where the newest one ran: in its folder or folder project when it had no team.
   const last = threads[0];
@@ -583,12 +591,13 @@ function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: T
       askable[0]);
   const folder = outside ? (folders.find((f) => f.key === at.repo) ?? (at.repo === '' ? undefined : folders[0])) : undefined;
   const repos = project ? choicesOf(project.id) : [];
-  // A team's question can also run in one of its agent's local folders, with the team's board in its brief.
-  const local = project ? folders.filter((f) => f.agent.id === agentIn(project.id)?.id && !(f.repo && repos.includes(f.repo))) : [];
+  // A team's question can also run in a folder of its agent's that the user connected to the team, for them alone.
+  const spacesHere = project ? folders.filter((f) => f.workspace && f.agent.id === agentIn(project.id)?.id) : [];
+  const local = spacesHere.filter((f) => f.teams?.includes(project!.id));
   // A folder's key holds a space, which no repository's name does, so one value names either.
   const inFolder = local.find((f) => f.key === at.repo);
   const where = folder ?? inFolder;
-  const repo = outside ? folder?.repo : inFolder ? inFolder.repo : (repos.find((r) => r === at.repo) ?? repos[0]);
+  const repo = outside ? folder?.repo : inFolder ? undefined : (repos.find((r) => r === at.repo) ?? repos[0]);
   const agent = folder?.agent ?? (outside ? agents[0] : project && agentIn(project.id));
   const { list, harness, pick } = useHarnessPick(agent, true);
   const fileList = useFileList(agent, where?.workspace ? { workspace: where.workspace } : { repo });
@@ -717,16 +726,25 @@ function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: T
                 <DownIcon className="agents-pick-arrow" />
               </span>
               {project && (
-                <span className="agents-pick" title={inFolder?.path}>
+                <span className="agents-pick">
                   {inFolder ? <FolderIcon width={16} height={16} /> : repo ? <BranchIcon /> : <BoardIcon />}
-                  <select aria-label="Repository or folder" value={inFolder?.key ?? repo ?? ''} onChange={(e) => setPicked({ project: project.id, repo: e.target.value })}>
+                  <select
+                    aria-label="Repository or folder"
+                    value={inFolder?.key ?? repo ?? ''}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      const add = v.startsWith('+') && spacesHere.find((f) => f.key === v.slice(1));
+                      if (add) void noteLink(add.agent.id, add.workspace!, project.id, true, `Connect ${add.name} to ${project.name}`);
+                      setPicked({ project: project.id, repo: add ? add.key : v });
+                    }}
+                  >
                     {repos.filter(Boolean).map((r) => (
                       <option key={r} value={r}>
                         {short(r)}
                       </option>
                     ))}
                     {local.length > 0 && (
-                      <optgroup label="Local folders">
+                      <optgroup label="My folders">
                         {local.map((f) => (
                           <option key={f.key} value={f.key}>
                             {f.name}
@@ -734,9 +752,26 @@ function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: T
                         ))}
                       </optgroup>
                     )}
+                    {spacesHere.length > local.length && (
+                      <optgroup label="Connect a folder, for you only">
+                        {spacesHere
+                          .filter((f) => !local.includes(f))
+                          .map((f) => (
+                            <option key={f.key} value={`+${f.key}`}>
+                              {f.name}
+                            </option>
+                          ))}
+                      </optgroup>
+                    )}
                     {repos.includes('') && <option value="">Board only</option>}
                   </select>
                   <DownIcon className="agents-pick-arrow" />
+                </span>
+              )}
+              {/* A repository's key names no path, only a workspace's does. */}
+              {where?.workspace && (
+                <span className="agents-where-path" title={where.path}>
+                  {folderName(where.path)}
                 </span>
               )}
               {agent && (
