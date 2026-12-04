@@ -16,6 +16,7 @@ import { connectGithub, disconnectGithub, refreshGithub, setGithubNotify } from 
 import { actions, useAppState } from '../store';
 import { Dialog } from './Dialog';
 import { formatAgo } from './format';
+import { PullDetails } from './PullDetails';
 import { linkedPulls, useLinkedRepos } from '../linkedRepos';
 import {
   BackIcon,
@@ -187,7 +188,7 @@ function Face({ login, label = login ?? 'Unknown' }: { login: string | null; lab
 /**
  * The team's board cards the pull requests belong to, found once each time the board changes: a
  * card whose status names the pull request, or whose id the title starts with, for a repository the
- * team links (D-050, D-191). Each maps to a function that opens the card's peek.
+ * team links (D-050, D-191). Each maps "owner/name#N", in lower case, to a function that opens the card's peek.
  */
 function usePeeks(pulls: PullRequestDTO[], projectId: number, repos: string[]) {
   const docs = useAppState((s) => s.docs);
@@ -209,7 +210,7 @@ function usePeeks(pulls: PullRequestDTO[], projectId: number, repos: string[]) {
       if (!linked.split(',').includes(pull.repo.toLowerCase())) continue;
       const [, kind, number] = /^([KRQD])-(\d+)\b/.exec(pull.title) ?? [];
       const card = cards.find((c) => runnerOf(c.status) === `${pull.repo}#${pull.number}` || (c.kind === kind && c.number === Number(number)));
-      if (card) peeks.set(pull.id, () => actions.setBoardOpen(projectId, card.id));
+      if (card) peeks.set(`${pull.repo}#${pull.number}`.toLowerCase(), () => actions.setBoardOpen(projectId, card.id));
     }
     return peeks;
   }, [pulls, cards, linked, projectId]);
@@ -266,6 +267,7 @@ function Pulls({
   const authors = [...new Set(pulls.filter((p) => !p.mergedAt).flatMap((p) => (p.author ? [p.author] : [])))];
   const current = lanes.some((l) => l.key === phoneLane) ? phoneLane : 'draft';
   const peeks = usePeeks(pulls, projectId, linked?.repos ?? []);
+  const githubPull = useAppState((s) => s.githubPull);
 
   const setPref = (key: LaneKey, change: Partial<{ sort: Sort; show: Show }>) => {
     setPrefs((was) => ({ ...was, [key]: { sort: 'newest', show: 'all', ...was[key], ...change } }));
@@ -453,7 +455,7 @@ function Pulls({
                 {menu === lane.key && laneMenu(lane)}
                 <div className="pulls-cards">
                   {(lane.key === 'merged' ? lane.pulls.slice(0, MERGED_CARDS) : lane.pulls).map((pull) => (
-                    <PullCard key={pull.id} pull={pull} waiting={waiting.has(pull.id)} peek={peeks.get(pull.id)} />
+                    <PullCard key={pull.id} pull={pull} waiting={waiting.has(pull.id)} />
                   ))}
                   {lane.key === 'merged' && lane.pulls.length > MERGED_CARDS && (
                     <button type="button" className="pulls-quiet pulls-show-all" onClick={() => setLayout('list')}>
@@ -479,7 +481,7 @@ function Pulls({
               </h3>
               {!folded.includes(lane.key) &&
                 lane.pulls.map((pull) => (
-                  <PullCard key={pull.id} row pull={pull} waiting={waiting.has(pull.id)} peek={peeks.get(pull.id)} />
+                  <PullCard key={pull.id} row pull={pull} waiting={waiting.has(pull.id)} />
                 ))}
             </section>
           ))}
@@ -515,6 +517,7 @@ function Pulls({
           }}
         />
       )}
+      {githubPull && <PullDetails pull={githubPull} onClose={() => actions.setGithubPull(null)} peek={peeks.get(githubPull.toLowerCase())} />}
       {settings && (
         <Dialog title="Pull request alerts" onClose={() => setSettings(false)}>
           <Settings account={account} />
@@ -591,13 +594,10 @@ const ListIcon = () => (
 function PullCard({
   pull,
   waiting,
-  peek,
   row = false,
 }: {
   pull: PullRequestDTO;
   waiting: boolean;
-  /** Opens the board card this pull request belongs to, when it has one. */
-  peek?: () => void;
   row?: boolean;
 }) {
   const [sharing, setSharing] = useState(false);
@@ -608,11 +608,10 @@ function PullCard({
         href={pull.url}
         target="_blank"
         rel="noopener noreferrer"
-        aria-haspopup={peek ? 'dialog' : undefined}
+        aria-haspopup="dialog"
         onClick={(e) => {
-          if (!peek) return;
           e.preventDefault();
-          peek();
+          actions.setGithubPull(`${pull.repo}#${pull.number}`);
         }}
       >
         <small>

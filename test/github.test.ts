@@ -12,6 +12,7 @@ import type {
   BootstrapDTO,
   GithubCardDTO,
   BranchChoiceDTO,
+  PullDetailsDTO,
   GithubDTO,
   MessageDTO,
   ProjectReposDTO,
@@ -208,6 +209,54 @@ async function startFakeGithub() {
                 : state.team.filter((p) => teamRepos.includes((p.repo ?? 'acme/app').toLowerCase()));
           const data = { viewer: { login: 'octo' }, search: { nodes: nodes(list) } };
           return json(200, errors.length > 0 ? { data, errors } : { data });
+        }
+        if (query.includes('query Pull(')) {
+          const { owner, name, number } = body.variables;
+          if (`${owner}/${name}` !== 'acme/app' || number !== 21) return json(200, { data: { repository: { pullRequest: null } } });
+          return json(200, {
+            data: {
+              repository: {
+                pullRequest: {
+                  number: 21,
+                  title: 'R-1: Fix range end times',
+                  url: 'https://github.com/acme/app/pull/21',
+                  state: 'OPEN',
+                  isDraft: true,
+                  body: 'Parses **9:00 PM**.',
+                  createdAt: '2026-12-04T10:00:00Z',
+                  baseRefName: 'main',
+                  headRefName: 'agent/r-1',
+                  additions: 21,
+                  deletions: 6,
+                  mergeable: 'MERGEABLE',
+                  reviewDecision: 'REVIEW_REQUIRED',
+                  repository: { nameWithOwner: 'acme/app' },
+                  author: { login: 'octo' },
+                  commits: {
+                    nodes: [
+                      {
+                        commit: {
+                          statusCheckRollup: {
+                            contexts: {
+                              nodes: [
+                                { __typename: 'CheckRun', name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS', detailsUrl: 'https://ci.test/1' },
+                                { __typename: 'CheckRun', name: 'lint', status: 'IN_PROGRESS', conclusion: null, detailsUrl: null },
+                                { __typename: 'StatusContext', context: 'deploy', state: 'FAILURE', targetUrl: null },
+                              ],
+                            },
+                          },
+                        },
+                      },
+                    ],
+                  },
+                  latestReviews: { nodes: [{ state: 'COMMENTED', author: { login: 'alice' } }, { state: 'PENDING', author: { login: 'bob' } }] },
+                  reviewRequests: { nodes: [{ requestedReviewer: { login: 'carol' } }, { requestedReviewer: {} }] },
+                  comments: { totalCount: 1, nodes: [{ author: { login: 'alice' }, body: 'Looks fine.', createdAt: '2026-12-04T11:00:00Z', url: 'https://github.com/acme/app/pull/21#c1' }] },
+                  files: { totalCount: 2, nodes: [{ path: 'Task.kt', additions: 9, deletions: 6 }, { path: 'TaskTest.kt', additions: 12, deletions: 0 }] },
+                },
+              },
+            },
+          });
         }
         if (query.includes('query Repos')) {
           // A repository the token cannot see comes back null, with an error next to the data.
@@ -935,6 +984,28 @@ describe('GitHub connector', () => {
     assert.equal(data.url, 'https://github.com/acme/app/pull/9');
     assert.deepEqual(github.state.opened, [{ title: 'Work on dana/new', head: 'dana/new', base: 'main', draft: true }]);
     assert.ok(!JSON.stringify([branches, data]).includes(TOKEN), 'the token never reaches the browser');
+  });
+
+  test('a pull request’s details come from GitHub with the user’s token, and an unknown one is refused (R-096)', async () => {
+    const { res, data } = await request<PullDetailsDTO>('GET', '/github/pulls/acme/app/21');
+    assert.equal(res.status, 200);
+    assert.equal(data.state, 'open');
+    assert.equal(data.draft, true);
+    assert.equal(data.body, 'Parses **9:00 PM**.');
+    assert.deepEqual(
+      data.checks.map((c) => [c.name, c.state]),
+      [
+        ['test', 'success'],
+        ['lint', 'pending'],
+        ['deploy', 'failure'],
+      ],
+    );
+    assert.deepEqual(data.reviews, [{ login: 'alice', state: 'commented' }], 'a pending review of one’s own is not a verdict');
+    assert.deepEqual(data.requested, ['carol'], 'a team asked to review is left out');
+    assert.deepEqual([data.comments.total, data.files.total, data.files.list[0]?.path], [1, 2, 'Task.kt']);
+    assert.ok(!JSON.stringify(data).includes(TOKEN), 'the token never reaches the browser');
+    assert.equal((await request('GET', '/github/pulls/acme/app/22')).res.status, 502);
+    assert.equal((await request('GET', '/github/pulls/acme/app/0')).res.status, 400);
   });
 
   test('disconnecting deletes the token and revokes the grant on GitHub', async () => {

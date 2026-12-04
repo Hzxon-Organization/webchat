@@ -14,7 +14,7 @@ async function asGithubError<T>(work: () => Promise<T>): Promise<T> {
     throw error;
   }
 }
-import { GITHUB_APP_COOKIE, GITHUB_STATE_COOKIE, HttpError, currentUser, inBackground, queryOf } from './helpers.js';
+import { GITHUB_APP_COOKIE, GITHUB_STATE_COOKIE, HttpError, currentUser, inBackground, positiveInt, queryOf } from './helpers.js';
 import type { Context } from './context.js';
 
 export function githubRoutes(router: Router, { db, push, github, githubApp, config, sessionOf, requireAuth, ownsProject }: Context) {
@@ -106,6 +106,14 @@ export function githubRoutes(router: Router, { db, push, github, githubApp, conf
       throw new HttpError(429, 'You opened many pull requests just now. Try again in a few minutes.');
     }
     res.json(await asGithubError(() => github.openPull(me.id, { repo, base, branch, title: title.trim() })));
+  });
+
+  /** One pull request's details, loaded with the user's token each time and kept nowhere (R-096). */
+  router.get('/github/pulls/:owner/:name/:number', requireAuth, async (req, res) => {
+    const me = currentUser(res);
+    const repo = `${req.params.owner}/${req.params.name}`;
+    if (!isRepoName(repo)) throw new HttpError(400, 'Name the repository as owner/name.');
+    res.json(await asGithubError(() => github.pull(me.id, repo, positiveInt(req.params.number, 'Pull request number'))));
   });
 
   router.delete('/github', requireAuth, async (_req, res) => {

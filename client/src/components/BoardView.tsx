@@ -267,6 +267,7 @@ function pullOf(column: BoardColumn, card: Card, cardRun?: CardRun): PullMark | 
   const lane = laneOf(card.status);
   return {
     number,
+    repo,
     state: lane === 'done' ? 'merged' : lane === 'review' ? 'review' : 'draft',
     href: repo ? `https://github.com/${repo}/pull/${number}` : undefined,
   };
@@ -695,7 +696,19 @@ function BoardColumnView({
       // A teammate's run is only the line on the card (D-100).
       ['Runs it', cardRun ? [...new Set([nameOf(cardRun.runtime), cardRun.harness])].filter(Boolean).join(' · ') : !pull && runnerOf(card.status)],
       ['Repository', cardRun?.repo],
-      ['Pull request', pull && <PullNumber pull={pull} title={titleOf(card)} />],
+      [
+        'Pull request',
+        pull && (
+          <>
+            <PullNumber pull={pull} title={titleOf(card)} />
+            {pull.repo && (
+              <button type="button" className="board-small-button" onClick={() => actions.setGithubOpen(projectId, `${pull.repo}#${pull.number}`)}>
+                Open pull request
+              </button>
+            )}
+          </>
+        ),
+      ],
       // No agent checked it, as it is now, against the board, the code and the open pull requests (R-041).
       ['Checked', checkMark && <StateChip chip={checkMark} />],
       ['Editing', lock && nameOf(lock.userId)],
