@@ -3,7 +3,7 @@ import { type Request, type Response } from 'express';
 import { parseCookies, safeEqual } from '../auth.js';
 import { GithubError } from '../github.js';
 import { notifyNewMessage, ringUrgent } from '../notify.js';
-import { isRepoName, type GithubDTO, type OpenPullInput } from '../../shared/types.js';
+import { MERGE_METHODS, isRepoName, type GithubDTO, type MergeMethod, type OpenPullInput } from '../../shared/types.js';
 
 /** Shows GitHub's refusal to the user as a 502 with its words. */
 async function asGithubError<T>(work: () => Promise<T>): Promise<T> {
@@ -114,6 +114,20 @@ export function githubRoutes(router: Router, { db, push, github, githubApp, conf
     const repo = `${req.params.owner}/${req.params.name}`;
     if (!isRepoName(repo)) throw new HttpError(400, 'Name the repository as owner/name.');
     res.json(await asGithubError(() => github.pull(me.id, repo, positiveInt(req.params.number, 'Pull request number'))));
+  });
+
+  /** Marks a draft ready, merges, or turns on auto-merge, as the user on GitHub (R-097). */
+  router.post('/github/merge', requireAuth, async (req, res) => {
+    const me = currentUser(res);
+    const { id, action, method } = (req.body ?? {}) as { id?: unknown; action?: unknown; method?: MergeMethod };
+    if (typeof id !== 'string' || !/^[\w=-]{1,100}$/.test(id)) throw new HttpError(400, 'Name the pull request by its GitHub id.');
+    if (action !== 'ready' && action !== 'merge' && action !== 'auto') throw new HttpError(400, 'Say ready, merge or auto.');
+    if (action !== 'ready' && !MERGE_METHODS.includes(method!)) throw new HttpError(400, 'Say squash, merge or rebase.');
+    if (!(await db.takeRateLimit(`github-merge:${me.id}`, 20, 15 * 60_000))) {
+      throw new HttpError(429, 'You merged many pull requests just now. Try again in a few minutes.');
+    }
+    await asGithubError(() => github.mergePull(me.id, id, action === 'ready' ? { action } : { action, method: method! }));
+    res.status(204).end();
   });
 
   router.delete('/github', requireAuth, async (_req, res) => {

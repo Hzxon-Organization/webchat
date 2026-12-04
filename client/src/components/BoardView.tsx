@@ -713,7 +713,7 @@ function BoardColumnView({
           <>
             <PullNumber pull={pull} title={titleOf(card)} />
             {pull.repo && (
-              <button type="button" className="board-small-button" onClick={() => actions.setGithubOpen(projectId, `${pull.repo}#${pull.number}`)}>
+              <button type="button" className="board-small-button" onClick={() => actions.setGithubOpen(projectId, { repo: pull.repo!, number: pull.number })}>
                 Open pull request
               </button>
             )}

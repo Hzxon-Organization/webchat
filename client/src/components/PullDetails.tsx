@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
-import type { PullCheckDTO, PullDetailsDTO } from '../../../shared/types';
+import type { MergeMethod, MergePullInput, PullCheckDTO, PullDetailsDTO } from '../../../shared/types';
 import { api } from '../api';
+import { refreshGithub } from '../github';
+import { Select } from '../ui/Select';
 import { Dialog } from '../ui/Dialog';
 import { StatusDot } from '../ui/StatusDot';
 import { formatAgo } from './format';
 import { Markdown } from './Markdown';
-import { PullTags, Tag } from './PullTags';
+import { PullTags, RUN_TAGS, Tag } from './PullTags';
+import type { PullRef } from '../store';
 import styles from './PullDetails.module.css';
 
 const CHECK_DOTS: Record<PullCheckDTO['state'], [Parameters<typeof StatusDot>[0]['variant'], string]> = {
@@ -26,22 +29,22 @@ const VERDICTS: Record<PullDetailsDTO['reviews'][number]['state'], string> = {
  * A pull request as its page on GitHub shows it, loaded each time it opens with the viewer's token,
  * which stays on the server (R-096). The line-by-line diff stays on GitHub.
  */
-export function PullDetails({ pull, onClose, peek }: { pull: string; onClose: () => void; peek?: () => void }) {
+export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: () => void; peek?: () => void }) {
   const [details, setDetails] = useState<PullDetailsDTO | null>(null);
   const [error, setError] = useState('');
+  // A merge box's answer loads the pull request again.
+  const [loads, setLoads] = useState(0);
   useEffect(() => {
-    const [, repo, number] = /^(.+)#(\d+)$/.exec(pull)!;
     let live = true;
-    setDetails(null);
     setError('');
-    api.githubPull(repo!, Number(number)).then(
+    api.githubPull(pull.repo, pull.number).then(
       (found) => live && setDetails(found),
       (e: Error) => live && setError(e.message),
     );
     return () => {
       live = false;
     };
-  }, [pull]);
+  }, [pull.repo, pull.number, loads]);
 
   const githubLink = (label: string, href: string | null) =>
     href && (
@@ -50,13 +53,13 @@ export function PullDetails({ pull, onClose, peek }: { pull: string; onClose: ()
       </a>
     );
   return (
-    <Dialog title={details ? `${details.title} #${details.number}` : pull} onClose={onClose} width={760} maxHeight="min(860px, 90dvh)" phoneFullscreen>
+    <Dialog title={details ? `${details.title} #${details.number}` : `${pull.repo}#${pull.number}`} onClose={onClose} width={760} maxHeight="min(860px, 90dvh)" phoneFullscreen>
       {error && <p className={styles.muted}>{error}</p>}
       {!details && !error && <p className={styles.muted}>Loading…</p>}
       {details && (
         <>
           <div className={styles.tags}>
-            {details.state === 'merged' ? <Tag tone="info">Merged</Tag> : details.state === 'closed' ? <Tag tone="muted">Closed</Tag> : <Tag tone="ok">Open</Tag>}
+            {details.state === 'open' ? <Tag tone="info">Open</Tag> : <Tag tone={RUN_TAGS[details.state][0]}>{RUN_TAGS[details.state][1]}</Tag>}
             <PullTags pull={{ ...details, checks: null }} />
           </div>
           <p className={styles.muted}>
@@ -71,6 +74,16 @@ export function PullDetails({ pull, onClose, peek }: { pull: string; onClose: ()
             )}
             {githubLink('Open on GitHub', details.url)}
           </div>
+
+          {details.state === 'open' && (
+            <MergeBox
+              details={details}
+              onDone={() => {
+                setLoads((n) => n + 1);
+                void refreshGithub(true);
+              }}
+            />
+          )}
 
           <section className={styles.section}>
             <h3>Description</h3>
@@ -154,5 +167,84 @@ export function PullDetails({ pull, onClose, peek }: { pull: string; onClose: ()
         </>
       )}
     </Dialog>
+  );
+}
+
+const METHODS: Record<MergeMethod, string> = {
+  squash: 'Squash and merge',
+  merge: 'Create a merge commit',
+  rebase: 'Rebase and merge',
+};
+
+/**
+ * GitHub's merge box, acting as the viewer with their own token, so GitHub's branch rules decide
+ * and its refusal shows as it is (R-097). The card moves to Done on the agent's merged report.
+ */
+function MergeBox({ details, onDone }: { details: PullDetailsDTO; onDone: () => void }) {
+  const [method, setMethod] = useState(details.methods[0] ?? 'merge');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function act(input: MergePullInput) {
+    setBusy(true);
+    setError('');
+    try {
+      await api.mergePull(details.id, input);
+      onDone();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const stands = details.conflicts ? 'conflicts' : details.autoMergeBy !== null ? 'auto' : details.mergeable ? 'clear' : 'held';
+  const waits = stands === 'held' && details.autoMerge;
+  const many = details.methods.length > 1;
+  return (
+    <section className={`${styles.section} ${styles.merge}`}>
+      {details.draft ? (
+        <>
+          <p className={styles.muted}>This pull request is still a draft.</p>
+          <div className={styles.actions}>
+            <button type="button" className="btn btn-primary sm" disabled={busy} onClick={() => void act({ action: 'ready' })}>
+              Ready for review
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className={styles.muted}>
+            {
+              {
+                conflicts: 'It has conflicts. Resolve them on GitHub first.',
+                auto: `Auto-merge is on${details.autoMergeBy ? `, by ${details.autoMergeBy}` : ''}. GitHub merges it once its checks and reviews pass.`,
+                clear: 'Every check and review GitHub requires has passed.',
+                held: 'Checks or reviews still hold it. GitHub says which if you merge now.',
+              }[stands]
+            }
+          </p>
+          {many && (
+            <Select
+              label="Merge method"
+              isLabelHidden
+              size="sm"
+              options={details.methods.map((m) => ({ value: m, label: METHODS[m] }))}
+              value={method}
+              onChange={(m) => setMethod(m as MergeMethod)}
+            />
+          )}
+          <div className={styles.actions}>
+            {waits && (
+              <button type="button" className="btn btn-primary sm" disabled={busy} onClick={() => void act({ action: 'auto', method })}>
+                Merge when ready
+              </button>
+            )}
+            <button type="button" className={`btn ${waits ? 'btn-secondary' : 'btn-primary'} sm`} disabled={busy || details.conflicts} onClick={() => void act({ action: 'merge', method })}>
+              {many ? 'Merge' : METHODS[method]}
+            </button>
+          </div>
+        </>
+      )}
+      {error && <p className={styles.error}>{error}</p>}
+    </section>
   );
 }

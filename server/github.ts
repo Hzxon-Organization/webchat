@@ -18,6 +18,8 @@ import {
   type GithubEventKind,
   type PullCheckDTO,
   type PullChecks,
+  MERGE_METHODS,
+  type MergePullInput,
   type PullDetailsDTO,
   type PullListsDTO,
   type PullRequestDTO,
@@ -183,9 +185,10 @@ const PULL_QUERY = `
 query Pull($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
-      number title url state isDraft body createdAt baseRefName headRefName additions deletions
-      mergeable reviewDecision
-      repository { nameWithOwner }
+      id number title url state isDraft body createdAt baseRefName headRefName additions deletions
+      mergeable reviewDecision mergeStateStatus
+      autoMergeRequest { enabledBy { login } }
+      repository { nameWithOwner squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed autoMergeAllowed }
       author { login }
       commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: ${DETAIL_ITEMS}) { nodes {
         __typename
@@ -205,8 +208,12 @@ query Pull($owner: String!, $name: String!, $number: Int!) {
 interface PullDetailsResult {
   repository: {
     pullRequest:
-      | (Pick<PullNode, 'number' | 'title' | 'url' | 'isDraft' | 'additions' | 'deletions' | 'reviewDecision' | 'mergeable' | 'repository' | 'author' | 'reviewRequests'> & {
+      | (Pick<PullNode, 'number' | 'title' | 'url' | 'isDraft' | 'additions' | 'deletions' | 'reviewDecision' | 'mergeable' | 'author' | 'reviewRequests'> & {
+          id: string;
           state: 'OPEN' | 'CLOSED' | 'MERGED';
+          mergeStateStatus: string;
+          autoMergeRequest: { enabledBy: { login: string } | null } | null;
+          repository: { nameWithOwner: string; squashMergeAllowed: boolean; mergeCommitAllowed: boolean; rebaseMergeAllowed: boolean; autoMergeAllowed: boolean };
           body: string;
           createdAt: string;
           baseRefName: string;
@@ -233,6 +240,15 @@ function checkOf(node: CheckNode): PullCheckDTO {
   const state = node.status !== 'COMPLETED' ? 'pending' : conclusion === 'SUCCESS' ? 'success' : conclusion === 'NEUTRAL' || conclusion === 'SKIPPED' ? 'skipped' : 'failure';
   return { name: node.name, state, url: node.detailsUrl };
 }
+
+const MERGE_MUTATIONS: Record<MergePullInput['action'], string> = {
+  ready: 'mutation Ready($id: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $id }) { clientMutationId } }',
+  merge:
+    'mutation Merge($id: ID!, $method: PullRequestMergeMethod!) { mergePullRequest(input: { pullRequestId: $id, mergeMethod: $method }) { clientMutationId } }',
+  auto: 'mutation Auto($id: ID!, $method: PullRequestMergeMethod!) { enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: $method }) { clientMutationId } }',
+};
+/** GitHub's merge states in which a merge goes through now; in the others it waits or refuses. */
+const MERGEABLE_STATES = ['CLEAN', 'UNSTABLE', 'HAS_HOOKS'];
 
 const VERDICTS: Record<string, PullDetailsDTO['reviews'][number]['state']> = {
   APPROVED: 'approved',
@@ -316,6 +332,10 @@ function checksOf(state: string | undefined): PullChecks {
   return null;
 }
 
+/** Who still has to review: GitHub logins, without the teams and the reviewers the token cannot see. */
+const reviewersOf = (node: Pick<PullNode, 'reviewRequests'>) =>
+  (node.reviewRequests?.nodes ?? []).flatMap((request) => (request?.requestedReviewer?.login ? [request.requestedReviewer.login] : []));
+
 /** Turns GitHub's answer into the app's shape. Search results that are not pull requests come back empty and are dropped. */
 function toPulls(list: { nodes: Array<PullNode | null> | null } | null): PullRequestDTO[] {
   return (list?.nodes ?? []).flatMap((node) => {
@@ -337,10 +357,7 @@ function toPulls(list: { nodes: Array<PullNode | null> | null } | null): PullReq
         additions: node.additions,
         deletions: node.deletions,
         updatedAt: Date.parse(node.updatedAt),
-        reviewers: (node.reviewRequests?.nodes ?? []).flatMap((request) => {
-          const name = request?.requestedReviewer?.login;
-          return name ? [name] : [];
-        }),
+        reviewers: reviewersOf(node),
         assignees: (node.assignees?.nodes ?? []).flatMap((user) => (user ? [user.login] : [])),
         approvedBy: (node.latestReviews?.nodes ?? []).flatMap((review) =>
           review?.state === 'APPROVED' && review.author ? [review.author.login] : [],
@@ -777,7 +794,9 @@ export function createGithub(db: Db, push: Push, config: Config) {
       const pull = data.repository?.pullRequest;
       if (!pull) throw new GithubError('GitHub has no such pull request, or this account cannot see it.');
       const contexts = pull.commits.nodes?.[0]?.commit.statusCheckRollup?.contexts.nodes ?? [];
+      const allowed = { squash: pull.repository.squashMergeAllowed, merge: pull.repository.mergeCommitAllowed, rebase: pull.repository.rebaseMergeAllowed };
       return {
+        id: pull.id,
         repo: pull.repository.nameWithOwner,
         number: pull.number,
         title: pull.title,
@@ -797,13 +816,28 @@ export function createGithub(db: Db, push: Push, config: Config) {
         reviews: (pull.latestReviews?.nodes ?? []).flatMap((review) =>
           review?.author && VERDICTS[review.state] ? [{ login: review.author.login, state: VERDICTS[review.state]! }] : [],
         ),
-        requested: (pull.reviewRequests?.nodes ?? []).flatMap((request) => (request?.requestedReviewer?.login ? [request.requestedReviewer.login] : [])),
+        requested: reviewersOf(pull),
         comments: {
           total: pull.comments.totalCount,
           list: (pull.comments.nodes ?? []).flatMap((c) => (c ? [{ author: c.author?.login ?? null, body: c.body, at: Date.parse(c.createdAt), url: c.url }] : [])),
         },
         files: { total: pull.files?.totalCount ?? 0, list: (pull.files?.nodes ?? []).flatMap((f) => (f ? [f] : [])) },
+        methods: MERGE_METHODS.filter((method) => allowed[method]),
+        autoMerge: pull.repository.autoMergeAllowed,
+        autoMergeBy: pull.autoMergeRequest ? (pull.autoMergeRequest.enabledBy?.login ?? '') : null,
+        mergeable: MERGEABLE_STATES.includes(pull.mergeStateStatus),
       };
+    },
+
+    /**
+     * Marks a draft ready, merges, or turns on auto-merge, with the user's own token, so GitHub's
+     * branch rules decide and its refusal reaches the user as it is (R-097).
+     */
+    async mergePull(userId: number, id: string, input: MergePullInput) {
+      const { token } = await tokenOf(userId);
+      const { errors } = await graphql(token, MERGE_MUTATIONS[input.action], { id, ...('method' in input && { method: input.method.toUpperCase() }) });
+      if (errors.length) throw new GithubError(`GitHub refused it: ${errors[0]!.message}`);
+      await poll(userId, MANUAL_POLL_INTERVAL_MS);
     },
 
     /** Unlinks the account here, and deletes the app's grant on GitHub so the token stops working. */
