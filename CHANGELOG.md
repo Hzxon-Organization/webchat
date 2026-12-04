@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.27.0](https://github.com/Hzxon/webchat/compare/v0.26.1...v0.27.0) (2026-12-04)
+
+
+### Features
+
+* **agent:** Offer files on @ and commands on / ([#442](https://github.com/Hzxon/webchat/issues/442)) ([8386509](https://github.com/Hzxon/webchat/commit/838650917ae6a32644c6a6fc57c0c784da2d18aa))
+* **agent:** Pick a team or project in one place ([#443](https://github.com/Hzxon/webchat/issues/443)) ([8286de5](https://github.com/Hzxon/webchat/commit/8286de5a8ae937d295134593a358ea3a403d175b))
+
+
+### Bug Fixes
+
+* **client:** Send group mentions on iOS 15 ([#440](https://github.com/Hzxon/webchat/issues/440)) ([daab6c1](https://github.com/Hzxon/webchat/commit/daab6c1c180ff8bdd0b2313d3250b7fac3cf9fcb))
+
 ## [0.26.1](https://github.com/Hzxon/webchat/compare/v0.26.0...v0.26.1) (2026-12-03)
 
 
