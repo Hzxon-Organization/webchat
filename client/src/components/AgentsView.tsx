@@ -28,13 +28,13 @@ import { useLinkedRepos } from '../linkedRepos';
 import { actions, useAppState } from '../store';
 import { Banner } from '../ui/Banner';
 import { IconButton } from '../ui/IconButton';
-import { BackIcon, BellIcon, CloseIcon, FolderIcon, NewChatIcon, PanelRightIcon, PlusIcon, SearchIcon } from './icons';
+import { BackIcon, BellIcon, CloseIcon, FolderIcon, NewChatIcon, PanelRightIcon, PlusIcon, SearchIcon, UsersIcon, DownIcon, BoardIcon } from './icons';
 import { AgentBrief } from './AgentBrief';
 import { Avatar } from './Avatar';
 import { AgentDialog } from './AgentDialog';
 import { AgentAsks } from './AgentAsks';
 import { AgentSetup } from './AgentSetup';
-import { AgentThread, Box, LaptopIcon, BranchIcon } from './AgentThread';
+import { AgentThread, Box, BranchIcon } from './AgentThread';
 import { TerminalSessions } from './TerminalSessions';
 import { NewProject } from './NewProject';
 import { effortsOf, ModelButton, offered, useHarnessPick } from './HarnessPicker';
@@ -59,6 +59,8 @@ export function AgentsView() {
   const [composing, setComposing] = useState(false);
   // The team or project a new question starts in, when it was started from that row.
   const [start, setStart] = useState<Start>({});
+  // Each click opens a fresh box, so a row's + sets its team or folder again even after a change in the box.
+  const [opened, setOpened] = useState(0);
   useEffect(() => {
     if (open || brief) setComposing(false);
   }, [open, brief]);
@@ -106,6 +108,7 @@ export function AgentsView() {
         selected={thread?.root ?? (brief ? '' : 'new')}
         onNew={(at = {}) => {
           setStart(at);
+          setOpened((n) => n + 1);
           actions.setAgentsOpen(true);
           setComposing(true);
         }}
@@ -145,6 +148,7 @@ export function AgentsView() {
               details
               railToggled={railToggled}
               seat={seatOf(thread)}
+              folder={spaces.find((s) => s.id === thread.workspace)?.folder}
               agentId={conversations[thread.conversationId]?.members.find((m) => m.userId !== meId)?.userId ?? 0}
             />
           </>
@@ -170,7 +174,7 @@ export function AgentsView() {
             </button>
           </div>
         ) : (
-          <NewChat key={JSON.stringify(start)} start={start} threads={threads} spaces={spaces} onClose={back} />
+          <NewChat key={opened} start={start} threads={threads} spaces={spaces} onClose={back} />
         )}
       </div>
       {dialog === 'connect' && <AgentDialog onClose={() => setDialog(null)} />}
@@ -324,17 +328,15 @@ function AgentsSidebar({
     // A chat in a folder that joined a project later shows under that project (R-088).
     const home = new Map(folderProjects.flatMap((p) => [p.id, ...(p.also ?? [])].map((id) => [id, p.id] as const)));
     for (const t of shown) {
-      const space = t.workspace && home.get(t.workspace);
-      if (space) {
-        bySpace.set(space, [...(bySpace.get(space) ?? []), t]);
-        continue;
-      }
+      // A team's chat stays under its team, even when it ran in one of the agent's local folders.
       const id = threadProject(t, docs, conversations);
-      if (id == null || !mine.some((p) => p.id === id)) {
-        loose.push(t);
+      if (id != null && mine.some((p) => p.id === id)) {
+        byProject.set(id, [...(byProject.get(id) ?? []), t]);
         continue;
       }
-      byProject.set(id, [...(byProject.get(id) ?? []), t]);
+      const space = t.workspace && home.get(t.workspace);
+      if (space) bySpace.set(space, [...(bySpace.get(space) ?? []), t]);
+      else loose.push(t);
     }
     return { byProject, bySpace, loose };
   }, [shown, docs, conversations, mine, folderProjects]);
@@ -467,7 +469,7 @@ function AgentsSidebar({
                   aria-expanded={isOpen}
                   onClick={() => setClosed({ ...closed, [p.id]: isOpen })}
                 >
-                  <FolderIcon width={18} height={18} />
+                  <UsersIcon width={18} height={18} />
                   <span className="agents-row-title">{p.name}</span>
                 </button>
                 <IconButton variant="ghost" size="sm" className="agents-project-add" label={`Ask in ${p.name}`} icon={<PlusIcon />} onClick={() => onNew({ project: p.id })} />
@@ -562,20 +564,31 @@ function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: T
   const askable = mine.filter((p) => agentIn(p.id));
   // Outside every project, a chat runs in one of the user's agents' folders or workspaces (R-085), or
   // with No folder in an empty one on the first agent's laptop, with no board in its brief.
-  const folders: Array<{ key: string; agent: UserDTO; name: string; repo?: string; workspace?: string }> = [
-    ...agents.flatMap((a) => a.agentRepos.map((s) => ({ key: `${a.id} ${s.repo}`, agent: a, name: short(s.repo), repo: s.repo }))),
-    ...projectsOf(spaces).map((w) => ({ key: `${w.agent.id} ${w.id}`, agent: w.agent, name: w.title, workspace: w.id })),
+  const spaceList = projectsOf(spaces);
+  const folders: Array<{ key: string; agent: UserDTO; name: string; path: string; repo?: string; workspace?: string }> = [
+    ...agents.flatMap((a) => a.agentRepos.map((s) => ({ key: `${a.id} ${s.repo}`, agent: a, name: short(s.repo), path: s.repo, repo: s.repo }))),
+    ...spaceList.map((w) => ({ key: `${w.agent.id} ${w.id}`, agent: w.agent, name: w.title, path: w.folder, workspace: w.id })),
   ];
-  const outside = picked.project === 0 || !askable.length;
+  // With nothing picked, a question starts where the newest one ran: in its folder or folder project when it had no team.
+  const last = threads[0];
+  const lastSpace = last?.workspace ? spaceList.find((p) => p.id === last.workspace || p.also?.includes(last.workspace!)) : undefined;
+  const lastFolder = lastSpace ? `${lastSpace.agent.id} ${lastSpace.id}` : folders.find((f) => last?.repo && f.repo === last.repo)?.key;
+  const at = picked.project === undefined && last && !threadProject(last, docs, conversations) && lastFolder ? { project: 0, repo: lastFolder } : picked;
+  const outside = at.project === 0 || !askable.length;
   // The project picked, else the newest conversation's, else the first; then its repository picked, or its first.
   const project = outside
     ? undefined
-    : (askable.find((p) => p.id === picked.project) ??
+    : (askable.find((p) => p.id === at.project) ??
       askable.find((p) => threads[0] && p.id === threadProject(threads[0], docs, conversations)) ??
       askable[0]);
-  const folder = outside ? (folders.find((f) => f.key === picked.repo) ?? (picked.repo === '' ? undefined : folders[0])) : undefined;
+  const folder = outside ? (folders.find((f) => f.key === at.repo) ?? (at.repo === '' ? undefined : folders[0])) : undefined;
   const repos = project ? choicesOf(project.id) : [];
-  const repo = outside ? folder?.repo : (repos.find((r) => r === picked.repo) ?? repos[0]);
+  // A team's question can also run in one of its agent's local folders, with the team's board in its brief.
+  const local = project ? folders.filter((f) => f.agent.id === agentIn(project.id)?.id && !(f.repo && repos.includes(f.repo))) : [];
+  // A folder's key holds a space, which no repository's name does, so one value names either.
+  const inFolder = local.find((f) => f.key === at.repo);
+  const where = folder ?? inFolder;
+  const repo = outside ? folder?.repo : inFolder ? inFolder.repo : (repos.find((r) => r === at.repo) ?? repos[0]);
   const agent = folder?.agent ?? (outside ? agents[0] : project && agentIn(project.id));
   const { list, harness, pick } = useHarnessPick(agent, true);
   const [pickedModel, setModel] = useState<string>();
@@ -592,8 +605,7 @@ function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: T
         ? 'Your agent is too old to answer with no folder. Run webchat-agent setup in a terminal on your machine to update it.'
         : blockedBy(seatFor(agent, repo ?? ''));
   const loading = !!project && !linked[project.id];
-  // Until a project's repositories load, the box speaks of code, as most questions are about it.
-  const code = !!repo || loading;
+  const target = project?.name ?? folder?.name;
 
   async function ask(text: string) {
     try {
@@ -605,7 +617,7 @@ function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: T
           ...(effort && { effort }),
           own: true,
           mode,
-          ...(folder?.workspace && { workspace: folder.workspace }),
+          ...(where?.workspace && { workspace: where.workspace }),
         }),
       );
     } catch (err) {
@@ -661,7 +673,7 @@ function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: T
             <Box
               name="agents:ask"
               pill
-              placeholder={code ? 'Ask about your code' : project ? 'Ask about your team' : 'Ask anything'}
+              placeholder={target ? `Ask in ${target}…` : 'Ask anything'}
               canSend={!blocked && !loading}
               onSend={ask}
               model={modelButton}
@@ -669,41 +681,63 @@ function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: T
           </div>
           {(project || (outside && agent)) && (
             <div className="agents-where agents-new-where">
-              <span>
-                <FolderIcon width={16} height={16} />
-                <select aria-label="Team" value={String(project?.id ?? 0)} onChange={(e) => setPicked({ project: Number(e.target.value) })}>
-                  {askable.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                  <option value={0}>No team</option>
-                </select>
-              </span>
-              <span>
-                <BranchIcon />
-                {project ? (
-                  <select aria-label="Repository" value={repo ?? ''} onChange={(e) => setPicked({ project: project.id, repo: e.target.value })}>
-                    {repos.map((r) => (
-                      <option key={r} value={r}>
-                        {r ? short(r) : 'Its board'}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <select aria-label="Folder" value={folder?.key ?? ''} onChange={(e) => setPicked({ project: 0, repo: e.target.value })}>
+              {/* One picker for both homes a chat can have: a team, or a project that is a folder on the agent's machine (R-085). */}
+              <span className="agents-pick" title={folder?.path}>
+                {project ? <UsersIcon width={16} height={16} /> : <FolderIcon width={16} height={16} />}
+                <select
+                  aria-label="Team or project"
+                  value={project ? String(project.id) : `f:${folder?.key ?? ''}`}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setPicked(v.startsWith('f:') ? { project: 0, repo: v.slice(2) } : { project: Number(v) });
+                  }}
+                >
+                  {askable.length > 0 && (
+                    <optgroup label="Teams">
+                      {askable.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  <optgroup label="Projects">
                     {folders.map((f) => (
-                      <option key={f.key} value={f.key}>
+                      <option key={f.key} value={`f:${f.key}`}>
                         {f.name}
                       </option>
                     ))}
-                    <option value="">No folder</option>
-                  </select>
-                )}
+                  </optgroup>
+                  <option value="f:">No team</option>
+                </select>
+                <DownIcon className="agents-pick-arrow" />
               </span>
+              {project && (
+                <span className="agents-pick" title={inFolder?.path}>
+                  {inFolder ? <FolderIcon width={16} height={16} /> : repo ? <BranchIcon /> : <BoardIcon />}
+                  <select aria-label="Repository or folder" value={inFolder?.key ?? repo ?? ''} onChange={(e) => setPicked({ project: project.id, repo: e.target.value })}>
+                    {repos.filter(Boolean).map((r) => (
+                      <option key={r} value={r}>
+                        {short(r)}
+                      </option>
+                    ))}
+                    {local.length > 0 && (
+                      <optgroup label="Local folders">
+                        {local.map((f) => (
+                          <option key={f.key} value={f.key}>
+                            {f.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                    {repos.includes('') && <option value="">Board only</option>}
+                  </select>
+                  <DownIcon className="agents-pick-arrow" />
+                </span>
+              )}
               {agent && (
-                <span>
-                  <LaptopIcon />
+                <span title="Its agent: one per machine, with its own account">
+                  <BotIcon />
                   {agent.displayName}
                 </span>
               )}

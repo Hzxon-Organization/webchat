@@ -913,6 +913,33 @@
   flex: 1;
 }
 
+/* A picker under a new question reads as one: an arrow, and an outline under a pointer. :where keeps
+   the phone's chip padding and radius. */
+.agents-new-where :where(.agents-pick) {
+  position: relative;
+  padding-inline: 6px;
+  border-radius: 8px;
+}
+
+.agents-pick select {
+  padding-right: 16px;
+}
+
+.agents-where .agents-pick-arrow {
+  position: absolute;
+  right: 6px;
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+}
+
+@media (hover: hover) {
+  .agents-new-where .agents-pick:hover,
+  .agents-new-where .agents-pick:focus-within {
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+}
+
 .agents-mode {
   display: inline-flex;
   align-items: center;
