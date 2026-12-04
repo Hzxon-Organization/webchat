@@ -1,3 +1,4 @@
+import { type FileDTO } from './files.js';
 
 /** The board stops waiting on a request that no agent answers in this long (D-100). */
 export const RUN_PICKUP_MS = 30 * 60_000;
@@ -149,13 +150,14 @@ export type PromptDTO =
   // `resume` goes on with a session a terminal started in the folder, by its id (R-072).
   // `agent` names the agent a message in a group or a channel mentions, which answers there (R-078).
   // `workspace` names a folder of the agent's own list in place of a repository (R-085, D-185).
-  | { kind: 'prompt'; agent?: number; repo?: string; workspace?: string; sentAt: number; project?: number; harness?: string; asks?: true; own?: true; events?: true; card?: CardAskDTO; model?: string; effort?: string; mode?: PermissionMode; resume?: string }
+  // `files` are photos and files the owner attached, which the agent saves for the turn to read (R-092).
+  | { kind: 'prompt'; agent?: number; repo?: string; workspace?: string; sentAt: number; project?: number; harness?: string; asks?: true; own?: true; events?: true; card?: CardAskDTO; model?: string; effort?: string; mode?: PermissionMode; resume?: string; files?: FileDTO[] }
   // A batch of the session's steps, in a message of kind `events` (R-072).
   | { kind: 'events'; to: string; events: SessionEventDTO[]; about?: SessionAboutDTO }
   // `handover` asks for a summary to hand the session to another harness, or, with the summary as
   // the user saw and edited it, hands it over (D-156). With `own`, the new session runs in the
   // user's own setup or restricted, so the same harness can switch setup (D-162).
-  | { kind: 'reply'; to: string; sentAt: number; card?: CardAskDTO; model?: string; effort?: string; mode?: PermissionMode; handover?: { harness: string; summary?: string; own?: boolean } }
+  | { kind: 'reply'; to: string; sentAt: number; card?: CardAskDTO; model?: string; effort?: string; mode?: PermissionMode; files?: FileDTO[]; handover?: { harness: string; summary?: string; own?: boolean } }
   // The summary a harness wrote for handing its session over, which the user reads and may edit (D-156).
   // `own` names the setup a switch hands over to (D-162).
   | { kind: 'summary'; to: string; harness: string; own?: boolean }

@@ -178,6 +178,8 @@ export interface SendMessageInput {
   kind?: Exclude<MessageKind, 'github'>;
   /** The upload a photo or file message names, which the server then keeps (R-005). */
   fileId?: string;
+  /** The uploads a message to a coding agent names, each kept as `fileId` keeps its one (R-092). */
+  fileIds?: string[];
 }
 
 /** A new project, with the key of its first channel, #general, wrapped for every member. */

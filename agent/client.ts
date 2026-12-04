@@ -15,6 +15,7 @@ import {
   decryptDoc,
   deriveAccountSecrets,
   encryptDoc,
+  decryptFile,
   encryptFile,
   encryptMessage,
   importIdentity,
@@ -34,7 +35,9 @@ import {
 import { cardSections } from '../shared/board.ts';
 import { Keyring } from '../shared/keyring.ts';
 import {
+  fileTypeOf,
   PAIRING_TTL_MS,
+  type FileDTO,
   type BootstrapDTO,
   type ConfigDTO,
   type ConversationDTO,
@@ -508,6 +511,19 @@ export class AgentClient {
     const res = await fetch(new URL(url, this.api.baseUrl), { method: 'PUT', body: sealed.data, signal: AbortSignal.timeout(5 * 60_000) }).catch(() => null);
     if (!res?.ok) throw new ApiError(res?.status ?? 0, 'The file did not upload.');
     return { id, key: sealed.key };
+  }
+
+  /**
+   * Downloads and decrypts a file a message names, and checks that its first bytes match the type its
+   * name claims, as the page does: a file that does not is refused (D-123, R-092).
+   */
+  async downloadFile(file: FileDTO) {
+    const { url } = await this.request<{ url: string }>('GET', `/files/${file.id}`);
+    const res = await fetch(new URL(url, this.api.baseUrl), { signal: AbortSignal.timeout(5 * 60_000) }).catch(() => null);
+    if (!res?.ok) throw new ApiError(res?.status ?? 0, `${file.name} did not download.`);
+    const plain = await decryptFile(file.key, new Uint8Array(await res.arrayBuffer()));
+    if (fileTypeOf(file.name, plain) !== file.type) throw new Error(`${file.name} was refused: its contents do not match its name.`);
+    return plain;
   }
 
   /** Decrypts a doc revision and checks its author's signature. Null when either fails. */

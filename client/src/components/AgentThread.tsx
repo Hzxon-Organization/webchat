@@ -1,7 +1,7 @@
 // One conversation with the user's coding agent, as the Coding agents pane shows it and, for a card's
 // run, the card's peek beside the card (the card-run-in-peek decision, proposed in #259).
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { LIMITS, listsFiles, switchesSetup, takesControls, type RunRequest, type SessionEventDTO, type UserDTO } from '../../../shared/types';
+import { FILE_EXTENSIONS, FILE_TYPE_LIST, LIMITS, listsFiles, switchesSetup, takesControls, takesFiles, type RunRequest, type SessionEventDTO, type UserDTO } from '../../../shared/types';
 import { blockedBy, folderName, THREAD_STATE, threadProject, useAgentChat, WAKE, type Seat, type Thread } from '../agents';
 import { KIND_NAMES } from '../board';
 import { answerPermit, askClone, askFiles, askFix, cancelRun, discardMessage, loadSteps, retryMessage, saveDraft, tellAgent } from '../chat';
@@ -11,9 +11,10 @@ import { Banner } from '../ui/Banner';
 import { IconButton } from '../ui/IconButton';
 import { List, ListItem } from '../ui/List';
 import styles from './Agents.module.css';
-import { FileBubble, useAutoGrow, useDraft } from './ChatView';
+import { AttachmentChip, FileBubble, useAutoGrow, useDraft } from './ChatView';
 import { formatAgo, formatTime } from './format';
-import { AlertIcon, BotIcon, FolderIcon, SendIcon, StopIcon } from './icons';
+import { AlertIcon, BotIcon, FolderIcon, PlusIcon, SendIcon, StopIcon } from './icons';
+import { prepareFile, type Attachment } from '../files';
 import { AgentDraft } from './AgentDraft';
 import { Markdown } from './Markdown';
 import { QuestionCard } from './AgentAsks';
@@ -65,7 +66,9 @@ export function Box(props: {
   name: string;
   placeholder: string;
   canSend: boolean;
-  onSend: (text: string) => Promise<unknown>;
+  onSend: (text: string, attachments: Attachment[]) => Promise<unknown>;
+  /** Offers to attach photos and files, which only an agent with `AGENT_LEVEL.attaches` saves (R-092). */
+  attach?: boolean;
   stop?: { stopping: boolean; onStop: () => void };
   /** The harness's own commands and skills, offered after a slash (R-072). */
   commands?: string[];
@@ -76,9 +79,19 @@ export function Box(props: {
   model?: ReactNode;
   pill?: boolean;
 }) {
-  const { name, placeholder, canSend, onSend, stop, commands, files, onWant, model, pill } = props;
+  const { name, placeholder, canSend, onSend, stop, commands, files, onWant, model, pill, attach } = props;
   const [text, edit] = useDraft(name);
   const input = useRef<HTMLTextAreaElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const [attached, setAttached] = useState<Attachment[]>([]);
+  const [problem, setProblem] = useState<string>();
+  async function add(picked: File[]) {
+    const room = LIMITS.promptFiles - attached.length;
+    const results = await Promise.allSettled(picked.slice(0, room).map(prepareFile));
+    const refused = results.find((r) => r.status === 'rejected');
+    setProblem(refused ? (refused.reason as Error).message : picked.length > room ? `A message carries at most ${LIMITS.promptFiles} files.` : undefined);
+    setAttached((a) => [...a, ...results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))]);
+  }
   useAutoGrow(input, text);
   // A prompt that needs a second line stacks over the controls and takes the box's whole width. It
   // stays so until the box is empty, since the wider text would fit one line again and flip back.
@@ -89,9 +102,14 @@ export function Box(props: {
   }, [text, pill, tall]);
   function send() {
     if (!text.trim() || !canSend) return;
+    const sent = attached;
     edit('');
-    // Text that could not even be kept as an unsent message comes back into the box.
-    onSend(text).catch(() => edit(text));
+    setAttached([]);
+    // Text that could not even be kept as an unsent message comes back into the box, and so do files that did not upload.
+    onSend(text, sent).catch(() => {
+      edit(text);
+      setAttached(sent);
+    });
   }
   // A slash and a word offer the commands that start with it, and `@` before the caret the files
   // that hold what follows it; a space ends either offer, and so does Escape until the text changes.
@@ -140,7 +158,27 @@ export function Box(props: {
         ))}
       </List>
     )}
+    {problem && <Banner status="warning" title={problem} />}
+    {attached.map((a, i) => (
+      <AttachmentChip key={i} attachment={a} onRemove={() => setAttached(attached.filter((x) => x !== a))} />
+    ))}
     <div className={pill ? `composer-row agents-pill${tall ? ' is-tall' : ''}` : 'composer-row'}>
+      {attach && (
+        <>
+          <IconButton variant="ghost" size="sm" label="Attach photos or files" icon={<PlusIcon />} onClick={() => picker.current?.click()} />
+          <input
+            ref={picker}
+            type="file"
+            hidden
+            multiple
+            accept={[...FILE_EXTENSIONS, ...FILE_TYPE_LIST].join(',')}
+            onChange={(e) => {
+              void add([...(e.target.files ?? [])]);
+              e.target.value = '';
+            }}
+          />
+        </>
+      )}
       <textarea
         ref={input}
         rows={1}
@@ -154,6 +192,12 @@ export function Box(props: {
         }}
         onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
         onKeyDown={onKeyDown}
+        onPaste={(e) => {
+          // Text copied from an office app comes with a picture of itself; the text is what was meant.
+          if (!attach || !e.clipboardData.files.length || e.clipboardData.types.includes('text/plain')) return;
+          e.preventDefault();
+          void add([...e.clipboardData.files]);
+        }}
       />
       {model}
       {/* One round button: it stops a running turn while the box is empty, and sends otherwise (R-072). */}
@@ -337,7 +381,10 @@ export function AgentThread({
             <>
                   {/* A review is teammates' text that would run with the owner's login, so nothing of it hides in Markdown. */}
                   {mine || message.run?.kind === 'review' || message.permit?.kind === 'question' ? (
-                    <span className="bubble-text">{message.text}</span>
+                    <>
+                      {message.prompt && 'files' in message.prompt && message.prompt.files?.map((f) => <FileBubble key={f.id} file={f} sentAt={message.createdAt} />)}
+                      <span className="bubble-text">{message.text}</span>
+                    </>
                   ) : message.prompt?.kind === 'summary' ? (
                     <Summary thread={thread} message={message} />
                   ) : message.prompt?.kind === 'answer' && message.prompt.card ? (
@@ -582,13 +629,14 @@ export function AgentThread({
               }
               canSend={!blocked && !working && !asking}
               // While a review waits, a reply is the go for it too, unless the owner said Not now.
-              onSend={(text) =>
+              onSend={(text, attachments) =>
                 request
                   ? askFix(thread.conversationId, request.id, text, notNow ? undefined : review?.id)
                   : inForm
                     ? inForm(text)
-                    : tellAgent(thread.conversationId, thread.root, 'reply', text, choice)
+                    : tellAgent(thread.conversationId, thread.root, 'reply', text, choice, attachments)
               }
+              attach={!request && !inForm && takesFiles(agent?.protocol ?? 0)}
               stop={working || asking ? { stopping, onStop: stop } : undefined}
               commands={thread.about?.commands ?? (thread.harness ? fileList.commands?.[thread.harness] : undefined)}
               files={fileList.files}

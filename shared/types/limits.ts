@@ -80,6 +80,8 @@ export const LIMITS = {
   previewLength: 600,
   /** Days the server keeps a file's ciphertext; the message stays. */
   fileDays: 7,
+  /** Photos and files one message to a coding agent carries (R-092). */
+  promptFiles: 10,
   uploadsPerMonth: UPLOADS_PER_MONTH,
   storedBytes: STORED_BYTES,
   /** Each person's share of both, so one looping client cannot fill the store for everyone (D-123). */

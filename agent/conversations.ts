@@ -9,7 +9,8 @@
 // gets a talk-only turn of its own, which keeps no conversation (R-079).
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
-import { LIMITS, type CardAskDTO, type CardDraftDTO, type ConversationDTO, type MessageDTO, type PermissionMode } from '../shared/types.ts';
+import path from 'node:path';
+import { LIMITS, type CardAskDTO, type CardDraftDTO, type ConversationDTO, type FileDTO, type MessageDTO, type PermissionMode } from '../shared/types.ts';
 import { fence, OWNER } from './briefs.ts';
 import type { AgentClient, OpenedMessage } from './client.ts';
 import { messageOf, REQUEST_TTL_MS } from './runs.ts';
@@ -64,6 +65,8 @@ export interface Conversation {
   pulls?: string;
   /** In a group or a channel, the newest message a turn has read of the chat, so the next reads only what came after (R-078). */
   read?: number;
+  /** The folder that holds the photos and files its owner attached, which its turns may read and its end removes (R-092). */
+  attachments?: string;
 }
 
 /** One turn: the owner's words in, the answer out, with drafts when they asked for them. Where the background Claude runs. */
@@ -198,7 +201,7 @@ export class Conversations {
       conversation.prompt = handoverBrief(handover.summary);
       return this.turn(conversation, conversation.prompt);
     }
-    return this.turn(conversation, text, prompt.card, handover, mention);
+    return this.turn(conversation, text, prompt.card, handover, mention, 'files' in prompt ? prompt.files : undefined);
   }
 
   /**
@@ -206,7 +209,7 @@ export class Conversations {
    * `handover`, the turn writes the summary for that harness, which goes to the owner to read and edit first (D-156).
    * `mention` names the message that mentioned the agent in a group or a channel (R-078).
    */
-  private turn(conversation: Conversation, input: string, card?: CardAskDTO, handover?: Handover, mention?: number) {
+  private turn(conversation: Conversation, input: string, card?: CardAskDTO, handover?: Handover, mention?: number, files?: FileDTO[]) {
     const turns = this.turns.get(conversation.root) ?? { chain: Promise.resolve(), stops: new Set<AbortController>() };
     this.turns.set(conversation.root, turns);
     const stop = new AbortController();
@@ -217,7 +220,8 @@ export class Conversations {
         conversation.working = true;
         await this.save();
         // Until a turn has answered, each turn starts afresh with the prompt and what came since.
-        const words = conversation.answered || input === conversation.prompt ? input : `${conversation.prompt}\n\n${input}`;
+        const said = conversation.answered || input === conversation.prompt ? input : `${conversation.prompt}\n\n${input}`;
+        const words = files?.length ? `${said}\n\n${await this.attach(conversation, files)}` : said;
         const where = this.client.conversations.get(conversation.chat)?.type === 'channel' ? 'a channel' : 'a group';
         const asked = handover ? summaryAsk(handover) : mention ? await this.inChat(conversation, mention, `Your owner mentions you in ${where} of their team, where every member reads your answer. Draft no cards there. Their words:`, words) : words;
         const { reply, drafts = [] } = await this.answer({ conversation, input: asked, resume: conversation.answered, signal: stop.signal, card });
@@ -328,6 +332,25 @@ export class Conversations {
   }
 
   /**
+   * Saves the files a message carries in the conversation's own folder under the agent's, never the
+   * owner's checkout, and says where they are, in words the turn reads (R-092).
+   */
+  private async attach(conversation: Conversation, files: FileDTO[]) {
+    conversation.attachments ??= path.join(path.dirname(this.file), 'attachments', conversation.root);
+    await fs.mkdir(conversation.attachments, { recursive: true });
+    const dir = conversation.attachments;
+    const saved = await Promise.all(
+      files.map(async (file) => {
+        // The id keeps two files of one name apart; the name is the owner's, so only its last part counts.
+        const where = path.join(dir, `${file.id.slice(0, 8)}-${path.basename(file.name).replace(/^\.+/, '')}`);
+        await fs.writeFile(where, await this.client.downloadFile(file));
+        return `- ${where}`;
+      }),
+    );
+    return ['Your owner attached these files, saved for you to read:', ...saved].join('\n');
+  }
+
+  /**
    * Ends the conversations their owner left for a day, and removes their scratch copies, again on a
    * later sweep if a removal failed. An ended one stays on disk for a week, so a late reply hears
    * that it ended.
@@ -339,6 +362,11 @@ export class Conversations {
         conversation.ended = changed = true;
         this.onEnd(conversation);
         this.turns.delete(conversation.root);
+      }
+      if (conversation.ended && conversation.attachments) {
+        await fs.rm(conversation.attachments, { recursive: true, force: true });
+        delete conversation.attachments;
+        changed = true;
       }
       if (conversation.ended && conversation.scratch) {
         await this.drop(conversation.scratch);

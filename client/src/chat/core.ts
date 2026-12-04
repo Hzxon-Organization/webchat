@@ -805,7 +805,7 @@ const sealAndSend = (
 ): Promise<MessageDTO> =>
   withChatKey(conversationId, async (key, keyId) => {
     const envelope = await keyring.seal(key, keyId, { conversationId, ...meta }, content);
-    const message = await api.sendMessage(conversationId, { envelope, ...meta, fileId: content.file?.id });
+    const message = await api.sendMessage(conversationId, { envelope, ...meta, fileId: content.file?.id, fileIds: content.prompt && 'files' in content.prompt ? content.prompt.files?.map((f) => f.id) : undefined });
     // This device knows what it sent, so it never needs to decrypt it.
     keyring.rememberContent(message.id, { conversationId, senderId: meId, ...meta }, envelope, content);
     // In the desktop app, an agent of the user's in the chat gets it at once, not at its next check-in (R-077).
@@ -965,14 +965,25 @@ export async function sendContent(conversationId: number, content: MessageConten
  * would cut a slow upload after a minute (D-077).
  */
 async function uploadFile(entry: StoredUnsent, blob: Blob) {
-  const sealed = await encryptFile(new Uint8Array(await blob.arrayBuffer()));
-  const { id, url } = await api.uploadAddress(entry.conversationId, sealed.data.length);
-  const res = await fetch(url, { method: 'PUT', body: sealed.data }).catch(() => null);
-  if (!res?.ok) throw new ApiError(res?.status ?? 0, 'The file did not upload. Check your connection and try again.');
-  entry.content.file = { ...entry.content.file!, id, key: sealed.key };
+  entry.content.file = { ...entry.content.file!, ...(await upload(entry.conversationId, blob)) };
   // Only while this tab keeps it: a sign-out meanwhile removed it, plain bytes and all (D-051).
   if (unsent.has(entry.clientId)) keystore.setUnsent(entry).catch(() => undefined);
 }
+
+async function upload(conversationId: number, blob: Blob) {
+  const sealed = await encryptFile(new Uint8Array(await blob.arrayBuffer()));
+  const { id, url } = await api.uploadAddress(conversationId, sealed.data.length);
+  const res = await fetch(url, { method: 'PUT', body: sealed.data }).catch(() => null);
+  if (!res?.ok) throw new ApiError(res?.status ?? 0, 'The file did not upload. Check your connection and try again.');
+  return { id, key: sealed.key };
+}
+
+/**
+ * Uploads the photos and files of a message to a coding agent before it is sent, which then names
+ * them all in its sealed prompt (R-092). A retry later than an hour finds them gone.
+ */
+export const uploadAll = (conversationId: number, attachments: Attachment[]) =>
+  Promise.all(attachments.map(async ({ blob, file }) => ({ ...file, ...(await upload(conversationId, blob)) })));
 
 /** Sends a photo or file (R-005) as a message of its own. Its text says the same in words. */
 export function sendFile(conversationId: number, { blob, file }: Attachment, urgent: boolean, replyTo: QuotedMessage | null) {

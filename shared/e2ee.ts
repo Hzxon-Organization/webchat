@@ -607,7 +607,7 @@ export function readPrompt(raw: Record<string, unknown> | undefined): PromptDTO 
     if ((raw.repo !== undefined && !repo) || !isId(raw.sentAt)) return;
     const workspace = typeof raw.workspace === 'string' && WORKSPACE_ID.test(raw.workspace) ? raw.workspace : undefined;
     const harness = short(raw.harness, LIMITS.harnessFieldLength);
-    return { kind: 'prompt', sentAt: raw.sentAt, ...(isId(raw.agent) && { agent: raw.agent }), ...(repo && { repo }), ...(workspace && { workspace }), ...(isId(raw.project) && { project: raw.project }), ...(harness && { harness }), ...(raw.asks === true && { asks: true as const }), ...(raw.own === true && { own: true as const }), ...(raw.events === true && { events: true as const }), ...readCardAsk(raw.card), ...readControls(raw), ...(typeof raw.resume === 'string' && SESSION_ID.test(raw.resume) && { resume: raw.resume }) };
+    return { kind: 'prompt', sentAt: raw.sentAt, ...(isId(raw.agent) && { agent: raw.agent }), ...(repo && { repo }), ...(workspace && { workspace }), ...(isId(raw.project) && { project: raw.project }), ...(harness && { harness }), ...(raw.asks === true && { asks: true as const }), ...(raw.own === true && { own: true as const }), ...(raw.events === true && { events: true as const }), ...readCardAsk(raw.card), ...readControls(raw), ...readFiles(raw.files), ...(typeof raw.resume === 'string' && SESSION_ID.test(raw.resume) && { resume: raw.resume }) };
   }
   const to = short(raw?.to, 64);
   if (!raw || !to) return;
@@ -616,7 +616,7 @@ export function readPrompt(raw: Record<string, unknown> | undefined): PromptDTO 
     const harness = short(handover?.harness, LIMITS.harnessFieldLength);
     const summary = short(handover?.summary, LIMITS.messageLength);
     const own = typeof handover?.own === 'boolean' ? handover.own : undefined;
-    return isId(raw.sentAt) ? { kind: raw.kind, to, sentAt: raw.sentAt, ...readCardAsk(raw.card), ...readControls(raw), ...(harness && { handover: { harness, ...(summary !== undefined && { summary }), ...(own !== undefined && { own }) } }) } : undefined;
+    return isId(raw.sentAt) ? { kind: raw.kind, to, sentAt: raw.sentAt, ...readCardAsk(raw.card), ...readControls(raw), ...readFiles(raw.files), ...(harness && { handover: { harness, ...(summary !== undefined && { summary }), ...(own !== undefined && { own }) } }) } : undefined;
   }
   if (raw.kind === 'summary') {
     const harness = short(raw.harness, LIMITS.harnessFieldLength);
@@ -945,6 +945,12 @@ function readFile(raw: Record<string, unknown> | undefined): FileDTO | undefined
   const preview = short(raw.preview, LIMITS.previewLength);
   if (preview && PREVIEW.test(preview)) file.preview = preview;
   return file;
+}
+
+/** The files a prompt or reply carries, each of the right shape, at most `LIMITS.promptFiles` (R-092). */
+function readFiles(raw: unknown): { files?: FileDTO[] } {
+  const files = Array.isArray(raw) ? raw.slice(0, LIMITS.promptFiles).flatMap((f) => readFile(f as Record<string, unknown>) ?? []) : [];
+  return files.length ? { files } : {};
 }
 
 /** Keeps the parts of decrypted content that have the right shape. The sender signed it, so it is not tampered. */

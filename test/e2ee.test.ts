@@ -205,6 +205,11 @@ describe('end-to-end encryption', () => {
     assert.deepEqual(await decryptContent(key, alice.identity.publicKeys.sign, plainMeta, await encryptMessage(key, keyId, alice.identity.signPrivate, plainMeta, link)), link);
     const bad = { ...link, link: { ...link.link, workspace: '../x' } };
     assert.equal((await decryptContent(key, alice.identity.publicKeys.sign, plainMeta, await encryptMessage(key, keyId, alice.identity.signPrivate, plainMeta, bad))).link, undefined);
+    // A prompt's files are sealed with it, and one of a type off the list is dropped (R-092).
+    const png = { id: 'AAAAAAAAAAAAAAAAAAAAAA', key: 'A'.repeat(43), name: 'shot.png', type: 'image/png', size: 4 };
+    const asked = { text: 'What is this?', prompt: { kind: 'prompt' as const, sentAt: 1, files: [png, { ...png, name: 'x.exe', type: 'application/x-msdownload' }] } };
+    const openedAsk = await decryptContent(key, alice.identity.publicKeys.sign, plainMeta, await encryptMessage(key, keyId, alice.identity.signPrivate, plainMeta, asked));
+    assert.deepEqual(openedAsk.prompt, { kind: 'prompt', sentAt: 1, files: [png] });
 
     const reply = { text: 'Yes', replyTo: { id: 12, senderId: bob.id, text: 'x'.repeat(500) } };
     const plain = { ...meta, kind: undefined };
