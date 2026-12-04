@@ -245,7 +245,7 @@ export interface PullDetailsDTO {
   /** The first changed files, and how many there are in all. */
   files: { total: number; list: Array<{ path: string; additions: number; deletions: number }> };
   /** The merge methods the repository allows, in GitHub's order (R-097). */
-  methods: MergePullInput['method'][];
+  methods: MergeMethod[];
   /** The repository allows auto-merge. */
   autoMerge: boolean;
   /** Who turned auto-merge on, '' when GitHub does not say, or null while it is off. */
@@ -254,8 +254,8 @@ export interface PullDetailsDTO {
   mergeable: boolean;
 }
 
+export const MERGE_METHODS = ['squash', 'merge', 'rebase'] as const;
+export type MergeMethod = (typeof MERGE_METHODS)[number];
+
 /** What the merge box asks GitHub for: mark a draft ready, merge now, or merge once checks pass. */
-export interface MergePullInput {
-  action: 'ready' | 'merge' | 'auto';
-  method: 'squash' | 'merge' | 'rebase';
-}
+export type MergePullInput = { action: 'ready' } | { action: 'merge' | 'auto'; method: MergeMethod };

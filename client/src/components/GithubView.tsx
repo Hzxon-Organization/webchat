@@ -13,7 +13,7 @@ import { api } from '../api';
 import { boardDocs, runnerOf } from '../board';
 import { boardCards } from '../docs';
 import { connectGithub, disconnectGithub, refreshGithub, setGithubNotify } from '../github';
-import { actions, useAppState } from '../store';
+import { actions, useAppState, type PullRef } from '../store';
 import { Dialog } from './Dialog';
 import { formatAgo } from './format';
 import { PullDetails } from './PullDetails';
@@ -188,8 +188,11 @@ function Face({ login, label = login ?? 'Unknown' }: { login: string | null; lab
 /**
  * The team's board cards the pull requests belong to, found once each time the board changes: a
  * card whose status names the pull request, or whose id the title starts with, for a repository the
- * team links (D-050, D-191). Each maps "owner/name#N", in lower case, to a function that opens the card's peek.
+ * team links (D-050, D-191). Each maps its `pullKey` to a function that opens the card's peek.
  */
+/** A card's status may spell the repository in other case than GitHub does. */
+const pullKey = (pull: PullRef) => `${pull.repo}#${pull.number}`.toLowerCase();
+
 function usePeeks(pulls: PullRequestDTO[], projectId: number, repos: string[]) {
   const docs = useAppState((s) => s.docs);
   const conversations = useAppState((s) => s.conversations);
@@ -210,7 +213,7 @@ function usePeeks(pulls: PullRequestDTO[], projectId: number, repos: string[]) {
       if (!linked.split(',').includes(pull.repo.toLowerCase())) continue;
       const [, kind, number] = /^([KRQD])-(\d+)\b/.exec(pull.title) ?? [];
       const card = cards.find((c) => runnerOf(c.status) === `${pull.repo}#${pull.number}` || (c.kind === kind && c.number === Number(number)));
-      if (card) peeks.set(`${pull.repo}#${pull.number}`.toLowerCase(), () => actions.setBoardOpen(projectId, card.id));
+      if (card) peeks.set(pullKey(pull), () => actions.setBoardOpen(projectId, card.id));
     }
     return peeks;
   }, [pulls, cards, linked, projectId]);
@@ -517,7 +520,7 @@ function Pulls({
           }}
         />
       )}
-      {githubPull && <PullDetails pull={githubPull} onClose={() => actions.setGithubPull(null)} peek={peeks.get(githubPull.toLowerCase())} />}
+      {githubPull && <PullDetails pull={githubPull} onClose={() => actions.setGithubPull(null)} peek={peeks.get(pullKey(githubPull))} />}
       {settings && (
         <Dialog title="Pull request alerts" onClose={() => setSettings(false)}>
           <Settings account={account} />
@@ -611,7 +614,7 @@ function PullCard({
         aria-haspopup="dialog"
         onClick={(e) => {
           e.preventDefault();
-          actions.setGithubPull(`${pull.repo}#${pull.number}`);
+          actions.setGithubPull({ repo: pull.repo, number: pull.number });
         }}
       >
         <small>

@@ -18,6 +18,7 @@ import {
   type GithubEventKind,
   type PullCheckDTO,
   type PullChecks,
+  MERGE_METHODS,
   type MergePullInput,
   type PullDetailsDTO,
   type PullListsDTO,
@@ -240,7 +241,6 @@ function checkOf(node: CheckNode): PullCheckDTO {
   return { name: node.name, state, url: node.detailsUrl };
 }
 
-const MERGE_METHODS = ['squash', 'merge', 'rebase'] as const;
 const MERGE_MUTATIONS: Record<MergePullInput['action'], string> = {
   ready: 'mutation Ready($id: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $id }) { clientMutationId } }',
   merge:
@@ -332,6 +332,10 @@ function checksOf(state: string | undefined): PullChecks {
   return null;
 }
 
+/** Who still has to review: GitHub logins, without the teams and the reviewers the token cannot see. */
+const reviewersOf = (node: Pick<PullNode, 'reviewRequests'>) =>
+  (node.reviewRequests?.nodes ?? []).flatMap((request) => (request?.requestedReviewer?.login ? [request.requestedReviewer.login] : []));
+
 /** Turns GitHub's answer into the app's shape. Search results that are not pull requests come back empty and are dropped. */
 function toPulls(list: { nodes: Array<PullNode | null> | null } | null): PullRequestDTO[] {
   return (list?.nodes ?? []).flatMap((node) => {
@@ -353,10 +357,7 @@ function toPulls(list: { nodes: Array<PullNode | null> | null } | null): PullReq
         additions: node.additions,
         deletions: node.deletions,
         updatedAt: Date.parse(node.updatedAt),
-        reviewers: (node.reviewRequests?.nodes ?? []).flatMap((request) => {
-          const name = request?.requestedReviewer?.login;
-          return name ? [name] : [];
-        }),
+        reviewers: reviewersOf(node),
         assignees: (node.assignees?.nodes ?? []).flatMap((user) => (user ? [user.login] : [])),
         approvedBy: (node.latestReviews?.nodes ?? []).flatMap((review) =>
           review?.state === 'APPROVED' && review.author ? [review.author.login] : [],
@@ -815,7 +816,7 @@ export function createGithub(db: Db, push: Push, config: Config) {
         reviews: (pull.latestReviews?.nodes ?? []).flatMap((review) =>
           review?.author && VERDICTS[review.state] ? [{ login: review.author.login, state: VERDICTS[review.state]! }] : [],
         ),
-        requested: (pull.reviewRequests?.nodes ?? []).flatMap((request) => (request?.requestedReviewer?.login ? [request.requestedReviewer.login] : [])),
+        requested: reviewersOf(pull),
         comments: {
           total: pull.comments.totalCount,
           list: (pull.comments.nodes ?? []).flatMap((c) => (c ? [{ author: c.author?.login ?? null, body: c.body, at: Date.parse(c.createdAt), url: c.url }] : [])),
@@ -834,7 +835,7 @@ export function createGithub(db: Db, push: Push, config: Config) {
      */
     async mergePull(userId: number, id: string, input: MergePullInput) {
       const { token } = await tokenOf(userId);
-      const { errors } = await graphql(token, MERGE_MUTATIONS[input.action], { id, ...(input.action !== 'ready' && { method: input.method.toUpperCase() }) });
+      const { errors } = await graphql(token, MERGE_MUTATIONS[input.action], { id, ...('method' in input && { method: input.method.toUpperCase() }) });
       if (errors.length) throw new GithubError(`GitHub refused it: ${errors[0]!.message}`);
       await poll(userId, MANUAL_POLL_INTERVAL_MS);
     },
