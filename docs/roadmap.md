@@ -132,28 +132,9 @@ repository is said in the chat, and an app beside an install-line agent says to 
 
 ## Ready
 
-### R-096: A card's pull request opens in the Pull requests view
-
-Status: Ready.
-
-Why: a card in review names its pull request, such as `In review: o/r#21`, but the only way to see
-the description, checks and reviews is GitHub. Students jump between the two all day.
-
-Scope: a card whose status names a pull request gets an "Open pull request" button. It opens the
-project's Pull requests view with that pull request's details beside the list. A click on any
-pull request card there opens the same details. The server loads them from GitHub with the
-viewer's own token each time and keeps none: description, checks, reviews, comments and changed
-files. The line-by-line diff stays on GitHub.
-
-Constraint: the server now passes pull request descriptions and comments to the browser. List that
-in docs/security.md.
-
-Done when: the button opens the details of the card's pull request, and a test proves the route
-answers with the viewer's token and never with the token itself.
-
 ### R-097: Merge a pull request from WebChat
 
-Status: Ready. After R-096.
+Status: Ready.
 
 Why: a card in review reaches Done only through a merge on GitHub (D-167: the agent never merges).
 The owner leaves WebChat for one click.
@@ -850,3 +831,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-104: An agent's draft stays watched after someone else pushes, so its merge still finishes the card (D-200) | #454 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | R-095: Ring agents and visible pages over Server-Sent Events (D-201) | #456 |
+| R-096: A card's pull request opens in the Pull requests view, with its description, checks, reviews, comments and files | #459 |
