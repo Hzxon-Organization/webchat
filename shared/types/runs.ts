@@ -43,6 +43,10 @@ export interface RunRequest {
   harness?: string;
   /** The owner's page can show a question of the agent, so the agent may ask before an action (docs/decisions/harness-approvals.md). An older page never sets it. */
   asks?: true;
+  /** The model, effort and permission mode the owner picked for the run's turns, as a session's controls take them; none runs the harness's default model in Auto (R-094). */
+  model?: string;
+  effort?: string;
+  mode?: PermissionMode;
 }
 
 export interface RunReport {

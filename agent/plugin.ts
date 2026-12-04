@@ -490,7 +490,7 @@ export class Plugin {
     // A terminal's session goes on only in the owner's own setup, so the adapters that run it list
     // them, and a session switches into it and out (D-162).
     const sessions = own ? AGENT_LEVEL.sessions | AGENT_LEVEL.switches : 0;
-    this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | AGENT_LEVEL.attaches | asks | own | sessions | ((await signedIn()) && !(await this.noHarness()) ? AGENT_LEVEL.cards : 0);
+    this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | AGENT_LEVEL.attaches | AGENT_LEVEL.runControls | asks | own | sessions | ((await signedIn()) && !(await this.noHarness()) ? AGENT_LEVEL.cards : 0);
   }
 
   /** The work that keeps an agent awake while it goes to sleep: its running cards and questions. */
@@ -1037,7 +1037,7 @@ export class Plugin {
     const { branch, worktree } = await this.bench.prepare({ dir: folder.dir, slug: slugOf(`${request.card}-${request.title}`), taken: await this.keep.branches(folder.repo), tip: base.tip });
     const place: Place = { branch, worktree, base: base.ref, tip: base.tip };
     const session = randomUUID();
-    const ask = (resume: boolean, message: string) => this.ask(worktree, session, resume, message, CHECK, signal, harness, { taken, asks: request.asks }) as Promise<Record<string, unknown>>;
+    const ask = (resume: boolean, message: string) => this.ask(worktree, session, resume, message, CHECK, signal, harness, { taken, asks: request.asks, model: request.model, effort: request.effort, mode: request.mode }) as Promise<Record<string, unknown>>;
     const check = await afterReads(await ask(false, checkBrief(request.card, place, card, decisions, cards)), [...decisions, ...cards], (message) => ask(true, message));
     const date = new Date().toISOString().slice(0, 10);
     if (check.outcome === 'stale') {
@@ -1259,10 +1259,10 @@ export class Plugin {
     // One process takes every turn of a session, so it gets every schema the session's turns use.
     const schemas = schema === CHECK || schema === ANSWER ? [CHECK, ANSWER] : [schema];
     // A conversation's own setup and controls: a model, an effort, and a permission mode only in own setup (D-157, R-072).
-    // A card's turn runs in own setup too while the sandbox is off, in Auto, as it has no mode picker (D-165).
+    // A card's turn runs in own setup too while the sandbox is off, in the mode its request names, else Auto (D-165, R-094).
     const talk = 'taken' in who ? undefined : who;
-    const { own, mode } = talk ? { own: !!talk.own, mode: talk.mode } : turnSetup(harness.offers.knobs);
-    const { model, effort } = talk ?? {};
+    const { own, mode } = talk ? { own: !!talk.own, mode: talk.mode } : turnSetup(harness.offers.knobs, { own: false, mode: who.mode });
+    const { model, effort } = who;
     // Only a page that shows the steps asks for them; an older one would show each batch as a message (R-072).
     const steps = talk?.events ? this.steps(talk.chat, talk.to, { own, ...(talk.branch && { branch: talk.branch }) }) : undefined;
     // What the harness writes, as it writes it, only to the desktop app's page that listens as the turn starts (R-080).
@@ -1290,7 +1290,7 @@ export class Plugin {
 
   /** A turn on a card: done or paused with a note, or failed with what blocks it. */
   private async work(pull: Watched, session: string, resume: boolean, message: string, signal: AbortSignal, harness: HarnessInfo) {
-    const answer = (await this.ask(pull.worktree, session, resume, message, ANSWER, signal, harness, { taken: pull.taken, asks: pull.request.asks })) as Answer;
+    const answer = (await this.ask(pull.worktree, session, resume, message, ANSWER, signal, harness, { taken: pull.taken, asks: pull.request.asks, model: pull.request.model, effort: pull.request.effort, mode: pull.request.mode })) as Answer;
     const note = answer.note.trim().slice(0, 500);
     if (answer.outcome !== 'done' && answer.outcome !== 'decision') throw new Error(note || 'I gave up.');
     return { ...answer, note };

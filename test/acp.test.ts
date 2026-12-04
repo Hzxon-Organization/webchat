@@ -63,6 +63,12 @@ async function startMcp(config) {
 }
 let prompts = 0;
 let current;
+// Config options as Antigravity lists them, when FAKE_ACP_CONFIG is set.
+const config = env.FAKE_ACP_CONFIG && [
+  { id: 'model', category: 'model', currentValue: 'gemini-4', options: [{ value: 'gemini-4', name: 'Gemini 4' }] },
+  { id: 'thought_level', category: 'thought_level', currentValue: 'high', options: ['low', 'high'].map((value) => ({ value, name: value })) },
+  { id: 'mode', category: 'mode', currentValue: 'default', options: ['default', 'accept-edits', 'auto', 'plan'].map((value) => ({ value, name: value })) },
+];
 let authed = false;
 async function prompt(params) {
   const n = prompts++;
@@ -112,7 +118,10 @@ readline.createInterface({ input: process.stdin }).on('line', async (line) => {
       if (env.FAKE_ACP_SIGNIN && !authed) return out({ id: m.id, error: { code: -32000, message: 'Authentication required' } });
       await startMcp(m.params.mcpServers[0]);
       if (m.method === 'session/load') out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'tool_call', kind: 'read', title: 'Replayed', locations: [{ path: process.cwd() + '/old.js' }] } } });
-      return reply(m.method === 'session/new' ? { sessionId: 'acp-1' } : {});
+      return reply({ ...(m.method === 'session/new' && { sessionId: 'acp-1' }), ...(config && { configOptions: config }) });
+    case 'session/set_config_option':
+      config.find((o) => o.id === m.params.configId).currentValue = m.params.value;
+      return reply({ configOptions: config });
     case 'session/prompt': {
       current = m.id;
       const stop = await prompt(m.params);
@@ -567,6 +576,23 @@ describe('the ACP adapter', () => {
     await fs.writeFile(path.join(work, '.agents', 'mcp_config.json'), '{}');
     delete process.env.FAKE_ACP_ASK;
     assert.deepEqual(await adapter({}, { ...FAKE, refuseFiles: ['.agents/mcp_config.json'] }).turn(turn({ own: true })), { reply: 'It adds.' });
+  });
+
+  test('an own-setup turn sets the mode, model and thinking level it names, where the agent offers them (R-094)', async () => {
+    process.env.FAKE_ACP_CONFIG = '1';
+    process.env.FAKE_ACP_ANSWERS = JSON.stringify([[{ reply: 'One.' }], [{ reply: 'Two.' }]]);
+    const harness = adapter();
+    assert.deepEqual(harness.offers(), { knobs: ['own'] }, 'nothing before a session lists them');
+    const about: object[] = [];
+    await harness.turn(turn({ own: true, mode: 'acceptEdits', effort: 'low', model: 'gemini-9', about: (a) => about.push(a) }));
+    const set = async () => (await logged('in')).filter((e) => e.in === 'session/set_config_option').map((e) => [e.params.configId, e.params.value]);
+    assert.deepEqual(await set(), [['thought_level', 'low'], ['mode', 'accept-edits']], 'a model it does not list is left alone');
+    assert.deepEqual(about.at(-1), { model: 'gemini-4', mode: 'accept-edits' });
+    assert.deepEqual(harness.offers(), { knobs: ['own'], models: ['gemini-4'], efforts: { '': ['low', 'high'], 'gemini-4': ['low', 'high'] } });
+    await harness.turn(turn({ own: true, resume: true, mode: 'acceptEdits', effort: 'low', message: 'Again.' }));
+    assert.equal((await set()).length, 2, 'a value it holds already is not set again');
+    await harness.turn(turn({ session: 's2', mode: 'auto' }));
+    assert.equal((await set()).length, 2, 'a restricted turn keeps the agent\'s own mode');
   });
 
   test('Antigravity runs sandboxed only on the restricted path, as plain agy acp in own setup (D-165)', () => {

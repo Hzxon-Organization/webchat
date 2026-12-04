@@ -8,7 +8,7 @@ paths:
 Each line is a constraint the code cannot state on its own. The number names the decision in
 docs/decisions.md that explains it.
 
-- While `SANDBOX.on` is false, the default, every turn runs in its owner's own setup (`Turn.own`), a card's in `auto`. Decide own setup and mode only in `turnSetup`. The restricted path below stays behind that one switch, and `test/agent.test.ts` turns it on so its tests still run (D-165).
+- While `SANDBOX.on` is false, the default, every turn runs in its owner's own setup (`Turn.own`), a card's in its request's signed mode, else `auto` (D-199). Decide own setup and mode only in `turnSetup`. The restricted path below stays behind that one switch, and `test/agent.test.ts` turns it on so its tests still run (D-165).
 - The owner names the harness, signed, in each request; the keyholder keeps no default. A request naming none runs on the first linked harness, and a session's replies keep the harness that started it (docs/decisions/new-harness-pick.md).
 - Only a harness the owner linked runs (`SetupChoice.linked`), minus the older `off`. After an agent's first start, nothing links itself (docs/decisions/harness-linking.md).
 - With no harness linked, every request fails with `NONE_LINKED`. Test an empty list apart, since `every` is true for it (docs/decisions/harness-linking.md).
@@ -22,6 +22,7 @@ docs/decisions.md that explains it.
 - An ACP agent's command comes only from `agent/acp-agents.ts`: a file name, never a path or launcher, with args that skip the owner's settings and MCP servers unless `HARNESS_WARNING` names it. An own-setup turn leaves out those isolation args and the credential filter, never `args` itself (docs/decisions/acp-adapter.md, docs/decisions/new-hermes-unconfined.md, D-165).
 - A restricted ACP turn is refused while a `refuseFiles` entry exists in the working folder, checked before every turn. An own-setup turn is not, and a flag that confines the agent, such as `--sandbox`, goes in `isolation`, never `args` (docs/decisions/acp-adapter.md, D-165).
 - An ACP turn's text goes only over the protocol, and its answer only through `submit_answer`. Its permission requests get `judge`'s answer, or in own setup the owner's, but for `submit_answer`; never an `*_always` option (docs/decisions/harness-approvals.md, D-165).
+- An own-setup ACP turn sets its mode, model and thinking level only through `session/set_config_option`, to a value its session lists. A restricted turn sets none (D-199).
 - `refusal()` says only why this laptop cannot run a harness. `warning()` says what its sandbox lets the shell read, and stops nothing (docs/decisions/harness-rulebook.md). An ACP agent's `warning()` shows only while `SANDBOX.on`, since no harness has a sandbox otherwise (D-165).
 - A restricted Codex turn runs with each of the owner's MCP servers off by name, hooks off and `shell_environment_policy.inherit="core"`; `-c` merges and never replaces (docs/decisions/harness-approvals.md).
 - A restricted run loads of the owner's Claude setup only what their signed `setup` chose: CLAUDE.md and copies, never links, of chosen skills. Never their settings, hooks, MCP servers, plugins or permission rules (D-115).

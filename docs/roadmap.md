@@ -5,6 +5,22 @@ step 3 of "How to work here" in AGENTS.md says (D-163).
 
 ## Running
 
+### R-094: Pick the model, effort and permission mode of a card run
+
+Status: Running (D-199). Proposed 2026-12-04 by the owner.
+
+Why: a card run took no model, effort or mode, and ran in Auto. Antigravity ignored even that: an
+ACP turn never set the agent's mode, so `agy acp` stayed in its Default mode and asked the owner
+before every edit and command of a run.
+
+Scope: the card's Start brief shows the ask box's model button and shield beside the harness. The
+request signs the picks, and the run's check, work and fix rounds pass them on. An own-setup ACP
+turn sets the mode, model and thinking level its session offers, and the picker lists the models
+and levels of the newest session.
+
+Done when a card run of Claude Code, Codex and Antigravity runs with the model, effort and mode
+picked in its brief, and Antigravity in Auto asks before none of a run's safe edits or commands.
+
 ### R-090: Connect a local folder to a team, for yourself only
 
 Status: Running (D-196). Proposed 2026-12-04 by the owner.

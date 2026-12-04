@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import pkg from '../package.json' with { type: 'json' };
-import { HARNESS_WARNING, type SessionAboutDTO, type SessionEventDTO } from '../shared/types.ts';
+import { HARNESS_WARNING, type PermissionMode, type SessionAboutDTO, type SessionEventDTO } from '../shared/types.ts';
 import type { AcpAgent } from './acp-agents.ts';
 import { listenForAnswers } from './answer.ts';
 import { cutStep, isCredential, olderThan, planLine, SANDBOX, secretDirs, shownPath, type Harness, type Turn } from './harness.ts';
@@ -63,7 +63,7 @@ function actionOf(call: ToolCall, cwd: string): Action {
   return { tool: call.name ?? call.title, kind: call.kind ?? 'other', paths: paths.map((p) => path.resolve(cwd, p)) };
 }
 
-type ConfigOption = { category?: string; currentValue?: unknown; options?: { value?: unknown; name?: string }[] };
+type ConfigOption = { id?: string; category?: string; currentValue?: unknown; options?: { value?: unknown; name?: string }[] };
 type Update = {
   sessionUpdate?: string;
   /** The message a chunk belongs to, when the agent says; a new one starts a new message (R-080). */
@@ -93,6 +93,13 @@ const modeOf = (options?: ConfigOption[]) => {
   const name = option?.options?.find((o) => o.value === option.currentValue)?.name;
   return typeof name === 'string' ? name : undefined;
 };
+
+/** The values a config option of a category takes, as ACP names the categories. */
+const valuesOf = (options: ConfigOption[] | undefined, category: string) =>
+  (options?.find((o) => o.category === category)?.options ?? []).map((o) => o.value).filter((v): v is string => typeof v === 'string');
+
+/** A permission mode by the value an agent's mode option gives it, such as Antigravity's `accept-edits`. */
+const modeValue = (mode: PermissionMode) => mode.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 
 /** What the config options say the session runs with: its model and its mode. */
 const configAbout = (options?: ConfigOption[]): SessionAboutDTO => {
@@ -149,6 +156,8 @@ interface Live {
   turn?: { progress?: (sentence: string) => void; events?: Turn['events']; about?: Turn['about']; text?: Turn['text']; ask?: Turn['ask']; cwd: string; own?: boolean; done: boolean; last: string; writing?: { message?: string; thinking: boolean; text: string }; denied?: string; fail?: (error: Error) => void };
   /** What the session runs with, as the agent said it, which can come between turns, given to each turn. */
   about: SessionAboutDTO;
+  /** The session's config options as the agent last listed them. */
+  options?: ConfigOption[];
 }
 
 export interface AcpOptions {
@@ -166,6 +175,8 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
   const { name } = agent;
   const file = path.join(dataDir, `acp-${agent.id}.json`);
   const lives = new Map<string, Live>();
+  // The config options of the newest session, for `offers()`.
+  let seen: ConfigOption[] | undefined;
   // The agent's own id of each of the plugin's sessions, which a restart still finds.
   const sessions = () => (existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Record<string, string>) : {});
   // One `--version` read, since `refusal()` runs on every request and the finder builds a new adapter when the program changes.
@@ -330,8 +341,27 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
       result = await live.peer.request(method, params);
     }
     live.acp = result?.sessionId ?? stored;
+    live.options = result?.configOptions;
+    seen = live.options ?? seen;
     live.about = { ...live.about, ...configAbout(result?.configOptions) };
     if (!resume) writeFileSync(file, JSON.stringify({ ...sessions(), [session]: live.acp }));
+  }
+
+  /**
+   * Sets the model, thinking level and mode a turn asks for, where the session offers that value. In
+   * own setup only: a restricted turn keeps the agent's own mode, whose asks `judge` answers (D-115).
+   * Without it, Antigravity starts in its Default mode and asks the owner before every edit (R-094).
+   */
+  async function configure(live: Live, t: Turn) {
+    if (!t.own) return;
+    const wanted: [string, string | undefined][] = [['model', t.model], ['thought_level', t.effort], ['mode', t.mode && modeValue(t.mode)]];
+    for (const [category, value] of wanted) {
+      const option = live.options?.find((o) => o.category === category);
+      if (!value || !option?.id || option.currentValue === value || !valuesOf(live.options, category).includes(value)) continue;
+      const result = await live.peer.request<{ configOptions?: ConfigOption[] }>('session/set_config_option', { sessionId: live.acp, configId: option.id, value });
+      live.options = result?.configOptions ?? live.options;
+    }
+    live.about = { ...live.about, ...configAbout(live.options) };
   }
 
   /** What the agent is told on each turn: how to end it, and the shape of its answer. */
@@ -400,7 +430,11 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
       return SANDBOX.on ? HARNESS_WARNING[name] : undefined;
     },
     // ACP has no switch for the owner's instructions or skills, and D-115 lets an adapter declare only what it honors; own setup it runs (D-165).
-    offers: () => ({ knobs: ['own'] }),
+    // Its models and thinking levels come only from a session, so none are offered before the first one (R-094).
+    offers: () => {
+      const [models, efforts] = [valuesOf(seen, 'model'), valuesOf(seen, 'thought_level')];
+      return { knobs: ['own'], ...(models.length && { models }), ...(efforts.length && { efforts: { '': efforts, ...Object.fromEntries(models.map((m) => [m, efforts])) } }) };
+    },
     async found() {
       return program ? { path: program, version: await versionOf() } : {};
     },
@@ -422,8 +456,9 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
       if (live) clearTimeout(live.timer);
       else lives.set(t.session, (live = await open(t)));
       const turn = (live.turn = { progress: t.progress, events: t.events, about: t.about, text: t.text, ask: t.ask, cwd: t.cwd, own: t.own, done: false, last: '' });
-      t.about?.(live.about);
       try {
+        await configure(live, t);
+        t.about?.(live.about);
         return await converse(live, t, turn);
       } catch (error) {
         // The agent keeps its session; the next turn starts it again and resumes.
