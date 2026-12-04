@@ -37,7 +37,7 @@ docs/decisions.md that explains it. Encryption, GitHub and projects have their o
 - Reactions cannot be urgent; the server refuses an urgent reaction rather than changing it (D-023, D-030).
 - No push goes to a Safari endpoint while the user looks, except urgent ones (D-047).
 - A check-in answers `more: true` with an empty fingerprint while the newest message id is past its cursor; `GET /api/bootstrap` reads the fingerprint before anything else (D-048).
-- A route answers JSON or 204 (D-056).
+- A route answers JSON or 204 (D-056), but `GET /api/events`, a stream of `ring` that carries no content (D-201).
 - The production service is sandboxed: start no child process, open only Unix and IP sockets, and write only under `FILES_DIR`; a change that needs more updates the unit in `deploy/setup.sh` (D-164, #338).
 - The fingerprint's online and repositories parts use `toUserDTO`'s windows (R-066).
 - `GET /api/config` names the server's `release`, which only Release Please sets; the Connect dialog and the agent follow it (D-155).
@@ -60,3 +60,4 @@ docs/decisions.md that explains it. Encryption, GitHub and projects have their o
 - An `events` message comes only from an agent, is never pushed or unread, and history skips it without `events=1` (R-072).
 - A check-in's level stays below `MAX_AGENT_LEVEL` (2^16), one bit per behaviour; an agent follows its server's release, so a new bit never meets an older server (R-072).
 - A `kept` file never expires and outlives its uploader; only a member of its chat deletes it, and a team's kept files stay under `LIMITS.contextBytes` across its channels (D-198).
+- A ring goes out only when `db.stamp` changed for that account. `watchWrites` in `server/rings.ts` finds writes by their SQL text, so a statement that changes what the fingerprint reads must say `INSERT`, `UPDATE` or `DELETE`; streams end before the server stops (D-201).

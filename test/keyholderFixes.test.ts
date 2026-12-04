@@ -238,7 +238,9 @@ test('a permission lookup that fails is tried again, so the notes of someone who
 test('a check-in answer that breaks off is tried again, as an outage is, and the check-ins go on (C1)', async () => {
   const stop = new AbortController();
   let checkIns = 0;
-  const server = http.createServer((_req, res) => {
+  const server = http.createServer((req, res) => {
+    // The event stream (D-201) is not a check-in.
+    if (req.url === '/api/events') return void res.writeHead(404).end();
     checkIns++;
     res.writeHead(200, { 'content-type': 'application/json' });
     // The first answer breaks off, as when the Wi-Fi drops while the agent reads it.

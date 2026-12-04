@@ -57,6 +57,10 @@ export function channelTests(w: World) {
       checkIns++;
       return got;
     };
+    // The ring stream is down, so a check-in is the only road the server has: a ring would make one
+    // as soon as the owner's message lands, and the test could no longer tell the channel's road apart.
+    const fetched = globalThis.fetch;
+    globalThis.fetch = async (input, init) => (String(input).endsWith('/api/events') ? new Response(null, { status: 404 }) : fetched(input, init));
     const serving = plugin.loop().catch(() => undefined);
     // Its first check-in and the watch's, then nothing for 15 seconds.
     await waitFor('it checked in', () => checkIns === 2);
@@ -135,6 +139,7 @@ export function channelTests(w: World) {
       await waitFor('the turn ends', async () => (await plugin.working()).length === 0);
       await plugin.goToSleep();
       await serving;
+      globalThis.fetch = fetched;
       room.close();
     }
   });

@@ -132,23 +132,6 @@ repository is said in the chat, and an app beside an install-line agent says to 
 
 ## Ready
 
-### R-095: Ring agents and visible pages over Server-Sent Events
-
-Status: Ready.
-
-Why: an agent picks up a request 7.6 s after it is sent on average, and 60 s after an idle hour,
-because it only polls. A visible tab sees a teammate's board edit up to 15 s late, so people act on
-cards that already changed. D-201 measured a ring at about 0.2 s over the network.
-
-Scope: `GET /api/events` on the server, holding each account's streams in memory and writing `ring`
-when `db.stamp` changes that account's fingerprint, with a comment every 25 s. The agent's
-`AgentClient.watch` and the page's check-in loop open the stream, check in on each ring, and fall
-back to their intervals while it is down. Rule 4 in AGENTS.md and D-004 change to match, and
-docs/security.md lists that the server sees when a device holds a stream.
-
-Done when: an agent starts a request and a visible tab shows a board edit within a second, a
-dropped stream falls back to polling and reconnects, and the tests cover both.
-
 ### R-014: Cards for pasted pull request links
 
 Status: Ready.
@@ -279,7 +262,7 @@ whether quotes are enough for students before building threads.
 
 ### R-011: Typing indicators and instant presence
 
-Status: Blocked on R-095.
+Status: Ready.
 
 Presence comes from check-ins: a person counts as online for a minute after a check-in from a tab
 they were looking at. A tab open in the background does not keep them online. Typing indicators need
@@ -831,3 +814,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | R-094: Pick a card run's model, effort and permission mode, which Antigravity now honors (D-199) | #451 |
 | K-104: An agent's draft stays watched after someone else pushes, so its merge still finishes the card (D-200) | #454 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
+| R-095: Ring agents and visible pages over Server-Sent Events (D-201) | #456 |

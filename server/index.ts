@@ -6,7 +6,7 @@ import { loadConfig } from './config.js';
 import { URGENT_RING_SECONDS } from './db.js';
 
 const config = loadConfig();
-const { app, inviteCode, pollGithub, githubConfigured, ringUrgent, close } = await createApp(config);
+const { app, inviteCode, pollGithub, githubConfigured, ringUrgent, endStreams, close } = await createApp(config);
 const server = http.createServer(app);
 await new Promise<void>((resolve) => server.listen(config.port, config.host, resolve));
 
@@ -28,5 +28,8 @@ const ring = () => ringUrgent().catch((error: unknown) => config.logger.error('U
 setInterval(ring, URGENT_RING_SECONDS * 1000).unref();
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-  process.once(signal, () => void stopServer(server, close).finally(() => process.exit(0)));
+  process.once(signal, () => {
+    endStreams();
+    void stopServer(server, close).finally(() => process.exit(0));
+  });
 }

@@ -3,6 +3,7 @@ import { HttpError } from './api/helpers.js';
 import { createContext, type ApiDeps } from './api/context.js';
 import { authRoutes } from './api/auth.js';
 import { syncRoutes } from './api/sync.js';
+import { eventsRoutes } from './api/events.js';
 import { conversationsRoutes } from './api/conversations.js';
 import { projectsRoutes } from './api/projects.js';
 import { docsRoutes } from './api/docs.js';
@@ -18,6 +19,7 @@ export function createApiRouter(deps: ApiDeps) {
 
   authRoutes(router, context);
   syncRoutes(router, context);
+  eventsRoutes(router, context);
   conversationsRoutes(router, context);
   projectsRoutes(router, context);
   docsRoutes(router, context);

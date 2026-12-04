@@ -58,9 +58,10 @@ each rule explains why it exists.
    new field so that old messages still verify, the way `kind` was added. See D-016.
 3. Migrations only grow at the end. Add a new numbered file under `server/migrations/`. Never edit,
    reorder or renumber an entry that has reached main. See D-010.
-4. No connection stays open. Pages learn about changes from `POST /api/sync` and from Web Push. Any
-   new state that pages must see has to change the sync fingerprint in `db.stamp`. See D-004 and
-   D-021.
+4. The only stream carries no content. A visible page and an agent hold `GET /api/events`, which
+   writes `ring` when their account's fingerprint changes, and they then check in with
+   `POST /api/sync`, the one road for content. Hidden pages learn from Web Push. Any new state that
+   pages must see has to change the sync fingerprint in `db.stamp`. See D-004, D-021 and D-201.
 5. A chat key goes to exactly the chat's members. The server checks this under a lock: the
    project's for channels, and the group's when someone is added to it or removed from it. When
    someone leaves or is removed, the chat gets a new key they never get, and nothing is sent until

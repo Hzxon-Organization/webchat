@@ -14,6 +14,7 @@ import { createGithub } from './github.js';
 import { createGithubApp } from './githubApp.js';
 import { ringUrgent } from './notify.js';
 import { createPush } from './push.js';
+import { createRings, watchWrites, type Rings } from './rings.js';
 import { connectPostgres, openPglite, type Sql } from './sql.js';
 
 export const CONTENT_SECURITY_POLICY = [
@@ -40,6 +41,8 @@ export interface WebChatApp {
   githubConfigured: boolean;
   /** Rings the unread urgent messages again. server/index.ts runs it on a timer. */
   ringUrgent(): Promise<number>;
+  /** Ends the streams of `GET /api/events`, which would keep a stopping server open. server/index.ts calls it first. */
+  endStreams(): void;
   close(): Promise<void>;
 }
 
@@ -66,8 +69,10 @@ export function buildId(config: Pick<Config, 'build' | 'clientDir'>): string | n
 
 /** Builds the Express app. It does not listen: server/index.ts does. */
 export async function createApp(config: Config): Promise<WebChatApp> {
-  const sql = await connect(config);
+  let rings: Rings | undefined;
+  const sql = watchWrites(await connect(config), () => rings?.notify());
   const db = await openDb(sql);
+  rings = createRings(db.stamp, config.logger);
   const build = buildId(config);
 
   const inviteCode = config.inviteCode ?? (await db.claimMeta('invite_code', randomInviteCode()));
@@ -106,7 +111,7 @@ export async function createApp(config: Config): Promise<WebChatApp> {
   app.use(
     '/api',
     express.json({ limit: '256kb' }),
-    createApiRouter({ db, push, bark, github, githubApp, files, config, inviteCode, kdfSalt }),
+    createApiRouter({ db, rings, push, bark, github, githubApp, files, config, inviteCode, kdfSalt }),
   );
   // The body parser runs before the API router, so its errors never reach the router's handler.
   // Answer them as JSON too, which the page can show, and without Express's stack-trace page.
@@ -169,6 +174,7 @@ export async function createApp(config: Config): Promise<WebChatApp> {
     pollGithub: github.pollAll,
     githubConfigured: github.configured,
     ringUrgent: () => ringUrgent(db, push),
-    close: () => db.close(),
+    endStreams: rings.close,
+    close: () => (rings.close(), db.close()),
   };
 }
