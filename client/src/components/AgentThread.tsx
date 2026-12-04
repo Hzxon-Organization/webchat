@@ -2,7 +2,7 @@
 // run, the card's peek beside the card (the card-run-in-peek decision, proposed in #259).
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { LIMITS, listsFiles, switchesSetup, takesControls, type RunRequest, type SessionEventDTO, type UserDTO } from '../../../shared/types';
-import { blockedBy, THREAD_STATE, threadProject, useAgentChat, WAKE, type Seat, type Thread } from '../agents';
+import { blockedBy, folderName, THREAD_STATE, threadProject, useAgentChat, WAKE, type Seat, type Thread } from '../agents';
 import { KIND_NAMES } from '../board';
 import { answerPermit, askClone, askFiles, askFix, cancelRun, discardMessage, loadSteps, retryMessage, saveDraft, tellAgent } from '../chat';
 import type { ChatMessage } from '../e2ee/keyring';
@@ -13,7 +13,7 @@ import { List, ListItem } from '../ui/List';
 import styles from './Agents.module.css';
 import { FileBubble, useAutoGrow, useDraft } from './ChatView';
 import { formatAgo, formatTime } from './format';
-import { AlertIcon, SendIcon, StopIcon } from './icons';
+import { AlertIcon, BotIcon, FolderIcon, SendIcon, StopIcon } from './icons';
 import { AgentDraft } from './AgentDraft';
 import { Markdown } from './Markdown';
 import { QuestionCard } from './AgentAsks';
@@ -188,9 +188,12 @@ export function AgentThread({
   details,
   railToggled,
   panel,
+  folder,
 }: {
   thread: Thread;
   seat: Seat | undefined;
+  /** The folder of the project it runs in, which only the agent's sealed list names (R-085). */
+  folder?: string;
   agentId: number;
   /** In the new card form, its box asks for the draft with the form's fields as they stand (R-071). */
   inForm?: (text: string) => Promise<unknown>;
@@ -607,6 +610,7 @@ export function AgentThread({
               <WhereItRuns
                 thread={thread}
                 seat={seat}
+                folder={folder}
                 setup={
                   controls &&
                   switchesSetup(seat!.protocol) &&
@@ -663,7 +667,7 @@ const CardPlusIcon = () => (
  * name or that it runs restricted by WebChat, and how much of its plan's usage limits is used (R-072). A session's
  * setup is fixed when it starts (D-157), so the mode reads, it does not switch.
  */
-function WhereItRuns({ thread, seat, setup }: { thread: Thread; seat: Seat | undefined; setup?: ReactNode }) {
+function WhereItRuns({ thread, seat, folder, setup }: { thread: Thread; seat: Seat | undefined; folder?: string; setup?: ReactNode }) {
   const about = thread.about ?? {};
   // A card's branch is the one its run left, which its done report names.
   const done = thread.messages.findLast((m) => m.run && 'branch' in m.run && m.run.branch)?.run;
@@ -674,6 +678,12 @@ function WhereItRuns({ thread, seat, setup }: { thread: Thread; seat: Seat | und
   const limits = [session !== undefined && `${session}% of the 5-hour limit used`, week !== undefined && `${week}% of the weekly limit used`].filter(Boolean).join(', ');
   return (
     <div className="agents-where">
+      {folder && (
+        <span title={folder}>
+          <FolderIcon />
+          {folderName(folder)}
+        </span>
+      )}
       {name && (
         <span title="Its branch">
           <BranchIcon />
@@ -681,8 +691,8 @@ function WhereItRuns({ thread, seat, setup }: { thread: Thread; seat: Seat | und
         </span>
       )}
       {seat && (
-        <span title="Its machine">
-          <LaptopIcon />
+        <span title="Its agent: one per machine, with its own account">
+          <BotIcon />
           {seat.agent.displayName}
         </span>
       )}
@@ -717,18 +727,11 @@ function WhereItRuns({ thread, seat, setup }: { thread: Thread; seat: Seat | und
 
 export const BranchIcon = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <circle cx="6" cy="5" r="2" />
-    <circle cx="6" cy="19" r="2" />
-    <circle cx="18" cy="7" r="2" />
-    <path d="M6 7v10" />
-    <path d="M18 9c0 5-6 4-11 8" />
+    <line x1="6" y1="3" x2="6" y2="15" />
+    <circle cx="18" cy="6" r="3" />
+    <circle cx="6" cy="18" r="3" />
+    <path d="M18 9a9 9 0 0 1-9 9" />
   </svg>
 );
 
-export const LaptopIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <rect x="4" y="5" width="16" height="11" rx="1" />
-    <line x1="2" y1="19" x2="22" y2="19" />
-  </svg>
-);
 
