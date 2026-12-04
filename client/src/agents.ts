@@ -138,7 +138,8 @@ export const ownAgents = (users: State['users'], meId: number | undefined) => Ob
 export function mentioned(text: string, agents: UserDTO[]) {
   // A whole name after an @ that starts a word: "@Alice" is not "@Al", and an address is no mention.
   const named = (name: string) => new RegExp(`(^|[^\\w@])@${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\w)`, 'i').test(text);
-  return agents.toSorted((a, b) => b.displayName.length - a.displayName.length).find((a) => named(a.displayName));
+  // A copy and sort, not toSorted, which iOS before 16 lacks (D-052).
+  return [...agents].sort((a, b) => b.displayName.length - a.displayName.length).find((a) => named(a.displayName));
 }
 
 /** A session that takes a question now: online, on an agent that answers questions (D-103). */

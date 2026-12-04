@@ -40,6 +40,7 @@ docs/decisions.md that explains it. Encryption, GitHub and projects have their o
 - While a conversation's turn runs, the pane offers Stop instead of Send, so each answer follows what it answers (D-103).
 - A question signs its project and one of its repositories, or with No project one of the agent's folders or a `workspace` id from its sealed list; No folder goes only to an agent whose level has `anywhere` (D-103, D-104, D-185).
 - A photo shows only from bytes decrypted and checked with `fileTypeOf`; any other file is only downloaded, never opened; uploads skip `request`, whose timer would cut them (D-123, D-077).
+- No `toSorted`, `toReversed`, `toSpliced` or `with` on arrays: the client's TypeScript lib allows them, but iOS before 16 lacks them and the build does not polyfill (D-052).
 - No Popover API or `:popover-open`: Safari before 17 lacks them, so menus and dialogs portal and position themselves (D-052, D-181).
 - A new or rebuilt screen styles itself with a `.module.css` file whose rules sit in `@layer app` and name colors only through D-083's variables; `test/css-modules.test.ts` checks both (D-181).
 - Everything after sign-in goes in `ChatLayout.tsx`, which loads lazily; `scripts/size-budget.mjs` fails CI past 120 kB brotli at start (D-181).
