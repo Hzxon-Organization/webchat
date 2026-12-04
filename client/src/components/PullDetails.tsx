@@ -43,7 +43,7 @@ export function PullDetails({ pull, onClose, peek }: { pull: string; onClose: ()
     };
   }, [pull]);
 
-  const githubLink = (label: string, href = details?.url) =>
+  const githubLink = (label: string, href: string | null) =>
     href && (
       <a href={href} target="_blank" rel="noopener noreferrer">
         {label}
@@ -69,7 +69,7 @@ export function PullDetails({ pull, onClose, peek }: { pull: string; onClose: ()
                 Open the card
               </button>
             )}
-            {githubLink('Open on GitHub')}
+            {githubLink('Open on GitHub', details.url)}
           </div>
 
           <section className={styles.section}>
@@ -87,7 +87,7 @@ export function PullDetails({ pull, onClose, peek }: { pull: string; onClose: ()
                   <li key={i}>
                     <StatusDot variant={CHECK_DOTS[check.state][0]} label={CHECK_DOTS[check.state][1]} />
                     <span className={styles.grow}>{check.name}</span>
-                    {githubLink('Details', check.url ?? undefined)}
+                    {githubLink('Details', check.url)}
                   </li>
                 ))}
               </ul>
@@ -118,7 +118,7 @@ export function PullDetails({ pull, onClose, peek }: { pull: string; onClose: ()
             <h3>Comments</h3>
             {details.comments.total > details.comments.list.length && (
               <p className={styles.muted}>
-                {details.comments.total - details.comments.list.length} earlier comments are on {githubLink('GitHub')}.
+                {details.comments.total - details.comments.list.length} earlier comments are on {githubLink('GitHub', details.url)}.
               </p>
             )}
             {details.comments.list.length === 0 ? (
