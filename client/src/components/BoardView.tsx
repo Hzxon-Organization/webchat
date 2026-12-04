@@ -20,7 +20,7 @@ import {
   type DocSection,
 } from '../../../shared/board';
 import { cardKey, lineChoice, waitsOn, withChoice, type Choice } from '../../../shared/overlap';
-import { LIMITS, type CardDraftDTO, type CardNoteDTO, type ProjectDTO, type UserDTO } from '../../../shared/types';
+import { LIMITS, switchesSetup, takesControls, type CardDraftDTO, type CardNoteDTO, type ProjectDTO, type UserDTO } from '../../../shared/types';
 import {
   afterWarnings,
   boardDocs,
@@ -82,6 +82,8 @@ import { Select } from '../ui/Select';
 import styles from './BoardView.module.css';
 import { AgentDraft } from './AgentDraft';
 import { AgentThread, Box } from './AgentThread';
+import { ModelButton, useStartPick } from './HarnessPicker';
+import { SetupButton, type Choice as SessionChoice } from './SessionControls';
 import {
   BoardGroup,
   BoardLane,
@@ -109,7 +111,7 @@ import {
 import { CardPeek, type PeekTool } from './CardPeek';
 import { RunAgent } from './RunPanel';
 import { SectionEditor, SectionHistory } from './DocView';
-import { BackIcon, HistoryIcon, PlusIcon, TrashIcon } from './icons';
+import { BackIcon, BotIcon, DownIcon, HistoryIcon, PlusIcon, TrashIcon } from './icons';
 import { Markdown } from './Markdown';
 import { REVIEWS, RUN_TAGS, Tag, type Tone } from './PullTags';
 import { confirmAction } from './ConfirmHost';
@@ -146,6 +148,15 @@ export function BoardView({ project }: { project: ProjectDTO }) {
             ),
           )
       : undefined;
+  // Each of the user's own agents in the project that can draft a card now; the form picks one (R-071).
+  const askers = linked
+    ? ownAgents(users, meId)
+        .filter((a) => project.memberIds.includes(a.id))
+        .flatMap((a) => {
+          const s = seatFor(a, repo ?? '');
+          return s && ready(s) ? [{ seat: s, repo }] : [];
+        })
+    : [];
   // Drafts from `webchat-agent card` reach only the owner, in their chat with their agent, so only their board shows them (R-044, R-047).
   const { threads } = useAgentThreads();
   const proposals = project.ownerId === meId ? waitingProposals(threads, project.id) : [];
@@ -178,8 +189,8 @@ export function BoardView({ project }: { project: ProjectDTO }) {
             doc={boards[column]}
             proposals={proposals.filter((p) => columnOf(p.draft.kind) === column)}
             check={check}
-            // The user's own agent drafts a new card from the form, in the project's first repository (R-071).
-            asker={linked && seat && ready(seat) ? { seat, repo } : undefined}
+            // One of the user's own agents drafts a new card from the form, in the project's first repository (R-071).
+            askers={askers}
             elsewhere={editingIn && editingIn !== column ? COLUMN_TITLES[editingIn] : undefined}
             onEditing={(on) => setEditingIn(on ? column : null)}
             onPeek={() => setShown(column)}
@@ -214,15 +225,16 @@ const SHOWS: Array<[Show, string]> = [
 ];
 /**
  * A lane: the group of `GROUPS` it shows, by index, and its name, which the phone's tabs may shorten.
- * `starts` marks a lane a new card can start in, with the status it starts with, or its kind's own.
+ * `starts` marks the lane a new card starts in, with its kind's own status.
  */
-type LaneSpec = { group: number; name: string; tab?: string; kind: LaneKind; starts?: { status?: string } };
-// The Roadmap's Open group is its Idea lane, first, as an idea is where a card starts.
+type LaneSpec = { group: number; name: string; tab?: string; kind: LaneKind; starts?: true };
+// The Roadmap's Open group is its Inbox lane, first, and the only one a new card starts in: a
+// card becomes Ready only when its owner marks it so.
 const LANES: Record<BoardColumn, { lanes: LaneSpec[]; finished: LaneSpec }> = {
   roadmap: {
     lanes: [
-      { group: 3, name: 'Idea', kind: 'idea', starts: {} },
-      { group: 0, name: 'Ready', kind: 'ready', starts: { status: 'Ready' } },
+      { group: 3, name: 'Inbox', kind: 'idea', starts: true },
+      { group: 0, name: 'Ready', kind: 'ready' },
       { group: 1, name: 'Running', kind: 'running' },
       { group: 2, name: 'In review', tab: 'Review', kind: 'review' },
     ],
@@ -230,7 +242,7 @@ const LANES: Record<BoardColumn, { lanes: LaneSpec[]; finished: LaneSpec }> = {
   },
   decisions: {
     lanes: [
-      { group: 0, name: 'Proposed', kind: 'idea', starts: {} },
+      { group: 0, name: 'Proposed', kind: 'idea', starts: true },
       { group: 1, name: 'Accepted', kind: 'done' },
     ],
     finished: { group: 2, name: 'Superseded', kind: 'dropped' },
@@ -297,7 +309,7 @@ function BoardColumnView({
   doc,
   proposals,
   check,
-  asker,
+  askers,
   elsewhere,
   onEditing,
   onPeek,
@@ -314,8 +326,8 @@ function BoardColumnView({
   /** The drafts of `webchat-agent card` that wait for the user to add them to this column. */
   proposals: Proposal[];
   check?: (id: string) => Promise<void>;
-  /** The user's own agent in the project, which drafts a new card from the form's prompt box (R-071). */
-  asker?: Asker;
+  /** The user's own agents in the project, one of which drafts a new card from the form's prompt box (R-071). */
+  askers: Asker[];
   /** The other column's title while it holds the open editor. */
   elsewhere?: string;
   onEditing: (on: boolean) => void;
@@ -352,8 +364,7 @@ function BoardColumnView({
   const phone = useNarrow();
   // How each lane sorts and whose cards it shows, by its group; the lanes folded into the header; the finished lane.
   const [views, setViews] = useState<Record<number, { sort: Sort; show: Show }>>({});
-  // The Idea lane starts folded into the header, as the design has it, so the lanes that move lead.
-  const [folded, setFolded] = useState<number[]>(column === 'roadmap' ? [3] : []);
+  const [folded, setFolded] = useState<number[]>([]);
   const [finished, setFinished] = useState(false);
   const [allFinished, setAllFinished] = useState(false);
   // The lane a phone shows, by its group, and whether its sort and show sheet is open.
@@ -366,8 +377,8 @@ function BoardColumnView({
     /** The card's review lines that stood when its lock was taken, which no save changes. */
     lines: string[];
   } | null>(null);
-  // The kind of card the new-card form is writing, and the status of the lane it starts in.
-  const [adding, setAdding] = useState<{ kind: CardKind; status?: string } | null>(null);
+  // The kind of card the new-card form is writing.
+  const [adding, setAdding] = useState<{ kind: CardKind } | null>(null);
   // The session that drafts the new card, by its prompt's client id (R-071).
   const [session, setSession] = useState<string | null>(null);
   const editorOpen = editing !== null || adding !== null;
@@ -534,13 +545,13 @@ function BoardColumnView({
    * (D-116). One drafted in a session carries the check's line and a line naming the session, and
    * the session hears it was added, so the draft waits nowhere (R-071).
    */
-  async function add(kind: CardKind, status: string | undefined, title: string, body: string, from?: Drafted) {
+  async function add(kind: CardKind, title: string, body: string, from?: Drafted) {
     const target = doc ?? (await createBoard(projectId, column));
     const id = newSectionId();
     // The check holds only for the text the agent read: fields edited after it go on unchecked, which `addCard` refuses (R-089).
     const read = from && from.draft.title.trim() === title && from.draft.body.trim() === body;
     const text = from ? withSession(read ? withChecked(title, body, from.draft) : body, from.thread.root) : body;
-    const { id: cardId } = await addCard(target, id, kind, (cardId) => cardText(cardId, title, status ?? NEW_STATUS[kind], text));
+    const { id: cardId } = await addCard(target, id, kind, (cardId) => cardText(cardId, title, NEW_STATUS[kind], text));
     if (from) await noteAdded(from.thread.conversationId, from.thread.root, from.message.clientId!, cardId);
     // Its peek shows once it loads.
     closeForm();
@@ -1022,15 +1033,14 @@ function BoardColumnView({
     );
   };
 
-  const startAdding = (kind: CardKind, status?: string) => {
-    setAdding({ kind, status });
+  const startAdding = (kind: CardKind) => {
+    setAdding({ kind });
     onEditing(true);
   };
-  /** What a lane's + offers: a card of each kind of its column, starting in it. A card starts as an idea or ready; a run moves it on. */
+  /** What a lane's + offers: a card of each kind of its column, starting in it. A card starts in the Inbox; its owner marks it ready. */
   const addOf = (lane: LaneView): MenuEntry[] | undefined => {
     if (!lane.starts || editorOpen || elsewhere) return undefined;
-    const { status } = lane.starts;
-    return kinds.map((kind) => ({ label: `New ${KIND_NAMES[kind]}`, onSelect: () => startAdding(kind, status) }));
+    return kinds.map((kind) => ({ label: `New ${KIND_NAMES[kind]}`, onSelect: () => startAdding(kind) }));
   };
   /** A lane's menu: how it sorts, whose cards it shows, folding it, and copying the board. */
   const menuOf = (lane: LaneView): MenuEntry[] => [
@@ -1208,7 +1218,7 @@ function BoardColumnView({
               : 'Add the first card. Everyone in the team sees it here and can pick it up.'}
           </p>
           <div className={styles.emptyActions}>
-            {addOf(lanes.find((lane) => lane.kind === 'ready') ?? lanes[0]!)?.map(
+            {addOf(lanes[0]!)?.map(
               (entry, i) =>
                 entry &&
                 'label' in entry && (
@@ -1264,10 +1274,10 @@ function BoardColumnView({
         <NewCardForm
           kind={adding.kind}
           projectId={projectId}
-          asker={asker}
+          askers={askers}
           thread={sessionThread}
           onSession={setSession}
-          onDone={(title, body, from) => add(adding.kind, adding.status, title, body, from)}
+          onDone={(title, body, from) => add(adding.kind, title, body, from)}
           onCancel={closeForm}
         />
       )}
@@ -1374,7 +1384,7 @@ type Drafted = { message: ChatMessage; draft: CardDraftDTO; thread: Thread };
 function NewCardForm({
   kind,
   projectId,
-  asker,
+  askers,
   thread,
   onSession,
   onDone,
@@ -1382,7 +1392,7 @@ function NewCardForm({
 }: {
   kind: CardKind;
   projectId: number;
-  asker?: Asker;
+  askers: Asker[];
   /** The session that drafts this card, once there is one. */
   thread?: Thread;
   onSession: (root: string) => void;
@@ -1403,8 +1413,14 @@ function NewCardForm({
     setBody(draft.body);
     setFilled(message.clientId);
   }, [message?.clientId]);
+  // The machine, harness, model, effort and mode the session starts with, as the pane's Ask picks them.
+  const [pickedAgent, setPickedAgent] = useState<number>();
+  const asker = askers.find((a) => a.seat.agent.id === pickedAgent) ?? askers[0];
+  const start = useStartPick(asker?.seat.agent, true);
+  const controls = !!asker && takesControls(asker.seat.protocol);
+  const modes = !!asker && switchesSetup(asker.seat.protocol);
   // Each prompt carries the fields as they stand, so the agent builds on the user's edits.
-  async function ask(text: string) {
+  async function ask(text: string, choice: SessionChoice = {}) {
     const card = { kind: kind as 'R' | 'K' | 'D', title, body };
     // The server would refuse it, saying only that the message is invalid. The box keeps the text.
     if (!fitsPrompt(text, card)) {
@@ -1413,8 +1429,17 @@ function NewCardForm({
       throw new Error(tooLong);
     }
     setError('');
-    if (thread) return tellAgent(thread.conversationId, thread.root, 'reply', text, { card });
-    onSession(await askAgent(asker!.seat.agent.id, projectId, asker!.repo, text, { own: true, card }));
+    if (thread) return tellAgent(thread.conversationId, thread.root, 'reply', text, { ...choice, card });
+    onSession(
+      await askAgent(asker!.seat.agent.id, projectId, asker!.repo, text, {
+        own: true,
+        card,
+        harness: start.harness,
+        ...(controls && start.model && { model: start.model }),
+        ...(controls && start.effort && { effort: start.effort }),
+        ...(modes && { mode: start.mode }),
+      }),
+    );
   }
   const working = thread?.state === 'working' || thread?.state === 'asking';
   // Preview reads the fields as the card would; nothing is saved until Done (D-116).
@@ -1475,9 +1500,31 @@ function NewCardForm({
                     name={`newcard:${projectId}:${kind}`}
                     placeholder="Describe it to your agent, which drafts it here"
                     canSend={!working}
-                    onSend={ask}
+                    onSend={(text) => ask(text)}
                     pill
+                    model={controls && start.button && <ModelButton up {...start.button} />}
                   />
+                  {/* As the session shows it once it starts: the machine, then the mode. */}
+                  <div className="agents-where">
+                    <span className={askers.length > 1 ? 'agents-pick' : undefined} title="Its agent: one per machine, with its own account">
+                      <BotIcon />
+                      {askers.length > 1 ? (
+                        <>
+                          <select aria-label="Machine" value={asker.seat.agent.id} onChange={(e) => setPickedAgent(Number(e.target.value))}>
+                            {askers.map((a) => (
+                              <option key={a.seat.agent.id} value={a.seat.agent.id}>
+                                {a.seat.agent.displayName}
+                              </option>
+                            ))}
+                          </select>
+                          <DownIcon className="agents-pick-arrow" />
+                        </>
+                      ) : (
+                        asker.seat.agent.displayName
+                      )}
+                    </span>
+                    {modes && <SetupButton own mode={start.mode} onMode={start.setMode} />}
+                  </div>
                 </footer>
               )}
             </div>

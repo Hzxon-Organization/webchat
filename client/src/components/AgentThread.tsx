@@ -240,7 +240,7 @@ export function AgentThread({
   folder?: string;
   agentId: number;
   /** In the new card form, its box asks for the draft with the form's fields as they stand (R-071). */
-  inForm?: (text: string) => Promise<unknown>;
+  inForm?: (text: string, choice: Choice) => Promise<unknown>;
   /** Shows what the session runs with beside it, as the pane does (R-072). */
   details?: boolean;
   /** The header's details button was pressed: it hides the rail on a wide screen and shows it on a phone. */
@@ -276,7 +276,7 @@ export function AgentThread({
     thread.state === 'waiting' ? thread.messages.findLast((m) => m.run?.kind === 'decision' && m.run.card) : undefined;
   const decided = decision && thread.added[decision.clientId ?? ''];
   // The session's controls, for an agent that takes them: the model, effort and mode the next reply carries (R-072).
-  const controls = thread.kind === 'question' && !inForm && !!seat && takesControls(seat.protocol);
+  const controls = thread.kind === 'question' && !!seat && takesControls(seat.protocol);
   const [choice, setChoice] = useState<Choice>({});
   // Make a card: the session drafts one of the kind picked, into the board's new card form (R-071).
   const [kinds, setKinds] = useState(false);
@@ -634,7 +634,7 @@ export function AgentThread({
                 request
                   ? askFix(thread.conversationId, request.id, text, notNow ? undefined : review?.id)
                   : inForm
-                    ? inForm(text)
+                    ? inForm(text, choice)
                     : tellAgent(thread.conversationId, thread.root, 'reply', text, choice, attachments)
               }
               attach={!request && !inForm && takesFiles(agent?.protocol ?? 0)}

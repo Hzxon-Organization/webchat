@@ -4,7 +4,7 @@
 // pick in this browser only. A harness that cannot do what is asked, a card or a question, is greyed,
 // with the reason.
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import type { UserDTO } from '../../../shared/types';
+import type { PermissionMode, UserDTO } from '../../../shared/types';
 import { SearchIcon } from './icons';
 import { blockedBy, useAgentChat } from '../agents';
 import { askSetup } from '../chat';
@@ -158,6 +158,32 @@ export function offered(list: HarnessChoice[] | undefined, harness: string | und
   const kept = model && models?.includes(model) ? model : models?.[0];
   const efforts = harness ? effortsOf(list, { harness, model: kept }) : [];
   return { model: kept, effort: effort && efforts.includes(effort) ? effort : efforts.includes('medium') ? 'medium' : efforts[0] };
+}
+
+/**
+ * What a new session or a card run starts with (R-094): the harness, model and effort its model
+ * button picks, and the permission mode. `button` goes to `ModelButton`.
+ */
+export function useStartPick(agent: UserDTO | undefined, questions = false) {
+  const { list, harness, pick } = useHarnessPick(agent, questions);
+  const [pickedModel, setModel] = useState<string>();
+  const [pickedEffort, setEffort] = useState<string>();
+  const [mode, setMode] = useState<PermissionMode>('auto');
+  // A pick made for another harness, or on another laptop, holds only where this harness offers it.
+  const { model, effort } = offered(list, harness, pickedModel, pickedEffort);
+  const button = harness && list && {
+    list,
+    value: { harness, model },
+    effort,
+    onEffort: setEffort,
+    onPick: (p: Pick) => {
+      // Another model may not take it.
+      if (pickedEffort && !effortsOf(list, p).includes(pickedEffort)) setEffort(undefined);
+      pick(p.harness);
+      setModel(p.model);
+    },
+  };
+  return { list, harness, pick, model, effort, mode, setMode, button };
 }
 
 /** A model as the picker shows it, such as `claude-opus-5-5` as Opus 5.5; other harnesses' names as they are. */

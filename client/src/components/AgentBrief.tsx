@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { checkBlock, type Card, type DocSection } from '../../../shared/board';
 import { textHash } from '../../../shared/e2ee';
-import { briefText, isHeld, runsCards, takesRunControls, type PermissionMode, type UserDTO } from '../../../shared/types';
+import { briefText, isHeld, runsCards, takesRunControls, type UserDTO } from '../../../shared/types';
 import { asleep, ownAgents, seatFor, seatKey, short, WAKE, type Seat } from '../agents';
 import { afterWarnings, boardDocs, otherRun, startable, waitingFace, workingStatus } from '../board';
 import { requestRun } from '../chat';
@@ -15,7 +15,7 @@ import { actions, senderName, useAppState, type State } from '../store';
 import { Banner } from '../ui/Banner';
 import { Select } from '../ui/Select';
 import styles from './Agents.module.css';
-import { effortsOf, HarnessPicker, ModelButton, offered, useHarnessPick } from './HarnessPicker';
+import { HarnessPicker, ModelButton, useStartPick } from './HarnessPicker';
 import { SetupButton } from './SessionControls';
 
 const NONE: string[] = [];
@@ -73,12 +73,8 @@ export function AgentBrief({ brief }: { brief: NonNullable<State['agentBrief']> 
   const manyRepos = new Set(inProject.map((s) => s.repo.toLowerCase())).size > 1;
   const can = (s: Seat) => s.online && runsCards(s.protocol);
   const seat = inProject.find((s) => seatKey(s) === picked) ?? inProject.find(can) ?? inProject[0];
-  const { list, harness, pick } = useHarnessPick(seat?.agent);
   // The run's model, effort and permission mode, as the ask box picks them for a question (R-094).
-  const [pickedModel, setModel] = useState<string>();
-  const [pickedEffort, setEffort] = useState<string>();
-  const [mode, setMode] = useState<PermissionMode>('auto');
-  const { model, effort } = offered(list, harness, pickedModel, pickedEffort);
+  const { list, harness, pick, model, effort, mode, setMode, button } = useStartPick(seat?.agent);
   const controls = !!seat && takesRunControls(seat.protocol) && !!harness;
   const lock = doc?.locks.find((l) => l.section === brief.section && l.userId !== meId);
 
@@ -177,18 +173,7 @@ export function AgentBrief({ brief }: { brief: NonNullable<State['agentBrief']> 
             {controls ? (
               <div className="agents-repo">
                 with
-                <ModelButton
-                  list={list!}
-                  value={{ harness: harness!, model }}
-                  effort={effort}
-                  onEffort={setEffort}
-                  onPick={(p) => {
-                    // Another model may not take it.
-                    if (pickedEffort && !effortsOf(list, p).includes(pickedEffort)) setEffort(undefined);
-                    pick(p.harness);
-                    setModel(p.model);
-                  }}
-                />
+                {button && <ModelButton {...button} />}
                 <SetupButton own mode={mode} onMode={setMode} />
               </div>
             ) : (

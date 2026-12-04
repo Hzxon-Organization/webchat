@@ -1122,7 +1122,7 @@ A project's board (R-021) is two docs, Decisions and Roadmap, whose sections are
 its lock and history (D-081). A `board` field in the sealed title marks them, so the server cannot
 tell a board from a doc, and the sidebar leaves them out of Docs. The first card added makes them.
 A card's number, title and status come from its first two lines, `### D-3: Title` and `Status:
-Accepted 2026-11-04.`, as in `docs/decisions.md`. The Roadmap shows the lanes Idea, Ready, Running
+Accepted 2026-11-04.`, as in `docs/decisions.md`. The Roadmap shows the lanes Inbox, Ready, Running
 and In review, with Done on request; the Decisions show Proposed and Accepted, with Superseded on
 request (D-150). `addCard` marks a card's first revision `opened`, so its author owns it. "Copy as
 Markdown" gives a column as a linked repository's copy (D-117). Why: no migration or key code.
@@ -2146,8 +2146,8 @@ Usernames go into card text, which a linked repository holds in plain text (D-11
 
 Status: Proposed 2026-11-12 in #188 (docs/roadmap/new-board-lanes.md). Changed in #310: the four lanes of #299 (D-158).
 
-The Roadmap shows Idea, Ready, Running and In review as lanes, and Done only on request, newest
-three first. Idea holds the open cards and starts folded into the header. Decisions are a tab
+The Roadmap shows Inbox, Ready, Running and In review as lanes, and Done only on request, newest
+three first. Inbox holds the open cards and shows unfolded (#461). Decisions are a tab
 beside it. Pages write `Ready`, `Running: Ann's agent` and `Running: repo#N`, and still read `Next`
 and `Planned` as Ready and `In progress` as Running. A card's owner is the author of its oldest
 revision, when its sealed content says `opened`, which only `addCard` writes, and while they are a
@@ -2286,12 +2286,12 @@ loads that chat's whole history at each page load.
 
 ### D-158: The board shows four lanes and a finished lane on demand
 
-Status: Proposed 2026-11-22 in #299.
+Status: Proposed 2026-11-22 in #299. Changed in #461: Idea is Inbox, and a card starts only there.
 
-The Roadmap shows Idea, Ready, Running and In review as tinted lanes of cards; Done shows only when
+The Roadmap shows Inbox, Ready, Running and In review as tinted lanes of cards; Done shows only when
 asked for, newest three first. Each lane sorts by newest, oldest, owner or id, shows all cards,
 the user's or those with no owner, and folds into a chip in the header. A new card starts only in
-Idea or Ready, since a run moves it on. A card that waits for the user is tinted amber in its lane,
+Inbox, with status `Idea`, so only its owner's Mark ready puts it in Ready. A card that waits for the user is tinted amber in its lane,
 which replaces the row of what waits above the lanes; the Ideas and Issues filter goes too. The
 peek's header holds History and Delete only: a run starts from the empty run pane and stops from
 the run's own box. It changes D-082 and D-150, where the Roadmap shows Ready, Running and
