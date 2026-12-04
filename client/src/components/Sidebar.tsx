@@ -25,6 +25,7 @@ import {
 import { Banner } from '../ui/Banner';
 import { Menu, MenuDivider, MenuGroup, MenuItem, MenuRadioGroup, MenuRadioItem } from '../ui/Menu';
 import { Avatar } from './Avatar';
+import { ContextDialog } from './ContextDialog';
 import { formatListTime } from './format';
 import {
   BellIcon,
@@ -33,6 +34,7 @@ import {
   ChatIcon,
   DownIcon,
   FileIcon,
+  FolderIcon,
   GithubIcon,
   HashIcon,
   LogoutIcon,
@@ -531,6 +533,7 @@ function ProjectList(props: {
   const generalId = useAppState((s) => generalOf(s, project.id)?.id);
   const owner = project.ownerId === meId;
   const q = query.trim().toLowerCase();
+  const [contextOpen, setContextOpen] = useState(false);
 
   const { channels, docs, boards } = useMemo(() => {
     const channels = Object.values(conversations)
@@ -540,7 +543,7 @@ function ProjectList(props: {
     const own = Object.values(allDocs).filter((d) => conversations[d.conversationId]?.projectId === project.id);
     // A second board doc, which two pages made at once, is not on the board, so Docs lists it with its cards (D-082).
     const boards = Object.values(boardDocs(allDocs, conversations, project.id));
-    const docs = own.filter((d) => !boards.includes(d) && (!q || d.name.toLowerCase().includes(q))).sort((a, b) => a.name.localeCompare(b.name));
+    const docs = own.filter((d) => !boards.includes(d) && !d.context && (!q || d.name.toLowerCase().includes(q))).sort((a, b) => a.name.localeCompare(b.name));
     return { channels, docs, boards };
   }, [conversations, allDocs, project.id, q]);
 
@@ -561,6 +564,11 @@ function ProjectList(props: {
             <span className="side-label">Board</span>
             {boards.some(updated) && <span className="side-dot" aria-label="Updated" role="img" />}
           </button>
+          <button type="button" className="side-row" onClick={() => setContextOpen(true)}>
+            <FolderIcon width={18} height={18} />
+            <span className="side-label">Context</span>
+          </button>
+          {contextOpen && <ContextDialog projectId={project.id} onClose={() => setContextOpen(false)} />}
           {github?.configured && (
             <button
               type="button"

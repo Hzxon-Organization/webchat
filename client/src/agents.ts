@@ -155,6 +155,17 @@ export function agentOf(state: Pick<State, 'users' | 'me'>, conversation: ChatCo
 export const agentChats = (state: Pick<State, 'users' | 'me' | 'conversations'>) => Object.values(state.conversations).filter((c) => agentOf(state, c));
 
 /**
+ * The skills of a team's context library the user ticked for their agents (R-091): the newest `use`
+ * note per skill, across their chats with every agent of theirs, wins.
+ */
+export function tickedSkills(state: Pick<State, 'users' | 'me' | 'conversations' | 'messages'>, team: number) {
+  const ticks = new Map<string, boolean>();
+  const notes = agentChats(state).flatMap((c) => state.messages[c.id] ?? []);
+  for (const m of inOrder(notes)) if (m.use?.team === team && m.senderId === state.me?.id) ticks.set(m.use.skill, m.use.on);
+  return [...ticks].filter(([, on]) => on).map(([skill]) => skill);
+}
+
+/**
  * A chat's conversations, newest first. Only the user's prompts start one, and only the user's and
  * the agent's signed messages count, as the agent heeds only its owner (D-089). An answer longer
  * than a message comes as several, which this joins into one (D-102). A prompt or reply that did not

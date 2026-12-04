@@ -22,6 +22,8 @@ export interface FileRow {
   size: number;
   created_at: number;
   sent: boolean;
+  /** Kept for a team's context library: it never expires (R-091). */
+  kept: boolean;
 }
 
 export interface UserRow {

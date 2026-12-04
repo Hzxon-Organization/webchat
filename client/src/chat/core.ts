@@ -97,7 +97,7 @@ export function openDocs(list: DocDTO[], conversations: ChatConversation[], keys
       .map(async (d) => {
         // Checked as this doc's title, whatever doc and section the row names (D-081).
         const title = d.title && (await keyring.openDoc({ ...d.title, docId: d.id, section: 'title' }, byId.get(d.conversationId)!, keysOf));
-        return { ...d, name: title ? title.text || 'Untitled doc' : 'Doc that could not be decrypted', board: title?.board, repo: title?.repo };
+        return { ...d, name: title ? title.text || 'Untitled doc' : 'Doc that could not be decrypted', board: title?.board, repo: title?.repo, ...(title?.context && { context: true as const }) };
       }),
   );
 }
@@ -880,6 +880,7 @@ function unsentMessage(entry: StoredUnsent): ChatMessage {
     added: entry.content.added ?? null,
     dismissed: entry.content.dismissed ?? null,
     link: entry.content.link ?? null,
+    use: entry.content.use ?? null,
     setupState: null,
     sessionList: null,
     fileList: null,
@@ -965,14 +966,16 @@ export async function sendContent(conversationId: number, content: MessageConten
  * would cut a slow upload after a minute (D-077).
  */
 async function uploadFile(entry: StoredUnsent, blob: Blob) {
-  entry.content.file = { ...entry.content.file!, ...(await upload(entry.conversationId, blob)) };
+  const { id, key } = await uploadSealed(entry.conversationId, new Uint8Array(await blob.arrayBuffer()));
+  entry.content.file = { ...entry.content.file!, id, key };
   // Only while this tab keeps it: a sign-out meanwhile removed it, plain bytes and all (D-051).
   if (unsent.has(entry.clientId)) keystore.setUnsent(entry).catch(() => undefined);
 }
 
-async function upload(conversationId: number, blob: Blob) {
-  const sealed = await encryptFile(new Uint8Array(await blob.arrayBuffer()));
-  const { id, url } = await api.uploadAddress(conversationId, sealed.data.length);
+/** Encrypts bytes with a key of their own and uploads the ciphertext; with `keep`, for a team's context (R-091). */
+export async function uploadSealed(conversationId: number, plain: Uint8Array<ArrayBuffer>, keep?: true) {
+  const sealed = await encryptFile(plain);
+  const { id, url } = await api.uploadAddress(conversationId, sealed.data.length, keep);
   const res = await fetch(url, { method: 'PUT', body: sealed.data }).catch(() => null);
   if (!res?.ok) throw new ApiError(res?.status ?? 0, 'The file did not upload. Check your connection and try again.');
   return { id, key: sealed.key };
@@ -983,7 +986,7 @@ async function upload(conversationId: number, blob: Blob) {
  * them all in its sealed prompt (R-092). A retry later than an hour finds them gone.
  */
 export const uploadAll = (conversationId: number, attachments: Attachment[]) =>
-  Promise.all(attachments.map(async ({ blob, file }) => ({ ...file, ...(await upload(conversationId, blob)) })));
+  Promise.all(attachments.map(async ({ blob, file }) => ({ ...file, ...(await uploadSealed(conversationId, new Uint8Array(await blob.arrayBuffer()))) })));
 
 /** Sends a photo or file (R-005) as a message of its own. Its text says the same in words. */
 export function sendFile(conversationId: number, { blob, file }: Attachment, urgent: boolean, replyTo: QuotedMessage | null) {

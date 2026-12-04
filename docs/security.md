@@ -100,6 +100,15 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
 - **Photos and files: who sent one, to which chat, when, and how large.** The browser encrypts a
   file before upload. Its key, name, type and preview travel only inside the encrypted message.
   A folder on the server holds the ciphertext. Files are deleted after 7 days.
+- **A team's context: who added each upload, to which team, when, and how large.** The server sees
+  how many entries a team keeps and each one's size, never a name, a path or the contents. These
+  uploads stay until a member deletes them, even after their uploader's account is gone. A team
+  holds at most 15 MB.
+- **A team's skills run on your laptop as you.** A skill your teammates added loads into your
+  agent's turns only in the version the team's owner approved, and only if you ticked it. Its
+  instructions and scripts then steer your agent with your setup and logins, as a card does. The
+  team's files reach every turn of a question in that team, marked as teammates' text, and can
+  steer it too.
 - **Nobody scans files.** The receiving device checks that a file's type is allowed and its first
   bytes match it. That catches a wrong name, not malware inside an allowed type such as a PDF.
 - **People who leave keep the keys they had**, so they could read earlier messages from, for

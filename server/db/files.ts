@@ -23,7 +23,7 @@ export function filesQueries(sql: Sql, _helpers: Helpers) {
      * lock, so parallel uploads cannot all pass one before any of their rows exists. The person's
      * come first, so someone over theirs takes nothing from everyone's count.
      */
-    insertFile(id: string, conversationId: number, uploaderId: number, size: number): Promise<'own_storage_full' | 'storage_full' | 'own_upload_limit' | 'upload_limit' | null> {
+    insertFile(id: string, conversationId: number, uploaderId: number, size: number, kept = false): Promise<'context_full' | 'own_storage_full' | 'storage_full' | 'own_upload_limit' | 'upload_limit' | null> {
       return sql.transaction(async (tx) => {
         await tx.query('SELECT pg_advisory_xact_lock(7349203)');
         const stored = (await one(
@@ -32,17 +32,29 @@ export function filesQueries(sql: Sql, _helpers: Helpers) {
             [uploaderId],
           ),
         ))!;
+        if (kept) {
+          // A team's library holds at most this much, across its channels (R-091).
+          const library = (await one(
+            tx.query<{ total: string }>(
+              `SELECT COALESCE(SUM(f.size), 0) AS total FROM webchat.files f JOIN webchat.conversations c ON c.id = f.conversation_id
+               WHERE f.kept AND c.project_id = (SELECT project_id FROM webchat.conversations WHERE id = $1)`,
+              [conversationId],
+            ),
+          ))!;
+          if (Number(library.total) + size > LIMITS.contextBytes) return 'context_full';
+        }
         if (Number(stored.own) + size > LIMITS.storedBytesPerPerson) return 'own_storage_full';
         if (Number(stored.everyone) + size > LIMITS.storedBytes) return 'storage_full';
         const month = `uploads:${new Date().toISOString().slice(0, 7)}`;
         if (!(await countUpload(tx, `${month}:${uploaderId}`, LIMITS.uploadsPerPerson))) return 'own_upload_limit';
         if (!(await countUpload(tx, month, LIMITS.uploadsPerMonth))) return 'upload_limit';
-        await tx.query('INSERT INTO webchat.files (id, conversation_id, uploader_id, size, created_at) VALUES ($1, $2, $3, $4, $5)', [
+        await tx.query('INSERT INTO webchat.files (id, conversation_id, uploader_id, size, created_at, kept) VALUES ($1, $2, $3, $4, $5, $6)', [
           id,
           conversationId,
           uploaderId,
           size,
           Date.now(),
+          kept,
         ]);
         return null;
       });
@@ -57,12 +69,12 @@ export function filesQueries(sql: Sql, _helpers: Helpers) {
           uploaderId,
         ])
       ).length > 0,
-    /** Files whose ciphertext goes: past their days, an upload no message followed for an hour, or of a deleted chat or account. */
+    /** Files whose ciphertext goes: past their days, an upload no message followed for an hour, or of a deleted chat or account. A kept file goes only with its chat. */
     sweepableFiles: async (now: number) =>
       (
         await sql.query<{ id: string }>(
           `SELECT f.id FROM webchat.files f JOIN webchat.users u ON u.id = f.uploader_id
-           WHERE f.created_at < $1 OR (NOT f.sent AND f.created_at < $2) OR f.conversation_id IS NULL OR u.deleted_at IS NOT NULL`,
+           WHERE f.conversation_id IS NULL OR (NOT f.kept AND (f.created_at < $1 OR (NOT f.sent AND f.created_at < $2) OR u.deleted_at IS NOT NULL))`,
           [now - LIMITS.fileDays * 86_400_000, now - 3_600_000],
         )
       ).map((r) => r.id),

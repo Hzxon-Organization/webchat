@@ -51,6 +51,7 @@ import {
   type SetupState,
   SKILL_NAME,
 } from './types.js';
+import { readEntry, type ContextEntry } from './context.js';
 
 /** PBKDF2 rounds: OWASP's 2023 figure for PBKDF2-HMAC-SHA256. Changing it changes every derived key. */
 export const KDF_ITERATIONS = 600_000;
@@ -391,6 +392,8 @@ export interface MessageContent {
   dismissed?: { to: string };
   /** The owner connects one of their agent's workspaces to a team, or with `on` false disconnects it, for themselves only. The agent ignores it. */
   link?: { workspace: string; team: number; on: boolean };
+  /** The owner ticks a skill of a team's context library for their own agent, or with `on` false unticks it, on every device of theirs (R-091). The agent ignores it: the prompt names the skills. */
+  use?: { team: number; skill: string; on: boolean };
   /** The owner has their agent forget its folder of a repository, or a workspace: the mark goes, never the files (R-038, D-101, R-085). */
   forget?: { repo?: string; workspace?: string; sentAt: number };
   /** The agent's workspaces, which it sends its owner when they change (R-085, D-185). */
@@ -599,6 +602,15 @@ export function readRun(raw: Record<string, unknown> | undefined): RunDTO | unde
   return run;
 }
 
+/** A doc section's id, as `newSectionId` makes it. */
+const SECTION_ID = /^[A-Za-z0-9_-]{11}$/;
+
+/** The ids of the team's skills a prompt loads, which its owner ticked (R-091). */
+function readSkills(raw: unknown): { skills?: string[] } {
+  const skills = Array.isArray(raw) ? raw.filter((s): s is string => typeof s === 'string' && SECTION_ID.test(s)).slice(0, LIMITS.setupSkills) : [];
+  return skills.length ? { skills } : {};
+}
+
 /** A conversation's message, if it has the right shape. */
 export function readPrompt(raw: Record<string, unknown> | undefined): PromptDTO | undefined {
   if (raw?.kind === 'prompt') {
@@ -607,7 +619,7 @@ export function readPrompt(raw: Record<string, unknown> | undefined): PromptDTO 
     if ((raw.repo !== undefined && !repo) || !isId(raw.sentAt)) return;
     const workspace = typeof raw.workspace === 'string' && WORKSPACE_ID.test(raw.workspace) ? raw.workspace : undefined;
     const harness = short(raw.harness, LIMITS.harnessFieldLength);
-    return { kind: 'prompt', sentAt: raw.sentAt, ...(isId(raw.agent) && { agent: raw.agent }), ...(repo && { repo }), ...(workspace && { workspace }), ...(isId(raw.project) && { project: raw.project }), ...(harness && { harness }), ...(raw.asks === true && { asks: true as const }), ...(raw.own === true && { own: true as const }), ...(raw.events === true && { events: true as const }), ...readCardAsk(raw.card), ...readControls(raw), ...readFiles(raw.files), ...(typeof raw.resume === 'string' && SESSION_ID.test(raw.resume) && { resume: raw.resume }) };
+    return { kind: 'prompt', sentAt: raw.sentAt, ...(isId(raw.agent) && { agent: raw.agent }), ...(repo && { repo }), ...(workspace && { workspace }), ...(isId(raw.project) && { project: raw.project }), ...(harness && { harness }), ...(raw.asks === true && { asks: true as const }), ...(raw.own === true && { own: true as const }), ...(raw.events === true && { events: true as const }), ...readCardAsk(raw.card), ...readControls(raw), ...readFiles(raw.files), ...readSkills(raw.skills), ...(typeof raw.resume === 'string' && SESSION_ID.test(raw.resume) && { resume: raw.resume }) };
   }
   const to = short(raw?.to, 64);
   if (!raw || !to) return;
@@ -965,6 +977,7 @@ function readContent(value: unknown): MessageContent {
     added?: Record<string, unknown>;
     dismissed?: Record<string, unknown>;
     link?: { workspace?: unknown; team?: unknown; on?: unknown };
+    use?: { team?: unknown; skill?: unknown; on?: unknown };
     forget?: { repo?: unknown; workspace?: unknown; sentAt?: unknown };
     workspaces?: unknown;
     project?: { workspace?: unknown; name?: unknown; also?: unknown; sentAt?: unknown };
@@ -1007,6 +1020,8 @@ function readContent(value: unknown): MessageContent {
   if (dismissed) content.dismissed = { to: dismissed };
   const link = raw.link;
   if (typeof link?.workspace === 'string' && WORKSPACE_ID.test(link.workspace) && isId(link.team) && typeof link.on === 'boolean') content.link = { workspace: link.workspace, team: link.team, on: link.on };
+  const use = raw.use;
+  if (isId(use?.team) && typeof use.skill === 'string' && SECTION_ID.test(use.skill) && typeof use.on === 'boolean') content.use = { team: use.team, skill: use.skill, on: use.on };
   if (typeof raw.forget?.repo === 'string' && isRepoName(raw.forget.repo) && isId(raw.forget.sentAt)) content.forget = { repo: raw.forget.repo, sentAt: raw.forget.sentAt };
   else if (typeof raw.forget?.workspace === 'string' && WORKSPACE_ID.test(raw.forget.workspace) && isId(raw.forget.sentAt)) content.forget = { workspace: raw.forget.workspace, sentAt: raw.forget.sentAt };
   if (Array.isArray(raw.workspaces)) content.workspaces = readWorkspaces(raw.workspaces);
@@ -1141,6 +1156,10 @@ export interface DocContent {
   repo?: string;
   /** On a card's first revision: `addCard` opened it, so its author owns the card (the board-lanes decision). */
   opened?: true;
+  /** On a title: this doc is the team's context library, and each section is an entry (R-091, D-198). */
+  context?: true;
+  /** A context library's entry: a file, a folder or a skill. */
+  entry?: ContextEntry;
 }
 
 const docHeader = (meta: DocMeta, keyId: string) =>
@@ -1159,6 +1178,9 @@ export async function decryptDoc(chatKey: CryptoKey, authorSignPublic: string, m
   if (raw.board === 'decisions' || raw.board === 'roadmap') content.board = raw.board;
   if (typeof raw.repo === 'string' && isRepoName(raw.repo)) content.repo = raw.repo;
   if (raw.opened === true) content.opened = true;
+  if (raw.context === true) content.context = true;
+  const entry = readEntry(raw.entry);
+  if (entry) content.entry = entry;
   return content;
 }
 

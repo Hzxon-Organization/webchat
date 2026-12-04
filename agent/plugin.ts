@@ -22,13 +22,14 @@ import { AgentClient, checkInEvery, readPairing, SYNC_INTERVAL_MS, type OpenedMe
 import { Conversations, type Answerer, type Conversation } from './conversations.ts';
 import { LocalBench, NO_RUNNER, PrerequisitesMissing, type Bench, type Folder, type HarnessInfo } from './bench.ts';
 import { SANDBOX, turnSetup } from './harness.ts';
+import { within } from './rulebook.ts';
 import { Keep } from './keep.ts';
 import { Permits } from './permits.ts';
 import { messageOf, REQUEST_TTL_MS, Runs, type Runner, type RunResult } from './runs.ts';
 import { type AgentStatus, type Answer, type Asked, type Filed, type Overlap, type Place, type Planned, type PluginOptions, type Pull, type PullView, type Watched, type Who } from './pluginTypes.ts';
 import { cardKey, choiceOf, choosers, overlaps, stackedLine, type Pull as Footprint } from '../shared/overlap.ts';
 import { ANSWER, CHECK, REPLY, TALK } from './pluginSchemas.ts';
-import { OWNER, afterReads, boardIndex, cardAsk, checkBrief, fence, fixBrief, goBrief, namedIn, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, workBrief } from './briefs.ts';
+import { OWNER, TEAMMATES, afterReads, boardIndex, cardAsk, checkBrief, fence, fixBrief, goBrief, namedIn, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, workBrief } from './briefs.ts';
 import { draftsOf, line, strings } from './drafts.ts';
 import { freeLock, markOf, noCopy, projectOf, spaceMarkOf, readState, shown, takeLock, writeState } from './pluginFiles.ts';
 export { line } from './drafts.ts';
@@ -104,6 +105,8 @@ export class Plugin {
   private readonly home: string;
   /** Every folder the laptop has, by repository in lower case, as GitHub ignores case (R-036). */
   private folders = new Map<string, Folder>();
+  /** Each session's copy of its team's context, by the uploads it holds, so a later turn reuses it (R-091). */
+  private readonly contexts = new Map<string, { key: string; context: { dirs: { files?: string; team?: string }; note: string } }>();
   /** Every other folder the owner connected, by its id: one with no GitHub origin, or a second checkout (R-085, D-185). */
   private spaces = new Map<string, { dir: string; repo?: string; name?: string; also?: string[] }>();
   /** The runs and turns that wait for a repository's clone, by repository in lower case, and the clones going. */
@@ -1269,7 +1272,8 @@ export class Plugin {
       steps?.about(more);
     };
     const live = talk && this.options.pages?.paged ? (text: string, thinking?: boolean) => this.options.pages!.live({ chat: talk.chat, to: talk.to, text, ...(thinking && { thinking: true as const }) }) : undefined;
-    const { answer, applied } = await this.bench.turn({ harness: harness.name, cwd, ...(also.length && { also }), session, resume, message, schema, schemas, setup: this.setup.choice, ...(own && { own }), ...(model && { model }), ...(effort && { effort }), ...(own && mode && { mode }) }, { signal, progress: progress?.line, events: steps?.add, about, text: live, permit }).finally(async () => {
+    const context = 'context' in who ? who.context : undefined;
+    const { answer, applied } = await this.bench.turn({ harness: harness.name, cwd, ...(also.length && { also }), ...(context && { context }), session, resume, message, schema, schemas, setup: this.setup.choice, ...(own && { own }), ...(model && { model }), ...(effort && { effort }), ...(own && mode && { mode }) }, { signal, progress: progress?.line, events: steps?.add, about, text: live, permit }).finally(async () => {
       // Before the answer, so the timeline is whole when it ends.
       await steps?.end();
       progress?.end();
@@ -1366,8 +1370,11 @@ export class Plugin {
     const asked = card ? `${message}\n\n${cardAsk(card)}` : message;
     // Never the owner's folder as `scratch`, which an ended conversation removes.
     const cwd = own && folder ? folder.dir : scratch!;
-    const who = { chat: conversation.chat, to: conversation.root, asks: conversation.asks, own, events: conversation.events, ...(base && { branch: base.ref.replace(/^origin\//, '') }), model: conversation.model, effort: conversation.effort, mode };
-    const first = (await this.ask(cwd, conversation.session, resume, asked, REPLY, signal, harness, who, also)) as Record<string, unknown>;
+    // The team's context, in its own setup only, where a turn loads more than WebChat's sandbox allows (R-091).
+    const context = own && board ? await this.teamContext(conversation.project!, conversation.skills ?? [], conversation.session, !!harness.offers.team) : undefined;
+    const told = context?.note ? `${asked}\n\n${context.note}` : asked;
+    const who = { chat: conversation.chat, to: conversation.root, asks: conversation.asks, own, events: conversation.events, ...(base && { branch: base.ref.replace(/^origin\//, '') }), model: conversation.model, effort: conversation.effort, mode, ...(context && { context: context.dirs }) };
+    const first = (await this.ask(cwd, conversation.session, resume, told, REPLY, signal, harness, who, also)) as Record<string, unknown>;
     const answer = await afterReads(first, items.map((c) => c.text), async (message) => (await this.ask(cwd, conversation.session, true, message, REPLY, signal, harness, who, also)) as Record<string, unknown>);
     // Only once the turn read them, so a turn cut short tells the next one again.
     conversation.seen = seen;
@@ -1447,6 +1454,60 @@ export class Plugin {
     const docs: { roadmap?: DocDTO; decisions?: DocDTO } = await client.boardDocs(project.id).catch(() => ({}));
     const [cards, decisions] = await Promise.all([this.cardsOf(docs.roadmap).catch(() => []), this.cardsOf(docs.decisions).catch(() => [])]);
     return { project: project.name, cards, decisions: decisions.filter((d) => isHeld(d.text)) };
+  }
+
+  /**
+   * Writes the team's context library for a turn of a conversation (R-091): every file and folder
+   * under `files`, and the skills its owner ticked, each as the team's owner approved it, under
+   * `team/skills`, which loads as the plugin `team`, so a skill shows as team:<name>. Written afresh
+   * each turn, in the agent's own folder, never the owner's. An entry that fails to load is named
+   * in the note, and the turn goes on without it.
+   */
+  private async teamContext(projectId: number, ticked: string[], session: string, loads: boolean) {
+    const client = this.client!;
+    const project = client.projects.find((p) => p.id === projectId)!;
+    const items = await client.library(projectId, project.ownerId).catch(() => []);
+    const chosen = items.filter((item) => item.newest.skill && ticked.includes(item.id) && item.approved);
+    // A harness that does not load the folders gets only the files' place, and no skill it would look for in vain.
+    const entries = [...items.filter((item) => !item.newest.skill).map((item) => item.newest), ...(loads ? chosen.map((item) => item.approved!) : [])];
+    // Uploads never change, so the same ones are the same copy: a later turn reuses it.
+    const key = entries.map((e) => e.bundle.id).join(' ');
+    const kept = this.contexts.get(session);
+    if (kept?.key === key) return kept.context;
+    const root = path.join(this.options.dataDir, 'context', session);
+    await fs.rm(root, { recursive: true, force: true });
+    const [files, team] = [path.join(root, 'files'), path.join(root, 'team')];
+    const loaded = await Promise.all(
+      entries.map(async (entry) => {
+        const base = path.join(entry.skill ? path.join(team, 'skills') : files, entry.name);
+        // A single file is its own entry; a folder's files go under its name.
+        const single = !entry.skill && entry.files.length === 1 && entry.files[0]!.path === entry.name;
+        try {
+          for (const file of await client.entryFiles(entry)) {
+            const target = single ? base : path.join(base, file.path);
+            // readEntry refused a path that climbs; this holds even if it did not.
+            if (!within(target, root)) throw new Error('a path leaves its folder');
+            await fs.mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
+            await fs.writeFile(target, file.data, { mode: 0o600 });
+          }
+          return { entry, ok: true };
+        } catch {
+          return { entry, ok: false };
+        }
+      }),
+    );
+    const named = (skill: boolean) => loaded.filter((l) => !!l.entry.skill === skill && l.ok).map((l) => l.entry.name);
+    const [listed, skills, failed] = [named(false), named(true), loaded.filter((l) => !l.ok).map((l) => l.entry.name)];
+    const note = [
+      ...(listed.length ? [`Your team put these files for its agents in ${files}. Read the ones that bear on the work. ${TEAMMATES}`, ...listed.map((name) => `- ${name}`)] : []),
+      ...(skills.length ? [`Your owner chose these skills of the team, which load as team:<name>: ${skills.join(', ')}.`] : []),
+      ...(!loads && chosen.length ? [`Your owner chose skills of the team that this coding agent cannot load: ${chosen.map((item) => item.approved!.name).join(', ')}.`] : []),
+      ...(failed.length ? [`These items of the team's context did not load: ${failed.join(', ')}.`] : []),
+    ].join('\n');
+    const context = { dirs: loads ? { ...(listed.length && { files }), ...(skills.length && { team }) } : {}, note };
+    // A failed one is tried again next turn.
+    if (!failed.length) this.contexts.set(session, { key, context });
+    return context;
   }
 
   /**
@@ -1849,9 +1910,12 @@ export class Plugin {
     return this.finish(pull, overlapBrief(pull, wait.waits, stacked, wait.start), true, signal);
   }
 
-  /** Ends what a harness keeps running for a session that is over: its process. */
+  /** Ends what a harness keeps running for a session that is over: its process, and its copy of the team's context (R-091). */
   private endSession(session?: string) {
-    if (session) void this.bench.end(session).catch(log);
+    if (!session) return;
+    void this.bench.end(session).catch(log);
+    this.contexts.delete(session);
+    void fs.rm(path.join(this.options.dataDir, 'context', session), { recursive: true, force: true }).catch(log);
   }
 
   private async unwatch(pull: Watched) {

@@ -73,7 +73,7 @@ describe('the room', () => {
     asks: true,
     commits: true,
     refusal: async () => undefined,
-    offers: () => ({ knobs: ['noAttribution'] }),
+    offers: () => ({ knobs: ['noAttribution'], team: true }),
     found: async () => ({ path: '/usr/bin/claude', version: '2.1.0', signedIn: true }),
     apply: async () => undefined,
     turn: (turn: Turn) => work(turn),
@@ -110,7 +110,7 @@ describe('the room', () => {
     await runner();
     assert.ok((await waiting).aborted === false);
     assert.equal(room.runner?.hello.home, os.homedir());
-    assert.deepEqual(await room.bench.harnesses(), [{ name: 'Claude Code', path: '/usr/bin/claude', version: '2.1.0', signedIn: true, offers: { instructions: undefined, skills: undefined, knobs: ['noAttribution'] }, asks: true, commits: true }]);
+    assert.deepEqual(await room.bench.harnesses(), [{ name: 'Claude Code', path: '/usr/bin/claude', version: '2.1.0', signedIn: true, offers: { instructions: undefined, skills: undefined, knobs: ['noAttribution'], team: true }, asks: true, commits: true }]);
     const other = { ...harness, name: 'Not supported' } as Harness;
     closers.pop()!();
     await wait(50);

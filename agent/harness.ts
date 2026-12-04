@@ -80,6 +80,12 @@ export interface Turn {
   cwd: string;
   /** A project's other folders, which the turn may read and change too (R-088). */
   also?: string[];
+  /**
+   * The team's context library for an own-setup turn (R-091): a folder of its files to read, and a
+   * plugin folder of the skills its owner ticked, as the team's owner approved them. Both are the
+   * agent's own copies, written afresh each turn.
+   */
+  context?: { files?: string; team?: string };
   /** The first turn starts this session; a later one with `resume` continues it. */
   session: string;
   resume: boolean;
@@ -158,9 +164,10 @@ export interface Harness {
    * and the knobs it honors, named as in `SetupChoice`, such as `noAttribution`. It declares a knob
    * only when it honors it without running code outside the sandbox and without changing
    * permission or sandbox mode (D-115), except `own`, which says it can run `Turn.own` (D-157), and
-   * `talk`, which says its arguments run `Turn.talk` with no tool (R-079).
+   * `talk`, which says its arguments run `Turn.talk` with no tool (R-079). `team` says it loads
+   * `Turn.context`'s folders, and its skills by name, so the prompt may name them (R-091).
    */
-  offers(): { instructions?: string; skills?: string; knobs: string[]; models?: string[]; efforts?: Record<string, string[]> };
+  offers(): { instructions?: string; skills?: string; knobs: string[]; models?: string[]; efforts?: Record<string, string[]>; team?: true };
   /**
    * What the laptop has of it: where it is, its version, whether it is signed in, and whether that
    * login is a personal subscription, which only its owner may use (D-182), each left out when it
