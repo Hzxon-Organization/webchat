@@ -425,9 +425,15 @@ export class AgentClient {
     return true;
   }
 
-  /** Checks in, waiting `interval()` between rounds, for as long as the signal allows, and yields each new message. */
+  /**
+   * Checks in, waiting `interval()` between rounds, for as long as the signal allows, and yields each
+   * new message. A ring from the server's event stream ends the wait, so a request starts within a
+   * second; with the stream down, the interval is all the wait there is (D-201).
+   */
   async *watch(signal: AbortSignal, interval: () => number = () => SYNC_INTERVAL_MS): AsyncGenerator<OpenedMessage> {
     let failures = 0;
+    let rung = new AbortController();
+    void this.listen(signal, () => rung.abort());
     while (!signal.aborted) {
       try {
         yield* await this.sync();
@@ -439,7 +445,46 @@ export class AgentClient {
       }
       const every = interval();
       const delay = failures ? Math.min(60_000, every * 2 ** failures) : every;
-      await sleep(delay, undefined, { signal }).catch(() => undefined);
+      // A failed check-in waits its backoff in full, so a ring never turns it into a tight loop.
+      const wake = failures ? signal : AbortSignal.any([signal, rung.signal]);
+      await sleep(delay, undefined, { signal: wake }).catch(() => undefined);
+      rung = new AbortController();
+    }
+  }
+
+  /**
+   * Holds `GET /api/events` open and calls `onRing` at each ring, and once at each connection, since
+   * a ring sent while it was down was missed. Reconnects with a growing delay until the signal aborts.
+   */
+  private async listen(signal: AbortSignal, onRing: () => void) {
+    for (let failures = 0; !signal.aborted; ) {
+      const connection = new AbortController();
+      let silent: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const res = await fetch(`${this.api.baseUrl}/api/events`, {
+          headers: { cookie: this.api.cookie, accept: 'text/event-stream' },
+          signal: AbortSignal.any([signal, connection.signal]),
+        });
+        if (!res.ok || !res.body) throw new ApiError(res.status, 'No event stream.');
+        failures = 0;
+        onRing();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        for await (const chunk of res.body) {
+          // The server writes a comment every 25 seconds, so a stream silent for longer has dropped.
+          clearTimeout(silent);
+          silent = setTimeout(() => connection.abort(), 60_000);
+          buffer += decoder.decode(chunk, { stream: true });
+          for (let end = buffer.indexOf('\n\n'); end >= 0; end = buffer.indexOf('\n\n')) {
+            if (buffer.slice(0, end).includes('event: ring')) onRing();
+            buffer = buffer.slice(end + 2);
+          }
+        }
+      } catch {
+        // Down or refused: the interval covers it until the next try.
+      }
+      clearTimeout(silent);
+      await sleep(Math.min(60_000, 1000 * 2 ** failures++), undefined, { signal }).catch(() => undefined);
     }
   }
 

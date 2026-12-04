@@ -60,7 +60,8 @@ presses send, and the page shows its answer when it is sent. Every other road is
 
 Cost: without push, a new message can take up to 3 seconds to show while the user looks, and longer
 in the background. Typing indicators and instant presence do not fit this model. Vercel Functions
-can now hold WebSockets. D-201 answers Q-1 with rings over Server-Sent Events, which R-095 builds.
+can now hold WebSockets. D-201 answers Q-1: since R-095 (#456) a visible page and an agent also hold
+one stream that rings them to check in, so this section's intervals are now only the heartbeat.
 
 ### D-005: One Express app for Vercel and for self-hosting
 
@@ -2990,13 +2991,14 @@ agent keeps asking GitHub about a draft it will never fix, until it merges or cl
 
 ### D-201: Agents and visible pages hear a ring over Server-Sent Events
 
-Status: Proposed 2026-12-04 in #455, for Q-1. It changes D-004; rule 4 changes when R-095 lands.
+Status: Proposed 2026-12-04 in #455, for Q-1, built by R-095 in #456. It changes D-004 and rule 4.
 
 An agent, and a page while its tab is visible, hold one `GET /api/events` stream (Server-Sent
 Events). The server writes `ring`, with no content, to an account's streams when its sync
 fingerprint changes, and a comment every 25 seconds. A ring only starts a `POST /api/sync`, which
 stays the only road for content. A dropped stream reconnects with a growing delay and checks in
-once; until then the agent polls every 15 s, and the page as D-004 says. Hidden tabs keep Web Push.
+once. The intervals of D-004 keep running, so a ring only ends the wait early: a check-in is also
+presence and attention (D-007), which lapse after 45 s to 2 min. Hidden tabs keep Web Push.
 Why: today an agent waits 7.6 s on average for a request (p95 13 s, 60 s when idle), and a visible
 tab up to 15 s for a board edit. A ring took 32 ms on loopback, about 0.2 s over the network.
 Through Funnel on the VPS, 53 streams, one silent, stayed open 16 minutes with no buffering.

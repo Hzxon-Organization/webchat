@@ -1,8 +1,8 @@
 // Keeps the page in step with the server and decides how each incoming message alerts the user.
 //
-// There is no open connection: the server runs as short-lived serverless functions. Instead the
-// page checks in with POST /api/sync. A push from the service worker makes it check in at once;
-// otherwise it checks in on a timer that is faster when the user is looking and push is off.
+// The page checks in with POST /api/sync. A ring on the event stream (rings.ts) or a push from the
+// service worker makes it check in at once; otherwise it checks in on a timer that is faster when
+// the user is looking and push is off.
 //
 // Everything the server sends is decrypted on the way in, and every message is encrypted on the
 // way out (see e2ee/keyring.ts). The store only ever holds readable text.
@@ -24,6 +24,7 @@ import {
 } from '../e2ee/keyring';
 import { keystore, type StoredUnsent } from '../e2ee/keystore';
 import { refreshGithub, startGithub } from '../github';
+import { followRings } from '../rings';
 import {
   disablePushHere,
   forgetPushOnServer,
@@ -315,6 +316,7 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
     () => window.removeEventListener('pagehide', onAway),
     () => window.removeEventListener('online', syncNow),
     store.subscribe(syncAlerts),
+    followRings(() => void syncNow()),
     warnWhileSending(),
     // A reload after a deploy waits while an alert rings or a message is not sent yet (D-040).
     holdReloadWhile(() => {
