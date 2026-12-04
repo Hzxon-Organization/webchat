@@ -16,7 +16,9 @@ import {
   type OpenPullInput,
   type GithubEventDTO,
   type GithubEventKind,
+  type PullCheckDTO,
   type PullChecks,
+  type PullDetailsDTO,
   type PullListsDTO,
   type PullRequestDTO,
   type PullReview,
@@ -172,6 +174,72 @@ const STATES_QUERY = `
 query States($ids: [ID!]!) {
   nodes(ids: $ids) { ... on PullRequest { id state mergedBy { login } } }
 }`;
+
+/** How many checks, comments and files the details of one pull request show (R-096). */
+const DETAIL_ITEMS = 50;
+
+/** One pull request as its page on GitHub shows it, for the details beside the list (R-096). */
+const PULL_QUERY = `
+query Pull($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      number title url state isDraft body createdAt baseRefName headRefName additions deletions
+      mergeable reviewDecision
+      repository { nameWithOwner }
+      author { login }
+      commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: ${DETAIL_ITEMS}) { nodes {
+        __typename
+        ... on CheckRun { name status conclusion detailsUrl }
+        ... on StatusContext { context state targetUrl }
+      } } } } } }
+      latestReviews(first: ${LIMITS.pullPeople}) { nodes { state author { login } } }
+      reviewRequests(first: ${LIMITS.pullPeople}) {
+        nodes { requestedReviewer { ... on User { login } ... on Bot { login } ... on Mannequin { login } } }
+      }
+      comments(last: ${DETAIL_ITEMS}) { totalCount nodes { author { login } body createdAt url } }
+      files(first: ${DETAIL_ITEMS}) { totalCount nodes { path additions deletions } }
+    }
+  }
+}`;
+
+interface PullDetailsResult {
+  repository: {
+    pullRequest:
+      | (Pick<PullNode, 'number' | 'title' | 'url' | 'isDraft' | 'additions' | 'deletions' | 'reviewDecision' | 'mergeable' | 'repository' | 'author' | 'reviewRequests'> & {
+          state: 'OPEN' | 'CLOSED' | 'MERGED';
+          body: string;
+          createdAt: string;
+          baseRefName: string;
+          headRefName: string;
+          commits: { nodes: Array<{ commit: { statusCheckRollup: { contexts: { nodes: Array<CheckNode | null> | null } } | null } } | null> | null };
+          latestReviews: { nodes: Array<{ state: string; author: { login: string } | null } | null> | null } | null;
+          comments: { totalCount: number; nodes: Array<{ author: { login: string } | null; body: string; createdAt: string; url: string } | null> | null };
+          files: { totalCount: number; nodes: Array<{ path: string; additions: number; deletions: number } | null> | null } | null;
+        })
+      | null;
+  } | null;
+}
+
+type CheckNode =
+  | { __typename: 'CheckRun'; name: string; status: string; conclusion: string | null; detailsUrl: string | null }
+  | { __typename: 'StatusContext'; context: string; state: string; targetUrl: string | null };
+
+function checkOf(node: CheckNode): PullCheckDTO {
+  if (node.__typename === 'StatusContext') {
+    const state = checksOf(node.state);
+    return { name: node.context, state: state ?? 'pending', url: node.targetUrl };
+  }
+  const { conclusion } = node;
+  const state = node.status !== 'COMPLETED' ? 'pending' : conclusion === 'SUCCESS' ? 'success' : conclusion === 'NEUTRAL' || conclusion === 'SKIPPED' ? 'skipped' : 'failure';
+  return { name: node.name, state, url: node.detailsUrl };
+}
+
+const VERDICTS: Record<string, PullDetailsDTO['reviews'][number]['state']> = {
+  APPROVED: 'approved',
+  CHANGES_REQUESTED: 'changes_requested',
+  COMMENTED: 'commented',
+  DISMISSED: 'dismissed',
+};
 
 interface PullNode {
   id?: string;
@@ -699,6 +767,43 @@ export function createGithub(db: Db, push: Push, config: Config) {
       });
       await poll(userId, MANUAL_POLL_INTERVAL_MS);
       return { url: pull.html_url };
+    },
+
+    /** One pull request as its page on GitHub shows it, with the user's own token (R-096). */
+    async pull(userId: number, repo: string, number: number): Promise<PullDetailsDTO> {
+      const { token } = await tokenOf(userId);
+      const [owner, name] = repo.split('/');
+      const { data } = await graphql<PullDetailsResult>(token, PULL_QUERY, { owner, name, number });
+      const pull = data.repository?.pullRequest;
+      if (!pull) throw new GithubError('GitHub has no such pull request, or this account cannot see it.');
+      const contexts = pull.commits.nodes?.[0]?.commit.statusCheckRollup?.contexts.nodes ?? [];
+      return {
+        repo: pull.repository.nameWithOwner,
+        number: pull.number,
+        title: pull.title,
+        url: pull.url,
+        state: pull.state === 'MERGED' ? 'merged' : pull.state === 'CLOSED' ? 'closed' : 'open',
+        draft: pull.isDraft,
+        author: pull.author?.login ?? null,
+        base: pull.baseRefName,
+        branch: pull.headRefName,
+        body: pull.body,
+        createdAt: Date.parse(pull.createdAt),
+        additions: pull.additions,
+        deletions: pull.deletions,
+        conflicts: pull.mergeable === 'CONFLICTING',
+        review: pull.reviewDecision ? REVIEW[pull.reviewDecision] : null,
+        checks: contexts.flatMap((node) => (node ? [checkOf(node)] : [])),
+        reviews: (pull.latestReviews?.nodes ?? []).flatMap((review) =>
+          review?.author && VERDICTS[review.state] ? [{ login: review.author.login, state: VERDICTS[review.state]! }] : [],
+        ),
+        requested: (pull.reviewRequests?.nodes ?? []).flatMap((request) => (request?.requestedReviewer?.login ? [request.requestedReviewer.login] : [])),
+        comments: {
+          total: pull.comments.totalCount,
+          list: (pull.comments.nodes ?? []).flatMap((c) => (c ? [{ author: c.author?.login ?? null, body: c.body, at: Date.parse(c.createdAt), url: c.url }] : [])),
+        },
+        files: { total: pull.files?.totalCount ?? 0, list: (pull.files?.nodes ?? []).flatMap((f) => (f ? [f] : [])) },
+      };
     },
 
     /** Unlinks the account here, and deletes the app's grant on GitHub so the token stops working. */

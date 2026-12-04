@@ -13,7 +13,7 @@ export type LaneKind = 'idea' | 'ready' | 'running' | 'review' | 'done' | 'dropp
 /** A state chip: only the agent's question and a failure are colored, the rest are muted. */
 export type Chip = { tone: Tone; label: string };
 /** A card's pull request: a draft while it runs, ready for review, or merged. */
-export type PullMark = { number: number; state: 'draft' | 'review' | 'merged'; href?: string };
+export type PullMark = { number: number; state: 'draft' | 'review' | 'merged'; href?: string; repo?: string };
 /** A menu's entry: a heading over a group, a choice, or null for a line between groups. */
 export type MenuEntry = { heading: string } | { label: string; isChecked?: boolean; onSelect: () => void } | null;
 

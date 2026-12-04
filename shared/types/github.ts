@@ -202,3 +202,44 @@ export type OpenPullInput = Pick<BranchChoiceDTO, 'repo' | 'base' | 'branch' | '
 
 /** A GitHub repository as "owner/name". GitHub refuses "." and ".." as names, and the agent joins the name onto its clone folder, so they are refused here too. */
 export const isRepoName = (name: string) => name.length <= 200 && /^(?!\.\.?\/)[\w.-]+\/(?!\.\.?$)[\w.-]+$/.test(name);
+
+/** One check on a pull request's newest commit: a check run or a commit status. */
+export interface PullCheckDTO {
+  name: string;
+  state: 'success' | 'failure' | 'pending' | 'skipped';
+  /** Where its logs are, or null when GitHub names none. */
+  url: string | null;
+}
+
+/**
+ * A pull request as its page on GitHub shows it, loaded with the viewer's own token each time it
+ * opens. The server keeps none of it (R-096).
+ */
+export interface PullDetailsDTO {
+  repo: string;
+  number: number;
+  title: string;
+  url: string;
+  state: 'open' | 'closed' | 'merged';
+  draft: boolean;
+  author: string | null;
+  /** The branch it merges into, and the one it merges from. */
+  base: string;
+  branch: string;
+  /** The description, as Markdown. */
+  body: string;
+  createdAt: number;
+  additions: number;
+  deletions: number;
+  conflicts: boolean;
+  review: PullReview;
+  checks: PullCheckDTO[];
+  /** Each reviewer's newest verdict. */
+  reviews: Array<{ login: string; state: 'approved' | 'changes_requested' | 'commented' | 'dismissed' }>;
+  /** Who still has to review, as GitHub logins. Teams are left out, as in PullRequestDTO. */
+  requested: string[];
+  /** The newest conversation comments, oldest first, and how many there are in all. */
+  comments: { total: number; list: Array<{ author: string | null; body: string; at: number; url: string }> };
+  /** The first changed files, and how many there are in all. */
+  files: { total: number; list: Array<{ path: string; additions: number; deletions: number }> };
+}
