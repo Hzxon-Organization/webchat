@@ -1262,7 +1262,7 @@ r.query` passes the text check. The token check sees only the routes the tests c
 
 ### D-092: The agent pushes each run's branch and opens its draft
 
-Status: Accepted 2026-11-05 in #100, proposed in #99, as an agent that runs inside Claude Code. Its runs moved to a background harness in #117, one process serves every folder since #131 (D-094), and the plugin stopped hosting in #209. Changed in #168 (R-042), #177 and #209 (D-151). Changed in #352: with its owner's own GitHub login (D-167).
+Status: Accepted 2026-11-05 in #100, proposed in #99, as an agent that runs inside Claude Code. Its runs moved to a background harness in #117, one process serves every folder since #131 (D-094), and the plugin stopped hosting in #209. Changed in #168 (R-042), #177 and #209 (R-058). Changed in #352: with its owner's own GitHub login (D-167).
 
 The agent's `agent/plugin.ts` is the part that pushes: it keeps the agent's keys, works with its
 owner's own `gh` login (D-167), checks requests as D-089 says, has the runner add a worktree under
@@ -1298,7 +1298,7 @@ account deletes its agents. A new code makes a new account, and the old one stay
 
 ### D-094: One agent process serves every folder on its laptop
 
-Status: Accepted 2026-11-05 in #104, rewritten in #131 (R-036), changed in #132 and #209 (D-151). The doorbell went in #117 (D-097).
+Status: Accepted 2026-11-05 in #104, rewritten in #131 (R-036), changed in #132 and #209 (R-058). The doorbell went in #117 (D-097).
 
 The keyholder starts with no folder, and serves every folder the owner connected or had cloned
 (D-101, D-108); a second process on the same data folder waits for the lock and takes over when the
@@ -1330,7 +1330,7 @@ owner links it again. Whoever made a channel cannot delete it unless they own th
 
 ### D-097: An agent works in conversations with its owner, each run by a harness the runner starts
 
-Status: Accepted 2026-11-06 in #117, proposed in #112 (R-035). Its spike in #114 checked it on Claude Code 2.1.318. Card runs moved to it in #117. Changed in #165 (R-039), #209 (D-151) and #310 (own setup, D-157). Replaced for every turn by D-165 in #346: the restricted run below holds only while `SANDBOX.on`.
+Status: Accepted 2026-11-06 in #117, proposed in #112 (R-035). Its spike in #114 checked it on Claude Code 2.1.318. Card runs moved to it in #117. Changed in #165 (R-039), #209 (R-058) and #310 (own setup, D-157). Replaced for every turn by D-165 in #346: the restricted run below holds only while `SANDBOX.on`.
 
 The owner talks with an agent in the Agents pane. A prompt is an encrypted message whose signed
 field names the repository and, for a card, a hash of the brief the owner saw. Claude Code runs as
@@ -1386,7 +1386,7 @@ requester's is open. Two tabs can still each send one request before they sync (
 
 ### D-101: A folder takes part once its owner connects it or has it cloned
 
-Status: Accepted 2026-11-06 in #117 (R-035), changed in #120, #131 (R-036), #132 and #209 (D-151). It replaces D-098, and with D-097 it replaces D-095. Changed in #392: any other folder joins as a workspace (D-185).
+Status: Accepted 2026-11-06 in #117 (R-035), changed in #120, #131 (R-036), #132 and #209 (R-058). It replaces D-098, and with D-097 it replaces D-095. Changed in #392: any other folder joins as a workspace (D-185).
 
 The agent works in a folder only while `repos/<owner>__<name>/connected` in the keyholder's data folder
 names it and it is a checkout of that repository, which the runner confirms. The owner's click on **Clone
@@ -1518,7 +1518,7 @@ claim takes one more line and one more read of the decisions.
 
 ### D-108: The agent clones only on its owner's click, and only a linked repository
 
-Status: Accepted 2026-11-06 in #131 (R-036). Changed in #209 (D-151) and
+Status: Accepted 2026-11-06 in #131 (R-036). Changed in #209 (R-058) and
 in the pull request that added **Choose where…** and **Use my folder…**.
 
 A run or a question that names a repository with no folder on the laptop gets "I have no copy of
@@ -1598,7 +1598,7 @@ links, so this chat's members hold it.
 
 ### D-113: The owner puts the agent to sleep, and only a command on the laptop wakes it
 
-Status: Accepted 2026-11-07 in #153 (K-66). Changed in #209 (D-151). Changed in #399 (K-100): the pane no longer offers Put to sleep.
+Status: Accepted 2026-11-07 in #153 (K-66). Changed in #209 (R-058). Changed in #399 (K-100): the pane no longer offers Put to sleep.
 
 A file `asleep` in the keyholder's data folder is the one switch. `webchat-agent sleep` writes it over
 the keyholder's socket. A sealed `sleep` message, which older pages send, writes it too; it counts only
@@ -1860,7 +1860,7 @@ back. Two sessions outside WebChat that ignore the warning can still clash, and 
 
 ### D-129: The app runs on Astryx, under one theme and its reset
 
-Status: Superseded by D-181 (R-083). Accepted 2026-11-15 in #248 to #252.
+Status: Superseded by D-181 (R-083). Accepted 2026-11-15 in #248 to #252 (R-053).
 
 Every screen builds its controls from Astryx components under `webchatTheme`, whose tokens point at
 D-083's variables. `layers.css` orders the cascade: Astryx's reset, `styles.css`, Astryx's
@@ -1873,7 +1873,7 @@ more JavaScript and 41 kB more CSS, gzipped.
 
 ### D-131: Antigravity runs sandboxed in a folder of its own, and never beside a repository's MCP config
 
-Status: Proposed 2026-11-14.
+Status: Proposed 2026-11-14 (R-054).
 
 Antigravity joins `agent/acp-agents.ts` as `agy acp --sandbox --gemini-dir <folder>`. The folder
 is the agent's own in the runner's folder, so `agy` reads none of the owner's settings, rules, MCP
@@ -1915,7 +1915,7 @@ fails stops the paging until the next load.
 
 ### D-134: Hermes runs unconfined, and the owner is told before linking it
 
-Status: Proposed 2026-11-14. It changes D-135.
+Status: Proposed 2026-11-14 (R-055). It changes D-135.
 
 Hermes joins `agent/acp-agents.ts` with no isolation and no sandbox. Hermes 0.23.1 runs a session
 started with `--safe-mode` or `--ignore-user-config` in a managed worker, which cannot reach the
@@ -2028,7 +2028,7 @@ held it, gets one extra subscribe round.
 
 ### D-141: One daemon per laptop is the agent's only host
 
-Status: Accepted 2026-11-13 in #209. Proposed 2026-11-12 in #193. The plugin's folder and release job went in #367; D-166 changed the services.
+Status: Accepted 2026-11-13 in #209. Proposed 2026-11-12 in #193 (R-066). The plugin's folder and release job went in #367; D-166 changed the services.
 
 The agent runs as `webchat-agent`, one per laptop, installed with one line and kept running by the
 system's service managers: a keyholder service and a runner service (D-151). It
@@ -2044,11 +2044,11 @@ start. A plugin user without administrator rights has no agent.
 
 ### D-142: The server never holds a user's GitHub access
 
-Status: Proposed 2026-11-12 in #193.
+Status: Proposed 2026-11-12 in #193 (Q-7).
 
 A card run pushes and opens drafts with a GitHub login on the owner's laptop, never with a token
 the server issues. The GitHub App keeps reading pull requests only, and the server keeps none of
-its tokens (D-050). This answers D-142: no. Why: an installation token
+its tokens (D-050). This answers Q-7: no. Why: an installation token
 would let WebChat's server push to every repository the App is on, and make it answer for users'
 GitHub accounts.
 
@@ -2092,7 +2092,7 @@ fails with the reason to link one.
 
 ### D-147: A review counts from its reviewer's own revision, and an answer from the owner's
 
-Status: Proposed 2026-11-12 in #190 (D-150).
+Status: Proposed 2026-11-12 in #190 (R-065).
 
 Any member asks a person in the project to review a card in review: a line under its status,
 `Review: @dan Review required. Asked by @bo 2026-11-12.`, and a direct message. The reviewer
@@ -2109,7 +2109,7 @@ only the owner's draft the card names, else sets `Running: <owner>`; a waiting p
 
 ### D-148: A card's owner holds its gates, read from each member's newest revision
 
-Status: Proposed 2026-11-12 in #189 (D-150).
+Status: Proposed 2026-11-12 in #189 (R-065).
 
 A card with an owner shows the status of the newest word, each member's newest revision, whose
 author may set it: Open from anyone; Ready, Running and In review once the owner's own word left
@@ -2127,7 +2127,7 @@ reads every member's word, as a page does (#195).
 
 ### D-149: A request on a card reaches the person asked in their direct chat
 
-Status: Proposed 2026-11-12 in #189 (D-150).
+Status: Proposed 2026-11-12 in #189 (R-065).
 
 A member who asks a card's owner to mark it ready writes `Asked: 2026-11-12. @bo asks its owner to
 mark it ready.` under its status line, where the team sees it, then sends the owner a message in
@@ -2144,7 +2144,7 @@ Usernames go into card text, which a linked repository holds in plain text (D-11
 
 ### D-150: The roadmap shows lanes, and Ready and Running are its words
 
-Status: Proposed 2026-11-12 in #188. Changed in #310: the four lanes of #299 (D-158).
+Status: Proposed 2026-11-12 in #188 (R-065). Changed in #310: the four lanes of #299 (D-158).
 
 The Roadmap shows Inbox, Ready, Running and In review as lanes, and Done only on request, newest
 three first. Inbox holds the open cards and shows unfolded (#461). Decisions are a tab
@@ -2162,7 +2162,7 @@ agent`.
 
 ### D-151: The agent's secrets live under a separate OS user
 
-Status: Superseded by D-166 in #352. Accepted 2026-11-13, built in #206, #207, #208 and #209. Proposed 2026-11-12 in #193.
+Status: Superseded by D-166 in #352. Accepted 2026-11-13, built in #206, #207, #208 and #209. Proposed 2026-11-12 in #193 (R-058).
 
 Setup created a hidden account, `_webchat`, with the owner's password once. Its keyholder held the
 agent's keys, its own `gh` login and a full clone of each repository, in a folder only it could
@@ -2183,7 +2183,7 @@ runs need the owner logged in.
 
 ### D-152: The owner links each harness, from the list WebChat supports
 
-Status: Accepted 2026-11-13 in #201. Proposed 2026-11-12 in #193. Changed in #310: the plugin pairs no more (D-141).
+Status: Accepted 2026-11-13 in #201. Proposed 2026-11-12 in #193 (R-059). Changed in #310: the plugin pairs no more (D-141).
 
 Supported harnesses are Claude Code and Codex, through built-in adapters. Setup lists those it found
 and the owner picks which to link; the picks ride the pairing sealed under the code and the approval
@@ -2200,7 +2200,7 @@ fails every request with that reason. Pairing needs a column for the sealed pick
 
 ### D-153: The agent connects a folder only on the owner's approval in WebChat
 
-Status: Proposed 2026-11-13 in #202. Changed in #209.
+Status: Proposed 2026-11-13 in #202 (R-063). Changed in #209.
 
 `webchat-agent connect` files a request over the keyholder's socket and returns; the keyholder sends it as
 a sealed `ask` of kind `connect`, naming the repository and the folder, and the pane shows both with
@@ -2216,7 +2216,7 @@ direct chat, so the agent has a keyed chat to send into.
 
 ### D-154: The updater moves the agent to its server's release
 
-Status: Accepted 2026-11-13 in #210. Changed in #352: it runs as the owner (D-166).
+Status: Accepted 2026-11-13 in #210 (R-067). Changed in #352: it runs as the owner (D-166).
 
 A login service runs `webchat-agent update` as the owner every 15 minutes, from the installed
 program in `~/.webchat/bin`: a LaunchAgent, or a `systemd --user` timer. It reads the server from
@@ -2234,7 +2234,7 @@ updates: the download is refused and `doctor` warns.
 
 ### D-155: The agent installs with one line from GitHub releases
 
-Status: Accepted 2026-11-13 in #199. Proposed 2026-11-12 in #193. Changed in #352: no password, and nothing installed but a harness (D-166, D-167).
+Status: Accepted 2026-11-13 in #199. Proposed 2026-11-12 in #193 (R-068). Changed in #352: no password, and nothing installed but a harness (D-166, D-167).
 
 The Connect dialog shows one line for the server's own release. The script and a single file per
 OS and processor, with Node inside, come from that GitHub release and are checked against its
@@ -2252,7 +2252,7 @@ an older release takes running the line again.
 
 Status: Accepted 2026-11-19 in #288.
 
-Checked: 2026-11-18. Read the board's cards and decisions (D-089, D-102, D-115, D-119, D-144, R-043, R-057), D-119, agent/conversations.ts, agent/plugin.ts and shared/types/agent.ts on main at 7ae616d; open pull requests #253 and #229 by title; D-157 is not on main.
+Checked: 2026-11-18. Read the board's cards and decisions (D-089, D-102, D-115, D-119, D-144, R-043, R-057), D-119, agent/conversations.ts, agent/plugin.ts and shared/types/agent.ts on main at 7ae616d; open pull requests #253 and #229 by title; R-072 was not on main yet.
 
 An owner may pick another linked harness in a session they started. The harness that ran it
 writes a summary: the goal, what is done and what is next. The owner reads it, may edit it, and
@@ -2260,7 +2260,7 @@ the new harness starts a session of its own from that summary, in the same folde
 thread. The thread marks where the hand over happened. Replies after it go to the new harness,
 which `Conversation` records. A card run and its fix rounds still stay on the harness that
 started them. The model changes within a harness without a hand over, where its adapter can.
-It comes from D-157, and changes D-119, where another harness is
+It comes from R-072, and changes D-119, where another harness is
 a new conversation and never a switch, and D-102, where a conversation is one session.
 Why: WebChat supports several harnesses, and an owner should not lose a thread to try another.
 
@@ -2269,7 +2269,7 @@ over costs one more turn of the old harness. The summary is model-written, so it
 
 ### D-157: A session a member starts may run in their own harness setup, and shows every step
 
-Status: Accepted 2026-11-19 in #284. Replaced in #346 by D-165: every turn runs in own setup, card runs too, with no switch in Settings. This entry holds only while `SANDBOX.on`.
+Status: Accepted 2026-11-19 in #284 (R-072). Replaced in #346 by D-165: every turn runs in own setup, card runs too, with no switch in Settings. This entry holds only while `SANDBOX.on`.
 
 It changes D-020, D-097, D-102, D-115 and D-121. A session a member starts from the Coding agents
 pane or the new card form runs as they run that harness in a terminal, once they turned on "Use my
@@ -2552,7 +2552,7 @@ system programs, so this needs a `claude` that is not one. Old `doorbell` files 
 
 ### D-130: The sign-in screen tries Astryx; every other screen keeps styles.css
 
-Status: Superseded by D-129 in #248 to #252, which moved every screen to Astryx with its reset. Proposed 2026-11-15 in #247.
+Status: Superseded by D-129 in #248 to #252, which moved every screen to Astryx with its reset. Proposed 2026-11-15 in #247 (R-052).
 
 `AuthScreen` was built from Astryx components (`@astryxdesign/core` 0.7.16) under a runtime theme,
 `client/src/astryxTheme.ts`, whose tokens point at D-083's variables. `layers.css` put `styles.css`
