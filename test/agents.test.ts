@@ -286,3 +286,10 @@ test('a message mentions the user\'s agent by @ and its name, any case, the long
   assert.equal(mentioned('@Claudette can you review?', agents), undefined, 'a longer word is someone else');
   assert.equal(mentioned('write to me@claude.ai', agents), undefined, 'an address is no mention');
 });
+
+test('a mention is found without Array.prototype.toSorted, which iOS before 16 lacks (D-052)', (t) => {
+  const toSorted = Object.getOwnPropertyDescriptor(Array.prototype, 'toSorted')!;
+  delete (Array.prototype as { toSorted?: unknown }).toSorted;
+  t.after(() => Object.defineProperty(Array.prototype, 'toSorted', toSorted));
+  assert.equal(mentioned('Ask @claude code about it', [{ id: 2, displayName: 'Claude' }, { id: 3, displayName: 'Claude Code' }])?.id, 3);
+});
