@@ -2346,10 +2346,11 @@ describe('chat server', () => {
   });
 
   /** Encrypts a file as a page does and uploads the ciphertext to the address the server gives. */
-  async function upload(client: Client, conversationId: number, plain: Uint8Array<ArrayBuffer>) {
+  async function upload(client: Client, conversationId: number, plain: Uint8Array<ArrayBuffer>, keep?: true) {
     const sealed = await encryptFile(plain);
     const target = await client.request<UploadDTO & { error?: string }>('POST', `/conversations/${conversationId}/files`, {
       size: sealed.data.length,
+      ...(keep && { keep }),
     });
     assert.equal(target.status, 201, JSON.stringify(target.data));
     const put = await fetch(new URL(target.data.url, baseUrl), { method: 'PUT', body: sealed.data });
@@ -2526,6 +2527,32 @@ describe('chat server', () => {
     assert.ok(isStored(files[1]!));
     assert.equal((await gina.request('DELETE', '/auth/account')).status, 204);
     await waitFor(() => !isStored(files[1]!));
+  });
+
+  test("a team's context keeps its files until a member deletes them, at most 15 MB a team (R-091)", async () => {
+    const key = await alice.newChatKey([alice, bob].map((c) => ({ id: c.id, keys: keysOf(c) })));
+    const team = (await alice.request<CreateProjectResponse>('POST', '/projects', { name: 'Context', memberIds: [bob.id], key })).data.channel;
+    const direct = await alice.request<{ code?: string }>('POST', `/conversations/${directChat.id}/files`, { size: 100, keep: true });
+    assert.equal(direct.status, 400, 'only a team keeps files');
+
+    const kept = await upload(alice, team.id, new TextEncoder().encode('rubric'), true);
+    await instance.sql.query('UPDATE webchat.files SET created_at = $1 WHERE id = $2', [daysAgo(30), kept.id]);
+    await upload(alice, directChat.id, new TextEncoder().encode('sweep now'));
+    assert.ok(isStored(kept.id), 'no message names it, and it is a month old, yet the sweep keeps it');
+    assert.equal((await bob.request('GET', `/files/${kept.id}`)).status, 200, 'and it never expires');
+
+    // The team's space counts every kept file of its channels; others' files and other teams' do not.
+    await instance.sql.query('UPDATE webchat.files SET size = $1 WHERE id = $2', [LIMITS.contextBytes - 50, kept.id]);
+    const full = await bob.request<{ code?: string }>('POST', `/conversations/${team.id}/files`, { size: 100, keep: true });
+    assert.deepEqual([full.status, full.data.code], [507, 'context_full']);
+    assert.equal((await bob.request('POST', `/conversations/${team.id}/files`, { size: 100 })).status, 201, 'a file sent in the channel is not the library');
+
+    assert.equal((await carol.request('DELETE', `/files/${kept.id}`)).status, 404, 'someone outside the team deletes nothing');
+    const sent = await upload(alice, directChat.id, new TextEncoder().encode('chat file'));
+    assert.equal((await bob.request('DELETE', `/files/${sent.id}`)).status, 404, 'a chat file goes only by expiring');
+    assert.equal((await bob.request('DELETE', `/files/${kept.id}`)).status, 204, 'any member deletes a kept file');
+    assert.ok(!isStored(kept.id));
+    assert.equal((await alice.request('DELETE', `/projects/${team.projectId}`)).status, 204);
   });
 
   test('a server with no file store says so and gives no upload address', async () => {

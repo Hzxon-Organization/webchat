@@ -2933,3 +2933,18 @@ wins, and `on: false` disconnects. Only the owner's pages read it: the agent ign
 takes a question that names both a team and a workspace. Why: the folder is the owner's own copy,
 so it must not show to teammates, and a note syncs every device of the owner's without the server
 learning anything. Cost: a link lives in the agent's chat, so removing the agent forgets every link.
+
+### D-197: A team keeps its context in a library doc, and its owner approves each skill
+
+Status: Proposed 2026-12-04 in #446, for R-091.
+
+A team's library is its oldest doc in #general marked `context`, one section per entry: a file, a
+folder or a skill (a folder with `SKILL.md` at its top). An entry's files go back to back in one
+`keep` upload, which never expires, outlives its uploader and goes only when a member deletes it,
+at most 15 MB a team. Any member adds, replaces or removes. A skill counts only in the owner's own
+newest revision of its section that says `approved`, so a teammate's change waits while agents keep
+the old version. Each member ticks skills by sealed `use` notes, and the page signs the ticked ids
+into the prompt. An own-setup question in the team gets the files to read and the ticked approved
+skills as the plugin `team`. Why: one upload per entry stays under the rate limit, and a doc brings
+revisions, locks and sync with no new table. Cost: card runs and talk-only turns get none of it yet,
+a chat keeps the ticks of its first prompt, and a library two pages make at once hides the newer.

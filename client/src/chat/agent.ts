@@ -3,7 +3,7 @@ import { LIMITS, type CardNoteDTO, type PullCardDTO, type PullRequestDTO, type A
 import { api } from '../api';
 import { keyring, type ChatMessage } from '../e2ee/keyring';
 import type { Card } from '../../../shared/board';
-import { ownAgents } from '../agents';
+import { ownAgents, tickedSkills } from '../agents';
 import { actions, senderName, store } from '../store';
 import { checkKeys, currentLookup, meId, newClientId, reloadAll, sendContent, startDirectChat, syncNow } from './core';
 import { addProjectMembers } from './members';
@@ -58,7 +58,8 @@ export async function askAgent(agentId: number, project: number | undefined, rep
   const conversationId = await startDirectChat(agentId);
   const clientId = newClientId();
   // The message shows as sending at once, so the pane can open its conversation.
-  void sendContent(conversationId, { text: question.trim(), prompt: { kind: 'prompt', sentAt: Date.now(), asks: true, events: true, ...(project && { project }), ...(repo && { repo }), ...(workspace && { workspace }), ...(harness && { harness }), ...(own && { own }), ...(card && { card }), ...(resume && { resume }), ...(model && { model }), ...(effort && { effort }), ...(mode && { mode }) } }, false, clientId);
+  const skills = project ? tickedSkills(store.get(), project) : [];
+  void sendContent(conversationId, { text: question.trim(), prompt: { kind: 'prompt', sentAt: Date.now(), asks: true, events: true, ...(project && { project }), ...(skills.length && { skills }), ...(repo && { repo }), ...(workspace && { workspace }), ...(harness && { harness }), ...(own && { own }), ...(card && { card }), ...(resume && { resume }), ...(model && { model }), ...(effort && { effort }), ...(mode && { mode }) } }, false, clientId);
   return clientId;
 }
 
@@ -141,6 +142,11 @@ export function noteDismissed(conversationId: number, to: string, title: string)
 /** Connects a workspace to a team, or disconnects it, on every device of the user's and for them alone. The agent ignores it. */
 export async function noteLink(agentId: number, workspace: string, team: number, on: boolean, text: string) {
   await sendContent(await startDirectChat(agentId), { text, link: { workspace, team, on } }, false);
+}
+
+/** Ticks a skill of a team's context library for the user's agent, or unticks it, on every device of theirs (R-091). The prompt names the ticked skills. */
+export async function noteUse(agentId: number, team: number, skill: string, on: boolean, text: string) {
+  await sendContent(await startDirectChat(agentId), { text, use: { team, skill, on } }, false);
 }
 
 /**

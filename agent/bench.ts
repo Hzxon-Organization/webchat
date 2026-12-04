@@ -12,7 +12,8 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { isRepoName, LIMITS, SKILL_NAME, type PermissionMode, type SessionAboutDTO, type SessionEventDTO, type SetupChoice, type TerminalSessionDTO } from '../shared/types.ts';
 import { Lab } from './browser.ts';
-import { secretDirs, type Ask, type Harness, type Reply } from './harness.ts';
+import { skillDescription } from '../shared/context.ts';
+import { secretDirs, type Ask, type Harness, type Reply, type Turn } from './harness.ts';
 import { sha256 } from './keep.ts';
 import { SHOT } from './permits.ts';
 import { judge } from './rulebook.ts';
@@ -118,6 +119,8 @@ export interface TurnJob {
   cwd: string;
   /** A project's other folders, which the turn may work in too (R-088). */
   also?: string[];
+  /** The team's context library, for an own-setup turn (R-091). */
+  context?: Turn['context'];
   session: string;
   resume: boolean;
   message: string;
@@ -221,9 +224,7 @@ export class LocalBench implements Bench {
     for (const name of names.slice(0, LIMITS.setupSkills)) {
       const text = await fs.readFile(path.join(dir!, name, 'SKILL.md'), 'utf8').catch(() => undefined);
       if (text === undefined) continue;
-      const description = skillDescription(text);
-      const max = LIMITS.skillDescriptionLength;
-      skills.push({ name, description: description.length > max ? `${description.slice(0, max - 1)}…` : description });
+      skills.push({ name, description: skillDescription(text) });
     }
     return { claudeMd: !!instructions && existsSync(instructions), skills };
   }
@@ -370,7 +371,7 @@ export class LocalBench implements Bench {
     return { instructions, skills: skills.length ? folder : undefined, applied: { claudeMd: !!instructions, skills, noAttribution: choice.noAttribution } };
   }
 
-  async turn({ harness: name, cwd, also, session, resume, message, schema, schemas, setup: choice, own, talk, model: picked, effort: wanted, mode }: TurnJob, { signal, progress, events, about, text, permit }: Parameters<Bench['turn']>[1]) {
+  async turn({ harness: name, cwd, also, context, session, resume, message, schema, schemas, setup: choice, own, talk, model: picked, effort: wanted, mode }: TurnJob, { signal, progress, events, about, text, permit }: Parameters<Bench['turn']>[1]) {
     const harness = this.harness(name);
     // Only a model the harness offers, as data from the keyholder (R-072).
     const model = picked && harness.offers().models?.includes(picked) ? picked : undefined;
@@ -387,7 +388,7 @@ export class LocalBench implements Bench {
       // Their own rules decide; what they would ask about goes to the owner as it is, with no rulebook (D-157).
       const asked = permit?.();
       try {
-        const answer = await harness.turn({ ...common, setup: {}, own, ...(mode && { mode }), ...(asked && { ask: asked.ask, quiet: asked.quiet }) });
+        const answer = await harness.turn({ ...common, ...(context && { context }), setup: {}, own, ...(mode && { mode }), ...(asked && { ask: asked.ask, quiet: asked.quiet }) });
         return { answer, applied: { claudeMd: false, skills: [], noAttribution: false, own: [name] } };
       } finally {
         asked?.done();
@@ -471,11 +472,4 @@ export class LocalBench implements Bench {
       await (await lab)?.close();
     }
   }
-}
-
-/** A SKILL.md's description, from its front matter: one line, or the indented lines a block scalar folds. */
-function skillDescription(text: string) {
-  const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? '';
-  const value = /^description:[ \t]*(?:[>|][+-]?[ \t]*$)?(.*(?:\r?\n[ \t]+.*)*)/m.exec(front)?.[1] ?? '';
-  return value.replace(/\s+/g, ' ').trim().replace(/^(["'])(.*)\1$/, '$2');
 }

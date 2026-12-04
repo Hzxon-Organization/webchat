@@ -7,7 +7,7 @@ step 3 of "How to work here" in AGENTS.md says (D-163).
 
 ### R-091: Team context: files, folders and skills a team gives its agents
 
-Status: Running. Proposed 2026-12-04 by the owner.
+Status: In review in #446 (D-197). Proposed 2026-12-04 by the owner.
 
 Why: each student's agent works on the team's projects knowing nothing of the course: the rubric,
 the spec, the starter code or how the team writes. Each owner would copy them into every folder by
@@ -17,8 +17,8 @@ Scope: a team's Context library holds files, folders and skills (a folder with a
 may hold scripts), at most 15 MB per team. Any member uploads, replaces or deletes. A skill and each
 change to it load only once the team's owner approved that version; until then agents keep the last
 approved one. Each member ticks which approved skills their own agent loads, for themselves only.
-An agent loads the ticked skills into a team turn or card run as `team:<name>`, and the team's files
-as a folder it may read. The server sees sizes, counts and who uploaded when, never names or
+An agent loads the ticked skills into a question in that team as `team:<name>`, and the team's files
+as a folder it may read. Card runs follow in R-092. The server sees sizes, counts and who uploaded when, never names or
 contents.
 
 Done when a member uploads a skill, the owner approves it, a teammate ticks it, and a question in
@@ -213,6 +213,19 @@ Done when, with two accounts that share a chat, one sending and the other receiv
 9. docs/security.md and D-020 list what the server and the storage service see, and say that nobody scans files.
 
 ## Ideas
+
+### R-092: A card run loads the team's context
+
+Status: Idea. Proposed 2026-12-04 in #446.
+
+Why: R-091 gives a team's files and approved skills to questions only. A card run, its fix rounds
+and Check again work without them.
+
+Scope: a card run's brief names the entries it loads and their hashes, so the owner's signed brief
+covers them (D-105), and the run gets the same folders as a question.
+
+Done when a card run in a team with a ticked, approved skill shows the skill applied, and a change
+to that skill after Start does not reach the run.
 
 ### R-004: Private channels
 

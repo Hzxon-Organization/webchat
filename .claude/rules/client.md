@@ -50,3 +50,4 @@ docs/decisions.md that explains it. Encryption, GitHub and projects have their o
 - A session's steps are never thread messages: page them apart with `loadSteps` and show them only through `SessionSteps`, as plain text, never Markdown (R-072).
 - A team's question offers only the workspaces the owner linked to it by a `link` note, and teammates never see one (D-196).
 - The box asks for a folder's files only when `@` or `/` opens an offer, once a minute per folder, and only an agent with `AGENT_LEVEL.lists`; paths show as plain text (D-195).
+- A team prompt names its skills from `tickedSkills`, the owner's newest `use` note per skill across their agents' chats; the agent ignores the notes (D-197).

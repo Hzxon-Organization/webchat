@@ -15,6 +15,7 @@ import {
   decryptDoc,
   deriveAccountSecrets,
   encryptDoc,
+  decryptFile,
   encryptFile,
   encryptMessage,
   importIdentity,
@@ -32,6 +33,7 @@ import {
   type MessageContent,
 } from '../shared/e2ee.ts';
 import { cardSections } from '../shared/board.ts';
+import { libraryOf, oldestDoc, unpack, type ContextEntry } from '../shared/context.ts';
 import { Keyring } from '../shared/keyring.ts';
 import {
   PAIRING_TTL_MS,
@@ -536,6 +538,27 @@ export class AgentClient {
       if (!have || doc.createdAt < have.createdAt || (doc.createdAt === have.createdAt && doc.id < have.id)) found[board] = doc;
     });
     return found;
+  }
+
+  /**
+   * The team's context library (R-091): the oldest doc its title marks as one, as the page picks it,
+   * read as each author's newest revisions, so a skill counts in the version its owner approved.
+   */
+  async library(projectId: number, ownerId: number) {
+    const docs = this.docs.filter((d) => d.title && this.conversations.get(d.conversationId)?.projectId === projectId);
+    const titles = await Promise.all(docs.map((d) => this.openDoc(d, d.title!)));
+    const doc = oldestDoc(docs.filter((_, i) => titles[i]?.context));
+    if (!doc) return [];
+    const revisions = await this.request<DocRevisionDTO[]>('GET', `/docs/${doc.id}/words`);
+    return libraryOf(await Promise.all(revisions.map(async (revision) => ({ revision, content: await this.openDoc(doc, revision) }))), ownerId);
+  }
+
+  /** An entry's files: its upload downloaded, decrypted and cut apart (R-091). */
+  async entryFiles(entry: ContextEntry) {
+    const { url } = await this.request<{ url: string }>('GET', `/files/${entry.bundle.id}`);
+    const res = await fetch(new URL(url, this.api.baseUrl), { signal: AbortSignal.timeout(5 * 60_000) }).catch(() => null);
+    if (!res?.ok) throw new ApiError(res?.status ?? 0, `${entry.name} did not download.`);
+    return unpack(entry, await decryptFile(entry.bundle.key, new Uint8Array(await res.arrayBuffer())));
   }
 
   /** The doc's sections that open, in order. The title and removed sections are left out. */

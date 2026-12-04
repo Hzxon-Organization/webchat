@@ -63,6 +63,8 @@ interface Opened {
   dismissed: MessageContent['dismissed'] | null;
   /** The owner's note that connects a workspace to a team, for them alone. */
   link: MessageContent['link'] | null;
+  /** The owner's tick of a team's skill for their own agents (R-091). */
+  use: MessageContent['use'] | null;
   /** The agent's answer about what its runs load from its owner's Claude setup (R-039). */
   setupState: MessageContent['setupState'] | null;
   /** The sessions a terminal started in a connected folder, as the agent listed them (R-072). */
@@ -101,6 +103,8 @@ export interface ChatDoc extends DocDTO {
   board?: DocContent['board'];
   /** On the board's Roadmap doc: the repository whose docs copy the board, as its title names it (R-040). */
   repo?: string;
+  /** Set on the team's context library (R-091), which the Docs list leaves out. */
+  context?: true;
 }
 
 export { EncryptionUnavailableError, OldKeyCopyError, type KeyLookup };
@@ -142,6 +146,7 @@ const openedFrom = (content: MessageContent): Opened => ({
   added: content.added ?? null,
   dismissed: content.dismissed ?? null,
   link: content.link ?? null,
+  use: content.use ?? null,
   setupState: content.setupState ?? null,
   sessionList: content.sessionList ?? null,
   fileList: content.fileList ?? null,
@@ -359,7 +364,7 @@ export const keyring = {
 
   /** Decrypts a message and checks its signature. Never throws: failures come back as "failed". */
   async open(message: MessageDTO, conversation: ChatConversation | ConversationDTO, keysOf: KeyLookup): Promise<ChatMessage> {
-    const none = { replyTo: null, reaction: null, pull: null, github: null, run: null, prompt: null, added: null, dismissed: null, link: null, setupState: null, sessionList: null, fileList: null, workspaces: null, board: null, ask: null, permit: null, card: null, file: null };
+    const none = { replyTo: null, reaction: null, pull: null, github: null, run: null, prompt: null, added: null, dismissed: null, link: null, use: null, setupState: null, sessionList: null, fileList: null, workspaces: null, board: null, ask: null, permit: null, card: null, file: null };
     if (message.kind === 'github') {
       // Shown as GitHub's, never as a person's, whatever sender the server names.
       const card = readGithubCard(message.body);

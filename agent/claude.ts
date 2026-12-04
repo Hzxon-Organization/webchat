@@ -70,7 +70,7 @@ export function claudeSettings({ secrets, npmCache, env, noAttribution }: { secr
  * the config file of the approval endpoint, an action Claude Code would ask about is asked of the
  * owner; without it, it is refused.
  */
-export function claudeArgs({ settings, session, resume, schema, claudeMd, skills, mcp, own, talk, model, effort, mode, also = [] }: { settings: string; session: string; resume: boolean; schema: object; claudeMd?: string; skills?: string; mcp?: string; own?: boolean; talk?: boolean; model?: string; effort?: string; mode?: PermissionMode; also?: string[] }) {
+export function claudeArgs({ settings, session, resume, schema, claudeMd, skills, mcp, own, talk, model, effort, mode, also = [], context = {} }: { settings: string; session: string; resume: boolean; schema: object; claudeMd?: string; skills?: string; mcp?: string; own?: boolean; talk?: boolean; model?: string; effort?: string; mode?: PermissionMode; also?: string[]; context?: Turn['context'] & object }) {
   const tail = [
     ...(model ? ['--model', model] : []),
     ...(effort ? ['--effort', effort] : []),
@@ -91,7 +91,9 @@ export function claudeArgs({ settings, session, resume, schema, claudeMd, skills
   // The owner's own setup, as their terminal runs it: their settings, hooks, plugins, MCP servers,
   // permission mode and rules load, and WebChat's endpoint only joins them to ask (D-157). A -p run
   // loads Claude in Chrome only with --chrome, as the owner's terminal does with /chrome (D-174).
-  if (own) return ['-p', '--input-format', 'stream-json', '--chrome', ...(mode ? ['--permission-mode', mode] : []), ...also.flatMap((dir) => ['--add-dir', dir]), ...asking, ...tail];
+  // The team's context joins them (R-091): its files to read, and its ticked skills as the plugin `team`.
+  const team = [...(context.files ? ['--add-dir', context.files] : []), ...(context.team ? ['--plugin-dir', context.team, '--add-dir', context.team] : [])];
+  if (own) return ['-p', '--input-format', 'stream-json', '--chrome', ...(mode ? ['--permission-mode', mode] : []), ...also.flatMap((dir) => ['--add-dir', dir]), ...team, ...asking, ...tail];
   return [
     '-p',
     '--input-format',
@@ -487,7 +489,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
         })
       : undefined;
     // The skills' copies load as a plugin, which holds only `skills/`.
-    const args = claudeArgs({ settings, session: t.session, resume: t.resume, schema, claudeMd: t.setup.instructions, skills: t.setup.skills && path.dirname(t.setup.skills), mcp: live.approver?.file, own: t.own, talk: t.talk, model: t.model, effort: t.effort, mode: t.own ? t.mode : undefined, also: t.own ? t.also : undefined });
+    const args = claudeArgs({ settings, session: t.session, resume: t.resume, schema, claudeMd: t.setup.instructions, skills: t.setup.skills && path.dirname(t.setup.skills), mcp: live.approver?.file, own: t.own, talk: t.talk, model: t.model, effort: t.effort, mode: t.own ? t.mode : undefined, also: t.own ? t.also : undefined, context: t.own ? t.context : undefined });
     const child = (live.child = spawn(program, args, { cwd: t.cwd, stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, ...(live.approver && { MCP_TOOL_TIMEOUT: String(TOOL_TIMEOUT_MS) }) } }));
     keep(child);
     // A process that exits before it reads closes the pipe; its exit says why.
@@ -607,7 +609,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
       // A restricted run loads none of the owner's hooks (D-097); their own setup loads theirs.
       t.about?.({ hooks: t.own ? await hookCount(t.cwd) : 0 });
       const schema = mergeSchemas((t.schemas ?? [t.schema]) as Schema[]);
-      const key = JSON.stringify([t.cwd, t.also, !!t.ask, t.setup, schema, t.lab?.proxy, !!t.own, !!t.talk, t.model, t.effort, t.mode]);
+      const key = JSON.stringify([t.cwd, t.also, t.context, !!t.ask, t.setup, schema, t.lab?.proxy, !!t.own, !!t.talk, t.model, t.effort, t.mode]);
       let live = lives.get(t.session);
       if (live?.turn) throw new Error('a turn of this session is running already.');
       // A session that starts over, or needs other arguments, cannot keep its process.

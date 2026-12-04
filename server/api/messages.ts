@@ -82,11 +82,17 @@ export function messagesRoutes(router: Router, { db, push, files, config, sweepF
     if (!Number.isInteger(size) || size <= FILE_OVERHEAD || size > LIMITS.fileBytes + FILE_OVERHEAD) {
       throw new HttpError(400, 'A file is at most 10 MB.');
     }
+    // `keep` asks to keep it for the team's context library, which lives in a team's channel, as docs do (R-091).
+    const kept = req.body?.keep === true;
     await requireMember(conversationId, me.id);
+    if (kept && (await db.getConversation(conversationId))?.type !== 'channel') throw new HttpError(400, 'Only a team keeps files.');
     if (!(await db.takeRateLimit(`upload:${me.id}`, 20, 60_000))) throw new HttpError(429, 'Slow down a little.');
     await sweepFiles();
     const id = toBase64Url(randomBytes(16));
-    const refused = await db.insertFile(id, conversationId, me.id, size);
+    const refused = await db.insertFile(id, conversationId, me.id, size, kept);
+    if (refused === 'context_full') {
+      throw new HttpError(507, `The team's context holds at most ${LIMITS.contextBytes / 1024 / 1024} MB. Delete something from it first.`, 'context_full');
+    }
     if (refused === 'own_storage_full') {
       const share = LIMITS.storedBytesPerPerson / 1024 / 1024;
       throw new HttpError(507, `Your files fill your share of this server, ${share} MB. Try again when older ones expire.`, 'own_storage_full');
@@ -110,9 +116,20 @@ export function messagesRoutes(router: Router, { db, push, files, config, sweepF
     const file = await db.getFile(base64url(req.params.id, 'File id', 22));
     if (!file?.conversation_id) throw new HttpError(404, 'File not found.');
     await requireMember(file.conversation_id, currentUser(res).id);
-    const expires = file.created_at + LIMITS.fileDays * 86_400_000;
+    const expires = file.kept ? Infinity : file.created_at + LIMITS.fileDays * 86_400_000;
     if (expires <= Date.now()) throw new HttpError(410, 'No longer on the server.', 'expired');
     res.json({ url: await files.downloadUrl(file.id, Math.min(expires, Date.now() + 3_600_000)) });
+  });
+
+  /** Deletes a file a team's context library kept, for any member of its chat (R-091). */
+  router.delete('/files/:id', requireAuth, async (req, res) => {
+    if (!files) throw new HttpError(404, 'This server keeps no files.', 'files_off');
+    const file = await db.getFile(base64url(req.params.id, 'File id', 22));
+    if (!file?.conversation_id || !file.kept) throw new HttpError(404, 'File not found.');
+    await requireMember(file.conversation_id, currentUser(res).id);
+    await files.delete([file.id]);
+    await db.deleteFiles([file.id]);
+    res.status(204).end();
   });
 
   router.post('/conversations/:id/read', requireAuth, async (req, res) => {

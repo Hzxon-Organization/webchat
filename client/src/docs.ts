@@ -17,20 +17,20 @@ export const newSectionId = () => toBase64Url(randomBytes(8));
 export const draftName = (docId: string, section: string) => `doc:${docId}:${section}`;
 
 /** Each revision with what it holds, or null when it does not open. */
-function openRevisions(doc: ChatDoc, revisions: DocRevisionDTO[]) {
+export function openRevisions(doc: ChatDoc, revisions: DocRevisionDTO[]) {
   const chat = store.get().conversations[doc.conversationId]!;
   const keysOf = currentLookup();
   return Promise.all(revisions.map(async (revision) => ({ revision, content: await keyring.openDoc(revision, chat, keysOf) })));
 }
 
-/** Creates a doc in a project, with a title and the sections of a template, or a column of the board. Returns its id. */
-export async function createDoc(projectId: number, title: string, sections: string[], board?: DocContent['board']): Promise<string> {
+/** Creates a doc in a project, with a title and the sections of a template, a column of the board or the context library. Returns its id. */
+export async function createDoc(projectId: number, title: string, sections: string[], mark?: Pick<DocContent, 'board' | 'context'>): Promise<string> {
   const general = generalOf(store.get(), projectId);
   if (!general) throw new Error('Team not found.');
   const id = newKeyId();
   const dto = await withChatKey(general.id, async (key, keyId) => {
     const seal = (section: string, content: DocContent) => keyring.sealDoc(key, keyId, { conversationId: general.id, docId: id, section }, content);
-    const revisions = [{ section: 'title', envelope: await seal('title', { text: title, board }) }];
+    const revisions = [{ section: 'title', envelope: await seal('title', { text: title, ...mark }) }];
     for (const [i, text] of sections.entries()) {
       const section = newSectionId();
       revisions.push({ section, envelope: await seal(section, { text, pos: i + 1 }) });
@@ -43,22 +43,25 @@ export async function createDoc(projectId: number, title: string, sections: stri
 }
 
 /**
- * Makes the doc behind a board column, empty, unless a teammate's page made it since this page last
- * checked in: the `board` field is sealed, so the server cannot refuse a second one (D-082). Its
- * first card is the section written right after.
+ * Makes a doc its sealed title marks, empty, unless a teammate's page made it since this page last
+ * checked in, which `pick` finds: the mark is sealed, so the server cannot refuse a second one (D-082).
  */
-export async function createBoard(projectId: number, column: BoardColumn): Promise<ChatDoc> {
+export async function createMarked(projectId: number, title: string, mark: Pick<DocContent, 'board' | 'context'>, pick: (docs: Record<string, ChatDoc>) => ChatDoc | undefined): Promise<ChatDoc> {
   const { conversations } = store.get();
   const inProject = (await api.bootstrap()).docs.filter((d) => conversations[d.conversationId]?.projectId === projectId);
   const listed = await openDocs(inProject, Object.values(conversations), currentLookup());
-  const made = boardDocs(Object.fromEntries(listed.map((d) => [d.id, d])), conversations, projectId)[column];
+  const made = pick(Object.fromEntries(listed.map((d) => [d.id, d])));
   if (made) {
     actions.upsertDoc(made);
     return made;
   }
-  const id = await createDoc(projectId, COLUMN_TITLES[column], [], column);
+  const id = await createDoc(projectId, title, [], mark);
   return store.get().docs[id]!;
 }
+
+/** Makes the doc behind a board column; its first card is the section written right after. */
+export const createBoard = (projectId: number, column: BoardColumn) =>
+  createMarked(projectId, COLUMN_TITLES[column], { board: column }, (docs) => boardDocs(docs, store.get().conversations, projectId)[column]);
 
 /** The doc's sections in order, without the ones deleted. */
 export async function loadSections(doc: ChatDoc): Promise<DocSection[]> {

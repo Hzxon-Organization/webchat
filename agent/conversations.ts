@@ -58,6 +58,8 @@ export interface Conversation {
   ownSetup?: boolean;
   /** The board its owner's page picked for the prompt, the only one its briefs hold (D-104). */
   project?: number;
+  /** The skills of the team's context library its owner ticked, by section id; each turn loads those its owner approved (R-091). */
+  skills?: string[];
   /** Each card and held decision in the brief, by its id, with its place and hash, so a draft names only what it saw (D-104, D-116). */
   seen?: Record<string, { doc: string; section: string; hash: string }>;
   /** The open pull requests as the last brief listed them, so a reply lists them again only when they changed (R-041). */
@@ -156,7 +158,7 @@ export class Conversations {
     const conversation =
       live ?? (prompt.kind === 'prompt'
         ? message.clientId
-          ? { root: message.clientId, chat: message.conversationId, repo: prompt.repo, ...(prompt.workspace && { workspace: prompt.workspace }), harness: prompt.harness, session: randomUUID(), answered: false, prompt: text, last: Date.now(), project: prompt.project, asks: prompt.asks, ...(prompt.own && { own: prompt.own }), ...(prompt.events && { events: prompt.events }), ...(prompt.model && { model: prompt.model }), ...(prompt.effort && { effort: prompt.effort }), ...(prompt.mode && { mode: prompt.mode }), ...(prompt.resume && { session: prompt.resume, answered: true, resumed: true as const, ownSetup: true }) }
+          ? { root: message.clientId, chat: message.conversationId, repo: prompt.repo, ...(prompt.workspace && { workspace: prompt.workspace }), harness: prompt.harness, session: randomUUID(), answered: false, prompt: text, last: Date.now(), project: prompt.project, ...(prompt.skills && { skills: prompt.skills }), asks: prompt.asks, ...(prompt.own && { own: prompt.own }), ...(prompt.events && { events: prompt.events }), ...(prompt.model && { model: prompt.model }), ...(prompt.effort && { effort: prompt.effort }), ...(prompt.mode && { mode: prompt.mode }), ...(prompt.resume && { session: prompt.resume, answered: true, resumed: true as const, ownSetup: true }) }
           : undefined
         : this.list.find((c) => c.root === prompt.to && c.chat === message.conversationId));
     // A copy the server posted again under a new id does nothing (K-47).

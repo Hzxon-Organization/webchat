@@ -80,6 +80,12 @@ export interface Turn {
   cwd: string;
   /** A project's other folders, which the turn may read and change too (R-088). */
   also?: string[];
+  /**
+   * The team's context library for an own-setup turn (R-091): a folder of its files to read, and a
+   * plugin folder of the skills its owner ticked, as the team's owner approved them. Both are the
+   * agent's own copies, written afresh each turn.
+   */
+  context?: { files?: string; team?: string };
   /** The first turn starts this session; a later one with `resume` continues it. */
   session: string;
   resume: boolean;
