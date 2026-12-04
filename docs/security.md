@@ -59,6 +59,9 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
 - **Which GitHub repositories a project links, and the cards from GitHub in its channels.** The
   server writes those cards, so they are not end-to-end encrypted, and a changed server could fake
   them. Their links lead only to github.com. A card someone shares by hand is encrypted.
+- **A pull request's description, comments, checks and files, when you open its details.** The
+  server loads them from GitHub with your token and passes them to your page. It keeps none of it,
+  but it sees it, and it learns which pull request you opened (R-096).
 - **The server says who gets a new channel's key**, and who keeps a chat's key after someone leaves.
   The New channel dialog names them, so check that list.
 - **An agent's keys live in files on its owner's laptop, readable as the owner.** `webchat-agent

@@ -63,6 +63,8 @@ export interface State {
   github: GithubDTO | null;
   /** The project whose pull requests show instead of a chat. */
   githubOpen: number | null;
+  /** The pull request whose details show over the project's pull requests, as "owner/name#N" (R-096). */
+  githubPull: string | null;
   /** The project whose repositories dialog is open. GitHub sends its owner back to it after linking. */
   reposFor: number | null;
   docs: Record<string, ChatDoc>;
@@ -110,6 +112,7 @@ const initialState: State = {
   verified: {},
   github: null,
   githubOpen: null,
+  githubPull: null,
   reposFor: null,
   docs: {},
   docOpen: null,
@@ -441,8 +444,11 @@ export const actions = {
   setGithub: (github: GithubDTO) => store.set((s) => ({ ...s, github })),
 
   /** Shows a project's pull requests in place of the open chat, or closes them. */
-  setGithubOpen: (githubOpen: number | null) =>
-    store.set((s) => (githubOpen === null ? { ...s, githubOpen } : show(s, { githubOpen, tab: 'projects' }))),
+  setGithubOpen: (githubOpen: number | null, githubPull: string | null = null) =>
+    store.set((s) => (githubOpen === null ? { ...s, githubOpen } : show(s, { githubOpen, githubPull, tab: 'projects' }))),
+
+  /** Shows or closes a pull request's details over the open pull requests (R-096). */
+  setGithubPull: (githubPull: string | null) => store.set((s) => ({ ...s, githubPull })),
 
   /** Shows the Coding agents pane in place of the open chat, at a conversation or at the list, or closes it. */
   setAgentsOpen: (open: boolean, agentThread: string | null = null) =>

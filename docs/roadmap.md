@@ -132,6 +132,22 @@ repository is said in the chat, and an app beside an install-line agent says to 
 
 ## Ready
 
+### R-097: Merge a pull request from WebChat
+
+Status: Ready.
+
+Why: a card in review reaches Done only through a merge on GitHub (D-167: the agent never merges).
+The owner leaves WebChat for one click.
+
+Scope: the pull request details from R-096 get GitHub's merge box: Ready for review for a draft,
+Merge with the methods the repository allows, and Merge when ready while checks run, where the
+repository allows auto-merge. The server calls GitHub with the clicker's own token, so GitHub's
+branch rules decide and its refusal shows as is. The agent's merged report moves the card to Done,
+as it does now. This lets the server write to GitHub on a click, which changes D-033.
+
+Done when: a merge from the details reaches GitHub with the clicker's token, a refusal shows
+GitHub's reason, and tests prove both.
+
 ### R-014: Cards for pasted pull request links
 
 Status: Ready.
@@ -815,3 +831,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-104: An agent's draft stays watched after someone else pushes, so its merge still finishes the card (D-200) | #454 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | R-095: Ring agents and visible pages over Server-Sent Events (D-201) | #456 |
+| R-096: A card's pull request opens in the Pull requests view, with its description, checks, reviews, comments and files | #459 |
