@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.29.0](https://github.com/Hzxon/webchat/compare/v0.28.0...v0.29.0) (2026-12-04)
+
+
+### Features
+
+* **agent:** Pick a card run's model, effort, mode ([#451](https://github.com/Hzxon/webchat/issues/451)) ([aaeea8f](https://github.com/Hzxon/webchat/commit/aaeea8f84a632332cba39413c64a0dfc76f8f7f4))
+* **sync:** Ring agents and pages over SSE ([#456](https://github.com/Hzxon/webchat/issues/456)) ([cb480cc](https://github.com/Hzxon/webchat/commit/cb480ccc7a552d8671260f9f63fcf3433536f1ee))
+
+
+### Bug Fixes
+
+* **agent:** Keep watching a draft after a push ([#454](https://github.com/Hzxon/webchat/issues/454)) ([e52d586](https://github.com/Hzxon/webchat/commit/e52d586400ccf03bc611783145d7ee53328c9855))
+
 ## [0.28.0](https://github.com/Hzxon/webchat/compare/v0.27.0...v0.28.0) (2026-12-04)
 
 
