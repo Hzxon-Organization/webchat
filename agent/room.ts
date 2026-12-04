@@ -426,7 +426,7 @@ export class SocketBench implements Bench {
       const offers = record(h.offers);
       if (!SUPPORTED.some((s) => s.name === h.name)) return [];
       const efforts = readEfforts(offers.efforts);
-      return [{ name: h.name as string, path: text(h.path, 1000), version: text(h.version, 100), signedIn: typeof h.signedIn === 'boolean' ? h.signedIn : undefined, ...(typeof h.subscription === 'boolean' && { subscription: h.subscription }), offers: { instructions: text(offers.instructions, 1000), skills: text(offers.skills, 1000), knobs: strings(offers.knobs, 20), ...(Array.isArray(offers.models) && { models: strings(offers.models, 20).filter((m) => MODEL_NAME.test(m)) }), ...(efforts && { efforts }) }, asks: h.asks === true, commits: h.commits !== false, ...(typeof h.warning === 'string' && { warning: h.warning.slice(0, 1000) }) }];
+      return [{ name: h.name as string, path: text(h.path, 1000), version: text(h.version, 100), signedIn: typeof h.signedIn === 'boolean' ? h.signedIn : undefined, ...(typeof h.subscription === 'boolean' && { subscription: h.subscription }), offers: { instructions: text(offers.instructions, 1000), skills: text(offers.skills, 1000), knobs: strings(offers.knobs, 20), ...(offers.team === true && { team: true as const }), ...(Array.isArray(offers.models) && { models: strings(offers.models, 20).filter((m) => MODEL_NAME.test(m)) }), ...(efforts && { efforts }) }, asks: h.asks === true, commits: h.commits !== false, ...(typeof h.warning === 'string' && { warning: h.warning.slice(0, 1000) }) }];
     });
   }
 

@@ -586,7 +586,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
     // Nothing to check before the first `apply` writes the file.
     warning: async () => ((await fs.access(settings).then(() => true, () => false)) ? sandboxProblem(path.join(os.homedir(), 'WebChat'), secrets, restrictedSettings(settings)) : undefined),
     sandboxed: async () => !(await sandboxProblem(path.join(os.homedir(), 'WebChat'), secrets, restrictedSettings(settings))),
-    offers: () => ({ instructions: path.join(claudeHome(), 'CLAUDE.md'), skills: path.join(claudeHome(), 'skills'), knobs: [...(SANDBOX.on ? ['claudeMd', 'skills', 'noAttribution'] : []), 'noPlan', 'own', 'talk'], models: CLAUDE_MODELS, efforts: CLAUDE_EFFORTS }),
+    offers: () => ({ instructions: path.join(claudeHome(), 'CLAUDE.md'), skills: path.join(claudeHome(), 'skills'), knobs: [...(SANDBOX.on ? ['claudeMd', 'skills', 'noAttribution'] : []), 'noPlan', 'own', 'talk'], models: CLAUDE_MODELS, efforts: CLAUDE_EFFORTS, team: true }),
     async found() {
       if (!program) return {};
       // `auth status` prints its JSON and exits 1 when signed out.

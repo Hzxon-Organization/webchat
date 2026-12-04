@@ -1371,7 +1371,7 @@ export class Plugin {
     // Never the owner's folder as `scratch`, which an ended conversation removes.
     const cwd = own && folder ? folder.dir : scratch!;
     // The team's context, in its own setup only, where a turn loads more than WebChat's sandbox allows (R-091).
-    const context = own && board ? await this.teamContext(conversation.project!, conversation.skills ?? [], conversation.session) : undefined;
+    const context = own && board ? await this.teamContext(conversation.project!, conversation.skills ?? [], conversation.session, !!harness.offers.team) : undefined;
     const told = context?.note ? `${asked}\n\n${context.note}` : asked;
     const who = { chat: conversation.chat, to: conversation.root, asks: conversation.asks, own, events: conversation.events, ...(base && { branch: base.ref.replace(/^origin\//, '') }), model: conversation.model, effort: conversation.effort, mode, ...(context && { context: context.dirs }) };
     const first = (await this.ask(cwd, conversation.session, resume, told, REPLY, signal, harness, who, also)) as Record<string, unknown>;
@@ -1463,11 +1463,13 @@ export class Plugin {
    * each turn, in the agent's own folder, never the owner's. An entry that fails to load is named
    * in the note, and the turn goes on without it.
    */
-  private async teamContext(projectId: number, ticked: string[], session: string) {
+  private async teamContext(projectId: number, ticked: string[], session: string, loads: boolean) {
     const client = this.client!;
     const project = client.projects.find((p) => p.id === projectId)!;
     const items = await client.library(projectId, project.ownerId).catch(() => []);
-    const entries = items.flatMap((item) => (item.newest.skill ? (ticked.includes(item.id) && item.approved ? [item.approved] : []) : [item.newest]));
+    const chosen = items.filter((item) => item.newest.skill && ticked.includes(item.id) && item.approved);
+    // A harness that does not load the folders gets only the files' place, and no skill it would look for in vain.
+    const entries = [...items.filter((item) => !item.newest.skill).map((item) => item.newest), ...(loads ? chosen.map((item) => item.approved!) : [])];
     // Uploads never change, so the same ones are the same copy: a later turn reuses it.
     const key = entries.map((e) => e.bundle.id).join(' ');
     const kept = this.contexts.get(session);
@@ -1499,9 +1501,10 @@ export class Plugin {
     const note = [
       ...(listed.length ? [`Your team put these files for its agents in ${files}. Read the ones that bear on the work. ${TEAMMATES}`, ...listed.map((name) => `- ${name}`)] : []),
       ...(skills.length ? [`Your owner chose these skills of the team, which load as team:<name>: ${skills.join(', ')}.`] : []),
+      ...(!loads && chosen.length ? [`Your owner chose skills of the team that this coding agent cannot load: ${chosen.map((item) => item.approved!.name).join(', ')}.`] : []),
       ...(failed.length ? [`These items of the team's context did not load: ${failed.join(', ')}.`] : []),
     ].join('\n');
-    const context = { dirs: { ...(listed.length && { files }), ...(skills.length && { team }) }, note };
+    const context = { dirs: loads ? { ...(listed.length && { files }), ...(skills.length && { team }) } : {}, note };
     // A failed one is tried again next turn.
     if (!failed.length) this.contexts.set(session, { key, context });
     return context;
