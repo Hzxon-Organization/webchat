@@ -132,6 +132,41 @@ repository is said in the chat, and an app beside an install-line agent says to 
 
 ## Ready
 
+### R-096: A card's pull request opens in the Pull requests view
+
+Status: Ready.
+
+Why: a card in review names its pull request, such as `In review: o/r#21`, but the only way to see
+the description, checks and reviews is GitHub. Students jump between the two all day.
+
+Scope: a card whose status names a pull request gets an "Open pull request" button. It opens the
+project's Pull requests view with that pull request's details beside the list. A click on any
+pull request card there opens the same details. The server loads them from GitHub with the
+viewer's own token each time and keeps none: description, checks, reviews, comments and changed
+files. The line-by-line diff stays on GitHub.
+
+Constraint: the server now passes pull request descriptions and comments to the browser. List that
+in docs/security.md.
+
+Done when: the button opens the details of the card's pull request, and a test proves the route
+answers with the viewer's token and never with the token itself.
+
+### R-097: Merge a pull request from WebChat
+
+Status: Ready. After R-096.
+
+Why: a card in review reaches Done only through a merge on GitHub (D-167: the agent never merges).
+The owner leaves WebChat for one click.
+
+Scope: the pull request details from R-096 get GitHub's merge box: Ready for review for a draft,
+Merge with the methods the repository allows, and Merge when ready while checks run, where the
+repository allows auto-merge. The server calls GitHub with the clicker's own token, so GitHub's
+branch rules decide and its refusal shows as is. The agent's merged report moves the card to Done,
+as it does now. This lets the server write to GitHub on a click, which changes D-033.
+
+Done when: a merge from the details reaches GitHub with the clicker's token, a refusal shows
+GitHub's reason, and tests prove both.
+
 ### R-014: Cards for pasted pull request links
 
 Status: Ready.
