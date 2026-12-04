@@ -5,6 +5,20 @@ step 3 of "How to work here" in AGENTS.md says (D-163).
 
 ## Running
 
+### K-104: A card stays Running after its draft merges, once someone else pushed to it
+
+Status: Running (D-200). Found by the owner on 2026-12-04 in Emobilize #19.
+
+Seen: the owner pressed GitHub's Update branch on an agent's draft, then merged it. The agent took
+the merge commit as someone else's push, stopped watching and reported `ended`, which moves no
+card. Nothing saw the merge, so the card kept `Running:` or `In review:` for good.
+
+Fix: after someone else pushes, a finished run's draft stays watched for its end alone. No round
+runs, the owner reads one note, and its merge or close reports as before, which moves the card.
+
+Done when a draft someone else pushed to and then merged moves its card to Done or Fixed, and a
+test proves it.
+
 ### R-094: Pick the model, effort and permission mode of a card run
 
 Status: Running (D-199). Proposed 2026-12-04 by the owner.

@@ -2975,3 +2975,15 @@ own-setup ACP turn sets each through `session/set_config_option`, only to a valu
 lists: categories `mode`, `model` and `thought_level`, `acceptEdits` as `accept-edits`. ACP lists
 models and levels only in a session, so the picker offers them once one ran. Why: Antigravity
 started in Default and asked before every action. Cost: a mode a harness lacks runs its own.
+
+### D-200: A finished run's draft stays watched after someone else pushes
+
+Status: Proposed 2026-12-04 for K-104. It changes R-042's rule that watching ends on such a push.
+
+When a commit the agent did not push lands on a finished run's draft, such as GitHub's Update
+branch, the agent marks the draft `handed`, tells the owner once in a `note` report, and runs no
+more rounds on it, for CI, conflicts or reviews alike. It still looks at the draft's state, without
+its folder or harness, and reports `merged` or `closed`, which move the card as before. An
+unfinished run still ends on such a push, since it cannot go on from someone else's commits. Why:
+the `ended` report moves no card, so a merge after Update branch left the card Running. Cost: the
+agent keeps asking GitHub about a draft it will never fix, until it merges or closes.
