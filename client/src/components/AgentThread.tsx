@@ -388,7 +388,7 @@ export function AgentThread({
                   ) : message.prompt?.kind === 'summary' ? (
                     <Summary thread={thread} message={message} />
                   ) : message.prompt?.kind === 'answer' && message.prompt.card ? (
-                    <AgentDraft message={message} draft={message.prompt.card} thread={thread} agentId={agentId} />
+                    <AgentDraft message={message} draft={message.prompt.card} thread={thread} agentId={agentId} inForm={!!inForm} />
                   ) : message.board?.kind === 'proposal' ? (
                     <AgentDraft message={message} draft={message.board.card} thread={thread} agentId={agentId} />
                   ) : draft ? (
