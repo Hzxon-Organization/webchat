@@ -225,15 +225,16 @@ const SHOWS: Array<[Show, string]> = [
 ];
 /**
  * A lane: the group of `GROUPS` it shows, by index, and its name, which the phone's tabs may shorten.
- * `starts` marks a lane a new card can start in, with the status it starts with, or its kind's own.
+ * `starts` marks the lane a new card starts in, with its kind's own status.
  */
-type LaneSpec = { group: number; name: string; tab?: string; kind: LaneKind; starts?: { status?: string } };
-// The Roadmap's Open group is its Idea lane, first, as an idea is where a card starts.
+type LaneSpec = { group: number; name: string; tab?: string; kind: LaneKind; starts?: true };
+// The Roadmap's Open group is its Inbox lane, first, and the only one a new card starts in: a
+// card becomes Ready only when its owner marks it so.
 const LANES: Record<BoardColumn, { lanes: LaneSpec[]; finished: LaneSpec }> = {
   roadmap: {
     lanes: [
-      { group: 3, name: 'Idea', kind: 'idea', starts: {} },
-      { group: 0, name: 'Ready', kind: 'ready', starts: { status: 'Ready' } },
+      { group: 3, name: 'Inbox', kind: 'idea', starts: true },
+      { group: 0, name: 'Ready', kind: 'ready' },
       { group: 1, name: 'Running', kind: 'running' },
       { group: 2, name: 'In review', tab: 'Review', kind: 'review' },
     ],
@@ -241,7 +242,7 @@ const LANES: Record<BoardColumn, { lanes: LaneSpec[]; finished: LaneSpec }> = {
   },
   decisions: {
     lanes: [
-      { group: 0, name: 'Proposed', kind: 'idea', starts: {} },
+      { group: 0, name: 'Proposed', kind: 'idea', starts: true },
       { group: 1, name: 'Accepted', kind: 'done' },
     ],
     finished: { group: 2, name: 'Superseded', kind: 'dropped' },
@@ -362,8 +363,7 @@ function BoardColumnView({
   const phone = useNarrow();
   // How each lane sorts and whose cards it shows, by its group; the lanes folded into the header; the finished lane.
   const [views, setViews] = useState<Record<number, { sort: Sort; show: Show }>>({});
-  // The Idea lane starts folded into the header, as the design has it, so the lanes that move lead.
-  const [folded, setFolded] = useState<number[]>(column === 'roadmap' ? [3] : []);
+  const [folded, setFolded] = useState<number[]>([]);
   const [finished, setFinished] = useState(false);
   const [allFinished, setAllFinished] = useState(false);
   // The lane a phone shows, by its group, and whether its sort and show sheet is open.
@@ -376,8 +376,8 @@ function BoardColumnView({
     /** The card's review lines that stood when its lock was taken, which no save changes. */
     lines: string[];
   } | null>(null);
-  // The kind of card the new-card form is writing, and the status of the lane it starts in.
-  const [adding, setAdding] = useState<{ kind: CardKind; status?: string } | null>(null);
+  // The kind of card the new-card form is writing.
+  const [adding, setAdding] = useState<{ kind: CardKind } | null>(null);
   // The session that drafts the new card, by its prompt's client id (R-071).
   const [session, setSession] = useState<string | null>(null);
   const editorOpen = editing !== null || adding !== null;
@@ -544,13 +544,13 @@ function BoardColumnView({
    * (D-116). One drafted in a session carries the check's line and a line naming the session, and
    * the session hears it was added, so the draft waits nowhere (R-071).
    */
-  async function add(kind: CardKind, status: string | undefined, title: string, body: string, from?: Drafted) {
+  async function add(kind: CardKind, title: string, body: string, from?: Drafted) {
     const target = doc ?? (await createBoard(projectId, column));
     const id = newSectionId();
     // The check holds only for the text the agent read: fields edited after it go on unchecked, which `addCard` refuses (R-089).
     const read = from && from.draft.title.trim() === title && from.draft.body.trim() === body;
     const text = from ? withSession(read ? withChecked(title, body, from.draft) : body, from.thread.root) : body;
-    const { id: cardId } = await addCard(target, id, kind, (cardId) => cardText(cardId, title, status ?? NEW_STATUS[kind], text));
+    const { id: cardId } = await addCard(target, id, kind, (cardId) => cardText(cardId, title, NEW_STATUS[kind], text));
     if (from) await noteAdded(from.thread.conversationId, from.thread.root, from.message.clientId!, cardId);
     // Its peek shows once it loads.
     closeForm();
@@ -1020,15 +1020,14 @@ function BoardColumnView({
     );
   };
 
-  const startAdding = (kind: CardKind, status?: string) => {
-    setAdding({ kind, status });
+  const startAdding = (kind: CardKind) => {
+    setAdding({ kind });
     onEditing(true);
   };
-  /** What a lane's + offers: a card of each kind of its column, starting in it. A card starts as an idea or ready; a run moves it on. */
+  /** What a lane's + offers: a card of each kind of its column, starting in it. A card starts in the Inbox; its owner marks it ready. */
   const addOf = (lane: LaneView): MenuEntry[] | undefined => {
     if (!lane.starts || editorOpen || elsewhere) return undefined;
-    const { status } = lane.starts;
-    return kinds.map((kind) => ({ label: `New ${KIND_NAMES[kind]}`, onSelect: () => startAdding(kind, status) }));
+    return kinds.map((kind) => ({ label: `New ${KIND_NAMES[kind]}`, onSelect: () => startAdding(kind) }));
   };
   /** A lane's menu: how it sorts, whose cards it shows, folding it, and copying the board. */
   const menuOf = (lane: LaneView): MenuEntry[] => [
@@ -1206,7 +1205,7 @@ function BoardColumnView({
               : 'Add the first card. Everyone in the team sees it here and can pick it up.'}
           </p>
           <div className={styles.emptyActions}>
-            {addOf(lanes.find((lane) => lane.kind === 'ready') ?? lanes[0]!)?.map(
+            {addOf(lanes[0]!)?.map(
               (entry, i) =>
                 entry &&
                 'label' in entry && (
@@ -1265,7 +1264,7 @@ function BoardColumnView({
           askers={askers}
           thread={sessionThread}
           onSession={setSession}
-          onDone={(title, body, from) => add(adding.kind, adding.status, title, body, from)}
+          onDone={(title, body, from) => add(adding.kind, title, body, from)}
           onCancel={closeForm}
         />
       )}
