@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.30.0](https://github.com/Hzxon/webchat/compare/v0.29.0...v0.30.0) (2026-12-04)
+
+
+### Features
+
+* **agents:** Add model controls to the card box ([#461](https://github.com/Hzxon/webchat/issues/461)) ([e47bdca](https://github.com/Hzxon/webchat/commit/e47bdca99c09b772b960b5d93423b13af1ea130e))
+* **github:** Merge a pull request from WebChat ([#460](https://github.com/Hzxon/webchat/issues/460)) ([d4be878](https://github.com/Hzxon/webchat/commit/d4be878b4cf911f89ef09c8a9d326af842733ea7))
+* **github:** Show a card's pull request in WebChat ([#459](https://github.com/Hzxon/webchat/issues/459)) ([4b4ff8c](https://github.com/Hzxon/webchat/commit/4b4ff8cffef673d9ddea11ea2f433ee544856ab4))
+
+
+### Bug Fixes
+
+* **agents:** Fix the brief's picker and run list ([#457](https://github.com/Hzxon/webchat/issues/457)) ([80d24e7](https://github.com/Hzxon/webchat/commit/80d24e79d0241a5f4a85eb1a91b1a579ade1c5fc))
+
 ## [0.29.0](https://github.com/Hzxon/webchat/compare/v0.28.0...v0.29.0) (2026-12-04)
 
 
