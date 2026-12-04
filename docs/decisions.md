@@ -423,7 +423,7 @@ Cost: an OAuth App has one callback URL, so local development needs a second OAu
 
 ### D-033: The server holds the GitHub token
 
-Status: Accepted 2026-11-01 in #1.
+Status: Accepted 2026-11-01 in #1. Changed by D-202: the token also merges on its owner's click.
 
 Polls run on the server, which is how an alert reaches a phone while every tab is closed, so the
 token never reaches the browser. The server stores it encrypted with AES-256-GCM under a key derived
@@ -3005,3 +3005,17 @@ Through Funnel on the VPS, 53 streams, one silent, stayed open 16 minutes with n
 WebSockets would add a package for a direction nothing needs yet. Cost: about 5 KB of memory per
 stream, held in the one process (D-171). The server learns when each device holds a stream, which
 docs/security.md must list. Each ring costs a check-in, one round trip more than sending content.
+
+### D-202: The server merges a pull request on its viewer's click
+
+Status: Proposed 2026-12-05 in #460, for R-097. It changes D-033. D-167 stands: the agent never merges.
+
+A pull request's details (R-096) hold GitHub's merge box: Ready for review for a draft, Merge with
+the methods the repository allows, and Merge when ready, GitHub's auto-merge, while checks or
+reviews hold it. The server calls GitHub's GraphQL API with the token of the person who clicked,
+so GitHub records them as the one who merged, and its branch rules and permissions decide. WebChat
+adds no gate of its own and shows GitHub's refusal as it is. The card goes to Done through the
+agent's merged report, as for a merge on GitHub. Why: a card in review ended only on GitHub, one
+more place to visit for one click. Cost: the `repo` token now writes on a click, not only reads,
+so a changed server could merge as anyone who connected GitHub. A merge is rate limited to 20 per
+15 minutes per person.

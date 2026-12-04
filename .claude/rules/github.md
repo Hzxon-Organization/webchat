@@ -25,3 +25,4 @@ docs/decisions.md that explains it.
 - A repository link is accepted only from the owner's app sign-in listing, within half an hour, and that token is revoked at once (D-050).
 - Do not query a team's review request without `read:org`; GitHub refuses the whole poll (D-050).
 - `hiddenOrganizations` reads GitHub's FORBIDDEN error text, so a reworded message breaks the banner (D-060).
+- A merge from a pull request's details uses the clicker's own token and adds no gate of its own: GitHub's rules decide. The agent still never merges (D-202, D-167).

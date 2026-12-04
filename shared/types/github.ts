@@ -216,6 +216,8 @@ export interface PullCheckDTO {
  * opens. The server keeps none of it (R-096).
  */
 export interface PullDetailsDTO {
+  /** GitHub's node id, which a merge names (R-097). */
+  id: string;
   repo: string;
   number: number;
   title: string;
@@ -242,4 +244,18 @@ export interface PullDetailsDTO {
   comments: { total: number; list: Array<{ author: string | null; body: string; at: number; url: string }> };
   /** The first changed files, and how many there are in all. */
   files: { total: number; list: Array<{ path: string; additions: number; deletions: number }> };
+  /** The merge methods the repository allows, in GitHub's order (R-097). */
+  methods: MergePullInput['method'][];
+  /** The repository allows auto-merge. */
+  autoMerge: boolean;
+  /** Who turned auto-merge on, '' when GitHub does not say, or null while it is off. */
+  autoMergeBy: string | null;
+  /** GitHub would merge it now: no conflicts, and every required check and review passed. */
+  mergeable: boolean;
+}
+
+/** What the merge box asks GitHub for: mark a draft ready, merge now, or merge once checks pass. */
+export interface MergePullInput {
+  action: 'ready' | 'merge' | 'auto';
+  method: 'squash' | 'merge' | 'rebase';
 }

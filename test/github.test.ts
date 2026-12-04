@@ -90,6 +90,9 @@ async function startFakeGithub() {
     revoked: [] as Array<{ authorization: string | undefined; body: unknown }>,
     /** Pull requests opened through POST /repos/:owner/:name/pulls. */
     opened: [] as unknown[],
+    /** Merge mutations asked for, and the refusal GitHub gives them, if any (R-097). */
+    mutations: [] as Array<{ query: string; variables: unknown }>,
+    refuseMerge: '',
   };
 
   const toNode = (p: FakePull) => ({
@@ -210,6 +213,11 @@ async function startFakeGithub() {
           const data = { viewer: { login: 'octo' }, search: { nodes: nodes(list) } };
           return json(200, errors.length > 0 ? { data, errors } : { data });
         }
+        if (query.startsWith('mutation')) {
+          state.mutations.push({ query, variables: body.variables });
+          const field = /\{\s*(\w+)\(/.exec(query)![1]!;
+          return json(200, state.refuseMerge ? { data: { [field]: null }, errors: [{ message: state.refuseMerge }] } : { data: { [field]: { clientMutationId: null } } });
+        }
         if (query.includes('query Pull(')) {
           const { owner, name, number } = body.variables;
           if (`${owner}/${name}` !== 'acme/app' || number !== 21) return json(200, { data: { repository: { pullRequest: null } } });
@@ -217,6 +225,9 @@ async function startFakeGithub() {
             data: {
               repository: {
                 pullRequest: {
+                  id: 'PR_21',
+                  mergeStateStatus: 'BLOCKED',
+                  autoMergeRequest: null,
                   number: 21,
                   title: 'R-1: Fix range end times',
                   url: 'https://github.com/acme/app/pull/21',
@@ -230,7 +241,7 @@ async function startFakeGithub() {
                   deletions: 6,
                   mergeable: 'MERGEABLE',
                   reviewDecision: 'REVIEW_REQUIRED',
-                  repository: { nameWithOwner: 'acme/app' },
+                  repository: { nameWithOwner: 'acme/app', squashMergeAllowed: true, mergeCommitAllowed: false, rebaseMergeAllowed: true, autoMergeAllowed: true },
                   author: { login: 'octo' },
                   commits: {
                     nodes: [
@@ -1006,6 +1017,27 @@ describe('GitHub connector', () => {
     assert.ok(!JSON.stringify(data).includes(TOKEN), 'the token never reaches the browser');
     assert.equal((await request('GET', '/github/pulls/acme/app/22')).res.status, 502);
     assert.equal((await request('GET', '/github/pulls/acme/app/0')).res.status, 400);
+    assert.deepEqual([data.id, data.methods, data.autoMerge, data.autoMergeBy, data.mergeable], ['PR_21', ['squash', 'rebase'], true, null, false]);
+  });
+
+  test('a merge goes to GitHub as the user, and GitHub’s refusal reaches them (R-097)', async () => {
+    const merge = (body: object) => request('POST', '/github/merge', { body: { id: 'PR_21', ...body } });
+    assert.equal((await merge({ action: 'close', method: 'squash' })).res.status, 400);
+    assert.equal((await merge({ action: 'merge', method: 'octopus' })).res.status, 400);
+    assert.equal((await merge({ action: 'ready', method: 'squash' })).res.status, 204);
+    assert.equal((await merge({ action: 'auto', method: 'rebase' })).res.status, 204);
+    assert.deepEqual(
+      github.state.mutations.map((m) => [/\{\s*(\w+)\(/.exec(m.query)![1], m.variables]),
+      [
+        ['markPullRequestReadyForReview', { id: 'PR_21' }],
+        ['enablePullRequestAutoMerge', { id: 'PR_21', method: 'REBASE' }],
+      ],
+    );
+    github.state.refuseMerge = 'Required status check "test" is in progress.';
+    const refused = await request<{ error: string }>('POST', '/github/merge', { body: { id: 'PR_21', action: 'merge', method: 'squash' } });
+    assert.equal(refused.res.status, 502);
+    assert.equal(refused.data.error, 'GitHub refused it: Required status check "test" is in progress.');
+    github.state.refuseMerge = '';
   });
 
   test('disconnecting deletes the token and revokes the grant on GitHub', async () => {
