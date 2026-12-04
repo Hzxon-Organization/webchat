@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.28.0](https://github.com/Hzxon/webchat/compare/v0.27.0...v0.28.0) (2026-12-04)
+
+
+### Features
+
+* **agent:** Connect a local folder to a team ([#444](https://github.com/Hzxon/webchat/issues/444)) ([fb70eae](https://github.com/Hzxon/webchat/commit/fb70eaef721d99535ded31765eb74ca0edaa86f4))
+* Give team agents shared context and skills ([#446](https://github.com/Hzxon/webchat/issues/446)) ([d96ca79](https://github.com/Hzxon/webchat/commit/d96ca79dbe941262bf59dd2021b9c079c64509b0))
+
+
+### Bug Fixes
+
+* **board:** Draw the card agent's box as a pill ([#449](https://github.com/Hzxon/webchat/issues/449)) ([22f239d](https://github.com/Hzxon/webchat/commit/22f239d623ad0c7f715992aec663c98adc3a3a1c))
+* **board:** Stop the new card form adding twice ([#448](https://github.com/Hzxon/webchat/issues/448)) ([c758cf9](https://github.com/Hzxon/webchat/commit/c758cf97ef10df4fc9234c9ddf5d802c041759e5))
+
 ## [0.27.0](https://github.com/Hzxon/webchat/compare/v0.26.1...v0.27.0) (2026-12-04)
 
 
