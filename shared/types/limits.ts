@@ -80,6 +80,10 @@ export const LIMITS = {
   previewLength: 600,
   /** Days the server keeps a file's ciphertext; the message stays. */
   fileDays: 7,
+  /** A team's context library: the ciphertext it keeps for good, the files of one entry and a path in it (R-091, D-198). */
+  contextBytes: 15 * 1024 * 1024,
+  contextFiles: 200,
+  contextPathLength: 200,
   /** Photos and files one message to a coding agent carries (R-092). */
   promptFiles: 10,
   uploadsPerMonth: UPLOADS_PER_MONTH,

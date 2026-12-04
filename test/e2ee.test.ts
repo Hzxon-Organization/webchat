@@ -203,6 +203,9 @@ describe('end-to-end encryption', () => {
     // So is the owner's link of a folder to a team, which a bad workspace id drops.
     const link = { text: 'Connect notes to Techno', link: { workspace: '0123456789abcdef', team: 3, on: true } };
     assert.deepEqual(await decryptContent(key, alice.identity.publicKeys.sign, plainMeta, await encryptMessage(key, keyId, alice.identity.signPrivate, plainMeta, link)), link);
+    // And the owner's tick of a team's skill, whose id is a doc section's.
+    const use = { text: 'Use the skill report of Techno', use: { team: 3, skill: 'abcdefghijk', on: true } };
+    assert.deepEqual(await decryptContent(key, alice.identity.publicKeys.sign, plainMeta, await encryptMessage(key, keyId, alice.identity.signPrivate, plainMeta, use)), use);
     const bad = { ...link, link: { ...link.link, workspace: '../x' } };
     assert.equal((await decryptContent(key, alice.identity.publicKeys.sign, plainMeta, await encryptMessage(key, keyId, alice.identity.signPrivate, plainMeta, bad))).link, undefined);
     // A prompt's files are sealed with it, and one of a type off the list is dropped (R-092).

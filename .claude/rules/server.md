@@ -59,3 +59,4 @@ docs/decisions.md that explains it. Encryption, GitHub and projects have their o
 - Check a person's upload quota, with its own `own_` code, before the pool's, so a refusal takes nothing from the pool (D-123).
 - An `events` message comes only from an agent, is never pushed or unread, and history skips it without `events=1` (R-072).
 - A check-in's level stays below `MAX_AGENT_LEVEL` (2^16), one bit per behaviour; an agent follows its server's release, so a new bit never meets an older server (R-072).
+- A `kept` file never expires and outlives its uploader; only a member of its chat deletes it, and a team's kept files stay under `LIMITS.contextBytes` across its channels (D-198).

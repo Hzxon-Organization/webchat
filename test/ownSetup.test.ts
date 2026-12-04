@@ -51,6 +51,14 @@ test('a project\'s other folders reach an own-setup Claude Code turn, one --add-
   assert.deepEqual(ACP_AGENTS.filter((a) => a.addDir).map((a) => a.name), ['Antigravity'], 'Hermes drops additionalDirectories, so it refuses a project of several folders');
 });
 
+test("the team's context reaches an own-setup Claude Code turn: its files to read and its ticked skills as the plugin team (R-091)", () => {
+  const context = { files: '/c/files', team: '/c/team' };
+  const own = claudeArgs({ settings: '/s.json', session: 's', resume: false, schema: {}, own: true, context });
+  assert.deepEqual(own.flatMap((arg, i) => (arg === '--add-dir' || arg === '--plugin-dir' ? [arg, own[i + 1]] : [])), ['--add-dir', '/c/files', '--plugin-dir', '/c/team', '--add-dir', '/c/team']);
+  const talk = claudeArgs({ settings: '/s.json', session: 's', resume: false, schema: {}, own: true, talk: true, context });
+  assert.ok(!talk.includes('/c/team') && !talk.includes('/c/files'), "a teammate's talk-only turn loads none of it");
+});
+
 test('only Claude Code offers a talk-only turn, with no tool and none of the owner\'s setup, and refuses one whose init line shows more (R-079, D-169)', () => {
   assert.deepEqual(harnesses().filter((h) => h.offers().knobs.includes('talk')).map((h) => h.name), ['Claude Code'], 'Codex and the ACP agents cannot prove a turn with no tool');
   const args = claudeArgs({ settings: '/s.json', session: 's', resume: false, schema: {}, talk: true, own: true, mcp: '/m.json', skills: '/k', claudeMd: '/c.md', mode: 'auto' });

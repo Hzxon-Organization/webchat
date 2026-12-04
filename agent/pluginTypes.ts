@@ -1,7 +1,7 @@
 import { type LiveDTO, type MessageDTO, type PermissionMode, type RunRequest } from '../shared/types.ts';
 import { type TakenRequest } from './client.ts';
 import { type Bench } from './bench.ts';
-import type { Harness } from './harness.ts';
+import type { Harness, Turn } from './harness.ts';
 
 /** What the agent says of itself over the socket (docs/decisions/locked-room.md); `text` is what `webchat-agent status` prints. */
 export interface AgentStatus {
@@ -157,4 +157,4 @@ export interface Asked {
 }
 
 /** Who a turn is for: a card's run, or a conversation. `asks` says the owner's page can show a question. */
-export type Who = { taken: TakenRequest; asks?: true } | { chat: number; to: string; asks?: true; own?: boolean; events?: true; branch?: string; model?: string; effort?: string; mode?: PermissionMode };
+export type Who = { taken: TakenRequest; asks?: true } | { chat: number; to: string; asks?: true; own?: boolean; events?: true; branch?: string; model?: string; effort?: string; mode?: PermissionMode; context?: Turn['context'] };

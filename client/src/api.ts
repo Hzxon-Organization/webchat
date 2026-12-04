@@ -169,7 +169,8 @@ export const api = {
     request<MessageDTO[]>('GET', `/conversations/${conversationId}/messages?${new URLSearchParams({ ...(before && { before: String(before) }), ...(events && { events: '1' }) })}`),
   sendMessage: (conversationId: number, input: SendMessageInput) =>
     request<MessageDTO>('POST', `/conversations/${conversationId}/messages`, input),
-  uploadAddress: (conversationId: number, size: number) => request<UploadDTO>('POST', `/conversations/${conversationId}/files`, { size }),
+  uploadAddress: (conversationId: number, size: number, keep?: true) => request<UploadDTO>('POST', `/conversations/${conversationId}/files`, { size, ...(keep && { keep }) }),
+  deleteFile: (fileId: string) => request<void>('DELETE', `/files/${fileId}`),
   fileAddress: (fileId: string) => request<{ url: string }>('GET', `/files/${fileId}`),
   markRead: (conversationId: number, messageId: number) =>
     request<void>('POST', `/conversations/${conversationId}/read`, { messageId }),

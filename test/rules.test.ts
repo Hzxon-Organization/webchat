@@ -36,6 +36,7 @@ const FROZEN_MIGRATIONS = [
   '4782e4f4635b79dec52cec4a4b81e4edc8463f56c38b32973c1c7f2ffabcc172',
   'af38373ab924e9e85f9864b5e876e3104a0c72c1441eecec76afcddab0a19e93',
   '780c4663a321488b9404f3926e76c0c62c9351b36b6505489aa82b5a7e667542',
+  '2b0ce64120df0d3687ae664d929bd802bd6d7e20f977816a0e99e7a425fbd3f5',
 ];
 
 // The rules in AGENTS.md "Rules that must hold" that a test can state (D-091). The chat tests

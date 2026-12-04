@@ -150,8 +150,9 @@ export type PromptDTO =
   // `resume` goes on with a session a terminal started in the folder, by its id (R-072).
   // `agent` names the agent a message in a group or a channel mentions, which answers there (R-078).
   // `workspace` names a folder of the agent's own list in place of a repository (R-085, D-185).
+  // `skills` names the skills of the team's context library its owner ticked, which the turn loads if approved (R-091).
   // `files` are photos and files the owner attached, which the agent saves for the turn to read (R-092).
-  | { kind: 'prompt'; agent?: number; repo?: string; workspace?: string; sentAt: number; project?: number; harness?: string; asks?: true; own?: true; events?: true; card?: CardAskDTO; model?: string; effort?: string; mode?: PermissionMode; resume?: string; files?: FileDTO[] }
+  | { kind: 'prompt'; agent?: number; repo?: string; workspace?: string; sentAt: number; project?: number; harness?: string; asks?: true; own?: true; events?: true; card?: CardAskDTO; model?: string; effort?: string; mode?: PermissionMode; resume?: string; files?: FileDTO[]; skills?: string[] }
   // A batch of the session's steps, in a message of kind `events` (R-072).
   | { kind: 'events'; to: string; events: SessionEventDTO[]; about?: SessionAboutDTO }
   // `handover` asks for a summary to hand the session to another harness, or, with the summary as
