@@ -109,6 +109,8 @@ export interface Bench {
   sessions(harness: string, dir: string): Promise<TerminalSessionDTO[]>;
   /** An own session's folder: its branch, and the files it changes, committed since the default branch or not yet committed (R-074). */
   changes(dir: string): Promise<{ branch: string; files: string[] }>;
+  /** A connected folder's paths, which the box offers after `@`: folders too, the shallowest first, as many as fit one message (D-195). */
+  files(dir: string): Promise<string[]>;
 }
 
 export interface TurnJob {
@@ -445,6 +447,20 @@ export class LocalBench implements Bench {
     const committed = base ? (await git('diff', '--name-only', '-z', base, 'HEAD')).split('\0') : [];
     const status = (await git('status', '--porcelain', '-z', '--no-renames', '--untracked-files=all')).split('\0').map((entry) => entry.slice(3));
     return { branch: (await git('symbolic-ref', '--short', 'HEAD')).trim(), files: [...new Set([...committed, ...status].filter(Boolean))] };
+  }
+
+  async files(dir: string) {
+    // What git does not ignore; a folder with no git gets a walk that skips dot folders and node_modules.
+    const tracked = await exec('git', ['-C', dir, ...NO_HOOKS, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], { maxBuffer: 64 << 20 }).then((r) => r.stdout.split('\0').filter(Boolean), () => undefined);
+    const found = tracked ?? [];
+    if (!tracked) for await (const file of fs.glob('**', { cwd: dir, exclude: (name) => name === 'node_modules' || path.basename(name).startsWith('.') })) if (found.push(file) >= 50_000) break;
+    const dirs = new Set(found.flatMap((f) => f.split('/').slice(0, -1).map((_, i, parts) => `${parts.slice(0, i + 1).join('/')}/`)));
+    const byDepth = [...dirs, ...found].filter((p) => p.length <= LIMITS.pathLength).map((p) => ({ p, depth: p.replace(/\/$/, '').split('/').length }));
+    byDepth.sort((a, b) => a.depth - b.depth || a.p.localeCompare(b.p));
+    const files: string[] = [];
+    let size = 0;
+    for (const { p } of byDepth) if ((size += Buffer.byteLength(p) + 3) <= LIMITS.fileListBytes) files.push(p);
+    return files;
   }
 
   async end(session?: string) {

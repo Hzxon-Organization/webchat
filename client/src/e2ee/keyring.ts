@@ -65,6 +65,8 @@ interface Opened {
   setupState: MessageContent['setupState'] | null;
   /** The sessions a terminal started in a connected folder, as the agent listed them (R-072). */
   sessionList: MessageContent['sessionList'] | null;
+  /** A folder's files and the harnesses' commands, as the agent listed them for the box (D-195). */
+  fileList: MessageContent['fileList'] | null;
   /** The agent's workspaces, as it last listed them (R-085). */
   workspaces: MessageContent['workspaces'] | null;
   /** A draft of `webchat-agent card` for the owner's board (R-044), or traffic of a board link from before D-191. */
@@ -139,6 +141,7 @@ const openedFrom = (content: MessageContent): Opened => ({
   dismissed: content.dismissed ?? null,
   setupState: content.setupState ?? null,
   sessionList: content.sessionList ?? null,
+  fileList: content.fileList ?? null,
   workspaces: content.workspaces ?? null,
   board: content.board ?? null,
   ask: content.ask ?? null,
@@ -353,7 +356,7 @@ export const keyring = {
 
   /** Decrypts a message and checks its signature. Never throws: failures come back as "failed". */
   async open(message: MessageDTO, conversation: ChatConversation | ConversationDTO, keysOf: KeyLookup): Promise<ChatMessage> {
-    const none = { replyTo: null, reaction: null, pull: null, github: null, run: null, prompt: null, added: null, dismissed: null, setupState: null, sessionList: null, workspaces: null, board: null, ask: null, permit: null, card: null, file: null };
+    const none = { replyTo: null, reaction: null, pull: null, github: null, run: null, prompt: null, added: null, dismissed: null, setupState: null, sessionList: null, fileList: null, workspaces: null, board: null, ask: null, permit: null, card: null, file: null };
     if (message.kind === 'github') {
       // Shown as GitHub's, never as a person's, whatever sender the server names.
       const card = readGithubCard(message.body);

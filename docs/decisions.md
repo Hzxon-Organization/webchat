@@ -2909,3 +2909,16 @@ longer change the check's hash. Why: a warning let a teammate add or run a card 
 against the board. Cost: a team with no linked agent cannot add a card, every card checked before
 D-175 waits for Check again, a hand edit stops a card until checked, and anyone can still type a
 Checked line by hand.
+
+### D-195: The box offers a folder's files after `@` and the harness's commands after `/`
+
+Status: Proposed 2026-12-04.
+
+When `@` or `/` opens an offer, the page sends its owner's signed `files` ask, naming a repository
+or a workspace, at most once a minute per folder. An agent at level 1024 answers with a quiet sealed
+`fileList`: the folder's paths, folders first and the shallowest first, as many as fit 20,000 bytes,
+and the commands each linked harness's newest turn offered, kept in `setup.json`. The page filters
+them as the owner types and puts the path in the prompt as `@path`. Why: the owner names files the
+way their terminal does, and a new chat offers commands before its session starts. Cost: a large
+repository lists only its upper levels, so a deep file is reached through its folder, and commands
+show only once a turn of that harness ran on the laptop.
