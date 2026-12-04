@@ -20,7 +20,7 @@ import {
   type DocSection,
 } from '../../../shared/board';
 import { cardKey, lineChoice, waitsOn, withChoice, type Choice } from '../../../shared/overlap';
-import { LIMITS, type CardDraftDTO, type CardNoteDTO, type ProjectDTO, type UserDTO } from '../../../shared/types';
+import { LIMITS, switchesSetup, takesControls, type CardDraftDTO, type CardNoteDTO, type ProjectDTO, type UserDTO } from '../../../shared/types';
 import {
   afterWarnings,
   boardDocs,
@@ -82,6 +82,8 @@ import { Select } from '../ui/Select';
 import styles from './BoardView.module.css';
 import { AgentDraft } from './AgentDraft';
 import { AgentThread, Box } from './AgentThread';
+import { ModelButton, useStartPick } from './HarnessPicker';
+import { SetupButton, type Choice as SessionChoice } from './SessionControls';
 import {
   BoardGroup,
   BoardLane,
@@ -109,7 +111,7 @@ import {
 import { CardPeek, type PeekTool } from './CardPeek';
 import { RunAgent } from './RunPanel';
 import { SectionEditor, SectionHistory } from './DocView';
-import { BackIcon, HistoryIcon, PlusIcon, TrashIcon } from './icons';
+import { BackIcon, BotIcon, DownIcon, HistoryIcon, PlusIcon, TrashIcon } from './icons';
 import { Markdown } from './Markdown';
 import { REVIEWS, RUN_TAGS, Tag, type Tone } from './PullTags';
 import { confirmAction } from './ConfirmHost';
@@ -146,6 +148,15 @@ export function BoardView({ project }: { project: ProjectDTO }) {
             ),
           )
       : undefined;
+  // Each of the user's own agents in the project that can draft a card now; the form picks one (R-071).
+  const askers = linked
+    ? ownAgents(users, meId)
+        .filter((a) => project.memberIds.includes(a.id))
+        .flatMap((a) => {
+          const s = seatFor(a, repo ?? '');
+          return s && ready(s) ? [{ seat: s, repo }] : [];
+        })
+    : [];
   // Drafts from `webchat-agent card` reach only the owner, in their chat with their agent, so only their board shows them (R-044, R-047).
   const { threads } = useAgentThreads();
   const proposals = project.ownerId === meId ? waitingProposals(threads, project.id) : [];
@@ -178,8 +189,8 @@ export function BoardView({ project }: { project: ProjectDTO }) {
             doc={boards[column]}
             proposals={proposals.filter((p) => columnOf(p.draft.kind) === column)}
             check={check}
-            // The user's own agent drafts a new card from the form, in the project's first repository (R-071).
-            asker={linked && seat && ready(seat) ? { seat, repo } : undefined}
+            // One of the user's own agents drafts a new card from the form, in the project's first repository (R-071).
+            askers={askers}
             elsewhere={editingIn && editingIn !== column ? COLUMN_TITLES[editingIn] : undefined}
             onEditing={(on) => setEditingIn(on ? column : null)}
             onPeek={() => setShown(column)}
@@ -296,7 +307,7 @@ function BoardColumnView({
   doc,
   proposals,
   check,
-  asker,
+  askers,
   elsewhere,
   onEditing,
   onPeek,
@@ -313,8 +324,8 @@ function BoardColumnView({
   /** The drafts of `webchat-agent card` that wait for the user to add them to this column. */
   proposals: Proposal[];
   check?: (id: string) => Promise<void>;
-  /** The user's own agent in the project, which drafts a new card from the form's prompt box (R-071). */
-  asker?: Asker;
+  /** The user's own agents in the project, one of which drafts a new card from the form's prompt box (R-071). */
+  askers: Asker[];
   /** The other column's title while it holds the open editor. */
   elsewhere?: string;
   onEditing: (on: boolean) => void;
@@ -1251,7 +1262,7 @@ function BoardColumnView({
         <NewCardForm
           kind={adding.kind}
           projectId={projectId}
-          asker={asker}
+          askers={askers}
           thread={sessionThread}
           onSession={setSession}
           onDone={(title, body, from) => add(adding.kind, adding.status, title, body, from)}
@@ -1361,7 +1372,7 @@ type Drafted = { message: ChatMessage; draft: CardDraftDTO; thread: Thread };
 function NewCardForm({
   kind,
   projectId,
-  asker,
+  askers,
   thread,
   onSession,
   onDone,
@@ -1369,7 +1380,7 @@ function NewCardForm({
 }: {
   kind: CardKind;
   projectId: number;
-  asker?: Asker;
+  askers: Asker[];
   /** The session that drafts this card, once there is one. */
   thread?: Thread;
   onSession: (root: string) => void;
@@ -1390,8 +1401,14 @@ function NewCardForm({
     setBody(draft.body);
     setFilled(message.clientId);
   }, [message?.clientId]);
+  // The machine, harness, model, effort and mode the session starts with, as the pane's Ask picks them.
+  const [pickedAgent, setPickedAgent] = useState<number>();
+  const asker = askers.find((a) => a.seat.agent.id === pickedAgent) ?? askers[0];
+  const start = useStartPick(asker?.seat.agent, true);
+  const controls = !!asker && takesControls(asker.seat.protocol);
+  const modes = !!asker && switchesSetup(asker.seat.protocol);
   // Each prompt carries the fields as they stand, so the agent builds on the user's edits.
-  async function ask(text: string) {
+  async function ask(text: string, choice: SessionChoice = {}) {
     const card = { kind: kind as 'R' | 'K' | 'D', title, body };
     // The server would refuse it, saying only that the message is invalid. The box keeps the text.
     if (!fitsPrompt(text, card)) {
@@ -1400,8 +1417,17 @@ function NewCardForm({
       throw new Error(tooLong);
     }
     setError('');
-    if (thread) return tellAgent(thread.conversationId, thread.root, 'reply', text, { card });
-    onSession(await askAgent(asker!.seat.agent.id, projectId, asker!.repo, text, { own: true, card }));
+    if (thread) return tellAgent(thread.conversationId, thread.root, 'reply', text, { ...choice, card });
+    onSession(
+      await askAgent(asker!.seat.agent.id, projectId, asker!.repo, text, {
+        own: true,
+        card,
+        harness: start.harness,
+        ...(controls && start.model && { model: start.model }),
+        ...(controls && start.effort && { effort: start.effort }),
+        ...(modes && { mode: start.mode }),
+      }),
+    );
   }
   const working = thread?.state === 'working' || thread?.state === 'asking';
   // Preview reads the fields as the card would; nothing is saved until Done (D-116).
@@ -1462,9 +1488,31 @@ function NewCardForm({
                     name={`newcard:${projectId}:${kind}`}
                     placeholder="Describe it to your agent, which drafts it here"
                     canSend={!working}
-                    onSend={ask}
+                    onSend={(text) => ask(text)}
                     pill
+                    model={controls && start.button && <ModelButton up {...start.button} />}
                   />
+                  {/* As the session shows it once it starts: the machine, then the mode. */}
+                  <div className="agents-where">
+                    <span className={askers.length > 1 ? 'agents-pick' : undefined} title="Its agent: one per machine, with its own account">
+                      <BotIcon />
+                      {askers.length > 1 ? (
+                        <>
+                          <select aria-label="Machine" value={asker.seat.agent.id} onChange={(e) => setPickedAgent(Number(e.target.value))}>
+                            {askers.map((a) => (
+                              <option key={a.seat.agent.id} value={a.seat.agent.id}>
+                                {a.seat.agent.displayName}
+                              </option>
+                            ))}
+                          </select>
+                          <DownIcon className="agents-pick-arrow" />
+                        </>
+                      ) : (
+                        asker.seat.agent.displayName
+                      )}
+                    </span>
+                    {modes && <SetupButton own mode={start.mode} onMode={start.setMode} />}
+                  </div>
                 </footer>
               )}
             </div>

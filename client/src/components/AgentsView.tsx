@@ -4,7 +4,7 @@
 // chat with the agent (D-102). On a phone the list, a conversation and a new question each take the
 // whole screen.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { asksAnywhere, listsSessions, takesFiles, type PermissionMode, type UserDTO } from '../../../shared/types';
+import { asksAnywhere, listsSessions, takesFiles, type UserDTO } from '../../../shared/types';
 import {
   asleep,
   blockedBy,
@@ -39,7 +39,7 @@ import { AgentSetup } from './AgentSetup';
 import { AgentThread, Box, BranchIcon, useFileList } from './AgentThread';
 import { TerminalSessions } from './TerminalSessions';
 import { NewProject } from './NewProject';
-import { effortsOf, ModelButton, offered, useHarnessPick } from './HarnessPicker';
+import { ModelButton, useStartPick } from './HarnessPicker';
 import { Popover, SetupButton } from './SessionControls';
 
 /** States that wait for the user: a question, a review's go, a plan's go, or a draft to add. */
@@ -600,13 +600,8 @@ function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: T
   const where = folder ?? inFolder;
   const repo = outside ? folder?.repo : inFolder ? undefined : (repos.find((r) => r === at.repo) ?? repos[0]);
   const agent = folder?.agent ?? (outside ? agents[0] : project && agentIn(project.id));
-  const { list, harness, pick } = useHarnessPick(agent, true);
+  const { harness, model, effort, mode, setMode, button } = useStartPick(agent, true);
   const fileList = useFileList(agent, where?.workspace ? { workspace: where.workspace } : { repo });
-  const [pickedModel, setModel] = useState<string>();
-  const [pickedEffort, setEffort] = useState<string>();
-  // A pick made for another harness, or on another laptop, holds only where this harness offers it.
-  const { model, effort } = offered(list, harness, pickedModel, pickedEffort);
-  const [mode, setMode] = useState<PermissionMode>('auto');
   // With no repository, the agent answers from the board alone, on its laptop (R-038).
   const blocked = !agent
     ? 'Connect your agent first: Connect agent, below the list.'
@@ -638,21 +633,7 @@ function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: T
     }
   }
 
-  const modelButton = harness && list && (
-    <ModelButton
-      up
-      list={list}
-      value={{ harness, model }}
-      effort={effort}
-      onEffort={setEffort}
-      onPick={(p) => {
-        // Another model may not take it.
-        if (pickedEffort && !effortsOf(list, p).includes(pickedEffort)) setEffort(undefined);
-        pick(p.harness);
-        setModel(p.model);
-      }}
-    />
-  );
+  const modelButton = button && <ModelButton up {...button} />;
   const modeButton = <SetupButton own mode={mode} onMode={setMode} />;
 
   return (
