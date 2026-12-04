@@ -138,6 +138,11 @@ export function noteDismissed(conversationId: number, to: string, title: string)
   return sendContent(conversationId, { text: `Dismissed the proposal ${title}.`, dismissed: { to } }, false);
 }
 
+/** Connects a workspace to a team, or disconnects it, on every device of the user's and for them alone. The agent ignores it. */
+export async function noteLink(agentId: number, workspace: string, team: number, on: boolean, text: string) {
+  await sendContent(await startDirectChat(agentId), { text, link: { workspace, team, on } }, false);
+}
+
 /**
  * Asks a member about a board card in the direct chat with them, so they alone get a push, an
  * ordinary message's (the card-notes decision).

@@ -2922,3 +2922,14 @@ them as the owner types and puts the path in the prompt as `@path`. Why: the own
 way their terminal does, and a new chat offers commands before its session starts. Cost: a large
 repository lists only its upper levels, so a deep file is reached through its folder, and commands
 show only once a turn of that harness ran on the laptop.
+
+### D-196: A folder joins a team for its owner alone, by a sealed note
+
+Status: Proposed 2026-12-04, for R-090.
+
+The owner connects one of their agent's workspaces to a team with a quiet sealed `link` note,
+`{ workspace, team, on }`, in their chat with the agent. The newest note per workspace and team
+wins, and `on: false` disconnects. Only the owner's pages read it: the agent ignores it and already
+takes a question that names both a team and a workspace. Why: the folder is the owner's own copy,
+so it must not show to teammates, and a note syncs every device of the owner's without the server
+learning anything. Cost: a link lives in the agent's chat, so removing the agent forgets every link.

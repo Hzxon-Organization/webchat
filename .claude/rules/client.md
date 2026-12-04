@@ -48,4 +48,5 @@ docs/decisions.md that explains it. Encryption, GitHub and projects have their o
 - `ui/Dialog`'s Escape and close button close it even after typing: a form that would lose typed text asks with `confirmAction` in its `onClose` (K-63).
 - React's `autoFocus` does nothing inside `ui/Dialog`, which opens after render: mark the field `data-autofocus` (D-181).
 - A session's steps are never thread messages: page them apart with `loadSteps` and show them only through `SessionSteps`, as plain text, never Markdown (R-072).
+- A team's question offers only the workspaces the owner linked to it by a `link` note, and teammates never see one (D-196).
 - The box asks for a folder's files only when `@` or `/` opens an offer, once a minute per folder, and only an agent with `AGENT_LEVEL.lists`; paths show as plain text (D-195).

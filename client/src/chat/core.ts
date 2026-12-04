@@ -879,6 +879,7 @@ function unsentMessage(entry: StoredUnsent): ChatMessage {
     prompt: entry.content.prompt ?? null,
     added: entry.content.added ?? null,
     dismissed: entry.content.dismissed ?? null,
+    link: entry.content.link ?? null,
     setupState: null,
     sessionList: null,
     fileList: null,

@@ -200,6 +200,11 @@ describe('end-to-end encryption', () => {
     const dismissal = { text: 'Dismissed the proposal Bug.', dismissed: { to: 'p1' } };
     const plainMeta = { ...meta, kind: undefined };
     assert.deepEqual(await decryptContent(key, alice.identity.publicKeys.sign, plainMeta, await encryptMessage(key, keyId, alice.identity.signPrivate, plainMeta, dismissal)), dismissal);
+    // So is the owner's link of a folder to a team, which a bad workspace id drops.
+    const link = { text: 'Connect notes to Techno', link: { workspace: '0123456789abcdef', team: 3, on: true } };
+    assert.deepEqual(await decryptContent(key, alice.identity.publicKeys.sign, plainMeta, await encryptMessage(key, keyId, alice.identity.signPrivate, plainMeta, link)), link);
+    const bad = { ...link, link: { ...link.link, workspace: '../x' } };
+    assert.equal((await decryptContent(key, alice.identity.publicKeys.sign, plainMeta, await encryptMessage(key, keyId, alice.identity.signPrivate, plainMeta, bad))).link, undefined);
 
     const reply = { text: 'Yes', replyTo: { id: 12, senderId: bob.id, text: 'x'.repeat(500) } };
     const plain = { ...meta, kind: undefined };

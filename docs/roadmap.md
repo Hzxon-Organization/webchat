@@ -5,6 +5,20 @@ step 3 of "How to work here" in AGENTS.md says (D-163).
 
 ## Running
 
+### R-090: Connect a local folder to a team, for yourself only
+
+Status: Running (D-196). Proposed 2026-12-04 by the owner.
+
+Why: a team chat's picker listed every folder of the agent's, though no folder was tied to the team.
+A student keeps their own copy of a team's work in a folder that teammates never use.
+
+Scope: the team picker in Ask your agent lists only the folders the user connected to that team,
+and offers to connect any other folder project of theirs. A folder can join several teams. The
+folder project's menu in the sidebar disconnects it. Teammates see nothing of it.
+
+Done when a connected folder shows only under its team for its owner, on each of their devices, and
+a question there runs in that folder with the team's board in its brief.
+
 ### R-089: A card that a check did not clear cannot go on the board or run
 
 Status: In review in #424 (D-194). Proposed 2026-12-03 by the owner.
