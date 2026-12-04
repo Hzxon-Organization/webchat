@@ -70,6 +70,7 @@ export function AgentBrief({ brief }: { brief: NonNullable<State['agentBrief']> 
         .flatMap((agent) => seatsOf(agent, linked)),
     [users, meId, members, linked],
   );
+  const manyRepos = new Set(inProject.map((s) => s.repo.toLowerCase())).size > 1;
   const can = (s: Seat) => s.online && runsCards(s.protocol);
   const seat = inProject.find((s) => seatKey(s) === picked) ?? inProject.find(can) ?? inProject[0];
   const { list, harness, pick } = useHarnessPick(seat?.agent);
@@ -161,12 +162,13 @@ export function AgentBrief({ brief }: { brief: NonNullable<State['agentBrief']> 
             </p>
             {inProject.length > 1 ? (
               <Select
-                label="Runs in"
+                label="Runs on"
                 value={seat ? seatKey(seat) : ''}
                 onChange={setPicked}
+                // Each run starts from origin's newest commit, so machines differ only in where it runs.
                 options={inProject.map((s) => ({
                   value: seatKey(s),
-                  label: `${short(s.repo)}${can(s) ? (s.noFolder ? ' (clones first)' : '') : ' (not ready)'}`,
+                  label: `${s.agent.displayName}${manyRepos ? ` · ${short(s.repo)}` : ''}${can(s) ? (s.noFolder ? ' (clones first)' : '') : ' (not ready)'}`,
                 }))}
               />
             ) : (

@@ -1033,6 +1033,13 @@
   bottom: calc(100% + 16px);
 }
 
+/* A card's brief puts the button at the start of its line, where a picker that opens leftward
+   runs under the sidebar. */
+.agents-repo .model-picker {
+  right: auto;
+  left: 0;
+}
+
 .model-picker-tabs {
   flex: 0 0 52px;
   display: flex;
@@ -1426,7 +1433,8 @@
   }
 
   .model-picker,
-  .model-button.is-up .model-picker {
+  .model-button.is-up .model-picker,
+  .agents-repo .model-picker {
     position: fixed;
     top: auto;
     right: 8px;
