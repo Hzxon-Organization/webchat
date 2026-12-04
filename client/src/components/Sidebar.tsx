@@ -564,11 +564,6 @@ function ProjectList(props: {
             <span className="side-label">Board</span>
             {boards.some(updated) && <span className="side-dot" aria-label="Updated" role="img" />}
           </button>
-          <button type="button" className="side-row" onClick={() => setContextOpen(true)}>
-            <FolderIcon width={18} height={18} />
-            <span className="side-label">Context</span>
-          </button>
-          {contextOpen && <ContextDialog projectId={project.id} onClose={() => setContextOpen(false)} />}
           {github?.configured && (
             <button
               type="button"
@@ -581,6 +576,11 @@ function ProjectList(props: {
               {reviews > 0 && <span className="side-note">{reviews}</span>}
             </button>
           )}
+          <button type="button" className="side-row" onClick={() => setContextOpen(true)}>
+            <FolderIcon width={18} height={18} />
+            <span className="side-label">Context</span>
+          </button>
+          {contextOpen && <ContextDialog projectId={project.id} onClose={() => setContextOpen(false)} />}
         </>
       )}
       <div className="side-heading">
