@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   release-please:
-    # The owner's Linux server, which holds nothing else of value (docs/decisions/self-hosted-ci.md).
+    # The owner's Linux server, which holds nothing else of value (D-137).
     runs-on: [self-hosted, linux]
     steps:
       # Pinned to a commit, because a moved tag would run other code with
@@ -27,9 +27,9 @@ jobs:
 
   # Builds the agent as one file per OS and processor, with Node inside, each on its own kind of
   # machine, where it must print the release before it ships with its checksum. One of them also
-  # adds the install script, with this release's address (docs/decisions/agent-install.md).
+  # adds the install script, with this release's address (D-155).
   # Only the owner's two runners build, since the account has no Actions minutes, so Intel Macs and
-  # ARM Linux get no file (docs/decisions/self-hosted-ci.md).
+  # ARM Linux get no file (D-137).
   agent:
     needs: release-please
     if: needs.release-please.outputs.created == 'true'

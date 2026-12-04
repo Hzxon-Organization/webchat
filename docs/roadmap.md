@@ -5,88 +5,13 @@ step 3 of "How to work here" in AGENTS.md says (D-163).
 
 ## Running
 
-### R-090: Connect a local folder to a team, for yourself only
-
-Status: Running (D-196). Proposed 2026-12-04 by the owner.
-
-Why: a team chat's picker listed every folder of the agent's, though no folder was tied to the team.
-A student keeps their own copy of a team's work in a folder that teammates never use.
-
-Scope: the team picker in Ask your agent lists only the folders the user connected to that team,
-and offers to connect any other folder project of theirs. A folder can join several teams. The
-folder project's menu in the sidebar disconnects it. Teammates see nothing of it.
-
-Done when a connected folder shows only under its team for its owner, on each of their devices, and
-a question there runs in that folder with the team's board in its brief.
-
-### R-092: Attach photos and files to a coding agent's question
-
-Status: Running (D-197). Proposed 2026-12-04 by the owner.
-
-Why: a student asks their agent about a screenshot of an error, a lecture PDF or a brief in Word,
-and had to copy each into the folder by hand first.
-
-Scope: the box in Ask your agent and in a conversation's reply takes up to 10 photos and files, by
-its + button or by pasting, of the types chats allow (R-005). The agent saves them outside the
-owner's folders and its turn reads them. Older agents get no button.
-
-Done when a photo and a PDF attached to a question reach the harness, which reads them, and an ended
-conversation's files are gone from the machine.
-
-### R-089: A card that a check did not clear cannot go on the board or run
-
-Status: In review in #424 (D-194). Proposed 2026-12-03 by the owner.
-
-Why: the agent's check finds a card that repeats or goes against another, but it only warns (D-116,
-D-175). A teammate can add or run the card anyway, so two cards still contradict each other.
-
-Scope: a new idea, issue or Proposed decision goes on the board, is taken or starts a run only while
-a check that holds says `clear`. A `duplicate` or `conflict` verdict, an edit since the check, or no
-check blocks it. Only a new check that says clear lifts the block: no override. The page and the
-agent enforce it, since the server cannot read cards. A team with no linked agent cannot clear a
-card, and cards checked before D-175 stay blocked until checked again. Agent runs keep the owner's
-own setup (D-165).
-
-Done when tests show each block and a clean check lifting it, and the board shows a blocked card.
-
-### R-085: Workspaces: any folder on a laptop, with its conversations
-
-Status: In review in #392. Proposed 2026-12-03 by the owner.
-
-Why: WebChat pairs T3 Code with a team's projects. In the Coding agents pane the owner thinks in
-folders on a machine, as T3 Code's projects are, but a folder joined only as the one checkout of a
-GitHub repository. A folder with no GitHub origin, or a second checkout, could not join at all.
-
-Scope: an approved folder of any kind becomes a workspace of the agent on that laptop (D-185). A
-repository's first folder stays its folder for card runs. The agent sends its owner a sealed list of
-its workspaces, the pane lists them in Add folder and No project, and a new chat asks in one. The
-server sees no workspace. Naming agents after their machine and picking a workspace for a card run
-are left for later.
-
-Done when a folder with no git connects, shows under No project, takes a chat that runs in it, and
-Forget removes it; and a second checkout of a linked repository does the same, while card runs
-still use the first.
-
-### R-083: Move the signed-in screens off Astryx
-
-Status: In review in #388. Proposed 2026-12-03 after the Astryx cost measurement.
-
-Why: a signed-in phone on a cold cache loaded all of Astryx, about 258 kB brotli, and
-Lighthouse's mobile profile put that load at LCP 4.12 s against the 2.5 s target.
-Scope: rebuild each screen's controls with CSS Modules on D-083's variables and the parts in
-`client/src/ui/`, a few screens per pull request, starting with the sidebar and the chat. The last
-one removes `@astryxdesign/core`, `astryxTheme.ts`, `overrides.css`, the popover polyfill and the
-Astryx layers in `index.html`.
-Done when no file imports `@astryxdesign`, the size budget covers the chat screen, and a signed-in
-cold load on Lighthouse's mobile profile has LCP ≤ 2.5 s.
-
 ### Q-6: How does a pull request get tested on the main it lands on?
 
 Status: Running. Raised 2026-11-17 from the parallel work design. The owner chose the second way that day, and #262 set it in main's ruleset. The day's measurement is still open.
 
 CI checks a pull request against the main it started from, and nothing checks it again after main
-moves (D-076). The overlap gate (docs/roadmap/new-overlap-gate.md) and the wait edge
-(docs/roadmap/new-after-edge.md) keep runs apart, but nothing proves they did: two pull requests
+moves (D-076). The overlap gate (R-049) and the wait edge
+(R-048) keep runs apart, but nothing proves they did: two pull requests
 that clash in a way neither sees still pass and both merge. D-076 records that GitHub's merge
 queue needs a repository an organization owns.
 
@@ -103,32 +28,6 @@ The ways to answer it:
 
 Answered when one way is chosen, its cost on the self-hosted runners is measured for a day with
 ten open pull requests, and a card or a settings change carries it out.
-
-### R-084: Check for updates in the desktop app
-
-Status: In review. Proposed 2026-12-03 by the owner.
-
-Why: the desktop app looked for an update only when it started, and on a Mac that update goes
-through Squirrel.Mac, which may refuse the ad-hoc signed app (K-99) without a word.
-Scope: Check for Updates… in the menu of a packaged app, and on a Mac an update that runs the
-release's install line instead of Squirrel.Mac, then restarts the app (D-183).
-Done when the owner can update the app by hand from its menu on each system, and a Mac with
-WebChat in ~/Applications moves to the next release.
-
-### R-082: Add folder in the desktop app connects with one pick
-
-Status: Running. Proposed 2026-12-02 in a review of Add folder against the Claude desktop app and T3 Code.
-
-Why: in WebChat.app the owner clicked Choose folder, picked the folder in Finder, then approved a
-request for that same folder. The approval guards against a page, but from the app's own window it
-only adds a click.
-
-Scope: This computer in Add folder opens the app's folder window, shows a waiting line until it
-closes, and the app's agent connects the folder (D-177). The signed `pick` and its approval stay
-for the browser and for other laptops.
-
-Done when the folder picked in WebChat.app is connected with no approval, a pick that is no
-repository is said in the chat, and an app beside an install-line agent says to use that agent.
 
 ## Ready
 
@@ -297,7 +196,7 @@ Scope:
 - A folder browser for Add folder: done another way. Choose folder sends the owner's signed
   `pick`, and the runner opens the laptop's own folder window (Finder, or zenity on Linux). The
   folder picked files a connect request, which the owner still approves
-  (docs/decisions/connect-approval.md). It needs someone at the laptop.
+  (D-153). It needs someone at the laptop.
 - New folder by cloning: the owner clones a project's repository on a laptop from Add folder,
   without a run or a question waiting for it. Today `askClone` needs one.
 - Effort for a session's model, as the picker's third column shows it: a signed `effort` field
@@ -585,7 +484,7 @@ Status: Dropped on 2026-11-13. The owner no longer wants a teammate to run a car
 
 ### R-061: Run cards through a harness adapter, picked per session
 
-Status: Dropped 2026-11-18: a duplicate of R-043, added from an old draft of docs/roadmap/new-harness-adapter.md.
+Status: Dropped 2026-11-18: a duplicate of R-043, added from an old draft of R-043.
 
 Order: first. Three pull requests in a row, each merged before the next is claimed: the seam
 alone, as a `refactor` with no change in behavior; then the sealed per-harness state and the
@@ -817,3 +716,10 @@ Done when: `npm audit` reports no picomatch advisory.
 | R-095: Ring agents and visible pages over Server-Sent Events (D-201) | #456 |
 | R-096: A card's pull request opens in the Pull requests view, with its description, checks, reviews, comments and files | #459 |
 | R-097: Merge a pull request from its details in WebChat, as the person who clicks (D-202) | #460 |
+| R-082: Add folder in the desktop app connects with one pick (D-177) | #377 |
+| R-083: Move the signed-in screens off Astryx (D-181) | #388 |
+| R-084: Check for updates in the desktop app (D-183) | #389 |
+| R-085: Workspaces: any folder on a laptop, with its conversations (D-185) | #392 |
+| R-089: A card that a check did not clear cannot go on the board or run (D-194) | #424 |
+| R-090: Connect a local folder to a team, for yourself only (D-196) | #444 |
+| R-092: Attach photos and files to a coding agent's question (D-197) | #447 |

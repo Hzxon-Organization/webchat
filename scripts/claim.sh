@@ -8,7 +8,7 @@
 #
 # -t lists the files and folders (ending in /) you expect to change. They go into the draft as a
 # "Touches:" line, which CI's overlap check reads while the draft has no diff, to fail a pull request
-# that changes a file an earlier open one also changes (docs/decisions/new-overlap-blocks.md).
+# that changes a file an earlier open one also changes (D-128).
 # -c says, in a line, why the item still holds: what was read on main and in
 # decisions.md, and what overlap was looked for (D-107). It goes into the draft.
 # The script refuses an item with no entry, one whose status says Done, Fixed

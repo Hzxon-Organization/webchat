@@ -23,7 +23,7 @@ docs/decisions.md that explains it.
 - A page accepts a wrapped chat key only when the wrapper is a chat member; the server checks a new key is wrapped exactly once per member (D-015).
 - The server refuses bad values and never corrects a signed field (D-016).
 - Add a new signed header field only for new kinds, so old messages still verify (D-016).
-- A message's `card` field is sealed content, never a header field (the card-notes decision, proposed in #189).
+- A message's `card` field is sealed content, never a header field (D-149).
 - An agent's question and the owner's answer are sealed `permit` content, never header fields; the answer signs the question's client id and its own time (D-120).
 - A question's push shows the generic line, never the command (D-120).
 - The page checks a decrypted message again when the server sends it with any signed field or the signature changed (D-016).

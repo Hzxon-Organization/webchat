@@ -1,5 +1,5 @@
 # Deletes the tag claim/<item> of a pull request that merges or closes, which frees an abandoned
-# item for a new claim (docs/roadmap/new-atomic-claim.md). `scripts/claim.sh` and the agent push the
+# item for a new claim (K-75). `scripts/claim.sh` and the agent push the
 # tag before the draft opens, so that two claims seconds apart cannot both get the item.
 #
 # The tag's subject names the claim's branch ("Claim K-12 for claude/k12-title"), which is how this
