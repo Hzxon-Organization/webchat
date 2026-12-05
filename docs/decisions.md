@@ -2936,7 +2936,7 @@ Instead of: `GITHUB_TOKEN`, which needs no App but starts none of those workflow
 
 ### D-206: A check reads a small board in full, and a big one by an index with excerpts
 
-Status: Accepted 2026-12-05 in #475. Changed in #PR: the model names an overlap as the talk shows one.
+Status: Accepted 2026-12-05 in #475. Changed in #485: the model names an overlap as the talk shows one.
 It changes D-176.
 
 A check's brief, for a draft, Check again or a run, holds every held decision and card in full
