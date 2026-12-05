@@ -1215,11 +1215,12 @@ r.query` passes the text check. The token check sees only the routes the tests c
 
 ### D-092: The agent pushes each run's branch and opens its draft
 
-Status: Accepted 2026-11-05 in #100, proposed in #99, as an agent that runs inside Claude Code. Its runs moved to a background harness in #117, one process serves every folder since #131 (D-094), and the plugin stopped hosting in #209. Changed in #168 (R-042), #177 and #209 (R-058). Changed in #352: with its owner's own GitHub login (D-167).
+Status: Accepted 2026-11-05 in #100, proposed in #99, as an agent that runs inside Claude Code. Its runs moved to a background harness in #117, one process serves every folder since #131 (D-094), and the plugin stopped hosting in #209. Changed in #168 (R-042), #177 and #209 (R-058). Changed in #352: with its owner's own GitHub login (D-167). Changed in #478: its worktrees moved out of the owner's folder (K-113).
 
 The agent's `agent/plugin.ts` is the part that pushes: it keeps the agent's keys, works with its
 owner's own `gh` login (D-167), checks requests as D-089 says, has the runner add a worktree under
-`.claude/worktrees` in the owner's folder, and pushes only that run's `agent/*` branch, from a
+`worktrees` in the agent's home, never inside the owner's folder, where Claude Code would load that
+folder's `CLAUDE.md` too, from whatever branch it is on (K-113), and pushes only that run's `agent/*` branch, from a
 bundle it accepted, never forced and with git hooks off. Its draft opens on an empty claim commit
 before any code, and closes, keeping the branch, when the run fails (D-118). The model works in a
 harness the runner starts, in the owner's own setup (D-165). A draft gets three rounds of fixes for

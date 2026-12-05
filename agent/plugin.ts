@@ -2,7 +2,7 @@
 // (D-167), and serves every folder the owner connected or had it clone, while a runner in the same
 // process works in those folders. It checks in once for all those folders, and takes their run requests,
 // checked as the daemon checks them (D-089); a request for a repository with no folder waits for
-// the owner to have it cloned (D-108). For each run it adds a worktree inside the folder and runs a
+// the owner to have it cloned (D-108). For each run it adds a worktree of the folder and runs a
 // background Claude there, restricted and sandboxed, with the card on stdin (D-097). The turn ends
 // with a JSON answer, and this server pushes the branch and opens the draft pull request. It then
 // watches the draft, and when CI fails on it or it conflicts, the same Claude session takes another

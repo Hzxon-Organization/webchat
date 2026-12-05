@@ -174,7 +174,7 @@ export function serveTests(w: World) {
         // check that the card holds, then the work, in the same session (R-042).
         const [first, work] = await turns();
         const worktree = first!.cwd;
-        assert.ok(worktree.startsWith(path.join(await fs.realpath(project), '.claude', 'worktrees')), 'the worktree is in the checkout, where the sandboxed shell may write');
+        assert.ok(worktree.startsWith(path.join(await fs.realpath(w.home), 'worktrees') + path.sep), 'the worktree is outside the checkout, whose CLAUDE.md a turn would load too (K-113)');
         const settings = path.join(dataDir, 'laptop', 'claude.json');
         assert.ok(first!.args.includes('--restricted'));
         assert.equal(first!.args[first!.args.indexOf('--settings') + 1], settings);
@@ -730,7 +730,7 @@ export function serveTests(w: World) {
         await (await checkIn()).handled;
         // A card run in the same minute stays restricted, with her own setup on (D-157).
         const cardTurn = await lastTurn();
-        assert.ok(cardTurn.args.includes('--restricted') && cardTurn.cwd.includes(path.join('.claude', 'worktrees')), 'a card run stays restricted');
+        assert.ok(cardTurn.args.includes('--restricted') && cardTurn.cwd.startsWith(worktree.slice(0, worktree.lastIndexOf(path.sep))), 'a card run stays restricted');
         await setup(w.alice, direct, { ...chosen, linked: ['Claude Code', 'Codex'], off: [] });
         const watching = async () => (JSON.parse(await fs.readFile(path.join(dataDir, 'laptop', 'pulls.json'), 'utf8')) as Array<{ pull: { number: number } }>).map((w) => w.pull.number);
         assert.deepEqual(await watching(), [2, 3]);
@@ -787,7 +787,7 @@ export function serveTests(w: World) {
         assert.deepEqual(await reportsOn(webRun), [`Cloning acme/web into ${cloneDir}. This can take a while.`, `I finished K-7 on ${branch} (acme/web#4). Sums add up now.`]);
         assert.equal((await git(cloneDir, 'config', '--get', 'remote.origin.url')).stdout.trim(), 'https://github.com/acme/web.git', 'the clone pushes where GitHub has the repository');
         assert.equal((await git(cloneDir, 'rev-parse', 'HEAD')).stdout.trim(), (await git(cloneDir, 'rev-parse', 'origin/main')).stdout.trim(), 'it is on the default branch');
-        assert.ok((await turns()).at(-1)!.cwd.startsWith(path.join(await fs.realpath(cloneDir), '.claude', 'worktrees')), 'the run went on in the clone');
+        assert.equal(await fs.realpath(await fs.readFile(`${(await turns()).at(-1)!.cwd}.checkout`, 'utf8')), await fs.realpath(cloneDir), 'the run went on in the clone');
         assert.deepEqual(plugin.client!.repos, ['acme/app', 'acme/web']);
 
         // The folder now takes runs like any other.
@@ -986,7 +986,7 @@ export function serveTests(w: World) {
           await runK7({ FAKE_CLAUDE_CHECK: JSON.stringify(check) });
           const ownCard = (await turns()).at(-1)!;
           assert.deepEqual(
-            [ownCard.args.includes('--restricted'), ownCard.args.includes('--settings'), ownCard.args[ownCard.args.indexOf('--permission-mode') + 1], ownCard.cwd.includes(path.join('.claude', 'worktrees'))],
+            [ownCard.args.includes('--restricted'), ownCard.args.includes('--settings'), ownCard.args[ownCard.args.indexOf('--permission-mode') + 1], ownCard.cwd.startsWith(path.join(await fs.realpath(w.home), 'worktrees'))],
             [false, false, 'auto', true],
           );
           // The model, effort and mode she picked for the run go to its turn (R-094).

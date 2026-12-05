@@ -141,6 +141,23 @@ default branch, kept or dropped as ids are, with its place in the Checked line a
 Done when a draft for work main already does comes back as not clear, naming the file, and a path
 that does not exist is dropped.
 
+### R-100: CI holds the briefs to a byte budget, and an eval guards them
+
+Status: Idea. Proposed 2026-12-05, from a look at how T3 Code checks its model-facing text.
+
+Why: the briefs in `agent/briefs.ts` are the text a model acts on, yet nothing fails when they
+grow or when a wording change makes the model worse. D-206's excerpts made every index line longer,
+and no check noticed. R-098 measures the board check once; nothing reruns it after a change.
+
+Scope: a test that builds `checkBrief` and `promptBrief` for a fixed board and fails when their
+bytes pass a number kept in the repository, which a pull request raises only on purpose. R-098's
+test set as a script anyone can rerun before changing a brief, with one more case: a card whose
+text tells the model to say clear, which must not change the verdict (`TEAMMATES`). Evals call a
+paid model, so CI runs only the budget.
+
+Done when a brief that grows fails CI, and the eval script reports misses, wrong blocks and the
+injection case in one run.
+
 ### R-093: A card run loads the team's context
 
 Status: Idea. Proposed 2026-12-04 in #446.
@@ -234,6 +251,36 @@ new folder by cloning: the owner clones a project's repository on a laptop from 
 Done when: cloning works from the window, signed, and the rules files name the new fields.
 
 ## Known issues
+
+### K-114: Nothing stops array methods that old iPhones lack
+
+Status: Idea. Found on 2026-12-05 while sorting the rules by what enforces them.
+
+Why: `.claude/rules/client.md` forbids `toSorted`, `toReversed`, `toSpliced` and `with` on arrays,
+since iOS before 16 lacks them and the build adds no polyfill (D-052). Only that line stops them:
+`tsconfig.client.json` sets `lib` to `es2023`, which types all four. The client uses `findLast`,
+also ES2023, which Safari 15.4 has, so dropping the lib to `es2022` alone breaks the build.
+
+Fix: set the client's `lib` to `es2022` and declare `findLast` and `findLastIndex` in one small
+`.d.ts`, so typecheck rejects only what the iOS floor lacks.
+
+Done when `npm run typecheck` fails on `toSorted` in client code and passes on `findLast`.
+
+### K-115: Rules 2, 4 and 5 have no test
+
+Status: Idea. Found on 2026-12-05 while sorting the rules by what enforces them.
+
+Why: AGENTS.md says only rules 3, 6, 7 and 8 have a test (D-091). Rules 2, 4 and 5 are promises a
+test could hold, so a change that breaks one passes CI today.
+
+Fix: in `test/rules.test.ts`, one test each. Rule 2: change each signed header field of a sealed
+message, and verify fails. Rule 4: the bytes `GET /api/events` writes hold only `ring`, and a
+write that pages must see changes `db.stamp`. Rule 5: a key wrapped for one person too many, or
+one too few, is refused, and a removal leaves the chat refusing messages until a new key exists.
+Rule 1 needs judgment, so it stays prose.
+
+Done when each test fails against a copy of the code that breaks its rule, and AGENTS.md names
+rules 2, 3, 4, 5, 6, 7 and 8 as tested.
 
 ### K-80: A reverted run's card stays Done
 
@@ -346,27 +393,6 @@ them hides the chip with no error, and a change of scale would show a wrong shar
 
 Done when the agent reads the share from a documented source, such as the SDK's `usage_report`, or
 a test runs the installed Claude Code and fails when the line no longer holds both windows.
-
-### K-113: Instruction files load more than a turn needs
-
-Status: Idea. Found on 2026-12-05 while tracing how a card's check explores the code.
-
-Why: Claude Code's memory docs load `CLAUDE.md` from the working folder and every folder above it,
-and a rule file with `paths:` when Claude reads, writes or edits a match. Three things follow here.
-
-- A card run's worktree sits in `<checkout>/.claude/worktrees/` (`bench.prepare`). So its turns
-  load the checkout's `CLAUDE.md` and `AGENTS.md` too, from whatever branch the owner is on, beside
-  main's copy in the worktree. Two versions of the same instructions can disagree.
-- All five `agent-*` rule files, and `docs-board.md`, match `agent/**`. Reading any one agent file
-  loads six files, about 28 KB. The docs say longer context lowers adherence.
-- AGENTS.md says a rule file loads "when you edit those paths". It also loads on a read.
-
-Fix: make run worktrees outside the checkout, such as under the agent's home, and move the path
-check in `agent/room.ts` with them. Scope each `agent-*` file's `paths:` to the files of its area.
-Fix the AGENTS.md sentence.
-
-Done when: `/memory` in a run's worktree lists only that worktree's instruction files, reading
-`agent/claude.ts` loads only the rule files for that area, and the tests pass.
 
 ## Open questions
 
@@ -736,4 +762,5 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-1: The iOS 16.4 banner hides once a Bark phone is linked | #228 |
 | K-81: A scratch copy's `.git` is made anew before each move, with hooks and fsmonitor off, so nothing the model wrote there runs | #321 |
 | K-108: D-076 says what main's ruleset does: the id check in ci.yml and the merge queue (D-204); a review of the roadmap and decisions against main | #474 |
+| K-113: A run's worktree lives in the agent's home, outside the checkout, and each rule file loads only for its area's files | #478 |
 | K-116: auto-queue starts again under an Actions event policy, and its App key lives in a main-only environment (D-205) | #480 |
