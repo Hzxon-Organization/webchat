@@ -22,6 +22,7 @@ docs/decisions.md that explains it. The process itself is in AGENTS.md.
 - A change to `docs/` or Markdown alone skips typecheck, tests and build, so none of those may read docs files; the id step runs first, on every change (D-076).
 - "Protect main" takes pull requests through a merge queue that runs `checks` and `overlap` on top of main, squash only. A required check must also run on `merge_group`, or the queue waits for it forever (D-204).
 - Marking a pull request ready queues it, through `auto-queue.yml` and an App's token; never queue with `GITHUB_TOKEN`, which starts no workflow (D-205).
+- A `pull_request_target` workflow never checks out or runs the pull request's code, and the queue App's key lives only in the `queue` environment, which only main may use (D-205).
 - Every job runs on GitHub's runners, free for a public repository, but `deploy`, which runs on the owner's Linux runner. Never run a pull request's code on the owner's machines (D-137).
 - A release job uploads through `scripts/release-upload.sh`, which tries four times and replaces a half-sent file: one slow upload from the Mac runner dropped the Mac app from 0.19.0.
 - Below 1.0.0, `!` or `BREAKING CHANGE:` bumps only the minor (D-055).
