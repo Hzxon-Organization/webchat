@@ -753,3 +753,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-113: A run's worktree lives in the agent's home, outside the checkout, and each rule file loads only for its area's files | #478 |
 | K-116: auto-queue starts again under an Actions event policy, and its App key lives in a main-only environment (D-205) | #480 |
 | K-117: Release Please opens its pull request with the queue App's token, so the queue's checks run on it (D-055) | #482 |
+| K-118: A release stays a draft until its files are on it, and Check for Updates shows the real error (D-209) | #483 |

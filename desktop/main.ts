@@ -106,9 +106,14 @@ const installed = path.join(os.homedir(), 'Applications', 'WebChat.app');
 
 async function checkForUpdates(asked: boolean) {
   const say = async (message: string, buttons = ['OK']) => (await dialog.showMessageBox({ message, buttons, defaultId: 0, cancelId: buttons.length - 1 })).response === 0;
-  const result = await autoUpdater.checkForUpdates().catch((error: unknown) => console.error(error));
+  let failure = '';
+  const result = await autoUpdater.checkForUpdates().catch((error: Error) => {
+    console.error(error);
+    // electron-updater's message can carry a stack and the whole feed after its first line.
+    failure = error.message.split('\n')[0];
+  });
   if (!result?.isUpdateAvailable) {
-    if (asked) await say(result ? `You have the newest WebChat, ${app.getVersion()}.` : 'WebChat could not reach its releases on GitHub. Try again later.');
+    if (asked) await say(result ? `You have the newest WebChat, ${app.getVersion()}.` : `WebChat could not check its releases on GitHub: ${failure}`);
     return;
   }
   const { version } = result.updateInfo;

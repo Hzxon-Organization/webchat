@@ -93,3 +93,19 @@ jobs:
     uses: ./.github/workflows/desktop.yml
     with:
       tag: ${{ needs.release-please.outputs.tag }}
+
+  # Release Please leaves the release a draft, with its tag, until every job above has uploaded its
+  # files. The desktop updater and the install lines follow the latest release, so they never meet
+  # one without its files (D-209). It publishes even when a job failed, as a release always has.
+  publish:
+    needs: [release-please, agent, desktop]
+    if: always() && needs.release-please.outputs.created == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - env:
+          TAG: ${{ needs.release-please.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$TAG" --repo "${{ github.repository }}" --draft=false --latest
