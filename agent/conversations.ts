@@ -63,6 +63,8 @@ export interface Conversation {
   skills?: string[];
   /** Each card and held decision in the brief, by its id, with its place and hash, so a draft names only what it saw (D-104, D-116). */
   seen?: Record<string, { doc: string; section: string; hash: string }>;
+  /** Its first brief held the board in full, so its replies hold what changed in full too (D-206). */
+  full?: true;
   /** The open pull requests as the last brief listed them, so a reply lists them again only when they changed (R-041). */
   pulls?: string;
   /** In a group or a channel, the newest message a turn has read of the chat, so the next reads only what came after (R-078). */

@@ -32,6 +32,7 @@ docs/decisions.md that explains it.
 - What a harness offers reaches only its owner, sealed in `setupState` (D-115).
 - With `SANDBOX.on`, own setup runs only a conversation whose signed prompt says `own` and whose signed `SetupChoice.own` names that harness: never a card run, fix round, Check again or `webchat-agent card` (D-157).
 - Own setup works in the connected folder and never stores it as `scratch`, which an ended conversation removes. Only a signed hand over moves a conversation between setups. With the sandbox off, a conversation that started restricted fails with a request to start a new one (D-157, D-162, D-165).
+- An own-setup turn with a repository fetches its default branch through `fetchBase` into the folder's `refs/remotes` only, never moving the owner's branch or files, and its first brief names that ref (D-207).
 - An own-setup turn loads nothing of WebChat's but the approval endpoint, or an ACP turn's `submit_answer` server, and the rulebook does not judge its asks (D-157, D-161, D-165).
 - An own-setup answer's overlap note blocks nothing, since the session claims nothing (R-074).
 - Codex's models come only from its own `model/list`; with none read, offer none and run Codex's default (D-161).

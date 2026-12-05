@@ -1365,7 +1365,7 @@ seconds. A repository whose folder is gone stays in the play menu, asleep, for 3
 
 ### D-102: A conversation is a prompt and the messages that name it
 
-Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169). Changed in #353: a teammate's mention is no conversation (D-169).
+Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169). Changed in #353: a teammate's mention is no conversation (D-169). Changed by D-207: own setup fetches its origin ref.
 
 The owner talks with their agent in their direct chat, or by a mention in a group or channel it is
 in, where it answers and only prompts count (D-169). A prompt's sealed `prompt` field names the
@@ -1374,7 +1374,7 @@ name the prompt's signed client id. The agent heeds only its owner's prompts, re
 signed within 10 minutes, once each (D-089, K-47). Each conversation is one session of its harness
 (D-119) in a scratch copy of the named repository's folder (D-094): one commit of origin's default
 branch, so no owner branch moves and nothing is pushed. No folder runs in an empty one (D-103), and
-own setup uses the owner's folder, no copy, no fetch (D-157). A reply resumes the session until a
+own setup uses the owner's folder, no copy, fetching only its origin ref (D-207). A reply resumes the session until a
 hand over (D-156). Turns run one at a time, a cancel stops them, and 24 idle hours end a
 conversation. Why: the owner asks from a phone, and the chat keeps it encrypted. Cost: an answer
 waits up to 15 seconds for a check-in. A reply after a merge loses the model's changes there.
@@ -2955,3 +2955,30 @@ checks, main's deploy (D-170) and Release Please would not run.
 Why: the owner queued each pull request by hand after reading it. Cost: an agent must not mark a
 pull request ready before the owner's go, and the App's key is one more secret to keep.
 Instead of: `GITHUB_TOKEN`, which needs no App but starts none of those workflows.
+
+### D-206: A check reads a small board in full, and a big one by an index with excerpts
+
+Status: Accepted 2026-12-05. It changes D-176.
+
+A check's brief, for a draft, Check again or a run, holds every held decision and card in full
+while their bytes fit `BOARD.budget`, with no read rule. A bigger board goes as D-176's index, each
+line with the first 150 characters of its body, and the model reads from it as before. The mode is
+the session's first brief's: a reply in a full session holds what changed in full while it fits.
+The board and the code are one problem, a map, a way to navigate and a budget; in-turn board tools
+wait for R-098's test set. Why: the model read in full only what a title or a search word led
+to, so a duplicate with a vague title or in another language passed as clear (D-194).
+Cost: a full board rides in every turn of its session, a run's work turns too. The budget is a
+guess until R-098 measures it. A session resumed from a terminal, or compacted, keeps no board.
+Instead of: a scan model, which needs a trigger, a second model and a tool-less turn on each harness.
+
+### D-207: An own-setup turn checks against the fetched default branch
+
+Status: Accepted 2026-12-05. It changes D-102 and D-157.
+
+A conversation in the owner's own setup still works in their folder as it stands. Each turn now
+fetches the repository's default branch into that folder's `refs/remotes` only, as a restricted
+turn does, and the first brief names that ref and commit to check a draft against. Nothing moves
+the owner's branch or files. Why: with the sandbox off, every check of a draft, Check again too,
+read whatever branch the checkout held, and its verdict gates the card with no override (D-194).
+Cost: an own turn needs GitHub and fails offline, as a restricted one does. The model may still
+read the working tree, since the brief only names the ref.
