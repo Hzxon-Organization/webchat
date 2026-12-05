@@ -1,7 +1,18 @@
 ---
 paths:
-  - "agent/**"
-  - "test/agent*.ts"
+  - "agent/runs.ts"
+  - "agent/briefs.ts"
+  - "agent/drafts.ts"
+  - "agent/keep.ts"
+  - "agent/bench.ts"
+  - "agent/plugin.ts"
+  - "agent/pluginTypes.ts"
+  - "agent/pluginFiles.ts"
+  - "test/agentRuns.ts"
+  - "test/agentConnect.ts"
+  - "test/bench.test.ts"
+  - "test/keep.test.ts"
+  - "test/keyholderFixes.test.ts"
 ---
 # Agent requests, runs and pushes
 

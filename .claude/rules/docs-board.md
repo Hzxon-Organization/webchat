@@ -11,7 +11,9 @@ paths:
   - "client/src/board.ts"
   - "client/src/components/**"
   - "shared/board.ts"
-  - "agent/**"
+  - "agent/plugin.ts"
+  - "agent/briefs.ts"
+  - "agent/client.ts"
   - "test/board.test.ts"
 ---
 # Docs and the board

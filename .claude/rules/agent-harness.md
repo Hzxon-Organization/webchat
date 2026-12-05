@@ -1,7 +1,22 @@
 ---
 paths:
-  - "agent/**"
-  - "test/agent*.ts"
+  - "agent/harness.ts"
+  - "agent/harnesses.ts"
+  - "agent/claude.ts"
+  - "agent/codex.ts"
+  - "agent/acp.ts"
+  - "agent/acp-agents.ts"
+  - "agent/answer.ts"
+  - "agent/runner.ts"
+  - "agent/rpc.ts"
+  - "agent/bench.ts"
+  - "agent/plugin.ts"
+  - "test/agent.test.ts"
+  - "test/agentHarness.ts"
+  - "test/agentServe.ts"
+  - "test/ownSetup.test.ts"
+  - "test/runnerFixes.test.ts"
+  - "test/acp.test.ts"
 ---
 # Harnesses and linking
 
@@ -38,3 +53,5 @@ docs/decisions.md that explains it.
 - An adapter declares `talk` only when its arguments run `Turn.talk` with no tool, none of the owner's setup, no MCP server and no session kept, and it can show so. Claude Code passes `--tools ""` and refuses the answer unless its `init` line lists no tool but `StructuredOutput`. Codex and ACP agents cannot, so they never declare it (D-169, R-079).
 - A talk-only turn runs in an empty folder the runner makes for it and removes after, never one of the owner's, and its process ends with it (D-169, R-079).
 - The usage chip's share and the limit bars come only from `claudeAbout` reading `unifiedWindows` of Claude Code's `rate_limit_event` (`utilization`, `resetsAt`, and `seven_day_overage_included` for the Fable row), which its docs leave out; check that line again after a Claude Code update. The context size comes from the `result` line's `modelUsage` `contextWindow` (D-190, K-101).
+- `--chrome` goes only on the own-setup path of `claudeArgs`, never on a restricted or talk-only turn (D-174).
+- Codex and ACP are never told `acceptForSession`, an amendment or `allow_always` (D-120).

@@ -89,9 +89,11 @@ describe('the bench', () => {
     const dir = path.join(root, 'work');
     await bench.clone(dir, 'acme/app', await base('work'), 'origin/main');
     const tip = await git(dir, 'rev-parse', 'origin/main');
-    const { branch, worktree } = await bench.prepare({ dir, slug: 'k-7-sums', taken: [], tip });
+    const runner = new LocalBench([], undefined, path.join(root, 'runner'));
+    const { branch, worktree } = await runner.prepare({ dir, slug: 'k-7-sums', taken: [], tip });
     assert.equal(branch, 'agent/k-7-sums');
-    assert.ok(worktree.startsWith(path.join(dir, '.claude', 'worktrees')));
+    // Outside the checkout, so a turn there loads only the worktree's own CLAUDE.md (K-113).
+    assert.ok(worktree.startsWith(path.join(root, 'worktrees') + path.sep));
     const empty = await bench.commit({ worktree, message: 'chore: Claim K-7', allowEmpty: true });
     assert.equal(await bench.commit({ worktree, message: 'Nothing', leftovers: true }), empty, 'no leftovers, no commit');
 
@@ -113,7 +115,7 @@ describe('the bench', () => {
     assert.equal(made?.head, head);
     assert.equal((await git(dir, 'bundle', 'list-heads', file)).split('\n').map((l) => l.split(' ')[1]).join(), `refs/heads/${branch}`);
     await assert.rejects(bench.bundle({ worktree, branch: 'agent/other', since: tip, file }), /not on agent\/other/);
-    assert.equal(await bench.prepare({ dir, slug: 'k-7-sums', taken: ['agent/k-7-sums-2'], tip }).then((p) => p.branch), 'agent/k-7-sums-3', 'a name here or taken elsewhere is skipped');
+    assert.equal(await runner.prepare({ dir, slug: 'k-7-sums', taken: ['agent/k-7-sums-2'], tip }).then((p) => p.branch), 'agent/k-7-sums-3', 'a name here or taken elsewhere is skipped');
   });
 
   test('the rulebook refuses what it can alone, here where the owner\'s paths are, and leaves the rest to the permit', async () => {
