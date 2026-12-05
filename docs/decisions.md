@@ -1698,7 +1698,7 @@ Cost: a failed run leaves a closed draft. A run paused or stopped
 
 ### D-119: The owner names the harness in each request
 
-Status: Proposed. Changed in #310 to the linked harnesses of D-152 and the hand over of D-156, as main has them; this takes the place of D-144's text.
+Status: Accepted 2026-11-09 in #179. Changed in #310 to the linked harnesses of D-152 and the hand over of D-156, as main has them; this takes the place of D-144's text.
 
 An agent runs the harnesses its owner linked (D-152), unless the owner turned one off in Agent
 settings (D-115). The owner names one, signed, in each card run and each prompt, as the repository
@@ -1718,7 +1718,7 @@ of moving on. With none linked, every request fails with the reason to link one.
 
 ### D-120: A harness's questions go to the owner in WebChat, and each harness is one process per session
 
-Status: Proposed.
+Status: Accepted 2026-11-13 in #204.
 
 Where the owner's page can show a question (a signed `asks` flag, an `AGENT_LEVEL.asks` bit), a
 harness that asks before an action asks the owner: Allow, Allow for this run or Deny, once, within 10
@@ -1732,7 +1732,7 @@ decline; both end 10 minutes after a turn. Cost: idle processes for watched draf
 
 ### D-121: Each harness's sandbox enforces WebChat's rules, and the owner approves from WebChat
 
-Status: Proposed. Changed in #310: the run's browser (D-122) and own setup (D-157) are exceptions, as main has them.
+Status: Accepted 2026-11-13 in #209, proposed 2026-11-12 in #193. Changed in #310: the run's browser (D-122) and own setup (D-157) are exceptions, as main has them.
 
 A harness no longer proves its shell cannot read the secrets: the locked room keeps them out of
 reach (D-151). Each adapter hands its harness the rulebook: sandbox required, no reads outside the
@@ -1750,7 +1750,7 @@ Approvals cover only what a harness asks about.
 
 ### D-122: The runner starts a run's dev server in a sandbox it owns, and a browser reaches only that
 
-Status: Proposed.
+Status: Accepted 2026-11-14 in #235.
 
 On macOS, a Claude Code turn that can ask the owner gets the browser `chrome-devtools-mcp` (pinned,
 root-owned) and WebChat's `dev_server` tool. The runner starts the dev server under a Seatbelt
@@ -1782,7 +1782,7 @@ Cost: a file older than 7 days is gone for everyone, new members included (D-026
 
 ### D-124: A card draft is a message sized for a full card
 
-Status: Proposed.
+Status: Accepted 2026-11-14 in #237.
 
 Each card draft an agent sends is a message of its own (D-104), and its body may be as long as a
 card section, 10,000 characters (`LIMITS.docSectionLength`). The agent no longer cuts it to a chat
@@ -1796,7 +1796,7 @@ page of 50 such messages is about 4.4 MB, near Vercel's 4.5 MB response limit.
 
 ### D-125: A run sends its screenshots to its owner as photos, checked and capped by the keyholder
 
-Status: Proposed.
+Status: Accepted 2026-11-14 in #240.
 
 A Claude Code run with a lab gets WebChat's `send_screenshot` tool: a PNG in the working folder and
 a caption. The runner judges the path, refuses a file over 10 MB, and puts the bytes to the
@@ -1826,7 +1826,7 @@ server can keep one quiet. Cost: the server sees which chats each person muted (
 
 ### D-127: A card's run also shows on its card, to the user who started it
 
-Status: Proposed 2026-11-17 in #259 (R-047).
+Status: Accepted 2026-11-17 in #259 (R-047).
 
 The peek of a card with a run of the user's own shows that run beside the card's text: its
 messages, a waiting question with its answers, the plan gate, pause, and the box for the words that
@@ -1842,7 +1842,7 @@ same card with no run column, since run messages reach only their owner (D-100).
 
 ### D-128: Two runs never hold the same file at once
 
-Status: Proposed 2026-11-17 by the owner (R-049). Changed in #335: the CI check warns.
+Status: Accepted 2026-11-18 in #260, proposed 2026-11-17 by the owner (R-049). Changed in #335: the CI check warns.
 
 A run declares the files it will change, and an overlap with a running card's files blocks it: the
 run waits, and the two card owners choose to wait, stack or fold the cards. The draft with the
@@ -1873,7 +1873,7 @@ more JavaScript and 41 kB more CSS, gzipped.
 
 ### D-131: Antigravity runs sandboxed in a folder of its own, and never beside a repository's MCP config
 
-Status: Proposed 2026-11-14 (R-054).
+Status: Accepted 2026-11-14 in #244 (R-054).
 
 Antigravity joins `agent/acp-agents.ts` as `agy acp --sandbox --gemini-dir <folder>`. The folder
 is the agent's own in the runner's folder, so `agy` reads none of the owner's settings, rules, MCP
@@ -1888,7 +1888,7 @@ tools. A config the model writes during a turn can load before that turn ends; t
 
 ### D-132: The owner dismisses a proposal draft with a sealed note
 
-Status: Proposed 2026-11-18 in #280.
+Status: Accepted 2026-11-18 in #280.
 
 The owner dismisses a waiting proposal draft from its peek. The page sends a message in their
 direct chat with the agent whose sealed `dismissed` field names the proposal's client id, as an
@@ -1901,7 +1901,7 @@ Cost: a dismissal has no undo, and the agent never sends that version of the fil
 
 ### D-133: The page loads the whole history of each chat with the user's own agent
 
-Status: Proposed 2026-11-18 in #283.
+Status: Accepted 2026-11-18 in #283.
 
 A chat with one of the user's own agents loads its first page as before, and once the page's
 other first loads are done, the rest of its history, page by page, until the server has no
@@ -1915,7 +1915,7 @@ fails stops the paging until the next load.
 
 ### D-134: Hermes runs unconfined, and the owner is told before linking it
 
-Status: Proposed 2026-11-14 (R-055). It changes D-135.
+Status: Accepted 2026-11-14 in #243 (R-055). It changes D-135.
 
 Hermes joins `agent/acp-agents.ts` with no isolation and no sandbox. Hermes 0.23.1 runs a session
 started with `--safe-mode` or `--ignore-user-config` in a managed worker, which cannot reach the
@@ -1930,7 +1930,7 @@ only about commands it judges dangerous, so a teammate's text can reach the owne
 
 ### D-135: ACP agents run from a shipped list, one process for each session
 
-Status: Proposed 2026-11-13 in #203 (R-069). Changed in #310: ACP agents take cards, as main runs them.
+Status: Accepted 2026-11-13 in #203 (R-069). Changed in #310: ACP agents take cards, as main runs them.
 
 One adapter runs any agent on `agent/acp-agents.ts`, the only source of an ACP command, so one not
 on it is never linked or run. An entry must name the args or environment that make the agent skip
@@ -1947,7 +1947,7 @@ and the rulebook reaches only what it asks about. Nothing here was run against a
 
 ### D-136: A stopped run pauses and keeps its session
 
-Status: Proposed 2026-11-09 in #178 and #181. Changed in #310: the agent, not the plugin, acts.
+Status: Accepted 2026-11-09 in #178 and #181. Changed in #310: the agent, not the plugin, acts.
 
 Stop on a run whose work is unfinished pauses it. The agent kills the harness's process, pushes what
 is committed, and keeps the worktree, branch, draft and session as `unfinished.paused` with
@@ -1967,7 +1967,7 @@ as notifications (D-047). A paused run holds its card and worktree for up to 7 d
 
 ### D-137: CI runs on the owner's own machines
 
-Status: Proposed 2026-11-13 in #211, changed in #213, #215 and #216.
+Status: Accepted 2026-11-13 in #211, changed in #213, #215 and #216.
 
 The checks and the id checks run on either of two self-hosted GitHub Actions runners: a Linux server
 (`self-hosted`, `linux`) and the owner's Mac (`self-hosted`, `macOS`). Release Please runs on the
@@ -1984,7 +1984,7 @@ root-run release file for users' laptops is built on the Mac that runs pull requ
 
 ### D-138: A run shows its plan first, and the owner's go or words redirect it
 
-Status: Proposed 2026-11-09 in #182. Extends the redirect of D-136 (#181). Changed in #310: Running, the board's word (D-150).
+Status: Accepted 2026-11-09 in #182. Extends the redirect of D-136 (#181). Changed in #310: Running, the board's word (D-150).
 
 The check turn of a card run also answers with a plan: a few lines on how it will do the work.
 When the card holds, the run reports `planned` with the plan and waits, before the claim commit and
@@ -2000,7 +2000,7 @@ request can claim it first; the card shows Running meanwhile.
 
 ### D-139: An agent's board traffic is a quiet sync message
 
-Status: Proposed 2026-11-12 in #198.
+Status: Accepted 2026-11-12 in #198.
 
 An agent sends its board traffic with its owner's page, the entries of a linked repository, the
 claims of open pull requests and a failed link, as messages of kind `sync`. The server pushes and
@@ -2014,7 +2014,7 @@ Cost: the server sees which messages are board traffic, which D-020's list now n
 
 ### D-140: A push endpoint moves to another account only with its keys
 
-Status: Proposed 2026-11-10 in #185.
+Status: Accepted 2026-11-10 in #185.
 
 `POST /api/push/subscribe` stores an endpoint for the account that sends it. An endpoint that
 another account holds moves only when the request carries the stored `p256dh` and `auth`, which
@@ -2044,7 +2044,7 @@ start. A plugin user without administrator rights has no agent.
 
 ### D-142: The server never holds a user's GitHub access
 
-Status: Proposed 2026-11-12 in #193 (Q-7).
+Status: Accepted 2026-11-12 in #193 (Q-7).
 
 A card run pushes and opens drafts with a GitHub login on the owner's laptop, never with a token
 the server issues. The GitHub App keeps reading pull requests only, and the server keeps none of
@@ -2092,7 +2092,7 @@ fails with the reason to link one.
 
 ### D-147: A review counts from its reviewer's own revision, and an answer from the owner's
 
-Status: Proposed 2026-11-12 in #190 (R-065).
+Status: Accepted 2026-11-12 in #190 (R-065).
 
 Any member asks a person in the project to review a card in review: a line under its status,
 `Review: @dan Review required. Asked by @bo 2026-11-12.`, and a direct message. The reviewer
@@ -2109,7 +2109,7 @@ only the owner's draft the card names, else sets `Running: <owner>`; a waiting p
 
 ### D-148: A card's owner holds its gates, read from each member's newest revision
 
-Status: Proposed 2026-11-12 in #189 (R-065).
+Status: Accepted 2026-11-12 in #189 (R-065).
 
 A card with an owner shows the status of the newest word, each member's newest revision, whose
 author may set it: Open from anyone; Ready, Running and In review once the owner's own word left
@@ -2127,7 +2127,7 @@ reads every member's word, as a page does (#195).
 
 ### D-149: A request on a card reaches the person asked in their direct chat
 
-Status: Proposed 2026-11-12 in #189 (R-065).
+Status: Accepted 2026-11-12 in #189 (R-065).
 
 A member who asks a card's owner to mark it ready writes `Asked: 2026-11-12. @bo asks its owner to
 mark it ready.` under its status line, where the team sees it, then sends the owner a message in
@@ -2144,7 +2144,7 @@ Usernames go into card text, which a linked repository holds in plain text (D-11
 
 ### D-150: The roadmap shows lanes, and Ready and Running are its words
 
-Status: Proposed 2026-11-12 in #188 (R-065). Changed in #310: the four lanes of #299 (D-158).
+Status: Accepted 2026-11-12 in #188 (R-065). Changed in #310: the four lanes of #299 (D-158).
 
 The Roadmap shows Inbox, Ready, Running and In review as lanes, and Done only on request, newest
 three first. Inbox holds the open cards and shows unfolded (#461). Decisions are a tab
@@ -2162,7 +2162,7 @@ agent`.
 
 ### D-151: The agent's secrets live under a separate OS user
 
-Status: Superseded by D-166 in #352. Accepted 2026-11-13, built in #206, #207, #208 and #209. Proposed 2026-11-12 in #193 (R-058).
+Status: Partly superseded by D-166 in #352: the separate account is gone, and the socket, the bundles, the plumbing and the requests stay. Accepted 2026-11-13, built in #206, #207, #208 and #209. Proposed 2026-11-12 in #193 (R-058).
 
 Setup created a hidden account, `_webchat`, with the owner's password once. Its keyholder held the
 agent's keys, its own `gh` login and a full clone of each repository, in a folder only it could
@@ -2200,7 +2200,7 @@ fails every request with that reason. Pairing needs a column for the sealed pick
 
 ### D-153: The agent connects a folder only on the owner's approval in WebChat
 
-Status: Proposed 2026-11-13 in #202 (R-063). Changed in #209.
+Status: Accepted 2026-11-13 in #202 (R-063). Changed in #209.
 
 `webchat-agent connect` files a request over the keyholder's socket and returns; the keyholder sends it as
 a sealed `ask` of kind `connect`, naming the repository and the folder, and the pane shows both with
@@ -2286,7 +2286,7 @@ loads that chat's whole history at each page load.
 
 ### D-158: The board shows four lanes and a finished lane on demand
 
-Status: Proposed 2026-11-22 in #299. Changed in #461: Idea is Inbox, and a card starts only there.
+Status: Accepted 2026-11-22 in #299. Changed in #461: Idea is Inbox, and a card starts only there.
 
 The Roadmap shows Inbox, Ready, Running and In review as tinted lanes of cards; Done shows only when
 asked for, newest three first. Each lane sorts by newest, oldest, owner or id, shows all cards,
@@ -2300,7 +2300,7 @@ and sort and show reset when the page reloads.
 
 ### D-159: The chat composer and bubbles are rounded
 
-Status: Proposed 2026-11-22 in #295.
+Status: Accepted 2026-11-22 in #295.
 
 The chat pane follows the new design. The message box is a pill with a round attach button and a
 round Send, and "Mark as urgent" is a pill above it that turns soft red when on. Message bubbles
@@ -2313,7 +2313,7 @@ that line should name the composer and the bubbles once this is added.
 
 ### D-160: A verified mark stays on the device
 
-Status: Proposed 2026-11-22 in #295.
+Status: Accepted 2026-11-22 in #295.
 
 "Mark as verified" in the security code dialog keeps the person's key fingerprint under
 `verified` on this device, and pins their keys as "I checked the code" did (D-018). The chat
@@ -2327,7 +2327,7 @@ on the device starts with nobody verified. Another device of the same user has i
 
 ### D-161: Codex runs the owner's own setup and lists its models
 
-Status: Proposed.
+Status: Accepted 2026-11-22 in #307.
 
 Codex now offers the `own` knob and a list of models, as Claude Code does (D-157, R-072). An
 own-setup turn runs a bare `codex app-server` in the connected folder, so the owner's config,
@@ -2343,7 +2343,7 @@ so Sessions from your terminal finds none for it.
 
 ### D-162: A session switches setup by a hand over, and Auto is the default mode
 
-Status: Proposed. Changed in #346 (D-165): the shield picks only the permission mode, since no
+Status: Accepted 2026-11-23 in #312. Changed in #346 (D-165): the shield picks only the permission mode, since no
 restricted setup is offered. The hand over between setups stays in the code for `SANDBOX.on`.
 
 The shield under the ask box opens a menu. It picks where a session runs, restricted by WebChat or
@@ -2371,7 +2371,7 @@ Cost: nothing written here reaches the board.
 
 ### D-164: The production service runs in a strict systemd sandbox
 
-Status: Proposed.
+Status: Accepted 2026-12-01 in #338.
 
 `deploy/setup.sh` writes `webchat.service` with no capabilities and no devices. The system is
 read-only except the files folder, and kernel settings and other users' processes are hidden. The
@@ -2436,8 +2436,8 @@ be decided again. A harness can push with that login too, outside the agent's ru
 
 ### D-168: The desktop app is Electron, shows the server's page and holds the agent
 
-Status: Proposed 2026-11-30 in #332. It changes D-004 and D-093. Accepted 2026-12-01 in #354 for the
-app, the agent inside it and one-click pairing, and in #357 for the local channel and live output.
+Status: Accepted 2026-12-01 in #354 for the app, the agent inside it and one-click pairing, and in
+#357 for the local channel and live output. Proposed 2026-11-30 in #332. It changes D-004 and D-093.
 
 WebChat ships a desktop app for macOS, Windows and Linux. It is Electron, and its window shows
 the page of the one WebChat its owner runs, at an address built into the app. The agent runs in
@@ -2589,7 +2589,7 @@ whatever harness a laptop had.
 
 ### D-170: A commit of main deploys once CI's checks pass on it
 
-Status: Proposed 2026-12-01 in #345. It changes D-003.
+Status: Accepted 2026-12-01 in #345. It changes D-003.
 
 CI's `deploy` job runs after `checks` on a push to main, on the Linux runner in its LXD container.
 It writes the commit to a folder the container shares with the server, `/srv/webchat/trigger`, and
@@ -2602,7 +2602,7 @@ the Linux runner is down nothing deploys, until it is back or `sudo webchat-depl
 
 ### D-171: WebChat runs only on the owner's server
 
-Status: Proposed 2026-11-30 in #340. It changes D-003, D-057 and D-123.
+Status: Accepted 2026-11-30 in #340. It changes D-003, D-057 and D-123.
 
 The owner hosts the only deployment, on their own server, as docs/hosting.md describes. The code
 keeps no Vercel or Supabase path: no `api/index.ts` or `vercel.json`, no Vercel Blob store, no
@@ -2746,7 +2746,7 @@ to update them.
 
 ### D-182: A teammate's mention runs only on a login billed per use
 
-Status: Proposed 2026-12-03. It changes D-169.
+Status: Accepted 2026-12-03 in #387. It changes D-169.
 
 A teammate's mention gets a talk-only turn only while the harness that answers says its login is
 billed per use. For Claude Code that is an `authMethod` of `api_key`, `api_key_helper` or
@@ -2761,7 +2761,7 @@ harness list, which refreshes each minute, so a login changed just now counts a 
 
 ### D-183: The desktop app updates by hand on macOS
 
-Status: Proposed 2026-12-03, for R-084.
+Status: Accepted 2026-12-03 in #389, for R-084.
 
 A packaged app offers Check for Updates… in its menu: the app menu on macOS, Help elsewhere. On
 Windows and Linux electron-updater still downloads an update and installs it on quit; the menu
@@ -2774,7 +2774,7 @@ GitHub's release over HTTPS, as the install line does, without electron-updater'
 
 ### D-186: The desktop app draws its own title bar on macOS
 
-Status: Proposed 2026-12-03.
+Status: Accepted 2026-12-03 in #394.
 
 On macOS the window hides its title bar (`titleBarStyle: 'hidden'`) and keeps the traffic lights.
 The preload tells the page `titleBar: true`, and the page draws a 40-pixel bar over the rail and
@@ -2785,7 +2785,7 @@ draw, with history and the sidebar at hand. Cost: a new app showing a page from 
 has no drag strip and the traffic lights sit over the rail, so the server ships first.
 ### D-184: Every request names its model and effort
 
-Status: Proposed 2026-12-03.
+Status: Accepted 2026-12-03 in #393.
 
 The ask box never shows "Default". With nothing picked, the page picks the harness's first model
 and medium effort, or its first effort, and the request names both, so the label is what runs.
@@ -2797,7 +2797,7 @@ in `CLAUDE_MODELS` and an agent release. A saved favorite with an old alias stop
 
 ### D-185: Any folder joins as a workspace, listed to its owner sealed
 
-Status: Proposed 2026-12-03 in #392, for R-085. It changes D-101 and D-103.
+Status: Accepted 2026-12-03 in #392, for R-085. It changes D-101 and D-103.
 
 A folder the owner picks, in the pane's Add folder or the desktop app, always joins as a
 workspace: a random id under `workspaces/`, never tied to a team's repository. Only a clone, a checkout picked
@@ -2811,7 +2811,7 @@ quiet message in the owner's chat. Card runs cannot pick a workspace yet.
 
 ### D-187: People see teams, the code keeps projects
 
-Status: Proposed 2026-12-03.
+Status: Accepted 2026-12-03 in #397.
 
 Every word a person reads says "team" where it said "project": the sidebar, dialogs, error messages,
 push text, agent answers and the README. The code, the API routes, the database, push `kind` values
@@ -2823,7 +2823,7 @@ routes would need a migration and break agents on older releases.
 
 ### D-188: People see projects, the code keeps workspaces
 
-Status: Proposed 2026-12-03.
+Status: Accepted 2026-12-03 in #398.
 
 Every word a person reads about a folder connected on its own says "project" where it said
 "workspace": the Coding agents sidebar heading and the agent's answers. The code, the sealed
@@ -2834,7 +2834,7 @@ thing. Renaming the sealed fields would break agents and pages on older releases
 
 ### D-189: A team's pull requests are its linked repositories' own
 
-Status: Proposed 2026-12-03.
+Status: Accepted 2026-12-03 in #401.
 
 A team's Pull requests page and its sidebar badge show only pull requests whose repository the team
 links (D-050). A team that links none shows none, with a banner, and its owner a button to link one.
@@ -2847,7 +2847,7 @@ pane.
 
 ### D-190: The box shows how much of the plan's limits is used
 
-Status: Proposed 2026-12-03 in #400.
+Status: Accepted 2026-12-03 in #400.
 
 Under the session's floating box, the usage chip shows the share of the plan's 5-hour limit used,
 with the weekly share in its label. The agent reads both from Claude Code's `rate_limit_event`
@@ -2875,7 +2875,7 @@ GitHub App no team links a repository, so neither the page nor the command finds
 
 ### D-192: People see "machine", never "laptop"
 
-Status: Proposed 2026-12-03 in #418.
+Status: Accepted 2026-12-03 in #418.
 
 Every word a person reads about where an agent runs says "machine": the pages, the desktop app,
 the agent's answers and its command line. The agent's `laptop` data folder, the code's names and
@@ -2884,7 +2884,7 @@ server, and Add folder, New project and the approval banners name the place a fo
 code and screens use two words for one thing, as D-188 does, and the README still says "laptop".
 ### D-193: A project names one or more folders on one machine
 
-Status: Proposed 2026-12-03 in #419, for R-088. It changes D-185.
+Status: Accepted 2026-12-03 in #419, for R-088. It changes D-185.
 
 New project takes a name, a machine and folders on it, the first one main. Each folder joins as
 before, picked in the app or approved, so the agent holds it as a workspace. Create sends the
@@ -2899,7 +2899,7 @@ older than its `--add-dir` fails to start in one, and the pane cannot forget a f
 
 ### D-194: Only a card a check cleared goes on the board, is taken or runs
 
-Status: Proposed 2026-12-03 in #424, for R-089. It changes D-116 and D-175.
+Status: Accepted 2026-12-03 in #424, for R-089. It changes D-116 and D-175.
 
 `addCard` saves a new card, a pick or a take moves one, and a run starts only while its Checked line
 holds and says `clear` (`checkBlock`). `duplicate`, `conflict`, an edit since the check or no check
@@ -2913,7 +2913,7 @@ Checked line by hand.
 
 ### D-195: The box offers a folder's files after `@` and the harness's commands after `/`
 
-Status: Proposed 2026-12-04.
+Status: Accepted 2026-12-04 in #442.
 
 When `@` or `/` opens an offer, the page sends its owner's signed `files` ask, naming a repository
 or a workspace, at most once a minute per folder. An agent at level 1024 answers with a quiet sealed
@@ -2926,7 +2926,7 @@ show only once a turn of that harness ran on the laptop.
 
 ### D-196: A folder joins a team for its owner alone, by a sealed note
 
-Status: Proposed 2026-12-04, for R-090.
+Status: Accepted 2026-12-04 in #444, for R-090.
 
 The owner connects one of their agent's workspaces to a team with a quiet sealed `link` note,
 `{ workspace, team, on }`, in their chat with the agent. The newest note per workspace and team
@@ -2937,7 +2937,7 @@ learning anything. Cost: a link lives in the agent's chat, so removing the agent
 
 ### D-197: A question's files ride in its sealed prompt, and the agent keeps them apart
 
-Status: Proposed 2026-12-04, for R-092.
+Status: Accepted 2026-12-04 in #447, for R-092.
 
 The page uploads each attached file as R-005 does, then sends the prompt or reply with `files`, their
 sealed `FileDTO`s, at most 10. The send names every upload in `fileIds`, so the server keeps them.
@@ -2950,7 +2950,7 @@ uploads gone; the server sees how many files a prompt names.
 
 ### D-198: A team keeps its context in a library doc, and its owner approves each skill
 
-Status: Proposed 2026-12-04 in #446, for R-091.
+Status: Accepted 2026-12-04 in #446, for R-091.
 
 A team's library is its oldest doc in #general marked `context`, one section per entry: a file, a
 folder or a skill (a folder with `SKILL.md` at its top). An entry's files go back to back in one
@@ -2966,7 +2966,7 @@ first prompt, and a library two pages make at once hides the newer.
 
 ### D-199: A card run takes a model, an effort and a permission mode from its brief
 
-Status: Proposed 2026-12-04 for R-094. It changes D-165's rule that a card run uses Auto.
+Status: Accepted 2026-12-04 in #451 for R-094. It changes D-165's rule that a card run uses Auto.
 
 The card's Start brief offers the ask box's model button and shield. The request signs `model`,
 `effort` and `mode`, which every turn of the run takes, fix rounds too; no mode still means Auto.
@@ -2979,7 +2979,7 @@ started in Default and asked before every action. Cost: a mode a harness lacks r
 
 ### D-200: A finished run's draft stays watched after someone else pushes
 
-Status: Proposed 2026-12-04 in #454 for K-104. It changes R-042's rule that watching ends on such a push.
+Status: Accepted 2026-12-04 in #454 for K-104. It changes R-042's rule that watching ends on such a push.
 
 When a commit the agent did not push lands on a finished run's draft, such as GitHub's Update
 branch, the agent marks the draft `handed`, tells the owner once in a `note` report, and runs no
@@ -2991,7 +2991,7 @@ agent keeps asking GitHub about a draft it will never fix, until it merges or cl
 
 ### D-201: Agents and visible pages hear a ring over Server-Sent Events
 
-Status: Proposed 2026-12-04 in #455, for Q-1, built by R-095 in #456. It changes D-004 and rule 4.
+Status: Accepted 2026-12-04 in #455, for Q-1, built by R-095 in #456. It changes D-004 and rule 4.
 
 An agent, and a page while its tab is visible, hold one `GET /api/events` stream (Server-Sent
 Events). The server writes `ring`, with no content, to an account's streams when its sync
@@ -3008,7 +3008,7 @@ docs/security.md must list. Each ring costs a check-in, one round trip more than
 
 ### D-202: The server merges a pull request on its viewer's click
 
-Status: Proposed 2026-12-05 in #460, for R-097. It changes D-033. D-167 stands: the agent never merges.
+Status: Accepted 2026-12-05 in #460, for R-097. It changes D-033. D-167 stands: the agent never merges.
 
 A pull request's details (R-096) hold GitHub's merge box: Ready for review for a draft, Merge with
 the methods the repository allows, and Merge when ready, GitHub's auto-merge, while checks or

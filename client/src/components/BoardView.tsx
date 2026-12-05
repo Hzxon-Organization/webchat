@@ -621,7 +621,7 @@ function BoardColumnView({
   }
 
   async function copy() {
-    // The same text as a linked repository's copy (D-117).
+    // Copy as Markdown is the board's only export (D-191).
     await navigator.clipboard.writeText(
       copyOf(
         column,

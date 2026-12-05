@@ -54,8 +54,6 @@ const MAX_FIXES = 3;
 const FAILED = new Set(['FAILURE', 'TIMED_OUT', 'STARTUP_FAILURE', 'ERROR']);
 const PULL_FIELDS = 'state,isDraft,headRefOid,mergeable,statusCheckRollup,reviews,comments,updatedAt';
 
-/** The branch a board's copy goes to, in one draft pull request (R-040, D-117). */
-
 /** A run's branch name from its card, as `agent/<slug>`. */
 const slugOf = (text: string) =>
   text
