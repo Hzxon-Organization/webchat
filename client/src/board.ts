@@ -4,7 +4,7 @@
 // so the tests run it without a browser.
 import { ASKED, cardText, CHECKED, checkBlock, checkHash, groupOf, SESSION, laneOf, WAITING, WAITS, withReviews, type Card, type CardKind, type Lane, type Review, type Waits } from '../../shared/board';
 import type { DocContent } from '../../shared/e2ee';
-import { RUN_PICKUP_MS, type CardAskDTO, type CardDraftDTO, type RunReport, type UserDTO } from '../../shared/types';
+import { isCodePath, relatedWords, RUN_PICKUP_MS, type CardAskDTO, type CardDraftDTO, type RunReport, type UserDTO } from '../../shared/types';
 import type { Thread } from './agents';
 import type { Chip } from './components/BoardParts';
 import type { ChatConversation, ChatDoc, ChatMessage } from './e2ee/keyring';
@@ -169,7 +169,9 @@ export function unchecked(card: Card) {
 export function checkChip(card: Card): Chip | undefined {
   if (unchecked(card)) return { tone: 'muted', label: 'Not checked by an agent yet' };
   const check = card.check;
-  if (check?.holds && check.verdict !== 'clear') return { tone: 'warn', label: `${check.verdict === 'conflict' ? 'Conflicts with' : 'Repeats'} ${check.related.join(', ')}` };
+  if (!check?.holds || check.verdict === 'clear') return;
+  const words = check.related.length && check.related.every(isCodePath) ? relatedWords(check.verdict, check.related[0]!) : check.verdict === 'conflict' ? 'Conflicts with' : 'Repeats';
+  return { tone: 'warn', label: `${words} ${check.related.join(', ')}` };
 }
 /** The status a user's page sets on a card once their agent takes it (D-100). */
 export const workingStatus = (name: string) => `Running: ${name}’s agent`;

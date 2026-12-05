@@ -341,6 +341,36 @@ describe('A card no check cleared is not picked, taken or run (R-089)', () => {
   });
 });
 
+describe('A check may name a file of the code (D-208)', async () => {
+  const { codePaths, draftOf } = await import('../agent/drafts.ts');
+  const { isCodePath } = await import('../shared/types.ts');
+  const card = (body: string) => parseCard(section('s', cardText('K-4', 'Fix it', 'Open', body)));
+  const checked = (verdict: string, ids: string[]) => card(withChecked('Fix it', 'Seen: on a phone.', { verdict, checked: 'Read.', related: ids.map((id) => ({ id })) }));
+
+  test('a path is a related id; a card, a pull request or a step out of the repository is not', () => {
+    for (const id of ['src/push.ts', 'README.md', '.github/workflows/ci.yml']) assert.equal(isCodePath(id), true, id);
+    for (const id of ['D-5', '#12', '../etc/passwd', 'src/../x', 'a b', 'x'.repeat(121)]) assert.equal(isCodePath(id), false, id);
+  });
+
+  test('the code already doing it blocks the card and says to mark it Done; the code going against it blocks as a conflict', () => {
+    const done = checked('duplicate', ['src/push.ts']);
+    assert.deepEqual(done.check?.related, ['src/push.ts']);
+    assert.match(checkBlock(done)!, /code already does it, in src\/push\.ts\. Mark it Done/);
+    assert.equal(checkChip(done)?.label, 'Already in the code: src/push.ts');
+    const against = checked('conflict', ['src/x.ts']);
+    assert.match(checkBlock(against)!, /goes against src\/x\.ts/);
+    assert.equal(checkChip(against)?.label, 'The code goes against it: src/x.ts');
+    assert.equal(checkChip(checked('duplicate', ['K-2', 'src/push.ts']))?.label, 'Repeats K-2, src/push.ts', 'a card among them keeps the card words');
+  });
+
+  test('a draft keeps a path only when the agent found it on the default branch', () => {
+    const raw = { kind: 'idea', title: 'Push', body: 'Send it.', checked: 'Read.', verdict: 'duplicate', related: [{ id: 'src/push.ts', kind: 'duplicate', why: 'It sends.' }] };
+    assert.deepEqual(codePaths([raw, { related: [{ id: 'K-2' }] }]), ['src/push.ts']);
+    assert.deepEqual(draftOf(raw, {}, new Set(['src/push.ts']))?.related, [{ id: 'src/push.ts', kind: 'duplicate', why: 'It sends.' }]);
+    assert.equal(draftOf(raw, {}, new Set())?.verdict, undefined, 'a path it did not find leaves no verdict');
+  });
+});
+
 describe('A card waits for the cards its After line names (R-048)', async () => {
   const { copyOf } = await import('../shared/board.ts');
   const me = { id: 1, username: 'ann', displayName: 'Ann' };

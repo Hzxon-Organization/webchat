@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Card } from '../../../shared/board';
 import { textHash } from '../../../shared/e2ee';
-import type { CardDraftDTO } from '../../../shared/types';
+import { isCodePath, relatedWords, type CardDraftDTO } from '../../../shared/types';
 import { threadProject, type Thread } from '../agents';
 import { boardDocs, columnOf, COLUMNS, contractOf, idOf, KIND_NAMES } from '../board';
 import { noteAdded, noteDismissed, syncNow, tellAgent } from '../chat';
@@ -91,7 +91,7 @@ export function AgentDraft({
   const needed = COLUMNS.filter(
     (c) =>
       c === column ||
-      draft.related?.some((r) => (r.id.startsWith('D-') ? 'decisions' : 'roadmap') === c && !r.id.startsWith('#')),
+      draft.related?.some((r) => (r.id.startsWith('D-') ? 'decisions' : 'roadmap') === c && !r.id.startsWith('#') && !isCodePath(r.id)),
   );
 
   // The board as it is now, again whenever a column it reads changes, and whether a change's card
@@ -122,8 +122,8 @@ export function AgentDraft({
   }, [...needed.flatMap((c) => [columns[c]?.id, columns[c]?.version]), added]);
 
   const current = change ? cards?.find((c) => c.id === change.section) : undefined;
-  // A card or decision the board no longer has is left out; a pull request the page cannot look up stays (R-041).
-  const related = (draft.related ?? []).filter((r) => r.id.startsWith('#') || cards?.some((c) => c.cardId === r.id));
+  // A card or decision the board no longer has is left out; a pull request or a file the page cannot look up stays (R-041, D-208).
+  const related = (draft.related ?? []).filter((r) => r.id.startsWith('#') || isCodePath(r.id) || cards?.some((c) => c.cardId === r.id));
   // A split's second card goes on only after its contract card, the newest of that title, whose number its After line names (R-048).
   const contract = draft.after && cards ? contractOf(cards, draft.after) : undefined;
 
@@ -196,7 +196,7 @@ export function AgentDraft({
           {related.map((r) => (
             <li key={r.id} className={r.kind === 'conflict' ? 'agents-related-conflict' : undefined}>
               <strong>
-                {r.kind === 'conflict' ? 'Goes against' : 'Repeats'}{' '}
+                {relatedWords(r.kind, r.id)}{' '}
                 {r.id.startsWith('#') && thread.repo ? (
                   <a
                     href={`https://github.com/${thread.repo}/pull/${r.id.slice(1)}`}

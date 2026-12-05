@@ -20,7 +20,7 @@ import {
   type DocSection,
 } from '../../../shared/board';
 import { cardKey, lineChoice, waitsOn, withChoice, type Choice } from '../../../shared/overlap';
-import { LIMITS, switchesSetup, takesControls, type CardDraftDTO, type CardNoteDTO, type ProjectDTO, type UserDTO } from '../../../shared/types';
+import { LIMITS, relatedWords, switchesSetup, takesControls, type CardDraftDTO, type CardNoteDTO, type ProjectDTO, type UserDTO } from '../../../shared/types';
 import {
   afterWarnings,
   boardDocs,
@@ -1573,7 +1573,7 @@ function NewCardForm({
           <Banner
             key={r.id}
             status={r.kind === 'conflict' ? 'warning' : 'info'}
-            title={`${r.kind === 'conflict' ? 'Goes against' : 'Repeats'} ${r.id}${r.why ? `: ${r.why}` : ''}`}
+            title={`${relatedWords(r.kind, r.id)} ${r.id}${r.why ? `: ${r.why}` : ''}`}
           />
         ))}
         <div className="doc-editor-actions">

@@ -1,4 +1,4 @@
-import { LIMITS, verdictOf, type CardDraftDTO } from '../shared/types.ts';
+import { isCodePath, LIMITS, verdictOf, type CardDraftDTO } from '../shared/types.ts';
 import { type Conversation } from './conversations.ts';
 
 /** A value the model gave, as one line of at most `max` characters, or '' when it is no text. */
@@ -7,6 +7,10 @@ export const line = (value: unknown, max: number) => (typeof value === 'string' 
 
 /** The strings in a value the model gave as a list, or none. */
 export const strings = (value: unknown) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []);
+
+/** The files of the code that drafts in a turn's answer name as related, for the agent to look up (D-208). */
+export const codePaths = (raw: unknown) =>
+  (Array.isArray(raw) ? (raw as Array<Record<string, unknown>>) : []).flatMap((d) => (Array.isArray(d?.related) ? d.related : []).map((r) => line(r?.id, 120)).filter(isCodePath)).slice(0, 20);
 
 /** The drafts in a turn's answer that have the right shape, as `draftOf` reads each. */
 export function draftsOf(raw: unknown, seen: NonNullable<Conversation['seen']>, held: Set<string>) {
@@ -24,7 +28,8 @@ export function draftsOf(raw: unknown, seen: NonNullable<Conversation['seen']>, 
 /**
  * A draft in a turn's answer, if it has the right shape (D-104). A change names a card or decision
  * the brief held, with the hash of its text there; a draft naming another becomes a new one. It
- * keeps only related ids the brief held: cards, decisions and open pull requests (D-116).
+ * keeps only related ids the brief held: cards, decisions and open pull requests (D-116), and files
+ * the default branch holds (D-208).
  */
 export function draftOf(raw: Record<string, unknown> | undefined, seen: NonNullable<Conversation['seen']>, held: Set<string>): CardDraftDTO | undefined {
   const title = line(raw?.title, LIMITS.docTitleLength);
@@ -38,7 +43,7 @@ export function draftOf(raw: Record<string, unknown> | undefined, seen: NonNulla
   const body = raw.body.trim().slice(0, LIMITS.docSectionLength);
   const checked = line(raw.checked, LIMITS.checkedLength);
   const related = (Array.isArray(raw.related) ? raw.related : []).flatMap((r) => {
-    const id = line(r?.id, 16);
+    const id = line(r?.id, 120);
     return held.has(id) && (r.kind === 'duplicate' || r.kind === 'conflict') ? [{ id, kind: r.kind as 'duplicate' | 'conflict', why: line(r.why, LIMITS.relatedWhyLength) }] : [];
   });
   const verdict = verdictOf(raw.verdict, related.length);
