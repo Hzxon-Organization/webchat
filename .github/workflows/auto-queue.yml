@@ -12,6 +12,9 @@ jobs:
   queue:
     # A fork's pull request needs no approval to merge, so only branches of this repository queue.
     if: github.event.pull_request.head.repo.full_name == github.repository
+    # Only main may use this environment, and it holds the App's key, so a workflow on a branch
+    # cannot read it. pull_request_target runs as main, so this job passes (K-116).
+    environment: queue
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
