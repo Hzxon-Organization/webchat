@@ -26,6 +26,8 @@ jobs:
       matrix:
         runner: [macos-latest, ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.runner }}
+    # About 4 minutes on the slowest system; a hung build frees its runner (K-111).
+    timeout-minutes: 20
     defaults:
       run:
         shell: bash
