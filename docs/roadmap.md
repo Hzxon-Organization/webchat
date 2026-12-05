@@ -416,6 +416,47 @@ and the bypass K-105 decides.
 
 Done when: D-076 matches `gh api repos/Hzxon/webchat/rulesets/27266595` and `.github/workflows/`.
 
+### K-109: `claim-tag` fails when the last claim tag belongs to another branch
+
+Status: Ready.
+
+The loop in `claim-tag.yml` ends with `[ … ] && git push`. When the last tag listed is another
+branch's, the loop returns 1 and `bash -e` stops the step before its final `true`. The matching
+tags are deleted first, so the run is red for nothing: it failed on #466, #468 and one more close
+in two days. A push that really fails looks the same, so nobody reads the red.
+
+Fix: write the test as `if …; then …; fi`, so only a failed push fails the step.
+
+Done when: closing a pull request while another claim tag sorts after its own leaves `claim-tag`
+green, and its tag is gone.
+
+### K-111: A hung release build holds its runner for six hours
+
+Status: Ready.
+
+No job in `release-please.yml` or `desktop.yml` sets `timeout-minutes`, so each may run for
+GitHub's default of 360 minutes. `checks` got its 15 minutes after a test that left a process
+behind held a run for hours. A release has no such limit on five builds, three of them the
+desktop app's.
+
+Fix: give each job a limit a few times its usual length. The desktop build by hand took 4 minutes.
+
+Done when: every job under `.github/workflows/` sets `timeout-minutes`.
+
+### K-112: Nothing but review keeps an action pinned to a commit
+
+Status: Ready.
+
+Every action in `.github/workflows/` is pinned to a commit, because a moved tag would run other
+code, in Release Please's case with write access. The repository still allows all actions and has
+`sha_pinning_required` off, so a pull request that adds `uses: some/action@v1` passes every check.
+
+Fix, by the owner: turn on "Require actions to be pinned to a full-length commit SHA" under
+Settings, Actions, General.
+
+Done when: `gh api repos/Hzxon-Organization/webchat/actions/permissions` shows
+`sha_pinning_required` as true, and a run of each workflow still passes.
+
 ## Open questions
 
 ### Q-2: One community per deployment?
@@ -756,3 +797,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-93: Every decision entry fits D-090's 12 lines, counted with its status line | #465 |
 | Q-9: Move to an organization for the merge queue? Yes, to Hzxon-Organization (D-204) | #467 |
 | K-105: Pull requests merged behind main through the admin bypass: CI on GitHub's runners, a merge queue, no bypass (D-137, D-204) | #466, #467, #468 |
+| K-110: The owner's Mac was still a runner that nothing ran on: the owner removed it, and only `ci-runner-lxd` is registered (D-137) | #469 |
