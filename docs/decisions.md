@@ -19,36 +19,31 @@ Cost: judge each new feature by whether it helps a student team plan and finish 
 Status: Accepted 2026-11-01 in 74d53ff.
 
 Sign-up needs the deployment's invite code. The owner sets it with `INVITE_CODE`. Without it, the
-server generates one on first start, and a self-hosted server prints it in its log. Vercel does not
-print it, so set `INVITE_CODE` there. Everyone on a deployment can see everyone else's name and
+server generates one on first start and prints it in its log. Everyone on a deployment can see everyone else's name and
 online status, and can start a chat with them.
 
 Cost: there is no privacy between the people on one deployment, and one deployment cannot host
 separate communities. A class, a club or a group of friends each runs its own deployment.
 
-### D-003: Free hosting stays possible; the owner's deployment runs on a VPS
+### D-003: The owner's deployment runs on a VPS
 
 Status: Accepted 2026-11-01 in 74d53ff. Changed 2026-11-29 in #320: the owner's deployment left Vercel. Changed 2026-12-01 in #345: a commit deploys once CI passes on it (D-170). Changed in #340: no free host remains (D-171).
 
-WebChat can run at no cost: Vercel's Hobby plan for the app and Supabase's free Postgres for the
-data, with the function in Singapore (`sin1` in `vercel.json`), the database's region. A self-hosted
-Node process with PGlite or any Postgres is the alternative. The owner's deployment takes it since
-the Hobby plan's limits disabled the Vercel one on 2026-11-29: a Tencent Cloud VPS in Tokyo with
+WebChat runs as one Node process with PGlite or any Postgres. The owner's deployment has run so
+since the Vercel Hobby plan's limits disabled it on 2026-11-29: a Tencent Cloud VPS in Tokyo with
 Postgres 18 beside it, at a Tailscale Funnel address, set up by `deploy/setup.sh`. It deploys main
 once CI passes (D-170) and keeps the last build when the new one fails.
 
-Cost: Vercel Hobby is for personal, non-commercial use. Supabase pauses a free project after about a
-week without activity. Hobby cron jobs run only once a day (D-034). The free plan's limits are the
-reason for D-004. The VPS's updates and off-disk backups are the owner's, and a change to `deploy/`
+Cost: the VPS is paid, and no free host remains (D-171). The VPS's updates and off-disk backups are the owner's, and a change to `deploy/`
 reaches it only when setup.sh runs again. Funnel ties the address to the tailnet and the machine's
 key, whose expiry must stay off, and does not publish its bandwidth.
 
 ### D-004: No open connections: check-ins and Web Push
 
-Status: Accepted 2026-11-01 in 74d53ff.
+Status: Accepted 2026-11-01 in 74d53ff. Changed in #357 by the desktop app's local channel (D-168), and in #455 and #456 by the stream that rings a visible page or an agent (D-201).
 
-The server runs as short-lived functions. On Vercel's free plan, every open connection would use up
-the monthly allowance in about a week. So pages check in with `POST /api/sync`, which answers
+This began on Vercel's free plan, where every open connection would have used up the monthly
+allowance in about a week. So pages check in with `POST /api/sync`, which answers
 "unchanged" from one cheap query while nothing has changed (D-021). Web Push is the fast path: it
 shows the notification and makes open tabs check in at once. Tabs check in every 3 seconds while the
 user looks at them with push off, every 15 seconds with push on, and less often in the background.
@@ -57,30 +52,26 @@ In the desktop app the page and its agent on the same laptop also talk through t
 connection that never reaches the server (D-168).
 
 Cost: without push, a new message can take up to 3 seconds to show while the user looks, and longer
-in the background. Typing indicators and instant presence do not fit this model. Vercel Functions
-can now hold WebSockets. D-201 answers Q-1: since R-095 (#456) a visible page and an agent also hold
+in the background. D-201 answers Q-1: since R-095 (#456) a visible page and an agent also hold
 one stream that rings them to check in, so this section's intervals are now only the heartbeat.
 
-### D-005: One Express app for Vercel and for self-hosting
+### D-005: One Express app in one Node process
 
-Status: Accepted 2026-11-01 in 74d53ff.
+Status: Accepted 2026-11-01 in 74d53ff. Changed in #340: the Vercel function is gone (D-171).
 
-`api/index.ts` wraps the Express app as a single Vercel function, and `vercel.json` sends every
-`/api/*` request to it. `npm start` runs the same app in one Node process, which also serves the
-built client. Work that can finish after the response, such as sending pushes, runs through
-`waitUntil`, so the function stays alive until it is done.
+`npm start` runs the Express app in one Node process, which also serves the built client. Work that
+can finish after the response, such as sending pushes, runs in the same process.
 
-Cost: one function serves every route, so every route shares its 30-second `maxDuration`.
+Cost: one process serves every route and the page, so a crash stops both.
 
 ### D-006: Postgres in its own schema, PGlite for development and tests
 
 Status: Accepted 2026-11-01 in 74d53ff.
 
-All tables live in the `webchat` schema. Supabase's generated REST API exposes only the `public`
-schema, so these tables are reachable only through this server. Without `DATABASE_URL` or
-`POSTGRES_URL`, the server uses PGlite, an embedded Postgres, in `data/pglite`. Tests use it in
-memory. `server/sql.ts` imports PGlite through a computed module name, so Vercel's bundler leaves
-its 26 MB out of the function.
+All tables live in the `webchat` schema, apart from any other tables in the database.
+Without `DATABASE_URL`, the server uses PGlite, an embedded Postgres, in `data/pglite`. Tests use it
+in memory. `server/sql.ts` imports PGlite through a computed module name, so a bundler leaves its
+26 MB out of a build that uses Postgres.
 
 Cost: every query must run on both PGlite and Postgres. PGlite takes one statement per query, so
 schema and migrations are split into statements before they run.
@@ -115,13 +106,13 @@ Cost: a tab reloads without warning when another tab switches accounts.
 Status: Accepted 2026-11-01 in 74d53ff.
 
 The Content Security Policy lets the page load scripts, styles, workers and the manifest, and
-connect, only to its own site. Images may also be data URLs, and no other site may frame the page.
+connect, only to its own site. Images may also be data and blob URLs, and no other site may frame
+the page.
 Responses also send `X-Content-Type-Options: nosniff` and `Referrer-Policy: same-origin`. The
-service worker is served with `Cache-Control: no-cache`, so updates reach every device. Vercel sends
-these headers from `vercel.json`, and a self-hosted server sends the same ones from `server/app.ts`.
+service worker is served with `Cache-Control: no-cache`, so updates reach every device. The
+server sends these headers from `server/app.ts`.
 
-Cost: third-party scripts, fonts, analytics or CDNs need a change to the policy. Change
-`vercel.json` and `server/app.ts` together.
+Cost: third-party scripts, fonts, analytics or CDNs need a change to the policy.
 
 ### D-010: Migrations only grow at the end
 
@@ -156,21 +147,20 @@ Cost: raising a limit can need a larger body limit too. Check both.
 
 Status: Accepted 2026-11-01 in d4083df. Changed in #310: the helper moved.
 
-Reading `req.query` makes Express call Node's `url.parse()`, and Vercel then logs its deprecation
-warning (DEP0169). Routes read query strings with the WHATWG URL API instead: some inline, the
+Reading `req.query` makes Express call Node's `url.parse()`, which logs a deprecation warning
+(DEP0169). Routes read query strings with the WHATWG URL API instead: some inline, the
 others through the `queryOf` helper in `server/api/helpers.ts`.
 
-### D-013: Node and build pinned for Vercel
+### D-013: Node and install scripts pinned
 
 Status: Accepted 2026-11-01 in 8865bd3.
 
-The `engines` field pins Node 26.x, so a new major Node release cannot change the function's runtime
-by surprise. `tsconfig.json` spells out `typeRoots`, because Vercel compiles `api/index.ts` from a
-temporary tsconfig in another folder that extends this one. `allowScripts` in `package.json` denies
+The `engines` field pins Node 26.x, so a new major Node release cannot change the runtime by
+surprise. `allowScripts` in `package.json` denies
 the install scripts of esbuild and fsevents, which nothing needs.
 
 Cost: moving to a new major Node release is a deliberate change to `engines`, and the README's
-requirement moves with it. Local development runs on the same Node 26 as Vercel (K-3).
+requirement moves with it.
 
 ### D-014: End-to-end encryption in the browser
 
@@ -440,7 +430,7 @@ when open tabs ask, 10 seconds when the user presses refresh, and 55 seconds for
 Review requests, reviews, comments from others, failed or fixed checks, conflicts, merges and closes
 become events; one poll pushes at most the three most important. Polls start from open tabs, from a
 timer on a self-hosted server (`GITHUB_POLL_SECONDS`, 120 by default), and from any scheduler that
-calls `GET /api/github/poll` with `CRON_SECRET`. On Vercel, the database is that scheduler (D-057).
+calls `GET /api/github/poll` with `CRON_SECRET`.
 
 Cost: alerts arrive up to a few minutes after the change. Each list shows at most 30 pull requests,
 and only from github.com.
@@ -481,17 +471,15 @@ mode. The pull request says what was checked.
 
 ### D-038: These documents are the source of truth
 
-Status: Accepted 2026-11-01. Changed in #310: once the board is linked, it is the source (D-117).
+Status: Accepted 2026-11-01. Changed in #412: this repository's documents are edited by hand (D-163, D-191).
 
 `AGENTS.md` is the entry point for people and agents, and `CLAUDE.md` imports it so Claude Code
-loads it in every session. Decisions, future work, known issues and open questions live on the
-project's board. Once the board is linked, `docs/decisions.md` and `docs/roadmap.md` are copies its
-owner's agent writes, and a pull request proposes a change as a file (D-117). Each pull request
-updates them, or proposes the change, along with the change it makes.
+loads it in every session. Decisions live in `docs/decisions.md`, and future work, known issues
+and open questions in `docs/roadmap.md`. No board writes them (D-163). Each pull request updates
+them along with the change it makes.
 
 Cost: these documents are only as good as their upkeep. A pull request that changes a decision
-without proposing the change misleads the next agent, and main's copy lags the board until the
-owner merges the agent's draft.
+without updating its entry misleads the next agent.
 
 ### D-039: Owners remove people and delete, before key rotation
 
@@ -513,8 +501,7 @@ or group can remove someone, and the request carries every key wrapped for those
 
 Status: Accepted 2026-11-01 in #6. Changed 2026-11-30 in #320: the hash covers the service worker.
 
-Every `/api` response carries an `X-WebChat-Build` header: the deployment id on Vercel, otherwise
-`WEBCHAT_BUILD`, or a hash of the built `index.html` and `sw.js`. No built page, no header. When the
+Every `/api` response carries an `X-WebChat-Build` header: `WEBCHAT_BUILD`, or a hash of the built `index.html` and `sw.js`. No built page, no header. When the
 value changes, the page fetches `/` and compares the bundle files under `/assets/`. Same files: it
 keeps the new name and asks the service worker to update (K-36). A new file: it reloads once hidden
 or idle for 30 seconds, waiting while a draft, a sending or failed message, an urgent alert or an
@@ -528,7 +515,7 @@ Cost: a deploy that changes the page reloads every open tab once.
 
 ### D-041: Only main deploys from Git
 
-Status: Accepted 2026-11-01 in #7.
+Status: Superseded by D-170 and D-171: Vercel is gone, and the `deploy` job deploys main once CI passes on it. Accepted 2026-11-01 in #7.
 
 `git.deploymentEnabled` in `vercel.json` turns off automatic deployments for every branch but
 `main`. A branch without `vercel.json`, escapes that, because Vercel reads it from the pushed
@@ -771,7 +758,7 @@ stored it. A retry brings back the stored copy (D-061).
 
 ### D-057: On Vercel, the database calls the GitHub poll every 2 minutes
 
-Status: Accepted 2026-11-02 in #29. Changed in #310: a self-hosted server polls on its timer. Changed in #340: no Supabase Cron job remains (D-171).
+Status: Superseded by D-171 in #340: the server polls on its own timer every `GITHUB_POLL_SECONDS` (D-034), and no Supabase Cron job remains. Accepted 2026-11-02 in #29.
 
 Vercel Hobby runs a cron job at most once a day, so the database keeps the clock. At start on
 Vercel, the server makes sure a Supabase Cron job `webchat-github-poll` exists. Every 2 minutes
@@ -787,15 +774,15 @@ Cost: two extensions and a job in the owner's database, up to 720 calls a day. W
 enable them, the pane says so; `CRON_SECRET` still works. Anyone who can read the database can start
 polls, at most one per account per minute. A paused Supabase project stops the clock.
 
-### D-058: Vercel skips builds that ship the same app
+### D-058: A deploy skips builds that ship the same app
 
-Status: Accepted 2026-11-02 in #30. `agent/` and `plugin/` joined the skipped paths in #103, and `plugin/` left with the plugin in #367. Release commits build since #199.
+Status: Accepted 2026-11-02 in #30. `agent/` and `plugin/` joined the skipped paths in #103, and `plugin/` left with the plugin in #367. Release commits build since #199. Changed in #340: `deploy/deploy.sh` asks it (D-171).
 
-Vercel builds every push to main (D-041). `scripts/ignore-build.sh`, the Ignored Build Step in
-`vercel.json`, skips a commit when nothing outside `docs/`, `test/`, `.github/`, `scripts/`,
-`agent/` and Markdown files changed since the last deployment, whose commit Vercel names
-in `VERCEL_GIT_PREVIOUS_SHA`, so those deploys do not make every open tab check a new build (K-36).
-When that commit is unknown or not in Vercel's shallow clone, the build runs. A Release Please
+`deploy/deploy.sh` asks `scripts/ignore-build.sh` before it builds main (D-170). The script skips a
+commit when nothing outside `docs/`, `test/`, `.github/`, `scripts/`, `deploy/`, `agent/` and
+Markdown files changed since the running build, whose commit it gets in `PREVIOUS_SHA`, so those
+deploys do not make every open tab check a new build (K-36). When that commit is unknown, the build
+runs. A Release Please
 commit builds: it changes package.json's version, which `GET /api/config` names, so the Connect
 dialog and the agents follow the server's release (D-155). The release
 pull request waits for the owner: it collects every `feat` and `fix` since the last release, so the
@@ -845,7 +832,7 @@ Every send carries a client id the page made, signed into the envelope (D-016). 
 (chat, sender, client id) in `webchat.messages` makes it name one message per chat. When a send
 repeats a client id its sender used in that chat before, `db.insertMessage` stores nothing and
 returns the stored message, the route answers 200 instead of 201, and no push goes out.
-`retryMessage` in `client/src/chat.ts` keeps the client id of the message it sends again.
+`retryMessage` in `client/src/chat/core.ts` keeps the client id of the message it sends again.
 
 Why: a send whose answer was lost (D-056) shows as not sent though the server stored it. A retry
 under a new client id would store a second copy, and an urgent one would alert everyone twice (K-9).
@@ -857,14 +844,14 @@ answers with the first copy's envelope, not the one just sent, which the page ne
 
 ### D-062: An item is claimed with a draft pull request before any code
 
-Status: Accepted 2026-11-03 in #37. Changed in #310: the board gives every number (D-117).
+Status: Accepted 2026-11-03 in #37. Changed in #412: a pull request takes the next free number itself (D-163).
 
 A session that picks a roadmap item claims it on GitHub before it reads or writes code: a branch
 named after the item, an empty commit, and a draft pull request whose title or body names the item.
 `scripts/claim.sh` does this in one command and refuses an item that an open pull request already
 names. Other sessions check the same list before they start. A draft that is abandoned is closed,
-so its item frees up. Once the board is linked, it gives every decision and roadmap number, and a
-session never takes one (D-117).
+so its item frees up. A new entry takes the next free number, and CI's id check catches a clash
+(D-063).
 
 Why: GitHub's open pull requests are the only state every session can see, so the claim has to be
 there, and first.
@@ -886,15 +873,14 @@ build steps, which a docs-only change skips. It fails when
 Why: sessions took "the next free number" in parallel, and git sees no conflict when the two
 entries land in different places in the file.
 
-Cost: the check sees only the pull request's merge with main at the time it runs. Main's ruleset
-requires it on a branch that holds the newest main (D-076), so a pull request that fell behind runs
-it again before it lands.
+Cost: the check sees only the pull request's merge with main at the time it runs. The merge queue
+runs it again on top of main before the pull request lands (D-204).
 
 ### D-065: One channel name rule for the page and the server
 
 Status: Accepted 2026-11-03 in #51.
 
-`toChannelName` and `isChannelName` in `shared/types.ts` hold the rule of D-027 for both sides. The
+`toChannelName` and `isChannelName` in `shared/types/chat.ts` hold the rule of D-027 for both sides. The
 New channel dialog makes names with the first, and the server checks them with the second, so no
 name the dialog shows gets a 400 (K-11). The page applies NFKC first, so a capital with no
 lowercase form, such as ℂ, becomes a plain one. It cuts the name to the limit before it trims
@@ -909,8 +895,7 @@ Status: Accepted 2026-11-03 in #52.
 
 Register, login, the upgrade, the key backup and setting keys share one limit per IP address: 20
 attempts in a fixed 15-minute window. Each attempt counts before it runs. On success the route gives
-the hit back with `returnRateLimit` in `server/db.ts`, before it answers, not on `finish`, because a
-Vercel function may stop once it answers. Only failures stay counted: wrong password, unknown user,
+the hit back with `returnRateLimit` in `server/db/system.ts`, before it answers. Only failures stay counted: wrong password, unknown user,
 wrong invite code, taken username, unparseable request. A class signing up behind one campus address
 does not lock itself out (K-14).
 
@@ -974,7 +959,7 @@ Each dead row costs one refused push before it is deleted.
 
 Status: Accepted 2026-11-03 in #53.
 
-`sendContent` in `client/src/chat.ts` encrypts and posts a message only once the chat's previous
+`sendContent` in `client/src/chat/core.ts` encrypts and posts a message only once the chat's previous
 send has settled, through `keyedQueue` in `client/src/queue.ts`. A message shows as sending, and
 stays on the device (D-051), from the moment it is written, while it waits its turn. A send that
 fails does not hold up the ones behind it: they go out, and the failed one shows "Not sent". A
@@ -990,19 +975,20 @@ two tabs that send to one chat at once still race.
 
 ### D-076: Fix pull requests edit the roadmap in place, and CI runs the checks
 
-Status: Partly superseded by D-204 in #467: main takes merges through a queue. Accepted 2026-11-03. Reservation by tag added in #149. Changed in #167 (R-040), #221 and #262.
+Status: Partly superseded by D-204 in #467: main takes merges through a queue. Accepted 2026-11-03. Changed in #167 (R-040), #221, #262 and #474 (K-108).
 
-`ci.yml` runs typecheck, tests and build, and `doc-ids.yml` the id check (D-063), on every pull
-request and on main. A change to `docs/` or Markdown alone skips the first three. GitHub's merge
-queue needs a repository an organization owns, so main's ruleset requires the checks to pass on a
-branch that holds the newest main.
+The `checks` job of `ci.yml` runs the id check (D-063) first, then typecheck, tests and build, on
+every pull request, on main and in the merge queue. A change to `docs/` or Markdown alone skips the
+last three. Main's ruleset requires `checks` and `overlap`. From 2026-11-17 to 2026-12-05 it also
+required a branch that held the newest main. Since D-204 the merge queue tests each pull request on
+top of main instead, so that setting is off, and nobody may bypass the ruleset.
 
-The board is linked, so D-117 replaced the rest of this decision: status lines edited in place, the
-union merge driver for `docs/decisions.md`, housekeeping pull requests, and decision numbers that
-`scripts/claim.sh` reserved with `reserve/D-xxx` tags. A number reserved then stays taken.
+Pull requests edit `docs/roadmap.md` and `docs/decisions.md` in place (D-163).
+`.gitattributes` gives `docs/decisions.md` the union merge driver, since its entries are only
+added; `docs/roadmap.md`, where entries move, never takes it.
 
-Cost: each merge puts the other open pull requests behind, and each must merge main and run its
-checks again.
+Cost: the union driver keeps both sides of a conflict, so a clash inside one entry shows up only
+when someone reads it.
 
 ### D-077: A request gives up when its answer has not started after a minute
 
@@ -1013,8 +999,7 @@ went out. It uses an `AbortController` and a timer, because `AbortSignal.timeout
 and the build supports iOS 15.4 (D-052). A request that times out fails like one whose connection
 dropped: a send shows "Not sent", and the next one in its chat goes out (D-075). "Tap to retry"
 keeps the client id, so a message the server stored after all is not stored twice (D-061). The
-timer stops once the answer starts, so reading the body is not timed. Vercel ends a function after
-30 seconds, and the other 30 leave room for a slow upload. Timing only the start keeps a large
+timer stops once the answer starts, so reading the body is not timed. Timing only the start keeps a large
 check-in answer from being cut off on a slow connection (K-32).
 
 Cost: a send on a dead connection shows "Not sent" only after a minute. An answer that stops
@@ -1040,20 +1025,18 @@ alerts once. Only a chat's newest unread urgent message alerts at open.
 
 ### D-079: An unread urgent message rings again every 15 seconds
 
-Status: Accepted 2026-11-03 in #69.
+Status: Accepted 2026-11-03 in #69. Changed in #340: no Supabase Cron job remains (D-171).
 
 The server sends an urgent message's push again every 15 seconds to each member who has not read the
 chat and is not looking at the app, until they read it on any device or it is 3 days old. Each push
 repeats the first; through Bark the phone rings for 30 seconds each time, as a critical alert
 through silent mode (D-054). The service worker closes the last notification first, because only
 Chromium sounds again for the same tag. Only a chat's newest unread urgent message rings, and a page
-that is looking rings on its own (D-023). A self-hosted server rings on a timer. On Vercel, the
-Supabase Cron job `webchat-urgent-ring` calls `GET /api/urgent/ring` every 15 seconds with the
-GitHub poll's secret (D-057), only while an unread urgent message exists (R-019).
+that is looking rings on its own (D-023). The server rings on its own timer, and a scheduler may
+also call `GET /api/urgent/ring` with `CRON_SECRET` (D-171, R-019).
 
 Cost: a phone rings every 15 seconds until opened, at night too. Silent mode and Do Not Disturb
-mute a Web Push, and Bark rings through them only where critical alerts are allowed. Vercel runs up
-to 5,760 calls a day. Without pg_cron and pg_net, an urgent message rings once.
+mute a Web Push, and Bark rings through them only where critical alerts are allowed.
 
 ### D-080: A browser that has had an account cannot sign up for another
 
@@ -1100,7 +1083,7 @@ A card's number, title and status come from its first two lines, `### D-3: Title
 Accepted 2026-11-04.`, as in `docs/decisions.md`. The Roadmap shows the lanes Inbox, Ready, Running
 and In review, with Done on request; the Decisions show Proposed and Accepted, with Superseded on
 request (D-150). `addCard` marks a card's first revision `opened`, so its author owns it. "Copy as
-Markdown" gives a column as a linked repository's copy (D-117). Why: no migration or key code.
+Markdown" gives a column in the layout of `docs/roadmap.md` or `docs/decisions.md`. Why: no migration or key code.
 
 Cost: a page from before the title lock (D-116) could take a number twice, which the board warns
 about. Two tabs making a board doc at once make two: the board shows the oldest, the other is in
@@ -1108,7 +1091,7 @@ Docs. Status is wording, not a field, so an unknown status sorts with the open i
 
 ### D-083: A work tool's palette and type
 
-Status: Accepted 2026-11-04 in #77 (R-022), the first step of the rebrand. Changed in #252 for Astryx (D-129). Changed in #254 to warm neutrals. Changed in #310: the icons follow the accent, and the chat's composer and bubbles have rounder corners (#295). Changed in #403: the frame's panes split by tone, not lines.
+Status: Accepted 2026-11-04 in #77 (R-022), the first step of the rebrand. Changed in #252 for Astryx (D-129), which left in #388 (D-181). Changed in #254 to warm neutrals. Changed in #310: the icons follow the accent, and the chat's composer and bubbles have rounder corners (#295). Changed in #403: the frame's panes split by tone, not lines.
 
 One orange accent, `#c2410c` light and `#f97a3d` dark, on warm neutrals: off-white with a hint of
 yellow, and a warm near black. Success has its own green, `--ok`. The sidebar sets `--panel`,
@@ -1221,8 +1204,7 @@ Status: Accepted 2026-11-05 in #98.
 Rules 3, 6, 7 and 8 of "Rules that must hold" in AGENTS.md each have a test, so breaking one fails
 `npm test` and the pull request. `test/rules.test.ts` keeps one SHA-256 per entry of `MIGRATIONS`
 and compares them in order, so an edit, a reorder or a removal fails and a new migration appends one
-line, which the failure prints; it also fails on `req.query` outside a comment under `server/` and
-`api/`. `test/chat.test.ts` sends the longest message and checks that the push payload is at most
+line, which the failure prints; it also fails on `req.query` outside a comment under `server/`. `test/chat.test.ts` sends the longest message and checks that the push payload is at most
 3,000 bytes with no envelope and no plain text. `test/github.test.ts` fails any `/api/github` answer
 that carries a GitHub token. Rules 1, 2, 4 and 5 hold for every future change, so no test states
 them in general. Why: a rule in prose depends on a reader (D-090).
@@ -1299,7 +1281,7 @@ owner links it again. Whoever made a channel cannot delete it unless they own th
 
 ### D-097: An agent works in conversations with its owner, each run by a harness the runner starts
 
-Status: Accepted 2026-11-06 in #117, proposed in #112 (R-035). Its spike in #114 checked it on Claude Code 2.1.318. Card runs moved to it in #117. Changed in #165 (R-039), #209 (R-058) and #310 (own setup, D-157). Replaced for every turn by D-165 in #346: the restricted run below holds only while `SANDBOX.on`.
+Status: Partly superseded by D-165 in #346: every turn runs in the owner's own setup, and the restricted run below holds only while `SANDBOX.on`. Accepted 2026-11-06 in #117, proposed in #112 (R-035). Its spike in #114 checked it on Claude Code 2.1.318. Card runs moved to it in #117. Changed in #165 (R-039), #209 (R-058) and #310 (own setup, D-157).
 
 The owner talks with an agent in the Agents pane. A prompt is an encrypted message whose signed
 field names the repository and, for a card, a hash of the brief the owner saw. Claude Code runs as
@@ -1308,7 +1290,7 @@ owner chose of their CLAUDE.md and skills (D-115). That file requires the sandbo
 outside the working directories, lets the shell reach only the npm registry (D-122) and denies each
 credential variable by name. The owner's own setup runs without `--restricted` and that file
 (D-157), and since D-165 every turn does. A card's conversation works in a worktree and opens a
-draft; a prompt may only answer. The keyholder's account holds the secrets (D-151).
+draft; a prompt may only answer.
 
 Why: a plain `-p` run loads the repository's hooks, and the owner can prompt from a phone.
 
@@ -1350,7 +1332,7 @@ open. Two tabs can still each send one request before they sync (D-099).
 
 ### D-101: A folder takes part once its owner connects it or has it cloned
 
-Status: Accepted 2026-11-06 in #117 (R-035), changed in #120, #131 (R-036), #132 and #209 (R-058). It replaces D-098, and with D-097 it replaces D-095. Changed in #392: any other folder joins as a workspace (D-185).
+Status: Accepted 2026-11-06 in #117 (R-035), changed in #120, #131 (R-036), #132 and #209 (R-058). It replaces D-098, and with D-097 it replaces D-095. Changed in #392: any other folder joins as a workspace (D-185). Changed for R-082: the desktop app's own folder window connects at once (D-177).
 
 The agent works in a folder only while `repos/<owner>__<name>/connected` in the keyholder's data folder
 names it and it is a checkout of that repository, which the runner confirms. The owner's click on **Clone
@@ -1431,19 +1413,15 @@ again. The owner's own review costs a click.
 
 ### D-106: Parallel pull requests never append at the same spot
 
-Status: Accepted 2026-11-06 in #124, changed in #167 (R-040).
+Status: Partly superseded by D-163 in #412: roadmap entries are edited in `docs/roadmap.md` again. Accepted 2026-11-06 in #124, changed in #167 (R-040).
 
-A new roadmap entry is its own file under `docs/roadmap/`, named by its id, and a housekeeping pull
-request folds it into `docs/roadmap.md`. Once the board is linked, a new entry's file has a short
-name, a change's its id, and the owner's agent folds them into the copy (D-117). Each migration is
-its own numbered file under `server/migrations/`, read in order by `server/db.ts`, which fails on a
-gap or a repeated number. A branch stacked on another runs `scripts/restack.sh <parent>` when the
+Each migration is its own numbered file under `server/migrations/`, read in order by
+`server/db/schema.ts`, which fails on a gap or a repeated number. A branch stacked on another runs `scripts/restack.sh <parent>` when the
 parent lands, which rebases only its own commits onto main. Why: of 120 merged pull requests, 37 had
 a textual conflict, 33 in `docs/roadmap.md`, where each inserted its entry at the same spot. Stacked
 R-035 steps that merged main conflicted in up to 13 files each; rebased, 4 of 5 did not.
 
-Cost: the roadmap is read in two places until housekeeping folds the files in. Vercel ships the
-`.sql` files through `includeFiles`; `npm run build` copies them to `dist/`. Restack needs the
+Cost: `npm run build` copies the `.sql` files to `dist/`. Restack needs the
 squash-merged parent's last commit; the script says so when it is not known.
 
 ### D-107: An item is checked against main and the decisions before it is claimed
@@ -1590,7 +1568,7 @@ the harness's vendor each turn. One choice of knobs serves every harness until o
 Status: Accepted 2026-11-07 in #166 (R-041). Changed in #372: the Checked line's form and when it holds are D-175. Changed in #375: a turn reads the board by its index (D-176). Changed in #424: a check blocks a card it did not clear (D-194).
 
 Every conversation turn reads the index of the decisions the team holds (D-176), and with a repository, its open pull
-requests, which the plugin lists with its own `gh`. Before it drafts, the agent checks the draft
+requests, which the agent lists with the owner's `gh`. Before it drafts, the agent checks the draft
 against the cards, the decisions, the code and those pull requests. A draft may be a decision, and
 carries `checked`, one line on what it read, and `related`: the ids the brief held that it repeats
 or goes against. The pane lists them, conflicts as warnings, and blocks nothing. An added draft's
@@ -1619,7 +1597,7 @@ syncs while the laptop sleeps; a session that needs a decision number waits for 
 
 ### D-118: A card run follows the repository's workflow
 
-Status: Accepted 2026-11-07 in #168 (R-042), changed in #171 and #178. Changed in #310: the agent,.
+Status: Accepted 2026-11-07 in #168 (R-042), changed in #171 and #178. Changed in #310: the agent runs it, not the plugin.
 
 The agent refuses a card that an open pull request claims, as `scripts/claim.sh` does. The first
 turn checks, changing nothing, that the card still holds (D-107). If not, it ends `stale`, pushes
@@ -1667,7 +1645,7 @@ decline; both end 10 minutes after a turn. Cost: idle processes for watched draf
 
 ### D-121: Each harness's sandbox enforces WebChat's rules, and the owner approves from WebChat
 
-Status: Accepted 2026-11-13 in #209, proposed 2026-11-12 in #193. Changed in #310: the run's browser (D-122) and own setup (D-157) are exceptions, as main has them.
+Status: Partly superseded by D-165 in #346: the rulebook holds only while `SANDBOX.on`, since every turn runs in the owner's own setup. Accepted 2026-11-13 in #209, proposed 2026-11-12 in #193. Changed in #310: the run's browser (D-122) and own setup (D-157) are exceptions, as main has them.
 
 A harness no longer proves its shell cannot read the secrets: the locked room keeps them away
 (D-151). Each adapter hands its harness the rulebook: sandbox required, no reads outside the working
@@ -1684,7 +1662,7 @@ Approvals cover only what a harness asks about.
 
 ### D-122: The runner starts a run's dev server in a sandbox it owns, and a browser reaches only that
 
-Status: Accepted 2026-11-14 in #235.
+Status: Accepted 2026-11-14 in #235. Changed in #346: the lab holds only for restricted runs (D-165, D-174).
 
 On macOS, a Claude Code turn that can ask the owner gets the browser `chrome-devtools-mcp` (pinned)
 and WebChat's `dev_server` tool. The runner starts the dev server under a Seatbelt profile of its
@@ -1699,17 +1677,17 @@ Cost: a sandbox on deprecated `sandbox-exec`; a toolchain in the home folder oth
 does not run. The ports are free only when picked. The MCP server runs outside every sandbox, so its
 tool list and path checks carry the weight. Linux has no browser yet. A new pin needs setup.
 
-### D-123: Files are ciphertext in a storage service for 7 days, and the receiving device checks them
+### D-123: Files are ciphertext on the server for 7 days, and the receiving device checks them
 
 Status: Accepted 2026-11-14 in #236. Changed in #340: files live only in `FILES_DIR`, with no Blob store (D-171).
 
 Checked: 2026-11-14. Read the held decisions (D-003, D-005, D-009, D-011, D-014, D-016, D-020, D-026, D-042) and the cards; server/app.ts, vercel.json and shared/types.ts at 7305298; Vercel's Blob pricing, private storage and signed URL pages. Open pull request #229 by title only.
 
-A photo or file (R-005) is encrypted in the browser with a random AES-256-GCM key of its own. The key, name, type and a photo's tiny preview travel only inside the message's sealed content, as a `file` field next to its text (D-042, D-016). The server keeps a row per file in `files`: its chat, uploader, size and time, and whether a message named it, which the send request says. It gives an upload address to a member of the chat, and a download address only to a member, for 7 days after the upload. On Vercel both are presigned URLs of a private Vercel Blob store; a self-hosted server serves both from a route of its own and a folder on disk. The server deletes expired ciphertext, an upload no message named after an hour, and the files of deleted chats and accounts when it next gives an upload address or something is deleted; Blob also drops an upload on its own after 8 days. The message stays. Nobody scans a file. The receiving page takes only listed types whose first bytes match their name, shows photos through `<img>` alone, and offers every other file only as a download. Photos are resized to 1600 pixels, other files are at most 10 MB (D-011), and uploads stop at 1,800 a month or 900 MB stored. Each person gets a quarter of each, 450 uploads a month and 225 MB stored, inside those; their own limit is checked first and refused with its own code, so it takes nothing from everyone's count.
+A photo or file (R-005) is encrypted in the browser with a random AES-256-GCM key of its own. The key, name, type and a photo's tiny preview travel only inside the message's sealed content, as a `file` field next to its text (D-042, D-016). The server keeps a row per file in `files`: its chat, uploader, size and time, and whether a message named it, which the send request says. It gives an upload address to a member of the chat, and a download address only to a member, for 7 days after the upload. The server serves both from a route of its own and keeps the ciphertext in `FILES_DIR`. It deletes expired ciphertext, an upload no message named after an hour, and the files of deleted chats and accounts when it next gives an upload address or something is deleted. The message stays. Nobody scans a file. The receiving page takes only listed types whose first bytes match their name, shows photos through `<img>` alone, and offers every other file only as a download. Photos are resized to 1600 pixels, other files are at most 10 MB (D-011), and uploads stop at 1,800 a month or 900 MB stored. Each person gets a quarter of each, 450 uploads a month and 225 MB stored, inside those; their own limit is checked first and refused with its own code, so it takes nothing from everyone's count.
 
-Why: a Vercel Function takes at most 4.5 MB, and Hobby's Blob store is blocked for 30 days past 1 GB or 2,000 uploads a month (D-003), and one looping client, such as an agent sending screenshots, could otherwise reach either in minutes. A scan needs the plain file, which the server never has (D-014), and a check on the sender's page stops no attacker.
+Why: the limits come from the Vercel Blob store this began on, and they still keep one looping client, such as an agent sending screenshots, from filling the server's disk in minutes. A scan needs the plain file, which the server never has (D-014), and a check on the sender's page stops no attacker.
 
-Cost: a file older than 7 days is gone for everyone, new members included (D-026). The checks catch a wrong type, not malware inside an allowed one; the device's own protection is the only scanner. The server sees who uploaded a file, to which chat, when, how large and which message names it, and Vercel holds the ciphertext (D-020). The policy of D-009 gains the storage hosts and `blob:` images. Expired ciphertext stays in the store until the next upload.
+Cost: a file older than 7 days is gone for everyone, new members included (D-026). The checks catch a wrong type, not malware inside an allowed one; the device's own protection is the only scanner. The server sees who uploaded a file, to which chat, when, how large and which message names it (D-020). The policy of D-009 gains `blob:` images. Expired ciphertext stays on disk until the next upload.
 
 ### D-124: A card draft is a message sized for a full card
 
@@ -1723,11 +1701,11 @@ person's message keeps the chat limit. Why: a cut draft lands on the board witho
 nobody can tell (R-005 lost its "Done when").
 
 Cost: an agent's message can pad to 64 KB, a size band the server already sees for doc sections. A
-page of 50 such messages is about 4.4 MB, near Vercel's 4.5 MB response limit.
+page of 50 such messages is about 4.4 MB.
 
 ### D-125: A run sends its screenshots to its owner as photos, checked and capped by the keyholder
 
-Status: Accepted 2026-11-14 in #240.
+Status: Accepted 2026-11-14 in #240. Changed in #346: screenshots hold only for restricted runs (D-165).
 
 A Claude Code run with a lab gets WebChat's `send_screenshot` tool: a PNG in the working folder and
 a caption. The runner judges the path, refuses a file over 10 MB, and puts the bytes to the
@@ -1803,7 +1781,7 @@ more JavaScript and 41 kB more CSS, gzipped.
 
 ### D-131: Antigravity runs sandboxed in a folder of its own, and never beside a repository's MCP config
 
-Status: Accepted 2026-11-14 in #244 (R-054).
+Status: Accepted 2026-11-14 in #244 (R-054). Changed in #346 and #373: the sandbox and the refused file hold only while `SANDBOX.on` (D-165).
 
 Antigravity joins `agent/acp-agents.ts` as `agy acp --sandbox --gemini-dir <folder>`. The folder
 is the agent's own in the runner's folder, so `agy` reads none of the owner's settings, rules, MCP
@@ -1818,25 +1796,25 @@ tools. A config the model writes during a turn can load before that turn ends; t
 
 ### D-132: The owner dismisses a proposal draft with a sealed note
 
-Status: Accepted 2026-11-18 in #280.
+Status: Accepted 2026-11-18 in #280. Changed in #412: a proposal comes only from `webchat-agent card` (D-191).
 
 The owner dismisses a waiting proposal draft from its peek. The page sends a message in their
 direct chat with the agent whose sealed `dismissed` field names the proposal's client id, as an
 `added` note does (D-104). Every device of theirs reads it on its next sync, and only the owner's
-note counts. The agent ignores it, so the file stays on main until a person removes it. Only the
+note counts. The agent ignores it. Only the
 newest copy of a change to a card, or of a new card by kind and title, waits, whatever became of
 it. Why: older copies waited for good, as nothing but an add ended them.
 
-Cost: a dismissal has no undo, and the agent never sends that version of the file again.
+Cost: a dismissal has no undo; the owner runs `webchat-agent card` again for a new draft.
 
 ### D-133: The page loads the whole history of each chat with the user's own agent
 
-Status: Accepted 2026-11-18 in #283.
+Status: Accepted 2026-11-18 in #283. Changed in #412: a proposal comes only from `webchat-agent card` (D-191).
 
 A chat with one of the user's own agents loads its first page as before, and once the page's
 other first loads are done, the rest of its history, page by page, until the server has no
 older rows. A proposal draft waits on the board until its owner adds or dismisses it, however
-many runs and reports came after it (R-047), and the agent never sends a file again once sent.
+many runs and reports came after it (R-047).
 Other chats keep loading one page at a time, on the user's scroll.
 
 Cost: each page load makes one request per 50 messages of an agent chat, and decrypts them all.
@@ -1924,10 +1902,10 @@ request can claim it first; the card shows Running meanwhile.
 
 ### D-139: An agent's board traffic is a quiet sync message
 
-Status: Accepted 2026-11-12 in #198.
+Status: Accepted 2026-11-12 in #198. Changed in #412: the board traffic left with D-191; the lists an agent answers its owner's page with remain.
 
-An agent sends its board traffic with its owner's page, the entries of a linked repository, the
-claims of open pull requests and a failed link, as messages of kind `sync`. The server pushes and
+An agent sends the lists its owner's page asks for, of projects, sessions and files, as messages of
+kind `sync`. The server pushes and
 counts them as it does a reaction (D-030): no push unless the owner looks at a tab, never unread,
 and they neither reorder the chat nor replace its preview. The kind is signed into the envelope
 (D-016). A proposal stays an ordinary message, since it is news to the owner. Against a server
@@ -1955,7 +1933,7 @@ held it, gets one extra subscribe round.
 Status: Accepted 2026-11-13 in #209. Proposed 2026-11-12 in #193 (R-066). The plugin's folder and release job went in #367; D-166 changed the services.
 
 The agent runs as `webchat-agent`, one per laptop, installed with one line and kept running by the
-system's service managers: a keyholder service and a runner service (D-151). It
+system's service manager: one login service, as the owner (D-166). It
 runs the harnesses the owner links. The Claude Code plugin retired as a host in #209. Its last release,
 on the `plugin` branch, only has skills that run `webchat-agent connect`, `sleep` and `wake`. #367
 removed its folder and release job: the branch stays as it is, so an installed copy still updates. It
@@ -1964,7 +1942,7 @@ start the agent, online with no window open, and no harness needed only to host 
 
 Cost: a service runs around the clock. It checks in every 15 seconds, and every 60 seconds after an idle
 hour, about 1,440 requests a day for an idle agent, so a card on an idle agent waits up to a minute to
-start. A plugin user without administrator rights has no agent.
+start.
 
 ### D-142: The server never holds a user's GitHub access
 
@@ -1976,7 +1954,7 @@ its tokens (D-050). This answers Q-7: no. Why: an installation token
 would let WebChat's server push to every repository the App is on, and make it answer for users'
 GitHub accounts.
 
-Cost: a GitHub login stays on every laptop that runs cards: the agent's own, in the locked room.
+Cost: a GitHub login stays on every laptop that runs cards: the owner's own (D-167).
 
 ### D-143: A harness without a deny-read list runs under a sandbox WebChat owns
 
@@ -2060,7 +2038,7 @@ nobody, and the server must learn nothing new (rules 1, 2 and 7).
 
 Cost: the server can guess that a direct message sent right after a card save is about that card.
 These messages sit in a chat between people, so a member asks at most once while their line stays.
-Usernames go into card text, which a linked repository holds in plain text (D-117).
+Usernames go into card text.
 
 ### D-150: The roadmap shows lanes, and Ready and Running are its words
 
@@ -2117,7 +2095,7 @@ fails every request with that reason. Pairing needs a column for the sealed pick
 
 Status: Accepted 2026-11-13 in #202 (R-063). Changed in #209.
 
-`webchat-agent connect` files a request over the keyholder's socket and returns; the keyholder sends it as
+`webchat-agent connect` files a request over the agent's socket and returns; the agent sends it as
 a sealed `ask` of kind `connect`, naming the repository and the folder, and the pane shows both with
 Approve and Decline. The agent writes the `connected` mark only on the owner's signed approval, which
 repeats the repository and folder, within 10 minutes of its signed time and counted once. The request also
@@ -2126,7 +2104,7 @@ lapses 10 minutes after the agent sent it. An unpaired agent refuses, and one re
 
 Cost: the approval waits for the serving agent's next check-in, up to a minute. A model running as the
 owner can still type the command, which files a request the owner must approve; it cannot write the mark,
-which lives in the keyholder's folder (D-151). Adding an agent in the page opens its
+which only the agent writes (D-166). Adding an agent in the page opens its
 direct chat, so the agent has a keyed chat to send into.
 
 ### D-154: The updater moves the agent to its server's release
@@ -2143,8 +2121,7 @@ and an agent that does not answer as the new release in 2 minutes is rolled back
 skipped. Why: no one reruns the line.
 
 Cost: a changed release runs on every laptop within 15 minutes, and its checksum comes from the
-same place. A card that never ends holds the release back. While the repository is private nobody
-updates: the download is refused and `doctor` warns.
+same place. A card that never ends holds the release back.
 
 ### D-155: The agent installs with one line from GitHub releases
 
@@ -2182,7 +2159,7 @@ over costs one more turn of the old harness. The summary is model-written, so it
 
 ### D-157: A session a member starts may run in their own harness setup, and shows every step
 
-Status: Accepted 2026-11-19 in #284 (R-072). Replaced in #346 by D-165: every turn runs in own setup, card runs too, with no switch in Settings. This entry holds only while `SANDBOX.on`.
+Status: Partly superseded by D-165 in #346: every turn runs in own setup, card runs too, with no switch in Settings. This entry holds only while `SANDBOX.on`. Accepted 2026-11-19 in #284 (R-072).
 
 It changes D-020, D-097, D-102, D-115 and D-121. A session a member starts from the Coding agents
 pane or the new card form runs as they run that harness in a terminal, once they turned on "Use my
@@ -2221,8 +2198,7 @@ have 12px corners, with a 4px corner where a run of messages starts, and the tim
 end of the last line. These are the only corners in the chat pane that skip the 6px `--radius` of
 D-083. A round box reads as the one place to type, as in the phone chat apps students know.
 
-Cost: an exception to "every corner uses `--radius`", which `.claude/rules/client.md` states, so
-that line should name the composer and the bubbles once this is added.
+Cost: an exception to "every corner uses `--radius`", which `.claude/rules/client.md` names.
 
 ### D-160: A verified mark stays on the device
 
@@ -2299,7 +2275,7 @@ fails in production, until the unit allows it.
 
 ### D-165: Every turn runs in its owner's own harness setup, with no sandbox of WebChat's
 
-Status: Accepted 2026-12-01 in #346, proposed in #332. It changes D-097, D-115, D-157 and D-162. Changed in #373: Antigravity's sandbox and refused file hold only on the restricted path. D-199 lets a card run pick its mode.
+Status: Accepted 2026-12-01 in #346, proposed in #332. It changes D-097, D-115, D-121, D-122, D-125, D-131, D-157 and D-162. Changed in #373: Antigravity's sandbox and refused file hold only on the restricted path. D-199 lets a card run pick its mode.
 
 Every turn of every linked harness runs as its owner runs that harness in a terminal: a card run, a
 fix round and a conversation alike, with their settings, hooks, plugins, MCP servers and permission
@@ -2348,7 +2324,7 @@ be decided again. A harness can push with that login too, outside the agent's ru
 
 ### D-168: The desktop app is Electron, shows the server's page and holds the agent
 
-Status: Accepted 2026-12-01 in #354 (the app, its agent, one-click pairing) and #357 (the local channel, live output). Proposed 2026-11-30 in #332. It changes D-004 and D-093.
+Status: Accepted 2026-12-01 in #354 (the app, its agent, one-click pairing) and #357 (the local channel, live output). Proposed 2026-11-30 in #332. It changes D-004 and D-093. Changed for R-082: a folder picked in the app's window connects at once (D-177).
 
 WebChat ships an Electron app for macOS, Windows and Linux. Its window shows the page of the one
 WebChat its owner runs, at a built-in address, and it runs the agent as a child process, since
@@ -2378,8 +2354,6 @@ drafts nothing. Only an adapter that can show it runs such a turn offers `talk`:
 one conversation per chat. Why: an agent that obeyed a teammate would run as its owner (D-165), and
 the owner's own turn reads what teammates wrote. Cost: chat text reaches the harness's AI provider,
 with what Claude Code adds of the owner's account, such as their email.
-
-## Superseded
 
 ### D-028: No leaving or removal before key rotation
 
@@ -2676,6 +2650,7 @@ its buttons do not. Before the chats load, and on the offline page, a 40-pixel s
 Windows and Linux keep the system's bar. Why: one bar in the page's own colors, as other Mac apps
 draw, with history and the sidebar at hand. Cost: a new app showing a page from before this change
 has no drag strip and the traffic lights sit over the rail, so the server ships first.
+
 ### D-184: Every request names its model and effort
 
 Status: Accepted 2026-12-03 in #393.
@@ -2690,9 +2665,9 @@ in `CLAUDE_MODELS` and an agent release. A saved favorite with an old alias stop
 
 ### D-185: Any folder joins as a workspace, listed to its owner sealed
 
-Status: Accepted 2026-12-03 in #392, for R-085. It changes D-101 and D-103.
+Status: Accepted 2026-12-03 in #392, for R-085. It changes D-101 and D-103. Changed in #419: New project is the only way a folder joins (D-193).
 
-A folder the owner picks, in the pane's Add folder or the desktop app, always joins as a
+A folder the owner picks for New project (D-193), in the page or the desktop app, always joins as a
 workspace: a random id under `workspaces/`, never tied to a team's repository. Only a clone, a checkout picked
 through **Use my folder…** (D-108), or an approved request that names a repository from `webchat-agent connect` in its first checkout, makes
 that repository's `repos/` mark, which card runs, pulls and clones use. Any other approved folder is a
@@ -2775,6 +2750,7 @@ the agent's answers and its command line. The agent's `laptop` data folder, the 
 the prompts the agent writes for a harness keep "laptop". Why: an agent also runs on a desktop or a
 server, and Add folder, New project and the approval banners name the place a folder lives. Cost:
 code and screens use two words for one thing, as D-188 does, and the README still says "laptop".
+
 ### D-193: A project names one or more folders on one machine
 
 Status: Accepted 2026-12-03 in #419, for R-088. It changes D-185.
@@ -2927,7 +2903,6 @@ seven rule lines relied on, and 151 comments that named proposal files folded in
 
 Cost: the check reads the first word only, so it cannot tell a built decision from a Proposed one.
 It does not check D-090's 12 lines, which every entry keeps since #465.
-It does not check D-090's 12 lines, which 46 entries exceed.
 
 ### D-204: The repository lives in Hzxon-Organization, and main takes merges through a queue
 
