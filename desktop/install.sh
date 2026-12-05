@@ -2,7 +2,7 @@
 # Installs the WebChat desktop app from the release this script came with (R-081). The release job
 # writes the release's address, which ends in its tag, over @BASE@.
 #
-#   curl -fsSL https://github.com/Hzxon/webchat/releases/latest/download/install-desktop.sh | sh
+#   curl -fsSL https://github.com/Hzxon-Organization/webchat/releases/latest/download/install-desktop.sh | sh
 #
 # The app goes into ~/Applications, so it installs as you, with no password, like the agent (D-166).
 set -eu

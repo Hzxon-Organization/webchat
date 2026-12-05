@@ -35,5 +35,5 @@ linux:
 # The update feed: the GitHub release's latest*.yml files.
 publish:
   provider: github
-  owner: Hzxon
+  owner: Hzxon-Organization
   repo: webchat

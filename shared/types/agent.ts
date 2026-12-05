@@ -153,7 +153,7 @@ export interface SetupState {
 export const SKILL_NAME = /^[\w-][\w.-]{0,63}$/;
 
 /** Where each release's agent files are: the install line and the agent's updater both read them here, never from the server (D-154). */
-export const AGENT_RELEASES = 'https://github.com/Hzxon/webchat/releases/download';
+export const AGENT_RELEASES = 'https://github.com/Hzxon-Organization/webchat/releases/download';
 
 /**
  * A coding agent's half of a pairing (R-030, D-093): the keys and login key of the account its

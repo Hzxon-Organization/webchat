@@ -7,7 +7,7 @@
 <p align="center">End-to-end encrypted chat for students who run several group projects at once.</p>
 
 <p align="center">
-  <a href="https://github.com/Hzxon/webchat/releases/latest"><strong>Download</strong></a> ·
+  <a href="https://github.com/Hzxon-Organization/webchat/releases/latest"><strong>Download</strong></a> ·
   <a href="#install">Install</a> ·
   <a href="docs/security.md">Security</a>
 </p>
@@ -26,13 +26,13 @@ Everything you write is encrypted in your browser. The server stores and relays 
 On Mac or Linux, in a terminal:
 
 ```bash
-curl -fsSL https://github.com/Hzxon/webchat/releases/latest/download/install-desktop.sh | sh
+curl -fsSL https://github.com/Hzxon-Organization/webchat/releases/latest/download/install-desktop.sh | sh
 ```
 
 On Windows, in PowerShell:
 
 ```powershell
-irm https://github.com/Hzxon/webchat/releases/latest/download/install-desktop.ps1 | iex
+irm https://github.com/Hzxon-Organization/webchat/releases/latest/download/install-desktop.ps1 | iex
 ```
 
 ### Coding agent on your laptop

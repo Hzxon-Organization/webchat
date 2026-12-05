@@ -371,23 +371,6 @@ them hides the chip with no error, and a change of scale would show a wrong shar
 Done when the agent reads the share from a documented source, such as the SDK's `usage_report`, or
 a test runs the installed Claude Code and fails when the line no longer holds both windows.
 
-### K-105: Pull requests merge behind main despite the strict rule
-
-Status: Running. #466 moves CI to GitHub's runners, which ends the queue behind the bypasses. The
-owner removes the bypass once runs stop queueing.
-
-Main's ruleset requires `checks` to pass on a branch that holds the newest main (D-076). That rule
-is the only gate that catches two pull requests which pass alone and break together. Since it was
-turned on, on 2026-11-17, 11 pull requests still merged behind main: #318, #329, #331, #332, #333,
-#335, #340, #341, #342, #407 and #423. The ruleset gives the admin role `bypass_mode:
-pull_request`, which is the only way to do that. None broke main, but nothing checked.
-
-Fix: remove the admin bypass from "Protect main", or keep it for emergencies only and say so in
-AGENTS.md step 5: the owner presses Update branch and waits for `checks` before merging.
-
-Done when: the query below finds no pull request merged behind main after the change.
-`git merge-base --is-ancestor <squash>^ <head>` fails for each pull request that merged behind.
-
 ### K-106: Every new agent test module edits the same two lists
 
 Status: Ready.
@@ -470,22 +453,6 @@ place where a request waits? Or does Add Member, which already finds anyone on t
 cover it, so the design drops the code?
 
 Done when the owner picks one, and the design or a new R-item follows.
-
-### Q-9: Should WebChat move to an organization for the merge queue?
-
-Status: Idea. Needs the owner's decision.
-
-Without a merge queue, each merge puts every open pull request behind. 167 of 457 pull requests
-(36%) merged main by hand, 236 times in all, and 81 of those merges conflicted. A merge queue tests
-each pull request on top of the ones ahead of it and merges only those that pass. ci.yml already
-listens for `merge_group`. D-076 says only an organization's repository gets one.
-
-Cost: the move changes the repository's address. `AGENT_RELEASES` is pinned in the program (D-154),
-so agents need a release before the move. Release Please, the self-hosted runners and the deploy
-path need checking. GitHub redirects the old address, but a pinned address should not rely on it.
-
-Answer when: the owner decides. A yes becomes a decision and an R item. It would also settle K-105,
-since the queue replaces the strict rule.
 
 ## Dropped
 
@@ -787,3 +754,5 @@ Done when: `npm audit` reports no picomatch advisory.
 | R-090: Connect a local folder to a team, for yourself only (D-196) | #444 |
 | R-092: Attach photos and files to a coding agent's question (D-197) | #447 |
 | K-93: Every decision entry fits D-090's 12 lines, counted with its status line | #465 |
+| Q-9: Move to an organization for the merge queue? Yes, to Hzxon-Organization (D-204) | #467 |
+| K-105: Pull requests merged behind main through the admin bypass: CI on GitHub's runners, a merge queue, no bypass (D-137, D-204) | #466, #467, #468 |
