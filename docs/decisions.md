@@ -2973,3 +2973,15 @@ related id is code says to mark it Done. Why: a draft for work main already does
 since `related` named only cards, decisions and pull requests. Cost: the path is checked only at
 the turn; a later rename leaves the Checked line naming a file that is gone.
 Instead of: a `done` verdict, which repeats duplicate-plus-path and still leaves conflict-with-code to the path form.
+
+### D-209: A release stays a draft until its files are on it
+
+Status: Accepted 2026-12-05 in #483, for K-118.
+
+Release Please creates each release as a draft with its tag (`draft` and `force-tag-creation` in
+`release-please-config.json`). A `publish` job in `release-please.yml` publishes it and marks it
+latest once the agent and desktop jobs end, even when one failed. Why: 0.31.0 went public two
+minutes before its `latest-mac.yml`, and a 0.30.0 app that checked then said it could not reach
+GitHub. The desktop updater and the install lines follow the latest release, so a release without
+its files broke both. Cost: a release reaches users only after its slowest build, about 4 minutes.
+Instead of: treating a missing feed file as no update in the app, which still left the install lines broken.
