@@ -736,3 +736,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-1: The iOS 16.4 banner hides once a Bark phone is linked | #228 |
 | K-81: A scratch copy's `.git` is made anew before each move, with hooks and fsmonitor off, so nothing the model wrote there runs | #321 |
 | K-108: D-076 says what main's ruleset does: the id check in ci.yml and the merge queue (D-204); a review of the roadmap and decisions against main | #474 |
+| K-116: auto-queue starts again under an Actions event policy, and its App key lives in a main-only environment (D-205) | #480 |
