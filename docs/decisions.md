@@ -1965,22 +1965,19 @@ a live connection (D-004), so one look and one correction per run is what fits.
 Cost: a run makes up to 240 sealed messages in the owner's chat with the agent, which Safari shows
 as notifications (D-047). A paused run holds its card and worktree for up to 7 days.
 
-### D-137: CI runs on the owner's own machines
+### D-137: CI runs on GitHub's runners, and only deploy on the owner's
 
-Status: Accepted 2026-11-13 in #211, changed in #213, #215 and #216.
+Status: Accepted 2026-11-13 in #211, changed in #213, #215, #216 and #466.
 
-The checks and the id checks run on either of two self-hosted GitHub Actions runners: a Linux server
-(`self-hosted`, `linux`) and the owner's Mac (`self-hosted`, `macOS`). Release Please runs on the
-Linux server only. A newer push cancels the older CI and id-check runs of a pull request, and of
-main, so a burst of merges tests only the newest commit and finding the merge that broke main takes
-a bisect. Self-hosted runners use none of the account's Actions minutes. The agent's release builds
-run there too: macOS on Apple silicon on the Mac, Linux x64 on the server. The locked room's
-real-room job is gone with the room (D-166).
+Every job runs on GitHub's runners: the checks, `overlap`, `claim-tag`, Release Please and the
+release builds of the agent and the desktop app. Only `deploy` runs on the owner's Linux runner,
+whose container shares a folder with the server (D-170). A newer push cancels the older runs of a
+pull request and of main, so finding the merge that broke main takes a bisect.
 
-Cost: each runner takes one job at a time, and CI waits while both are down. A runner runs whatever
-a pull request's branch holds; the Mac runs jobs as the owner, with their files and keys in reach.
-macOS's room is checked only by unit tests and by hand. Intel Macs and ARM Linux get no agent. The
-root-run release file for users' laptops is built on the Mac that runs pull requests' branches.
+Why: the owner's two runners took one job each, so pull requests queued, and the owner merged
+before checks finished 90 times in a month (K-105). They were chosen when the private repository
+ran out of Actions minutes; the repository is public now, and GitHub's runners cost it nothing.
+They also kept pull requests' code off the owner's Mac, which held their files and keys.
 
 ### D-138: A run shows its plan first, and the owner's go or words redirect it
 

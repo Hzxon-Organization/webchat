@@ -14,8 +14,8 @@ permissions:
 
 jobs:
   release-please:
-    # The owner's Linux server, which holds nothing else of value (D-137).
-    runs-on: [self-hosted, linux]
+    # GitHub's runner, so the write token never reaches the owner's machines (D-137).
+    runs-on: ubuntu-latest
     steps:
       # Pinned to a commit, because a moved tag would run other code with
       # write access to the repository.
@@ -28,8 +28,7 @@ jobs:
   # Builds the agent as one file per OS and processor, with Node inside, each on its own kind of
   # machine, where it must print the release before it ships with its checksum. One of them also
   # adds the install script, with this release's address (D-155).
-  # Only the owner's two runners build, since the account has no Actions minutes, so Intel Macs and
-  # ARM Linux get no file (D-137).
+  # GitHub's runners build, never the owner's machines (D-137). Intel Macs and ARM Linux get no file yet.
   agent:
     needs: release-please
     if: needs.release-please.outputs.created == 'true'
@@ -38,8 +37,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: [self-hosted, macos, arm64], file: webchat-agent-darwin-arm64 }
-          - { runner: [self-hosted, linux, x64], file: webchat-agent-linux-x64 }
+          - { runner: macos-latest, file: webchat-agent-darwin-arm64 }
+          - { runner: ubuntu-latest, file: webchat-agent-linux-x64 }
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -48,9 +47,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 26
-          # Only on GitHub's own machines: a self-hosted runner keeps ~/.npm between jobs, and its
-          # upload of that cache to GitHub hung a job on the Mac runner.
-          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
+          cache: npm
       - run: npm ci
       - run: npm run build:agent
       - env:
