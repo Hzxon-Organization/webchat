@@ -98,21 +98,6 @@ make each module set up what it needs.
 Done when: a new agent test module needs no change to `test/agent.test.ts`, `npm test` passes, and
 running any one module alone passes.
 
-### K-107: Two flaky tests have failed main
-
-Status: Ready.
-
-Both failed ci.yml runs on main were flakes, not breaks. #81's tree was the same tree its pull
-request passed on, and a crypto test failed ("messages decrypt only unchanged, with their original
-metadata, from their real sender"). #153 failed in `test/agent.test.ts` after 15.3 s against the
-15 s `--test-timeout`; the same commit passed 21 of 21 locally, twice. A red main that is noise
-teaches people to ignore red.
-
-Fix: give the slow agent test its own time limit or make it faster, never a larger global limit.
-Find why the crypto test failed from #81's run log.
-
-Done when: each test runs 20 times on the runner without a failure.
-
 ## Ideas
 
 ### R-102: The board check's test set sets the budget on a board near it
@@ -785,3 +770,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | R-098: A test set for the board check, `npm run eval:board`, whose first runs found K-120 and K-121 (D-210) | #487 |
 | K-120: A run's check says a card is open unless Done, Fixed or Dropped, so an open Idea that covers it makes it stale | #489 |
 | K-121: The new card form gets a draft for a duplicate too, with its verdict and the card that covers it | #489 |
+| K-107: Both flakes were fixed before the claim: the K-66 test catches its windows' late `serve()` rejection, which failed the whole file, not the 15 s limit (#171), and the e2ee test flips a ciphertext character that always carries data (#194). No ci.yml run on main has failed since | #171, #194, #490 |
