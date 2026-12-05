@@ -48,9 +48,8 @@ describe('claiming an item that another claim takes at the same time', () => {
     await sh('git', ['init', '-q', '--bare', '-b', 'main', origin]);
     const seed = path.join(root, 'seed');
     await sh('git', ['clone', '-q', origin, seed]);
-    await fs.mkdir(path.join(seed, 'docs/roadmap'), { recursive: true });
-    await fs.writeFile(path.join(seed, 'docs/roadmap/K-12.md'), '### K-12: Sums are off\n\nStatus: Open.\n');
-    await fs.writeFile(path.join(seed, 'docs/roadmap.md'), '');
+    await fs.mkdir(path.join(seed, 'docs'), { recursive: true });
+    await fs.writeFile(path.join(seed, 'docs/roadmap.md'), '### K-12: Sums are off\n\nStatus: Open.\n');
     await fs.writeFile(path.join(seed, 'docs/decisions.md'), '');
     await git(seed, 'add', '.');
     await git(seed, 'commit', '-q', '-m', 'Start');
@@ -106,7 +105,7 @@ describe('claiming an item that another claim takes at the same time', () => {
     const dir = path.join(root, 'late');
     await sh('git', ['clone', '-q', origin, dir]);
     await git(dir, 'switch', '-q', '-c', 'claude/k14-late');
-    await fs.writeFile(path.join(dir, 'docs/roadmap/K-14.md'), '### K-14: Totals are off\n\nStatus: Ready.\n');
+    await fs.appendFile(path.join(dir, 'docs/roadmap.md'), '\n### K-14: Totals are off\n\nStatus: Ready.\n');
     await fs.mkdir(path.join(root, 'late-bin'));
     await fs.writeFile(path.join(root, 'late-bin/gh'), OLD_CLAIM_GH, { mode: 0o755 });
     const env = { ...process.env, ...ALICE, PATH: `${path.join(root, 'late-bin')}:${process.env.PATH}` };

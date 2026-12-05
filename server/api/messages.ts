@@ -70,8 +70,8 @@ export function messagesRoutes(router: Router, { db, push, files, config, sweepF
 
   /**
    * An address to upload one file's ciphertext to, for a member of the chat (R-005, D-123). Any
-   * member client can use it, a page or an agent. The limits keep a Hobby Blob store from being
-   * blocked: a month's uploads and the bytes stored, for the server and for each person.
+   * member client can use it, a page or an agent. The limits keep one looping client from filling
+   * the disk: a month's uploads and the bytes stored, for the server and for each person.
    */
   router.post('/conversations/:id/files', requireAuth, async (req, res) => {
     if (!files) throw new HttpError(404, 'This server keeps no files.', 'files_off');

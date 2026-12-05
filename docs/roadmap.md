@@ -5,30 +5,6 @@ step 3 of "How to work here" in AGENTS.md says (D-163).
 
 ## Running
 
-### Q-6: How does a pull request get tested on the main it lands on?
-
-Status: Running. Raised 2026-11-17 from the parallel work design. The owner chose the second way that day, and #262 set it in main's ruleset. The day's measurement is still open.
-
-CI checks a pull request against the main it started from, and nothing checks it again after main
-moves (D-076). The overlap gate (R-049) and the wait edge
-(R-048) keep runs apart, but nothing proves they did: two pull requests
-that clash in a way neither sees still pass and both merge. D-076 records that GitHub's merge
-queue needs a repository an organization owns.
-
-The ways to answer it:
-
-- Move the repository to an organization and turn on the merge queue. Which plans offer the queue,
-  and for which repositories, is not checked.
-- Protect main with "require branches to be up to date". Each pull request then merges main and
-  runs CI again before it lands, one at a time. Which plans offer this for a private repository is
-  not checked.
-- The agent lands cards in a row: before a card's pull request merges, its own run merges main,
-  runs the checks again and retakes its screenshots if client files changed, and only that commit
-  merges. This needs no GitHub plan, and holds only for cards the agent runs.
-
-Answered when one way is chosen, its cost on the self-hosted runners is measured for a day with
-ten open pull requests, and a card or a settings change carries it out.
-
 ## Ready
 
 ### R-014: Cards for pasted pull request links
@@ -39,9 +15,9 @@ Why: a pasted `github.com/.../pull/N` link renders as bare text (`linkify` in
 `client/src/components/format.tsx`). Students paste links all day and have to open each one to see
 whether it is reviewed or merged.
 
-Scope: after decrypting a message, the page spots pull request links and asks a new endpoint,
-`GET /api/github/pull`, for the title and status, with the viewer's own token. The server caches the
-answer for a minute. The card shows the same tags as the pane.
+Scope: after decrypting a message, the page spots pull request links and asks
+`GET /api/github/pulls/:owner/:name/:number` (R-096) for the title and status, with the viewer's own
+token. That route keeps nothing today; the server caches the answer for a minute. The card shows the same tags as the pane.
 
 Constraint: the server learns which pull request a viewer looked up. List that in docs/security.md
 and in D-020. Without a connected account, the link stays a plain link.
@@ -54,8 +30,8 @@ Why: a review submitted as "Comment" moves neither `reviewDecision` nor the conv
 count that `PULL_FIELDS` in `server/github.ts` reads, so the author hears nothing. Student teams
 leave this kind of review often. Not yet confirmed against GitHub.
 
-Scope: add `reviews(last: 1) { totalCount nodes { state author { login } } }` to the query, and
-report a `commented` event when the count grows and the newest review is by someone else. Also
+Scope: `PULL_FIELDS` already reads `latestReviews`, but only for `approvedBy`. Add
+`reviews(last: 1) { totalCount nodes { state author { login } } }` to the query, and report a `commented` event when the count grows and the newest review is by someone else. Also
 report a comment by someone else when two comments arrive between polls and the newest is the
 user's own (`comparePulls` only looks at the last commenter).
 
@@ -86,10 +62,10 @@ Constraints:
 - The server counts uploads and stored bytes and refuses a new upload before either limit of D-123.
 - No scheduler: the server refuses a download address for a file older than 7 days, and deletes expired ciphertext when it next gives an upload address.
 - No scan on the server: it holds only ciphertext (D-014). docs/security.md says that nobody scans files and that the checks above catch a wrong type, not malware inside an allowed one.
-- The Content Security Policy must allow the storage hosts in `connect-src` and `blob:` in `img-src`, in `server/app.ts` (D-009).
+- The Content Security Policy keeps `blob:` in `img-src`, in `server/app.ts` (D-009).
 - The server learns who uploaded a file, to which chat, when and how large, and the storage service holds the ciphertext. D-020 and docs/security.md list that.
 - A new `files` table ties each file to its chat, in a new migration (D-010). The upload does not go through `request`, whose timer would cut a slow upload after a minute (D-077).
-- Tests run against a fake storage service and check that no plain text and no key reaches it (D-036).
+- Tests check that no plain text and no key reaches `FILES_DIR` or the database (D-036).
 
 Needs D-123.
 
@@ -104,6 +80,38 @@ Done when, with two accounts that share a chat, one sending and the other receiv
 7. A file older than 7 days gets no download address either. Its ciphertext is gone after the next upload, and its message still shows the name and the preview.
 8. Deleting the chat deletes its stored files.
 9. docs/security.md and D-020 list what the server and the storage service see, and say that nobody scans files.
+
+### K-106: Every new agent test module edits the same two lists
+
+Status: Ready.
+
+`test/agent.test.ts` is 79 lines, yet it was in 101 conflicting pairs of open pull requests and in
+16 merges of main that conflicted. Each new `test/agent*.ts` module adds an import and a
+`xxxTests(w)` call at the end of the same two lists. It is the pattern D-106 removed from
+`docs/roadmap.md`.
+
+Fix: `test/agent.test.ts` loads the modules that export tests by a glob, sorted by name, so a new
+module never edits it. Check first whether the order matters: the modules share one `World`, and a
+single test run alone with `--test-name-pattern` failed for want of earlier setup. If it matters,
+make each module set up what it needs.
+
+Done when: a new agent test module needs no change to `test/agent.test.ts`, `npm test` passes, and
+running any one module alone passes.
+
+### K-107: Two flaky tests have failed main
+
+Status: Ready.
+
+Both failed ci.yml runs on main were flakes, not breaks. #81's tree was the same tree its pull
+request passed on, and a crypto test failed ("messages decrypt only unchanged, with their original
+metadata, from their real sender"). #153 failed in `test/agent.test.ts` after 15.3 s against the
+15 s `--test-timeout`; the same commit passed 21 of 21 locally, twice. A red main that is noise
+teaches people to ignore red.
+
+Fix: give the slow agent test its own time limit or make it faster, never a larger global limit.
+Find why the crypto test failed from #81's run log.
+
+Done when: each test runs 20 times on the runner without a failure.
 
 ## Ideas
 
@@ -175,8 +183,9 @@ keeps their copy.
 
 Status: Idea.
 
-The server cannot search encrypted text. Search has to run in the page over decrypted messages, so
-the history must be loaded or kept on the device, for example in IndexedDB.
+The server cannot search encrypted text. A chat can already search its loaded messages (#295).
+What is missing is search across chats and over history not yet loaded, which must then be loaded
+or kept on the device, for example in IndexedDB.
 
 ### R-009: Threads
 
@@ -187,11 +196,12 @@ whether quotes are enough for students before building threads.
 
 ### R-011: Typing indicators and instant presence
 
-Status: Ready.
+Status: Idea.
 
 Presence comes from check-ins: a person counts as online for a minute after a check-in from a tab
-they were looking at. A tab open in the background does not keep them online. Typing indicators need
-a faster channel than check-ins (D-004).
+they were looking at. A tab open in the background does not keep them online. Typing indicators
+could ride the ring of D-201: a typing state would have to change the sync fingerprint, and each
+ring costs a check-in.
 
 ### R-012: Voice and video calls
 
@@ -217,38 +227,13 @@ Why: the agents window design (the Claude Design canvas, artboards Main and Mode
 controls that the page could not drive. The agent has no message for them, so #298 left
 them out instead of showing controls that do nothing.
 
-Scope:
+Scope: the folder browser, effort and switching setup are done (D-153, D-162). What is left is a
+new folder by cloning: the owner clones a project's repository on a laptop from New project
+(D-193), without a run or a question waiting for it. Today `askClone` needs one.
 
-- A folder browser for Add folder: done another way. Choose folder sends the owner's signed
-  `pick`, and the runner opens the laptop's own folder window (Finder, or zenity on Linux). The
-  folder picked files a connect request, which the owner still approves
-  (D-153). It needs someone at the laptop.
-- New folder by cloning: the owner clones a project's repository on a laptop from Add folder,
-  without a run or a question waiting for it. Today `askClone` needs one.
-- Effort for a session's model, as the picker's third column shows it: a signed `effort` field
-  on `prompt` and `reply`, which the harness adapters pass on where the harness takes one. Done:
-  Claude Code takes `--effort`, Codex each model's efforts as it lists them, and the picker shows
-  only the picked model's. The permission mode moved to the shield under the ask box
-  (D-162).
-- Switching a running session between the owner's own setup and restricted: done by a hand over
-  to the same harness (D-162).
-
-Done when: each of these works from the window, signed where it changes what runs, and the
-rules files name the new fields.
+Done when: cloning works from the window, signed, and the rules files name the new fields.
 
 ## Known issues
-
-### K-1: The iOS 16.4 banner stays after Bark is linked
-
-Status: Idea. Found by the owner on an iPhone before iOS 16.4. #159 fixed it and was reverted in #169.
-
-On iOS before 16.4 the sidebar always shows "Notifications on iPhone need iOS 16.4. Tap to get alerts through the Bark app instead." It stays after the user links Bark and their alerts already arrive through it. A warning that never goes away teaches people to ignore the banner, and it suggests that their alerts are broken when they are not.
-
-Cause: `AlertSetupBanner` in `client/src/components/Sidebar.tsx` shows the warning while `push.permission !== 'granted'`. That can never change on these phones, which have no Web Push (`oldIos` in `client/src/push.ts`). The page never asks whether Bark is linked. Only `NotificationDialog` fetches `GET /api/bark` (`BarkDTO`), and only while the dialog is open (D-054).
-
-Fix: on iOS before 16.4, the page fetches the Bark state, or keeps the dialog's answer in the store, and hides the warning once `link.devices` has at least one phone. While Bark is linked but no phone has registered, the warning stays, since nothing reaches the user yet. Other browsers keep their banner, and the alert sound banner is unchanged.
-
-Done when: an iOS 15 user agent with a linked Bark device shows no notification warning, one without a link or device still shows it, and a test proves both.
 
 ### K-80: A reverted run's card stays Done
 
@@ -266,22 +251,6 @@ moves.
 
 Done when: a merged revert of a card's pull request reopens the card, and a test proves it.
 
-### K-81: A conversation's scratch copy keeps its git folder where the model writes
-
-Status: Idea. Raised 2026-11-10 by the security audit in #185.
-
-A conversation's turn runs in a scratch repository in the temp folder (D-102). Its `.git` folder
-sits inside the folder the harness's shell may write. Between turns the plugin runs `git fetch`
-there with hooks on, and `git checkout -f` with hooks off, outside the sandbox. Both read that
-repository's config, so a `core.fsmonitor` or a hook the model wrote there would run as the owner.
-Claude Code's sandbox appears to protect `.git/config` and `.git/hooks`, which the audit did not
-confirm, so this is defense in depth.
-
-Done when the scratch copy's git folder lives outside the shell's writable area, such as in the
-plugin's data folder, and the plugin runs git there with `--git-dir` and `--work-tree`, as
-`worktreeGit` does for a card's worktree. A test plants a config in the scratch folder and shows
-that nothing runs.
-
 ### K-90: The agent's overlap gate misses renamed files and files past 100
 
 Status: Idea. Found on 2026-11-30 by the review that fixed the same gap in the `overlap` check.
@@ -297,34 +266,15 @@ check reads such a list again from REST (`scripts/overlap.ts`). The agent does n
 Done when: the gate counts a renamed file's old path on both sides and reads a list of 100 files
 again, as the check does, and a test shows that a draft which renamed a file holds its old path.
 
-### K-91: Astryx screens still lay out with raw `<div>` elements
+### K-94: 58 corners use raw pixels instead of `--radius`
 
 Status: Idea. Found on 2026-11-30 in a review of main at 760f0ee.
 
-Why: the Astryx block in AGENTS.md says "No <div>", since components handle layout and spacing,
-and no raw hex colors. R-053 moved every screen to Astryx. Yet 20 of the 33 components that import
-Astryx still render raw `<div>` elements, 138 in all, most in `AgentsView.tsx` (20) and
-`AgentThread.tsx` (16). `MembersDialog.tsx` wraps its header and body in `<div className=…>` inside
-an Astryx `Dialog`, and `HarnessLogo` fills Claude Code's mark with `#D97757`. A session that
-follows the block's self-check on a small change must then rewrite the whole screen, or leave the
-rule broken.
-
-What: D-129 keeps message bubbles, the reaction tray, board cards and doc sections in their own
-markup, so those stay. The rest moves to Astryx layout components and tokens, one area per pull
-request, as R-053 went.
-
-Done when: outside the markup D-129 keeps, no component that imports Astryx renders a raw `<div>`
-or a hex color, and each area moved is checked at desktop width and 375 pixels in light and dark
-mode.
-
-### K-94: 46 corners use raw pixels instead of `--radius`
-
-Status: Idea. Found on 2026-11-30 in a review of main at 760f0ee.
-
-Why: `.claude/rules/client.md` says every corner uses `--radius` (D-083). But 46 `border-radius`
-values under `client/src/styles/` are raw pixels, against 68 that use the token. Board lanes take
+Why: `.claude/rules/client.md` says every corner uses `--radius` (D-083). But 55 `border-radius`
+values under `client/src/styles/` are raw pixels, against 64 that use the token, and 3 more sit in
+`.module.css` files (`NewProject`, `Switch`, `Agents`). Board lanes take
 12px, cards 10px and chips 11px (`board.css`), and `github.css`, `agents.css`, `chat.css`,
-`layout.css`, `docs.css`, `encryption.css` and `late.css` hold the rest. A change to `--radius`
+`layout.css`, `base.css`, `docs.css`, `encryption.css` and `late.css` hold the rest. A change to `--radius`
 (6px, in `base.css`) leaves all of them as they are, so the rule describes a page the CSS does not
 build.
 
@@ -397,51 +347,6 @@ them hides the chip with no error, and a change of scale would show a wrong shar
 Done when the agent reads the share from a documented source, such as the SDK's `usage_report`, or
 a test runs the installed Claude Code and fails when the line no longer holds both windows.
 
-### K-106: Every new agent test module edits the same two lists
-
-Status: Ready.
-
-`test/agent.test.ts` is 79 lines, yet it was in 101 conflicting pairs of open pull requests and in
-16 merges of main that conflicted. Each new `test/agent*.ts` module adds an import and a
-`xxxTests(w)` call at the end of the same two lists. It is the pattern D-106 removed from
-`docs/roadmap.md`.
-
-Fix: `test/agent.test.ts` loads the modules that export tests by a glob, sorted by name, so a new
-module never edits it. Check first whether the order matters: the modules share one `World`, and a
-single test run alone with `--test-name-pattern` failed for want of earlier setup. If it matters,
-make each module set up what it needs.
-
-Done when: a new agent test module needs no change to `test/agent.test.ts`, `npm test` passes, and
-running any one module alone passes.
-
-### K-107: Two flaky tests have failed main
-
-Status: Ready.
-
-Both failed ci.yml runs on main were flakes, not breaks. #81's tree was the same tree its pull
-request passed on, and a crypto test failed ("messages decrypt only unchanged, with their original
-metadata, from their real sender"). #153 failed in `test/agent.test.ts` after 15.3 s against the
-15 s `--test-timeout`; the same commit passed 21 of 21 locally, twice. A red main that is noise
-teaches people to ignore red.
-
-Fix: give the slow agent test its own time limit or make it faster, never a larger global limit.
-Find why the crypto test failed from #81's run log.
-
-Done when: each test runs 20 times on the runner without a failure.
-
-### K-108: D-076 says what main's ruleset never did
-
-Status: Ready.
-
-D-076 says main's ruleset requires the checks on a branch that holds the newest main. Its history
-shows `strict=false` from 2026-11-14 to 2026-11-17, when it was turned on. D-076 also names
-`doc-ids.yml`, which does not exist: the id check runs inside ci.yml.
-
-Fix: rewrite D-076 in place to the current state: strict since 2026-11-17, the id check in ci.yml,
-and the bypass K-105 decides.
-
-Done when: D-076 matches `gh api repos/Hzxon/webchat/rulesets/27266595` and `.github/workflows/`.
-
 ## Open questions
 
 ### Q-2: One community per deployment?
@@ -481,6 +386,26 @@ cover it, so the design drops the code?
 Done when the owner picks one, and the design or a new R-item follows.
 
 ## Dropped
+
+### K-91: Astryx screens still lay out with raw `<div>` elements
+
+Status: Dropped on 2026-12-05. D-181 (#388) removed Astryx, and its "No <div>" rule with it. Found on 2026-11-30 in a review of main at 760f0ee.
+
+Why: the Astryx block in AGENTS.md says "No <div>", since components handle layout and spacing,
+and no raw hex colors. R-053 moved every screen to Astryx. Yet 20 of the 33 components that import
+Astryx still render raw `<div>` elements, 138 in all, most in `AgentsView.tsx` (20) and
+`AgentThread.tsx` (16). `MembersDialog.tsx` wraps its header and body in `<div className=…>` inside
+an Astryx `Dialog`, and `HarnessLogo` fills Claude Code's mark with `#D97757`. A session that
+follows the block's self-check on a small change must then rewrite the whole screen, or leave the
+rule broken.
+
+What: D-129 keeps message bubbles, the reaction tray, board cards and doc sections in their own
+markup, so those stay. The rest moves to Astryx layout components and tokens, one area per pull
+request, as R-053 went.
+
+Done when: outside the markup D-129 keeps, no component that imports Astryx renders a raw `<div>`
+or a hex color, and each area moved is checked at desktop width and 375 pixels in light and dark
+mode.
 
 ### R-056: A session cites a proposed decision before the board numbers it
 
@@ -786,3 +711,7 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-109: `claim-tag` failed when the last claim tag was another branch's: the test is an `if`, so only a failed push fails | #470 |
 | K-111: A hung release build held its runner for six hours: each release and desktop job sets `timeout-minutes`, but the call of `desktop.yml`, which cannot | #470 |
 | K-112: Only review kept actions pinned to a commit: the owner turned on `sha_pinning_required` | #471 |
+| Q-6: How a pull request is tested on the main it lands on: the merge queue (D-204) | #467 |
+| K-1: The iOS 16.4 banner hides once a Bark phone is linked | #228 |
+| K-81: A scratch copy's `.git` is made anew before each move, with hooks and fsmonitor off, so nothing the model wrote there runs | #321 |
+| K-108: D-076 says what main's ruleset does: the id check in ci.yml and the merge queue (D-204); a review of the roadmap and decisions against main | #474 |
