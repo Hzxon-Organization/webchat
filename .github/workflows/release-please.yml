@@ -16,12 +16,23 @@ jobs:
   release-please:
     # GitHub's runner, so the write token never reaches the owner's machines (D-137).
     runs-on: ubuntu-latest
+    # The queue App's key lives here, and only main may use it (D-205).
+    environment: queue
     timeout-minutes: 5
     steps:
+      # An App's token, because GitHub starts no workflow for what GITHUB_TOKEN causes, so a release
+      # pull request opened with it would never run the checks the merge queue requires (K-117).
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app
+        with:
+          client-id: ${{ vars.QUEUE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.QUEUE_APP_PRIVATE_KEY }}
       # Pinned to a commit, because a moved tag would run other code with
       # write access to the repository.
       - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         id: release
+        with:
+          token: ${{ steps.app.outputs.token }}
     outputs:
       created: ${{ steps.release.outputs.release_created }}
       tag: ${{ steps.release.outputs.tag_name }}
