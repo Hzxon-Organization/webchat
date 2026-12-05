@@ -19,6 +19,9 @@ name: overlap
 on:
   pull_request:
     types: [opened, reopened, synchronize, edited, ready_for_review]
+  # The merge queue waits for every required check, so this one must report there too. It has no
+  # pull request to compare, and a skipped job counts as passed (D-204).
+  merge_group:
 
 # The check reads other pull requests through the API and never checks out or runs their code. What
 # it runs is this pull request's own scripts/overlap.ts, which the owner reviews as any change.
@@ -33,6 +36,7 @@ concurrency:
 
 jobs:
   overlap:
+    if: github.event_name == 'pull_request'
     # GitHub's runners, as ci.yml (D-137). It needs `gh`, which they have.
     runs-on: ubuntu-latest
     timeout-minutes: 5

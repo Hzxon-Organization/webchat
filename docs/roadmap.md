@@ -486,22 +486,6 @@ cover it, so the design drops the code?
 
 Done when the owner picks one, and the design or a new R-item follows.
 
-### Q-9: Should WebChat move to an organization for the merge queue?
-
-Status: Idea. Needs the owner's decision.
-
-Without a merge queue, each merge puts every open pull request behind. 167 of 457 pull requests
-(36%) merged main by hand, 236 times in all, and 81 of those merges conflicted. A merge queue tests
-each pull request on top of the ones ahead of it and merges only those that pass. ci.yml already
-listens for `merge_group`. D-076 says only an organization's repository gets one.
-
-Cost: the move changes the repository's address. `AGENT_RELEASES` is pinned in the program (D-154),
-so agents need a release before the move. Release Please, the self-hosted runners and the deploy
-path need checking. GitHub redirects the old address, but a pinned address should not rely on it.
-
-Answer when: the owner decides. A yes becomes a decision and an R item. It would also settle K-105,
-since the queue replaces the strict rule.
-
 ## Dropped
 
 ### R-056: A session cites a proposed decision before the board numbers it
@@ -801,3 +785,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | R-089: A card that a check did not clear cannot go on the board or run (D-194) | #424 |
 | R-090: Connect a local folder to a team, for yourself only (D-196) | #444 |
 | R-092: Attach photos and files to a coding agent's question (D-197) | #447 |
+| Q-9: Move to an organization for the merge queue? Yes, to Hzxon-Organization (D-204) | #467 |

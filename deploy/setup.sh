@@ -36,7 +36,7 @@ install -d -o postgres -g postgres -m 700 $app/backups
 mkdir -p $app/trigger
 if [ ! -d $app/repo/.git ]; then
   install -d -o webchat -g webchat $app/repo
-  runuser -u webchat -- git clone -q https://github.com/Hzxon/webchat.git $app/repo
+  runuser -u webchat -- git clone -q https://github.com/Hzxon-Organization/webchat.git $app/repo
 fi
 
 # The service signs in to Postgres as the webchat user, so the database needs no password.

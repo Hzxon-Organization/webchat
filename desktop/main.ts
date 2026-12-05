@@ -101,7 +101,7 @@ function open() {
 // that release's install line, which replaces ~/Applications/WebChat.app, and the app restarts.
 const { autoUpdater } = updater;
 autoUpdater.autoDownload = process.platform !== 'darwin';
-const releases = 'https://github.com/Hzxon/webchat/releases';
+const releases = 'https://github.com/Hzxon-Organization/webchat/releases';
 const installed = path.join(os.homedir(), 'Applications', 'WebChat.app');
 
 async function checkForUpdates(asked: boolean) {
