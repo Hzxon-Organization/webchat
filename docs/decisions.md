@@ -1013,7 +1013,7 @@ two tabs that send to one chat at once still race.
 
 ### D-076: Fix pull requests edit the roadmap in place, and CI runs the checks
 
-Status: Accepted 2026-11-03. Reservation by tag added in #149. Changed in #167 (R-040), #221 and #262.
+Status: Partly superseded by D-204 in #467: main takes merges through a queue. Accepted 2026-11-03. Reservation by tag added in #149. Changed in #167 (R-040), #221 and #262.
 
 `ci.yml` runs typecheck, tests and build, and `doc-ids.yml` the id check (D-063), on every pull
 request and on main. A change to `docs/` or Markdown alone skips the first three. GitHub's merge
@@ -3032,3 +3032,17 @@ seven rule lines relied on, and 151 comments that named proposal files folded in
 
 Cost: the check reads the first word only, so it cannot tell a built decision from a Proposed one.
 It does not check D-090's 12 lines, which 46 entries exceed.
+
+### D-204: The repository lives in Hzxon-Organization, and main takes merges through a queue
+
+Status: Accepted 2026-12-05 in #467. It answers Q-9 and replaces D-076's strict rule.
+
+The repository is `Hzxon-Organization/webchat`. "Protect main" takes pull requests through
+GitHub's merge queue, squash only, which runs `checks` and `overlap` on top of main and the queue
+ahead. Every required check runs on `merge_group`; `overlap` skips there and counts as passed.
+The agent, the desktop app, the install lines and `deploy/setup.sh` name the new address.
+Why: without a queue, each merge put every open pull request behind. 167 of 457 merged main by
+hand, 236 times, and 81 of those merges conflicted. GitHub offers the queue only to an
+organization's repository. Cost: agents and apps from before this release reach their updates
+through GitHub's redirect from `Hzxon/webchat`, so no repository may take that name again.
+Instead of: staying a personal repository, which kept the manual Update branch on every merge.
