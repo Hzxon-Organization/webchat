@@ -1,7 +1,26 @@
 ---
 paths:
-  - "agent/**"
-  - "test/agent*.ts"
+  - "agent/index.ts"
+  - "agent/setup.ts"
+  - "agent/start.ts"
+  - "agent/socket.ts"
+  - "agent/room.ts"
+  - "agent/update.ts"
+  - "agent/lockroom.ts"
+  - "agent/install.sh"
+  - "agent/sea.json"
+  - "agent/api.ts"
+  - "agent/client.ts"
+  - "agent/plugin.ts"
+  - "test/agentSetup.ts"
+  - "test/agentPairing.ts"
+  - "test/agentAccount.ts"
+  - "test/agentRunner.ts"
+  - "test/setup.test.ts"
+  - "test/update.test.ts"
+  - "test/lockroom.test.ts"
+  - "test/install.test.ts"
+  - "test/room.test.ts"
 ---
 # Agent accounts, setup and the updater
 

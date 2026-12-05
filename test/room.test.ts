@@ -96,7 +96,7 @@ describe('the room', () => {
     running = [];
     closers = [];
     work = async () => ({ note: 'done' });
-    room = new Room({ version: VERSION });
+    room = new Room({ version: VERSION, worktrees: path.join(root, 'worktrees') });
     await room.listen(file, handlers);
   });
   afterEach(async () => {

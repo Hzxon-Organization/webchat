@@ -1,7 +1,16 @@
 ---
 paths:
-  - "agent/**"
-  - "test/agent*.ts"
+  - "agent/conversations.ts"
+  - "agent/approve.ts"
+  - "agent/permits.ts"
+  - "agent/pluginSchemas.ts"
+  - "agent/client.ts"
+  - "agent/room.ts"
+  - "agent/plugin.ts"
+  - "test/conversations.test.ts"
+  - "test/permits.test.ts"
+  - "test/agentChannel.ts"
+  - "test/agentPrompts.ts"
 ---
 # Agent conversations, questions and sleep
 
@@ -19,7 +28,6 @@ docs/decisions.md that explains it.
 - A harness asks the owner only when the signed `asks` flag is set, since an older page never shows a question (D-120).
 - An answer to a question counts once, from the owner, in their direct chat, within 10 minutes of signing, for the `seen` hash of what they saw (D-120).
 - On the restricted path the agent allows nothing on its own but a command whose harness `sandboxed()` says cannot leave the sandbox, after `judge` passed its paths. A grant is exact-match and lasts only this run (D-120).
-- Codex and ACP are never told `acceptForSession`, an amendment or `allow_always` (D-120).
 - The approval endpoint (`agent/approve.ts`) listens on 127.0.0.1 only, reads its token from a 0600 file, never arguments or the environment, and refuses a request with an `Origin`. `--disallowedTools` hides it from the model (D-120).
 - A question renders as plain text, never Markdown, since a command can hide in it. The lock screen shows only "Your agent asks your permission" (D-120).
 - A session's steps reach its owner only when its signed prompt says `events`. Runner steps cross the socket as data, through `readEvents` (R-072).

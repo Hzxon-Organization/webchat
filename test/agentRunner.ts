@@ -118,7 +118,7 @@ export function runnerTests(w: World) {
     const dataDir = path.join(w.home, 'codex-keyholder');
     await fs.mkdir(path.join(dataDir, 'laptop'), { recursive: true });
     await fs.writeFile(path.join(dataDir, 'laptop', 'setup.json'), JSON.stringify({ choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Codex'] } }));
-    const room = new Room({ version: '1' });
+    const room = new Room({ version: '1', worktrees: path.join(w.home, 'worktrees') });
     const file = path.join(w.home, 'codex-room.sock');
     const code = newPairingCode();
     const plugin = new Plugin({ bench: room.bench, runner: room, cloneRoot: path.join(w.home, 'WebChat'), dataDir, code: `${w.baseUrl}#${code}` });
