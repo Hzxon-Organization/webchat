@@ -386,6 +386,67 @@ them hides the chip with no error, and a change of scale would show a wrong shar
 Done when the agent reads the share from a documented source, such as the SDK's `usage_report`, or
 a test runs the installed Claude Code and fails when the line no longer holds both windows.
 
+### K-105: Pull requests merge behind main despite the strict rule
+
+Status: Ready. Owner only: a repository setting.
+
+Main's ruleset requires `checks` to pass on a branch that holds the newest main (D-076). That rule
+is the only gate that catches two pull requests which pass alone and break together. Since it was
+turned on, on 2026-11-17, 11 pull requests still merged behind main: #318, #329, #331, #332, #333,
+#335, #340, #341, #342, #407 and #423. The ruleset gives the admin role `bypass_mode:
+pull_request`, which is the only way to do that. None broke main, but nothing checked.
+
+Fix: remove the admin bypass from "Protect main", or keep it for emergencies only and say so in
+AGENTS.md step 5: the owner presses Update branch and waits for `checks` before merging.
+
+Done when: the query below finds no pull request merged behind main after the change.
+`git merge-base --is-ancestor <squash>^ <head>` fails for each pull request that merged behind.
+
+### K-106: Every new agent test module edits the same two lists
+
+Status: Ready.
+
+`test/agent.test.ts` is 79 lines, yet it was in 101 conflicting pairs of open pull requests and in
+16 merges of main that conflicted. Each new `test/agent*.ts` module adds an import and a
+`xxxTests(w)` call at the end of the same two lists. It is the pattern D-106 removed from
+`docs/roadmap.md`.
+
+Fix: `test/agent.test.ts` loads the modules that export tests by a glob, sorted by name, so a new
+module never edits it. Check first whether the order matters: the modules share one `World`, and a
+single test run alone with `--test-name-pattern` failed for want of earlier setup. If it matters,
+make each module set up what it needs.
+
+Done when: a new agent test module needs no change to `test/agent.test.ts`, `npm test` passes, and
+running any one module alone passes.
+
+### K-107: Two flaky tests have failed main
+
+Status: Ready.
+
+Both failed ci.yml runs on main were flakes, not breaks. #81's tree was the same tree its pull
+request passed on, and a crypto test failed ("messages decrypt only unchanged, with their original
+metadata, from their real sender"). #153 failed in `test/agent.test.ts` after 15.3 s against the
+15 s `--test-timeout`; the same commit passed 21 of 21 locally, twice. A red main that is noise
+teaches people to ignore red.
+
+Fix: give the slow agent test its own time limit or make it faster, never a larger global limit.
+Find why the crypto test failed from #81's run log.
+
+Done when: each test runs 20 times on the runner without a failure.
+
+### K-108: D-076 says what main's ruleset never did
+
+Status: Ready.
+
+D-076 says main's ruleset requires the checks on a branch that holds the newest main. Its history
+shows `strict=false` from 2026-11-14 to 2026-11-17, when it was turned on. D-076 also names
+`doc-ids.yml`, which does not exist: the id check runs inside ci.yml.
+
+Fix: rewrite D-076 in place to the current state: strict since 2026-11-17, the id check in ci.yml,
+and the bypass K-105 decides.
+
+Done when: D-076 matches `gh api repos/Hzxon/webchat/rulesets/27266595` and `.github/workflows/`.
+
 ## Open questions
 
 ### Q-2: One community per deployment?
@@ -423,6 +484,22 @@ place where a request waits? Or does Add Member, which already finds anyone on t
 cover it, so the design drops the code?
 
 Done when the owner picks one, and the design or a new R-item follows.
+
+### Q-9: Should WebChat move to an organization for the merge queue?
+
+Status: Idea. Needs the owner's decision.
+
+Without a merge queue, each merge puts every open pull request behind. 167 of 457 pull requests
+(36%) merged main by hand, 236 times in all, and 81 of those merges conflicted. A merge queue tests
+each pull request on top of the ones ahead of it and merges only those that pass. ci.yml already
+listens for `merge_group`. D-076 says only an organization's repository gets one.
+
+Cost: the move changes the repository's address. `AGENT_RELEASES` is pinned in the program (D-154),
+so agents need a release before the move. Release Please, the self-hosted runners and the deploy
+path need checking. GitHub redirects the old address, but a pinned address should not rely on it.
+
+Answer when: the owner decides. A yes becomes a decision and an R item. It would also settle K-105,
+since the queue replaces the strict rule.
 
 ## Dropped
 
