@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.31.0](https://github.com/Hzxon-Organization/webchat/compare/v0.30.0...v0.31.0) (2026-12-05)
+
+
+### Features
+
+* **agent:** Count the code in a card's check ([#476](https://github.com/Hzxon-Organization/webchat/issues/476)) ([fe12a9b](https://github.com/Hzxon-Organization/webchat/commit/fe12a9bf88cc5b70e589983a48a0b758b2812db6))
+* **agent:** Give a card check the whole board ([#475](https://github.com/Hzxon-Organization/webchat/issues/475)) ([1a6bba9](https://github.com/Hzxon-Organization/webchat/commit/1a6bba9f8b82eab13e2be85d0d72ae6c1a84378e))
+
+
+### Bug Fixes
+
+* **agent:** Load only the instructions a turn needs ([#478](https://github.com/Hzxon-Organization/webchat/issues/478)) ([aaffff7](https://github.com/Hzxon-Organization/webchat/commit/aaffff771d6186689015f515fd0f1c166560b48b))
+
 ## [0.30.0](https://github.com/Hzxon/webchat/compare/v0.29.0...v0.30.0) (2026-12-04)
 
 
