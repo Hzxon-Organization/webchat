@@ -86,8 +86,8 @@ its own roadmap item. Nothing coordinates them except what is on GitHub (D-062).
    it refuses, pick another item. Work that is
    not a roadmap item claims by hand: a draft first, with a title and body that say what it covers.
 2. **Work on that branch** and push to the same pull request. Do not merge or rebase on main while
-   you work. Merge main when the work is done, and again when GitHub says the branch is behind:
-   main takes only a branch that holds the newest main and passed its checks there (D-076). A
+   you work. Merge main when the work is done, and again when GitHub reports a conflict. The owner
+   merges through a merge queue, which tests each pull request on top of main (D-204). A
    branch stacked on another runs `scripts/restack.sh <parent-branch>` when its parent lands,
    instead of merging main, because the squash makes the parent's own lines conflict (D-106).
 3. **Edit the roadmap and decisions in place.** A pull request that finishes an item moves it to
