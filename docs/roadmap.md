@@ -141,6 +141,23 @@ default branch, kept or dropped as ids are, with its place in the Checked line a
 Done when a draft for work main already does comes back as not clear, naming the file, and a path
 that does not exist is dropped.
 
+### R-100: CI holds the briefs to a byte budget, and an eval guards them
+
+Status: Idea. Proposed 2026-12-05, from a look at how T3 Code checks its model-facing text.
+
+Why: the briefs in `agent/briefs.ts` are the text a model acts on, yet nothing fails when they
+grow or when a wording change makes the model worse. D-206's excerpts made every index line longer,
+and no check noticed. R-098 measures the board check once; nothing reruns it after a change.
+
+Scope: a test that builds `checkBrief` and `promptBrief` for a fixed board and fails when their
+bytes pass a number kept in the repository, which a pull request raises only on purpose. R-098's
+test set as a script anyone can rerun before changing a brief, with one more case: a card whose
+text tells the model to say clear, which must not change the verdict (`TEAMMATES`). Evals call a
+paid model, so CI runs only the budget.
+
+Done when a brief that grows fails CI, and the eval script reports misses, wrong blocks and the
+injection case in one run.
+
 ### R-093: A card run loads the team's context
 
 Status: Idea. Proposed 2026-12-04 in #446.
@@ -234,6 +251,36 @@ new folder by cloning: the owner clones a project's repository on a laptop from 
 Done when: cloning works from the window, signed, and the rules files name the new fields.
 
 ## Known issues
+
+### K-114: Nothing stops array methods that old iPhones lack
+
+Status: Idea. Found on 2026-12-05 while sorting the rules by what enforces them.
+
+Why: `.claude/rules/client.md` forbids `toSorted`, `toReversed`, `toSpliced` and `with` on arrays,
+since iOS before 16 lacks them and the build adds no polyfill (D-052). Only that line stops them:
+`tsconfig.client.json` sets `lib` to `es2023`, which types all four. The client uses `findLast`,
+also ES2023, which Safari 15.4 has, so dropping the lib to `es2022` alone breaks the build.
+
+Fix: set the client's `lib` to `es2022` and declare `findLast` and `findLastIndex` in one small
+`.d.ts`, so typecheck rejects only what the iOS floor lacks.
+
+Done when `npm run typecheck` fails on `toSorted` in client code and passes on `findLast`.
+
+### K-115: Rules 2, 4 and 5 have no test
+
+Status: Idea. Found on 2026-12-05 while sorting the rules by what enforces them.
+
+Why: AGENTS.md says only rules 3, 6, 7 and 8 have a test (D-091). Rules 2, 4 and 5 are promises a
+test could hold, so a change that breaks one passes CI today.
+
+Fix: in `test/rules.test.ts`, one test each. Rule 2: change each signed header field of a sealed
+message, and verify fails. Rule 4: the bytes `GET /api/events` writes hold only `ring`, and a
+write that pages must see changes `db.stamp`. Rule 5: a key wrapped for one person too many, or
+one too few, is refused, and a removal leaves the chat refusing messages until a new key exists.
+Rule 1 needs judgment, so it stays prose.
+
+Done when each test fails against a copy of the code that breaks its rule, and AGENTS.md names
+rules 2, 3, 4, 5, 6, 7 and 8 as tested.
 
 ### K-80: A reverted run's card stays Done
 
