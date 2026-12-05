@@ -764,11 +764,35 @@ describe("The new card form's prompt in client/src/board.ts (R-071)", () => {
 });
 
 describe('The board index a brief holds, in agent/briefs.ts (D-176)', async () => {
-  const { boardIndex, boardRead, namedIn } = await import('../agent/briefs.ts');
+  const { BOARD, boardIndex, boardRead, checkBrief, namedIn, promptBrief } = await import('../agent/briefs.ts');
   const texts = ['### D-1: Sums stay exact\n\nStatus: Accepted 2026-11-04.\n\nWhy: money.', '### R-005: Photos\n\nStatus: Ready.\n\nSend sums of photos.', 'A note with no heading.'];
 
-  test('an index is one line per item, its id, status and title, and leaves out text with no heading', () => {
-    assert.deepEqual(boardIndex(texts), ['D-1 (Accepted 2026-11-04): Sums stay exact', 'R-005 (Ready): Photos']);
+  test('an index is one line per item, its id, status and title, the start of its body, and leaves out text with no heading', () => {
+    assert.deepEqual(boardIndex(texts), ['D-1 (Accepted 2026-11-04): Sums stay exact\n  Why: money.', 'R-005 (Ready): Photos\n  Send sums of photos.']);
+    const [long] = boardIndex([`### K-1: Vague\n\nStatus: Ready.\n\n${'push '.repeat(60)}`]);
+    assert.equal(long, `K-1 (Ready): Vague\n  ${'push '.repeat(30).slice(0, 150)}…`, 'a long body is cut at 150 characters');
+  });
+
+  test('a board that fits the budget goes in full, with no read rule; a bigger one as the index (D-206)', () => {
+    const place = { branch: 'agent/k-1', worktree: '/tmp/w', base: 'origin/main', tip: 'abc' };
+    const full = checkBrief('K-1', place, '### K-1: New\n\nStatus: Ready.', texts.slice(0, 1), texts.slice(1, 2));
+    assert.ok(full.includes('in full') && full.includes('### R-005: Photos') && !full.includes('The board below is an index'));
+    const asked = promptBrief('Draft a card.', { project: 'App', decisions: [{ text: texts[0]!, doc: 'd', section: 's' }], cards: [] }, undefined, '');
+    assert.ok(asked.includes('### D-1: Sums stay exact') && !asked.includes('The board below is an index'));
+    const was = BOARD.budget;
+    BOARD.budget = 10;
+    try {
+      const index = checkBrief('K-1', place, '### K-1: New\n\nStatus: Ready.', texts.slice(0, 1), texts.slice(1, 2));
+      assert.ok(index.includes('R-005 (Ready): Photos\n  Send sums of photos.') && !index.includes('### R-005') && index.includes('The board below is an index'));
+    } finally {
+      BOARD.budget = was;
+    }
+  });
+
+  test("an own turn's brief names the default branch to check against, fetched for the turn (D-207)", () => {
+    const own = promptBrief('Draft a card.', undefined, 'acme/app', '', true, { ref: 'origin/main', tip: '0123456789' });
+    assert.ok(own.includes('origin/main at 0123456') && own.includes('git show origin/main:<path>'));
+    assert.ok(!promptBrief('Draft a card.', undefined, 'acme/app', '', true).includes('git show'), 'none without a fetch');
   });
 
   test('a brief holds in full only the items its text names, however their numbers are padded', () => {
@@ -778,8 +802,8 @@ describe('The board index a brief holds, in agent/briefs.ts (D-176)', async () =
 
   test('a read sends the items asked for and the index lines its words match, and says when it is the last', () => {
     const read = boardRead(texts, ['R-5'], ['SUMS'], false);
-    assert.ok(read.includes('### R-005: Photos') && !read.includes('Why: money.'), 'only the item asked for, in full');
-    assert.match(read, /hold "sums"[^]*D-1 \(Accepted 2026-11-04\): Sums stay exact\nR-005 \(Ready\): Photos/);
+    assert.ok(read.includes('### R-005: Photos') && !read.includes('### D-1'), 'only the item asked for, in full');
+    assert.match(read, /hold "sums"[^]*D-1 \(Accepted 2026-11-04\): Sums stay exact\n  Why: money\.\nR-005 \(Ready\): Photos/);
     assert.match(boardRead(texts, ['K-9'], [], true), /None of the ids you asked for is on the board\.[^]*That is the last read/);
   });
 });

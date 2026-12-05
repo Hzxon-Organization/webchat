@@ -3,7 +3,7 @@ import { readCard } from '../shared/board.ts';
 import { cardKey } from '../shared/overlap.ts';
 import type { CardAskDTO } from '../shared/types.ts';
 import { type Conversation } from './conversations.ts';
-import { strings } from './drafts.ts';
+import { line, strings } from './drafts.ts';
 import { type Place, type Pull, type Watched } from './pluginTypes.ts';
 
 /** Said above the board's cards in a brief, since teammates wrote them. */
@@ -29,12 +29,35 @@ const INDEX_RULE = [
   'on your answer, never the whole board.',
 ];
 
-/** A board's index for a brief: one line per card or decision, its id, status and title (D-176). */
+/**
+ * How a brief holds a board (D-206): in full while its bytes fit `budget`, else as an index whose
+ * lines show the first `excerpt` characters of each body. First guesses until the test set of R-098
+ * measures them. An object, so a test can set it.
+ */
+export const BOARD = { budget: 40_000, excerpt: 150 };
+
+/** Whether a board's items fit in a brief in full (D-206). */
+export const fitsInFull = (texts: string[]) => Buffer.byteLength(texts.join('\n\n')) <= BOARD.budget;
+
+/** A board's index for a brief: one line per card or decision, its id, status and title, and the start of its body, so a vague title hides less (D-176, D-206). */
 export const boardIndex = (texts: string[]) =>
   texts.flatMap((text) => {
     const card = readCard(text);
-    return card ? [`${card.id} (${card.status}): ${card.title}`] : [];
+    if (!card) return [];
+    const body = line(card.body, BOARD.excerpt + 1);
+    const excerpt = body.length > BOARD.excerpt ? `${body.slice(0, BOARD.excerpt)}…` : body;
+    return [`${card.id} (${card.status}): ${card.title}${excerpt && `\n  ${excerpt}`}`];
   });
+
+/**
+ * What a brief holds of a board (D-176, D-206): all of it in full while `full`, else its index, the
+ * items `text` names in full, and the rule for reading more.
+ */
+export function boardBrief(texts: string[], text: string, title: string, full = fitsInFull(texts)) {
+  return full
+    ? { named: [], rule: [], part: fence(`${title}, in full`, texts) }
+    : { named: namedIn(text, texts), rule: ['', ...INDEX_RULE], part: fence(title, boardIndex(texts)) };
+}
 
 /** The items whose ids `ids` holds, in full, however their numbers are padded. */
 const itemsOf = (texts: string[], ids: string[]) => {
@@ -81,7 +104,7 @@ export async function afterReads(answer: Record<string, unknown>, texts: string[
 /** A run's first turn: the check that its card still holds, before anything changes (R-042, D-107). */
 export function checkBrief(cardId: string, place: Place, card: string, decisions: string[], cards: string[]) {
   const board = [...decisions, ...cards.filter((text) => text.trim() !== card.trim())];
-  const named = namedIn(card, board);
+  const view = boardBrief(board, card, 'The board: the decisions the team holds, then the other cards');
   return [
     `You are running card ${cardId} from your owner's WebChat board, in this worktree, on branch \`${place.branch}\` from ${place.base}.`,
     '',
@@ -95,14 +118,13 @@ export function checkBrief(cardId: string, place: Place, card: string, decisions
     'claims it, and you do the work in the next turn.',
     '',
     ...RULES,
-    '',
-    ...INDEX_RULE,
+    ...view.rule,
     '',
     '## The card',
     '',
     card.trim(),
-    ...(named.length ? ['', fence('The board items the card names', named)] : []),
-    ...(board.length ? ['', fence('The board: the decisions the team holds, then the other cards', boardIndex(board))] : []),
+    ...(view.named.length ? ['', fence('The board items the card names', view.named)] : []),
+    ...(board.length ? ['', view.part] : []),
   ].join('\n');
 }
 
@@ -159,14 +181,20 @@ export async function seenOf(board: Board | undefined) {
 }
 
 /** A conversation's first brief: about a repository's code, or with none, about its project's board alone (R-038), or with neither, about anything. */
-export function promptBrief(input: string, board: Board | undefined, repo: string | undefined, pulls: string, own = false) {
+export function promptBrief(input: string, board: Board | undefined, repo: string | undefined, pulls: string, own = false, main?: { ref: string; tip: string }, full?: boolean) {
   const texts = [...(board?.decisions ?? []), ...(board?.cards ?? [])].map((d) => d.text);
-  const named = namedIn(input, texts);
+  const view = boardBrief(texts, input, `The board of ${board?.project}: the decisions the team holds, then the roadmap cards`, full);
   return [
     ...(repo && own
       ? [
           `Your owner asks you this through WebChat, about ${repo}. You run in their own copy of it, with their own`,
           'setup, as in their terminal: what you change stays in their working tree, and WebChat pushes nothing.',
+          ...(main
+            ? [
+                'Their copy may be on a branch with work not yet merged. Check a draft against',
+                `${main.ref} at ${main.tip.slice(0, 7)}, fetched just now: read it with \`git show ${main.ref}:<path>\` or \`git diff ${main.ref}\`.`,
+              ]
+            : []),
         ]
       : repo
       ? [
@@ -200,11 +228,11 @@ export function promptBrief(input: string, board: Board | undefined, repo: strin
     'When a card needs a decision, draft both; a new decision starts as Proposed. In each draft, checked says in',
     'one line what you read, and related lists each card, decision or pull request it repeats or goes against.',
     'verdict is clear only when related is empty; otherwise duplicate or conflict, the worst one you found.',
-    ...(texts.length ? ['', ...INDEX_RULE] : []),
+    ...view.rule,
     '',
     input,
-    ...(named.length ? ['', fence('The board items your owner names', named)] : []),
-    ...(texts.length ? ['', fence(`The board of ${board!.project}: the decisions the team holds, then the roadmap cards`, boardIndex(texts))] : []),
+    ...(view.named.length ? ['', fence('The board items your owner names', view.named)] : []),
+    ...(texts.length ? ['', view.part] : []),
     ...(pulls ? ['', pulls] : []),
   ].join('\n');
 }

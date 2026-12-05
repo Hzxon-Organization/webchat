@@ -181,7 +181,7 @@ export function serveTests(w: World) {
         assert.ok(!first!.resumed);
         assert.ok(first!.input.includes('### K-7: Sums are off by one'), 'the brief holds the card');
         assert.ok(first!.input.includes('check that the card still holds'), 'the first turn checks the card');
-        assert.ok(first!.input.includes('The board below is an index') && first!.input.includes('put its id in read'), 'and reads the board by its index (D-176)');
+        assert.ok(!first!.input.includes('The board below is an index'), 'and, with no other item on the board, no read rule (D-206)');
         assert.equal(work!.session, first!.session, 'the work resumes the check');
         assert.ok(work!.input.includes('acme/app#1 claims it'), 'the draft claims the card before the work');
         const denied = JSON.parse(await fs.readFile(settings, 'utf8')).sandbox.filesystem.denyRead;
@@ -445,7 +445,7 @@ export function serveTests(w: World) {
         await fs.writeFile(ghState, JSON.stringify({ ...ghNow, open: [{ number: 5, title: 'Fix sums' }, { number: 6, title: 'Add a test' }] }));
         await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Still adds."}' }, () => tell({ kind: 'reply', to: prompted, sentAt: Date.now() }, 'And sum.test.js?'));
         const [again] = (await turns()).slice(-1);
-        assert.ok(again!.input.includes('D-1 (Accepted): Sums stay exact') && !again!.input.includes('Why: money.') && !again!.input.includes('K-7'), 'the reply indexes the decision that changed, and no card that did not (D-176)');
+        assert.ok(again!.input.includes('D-1 (Accepted): Sums stay exact') && !again!.input.includes('### D-1') && !again!.input.includes('K-7'), 'the reply indexes the decision that changed, and no card that did not (D-176)');
         assert.ok(again!.input.includes('#6: Add a test'), 'the reply holds the open pull requests');
         assert.equal(again!.session, chat!.session, 'the reply resumes the session');
         assert.equal(again!.cwd, scratch);
@@ -570,6 +570,8 @@ export function serveTests(w: World) {
         assert.deepEqual(ownTurn.args.filter((a) => unrestricted.includes(a)), [], 'none of the restricted run');
         assert.ok(ownTurn.args.includes('--permission-prompt-tool'), 'what her rules would ask about comes to her');
         assert.ok(ownTurn.input.includes('their own copy of it'), 'the brief says where it runs');
+        const main = (await git(project, 'rev-parse', 'refs/remotes/origin/main')).stdout.trim();
+        assert.ok(ownTurn.input.includes(`origin/main at ${main.slice(0, 7)}`), 'and checks against the default branch, fetched for it, not her branch (D-207)');
         assert.deepEqual({ ...(await setup(w.alice, direct))[0]!.applied!, at: 0 }, { claudeMd: false, skills: [], noAttribution: false, own: ['Claude Code'], at: 0 }, 'the pane learns the turn ran in her setup');
         // A prompt with no `own`, as Check again and `webchat-agent card` send, stays restricted.
         await ownPrompt();

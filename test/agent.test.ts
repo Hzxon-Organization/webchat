@@ -19,10 +19,14 @@ import { runnerTests } from './agentRunner.ts';
 import { serveTests } from './agentServe.ts';
 import { setupTests } from './agentSetup.ts';
 import { SANDBOX } from '../agent/harness.ts';
+import { BOARD } from '../agent/briefs.ts';
 
 // These tests hold the restricted path: the sandbox, the rulebook and the restricted arguments, which
 // stay in the code behind one switch (D-165). The own-setup checks in agentServe.ts turn it off.
 SANDBOX.on = true;
+// Their boards are tiny, so they would go in full; these tests hold the index and its reads (D-176).
+// test/board.test.ts holds the full board (D-206).
+BOARD.budget = 0;
 
 // The tests of the agent client run in order and share one server and one set of accounts. Each
 // feature has its own file, which registers its tests in the order they run here; the standalone
