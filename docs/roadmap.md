@@ -386,23 +386,6 @@ them hides the chip with no error, and a change of scale would show a wrong shar
 Done when the agent reads the share from a documented source, such as the SDK's `usage_report`, or
 a test runs the installed Claude Code and fails when the line no longer holds both windows.
 
-### K-105: Pull requests merge behind main despite the strict rule
-
-Status: Running. #466 moves CI to GitHub's runners, which ends the queue behind the bypasses. The
-owner removes the bypass once runs stop queueing.
-
-Main's ruleset requires `checks` to pass on a branch that holds the newest main (D-076). That rule
-is the only gate that catches two pull requests which pass alone and break together. Since it was
-turned on, on 2026-11-17, 11 pull requests still merged behind main: #318, #329, #331, #332, #333,
-#335, #340, #341, #342, #407 and #423. The ruleset gives the admin role `bypass_mode:
-pull_request`, which is the only way to do that. None broke main, but nothing checked.
-
-Fix: remove the admin bypass from "Protect main", or keep it for emergencies only and say so in
-AGENTS.md step 5: the owner presses Update branch and waits for `checks` before merging.
-
-Done when: the query below finds no pull request merged behind main after the change.
-`git merge-base --is-ancestor <squash>^ <head>` fails for each pull request that merged behind.
-
 ### K-106: Every new agent test module edits the same two lists
 
 Status: Ready.
@@ -786,3 +769,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | R-090: Connect a local folder to a team, for yourself only (D-196) | #444 |
 | R-092: Attach photos and files to a coding agent's question (D-197) | #447 |
 | Q-9: Move to an organization for the merge queue? Yes, to Hzxon-Organization (D-204) | #467 |
+| K-105: Pull requests merged behind main through the admin bypass: CI on GitHub's runners, a merge queue, no bypass (D-137, D-204) | #466, #467, #468 |
