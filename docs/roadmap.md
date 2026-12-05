@@ -115,6 +115,32 @@ Done when: each test runs 20 times on the runner without a failure.
 
 ## Ideas
 
+### R-098: A test set for the board check
+
+Status: Idea. Proposed 2026-12-05.
+
+Why: D-206's byte budget and its 150-character excerpts are guesses. Nobody knows how often a check
+misses a duplicate, blocks a card wrongly, or uses up its two read rounds.
+
+Scope: boards with known duplicates and conflicts behind vague titles, Indonesian beside English,
+three-item conflicts, and twins that must stay clear. Each case runs in full and in index mode.
+
+Done when the test set reports misses, wrong blocks, read rounds and bytes per check, and sets the
+budget and the excerpt length, or shows that in-turn board tools (D-206) are needed.
+
+### R-099: The code counts toward a draft's verdict
+
+Status: Idea. Proposed 2026-12-05.
+
+Why: a draft whose work the code already does can still say clear, because `related` names only
+cards, decisions and pull requests (D-175). D-207 made the check read the default branch first.
+
+Scope: a related kind for code that already does it, naming a file path that exists on the fetched
+default branch, kept or dropped as ids are, with its place in the Checked line and the page.
+
+Done when a draft for work main already does comes back as not clear, naming the file, and a path
+that does not exist is dropped.
+
 ### R-093: A card run loads the team's context
 
 Status: Idea. Proposed 2026-12-04 in #446.

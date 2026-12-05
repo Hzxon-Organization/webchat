@@ -29,7 +29,7 @@ import { messageOf, REQUEST_TTL_MS, Runs, type Runner, type RunResult } from './
 import { type AgentStatus, type Answer, type Asked, type Filed, type Overlap, type Place, type Planned, type PluginOptions, type Pull, type PullView, type Watched, type Who } from './pluginTypes.ts';
 import { cardKey, choiceOf, choosers, overlaps, stackedLine, type Pull as Footprint } from '../shared/overlap.ts';
 import { ANSWER, CHECK, REPLY, TALK } from './pluginSchemas.ts';
-import { OWNER, TEAMMATES, afterReads, boardIndex, cardAsk, checkBrief, fence, fixBrief, goBrief, namedIn, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, workBrief } from './briefs.ts';
+import { OWNER, TEAMMATES, afterReads, boardBrief, cardAsk, checkBrief, fence, fitsInFull, fixBrief, goBrief, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, workBrief } from './briefs.ts';
 import { draftsOf, line, strings } from './drafts.ts';
 import { freeLock, markOf, noCopy, projectOf, spaceMarkOf, readState, shown, takeLock, writeState } from './pluginFiles.ts';
 export { line } from './drafts.ts';
@@ -1327,14 +1327,17 @@ export class Plugin {
     // Sessions outside WebChat claim with draft pull requests, which the sandboxed shell cannot list (R-041).
     // An own session's turn also compares what its folder changes with the drafts (R-074).
     const listing = folder?.repo ? openPulls(folder.repo, own ? 'number,title,headRefName,body,files' : undefined) : undefined;
+    // Every turn fetches, so a reply after a merge reads the merged code, not the first turn's. In
+    // their own setup the turn works in their folder as it stands, which nothing here moves: only
+    // its origin ref moves, so a check reads the default branch, not a branch of unmerged work (D-207).
+    // The fetch runs beside the board's load, and a failure is thrown once both are done.
+    const fetching = checkout ? this.fetchBase(checkout).catch(() => undefined) : undefined;
     const board = await this.board(conversation.project);
     // A prompt with neither a project nor a repository runs in an empty folder, with no board.
     if (!folder && conversation.project !== undefined && !board) throw new Error('I am not in that team, so I cannot read its board. Add me to it, then ask again.');
-    // Every turn fetches, so a reply after a merge reads the merged code, not the first turn's. In
-    // their own setup the turn works in their folder as it stands, which nothing here moves.
-    const base = checkout && !own ? await this.fetchBase(checkout).catch(() => {
-      throw new Error('The machine could not get your team’s code from GitHub. Check that it is online, then ask again.');
-    }) : undefined;
+    const fetchedBase = await fetching;
+    if (checkout && !fetchedBase) throw new Error('The machine could not get your team’s code from GitHub. Check that it is online, then ask again.');
+    const base = own ? undefined : fetchedBase;
     // In their own setup the turn works in their folder, so it makes no copy: one without git would
     // be kept for a later restricted turn, such as after a hand over (D-156).
     const { scratch, fetched } =
@@ -1355,15 +1358,19 @@ export class Plugin {
     // A reply shows what changed since the agent last saw it, so a draft starts from what the board says now.
     const changed = items.filter((c) => conversation.seen?.[c.id]?.hash !== seen[c.id]!.hash).map((c) => c.text);
     const listed = folder ? pullList(pulls) : '';
-    const message = resume
+    // The mode is the first brief's, so a board that grows past the budget mid-session changes nothing.
+    // A reply in a session that started in full holds what changed in full too, while it fits (D-206).
+    if (!resume) conversation.full = fitsInFull(items.map((c) => c.text)) || undefined;
+    const update = resume ? boardBrief(changed, input, 'Cards and decisions that changed on the board since', !!conversation.full && fitsInFull(changed)) : undefined;
+    const message = update
       ? [
           ...(moved ? [moved, ''] : []),
           `Your owner replies:\n\n${input}`,
-          ...(namedIn(input, changed).length ? ['', fence('The board items your owner names', namedIn(input, changed))] : []),
-          ...(changed.length ? ['', fence('Cards and decisions that changed on the board since', boardIndex(changed))] : []),
+          ...(update.named.length ? ['', fence('The board items your owner names', update.named)] : []),
+          ...(changed.length ? ['', update.part] : []),
           ...(listed !== (conversation.pulls ?? '') ? ['', listed] : []),
         ].join('\n')
-      : promptBrief(input, board, folder?.repo, listed, own);
+      : promptBrief(input, board, folder?.repo, listed, own, fetchedBase, conversation.full);
     // The new card form asks for one draft, from its fields as they stand, which the owner may have edited (R-071).
     const asked = card ? `${message}\n\n${cardAsk(card)}` : message;
     // Never the owner's folder as `scratch`, which an ended conversation removes.
