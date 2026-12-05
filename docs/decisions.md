@@ -2942,3 +2942,16 @@ hand, 236 times, and 81 of those merges conflicted. GitHub offers the queue only
 organization's repository. Cost: agents and apps from before this release reach their updates
 through GitHub's redirect from `Hzxon/webchat`, so no repository may take that name again.
 Instead of: staying a personal repository, which kept the manual Update branch on every merge.
+
+### D-205: A pull request joins the merge queue when it is marked ready
+
+Status: Accepted 2026-12-05 in #472.
+
+`auto-queue.yml` runs `gh pr merge --auto --squash` when a pull request of this repository is
+marked ready, so marking it ready is the owner's go. A fork's pull request is never queued, because
+main needs no approval. It acts with a GitHub App's token, from `QUEUE_APP_CLIENT_ID` and
+`QUEUE_APP_PRIVATE_KEY`: GitHub starts no workflow for what `GITHUB_TOKEN` causes, so the queue's
+checks, main's deploy (D-170) and Release Please would not run.
+Why: the owner queued each pull request by hand after reading it. Cost: an agent must not mark a
+pull request ready before the owner's go, and the App's key is one more secret to keep.
+Instead of: `GITHUB_TOKEN`, which needs no App but starts none of those workflows.
