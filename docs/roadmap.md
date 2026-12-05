@@ -321,6 +321,27 @@ them hides the chip with no error, and a change of scale would show a wrong shar
 Done when the agent reads the share from a documented source, such as the SDK's `usage_report`, or
 a test runs the installed Claude Code and fails when the line no longer holds both windows.
 
+### K-113: Instruction files load more than a turn needs
+
+Status: Idea. Found on 2026-12-05 while tracing how a card's check explores the code.
+
+Why: Claude Code's memory docs load `CLAUDE.md` from the working folder and every folder above it,
+and a rule file with `paths:` when Claude reads, writes or edits a match. Three things follow here.
+
+- A card run's worktree sits in `<checkout>/.claude/worktrees/` (`bench.prepare`). So its turns
+  load the checkout's `CLAUDE.md` and `AGENTS.md` too, from whatever branch the owner is on, beside
+  main's copy in the worktree. Two versions of the same instructions can disagree.
+- All five `agent-*` rule files, and `docs-board.md`, match `agent/**`. Reading any one agent file
+  loads six files, about 28 KB. The docs say longer context lowers adherence.
+- AGENTS.md says a rule file loads "when you edit those paths". It also loads on a read.
+
+Fix: make run worktrees outside the checkout, such as under the agent's home, and move the path
+check in `agent/room.ts` with them. Scope each `agent-*` file's `paths:` to the files of its area.
+Fix the AGENTS.md sentence.
+
+Done when: `/memory` in a run's worktree lists only that worktree's instruction files, reading
+`agent/claude.ts` loads only the rule files for that area, and the tests pass.
+
 ## Open questions
 
 ### Q-2: One community per deployment?
