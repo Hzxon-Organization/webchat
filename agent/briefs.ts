@@ -101,10 +101,10 @@ export async function afterReads(answer: Record<string, unknown>, texts: string[
   return answer;
 }
 
-/** A run's first turn: the check that its card still holds, before anything changes (R-042, D-107). */
-export function checkBrief(cardId: string, place: Place, card: string, decisions: string[], cards: string[]) {
+/** A run's first turn: the check that its card still holds, before anything changes (R-042, D-107). `full` sets the board's mode for R-098's test set; left out, its size decides (D-206). */
+export function checkBrief(cardId: string, place: Place, card: string, decisions: string[], cards: string[], full?: boolean) {
   const board = [...decisions, ...cards.filter((text) => text.trim() !== card.trim())];
-  const view = boardBrief(board, card, 'The board: the decisions the team holds, then the other cards');
+  const view = boardBrief(board, card, 'The board: the decisions the team holds, then the other cards', full);
   return [
     `You are running card ${cardId} from your owner's WebChat board, in this worktree, on branch \`${place.branch}\` from ${place.base}.`,
     '',

@@ -2937,18 +2937,20 @@ Instead of: `GITHUB_TOKEN`, which needs no App but starts none of those workflow
 ### D-206: A check reads a small board in full, and a big one by an index with excerpts
 
 Status: Accepted 2026-12-05 in #475. Changed in #485: the model names an overlap as the talk shows one.
-It changes D-176.
+Measured in #487 (D-210). It changes D-176.
 
 A check's brief, for a draft, Check again or a run, holds every held decision and card in full
 while their bytes fit `BOARD.budget`, with no read rule. A bigger board goes as D-176's index, each
 line with the first 150 characters of its body. The mode is the session's first brief's: a reply
 in a full session holds what changed in full while it fits. The board and the code are one
-problem, a map, a way to navigate and a budget; in-turn board tools wait for R-098's test set. A
+problem, a map, a way to navigate and a budget; in-turn board tools wait for R-102. A
 conversation's brief also tells the model to name an overlap as soon as the talk shows one, as
 advice; the verdict still comes only with a draft. Why: the model read in full only what a title
 or a search word led to, so a duplicate with a vague title or in another language passed as clear.
-Cost: a full board rides in every turn of its session. The budget is a guess until R-098 measures
-it. A session resumed from a terminal, or compacted, keeps no board. An early silence clears nothing.
+Cost: a full board rides in every turn of its session. On a 16-item board, D-210's test set found
+the index, even by titles alone, as right as the full board, with one read round and about as many
+bytes; the budget and the excerpt wait for a board near the budget (R-102). A session resumed from
+a terminal, or compacted, keeps no board. An early silence clears nothing.
 Instead of: a scan model, which needs a trigger, a second model and a tool-less turn on each harness.
 
 ### D-207: An own-setup turn checks against the fetched default branch
@@ -2987,3 +2989,18 @@ minutes before its `latest-mac.yml`, and a 0.30.0 app that checked then said it 
 GitHub. The desktop updater and the install lines follow the latest release, so a release without
 its files broke both. Cost: a release reaches users only after its slowest build, about 4 minutes.
 Instead of: treating a missing feed file as no update in the app, which still left the install lines broken.
+
+### D-210: The board check's test set runs talk-only turns on a fixed board
+
+Status: Accepted 2026-12-06 in #487, for R-098.
+
+`npm run eval:board` checks seven cards against a fixed board of 16 items, in English and
+Indonesian, each as a draft from the new card form and as a run's first turn, with the board in
+full and as an index. Every brief, read round and filter is the agent's own code. The turns go
+through the Claude Code adapter's talk-only turn: no tool, and none of the owner's settings, hooks,
+CLAUDE.md or MCP servers. It prints misses, wrong blocks, read rounds, brief bytes and peak tokens
+as Markdown, and saves the answers. Why: a check's verdict gates a card with no override (D-194),
+and D-206's numbers were guesses. Cost: with no tool it measures the board alone, never the code,
+so a case about code, such as R-101's, needs a fixture checkout and a turn with tools. It calls a
+paid model, so only a person runs it, before changing a brief (R-100).
+Instead of: the owner's own setup, whose hooks, CLAUDE.md and MCP servers would change the answers.

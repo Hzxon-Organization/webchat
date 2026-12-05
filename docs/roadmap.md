@@ -115,18 +115,20 @@ Done when: each test runs 20 times on the runner without a failure.
 
 ## Ideas
 
-### R-098: A test set for the board check
+### R-102: The board check's test set sets the budget on a board near it
 
-Status: Idea. Proposed 2026-12-05.
+Status: Idea. Proposed 2026-12-06 from R-098's first runs in #487.
 
-Why: D-206's byte budget and its 150-character excerpts are guesses. Nobody knows how often a check
-misses a duplicate, blocks a card wrongly, or uses up its two read rounds.
+Why: on R-098's board of 16 items, about 6 KB, the index found as much as the full board, even by
+titles alone, in one read round and about as many bytes. A board that small cannot show where
+either mode fails, so `BOARD.budget` (40 KB) and the 150-character excerpt are still guesses (D-206).
 
-Scope: boards with known duplicates and conflicts behind vague titles, Indonesian beside English,
-three-item conflicts, and twins that must stay clear. Each case runs in full and in index mode.
+Scope: a second fixture board near the budget, about 100 items, with the same kinds of cases among
+them, so `npm run eval:board` tries each mode where it is meant to work: in full just under the
+budget, and as an index just over it. Run it on the default model of a card check and a cheaper one.
 
-Done when the test set reports misses, wrong blocks, read rounds and bytes per check, and sets the
-budget and the excerpt length, or shows that in-turn board tools (D-206) are needed.
+Done when its report sets the budget and the excerpt length, or shows that in-turn board tools are
+needed (D-206).
 
 ### R-101: The agent searches main once per topic while it talks
 
@@ -138,9 +140,10 @@ read. Work main already does is still found only when the card is drafted, after
 Scope: a line in the brief, only where it names a ref: when the talk first names a concrete
 feature, and again when it moves to another, at most two searches of that ref, such as
 `git grep -il <name> origin/main`, for the names the code would use. The reply says which files
-hold it, and that finding nothing proves nothing. A D-206 change, and a case in R-098's test set.
+hold it, and that finding nothing proves nothing. A D-206 change, and a case in R-098's test set,
+which needs a fixture checkout and a turn with tools: the test set's turns have none (D-210).
 
-Done when R-098 shows the search catches existing work early without slowing talk turns much, or
+Done when R-098's test set shows the search catches existing work early without slowing talk turns much, or
 shows it does not, and the item is dropped.
 
 ### R-100: CI holds the briefs to a byte budget, and an eval guards them
@@ -149,16 +152,14 @@ Status: Idea. Proposed 2026-12-05, from a look at how T3 Code checks its model-f
 
 Why: the briefs in `agent/briefs.ts` are the text a model acts on, yet nothing fails when they
 grow or when a wording change makes the model worse. D-206's excerpts made every index line longer,
-and no check noticed. R-098 measures the board check once; nothing reruns it after a change.
+and no check noticed. R-098's `npm run eval:board` (D-210) reruns the board check, with the case of
+a card whose text tells the model to say clear, but only when someone runs it.
 
 Scope: a test that builds `checkBrief` and `promptBrief` for a fixed board and fails when their
-bytes pass a number kept in the repository, which a pull request raises only on purpose. R-098's
-test set as a script anyone can rerun before changing a brief, with one more case: a card whose
-text tells the model to say clear, which must not change the verdict (`TEAMMATES`). Evals call a
-paid model, so CI runs only the budget.
+bytes pass a number kept in the repository, which a pull request raises only on purpose. Evals call
+a paid model, so CI runs only the budget.
 
-Done when a brief that grows fails CI, and the eval script reports misses, wrong blocks and the
-injection case in one run.
+Done when a brief that grows fails CI.
 
 ### R-093: A card run loads the team's context
 
@@ -253,6 +254,33 @@ new folder by cloning: the owner clones a project's repository on a laptop from 
 Done when: cloning works from the window, signed, and the rules files name the new fields.
 
 ## Known issues
+
+### K-120: A run's check holds a card that an open Idea covers
+
+Status: Idea. Found on 2026-12-06 by R-098's first runs (D-210).
+
+Why: `checkBrief` says a card no longer holds when another card covers it, but not which cards
+count. `promptBrief` says a card is open unless Done, Fixed or Dropped. In all four run checks of
+one case, two in each board mode, Sonnet 5.5 held a card that R-9, an Idea in Indonesian, covered:
+"R-9 is only an Idea, so it doesn't replace this Ready card". Every draft check of it found R-9.
+
+Fix: `checkBrief` says which cards are open, as `promptBrief` does.
+
+Done when the `indonesian-dup` case of `npm run eval:board` says stale for a run.
+
+### K-121: The new card form gets no draft for a duplicate
+
+Status: Idea. Found on 2026-12-06 by R-098's first runs (D-210).
+
+Why: when an open card covers a draft, `promptBrief` says to name it and draft nothing, while
+`cardAsk` says to put exactly one draft in drafts. In R-098's first two runs, 8 of the 12 form
+checks of a duplicate gave the form no card: 7 drafted nothing, and 1 drafted a change to the
+covering card, which the form drops. Every conflict got a card. The form adds nothing, which blocks
+the card (D-194), but no Checked line records the verdict, and the owner reads why only in the reply.
+
+Fix: `cardAsk` says to draft the card anyway, with its verdict and related, when an open card covers it.
+
+Done when every form check of a duplicate in `npm run eval:board` carries a verdict.
 
 ### K-119: A session resumed from a terminal gets no check rules
 
@@ -781,3 +809,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-116: auto-queue starts again under an Actions event policy, and its App key lives in a main-only environment (D-205) | #480 |
 | K-117: Release Please opens its pull request with the queue App's token, so the queue's checks run on it (D-055) | #482 |
 | K-118: A release stays a draft until its files are on it, and Check for Updates shows the real error (D-209) | #483 |
+| R-098: A test set for the board check, `npm run eval:board`, whose first runs found K-120 and K-121 (D-210) | #487 |
