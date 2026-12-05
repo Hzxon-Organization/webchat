@@ -1796,25 +1796,25 @@ tools. A config the model writes during a turn can load before that turn ends; t
 
 ### D-132: The owner dismisses a proposal draft with a sealed note
 
-Status: Accepted 2026-11-18 in #280.
+Status: Accepted 2026-11-18 in #280. Changed in #412: a proposal comes only from `webchat-agent card` (D-191).
 
 The owner dismisses a waiting proposal draft from its peek. The page sends a message in their
 direct chat with the agent whose sealed `dismissed` field names the proposal's client id, as an
 `added` note does (D-104). Every device of theirs reads it on its next sync, and only the owner's
-note counts. The agent ignores it, so the file stays on main until a person removes it. Only the
+note counts. The agent ignores it. Only the
 newest copy of a change to a card, or of a new card by kind and title, waits, whatever became of
 it. Why: older copies waited for good, as nothing but an add ended them.
 
-Cost: a dismissal has no undo, and the agent never sends that version of the file again.
+Cost: a dismissal has no undo; the owner runs `webchat-agent card` again for a new draft.
 
 ### D-133: The page loads the whole history of each chat with the user's own agent
 
-Status: Accepted 2026-11-18 in #283.
+Status: Accepted 2026-11-18 in #283. Changed in #412: a proposal comes only from `webchat-agent card` (D-191).
 
 A chat with one of the user's own agents loads its first page as before, and once the page's
 other first loads are done, the rest of its history, page by page, until the server has no
 older rows. A proposal draft waits on the board until its owner adds or dismisses it, however
-many runs and reports came after it (R-047), and the agent never sends a file again once sent.
+many runs and reports came after it (R-047).
 Other chats keep loading one page at a time, on the user's scroll.
 
 Cost: each page load makes one request per 50 messages of an agent chat, and decrypts them all.
@@ -2198,8 +2198,7 @@ have 12px corners, with a 4px corner where a run of messages starts, and the tim
 end of the last line. These are the only corners in the chat pane that skip the 6px `--radius` of
 D-083. A round box reads as the one place to type, as in the phone chat apps students know.
 
-Cost: an exception to "every corner uses `--radius`", which `.claude/rules/client.md` states, so
-that line should name the composer and the bubbles once this is added.
+Cost: an exception to "every corner uses `--radius`", which `.claude/rules/client.md` names.
 
 ### D-160: A verified mark stays on the device
 

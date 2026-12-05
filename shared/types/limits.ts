@@ -3,7 +3,7 @@
 /** Response header that names the server's build. A tab reloads when the value changes. */
 export const BUILD_HEADER = 'x-webchat-build';
 
-/** Under Hobby's 2,000 Blob uploads a month and 1 GB stored, which the rest of the project shares (D-003, D-123). */
+/** Keeps one looping client from filling the server's disk; the numbers come from the Blob store this began on (D-123). */
 export const UPLOADS_PER_MONTH = 1800;
 export const STORED_BYTES = 900 * 1024 * 1024;
 

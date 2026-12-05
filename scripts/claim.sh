@@ -23,9 +23,8 @@
 # names the first. The claim-tag workflow deletes the tag when the pull request merges or closes.
 # The script deletes it itself if the claim fails after taking it.
 #
-# The entry is read from docs/roadmap.md, or from docs/roadmap/<id>.md, which
-# comes first (R-040). A claim reserves no decision number: the pull request
-# adds its decision with the next free one (D-163).
+# The entry is read from docs/roadmap.md. A claim reserves no decision number:
+# the pull request adds its decision with the next free one (D-163).
 set -eu
 
 usage='usage: scripts/claim.sh -c "<what you checked>" [-t "<files you expect to change>"] <K-12|R-005|Q-1> "<pull request title>"'
@@ -53,11 +52,9 @@ case "$item" in
   [KRQ]-[0-9]|[KRQ]-[0-9][0-9]|[KRQ]-[0-9][0-9][0-9]) ;;
   *) echo "The item is a roadmap id such as K-12, R-005 or Q-1." >&2; exit 1 ;;
 esac
-# A file docs/roadmap/<id>.md comes before the copy: it is the newer text, such as a status the
-# copy does not show yet (R-040).
-entry=$(grep -l "^### $item:" "docs/roadmap/$item.md" docs/roadmap.md 2>/dev/null | head -1 || true)
-if [ -z "$entry" ]; then
-  echo "$item has no entry in docs/roadmap.md or docs/roadmap/$item.md. Add one first, or pick an item that exists." >&2
+entry=docs/roadmap.md
+if ! grep -q "^### $item:" "$entry"; then
+  echo "$item has no entry in $entry. Add one first, or pick an item that exists." >&2
   exit 1
 fi
 status=$(sed -n "/^### $item:/,/^### /p" "$entry" | grep -m1 '^Status:' || true)
@@ -71,7 +68,7 @@ if grep -q "^| $item\b" docs/roadmap.md; then
 fi
 echo "$item: $status"
 echo "Named by these decisions and entries; make sure none settles or covers it (D-107):"
-grep -n "\b$item\b" docs/decisions.md docs/roadmap.md docs/roadmap/*.md 2>/dev/null | grep -v "^$entry:[0-9]*:### $item:" || echo "  none"
+grep -n "\b$item\b" docs/decisions.md docs/roadmap.md | grep -v "^$entry:[0-9]*:### $item:" || echo "  none"
 branch=$(git rev-parse --abbrev-ref HEAD)
 # K-12 matches branch names such as claude/k12-bad-push-keys and claude/k-12-keys.
 slug=$(printf '%s' "$item" | tr 'A-Z' 'a-z' | sed 's/-/-\\{0,1\\}/')
