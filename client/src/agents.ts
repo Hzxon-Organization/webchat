@@ -32,9 +32,9 @@ export interface Thread {
   state: 'working' | 'answered' | 'failed' | 'unsent' | 'ended' | 'draft' | 'waiting' | 'unfinished' | 'done' | 'stale' | 'paused' | 'planned' | 'asking';
   /** When its newest message was sent. */
   last: number;
-  /** For a card that is being worked on: what the run does now, from its newest progress report (docs/decisions/stop-pauses-run.md). */
+  /** For a card that is being worked on: what the run does now, from its newest progress report (D-136). */
   progress?: string;
-  /** While `asking`: the agent's question, and whether the owner's answer is sent, which waits for the agent's word (docs/decisions/harness-approvals.md). */
+  /** While `asking`: the agent's question, and whether the owner's answer is sent, which waits for the agent's word (D-120). */
   ask?: { message: ChatMessage & { permit: Extract<PermitDTO, { kind: 'question' }> }; answered: boolean };
   /** The cards its drafts became on the board, by the draft's client id (D-104). */
   added: Record<string, string>;

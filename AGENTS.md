@@ -96,7 +96,9 @@ its own roadmap item. Nothing coordinates them except what is on GitHub (D-062).
    `### K-12: Title`, the `Status:` line, then why it matters, what it covers and when it is done.
    A status is one of Ready, Idea, Blocked, Running, In review, Done, Fixed or Dropped. A dropped
    item keeps its number and says why. A new decision goes at the end of `docs/decisions.md`: its
-   current state, why and what it costs, in at most 12 lines (D-090). When main takes your number
+   current state, why and what it costs, in at most 12 lines (D-090). Its status is Accepted when
+   your pull request builds it, and Proposed only while nothing does. It may end with an
+   `Instead of:` line that names what was ruled out and why (D-203). When main takes your number
    first, CI's id check fails, so take the next one.
 4. **Check before you mark ready.** Run `npm run typecheck`, `npm test` and `npm run build`. For a
    change people can see, also try it in a browser with two accounts, at desktop width and at 375

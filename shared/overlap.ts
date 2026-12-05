@@ -1,4 +1,4 @@
-// Two runs never hold the same file at once (docs/decisions/new-overlap-blocks.md). The `overlap`
+// Two runs never hold the same file at once (D-128). The `overlap`
 // workflow runs this comparison through scripts/overlap.ts, and the owner's agent runs it before a
 // card's work starts and before each push, so a draft the agent opens and one `scripts/claim.sh`
 // opens are compared alike.

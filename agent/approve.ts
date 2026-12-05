@@ -1,4 +1,4 @@
-// How Claude Code asks before an action (docs/decisions/harness-approvals.md): its permission prompt
+// How Claude Code asks before an action (D-120): its permission prompt
 // tool, `mcp__webchat__approve`, is served here, on a loopback port of this process, by a minimal
 // MCP server over HTTP. Each Claude process gets its own token in a config file only the owner reads,
 // in the plugin's folder, which neither the shell nor the file tools may read. The tool is hidden from

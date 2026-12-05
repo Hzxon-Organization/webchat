@@ -1,4 +1,4 @@
-// The socket between the keyholder and the runner (docs/decisions/locked-room.md), over a temporary
+// The socket between the keyholder and the runner (D-151), over a temporary
 // socket: an in-process keyholder and runner, as `dev` runs them.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';

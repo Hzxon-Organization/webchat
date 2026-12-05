@@ -77,7 +77,7 @@ const ANSWERS = [
   ['deny', 'Deny'],
 ] as const;
 
-/** A question the agent asks before it acts, with the owner's three answers (docs/decisions/harness-approvals.md). */
+/** A question the agent asks before it acts, with the owner's three answers (D-120). */
 export function RunAsk({
   text,
   days,

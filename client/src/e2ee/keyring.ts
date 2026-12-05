@@ -75,7 +75,7 @@ interface Opened {
   workspaces: MessageContent['workspaces'] | null;
   /** A draft of `webchat-agent card` for the owner's board (R-044), or traffic of a board link from before D-191. */
   board: MessageContent['board'] | null;
-  /** A request from the owner's laptop and the owner's answer to it (docs/decisions/harness-linking.md). */
+  /** A request from the owner's laptop and the owner's answer to it (D-152). */
   ask: MessageContent['ask'] | null;
   permit: MessageContent['permit'] | null;
   /** A request about a board card to the member asked (the card-notes decision). */

@@ -83,7 +83,7 @@ export function AgentBrief({ brief }: { brief: NonNullable<State['agentBrief']> 
   // The brief's hash covers the status line, so a run that starts after this check makes the agent refuse (D-105).
   if (loaded?.card && otherRun(loaded.card.status, meName))
     blocked = `The card says “${loaded.card.status}”, so another run of it goes or waits for review. Start once its status changes.`;
-  // Not before the cards its After line names are Done or Fixed (docs/roadmap/new-after-edge.md).
+  // Not before the cards its After line names are Done or Fixed (R-048).
   else if (loaded?.card?.waits)
     blocked = `${waitingFace(loaded.card.waits)}, which must be Done or Fixed first. ${afterWarnings(loaded.card.waits).join(' ')}`.trim();
   // Not while it holds what only its owner may write, and only from where a run may start (the card-owner decision).

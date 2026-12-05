@@ -1,4 +1,4 @@
-// The harnesses WebChat supports, and where a laptop has them (docs/decisions/harness-linking.md).
+// The harnesses WebChat supports, and where a laptop has them (D-152).
 // Supported means a built-in adapter, Claude Code or Codex, or an ACP agent on the shipped list
 // (acp-agents.ts). The owner links each one; nothing here links anything.
 import fs from 'node:fs/promises';

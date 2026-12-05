@@ -1,4 +1,4 @@
-// What the plugin does when a harness asks before an action (docs/decisions/harness-approvals.md),
+// What the plugin does when a harness asks before an action (D-120),
 // without a server: the client is a stub that keeps what it sends.
 import assert from 'node:assert/strict';
 import { beforeEach, describe, test } from 'node:test';

@@ -3,7 +3,7 @@ import { type TakenRequest } from './client.ts';
 import { type Bench } from './bench.ts';
 import type { Harness, Turn } from './harness.ts';
 
-/** What the agent says of itself over the socket (docs/decisions/locked-room.md); `text` is what `webchat-agent status` prints. */
+/** What the agent says of itself over the socket (D-151); `text` is what `webchat-agent status` prints. */
 export interface AgentStatus {
   text: string;
   paired: boolean;
@@ -20,7 +20,7 @@ export interface AgentStatus {
 }
 
 export interface PluginOptions {
-  /** The pairing code, after WebChat's address, for `dev`; setup pairs the keyholder (docs/decisions/locked-room.md). */
+  /** The pairing code, after WebChat's address, for `dev`; setup pairs the keyholder (D-151). */
   code: string;
   /** The agent's own folder: the account and the lock, which no harness can read. */
   dataDir: string;
@@ -32,11 +32,11 @@ export interface PluginOptions {
    * first linked. Left out when `bench` is.
    */
   harnesses?: Harness[];
-  /** What works in the owner's folders: a `LocalBench` over `harnesses` when left out, or the keyholder's `SocketBench` (docs/decisions/locked-room.md). */
+  /** What works in the owner's folders: a `LocalBench` over `harnesses` when left out, or the keyholder's `SocketBench` (D-151). */
   bench?: Bench;
   /** Set with a `SocketBench`: resolves with a signal that aborts when the runner goes, once one is connected. */
   runner?: { up(): Promise<AbortSignal> };
-  /** Finds the harnesses again, which `harnesses` holds as found when the host started: every minute, so one installed later shows (docs/decisions/harness-linking.md). */
+  /** Finds the harnesses again, which `harnesses` holds as found when the host started: every minute, so one installed later shows (D-152). */
   find?: () => Promise<Harness[]>;
   /**
    * The desktop app's pages, when the app connected (R-077): they get each message the agent sends,
@@ -82,10 +82,10 @@ export interface Watched extends Place {
   /**
    * Set until the run's work is done: since when it waits for a decision nobody foresaw, and whether
    * its owner was reminded (R-042). `stopped` says the owner paused it instead, and it waits for
-   * their words (docs/decisions/stop-pauses-run.md).
+   * their words (D-136).
    */
   unfinished?: { paused?: number; reminded?: boolean; stopped?: true; overlap?: Overlap };
-  /** The earlier draft its card owners stacked it on, which its body names as `Stacked on #12` (docs/roadmap/new-overlap-gate.md). */
+  /** The earlier draft its card owners stacked it on, which its body names as `Stacked on #12` (R-049). */
   stacked?: number;
   /** The Proposed decisions the work made true, which its merge accepts (R-042). */
   decisions?: string[];
@@ -93,7 +93,7 @@ export interface Watched extends Place {
   handed?: true;
 }
 
-/** Why a run waits: an earlier draft holds files it needs, until that draft lets them go or the two card owners choose (docs/roadmap/new-overlap-gate.md). */
+/** Why a run waits: an earlier draft holds files it needs, until that draft lets them go or the two card owners choose (R-049). */
 export interface Overlap {
   /** The earlier draft, its card such as K-12, or `#12` when it claims none, and its branch. */
   number: number;
@@ -109,7 +109,7 @@ export interface Overlap {
 
 /**
  * A run whose card holds, waiting for its owner's go on its plan before the claim commit, so it has
- * no draft yet (docs/decisions/redirect-plan-gate.md). Kept on disk.
+ * no draft yet (D-138). Kept on disk.
  */
 export interface Planned extends Place {
   taken: TakenRequest;

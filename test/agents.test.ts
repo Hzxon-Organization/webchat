@@ -112,7 +112,7 @@ describe('Conversations with an agent in client/src/agents.ts (D-102, D-103)', (
     assert.equal(state(claimed, done, review, go).state, 'working');
     assert.equal(state(claimed, done, ended).state, 'done');
     assert.equal(state(claimed, sayRun(AGENT, { kind: 'failed', request: request.id })).state, 'unfinished');
-    // A progress line is a note under Working…, not a message; a stop before the work is done pauses the run (docs/decisions/stop-pauses-run.md).
+    // A progress line is a note under Working…, not a message; a stop before the work is done pauses the run (D-136).
     const progress = sayRun(AGENT, { kind: 'progress', request: request.id, note: 'Run the tests' });
     assert.deepEqual([state(claimed, progress).state, state(claimed, progress).progress, state(claimed, progress).messages.length], ['working', 'Run the tests', 2]);
     assert.equal(state(claimed, progress, sayRun(AGENT, { kind: 'paused', request: request.id })).progress, undefined);
@@ -120,7 +120,7 @@ describe('Conversations with an agent in client/src/agents.ts (D-102, D-103)', (
     // A screenshot is a message in the thread that changes no state (R-046).
     const shot = sayRun(AGENT, { kind: 'note', request: request.id });
     assert.deepEqual([state(claimed, shot).state, state(claimed, done, shot).state, state(claimed, done, shot).messages.at(-1)], ['working', 'draft', shot]);
-    // A plan waits for the owner's go (docs/decisions/redirect-plan-gate.md).
+    // A plan waits for the owner's go (D-138).
     assert.equal(state(claimed, sayRun(AGENT, { kind: 'planned', request: request.id, note: 'Fix sum.js.' })).state, 'planned');
     // A round that failed on a draft leaves the draft, and a go that did not send starts nothing.
     assert.equal(state(claimed, done, sayRun(AGENT, { kind: 'failed', request: request.id })).state, 'draft');
@@ -218,7 +218,7 @@ describe('Conversations with an agent in client/src/agents.ts (D-102, D-103)', (
     assert.equal(threads[0].state, 'working');
   });
 
-  test("a question of the agent makes its thread Asking you, until the agent says it settled, and waits 7 days (docs/decisions/harness-approvals.md)", () => {
+  test("a question of the agent makes its thread Asking you, until the agent says it settled, and waits 7 days (D-120)", () => {
     const sayPermit = (senderId: number, permit: object, clientId: string, createdAt = ++id) => ({ ...say(senderId, {}, clientId, createdAt), prompt: null, permit });
     const sayRun = (senderId: number, run: object, createdAt = ++id) => ({ ...say(senderId, {}, `r${id}`, createdAt), prompt: null, run });
     const request = sayRun(ME, { kind: 'request', card: 'K-7', title: 'Sums', docId: 'd', section: 's', runtime: AGENT, repo: 'team/app', sentAt: 1, hash: 'h' });
@@ -267,7 +267,7 @@ describe('Conversations with an agent in client/src/agents.ts (D-102, D-103)', (
   });
 });
 
-describe('A harness row in shared/types.ts (docs/decisions/harness-linking.md)', () => {
+describe('A harness row in shared/types.ts (D-152)', () => {
   test('each harness is linked, linked and needing attention, found and not linked, or not found', () => {
     const h = (rest: Partial<HarnessState>): HarnessState => ({ name: 'Codex', knobs: [], ...rest });
     assert.equal(harnessRow(h({ linked: true, path: '/bin/codex' })), 'linked');

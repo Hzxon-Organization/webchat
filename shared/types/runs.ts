@@ -41,7 +41,7 @@ export interface RunRequest {
    * none, and the run goes to the laptop's host harness; one the laptop has not enabled fails.
    */
   harness?: string;
-  /** The owner's page can show a question of the agent, so the agent may ask before an action (docs/decisions/harness-approvals.md). An older page never sets it. */
+  /** The owner's page can show a question of the agent, so the agent may ask before an action (D-120). An older page never sets it. */
   asks?: true;
   /** The model, effort and permission mode the owner picked for the run's turns, as a session's controls take them; none runs the harness's default model in Auto (R-094). */
   model?: string;
@@ -63,11 +63,11 @@ export interface RunReport {
    * owner's page gives the card back the status it had before the run. "progress" says in the note
    * what the run does now, at most every 30 seconds; "paused" says the owner stopped a run whose
    * work was unfinished, which keeps its worktree, branch, draft and session for their next words
-   * (docs/decisions/stop-pauses-run.md). "planned" holds in the note the plan of a card that holds,
-   * which waits for the owner's go or words before the claim commit (docs/decisions/redirect-plan-gate.md).
+   * (D-136). "planned" holds in the note the plan of a card that holds,
+   * which waits for the owner's go or words before the claim commit (D-138).
    * "note" puts a message in the run's thread and changes nothing, such as a screenshot (R-046).
    * "overlap" says the run waits because its files overlap those of an earlier draft, named in
-   * `waits`, until the two card owners choose (docs/roadmap/new-overlap-gate.md).
+   * `waits`, until the two card owners choose (R-049).
    */
   kind: 'claimed' | 'done' | 'failed' | 'fixing' | 'review' | 'ended' | 'nocopy' | 'stale' | 'decision' | 'merged' | 'closed' | 'draft' | 'progress' | 'paused' | 'planned' | 'note' | 'overlap';
   request: number;
@@ -269,7 +269,7 @@ export interface CardDraftDTO {
   status?: string;
   /**
    * For the second card of a split, the title of the contract card drafted before it, which must be
-   * on the board first: the page writes its number on the new card's After line (docs/roadmap/new-after-edge.md).
+   * on the board first: the page writes its number on the new card's After line (R-048).
    */
   after?: string;
 }
@@ -321,7 +321,7 @@ export interface CardNoteDTO {
 
 /**
  * A request from the owner's laptop that the owner approves on their page, and the approval, in
- * their direct chat, sealed (docs/decisions/harness-linking.md, docs/decisions/connect-approval.md).
+ * their direct chat, sealed (D-152, D-153).
  * `kind` says what is asked; each kind has its own steps. The laptop's `request` names what it asks,
  * and the approval or decline names the request by its message's client id (`to`) with the signed
  * time it was sent. A connect's approval also signs the repository and the folder the owner saw;
@@ -337,7 +337,7 @@ export type AskDTO =
 
 /**
  * What an agent asks its owner before an action its harness would ask about, and the owner's answer,
- * in their direct chat, sealed (docs/decisions/harness-approvals.md). A question names its thread as
+ * in their direct chat, sealed (D-120). A question names its thread as
  * run reports and prompts do: `request` (the run request's message) for a card, `to` (the prompt's
  * client id) for a conversation. An answer and a `settled` name the question by its client id, which
  * its sender signs. The answer signs the time, and `seen`, a hash of what the owner saw.

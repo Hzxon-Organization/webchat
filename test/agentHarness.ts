@@ -180,7 +180,7 @@ test("lists Codex's models, runs the one picked, and runs the owner's own setup 
   }
 });
 
-test('asks through Claude Code\'s permission prompt tool, one process for a session, and no rule outlives the turn (docs/decisions/harness-approvals.md)', async () => {
+test('asks through Claude Code\'s permission prompt tool, one process for a session, and no rule outlives the turn (D-120)', async () => {
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-claude-ask-')));
   const program = path.join(dir, 'claude');
   await fs.writeFile(program, FAKE_CLAUDE, { mode: 0o755 });
@@ -250,7 +250,7 @@ test('asks through Claude Code\'s permission prompt tool, one process for a sess
   }
 });
 
-test('answers Codex\'s approvals accept or decline only, and never a rule that outlives one (docs/decisions/harness-approvals.md)', async () => {
+test('answers Codex\'s approvals accept or decline only, and never a rule that outlives one (D-120)', async () => {
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-codex-ask-')));
   const program = path.join(dir, 'codex');
   const log = path.join(dir, 'codex.log');

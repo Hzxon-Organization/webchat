@@ -1,4 +1,4 @@
-// What WebChat allows a harness to do when the harness asks first (docs/decisions/harness-rulebook.md).
+// What WebChat allows a harness to do when the harness asks first (D-121).
 // It only denies or asks, and it knows no protocol: an adapter turns a request into an `Action`.
 import { readlinkSync, realpathSync } from 'node:fs';
 import os from 'node:os';

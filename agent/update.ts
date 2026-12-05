@@ -1,4 +1,4 @@
-// The root-owned updater (docs/roadmap/new-agent-self-update.md, docs/decisions/agent-self-update.md).
+// The root-owned updater (R-067, D-154).
 // `webchat-agent update` runs as root from the installed program, every 15 minutes: a LaunchDaemon or
 // a systemd timer that setup installs. It asks the server for its release and moves the program to
 // that release's file from GitHub, forward only. It trusts only the program it runs from and the

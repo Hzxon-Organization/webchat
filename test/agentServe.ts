@@ -89,7 +89,7 @@ export function serveTests(w: World) {
         await plugin.client!.sync();
         await w.alice.sync();
         assert.deepEqual([w.alice.users.get(agent.id)?.online, w.alice.users.get(agent.id)?.protocol, w.alice.users.get(agent.id)?.agentRepos], [true, 5, []]);
-        // The owner's approval writes the mark of a folder they connect (docs/decisions/connect-approval.md).
+        // The owner's approval writes the mark of a folder they connect (D-153).
         await connect(dataDir, 'acme/app', project);
         await plugin.scan();
         await plugin.client!.sync();
@@ -318,7 +318,7 @@ export function serveTests(w: World) {
         const codexAnswer = (await w.alice.sync()).filter((m) => m.senderId === agent.id && m.content?.prompt?.kind === 'answer').map((m) => m.content?.text);
         assert.deepEqual(codexAnswer.slice(-1), ['It adds.']);
         assert.equal((await turns()).length, turnsBeforePrompts, 'no Claude ran for it either');
-        // The owner links each harness (docs/decisions/harness-linking.md): only linked ones run, and a prompt that names none runs on the first she linked.
+        // The owner links each harness (D-152): only linked ones run, and a prompt that names none runs on the first she linked.
         const lkLink = (...linked: string[]) => setup(w.alice, direct, { ...chosen, linked, off: [] });
         const lkFailures = async () => (await w.alice.sync()).filter((m) => m.senderId === agent.id && m.content?.prompt?.kind === 'failed').map((m) => m.content?.text);
         const lkHarnessOf = async (root: string) => (JSON.parse(await fs.readFile(path.join(dataDir, 'laptop', 'conversations.json'), 'utf8')) as Array<{ root: string; harness?: string }>).find((c) => c.root === root)?.harness;
@@ -901,7 +901,7 @@ export function serveTests(w: World) {
         await assert.rejects(plugin.requestCard('acme/app', 'docs/roadmap/K-3.md', '### K-3: Totals lag\n\nStatus: Open.'), /has its number/);
         await assert.rejects(plugin.requestCard('acme/web', 'docs/roadmap/new-x.md', typed), /no copy|Connect it/i);
         assert.equal((await fromAgent()).filter((m) => m.kind === 'proposal').length, 0, 'nothing refused reaches the owner');
-        // A check that finds the card changes a contract and uses it proposes the split: the contract card, then the card after it (docs/roadmap/new-after-edge.md).
+        // A check that finds the card changes a contract and uses it proposes the split: the contract card, then the card after it (R-048).
         const contractDraft = { kind: 'idea', title: 'Totals type', body: 'Why: the terminal card needs it.', checked: 'Read shared/types.ts.', verdict: 'clear' };
         const afterDraft = { ...checkedDraft, after: 'Totals type' };
         const split = await withEnv({ FAKE_CLAUDE_ANSWER: JSON.stringify({ reply: 'It changes a shared type and uses it.', drafts: [contractDraft, afterDraft] }) }, () => fromTerminal(10));
@@ -941,7 +941,7 @@ export function serveTests(w: World) {
         // as a change Alice adds (D-104).
         await fs.writeFile(ghState, JSON.stringify({ ...JSON.parse(await fs.readFile(ghState, 'utf8')), open: [] }));
         // A card whose After line names a card that is not Done or Fixed is refused before the agent
-        // takes it, as a claimed one is; once that card is Done, it runs (docs/roadmap/new-after-edge.md).
+        // takes it, as a claimed one is; once that card is Done, it runs (R-048).
         await w.alice.sync();
         const boardDoc = w.alice.docs.find((d) => d.id === board.id)!;
         const [k7Text, contract] = [K7, newKeyId().slice(0, 11)];
@@ -1069,7 +1069,7 @@ export function serveTests(w: World) {
         assert.ok((await branches()).includes(leftPull.head), 'the branch stays');
 
         // A stop before the work is done pauses the run: what is committed is pushed, and the
-        // worktree, branch, draft and session wait for the owner's words (docs/decisions/stop-pauses-run.md).
+        // worktree, branch, draft and session wait for the owner's words (D-136).
         const hold = path.join(w.home, 'hold');
         const stopK7 = async () => {
           await unthrottle();
@@ -1140,7 +1140,7 @@ export function serveTests(w: World) {
 
         // With the gate on, a card that holds shows its plan and waits, with nothing committed or
         // pushed; the owner's go claims it, and the work goes on in the check's session
-        // (docs/decisions/redirect-plan-gate.md). Every run above had the knob off, and none waited.
+        // (D-138). Every run above had the knob off, and none waited.
         await setup(w.alice, direct, { ...chosen, noPlan: false });
         await unthrottle();
         const [pullsBeforePlan, branchesBeforePlan, turnsBeforePlan] = [(await pullsNow()).length, await branches(), (await turns()).length];
@@ -1168,7 +1168,7 @@ export function serveTests(w: World) {
         assert.ok(planWork!.input.includes('says go') && planWork!.input.includes(`acme/app#${pullsBeforePlan + 1} claims it`), 'the brief carries the go');
         // A card run asks its owner before an action Claude Code would ask about, through its permission
         // prompt tool, which the fake calls on a loopback endpoint of the plugin; the owner's second
-        // device answers (docs/decisions/harness-approvals.md). The plan gate is off again for these.
+        // device answers (D-120). The plan gate is off again for these.
         await setup(w.alice, direct, { ...chosen, noPlan: true });
         await unthrottle();
         await fs.writeFile(ghState, JSON.stringify({ ...JSON.parse(await fs.readFile(ghState, 'utf8')), open: [] }));
@@ -1261,7 +1261,7 @@ export function serveTests(w: World) {
         } finally {
           restoreAsk();
         }
-        // Two runs never hold the same file at once (docs/roadmap/new-overlap-gate.md). Carol owns K-12,
+        // Two runs never hold the same file at once (R-049). Carol owns K-12,
         // whose draft #2, which scripts/claim.sh opened, holds sum.test.js by its Touches line. Only the
         // plugin's drafts still open count from here, each with its body and the files it changes.
         const fakeGh = async () => JSON.parse(await fs.readFile(ghState, 'utf8'));

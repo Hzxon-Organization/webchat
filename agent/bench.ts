@@ -1,4 +1,4 @@
-// What the agent does in the owner's folders, apart from what it does with its keys (docs/decisions/locked-room.md):
+// What the agent does in the owner's folders, apart from what it does with its keys (D-151):
 // finding the coding agents, the owner's setup, their checkouts, worktrees and commits, and the
 // harness turns that run there. `Plugin` asks a `Bench` for all of it and never runs git in those
 // folders itself; git crosses between the two only as bundles, which `Keep` checks. `LocalBench` does
@@ -181,7 +181,7 @@ export class LocalBench implements Bench {
   /** Each session's lab, for a harness that browses (R-046): its proxy lasts the session, its dev server a turn. */
   private labs = new Map<string, Promise<Lab | undefined>>();
 
-  /** `find` finds the harnesses again, so one installed later shows (docs/decisions/harness-linking.md). */
+  /** `find` finds the harnesses again, so one installed later shows (D-152). */
   constructor(harnesses: Harness[], private readonly find?: () => Promise<Harness[]>, private readonly dataDir = '') {
     this.list = harnesses;
   }
@@ -396,7 +396,7 @@ export class LocalBench implements Bench {
     }
     const { instructions, skills, applied } = await this.loadSetup(session, harness, choice);
     const asked = permit?.();
-    // The rulebook runs here, where the owner's paths are; the owner's folders never reach the keyholder (docs/decisions/harness-rulebook.md).
+    // The rulebook runs here, where the owner's paths are; the owner's folders never reach the keyholder (D-121).
     const roots = [cwd, ...(also ?? []), ...(skills ? [skills] : [])];
     const sandboxed = !!asked && !!(await harness.sandboxed?.());
     // Only a turn that can ask has the MCP servers the browser needs.

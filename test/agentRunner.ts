@@ -57,7 +57,7 @@ export function runnerTests(w: World) {
     }
   });
 
-  test('shows offline while no runner is connected, serves once one says hello, and stops when it goes (docs/decisions/locked-room.md)', { timeout: 30_000 }, async () => {
+  test('shows offline while no runner is connected, serves once one says hello, and stops when it goes (D-151)', { timeout: 30_000 }, async () => {
     const dataDir = path.join(w.home, 'roomy');
     const room = new Room({ version: '1' });
     const file = path.join(w.home, 'roomy.sock');
@@ -73,7 +73,7 @@ export function runnerTests(w: World) {
       runners.push(await connectRunner({ file, bench, version: '1' }));
       await approve(w.alice, code, 'Roomy');
       await waitFor('it serves', () => plugin.problem === '');
-      // `status` answers fields, which doctor and setup read (docs/decisions/locked-room.md).
+      // `status` answers fields, which doctor and setup read (D-151).
       const said = await callRoom<RoomStatus>(file, 'status', {}, '1');
       assert.deepEqual([said.runner, said.paired, said.asleep, said.linked, said.folders], [true, true, false, [], []]);
       runners[0]!.close();
@@ -87,7 +87,7 @@ export function runnerTests(w: World) {
     }
   });
 
-  test('runs a card with Codex through the socket to a draft: the check, the owner’s go, the runner commits what Codex leaves, and the keyholder pushes the bundle (docs/decisions/locked-room.md)', { timeout: 60_000 }, async () => {
+  test('runs a card with Codex through the socket to a draft: the check, the owner’s go, the runner commits what Codex leaves, and the keyholder pushes the bundle (D-151)', { timeout: 60_000 }, async () => {
     const origin = path.join(w.home, 'codex-app.git');
     const project = path.join(w.home, 'codex-app');
     await sh('git', ['init', '-q', '--bare', '-b', 'main', origin]);

@@ -532,8 +532,8 @@ export function AgentThread({
             </button>
           </div>
         ) : paused || planned ? (
-          // The owner's words resume the run's session; a second stop ends it, and Start again follows (docs/decisions/stop-pauses-run.md).
-          // A plan goes on with their go too, and a stop ends it (docs/decisions/redirect-plan-gate.md).
+          // The owner's words resume the run's session; a second stop ends it, and Start again follows (D-136).
+          // A plan goes on with their go too, and a stop ends it (D-138).
           <>
             <div className="agents-ended">
               <Banner

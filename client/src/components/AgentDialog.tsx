@@ -50,7 +50,7 @@ declare global {
 const desktop = window.webchatDesktop;
 const STEPS = [desktop ? 'Pair' : 'Install', 'Approve', 'Done'];
 
-/** The release's own installer, which checks the agent file against the release's checksum before it installs it (docs/decisions/agent-install.md). */
+/** The release's own installer, which checks the agent file against the release's checksum before it installs it (D-155). */
 const installLine = (release: string, pasted: string) =>
   `curl -fsSL ${AGENT_RELEASES}/v${release}/install.sh | sh -s -- '${pasted}'`;
 

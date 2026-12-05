@@ -98,7 +98,7 @@ export interface Card extends DocSection {
   body: string;
   /** What an agent's check left on its Checked line, or none for a card never checked (R-041, the check-binding decision). */
   check?: Check;
-  /** The cards its "After:" line names, which must be Done or Fixed before it runs (docs/roadmap/new-after-edge.md). */
+  /** The cards its "After:" line names, which must be Done or Fixed before it runs (R-048). */
   after: string[];
   /** From `cardsOf`, for a card whose `after` names one that is not Done or Fixed: those cards, the dropped ones among them, and a loop of After lines through it. */
   waits?: Waits;
@@ -220,7 +220,7 @@ export interface Waits {
 const finished = (card?: Card) => !!card && /^(Done|Fixed)\b/.test(card.status);
 
 /**
- * Each card with the cards it waits for (docs/roadmap/new-after-edge.md). The server cannot read a
+ * Each card with the cards it waits for (R-048). The server cannot read a
  * card, so every page and the agent hold this gate from the board as it stands. A card named that
  * the board lacks waits too, so a typo shows on the face rather than letting the card run.
  */
@@ -444,7 +444,7 @@ export function standing(words: Word[], owner?: number, seen: string[] = []): { 
 
 /** The status of a card whose run waits for a decision nobody foresaw, so teammates see why it is held (R-042). */
 export const WAITING = 'Waiting for a decision';
-/** What every waiting status starts with: for a decision, or for another card whose files a run needs (docs/roadmap/new-overlap-gate.md). */
+/** What every waiting status starts with: for a decision, or for another card whose files a run needs (R-049). */
 export const WAITS = 'Waiting for ';
 
 /** The groups a column shows, in order. A folded group opens on a click. */

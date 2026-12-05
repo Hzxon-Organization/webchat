@@ -1,4 +1,4 @@
-// Two claims of one item seconds apart: the remote's tag refuses the second (docs/roadmap/new-atomic-claim.md).
+// Two claims of one item seconds apart: the remote's tag refuses the second (K-75).
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs/promises';

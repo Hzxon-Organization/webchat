@@ -115,7 +115,7 @@ export interface Turn {
   /** The permission mode the session's controls picked, set only with `own`: a restricted run keeps its own (D-115). */
   mode?: PermissionMode;
   signal: AbortSignal;
-  /** Takes what the model does now, in a sentence, each time the adapter can tell (docs/decisions/stop-pauses-run.md). */
+  /** Takes what the model does now, in a sentence, each time the adapter can tell (D-136). */
   progress?: (sentence: string) => void;
   /** Takes each step of the session as the harness reports it, for the owner's timeline (R-072). */
   events?: (event: SessionEventDTO) => void;
@@ -130,7 +130,7 @@ export interface Turn {
   /**
    * Asks the owner before an action the harness would ask about, and rejects when the run cannot go
    * on. Set only when the owner's page can show the question; without it an adapter refuses such an
-   * action, as it always did (docs/decisions/harness-approvals.md).
+   * action, as it always did (D-120).
    */
   ask?: (ask: Ask) => Promise<Reply>;
   /** Holds the turn's silence timer while `ask` waits for the owner. */
@@ -148,7 +148,7 @@ export interface Harness {
   readonly asks: boolean;
   /** False for one whose sandbox keeps `.git` read-only, so it cannot commit; its leftovers are committed for it. Left out means it commits. */
   readonly commits?: boolean;
-  /** Why this laptop cannot run its turns, or undefined. The locked room keeps the secrets from every harness, so this is not an isolation check (docs/decisions/locked-room.md). */
+  /** Why this laptop cannot run its turns, or undefined. The locked room keeps the secrets from every harness, so this is not an isolation check (D-151). */
   refusal(): Promise<string | undefined>;
   /** What the owner should know about its sandbox while it runs: a managed setting that lets its shell read the owner's secrets. It stops nothing. */
   warning?(): Promise<string | undefined>;
@@ -157,7 +157,7 @@ export interface Harness {
    * R-046: the dev server it starts is kept from them too. Left out means it has no browser.
    */
   readonly secrets?: string[];
-  /** Whether its shell cannot leave its sandbox now, so a command it asks about needs no owner (docs/decisions/harness-rulebook.md). Left out means it can. */
+  /** Whether its shell cannot leave its sandbox now, so a command it asks about needs no owner (D-121). Left out means it can. */
   sandboxed?(): Promise<boolean>;
   /**
    * What of the owner's setup it can load: the instructions file and the skills folder it reads,

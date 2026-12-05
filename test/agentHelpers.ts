@@ -51,7 +51,7 @@ export const clearLine = (title: string, body = '') => `Checked: 2026-12-03, cle
 export const K7 = `### K-7: Sums are off by one\n\nStatus: Open.\n\n${clearLine('Sums are off by one')}`;
 export const sh = promisify(execFile);
 export const git = (dir: string, ...args: string[]) => sh('git', ['-C', dir, '-c', 'user.name=Claude', '-c', 'user.email=claude@example.com', ...args]);
-/** The mark that the owner's approval writes when they connect a folder (docs/decisions/connect-approval.md). */
+/** The mark that the owner's approval writes when they connect a folder (D-153). */
 export const markFile = (dataDir: string, repo: string) => path.join(repoHome(dataDir, repo), 'connected');
 export const connect = async (dataDir: string, repo: string, dir: string) => {
   await fs.mkdir(path.dirname(markFile(dataDir, repo)), { recursive: true });
@@ -90,7 +90,7 @@ if (args[0] === 'pr' && args[1] === 'create') {
 } else if (args[0] === 'pr' && args[1] === 'list') {
   // The pull requests the test opened, and the drafts the plugin opened, each on its head. With
   // \`files\` set, only its drafts still open, each with its body and the files its branch changes,
-  // as the overlap gate reads them (docs/roadmap/new-overlap-gate.md).
+  // as the overlap gate reads them (R-049).
   const changed = (p) => execFileSync('git', ['--git-dir', state.origin, 'diff', '--name-only', 'main...' + p.head], { encoding: 'utf8' }).split('\\n').filter(Boolean).map((path) => ({ path }));
   const mine = state.pulls.flatMap((p, i) => (state.files && (p.closed || p.gone) ? [] : [{ number: i + 1, title: '', headRefName: p.head, ...(state.files && { body: p.edited?.body ?? p.body, files: changed(p) }) }]));
   // GitHub gives every field asked for, which the test's own entries may leave out.

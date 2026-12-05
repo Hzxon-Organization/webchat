@@ -2,8 +2,8 @@
 // session, which speaks JSON-RPC over its stdio and takes the session's turns one after another.
 // Where the owner's page can show a question, Codex asks before a command or a file change outside
 // its sandbox, and the owner answers from WebChat. Its sandbox lets the shell read the owner's files,
-// which the keyholder's account keeps from the agent's secrets (docs/decisions/locked-room.md,
-// docs/decisions/harness-approvals.md).
+// which the keyholder's account keeps from the agent's secrets (D-151,
+// D-120).
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import fs from 'node:fs/promises';

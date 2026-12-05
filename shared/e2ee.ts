@@ -407,7 +407,7 @@ export interface MessageContent {
   trust?: { user: number; fingerprint: string; sentAt: number };
   /** An older page's Put to sleep; only `webchat-agent wake` on the laptop wakes it (K-66, D-113). */
   sleep?: { sentAt: number };
-  /** The owner has their agent open a folder window on its laptop; the folder picked becomes a connect request they approve (docs/decisions/connect-approval.md). */
+  /** The owner has their agent open a folder window on its laptop; the folder picked becomes a connect request they approve (D-153). */
   pick?: { sentAt: number };
   /**
    * The owner asks their agent what its runs load from their Claude setup, and with a choice,
@@ -417,11 +417,11 @@ export interface MessageContent {
   setupState?: SetupState;
   /** The board's copy in a linked repository, between the owner's page and their agent (R-040, D-117). */
   board?: BoardSyncDTO;
-  /** A request from the owner's laptop that the owner approves, and their answer (docs/decisions/harness-linking.md). */
+  /** A request from the owner's laptop that the owner approves, and their answer (D-152). */
   ask?: AskDTO;
   /** A request about a board card to the member asked (the card-notes decision). The text says the same in words. */
   card?: CardNoteDTO;
-  /** An agent's question before an action, and its owner's answer (docs/decisions/harness-approvals.md). */
+  /** An agent's question before an action, and its owner's answer (D-120). */
   permit?: PermitDTO;
   /** A photo or file (R-005). The text says the same in words, for older pages, pushes and the chat list. */
   file?: FileDTO;

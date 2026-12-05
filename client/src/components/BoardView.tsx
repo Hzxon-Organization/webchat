@@ -292,7 +292,7 @@ const MOVES: Array<[keyof typeof MOVE_FROM, string]> = [
   ['again', 'Run again'],
   ['close', 'Close'],
 ];
-/** What the owners of a card that waits for another can choose, with what each does (docs/roadmap/new-overlap-gate.md). */
+/** What the owners of a card that waits for another can choose, with what each does (R-049). */
 const CHOICES: Array<[Choice, (waits: string) => string, (waits: string) => string]> = [
   ['wait', (w) => `Wait for ${w}`, (w) => `The run goes on once ${w}'s draft no longer holds the files`],
   ['stack', (w) => `Stack on ${w}`, (w) => `The run goes on now, on ${w}'s branch`],
@@ -576,7 +576,7 @@ function BoardColumnView({
 
   /**
    * Writes a card owner's choice for a card that waits for another, as a line the waiting run's agent
-   * reads from their signed revision (docs/roadmap/new-overlap-gate.md, D-081). A fold ends the run.
+   * reads from their signed revision (R-049, D-081). A fold ends the run.
    */
   async function choose(card: Card, waits: string, choice: Choice) {
     if (
@@ -621,7 +621,7 @@ function BoardColumnView({
   }
 
   async function copy() {
-    // The same text as a linked repository's copy (D-117).
+    // Copy as Markdown is the board's only export (D-191).
     await navigator.clipboard.writeText(
       copyOf(
         column,

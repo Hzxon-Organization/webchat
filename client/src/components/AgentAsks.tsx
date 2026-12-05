@@ -1,5 +1,5 @@
 // An agent's request, which `webchat-agent link <name>` or `connect` sends in the owner's direct
-// chat, sealed (docs/decisions/harness-linking.md, docs/decisions/connect-approval.md). The owner
+// chat, sealed (D-152, D-153). The owner
 // approves or declines it here; the answer is a signed message the agent checks, so only the
 // owner's page can link a harness or connect a folder.
 import { useEffect, useState } from 'react';
@@ -130,7 +130,7 @@ const DECISIONS = [
 ] as const;
 
 /**
- * The agent's question before an action, docked above the box (docs/decisions/harness-approvals.md):
+ * The agent's question before an action, docked above the box (D-120):
  * what it asks to do, as plain text since a command can hide in Markdown, and the three answers a
  * permit takes, numbered, which 1, 2 or 3 picks too. Skip folds it for now: it stays in Waiting for
  * you. Once the answer is sent it folds to one line.

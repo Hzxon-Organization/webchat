@@ -1,4 +1,4 @@
-// What the agent does in the owner's folders (docs/decisions/locked-room.md), with real git in folders here.
+// What the agent does in the owner's folders (D-151), with real git in folders here.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';

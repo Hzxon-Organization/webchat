@@ -5,7 +5,7 @@ import { type PublicKeysDTO, type UserDTO } from './account.js';
  * questions; 2 also runs cards from the pane, which it names only while `gh` is signed in (D-105).
  * Since R-039 the level is a set of these bits, with 4 for a plugin that heeds its owner's `setup`:
  * 5, or 7 with cards (D-115). 8 says it asks its owner before an action its harness would ask about
- * (docs/decisions/harness-approvals.md). 16 says it runs a session its owner starts in their own
+ * (D-120). 16 says it runs a session its owner starts in their own
  * harness setup, once they turned that on (D-157), 32 that it sends a session's steps, and 64 that
  * it takes a model, a permission mode and a hand over from the session's controls, and 128 that it
  * lists a terminal's sessions in a connected folder and goes on with one (R-072). 512 says a hand
@@ -62,13 +62,13 @@ export interface SetupChoice {
   noAttribution: boolean;
   /**
    * The harnesses the owner linked, by name, in the order that picks one for a request that names
-   * none (docs/decisions/harness-linking.md). An agent from before it has none until it first
+   * none (D-152). An agent from before it has none until it first
    * starts; a page from before it sends none, and the agent keeps what it had.
    */
   linked?: string[];
   /** The harnesses an older page turned off, by name: still read, and they mute a linked one. A page that sends `linked` sends none. */
   off?: string[];
-  /** Whether a card run goes on without showing its plan first; a page from before the gate sends none, which keeps it on (docs/decisions/redirect-plan-gate.md). */
+  /** Whether a card run goes on without showing its plan first; a page from before the gate sends none, which keeps it on (D-138). */
   noPlan?: boolean;
   /**
    * The harnesses whose sessions the owner starts run in their own setup, by name: their folder,
@@ -115,7 +115,7 @@ export type HarnessRow = 'linked' | 'attention' | 'found' | 'missing';
 /** What each row says, for Settings and `doctor` alike. */
 /**
  * What the owner reads before and after linking a harness that WebChat cannot fully confine, by its
- * name (docs/decisions/new-hermes-unconfined.md, docs/decisions/new-antigravity-harness.md).
+ * name (D-134, D-131).
  */
 export const HARNESS_WARNING: Record<string, string> = {
   Hermes:
@@ -152,7 +152,7 @@ export interface SetupState {
 /** A skill's folder name, which cannot lead out of `~/.claude/skills` (R-039). */
 export const SKILL_NAME = /^[\w-][\w.-]{0,63}$/;
 
-/** Where each release's agent files are: the install line and the agent's updater both read them here, never from the server (docs/decisions/agent-self-update.md). */
+/** Where each release's agent files are: the install line and the agent's updater both read them here, never from the server (D-154). */
 export const AGENT_RELEASES = 'https://github.com/Hzxon/webchat/releases/download';
 
 /**

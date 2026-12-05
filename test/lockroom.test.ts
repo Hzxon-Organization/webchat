@@ -1,4 +1,4 @@
-// The pure parts of the locked room that remain (docs/decisions/locked-room.md, D-166): the command
+// The pure parts of the locked room that remain (D-151, D-166): the command
 // lists uninstall and the updater run, and the updater's timer. They run on any machine, and nothing
 // here runs as root. The whole of setup against a server is in test/agent.test.ts.
 import assert from 'node:assert/strict';
