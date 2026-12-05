@@ -16,6 +16,7 @@ jobs:
   release-please:
     # GitHub's runner, so the write token never reaches the owner's machines (D-137).
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       # Pinned to a commit, because a moved tag would run other code with
       # write access to the repository.
@@ -40,6 +41,8 @@ jobs:
           - { runner: macos-latest, file: webchat-agent-darwin-arm64 }
           - { runner: ubuntu-latest, file: webchat-agent-linux-x64 }
     runs-on: ${{ matrix.runner }}
+    # A few times a usual build, so a hung one frees its runner (K-111).
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -72,6 +75,7 @@ jobs:
 
   # The desktop app's installers and its update feed (R-077), built by desktop.yml for the release's
   # tag. It holds back no other job: nothing needs it, and its failure leaves the release as it is.
+  # A job that calls a workflow takes no timeout-minutes; desktop.yml's own job sets one.
   desktop:
     needs: release-please
     if: needs.release-please.outputs.created == 'true'
