@@ -291,21 +291,6 @@ Done when: outside the markup D-129 keeps, no component that imports Astryx rend
 or a hex color, and each area moved is checked at desktop width and 375 pixels in light and dark
 mode.
 
-### K-93: 38 decisions run past the 12-line limit
-
-Status: Idea. Found on 2026-11-30 in a review of main at 760f0ee.
-
-Why: a decision entry is its current state, why and what it costs, in at most 12 lines (D-090).
-Sessions read an entry by its number, so a short one costs little to read. Without their status
-line, 38 of the 151 entries in `docs/decisions.md` are longer, such as D-076 (21 lines) and D-055,
-D-088, D-121 and D-122 (20 each). So are 20 of the 48 proposal files under `docs/decisions/`.
-
-What: `docs/decisions.md` is the board's copy, so only the owner can shorten those entries, on the
-board. A proposal file can be cut before the owner adds it.
-
-Done when: every decision on the board fits in 12 lines after its status line, or D-090 sets a
-limit that the entries keep.
-
 ### K-94: 46 corners use raw pixels instead of `--radius`
 
 Status: Idea. Found on 2026-11-30 in a review of main at 760f0ee.
@@ -768,5 +753,6 @@ Done when: `npm audit` reports no picomatch advisory.
 | R-089: A card that a check did not clear cannot go on the board or run (D-194) | #424 |
 | R-090: Connect a local folder to a team, for yourself only (D-196) | #444 |
 | R-092: Attach photos and files to a coding agent's question (D-197) | #447 |
+| K-93: Every decision entry fits D-090's 12 lines, counted with its status line | #465 |
 | Q-9: Move to an organization for the merge queue? Yes, to Hzxon-Organization (D-204) | #467 |
 | K-105: Pull requests merged behind main through the admin bypass: CI on GitHub's runners, a merge queue, no bypass (D-137, D-204) | #466, #467, #468 |

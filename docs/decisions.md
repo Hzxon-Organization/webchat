@@ -31,12 +31,11 @@ separate communities. A class, a club or a group of friends each runs its own de
 Status: Accepted 2026-11-01 in 74d53ff. Changed 2026-11-29 in #320: the owner's deployment left Vercel. Changed 2026-12-01 in #345: a commit deploys once CI passes on it (D-170). Changed in #340: no free host remains (D-171).
 
 WebChat can run at no cost: Vercel's Hobby plan for the app and Supabase's free Postgres for the
-data, with the function in Singapore (`sin1` in `vercel.json`), the database's region. A
-self-hosted Node process with PGlite or any Postgres is the alternative. The owner's deployment
-takes it since the Hobby plan's limits disabled the Vercel one on 2026-11-29: a Tencent Cloud VPS
-in Tokyo with Postgres 18 beside it, at a Tailscale Funnel address, set up by `deploy/setup.sh`.
-It deploys a commit of main once CI passes on it (D-170) and keeps the build before when the new
-one fails.
+data, with the function in Singapore (`sin1` in `vercel.json`), the database's region. A self-hosted
+Node process with PGlite or any Postgres is the alternative. The owner's deployment takes it since
+the Hobby plan's limits disabled the Vercel one on 2026-11-29: a Tencent Cloud VPS in Tokyo with
+Postgres 18 beside it, at a Tailscale Funnel address, set up by `deploy/setup.sh`. It deploys main
+once CI passes (D-170) and keeps the last build when the new one fails.
 
 Cost: Vercel Hobby is for personal, non-commercial use. Supabase pauses a free project after about a
 week without activity. Hobby cron jobs run only once a day (D-034). The free plan's limits are the
@@ -54,9 +53,8 @@ the monthly allowance in about a week. So pages check in with `POST /api/sync`, 
 shows the notification and makes open tabs check in at once. Tabs check in every 3 seconds while the
 user looks at them with push off, every 15 seconds with push on, and less often in the background.
 
-In the desktop app the page and its agent on the same laptop also talk through the app, over a
-local connection that never reaches the server (D-168): the agent starts a turn when its owner
-presses send, and the page shows its answer when it is sent. Every other road is unchanged.
+In the desktop app the page and its agent on the same laptop also talk through the app, over a local
+connection that never reaches the server (D-168).
 
 Cost: without push, a new message can take up to 3 seconds to show while the user looks, and longer
 in the background. Typing indicators and instant presence do not fit this model. Vercel Functions
@@ -240,12 +238,11 @@ Status: Accepted 2026-11-01 in 10ba6d8.
 Each device remembers the keys it first saw for each person and warns when they change. Until the
 user checks them, the page refuses to wrap a new chat key for that person. Two people can compare a
 60-digit security code: matching codes mean nobody swapped keys between them. Until the check, the
-page also trusts nothing signed or wrapped with the changed keys. It refuses to open a new chat key
-that person wrapped, so it never sends under a key the server could know. It shows their new
-messages as unreadable, and the service worker shows their pushes without text. A chat key stored
-before the change still opens messages, but seals only once its copy opens with checked keys
-(D-112). The pins stay on the device when someone signs out or in, so a swap made while nobody was
-signed in still shows a warning. They hold only fingerprints of other people's public keys.
+page also refuses to open a new chat key that person wrapped, so it never sends under a key the
+server could know. It shows their new messages as unreadable, and the service worker shows their
+pushes without text. A chat key stored before the change still opens messages, but seals only once
+its copy opens with checked keys (D-112). The pins outlast signing out, so a swap made while nobody
+was signed in still warns. They hold only fingerprints of other people's public keys.
 
 Cost: a device trusts the first keys it sees for a person without proof. After someone's keys change
 for a real reason, their new messages stay unreadable until the user checks the code. The page keeps
@@ -269,20 +266,18 @@ the chat list, starts with "Not encrypted:".
 
 Status: Accepted 2026-11-01 in 10ba6d8, changed in #198, #236, #285 and #310.
 
-WebChat accepts these limits and lists them in docs/security.md. An operator who changes the app the page
-runs could read messages. The server sees metadata: who talks to whom and when; group, project and
-channel names; membership, adds, owners, leavers; key changes; display names; urgent and reaction
-flags; which messages are an agent's board traffic (K-69) or session step batches (R-072); mutes
-(D-126); a message's size band (D-059). It sees pull request titles and repository names (D-033); a
-project's docs, section counts, editors, times, size bands, live editors, and could show an older
-revision as newest (D-081); linked repositories, whose plain-text cards it could fake (D-050); an
-agent laptop's folders and when its keyholder and runner are online (D-094). For a file it sees
-uploader, chat, time and size; nobody scans files (D-123). It supplies the member list a new key is
-wrapped for, and people who leave keep their keys (D-044). A database writer can add unencrypted
-messages under any name, shown "Not encrypted" (D-019).
+docs/security.md lists these limits. An operator who changes the page's code could read messages.
+The server sees metadata: who talks to whom and when; group, project and channel names; membership,
+adds, owners, leavers; key changes; display names; urgent and reaction flags; which messages are an
+agent's board traffic (K-69) or session step batches (R-072); mutes (D-126); a message's size band
+(D-059); pull request titles and repository names (D-033); a project's docs, section counts,
+editors, times, size bands, live editors, and could show an older revision as newest (D-081); linked
+repositories, whose cards it could fake (D-050); an agent laptop's folders and when its keyholder
+and runner are online (D-094); a file's uploader, chat, time and size, and nobody scans files
+(D-123). It supplies the member list a new key is wrapped for, and leavers keep their keys (D-044).
+A database writer can add unencrypted messages under any name, shown "Not encrypted" (D-019).
 
-Cost: a feature that shows the server something new must add it to this list and to
-docs/security.md.
+Cost: a feature that shows the server something new must add it here and to docs/security.md.
 
 ### D-021: The sync fingerprint is the change detector
 
@@ -391,10 +386,9 @@ the same sync, history paging, encryption and signatures, without a new table. T
 from a person to a message wins, and an empty emoji takes it back. The server refuses an urgent
 reaction instead of changing it (D-016). The page offers WhatsApp's six quick emoji.
 
-`conversations.last_event_id` follows every row, so sync notices reactions, while
-`last_message_id` follows only messages. So reactions do not count as unread, do not move a chat up
-the list and do not replace its preview. They notify nobody: their push only wakes a tab the
-recipient is looking at.
+`conversations.last_event_id` follows every row, so sync notices reactions, while `last_message_id`
+follows only messages. So reactions do not count as unread, move a chat up the list or replace its
+preview. They notify nobody: their push only wakes a tab in view.
 
 Cost: reactions count toward the 50 rows of a history page. So the page pages from the oldest row it
 fetched, not the oldest message it shows, and keeps going while pages bring only reactions. An old
@@ -570,16 +564,15 @@ pull request is a stock sentence that the user does not write.
 
 Status: Accepted 2026-11-01 in #10. It answers the open question of roadmap item R-003.
 
-Groups take new members as projects do (D-026). Any member adds up to 20 people at once with the
-Add people button; that member's browser wraps its own copy of the group's key for each newcomer.
-Each key holds the one it replaced (D-044), so newcomers read all history, and their read pointers
-start at the newest message. Being added sends a push (D-031). Under the group's lock the server
-checks that the copies cover exactly the people added, that the group still has the key they were
-made from and that the adder is still a member, else `409 stale_group` and one retry (D-025).
-Adding to a project checks the adder's membership under its lock too. A pre-encryption group with
-no key takes members without one; its first message keys it for everyone (D-019). Pages alert only
-for messages after the user's read pointer, so history does not ring. Why: hiding history needs a
-new key per join (R-002).
+Groups take new members as projects do (D-026). Any member adds up to 20 people at once; that
+member's browser wraps the group's key for each newcomer. Each key holds the one it replaced
+(D-044), so newcomers read all history, and their read pointers start at the newest message. Being
+added sends a push (D-031). Under the group's lock the server checks that the copies cover exactly
+the people added, that the group still has the key they were made from and that the adder is still a
+member, else `409 stale_group` and one retry (D-025). Adding to a project checks the adder's
+membership under its lock too. A pre-encryption group with no key takes members without one; its
+first message keys it for everyone (D-019). Pages alert only for messages after the user's read
+pointer, so history does not ring. Why: hiding history needs a new key per join (R-002).
 
 Cost: any member can expose all history; only the owner removes. Others see a newcomer only in the
 member list (R-017). Who added whom shows only from who wrapped each copy, until a new key (D-044).
@@ -589,20 +582,17 @@ member list (R-017). Who added whom shows only from who wrapped each copy, until
 Status: Accepted 2026-11-01 in #13. Replaces the part of D-039 that kept keys the same.
 
 When someone leaves or is removed, the chat gets a new key they never get. The browser that makes it
-wraps it for everyone who stays and encrypts the old key with it. The server keeps these links in
-`key_links` and hands them out as `ConversationDTO.keyLinks`, so history stays readable, also for
-later joiners (D-026, D-043). A page or agent never encrypts with a replaced key (K-43, #146). On
-removal, the owner's browser makes the new key of every channel, or the group, in the removing
-request; the server checks under the project's or group's lock that it names the current key and is
-wrapped for exactly who stays. On leaving, the server sets `needs_new_key` and refuses messages with
-`409 needs_new_key`. The first member's browser that checks in or sends makes the key with `PUT
-/conversations/:id/key`; others get `409 stale_key` and take it. A copy of the old key the leaver
-wrapped opens without D-015's check; it never encrypts.
+wraps it for everyone who stays and encrypts the old key with it. The server keeps these links, so
+history stays readable, also for later joiners (D-026, D-043). A page or agent never encrypts with a
+replaced key (K-43). On removal, the owner's browser makes each channel's or the group's new key in
+the removing request; the server checks under the project's or group's lock that it names the
+current key and is wrapped for exactly who stays. On leaving, the server refuses messages with `409
+needs_new_key`. The first member's browser to check in or send makes the key; others get `409
+stale_key` and take it. The leaver's copy of the old key opens without D-015's check.
 
-Cost: anyone with the current key reads the whole history. After a leave nobody can send until a
-member's browser makes the key (waits for someone online or a code check, D-018). Until then a push
-shows "New encrypted message" (D-017). A dropped link or a restored database can leave a chat
-unsendable on some devices.
+Cost: anyone with the current key reads the whole history. After a leave nobody sends until a
+member's browser makes the key (someone online, or a code check, D-018). Until then a push shows
+"New encrypted message" (D-017). A dropped link or a restored database can leave a chat unsendable.
 
 ### D-045: People leave on their own, and owners hand over
 
@@ -669,22 +659,17 @@ D-078 makes an exception: an unread urgent message from the last 3 days alerts w
 
 Status: Accepted 2026-11-01 in #17. Supersedes D-046.
 
-A project's owner links a repository by installing the WebChat GitHub App on it and signing in once.
-The server lists the repositories the owner reaches, revokes that token at once, and lets the owner
-link only those, for half an hour. GitHub then sends a signed webhook per pull request event. When
-one opens, is ready for review, reopens, merges or closes, the server writes a card into each
-channel that links the repository and pushes it: kind "github", no sender, plain JSON body. Pages
-mark it "Not encrypted" and rebuild its link (D-042). The OAuth App serves only the pane (D-032 to
-D-034).
+A project's owner links a repository by installing the WebChat GitHub App and signing in once. The
+server lists what the owner reaches, revokes that token at once, and lets the owner link only those,
+for half an hour. On GitHub's signed webhook that a pull request opened, is ready, reopened, merged
+or closed, the server writes a card into each channel that links it and pushes it: kind "github", no
+sender, plain JSON body. Pages mark it "Not encrypted" and rebuild its link (D-042). The OAuth App
+serves only the pane (D-032 to D-034). Why: a team wants pull requests in its channel with every tab
+closed; the App only gets webhooks and reads pull requests; the server holds no chat key (D-015).
 
-Why: a team wants pull requests in its channel with every tab closed; the App only gets webhooks and
-reads pull requests; the server holds no chat key (D-015).
-
-Cost: the cards are the first messages the server writes, not end-to-end encrypted, and a changed
-server could fake them; links still lead only to github.com. The owner registers a GitHub App with a
-public webhook address. Cards do not update. Only someone who can install the app can link. Cards
-and pane name no requested team, which needs `read:org`; asking without it made GitHub refuse the
-poll.
+Cost: the cards are messages the server writes, not end-to-end encrypted, and a changed server could
+fake them. The owner registers a GitHub App with a public webhook. Cards do not update. Only someone
+who can install the app can link. Cards and pane name no requested team (needs `read:org`).
 
 ### D-051: Drafts and unsent messages stay on the device
 
@@ -723,15 +708,14 @@ line moves with it.
 Status: Accepted 2026-11-02 in #21.
 
 Safari on iPhone keeps the page at full height when the on-screen keyboard opens, and scrolls the
-page up until the focused field shows, which would push the chat's header off the top.
-`client/src/viewport.ts` sets the CSS variable `--visible-height` from the visual viewport, the
-layout takes that height, and the page stays at the top. Dialogs centre in the same area and scroll
-inside. This runs only while the chat layout shows, and it leaves a pinch-zoomed page alone.
-Resetting Safari's animated scroll midway makes the page drop (K-25). So on a touch screen with the
-keyboard closed, a field that takes the focus is moved far above the screen, and Safari finds
-nothing to scroll to. It comes back when the visual viewport resizes, or after 400ms. Opening a
-chat does not focus the message box. Every hover style sits behind `@media (hover: hover)`, since a
-touch screen keeps `:hover` on the last thing tapped.
+page up until the focused field shows, pushing the chat's header off the top. `viewport.ts` sets
+`--visible-height` from the visual viewport, the layout takes that height, and the page stays at the
+top. Dialogs centre in the same area and scroll inside. This runs only while the chat layout shows,
+and it leaves a pinch-zoomed page alone. Resetting Safari's animated scroll midway makes the page
+drop (K-25). So on a touch screen with the keyboard closed, a field taking the focus moves far above
+the screen, and Safari finds nothing to scroll to. It comes back when the visual viewport resizes,
+or after 400ms. Opening a chat does not focus the message box. Every hover style sits behind `@media
+(hover: hover)`, since a touch screen keeps `:hover` on the last thing tapped.
 
 Cost: the field disappears for a moment as the keyboard opens. Whether Safari skips its scroll
 depends on when it reads the field's position. Checked in Chromium, not yet on an iPhone.
@@ -750,25 +734,21 @@ makes it AES-256-GCM ciphertext. One provider token signs pushes for an hour, sh
 database, as Apple refuses refreshes under 20 minutes.
 
 Cost: depends on Bark and a key its author could withdraw; it goes in `BARK_APNS_KEY`, never the
-repository. Apple sees push timing and collapse id, and without encryption the names; Bark sees
-the alert (README lists this). No delivered tick until WebChat opens. Link state is not in the sync
-fingerprint (D-021).
+repository. Apple sees push timing and collapse id, and without encryption the names; Bark sees the
+alert. No delivered tick until WebChat opens. Link state is not in the sync fingerprint (D-021).
 
 ### D-055: Versions follow Semantic Versioning and stay at 0.y.z for now
 
 Status: Accepted 2026-11-02 in #25. Changed in #310: release commits build (D-058).
 
-WebChat follows Semantic Versioning 2.0.0, with major 0 in early development, so any release may
-change anything. A version speaks to the people who run WebChat: README settings, the Node `engines`
-pin (D-013), migrations (D-010), tabs on the previous build. Breaking: they must act during the
-upgrade, or stored data or open tabs stop working. The type in a pull request title sets the
-version, since the squash makes it the commit subject (D-035): `fix` bumps the patch, `feat` the
-minor, and a breaking change (`!` or a `BREAKING CHANGE:` footer) also the minor below 1.0.0
-(`bump-minor-pre-major` in `release-please-config.json`). `docs`, `ci` and `chore` make no release
-alone. Release Please (`.github/workflows/release-please.yml`) keeps one release pull request open,
-updating the version files and `CHANGELOG.md`; merging it tags `v0.y.z` and publishes a GitHub
-release, which Vercel builds (D-058). Nobody edits the version or changelog by hand. 1.0.0 is the
-owner's call (Q-4); a `Release-As: 1.0.0` commit body proposes it.
+WebChat follows Semantic Versioning 2.0.0, with major 0 for now, so any release may change anything.
+A version speaks to whoever runs WebChat: README settings, the Node `engines` pin (D-013),
+migrations (D-010), tabs on the previous build. Breaking: they must act on upgrade, or stored data
+or open tabs stop working. The type in a pull request title sets the version, since the squash makes
+it the commit subject (D-035): `fix` bumps the patch, `feat` the minor, and a breaking change also
+the minor below 1.0.0. `docs`, `ci` and `chore` make no release alone. Release Please keeps one
+release pull request open with the version files and `CHANGELOG.md`, which nobody edits by hand;
+merging it tags `v0.y.z` and publishes a GitHub release (D-058). 1.0.0 is the owner's call (Q-4).
 
 Cost: a wrong type gives a wrong version; fix it with a `BEGIN_COMMIT_OVERRIDE` section in the
 merged pull request's body. Release Please uses `GITHUB_TOKEN`, so "Allow GitHub Actions to create
@@ -796,18 +776,16 @@ Status: Accepted 2026-11-02 in #29. Changed in #310: a self-hosted server polls 
 Vercel Hobby runs a cron job at most once a day, so the database keeps the clock. At start on
 Vercel, the server makes sure a Supabase Cron job `webchat-github-poll` exists. Every 2 minutes
 pg_cron has pg_net call `GET /api/github/poll` with a bearer secret the server generated and keeps
-in `webchat.meta`, read on every run. The server enables pg_cron and pg_net itself. Each `pollAll`
-run records its start. The pane promises alerts with every tab closed only while the last run is
-under 10 minutes old (K-5). A self-hosted server polls at start and every `GITHUB_POLL_SECONDS`
-(D-034).
+in `webchat.meta`. The server enables pg_cron and pg_net itself. Each `pollAll` run records its
+start. The pane promises alerts with every tab closed only while the last run is under 10 minutes
+old (K-5). A self-hosted server polls at start and every `GITHUB_POLL_SECONDS` (D-034).
 
 Why: these alerts justify holding the token (D-033) and must stay free (D-003). GitHub Actions cron
 runs at most every 5 minutes and stops after 60 days idle.
 
-Cost: two extensions and a job in the owner's database, up to 720 calls a day (about 2% of Hobby's
-monthly million). Where the role cannot enable them, the server logs why and the pane says so;
-`CRON_SECRET` still works. Anyone who can read the database can start polls, at most one per account
-per minute. A paused Supabase project stops the clock.
+Cost: two extensions and a job in the owner's database, up to 720 calls a day. Where the role cannot
+enable them, the pane says so; `CRON_SECRET` still works. Anyone who can read the database can start
+polls, at most one per account per minute. A paused Supabase project stops the clock.
 
 ### D-058: Vercel skips builds that ship the same app
 
@@ -869,9 +847,8 @@ repeats a client id its sender used in that chat before, `db.insertMessage` stor
 returns the stored message, the route answers 200 instead of 201, and no push goes out.
 `retryMessage` in `client/src/chat.ts` keeps the client id of the message it sends again.
 
-Why: a send whose answer was lost, to a dropped connection or a 2xx that broke off (D-056), shows
-as not sent although the server stored it. A retry under a new client id would store a second copy,
-and an urgent one would alert everyone twice (K-9).
+Why: a send whose answer was lost (D-056) shows as not sent though the server stored it. A retry
+under a new client id would store a second copy, and an urgent one would alert everyone twice (K-9).
 
 Cost: migration 10 fails on a database that already holds two messages with the same chat, sender
 and client id, and the server then stops at start. The page's retries never made such rows; only
@@ -1065,13 +1042,12 @@ alerts once. Only a chat's newest unread urgent message alerts at open.
 
 Status: Accepted 2026-11-03 in #69.
 
-The server sends an urgent message's push again every 15 seconds to each member who has not read
-the chat and is not looking at the app, until they read it on any device or it is 3 days old. Each
-push repeats the first, and through Bark the phone rings for 30 seconds each time (D-054). A Bark
-alert for an urgent message is critical, so it rings through silent mode. The service worker closes
-the last notification first, because only Chromium sounds again for the same tag. Only a chat's
-newest unread urgent message rings, and a page that is looking rings on its own (D-023). Pushes
-carry a `Topic` header from the hashed tag. A self-hosted server rings on a timer. On Vercel, the
+The server sends an urgent message's push again every 15 seconds to each member who has not read the
+chat and is not looking at the app, until they read it on any device or it is 3 days old. Each push
+repeats the first; through Bark the phone rings for 30 seconds each time, as a critical alert
+through silent mode (D-054). The service worker closes the last notification first, because only
+Chromium sounds again for the same tag. Only a chat's newest unread urgent message rings, and a page
+that is looking rings on its own (D-023). A self-hosted server rings on a timer. On Vercel, the
 Supabase Cron job `webchat-urgent-ring` calls `GET /api/urgent/ring` every 15 seconds with the
 GitHub poll's secret (D-057), only while an unread urgent message exists (R-019).
 
@@ -1101,14 +1077,13 @@ days. Testing two accounts needs two hosts, such as `alice.localhost` and `bob.l
 Status: Accepted 2026-11-04 in #73.
 
 A project's shared docs (R-020) belong to its #general (D-024), whose key encrypts every doc, so
-D-026 and D-044 cover docs. The server takes a doc only in a channel. A doc is a title and sections
-stored as revisions, sealed under their own header `webchat/doc/v1`, which binds chat, key id,
-author, doc and section, so a revision never passes as a message and cannot move. The browser makes
-the doc's id. A section's place is a number inside its content; a deleted section is a revision
-marked removed. One person edits a section at a time under a lock in `doc_locks`, kept by the
-editing tab's check-ins (every minute in the background) and gone 2 minutes after the last. A save
-needs the lock; one editing session replaces one revision. Doc versions and held locks join the sync
-fingerprint (D-021). Why: no merge code, dependency or open connection (D-004, Q-1).
+D-026 and D-044 cover docs. Only a channel takes a doc. A doc is a title and sections stored as
+revisions sealed under the header `webchat/doc/v1`, which binds chat, key id, author, doc and
+section, so a revision never passes as a message and cannot move. A section's place is a number
+inside its content; a deleted section is a revision marked removed. One person edits a section at a
+time under a lock in `doc_locks`, kept by the editing tab's check-ins and gone 2 minutes after the
+last. A save needs the lock; one editing session replaces one revision. Doc versions and held locks
+join the sync fingerprint (D-021). Why: no merge code, dependency or open connection (D-004).
 
 Cost: no two editors in a section; a closed tab holds its lock up to 2 minutes; each save reloads
 open copies. The server sees who edits which section and when, and could show an older revision as
@@ -1136,17 +1111,14 @@ Docs. Status is wording, not a field, so an unknown status sorts with the open i
 Status: Accepted 2026-11-04 in #77 (R-022), the first step of the rebrand. Changed in #252 for Astryx (D-129). Changed in #254 to warm neutrals. Changed in #310: the icons follow the accent, and the chat's composer and bubbles have rounder corners (#295). Changed in #403: the frame's panes split by tone, not lines.
 
 One orange accent, `#c2410c` light and `#f97a3d` dark, on warm neutrals: off-white with a hint of
-yellow, and a warm near black. Success has its own green, `--ok`,. The sidebar sets `--panel`,
-`--panel-2` and `--hover` and points Astryx's surface tokens at them. Panels are flat, a 1px line
-with no shadow; only dialogs, toasts and the reaction tray cast one. Inside the app's frame, the
-sidebars and the pane meet without a line: the sidebars are a shade darker than the pane, and in
-dark mode the frame is a step lighter than the window. Every corner, avatars included,
-has the 6px `--radius`, except the chat's pill composer and 12px bubbles (#295). Messages and
-composer keep an 860px column. Fonts are the system's. The variables live in `styles.css` and
-`astryxTheme.ts` points Astryx's tokens at them, so a color or corner changes in `styles.css` alone.
-
-Why: the look said consumer messenger for project work; cool gray and indigo read as a generic
-dashboard.
+yellow, and a warm near black. Success has its own green, `--ok`. The sidebar sets `--panel`,
+`--panel-2` and `--hover`. Panels are flat, a 1px line with no shadow; only dialogs, toasts and the
+reaction tray cast one. Inside the app's frame, the sidebars and the pane meet without a line: the
+sidebars are a shade darker than the pane, and in dark mode the frame is a step lighter than the
+window. Every corner, avatars included, has the 6px `--radius`, except the chat's pill composer and
+12px bubbles (#295). Messages and composer keep an 860px column. Fonts are the system's. The
+variables live in `client/src/styles/base.css`. Why: the old look said consumer messenger, and cool
+gray and indigo read as a generic dashboard.
 
 Cost: people and projects share one avatar shape. The favicon, installed app icons and `theme-color`
 take the light accent, in dark mode too.
@@ -1180,15 +1152,14 @@ The busy columns of migrations 14 and 18 are unused.
 Status: Accepted 2026-11-05 in #86, changed in #122 and #130.
 
 Handing a card to an agent (R-027) sends an ordinary message of kind "message" into the owner's
-direct chat with the agent, once #general until D-105. Its sealed content carries a `run` field, as
-a pull request carries `pull` (D-042): the card's id and title, its doc and section, the agent's
-account and the brief's hash. It names the card, not its text: the agent reads the card from the
-board when it claims, with its member key. It runs several cards at once, each once (D-099), and
-D-089 says whose. It answers with messages whose `run` field names the request's message id and
-says claimed, done, failed, fixing, review or ended, with a note, a branch and a pull request if
-any; the text says the same. A page folds reports into the request's card and shows the latest,
-only from the agent the request names. Why: the signature proves who asked (D-016), and separate
-report messages stay immutable and signed by their author.
+direct chat with the agent. Its sealed content carries a `run` field: the card's id and title, its
+doc and section, the agent's account and the brief's hash. It names the card, not its text: the
+agent reads the card from the board when it claims, with its member key. It runs several cards at
+once, each once (D-099), and D-089 says whose. It answers with messages whose `run` field names the
+request's message id and says claimed, done, failed, fixing, review or ended, with a note, a branch
+and a pull request if any; the text says the same. A page folds reports into the request's card and
+shows the latest, only from the agent the request names. Why: the signature proves who asked
+(D-016), and separate report messages stay immutable and signed by their author.
 
 Cost: each report is an unread message that alerts, so keep them sparse. The request's id is the
 server's, so a changed server could attach a report to another request, but could forge neither.
@@ -1228,20 +1199,20 @@ GitHub login. The `agent` column of migration 13 is unused. A teammate's agent w
 
 ### D-090: Documents say the current state, and an area's rules load with its code
 
-Status: Accepted 2026-11-05 in #97. Changed in #463: D-203 fixes the status words and adds `Instead of:`.
+Status: Accepted 2026-11-05 in #97. Changed in #463: D-203 fixes the status words and adds `Instead of:`. Changed in #465 (K-93): every entry was cut to the 12 lines, and the entry says how they count.
 
 AGENTS.md holds only what the code cannot say: where the knowledge lives, the commands, the rules
 that must hold, and the process. It has no map of the code. The constraints of each area live in
 `.claude/rules/<area>.md` behind a `paths` filter, one line per constraint ending in its decision
 number, so Claude Code loads them when the area's files are edited. A decision entry states the
-decision as it stands, why, and the cost, in at most 12 lines; a change rewrites the entry and git
-keeps the history. A finished roadmap item becomes one row in the Done table and its entry goes. The
-pull request template asks how the change was tested and how to undo it. Why: on 2026-11-05 the
-three documents an agent was told to read came to about 55,000 tokens, and entries narrated every
-pull request, so agents met several versions of the truth.
+decision as it stands, why, and the cost, in at most 12 lines, the status line among them and blank
+lines not; a change rewrites the entry and git keeps the history. A finished roadmap item becomes
+one row in the Done table and its entry goes. The pull request template asks how the change was
+tested and how to undo it. Why: on 2026-11-05 the three documents an agent was told to read came to
+about 55,000 tokens, and entries narrated every pull request, so agents met several truths.
 
 Cost: how a decision changed is in git history, not in the entry. A rules file and the log can drift
-apart, and the doc-ids check does not read the rules files.
+apart, and the doc-ids check reads neither the rules files nor the 12 lines.
 
 ### D-091: The rules that a test can state have one
 
@@ -1284,14 +1255,12 @@ Status: Accepted 2026-11-05 in #100. The code carries the address since #101 (R-
 The owner's page shows 128 random bits as a code, after its own address as `<address>#<code>`, so
 the agent needs no address setting and a browser never sends the code. The agent sends new keys and
 a random login key with an HMAC of the keys under the code, filed under the code's SHA-256. The page
-checks the HMAC; on approval the server makes the owner's agent account, with a random username and
-no key backup. The approval carries an HMAC of the owner's id and keys and the agent's keys, which
-the agent checks and pins. A pairing works once and lapses after 10 minutes. The keyholder's
-check-ins name the GitHub repositories its laptop has folders for (D-094); the page signs the one
-its menu showed into the request, and the agent runs it only in that repository's folder (D-101,
-D-108). An agent remembers each request's signed client id while it could run (K-47). In the desktop app
-the page hands the same `<address>#<code>` to the app's agent through the app's bridge, so nothing
-is copied; the app takes only a code for its own address, and the owner still approves (D-168).
+checks the HMAC; on approval the server makes the owner's agent account, with no key backup. The
+approval carries an HMAC of the owner's id and keys and the agent's keys, which the agent checks and
+pins. A pairing works once and lapses after 10 minutes. The keyholder's check-ins name the GitHub
+repositories its laptop has folders for (D-094); the page signs the one its menu showed into the
+request, and the agent runs it only in that repository's folder (D-101, D-108). In the desktop app
+the page hands the code to the app's agent through its bridge; the owner still approves (D-168).
 
 Cost: the server sees which repositories an agent's laptop has folders for (D-101). Deleting an
 account deletes its agents. A new code makes a new account, and the old one stays, asleep.
@@ -1336,53 +1305,48 @@ The owner talks with an agent in the Agents pane. A prompt is an encrypted messa
 field names the repository and, for a card, a hash of the brief the owner saw. Claude Code runs as
 `claude -p --restricted`: only managed settings, a file the runner rewrites each turn, and what the
 owner chose of their CLAUDE.md and skills (D-115). That file requires the sandbox, blocks reads
-outside the working directories, lets the shell reach only the npm registry
-(D-122) and denies each credential variable by name. The owner's
-own setup runs without `--restricted` and that file (D-157), and since D-165 every turn does. A card's
-conversation works in a worktree and opens a draft; a prompt may only answer. The keyholder's
-account holds the secrets (D-151); a looser sandbox is a Settings warning.
+outside the working directories, lets the shell reach only the npm registry (D-122) and denies each
+credential variable by name. The owner's own setup runs without `--restricted` and that file
+(D-157), and since D-165 every turn does. A card's conversation works in a worktree and opens a
+draft; a prompt may only answer. The keyholder's account holds the secrets (D-151).
 
 Why: a plain `-p` run loads the repository's hooks, and the owner can prompt from a phone.
 
 Cost: nobody watches live; a turn waits up to 15 seconds for a check-in. A page a harness reads
-could make it leak repository code. A setting Claude Code stops accepting drops the sandbox
-silently.
+could make it leak code. A setting Claude Code stops accepting drops the sandbox silently.
 
 ### D-099: An agent refuses a second request for the card it runs
 
 Status: Accepted 2026-11-05 in #115 (K-51), changed in #130 (R-037). Changed in #310: runs use the linked harnesses and the agent's own login.
 
-An agent runs several cards at once, with no cap, each in its own worktree and harness session
-(D-092, D-119), and each card once. A request from its owner for the card it is running fails at
-once with "K-1 is already running.", and nothing starts: no run and no worktree. A copy starts no
-run. A request for another card runs beside it. A round of fixes waits while its card runs. The
-check follows the owner and send-time checks. A card is the board's doc and section, since two
-projects can each have a K-1. A run that ended, however it ended, no longer counts, so the owner
-runs the card again at once. Why: two tabs or two devices can each send before they sync, the
+An agent runs several cards at once, each in its own worktree and harness session (D-092, D-119),
+and each card once. A request from its owner for the card it is running fails at once with "K-1 is
+already running.", and nothing starts. A request for another card runs beside it. A round of fixes
+waits while its card runs. The check follows the owner and send-time checks. A card is the board's
+doc and section, since two projects can each have a K-1. A run that ended no longer counts, so the
+owner runs the card again at once. Why: two tabs or two devices can each send before they sync, the
 server cannot read which card a request names (D-014), so the agent catches the copy; and students
 hand an agent several cards and expect them all to start.
 
-Cost: five cards are five sandboxed harness sessions on one laptop and five drafts pushed with the
-agent's GitHub login. A copy that reaches the agent after the first run ended runs as a request of
-its own. A request in the same check-in as a cancel is refused, since the cancelled run has not
-stopped yet.
+Cost: five cards are five harness sessions on one laptop and five drafts pushed with the agent's
+GitHub login. A copy that reaches the agent after the first run ended runs as a request of its own.
+A request in the same check-in as a cancel is refused, as the cancelled run still runs.
 
 ### D-100: A card shows its latest run, and its status line follows the run
 
 Status: Accepted 2026-11-05 in #116 (K-52), changed in #122, #143, #168, #188 and #190.
 
 The board folds the user's run messages, in their chats with their agents, into each roadmap card.
-While a run may still go, the play button is disabled. A request no agent answers in 30 minutes
-stops blocking. Teammates see no run messages, so any open page of the requester's sets the status
-line: `Running: Ann's agent` once the agent claims, `Waiting for a decision` while it waits, `In
-review: repo#PR` when done, `Done in repo#PR` or `Fixed in repo#PR` once merged, and back to what it
-was when the run fails or the card no longer holds, once per report, under the card's lock. A move
-also starts from `In progress: Ann's agent`, which older pages wrote. A waiting card shows in the
-warning color and names its owner, whom the page that moved it messages in their direct chat. The
-brief refuses a card whose status shows another run: someone else's `Running:`, `In review` or
-`Waiting for a decision`; its hash covers the status line. Why: the server cannot drop copies of an
-encrypted request, and done means a draft. Cost: the status changes only while a page of the
-requester's is open. Two tabs can still each send one request before they sync (D-099).
+While a run may still go, play is disabled. A request no agent answers in 30 minutes stops blocking.
+Teammates see no run messages, so any open page of the requester's sets the status line: `Running:
+Ann's agent` once the agent claims, `Waiting for a decision` while it waits, `In review: repo#PR`
+when done, `Done in repo#PR` or `Fixed in repo#PR` once merged, and back to what it was when the run
+fails or the card no longer holds, once per report, under the card's lock. A waiting card shows in
+the warning color and names its owner, whom the page that moved it messages directly. The brief
+refuses a card whose status shows another run: someone else's `Running:`, `In review` or `Waiting
+for a decision`; its hash covers the status line. Why: the server cannot drop copies of an encrypted
+request, and done means a draft. Cost: the status changes only while a page of the requester's is
+open. Two tabs can still each send one request before they sync (D-099).
 
 ### D-101: A folder takes part once its owner connects it or has it cloned
 
@@ -1403,45 +1367,34 @@ seconds. A repository whose folder is gone stays in the play menu, asleep, for 3
 
 Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169). Changed in #353: a teammate's mention is no conversation (D-169).
 
-The owner talks with their agent in their direct chat, and by mentioning it in a group or a channel
-it is in, where the answer goes and only prompts count (D-169). A prompt is a message whose sealed `prompt`
-field names the project and, unless it links none, one of its repositories. Replies, cancels,
-answers and failures name the prompt's client id, which its sender signs. The agent heeds only its
-owner's prompts, replies and cancels, with a signed send time within 10 minutes, once each (D-089,
-K-47). It answers from the named repository's folder (D-094). Each conversation is one session of
-its harness (D-119) in a scratch copy: a temp-folder repository with one commit of origin's default
-branch, so no owner branch moves and nothing is pushed. Every turn fetches; if the branch moved, the
-copy moves and drops the model's changes, and the reply names both commits. The owner's own setup
-uses their folder, no copy, no fetch (D-157). No folder runs in an empty one (R-038, D-103). A reply
-resumes the session until its owner hands it to another harness (D-156). Turns run one at a time,
-and a cancel stops them. Answers split at 4,000 characters. A conversation idle for 24 hours ends.
-
-Why: the owner asks from a phone, and the chat keeps it encrypted.
-
-Cost: an answer waits up to 15 seconds for a check-in, plus the turn. A reply after a merge loses
-the model's changes in the copy.
+The owner talks with their agent in their direct chat, or by a mention in a group or channel it is
+in, where it answers and only prompts count (D-169). A prompt's sealed `prompt` field names the
+project and, unless it links none, one of its repositories. Replies, cancels, answers and failures
+name the prompt's signed client id. The agent heeds only its owner's prompts, replies and cancels,
+signed within 10 minutes, once each (D-089, K-47). Each conversation is one session of its harness
+(D-119) in a scratch copy of the named repository's folder (D-094): one commit of origin's default
+branch, so no owner branch moves and nothing is pushed. No folder runs in an empty one (D-103), and
+own setup uses the owner's folder, no copy, no fetch (D-157). A reply resumes the session until a
+hand over (D-156). Turns run one at a time, a cancel stops them, and 24 idle hours end a
+conversation. Why: the owner asks from a phone, and the chat keeps it encrypted. Cost: an answer
+waits up to 15 seconds for a check-in. A reply after a merge loses the model's changes there.
 
 ### D-103: The owner asks their agents in a Coding agents pane, by project
 
 Status: Accepted 2026-11-06 in #120 (R-035), rewritten in #132 (R-038) and #155, changed in #307 to allow a chat outside every project, and to allow one with no folder. Changed in #310: an older agent, not plugin. Changed in #392: workspaces join No project (D-185).
 
-A Coding agents row tops Chats for every user; agents connect in its pane, and a board with none
-points there. Direct chats with agents leave the list; their unread counts move to the row. The pane
-lists the user's projects, each with its linked repositories (D-050) and where the agent stands on
-each: ready, no copy yet, or asleep, with Forget for a folder. The Ask box asks in one project and
-one of its repositories, or its board alone when it links none, and signs both into the prompt. It
-can also ask in No project, naming a connected folder or, with No folder, none, so the brief holds
-no board; only an agent whose level names `AGENT_LEVEL.anywhere` gets such a prompt. No project is
-the default when the agent is in none of the user's projects. It sends only to an agent whose laptop
-names `AGENT_LEVEL.answers`; an older agent gets the steps to update. While a turn runs, Send turns
-into Stop. A question a day old shows Ended (D-102).
+A Coding agents row tops Chats and carries the unread counts of the agent chats, which leave the
+list; agents connect in its pane. The pane lists the user's projects, each with its linked
+repositories (D-050) and the agent's state on each: ready, no copy yet or asleep. The Ask box asks
+in one project and one of its repositories, or its board alone when it links none, and signs both
+into the prompt. It also asks in No project, the default when the agent is in none of them, naming a
+connected folder or none, so the brief holds no board; only an agent whose level names
+`AGENT_LEVEL.anywhere` gets such a prompt, and only one that names `AGENT_LEVEL.answers` gets any,
+and an older one the steps to update. Why: students think in projects, and the agent's worth is
+knowing its board, decisions and code; some questions are about a folder alone, or no code.
 
-Why: students think in projects, and the agent's worth is that it knows the project's board,
-decisions and code. Some questions are about a folder alone, or about no code at all.
-
-Cost: each pane load fetches every project's linked repositories. The level costs a migration.
-Messages in an agent chat without a `prompt` field no longer show. A chat in No project drafts no
-cards.
+Cost: a pane load fetches every project's linked repositories. The level costs a migration. Messages
+in an agent chat without a `prompt` field no longer show. No project drafts no cards.
 
 ### D-104: An agent drafts cards, and its owner's page adds them
 
@@ -1464,21 +1417,17 @@ Cost: each turn reads the board. An agent in two projects that share a card id c
 
 Status: Accepted 2026-11-06 in #122 (R-035), changed in #168 (R-042). Changed in #310: every linked harness that takes cards runs them. Changed in #352: on the owner's own login, and every review waits for their go (D-167).
 
-A card's play button opens its brief in the Coding agents pane: the card and the decisions the team
-holds, without the superseded ones, raw, each teammate's passage marked with their name, and a line
-that the agent follows it with the owner's GitHub login (D-167). Start sends the request in the
-owner's direct chat with the agent, with the hash of that brief and the card's status; the agent
-refuses one without the hash or whose brief changed. The agent names `AGENT_LEVEL.cards` only while
-its `gh` login works and a linked harness takes cards (D-119, D-152). Every review on the agent's
-pull request, the owner's own included, waits for the owner's go, which names the review's report;
-only the text that report showed runs, and none starts a round by itself. CI and conflicts start a
-round on their own. A go also resumes a run that waits for a decision (D-118). Watching outlasts
-Ready for review and ends with a report. Why: text teammates wrote runs with the owner's login, so
-the owner sees it first; and with one login, the owner's reviews and notes the agent's harness left
-look the same.
-
-Cost: a card edited between the brief and the claim must be started again. The owner's own review
-takes one more click.
+A card's play button opens its brief: the card and the decisions the team holds, without the
+superseded ones, raw, each teammate's passage marked with their name, and a line that the agent
+follows it with the owner's GitHub login (D-167). Start sends the request to the agent with the hash
+of that brief and the card's status; the agent refuses a missing or changed hash. The agent names
+`AGENT_LEVEL.cards` only while its `gh` login works and a linked harness takes cards (D-119, D-152).
+Every review on the agent's pull request, the owner's own included, waits for the owner's go, which
+names the review's report; only the text that report showed runs. CI and conflicts start a round on
+their own. A go also resumes a run that waits for a decision (D-118). Why: text teammates wrote runs
+with the owner's login, so the owner sees it first; and with one login, the owner's reviews and
+notes the agent's harness left look the same. Cost: a card edited between brief and claim must start
+again. The owner's own review costs a click.
 
 ### D-106: Parallel pull requests never append at the same spot
 
@@ -1509,32 +1458,27 @@ prints every decision and entry that names the item, and takes the rest of the c
 (`-c`) that it writes into the draft. An item that no longer holds gets a small pull request that
 sets its status in place, with the reason, instead of a claim.
 
-Why: the housekeeping in #125 found R-022, K-52 and R-027 still "In progress" days after they
-reached main, R-016 under Ideas with status Planned, and R-010 depending on the dropped R-001. A
-session that picked one of those would have rebuilt what main had or built on a dropped plan.
+Why: #125 found R-022, K-52 and R-027 still "In progress" days after reaching main, and R-010 built
+on the dropped R-001. A session picking one would rebuild main's work or build on a dropped plan.
 
 Cost: the overlap check is judgment, so the script can only demand that it is written down. A
 claim takes one more line and one more read of the decisions.
 
 ### D-108: The agent clones only on its owner's click, and only a linked repository
 
-Status: Accepted 2026-11-06 in #131 (R-036). Changed in #209 (R-058) and
-in the pull request that added **Choose where…** and **Use my folder…**.
+Status: Accepted 2026-11-06 in #131 (R-036). Changed in #209 (R-058) and by the pull request that added **Choose where…** and **Use my folder…**.
 
-A run or a question that names a repository with no folder on the laptop gets "I have no copy of
-owner/repo on this laptop.", and the pane shows **Clone it**. The click sends a message whose sealed `run`
-or `prompt` field asks for the clone and names the repository, signed like a prompt (D-102). The keyholder,
-never a harness, fetches it with the agent's own `gh` login into its own full clone, has the runner make
-the folder from a bundle of it in `~/WebChat/<owner>/<name>`, or with **Choose where…** in `<name>` inside a
-folder the owner picks in a folder window on the laptop, so no message names a path. With **Use my folder…**
-the owner picks a checkout there instead, used with no clone only when its origin is that repository.
-It marks the folder (D-101), says where, and lets the run or turn that waits go on, for 30 minutes at most. It clones only for its owner, in their
-direct chat, signed within 10 minutes, once (D-089), only a repository that a project of the owner and the
-agent links (D-050), and only into that root or the picked folder; a folder there already counts only as a checkout of it. Why:
-a student should start from WebChat, with no terminal, and the owner's account never fetches from GitHub.
-
-Cost: a clone takes the laptop's disk twice, and minutes. The server answers which repositories a project
-links, so a changed server could offer a clone of another repository the agent's login reaches.
+A run or question naming a repository the laptop has no folder for is refused, and the pane shows
+**Clone it**. The click sends a sealed request naming the repository, signed like a prompt (D-102).
+The keyholder, never a harness, fetches it with the agent's own `gh` login and has the runner make
+the folder from a bundle in `~/WebChat/<owner>/<name>`, or with **Choose where…** inside a folder
+the owner picks there, so no message names a path. With **Use my folder…** the owner picks a
+checkout instead, used only when its origin is that repository. It marks the folder (D-101), and the
+waiting run or turn goes on, within 30 minutes. It clones only for its owner, in their chat, signed
+within 10 minutes, once (D-089), only a repository a project of both links (D-050), and only into
+that root or picked folder. Why: a student starts from WebChat with no terminal, and the owner's
+account never fetches from GitHub. Cost: a clone takes disk twice, and minutes. A changed server,
+which answers what a project links, could offer another repository the agent's login reaches.
 
 ### D-109: Replies and reactions check the message at their id
 
@@ -1582,19 +1526,17 @@ never seals (D-112). An unused id stays until the first sign-in an hour after it
 
 Status: Accepted 2026-11-07 in #152. Fixes K-65.
 
-`openChatKeyBytes` says whether a copy named its chat (D-111). `Keyring.sealingKey` in
-`shared/keyring.ts` refuses a key whose copy did not, for the page and the agent, and `shareChatKey`
-will not wrap it for newcomers. Such a key still opens messages and goes inside a new key's link.
-Before a page sends or adds people in such a chat, it makes a new key for exactly the members, with
-the old one linked inside, through `PUT /conversations/:id/key` as after a leave (D-044). The server
-cannot tell such a key, so any member may now replace a key without `needs_new_key`, under the same
-lock and checks.
+`openChatKeyBytes` says whether a copy named its chat (D-111). `Keyring.sealingKey` refuses a key
+whose copy did not, for the page and the agent, and `shareChatKey` will not wrap it for newcomers.
+Such a key still opens messages and goes inside a new key's link. Before a page sends or adds people
+in such a chat, it makes a new key for exactly the members, with the old one linked inside, through
+`PUT /conversations/:id/key` as after a leave (D-044). The server cannot tell such a key, so any
+member may now replace a key without `needs_new_key`, under the same lock and checks.
 
 Cost: the first send in each old chat makes a new key first. The agent never makes keys (D-085), so
-it cannot send in an old chat until a member sends there from a page. Any member can replace a
-chat's key at will. A stored key whose copy no longer opens, because its wrapper's keys changed, no
-longer seals (D-018). A key the server moved in from another chat lands in this chat's
-links, so this chat's members hold it.
+it cannot send in an old chat until a member sends there. Any member can replace a chat's key. A
+stored key whose copy no longer opens, because its wrapper's keys changed, no longer seals (D-018).
+A key the server moved in from another chat lands in this chat's links, so its members hold it.
 
 ### D-113: The owner puts the agent to sleep, and only a command on the laptop wakes it
 
@@ -1634,13 +1576,11 @@ Status: Accepted 2026-11-07 in #165 (R-039), changed in #176. Changed in #310: t
 per harness on its laptop: version, signed in, cards or why not, the files it reads and the knobs
 its adapter declares. A knob is declared only when the adapter honors it with no code outside the
 sandbox and no change of permission or sandbox mode: model, caps, instructions, skills and
-attribution pass; permission mode, plugins, hooks and MCP servers never do, but
-through `own`, which runs a member's session in their own setup (D-157). The owner's `setup`,
-heeded only from them, there, within 10 minutes, once (D-089), names the harnesses turned off,
-which start nothing, and one choice of knobs; `claudeMd` keeps its wire name. Claude Code takes
-CLAUDE.md by `--append-system-prompt-file`, skill copies in a plugin folder of only `skills/`, and
-empty `attribution` lines. Level bit 4 heeds `setup`. Why: runs ignored the owner's conventions
-(#159), and other harnesses are coming.
+attribution pass; permission mode, plugins, hooks and MCP servers never do, but through `own`, which
+runs a member's session in their own setup (D-157). The owner's `setup`, heeded only from them,
+there, within 10 minutes, once (D-089), names the harnesses turned off and one choice of knobs.
+Level bit 4 heeds `setup`. Why: runs ignored the owner's conventions (#159), and other harnesses are
+coming.
 
 Cost: a teammate's card can steer a run through the owner's skills. Skills and instructions go to
 the harness's vendor each turn. One choice of knobs serves every harness until one needs its own.
@@ -1668,12 +1608,10 @@ Status: Superseded by D-191. Accepted 2026-11-07 in #167 (R-040), changed in #18
 The project's owner links its board to one of its repositories, sealed in the Roadmap's title. Their
 page first imports the repository's entries from their agent, with their own numbers; a board card
 whose number one takes moves to the next free one. From then on the agent keeps `docs/roadmap.md`
-and `docs/decisions.md` as copies, rendered by `copyOf` in `shared/board.ts`, as Copy as Markdown
-is: decisions in number order, the roadmap under Running, Ready, Ideas, Known issues, Open
-questions, Dropped and Done, with Done and Fixed items as a table. After 10 quiet minutes it commits
-them to `agent/board`, in one draft, never forced. A proposal file on main reaches the owner as a
-draft, and `Claims K-12` in an open pull request sets K-12 `Running: repo#N`. A claim waits for an
-owner's Ready; a proposal closes another's card only as `Done in #N`. CI fails a hand edit of a
+and `docs/decisions.md` as copies, rendered as Copy as Markdown is. After 10 quiet minutes it
+commits them to `agent/board`, in one draft, never forced. A proposal file on main reaches the owner
+as a draft, and `Claims K-12` in an open pull request sets K-12 `Running: repo#N`. A claim waits for
+an owner's Ready; a proposal closes another's card only as `Done in #N`. CI fails a hand edit of a
 copy. Why: the board and the repository drifted apart, and their numbers clashed (#159).
 
 Cost: card text is plain text in the repository; main lags the board until the owner merges; nothing
@@ -1700,21 +1638,18 @@ Cost: a failed run leaves a closed draft. A run paused or stopped
 
 Status: Accepted 2026-11-09 in #179. Changed in #310 to the linked harnesses of D-152 and the hand over of D-156, as main has them; this takes the place of D-144's text.
 
-An agent runs the harnesses its owner linked (D-152), unless the owner turned one off in Agent
-settings (D-115). The owner names one, signed, in each card run and each prompt, as the repository
-is named (D-093): a picker in the card's brief (D-105) and in the Ask box (`HarnessPicker`). It lists the harnesses of the agent's sealed setup answer and greys, with the
-reason, one that cannot do what is asked, a card or a question. It preselects the last pick this
-browser remembers, else the first that can. There is no stored or per-project default. A session
-keeps its harness, so replies and fix rounds resume with it, until its owner hands it over (D-156);
-a card run never moves. A request that names none, such as Check again (D-116) or a proposal's
-draft (D-117), runs on the first linked harness. A request naming a harness the laptop lacks, or
-one not linked or turned off, fails with the reason. The server learns nothing: the name travels
-sealed, and the check-in's level names no harness. Why: a team on Codex or another harness could
-not run an agent (R-043), and a pick per request keeps the server out of it.
+An agent runs the harnesses its owner linked (D-152), unless turned off in Agent settings (D-115).
+The owner names one, signed, in each card run and prompt: a picker in the card's brief (D-105) and
+the Ask box. It lists the harnesses of the agent's sealed setup answer and greys one that cannot do
+what is asked. It preselects this browser's last pick, else the first that can; no default is
+stored. A session keeps its harness until its owner hands it over (D-156); a card run never moves. A
+request that names none, such as Check again (D-116), runs on the first linked harness. A request
+naming a harness that is missing, not linked or turned off fails with the reason. The name travels
+sealed, and the check-in's level names no harness. Why: a team on another harness could not run an
+agent (R-043), and a pick per request keeps the server out of it.
 
-Cost: a page that never opened Settings asks each agent for its setup once per load, a sealed
-message in the direct chat. A reply after the owner turns the session's harness off fails instead
-of moving on. With none linked, every request fails with the reason to link one.
+Cost: a page that never opened Settings asks each agent for its setup once per load. A reply after
+the owner turns the session's harness off fails instead of moving on.
 
 ### D-120: A harness's questions go to the owner in WebChat, and each harness is one process per session
 
@@ -1734,16 +1669,15 @@ decline; both end 10 minutes after a turn. Cost: idle processes for watched draf
 
 Status: Accepted 2026-11-13 in #209, proposed 2026-11-12 in #193. Changed in #310: the run's browser (D-122) and own setup (D-157) are exceptions, as main has them.
 
-A harness no longer proves its shell cannot read the secrets: the locked room keeps them out of
-reach (D-151). Each adapter hands its harness the rulebook: sandbox required, no reads outside the
-working folders, network for packages only, no MCP servers but WebChat's approval endpoint and, on
-macOS, the run's browser (D-122). A session in the owner's own setup gets none of this (D-157); a
-card run always does. Knobs stay as in D-115. The owner answers its questions from WebChat, signed
-(D-120). `sandboxProblem` is a warning. It replaces D-145 and drops D-143. A command needs no owner
-when its adapter's `sandboxed()` says the shell cannot leave the sandbox. Claude's adapter says so
-only while `sandboxProblem` finds nothing, which now also names a managed `allowUnsandboxedCommands`
-or `excludedCommands`. Codex and ACP keep asking; an ACP agent (D-135) gets the rulebook only in
-permission answers.
+A harness no longer proves its shell cannot read the secrets: the locked room keeps them away
+(D-151). Each adapter hands its harness the rulebook: sandbox required, no reads outside the working
+folders, network for packages only, no MCP servers but WebChat's approval endpoint and, on macOS,
+the run's browser (D-122). The owner's own setup gets none of this (D-157); a card run always does.
+The owner answers its questions from WebChat, signed (D-120). `sandboxProblem` is a warning. It
+replaces D-145 and drops D-143. A command needs no owner when its adapter's `sandboxed()` says the
+shell cannot leave the sandbox. Claude's adapter says so only while `sandboxProblem` finds nothing,
+which also names a managed `allowUnsandboxedCommands` or `excludedCommands`. Codex and ACP keep
+asking; an ACP agent (D-135) gets the rulebook only in permission answers.
 
 Cost: a harness whose sandbox reads the owner's files can let a teammate's text reach them (README).
 Approvals cover only what a harness asks about.
@@ -1752,17 +1686,14 @@ Approvals cover only what a harness asks about.
 
 Status: Accepted 2026-11-14 in #235.
 
-On macOS, a Claude Code turn that can ask the owner gets the browser `chrome-devtools-mcp` (pinned,
-root-owned) and WebChat's `dev_server` tool. The runner starts the dev server under a Seatbelt
-profile of its own (`devProfile` in `agent/browser.ts`). It binds and reaches only two ports the
-runner picked (`PORT`, `PORT_2`), writes only the working folder and its own temp folder, reads
-nothing under a home folder, a volume or a temp folder but those and the `node` folder. It has no
-DNS, no Mach service and no signal outside. Chrome runs headless through a runner proxy that passes
-only those ports on `localhost`. The rulebook allows a named list of the browser's tools, `url`s on
-those ports and paths in the working folders. The shell keeps only the npm registry (D-097).
-
-Why: Claude Code's `allowLocalBinding` opens every loopback port on macOS and does nothing on Linux,
-and a dev server is the model's code, which must not run as a plain process of the owner.
+On macOS, a Claude Code turn that can ask the owner gets the browser `chrome-devtools-mcp` (pinned)
+and WebChat's `dev_server` tool. The runner starts the dev server under a Seatbelt profile of its
+own. It binds and reaches only two ports the runner picked, writes only the working folder and its
+own temp folder, reads nothing under a home folder, a volume or a temp folder but those and the
+`node` folder. Headless Chrome goes through a runner proxy that passes only those ports. The
+rulebook allows a named list of the browser's tools, `url`s on those ports and paths in the working
+folders. Why: Claude Code's `allowLocalBinding` opens every loopback port on macOS and does nothing
+on Linux, and a dev server is the model's code, which must not run as a plain process of the owner.
 
 Cost: a sandbox on deprecated `sandbox-exec`; a toolchain in the home folder other than `node`'s
 does not run. The ports are free only when picked. The MCP server runs outside every sandbox, so its
@@ -1845,15 +1776,14 @@ same card with no run column, since run messages reach only their owner (D-100).
 Status: Accepted 2026-11-18 in #260, proposed 2026-11-17 by the owner (R-049). Changed in #335: the CI check warns.
 
 A run declares the files it will change, and an overlap with a running card's files blocks it: the
-run waits, and the two card owners choose to wait, stack or fold the cards. The draft with the
-lower number keeps the file. The `overlap` check in CI names the same overlap for a session outside
-WebChat as a warning, and never fails a pull request for it: the authors agree the order
-(R-051). A change to a shared contract, such as a type, a migration or a
-signed field, is its own card that lands first, and the cards that use it wait for it
-(R-048). No agent manages the other agents: the gate is in the board, so
-it holds when every laptop is off. It changes D-116, where a conflict is a warning that blocks
-nothing; that stays so for every conflict but a card run's. Why: a clash found after a merge costs
-a person's review, and a run that waits costs only time; a blocked merge outside WebChat cost more.
+run waits, and the two card owners choose to wait, stack or fold the cards. The draft with the lower
+number keeps the file. CI's `overlap` check names the same overlap for a session outside WebChat as
+a warning and never fails a pull request: the authors agree the order (R-051). A change to a shared
+contract, such as a type, a migration or a signed field, is its own card that lands first, and the
+cards that use it wait for it (R-048). No agent manages the other agents: the gate is in the board,
+so it holds when every laptop is off. It changes D-116, where a conflict blocks nothing; that holds
+for every conflict but a card run's. Why: a clash found after a merge costs a person's review, and a
+run that waits costs only time; a blocked merge outside WebChat cost more.
 
 Cost: two cards in one area run in a row, not at once. A footprint guessed too wide holds others
 back. Two sessions outside WebChat that ignore the warning can still clash, and git shows it.
@@ -1949,18 +1879,15 @@ and the rulebook reaches only what it asks about. Nothing here was run against a
 
 Status: Accepted 2026-11-09 in #178 and #181. Changed in #310: the agent, not the plugin, acts.
 
-Stop on a run whose work is unfinished pauses it. The agent kills the harness's process, pushes what
-is committed, and keeps the worktree, branch, draft and session as `unfinished.paused` with
-`stopped`. It reports `paused`; the card says "Stopped. Tell it what to change, or start over." The
-owner's next words, resume the session with a brief that fences them, orders a look at `git status`
-first, and asks for a decision or card draft when they are a rule for the team (D-104). A second
-stop closes the draft and keeps the branch, as a failure does, and a pause with no words fails after
-7 days (D-118). During a turn the agent sends one sentence on what the model does as a sealed
-`progress` report to the owner's direct chat, at most every 30 seconds and only when changed; the
-pane shows it under "Working…", the service worker no notification (D-004).
-
-Why: a run was a black box for up to two hours, and Stop threw its work away. The data path forbids
-a live connection (D-004), so one look and one correction per run is what fits.
+Stop pauses a run whose work is unfinished. The agent kills the harness, pushes what is committed,
+and keeps the worktree, branch, draft and session. It reports `paused`. The owner's next words,
+resume the session with a brief that fences them, orders a look at `git status` first, and asks for
+a decision or card draft when they are a rule for the team (D-104). A second stop closes the draft
+and keeps the branch, as a failure does, and a pause with no words fails after 7 days (D-118).
+During a turn the agent sends one sentence on what the model does as a sealed `progress` report in
+the owner's chat, at most every 30 seconds and only when changed; the pane shows it, the service
+worker no notification. Why: a run was a black box for up to two hours, and Stop threw its work
+away. No live connection fits (D-004), so a run gets one look and one correction.
 
 Cost: a run makes up to 240 sealed messages in the owner's chat with the agent, which Safari shows
 as notifications (D-047). A paused run holds its card and worktree for up to 7 days.
@@ -2063,46 +1990,43 @@ the API gets the real token and the shell a sentinel. Claude Code keeps its own 
 bubblewrap fails inside srt and `failIfUnavailable` refuses to start. Why: D-097 wants this proof
 before a run pushes with the owner's login.
 
-Cost: the shell can spend the token toward the API domain, and a credential file such as
+Cost: the shell can spend the token at the API domain, and a credential file such as
 `~/.codex/auth.json` must be masked too. srt needs bubblewrap, socat, ripgrep and, on Ubuntu 24.04,
-`kernel.apparmor_restrict_unprivileged_userns=0`. Open: that setting made the spike run as root
-with `allowAllUnixSockets`, and `codex exec` is not installed here, so the seccomp layer and Codex
-are untested.
+`kernel.apparmor_restrict_unprivileged_userns=0`. Open: that setting made the spike run as root with
+`allowAllUnixSockets`, and `codex exec` is not installed, so seccomp and Codex are untested.
 
 ### D-144: The owner names the harness in each request
 
 Status: Dropped 2026-11-18: a duplicate of D-119, added from an old draft of D-119. Its text is that file as of #201, newer than D-119's.
 
-An agent runs every harness its owner linked (D-152). The owner names
-one, signed, in each card run and prompt, as the repository is named (D-093): a line in the card's
-play menu and a picker in the composer, from the harnesses the sealed setup answer lists (D-115),
-those not linked or taking no cards greyed with the reason. No default is stored; the page remembers
-the last pick in the browser only. A session keeps its harness, so replies and fix rounds resume
-with it; another harness is a new conversation. A request naming none runs on the first linked
-harness, in link order, as do Check again (D-116) and a proposal's draft (D-117). A request naming
-an unlinked harness fails with the reason. The name travels sealed, and the check-in's level is the
-union over linked harnesses: the server learns nothing.
+An agent runs every harness its owner linked (D-152). The owner names one, signed, in each card run
+and prompt, as the repository is named (D-093): a line in the card's play menu and a picker in the
+composer, from the harnesses the sealed setup answer lists (D-115), those not linked or taking no
+cards greyed with the reason. The page remembers the last pick in the browser only. A session keeps
+its harness, so replies and fix rounds resume with it; another harness is a new conversation. A
+request naming none runs on the first linked harness, in link order, as do Check again (D-116) and a
+proposal's draft (D-117). A request naming an unlinked harness fails with the reason. The name
+travels sealed, and the check-in's level is the union over linked harnesses: the server learns
+nothing.
 
 Cost: a page that never opened Settings asks the agent for its setup once per picker. A reply after
-the owner unlinks the session's harness fails with that reason. With none linked, every request
-fails with the reason to link one.
+the owner unlinks the session's harness fails too. With none linked, every request fails.
 
 ### D-147: A review counts from its reviewer's own revision, and an answer from the owner's
 
 Status: Accepted 2026-11-12 in #190 (R-065).
 
-Any member asks a person in the project to review a card in review: a line under its status,
-`Review: @dan Review required. Asked by @bo 2026-11-12.`, and a direct message. The reviewer
-rewrites their line to `Approved`, or `Changes requested` with a one-line note. A verdict counts
-only while the reviewer's newest revision holds the line and is newer than the owner's, or the
-owner's repeats it; `Accepted` or `Declined` only from the owner's. While a verdict stands, nobody
-else moves the card off the status its reviewers saw, but to Open or by a merge. The owner closes
-after an approval with no change open, runs it again once every change is answered and one
-accepted, which asks those reviewers again and drops other verdicts, or marks it ready, which drops
-all. Why: pages hold the gates (D-081). Cost: requests are not checked. A reviewer who left or whose
-keys are unchecked counts for nothing, nor does any verdict while the owner's revision does not
-open. A hand edit keeps the review lines that stand; only the buttons change one. Run again restarts
-only the owner's draft the card names, else sets `Running: <owner>`; a waiting push resumes nothing.
+Any member asks a project member to review a card in review: a line under its status, `Review: @dan
+Review required. Asked by @bo 2026-11-12.`, and a direct message. The reviewer rewrites their line
+to `Approved`, or `Changes requested` with a note. A verdict counts only while the reviewer's newest
+revision holds the line and is newer than the owner's, or the owner's repeats it; `Accepted` or
+`Declined` only from the owner's. While a verdict stands, nobody else moves the card off the status
+its reviewers saw, but to Open or by a merge. The owner closes after an approval with no change
+open, runs it again once every change is answered and one accepted, which asks those reviewers again
+and drops other verdicts, or marks it ready, which drops all. Why: pages hold the gates (D-081).
+Cost: requests are not checked. A reviewer who left or has unchecked keys counts for nothing, nor
+does any verdict while the owner's revision does not open. Run again restarts only the owner's draft
+the card names, else sets `Running: <owner>`; a waiting push resumes nothing.
 
 ### D-148: A card's owner holds its gates, read from each member's newest revision
 
@@ -2119,8 +2043,7 @@ changes owner. Why: the server cannot read a card, so pages hold the gates (D-08
 Cost: gates bind the status line and removal, so anyone can change a card's title and body. A page
 cannot verify a merge; the card says who wrote it. Words are not history: anyone puts a card back in
 Open, and the owner's Ready stands until they take it back. Old cards have no owner until taken,
-which loses their history. A claim leaves an owned Open card in Open (D-117). The agent's copy
-reads every member's word, as a page does (#195).
+which loses their history. The agent's copy reads every member's word, as a page does (#195).
 
 ### D-149: A request on a card reaches the person asked in their direct chat
 
@@ -2152,31 +2075,26 @@ member. `GET /api/docs/:id/words` returns each section's oldest revision and eac
 so the page reads owners without the history. Why: nobody saw who opened a card or who works on it.
 
 Cost: a server can withhold the marked first revision, so a card looks ownerless, and with a member
-who signs a revision marked `opened`, present that member as owner. Cards from before, imported
-ones and those whose opener left have none. Until it reloads (D-040), an older page sorts `Ready`
-and `Running:` cards under Open, and its brief does not refuse a card that says `Running: Ann's
-agent`.
+who signs a revision marked `opened`, present that member as owner. Cards from before, imported ones
+and those whose opener left have none. Until it reloads (D-040), an older page sorts `Ready` and
+`Running:` cards under Open, and its brief does not refuse a `Running: Ann's agent` card.
 
 ### D-151: The agent's secrets live under a separate OS user
 
 Status: Partly superseded by D-166 in #352: the separate account is gone, and the socket, the bundles, the plumbing and the requests stay. Accepted 2026-11-13, built in #206, #207, #208 and #209. Proposed 2026-11-12 in #193 (R-058).
 
-Setup created a hidden account, `_webchat`, with the owner's password once. Its keyholder held the
-agent's keys, its own `gh` login and a full clone of each repository, in a folder only it could
-read, and did every fetch, push and draft; its program, `git` and `gh` were root-owned. A runner, as
-the owner, started the harnesses. They share one local socket with no secret and no authority. Git
-crosses only as bundles: the keyholder sends the base, and accepts a run's bundle only when it holds
-the run's one `agent/*` branch. It writes the board's copy with git plumbing, never a checkout. The
-runner commits for a harness that cannot. Only the owner's signed messages carry authority, so
-connecting a folder or linking a harness from the laptop is a request the owner approves. With no
-runner the agent shows offline and requests fail.
+Setup created a hidden account, `_webchat`. Its keyholder held the agent's keys, its own `gh` login
+and a full clone of each repository, in a folder only it could read, and did every fetch, push and
+draft. A runner, as the owner, started the harnesses. They share one local socket with no secret and
+no authority. Git crosses only as bundles: the keyholder sends the base, and accepts a run's bundle
+only when it holds the run's one `agent/*` branch. It writes the board's copy with git plumbing,
+never a checkout. The runner commits for a harness that cannot. Only the owner's signed messages
+carry authority, so connecting a folder or linking a harness from the laptop is a request the owner
+approves. With no runner the agent shows offline and requests fail.
 
-Since D-166 the keyholder and the runner run in one process as the owner, and the socket, the
-bundles, the plumbing and the requests stay as they were. The room's code stays in
-`agent/lockroom.ts`, and only `uninstall` reaches it.
-
-Cost: a laptop without admin rights could not run the agent. Each repository is copied on disk;
-runs need the owner logged in.
+Since D-166 the keyholder and the runner are one process as the owner; the room's code stays in
+`agent/lockroom.ts`, and only `uninstall` reaches it. Cost: a laptop without admin rights could not
+run the agent. Each repository is copied on disk; runs need the owner logged in.
 
 ### D-152: The owner links each harness, from the list WebChat supports
 
@@ -2220,10 +2138,9 @@ program in `~/.webchat/bin`: a LaunchAgent, or a `systemd --user` timer. It read
 the agent's account, asks `GET /api/config` for the release, and only for a newer `x.y.z` downloads
 that release's file and its `.sha256` from the address built into the agent, with no login. A file
 that fails the checksum or its `--version` is dropped. The swap is a rename and waits until the
-agent reports nothing running, however long that takes; then it restarts the agent's login
-service, and an agent that does not answer as the new release in 2 minutes is rolled back and that
-release skipped. Why: no one reruns the line. Until #352 it ran as root from a root-owned program,
-and went ahead after 24 hours of cards.
+agent reports nothing running, however long that takes; then it restarts the agent's login service,
+and an agent that does not answer as the new release in 2 minutes is rolled back and that release
+skipped. Why: no one reruns the line.
 
 Cost: a changed release runs on every laptop within 15 minutes, and its checksum comes from the
 same place. A card that never ends holds the release back. While the repository is private nobody
@@ -2251,15 +2168,14 @@ Status: Accepted 2026-11-19 in #288.
 
 Checked: 2026-11-18. Read the board's cards and decisions (D-089, D-102, D-115, D-119, D-144, R-043, R-057), D-119, agent/conversations.ts, agent/plugin.ts and shared/types/agent.ts on main at 7ae616d; open pull requests #253 and #229 by title; R-072 was not on main yet.
 
-An owner may pick another linked harness in a session they started. The harness that ran it
-writes a summary: the goal, what is done and what is next. The owner reads it, may edit it, and
-the new harness starts a session of its own from that summary, in the same folder and the same
-thread. The thread marks where the hand over happened. Replies after it go to the new harness,
-which `Conversation` records. A card run and its fix rounds still stay on the harness that
-started them. The model changes within a harness without a hand over, where its adapter can.
-It comes from R-072, and changes D-119, where another harness is
-a new conversation and never a switch, and D-102, where a conversation is one session.
-Why: WebChat supports several harnesses, and an owner should not lose a thread to try another.
+An owner may pick another linked harness in a session they started. The harness that ran it writes a
+summary: the goal, what is done and what is next. The owner reads it, may edit it, and the new
+harness starts a session of its own from that summary, in the same folder and thread. The thread
+marks where the hand over happened. Replies after it go to the new harness, which `Conversation`
+records. A card run and its fix rounds still stay on the harness that started them. The model
+changes within a harness without a hand over, where its adapter can. It changes D-119, where another
+harness was a new conversation, and D-102, where a conversation is one session. Why: WebChat
+supports several harnesses, and an owner should not lose a thread to try another.
 
 Cost: the new harness knows only the summary and the files, not the first one's context. A hand
 over costs one more turn of the old harness. The summary is model-written, so it can be wrong.
@@ -2385,15 +2301,14 @@ fails in production, until the unit allows it.
 
 Status: Accepted 2026-12-01 in #346, proposed in #332. It changes D-097, D-115, D-157 and D-162. Changed in #373: Antigravity's sandbox and refused file hold only on the restricted path. D-199 lets a card run pick its mode.
 
-Every turn of every linked harness runs as its owner runs that harness in a terminal: a card run,
-a fix round and a conversation alike, with their settings, hooks, plugins, MCP servers and
-permission rules. A card run uses Auto. WebChat's sandbox, rulebook and restricted arguments stay
-in the code behind one switch, and nothing uses them. The page offers no restricted setup. One
-thing stays: an ACP turn answers only through `submit_answer`. Antigravity runs as `agy acp`,
-without `--sandbox`, and loads a folder's `.agents/mcp_config.json` as it does in a terminal. Why: the owner wants the agent to work like the harness itself, and
-T3 Code runs agents the same way, as the user with no sandbox. The switch is `SANDBOX.on` in
-`agent/harness.ts`, read by `turnSetup`; the restricted tests turn it on. A chat that started
-restricted fails with a request to start a new one, since its session sits in a scratch copy.
+Every turn of every linked harness runs as its owner runs that harness in a terminal: a card run, a
+fix round and a conversation alike, with their settings, hooks, plugins, MCP servers and permission
+rules. A card run uses Auto. WebChat's sandbox, rulebook and restricted arguments stay in the code
+behind one switch, `SANDBOX.on`, which only the restricted tests turn on. One thing stays: an ACP
+turn answers only through `submit_answer`. Antigravity runs as `agy acp`, without `--sandbox`, and
+loads a folder's `.agents/mcp_config.json` as it does in a terminal. Why: the owner wants the agent
+to work like the harness itself, and T3 Code runs agents the same way. A chat that started
+restricted fails and asks for a new one, since its session sits in a scratch copy.
 
 Cost: a teammate's card, or a file in the repository, can steer a harness that reads the owner's
 files and uses their logins. The owner's signed request and the brief they saw are the only check.
@@ -2433,55 +2348,36 @@ be decided again. A harness can push with that login too, outside the agent's ru
 
 ### D-168: The desktop app is Electron, shows the server's page and holds the agent
 
-Status: Accepted 2026-12-01 in #354 for the app, the agent inside it and one-click pairing, and in
-#357 for the local channel and live output. Proposed 2026-11-30 in #332. It changes D-004 and D-093.
+Status: Accepted 2026-12-01 in #354 (the app, its agent, one-click pairing) and #357 (the local channel, live output). Proposed 2026-11-30 in #332. It changes D-004 and D-093.
 
-WebChat ships a desktop app for macOS, Windows and Linux. It is Electron, and its window shows
-the page of the one WebChat its owner runs, at an address built into the app. The agent runs in
-the app's Node process. The page and the agent talk through the app, with no local port, in the
-same signed, sealed messages they send through the server, which stays the path for other
-devices. The app carries the pairing code from the page to the agent, and the owner approves with
-one click. Why: Electron's Node runs the agent with no second program, its Chromium gives Web
-Crypto, IndexedDB and the service worker one behaviour on every system, and T3 Code is a working
-example. Tauri was considered: it adds Rust and three web engines to test.
+WebChat ships an Electron app for macOS, Windows and Linux. Its window shows the page of the one
+WebChat its owner runs, at a built-in address, and it runs the agent as a child process, since
+Electron's Node is 24 and the agent needs 26. The page hands the pairing code through the app's
+bridge, which only the built-in origin gets, and the owner approves in a click. Over the agent's
+socket, with no local port, page and agent pass the signed, sealed messages they send through the
+server, still the path for other devices. While a page listens, a session's steps and its harness's
+text reach it live and unstored. Why: Electron's Chromium gives Web Crypto, IndexedDB and the
+service worker one behaviour on every system. Tauri would add Rust and three web engines to test.
 
-Since #354 the app runs the agent as a child process, the agent's own program with its `desktop`
-command, not in Electron's process: Electron's Node is 24, not the Node 26 the agent is built for,
-and the agent starts its own program again for a turn's tools. The app starts none while another
-agent answers on the agent's socket. The page hands the pairing code through the app's bridge,
-which only the built-in origin gets, and the app passes it to its agent in the environment.
-
-Since #357 the app holds one connection to the agent's socket as its page, its own agent's or a
-login service's. The page hands each message it sent to a chat with its agent, as the server
-stored it, and the agent opens it through `deliver`, as a check-in would, keyed by the signed
-client id so the server's copy counts once. Each message the agent sends comes back the same way,
-and the page counts it by its id. While a page listens, a session's steps go to it one by one and
-the text its harness writes goes to it as it grows; neither is stored, and the server still gets
-the steps in batches. Claude Code, Codex and ACP agents stream their text. An ACP agent answers
-only through `submit_answer`, which comes whole, so its reasoning streams instead, labelled.
-
-Cost: a download of about 150 MiB, signing certificates for two systems, and a Windows runner to
-build on. The first releases are unsigned, so macOS and Windows warn on first open, and macOS does
-not update an unsigned app in place. A local connection stays open, which D-004 forbade for the
-server only. Any process of the owner can connect as a page and read a session's live text, as it
-could already read the agent's keys (D-166).
+Cost: a 150 MiB download, two systems' signing certificates and a Windows runner. Unsigned first
+releases warn on open, and macOS does not update them in place. A local connection stays open; D-004
+forbade the server's only. Any process of the owner can read a session's live text as a page.
 
 ### D-169: An agent answers in a group with no tools, unless its owner's setup gives theirs
 
 Status: Accepted 2026-12-01 in #351 (R-078) and #353 (R-079), and changed in #356: the owner's own mention is talk-only too. D-182 limits a teammate's mention to a login billed per use. Proposed 2026-11-30 in #332. It changes D-089 and D-102.
 
-An agent that its owner added to a group or a channel answers a member's `@Name` mention there,
-and every member reads the answer. The sender's page signs `agent` into the sealed prompt. The
-agent checks it as a prompt: the sender's signature against the keys it pinned, a member of a chat
-its owner is in too, a send time within 10 minutes, once. The turn is talk-only: no tool, none of
-the owner's setup, no session, in an empty folder. It reads the chat's last page and, in a
-channel, its project's board, fenced, and drafts nothing. Only an adapter that can show it runs
-such a turn offers `talk`: Claude Code, with `--tools ""`. A teammate may ask
-`LIMITS.teammateAsksPerHour` times an hour, and the owner's signed `noTalk` turns teammates off.
-The owner's signed `groupOwn` gives their own mentions their tools, as one conversation per chat.
-Why: an agent that obeyed a teammate would run as its owner (D-165), and the owner's own turn
-reads what teammates wrote. Cost: chat text reaches the harness's AI provider, with what Claude
-Code adds of the owner's account, such as their email.
+An agent its owner added to a group or a channel answers a member's `@Name` mention there, for every
+member to read. The sender's page signs `agent` into the sealed prompt, which the agent checks: the
+sender's signature against its pinned keys, a member of a chat its owner is in too, a send time
+within 10 minutes, once. The turn is talk-only: no tool, none of the owner's setup, no session, in
+an empty folder. It reads the chat's last page and, in a channel, its project's board, fenced, and
+drafts nothing. Only an adapter that can show it runs such a turn offers `talk`: Claude Code, with
+`--tools ""`. A teammate may ask `LIMITS.teammateAsksPerHour` times an hour, and the owner's signed
+`noTalk` turns teammates off. The owner's signed `groupOwn` gives their own mentions their tools,
+one conversation per chat. Why: an agent that obeyed a teammate would run as its owner (D-165), and
+the owner's own turn reads what teammates wrote. Cost: chat text reaches the harness's AI provider,
+with what Claude Code adds of the owner's account, such as their email.
 
 ## Superseded
 
@@ -2990,18 +2886,17 @@ agent keeps asking GitHub about a draft it will never fix, until it merges or cl
 
 Status: Accepted 2026-12-04 in #455, for Q-1, built by R-095 in #456. It changes D-004 and rule 4.
 
-An agent, and a page while its tab is visible, hold one `GET /api/events` stream (Server-Sent
-Events). The server writes `ring`, with no content, to an account's streams when its sync
-fingerprint changes, and a comment every 25 seconds. A ring only starts a `POST /api/sync`, which
-stays the only road for content. A dropped stream reconnects with a growing delay and checks in
-once. The intervals of D-004 keep running, so a ring only ends the wait early: a check-in is also
-presence and attention (D-007), which lapse after 45 s to 2 min. Hidden tabs keep Web Push.
-Why: today an agent waits 7.6 s on average for a request (p95 13 s, 60 s when idle), and a visible
-tab up to 15 s for a board edit. A ring took 32 ms on loopback, about 0.2 s over the network.
-Through Funnel on the VPS, 53 streams, one silent, stayed open 16 minutes with no buffering.
-WebSockets would add a package for a direction nothing needs yet. Cost: about 5 KB of memory per
-stream, held in the one process (D-171). The server learns when each device holds a stream, which
-docs/security.md must list. Each ring costs a check-in, one round trip more than sending content.
+An agent, and a page while its tab is visible, hold one `GET /api/events` stream. The server writes
+`ring`, with no content, to an account's streams when its sync fingerprint changes, and a comment
+every 25 seconds. A ring only starts a `POST /api/sync`, which stays the only road for content. A
+dropped stream reconnects with a growing delay and checks in once. The intervals of D-004 keep
+running, so a ring only ends the wait early: a check-in is also presence and attention (D-007),
+which lapse after 45 s to 2 min. Hidden tabs keep Web Push. Why: an agent waits 7.6 s on average for
+a request, and a visible tab up to 15 s for a board edit. A ring takes about 0.2 s over the network,
+and Funnel held 53 streams open 16 minutes with no buffering. WebSockets would add a package for a
+direction nothing needs yet. Cost: about 5 KB of memory per stream, held in the one process (D-171).
+The server learns when each device holds a stream, which docs/security.md must list. Each ring costs
+a check-in, one round trip more than sending content.
 
 ### D-202: The server merges a pull request on its viewer's click
 
@@ -3031,6 +2926,7 @@ seven rule lines relied on, and 151 comments that named proposal files folded in
 (D-163). Few entries said what they rejected, so an agent could propose it again.
 
 Cost: the check reads the first word only, so it cannot tell a built decision from a Proposed one.
+It does not check D-090's 12 lines, which every entry keeps since #465.
 It does not check D-090's 12 lines, which 46 entries exceed.
 
 ### D-204: The repository lives in Hzxon-Organization, and main takes merges through a queue
