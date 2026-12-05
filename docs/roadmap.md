@@ -239,6 +239,18 @@ Done when: cloning works from the window, signed, and the rules files name the n
 
 ## Known issues
 
+### K-119: A session resumed from a terminal gets no check rules
+
+Status: Idea. Found on 2026-12-05 while adding the early overlap note to the brief (D-206).
+
+Why: a terminal session picked in WebChat starts as already answered, so its first turn sends a
+reply, never `promptBrief`. The model gets the board as changed index lines, with neither the read
+rule nor the rules for checking a draft, so a draft it writes may carry no verdict.
+
+Fix: send the draft rules and `update.rule` on a resumed session's first turn.
+
+Done when a resumed session's first turn holds the same check rules as a new one's.
+
 ### K-114: Nothing stops array methods that old iPhones lack
 
 Status: Idea. Found on 2026-12-05 while sorting the rules by what enforces them.

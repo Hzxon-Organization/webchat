@@ -809,6 +809,7 @@ describe('The board index a brief holds, in agent/briefs.ts (D-176)', async () =
     assert.ok(full.includes('in full') && full.includes('### R-005: Photos') && !full.includes('The board below is an index'));
     const asked = promptBrief('Draft a card.', { project: 'App', decisions: [{ text: texts[0]!, doc: 'd', section: 's' }], cards: [] }, undefined, '');
     assert.ok(asked.includes('### D-1: Sums stay exact') && !asked.includes('The board below is an index'));
+    assert.ok(asked.includes('say so in reply at once') && asked.includes('saying nothing clears nothing'), 'and asks to name an overlap while it talks, as advice');
     const was = BOARD.budget;
     BOARD.budget = 10;
     try {
