@@ -1,0 +1,28 @@
+# Puts a pull request into the merge queue when it is marked ready (D-205).
+name: auto-queue
+
+on:
+  # pull_request_target runs main's copy of this file with the secrets, and checks out nothing.
+  pull_request_target:
+    types: [ready_for_review]
+
+permissions: {}
+
+jobs:
+  queue:
+    # A fork's pull request needs no approval to merge, so only branches of this repository queue.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # An App's token, because GitHub starts no workflow for what GITHUB_TOKEN causes: the queue's
+      # checks and main's deploy and release would never run.
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app
+        with:
+          client-id: ${{ vars.QUEUE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.QUEUE_APP_PRIVATE_KEY }}
+      - env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge --auto --squash "$PR"
