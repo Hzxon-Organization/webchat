@@ -111,7 +111,7 @@ export function checkBrief(cardId: string, place: Place, card: string, decisions
     'Read AGENTS.md or CLAUDE.md here first if there is one. Then check that the card still holds: read its Checked',
     "line if it has one, then the code here, the decisions and the team's other cards, as they are now. It no",
     'longer holds when the code already does what it asks, a decision settles or rules it out, or another open card',
-    'covers it, whatever its status. A card is open unless its status is Done, Fixed or Dropped.',
+    'covers it. A card is open unless its status is Done, Fixed or Dropped.',
     'End with the outcome "stale" and why as the note, or with "holds"; either way, say in checked what you read.',
     'With "holds", say in plan how you will do the work, in a few short lines, since your owner may read it first,',
     'and list in touches the files you expect to change: a run that would change a file an earlier draft holds waits.',
