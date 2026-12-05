@@ -2945,7 +2945,7 @@ Instead of: staying a personal repository, which kept the manual Update branch o
 
 ### D-205: A pull request joins the merge queue when it is marked ready
 
-Status: Accepted 2026-12-05 in #PR.
+Status: Accepted 2026-12-05 in #472.
 
 `auto-queue.yml` runs `gh pr merge --auto --squash` when a pull request of this repository is
 marked ready, so marking it ready is the owner's go. A fork's pull request is never queued, because
