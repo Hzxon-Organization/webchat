@@ -138,7 +138,7 @@ export interface TurnJob {
 }
 
 /**
- * This server's git in a worktree under `<checkout>/.claude/worktrees`, with hooks off. It names
+ * This server's git in a run's worktree, with hooks off. It names
  * the worktree's git folder from the checkout's list, never from the worktree's `.git` file, which
  * the model could point at a folder whose config runs a command, such as `core.fsmonitor`. A
  * submodule the model stages has such a `.git` file too: status and diff skip submodules here,
@@ -148,7 +148,9 @@ export const worktreeGit = async (worktree: string, ...args: string[]) => (await
 
 /** As `worktreeGit`, with the output as it came: a status line starts with a space. */
 async function worktreeGitRaw(worktree: string, ...args: string[]) {
-  const checkout = path.resolve(worktree, '..', '..', '..');
+  // The checkout `prepare` wrote beside the worktree, out of the model's folder. A run from before
+  // K-113 has its worktree in `<checkout>/.claude/worktrees` and no such file.
+  const checkout = await fs.readFile(`${worktree}.checkout`, 'utf8').catch(() => path.resolve(worktree, '..', '..', '..'));
   const common = path.resolve(checkout, (await exec('git', ['-C', checkout, 'rev-parse', '--git-common-dir'])).stdout.trim());
   const dotGit = path.join(await fs.realpath(worktree), '.git');
   const admins = path.join(common, 'worktrees');
@@ -181,8 +183,12 @@ export class LocalBench implements Bench {
   /** Each session's lab, for a harness that browses (R-046): its proxy lasts the session, its dev server a turn. */
   private labs = new Map<string, Promise<Lab | undefined>>();
 
-  /** `find` finds the harnesses again, so one installed later shows (D-152). */
-  constructor(harnesses: Harness[], private readonly find?: () => Promise<Harness[]>, private readonly dataDir = '') {
+  /**
+   * `find` finds the harnesses again, so one installed later shows (D-152). `worktrees` holds the
+   * runs' worktrees: never inside the checkout, whose CLAUDE.md a turn would load beside the
+   * worktree's own (K-113), and never inside `dataDir`, which the model may not read.
+   */
+  constructor(harnesses: Harness[], private readonly find?: () => Promise<Harness[]>, private readonly dataDir = '', private readonly worktrees = path.join(path.dirname(dataDir), 'worktrees')) {
     this.list = harnesses;
   }
 
@@ -288,15 +294,17 @@ export class LocalBench implements Bench {
     // A card run again gets a branch of its own, next to the one its earlier run left, here or on origin.
     let branch = `agent/${slug}`;
     for (let n = 2; taken.includes(branch) || (await git('show-ref', '--quiet', `refs/heads/${branch}`).then(() => true, () => false)); n++) branch = `agent/${slug}-${n}`;
-    const runs = path.join(dir, '.claude', 'worktrees');
-    const worktree = path.join(runs, `${slug}-${Date.now().toString(36)}`);
-    await fs.mkdir(runs, { recursive: true });
+    const worktree = path.join(this.worktrees, `${slug}-${Date.now().toString(36)}`);
+    await fs.mkdir(this.worktrees, { recursive: true });
+    await fs.writeFile(`${worktree}.checkout`, dir);
     await git('worktree', 'add', '-q', '-b', branch, worktree, tip);
     return { branch, worktree };
   }
 
   async reopen({ dir, worktree, branch }: { dir: string; worktree: string; branch: string }) {
-    if (!existsSync(worktree)) await exec('git', ['-C', dir, ...NO_HOOKS, 'worktree', 'add', '-q', worktree, branch]);
+    if (existsSync(worktree)) return;
+    await exec('git', ['-C', dir, ...NO_HOOKS, 'worktree', 'add', '-q', worktree, branch]);
+    await fs.writeFile(`${worktree}.checkout`, dir);
   }
 
   async commit({ worktree, message, allowEmpty, leftovers }: { worktree: string; message: string; allowEmpty?: true; leftovers?: true }) {

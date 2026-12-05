@@ -19,14 +19,15 @@ import { Room, runRunner } from './room.ts';
  */
 export async function startAgent({ home, socket, code = '', picks }: { home: string; socket: string; code?: string; picks?: Readable }) {
   process.umask(0o077);
-  const room = new Room({ version: pkg.version });
+  const worktrees = path.join(home, 'worktrees');
+  const room = new Room({ version: pkg.version, worktrees });
   const plugin = new Plugin({ code, dataDir: path.join(home, 'laptop'), cloneRoot: path.join(os.homedir(), 'WebChat'), bench: room.bench, runner: room, pages: room });
   await room.listen(socket, plugin);
   if (picks) readline.createInterface({ input: picks }).on('line', (dir) => void plugin.connectPicked(dir).catch((error: unknown) => console.error(error)));
   // The runner's own files, apart from the account's.
   const runnerDir = path.join(home, 'runner');
   const find = harnessFinder({ dataDir: runnerDir });
-  void runRunner({ file: socket, bench: new LocalBench(await find(), find, runnerDir), version: pkg.version, say: console.error });
+  void runRunner({ file: socket, bench: new LocalBench(await find(), find, runnerDir, worktrees), version: pkg.version, say: console.error });
   // A sleeping plugin waits on unref'd timers, and nothing else would keep this process.
   setInterval(() => {}, 2 ** 30);
   await plugin.serve();

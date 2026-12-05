@@ -1,7 +1,11 @@
 ---
 paths:
-  - "agent/**"
-  - "test/agent*.ts"
+  - "agent/browser.ts"
+  - "agent/rulebook.ts"
+  - "agent/permits.ts"
+  - "agent/bench.ts"
+  - "test/browser.test.ts"
+  - "test/rulebook.test.ts"
 ---
 # A run's browser and screenshots
 
@@ -17,4 +21,3 @@ docs/decisions.md that explains it.
 - chrome-devtools-mcp is pinned by version and SHA-256, the same version as package.json; a run never fetches it. It loads via `vm`, since a single executable cannot `import()` a file (D-122).
 - A screenshot reaches the owner only through `send_screenshot`, with a lab. `Permits.shot` checks the bytes as data and tells the model only the fixed `SHOT` sentences (D-125).
 - A screenshot is an ordinary message with a sealed `file`, in the owner's direct chat, with a `note` report that changes no state; the pane shows its text as plain text (D-125).
-- `--chrome` goes only on the own-setup path of `claudeArgs`, never on a restricted or talk-only turn (D-174).

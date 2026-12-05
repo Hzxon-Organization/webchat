@@ -181,7 +181,8 @@ export class Room {
   /** The agent's account, once it is paired, which a page hears so it knows the app's own agent (D-177). */
   private self?: number;
 
-  constructor(private readonly options: { version: string; transferMs?: number }) {}
+  /** `worktrees` is where the runner must put a run's worktree (K-113). */
+  constructor(readonly options: { version: string; transferMs?: number; worktrees?: string }) {}
 
   /** Resolves with a signal that aborts when the runner goes, once one is connected. */
   up() {
@@ -490,10 +491,10 @@ export class SocketBench implements Bench {
 
   async prepare(job: { dir: string; slug: string; taken: string[]; tip: string }) {
     const { branch, worktree } = record(await this.call('prepare', job));
-    const runs = path.join(job.dir, '.claude', 'worktrees') + path.sep;
+    const runs = this.room.options.worktrees;
     const rest = typeof branch === 'string' && branch.startsWith(`agent/${job.slug}`) ? branch.slice(`agent/${job.slug}`.length) : undefined;
     if (rest === undefined || !/^(-\d+)?$/.test(rest) || job.taken.includes(branch as string)) throw mismatch();
-    if (typeof worktree !== 'string' || !worktree.startsWith(runs) || path.resolve(worktree) !== worktree) throw mismatch();
+    if (typeof worktree !== 'string' || !runs || !worktree.startsWith(runs + path.sep) || path.resolve(worktree) !== worktree) throw mismatch();
     return { branch: branch as string, worktree };
   }
 
