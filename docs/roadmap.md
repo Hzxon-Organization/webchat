@@ -443,20 +443,6 @@ Fix: give each job a limit a few times its usual length. The desktop build by ha
 
 Done when: every job under `.github/workflows/` sets `timeout-minutes`.
 
-### K-112: Nothing but review keeps an action pinned to a commit
-
-Status: Ready.
-
-Every action in `.github/workflows/` is pinned to a commit, because a moved tag would run other
-code, in Release Please's case with write access. The repository still allows all actions and has
-`sha_pinning_required` off, so a pull request that adds `uses: some/action@v1` passes every check.
-
-Fix, by the owner: turn on "Require actions to be pinned to a full-length commit SHA" under
-Settings, Actions, General.
-
-Done when: `gh api repos/Hzxon-Organization/webchat/actions/permissions` shows
-`sha_pinning_required` as true, and a run of each workflow still passes.
-
 ## Open questions
 
 ### Q-2: One community per deployment?
@@ -798,3 +784,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | Q-9: Move to an organization for the merge queue? Yes, to Hzxon-Organization (D-204) | #467 |
 | K-105: Pull requests merged behind main through the admin bypass: CI on GitHub's runners, a merge queue, no bypass (D-137, D-204) | #466, #467, #468 |
 | K-110: The owner's Mac was still a runner that nothing ran on: the owner removed it, and only `ci-runner-lxd` is registered (D-137) | #469 |
+| K-112: Only review kept actions pinned to a commit: the owner turned on `sha_pinning_required` | #PR |
