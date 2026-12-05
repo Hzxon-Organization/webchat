@@ -3,8 +3,7 @@
 # builds the commit it is run on and keeps each system's installer on the run for 7 days, to try a
 # change before a release. That build takes the latest release's version from package.json, so its
 # updater offers nothing until a newer release ships.
-# Windows builds on a GitHub-hosted runner, for this workflow only, since the owner has no Windows
-# machine. Unsigned, so macOS and Windows warn on first open.
+# Every system builds on GitHub's runners (D-137). Unsigned, so macOS and Windows warn on first open.
 name: desktop
 
 on:
@@ -25,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [[self-hosted, macos, arm64], [self-hosted, linux, x64], windows-latest]
+        runner: [macos-latest, ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.runner }}
     defaults:
       run:
@@ -37,9 +36,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 26
-          # Only on GitHub's own machines: a self-hosted runner keeps ~/.npm between jobs, and its
-          # upload of that cache to GitHub hung a job on the Mac runner.
-          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
+          cache: npm
           cache-dependency-path: |
             package-lock.json
             desktop/package-lock.json

@@ -373,7 +373,8 @@ a test runs the installed Claude Code and fails when the line no longer holds bo
 
 ### K-105: Pull requests merge behind main despite the strict rule
 
-Status: Ready. Owner only: a repository setting.
+Status: Running. #466 moves CI to GitHub's runners, which ends the queue behind the bypasses. The
+owner removes the bypass once runs stop queueing.
 
 Main's ruleset requires `checks` to pass on a branch that holds the newest main (D-076). That rule
 is the only gate that catches two pull requests which pass alone and break together. Since it was
