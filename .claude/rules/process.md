@@ -26,7 +26,7 @@ docs/decisions.md that explains it. The process itself is in AGENTS.md.
 - Every job runs on GitHub's runners, free for a public repository, but `deploy`, which runs on the owner's Linux runner. Never run a pull request's code on the owner's machines (D-137).
 - A release job uploads through `scripts/release-upload.sh`, which tries four times and replaces a half-sent file: one slow upload from the Mac runner dropped the Mac app from 0.19.0.
 - Below 1.0.0, `!` or `BREAKING CHANGE:` bumps only the minor (D-055).
-- Release Please needs "Allow GitHub Actions to create and approve pull requests" on (D-055).
+- Release Please acts with the queue App's token from the `queue` environment, so its pull request runs the checks the queue requires (D-055).
 - A Release Please commit deploys, since `GET /api/config` names the version it sets; the ignore script skips only commits that change none of the app (D-058).
 - Each agent binary is built on its own OS and processor and run with `--version` before it ships (D-155).
 - `agent/install.sh` installs nothing that misses its `.sha256` in the release; the job replaces every `@BASE@` with the release's address (D-155).
