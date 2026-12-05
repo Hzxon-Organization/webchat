@@ -19,7 +19,9 @@ import { CARDS, CASES, DECISIONS } from './board-evals-cases.ts';
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { model: { type: 'string' }, excerpt: { type: 'string' }, jobs: { type: 'string', default: '4' } } });
 if (values.excerpt) BOARD.excerpt = Number(values.excerpt);
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'board-evals-'));
-const harness = claudeHarness(await onPath('claude'), dir);
+// The adapter's settings name the owner's credential variables and secret folders, so they go after the run.
+const data = path.join(dir, 'harness');
+const harness = claudeHarness(await onPath('claude'), data);
 const refused = await harness.refusal();
 if (refused) throw new Error(refused);
 const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'board-evals-turn-'));
@@ -79,7 +81,7 @@ await Promise.all(
   }),
 );
 await harness.end!();
-await fs.rm(cwd, { recursive: true, force: true });
+await Promise.all([cwd, data].map((folder) => fs.rm(folder, { recursive: true, force: true })));
 await fs.writeFile(path.join(dir, 'answers.json'), JSON.stringify(jobs.map((job, i) => ({ case: job.c.name, kind: job.kind, mode: job.mode, answer: results[i]!.answer })), null, 2));
 console.error(`The answers are in ${path.join(dir, 'answers.json')}.`);
 
