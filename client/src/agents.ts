@@ -319,7 +319,7 @@ export function threadCard(thread: Thread, docs: State['docs'], conversations: S
 
 /**
  * The proposals whose draft the owner has neither added nor dismissed, each with its message and
- * draft, newest first (D-117, R-047). Only the newest copy of a change to a card, or of a new card
+ * draft, newest first (D-132, R-047). Only the newest copy of a change to a card, or of a new card
  * by kind and title, counts: the agent sends a file again when it changes, and may send one twice
  * (K-71), so an older copy waits no longer once a newer one came, whatever became of it.
  */
@@ -354,7 +354,7 @@ export function useAgentChats() {
   return useMemo(() => agentChats({ users, me, conversations }), [users, me, conversations]);
 }
 
-/** The waiting proposals in every project, for the Coding agents row (D-117, R-045). */
+/** The waiting proposals in every project, for the Coding agents row (D-132, R-045). */
 export const proposalsWaiting = (threads: Thread[]) => openProposals(threads).length;
 
 /** The user's chats with their agents, and every conversation in them, newest first. */
