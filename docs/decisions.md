@@ -1347,7 +1347,7 @@ seconds. A repository whose folder is gone stays in the play menu, asleep, for 3
 
 ### D-102: A conversation is a prompt and the messages that name it
 
-Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169). Changed in #353: a teammate's mention is no conversation (D-169). Changed by D-207: own setup fetches its origin ref.
+Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169). Changed in #353: a teammate's mention is no conversation (D-169). Changed in #475: own setup fetches its origin ref (D-207).
 
 The owner talks with their agent in their direct chat, or by a mention in a group or channel it is
 in, where it answers and only prompts count (D-169). A prompt's sealed `prompt` field names the
@@ -2933,7 +2933,7 @@ Instead of: `GITHUB_TOKEN`, which needs no App but starts none of those workflow
 
 ### D-206: A check reads a small board in full, and a big one by an index with excerpts
 
-Status: Accepted 2026-12-05. It changes D-176.
+Status: Accepted 2026-12-05 in #475. It changes D-176.
 
 A check's brief, for a draft, Check again or a run, holds every held decision and card in full
 while their bytes fit `BOARD.budget`, with no read rule. A bigger board goes as D-176's index, each
@@ -2948,7 +2948,7 @@ Instead of: a scan model, which needs a trigger, a second model and a tool-less 
 
 ### D-207: An own-setup turn checks against the fetched default branch
 
-Status: Accepted 2026-12-05. It changes D-102 and D-157.
+Status: Accepted 2026-12-05 in #475. It changes D-102 and D-157.
 
 A conversation in the owner's own setup still works in their folder as it stands. Each turn now
 fetches the repository's default branch into that folder's `refs/remotes` only, as a restricted
