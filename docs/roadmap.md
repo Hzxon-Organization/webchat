@@ -784,4 +784,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | Q-9: Move to an organization for the merge queue? Yes, to Hzxon-Organization (D-204) | #467 |
 | K-105: Pull requests merged behind main through the admin bypass: CI on GitHub's runners, a merge queue, no bypass (D-137, D-204) | #466, #467, #468 |
 | K-110: The owner's Mac was still a runner that nothing ran on: the owner removed it, and only `ci-runner-lxd` is registered (D-137) | #469 |
-| K-112: Only review kept actions pinned to a commit: the owner turned on `sha_pinning_required` | #PR |
+| K-112: Only review kept actions pinned to a commit: the owner turned on `sha_pinning_required` | #471 |
