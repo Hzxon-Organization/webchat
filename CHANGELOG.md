@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.32.0](https://github.com/Hzxon-Organization/webchat/compare/v0.31.0...v0.32.0) (2026-12-05)
+
+
+### Features
+
+* **agent:** Add a test set for the board check ([#487](https://github.com/Hzxon-Organization/webchat/issues/487)) ([4f49afc](https://github.com/Hzxon-Organization/webchat/commit/4f49afcb46a47b0f9b58000d4ff54767801122fe))
+* **agent:** Warn of an overlap during the talk ([#485](https://github.com/Hzxon-Organization/webchat/issues/485)) ([a059014](https://github.com/Hzxon-Organization/webchat/commit/a0590148be7c94263186863566dcf61d992bce3a))
+
+
+### Bug Fixes
+
+* **agent:** Remove eval adapter files after a run ([#488](https://github.com/Hzxon-Organization/webchat/issues/488)) ([ec3486e](https://github.com/Hzxon-Organization/webchat/commit/ec3486e0353f6724ac7a4ea3ffd67253dbd08171))
+* **agent:** Say which cards cover a checked card ([#489](https://github.com/Hzxon-Organization/webchat/issues/489)) ([c0edd9a](https://github.com/Hzxon-Organization/webchat/commit/c0edd9ab98fea270ff9922a553f6352f8b856544))
+* **desktop:** Publish releases with their update feed ([#483](https://github.com/Hzxon-Organization/webchat/issues/483)) ([9e0c4e7](https://github.com/Hzxon-Organization/webchat/commit/9e0c4e712f37930b501616febfea5cba64962f70))
+
 ## [0.31.0](https://github.com/Hzxon-Organization/webchat/compare/v0.30.0...v0.31.0) (2026-12-05)
 
 
