@@ -240,33 +240,6 @@ Done when: cloning works from the window, signed, and the rules files name the n
 
 ## Known issues
 
-### K-120: A run's check holds a card that an open Idea covers
-
-Status: Idea. Found on 2026-12-06 by R-098's first runs (D-210).
-
-Why: `checkBrief` says a card no longer holds when another card covers it, but not which cards
-count. `promptBrief` says a card is open unless Done, Fixed or Dropped. In all four run checks of
-one case, two in each board mode, Sonnet 5.5 held a card that R-9, an Idea in Indonesian, covered:
-"R-9 is only an Idea, so it doesn't replace this Ready card". Every draft check of it found R-9.
-
-Fix: `checkBrief` says which cards are open, as `promptBrief` does.
-
-Done when the `indonesian-dup` case of `npm run eval:board` says stale for a run.
-
-### K-121: The new card form gets no draft for a duplicate
-
-Status: Idea. Found on 2026-12-06 by R-098's first runs (D-210).
-
-Why: when an open card covers a draft, `promptBrief` says to name it and draft nothing, while
-`cardAsk` says to put exactly one draft in drafts. In R-098's first two runs, 8 of the 12 form
-checks of a duplicate gave the form no card: 7 drafted nothing, and 1 drafted a change to the
-covering card, which the form drops. Every conflict got a card. The form adds nothing, which blocks
-the card (D-194), but no Checked line records the verdict, and the owner reads why only in the reply.
-
-Fix: `cardAsk` says to draft the card anyway, with its verdict and related, when an open card covers it.
-
-Done when every form check of a duplicate in `npm run eval:board` carries a verdict.
-
 ### K-119: A session resumed from a terminal gets no check rules
 
 Status: Idea. Found on 2026-12-05 while adding the early overlap note to the brief (D-206).
@@ -795,4 +768,6 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-117: Release Please opens its pull request with the queue App's token, so the queue's checks run on it (D-055) | #482 |
 | K-118: A release stays a draft until its files are on it, and Check for Updates shows the real error (D-209) | #483 |
 | R-098: A test set for the board check, `npm run eval:board`, whose first runs found K-120 and K-121 (D-210) | #487 |
+| K-120: A run's check says a card is open unless Done, Fixed or Dropped, so an open Idea that covers it makes it stale | #489 |
+| K-121: The new card form gets a draft for a duplicate too, with its verdict and the card that covers it | #489 |
 | K-107: Both flakes were fixed before the claim: the K-66 test catches its windows' late `serve()` rejection, which failed the whole file, not the 15 s limit (#171), and the e2ee test flips a ciphertext character that always carries data (#194). No ci.yml run on main has failed since | #171, #194, #490 |
