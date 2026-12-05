@@ -33,8 +33,8 @@ concurrency:
 
 jobs:
   overlap:
-    # Either of the owner's runners, as ci.yml (D-137). It needs `gh`, which both have.
-    runs-on: self-hosted
+    # GitHub's runners, as ci.yml (D-137). It needs `gh`, which they have.
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       # Pinned to commits, like the actions in ci.yml.
