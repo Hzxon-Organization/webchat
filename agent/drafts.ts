@@ -12,6 +12,9 @@ export const strings = (value: unknown) => (Array.isArray(value) ? value.filter(
 export const codePaths = (raw: unknown) =>
   (Array.isArray(raw) ? (raw as Array<Record<string, unknown>>) : []).flatMap((d) => (Array.isArray(d?.related) ? d.related : []).map((r) => line(r?.id, 120)).filter(isCodePath)).slice(0, 20);
 
+/** What the new card form takes of a turn's drafts: at most one new card of the kind it asked for (R-071). */
+export const formDrafts = (drafts: CardDraftDTO[], kind: CardDraftDTO['kind']) => drafts.filter((d) => !d.replaces && d.kind === kind).slice(0, 1);
+
 /** The drafts in a turn's answer that have the right shape, as `draftOf` reads each. */
 export function draftsOf(raw: unknown, seen: NonNullable<Conversation['seen']>, held: Set<string>) {
   const drafts: CardDraftDTO[] = [];
