@@ -358,7 +358,7 @@ describe('A check may name a file of the code (D-208)', async () => {
     assert.match(checkBlock(done)!, /code already does it, in src\/push\.ts\. Mark it Done/);
     assert.equal(checkChip(done)?.label, 'Already in the code: src/push.ts');
     const against = checked('conflict', ['src/x.ts']);
-    assert.match(checkBlock(against)!, /goes against src\/x\.ts/);
+    assert.match(checkBlock(against)!, /goes against src\/x\.ts\. Change it or the code,/);
     assert.equal(checkChip(against)?.label, 'The code goes against it: src/x.ts');
     assert.equal(checkChip(checked('duplicate', ['K-2', 'src/push.ts']))?.label, 'Repeats K-2, src/push.ts', 'a card among them keeps the card words');
   });
