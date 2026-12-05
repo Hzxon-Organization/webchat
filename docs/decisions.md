@@ -726,7 +726,7 @@ alert. No delivered tick until WebChat opens. Link state is not in the sync fing
 
 ### D-055: Versions follow Semantic Versioning and stay at 0.y.z for now
 
-Status: Accepted 2026-11-02 in #25. Changed in #310: release commits build (D-058).
+Status: Accepted 2026-11-02 in #25. Changed in #310: release commits build (D-058). Changed in #482 (K-117): Release Please acts with the queue App's token.
 
 WebChat follows Semantic Versioning 2.0.0, with major 0 for now, so any release may change anything.
 A version speaks to whoever runs WebChat: README settings, the Node `engines` pin (D-013),
@@ -738,8 +738,8 @@ release pull request open with the version files and `CHANGELOG.md`, which nobod
 merging it tags `v0.y.z` and publishes a GitHub release (D-058). 1.0.0 is the owner's call (Q-4).
 
 Cost: a wrong type gives a wrong version; fix it with a `BEGIN_COMMIT_OVERRIDE` section in the
-merged pull request's body. Release Please uses `GITHUB_TOKEN`, so "Allow GitHub Actions to create
-and approve pull requests" must be on, and its pull request starts no other workflow.
+merged pull request's body. Release Please acts with the queue App's token from the `queue`
+environment (D-205), since a pull request that `GITHUB_TOKEN` opens starts no checks.
 
 ### D-056: A 2xx answer whose body does not parse is a failed request
 
