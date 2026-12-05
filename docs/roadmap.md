@@ -430,21 +430,6 @@ Fix: write the test as `if …; then …; fi`, so only a failed push fails the s
 Done when: closing a pull request while another claim tag sorts after its own leaves `claim-tag`
 green, and its tag is gone.
 
-### K-110: The owner's Mac is still a runner, and nothing runs on it
-
-Status: Ready.
-
-`ci-runner-mac` is registered and online. No workflow has named it since #466: its last job ended
-on 2026-12-05 at 08:58 UTC, and `deploy` asks for `[self-hosted, linux]`. On a public repository a
-workflow in any pull request can name `[self-hosted, macOS]` and run on the Mac, which D-137 moved
-pull requests away from. Outside contributors need the owner's approval first, so the risk is one
-wrong approval.
-
-Fix, by the owner: remove the runner under Settings, Actions, Runners, then uninstall its service
-on the Mac and delete its folder. A branch whose checks then wait for a runner merges main.
-
-Done when: `gh api repos/Hzxon-Organization/webchat/actions/runners` lists only `ci-runner-lxd`.
-
 ### K-111: A hung release build holds its runner for six hours
 
 Status: Ready.
@@ -812,3 +797,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-93: Every decision entry fits D-090's 12 lines, counted with its status line | #465 |
 | Q-9: Move to an organization for the merge queue? Yes, to Hzxon-Organization (D-204) | #467 |
 | K-105: Pull requests merged behind main through the admin bypass: CI on GitHub's runners, a merge queue, no bypass (D-137, D-204) | #466, #467, #468 |
+| K-110: The owner's Mac was still a runner that nothing ran on: the owner removed it, and only `ci-runner-lxd` is registered (D-137) | #469 |
