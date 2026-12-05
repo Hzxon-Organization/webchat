@@ -162,6 +162,15 @@ export class Keep {
     return this.locked(repo, async () => (await this.git(repo, ['diff', '--name-only', `refs/remotes/${base}...${head}`])).split('\n').filter(Boolean));
   }
 
+  /** Which of `paths` the commit `tip` holds, file or folder, so a check names only code that exists (D-208). */
+  holds(repo: string, tip: string, paths: string[]) {
+    if (!paths.length) return Promise.resolve([]);
+    return this.locked(repo, async () => {
+      const out = (await this.git(repo, ['cat-file', '--batch-check'], { input: paths.map((p) => `${tip}:${p}\n`).join('') })).split('\n');
+      return paths.filter((_, i) => !out[i]?.endsWith(' missing'));
+    });
+  }
+
   /** Pushes a branch the clone holds, never forced. */
   push(repo: string, branch: string) {
     return this.locked(repo, () => this.git(repo, ['push', '-q', 'origin', `refs/heads/${branch}:refs/heads/${branch}`]));

@@ -2960,3 +2960,16 @@ the owner's branch or files. Why: with the sandbox off, every check of a draft, 
 read whatever branch the checkout held, and its verdict gates the card with no override (D-194).
 Cost: an own turn needs GitHub and fails offline, as a restricted one does. The model may still
 read the working tree, since the brief only names the ref.
+
+### D-208: A check may name a file of the code as related
+
+Status: Accepted 2026-12-05 in #476. It changes D-116 and D-175.
+
+A draft's `related` may name a file or folder by its path from the repository root, such as
+`src/push.ts`. The agent keeps a path only when the default branch fetched for the turn holds it,
+checked in the keyholder's own clone with `git cat-file`. A duplicate path reads "Already in the
+code", a conflict "The code goes against it", and both block as D-194 does. A card whose every
+related id is code says to mark it Done. Why: a draft for work main already does said clear,
+since `related` named only cards, decisions and pull requests. Cost: the path is checked only at
+the turn; a later rename leaves the Checked line naming a file that is gone.
+Instead of: a `done` verdict, which repeats duplicate-plus-path and still leaves conflict-with-code to the path form.

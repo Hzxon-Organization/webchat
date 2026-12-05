@@ -248,13 +248,22 @@ export interface LiveDTO {
  * change to the card it replaces, named by its doc and section, with a hash of the text the agent
  * saw. It goes on the board only when the owner's page writes it. Since R-041 it says what the
  * agent's check read, and which cards, decisions or open pull requests (`#12`) it repeats or goes
- * against, each one the brief held (D-116).
+ * against, each one the brief held (D-116), or a file of the code the check found does it or
+ * goes against it, by its path on the default branch (D-208).
  */
 export const VERDICTS = ['clear', 'duplicate', 'conflict'] as const;
 export type CheckVerdict = (typeof VERDICTS)[number];
 
 /** A check's verdict, only when it agrees with its related ids: clear with none, any other with some (D-175). */
 export const verdictOf = (raw: unknown, related: number) => VERDICTS.find((v) => v === raw && (v === 'clear') === (related === 0));
+
+/** Whether a related id is a file of the code, such as `src/push.ts`, not a card or a pull request (D-208). */
+export const isCodePath = (id: string) =>
+  id.length <= 120 && /^[\w@.-]+(?:\/[\w@.-]+)*$/.test(id) && !/^[DRKQ]-\d+$/.test(id) && !id.split('/').some((s) => s === '.' || s === '..');
+
+/** The words before a related id: what the check found of a card or pull request, or of the code (D-208). */
+export const relatedWords = (kind: 'duplicate' | 'conflict', id: string) =>
+  isCodePath(id) ? (kind === 'conflict' ? 'The code goes against it:' : 'Already in the code:') : kind === 'conflict' ? 'Goes against' : 'Repeats';
 
 export interface CardDraftDTO {
   kind: 'D' | 'R' | 'K' | 'Q';

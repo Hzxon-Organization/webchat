@@ -30,7 +30,7 @@ import { type AgentStatus, type Answer, type Asked, type Filed, type Overlap, ty
 import { cardKey, choiceOf, choosers, overlaps, stackedLine, type Pull as Footprint } from '../shared/overlap.ts';
 import { ANSWER, CHECK, REPLY, TALK } from './pluginSchemas.ts';
 import { OWNER, TEAMMATES, afterReads, boardBrief, cardAsk, checkBrief, fence, fitsInFull, fixBrief, goBrief, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, workBrief } from './briefs.ts';
-import { draftsOf, line, strings } from './drafts.ts';
+import { codePaths, draftsOf, line, strings } from './drafts.ts';
 import { freeLock, markOf, noCopy, projectOf, spaceMarkOf, readState, shown, takeLock, writeState } from './pluginFiles.ts';
 export { line } from './drafts.ts';
 export type { AgentStatus, PluginOptions } from './pluginTypes.ts';
@@ -1384,7 +1384,10 @@ export class Plugin {
     // Only once the turn read them, so a turn cut short tells the next one again.
     conversation.seen = seen;
     conversation.pulls = listed;
-    const held = new Set([...Object.keys(seen), ...(pulls ?? []).map((p) => `#${p.number}`)]);
+    // A file of the code counts only when the default branch fetched for this turn holds it (D-208).
+    const paths = fetchedBase ? [...new Set(codePaths(answer.drafts))] : [];
+    const code = fetchedBase ? await this.keep.holds(checkout!.repo, fetchedBase.tip, paths) : [];
+    const held = new Set([...Object.keys(seen), ...(pulls ?? []).map((p) => `#${p.number}`), ...code]);
     const drafts = draftsOf(answer.drafts, seen, held);
     const note = own && folder ? await this.overlapNote(folder.dir, pulls as Array<Pull & Footprint> | undefined) : '';
     return { reply: [String(answer.reply ?? ''), note].filter(Boolean).join('\n\n'), drafts: card ? drafts.filter((d) => !d.replaces && d.kind === card.kind).slice(0, 1) : drafts.slice(0, 2) };

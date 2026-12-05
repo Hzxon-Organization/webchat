@@ -128,19 +128,6 @@ three-item conflicts, and twins that must stay clear. Each case runs in full and
 Done when the test set reports misses, wrong blocks, read rounds and bytes per check, and sets the
 budget and the excerpt length, or shows that in-turn board tools (D-206) are needed.
 
-### R-099: The code counts toward a draft's verdict
-
-Status: Idea. Proposed 2026-12-05.
-
-Why: a draft whose work the code already does can still say clear, because `related` names only
-cards, decisions and pull requests (D-175). D-207 made the check read the default branch first.
-
-Scope: a related kind for code that already does it, naming a file path that exists on the fetched
-default branch, kept or dropped as ids are, with its place in the Checked line and the page.
-
-Done when a draft for work main already does comes back as not clear, naming the file, and a path
-that does not exist is dropped.
-
 ### R-100: CI holds the briefs to a byte budget, and an eval guards them
 
 Status: Idea. Proposed 2026-12-05, from a look at how T3 Code checks its model-facing text.
@@ -762,5 +749,6 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-1: The iOS 16.4 banner hides once a Bark phone is linked | #228 |
 | K-81: A scratch copy's `.git` is made anew before each move, with hooks and fsmonitor off, so nothing the model wrote there runs | #321 |
 | K-108: D-076 says what main's ruleset does: the id check in ci.yml and the merge queue (D-204); a review of the roadmap and decisions against main | #474 |
+| R-099: The code counts toward a draft's verdict: a check names a file the default branch holds (D-208) | #476 |
 | K-113: A run's worktree lives in the agent's home, outside the checkout, and each rule file loads only for its area's files | #478 |
 | K-116: auto-queue starts again under an Actions event policy, and its App key lives in a main-only environment (D-205) | #480 |

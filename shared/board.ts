@@ -4,7 +4,7 @@
 // each member's word, so the agent's copy shows what the page shows. The module imports only types
 // and shared/overlap.ts, which imports only types, so the page, the agent and the tests load it.
 import type { DocContent } from './e2ee.js';
-import type { CheckVerdict, DocRevisionDTO, UserDTO } from './types.js';
+import { isCodePath, type CheckVerdict, type DocRevisionDTO, type UserDTO } from './types.js';
 import { cardKey, CHOICE } from './overlap.js';
 
 export type CardKind = 'D' | 'R' | 'K' | 'Q';
@@ -169,13 +169,13 @@ export const SESSION = /^Session: ([\w-]{1,64})$/m;
 /** A card's Checked line: `Checked: 2026-12-02, conflict D-5 #12, text 1a2b3c4d. Read the board.` */
 export interface Check {
   verdict: CheckVerdict;
-  /** The cards, decisions and pull requests the check found it repeats or goes against. */
+  /** The cards, decisions, pull requests and files of the code the check found it repeats or goes against. */
   related: string[];
   /** Whether the card's text is still the text the check read: any edit clears a check. */
   holds: boolean;
 }
 
-const CHECK_LINE = /^\d{4}-\d{2}-\d{2}, (clear|duplicate|conflict)((?: (?:[DRKQ]-\d{1,6}|#\d{1,7}))*), text ([0-9a-f]{8})\./;
+const CHECK_LINE = /^\d{4}-\d{2}-\d{2}, (clear|duplicate|conflict)((?: [\w@.\/#-]{1,120})*), text ([0-9a-f]{8})\./;
 /**
  * Why a card may not go on the board, be taken or run, or undefined once a check that holds says
  * clear (R-089). Only a new check lifts it. The server cannot read a card, so the page and the agent
@@ -183,8 +183,11 @@ const CHECK_LINE = /^\d{4}-\d{2}-\d{2}, (clear|duplicate|conflict)((?: (?:[DRKQ]
  */
 export function checkBlock({ check }: Pick<Card, 'check'>) {
   if (!check?.holds) return 'No agent’s check read this card as it is. Ask your agent to check it again.';
+  // A card the code already does is one to mark Done, not to change (D-208).
+  if (check.verdict === 'duplicate' && check.related.length && check.related.every(isCodePath))
+    return `The check found the code already does it, in ${check.related.join(', ')}. Mark it Done, or change it to say what is missing and check it again.`;
   if (check.verdict !== 'clear')
-    return `The check found it ${check.verdict === 'conflict' ? 'goes against' : 'repeats'} ${check.related.join(', ')}. Change it or the card it names, then check it again.`;
+    return `The check found it ${check.verdict === 'conflict' ? 'goes against' : 'repeats'} ${check.related.join(', ')}. Change it or ${check.related.every(isCodePath) ? 'the code' : 'the card it names'}, then check it again.`;
 }
 
 /**

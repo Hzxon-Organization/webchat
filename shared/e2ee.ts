@@ -15,6 +15,7 @@
 //   for everyone who stays, and encrypts the old key with the new one. Whoever holds the new key
 //   opens every earlier key in turn; the person who left never gets the new one.
 import {
+  isCodePath,
   isRepoName,
   LIMITS,
   verdictOf,
@@ -773,7 +774,7 @@ function readDraft(raw: Record<string, unknown> | undefined): CardDraftDTO | und
   const related = (Array.isArray(raw.related) ? (raw.related as Array<Record<string, unknown> | null>) : []).flatMap((r) => {
     const why = short(r?.why, LIMITS.relatedWhyLength);
     const kind = r?.kind === 'duplicate' || r?.kind === 'conflict' ? (r.kind as 'duplicate' | 'conflict') : undefined;
-    return typeof r?.id === 'string' && (CARD_ID.test(r.id) || /^#\d{1,7}$/.test(r.id)) && kind && why !== undefined ? [{ id: r.id, kind, why }] : [];
+    return typeof r?.id === 'string' && (CARD_ID.test(r.id) || /^#\d{1,7}$/.test(r.id) || isCodePath(r.id)) && kind && why !== undefined ? [{ id: r.id, kind, why }] : [];
   });
   const verdict = verdictOf(raw.verdict, related.length);
   const draft: CardDraftDTO = {

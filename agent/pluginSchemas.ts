@@ -13,15 +13,15 @@ export const DRAFTS = {
       body: { type: 'string', description: 'What goes under the title and the status line, in Markdown, shaped like the cards on the board.' },
       replaces: { type: 'string', description: 'The card or decision your draft changes, such as K-12 or D-3. Leave it out for a new one.' },
       checked: { type: 'string', description: 'One line on what your check read: the cards, the decisions, the code at which commit, and the open pull requests.' },
-      verdict: { type: 'string', enum: [...VERDICTS], description: 'clear when the draft repeats and goes against nothing; otherwise list each card, decision or pull request in related.' },
+      verdict: { type: 'string', enum: [...VERDICTS], description: 'clear when the draft repeats and goes against nothing; otherwise list each card, decision, pull request or file of the code in related.' },
       after: { type: 'string', description: 'For the second card of a split: the title of the contract card you drafted before it.' },
       related: {
         type: 'array',
-        description: 'Each card, decision or open pull request that the draft repeats or goes against.',
+        description: 'Each card, decision, open pull request or file of the code that the draft repeats or goes against.',
         items: {
           type: 'object',
           properties: {
-            id: { type: 'string', description: 'A card or decision, such as K-12 or D-3, or a pull request, such as #12.' },
+            id: { type: 'string', description: 'A card or decision, such as K-12 or D-3, a pull request, such as #12, or a file on the default branch, such as src/push.ts.' },
             kind: { type: 'string', enum: ['duplicate', 'conflict'] },
             why: { type: 'string', description: 'One sentence.' },
           },

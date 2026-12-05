@@ -68,6 +68,11 @@ describe("the keyholder's clone", () => {
     assert.equal((await fs.readdir(path.join(repoHome(data, REPO), 'git'))).includes('hooks'), false);
   });
 
+  test('names only the paths the default branch holds, so a check cites only code that exists (D-208)', async () => {
+    assert.deepEqual(await keep.holds(REPO, base.tip, ['README.md', 'src/none.ts', 'README.md/x']), ['README.md']);
+    assert.deepEqual(await keep.holds(REPO, base.tip, []), []);
+  });
+
   test("takes a bundle of exactly the run's agent branch, and pushes it without force", async () => {
     const head = await commit('agent/k-1-good', 'a.txt', base.tip);
     assert.equal(await keep.acceptBundle(REPO, await bundle('good', 'agent/k-1-good', base.tip), { branch: 'agent/k-1-good', since: base.tip }), head);
