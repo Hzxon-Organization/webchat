@@ -1,4 +1,4 @@
-// The locked room of an earlier release (docs/decisions/locked-room.md): a role account that held
+// The locked room of an earlier release (D-151): a role account that held
 // the agent's keys, its folders, its root-owned program and the system service that ran it. Setup
 // builds none since D-166: what stays here finds a room, removes it, and moves the updater's program.
 // Every command that runs as root is a `Cmd` made by a pure function here, and runs through one

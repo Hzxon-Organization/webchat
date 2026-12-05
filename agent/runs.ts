@@ -12,9 +12,9 @@ export interface RunResult {
   /**
    * How the run ended: done, stale when its check found the card no longer holds and nothing was
    * pushed, paused for a decision nobody foresaw, which waits for its owner's go (R-042), or paused
-   * because its owner stopped it before its work was done (docs/decisions/stop-pauses-run.md), or
-   * planned, when its card holds and its plan waits for its owner's go (docs/decisions/redirect-plan-gate.md),
-   * or overlap, when an earlier draft holds files it needs (docs/roadmap/new-overlap-gate.md).
+   * because its owner stopped it before its work was done (D-136), or
+   * planned, when its card holds and its plan waits for its owner's go (D-138),
+   * or overlap, when an earlier draft holds files it needs (R-049).
    */
   kind?: 'done' | 'stale' | 'decision' | 'paused' | 'planned' | 'overlap';
   branch: string;

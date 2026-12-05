@@ -342,7 +342,7 @@ describe('end-to-end encryption', () => {
     assert.deepEqual(await open({ text: 'Hi' }), { text: 'Hi' }, 'a message without it opens as before');
   });
 
-  test('a link or connect request and its answer travel inside the envelope, and a malformed one is dropped (docs/decisions/harness-linking.md)', async () => {
+  test('a link or connect request and its answer travel inside the envelope, and a malformed one is dropped (D-152)', async () => {
     const key = await importChatKey(newChatKeyBytes());
     const meta: MessageMeta = { conversationId: 4, senderId: alice.id, urgent: false, clientId: 'l1' };
     const open = async (content: object) => decryptContent(key, alice.identity.publicKeys.sign, meta, await encryptMessage(key, newKeyId(), alice.identity.signPrivate, meta, content as MessageContent));
@@ -362,7 +362,7 @@ describe('end-to-end encryption', () => {
     }
   });
 
-  test("an agent's question and its owner's answer travel inside the envelope, signed, and a malformed one is dropped (docs/decisions/harness-approvals.md)", async () => {
+  test("an agent's question and its owner's answer travel inside the envelope, signed, and a malformed one is dropped (D-120)", async () => {
     const key = await importChatKey(newChatKeyBytes());
     const meta: MessageMeta = { conversationId: 4, senderId: alice.id, urgent: false, clientId: 'q1' };
     const open = async (content: object, as: MessageMeta = meta) => decryptContent(key, alice.identity.publicKeys.sign, as, await encryptMessage(key, newKeyId(), alice.identity.signPrivate, meta, content as MessageContent));

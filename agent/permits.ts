@@ -1,4 +1,4 @@
-// What the plugin does when a harness asks before an action (docs/decisions/harness-approvals.md):
+// What the plugin does when a harness asks before an action (D-120):
 // the runner's rulebook answers what it can alone, a grant for this run answers an action it allowed before,
 // and anything else is a sealed question in the owner's direct chat. Only the owner's signed answer
 // counts, once, within 10 minutes of its signing, as a `fix` does (D-105). Everything here lives in

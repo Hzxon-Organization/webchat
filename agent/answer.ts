@@ -1,4 +1,4 @@
-// How an ACP agent hands WebChat a turn's answer (docs/decisions/acp-adapter.md). The agent starts
+// How an ACP agent hands WebChat a turn's answer (D-135). The agent starts
 // `<this program> answer` as an MCP server with one tool, `submit_answer`, whose input is the turn's
 // JSON schema. That server runs apart from the adapter, so it passes each call to the adapter over a
 // local socket, where `fits` checks it against the schema: nothing else does for an ACP agent.

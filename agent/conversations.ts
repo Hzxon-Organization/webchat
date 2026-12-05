@@ -43,7 +43,7 @@ export interface Conversation {
   /** When it last moved. */
   last: number;
   ended?: boolean;
-  /** The owner's page can show a question of the agent, so a turn may ask before an action (docs/decisions/harness-approvals.md). */
+  /** The owner's page can show a question of the agent, so a turn may ask before an action (D-120). */
   asks?: true;
   /** Its owner typed the prompt, so it may run in their own setup; Check again and `webchat-agent card` never set it (D-157). */
   own?: true;

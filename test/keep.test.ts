@@ -1,4 +1,4 @@
-// The keyholder's own clone of a repository, and what it takes of a run's work (docs/decisions/locked-room.md):
+// The keyholder's own clone of a repository, and what it takes of a run's work (D-151):
 // real git against bare repositories here, which stand in for GitHub through git's `insteadOf`.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';

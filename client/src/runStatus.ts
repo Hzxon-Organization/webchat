@@ -48,7 +48,7 @@ export async function followRuns() {
       const cards = await cardsOf(doc);
       const card = cards.find((c) => c.id === section);
       if (!card) continue;
-      // Both card owners choose for a card that waits for another, and each but the user gets a push (docs/roadmap/new-overlap-gate.md).
+      // Both card owners choose for a card that waits for another, and each but the user gets a push (R-049).
       const owners = run.state === 'overlap' ? choosers(card.owner, cards.find((c) => cardKey(c.cardId) === run.waits)?.owner, me.id) : [];
       const to = owners.length ? waitsFor(target, owners.map((id) => (id === me.id ? me.displayName : (state.users[id]?.displayName ?? 'someone')))) : target;
       if (!standsAt(from, card.status, to) || !(await move(doc, section, (status) => standsAt(from, status, to), to))) continue;

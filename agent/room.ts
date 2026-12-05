@@ -1,5 +1,5 @@
 // The socket between the keyholder, which holds the agent's keys, and the runner, which works in the
-// owner's folders (docs/decisions/locked-room.md). Lines of JSON-RPC over a Unix socket, through
+// owner's folders (D-151). Lines of JSON-RPC over a Unix socket, through
 // `Peer`: the keyholder serves it and asks the one runner that connected, and the runner asks back
 // for the owner's answer to a question. Bundles, which can be large, go over a side connection each.
 //
@@ -140,7 +140,7 @@ export async function callRoom<T = { text: string }>(file: string, method: strin
 /**
  * What the root-owned updater asks: the keyholder's version and what runs, or undefined when nothing
  * answers. Its hello skips the version check, since the updater meets a keyholder of another version
- * by design, and may ask only `busy` (docs/decisions/agent-self-update.md).
+ * by design, and may ask only `busy` (D-154).
  */
 export async function askUpdater(file: string) {
   try {

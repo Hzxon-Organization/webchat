@@ -1,5 +1,5 @@
 // agent/install.sh against a release in a folder: it installs only a file whose checksum matches
-// (docs/roadmap/new-agent-build.md).
+// (R-068).
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';

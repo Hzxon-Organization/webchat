@@ -43,7 +43,7 @@ const WAKE = 'run webchat-agent wake in a terminal on your machine';
 /** How long a run or a turn waits for its owner to have its repository cloned (R-036). */
 const CLONE_WAIT_MS = 30 * 60_000;
 const DAY_MS = 24 * 60 * 60_000;
-/** The least time between two progress reports on a run (docs/decisions/stop-pauses-run.md). */
+/** The least time between two progress reports on a run (D-136). */
 const PROGRESS_MS = 30_000;
 /** A conversation's steps go to its owner at most this often, in one sealed message each time (R-072). */
 export const EVENTS_MS = 5_000;
@@ -221,7 +221,7 @@ export class Plugin {
     this.options.pages?.account(client.id);
     client.sent = (message) => this.options.pages?.message(message);
     client.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup;
-    // A torn file links nothing new: only the owner links a harness (docs/decisions/harness-linking.md).
+    // A torn file links nothing new: only the owner links a harness (D-152).
     this.setup = await readState(this.file('setup.json'), this.setup, { ...this.setup, choice: { linked: [], ...this.setup.choice } });
     await this.refreshHarnesses();
     // Only an approved pairing links anything, and a new one replaces the list. An agent paired before
@@ -393,7 +393,7 @@ export class Plugin {
       ((await signedIn()) ? undefined : 'Cards need your GitHub sign-in. Run `gh auth login` on this machine.');
     if (refused || !run) return refused;
     // A card that an open pull request claims is taken, as `scripts/claim.sh` refuses it (R-042).
-    // A card also waits for the cards its After line names, as its owner's page shows (docs/roadmap/new-after-edge.md).
+    // A card also waits for the cards its After line names, as its owner's page shows (R-048).
     const [open, found] = await Promise.all([openPulls(run.repo!, 'number,title,body,headRefName'), this.boardCard(run)]);
     const claim = open?.find((p) => claimOf(p) === cardKey(run.card));
     if (claim) return `${run.repo}#${claim.number} claims ${run.card} already. Pick another card, or ask whoever opened it.`;
@@ -562,7 +562,7 @@ export class Plugin {
 
   /**
    * Asks the owner to connect this folder, for `webchat-agent connect`: it marks nothing, and the
-   * serving agent does when the owner approves in WebChat (docs/decisions/connect-approval.md).
+   * serving agent does when the owner approves in WebChat (D-153).
    */
   async requestConnect(dir: string, repo?: string) {
     const { dataDir } = this.options;
@@ -703,7 +703,7 @@ export class Plugin {
       this.endSession(conversation.session);
       if (conversation.scratch) void this.bench.drop(conversation.scratch).catch(log);
     });
-    // A split is two drafts: the contract card, whose number the command waits for, then the card after it (docs/roadmap/new-after-edge.md).
+    // A split is two drafts: the contract card, whose number the command waits for, then the card after it (R-048).
     const [draft, then] = answer.drafts?.filter((d) => !d.replaces) ?? [];
     if (!draft) throw new Error(`Your agent drafted no card: ${answer.reply.trim() || 'it gave no reason.'}`);
     const sent = await client.send(chat, { text: `Proposed in ${repo}: ${file}`, board: { kind: 'proposal', project, repo, card: draft } });
@@ -956,7 +956,7 @@ export class Plugin {
 
   /**
    * Opens a folder window on the laptop on its owner's word in the pane, and asks them to connect the
-   * folder they pick, as `webchat-agent connect` does: the pick itself marks nothing (docs/decisions/connect-approval.md).
+   * folder they pick, as `webchat-agent connect` does: the pick itself marks nothing (D-153).
    * A pick is always a workspace, never a repository's folder for a team's cards (D-185).
    */
   private async pickOnWord(message: OpenedMessage) {
@@ -1005,7 +1005,7 @@ export class Plugin {
       return void (await this.runs!.report(taken, { kind: 'failed', note: text }, text));
     }
     if (plan) {
-      // The plan waits no longer: the claim, the draft and the work follow, with the owner's words (docs/decisions/redirect-plan-gate.md).
+      // The plan waits no longer: the claim, the draft and the work follow, with the owner's words (D-138).
       this.plans = this.plans.filter((p) => p !== plan);
       await this.savePlans();
       const note = fix.note?.trim() ?? '';
@@ -1047,11 +1047,11 @@ export class Plugin {
       const replaces = { card: now.id, doc: request.docId, section: request.section, seen: await textHash(card.trim()) };
       return { kind: 'stale', branch, note: why, card: { kind: now.kind, title: now.title, body: now.body, status, checked: line(check.checked, 500), replaces } };
     }
-    // The files it expects to change, on a line of its own as `scripts/claim.sh -t` writes it, which the overlap rule reads (docs/roadmap/new-overlap-gate.md).
+    // The files it expects to change, on a line of its own as `scripts/claim.sh -t` writes it, which the overlap rule reads (R-049).
     const touches = strings(check.touches).filter((t) => /^[^\s,`]{1,200}$/.test(t)).slice(0, 100);
     const body = `Claims ${request.card}. Checked ${date}: ${line(check.checked, 500)}${touches.length ? `\n\nTouches: ${touches.join(', ')}` : ''}`;
     const held: Planned = { ...place, taken, request, session, harness: harness.name, repo: folder.repo, body, at: Date.now() };
-    // The plan gate, on unless the owner turned off the knob its harness declares (docs/decisions/redirect-plan-gate.md).
+    // The plan gate, on unless the owner turned off the knob its harness declares (D-138).
     if (!(this.setup.choice.noPlan && harness.offers.knobs.includes('noPlan'))) {
       this.plans.push(held);
       await this.savePlans();
@@ -1092,7 +1092,7 @@ export class Plugin {
    * A turn of work on a claimed card, in its session: done, with a title and body that replace the
    * claim's, or stopped for a decision nobody foresaw, which waits for its owner's go (R-042). What
    * it commits is pushed, never forced. Its drafts are what it asks of the board. A stop before the
-   * work is done pauses it instead (docs/decisions/stop-pauses-run.md).
+   * work is done pauses it instead (D-136).
    */
   private async finish(pull: Watched, brief: string, resume: boolean, signal: AbortSignal): Promise<RunResult> {
     let answer: Answer;
@@ -1117,7 +1117,7 @@ export class Plugin {
       await this.saveWatched();
       return { kind: 'decision', branch: pull.branch, pull: pull.pull, note: answer.note || undefined, card: decision };
     }
-    // Before each push, the files the branch really changes, against what earlier drafts hold (docs/roadmap/new-overlap-gate.md).
+    // Before each push, the files the branch really changes, against what earlier drafts hold (R-049).
     const head = (await this.accept(pull.pull.repo, pull, pull.head))!;
     const files = await this.keep.changed(pull.pull.repo, pull.base, head);
     const holder = await this.heldBy(pull, files);
@@ -1138,7 +1138,7 @@ export class Plugin {
   /**
    * Keeps a run its owner stopped before its work was done: what is committed is pushed, and the
    * worktree, branch, draft and session wait for their next words, or for a second stop, which
-   * closes the draft (docs/decisions/stop-pauses-run.md). The process is dead already.
+   * closes the draft (D-136). The process is dead already.
    */
   private async pause(pull: Watched): Promise<RunResult> {
     await this.leftovers(pull);
@@ -1152,7 +1152,7 @@ export class Plugin {
 
   /**
    * The progress reports of a run: what its turn does now, at most every 30 seconds and only when
-   * it changed, as a sealed message in the owner's direct chat (docs/decisions/stop-pauses-run.md).
+   * it changed, as a sealed message in the owner's direct chat (D-136).
    * `end` drops a line still waiting, so none comes after the turn's own report.
    */
   private progress(taken: TakenRequest) {
@@ -1244,7 +1244,7 @@ export class Plugin {
   private async ask(cwd: string, session: string, resume: boolean, message: string, schema: object, signal: AbortSignal, harness: HarnessInfo, who: Who, also: string[] = []) {
     const taken = 'taken' in who ? who.taken : undefined;
     const progress = taken && this.progress(taken);
-    // A page from before questions sets no flag, and gets no question: its harness refuses what it would ask (docs/decisions/harness-approvals.md).
+    // A page from before questions sets no flag, and gets no question: its harness refuses what it would ask (D-120).
     const permit = who.asks
       ? () =>
           this.permits!.forTurn({
@@ -1587,7 +1587,7 @@ export class Plugin {
     return `Your agent goes to sleep ${busy.length ? `once it finishes ${busy.join(' and ')}` : 'within 15 seconds, once nothing runs'}. To wake it, ${WAKE}.`;
   }
 
-  /** What the agent says of itself, for `webchat-agent status` and for `doctor` and setup, which read the fields (docs/decisions/locked-room.md). */
+  /** What the agent says of itself, for `webchat-agent status` and for `doctor` and setup, which read the fields (D-151). */
   async status(): Promise<AgentStatus> {
     const asleep = existsSync(this.asleep);
     // A waiting loop looks at the switch only once a minute, so the status reads it now.
@@ -1698,7 +1698,7 @@ export class Plugin {
           if (pull.go) {
             // Only the review the owner approved, as it showed it, and their words; a reply alone runs only those.
             const asked = pull.go.review === undefined ? undefined : pull.waiting?.find((w) => w.report === pull.go!.review);
-            // A stopped run's words go to its brief as they are, fenced (docs/decisions/stop-pauses-run.md).
+            // A stopped run's words go to its brief as they are, fenced (D-136).
             const why = pull.unfinished?.stopped
               ? { line: 'you told me what to change', details: pull.go.note }
               : { line: asked?.line ?? (pull.unfinished ? 'you added the decision' : 'you asked for changes'), details: [asked?.details, pull.go.note && `Your owner asks:\n\n${pull.go.note}`].filter(Boolean).join('\n\n') };
@@ -1840,7 +1840,7 @@ export class Plugin {
    * any work, or by `files`, what its branch changes, before a push. The rule of the `overlap` check,
    * where the lower number keeps a file. It throws when GitHub does not answer: the draft is on
    * GitHub, so that is a failure to look, and the run goes on only once a look finds its files free
-   * (docs/roadmap/new-overlap-gate.md).
+   * (R-049).
    */
   private async heldBy(pull: Watched, files?: string[]) {
     const open = (await openPulls(pull.pull.repo, 'number,title,headRefName,body,files')) as Array<Pull & Footprint> | undefined;
@@ -1880,7 +1880,7 @@ export class Plugin {
    * Looks again at a run that waits for an earlier draft. A fold its card owners chose ends it; a
    * stack names that draft in its body, so neither this rule nor CI counts it, and the run goes on
    * on its branch; and the run goes on once no earlier draft holds its files. Only a line an owner
-   * signed counts, and the agent never chooses (docs/roadmap/new-overlap-gate.md, D-081).
+   * signed counts, and the agent never chooses (R-049, D-081).
    */
   private async overlapLook(pull: Watched, wait: Overlap, rounds: Promise<unknown>[]) {
     const found = await this.overlapCards(pull, wait.waits);

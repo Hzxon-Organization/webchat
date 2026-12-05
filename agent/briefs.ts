@@ -126,7 +126,7 @@ export function workBrief(pull: { repo: string; number: number }) {
 
 /**
  * The work turn after the owner read the plan: their go, or their words, fenced as a redirect's are
- * (docs/decisions/redirect-plan-gate.md).
+ * (D-138).
  */
 export function planBrief(pull: { repo: string; number: number }, note: string) {
   return [
@@ -251,7 +251,7 @@ export function goBrief(pull: Watched, why: { details: string }) {
 
 /**
  * The turn of a run that waited because its files overlapped an earlier draft's, once that draft no
- * longer holds them or its card owners chose to stack this card on it (docs/roadmap/new-overlap-gate.md).
+ * longer holds them or its card owners chose to stack this card on it (R-049).
  * `start` is the brief of the work that has not started, if it has not.
  */
 export function overlapBrief(pull: Watched, waits: string, stackedOn: string | undefined, start: string | undefined) {
@@ -266,7 +266,7 @@ export function overlapBrief(pull: Watched, waits: string, stackedOn: string | u
 
 /**
  * A stopped run's next turn, in its session, with its owner's words, which may be a rule for the team
- * rather than about this run (docs/decisions/stop-pauses-run.md, D-104).
+ * rather than about this run (D-136, D-104).
  */
 export function steerBrief(pull: Watched, why: { details: string }) {
   return [

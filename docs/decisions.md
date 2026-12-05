@@ -898,7 +898,7 @@ both.
 
 ### D-063: A check fails a pull request that repeats a decision or roadmap id
 
-Status: Accepted 2026-11-03 in #38. Changed in #310: main's ruleset requires the check.
+Status: Accepted 2026-11-03 in #38. Changed in #310: main's ruleset requires the check. Changed in #463: it checks each status too (D-203).
 
 The `checks` job of `.github/workflows/ci.yml` runs it on every pull request and on main, before the
 build steps, which a docs-only change skips. It fails when
@@ -911,7 +911,7 @@ entries land in different places in the file.
 
 Cost: the check sees only the pull request's merge with main at the time it runs. Main's ruleset
 requires it on a branch that holds the newest main (D-076), so a pull request that fell behind runs
-it again before it lands. Once the board gives every number (D-117), it guards hand edits only.
+it again before it lands.
 
 ### D-065: One channel name rule for the page and the server
 
@@ -1228,7 +1228,7 @@ GitHub login. The `agent` column of migration 13 is unused. A teammate's agent w
 
 ### D-090: Documents say the current state, and an area's rules load with its code
 
-Status: Accepted 2026-11-05 in #97.
+Status: Accepted 2026-11-05 in #97. Changed in #463: D-203 fixes the status words and adds `Instead of:`.
 
 AGENTS.md holds only what the code cannot say: where the knowledge lives, the commands, the rules
 that must hold, and the process. It has no map of the code. The constraints of each area live in
@@ -3019,3 +3019,19 @@ agent's merged report, as for a merge on GitHub. Why: a card in review ended onl
 more place to visit for one click. Cost: the `repo` token now writes on a click, not only reads,
 so a changed server could merge as anyone who connected GitHub. A merge is rate limited to 20 per
 15 minutes per person.
+
+### D-203: A decision's status is one of six words, and CI checks it
+
+Status: Accepted 2026-12-05 in #463. It changes D-063 and D-090.
+
+A decision's `Status:` line starts with Proposed, Accepted, Superseded, Partly superseded, Dropped
+or Reverted. Proposed is only for a decision no pull request has built yet; the pull request that
+builds it writes Accepted, with the date and its number. The id check of D-063 fails an entry
+whose status starts with any other word. An entry may end with an `Instead of:` line that names
+what was ruled out and why. Code and rules cite a decision by its id, never by a file name. Why:
+an audit on 2026-12-05 found 53 built decisions still marked Proposed, one superseded entry that
+seven rule lines relied on, and 151 comments that named proposal files folded into this file
+(D-163). Few entries said what they rejected, so an agent could propose it again.
+
+Cost: the check reads the first word only, so it cannot tell a built decision from a Proposed one.
+It does not check D-090's 12 lines, which 46 entries exceed.

@@ -17,7 +17,7 @@ import { sh, git, connect, newChatKey, approve, waitFor } from './agentHelpers.t
 import type { World } from './agentHelpers.ts';
 
 export function connectTests(w: World) {
-  test('connects a folder only on its owner\'s signed approval, within 10 minutes and once (docs/decisions/connect-approval.md)', { timeout: 60_000 }, async () => {
+  test('connects a folder only on its owner\'s signed approval, within 10 minutes and once (D-153)', { timeout: 60_000 }, async () => {
     const dataDir = path.join(w.home, 'connector', 'laptop');
     const folder = path.join(w.home, 'connector-app');
     await sh('git', ['init', '-q', folder]);

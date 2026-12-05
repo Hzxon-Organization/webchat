@@ -124,7 +124,7 @@ export function AgentDraft({
   const current = change ? cards?.find((c) => c.id === change.section) : undefined;
   // A card or decision the board no longer has is left out; a pull request the page cannot look up stays (R-041).
   const related = (draft.related ?? []).filter((r) => r.id.startsWith('#') || cards?.some((c) => c.cardId === r.id));
-  // A split's second card goes on only after its contract card, the newest of that title, whose number its After line names (docs/roadmap/new-after-edge.md).
+  // A split's second card goes on only after its contract card, the newest of that title, whose number its After line names (R-048).
   const contract = draft.after && cards ? contractOf(cards, draft.after) : undefined;
 
   async function add() {

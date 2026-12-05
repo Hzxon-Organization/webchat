@@ -1,6 +1,6 @@
 #!/bin/sh
 # Installs the WebChat agent from the release this script came with, then hands over to its setup
-# (docs/decisions/agent-install.md). The release job writes the release's address over @BASE@.
+# (D-155). The release job writes the release's address over @BASE@.
 #
 #   curl -fsSL <release address>/install.sh | sh -s -- <pairing code>
 #
@@ -20,7 +20,7 @@ case "$(uname -m)" in
   x86_64 | amd64) cpu=x64 ;;
   *) echo "The WebChat agent has no build for $(uname -m) processors." >&2; exit 1 ;;
 esac
-# Releases build only on the owner's runners, an Apple silicon Mac and an x64 Linux server (docs/decisions/self-hosted-ci.md).
+# Releases build only on the owner's runners, an Apple silicon Mac and an x64 Linux server (D-137).
 case $os-$cpu in
   darwin-arm64 | linux-x64) ;;
   *) echo "The WebChat agent has no build for $os on $cpu processors yet." >&2; exit 1 ;;

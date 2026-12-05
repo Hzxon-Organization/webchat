@@ -43,6 +43,12 @@ jobs:
               status=1
             fi
           done
+          # A status outside D-203's six words hides whether a decision holds.
+          bad=$(awk '/^### D-/{id=$2; getline; getline; if ($0 !~ /^Status: (Proposed|Accepted|Superseded|Partly superseded|Dropped|Reverted)[ .]/) print id}' docs/decisions.md | tr -d ':')
+          if [ -n "$bad" ]; then
+            echo "::error file=docs/decisions.md::No status that D-203 allows: $(echo $bad)"
+            status=1
+          fi
           exit $status
       # No check reads `docs/` or a Markdown file, so a change to those alone skips the steps below
       # and leaves the runner free (D-076).

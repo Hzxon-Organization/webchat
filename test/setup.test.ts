@@ -1,4 +1,4 @@
-// The pure parts of agent/setup.ts and the check-in pace (docs/roadmap/new-agent-setup.md). The
+// The pure parts of agent/setup.ts and the check-in pace (R-066). The
 // whole of `setup` against a server is in test/agent.test.ts.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';

@@ -1,5 +1,5 @@
 // Stands in for root and for the system's account lists, so setup's commands run against a temporary
-// folder on any machine (docs/decisions/locked-room.md). It writes what setup writes through stdin,
+// folder on any machine (D-151). It writes what setup writes through stdin,
 // answers the few reads setup makes, and records every command that would have run as root.
 import fs from 'node:fs/promises';
 import path from 'node:path';

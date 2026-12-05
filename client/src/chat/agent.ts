@@ -31,7 +31,7 @@ export function askFix(conversationId: number, request: number, note: string, re
   if (note.trim()) fix.note = note.trim();
   // The review it approves, so only the text the owner saw runs (D-105).
   if (review !== undefined) fix.review = review;
-  // With neither words nor a review it is the go on a plan (docs/decisions/redirect-plan-gate.md).
+  // With neither words nor a review it is the go on a plan (D-138).
   return sendContent(conversationId, { text: note.trim() || (review === undefined ? 'Go.' : 'Let the agent fix it.'), run: fix }, false);
 }
 
@@ -66,7 +66,7 @@ export async function askAgent(agentId: number, project: number | undefined, rep
 }
 
 /**
- * Answers an agent's question before an action (docs/decisions/harness-approvals.md): the question
+ * Answers an agent's question before an action (D-120): the question
  * is named by its client id, and the answer signs the time and a hash of what the owner saw.
  */
 export async function answerPermit(conversationId: number, question: ChatMessage & { permit: Extract<PermitDTO, { kind: 'question' }> }, decision: 'once' | 'run' | 'deny') {
@@ -103,7 +103,7 @@ export async function askFiles(agentId: number, where: { repo?: string; workspac
   return clientId;
 }
 
-/** Answers an agent's request, which names it by its client id (docs/decisions/harness-linking.md, docs/decisions/connect-approval.md). A connect's approval signs the repository and folder shown. */
+/** Answers an agent's request, which names it by its client id (D-152, D-153). A connect's approval signs the repository and folder shown. */
 export function answerAsk(conversationId: number, to: string, request: Extract<AskDTO, { step: 'request' }>, step: 'approve' | 'decline') {
   const sentAt = Date.now();
   const ask: AskDTO = step === 'decline' ? { kind: request.kind, step, to, sentAt } : request.kind === 'link' ? { kind: 'link', step, to, sentAt } : { kind: 'connect', step, to, sentAt, repo: request.repo, folder: request.folder };
@@ -197,7 +197,7 @@ export async function connectAgent(code: string, keys: PublicKeysDTO, displayNam
   await keyring.trust(agent);
   await reloadAll();
   for (const projectId of projectIds) await addProjectMembers(projectId, [agent.id]);
-  // The agent never makes a chat key, so it needs this chat to send a request into (docs/decisions/connect-approval.md).
+  // The agent never makes a chat key, so it needs this chat to send a request into (D-153).
   await startDirectChat(agent.id).catch(() => undefined);
   return agent;
 }

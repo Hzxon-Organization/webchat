@@ -62,7 +62,7 @@ const pickedBy = (status: string) => (status.startsWith('Running:') && !/['’]s
 export function moved(card: Card, move: Move, me: Pick<UserDTO, 'id' | 'username' | 'displayName'>, today = new Date()): string | null {
   // A card that does not open has no kind.
   if (!card.kind || !(typeof move === 'string' ? MOVE_FROM[move] : ['review']).includes(laneOf(card.status))) return null;
-  // A card waits for the cards its After line names (docs/roadmap/new-after-edge.md), and for a check that clears it (R-089).
+  // A card waits for the cards its After line names (R-048), and for a check that clears it (R-089).
   if (move === 'pick' && (card.waits || checkBlock(card))) return null;
   const mine = card.owner === me.id;
   const asks = `@${me.username} asks its owner to mark it ready.`;
@@ -113,14 +113,14 @@ export function moved(card: Card, move: Move, me: Pick<UserDTO, 'id' | 'username
  * Whether a run may start from the card as it stands, as the user's agent, a claim or a take starts
  * one (the card-owner decision): a Ready card, an Open one with no owner, or one the user picked by
  * hand (`Running: <name>`), which their agent then runs and a failure puts back. Never a card that
- * waits for the cards its After line names (docs/roadmap/new-after-edge.md), nor one no check cleared (R-089).
+ * waits for the cards its After line names (R-048), nor one no check cleared (R-089).
  */
 export function startable(card: Card, name: string) {
   const lane = laneOf(card.status);
   return !!card.kind && !card.waits && !checkBlock(card) && (lane === 'ready' || (lane === 'open' && card.owner === undefined) || card.status === `Running: ${name}`);
 }
 
-/** What a waiting card's face says: the cards its After line names that are not Done or Fixed (docs/roadmap/new-after-edge.md). */
+/** What a waiting card's face says: the cards its After line names that are not Done or Fixed (R-048). */
 export const waitingFace = (waits: Waits) => `${WAITS}${waits.on.join(', ')}`;
 
 /** The warnings on a waiting card: a loop of After lines, which no card in it leaves alone, and each dropped card it names. */
@@ -211,7 +211,7 @@ export const columnOf = (kind: CardKind): BoardColumn => (kind === 'D' ? 'decisi
 export const draftGroup = (draft: CardDraftDTO, cards: Card[]) =>
   groupOf(columnOf(draft.kind), cards.find((c) => c.id === draft.replaces?.section)?.status ?? NEW_STATUS[draft.kind]);
 
-/** The card a split's second card waits for: the newest of the title its draft's `after` names (docs/roadmap/new-after-edge.md). */
+/** The card a split's second card waits for: the newest of the title its draft's `after` names (R-048). */
 export const contractOf = (cards: Card[], after: string) =>
   cards.filter((c) => c.kind !== 'D' && c.title === after).sort((a, b) => (b.number ?? 0) - (a.number ?? 0))[0];
 
@@ -276,7 +276,7 @@ export function statusMove(run: CardRun, card: string, was: string, working: str
   const moves: Partial<Record<CardRun['state'], [string[], string]>> = {
     claimed: [[was], working],
     decision: [[was, working], WAITING],
-    // `waitsFor` adds who chooses (docs/roadmap/new-overlap-gate.md).
+    // `waitsFor` adds who chooses (R-049).
     overlap: [[was, working, WAITING], `${WAITS}${run.waits}`],
     fixing: [[WAITING], working],
     done: [[was, working, WAITING], review],

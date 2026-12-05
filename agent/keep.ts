@@ -1,4 +1,4 @@
-// What the agent's keys are for in git (docs/decisions/locked-room.md): the keyholder's own full bare
+// What the agent's keys are for in git (D-151): the keyholder's own full bare
 // clone of each repository, which fetches and pushes with `gh`'s login and nothing else, and takes a
 // run's work only as a bundle it checks. It never runs git in a folder the owner owns and never
 // checks anything out, so a link in a repository cannot lead a write to its own files.
@@ -157,7 +157,7 @@ export class Keep {
     });
   }
 
-  /** The files `head` changes since it left `base`, such as `origin/main`, as its pull request lists them (docs/roadmap/new-overlap-gate.md). */
+  /** The files `head` changes since it left `base`, such as `origin/main`, as its pull request lists them (R-049). */
   changed(repo: string, base: string, head: string) {
     return this.locked(repo, async () => (await this.git(repo, ['diff', '--name-only', `refs/remotes/${base}...${head}`])).split('\n').filter(Boolean));
   }

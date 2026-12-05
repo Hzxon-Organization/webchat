@@ -1,4 +1,4 @@
-// The agent's setup commands (docs/roadmap/new-agent-setup.md, D-155, D-166, D-167). `setup` checks
+// The agent's setup commands (R-066, D-155, D-166, D-167). `setup` checks
 // the laptop read-only, asks once, then installs the agent as its owner: the program in the agent's
 // own folder, a login service that runs it, and one that runs `update` every 15 minutes. It makes no
 // account, runs nothing as root and asks for no password. `doctor` repeats the checks, `status` says
@@ -237,7 +237,7 @@ interface Found {
 
 /**
  * Each supported harness: where it is, its version, whether it is signed in, and whether the owner
- * linked it, from the setup the agent keeps (docs/decisions/harness-linking.md). `Found` says what
+ * linked it, from the setup the agent keeps (D-152). `Found` says what
  * the owner can pick; the rows are `harnessRow`'s four states.
  */
 async function harnessRows(home: string, said?: RoomStatus): Promise<{ rows: Row[]; found: Found[] }> {
@@ -415,7 +415,7 @@ export async function setup(pasted: string | undefined, { home, program, ask = a
   show(rows);
   if (rows.some((row) => row.level === 'fail')) throw new Error('Fix what failed above, then run setup again. Nothing was changed.');
 
-  // The owner picks what to link only with a new pairing, since the picks ride it (docs/decisions/harness-linking.md).
+  // The owner picks what to link only with a new pairing, since the picks ride it (D-152).
   const ticked = found.filter((f) => f.program && f.signedIn);
   const describe = (f: Found) => (f.program ? `${f.name}${f.version ? ` ${f.version}` : ''}, ${f.signedIn === undefined ? 'sign-in unknown' : f.signedIn ? 'signed in' : 'not signed in'}` : `${f.name}, not installed${f.id === 'codex' ? ': linking it installs it' : ''}`);
   const stepsFor = (picks: Found[]) => installSteps([...rows.flatMap((row) => row.needs ?? []), ...(picks.some((f) => f.id === 'codex' && !f.program) ? ['codex' as const] : [])]);

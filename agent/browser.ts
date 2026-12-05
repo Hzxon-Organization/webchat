@@ -1,4 +1,4 @@
-// The browser a run checks its work in (R-046, docs/decisions/new-dev-server-sandbox.md). A session
+// The browser a run checks its work in (R-046, D-122). A session
 // whose harness browses gets a lab: two free ports, the run's dev server on them, and a proxy that
 // Chrome sends every request through, which passes only those ports on `localhost` names. The
 // model asks for the dev server with WebChat's `dev_server` tool, and the runner starts it under a

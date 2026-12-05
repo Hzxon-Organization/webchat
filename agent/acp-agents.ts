@@ -1,4 +1,4 @@
-// The ACP agents WebChat runs, and the only place a command for one comes from (docs/decisions/acp-adapter.md).
+// The ACP agents WebChat runs, and the only place a command for one comes from (D-135).
 // Nothing takes a command from a request, a setup choice or a file, so an agent that is not here is
 // never linked or run. An entry is added in its own pull request, after someone runs the agent for
 // real and fills in its dated checks.
@@ -16,10 +16,10 @@ export interface AcpAgent {
    * What makes it skip the owner's own settings and MCP servers, which ACP cannot turn off. `{data}`
    * in an arg stands for a folder of its own in the runner's folder, which the adapter makes. Left
    * out only for an agent that cannot run isolated, whose `HARNESS_WARNING` in shared/types.ts the
-   * owner reads before linking it (docs/decisions/new-hermes-unconfined.md).
+   * owner reads before linking it (D-134).
    */
   isolation?: { args: string[]; env: Record<string, string>; checked: string };
-  /** Files in the working folder that would let it run something outside its sandbox: a restricted turn there is refused (docs/decisions/new-antigravity-harness.md, D-165). */
+  /** Files in the working folder that would let it run something outside its sandbox: a restricted turn there is refused (D-131, D-165). */
   refuseFiles?: string[];
   /** The flag that adds one more folder to its session, repeated per folder; an agent without one refuses a project of several folders (R-088). */
   addDir?: string;

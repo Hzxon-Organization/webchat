@@ -72,7 +72,7 @@ describe('the overlap check in scripts/overlap.ts (D-128)', () => {
     assert.deepEqual(overlaps(open[1], open), []);
   });
 
-  test("only a card owner's line written after the wait began chooses, for the card it waits for (docs/roadmap/new-overlap-gate.md)", () => {
+  test("only a card owner's line written after the wait began chooses, for the card it waits for (R-049)", () => {
     const word = (id: number, authorId: number, line: string) => ({ id, authorId, text: `### K-7: Sums\n\nStatus: Waiting for K-12.\n\n${line}` });
     const owners = choosers(1, 2, 3);
     assert.deepEqual(owners, [1, 2], 'each card owner');
@@ -84,7 +84,7 @@ describe('the overlap check in scripts/overlap.ts (D-128)', () => {
     assert.equal(choiceOf([word(9, 1, 'Overlap with K-12: wait\nOverlap with K-12: fold')], owners, 'K-12', 5), 'fold', 'the last line of a word, which an edit adds under the ones before');
   });
 
-  test("a card owner's button writes one choice line, which the agent reads (docs/roadmap/new-overlap-gate.md)", () => {
+  test("a card owner's button writes one choice line, which the agent reads (R-049)", () => {
     assert.equal(waitsOn('Waiting for K-12: Ann and Bo choose'), 'K-12');
     assert.equal(waitsOn('Waiting for #12: Ann chooses'), '#12');
     assert.equal(waitsOn('Waiting for a decision'), undefined, 'a decision wait offers no choice');

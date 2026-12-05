@@ -14,7 +14,7 @@ export function draftsOf(raw: unknown, seen: NonNullable<Conversation['seen']>, 
   for (const r of Array.isArray(raw) ? (raw as Array<Record<string, unknown>>) : []) {
     const draft = draftOf(r, seen, held);
     if (!draft) continue;
-    // A split's second card names a new card drafted before it, whose number it waits for (docs/roadmap/new-after-edge.md).
+    // A split's second card names a new card drafted before it, whose number it waits for (R-048).
     const after = line(r?.after, LIMITS.docTitleLength);
     drafts.push(!draft.replaces && after && drafts.some((d) => !d.replaces && d.kind !== 'D' && d.title === after) ? { ...draft, after } : draft);
   }

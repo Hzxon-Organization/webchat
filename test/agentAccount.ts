@@ -50,7 +50,7 @@ export function accountTests(w: World) {
     assert.match(plugin.problem, /setup/);
   });
 
-  test('counts an agent online for 2 minutes after its check-in, a person for 1, on the page and in the sync fingerprint (docs/roadmap/new-agent-setup.md)', async () => {
+  test('counts an agent online for 2 minutes after its check-in, a person for 1, on the page and in the sync fingerprint (R-066)', async () => {
     const db = await openDb(w.instance.sql);
     const seen = (id: number, ms: number) => w.instance.sql.query('UPDATE webchat.users SET last_active_at = $2 WHERE id = $1', [id, Date.now() - ms]);
     // The fingerprint's online part names the ids, and its repositories part hashes who is online by folder.

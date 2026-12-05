@@ -151,7 +151,7 @@ const FAKE: AcpAgent = {
   checked: '2026-11-13: fake-acp --version printed fake-acp 0.3.1',
 };
 
-/** Why a list entry may not ship, or undefined (docs/decisions/acp-adapter.md). */
+/** Why a list entry may not ship, or undefined (D-135). */
 function entryProblem(agent: AcpAgent, others: AcpAgent[] = []) {
   if (!/^[a-z0-9-]+$/.test(agent.id)) return 'its id is not lower case letters, digits and dashes';
   if (['claude', 'codex'].includes(agent.id) || ['claude code', 'codex'].includes(agent.name.toLowerCase())) return 'it takes a built-in adapter\'s name';
@@ -404,7 +404,7 @@ describe('the ACP adapter', () => {
     ]);
   });
 
-  test('what the rulebook cannot decide goes to the owner when the turn can ask, and only a once is ever chosen (docs/decisions/harness-approvals.md)', async () => {
+  test('what the rulebook cannot decide goes to the owner when the turn can ask, and only a once is ever chosen (D-120)', async () => {
     const call = (title: string, kind: string, ...paths: string[]) => ({ toolCall: { toolCallId: title, title, kind, rawInput: { command: `run ${title}` }, locations: paths.map((p) => ({ path: p })) } });
     process.env.FAKE_ACP_ASK = JSON.stringify([
       call('shell', 'execute'),

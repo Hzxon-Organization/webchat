@@ -377,7 +377,7 @@ export function promptTests(w: World) {
     assert.match(calls.at(-1)!.input, /Your owner mentions you in a group/);
   });
 
-  test("asks its owner before an action its harness asks about, and goes on with the owner's signed answer from another device (docs/decisions/harness-approvals.md)", { timeout: 60_000 }, async () => {
+  test("asks its owner before an action its harness asks about, and goes on with the owner's signed answer from another device (D-120)", { timeout: 60_000 }, async () => {
     const dataDir = path.join(w.home, 'asker', 'laptop');
     // A harness that asks before it runs a command, and runs it only when told to.
     const turns: Array<{ cwd: string; asked: boolean; reply?: Reply }> = [];

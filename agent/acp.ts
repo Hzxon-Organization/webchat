@@ -1,4 +1,4 @@
-// The harness adapter for any agent that speaks the Agent Client Protocol (docs/decisions/acp-adapter.md).
+// The harness adapter for any agent that speaks the Agent Client Protocol (D-135).
 // It starts the agent at a session's first turn and keeps the process, and the ACP session in it,
 // for the session's later turns, each a `session/prompt`; the prompt goes over the protocol and
 // never in arguments, which `ps` shows (D-097). The agent ends each turn by calling `submit_answer`

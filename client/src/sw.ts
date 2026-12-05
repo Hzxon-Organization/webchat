@@ -60,7 +60,7 @@ async function notificationBody(payload: PushPayload): Promise<{ body: string; u
     const senderKeys = directory?.[senderId];
     if (!key || !senderKeys) throw new Error('Keys are not on this device yet.');
     const content = await decryptContent(key, senderKeys.sign, { conversationId, senderId, urgent: payload.urgent, clientId }, envelope);
-    // A question stays until its owner answers; the server's tag is replaced by the next message in the chat, so only the page can name it (docs/decisions/harness-approvals.md).
+    // A question stays until its owner answers; the server's tag is replaced by the next message in the chat, so only the page can name it (D-120).
     return { body: payload.bodyPrefix + preview(previewOf(content)), urgent: payload.urgent, progress: content.run?.kind === 'progress' || content.permit?.kind === 'settled', ask: content.permit?.kind === 'question' ? clientId : undefined };
   } catch {
     return { body: payload.bodyPrefix + 'New encrypted message', urgent: false };

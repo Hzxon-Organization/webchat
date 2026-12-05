@@ -1,4 +1,4 @@
-// The harness picker (docs/roadmap/new-harness-adapter.md): the coding agents the owner's agent
+// The harness picker (R-061): the coding agents the owner's agent
 // lists in its sealed setup answer, one of which each run request and prompt names, signed. The
 // agent runs every harness its laptop enables and keeps no default, so the page remembers the last
 // pick in this browser only. A harness that cannot do what is asked, a card or a question, is greyed,

@@ -113,7 +113,7 @@ describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
     assert.ok(!move('done')[0].includes(parseCard(section('a', '### K-1: Bug\n\nStatus: In progress: Bob’s agent.')).status), 'not a teammate’s run');
   });
 
-  test('a run that waits for another card shows it in the Running lane, names who chooses, and goes on from there (docs/roadmap/new-overlap-gate.md)', () => {
+  test('a run that waits for another card shows it in the Running lane, names who chooses, and goes on from there (R-049)', () => {
     const working = workingStatus('Ann');
     const [from, to] = statusMove({ request: 1, runtime: 9, state: 'overlap', waits: 'K-12' }, 'K-7', 'Ready', working);
     assert.deepEqual([from, to], [['Ready', 'Running: Ann’s agent', 'Waiting for a decision'], 'Waiting for K-12']);
@@ -341,7 +341,7 @@ describe('A card no check cleared is not picked, taken or run (R-089)', () => {
   });
 });
 
-describe('A card waits for the cards its After line names (docs/roadmap/new-after-edge.md)', async () => {
+describe('A card waits for the cards its After line names (R-048)', async () => {
   const { copyOf } = await import('../shared/board.ts');
   const me = { id: 1, username: 'ann', displayName: 'Ann' };
   const board = (...texts: string[]) => cardsOf(texts.map((t, i) => ({ id: `s${i}`, text: t, pos: i, failed: false })), [1], { 1: 'ann' });

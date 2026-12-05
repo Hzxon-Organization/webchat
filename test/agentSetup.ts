@@ -168,7 +168,7 @@ export function setupTests(w: World) {
         assert.equal(versionAtLeast(found, min), ok, `${found} against ${min}`);
       }
 
-      // One doctor line per supported harness, for each state a row can be in (docs/decisions/harness-linking.md).
+      // One doctor line per supported harness, for each state a row can be in (D-152).
       console.log = (...words: unknown[]) => void said.push(words.join(' '));
       const noRoom = testLayout(path.join(dir, 'no-room'));
       const doctorSays = async (linked: string[], env: Record<string, string> = {}) => {
