@@ -92,7 +92,8 @@ its own roadmap item. Nothing coordinates them except what is on GitHub (D-062).
    instead of merging main, because the squash makes the parent's own lines conflict (D-106).
 3. **Edit the roadmap and decisions in place.** A pull request that finishes an item moves it to
    the Done table of `docs/roadmap.md` as one row that names the pull request. A new entry takes
-   the next free number of its kind and goes under the section its status names. It holds
+   the next free number of its kind. A Running or Ready entry goes under that section, and any
+   other open entry under its kind, as the board's copy files them. It holds
    `### K-12: Title`, the `Status:` line, then why it matters, what it covers and when it is done.
    A status is one of Ready, Idea, Blocked, Running, In review, Done, Fixed or Dropped. A dropped
    item keeps its number and says why. A new decision goes at the end of `docs/decisions.md`: its
