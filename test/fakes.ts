@@ -9,16 +9,12 @@
  * nothing (R-042). With FAKE_CLAUDE_ASK, a list of tool calls, it asks its permission prompt tool
  * before it acts, as Claude Code does, and acts only when the answer is allow.
  */
-export const FAKE_CLAUDE = `#!/usr/bin/env node
+export const FAKE_CLAUDE = `#!/bin/sh
+":" //; case "$*" in --version*) echo "\${FAKE_CLAUDE_VERSION:-2.1.300} (Claude Code)"; exit 0;; "auth status") echo "{\\"loggedIn\\":true,\\"authMethod\\":\\"\${FAKE_CLAUDE_AUTH:-claude.ai}\\"}"; exit 0;; esac; exec node "$0" "$@"
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import readline from 'node:readline';
 const args = process.argv.slice(2);
-// What the adapter asks of the laptop's Claude Code for Settings (D-115).
-if (args[0] === '--version' || args.join(' ') === 'auth status') {
-  console.log(args[0] === '--version' ? (process.env.FAKE_CLAUDE_VERSION ?? '2.1.300') + ' (Claude Code)' : JSON.stringify({ loggedIn: true, authMethod: process.env.FAKE_CLAUDE_AUTH ?? 'claude.ai' }));
-  process.exit(0);
-}
 const env = (name) => {
   try {
     return JSON.parse(fs.readFileSync(process.env.FAKE_ENV_FILE, 'utf8'))[name];
@@ -101,14 +97,11 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
  * speaks it. It logs each turn, and with FAKE_CODEX_ASK, a list of approval requests, it asks them
  * of its client before it answers, and logs what it was told.
  */
-export const FAKE_CODEX = `#!/usr/bin/env node
+export const FAKE_CODEX = `#!/bin/sh
+":" //; case "$*" in --version*) echo "codex-cli 0.58.0"; exit 0;; "login status") echo "Logged in using ChatGPT"; [ -z "$FAKE_CODEX_SIGNED_OUT" ]; exit;; esac; exec node "$0" "$@"
 import fs from 'node:fs';
 import readline from 'node:readline';
 const args = process.argv.slice(2);
-if (args[0] === '--version' || args.join(' ') === 'login status') {
-  console.log(args[0] === '--version' ? 'codex-cli 0.58.0' : 'Logged in using ChatGPT');
-  process.exit(process.env.FAKE_CODEX_SIGNED_OUT && args[0] === 'login' ? 1 : 0);
-}
 const env = (name) => {
   try {
     return JSON.parse(fs.readFileSync(process.env.FAKE_ENV_FILE, 'utf8'))[name];

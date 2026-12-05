@@ -21,7 +21,7 @@ import type { World } from './agentHelpers.ts';
 export function serveTests(w: World) {
   test(
     'serves every folder from one window, runs a card in a background Claude, fixes its pull request, and clones a repository on its owner\'s word (R-030, R-035, R-036)',
-    // A backlog of 40 proposals alone takes 16 seconds under the send limit (K-71), and the overlap gate's runs as long.
+    // Most of its time goes to the card runs' real git and the fakes' Node processes, not to waiting.
     // It takes about 113 seconds on a quiet laptop, so 120 cancelled it whenever the laptop was busy.
     { timeout: 240_000 },
     async () => {
