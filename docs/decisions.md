@@ -2936,17 +2936,19 @@ Instead of: `GITHUB_TOKEN`, which needs no App but starts none of those workflow
 
 ### D-206: A check reads a small board in full, and a big one by an index with excerpts
 
-Status: Accepted 2026-12-05 in #475. It changes D-176.
+Status: Accepted 2026-12-05 in #475. Changed in #485: the model names an overlap as the talk shows one.
+It changes D-176.
 
 A check's brief, for a draft, Check again or a run, holds every held decision and card in full
 while their bytes fit `BOARD.budget`, with no read rule. A bigger board goes as D-176's index, each
-line with the first 150 characters of its body, and the model reads from it as before. The mode is
-the session's first brief's: a reply in a full session holds what changed in full while it fits.
-The board and the code are one problem, a map, a way to navigate and a budget; in-turn board tools
-wait for R-098's test set. Why: the model read in full only what a title or a search word led
-to, so a duplicate with a vague title or in another language passed as clear (D-194).
-Cost: a full board rides in every turn of its session, a run's work turns too. The budget is a
-guess until R-098 measures it. A session resumed from a terminal, or compacted, keeps no board.
+line with the first 150 characters of its body. The mode is the session's first brief's: a reply
+in a full session holds what changed in full while it fits. The board and the code are one
+problem, a map, a way to navigate and a budget; in-turn board tools wait for R-098's test set. A
+conversation's brief also tells the model to name an overlap as soon as the talk shows one, as
+advice; the verdict still comes only with a draft. Why: the model read in full only what a title
+or a search word led to, so a duplicate with a vague title or in another language passed as clear.
+Cost: a full board rides in every turn of its session. The budget is a guess until R-098 measures
+it. A session resumed from a terminal, or compacted, keeps no board. An early silence clears nothing.
 Instead of: a scan model, which needs a trigger, a second model and a tool-less turn on each harness.
 
 ### D-207: An own-setup turn checks against the fetched default branch
