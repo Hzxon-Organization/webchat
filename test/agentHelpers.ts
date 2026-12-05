@@ -63,7 +63,8 @@ export const disconnect = (dataDir: string, repo: string) => fs.rm(markFile(data
  * Stands in for GitHub's command line: opens pull requests into a JSON file, and answers for them
  * with what the test put there, the head commit read from the bare repository.
  */
-export const FAKE_GH = `#!/usr/bin/env node
+export const FAKE_GH = `#!/bin/sh
+":" //; case "$*" in "auth status"*) exit 0;; "api user"*) echo alice; exit 0;; esac; exec node "$0" "$@"
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 const state = JSON.parse(fs.readFileSync(process.env.FAKE_GH_STATE, 'utf8'));
@@ -99,7 +100,7 @@ if (args[0] === 'pr' && args[1] === 'create') {
 } else if (args[0] === 'run') {
   console.log('FAIL test/sum.test.js: expected 3, got 4');
 } else if (args[0] === 'api') {
-  console.log(args[1] === 'user' ? 'alice' : args[1].endsWith('/permission') ? '{"permission":"write"}' : '[]');
+  console.log(args[1].endsWith('/permission') ? '{"permission":"write"}' : '[]');
 }
 `;
 export const PASSWORD = 'correct horse battery';
