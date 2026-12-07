@@ -31,8 +31,8 @@ const INDEX_RULE = [
 
 /**
  * How a brief holds a board (D-206): in full while its bytes fit `budget`, else as an index whose
- * lines show the first `excerpt` characters of each body. First guesses until the test set of R-098
- * measures them. An object, so a test can set it.
+ * lines show the first `excerpt` characters of each body. A board near the budget measured both
+ * (D-216). An object, so a test can set it.
  */
 export const BOARD = { budget: 40_000, excerpt: 150 };
 
