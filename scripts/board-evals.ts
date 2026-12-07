@@ -3,7 +3,8 @@
 // rounds and the filters are the agent's own. Claude Code answers in its talk-only turn, with no
 // tool and none of the owner's setup, so only the brief decides. It calls a paid model, so neither
 // CI nor `npm test` runs it (R-100).
-//   npm run eval:board -- [--model claude-sonnet-5-5] [--excerpt 150] [--jobs 4] [case ...]
+// `--big` checks the same cases on a board near the budget (R-102).
+//   npm run eval:board -- [--model claude-sonnet-5-5] [--big] [--excerpt 150] [--jobs 4] [case ...]
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -14,10 +15,13 @@ import { claudeHarness, onPath } from '../agent/claude.ts';
 import { draftsOf, formDrafts, strings } from '../agent/drafts.ts';
 import { CHECK, REPLY } from '../agent/pluginSchemas.ts';
 import { cardText } from '../shared/board.ts';
-import { CARDS, CASES, DECISIONS } from './board-evals-cases.ts';
+import * as big from './board-evals-big.ts';
+import * as small from './board-evals-cases.ts';
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { model: { type: 'string' }, excerpt: { type: 'string' }, jobs: { type: 'string', default: '4' } } });
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { model: { type: 'string' }, big: { type: 'boolean' }, excerpt: { type: 'string' }, jobs: { type: 'string', default: '4' } } });
 if (values.excerpt) BOARD.excerpt = Number(values.excerpt);
+const { CASES } = small;
+const { CARDS, DECISIONS } = values.big ? big : small;
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'board-evals-'));
 // The adapter's settings name the owner's credential variables and secret folders, so they go after the run.
 const data = path.join(dir, 'harness');
@@ -92,7 +96,7 @@ const rows = jobs.map((job, i) => {
   return { ...job, ...r, outcome, found: job.c.related.filter((id) => r.ids.includes(id)).length };
 });
 const mean = (ns: number[]) => Math.round(ns.reduce((a, b) => a + b, 0) / (ns.length || 1));
-console.log(`Model: ${model || 'Claude Code’s default'}. Excerpt: ${BOARD.excerpt} characters.\n`);
+console.log(`Model: ${model || 'Claude Code’s default'}. Board: ${values.big ? 'big' : 'small'}, ${DECISIONS.length + CARDS.length} items. Excerpt: ${BOARD.excerpt} characters.\n`);
 console.log('| Case | Check | Board | Want | Got | Outcome | Ids named | Read rounds | Brief bytes | Peak tokens |\n|---|---|---|---|---|---|---|---|---|---|');
 for (const r of rows) console.log(`| ${r.c.name} | ${r.kind} | ${r.mode} | ${r.c.want} | ${r.got} | ${r.outcome} | ${r.ids.join(', ') || '–'} | ${r.rounds}${r.limit ? ' (limit)' : ''} | ${r.bytes} | ${r.tokens} |`);
 console.log('\n| Check | Board | Checks | Misses | Wrong blocks | No verdict | Errors | Ids found | Read rounds | At the limit | Bytes per check | Peak tokens per check |\n|---|---|---|---|---|---|---|---|---|---|---|---|');
