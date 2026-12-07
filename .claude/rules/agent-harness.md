@@ -13,6 +13,7 @@ paths:
   - "agent/plugin.ts"
   - "test/agent.test.ts"
   - "test/agentHarness.ts"
+  - "test/claudeLimits.test.ts"
   - "test/agentServe.ts"
   - "test/ownSetup.test.ts"
   - "test/runnerFixes.test.ts"
@@ -56,3 +57,4 @@ docs/decisions.md that explains it.
 - The usage chip's share and the limit bars come only from `claudeAbout` reading `unifiedWindows` of Claude Code's `rate_limit_event` (`utilization`, `resetsAt`, and `seven_day_overage_included` for the Fable row), which its docs leave out; check that line again after a Claude Code update. The context size comes from the `result` line's `modelUsage` `contextWindow` (D-190, K-101).
 - `--chrome` goes only on the own-setup path of `claudeArgs`, never on a restricted or talk-only turn (D-174).
 - Codex and ACP are never told `acceptForSession`, an amendment or `allow_always` (D-120).
+- The usage chip reads `unifiedWindows` from Claude Code's `rate_limit_event`, which its docs leave out. Keep `noteLimitsGone` and `test/claudeLimits.test.ts` when you touch the reader, and prefer the SDK's `usage_report` once it is stable and arrives without a prompt (D-190, K-101).
