@@ -96,7 +96,7 @@ const rows = jobs.map((job, i) => {
   return { ...job, ...r, outcome, found: job.c.related.filter((id) => r.ids.includes(id)).length };
 });
 const mean = (ns: number[]) => Math.round(ns.reduce((a, b) => a + b, 0) / (ns.length || 1));
-console.log(`Model: ${model || 'Claude Code’s default'}. Board: ${values.big ? 'big' : 'small'}, ${DECISIONS.length + CARDS.length} items. Excerpt: ${BOARD.excerpt} characters.\n`);
+console.log(`Model: ${model || 'Claude Code’s default'}. Board: Rantang fixture, ${values.big ? 'big' : 'small'}, ${DECISIONS.length + CARDS.length} items. Excerpt: ${BOARD.excerpt} characters.\n`);
 console.log('| Case | Check | Board | Want | Got | Outcome | Ids named | Read rounds | Brief bytes | Peak tokens |\n|---|---|---|---|---|---|---|---|---|---|');
 for (const r of rows) console.log(`| ${r.c.name} | ${r.kind} | ${r.mode} | ${r.c.want} | ${r.got} | ${r.outcome} | ${r.ids.join(', ') || '–'} | ${r.rounds}${r.limit ? ' (limit)' : ''} | ${r.bytes} | ${r.tokens} |`);
 console.log('\n| Check | Board | Checks | Misses | Wrong blocks | No verdict | Errors | Ids found | Read rounds | At the limit | Bytes per check | Peak tokens per check |\n|---|---|---|---|---|---|---|---|---|---|---|---|');
