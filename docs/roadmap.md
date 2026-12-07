@@ -98,27 +98,6 @@ budget, and as an index just over it. Run it on the default model of a card chec
 Done when its report sets the budget and the excerpt length, or shows that in-turn board tools are
 needed (D-206).
 
-### R-101: The agent searches main once per topic while it talks
-
-Status: In review. #501 sends the line. #503's runs found work on main as often with it as without, on Sonnet, and once more in nine on Haiku.
-
-Why: since #485 the model names an overlap as the talk shows one, but only with code it happened to
-read. Work main already does is still found only when the card is drafted, after the talk.
-
-Scope: own setup only, where the first brief names the fetched ref (D-207). Restricted turns wait
-for a later version. One line in the first brief, never repeated on replies: when the talk first
-names a concrete feature, and again when it moves to another, at most two searches of that ref,
-such as `git grep -il <name> origin/main`, for the names the code would use. The reply says which
-files hold it, and that finding nothing proves nothing. A rule repeated on each reply would crowd
-the context with copies and prompt a search every turn. The same change fixes K-119, so a session
-resumed from a terminal gets the line once too. A compacted session loses it, as it loses the board
-(K-122). A D-206 change, and a case in R-098's test set, which needs a fixture checkout and a turn
-with tools: the test set's turns have none (D-210). Test it against a list of main's file paths in
-the first brief, which gives a map with no search round but costs bytes in every session (R-100).
-
-Done when R-098's test set shows the search catches existing work early without slowing talk turns much, or
-shows it does not, and the item is dropped.
-
 ### R-093: A card run loads the team's context
 
 Status: Idea. Proposed 2026-12-04 in #446.
@@ -723,3 +702,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | R-100: CI holds `checkBrief` and `promptBrief` to a byte budget on the test set's board, in `test/board.test.ts` (D-212) | #496 |
 | K-119: A session resumed from a terminal gets a first brief's rules on its first turn here, once (R-101) | #501 |
 | R-103: `npm run eval:board -- --code` runs talks with tools in a fixture repository, with and without R-101's search line, three times each (D-214) | #503 |
+| R-101: An own conversation's first brief asks for at most two searches of the fetched main per topic. #506's runs found work on main in 9 of 9 turns with it on Sonnet and Haiku, against 9 and 8 of 9 without, at no time cost (D-206, D-214) | #501, #506 |
