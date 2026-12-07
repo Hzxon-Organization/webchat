@@ -73,6 +73,18 @@ describe("the keyholder's clone", () => {
     assert.deepEqual(await keep.holds(REPO, base.tip, []), []);
   });
 
+  test("names a renamed file by both paths, as its pull request's files do (K-90)", async () => {
+    await git(work, 'switch', '-q', '-C', 'agent/k-90-move', base.tip);
+    await git(work, 'mv', 'README.md', 'GUIDE.md');
+    await fs.writeFile(path.join(work, 'new.txt'), 'new\n');
+    await git(work, 'add', '-A');
+    await git(work, 'commit', '-q', '-m', 'Move README');
+    await git(work, 'push', '-q', 'origin', 'agent/k-90-move');
+    await keep.fetch(REPO);
+    const files = await keep.changed(REPO, 'origin/main', 'refs/remotes/origin/agent/k-90-move');
+    assert.deepEqual(files.sort(), ['GUIDE.md', 'README.md', 'new.txt']);
+  });
+
   test("takes a bundle of exactly the run's agent branch, and pushes it without force", async () => {
     const head = await commit('agent/k-1-good', 'a.txt', base.tip);
     assert.equal(await keep.acceptBundle(REPO, await bundle('good', 'agent/k-1-good', base.tip), { branch: 'agent/k-1-good', since: base.tip }), head);
