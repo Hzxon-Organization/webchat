@@ -242,8 +242,8 @@ this for the board, but a draft written after it may carry no verdict.
 Fix: detect a compaction in the session's stream, if Claude Code marks one, and send the rules once
 on the next turn. Never repeat them on every reply.
 
-Done when R-098's test set shows whether rules fade in a long talk, and a turn after a compaction
-holds the same rules as a new session's, or the item is dropped.
+Done when R-098's test set, with R-103's turns of several rounds and tools, shows whether rules fade
+in a long talk, and a turn after a compaction holds the same rules as a new session's, or the item is dropped.
 
 ### K-80: A reverted run's card stays Done
 
