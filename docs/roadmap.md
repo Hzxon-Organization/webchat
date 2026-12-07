@@ -114,21 +114,6 @@ which needs a fixture checkout and a turn with tools: the test set's turns have 
 Done when R-098's test set shows the search catches existing work early without slowing talk turns much, or
 shows it does not, and the item is dropped.
 
-### R-100: CI holds the briefs to a byte budget, and an eval guards them
-
-Status: Idea. Proposed 2026-12-05, from a look at how T3 Code checks its model-facing text.
-
-Why: the briefs in `agent/briefs.ts` are the text a model acts on, yet nothing fails when they
-grow or when a wording change makes the model worse. D-206's excerpts made every index line longer,
-and no check noticed. R-098's `npm run eval:board` (D-210) reruns the board check, with the case of
-a card whose text tells the model to say clear, but only when someone runs it.
-
-Scope: a test that builds `checkBrief` and `promptBrief` for a fixed board and fails when their
-bytes pass a number kept in the repository, which a pull request raises only on purpose. Evals call
-a paid model, so CI runs only the budget.
-
-Done when a brief that grows fails CI.
-
 ### R-093: A card run loads the team's context
 
 Status: Idea. Proposed 2026-12-04 in #446.
@@ -727,3 +712,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-114: The client typechecks against `es2022` plus `findLast` and `findLastIndex`, so `toSorted` and the other array methods iOS before 16 lacks fail typecheck (D-052) | #494 |
 | K-106: `test/agent.test.ts` loads every `test/agent*.ts` with a default export, sorted by name, each in a suite of its own, and sets up the shared accounts before them, so a new module edits no list and any one runs alone | #493 |
 | K-115: Rules 2, 4 and 5 have tests. Rule 2 changes each signed field of a sealed message and doc. Rule 4 checks the stream's bytes and, after each chat test, that a change in a bootstrap changed the stamp. Rule 5 adds a key copy for one person too many and too few to the chat tests | #495 |
+| R-100: CI holds `checkBrief` and `promptBrief` to a byte budget on the test set's board, in `test/board.test.ts` (D-212) | #496 |
