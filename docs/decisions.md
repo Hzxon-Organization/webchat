@@ -2724,11 +2724,14 @@ Status: Accepted 2026-12-03 in #400.
 
 Under the session's floating box, the usage chip shows the share of the plan's 5-hour limit used,
 with the weekly share in its label. The agent reads both from Claude Code's `rate_limit_event`
-line, whose `unifiedWindows` hold each window's `utilization` as a fraction; Claude Code 2.1.335
-sends them though its docs leave them out. They travel sealed in the session's `about` as
-`limits`, percentages from 0 to 100. Why: what stops a session is the plan's limit, not its
-context, which the details still show. Cost: Codex and ACP agents report no share used, so their
-sessions show no chip; a change to that undocumented line hides it for Claude Code too (K-101).
+line, whose `unifiedWindows` hold each window's `utilization` as a fraction; Claude Code 2.1.337
+sends them though its docs leave them out. They travel sealed in the session's `about` as `limits`,
+percentages from 0 to 100. A line with neither window goes once to the agent's log, and
+`test/claudeLimits.test.ts` fails when the installed Claude Code stops sending both (K-101). Why:
+what stops a session is the plan's limit, not its context. Cost: Codex and ACP agents show no chip;
+a change to that line still hides it for Claude Code, but with a warning. The test skips where
+`claude` or a plan is missing, such as CI. The documented `usage_report` stays unused: it is
+experimental and arrives only for a `/usage` prompt, which would add a turn to every live session.
 
 ### D-191: The board is the only place, and no repository keeps a copy
 

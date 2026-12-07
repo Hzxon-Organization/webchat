@@ -285,6 +285,20 @@ export function claudeText(output: string, block: { kind?: 'text' | 'answer'; js
 /** Claude Code's permission modes, by the names its own mode switch shows. */
 const CLAUDE_MODES: Record<string, string> = { default: 'Default', acceptEdits: 'Accept edits', plan: 'Plan', auto: 'Auto', dontAsk: "Don't ask", bypassPermissions: 'Bypass permissions' };
 
+const limitsNoted = new Set<string>();
+
+/**
+ * Says in the agent's log, once for each shape, that a rate limit line holds neither window the chip
+ * reads. Claude Code's docs leave `unifiedWindows` out (K-101), so a release may rename or drop it,
+ * and the chip would hide with no word.
+ */
+function noteLimitsGone(windows: object | undefined) {
+  const seen = windows && typeof windows === 'object' ? Object.keys(windows).sort().join(', ') : '';
+  if (limitsNoted.has(seen)) return;
+  limitsNoted.add(seen);
+  console.error(`Claude Code's rate_limit_event has no usable five_hour or seven_day utilization (windows: ${seen || 'none'}), so the usage chip stays hidden (K-101).`);
+}
+
 /**
  * What one line of Claude Code's output says the session runs with (R-072): its model, plugins,
  * skills and MCP servers from the line that starts it, the context the newest turn sent from
@@ -319,6 +333,7 @@ export function claudeAbout(output: string): SessionAboutDTO | undefined {
       Object.fromEntries(Object.entries(named).flatMap(([key, w]) => (w && read(w) !== undefined ? [[key, read(w)]] : [])));
     const limits = pick((w) => (typeof w.utilization === 'number' && w.utilization >= 0 ? Math.min(100, Math.round(w.utilization * 100)) : undefined));
     const ends = pick((w) => (Number.isInteger(w.resetsAt) && (w.resetsAt as number) > 0 ? (w.resetsAt as number) : undefined));
+    if (!('session' in limits) && !('week' in limits)) noteLimitsGone(windows);
     return Object.keys(limits).length ? { limits, ...(Object.keys(ends).length && { ends }) } : undefined;
   }
   if (event?.type === 'result') {

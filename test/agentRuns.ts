@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import pkg from '../package.json' with { type: 'json' };
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { claudeAbout, claudeEvents, claudeResult, claudeSessions } from '../agent/claude.ts';
 import { AgentClient } from '../agent/client.ts';
@@ -387,7 +387,18 @@ export default function runTests(w: World) {
     assert.deepEqual(claudeAbout(answer), { context: 21010 });
     const limit = JSON.stringify({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'five_hour', unifiedWindows: { five_hour: { utilization: 0.29, resetsAt: 1796324400, status: 'allowed' }, seven_day: { utilization: 0.674, status: 'allowed' }, seven_day_overage_included: { utilization: 0.69, resetsAt: 1796626800 } } } });
     assert.deepEqual(claudeAbout(limit), { limits: { session: 29, week: 67, fable: 69 }, ends: { session: 1796324400, fable: 1796626800 } }, 'the share of each limit used, as a percentage, and when each window ends');
-    assert.equal(claudeAbout(JSON.stringify({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed' } })), undefined);
+    const noted: string[] = [];
+    const error = mock.method(console, 'error', (line: string) => noted.push(line));
+    try {
+      assert.equal(claudeAbout(JSON.stringify({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed' } })), undefined);
+      assert.equal(claudeAbout(JSON.stringify({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed' } })), undefined);
+      assert.equal(claudeAbout(JSON.stringify({ type: 'rate_limit_event', rate_limit_info: { unifiedWindows: { five: { utilization: 0.5 } } } })), undefined);
+    } finally {
+      error.mock.restore();
+    }
+    assert.equal(noted.length, 2, 'a line with no usable window is logged once for each shape of its windows');
+    assert.match(noted[0]!, /K-101/);
+    assert.match(noted[1]!, /windows: five\b/);
     // The model's context window, from the line that ends a turn: the largest of the models it used.
     const result = JSON.stringify({ type: 'result', modelUsage: { 'claude-haiku-5-5': { contextWindow: 200000 }, 'claude-opus-5-5': { contextWindow: 1000000 } } });
     assert.deepEqual(claudeAbout(result), { window: 1000000 });
