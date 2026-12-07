@@ -177,21 +177,6 @@ Done when: cloning works from the window, signed, and the rules files name the n
 
 ## Known issues
 
-### K-122: A compacted session loses the first brief's rules
-
-Status: Idea. Found on 2026-12-07 while scoping R-101.
-
-Why: a talk sends its rules once, in `promptBrief`, and each reply resumes the same Claude Code
-session with only what changed. When Claude Code compacts a long talk, the board, the check rules
-and R-101's search line may be summarized away, and nothing under `agent/` notices. D-206 accepts
-this for the board, but a draft written after it may carry no verdict.
-
-Fix: detect a compaction in the session's stream, if Claude Code marks one, and send the rules once
-on the next turn. Never repeat them on every reply.
-
-Done when R-098's test set, with R-103's turns of several rounds and tools, shows whether rules fade
-in a long talk, and a turn after a compaction holds the same rules as a new session's, or the item is dropped.
-
 ### K-80: A reverted run's card stays Done
 
 Status: Idea. Found on 2026-11-09 in the review of the board as the source of truth (R-040).
@@ -639,4 +624,5 @@ Done when: `npm audit` reports no picomatch advisory.
 | R-101: An own conversation's first brief asks for at most two searches of the fetched main per topic. #506's runs found work on main in 9 of 9 turns with it on Sonnet and Haiku, against 9 and 8 of 9 without, at no time cost (D-206, D-214) | #501, #506 |
 | K-98: The agent picks a random pipe name and key at each start on Windows, and its clients heed only a keyholder that proves the key; a second local account cannot block or reach it, checked on Windows (D-215) | #507 |
 | R-102: `npm run eval:board -- --big` checks the cases on a 124-item board near the budget, which keeps the 40 KB budget and the 150-character excerpt. With that board in R-103's talks, R-101's line still searched main in every turn (D-216) | #505 |
+| K-122: A compacted talk gets the rules and the board again on its next reply, once, when Claude Code's stream marks the compaction (D-217). R-098's test set was not run: it forces no compaction, and measuring fade takes a talk of hundreds of thousands of tokens | #512 |
 | K-96: A run's progress, how a question ended and a setup answer are quiet sync messages: no unread count, badge or Bark ring (D-139, D-020) | #511 |

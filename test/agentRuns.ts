@@ -5,7 +5,7 @@ import path from 'node:path';
 import pkg from '../package.json' with { type: 'json' };
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { claudeAbout, claudeEvents, claudeResult, claudeSessions } from '../agent/claude.ts';
+import { claudeAbout, claudeCompacted, claudeEvents, claudeResult, claudeSessions } from '../agent/claude.ts';
 import { AgentClient } from '../agent/client.ts';
 import type { Harness, Turn } from '../agent/harness.ts';
 import { LocalBench } from '../agent/bench.ts';
@@ -396,6 +396,15 @@ export default function runTests(w: World) {
     await fs.utimes(path.join(dir, `${older}.jsonl`), new Date(1000), new Date(1000));
     assert.deepEqual((await claudeSessions(dir)).map((s) => [s.id, s.title]), [[newer, 'Plan the CSV export'], [older, 'Fix the sums']]);
     assert.deepEqual(await claudeSessions(path.join(dir, 'missing')), []);
+  });
+
+  test('tells a compaction from the line Claude Code writes for it, and from no other (K-122)', () => {
+    const mark = { type: 'system', subtype: 'compact_boundary', session_id: 's', compact_metadata: { trigger: 'auto', pre_tokens: 900000 } };
+    assert.equal(claudeCompacted(JSON.stringify(mark)), true);
+    assert.equal(claudeCompacted(JSON.stringify({ ...mark, compact_metadata: { trigger: 'manual', pre_tokens: 1 } })), true, 'a manual one too');
+    assert.equal(claudeCompacted(JSON.stringify({ type: 'system', subtype: 'status', status: 'compacting' })), false, 'the status line comes before the boundary, and may be followed by none');
+    assert.equal(claudeCompacted(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'a "compact_boundary" line' }] } })), false, 'words about it are no mark');
+    assert.equal(claudeCompacted('not json "compact_boundary"'), false);
   });
 
   test('reads what a Claude Code session runs with: its start line, the context of each answer, and its limits (R-072)', () => {

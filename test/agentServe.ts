@@ -685,6 +685,18 @@ export default function serveTests(w: World) {
         await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Still on."}', FAKE_CLAUDE_COMMIT: '0' }, () => tell({ kind: 'reply', to: goOn, sentAt: Date.now() }, 'And then?'));
         const nextTurn = await lastTurn();
         assert.ok(nextTurn.input.includes('And then?') && firstRules.every((rule) => !nextTurn.input.includes(rule)), 'a later reply never repeats them');
+        // A reply whose turn Claude Code compacted holds no rules itself, but the next one holds them again, once (K-122).
+        const reply = (text: string, extra: Record<string, string> = {}) => withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Ok."}', FAKE_CLAUDE_COMMIT: '0', ...extra }, () => tell({ kind: 'reply', to: goOn, sentAt: Date.now() }, text));
+        const holds = async () => {
+          const { input } = await lastTurn();
+          return firstRules.map((rule) => input.includes(rule));
+        };
+        await reply('Compact now.', { FAKE_CLAUDE_COMPACT: '1' });
+        assert.deepEqual(await holds(), [false, false, false], 'the turn that compacts holds no rules of its own');
+        await reply('After it?');
+        assert.deepEqual(await holds(), [true, true, true], 'the turn after a compaction holds the rules again');
+        await reply('And once more?');
+        assert.deepEqual(await holds(), [false, false, false], 'and the one after that holds none');
         // Not in a restricted run: the session is hers, with her setup.
         await tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, harness: 'Claude Code', resume: terminal }, 'Go on.');
         assert.match((await w.alice.sync()).find((m) => m.content?.prompt?.kind === 'failed')?.content?.text ?? '', /only in your own setup/);
