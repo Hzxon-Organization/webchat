@@ -5,6 +5,23 @@ step 3 of "How to work here" in AGENTS.md says (D-163).
 
 ## Running
 
+### R-102: The board check's test set sets the budget on a board near it
+
+Status: Running in #505. Proposed 2026-12-06 from R-098's first runs in #487.
+
+Why: on R-098's board of 16 items, about 6 KB, the index found as much as the full board, even by
+titles alone, in one read round and about as many bytes. A board that small cannot show where
+either mode fails, so `BOARD.budget` (40 KB) and the 150-character excerpt are still guesses (D-206).
+
+Scope: a second fixture board near the budget, about 100 items, with the same kinds of cases among
+them, so `npm run eval:board` tries each mode where it is meant to work: in full just under the
+budget, and as an index just over it. Run it on the default model of a card check and a cheaper one.
+Also run R-103's talk cases with this board in the brief, to see whether a board near the budget
+crowds out R-101's search line.
+
+Done when its report sets the budget and the excerpt length, or shows that in-turn board tools are
+needed (D-206).
+
 ## Ready
 
 ### R-014: Cards for pasted pull request links
@@ -82,21 +99,6 @@ Done when, with two accounts that share a chat, one sending and the other receiv
 9. docs/security.md and D-020 list what the server and the storage service see, and say that nobody scans files.
 
 ## Ideas
-
-### R-102: The board check's test set sets the budget on a board near it
-
-Status: Idea. Proposed 2026-12-06 from R-098's first runs in #487.
-
-Why: on R-098's board of 16 items, about 6 KB, the index found as much as the full board, even by
-titles alone, in one read round and about as many bytes. A board that small cannot show where
-either mode fails, so `BOARD.budget` (40 KB) and the 150-character excerpt are still guesses (D-206).
-
-Scope: a second fixture board near the budget, about 100 items, with the same kinds of cases among
-them, so `npm run eval:board` tries each mode where it is meant to work: in full just under the
-budget, and as an index just over it. Run it on the default model of a card check and a cheaper one.
-
-Done when its report sets the budget and the excerpt length, or shows that in-turn board tools are
-needed (D-206).
 
 ### R-103: The board check's test set runs turns with tools in a fixture checkout
 
