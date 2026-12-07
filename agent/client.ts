@@ -531,8 +531,10 @@ export class AgentClient {
   /** Sends a sealed message. Throws an ApiError with code stale_key or needs_new_key when the chat's key moved on. */
   async send(conversationId: number, content: MessageContent, options: { urgent?: boolean; kind?: Exclude<MessageKind, 'github'>; fileId?: string } = {}): Promise<MessageDTO> {
     const { keyId, key } = await this.currentKey(conversationId);
-    // Board traffic with the owner's page is quiet; only a proposal is news to them (K-69).
-    const { urgent = false, kind = content.board && content.board.kind !== 'proposal' ? 'sync' : 'message' } = options;
+    // Board traffic with the owner's page is quiet; only a proposal is news to them (K-69). So are
+    // a run's progress, how a question ended and the answer to a setup request: notes for the pane (K-96).
+    const quiet = content.board ? content.board.kind !== 'proposal' : content.run?.kind === 'progress' || content.permit?.kind === 'settled' || content.setupState !== undefined;
+    const { urgent = false, kind = quiet ? 'sync' : 'message' } = options;
     const clientId = crypto.randomUUID();
     const meta = { conversationId, senderId: this.id, urgent, clientId, kind };
     const envelope = await encryptMessage(key, keyId, this.identity.signPrivate, meta, content);

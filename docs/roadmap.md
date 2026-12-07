@@ -296,22 +296,6 @@ the link already has.
 Done when: every corner uses a radius token from `base.css`, or client.md and D-083 name the
 corners that may differ and why.
 
-### K-96: A run's progress still counts as unread and rings Bark
-
-Status: Idea. Found on 2026-11-30 in a code review. The page's half is fixed in #324.
-
-An agent sends each progress line of a card's run as an ordinary sealed message in its owner's
-direct chat, up to 240 a run. It sends how each question ended and each setup answer the same way.
-The page no longer sounds, toasts or notifies for them. The server cannot read what they are, so
-it counts each one as unread and pushes it. The tab title and the app badge climb while a run
-works, and an iPhone with Bark rings every 30 seconds while its owner is away from the page.
-
-Fix: the agent sends these as messages of kind `sync`, as it sends its board traffic (D-139). The
-server neither counts nor pushes those. Cost: the server then sees which messages are an agent's
-notes to its owner's pane, which D-020's list and the section "What it does not protect against" of
-docs/security.md must name. Done when a running card leaves the unread counts, the app badge and
-Bark alone.
-
 ### K-99: The Mac desktop app may not update itself
 
 Status: Blocked. Found on 2026-12-02 from the code, in the audit of the desktop app (#380). It needs
@@ -739,3 +723,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-115: Rules 2, 4 and 5 have tests. Rule 2 changes each signed field of a sealed message and doc. Rule 4 checks the stream's bytes and, after each chat test, that a change in a bootstrap changed the stamp. Rule 5 adds a key copy for one person too many and too few to the chat tests | #495 |
 | R-100: CI holds `checkBrief` and `promptBrief` to a byte budget on the test set's board, in `test/board.test.ts` (D-212) | #496 |
 | K-119: A session resumed from a terminal gets a first brief's rules on its first turn here, once (R-101) | #501 |
+| K-96: A run's progress, how a question ended and a setup answer are quiet sync messages: no unread count, badge or Bark ring (D-139, D-020) | #511 |

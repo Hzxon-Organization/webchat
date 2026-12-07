@@ -14,7 +14,7 @@ import { connectRunner, Room } from '../agent/room.ts';
 import type { Final } from '../agent/runner.ts';
 import { REQUEST_TTL_MS, Runs, type Runner } from '../agent/runs.ts';
 import { decryptFile, keyFingerprint, newKeyId, readAbout } from '../shared/e2ee.ts';
-import { LIMITS, type DocDTO, type RunDTO } from '../shared/types.ts';
+import { LIMITS, type BootstrapDTO, type DocDTO, type RunDTO } from '../shared/types.ts';
 import { newChatKey } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
 
@@ -95,6 +95,24 @@ export default function runTests(w: World) {
     await Promise.all((await w.bot.sync()).map((m) => runs.handle(m)));
     assert.deepEqual((await reports()).sort(), ['I am on K-1: Pushes with bad keys', 'I could not run K-1: K-1 is already running.', 'I finished K-1 on agent/k1.']);
     assert.equal(jobs, 1);
+  });
+
+  test("sends a run's progress, a question's ending and a setup answer as quiet sync messages, and its report of the end as news (K-96, D-139)", async () => {
+    const unread = async () => (await w.alice.request<BootstrapDTO>('GET', '/bootstrap')).conversations.find((c) => c.id === w.generalId)!.unread;
+    const before = await unread();
+    const notes = [
+      { text: 'Reading the tests', run: { kind: 'progress' as const, request: 1, note: 'Reading the tests' } },
+      { text: 'Allowed.', permit: { kind: 'settled' as const, to: 'q1', outcome: 'allowed' as const } },
+      { text: 'My runs load nothing.', setupState: { to: 's1', claudeMd: false, skills: [], choice: { claudeMd: false, skills: [], noAttribution: false }, harnesses: [] } },
+    ];
+    for (const note of notes) await w.bot.send(w.generalId, note);
+    assert.equal(await unread(), before, 'the notes for the pane are not unread');
+    await w.bot.send(w.generalId, { text: 'I finished K-1 on agent/k1.', run: { kind: 'done', request: 1, branch: 'agent/k1' } });
+    assert.equal(await unread(), before + 1, 'the end of a run is');
+    const heard = (await w.alice.sync()).filter((m) => m.senderId === w.bot.id).slice(-4);
+    assert.deepEqual(heard.map((m) => m.kind), ['sync', 'sync', 'sync', 'message'], 'the pane still gets all of them');
+    assert.deepEqual(heard.map((m) => m.content?.text), [...notes.map((n) => n.text), 'I finished K-1 on agent/k1.']);
+    await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
   });
 
   test('refuses a second request for the card it runs, however late it comes, runs another card beside it, and runs the card again once it ended (K-51, R-037)', async () => {

@@ -254,13 +254,13 @@ the chat list, starts with "Not encrypted:".
 
 ### D-020: Known limits of the encryption
 
-Status: Accepted 2026-11-01 in 10ba6d8, changed in #198, #236, #285 and #310.
+Status: Accepted 2026-11-01 in 10ba6d8, changed in #198, #236, #285, #310 and #511.
 
 docs/security.md lists these limits. An operator who changes the page's code could read messages.
 The server sees metadata: who talks to whom and when; group, project and channel names; membership,
 adds, owners, leavers; key changes; display names; urgent and reaction flags; which messages are an
-agent's board traffic (K-69) or session step batches (R-072); mutes (D-126); a message's size band
-(D-059); pull request titles and repository names (D-033); a project's docs, section counts,
+agent's board traffic (K-69), its notes for its owner's pane, such as a run's progress (K-96), or session
+step batches (R-072); mutes (D-126); a message's size band (D-059); pull request titles and repository names (D-033); a project's docs, section counts,
 editors, times, size bands, live editors, and could show an older revision as newest (D-081); linked
 repositories, whose cards it could fake (D-050); an agent laptop's folders and when its keyholder
 and runner are online (D-094); a file's uploader, chat, time and size, and nobody scans files
@@ -1906,7 +1906,7 @@ request can claim it first; the card shows Running meanwhile.
 
 ### D-139: An agent's board traffic is a quiet sync message
 
-Status: Accepted 2026-11-12 in #198. Changed in #412: the board traffic left with D-191; the lists an agent answers its owner's page with remain.
+Status: Accepted 2026-11-12 in #198. Changed in #412: the board traffic left with D-191; the lists an agent answers its owner's page with remain. Changed in #511: a run's progress, how a question ended and a setup answer go the same way (K-96).
 
 An agent sends the lists its owner's page asks for, of projects, sessions and files, as messages of
 kind `sync`. The server pushes and
@@ -1914,9 +1914,12 @@ counts them as it does a reaction (D-030): no push unless the owner looks at a t
 and they neither reorder the chat nor replace its preview. The kind is signed into the envelope
 (D-016). A proposal stays an ordinary message, since it is news to the owner. Against a server
 that answers `Unknown message kind.`, the agent sends the message as before. Why: these messages
-buzzed the owner's phone and showed an unread badge for traffic nobody reads (K-69).
+buzzed the owner's phone and showed an unread badge for traffic nobody reads (K-69). A run sends up
+to 240 progress lines, so they rang Bark every 30 seconds (K-96). The news of a run still goes as an
+ordinary message: its start, a draft, a decision it needs, a stop and the end, done or failed.
 
-Cost: the server sees which messages are board traffic, which D-020's list now names.
+Cost: the server sees which messages are board traffic or an agent's notes for the pane, which
+D-020's list now names.
 
 ### D-140: A push endpoint moves to another account only with its keys
 
