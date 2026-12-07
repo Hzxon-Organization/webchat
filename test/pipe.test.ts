@@ -59,7 +59,7 @@ test('on Windows another account can neither block the agent’s pipe nor reach 
   // The agent's last name, which the other account could list while the agent ran.
   const stale = await newPipe(home);
   const credential = `New-Object System.Management.Automation.PSCredential($env:WEBCHAT_OTHER_USER, (ConvertTo-SecureString $env:WEBCHAT_OTHER_PASSWORD -AsPlainText -Force))`;
-  await run('powershell', ['-NoProfile', '-Command', `Start-Process -FilePath '${process.execPath}' -ArgumentList '${path.join(dir, 'other.mjs')}','${stale}','${dir}' -WorkingDirectory '${dir}' -WindowStyle Hidden -Credential (${credential})`]);
+  await run('pwsh', ['-NoProfile', '-Command', `Start-Process -FilePath '${process.execPath}' -ArgumentList '${path.join(dir, 'other.mjs')}','${stale}','${dir}' -WorkingDirectory '${dir}' -WindowStyle Hidden -Credential (${credential})`]);
   const said = (file: string) => fs.readFile(path.join(dir, file), 'utf8').catch(() => '');
   await waitFor('the other account starts', async () => Boolean(await said('ready')));
   assert.equal(await said('ready'), 'ok', 'it holds the agent’s last name');

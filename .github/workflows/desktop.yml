@@ -48,7 +48,8 @@ jobs:
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $env:WEBCHAT_OTHER_PASSWORD = "K98-" + [guid]::NewGuid()
+          # At most 14 characters, or `net user` stops to ask.
+          $env:WEBCHAT_OTHER_PASSWORD = "K9!" + [guid]::NewGuid().ToString("N").Substring(0, 11)
           echo "::add-mask::$env:WEBCHAT_OTHER_PASSWORD"
           net user k98other $env:WEBCHAT_OTHER_PASSWORD /add
           $env:WEBCHAT_OTHER_USER = "k98other"
