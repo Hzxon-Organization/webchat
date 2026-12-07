@@ -1199,18 +1199,21 @@ apart, and the doc-ids check reads neither the rules files nor the 12 lines.
 
 ### D-091: The rules that a test can state have one
 
-Status: Accepted 2026-11-05 in #98.
+Status: Accepted 2026-11-05 in #98. Rules 2, 4 and 5 added in #495 (K-115).
 
-Rules 3, 6, 7 and 8 of "Rules that must hold" in AGENTS.md each have a test, so breaking one fails
-`npm test` and the pull request. `test/rules.test.ts` keeps one SHA-256 per entry of `MIGRATIONS`
-and compares them in order, so an edit, a reorder or a removal fails and a new migration appends one
-line, which the failure prints; it also fails on `req.query` outside a comment under `server/`. `test/chat.test.ts` sends the longest message and checks that the push payload is at most
-3,000 bytes with no envelope and no plain text. `test/github.test.ts` fails any `/api/github` answer
-that carries a GitHub token. Rules 1, 2, 4 and 5 hold for every future change, so no test states
-them in general. Why: a rule in prose depends on a reader (D-090).
+Rules 2 to 8 of "Rules that must hold" in AGENTS.md each have a test, so breaking one fails `npm
+test`. `test/rules.test.ts` keeps one SHA-256 per entry of `MIGRATIONS`, so an edit, a reorder or
+a removal fails and a new migration appends the line the failure prints. It fails on `req.query`
+outside a comment under `server/`, and on a `MessageMeta` or `DocMeta` field a sealed envelope does
+not sign. `test/rings.test.ts` fails a stream frame other than `ring`. `test/chat.test.ts` fails when
+a bootstrap changed after a test and its stamp did not, on a key copy for one person too many or
+too few, on a message before a removal's new key, and on a push payload over 3,000 bytes or with
+content. `test/github.test.ts` fails any `/api/github` answer with a token. Rule 1 needs judgment,
+so it stays prose. Why: a rule in prose depends on a reader (D-090).
 
-Cost: the hash covers the SQL without comments and spacing, so a comment fix passes, as would a
-change hidden in a comment that the SQL later reads; none does. An alias such as `const r = req;
+Cost: these test cases, not every future change. The stamp check sees only what the chat tests
+write, and misses a change undone within one test. The hash skips comments and spacing, so a change
+hidden in a comment the SQL later reads would pass; none does. An alias such as `const r = req;
 r.query` passes the text check. The token check sees only the routes the tests call.
 
 ### D-092: The agent pushes each run's branch and opens its draft
