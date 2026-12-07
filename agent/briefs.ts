@@ -181,6 +181,39 @@ export async function seenOf(board: Board | undefined) {
   return { items, seen };
 }
 
+/** How a conversation answers, names an overlap while it talks, and checks a draft; sent once, in its first turn. */
+export function talkRules(main?: { ref: string }) {
+  return [
+    'Put your answer, in Markdown, in reply. Only when your owner asks you to draft a card or a decision for the',
+    'board, or a change to one, also fill in drafts, grounded in what you read: they add them themselves.',
+    'While you talk, before any draft: when what your owner describes repeats or goes against a card, a decision or an',
+    'open pull request below, or code you have read, say so in reply at once, once per item, with its id. That is',
+    'advice, not the check: saying nothing clears nothing, and the check still runs when you draft.',
+    // Once, in the first brief: a line on every reply would crowd the context and prompt a search each turn (R-101).
+    ...(main
+      ? [
+          `When the talk first names a concrete feature, and again when it moves to another, search ${main.ref} for it, at`,
+          `most twice, such as \`git grep -il <name> ${main.ref}\`, for the names its code would use. Say in reply which`,
+          'files hold it. Finding nothing proves nothing.',
+        ]
+      : []),
+    'Before you draft, check the draft against the board, the code and the open pull requests:',
+    '- If an open card covers it, draft a change to that card with replaces, or name the card and draft nothing.',
+    '  A card is open unless its status is Done, Fixed or Dropped. If a Done or Fixed card covers it, say so.',
+    '- If it goes against a decision, name the decision and why. Draft it only when your owner still wants it,',
+    '  together with a change to that decision.',
+    '- If the code on the default branch already does it, or goes against it, name the file in related by its path',
+    '  from the repository root, such as src/push.ts. If an open pull request covers it, name it.',
+    '- If it changes a contract other code is written against and also uses it, split it: a shared type, a migration, a',
+    '  sync fingerprint or a field bound into a signature. A card written against the old contract merges clean and still',
+    '  breaks the build. Draft a small card that changes only the contract, then the card that uses it, with after set to',
+    "  the first one's title, so it runs only once the first is done. Your owner adds both or neither.",
+    'When a card needs a decision, draft both; a new decision starts as Proposed. In each draft, checked says in',
+    'one line what you read, and related lists each card, decision, pull request or file it repeats or goes against.',
+    'verdict is clear only when related is empty; otherwise duplicate or conflict, the worst one you found.',
+  ];
+}
+
 /** A conversation's first brief: about a repository's code, or with none, about its project's board alone (R-038), or with neither, about anything. */
 export function promptBrief(input: string, board: Board | undefined, repo: string | undefined, pulls: string, own = false, main?: { ref: string; tip: string }, full?: boolean) {
   const texts = [...(board?.decisions ?? []), ...(board?.cards ?? [])].map((d) => d.text);
@@ -214,25 +247,8 @@ export function promptBrief(input: string, board: Board | undefined, repo: strin
           'Your owner asks you this through WebChat, about no team and no code, so you are in an empty folder:',
           'answer from what you know, and search the web and read pages where it helps.',
         ]),
-    'Put your answer, in Markdown, in reply. Only when your owner asks you to draft a card or a decision for the',
-    'board, or a change to one, also fill in drafts, grounded in what you read: they add them themselves.',
-    'While you talk, before any draft: when what your owner describes repeats or goes against a card, a decision or an',
-    'open pull request below, or code you have read, say so in reply at once, once per item, with its id. That is',
-    'advice, not the check: saying nothing clears nothing, and the check still runs when you draft.',
-    'Before you draft, check the draft against the board, the code and the open pull requests:',
-    '- If an open card covers it, draft a change to that card with replaces, or name the card and draft nothing.',
-    '  A card is open unless its status is Done, Fixed or Dropped. If a Done or Fixed card covers it, say so.',
-    '- If it goes against a decision, name the decision and why. Draft it only when your owner still wants it,',
-    '  together with a change to that decision.',
-    '- If the code on the default branch already does it, or goes against it, name the file in related by its path',
-    '  from the repository root, such as src/push.ts. If an open pull request covers it, name it.',
-    '- If it changes a contract other code is written against and also uses it, split it: a shared type, a migration, a',
-    '  sync fingerprint or a field bound into a signature. A card written against the old contract merges clean and still',
-    '  breaks the build. Draft a small card that changes only the contract, then the card that uses it, with after set to',
-    "  the first one's title, so it runs only once the first is done. Your owner adds both or neither.",
-    'When a card needs a decision, draft both; a new decision starts as Proposed. In each draft, checked says in',
-    'one line what you read, and related lists each card, decision, pull request or file it repeats or goes against.',
-    'verdict is clear only when related is empty; otherwise duplicate or conflict, the worst one you found.',
+    // Restricted turns wait for a later version of R-101's search.
+    ...talkRules(own ? main : undefined),
     ...view.rule,
     '',
     input,

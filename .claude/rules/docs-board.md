@@ -40,3 +40,4 @@ docs/decisions.md that explains it.
 - A card whose `After:` line names a card not Done or Fixed waits; no page writes a status for the wait (R-048).
 - A card from the new card form goes on the board only through `addCard` when its owner presses Done (R-071).
 - A team's context library is its oldest doc whose sealed title says `context`, on the page and the agent alike. A skill counts only in the team owner's own newest revision of its section that says `approved`, read through `libraryOf` (D-198).
+- A conversation's rules go once, in `talkRules`, never on each reply; a terminal's session gets them on its first turn here (R-101, K-119).

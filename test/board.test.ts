@@ -826,6 +826,13 @@ describe('The board index a brief holds, in agent/briefs.ts (D-176)', async () =
     assert.ok(!promptBrief('Draft a card.', undefined, 'acme/app', '', true).includes('git show'), 'none without a fetch');
   });
 
+  test('an own turn searches the fetched ref once per topic while it talks, from its first brief only (R-101)', () => {
+    const main = { ref: 'origin/main', tip: '0123456789' };
+    assert.ok(promptBrief('Hi.', undefined, 'acme/app', '', true, main).includes('`git grep -il <name> origin/main`'));
+    assert.ok(!promptBrief('Hi.', undefined, 'acme/app', '', false, main).includes('git grep'), 'a restricted turn waits for a later version');
+    assert.ok(!promptBrief('Hi.', undefined, 'acme/app', '', true).includes('git grep'), 'none without a fetch');
+  });
+
   test('a brief holds in full only the items its text names, however their numbers are padded', () => {
     assert.deepEqual(namedIn('Does R-5 go against D-1?', texts), texts.slice(0, 2));
     assert.deepEqual(namedIn('Nothing named here.', texts), []);

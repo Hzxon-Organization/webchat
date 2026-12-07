@@ -98,9 +98,26 @@ budget, and as an index just over it. Run it on the default model of a card chec
 Done when its report sets the budget and the excerpt length, or shows that in-turn board tools are
 needed (D-206).
 
+### R-103: The board check's test set runs turns with tools in a fixture checkout
+
+Status: Idea. Proposed 2026-12-07 while building R-101.
+
+Why: every turn of `npm run eval:board` is talk-only, with no tool, so it measures the board and
+never the code (D-210). R-101's search and K-122's rules can only be measured with turns that read
+code, over more than one turn.
+
+Scope: a small fixture repository with a known main, its turns in the Claude Code adapter's own
+setup with tools, and none of the owner's settings, hooks, CLAUDE.md or MCP servers. Add cases
+where main already does what the talk describes, and a talk of several turns. The report adds
+whether the model named the existing file, before or only at the draft, its tool calls and each
+turn's time.
+
+Done when R-101's case runs and its report shows whether the search found the existing work, and
+how much it slowed the talk turns.
+
 ### R-101: The agent searches main once per topic while it talks
 
-Status: Idea. Proposed 2026-12-06.
+Status: In review. #501 sends the line; R-103's case, with a fixture checkout and tools, still measures it.
 
 Why: since #485 the model names an overlap as the talk shows one, but only with code it happened to
 read. Work main already does is still found only when the card is drafted, after the talk.
@@ -225,20 +242,8 @@ this for the board, but a draft written after it may carry no verdict.
 Fix: detect a compaction in the session's stream, if Claude Code marks one, and send the rules once
 on the next turn. Never repeat them on every reply.
 
-Done when R-098's test set shows whether rules fade in a long talk, and a turn after a compaction
-holds the same rules as a new session's, or the item is dropped.
-
-### K-119: A session resumed from a terminal gets no check rules
-
-Status: Idea. Found on 2026-12-05 while adding the early overlap note to the brief (D-206).
-
-Why: a terminal session picked in WebChat starts as already answered, so its first turn sends a
-reply, never `promptBrief`. The model gets the board as changed index lines, with neither the read
-rule nor the rules for checking a draft, so a draft it writes may carry no verdict.
-
-Fix: send the draft rules and `update.rule` on a resumed session's first turn.
-
-Done when a resumed session's first turn holds the same check rules as a new one's.
+Done when R-098's test set, with R-103's turns of several rounds and tools, shows whether rules fade
+in a long talk, and a turn after a compaction holds the same rules as a new session's, or the item is dropped.
 
 ### K-80: A reverted run's card stays Done
 
@@ -733,3 +738,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-106: `test/agent.test.ts` loads every `test/agent*.ts` with a default export, sorted by name, each in a suite of its own, and sets up the shared accounts before them, so a new module edits no list and any one runs alone | #493 |
 | K-115: Rules 2, 4 and 5 have tests. Rule 2 changes each signed field of a sealed message and doc. Rule 4 checks the stream's bytes and, after each chat test, that a change in a bootstrap changed the stamp. Rule 5 adds a key copy for one person too many and too few to the chat tests | #495 |
 | R-100: CI holds `checkBrief` and `promptBrief` to a byte budget on the test set's board, in `test/board.test.ts` (D-212) | #496 |
+| K-119: A session resumed from a terminal gets a first brief's rules on its first turn here, once (R-101) | #501 |

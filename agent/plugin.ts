@@ -29,7 +29,7 @@ import { messageOf, REQUEST_TTL_MS, Runs, type Runner, type RunResult } from './
 import { type AgentStatus, type Answer, type Asked, type Filed, type Overlap, type Place, type Planned, type PluginOptions, type Pull, type PullView, type Watched, type Who } from './pluginTypes.ts';
 import { cardKey, choiceOf, choosers, overlaps, stackedLine, type Pull as Footprint } from '../shared/overlap.ts';
 import { ANSWER, CHECK, REPLY, TALK } from './pluginSchemas.ts';
-import { OWNER, TEAMMATES, afterReads, boardBrief, cardAsk, checkBrief, fence, fitsInFull, fixBrief, goBrief, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, workBrief } from './briefs.ts';
+import { OWNER, TEAMMATES, afterReads, boardBrief, cardAsk, checkBrief, fence, fitsInFull, fixBrief, goBrief, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, talkRules, workBrief } from './briefs.ts';
 import { codePaths, draftsOf, formDrafts, line, strings } from './drafts.ts';
 import { freeLock, markOf, noCopy, projectOf, spaceMarkOf, readState, shown, takeLock, writeState } from './pluginFiles.ts';
 export { line } from './drafts.ts';
@@ -1362,9 +1362,12 @@ export class Plugin {
     // A reply in a session that started in full holds what changed in full too, while it fits (D-206).
     if (!resume) conversation.full = fitsInFull(items.map((c) => c.text)) || undefined;
     const update = resume ? boardBrief(changed, input, 'Cards and decisions that changed on the board since', !!conversation.full && fitsInFull(changed)) : undefined;
+    // A terminal's session starts as answered, so its first turn here is a reply: it gets the rules a first brief holds, once (K-119).
+    const rules = update && conversation.resumed && !conversation.seen ? [...talkRules(fetchedBase), ...update.rule, ''] : [];
     const message = update
       ? [
           ...(moved ? [moved, ''] : []),
+          ...rules,
           `Your owner replies:\n\n${input}`,
           ...(update.named.length ? ['', fence('The board items your owner names', update.named)] : []),
           ...(changed.length ? ['', update.part] : []),
