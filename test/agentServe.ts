@@ -13,7 +13,7 @@ import { Plugin } from '../agent/plugin.ts';
 import { REQUEST_TTL_MS } from '../agent/runs.ts';
 import { TALK_ONLY } from '../agent/conversations.ts';
 import { newKeyId, newPairingCode, pairingId, openPicks, textHash, permitHash, type MessageContent } from '../shared/e2ee.ts';
-import { briefText, harnessRow, LIMITS, type CardDraftDTO, type RunReport, type CreateProjectResponse, type PermitDTO, type PromptDTO, type RunRequest, type SetupChoice } from '../shared/types.ts';
+import { briefText, harnessRow, LIMITS, TERMINAL, type CardDraftDTO, type RunReport, type CreateProjectResponse, type PermitDTO, type PromptDTO, type RunRequest, type SetupChoice } from '../shared/types.ts';
 import { FAKE_CLAUDE, FAKE_CODEX } from './fakes.ts';
 import { sh, git, connect, disconnect, FAKE_GH, newChatKey, withEnv, setEnv, waitFor, approve, clearLine, K7 } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
@@ -688,6 +688,19 @@ export default function serveTests(w: World) {
         // Not in a restricted run: the session is hers, with her setup.
         await tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, harness: 'Claude Code', resume: terminal }, 'Go on.');
         assert.match((await w.alice.sync()).find((m) => m.content?.prompt?.kind === 'failed')?.content?.text ?? '', /only in your own setup/);
+        // While it waits for a later version, the agent lists no session and resumes none.
+        TERMINAL.on = false;
+        try {
+          await w.alice.send(direct, { text: 'Sessions', sessions: { repo: 'acme/app', sentAt: Date.now() } });
+          await Promise.all((await plugin.client!.sync()).map((m) => plugin.handle(m)));
+          assert.ok(!(await w.alice.sync()).some((m) => m.content?.sessionList), 'no list');
+          const before = (await turns()).length;
+          await tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, own: true, harness: 'Claude Code', resume: terminal }, 'Go on.');
+          assert.equal((await turns()).length, before, 'no turn');
+          assert.match((await w.alice.sync()).find((m) => m.content?.prompt?.kind === 'failed')?.content?.text ?? '', /waits for a later version/);
+        } finally {
+          TERMINAL.on = true;
+        }
 
         // The box's lists (D-195): the folder's files, folders first, and the commands its last turn of each harness offered.
         await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
