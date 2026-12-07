@@ -1199,18 +1199,21 @@ apart, and the doc-ids check reads neither the rules files nor the 12 lines.
 
 ### D-091: The rules that a test can state have one
 
-Status: Accepted 2026-11-05 in #98.
+Status: Accepted 2026-11-05 in #98. Rules 2, 4 and 5 added in #495 (K-115).
 
-Rules 3, 6, 7 and 8 of "Rules that must hold" in AGENTS.md each have a test, so breaking one fails
-`npm test` and the pull request. `test/rules.test.ts` keeps one SHA-256 per entry of `MIGRATIONS`
-and compares them in order, so an edit, a reorder or a removal fails and a new migration appends one
-line, which the failure prints; it also fails on `req.query` outside a comment under `server/`. `test/chat.test.ts` sends the longest message and checks that the push payload is at most
-3,000 bytes with no envelope and no plain text. `test/github.test.ts` fails any `/api/github` answer
-that carries a GitHub token. Rules 1, 2, 4 and 5 hold for every future change, so no test states
-them in general. Why: a rule in prose depends on a reader (D-090).
+Rules 2 to 8 of "Rules that must hold" in AGENTS.md each have a test, so breaking one fails `npm
+test`. `test/rules.test.ts` keeps one SHA-256 per entry of `MIGRATIONS`, so an edit, a reorder or
+a removal fails and a new migration appends the line the failure prints. It fails on `req.query`
+outside a comment under `server/`, and on a `MessageMeta` or `DocMeta` field a sealed envelope does
+not sign. `test/rings.test.ts` fails a stream frame other than `ring`. `test/chat.test.ts` fails when
+a bootstrap changed after a test and its stamp did not, on a key copy for one person too many or
+too few, on a message before a removal's new key, and on a push payload over 3,000 bytes or with
+content. `test/github.test.ts` fails any `/api/github` answer with a token. Rule 1 needs judgment,
+so it stays prose. Why: a rule in prose depends on a reader (D-090).
 
-Cost: the hash covers the SQL without comments and spacing, so a comment fix passes, as would a
-change hidden in a comment that the SQL later reads; none does. An alias such as `const r = req;
+Cost: these test cases, not every future change. The stamp check sees only what the chat tests
+write, and misses a change undone within one test. The hash skips comments and spacing, so a change
+hidden in a comment the SQL later reads would pass; none does. An alias such as `const r = req;
 r.query` passes the text check. The token check sees only the routes the tests call.
 
 ### D-092: The agent pushes each run's branch and opens its draft
@@ -2922,11 +2925,12 @@ Instead of: staying a personal repository, which kept the manual Update branch o
 
 ### D-205: A pull request joins the merge queue when it is marked ready
 
-Status: Accepted 2026-12-05 in #472. Changed in #480 (K-116): an event policy allows the trigger, and the key lives in a main-only environment.
+Status: Accepted 2026-12-05 in #472. Changed in #480 (K-116): an event policy allows the trigger, and the key lives in a main-only environment. Changed in #499: a push after a conflict queues again.
 
 `auto-queue.yml` runs `gh pr merge --auto --squash` when a pull request of this repository is
-marked ready, so marking it ready is the owner's go. A fork's pull request is never queued, because
-main needs no approval. It acts with a GitHub App's token, from `QUEUE_APP_CLIENT_ID` and
+marked ready, so marking it ready is the owner's go. The queue drops a pull request with a conflict
+and turns auto-merge off, so a push to a ready one queues it again when the queue's last word on it
+was that conflict. A fork's pull request is never queued, because main needs no approval. It acts with a GitHub App's token, from `QUEUE_APP_CLIENT_ID` and
 `QUEUE_APP_PRIVATE_KEY`: GitHub starts no workflow for what `GITHUB_TOKEN` causes, so the queue's
 checks, main's deploy (D-170) and Release Please would not run. It runs on `pull_request_target`,
 which an Actions event policy must allow on a public repository, so main's copy holds the key.
@@ -3019,3 +3023,15 @@ Cost: a deploy starts up to 2 minutes after CI passes. A caller without a token 
 hour from GitHub and the timer uses 30, so a deploy by hand still fits; when GitHub is down,
 nothing deploys.
 Instead of: moving the runner, whose LXD, registration and shared folder the owner keeps for nothing else.
+
+### D-212: CI holds the briefs to a byte budget on the test set's board
+
+Status: Accepted 2026-12-07 in #496, for R-100.
+
+`test/board.test.ts` builds the check and draft briefs, with the board in full and as an index, on
+D-210's board, as `npm run eval:board` builds them. It fails when one holds more bytes than
+`BRIEF_BYTES` allows. Each budget is the brief's size when it was set, so any growth fails.
+Why: the briefs are what the model reads in every turn, and D-206's longer index lines went
+unnoticed. Cost: a pull request that grows a brief raises its budget by hand, and a shrink leaves
+slack until someone lowers it. The test measures size, never what the model does: only the eval does.
+Instead of: running the eval in CI, which calls a paid model on every pull request.
