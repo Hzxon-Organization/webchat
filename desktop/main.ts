@@ -24,9 +24,10 @@ if (port) app.commandLine.appendSwitch('remote-debugging-port', port);
 // The agent's folder and socket, as agent/index.ts finds them.
 const home = process.env.WEBCHAT_AGENT_HOME ?? path.join(os.homedir(), '.webchat');
 const repo = path.join(app.getAppPath(), '..');
-const socket = process.env.WEBCHAT_SOCKET ?? agentSocket(home);
+// Read at each connection: on Windows the agent names its pipe anew at each start (K-98).
+const socket = () => process.env.WEBCHAT_SOCKET ?? agentSocket(home);
 // The channel would retry in silence forever.
-const unreachable = socketProblem(socket, process.platform);
+const unreachable = socketProblem(socket(), process.platform);
 if (unreachable) console.error(unreachable);
 const agent = new AppAgent({
   // The release's agent program for this system, which the build puts beside the app; for work on the app, the repository's.
