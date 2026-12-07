@@ -105,11 +105,16 @@ Status: Idea. Proposed 2026-12-06.
 Why: since #485 the model names an overlap as the talk shows one, but only with code it happened to
 read. Work main already does is still found only when the card is drafted, after the talk.
 
-Scope: a line in the brief, only where it names a ref: when the talk first names a concrete
-feature, and again when it moves to another, at most two searches of that ref, such as
-`git grep -il <name> origin/main`, for the names the code would use. The reply says which files
-hold it, and that finding nothing proves nothing. A D-206 change, and a case in R-098's test set,
-which needs a fixture checkout and a turn with tools: the test set's turns have none (D-210).
+Scope: own setup only, where the first brief names the fetched ref (D-207). Restricted turns wait
+for a later version. One line in the first brief, never repeated on replies: when the talk first
+names a concrete feature, and again when it moves to another, at most two searches of that ref,
+such as `git grep -il <name> origin/main`, for the names the code would use. The reply says which
+files hold it, and that finding nothing proves nothing. A rule repeated on each reply would crowd
+the context with copies and prompt a search every turn. The same change fixes K-119, so a session
+resumed from a terminal gets the line once too. A compacted session loses it, as it loses the board
+(K-122). A D-206 change, and a case in R-098's test set, which needs a fixture checkout and a turn
+with tools: the test set's turns have none (D-210). Test it against a list of main's file paths in
+the first brief, which gives a map with no search round but costs bytes in every session (R-100).
 
 Done when R-098's test set shows the search catches existing work early without slowing talk turns much, or
 shows it does not, and the item is dropped.
@@ -207,6 +212,21 @@ new folder by cloning: the owner clones a project's repository on a laptop from 
 Done when: cloning works from the window, signed, and the rules files name the new fields.
 
 ## Known issues
+
+### K-122: A compacted session loses the first brief's rules
+
+Status: Idea. Found on 2026-12-07 while scoping R-101.
+
+Why: a talk sends its rules once, in `promptBrief`, and each reply resumes the same Claude Code
+session with only what changed. When Claude Code compacts a long talk, the board, the check rules
+and R-101's search line may be summarized away, and nothing under `agent/` notices. D-206 accepts
+this for the board, but a draft written after it may carry no verdict.
+
+Fix: detect a compaction in the session's stream, if Claude Code marks one, and send the rules once
+on the next turn. Never repeat them on every reply.
+
+Done when R-098's test set shows whether rules fade in a long talk, and a turn after a compaction
+holds the same rules as a new session's, or the item is dropped.
 
 ### K-119: A session resumed from a terminal gets no check rules
 
