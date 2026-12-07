@@ -676,9 +676,15 @@ export default function serveTests(w: World) {
         const listed = (await w.alice.sync()).find((m) => m.senderId === agent.id && m.content?.sessionList)!;
         assert.equal(listed.kind, 'sync', 'the list is quiet');
         assert.deepEqual(listed.content!.sessionList, { to: listAsk.clientId, repo: 'acme/app', harness: 'Claude Code', sessions: [{ id: terminal, title: 'Why are sums off?', at: listed.content!.sessionList!.sessions[0]!.at }] });
-        await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Going on."}', FAKE_CLAUDE_COMMIT: '0' }, () => tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, own: true, harness: 'Claude Code', resume: terminal }, 'Go on.'));
+        const goOn = await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Going on."}', FAKE_CLAUDE_COMMIT: '0' }, () => tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, own: true, harness: 'Claude Code', resume: terminal }, 'Go on.'));
         const resumedTurn = await lastTurn();
         assert.deepEqual([flagOf(resumedTurn.args, '--resume'), resumedTurn.cwd, resumedTurn.args.includes('--restricted')], [terminal, await fs.realpath(project), false], 'it resumes the session in her folder, in her own setup');
+        // Its first turn here is a reply, yet it gets a first brief's rules once: the check, the read rule and the search (K-119, R-101).
+        const firstRules = ['Before you draft, check the draft', 'The board below is an index', 'git grep -il <name> origin/main'];
+        assert.deepEqual(firstRules.map((rule) => resumedTurn.input.includes(rule)), [true, true, true], 'its first turn holds the rules');
+        await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Still on."}', FAKE_CLAUDE_COMMIT: '0' }, () => tell({ kind: 'reply', to: goOn, sentAt: Date.now() }, 'And then?'));
+        const nextTurn = await lastTurn();
+        assert.ok(nextTurn.input.includes('And then?') && firstRules.every((rule) => !nextTurn.input.includes(rule)), 'a later reply never repeats them');
         // Not in a restricted run: the session is hers, with her setup.
         await tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, harness: 'Claude Code', resume: terminal }, 'Go on.');
         assert.match((await w.alice.sync()).find((m) => m.content?.prompt?.kind === 'failed')?.content?.text ?? '', /only in your own setup/);

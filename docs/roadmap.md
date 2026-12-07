@@ -100,7 +100,7 @@ needed (D-206).
 
 ### R-101: The agent searches main once per topic while it talks
 
-Status: Idea. Proposed 2026-12-06.
+Status: In review. #501 sends the line; R-098's case, with a fixture checkout and tools, still measures it.
 
 Why: since #485 the model names an overlap as the talk shows one, but only with code it happened to
 read. Work main already does is still found only when the card is drafted, after the talk.
@@ -227,18 +227,6 @@ on the next turn. Never repeat them on every reply.
 
 Done when R-098's test set shows whether rules fade in a long talk, and a turn after a compaction
 holds the same rules as a new session's, or the item is dropped.
-
-### K-119: A session resumed from a terminal gets no check rules
-
-Status: Idea. Found on 2026-12-05 while adding the early overlap note to the brief (D-206).
-
-Why: a terminal session picked in WebChat starts as already answered, so its first turn sends a
-reply, never `promptBrief`. The model gets the board as changed index lines, with neither the read
-rule nor the rules for checking a draft, so a draft it writes may carry no verdict.
-
-Fix: send the draft rules and `update.rule` on a resumed session's first turn.
-
-Done when a resumed session's first turn holds the same check rules as a new one's.
 
 ### K-80: A reverted run's card stays Done
 
@@ -733,3 +721,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-106: `test/agent.test.ts` loads every `test/agent*.ts` with a default export, sorted by name, each in a suite of its own, and sets up the shared accounts before them, so a new module edits no list and any one runs alone | #493 |
 | K-115: Rules 2, 4 and 5 have tests. Rule 2 changes each signed field of a sealed message and doc. Rule 4 checks the stream's bytes and, after each chat test, that a change in a bootstrap changed the stamp. Rule 5 adds a key copy for one person too many and too few to the chat tests | #495 |
 | R-100: CI holds `checkBrief` and `promptBrief` to a byte budget on the test set's board, in `test/board.test.ts` (D-212) | #496 |
+| K-119: A session resumed from a terminal gets a first brief's rules on its first turn here, once (R-101) | #501 |
