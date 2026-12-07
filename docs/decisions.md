@@ -2924,11 +2924,12 @@ Instead of: staying a personal repository, which kept the manual Update branch o
 
 ### D-205: A pull request joins the merge queue when it is marked ready
 
-Status: Accepted 2026-12-05 in #472. Changed in #480 (K-116): an event policy allows the trigger, and the key lives in a main-only environment.
+Status: Accepted 2026-12-05 in #472. Changed in #480 (K-116): an event policy allows the trigger, and the key lives in a main-only environment. Changed in #499: a push after a conflict queues again.
 
 `auto-queue.yml` runs `gh pr merge --auto --squash` when a pull request of this repository is
-marked ready, so marking it ready is the owner's go. A fork's pull request is never queued, because
-main needs no approval. It acts with a GitHub App's token, from `QUEUE_APP_CLIENT_ID` and
+marked ready, so marking it ready is the owner's go. The queue drops a pull request with a conflict
+and turns auto-merge off, so a push to a ready one queues it again when the queue's last word on it
+was that conflict. A fork's pull request is never queued, because main needs no approval. It acts with a GitHub App's token, from `QUEUE_APP_CLIENT_ID` and
 `QUEUE_APP_PRIVATE_KEY`: GitHub starts no workflow for what `GITHUB_TOKEN` causes, so the queue's
 checks, main's deploy (D-170) and Release Please would not run. It runs on `pull_request_target`,
 which an Actions event policy must allow on a public repository, so main's copy holds the key.

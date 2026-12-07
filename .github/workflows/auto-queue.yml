@@ -1,17 +1,48 @@
-# Puts a pull request into the merge queue when it is marked ready (D-205).
+# Puts a pull request into the merge queue when it is marked ready, and again when a push follows
+# the queue dropping it for a merge conflict (D-205).
 name: auto-queue
 
 on:
   # pull_request_target runs main's copy of this file with the secrets, and checks out nothing.
   pull_request_target:
-    types: [ready_for_review]
+    types: [ready_for_review, synchronize]
 
 permissions: {}
 
 jobs:
+  # The queue drops a pull request with a conflict and turns auto-merge off. The push that fixes the
+  # conflict sends no ready_for_review, so it queues again only when the queue's last word was that.
+  conflict:
+    if: >-
+      github.event.action == 'synchronize' && !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      requeue: ${{ steps.last.outputs.requeue }}
+    steps:
+      - id: last
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          last=$(gh api graphql -F owner="${REPO%/*}" -F name="${REPO#*/}" -F pr="$PR" -f query='
+            query($owner: String!, $name: String!, $pr: Int!) {
+              repository(owner: $owner, name: $name) { pullRequest(number: $pr) {
+                timelineItems(last: 1, itemTypes: [ADDED_TO_MERGE_QUEUE_EVENT, REMOVED_FROM_MERGE_QUEUE_EVENT]) {
+                  nodes { ... on RemovedFromMergeQueueEvent { reason } } } } } }' \
+            -q '.data.repository.pullRequest.timelineItems.nodes[0].reason // ""')
+          echo "requeue=$([ "$last" = merge_conflict ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
   queue:
+    needs: conflict
     # A fork's pull request needs no approval to merge, so only branches of this repository queue.
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: >-
+      !cancelled() && github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.action == 'ready_for_review' || needs.conflict.outputs.requeue == 'true')
     # Only main may use this environment, and it holds the App's key, so a workflow on a branch
     # cannot read it. pull_request_target runs as main, so this job passes (K-116).
     environment: queue
