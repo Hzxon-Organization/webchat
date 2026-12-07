@@ -14,7 +14,7 @@ import { newPairingCode, readLive, readMessage } from '../shared/e2ee.ts';
 import type { CreateProjectResponse, MessageDTO } from '../shared/types.ts';
 import { approve, KDF_ROUNDS, newChatKey, PASSWORD, waitFor, type World } from './agentHelpers.ts';
 
-export function channelTests(w: World) {
+export default function channelTests(w: World) {
   test('a message the page hands over through the app starts its turn at once and runs once, is refused as the server’s copy would be, and the agent’s messages, steps and text come straight back (R-077, R-080)', { timeout: 60_000 }, async () => {
     const owner = await AgentClient.signUp(path.join(w.home, 'gina.json'), { server: w.baseUrl, username: 'gina', password: PASSWORD, kdfIterations: KDF_ROUNDS }, 'Gina', 'friends-only');
     const dataDir = path.join(w.home, 'paged', 'laptop');

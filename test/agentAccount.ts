@@ -10,7 +10,7 @@ import { newPairingCode } from '../shared/e2ee.ts';
 import { KDF_ROUNDS, PASSWORD, approve } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
 
-export function accountTests(w: World) {
+export default function accountTests(w: World) {
   test('goes when its owner deletes their account (R-030)', async () => {
     const dave = await AgentClient.signUp(path.join(w.home, 'dave.json'), { server: w.baseUrl, username: 'dave', password: PASSWORD, kdfIterations: KDF_ROUNDS }, 'Dave', 'friends-only');
     const code = newPairingCode();

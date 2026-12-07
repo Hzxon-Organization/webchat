@@ -16,7 +16,7 @@ import { type AskDTO, type CreateProjectResponse, type SetupChoice } from '../sh
 import { sh, git, connect, newChatKey, approve, waitFor } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
 
-export function connectTests(w: World) {
+export default function connectTests(w: World) {
   test('connects a folder only on its owner\'s signed approval, within 10 minutes and once (D-153)', { timeout: 60_000 }, async () => {
     const dataDir = path.join(w.home, 'connector', 'laptop');
     const folder = path.join(w.home, 'connector-app');
