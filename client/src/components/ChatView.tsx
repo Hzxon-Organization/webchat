@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from 'react';
 import type { QuotedMessage } from '../../../shared/e2ee';
 import { githubCardEvent } from '../../../shared/github';
-import { FILE_EXTENSIONS, FILE_TYPE_LIST, isPhotoType, LIMITS, RUN_PICKUP_MS, type CardNoteDTO, type FileDTO, type GithubCardDTO, type PullCardDTO, type PullEvent, type RunReport, type RunRequest, type UserDTO } from '../../../shared/types';
+import { FILE_EXTENSIONS, FILE_TYPE_LIST, GROUPS, isPhotoType, LIMITS, RUN_PICKUP_MS, type CardNoteDTO, type FileDTO, type GithubCardDTO, type PullCardDTO, type PullEvent, type RunReport, type RunRequest, type UserDTO } from '../../../shared/types';
 import { mentioned, ownAgents, seatFor } from '../agents';
 import { firstEmoji } from '../chatText';
 import { holdReloadWhile } from '../build';
@@ -928,12 +928,12 @@ function Composer({ conversationId, addressee, blockedReason, replyTo, onCancelR
     // quote go with the text, or with the file when it comes alone.
     const alone = !text.trim();
     // The user's own agent answers their mention in a chat it is in (R-078, D-169); a teammate's agent
-    // in the chat gives a talk-only answer (R-079).
+    // in the chat gives a talk-only answer (R-079). Both wait for a later version behind `GROUPS`.
     const { conversations, users, me } = store.get();
     const chat = conversations[conversationId]!;
     const own = ownAgents(users, me?.id);
     const theirs = chat.members.map((m) => users[m.userId]).filter((u) => u && u.agentOwner !== null && u.agentOwner !== me?.id && !u.deleted) as UserDTO[];
-    const agent = chat.type !== 'direct' && !alone ? mentioned(text, [...own, ...theirs]) : undefined;
+    const agent = GROUPS.on && chat.type !== 'direct' && !alone ? mentioned(text, [...own, ...theirs]) : undefined;
     if (agent && !chat.members.some((m) => m.userId === agent.id)) {
       setNotMember(`${agent.displayName} is not in this ${chat.type}, so it cannot answer. Add it as a member first, then send again.`);
       return;

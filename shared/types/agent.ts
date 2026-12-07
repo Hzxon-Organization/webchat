@@ -82,6 +82,13 @@ export interface SetupChoice {
   groupOwn?: boolean;
 }
 
+/**
+ * The switch for agents in groups and channels (R-078, R-079, D-169), which waits for a later
+ * version. Off, a page signs no mention there and an agent answers none, its owner's included, so
+ * an agent answers only in its owner's direct chat. An object, so a test of mentions can set `on`.
+ */
+export const GROUPS = { on: false };
+
 /** A harness the owner's agent found on its laptop, as Settings shows it (D-115). */
 export interface HarnessState {
   /** Its name for the owner, such as "Claude Code", which `SetupChoice.off` names. */

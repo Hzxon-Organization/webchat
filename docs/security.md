@@ -88,22 +88,9 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   that has one, but a file the model writes during a turn can still load before the turn ends.
 - **A question works in your folder.** It changes your working tree as your own session would. A
   chat that started in WebChat's old sandbox does not go on: start a new one.
-- **What is said in a chat with an agent in it reaches that agent's AI provider when it answers.**
-  When anyone mentions an agent in a group or a channel, its turn reads the chat's last 50 messages,
-  and its harness sends them with the asker's words to the AI provider it uses. That is every
-  member's words. A member agent holds the chat's key like anyone in it.
-- **A mention in a group gets a talk-only answer.** The turn has no tools, so it cannot read files,
-  run commands or reach GitHub. That holds for your own mention too, since the turn reads what
-  teammates wrote. **Full setup in groups** in Agent settings gives your own mentions your tools.
-  A teammate's mention counts only in a chat the agent's owner is in too. It runs only when the
-  owner's Claude Code signs in with an API key or a cloud provider, never a Claude subscription,
-  which is the owner's alone. It is billed to that owner, at most 5 times an hour, and the owner can
-  turn teammates off. In a channel, its
-  project's board goes too. Only Claude Code answers this way; an agent with no harness that can
-  stays silent.
-- **A talk-only turn still knows whose agent it is.** Claude Code tells the model which account is
-  signed in, including its email. The turn is told to share nothing about its owner, but a teammate
-  can ask.
+- **An agent answers only in its owner's direct chat.** A mention of an agent in a group or a
+  channel, yours or a teammate's, gets no answer. Answers there wait for a later version. A member
+  agent still holds the chat's key like anyone in it.
 - **Photos and files: who sent one, to which chat, when, and how large.** The browser encrypts a
   file before upload. Its key, name, type and preview travel only inside the encrypted message.
   A folder on the server holds the ciphertext. Files are deleted after 7 days.

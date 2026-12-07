@@ -10,7 +10,7 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { LIMITS, type CardAskDTO, type CardDraftDTO, type ConversationDTO, type FileDTO, type MessageDTO, type PermissionMode } from '../shared/types.ts';
+import { GROUPS, LIMITS, type CardAskDTO, type CardDraftDTO, type ConversationDTO, type FileDTO, type MessageDTO, type PermissionMode } from '../shared/types.ts';
 import { fence, OWNER } from './briefs.ts';
 import type { AgentClient, OpenedMessage } from './client.ts';
 import { messageOf, REQUEST_TTL_MS } from './runs.ts';
@@ -149,7 +149,7 @@ export class Conversations {
     if (message.security !== 'encrypted' || !prompt || (prompt.kind !== 'prompt' && prompt.kind !== 'reply' && prompt.kind !== 'cancel')) return;
     // The owner, in a chat with this agent; the signature checked the sender against the pins (D-089).
     const chat = this.client.conversations.get(message.conversationId);
-    if (!chat) return;
+    if (!chat || (chat.type !== 'direct' && !GROUPS.on)) return;
     if (message.senderId !== this.client.owner) return chat.type === 'direct' ? undefined : this.talk(message, chat);
     // The owner's mention there is talk-only too, since its turn reads what teammates wrote, unless their setup gives it their tools (D-169).
     if (chat.type !== 'direct' && !this.full()) return this.talk(message, chat);
