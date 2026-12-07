@@ -3018,3 +3018,15 @@ Cost: a deploy starts up to 2 minutes after CI passes. A caller without a token 
 hour from GitHub and the timer uses 30, so a deploy by hand still fits; when GitHub is down,
 nothing deploys.
 Instead of: moving the runner, whose LXD, registration and shared folder the owner keeps for nothing else.
+
+### D-212: CI holds the briefs to a byte budget on the test set's board
+
+Status: Accepted 2026-12-07 in #496, for R-100.
+
+`test/board.test.ts` builds the check and draft briefs, with the board in full and as an index, on
+D-210's board, as `npm run eval:board` builds them. It fails when one holds more bytes than
+`BRIEF_BYTES` allows. Each budget is the brief's size when it was set, so any growth fails.
+Why: the briefs are what the model reads in every turn, and D-206's longer index lines went
+unnoticed. Cost: a pull request that grows a brief raises its budget by hand, and a shrink leaves
+slack until someone lowers it. The test measures size, never what the model does: only the eval does.
+Instead of: running the eval in CI, which calls a paid model on every pull request.

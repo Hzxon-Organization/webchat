@@ -837,4 +837,25 @@ describe('The board index a brief holds, in agent/briefs.ts (D-176)', async () =
     assert.match(read, /hold "sums"[^]*D-1 \(Accepted 2026-11-04\): Sums stay exact\n  Why: money\.\nR-005 \(Ready\): Photos/);
     assert.match(boardRead(texts, ['K-9'], [], true), /None of the ids you asked for is on the board\.[^]*That is the last read/);
   });
+
+  // The bytes each brief may hold on the test set's board, as `npm run eval:board` builds it. Raise one
+  // only on purpose, after running that eval, since it is the only check of what the model does with it.
+  const BRIEF_BYTES = { checkFull: 6439, checkIndex: 5398, draftFull: 8037, draftIndex: 6996 };
+
+  test('each brief stays within its byte budget on the test set board (R-100)', async () => {
+    const { cardAsk } = await import('../agent/briefs.ts');
+    const { cardText } = await import('../shared/board.ts');
+    const { CARDS, CASES, DECISIONS } = await import('../scripts/board-evals-cases.ts');
+    const c = CASES[0]!;
+    const card = cardText('R-20', c.title, 'Ready', c.body);
+    const board = { project: 'Rantang', decisions: DECISIONS.map((text) => ({ text, doc: 'd', section: 's' })), cards: CARDS.map((text) => ({ text, doc: 'r', section: 's' })) };
+    const place = { branch: 'agent/r-20', worktree: '/w', base: 'origin/main', tip: '0'.repeat(40) };
+    const check = (full: boolean) => checkBrief('R-20', place, card, DECISIONS, [...CARDS, card], full);
+    const draft = (full: boolean) => `${promptBrief('Draft this card for the board.', board, undefined, '', false, undefined, full)}\n\n${cardAsk({ kind: 'R', title: c.title, body: c.body })}`;
+    const bytes = { checkFull: check(true), checkIndex: check(false), draftFull: draft(true), draftIndex: draft(false) };
+    for (const [name, brief] of Object.entries(bytes)) {
+      const [got, budget] = [Buffer.byteLength(brief), BRIEF_BYTES[name as keyof typeof BRIEF_BYTES]];
+      assert.ok(got <= budget, `The ${name} brief holds ${got} bytes, past its budget of ${budget}. Run npm run eval:board, then raise BRIEF_BYTES on purpose.`);
+    }
+  });
 });

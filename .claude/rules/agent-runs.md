@@ -45,6 +45,7 @@ docs/decisions.md that explains it.
 - A folder picked through `pick` or `webchat-agent connect` only files a connect request. The approval must repeat the repository and folder the owner saw, within 10 minutes, or it changes nothing (D-153).
 - The keyholder clones only on its owner's signed clone message in their direct chat, within 10 minutes, once, only a repository a project of the owner and the agent links, and only into the clone root or a folder picked in the laptop's own folder window, never a path a message names. A picked checkout counts only when its origin is that repository (D-108).
 - A check or conversation brief holds the whole board in full only while it fits `BOARD.budget`, and a reply only in a session whose first brief did. Otherwise it holds `boardIndex` lines, and in full only what `namedIn` finds or a `read` asks for, through `afterReads`, at most twice (D-176, D-206).
+- A change that grows a brief fails `test/board.test.ts` until it raises `BRIEF_BYTES`; run `npm run eval:board` before raising it (D-212).
 - Rerun `npm run eval:board` before and after changing a check's brief, `BOARD` or the draft filters, and put both reports in the pull request; its board's cases keep their known answers (D-210).
 - An agent never writes the board. The owner's page writes its card drafts, and a change only while the card's text still has the hash the draft names (D-104).
 - A conversation's brief holds only the board named in the signed prompt, never every project the agent is in: anyone can add an agent to their project (D-104).

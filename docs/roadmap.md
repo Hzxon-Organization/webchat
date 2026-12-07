@@ -131,21 +131,6 @@ which needs a fixture checkout and a turn with tools: the test set's turns have 
 Done when R-098's test set shows the search catches existing work early without slowing talk turns much, or
 shows it does not, and the item is dropped.
 
-### R-100: CI holds the briefs to a byte budget, and an eval guards them
-
-Status: Idea. Proposed 2026-12-05, from a look at how T3 Code checks its model-facing text.
-
-Why: the briefs in `agent/briefs.ts` are the text a model acts on, yet nothing fails when they
-grow or when a wording change makes the model worse. D-206's excerpts made every index line longer,
-and no check noticed. R-098's `npm run eval:board` (D-210) reruns the board check, with the case of
-a card whose text tells the model to say clear, but only when someone runs it.
-
-Scope: a test that builds `checkBrief` and `promptBrief` for a fixed board and fails when their
-bytes pass a number kept in the repository, which a pull request raises only on purpose. Evals call
-a paid model, so CI runs only the budget.
-
-Done when a brief that grows fails CI.
-
 ### R-093: A card run loads the team's context
 
 Status: Idea. Proposed 2026-12-04 in #446.
@@ -758,3 +743,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-121: The new card form gets a draft for a duplicate too, with its verdict and the card that covers it | #489 |
 | K-107: Both flakes were fixed before the claim: the K-66 test catches its windows' late `serve()` rejection, which failed the whole file, not the 15 s limit (#171), and the e2ee test flips a ciphertext character that always carries data (#194). No ci.yml run on main has failed since | #171, #194, #490 |
 | K-114: The client typechecks against `es2022` plus `findLast` and `findLastIndex`, so `toSorted` and the other array methods iOS before 16 lacks fail typecheck (D-052) | #494 |
+| R-100: CI holds `checkBrief` and `promptBrief` to a byte budget on the test set's board, in `test/board.test.ts` (D-212) | #496 |
