@@ -3104,6 +3104,20 @@ in D-214's talks, R-101's line still sent both models to grep main in every turn
 in 17 of 18 against 18 without a board; with no line, 10 of 18 against 17. Turns took 6 s more.
 Instead of: a bigger budget, which nothing has measured yet.
 
+### D-218: A merged revert reopens the run's card
+
+Status: Accepted 2026-12-08 in #513, for K-80. It changes D-118.
+
+The owner's agent keeps each merged run's pull request and merge commit in `merged.json` for 90
+days. Every 10 minutes, one search a repository lists merged pull requests whose body says
+`Reverts repo#N` or `This reverts commit <sha>` of one of them. It then sends a `reverted` report
+on that run's request, naming the revert, once. The owner's page moves the card from `Done in` or
+`Fixed in` that pull request to `Open: reverted by repo#M`, under its lock, once per report, as for
+D-118's other moves. The agent writes nothing to the board. Cost: only a run of this agent is
+watched, so a card finished by hand or by a teammate's run stays Done after a revert, and a revert
+that lands after 90 days is missed. A revert of the revert does not close the card again.
+Instead of: reading `Done in` statuses on the board, which would find cards finished by hand, but
+needs no request to report on and so no way to reach the owner's page.
 ### D-217: A compacted talk gets its rules and its board again, once
 
 Status: Accepted 2026-12-08 in #512, for K-122. It changes D-206.

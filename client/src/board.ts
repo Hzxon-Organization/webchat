@@ -262,6 +262,8 @@ export interface CardRun {
   at?: number;
   /** For a merged run: the Proposed decisions its work made true (R-042). */
   decisions?: string[];
+  /** For a reverted run: the number of the pull request that reverted `pull` (K-80). */
+  by?: number;
   /** For a run that waits for another card: that card, such as K-12, or its draft, such as #12. */
   waits?: string;
   /** The user asked to stop a run the agent took, and the agent has not reported since. */
@@ -275,6 +277,7 @@ export interface CardRun {
 export function statusMove(run: CardRun, card: string, was: string, working: string): [string[], string] {
   const pull = run.pull ? `${run.pull.repo}#${run.pull.number}` : '';
   const review = pull ? `In review: ${pull}` : 'In review';
+  const done = `${card.startsWith('K-') ? 'Fixed' : 'Done'} in ${pull}`;
   const moves: Partial<Record<CardRun['state'], [string[], string]>> = {
     claimed: [[was], working],
     decision: [[was, working], WAITING],
@@ -285,8 +288,10 @@ export function statusMove(run: CardRun, card: string, was: string, working: str
     failed: [[working, WAITING], was],
     stale: [[working], was],
     // A merge moves it only with its pull request.
-    merged: [[was, working, WAITING, review], pull && `${card.startsWith('K-') ? 'Fixed' : 'Done'} in ${pull}`],
+    merged: [[was, working, WAITING, review], pull && done],
     closed: [[review], was],
+    // A page that never saw the merge move the card moves it straight to Open (K-80).
+    reverted: [[was, working, WAITING, review, done], pull && run.by ? `Open: reverted by ${run.pull!.repo}#${run.by}` : ''],
   };
   return moves[run.state] ?? [[], ''];
 }
@@ -342,7 +347,7 @@ export function cardRuns(messages: ChatMessage[], meId: number, docId: string, p
       if (target?.state === 'done') Object.assign(target, { state: 'fixing', at: m.id });
     } else if (run.kind !== 'clone' && run.kind !== 'draft' && run.kind !== 'note') {
       const target = latest(run.request);
-      if (target && m.senderId === target.runtime) Object.assign(target, { state: run.kind, note: run.note, pull: run.pull, decisions: run.decisions, waits: run.waits, at: m.id, stopping: false });
+      if (target && m.senderId === target.runtime) Object.assign(target, { state: run.kind, note: run.note, pull: run.pull, decisions: run.decisions, waits: run.waits, by: run.by, at: m.id, stopping: false });
     }
   }
   return runs;

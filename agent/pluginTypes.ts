@@ -93,6 +93,14 @@ export interface Watched extends Place {
   handed?: true;
 }
 
+/** A run's pull request that was merged, kept for 90 days to see whether a later merge reverts it (K-80). `oid` is its merge commit. */
+export interface Merged {
+  taken: TakenRequest;
+  pull: { repo: string; number: number };
+  oid?: string;
+  at: number;
+}
+
 /** Why a run waits: an earlier draft holds files it needs, until that draft lets them go or the two card owners choose (R-049). */
 export interface Overlap {
   /** The earlier draft, its card such as K-12, or `#12` when it claims none, and its branch. */
@@ -145,6 +153,7 @@ export interface PullView {
   reviews: Array<{ author: { login: string }; body: string; submittedAt: string }>;
   comments: Array<{ author: { login: string }; body: string; createdAt: string }>;
   updatedAt: string;
+  mergeCommit?: { oid: string } | null;
 }
 
 /** What a command filed for the serving agent to ask its owner: `at` is when the command ran. */
