@@ -3035,3 +3035,14 @@ Why: the briefs are what the model reads in every turn, and D-206's longer index
 unnoticed. Cost: a pull request that grows a brief raises its budget by hand, and a shrink leaves
 slack until someone lowers it. The test measures size, never what the model does: only the eval does.
 Instead of: running the eval in CI, which calls a paid model on every pull request.
+
+### D-213: Going on with a terminal's session waits for a later version
+
+Status: Accepted 2026-12-07 in #PR, for R-072.
+
+One switch, `TERMINAL` in `shared/types/agent.ts`, is off. The Coding agents pane shows no
+Sessions from your terminal, the agent answers no `sessions` ask, and a prompt that names `resume`
+fails with a sentence that says it waits. A chat started here keeps working as before. Why: a
+resumed session starts as already answered, so it gets no brief and no check rules (K-119), and
+the owner wants it out of the current version. Cost: an owner who started work in a terminal
+starts again in WebChat. The code and its tests stay, and `test/agent.test.ts` turns it on.

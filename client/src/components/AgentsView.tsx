@@ -4,7 +4,7 @@
 // chat with the agent (D-102). On a phone the list, a conversation and a new question each take the
 // whole screen.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { asksAnywhere, listsSessions, takesFiles, type UserDTO } from '../../../shared/types';
+import { asksAnywhere, listsSessions, takesFiles, TERMINAL, type UserDTO } from '../../../shared/types';
 import {
   asleep,
   blockedBy,
@@ -651,8 +651,8 @@ function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: T
           What should your agent look at?
         </h1>
         <div className="agents-new-form">
-          {/* A terminal's session, continued here, in the user's own setup (R-072). */}
-          {agent && repo && listsSessions(seatFor(agent, repo)?.protocol ?? 0) && (
+          {/* A terminal's session, continued here, in the user's own setup (R-072), once a later version turns it on. */}
+          {TERMINAL.on && agent && repo && listsSessions(seatFor(agent, repo)?.protocol ?? 0) && (
             <div className="agents-new-sessions">
               <TerminalSessions key={`${project?.id ?? ''}:${repo}`} agent={agent} project={project} repo={repo} />
             </div>

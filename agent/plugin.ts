@@ -16,7 +16,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { pairingId, textHash } from '../shared/e2ee.ts';
 import { cardsOf, checkBlock, proposalOf, readCard, usernamesOf, type DocSection } from '../shared/board.ts';
-import { AGENT_LEVEL, isHeld, isRepoName, LIMITS, projectRefused, WORKSPACE_ID, setupWords, type DocDTO, type HarnessState, type AskDTO, type PairingPick, type ProjectDTO, type ProjectReposDTO, type RunFix, type MessageDTO, type RunRequest, type SessionAboutDTO, type SessionEventDTO, type SetupChoice, type WorkspaceDTO } from '../shared/types.ts';
+import { AGENT_LEVEL, isHeld, isRepoName, LIMITS, projectRefused, TERMINAL, WORKSPACE_ID, setupWords, type DocDTO, type HarnessState, type AskDTO, type PairingPick, type ProjectDTO, type ProjectReposDTO, type RunFix, type MessageDTO, type RunRequest, type SessionAboutDTO, type SessionEventDTO, type SetupChoice, type WorkspaceDTO } from '../shared/types.ts';
 import { ApiError } from './api.ts';
 import { AgentClient, checkInEvery, readPairing, SYNC_INTERVAL_MS, type OpenedMessage, type TakenRequest } from './client.ts';
 import { Conversations, type Answerer, type Conversation } from './conversations.ts';
@@ -749,7 +749,7 @@ export class Plugin {
     if (message.content?.pick) return this.pickOnWord(message).catch(log);
     if (message.content?.sleep) return this.sleepOnWord(message).catch(log);
     if (message.content?.setup) return this.setupOnWord(message).catch(log);
-    if (message.content?.sessions) return this.listSessions(message).catch(log);
+    if (message.content?.sessions) return TERMINAL.on ? this.listSessions(message).catch(log) : undefined;
     if (message.content?.files) return this.listFiles(message).catch(log);
     if (message.content?.ask) return this.askOnWord(message).catch(log);
     if (message.content?.permit) return this.permits!.answer(message).catch(log);
@@ -1308,6 +1308,7 @@ export class Plugin {
     conversation.harness = harness.name;
     // With the sandbox off, every turn (D-165); else only a prompt its owner typed, while their signed setup turns it on for this harness (D-157).
     const { own, mode } = turnSetup(harness.offers.knobs, { own: !!conversation.own && !!this.setup.choice.own?.includes(harness.name), mode: conversation.mode });
+    if (conversation.resumed && !TERMINAL.on) throw new Error('Going on with a session from your terminal waits for a later version. Start a new chat here.');
     // A terminal's session goes on only where it started: in their own setup, in their folder (R-072).
     if (conversation.resumed && !(own && conversation.repo)) throw new Error(`I go on with a session from your terminal only in your own setup for ${harness.name}. Turn it on in my settings under Coding agents.`);
     // A session cannot move between a scratch copy and the owner's folder, nor between setups.
