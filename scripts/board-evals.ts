@@ -5,7 +5,7 @@
 // CI nor `npm test` runs it (R-100).
 //   npm run eval:board -- [--model claude-sonnet-5-5] [--excerpt 150] [--jobs 4] [case ...]
 // With --code it runs R-103's talks in a fixture repository instead, with tools (board-evals-talks.ts):
-//   npm run eval:board -- --code [--model claude-sonnet-5-5] [--jobs 4] [talk ...]
+//   npm run eval:board -- --code [--model claude-sonnet-5-5] [--runs 3] [--jobs 4] [talk ...]
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -19,7 +19,7 @@ import { cardText } from '../shared/board.ts';
 import { CARDS, CASES, DECISIONS } from './board-evals-cases.ts';
 import { runTalks } from './board-evals-talks.ts';
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { code: { type: 'boolean' }, model: { type: 'string' }, excerpt: { type: 'string' }, jobs: { type: 'string', default: '4' } } });
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { code: { type: 'boolean' }, runs: { type: 'string', default: '3' }, model: { type: 'string' }, excerpt: { type: 'string' }, jobs: { type: 'string', default: '4' } } });
 if (values.excerpt) BOARD.excerpt = Number(values.excerpt);
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'board-evals-'));
 // The adapter's settings name the owner's credential variables and secret folders, so they go after the run.
@@ -30,7 +30,7 @@ if (refused) throw new Error(refused);
 const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'board-evals-turn-'));
 let model = values.model ?? '';
 if (values.code) {
-  await runTalks(harness, dir, values.model, Number(values.jobs), positionals);
+  await runTalks(harness, dir, values.model, Number(values.jobs), Number(values.runs), positionals);
   await harness.end!();
   await Promise.all([cwd, data].map((folder) => fs.rm(folder, { recursive: true, force: true })));
   process.exit(0);

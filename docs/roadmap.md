@@ -98,44 +98,6 @@ budget, and as an index just over it. Run it on the default model of a card chec
 Done when its report sets the budget and the excerpt length, or shows that in-turn board tools are
 needed (D-206).
 
-### R-103: The board check's test set runs turns with tools in a fixture checkout
-
-Status: In review. #503 adds `npm run eval:board -- --code` (D-214); its first run is still to do.
-
-Why: every turn of `npm run eval:board` is talk-only, with no tool, so it measures the board and
-never the code (D-210). R-101's search and K-122's rules can only be measured with turns that read
-code, over more than one turn.
-
-Scope: a small fixture repository with a known main, its turns in the Claude Code adapter's own
-setup with tools, and none of the owner's settings, hooks, CLAUDE.md or MCP servers. Add cases
-where main already does what the talk describes, and a talk of several turns. The report adds
-whether the model named the existing file, before or only at the draft, its tool calls and each
-turn's time.
-
-Done when R-101's case runs and its report shows whether the search found the existing work, and
-how much it slowed the talk turns.
-
-### R-101: The agent searches main once per topic while it talks
-
-Status: In review. #501 sends the line; R-103's case, with a fixture checkout and tools, still measures it.
-
-Why: since #485 the model names an overlap as the talk shows one, but only with code it happened to
-read. Work main already does is still found only when the card is drafted, after the talk.
-
-Scope: own setup only, where the first brief names the fetched ref (D-207). Restricted turns wait
-for a later version. One line in the first brief, never repeated on replies: when the talk first
-names a concrete feature, and again when it moves to another, at most two searches of that ref,
-such as `git grep -il <name> origin/main`, for the names the code would use. The reply says which
-files hold it, and that finding nothing proves nothing. A rule repeated on each reply would crowd
-the context with copies and prompt a search every turn. The same change fixes K-119, so a session
-resumed from a terminal gets the line once too. A compacted session loses it, as it loses the board
-(K-122). A D-206 change, and a case in R-098's test set, which needs a fixture checkout and a turn
-with tools: the test set's turns have none (D-210). Test it against a list of main's file paths in
-the first brief, which gives a map with no search round but costs bytes in every session (R-100).
-
-Done when R-098's test set shows the search catches existing work early without slowing talk turns much, or
-shows it does not, and the item is dropped.
-
 ### R-093: A card run loads the team's context
 
 Status: Idea. Proposed 2026-12-04 in #446.
@@ -311,22 +273,6 @@ itself to the next one.
 
 Until then the Mac app does not use Squirrel.Mac: it asks, then runs the release's install line
 (R-084, D-183). A signed app could go back to updating in place.
-
-### K-98: The agent's pipe on Windows has a name anyone can guess
-
-Status: Idea. Found on 2026-12-01 by the security review of #354. The owner chose to leave it until a Windows build runs.
-
-On Windows the agent serves its commands on a named pipe, named after the agent's folder
-(`agentSocket` in `agent/socket.ts`). Another account on the same computer can make that pipe
-first: the desktop app then finds an agent that answers and starts none. Whether another account
-can also open the real pipe was never checked, since nothing has run on Windows.
-
-Whoever opens the pipe as a page also hears a session's live steps, reasoning and answer text
-(R-080), which cross it as plain text. On macOS and Linux only the owner's own programs reach the
-socket; on Windows that is what this item must make true.
-
-Done when the pipe lets only its owner's account connect or listen, a test on Windows shows it, and
-a pipe someone else made first does not stop the app's agent.
 
 ### K-101: The usage chip reads fields Claude Code does not document
 
@@ -723,4 +669,7 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-115: Rules 2, 4 and 5 have tests. Rule 2 changes each signed field of a sealed message and doc. Rule 4 checks the stream's bytes and, after each chat test, that a change in a bootstrap changed the stamp. Rule 5 adds a key copy for one person too many and too few to the chat tests | #495 |
 | R-100: CI holds `checkBrief` and `promptBrief` to a byte budget on the test set's board, in `test/board.test.ts` (D-212) | #496 |
 | K-119: A session resumed from a terminal gets a first brief's rules on its first turn here, once (R-101) | #501 |
+| R-103: `npm run eval:board -- --code` runs talks with tools in a fixture repository, with and without R-101's search line, three times each (D-214) | #503 |
+| R-101: An own conversation's first brief asks for at most two searches of the fetched main per topic. #506's runs found work on main in 9 of 9 turns with it on Sonnet and Haiku, against 9 and 8 of 9 without, at no time cost (D-206, D-214) | #501, #506 |
+| K-98: The agent picks a random pipe name and key at each start on Windows, and its clients heed only a keyholder that proves the key; a second local account cannot block or reach it, checked on Windows (D-215) | #507 |
 | K-96: A run's progress, how a question ended and a setup answer are quiet sync messages: no unread count, badge or Bark ring (D-139, D-020) | #511 |

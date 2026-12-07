@@ -67,7 +67,7 @@ export default function channelTests(w: World) {
 
     // The app's end of the channel, as desktop/main.ts holds it.
     const heard: Array<{ method: string; params: unknown }> = [];
-    const channel = new Channel({ socket: file, heard: (method, params) => heard.push({ method, params }), retryMs: 50 });
+    const channel = new Channel({ socket: () => file, heard: (method, params) => heard.push({ method, params }), retryMs: 50 });
     channel.open();
     const asks = (sentAt = Date.now()) => ({ kind: 'prompt' as const, sentAt, project, events: true as const });
     const handOver = async (message: MessageDTO) => {
