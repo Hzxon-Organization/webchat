@@ -27,7 +27,7 @@ separate communities. A class, a club or a group of friends each runs its own de
 
 ### D-003: The owner's deployment runs on a VPS
 
-Status: Accepted 2026-11-01 in 74d53ff. Changed 2026-11-29 in #320: the owner's deployment left Vercel. Changed 2026-12-01 in #345: a commit deploys once CI passes on it (D-170). Changed in #340: no free host remains (D-171). Changed in #PR: the server asks GitHub what to deploy (D-211).
+Status: Accepted 2026-11-01 in 74d53ff. Changed 2026-11-29 in #320: the owner's deployment left Vercel. Changed 2026-12-01 in #345: a commit deploys once CI passes on it (D-170). Changed in #340: no free host remains (D-171). Changed in #491: the server asks GitHub what to deploy (D-211).
 
 WebChat runs as one Node process with PGlite or any Postgres. The owner's deployment has run so
 since the Vercel Hobby plan's limits disabled it on 2026-11-29: a Tencent Cloud VPS in Tokyo with
@@ -1873,7 +1873,7 @@ as notifications (D-047). A paused run holds its card and worktree for up to 7 d
 
 ### D-137: CI runs on GitHub's runners, and only deploy on the owner's
 
-Status: Partly superseded by D-211 in #PR: deploy left the owner's runner too, so every job runs on GitHub's. Accepted 2026-11-13 in #211, changed in #213, #215, #216 and #466.
+Status: Partly superseded by D-211 in #491: deploy left the owner's runner too, so every job runs on GitHub's. Accepted 2026-11-13 in #211, changed in #213, #215, #216 and #466.
 
 Every job runs on GitHub's runners: the checks, `overlap`, `claim-tag`, Release Please and the
 release builds of the agent and the desktop app. Only `deploy` runs on the owner's Linux runner,
@@ -2457,7 +2457,7 @@ whatever harness a laptop had.
 
 ### D-170: A commit of main deploys once CI's checks pass on it
 
-Status: Partly superseded by D-211 in #PR: the server asks GitHub for the commit, and no runner writes it. Accepted 2026-12-01 in #345. It changes D-003.
+Status: Partly superseded by D-211 in #491: the server asks GitHub for the commit, and no runner writes it. Accepted 2026-12-01 in #345. It changes D-003.
 
 CI's `deploy` job runs after `checks` on a push to main, on the Linux runner in its LXD container.
 It writes the commit to a folder the container shares with the server, `/srv/webchat/trigger`, and
@@ -3007,7 +3007,7 @@ Instead of: the owner's own setup, whose hooks, CLAUDE.md and MCP servers would 
 
 ### D-211: The server asks GitHub which commit of main to deploy
 
-Status: Accepted 2026-12-07 in #PR. It changes D-170 and D-137.
+Status: Accepted 2026-12-07 in #491. It changes D-170 and D-137.
 
 A timer on the server runs `deploy.sh` every 2 minutes. The script asks GitHub's API for the newest
 push to main whose `ci` run passed, and deploys that commit when it is on main. CI has no `deploy`
