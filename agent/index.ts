@@ -29,6 +29,7 @@ import { programOf } from './lockroom.ts';
 import { NO_REPOSITORY } from './plugin.ts';
 import { callRoom, Room } from './room.ts';
 import { agentSocket, doctor, loginPath, ROOM_GONE, servicePath, setup, status, uninstall, update } from './setup.ts';
+import { answers, newPipe } from './socket.ts';
 import { startAgent } from './start.ts';
 import { ownLayout } from './update.ts';
 
@@ -36,6 +37,15 @@ const home = process.env.WEBCHAT_AGENT_HOME ?? path.join(os.homedir(), '.webchat
 const cli = isSea() ? 'webchat-agent' : 'npm run agent --';
 /** Where the commands find the agent. The room's old keyholder service sets its own (D-166). */
 const socketFile = () => process.env.WEBCHAT_SOCKET ?? agentSocket(home);
+/**
+ * Where the agent serves. On Windows a pipe of a new name, which no other account could make first,
+ * unless an agent that proves itself holds the last one, which `listen` then refuses (K-98).
+ */
+async function serveOn() {
+  const file = socketFile();
+  if (process.env.WEBCHAT_SOCKET || process.platform !== 'win32' || (await answers(file))) return file;
+  return newPipe(home);
+}
 const idle = () => void setInterval(() => {}, 2 ** 30);
 
 /** What a command says to the agent, and the text it answers with. */
@@ -76,7 +86,7 @@ async function main([command, ...args]: string[]) {
     // The login service.
     case 'run':
       for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => process.exit(0));
-      return startAgent({ home, socket: socketFile() });
+      return startAgent({ home, socket: await serveOn() });
     // The desktop app's own agent (R-077): `run` with the login shell's PATH, which an app opened from
     // the Dock lacks, and a pairing code the app hands over in the environment, off the process list.
     case 'desktop': {
@@ -89,7 +99,7 @@ async function main([command, ...args]: string[]) {
       // Its end is the app gone, even killed, which stops nothing: an agent left running holds the
       // keyholder's socket, and the app's next agent could never start.
       process.stdin.once('end', () => process.exit(0));
-      return startAgent({ home, socket: socketFile(), code, picks: process.stdin });
+      return startAgent({ home, socket: await serveOn(), code, picks: process.stdin });
     }
     case 'dev': {
       // Over a socket in a folder of its own, for working on WebChat beside an installed agent; never shipped.

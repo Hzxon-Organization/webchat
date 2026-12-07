@@ -33,6 +33,8 @@ docs/decisions.md that explains it.
 - Only `desktop` reads its stdin, as folder picks from the app (`picks`); no harness inherits it, since each gets pipes of its own (D-177).
 - `desktop` exits when its stdin ends, which is the app gone even if killed: a leftover agent holds the keyholder's socket, so the app's next agent never starts (D-168).
 - `agentSocket` in `agent/socket.ts` is where the agent and the desktop app both look for the agent; on Windows it is a named pipe, which `Room.listen` neither creates a folder for nor chmods (D-168).
+- On Windows the pipe's name and key live in `<home>/pipe`, new at each start (`newPipe`). Read the name at each connection, never once, and never derive it from anything another account knows (D-215).
+- A hello carries a nonce, and a client heeds only a keyholder whose `proof` matches the pipe's key (`proves`). The agent writes nothing on a connection before its hello (D-215).
 - `startAgent` is the one host of `Plugin`, and sets umask 077; `plugin.ts` never names a harness or a command of its host (D-141).
 - The server counts an agent online for 2 minutes after a check-in, a person for 1, in `toUserDTO` and the fingerprint alike (R-066).
 - Setup makes no account or group, runs nothing as root or with `sudo`, and asks for no password. It installs only a missing harness, with that harness's own installer (D-155, D-166).
