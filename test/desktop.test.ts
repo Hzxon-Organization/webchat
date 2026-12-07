@@ -9,7 +9,10 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { agentSocket } from '../agent/socket.ts';
+import { randomBytes } from 'node:crypto';
+import pkg from '../package.json' with { type: 'json' };
+import { callRoom, Room, type Handlers } from '../agent/room.ts';
+import { agentSocket, answers, newPipe } from '../agent/socket.ts';
 import { AppAgent, repoTs } from '../desktop/agent.ts';
 import { Channel } from '../desktop/channel.ts';
 import { appOrigin, badgeCount, debugPort, mayBridge, mayNavigate, mayOpenWindow, mayUse, menu, offlinePage, opensOutside, ORIGIN, pairingFor, socketProblem, testPick } from '../desktop/policy.ts';
@@ -92,11 +95,49 @@ test('a page that does not load leaves a page that says so and links back to the
   assert.ok(!page.includes('<script'), 'it runs nothing');
 });
 
-test('the agent’s socket is a file in its folder, and a named pipe per folder on Windows', () => {
+test('the agent’s socket is a file in its folder; on Windows a pipe it names anew at each start, and its clients heed only an agent that proves itself (K-98)', { timeout: 15_000 }, async () => {
   assert.equal(agentSocket('/home/alice/.webchat', 'linux'), '/home/alice/.webchat/keyholder.sock');
-  const pipe = agentSocket('C:\\Users\\alice\\.webchat', 'win32');
-  assert.match(pipe, /^\\\\\.\\pipe\\webchat-agent-[0-9a-f]{16}$/);
-  assert.notEqual(agentSocket('C:\\Users\\bob\\.webchat', 'win32'), pipe);
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'k98-'));
+  assert.notEqual(agentSocket(home, 'win32'), agentSocket(home, 'win32'), 'before the first start, a random name nothing serves');
+  const first = await newPipe(home);
+  assert.match(first, /^\\\\\.\\pipe\\webchat-agent-[0-9a-f]{32}$/);
+  assert.equal(agentSocket(home, 'win32'), first);
+  assert.notEqual(await newPipe(home), first);
+
+  // The same file naming a Unix socket, so the proof runs on every system.
+  const name = path.join(home, 'k.sock');
+  await fs.writeFile(path.join(home, 'pipe'), JSON.stringify({ name, key: randomBytes(32).toString('hex') }));
+  assert.equal(agentSocket(home, 'win32'), name);
+  // Another account's pipe under the agent's last name: it answers as a keyholder would, without the proof.
+  const squatter = net.createServer((s) =>
+    s.on('error', () => undefined).on('data', (line) => {
+      const { id } = JSON.parse(line.toString().split('\n')[0]!) as { id: number };
+      s.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'live', params: {} })}\n${JSON.stringify({ jsonrpc: '2.0', id, result: { version: pkg.version } })}\n`);
+    }),
+  );
+  const heard: string[] = [];
+  const channel = new Channel({ socket: () => agentSocket(home, 'win32'), heard: (method) => heard.push(method), retryMs: 20 });
+  const room = new Room({ version: pkg.version });
+  try {
+    await new Promise<void>((resolve) => squatter.listen(name, resolve));
+    assert.equal(await answers(name), false, 'so the app starts its own agent');
+    await assert.rejects(callRoom(name, 'status', {}, pkg.version), /not your agent/);
+    channel.open();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.equal(heard.length, 0, 'the page hears nothing from it');
+    squatter.close();
+
+    room.account(7);
+    await room.listen(name, { status: async () => ({ text: 'Taking cards.', paired: true, asleep: false }) } as unknown as Handlers);
+    assert.equal(await answers(name), true);
+    assert.equal((await callRoom(name, 'status', {}, pkg.version)).text, 'Taking cards.');
+    await waitFor('the page hears the agent', () => heard.includes('self'));
+  } finally {
+    channel.close();
+    room.close();
+    squatter.close();
+    await fs.rm(home, { recursive: true, force: true });
+  }
 });
 
 test('the app runs one agent: none while another answers on the socket, and it hands its own the code in the environment, never the arguments', { timeout: 15_000 }, async () => {
@@ -105,7 +146,7 @@ test('the app runs one agent: none while another answers on the socket, and it h
   const said = path.join(dir, 'said');
   // A stand-in for the agent's program: it notes what it got, then serves until stopped.
   const program = `require('fs').appendFileSync(process.argv[1], JSON.stringify({ code: process.env.WEBCHAT_PAIRING, argv: process.argv }) + '\\n'); setInterval(() => {}, 1e9);`;
-  const agent = new AppAgent({ argv: [process.execPath, '-e', program, said], socket, restartMs: 50 });
+  const agent = new AppAgent({ argv: [process.execPath, '-e', program, said], socket: () => socket, restartMs: 50 });
   const lines = async () => (await fs.readFile(said, 'utf8').catch(() => '')).trim().split('\n').filter(Boolean).map((line) => JSON.parse(line) as { code: string; argv: string[] });
 
   // The login service's agent answers on the socket.
@@ -135,7 +176,7 @@ test('the app hands its own agent a picked folder on stdin, one line each (R-082
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'r082-desktop-'));
   const heard = path.join(dir, 'heard');
   const program = `require('readline').createInterface({ input: process.stdin }).on('line', (line) => require('fs').appendFileSync(process.argv[1], line + '\\n'));`;
-  const agent = new AppAgent({ argv: [process.execPath, '-e', program, heard], socket: path.join(dir, 'keyholder.sock') });
+  const agent = new AppAgent({ argv: [process.execPath, '-e', program, heard], socket: () => path.join(dir, 'keyholder.sock') });
   assert.equal(agent.pick('/Users/alice/app'), false, 'no agent yet');
   assert.equal(await agent.start(), true);
   assert.equal(agent.pick('/Users/alice/app'), true);
@@ -189,7 +230,7 @@ test('the app’s channel waits quietly while no agent answers on its socket, an
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-channel-'));
   const socket = path.join(dir, 'keyholder.sock');
   const heard: string[] = [];
-  const channel = new Channel({ socket, heard: (method) => heard.push(method), retryMs: 20 });
+  const channel = new Channel({ socket: () => socket, heard: (method) => heard.push(method), retryMs: 20 });
   const server = net.createServer((s) => s.on('data', () => s.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'live', params: {} })}\n`)));
   try {
     // No socket yet, as while the app's agent starts or after it stopped: a refused connection is no crash.
