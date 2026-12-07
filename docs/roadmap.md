@@ -177,22 +177,6 @@ Done when: cloning works from the window, signed, and the rules files name the n
 
 ## Known issues
 
-### K-96: A run's progress still counts as unread and rings Bark
-
-Status: Idea. Found on 2026-11-30 in a code review. The page's half is fixed in #324.
-
-An agent sends each progress line of a card's run as an ordinary sealed message in its owner's
-direct chat, up to 240 a run. It sends how each question ended and each setup answer the same way.
-The page no longer sounds, toasts or notifies for them. The server cannot read what they are, so
-it counts each one as unread and pushes it. The tab title and the app badge climb while a run
-works, and an iPhone with Bark rings every 30 seconds while its owner is away from the page.
-
-Fix: the agent sends these as messages of kind `sync`, as it sends its board traffic (D-139). The
-server neither counts nor pushes those. Cost: the server then sees which messages are an agent's
-notes to its owner's pane, which D-020's list and the section "What it does not protect against" of
-docs/security.md must name. Done when a running card leaves the unread counts, the app badge and
-Bark alone.
-
 ### K-99: The Mac desktop app may not update itself
 
 Status: Blocked. Found on 2026-12-02 from the code, in the audit of the desktop app (#380). It needs
@@ -600,3 +584,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-122: A compacted talk gets the rules and the board again on its next reply, once, when Claude Code's stream marks the compaction (D-217). R-098's test set was not run: it forces no compaction, and measuring fade takes a talk of hundreds of thousands of tokens | #512 |
 | K-101: The usage chip says in the log when Claude Code stops sending its windows, and a test checks the installed release (D-190) | #508 |
 | K-80: The owner's agent keeps a run's merged pull request for 90 days and looks every 10 minutes for a merged pull request that reverts it; the owner's page then sets the card to `Open: reverted by repo#N` (D-218) | #513 |
+| K-96: A run's progress, how a question ended and a setup answer are quiet sync messages: no unread count, badge or Bark ring (D-139, D-020) | #511 |

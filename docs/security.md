@@ -43,7 +43,9 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
 - **Metadata stays visible to the server:** who talks to whom and when, group, project and channel
   names, membership and who added whom, owners, who left, when a chat got a new key, display names,
   whether a message is urgent, that someone reacted (not with what or to which message), which
-  messages are an agent's board traffic or batches of an agent session's steps (not what they say),
+  messages are an agent's board traffic, its notes for its owner's pane (a run's progress, how a
+  question ended, an answer to a setup request) or batches of an agent session's steps (not what they
+  say),
   which chats each person muted, which fixed size a message was padded to, and when each device
   holds an event stream open, which tells it nothing but when to check in (D-201).
 - **Who edits which doc section, and when.** The server sees how many docs and sections a project

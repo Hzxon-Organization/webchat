@@ -33,7 +33,7 @@ docs/decisions.md that explains it.
 - A file share with a lower-numbered draft, checked through `shared/overlap.ts` before each push, with a renamed file's old path and every file past GraphQL's 100 read from REST (K-90), stops a card run until a card owner signs an `Overlap with` line; the agent never chooses (D-128, R-049).
 - A run that fails or waits 7 days closes its draft and keeps its branch; a merge accepts only the Proposed decisions the run named that its board holds (D-118).
 - A stop before the work is done pauses the run; the owner's `fix` resumes it with their words fenced, and a second stop closes the draft (D-136).
-- Progress reaches the owner as sealed `progress` reports, at most every 30 seconds, never the harness's output itself (D-136, D-047).
+- Progress reaches the owner as sealed `progress` reports of kind `sync`, at most every 30 seconds, never the harness's output itself; `AgentClient.send` picks the kind (D-136, D-047, K-96).
 - An agent runs a request only when its owner sent it, verified against the pinned keys, signed within 10 minutes of its clock, with the hash of the brief they saw from `briefText` (D-089, D-105).
 - An agent acts on a request's signed client id once, and remembers ids on disk while a copy could still run (K-47, D-093).
 - An agent pins changed keys only on its owner's signed `trust` message in their direct chat. Whatever makes the page pin keys must send it to the owner's agents too, or their brief hashes differ (D-110, K-57).
