@@ -14,10 +14,13 @@ import type { CreateProjectResponse } from '../shared/types.ts';
 import { KDF_ROUNDS, PASSWORD, approve, newChatKey, type World } from './agentHelpers.ts';
 import { SANDBOX } from '../agent/harness.ts';
 import { BOARD } from '../agent/briefs.ts';
+import { GROUPS } from '../shared/types.ts';
 
 // These tests hold the restricted path: the sandbox, the rulebook and the restricted arguments, which
 // stay in the code behind one switch (D-165). The own-setup checks in agentServe.ts turn it off.
 SANDBOX.on = true;
+// They hold an agent's answers in groups and channels too, which wait for a later version (D-169).
+GROUPS.on = true;
 // Their boards are tiny, so they would go in full; these tests hold the index and its reads (D-176).
 // test/board.test.ts holds the full board (D-206).
 BOARD.budget = 0;

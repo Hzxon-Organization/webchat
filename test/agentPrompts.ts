@@ -10,7 +10,7 @@ import type { Harness, Reply } from '../agent/harness.ts';
 import { Conversations, TALK_ONLY, type Answerer } from '../agent/conversations.ts';
 import { Plugin } from '../agent/plugin.ts';
 import { newPairingCode, permitHash } from '../shared/e2ee.ts';
-import { LIMITS, type CreateProjectResponse, type PermitDTO, type PromptDTO } from '../shared/types.ts';
+import { GROUPS, LIMITS, type CreateProjectResponse, type PermitDTO, type PromptDTO } from '../shared/types.ts';
 import { KDF_ROUNDS, PASSWORD, newChatKey, waitFor, approve } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
 
@@ -375,6 +375,20 @@ export default function promptTests(w: World) {
     assert.equal(calls.length, LIMITS.teammateAsksPerHour + 2);
     assert.equal(calls.at(-1)!.talk, undefined);
     assert.match(calls.at(-1)!.input, /Your owner mentions you in a group/);
+
+    // While answers in groups wait for a later version, no mention there runs, the owner's included.
+    await fromAgent();
+    GROUPS.on = false;
+    try {
+      await clear();
+      await owner.send(team, { text: '@Aide later?', prompt: { ...ask(), own: true } });
+      await w.carol.send(team, { text: '@Aide later?', prompt: ask() });
+      await hear();
+      assert.equal(calls.length, LIMITS.teammateAsksPerHour + 2);
+      assert.deepEqual(await fromAgent(), [], 'and nobody hears anything');
+    } finally {
+      GROUPS.on = true;
+    }
   });
 
   test("asks its owner before an action its harness asks about, and goes on with the owner's signed answer from another device (D-120)", { timeout: 60_000 }, async () => {
