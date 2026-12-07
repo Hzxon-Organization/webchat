@@ -3,6 +3,22 @@ import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { describe, test } from 'node:test';
 import { MIGRATIONS } from '../server/db.ts';
+import {
+  createIdentity,
+  decryptContent,
+  decryptDoc,
+  encryptDoc,
+  encryptMessage,
+  importChatKey,
+  importIdentity,
+  newChatKeyBytes,
+  newKeyId,
+  TamperedMessageError,
+  toBase64Url,
+  type DocMeta,
+  type MessageMeta,
+} from '../shared/e2ee.ts';
+import type { EnvelopeDTO } from '../shared/types.ts';
 
 // One SHA-256 per file under server/migrations/, in order, over the SQL without its comments and
 // spacing, so a comment can change and the SQL cannot. A migration that has reached main never changes (D-010):
@@ -39,8 +55,13 @@ const FROZEN_MIGRATIONS = [
   '2b0ce64120df0d3687ae664d929bd802bd6d7e20f977816a0e99e7a425fbd3f5',
 ];
 
+/** The same field with another value of its kind, as a server could put it. */
+const changed = (value: unknown) =>
+  typeof value === 'number' ? value + 1 : typeof value === 'boolean' ? !value : value === 'reaction' ? 'sync' : `${value}x`;
+
 // The rules in AGENTS.md "Rules that must hold" that a test can state (D-091). The chat tests
-// check rule 7, the push payload, and the GitHub tests check rule 8, the token.
+// check rule 4's fingerprint, rule 5 and rule 7, the push payload, the rings tests rule 4's
+// stream, and the GitHub tests rule 8, the token.
 describe('The rules that must hold', () => {
   test('rule 3: migrations only grow at the end (D-010)', () => {
     const sqlOf = (migration: string) => migration.replace(/--.*$/gm, '').replace(/\s+/g, ' ').trim();
@@ -59,6 +80,30 @@ describe('The rules that must hold', () => {
       FROZEN_MIGRATIONS.length,
       `Migration ${FROZEN_MIGRATIONS.length + 1} is new. Append to FROZEN_MIGRATIONS in test/rules.test.ts: '${hashes[FROZEN_MIGRATIONS.length]}',`,
     );
+  });
+
+  test('rule 2: a change to any field the server sends with a sealed message or doc fails its signature (D-016)', async () => {
+    const author = await importIdentity(await createIdentity());
+    const key = await importChatKey(newChatKeyBytes());
+    const keyId = newKeyId();
+    // Required, so a new header field fails typecheck until it is listed here and so checked.
+    const message: Required<MessageMeta> = { conversationId: 4, senderId: 7, urgent: true, clientId: 'c1', kind: 'reaction' };
+    const doc: Required<DocMeta> = { conversationId: 4, authorId: 7, docId: 'd1', section: 's1' };
+    const sign = author.publicKeys.sign;
+    const sealed = [
+      { meta: message, envelope: await encryptMessage(key, keyId, author.signPrivate, message, 'Hi'), opens: (m: object, e: EnvelopeDTO) => decryptContent(key, sign, m as MessageMeta, e) },
+      { meta: doc, envelope: await encryptDoc(key, keyId, author.signPrivate, doc, { text: 'Hi' }), opens: (m: object, e: EnvelopeDTO) => decryptDoc(key, sign, m as DocMeta, e) },
+    ];
+    for (const { meta, envelope, opens } of sealed) {
+      assert.equal((await opens(meta, envelope)).text, 'Hi');
+      for (const [field, value] of Object.entries(meta)) {
+        await assert.rejects(opens({ ...meta, [field]: changed(value) }, envelope), TamperedMessageError, `${field} is not signed`);
+      }
+      const iv = toBase64Url(new Uint8Array(12));
+      for (const swap of [{ kid: newKeyId() }, { iv }, { ct: envelope.ct.slice(1) + envelope.ct[0] }]) {
+        await assert.rejects(opens(meta, { ...envelope, ...swap }), TamperedMessageError, `${Object.keys(swap)[0]} is not signed`);
+      }
+    }
   });
 
   test('rule 6: query strings are read with the WHATWG URL API, never req.query (D-012)', async () => {

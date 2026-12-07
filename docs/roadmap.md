@@ -235,22 +235,6 @@ Fix: send the draft rules and `update.rule` on a resumed session's first turn.
 
 Done when a resumed session's first turn holds the same check rules as a new one's.
 
-### K-115: Rules 2, 4 and 5 have no test
-
-Status: Idea. Found on 2026-12-05 while sorting the rules by what enforces them.
-
-Why: AGENTS.md says only rules 3, 6, 7 and 8 have a test (D-091). Rules 2, 4 and 5 are promises a
-test could hold, so a change that breaks one passes CI today.
-
-Fix: in `test/rules.test.ts`, one test each. Rule 2: change each signed header field of a sealed
-message, and verify fails. Rule 4: the bytes `GET /api/events` writes hold only `ring`, and a
-write that pages must see changes `db.stamp`. Rule 5: a key wrapped for one person too many, or
-one too few, is refused, and a removal leaves the chat refusing messages until a new key exists.
-Rule 1 needs judgment, so it stays prose.
-
-Done when each test fails against a copy of the code that breaks its rule, and AGENTS.md names
-rules 2, 3, 4, 5, 6, 7 and 8 as tested.
-
 ### K-80: A reverted run's card stays Done
 
 Status: Idea. Found on 2026-11-09 in the review of the board as the source of truth (R-040).
@@ -742,3 +726,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-107: Both flakes were fixed before the claim: the K-66 test catches its windows' late `serve()` rejection, which failed the whole file, not the 15 s limit (#171), and the e2ee test flips a ciphertext character that always carries data (#194). No ci.yml run on main has failed since | #171, #194, #490 |
 | K-114: The client typechecks against `es2022` plus `findLast` and `findLastIndex`, so `toSorted` and the other array methods iOS before 16 lacks fail typecheck (D-052) | #494 |
 | K-106: `test/agent.test.ts` loads every `test/agent*.ts` with a default export, sorted by name, each in a suite of its own, and sets up the shared accounts before them, so a new module edits no list and any one runs alone | #493 |
+| K-115: Rules 2, 4 and 5 have tests. Rule 2 changes each signed field of a sealed message and doc. Rule 4 checks the stream's bytes and, after each chat test, that a change in a bootstrap changed the stamp. Rule 5 adds a key copy for one person too many and too few to the chat tests | #495 |
