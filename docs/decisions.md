@@ -2276,12 +2276,13 @@ fails in production, until the unit allows it.
 
 ### D-165: Every turn runs in its owner's own harness setup, with no sandbox of WebChat's
 
-Status: Accepted 2026-12-01 in #346, proposed in #332. It changes D-097, D-115, D-121, D-122, D-125, D-131, D-157 and D-162. Changed in #373: Antigravity's sandbox and refused file hold only on the restricted path. D-199 lets a card run pick its mode.
+Status: Accepted 2026-12-01 in #346, proposed in #332. It changes D-097, D-115, D-121, D-122, D-125, D-131, D-157 and D-162. Changed in #373: Antigravity's sandbox and refused file hold only on the restricted path. D-199 lets a card run pick its mode. Changed in #498: the restricted path is for a later version.
 
 Every turn of every linked harness runs as its owner runs that harness in a terminal: a card run, a
 fix round and a conversation alike, with their settings, hooks, plugins, MCP servers and permission
 rules. A card run uses Auto. WebChat's sandbox, rulebook and restricted arguments stay in the code
-behind one switch, `SANDBOX.on`, which only the restricted tests turn on. One thing stays: an ACP
+behind one switch, `SANDBOX.on`, which only the restricted tests turn on. The current version ships
+only own setup, and the restricted path waits for a later one. One thing stays: an ACP
 turn answers only through `submit_answer`. Antigravity runs as `agy acp`, without `--sandbox`, and
 loads a folder's `.agents/mcp_config.json` as it does in a terminal. Why: the owner wants the agent
 to work like the harness itself, and T3 Code runs agents the same way. A chat that started

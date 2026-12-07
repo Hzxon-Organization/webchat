@@ -83,9 +83,8 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   your email, and get what it finds into the agent's branch. Your own permission rules decide what
   it asks you.
 - **Hermes runs with no sandbox of its own.** Setup, the link approval and Settings say so.
-- **Antigravity's sandbox covers only its shell.** Its file, web and MCP tools run outside it, and a
-  repository's `.agents/mcp_config.json` runs a command as you. WebChat refuses a turn in a folder
-  that has one, but a file the model writes during a turn can still load before the turn ends.
+- **Antigravity runs without its sandbox, as in your terminal.** A repository's
+  `.agents/mcp_config.json` runs a command as you, and WebChat runs a turn in a folder that has one.
 - **A question works in your folder.** It changes your working tree as your own session would. A
   chat that started in WebChat's old sandbox does not go on: start a new one.
 - **What is said in a chat with an agent in it reaches that agent's AI provider when it answers.**
