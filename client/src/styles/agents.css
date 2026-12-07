@@ -746,7 +746,7 @@
 
 .agents-window .bubble-row.mine .bubble {
   padding: 9px 14px;
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   background: var(--accent-soft);
 }
 
@@ -799,7 +799,7 @@
   min-height: 26px;
   padding: 0 9px;
   border: 1px solid var(--line);
-  border-radius: 13px;
+  border-radius: 999px;
   background: var(--panel);
 }
 
@@ -937,7 +937,7 @@
 .agents-where :where(.agents-pick) {
   position: relative;
   padding-inline: 6px;
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 
 .agents-pick select {
@@ -1459,7 +1459,7 @@
     min-height: 32px;
     padding: 0 12px;
     border: 1px solid var(--line);
-    border-radius: 16px;
+    border-radius: 999px;
     background: var(--panel);
     font-size: 13px;
   }
@@ -1513,7 +1513,7 @@
     min-height: 32px;
     padding: 0 12px;
     border: 1px solid var(--line);
-    border-radius: 16px;
+    border-radius: 999px;
     background: var(--panel);
     font-size: 13px;
   }
@@ -1966,7 +1966,7 @@
     min-height: 36px;
     padding: 4px 12px 4px 4px;
     border: 1px solid var(--line);
-    border-radius: 18px;
+    border-radius: 999px;
     background: var(--panel);
   }
 

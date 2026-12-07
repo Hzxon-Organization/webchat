@@ -17,7 +17,7 @@ docs/decisions.md that explains it. Encryption, GitHub and projects have their o
 - Reload a tab only when `/assets/` files changed, never while `holdReloadWhile` holds (K-63); a tab in use waits until hidden or idle 30 seconds (D-040).
 - `client/src/viewport.ts` sets `--visible-height`; it runs only while the chat layout shows and leaves a pinch-zoomed page alone (D-053).
 - Every hover style sits behind `@media (hover: hover)`; opening a chat on a touch screen does not focus the message box (D-053).
-- Warm neutrals plus one orange accent; success uses `--ok`, never the accent; corners use `--radius`, except the chat's pill composer and 12px bubbles (D-159); no font host (D-083).
+- Warm neutrals plus one orange accent; success uses `--ok`, never the accent; corners use `--radius`, `--radius-lg` for large surfaces, `50%` or `999px` for circles and pills, or a `calc` on a token; only the chat composer's raw radii stay (D-083, D-159); no font host (D-083).
 - Colors and shapes change only in `styles/base.css`'s variables (D-083).
 - Panels are flat with a 1px line; only dialogs, toasts and the reaction tray cast a shadow; inside the frame, sidebars and pane split by tone, not a line (D-083).
 - A message alerts only when encrypted and above both the loaded cursor and the read pointer; urgent counts only with a valid signature (D-049, D-023, D-078).
