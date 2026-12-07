@@ -138,7 +138,7 @@
   display: inline-flex;
   gap: 2px;
   padding: 3px;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--hover);
 }
 
@@ -197,7 +197,7 @@
 /* A folded lane is a dashed chip in the header, so it takes no lane width; a click unfolds it. */
 .pulls-fold-chip {
   border: 1px dashed var(--line);
-  border-radius: 16px;
+  border-radius: 999px;
   color: var(--text);
 }
 
@@ -306,7 +306,7 @@
   min-width: 200px;
   max-width: 320px;
   min-height: 0;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: var(--lane);
 }
 
@@ -351,7 +351,7 @@
   gap: 10px;
   padding: 12px 14px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: var(--card);
 }
 
@@ -361,10 +361,6 @@
   min-width: 0;
   color: var(--text);
   text-decoration: none;
-}
-
-.pulls-open:hover {
-  color: var(--text);
 }
 
 .pulls-open small {
@@ -433,7 +429,7 @@
   gap: 4px;
   height: 22px;
   padding: 0 8px;
-  border-radius: 11px;
+  border-radius: var(--radius-lg);
   background: var(--panel-2);
   color: var(--muted);
   font-size: 12px;
@@ -459,13 +455,13 @@
   position: relative;
   margin-bottom: 12px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: var(--card);
 }
 
 .pulls-group-head {
   padding: 4px 4px 4px 14px;
-  border-radius: 12px 12px 0 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   background: var(--lane);
 }
 
@@ -532,7 +528,7 @@
   width: 220px;
   padding: 6px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: var(--card);
   box-shadow: var(--shadow);
 }
@@ -628,7 +624,7 @@
   gap: 10px;
   padding: 10px 12px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   cursor: pointer;
 }
 
@@ -658,6 +654,10 @@
 }
 
 @media (hover: hover) {
+  .pulls-open:hover {
+    color: var(--text);
+  }
+
   .pulls-seg button:hover,
   .pulls-tabs button:hover {
     color: var(--text);
@@ -759,7 +759,7 @@
   .pulls-tabs {
     display: flex;
     margin: 0 10px 8px;
-    border-radius: 10px;
+    border-radius: var(--radius-lg);
   }
 
   .pulls-tabs button {
@@ -826,7 +826,7 @@
     z-index: 21;
     width: auto;
     padding: 8px 10px calc(28px + env(safe-area-inset-bottom));
-    border-radius: 16px 16px 0 0;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   }
 
   .pulls-menu button {
@@ -839,7 +839,7 @@
     width: 36px;
     height: 4px;
     margin: 0 auto 6px;
-    border-radius: 2px;
+    border-radius: 999px;
     background: var(--line);
   }
 }

@@ -38,6 +38,7 @@
   --scrollbar-hover: rgb(38 37 30 / 0.4);
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --radius: 6px;
+  --radius-lg: 12px;
   /* Astryx's motion values, kept after #388 removed it. Alerts.tsx times the toast's exit to 175ms. */
   --ease-entrance: cubic-bezier(0.24, 1, 0.4, 1);
   --ease-standard: cubic-bezier(0.24, 1, 0.4, 1);

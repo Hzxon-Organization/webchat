@@ -179,7 +179,7 @@
 
 .markdown code {
   padding: 1px 5px;
-  border-radius: 5px;
+  border-radius: var(--radius);
   background: var(--quote-bg);
   font: 0.9em var(--mono);
 }
