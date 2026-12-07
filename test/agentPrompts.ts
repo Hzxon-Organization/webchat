@@ -14,7 +14,7 @@ import { LIMITS, type CreateProjectResponse, type PermitDTO, type PromptDTO } fr
 import { KDF_ROUNDS, PASSWORD, newChatKey, waitFor, approve } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
 
-export function promptTests(w: World) {
+export default function promptTests(w: World) {
   test('answers its owner\'s prompts in their direct chat, and resumes the conversation for each reply (R-035)', async () => {
     // A fresh owner, since Alice's sends in the tests before count against the rate limit.
     const owner = await AgentClient.signUp(path.join(w.home, 'erin.json'), { server: w.baseUrl, username: 'erin', password: PASSWORD, kdfIterations: KDF_ROUNDS }, 'Erin', 'friends-only');

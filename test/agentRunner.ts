@@ -14,7 +14,7 @@ import { FAKE_CODEX } from './fakes.ts';
 import { sh, git, connect, FAKE_GH, newChatKey, withEnv, setEnv, waitFor, approve, K7 } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
 
-export function runnerTests(w: World) {
+export default function runnerTests(w: World) {
   test('sleeps on its owner\'s word, whichever process serves, until a wake (K-66, D-113)', { timeout: 30_000 }, async () => {
     const dataDir = path.join(w.home, 'sleepy');
     const options = { harnesses: [claudeHarness('', dataDir)], cloneRoot: path.join(w.home, 'WebChat'), dataDir };
