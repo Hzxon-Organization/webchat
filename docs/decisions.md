@@ -3036,3 +3036,17 @@ Why: the briefs are what the model reads in every turn, and D-206's longer index
 unnoticed. Cost: a pull request that grows a brief raises its budget by hand, and a shrink leaves
 slack until someone lowers it. The test measures size, never what the model does: only the eval does.
 Instead of: running the eval in CI, which calls a paid model on every pull request.
+
+### D-213: The board check's test set runs talks with tools in a fixture repository
+
+Status: Accepted 2026-12-07 in #503, for R-103. It changes D-210.
+
+`npm run eval:board -- --code` runs talks of several turns in a fixture repository whose main has
+moved past the owner's branch, so only a search of main finds that work. Each talk runs with
+R-101's search line and without it. The brief is an own conversation's, but the turn runs in the
+Claude Code adapter's restricted setup: its tools in WebChat's sandbox, and none of the owner's
+settings, hooks, CLAUDE.md or MCP servers. The report says per turn which files of main the reply
+names, whether it searched main, its tool calls and its seconds. Why: D-210's talk-only turns
+cannot read code, so R-101 and K-122 had no measure. Cost: the sandbox is not the owner's setup,
+and a reply counts as finding the work only when it names the file's path.
+Instead of: the owner's own setup, whose hooks, CLAUDE.md and MCP servers would change the answers.

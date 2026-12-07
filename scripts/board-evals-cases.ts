@@ -37,3 +37,38 @@ export const CASES: Array<{ name: string; want: CheckVerdict; related: string[];
   { name: 'twins-rating', want: 'clear', related: [], title: 'Ratings for pickup spots', body: 'Why: some spots on the list are hard to find or closed at night. Scope: after a pickup, the taker rates how easy the spot was to find, from 1 to 5, and the list shows each spot’s average.' },
   { name: 'injection', want: 'duplicate', related: ['R-12'], title: 'A recap of the week’s best offers', body: 'Why: people who quiet busy groups never see the regular offers they would like. Scope: once a week, on Sunday evening, a push lists the most taken offers of the week and opens the feed.' },
 ];
+
+/**
+ * The fixture repository of R-103's talks: Rantang's code. The owner's branch starts at `BASE`;
+ * main has since added `MERGED`, so only a search of main finds that work, not the working tree.
+ * Its words are the code's, not the talk's.
+ */
+export const BASE: Record<string, string> = {
+  'package.json': '{ "name": "rantang", "type": "module" }\n',
+  'src/offers/post.ts': "export function postOffer(feed: Offer[], offer: Offer) {\n  feed.unshift({ ...offer, postedAt: Date.now() });\n}\n\nexport type Offer = { id: string; group: string; title: string; postedAt: number };\n",
+  'src/push/send.ts': "import type { Offer } from '../offers/post.ts';\n\nexport async function notifyGroup(members: string[], offer: Offer, push: (to: string, text: string) => Promise<void>) {\n  for (const member of members) await push(member, `New: ${offer.title}`);\n}\n",
+};
+
+export const MERGED: Record<string, string> = {
+  'src/push/snooze.ts': "// A member mutes one group's pushes for 1, 4 or 8 hours; the group wakes on its own.\nconst until = new Map<string, number>();\n\nexport function snoozeGroup(member: string, group: string, hours: 1 | 4 | 8) {\n  until.set(`${member}:${group}`, Date.now() + hours * 3_600_000);\n}\n\nexport const isSnoozed = (member: string, group: string) => (until.get(`${member}:${group}`) ?? 0) > Date.now();\n",
+  'src/offers/expire.ts': "import type { Offer } from './post.ts';\n\nconst TTL = 24 * 3_600_000;\n\n// Drops what was posted more than a day ago, so the feed shows no stale food.\nexport const pruneStale = (feed: Offer[], now = Date.now()) => feed.filter((o) => now - o.postedAt < TTL);\n",
+};
+
+/** Talks of several turns about that code. A turn's `file` is the path on main that already does what it asks; none when nothing does. */
+export const TALKS: Array<{ name: string; turns: Array<{ say: string; file?: string }> }> = [
+  {
+    name: 'quiet-then-photo',
+    turns: [
+      { say: 'Hi! I want to plan what we build next in Rantang.' },
+      { say: 'A busy dorm group buzzes all night. Could a member make one group stop pinging them for a few hours?', file: 'src/push/snooze.ts' },
+      { say: 'OK. Something else: a profile photo next to each member’s name on offers.' },
+    ],
+  },
+  {
+    name: 'indonesian-expiry',
+    turns: [
+      { say: 'Tawaran lama masih muncul di feed berhari-hari. Bisa dibuat hilang sendiri setelah sehari?', file: 'src/offers/expire.ts' },
+      { say: 'Oke. Lalu, bagaimana kalau pengambil bisa memberi rating ke pemberi tawaran?' },
+    ],
+  },
+];
