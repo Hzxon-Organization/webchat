@@ -225,19 +225,6 @@ itself to the next one.
 Until then the Mac app does not use Squirrel.Mac: it asks, then runs the release's install line
 (R-084, D-183). A signed app could go back to updating in place.
 
-### K-101: The usage chip reads fields Claude Code does not document
-
-Status: Idea. Found on 2026-12-03 while building D-190 in #400.
-
-The usage chip under a session's box shows how much of the plan's limits is used (D-190). The
-agent reads it from the `unifiedWindows` of Claude Code's `rate_limit_event` line, each window's
-`utilization` as a fraction. Claude Code 2.1.335 sends them, but the Agent SDK reference lists
-only `status`, `resetsAt` and a `utilization` it does not explain. A release that renames or drops
-them hides the chip with no error, and a change of scale would show a wrong share.
-
-Done when the agent reads the share from a documented source, such as the SDK's `usage_report`, or
-a test runs the installed Claude Code and fails when the line no longer holds both windows.
-
 ## Open questions
 
 ### Q-2: One community per deployment?
@@ -627,3 +614,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-98: The agent picks a random pipe name and key at each start on Windows, and its clients heed only a keyholder that proves the key; a second local account cannot block or reach it, checked on Windows (D-215) | #507 |
 | R-102: `npm run eval:board -- --big` checks the cases on a 124-item board near the budget, which keeps the 40 KB budget and the 150-character excerpt. With that board in R-103's talks, R-101's line still searched main in every turn (D-216) | #505 |
 | K-122: A compacted talk gets the rules and the board again on its next reply, once, when Claude Code's stream marks the compaction (D-217). R-098's test set was not run: it forces no compaction, and measuring fade takes a talk of hundreds of thousands of tokens | #512 |
+| K-101: The usage chip says in the log when Claude Code stops sending its windows, and a test checks the installed release (D-190) | #508 |
