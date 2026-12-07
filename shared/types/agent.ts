@@ -43,6 +43,12 @@ export interface TerminalSessionDTO {
   at: number;
 }
 
+/**
+ * The switch for going on with a terminal's session (R-072), which waits for a later version. Off,
+ * the page offers no list, and the agent lists none and resumes none. An object, so a test can set `on`.
+ */
+export const TERMINAL = { on: false };
+
 /** How long a question of an agent waits for its owner: the plan gate's 7 days. */
 export const ASK_WAIT_MS = 7 * 24 * 60 * 60_000;
 

@@ -100,7 +100,7 @@ needed (D-206).
 
 ### R-103: The board check's test set runs turns with tools in a fixture checkout
 
-Status: In review. #503 adds `npm run eval:board -- --code` (D-213); its first run is still to do.
+Status: In review. #503 adds `npm run eval:board -- --code` (D-214); its first run is still to do.
 
 Why: every turn of `npm run eval:board` is talk-only, with no tool, so it measures the board and
 never the code (D-210). R-101's search and K-122's rules can only be measured with turns that read
