@@ -27,7 +27,7 @@ import { Keep } from './keep.ts';
 import { Permits } from './permits.ts';
 import { messageOf, REQUEST_TTL_MS, Runs, type Runner, type RunResult } from './runs.ts';
 import { type AgentStatus, type Answer, type Asked, type Filed, type Overlap, type Place, type Planned, type PluginOptions, type Pull, type PullView, type Watched, type Who } from './pluginTypes.ts';
-import { cardKey, choiceOf, choosers, overlaps, stackedLine, type Pull as Footprint } from '../shared/overlap.ts';
+import { cardKey, choiceOf, choosers, overlaps, stackedLine, withAllFiles, FILE_PATHS, type Pull as Footprint } from '../shared/overlap.ts';
 import { ANSWER, CHECK, REPLY, TALK } from './pluginSchemas.ts';
 import { OWNER, TEAMMATES, afterReads, boardBrief, cardAsk, checkBrief, fence, fitsInFull, fixBrief, goBrief, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, talkRules, workBrief } from './briefs.ts';
 import { codePaths, draftsOf, formDrafts, line, strings } from './drafts.ts';
@@ -1860,8 +1860,10 @@ export class Plugin {
    * (R-049).
    */
   private async heldBy(pull: Watched, files?: string[]) {
-    const open = (await openPulls(pull.pull.repo, 'number,title,headRefName,body,files')) as Array<Pull & Footprint> | undefined;
-    if (!open) throw new Error('GitHub did not answer when I checked which files the open drafts hold.');
+    const listed = (await openPulls(pull.pull.repo, 'number,title,headRefName,body,files')) as Array<Pull & Footprint> | undefined;
+    if (!listed) throw new Error('GitHub did not answer when I checked which files the open drafts hold.');
+    // GraphQL lists 100 files at most and a rename by its new path, so such a draft is read again from REST (K-90).
+    const open = (await withAllFiles(listed, (n) => gh(['api', '--paginate', `repos/${pull.pull.repo}/pulls/${n}/files`, '--jq', FILE_PATHS]), pull.pull.number)) as Array<Pull & Footprint>;
     const mine = open.find((p) => p.number === pull.pull.number);
     const [first] = mine ? overlaps(files ? { ...mine, files: files.map((path) => ({ path })) } : mine, open) : [];
     const other = first && open.find((p) => p.number === first.number)!;
