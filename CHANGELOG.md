@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.32.0](https://github.com/Hzxon-Organization/webchat/compare/v0.31.0...v0.32.0) (2026-12-07)
+
+
+### Features
+
+* **agent:** Add a test set for the board check ([#487](https://github.com/Hzxon-Organization/webchat/issues/487)) ([4f49afc](https://github.com/Hzxon-Organization/webchat/commit/4f49afcb46a47b0f9b58000d4ff54767801122fe))
+* **agent:** Hold group answers for later ([#500](https://github.com/Hzxon-Organization/webchat/issues/500)) ([6667d3c](https://github.com/Hzxon-Organization/webchat/commit/6667d3c496828239782d9193d3d62f586498fef3))
+* **agent:** Hold terminal sessions for later ([#504](https://github.com/Hzxon-Organization/webchat/issues/504)) ([e48c733](https://github.com/Hzxon-Organization/webchat/commit/e48c73313ec94863ea6d51827b9426a6b8e5efdf))
+* **agent:** Search main once per topic while talking ([#501](https://github.com/Hzxon-Organization/webchat/issues/501)) ([f2e772f](https://github.com/Hzxon-Organization/webchat/commit/f2e772fa65b9bf9fa9b8053c2216d33670ad0ba5))
+* **agent:** Warn of an overlap during the talk ([#485](https://github.com/Hzxon-Organization/webchat/issues/485)) ([a059014](https://github.com/Hzxon-Organization/webchat/commit/a0590148be7c94263186863566dcf61d992bce3a))
+
+
+### Bug Fixes
+
+* **agent:** Count renamed files in the overlap gate ([#510](https://github.com/Hzxon-Organization/webchat/issues/510)) ([c81c53f](https://github.com/Hzxon-Organization/webchat/commit/c81c53f2cdaf7ee4eacd5197ef5e74d7b68c9c6a))
+* **agent:** Let only the owner reach the agent's pipe ([#507](https://github.com/Hzxon-Organization/webchat/issues/507)) ([f230988](https://github.com/Hzxon-Organization/webchat/commit/f2309885346b2e53adcf9b97d30cac680531654b))
+* **agent:** Remove eval adapter files after a run ([#488](https://github.com/Hzxon-Organization/webchat/issues/488)) ([ec3486e](https://github.com/Hzxon-Organization/webchat/commit/ec3486e0353f6724ac7a4ea3ffd67253dbd08171))
+* **agent:** Reopen the card of a reverted run ([#513](https://github.com/Hzxon-Organization/webchat/issues/513)) ([39dcc51](https://github.com/Hzxon-Organization/webchat/commit/39dcc51b0af872b91cd76910460844326f7ce768))
+* **agent:** Say which cards cover a checked card ([#489](https://github.com/Hzxon-Organization/webchat/issues/489)) ([c0edd9a](https://github.com/Hzxon-Organization/webchat/commit/c0edd9ab98fea270ff9922a553f6352f8b856544))
+* **agent:** Send run progress as quiet sync messages ([#511](https://github.com/Hzxon-Organization/webchat/issues/511)) ([d6d7d54](https://github.com/Hzxon-Organization/webchat/commit/d6d7d548b5364838fd620fe0b496c6576aab1db7))
+* **agent:** Send the rules again after a compaction ([#512](https://github.com/Hzxon-Organization/webchat/issues/512)) ([cf526c1](https://github.com/Hzxon-Organization/webchat/commit/cf526c11664fb95cb9433b99a4a89f90b51c3b81))
+* **agent:** Warn when the usage windows go missing ([#508](https://github.com/Hzxon-Organization/webchat/issues/508)) ([8cd9ec9](https://github.com/Hzxon-Organization/webchat/commit/8cd9ec9d733ba49650961e1f4af908fd8c29dfda))
+* **desktop:** Publish releases with their update feed ([#483](https://github.com/Hzxon-Organization/webchat/issues/483)) ([9e0c4e7](https://github.com/Hzxon-Organization/webchat/commit/9e0c4e712f37930b501616febfea5cba64962f70))
+
 ## [0.31.0](https://github.com/Hzxon-Organization/webchat/compare/v0.30.0...v0.31.0) (2026-12-05)
 
 
