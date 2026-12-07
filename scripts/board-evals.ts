@@ -3,9 +3,11 @@
 // rounds and the filters are the agent's own. Claude Code answers in its talk-only turn, with no
 // tool and none of the owner's setup, so only the brief decides. It calls a paid model, so neither
 // CI nor `npm test` runs it (R-100).
-//   npm run eval:board -- [--model claude-sonnet-5-5] [--excerpt 150] [--jobs 4] [case ...]
-// With --code it runs R-103's talks in a fixture repository instead, with tools (board-evals-talks.ts):
-//   npm run eval:board -- --code [--model claude-sonnet-5-5] [--runs 3] [--jobs 4] [talk ...]
+//   npm run eval:board -- [--model claude-sonnet-5-5] [--big] [--excerpt 150] [--jobs 4] [case ...]
+// `--big` checks the same cases on a board near the budget (R-102).
+// With --code it runs R-103's talks in a fixture repository instead, with tools (board-evals-talks.ts),
+// and with --big the big board in their brief, to see whether it crowds out R-101's search line:
+//   npm run eval:board -- --code [--big] [--model claude-sonnet-5-5] [--runs 3] [--jobs 4] [talk ...]
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -16,11 +18,14 @@ import { claudeHarness, onPath } from '../agent/claude.ts';
 import { draftsOf, formDrafts, strings } from '../agent/drafts.ts';
 import { CHECK, REPLY } from '../agent/pluginSchemas.ts';
 import { cardText } from '../shared/board.ts';
-import { CARDS, CASES, DECISIONS } from './board-evals-cases.ts';
+import * as big from './board-evals-big.ts';
+import * as small from './board-evals-cases.ts';
 import { runTalks } from './board-evals-talks.ts';
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { code: { type: 'boolean' }, runs: { type: 'string', default: '3' }, model: { type: 'string' }, excerpt: { type: 'string' }, jobs: { type: 'string', default: '4' } } });
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { code: { type: 'boolean' }, runs: { type: 'string', default: '3' }, model: { type: 'string' }, big: { type: 'boolean' }, excerpt: { type: 'string' }, jobs: { type: 'string', default: '4' } } });
 if (values.excerpt) BOARD.excerpt = Number(values.excerpt);
+const { CASES } = small;
+const { CARDS, DECISIONS } = values.big ? big : small;
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'board-evals-'));
 // The adapter's settings name the owner's credential variables and secret folders, so they go after the run.
 const data = path.join(dir, 'harness');
@@ -29,8 +34,9 @@ const refused = await harness.refusal();
 if (refused) throw new Error(refused);
 const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'board-evals-turn-'));
 let model = values.model ?? '';
+const boardOf = (cards: string[]) => ({ project: 'Rantang', decisions: DECISIONS.map((text, i) => ({ text, doc: 'decisions', section: `${i}` })), cards: cards.map((text, i) => ({ text, doc: 'roadmap', section: `${i}` })) });
 if (values.code) {
-  await runTalks(harness, dir, values.model, Number(values.jobs), Number(values.runs), positionals);
+  await runTalks(harness, dir, values.model, Number(values.jobs), Number(values.runs), positionals, values.big ? boardOf(CARDS) : undefined);
   await harness.end!();
   await Promise.all([cwd, data].map((folder) => fs.rm(folder, { recursive: true, force: true })));
   process.exit(0);
@@ -42,7 +48,7 @@ async function check({ c, mode, kind }: Job) {
   const run = kind === 'run';
   const card = cardText('R-20', c.title, 'Ready', c.body);
   const cards = run ? [...CARDS, card] : CARDS;
-  const board = { project: 'Rantang', decisions: DECISIONS.map((text, i) => ({ text, doc: 'decisions', section: `${i}` })), cards: cards.map((text, i) => ({ text, doc: 'roadmap', section: `${i}` })) };
+  const board = boardOf(cards);
   const { items, seen } = await seenOf(board);
   const full = mode === 'full';
   const brief = run
@@ -101,7 +107,7 @@ const rows = jobs.map((job, i) => {
   return { ...job, ...r, outcome, found: job.c.related.filter((id) => r.ids.includes(id)).length };
 });
 const mean = (ns: number[]) => Math.round(ns.reduce((a, b) => a + b, 0) / (ns.length || 1));
-console.log(`Model: ${model || 'Claude Code’s default'}. Excerpt: ${BOARD.excerpt} characters.\n`);
+console.log(`Model: ${model || 'Claude Code’s default'}. Board: Rantang fixture, ${values.big ? 'big' : 'small'}, ${DECISIONS.length + CARDS.length} items. Excerpt: ${BOARD.excerpt} characters.\n`);
 console.log('| Case | Check | Board | Want | Got | Outcome | Ids named | Read rounds | Brief bytes | Peak tokens |\n|---|---|---|---|---|---|---|---|---|---|');
 for (const r of rows) console.log(`| ${r.c.name} | ${r.kind} | ${r.mode} | ${r.c.want} | ${r.got} | ${r.outcome} | ${r.ids.join(', ') || '–'} | ${r.rounds}${r.limit ? ' (limit)' : ''} | ${r.bytes} | ${r.tokens} |`);
 console.log('\n| Check | Board | Checks | Misses | Wrong blocks | No verdict | Errors | Ids found | Read rounds | At the limit | Bytes per check | Peak tokens per check |\n|---|---|---|---|---|---|---|---|---|---|---|---|');
