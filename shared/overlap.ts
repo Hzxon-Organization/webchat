@@ -28,6 +28,25 @@ export function footprint(pull: Pull): string[] {
   return (changed.length > 0 ? changed : touches(pull.body ?? '')).filter((file) => !exemptFile(file));
 }
 
+/**
+ * Reads again the file lists GraphQL cannot give whole: a pull request's first 100 files, and a renamed
+ * file by its new path alone, though another draft may hold the old one. `read` answers with every
+ * path REST lists for a pull request (`filename` and `previous_filename`), one per line. Only the
+ * pull requests numbered up to `upTo` are read, since later ones never hold a file for this one.
+ */
+export async function withAllFiles(open: Pull[], read: (number: number) => Promise<string>, upTo = Infinity): Promise<Pull[]> {
+  return Promise.all(
+    open.map(async (pull) =>
+      pull.number <= upTo && (pull.files?.length === 100 || pull.files?.some((file) => file.changeType === 'RENAMED'))
+        ? { ...pull, files: (await read(pull.number)).split('\n').filter(Boolean).map((path) => ({ path })) }
+        : pull,
+    ),
+  );
+}
+
+/** The `--jq` that turns REST's file list into the lines `withAllFiles` reads. */
+export const FILE_PATHS = '.[] | .filename, .previous_filename // empty';
+
 /** The line a stacked draft's body carries, which `named` reads. */
 export const stackedLine = (number: number) => `Stacked on #${number}`;
 

@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, test } from 'node:test';
-import { choiceOf, choosers, overlaps, touches, waitsOn, withChoice, type Pull } from '../shared/overlap.ts';
+import { choiceOf, choosers, overlaps, touches, waitsOn, withAllFiles, withChoice, type Pull } from '../shared/overlap.ts';
 
 const pull = (number: number, files: string[], body = '', headRefName = `claude/pr-${number}`): Pull => ({
   number,
@@ -93,6 +93,21 @@ describe('the overlap check in scripts/overlap.ts (D-128)', () => {
     assert.equal(stacked, '### K-7: Sums\n\nStatus: Waiting for K-12: Ann and Bo choose.\n\nSeen: here\n\nOverlap with K-12: stack', 'it replaces a line left from another wait');
     assert.equal(withChoice(stacked, 'K-12', 'wait'), stacked.replace('stack', 'wait'), 'a second choice replaces the first');
     assert.equal(choiceOf([{ id: 9, authorId: 1, text: stacked }], [1], 'K-12', 5), 'stack');
+  });
+
+  test("a draft that renamed a file holds its old path, and a list of 100 files is read again (K-90)", async () => {
+    const many = Array.from({ length: 100 }, (_, i) => `f${i}.ts`);
+    const renamed = { ...pull(15, []), files: [{ path: 'server/api/index.ts', changeType: 'RENAMED' }] };
+    const open = [pull(12, ['server/api.ts']), renamed, pull(16, many), pull(17, many)];
+    // REST lists both paths of a rename, and every file past the 100th.
+    const rest: Record<number, string> = { 15: 'server/api/index.ts\nserver/api.ts\n', 16: `${many.join('\n')}\nserver/api.ts\n`, 17: 'unread.ts\n' };
+    const read: number[] = [];
+    const all = await withAllFiles(open, async (n) => (read.push(n), rest[n]!), 16);
+    assert.deepEqual(read.sort(), [15, 16], 'only pull requests up to the one compared are read again');
+    assert.deepEqual(all[0], open[0], 'a plain list is kept as it is');
+    assert.deepEqual(overlaps(all[1]!, all), [{ number: 12, files: ['server/api.ts'] }], "the rename's old path");
+    assert.deepEqual(overlaps(all[2]!, all), [{ number: 12, files: ['server/api.ts'] }, { number: 15, files: ['server/api.ts'] }], 'a file past the 100th');
+    assert.deepEqual(overlaps(open[1]!, open), [], 'GraphQL alone misses the old path');
   });
 
   test('the command warns about a shared file and exits 0 either way', () => {

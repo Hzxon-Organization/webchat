@@ -5,23 +5,15 @@
 // shared/overlap.ts, which the owner's agent runs too.
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { overlaps, type Pull } from '../shared/overlap.ts';
+import { FILE_PATHS, overlaps, withAllFiles, type Pull } from '../shared/overlap.ts';
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const number = Number(process.argv[2]);
   const chunks: Buffer[] = [];
   for await (const chunk of process.stdin) chunks.push(chunk);
-  const open: Pull[] = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-  // `gh pr list` asks GraphQL, which gives a pull request's first 100 files, and a renamed file by its
-  // new path alone, though an earlier pull request may change the old one. REST gives every file and
-  // both paths, so such a list is read again from it, for this pull request and the earlier ones it
-  // is compared with.
-  for (const listed of open.filter((candidate) => candidate.number <= number)) {
-    if (listed.files?.length === 100 || listed.files?.some((file) => file.changeType === 'RENAMED')) {
-      const paths = execFileSync('gh', ['api', '--paginate', `repos/{owner}/{repo}/pulls/${listed.number}/files`, '--jq', '.[] | .filename, .previous_filename // empty'], { encoding: 'utf8' });
-      listed.files = paths.split('\n').filter(Boolean).map((path) => ({ path }));
-    }
-  }
+  const listed: Pull[] = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  // `gh pr list` asks GraphQL, so this pull request and the earlier ones it is compared with are read again from REST.
+  const open = await withAllFiles(listed, async (n) => execFileSync('gh', ['api', '--paginate', `repos/{owner}/{repo}/pulls/${n}/files`, '--jq', FILE_PATHS], { encoding: 'utf8' }), number);
   const pull = open.find((candidate) => candidate.number === number);
   if (!pull) {
     console.error(`::error::Pull request #${number} is not in the list of open pull requests.`);
