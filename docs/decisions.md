@@ -2345,7 +2345,7 @@ forbade the server's only. Any process of the owner can read a session's live te
 
 ### D-169: An agent answers in a group with no tools, unless its owner's setup gives theirs
 
-Status: Accepted 2026-12-01 in #351 (R-078) and #353 (R-079), and changed in #356: the owner's own mention is talk-only too. D-182 limits a teammate's mention to a login billed per use. Proposed 2026-11-30 in #332. It changes D-089 and D-102. Changed in #498: answers in groups and channels wait for a later version behind `GROUPS.on`. While it is off, a page signs no mention there and an agent answers none, its owner's included.
+Status: Accepted 2026-12-01 in #351 (R-078) and #353 (R-079), and changed in #356: the owner's own mention is talk-only too. D-182 limits a teammate's mention to a login billed per use. Proposed 2026-11-30 in #332. It changes D-089 and D-102. Changed in #500: answers in groups and channels wait for a later version behind `GROUPS.on`. While it is off, a page signs no mention there and an agent answers none, its owner's included.
 
 An agent its owner added to a group or a channel answers a member's `@Name` mention there, for every
 member to read. The sender's page signs `agent` into the sealed prompt, which the agent checks: the
@@ -2617,7 +2617,7 @@ to update them.
 
 ### D-182: A teammate's mention runs only on a login billed per use
 
-Status: Accepted 2026-12-03 in #387. It changes D-169. Since #498 it applies only while `GROUPS.on`, which waits for a later version (D-169).
+Status: Accepted 2026-12-03 in #387. It changes D-169. Since #500 it applies only while `GROUPS.on`, which waits for a later version (D-169).
 
 A teammate's mention gets a talk-only turn only while the harness that answers says its login is
 billed per use. For Claude Code that is an `authMethod` of `api_key`, `api_key_helper` or
