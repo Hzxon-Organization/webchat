@@ -3038,7 +3038,7 @@ Instead of: running the eval in CI, which calls a paid model on every pull reque
 
 ### D-213: Going on with a terminal's session waits for a later version
 
-Status: Accepted 2026-12-07 in #PR, for R-072.
+Status: Accepted 2026-12-07 in #504, for R-072.
 
 One switch, `TERMINAL` in `shared/types/agent.ts`, is off. The Coding agents pane shows no
 Sessions from your terminal, the agent answers no `sessions` ask, and a prompt that names `resume`
