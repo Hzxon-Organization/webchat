@@ -6,7 +6,7 @@ import http2 from 'node:http2';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { after, before, describe, test } from 'node:test';
+import { after, afterEach, before, describe, test } from 'node:test';
 import ece from 'http_ece';
 import { createApp, type WebChatApp } from '../server/app.ts';
 import { hashPassword } from '../server/auth.ts';
@@ -432,6 +432,22 @@ describe('chat server', () => {
     carol = new Client(baseUrl, 'carol');
   });
 
+  // Rule 4: whatever a page loads changes the fingerprint its check-ins compare, or the page never
+  // learns of it (D-021). After each test, a change in anyone's bootstrap needs a new stamp.
+  const seen = new Map<Client, { stamp: string; view: string }>();
+  afterEach(async () => {
+    for (const client of [alice, bob, carol].filter((c) => c.cookie)) {
+      const { status, data } = await client.request<BootstrapDTO>('GET', '/bootstrap');
+      if (status !== 200) continue;
+      const { stamp, ...rest } = data;
+      // Every check-in moves lastSeen; the stamp follows only whether someone is online.
+      const view = JSON.stringify(rest, (key, value) => (key === 'lastSeen' ? undefined : value));
+      const before = seen.get(client);
+      if (before && before.view !== view) assert.notEqual(stamp, before.stamp, `${client.username} sees a change the stamp misses`);
+      seen.set(client, { stamp, view });
+    }
+  });
+
   after(async () => {
     await new Promise<void>((resolve) => server?.close(() => resolve()));
     await instance?.close();
@@ -604,6 +620,8 @@ describe('chat server', () => {
     const partial = await alice.newChatKey([{ id: alice.id, keys: keysOf(alice) }]);
     const refused = await alice.request('POST', '/conversations/direct', { userId: bob.id, key: partial });
     assert.equal(refused.status, 400);
+    const withCarol = await alice.newChatKey([alice, bob, carol].map((c) => ({ id: c.id, keys: keysOf(c) })));
+    assert.equal((await alice.request('POST', '/conversations/direct', { userId: bob.id, key: withCarol })).status, 400, 'nor one person too many (rule 5)');
 
     const key = await alice.newChatKey([
       { id: alice.id, keys: keysOf(alice) },
@@ -1195,6 +1213,8 @@ describe('chat server', () => {
     const path = `/conversations/${lab.id}/key`;
     const withCarol = await bob.request<{ code?: string }>('PUT', path, await bob.rotateChatKey(bobWaiting, keysOf(alice), [alice, bob, carol]));
     assert.equal(withCarol.data.code, 'stale_key');
+    const withoutAlice = await bob.request<{ code?: string }>('PUT', path, await bob.rotateChatKey(bobWaiting, keysOf(alice), [bob]));
+    assert.equal(withoutAlice.data.code, 'stale_key', 'nor one person too few (rule 5)');
     const next = await bob.rotateChatKey(bobWaiting, keysOf(alice), [alice, bob]);
     const skipped = await bob.request<{ code?: string }>('PUT', path, { ...next, link: { ...next.link, previousKeyId: newKeyId() } });
     assert.equal(skipped.data.code, 'stale_key');

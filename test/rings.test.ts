@@ -79,6 +79,8 @@ describe('rings over Server-Sent Events (R-095, D-201)', () => {
     await changeSomething();
     await until(() => frames.join('').includes('event: ring'), 1000);
     assert.ok(Date.now() - changed < 1000);
+    // Rule 4: the stream carries no content, only its own frames (D-201).
+    assert.match(frames.join(''), /^(retry: \d+\n\n|: \n\n|event: ring\ndata: \{\}\n\n)+$/);
     drop.abort();
   });
 
