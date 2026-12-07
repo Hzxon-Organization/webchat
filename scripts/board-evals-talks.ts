@@ -9,7 +9,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { promptBrief, talkRules } from '../agent/briefs.ts';
-import type { Harness } from '../agent/harness.ts';
+import type { Ask, Harness, Reply } from '../agent/harness.ts';
 import { REPLY } from '../agent/pluginSchemas.ts';
 import { BASE, MERGED, TALKS } from './board-evals-cases.ts';
 
@@ -23,6 +23,10 @@ async function commit(repo: string, files: Record<string, string>, message: stri
   await git(repo, 'add', '-A');
   await git(repo, 'commit', '-qm', message);
 }
+
+// The restricted setup asks before a compound command, and an eval has nobody to answer: allow a
+// command, which still runs in the sandbox, so the run measures the brief, not the approvals.
+const approve = async (ask: Ask): Promise<Reply> => (ask.kind === 'execute' ? { allow: true } : { allow: false, message: 'Only commands run in this eval.' });
 
 export async function runTalks(harness: Harness, dir: string, model: string | undefined, jobs: number, names: string[]) {
   const origin = path.join(dir, 'origin');
@@ -48,7 +52,7 @@ export async function runTalks(harness: Harness, dir: string, model: string | un
         const steps: string[] = [];
         const started = Date.now();
         const message = i ? `Your owner replies:\n\n${say}` : brief(say, on);
-        const answer = (await harness.turn({ cwd: work, session, resume: i > 0, message, schema: REPLY, setup: {}, model, signal: AbortSignal.timeout(600_000), events: (e) => e.kind !== 'text' && e.kind !== 'thinking' && steps.push(e.title) })) as { reply?: string };
+        const answer = (await harness.turn({ cwd: work, session, resume: i > 0, message, schema: REPLY, setup: {}, model, signal: AbortSignal.timeout(600_000), ask: approve, events: (e) => e.kind !== 'text' && e.kind !== 'thinking' && steps.push(e.title) })) as { reply?: string };
         const reply = String(answer.reply ?? '');
         turns.push({ file, reply, named: Object.keys(MERGED).filter((f) => reply.includes(f)), tools: steps.length, main: steps.some((s) => s.includes('origin/main')), seconds: Math.round((Date.now() - started) / 1000) });
       }
