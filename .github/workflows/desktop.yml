@@ -43,6 +43,18 @@ jobs:
             package-lock.json
             desktop/package-lock.json
       - run: npm ci
+      # Another local account can neither block the agent's pipe nor reach it (K-98). The account
+      # and its password live only on this runner.
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # At most 14 characters, or `net user` stops to ask.
+          $env:WEBCHAT_OTHER_PASSWORD = "K9!" + [guid]::NewGuid().ToString("N").Substring(0, 11)
+          echo "::add-mask::$env:WEBCHAT_OTHER_PASSWORD"
+          net user k98other $env:WEBCHAT_OTHER_PASSWORD /add
+          $env:WEBCHAT_OTHER_USER = "k98other"
+          node --test --test-force-exit --import tsx test/pipe.test.ts
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       # The agent's program, as `npm run build:agent` builds it, whose shell line Windows lacks.
       - run: |
           npx vite build --config vite.agent.config.ts

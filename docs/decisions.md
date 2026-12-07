@@ -3063,7 +3063,7 @@ its tool calls and its seconds. Why: D-210's talk-only turns cannot read code. C
 is not the owner's setup, and a reply finds the work only when it names the file's path.
 Instead of: the owner's own setup, whose hooks, CLAUDE.md and MCP servers would change the answers.
 
-### D-215: A merged revert reopens the run's card
+### D-216: A merged revert reopens the run's card
 
 Status: Accepted 2026-12-08 in #513, for K-80. It changes D-118.
 
@@ -3077,3 +3077,16 @@ watched, so a card finished by hand or by a teammate's run stays Done after a re
 that lands after 90 days is missed. A revert of the revert does not close the card again.
 Instead of: reading `Done in` statuses on the board, which would find cards finished by hand, but
 needs no request to report on and so no way to reach the owner's page.
+### D-215: On Windows the agent's pipe has a random name, and the agent proves its key
+
+Status: Accepted 2026-12-08 in #507, for K-98. It changes D-168.
+
+On Windows the agent picks a new pipe name and a 32-byte key at each start, and writes both to
+`pipe` in its folder, which only the owner's profile reads. A client sends a nonce in its hello,
+and the keyholder answers with the HMAC of it under the key. The CLI, the desktop app's check for a
+running agent and its page channel heed only a keyholder that proves itself. Why: a name derived
+from the folder let any local account make the pipe first, so the app started no agent and talked
+to theirs. A pipe's default DACL lets another account read at most, and the agent writes nothing
+before a hello, which `test/pipe.test.ts` checks as a second account on desktop.yml's Windows
+runner. Cost: every hello carries a nonce, and on Windows a client reads `pipe` at each connection.
+Instead of: an explicit DACL, which Node cannot set on a pipe without a native module.
