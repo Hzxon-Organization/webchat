@@ -27,7 +27,7 @@ export const proves = (socket: string, nonce: string, proof: unknown) => {
  * socket, so there it is a named pipe, which any account may make first under any name. Its name
  * is a random one that the agent picks at each start and keeps in `pipe` in its folder, which only
  * the owner reads, with the key the agent proves itself with (K-98). Before the first start, a
- * name nothing serves.
+ * random name nothing serves: a fixed one, with no key to prove, another account could serve first.
  */
 export const agentSocket = (home: string, platform: NodeJS.Platform = process.platform) => {
   if (platform !== 'win32') return path.join(home, 'keyholder.sock');
@@ -36,7 +36,7 @@ export const agentSocket = (home: string, platform: NodeJS.Platform = process.pl
     keys.set(name, key);
     return name;
   } catch {
-    return '\\\\.\\pipe\\webchat-agent-none';
+    return `\\\\.\\pipe\\webchat-agent-${randomBytes(16).toString('hex')}`;
   }
 };
 

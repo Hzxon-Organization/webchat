@@ -98,7 +98,7 @@ test('a page that does not load leaves a page that says so and links back to the
 test('the agent’s socket is a file in its folder; on Windows a pipe it names anew at each start, and its clients heed only an agent that proves itself (K-98)', { timeout: 15_000 }, async () => {
   assert.equal(agentSocket('/home/alice/.webchat', 'linux'), '/home/alice/.webchat/keyholder.sock');
   const home = await fs.mkdtemp(path.join(os.tmpdir(), 'k98-'));
-  assert.equal(agentSocket(home, 'win32'), '\\\\.\\pipe\\webchat-agent-none', 'before the first start, a name nothing serves');
+  assert.notEqual(agentSocket(home, 'win32'), agentSocket(home, 'win32'), 'before the first start, a random name nothing serves');
   const first = await newPipe(home);
   assert.match(first, /^\\\\\.\\pipe\\webchat-agent-[0-9a-f]{32}$/);
   assert.equal(agentSocket(home, 'win32'), first);

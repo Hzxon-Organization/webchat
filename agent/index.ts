@@ -41,7 +41,11 @@ const socketFile = () => process.env.WEBCHAT_SOCKET ?? agentSocket(home);
  * Where the agent serves. On Windows a pipe of a new name, which no other account could make first,
  * unless an agent that proves itself holds the last one, which `listen` then refuses (K-98).
  */
-const serveOn = async () => (process.env.WEBCHAT_SOCKET || process.platform !== 'win32' || (await answers(socketFile())) ? socketFile() : newPipe(home));
+async function serveOn() {
+  const file = socketFile();
+  if (process.env.WEBCHAT_SOCKET || process.platform !== 'win32' || (await answers(file))) return file;
+  return newPipe(home);
+}
 const idle = () => void setInterval(() => {}, 2 ** 30);
 
 /** What a command says to the agent, and the text it answers with. */

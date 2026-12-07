@@ -179,7 +179,8 @@ export class Room {
   readonly turns = new Map<string, Turn>();
   readonly bench = new SocketBench(this);
   private handlers?: Handlers;
-  private file = '';
+  /** The Windows pipe's key, which each hello's nonce is answered with (K-98). */
+  private key?: string;
   private readonly sockets = new Set<net.Socket>();
   /** The desktop app's connections for its page (R-077), which get the agent's messages and live sessions as they happen. */
   private readonly pages = new Set<Peer>();
@@ -196,7 +197,7 @@ export class Room {
 
   async listen(file: string, handlers: Handlers) {
     this.handlers = handlers;
-    this.file = file;
+    this.key = keyOf(file);
     // On Windows it is a named pipe, which has no folder, no file to remove and no mode (R-077).
     const pipe = process.platform === 'win32';
     if (!pipe) await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
@@ -353,8 +354,7 @@ export class Room {
       set(role, runner);
       for (const resolve of this.waiting.splice(0)) resolve(gone.signal);
     } else set(role);
-    const key = keyOf(this.file);
-    return { version: this.options.version, ...(key && typeof nonce === 'string' && { proof: proofOf(key, nonce) }) };
+    return { version: this.options.version, ...(this.key && typeof nonce === 'string' && { proof: proofOf(this.key, nonce) }) };
   }
 
   private async fromRunner(method: string, params: Record<string, unknown>) {
