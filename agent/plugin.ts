@@ -24,9 +24,10 @@ import { LocalBench, NO_RUNNER, PrerequisitesMissing, type Bench, type Folder, t
 import { SANDBOX, turnSetup } from './harness.ts';
 import { within } from './rulebook.ts';
 import { Keep } from './keep.ts';
+import { reverts } from './reverts.ts';
 import { Permits } from './permits.ts';
 import { messageOf, REQUEST_TTL_MS, Runs, type Runner, type RunResult } from './runs.ts';
-import { type AgentStatus, type Answer, type Asked, type Filed, type Overlap, type Place, type Planned, type PluginOptions, type Pull, type PullView, type Watched, type Who } from './pluginTypes.ts';
+import { type AgentStatus, type Answer, type Asked, type Filed, type Merged, type Overlap, type Place, type Planned, type PluginOptions, type Pull, type PullView, type Watched, type Who } from './pluginTypes.ts';
 import { cardKey, choiceOf, choosers, overlaps, stackedLine, type Pull as Footprint } from '../shared/overlap.ts';
 import { ANSWER, CHECK, REPLY, TALK } from './pluginSchemas.ts';
 import { OWNER, TEAMMATES, afterReads, boardBrief, cardAsk, checkBrief, fence, fitsInFull, fixBrief, goBrief, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, talkRules, workBrief } from './briefs.ts';
@@ -52,7 +53,7 @@ export const EVENTS_MS = 5_000;
 const MAX_FIXES = 3;
 /** Check results that mean the code broke, not that someone stopped or held the check. */
 const FAILED = new Set(['FAILURE', 'TIMED_OUT', 'STARTUP_FAILURE', 'ERROR']);
-const PULL_FIELDS = 'state,isDraft,headRefOid,mergeable,statusCheckRollup,reviews,comments,updatedAt';
+const PULL_FIELDS = 'state,isDraft,headRefOid,mergeable,statusCheckRollup,reviews,comments,updatedAt,mergeCommit';
 
 /** A run's branch name from its card, as `agent/<slug>`. */
 const slugOf = (text: string) =>
@@ -111,6 +112,9 @@ export class Plugin {
   private readonly waiting = new Map<string, Set<{ resolve: () => void; reject: (error: Error) => void }>>();
   private readonly cloning = new Set<string>();
   private watched: Watched[] = [];
+  /** The runs' merged pull requests, which a later revert may undo (K-80). */
+  private merged: Merged[] = [];
+  private revertLook = 0;
   private plans: Planned[] = [];
   private polling = false;
   /** When a request came or a run or turn last went, which sets how often it checks in. */
@@ -235,6 +239,7 @@ export class Plugin {
     this.recovering = true;
     await this.conversations.load();
     this.watched = await readState<Watched[]>(this.file('pulls.json'), []);
+    this.merged = await readState<Merged[]>(this.file('merged.json'), []);
     this.plans = await readState<Planned[]>(this.file('plans.json'), []);
     // Sessions from before R-036 watched their drafts in each repository's folder.
     const old = (await fs.readdir(path.join(dataDir, 'repos')).catch(() => [] as string[])).map((name) => path.join(dataDir, 'repos', name, 'pulls.json'));
@@ -1672,7 +1677,7 @@ export class Plugin {
           const { harness, refused } = await this.pick(pull.harness);
           if (!pull.handed && (!harness || refused || this.folderRefusal(folder!))) continue;
           // A run that waits for a decision needs only whether its draft ended.
-          const fields = pull.unfinished?.paused || pull.unfinished?.overlap || pull.handed ? 'state,headRefOid' : PULL_FIELDS;
+          const fields = pull.unfinished?.paused || pull.unfinished?.overlap || pull.handed ? 'state,headRefOid,mergeCommit' : PULL_FIELDS;
           const view = JSON.parse(await gh(['pr', 'view', String(pull.pull.number), '--repo', pull.pull.repo, '--json', fields])) as PullView;
           const ended = this.endOf(pull, view, now);
           if (ended && pull.unfinished && view.state !== 'MERGED') {
@@ -1681,7 +1686,7 @@ export class Plugin {
             continue;
           }
           if (ended) {
-            await this.end(pull, ended, view.state);
+            await this.end(pull, ended, view.state, view.mergeCommit?.oid);
             continue;
           }
           if (pull.handed) continue;
@@ -1742,6 +1747,29 @@ export class Plugin {
     }
     // Whoever asked for the look, such as the owner's go, still waits for the rounds it started.
     await Promise.all(rounds);
+    await this.lookForReverts(now).catch(log);
+  }
+
+  /**
+   * Says on a merged run's request when a merged pull request reverts its pull request, once, so the
+   * owner's page reopens the card. Only runs of this agent are looked at, one search a repository
+   * every 10 minutes (K-80).
+   */
+  private async lookForReverts(now: number) {
+    if (now - this.revertLook < 10 * 60_000) return;
+    this.revertLook = now;
+    this.merged = this.merged.filter((m) => now - m.at < 90 * DAY_MS);
+    for (const repo of new Set(this.merged.map((m) => m.pull.repo))) {
+      const out = await gh(['pr', 'list', '--repo', repo, '--state', 'merged', '--search', 'reverts in:body', '--limit', '100', '--json', 'number,body']).catch(() => '[]');
+      const found = JSON.parse(out) as Array<{ number: number; body?: string }>;
+      for (const m of this.merged.filter((m) => m.pull.repo === repo)) {
+        const by = found.find((f) => f.number > m.pull.number && reverts(f.body ?? '', repo, m.pull.number, m.oid));
+        if (!by) continue;
+        this.merged = this.merged.filter((x) => x !== m);
+        await this.saveMerged();
+        await this.runs!.report(m.taken, { kind: 'reverted', note: `${repo}#${by.number} reverted it`, pull: m.pull, by: by.number }, `${repo}#${by.number} reverts ${repo}#${m.pull.number}, so ${m.taken.card} is open again.`);
+      }
+    }
   }
 
   /** Why watching a pull request stops, or '' while it goes on. A run that waits for a decision, or for words after a stop, waits 7 days at most (R-042). */
@@ -1756,9 +1784,13 @@ export class Plugin {
   }
 
   /** Stops watching a pull request and says why in the chat of its request (D-105). */
-  private async end(pull: Watched, why: string, state = '') {
+  private async end(pull: Watched, why: string, state = '', oid?: string) {
     await this.unwatch(pull);
     const merged = state === 'MERGED';
+    if (merged) {
+      this.merged.push({ taken: pull.taken, pull: pull.pull, oid, at: Date.now() });
+      await this.saveMerged();
+    }
     // A merge finishes the card, which the owner's page marks Done or Fixed (R-042). A close
     // unmerged gives the card back its old status, or it would say In review for good.
     await this.runs!.report(pull.taken, { kind: merged ? 'merged' : state === 'CLOSED' ? 'closed' : 'ended', note: why, pull: pull.pull, ...(merged && pull.decisions && { decisions: pull.decisions }) }, `I stopped watching ${pull.pull.repo}#${pull.pull.number}: ${why}.`);
@@ -1948,6 +1980,10 @@ export class Plugin {
 
   private saveWatched() {
     return writeState(this.file('pulls.json'), JSON.stringify(this.watched, null, 2));
+  }
+
+  private saveMerged() {
+    return writeState(this.file('merged.json'), JSON.stringify(this.merged, null, 2));
   }
 
   private savePlans() {

@@ -239,6 +239,18 @@ export default function serveTests(w: World) {
         assert.deepEqual((await reports(asked)).map((r) => [r.run.kind, r.text]), [['merged', 'I stopped watching acme/app#1: it was merged.']]);
         assert.equal((await turns()).length, 4, 'four turns in all');
 
+        // A merged pull request that reverts it reopens the card, once; an unrelated merge says nothing (K-80).
+        const lookAt = Date.now() + 11 * 60_000;
+        await fs.writeFile(ghState, JSON.stringify({ ...JSON.parse(await fs.readFile(ghState, 'utf8')), merged: [{ number: 2, body: 'Fixes sum.js, as #1 asked.' }] }));
+        await plugin.pollPulls(lookAt);
+        assert.deepEqual(await reports(asked), [], 'a pull request that only names #1 reverts nothing');
+        await fs.writeFile(ghState, JSON.stringify({ ...JSON.parse(await fs.readFile(ghState, 'utf8')), merged: [{ number: 2, body: 'Fixes sum.js, as #1 asked.' }, { number: 3, body: 'Reverts acme/app#1' }] }));
+        await plugin.pollPulls(lookAt + 11 * 60_000);
+        await plugin.pollPulls(lookAt + 22 * 60_000);
+        assert.deepEqual((await reports(asked)).map((r) => [r.run.kind, r.run.pull, r.run.by, r.text]), [
+          ['reverted', { repo: 'acme/app', number: 1 }, 3, 'acme/app#3 reverts acme/app#1, so K-7 is open again.'],
+        ], 'once, whatever the later looks find');
+
         // Its owner's prompt in their direct chat is answered in a scratch repository of its own, never pushed (R-035).
         const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(w.alice, [w.alice.id, agent.id]) })).id;
         await w.alice.sync();

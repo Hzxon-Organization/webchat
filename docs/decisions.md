@@ -3061,3 +3061,18 @@ names, whether it searched main, its tool calls and its seconds. Why: D-210's ta
 cannot read code, so R-101 and K-122 had no measure. Cost: the sandbox is not the owner's setup,
 and a reply counts as finding the work only when it names the file's path.
 Instead of: the owner's own setup, whose hooks, CLAUDE.md and MCP servers would change the answers.
+
+### D-215: A merged revert reopens the run's card
+
+Status: Accepted 2026-12-08 in #513, for K-80. It changes D-118.
+
+The owner's agent keeps each merged run's pull request and merge commit in `merged.json` for 90
+days. Every 10 minutes, one search a repository lists merged pull requests whose body says
+`Reverts repo#N` or `This reverts commit <sha>` of one of them. It then sends a `reverted` report
+on that run's request, naming the revert, once. The owner's page moves the card from `Done in` or
+`Fixed in` that pull request to `Open: reverted by repo#M`, under its lock, once per report, as for
+D-118's other moves. The agent writes nothing to the board. Cost: only a run of this agent is
+watched, so a card finished by hand or by a teammate's run stays Done after a revert, and a revert
+that lands after 90 days is missed. A revert of the revert does not close the card again.
+Instead of: reading `Done in` statuses on the board, which would find cards finished by hand, but
+needs no request to report on and so no way to reach the owner's page.

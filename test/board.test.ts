@@ -100,6 +100,17 @@ describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
     assert.deepEqual([made.status, made.body], ['Open', 'Seen: here']);
   });
 
+  test('a merged revert reopens its card, naming the revert (K-80)', () => {
+    const run = { request: 1, runtime: 9, state: 'reverted', pull: { repo: 'o/r', number: 3 }, by: 5 };
+    const [from, to] = statusMove(run, 'K-1', 'Open', workingStatus('Ann'));
+    assert.equal(to, 'Open: reverted by o/r#5');
+    assert.ok(from.includes('Fixed in o/r#3') && from.includes('In review: o/r#3'), 'from the merge, or a review whose merge no page saw');
+    assert.ok(!from.includes('Fixed in o/r#4'), 'not a card another pull request finished');
+    assert.equal(statusMove(run, 'R-2', 'Idea', workingStatus('Ann'))[0].at(-1), 'Done in o/r#3');
+    assert.deepEqual(statusMove({ ...run, by: undefined }, 'K-1', 'Open', workingStatus('Ann'))[1], '', 'no move without the revert');
+    assert.equal(groupOf('roadmap', to), 3, 'it lists with the open cards');
+  });
+
   test("a run's report moves its card only from where the run left it (D-118)", () => {
     const pull = { repo: 'o/r', number: 3 };
     const move = (state: string) => statusMove({ request: 1, runtime: 9, state, pull }, 'K-1', 'Open', workingStatus('Ann'));

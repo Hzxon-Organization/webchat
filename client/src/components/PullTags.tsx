@@ -28,6 +28,7 @@ export const RUN_TAGS: Record<RunReport['kind'], [Tone, string]> = {
   planned: ['warn', 'Plan ready'],
   note: ['info', 'Working…'],
   overlap: ['warn', 'Waiting for another card'],
+  reverted: ['warn', 'Reverted'],
 };
 
 const CHECKS: Record<NonNullable<PullChecks>, [Tone, string]> = {

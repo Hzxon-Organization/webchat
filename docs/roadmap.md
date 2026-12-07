@@ -245,22 +245,6 @@ on the next turn. Never repeat them on every reply.
 Done when R-098's test set, with R-103's turns of several rounds and tools, shows whether rules fade
 in a long talk, and a turn after a compaction holds the same rules as a new session's, or the item is dropped.
 
-### K-80: A reverted run's card stays Done
-
-Status: Idea. Found on 2026-11-09 in the review of the board as the source of truth (R-040).
-
-Seen: #159 fixed K-1 and #169 reverted it. Nothing tells the board. Once a run's draft merges, the
-card says `Done in repo#N` or `Fixed in repo#N`, and the plugin stops watching (D-118). A revert
-then leaves a finished card for work that main no longer has. The team only learns of it by hand.
-
-Fix: D-191 removed the agent's look at a linked board's pull requests (`sendClaims`). The owner's
-agent looks instead at merged pull requests whose body says `Reverts` or `This reverts commit` of a
-pull request a finished card names, in the repositories the team links. The owner's page then sets
-that card back to `Open` with a line that names the revert, under its lock, as it does for other
-moves.
-
-Done when: a merged revert of a card's pull request reopens the card, and a test proves it.
-
 ### K-90: The agent's overlap gate misses renamed files and files past 100
 
 Status: Idea. Found on 2026-11-30 by the review that fixed the same gap in the `overlap` check.
@@ -739,3 +723,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-115: Rules 2, 4 and 5 have tests. Rule 2 changes each signed field of a sealed message and doc. Rule 4 checks the stream's bytes and, after each chat test, that a change in a bootstrap changed the stamp. Rule 5 adds a key copy for one person too many and too few to the chat tests | #495 |
 | R-100: CI holds `checkBrief` and `promptBrief` to a byte budget on the test set's board, in `test/board.test.ts` (D-212) | #496 |
 | K-119: A session resumed from a terminal gets a first brief's rules on its first turn here, once (R-101) | #501 |
+| K-80: The owner's agent keeps a run's merged pull request for 90 days and looks every 10 minutes for a merged pull request that reverts it; the owner's page then sets the card to `Open: reverted by repo#N` (D-215) | #513 |

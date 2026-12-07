@@ -88,6 +88,9 @@ if (args[0] === 'pr' && args[1] === 'create') {
   }
   const head = execFileSync('git', ['--git-dir', state.origin, 'rev-parse', 'refs/heads/' + pull.head], { encoding: 'utf8' }).trim();
   console.log(JSON.stringify({ state: 'OPEN', isDraft: true, headRefOid: head, mergeable: 'MERGEABLE', statusCheckRollup: [], reviews: [], comments: [], ...pull.view }));
+} else if (args[0] === 'pr' && args[1] === 'list' && flag('--state') === 'merged') {
+  // The merged pull requests the test lists, as a search for \`reverts\` finds them.
+  console.log(JSON.stringify(state.merged ?? []));
 } else if (args[0] === 'pr' && args[1] === 'list') {
   // The pull requests the test opened, and the drafts the plugin opened, each on its head. With
   // \`files\` set, only its drafts still open, each with its body and the files its branch changes,
