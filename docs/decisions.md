@@ -2956,7 +2956,7 @@ or a search word led to, so a duplicate with a vague title or in another languag
 Cost: a full board rides in every turn of its session. On a 16-item board, D-210's test set found
 the index, even by titles alone, as right as the full board, with one read round and about as many
 bytes; the budget and the excerpt wait for a board near the budget (R-102). A session resumed from
-a terminal keeps no board; a compacted one gets it again (D-215). An early silence clears nothing.
+a terminal keeps no board; a compacted one gets it again (D-216). An early silence clears nothing.
 Instead of: a scan model, which needs a trigger, a second model and a tool-less turn on each harness.
 
 ### D-207: An own-setup turn checks against the fetched default branch
@@ -3052,17 +3052,18 @@ starts again in WebChat. The code and its tests stay, and `test/agent.test.ts` t
 
 Status: Accepted 2026-12-07 in #503, for R-103. It changes D-210.
 
-`npm run eval:board -- --code` runs talks of several turns in a fixture repository whose main has
-moved past the owner's branch, so only a search of main finds that work. Each talk runs with
-R-101's search line and without it. The brief is an own conversation's, but the turn runs in the
-Claude Code adapter's restricted setup: its tools in WebChat's sandbox, and none of the owner's
-settings, hooks, CLAUDE.md or MCP servers. The report says per turn which files of main the reply
-names, whether it searched main, its tool calls and its seconds. Why: D-210's talk-only turns
-cannot read code, so R-101 and K-122 had no measure. Cost: the sandbox is not the owner's setup,
-and a reply counts as finding the work only when it names the file's path.
+`npm run eval:board -- --code` runs talks of several turns, each three times, with R-101's search
+line and without it. Its fixture's main has moved past the owner's branch: one commit with a
+neutral subject puts the work in files whose names do not say it, among some 40 others, so only a
+search of main's contents finds it. The brief is an own conversation's, but the turn runs in the
+Claude Code adapter's restricted setup, with tools in WebChat's sandbox and none of the owner's
+settings, hooks, CLAUDE.md or MCP servers; the eval approves each command the sandbox asks about.
+The report says per turn whether the reply names main's file, whether it ran `git grep` on main,
+its tool calls and its seconds. Why: D-210's talk-only turns cannot read code. Cost: the sandbox
+is not the owner's setup, and a reply finds the work only when it names the file's path.
 Instead of: the owner's own setup, whose hooks, CLAUDE.md and MCP servers would change the answers.
 
-### D-215: A compacted talk gets its rules and its board again, once
+### D-216: A compacted talk gets its rules and its board again, once
 
 Status: Accepted 2026-12-08 in #512, for K-122. It changes D-206.
 
@@ -3075,3 +3076,16 @@ its rules once, and a summary may drop them, the check and R-101's search with t
 board, in full or as its index, once per compaction. Codex and ACP agents give no such line, so
 their talks still lose the rules.
 Instead of: the rules on every reply, which crowd the context and prompt a search each turn (R-101).
+### D-215: On Windows the agent's pipe has a random name, and the agent proves its key
+
+Status: Accepted 2026-12-08 in #507, for K-98. It changes D-168.
+
+On Windows the agent picks a new pipe name and a 32-byte key at each start, and writes both to
+`pipe` in its folder, which only the owner's profile reads. A client sends a nonce in its hello,
+and the keyholder answers with the HMAC of it under the key. The CLI, the desktop app's check for a
+running agent and its page channel heed only a keyholder that proves itself. Why: a name derived
+from the folder let any local account make the pipe first, so the app started no agent and talked
+to theirs. A pipe's default DACL lets another account read at most, and the agent writes nothing
+before a hello, which `test/pipe.test.ts` checks as a second account on desktop.yml's Windows
+runner. Cost: every hello carries a nonce, and on Windows a client reads `pipe` at each connection.
+Instead of: an explicit DACL, which Node cannot set on a pipe without a native module.

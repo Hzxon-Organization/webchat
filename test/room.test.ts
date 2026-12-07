@@ -169,7 +169,7 @@ describe('the room', () => {
 
     // The app's end, as desktop/main.ts holds it, hears the agent's messages and live sessions.
     const heard: unknown[] = [];
-    const channel = new Channel({ socket: file, heard: (method, params) => heard.push([method, params]) });
+    const channel = new Channel({ socket: () => file, heard: (method, params) => heard.push([method, params]) });
     channel.open();
     closers.push(() => channel.close());
     while (!room.paged) await wait(10);
@@ -184,7 +184,7 @@ describe('the room', () => {
     ]);
     // A page that connects later hears the account at once, so the app knows its own agent (D-177).
     const later: unknown[] = [];
-    const again = new Channel({ socket: file, heard: (method, params) => later.push([method, params]) });
+    const again = new Channel({ socket: () => file, heard: (method, params) => later.push([method, params]) });
     again.open();
     closers.push(() => again.close());
     await wait(100);
