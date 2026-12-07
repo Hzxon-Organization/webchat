@@ -252,20 +252,6 @@ Fix: send the draft rules and `update.rule` on a resumed session's first turn.
 
 Done when a resumed session's first turn holds the same check rules as a new one's.
 
-### K-114: Nothing stops array methods that old iPhones lack
-
-Status: Idea. Found on 2026-12-05 while sorting the rules by what enforces them.
-
-Why: `.claude/rules/client.md` forbids `toSorted`, `toReversed`, `toSpliced` and `with` on arrays,
-since iOS before 16 lacks them and the build adds no polyfill (D-052). Only that line stops them:
-`tsconfig.client.json` sets `lib` to `es2023`, which types all four. The client uses `findLast`,
-also ES2023, which Safari 15.4 has, so dropping the lib to `es2022` alone breaks the build.
-
-Fix: set the client's `lib` to `es2022` and declare `findLast` and `findLastIndex` in one small
-`.d.ts`, so typecheck rejects only what the iOS floor lacks.
-
-Done when `npm run typecheck` fails on `toSorted` in client code and passes on `findLast`.
-
 ### K-115: Rules 2, 4 and 5 have no test
 
 Status: Idea. Found on 2026-12-05 while sorting the rules by what enforces them.
@@ -771,3 +757,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-120: A run's check says a card is open unless Done, Fixed or Dropped, so an open Idea that covers it makes it stale | #489 |
 | K-121: The new card form gets a draft for a duplicate too, with its verdict and the card that covers it | #489 |
 | K-107: Both flakes were fixed before the claim: the K-66 test catches its windows' late `serve()` rejection, which failed the whole file, not the 15 s limit (#171), and the e2ee test flips a ciphertext character that always carries data (#194). No ci.yml run on main has failed since | #171, #194, #490 |
+| K-114: The client typechecks against `es2022` plus `findLast` and `findLastIndex`, so `toSorted` and the other array methods iOS before 16 lacks fail typecheck (D-052) | #494 |
