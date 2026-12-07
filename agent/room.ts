@@ -163,6 +163,7 @@ interface Turn {
   progress?: (sentence: string) => void;
   events?: (event: SessionEventDTO) => void;
   about?: (about: SessionAboutDTO) => void;
+  compacted?: () => void;
   text?: (text: string, thinking?: boolean) => void;
   permit?: Permit;
   /** The screenshots the runner was let put, by transfer id: the file each lands in (R-046). */
@@ -322,6 +323,7 @@ export class Room {
         if (role === 'runner' && method === 'events') for (const event of readEvents(record(params).events)) this.turns.get(String(id))?.events?.(event);
         const about = role === 'runner' && method === 'about' ? readAbout(record(params).about) : undefined;
         if (about) this.turns.get(String(id))?.about?.(about);
+        if (role === 'runner' && method === 'compacted') this.turns.get(String(id))?.compacted?.();
         // Display only, cut as the page cuts it (R-080).
         const said = record(params).text;
         if (role === 'runner' && method === 'text' && typeof said === 'string') this.turns.get(String(id))?.text?.(said.slice(-LIMITS.messageLength), record(params).thinking === true);
@@ -534,13 +536,13 @@ export class SocketBench implements Bench {
     await this.call('drop', { scratch });
   }
 
-  async turn(job: TurnJob, { signal, progress, events, about, text, permit }: Parameters<Bench['turn']>[1]) {
+  async turn(job: TurnJob, { signal, progress, events, about, compacted, text, permit }: Parameters<Bench['turn']>[1]) {
     // A cancel sent ahead of the turn would name a turn the runner does not have yet.
     if (signal.aborted) throw new Error('the owner cancelled the run.');
     const id = randomUUID();
     const asked = permit?.();
     // Before the request goes, so no line the runner sends for it comes first.
-    this.room.turns.set(id, { progress, events, about, text, permit: asked, uploads: new Map() });
+    this.room.turns.set(id, { progress, events, about, compacted, text, permit: asked, uploads: new Map() });
     const cancel = () => this.room.runner?.peer.notify('cancel', { id });
     signal.addEventListener('abort', cancel, { once: true });
     try {
@@ -684,7 +686,7 @@ export async function connectRunner({ file, bench, version }: { file: string; be
               }
             : undefined;
           try {
-            return await bench.turn(params as unknown as TurnJob, { signal: controller.signal, progress: (sentence) => peer.notify('progress', { id, sentence }), events: (event) => peer.notify('events', { id, events: [event] }), about: (about) => peer.notify('about', { id, about }), ...(params.texts === true && { text: (text: string, thinking?: boolean) => peer.notify('text', { id, text, ...(thinking && { thinking }) }) }), permit });
+            return await bench.turn(params as unknown as TurnJob, { signal: controller.signal, progress: (sentence) => peer.notify('progress', { id, sentence }), events: (event) => peer.notify('events', { id, events: [event] }), about: (about) => peer.notify('about', { id, about }), compacted: () => peer.notify('compacted', { id }), ...(params.texts === true && { text: (text: string, thinking?: boolean) => peer.notify('text', { id, text, ...(thinking && { thinking }) }) }), permit });
           } finally {
             turns.delete(id);
           }

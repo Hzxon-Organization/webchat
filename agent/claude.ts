@@ -129,6 +129,17 @@ export function claudeResult(line: string): Final | undefined {
   return { text: String(event.result ?? ''), error: event.is_error === true, session: event.session_id, answer: event.structured_output };
 }
 
+/** Whether a line of the stream is Claude Code's mark of a compaction, manual or automatic (K-122). */
+export function claudeCompacted(output: string) {
+  if (!output.includes('"compact_boundary"')) return false;
+  try {
+    const event = JSON.parse(output) as { type?: string; subtype?: string };
+    return event.type === 'system' && event.subtype === 'compact_boundary';
+  } catch {
+    return false;
+  }
+}
+
 /** A content block of a stream-json `assistant` event: the model's words, or a tool it calls. */
 interface Block {
   type: string;
@@ -566,6 +577,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
           if (t.events) for (const step of claudeEvents(output, real, open)) t.events(step);
           const text = t.text && claudeText(output, block);
           if (text !== undefined && text !== shown) t.text!((shown = text));
+          if (claudeCompacted(output)) t.compacted?.();
           const about = t.about && claudeAbout(output);
           if (about) t.about!(about);
           const result = claudeResult(output);
