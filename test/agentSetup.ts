@@ -17,7 +17,7 @@ import { sh, FAKE_GH, withEnv, setEnv, approve, fakeLaptop, waitFor } from './ag
 import type { World } from './agentHelpers.ts';
 import { testLayout } from './fakeRoom.ts';
 
-export function setupTests(w: World) {
+export default function setupTests(w: World) {
   test('sets an agent up with one command as its owner, with no password and nothing as root: pairs it, installs its login services, replaces them on a second run, and removes them (D-166)', { timeout: 30_000 }, async () => {
     const dir = await fs.mkdtemp(path.join(w.home, 'setup-'));
     const { bin, laptopHome, agentHome, log, restore, program, layout, room, unitFile } = await fakeLaptop(dir);

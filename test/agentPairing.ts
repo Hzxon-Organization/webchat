@@ -5,33 +5,33 @@ import { test } from 'node:test';
 import { Api } from '../agent/api.ts';
 import { AgentClient } from '../agent/client.ts';
 import { createIdentity, keyFingerprint, newPairingCode, pairingId, pairingProof, openPicks, sealPicks } from '../shared/e2ee.ts';
-import { type ConversationDTO, type CreateProjectResponse, type PairingDTO } from '../shared/types.ts';
-import { KDF_ROUNDS, PASSWORD, newChatKey, approve } from './agentHelpers.ts';
+import { type ConversationDTO, type PairingDTO } from '../shared/types.ts';
+import { newChatKey, approve } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
 
-export function pairingTests(w: World) {
+export default function pairingTests(w: World) {
   test('pairs with its owner through a one-time code, and keeps its keys in a file only its owner can read (R-030)', async () => {
-    // A person, who signs up in a browser; the client stands in for the page here.
-    w.alice = await AgentClient.signUp(path.join(w.home, 'alice.json'), { server: w.baseUrl, username: 'alice', password: PASSWORD, kdfIterations: KDF_ROUNDS }, 'Alice', 'friends-only');
+    // The world's own bot paired before any test, so each module runs alone; this one pairs a second.
+    const file = path.join(w.home, 'paired.json');
     const code = newPairingCode();
     // However it is pasted, it is the same code.
     assert.equal(await pairingId(code.toUpperCase().replace(/-/g, ' ')), await pairingId(code));
-    const pairing = AgentClient.pair(w.botFile, w.baseUrl, code, 10);
-    const approved = await approve(w.alice, code, 'Bot');
-    w.bot = await pairing;
-    assert.equal(w.bot.id, approved.id);
-    assert.equal(w.bot.owner, w.alice.id);
-    assert.equal((await fs.stat(w.botFile)).mode & 0o777, 0o600);
-    const file = JSON.parse(await fs.readFile(w.botFile, 'utf8'));
-    assert.deepEqual(Object.keys(file).sort(), ['authKey', 'cookie', 'cursor', 'owner', 'pairing', 'pins', 'secrets', 'server', 'userId', 'username']);
+    const pairing = AgentClient.pair(file, w.baseUrl, code, 10);
+    const approved = await approve(w.alice, code, 'Paired');
+    const bot = await pairing;
+    assert.equal(bot.id, approved.id);
+    assert.equal(bot.owner, w.alice.id);
+    assert.equal((await fs.stat(file)).mode & 0o777, 0o600);
+    const saved = JSON.parse(await fs.readFile(file, 'utf8'));
+    assert.deepEqual(Object.keys(saved).sort(), ['authKey', 'cookie', 'cursor', 'owner', 'pairing', 'pins', 'secrets', 'server', 'userId', 'username']);
     // The owner's keys came with the code, so they are pinned before any check-in.
-    assert.deepEqual(file.pins, { [w.alice.id]: await keyFingerprint(w.alice.identity.publicKeys) });
+    assert.deepEqual(saved.pins, { [w.alice.id]: await keyFingerprint(w.alice.identity.publicKeys) });
     // Alice's board offers the bot, as hers.
     await w.alice.sync();
-    assert.equal(w.alice.users.get(w.bot.id)?.agentOwner, w.alice.id);
+    assert.equal(w.alice.users.get(bot.id)?.agentOwner, w.alice.id);
 
     // A code works once.
-    const keys = w.bot.identity.publicKeys;
+    const keys = bot.identity.publicKeys;
     const again = { id: await pairingId(code), keys, proof: await pairingProof(code, keys), authKey: 'x'.repeat(43) };
     await assert.rejects(new Api(w.baseUrl).request('POST', '/pairings', again), { status: 409 });
     // An approval that the code does not prove, as from a server that swapped the owner's keys, pairs nothing.
@@ -67,14 +67,6 @@ export function pairingTests(w: World) {
   });
 
   test('reads and answers in a project it was added to', async () => {
-    // A teammate the bot takes no cards from.
-    w.carol = await AgentClient.signUp(path.join(w.home, 'carol.json'), { server: w.baseUrl, username: 'carol', password: PASSWORD, kdfIterations: KDF_ROUNDS }, 'Carol', 'friends-only');
-    await w.alice.sync();
-    const key = await newChatKey(w.alice, [w.alice.id, w.bot.id, w.carol.id]);
-    const created = await w.alice.request<CreateProjectResponse>('POST', '/projects', { name: 'Capstone', memberIds: [w.bot.id, w.carol.id], key });
-    w.projectId = created.project.id;
-    w.generalId = created.channel.id;
-    await w.alice.sync();
     await w.alice.send(w.generalId, { text: 'Hello bot' });
 
     const heard = await w.bot.sync();

@@ -18,7 +18,7 @@ import { LIMITS, type DocDTO, type RunDTO } from '../shared/types.ts';
 import { newChatKey } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
 
-export function runTests(w: World) {
+export default function runTests(w: World) {
   test('edits a board card under the section lock', async () => {
     const doc = { id: newKeyId(), conversationId: w.generalId };
     const card = (w.cardId = newKeyId().slice(0, 11));

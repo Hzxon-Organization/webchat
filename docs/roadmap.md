@@ -81,23 +81,6 @@ Done when, with two accounts that share a chat, one sending and the other receiv
 8. Deleting the chat deletes its stored files.
 9. docs/security.md and D-020 list what the server and the storage service see, and say that nobody scans files.
 
-### K-106: Every new agent test module edits the same two lists
-
-Status: Ready.
-
-`test/agent.test.ts` is 79 lines, yet it was in 101 conflicting pairs of open pull requests and in
-16 merges of main that conflicted. Each new `test/agent*.ts` module adds an import and a
-`xxxTests(w)` call at the end of the same two lists. It is the pattern D-106 removed from
-`docs/roadmap.md`.
-
-Fix: `test/agent.test.ts` loads the modules that export tests by a glob, sorted by name, so a new
-module never edits it. Check first whether the order matters: the modules share one `World`, and a
-single test run alone with `--test-name-pattern` failed for want of earlier setup. If it matters,
-make each module set up what it needs.
-
-Done when: a new agent test module needs no change to `test/agent.test.ts`, `npm test` passes, and
-running any one module alone passes.
-
 ## Ideas
 
 ### R-102: The board check's test set sets the budget on a board near it
@@ -742,4 +725,5 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-121: The new card form gets a draft for a duplicate too, with its verdict and the card that covers it | #489 |
 | K-107: Both flakes were fixed before the claim: the K-66 test catches its windows' late `serve()` rejection, which failed the whole file, not the 15 s limit (#171), and the e2ee test flips a ciphertext character that always carries data (#194). No ci.yml run on main has failed since | #171, #194, #490 |
 | K-114: The client typechecks against `es2022` plus `findLast` and `findLastIndex`, so `toSorted` and the other array methods iOS before 16 lacks fail typecheck (D-052) | #494 |
+| K-106: `test/agent.test.ts` loads every `test/agent*.ts` with a default export, sorted by name, each in a suite of its own, and sets up the shared accounts before them, so a new module edits no list and any one runs alone | #493 |
 | K-115: Rules 2, 4 and 5 have tests. Rule 2 changes each signed field of a sealed message and doc. Rule 4 checks the stream's bytes and, after each chat test, that a change in a bootstrap changed the stamp. Rule 5 adds a key copy for one person too many and too few to the chat tests | #495 |
