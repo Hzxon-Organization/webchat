@@ -4,6 +4,7 @@ paths:
   - "agent/briefs.ts"
   - "agent/drafts.ts"
   - "agent/keep.ts"
+  - "agent/reverts.ts"
   - "agent/bench.ts"
   - "agent/plugin.ts"
   - "agent/pluginTypes.ts"
@@ -16,6 +17,7 @@ paths:
   - "test/agentConnect.ts"
   - "test/bench.test.ts"
   - "test/keep.test.ts"
+  - "test/reverts.test.ts"
   - "test/keyholderFixes.test.ts"
 ---
 # Agent requests, runs and pushes
@@ -61,3 +63,4 @@ docs/decisions.md that explains it.
 - Once someone else pushes to a finished run's draft, it stays watched with no rounds, only for its merge or close, which move the card; an `ended` report moves none (D-200).
 - Every review on an agent's pull request, the owner's own too, waits for the owner's `fix`, and only the report text they saw runs, so nothing posted later rides along (D-105, D-167).
 - The plugin stops watching a draft whose request is not in the owner's direct chat with the agent, since the pane cannot show its reviews (K-58, D-105).
+- A merged run's pull request is watched for a revert for 90 days, and only a `reverted` report on its request moves its card back to Open, from the status its merge gave it (K-80, D-218).

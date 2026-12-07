@@ -177,22 +177,6 @@ Done when: cloning works from the window, signed, and the rules files name the n
 
 ## Known issues
 
-### K-80: A reverted run's card stays Done
-
-Status: Idea. Found on 2026-11-09 in the review of the board as the source of truth (R-040).
-
-Seen: #159 fixed K-1 and #169 reverted it. Nothing tells the board. Once a run's draft merges, the
-card says `Done in repo#N` or `Fixed in repo#N`, and the plugin stops watching (D-118). A revert
-then leaves a finished card for work that main no longer has. The team only learns of it by hand.
-
-Fix: D-191 removed the agent's look at a linked board's pull requests (`sendClaims`). The owner's
-agent looks instead at merged pull requests whose body says `Reverts` or `This reverts commit` of a
-pull request a finished card names, in the repositories the team links. The owner's page then sets
-that card back to `Open` with a line that names the revert, under its lock, as it does for other
-moves.
-
-Done when: a merged revert of a card's pull request reopens the card, and a test proves it.
-
 ### K-96: A run's progress still counts as unread and rings Bark
 
 Status: Idea. Found on 2026-11-30 in a code review. The page's half is fixed in #324.
@@ -615,3 +599,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | R-102: `npm run eval:board -- --big` checks the cases on a 124-item board near the budget, which keeps the 40 KB budget and the 150-character excerpt. With that board in R-103's talks, R-101's line still searched main in every turn (D-216) | #505 |
 | K-122: A compacted talk gets the rules and the board again on its next reply, once, when Claude Code's stream marks the compaction (D-217). R-098's test set was not run: it forces no compaction, and measuring fade takes a talk of hundreds of thousands of tokens | #512 |
 | K-101: The usage chip says in the log when Claude Code stops sending its windows, and a test checks the installed release (D-190) | #508 |
+| K-80: The owner's agent keeps a run's merged pull request for 90 days and looks every 10 minutes for a merged pull request that reverts it; the owner's page then sets the card to `Open: reverted by repo#N` (D-218) | #513 |

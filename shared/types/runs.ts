@@ -67,9 +67,10 @@ export interface RunReport {
    * which waits for the owner's go or words before the claim commit (D-138).
    * "note" puts a message in the run's thread and changes nothing, such as a screenshot (R-046).
    * "overlap" says the run waits because its files overlap those of an earlier draft, named in
-   * `waits`, until the two card owners choose (R-049).
+   * `waits`, until the two card owners choose (R-049). "reverted" says a merged pull request, number
+   * `by`, reverts the run's merged `pull`, so the owner's page reopens the card (K-80).
    */
-  kind: 'claimed' | 'done' | 'failed' | 'fixing' | 'review' | 'ended' | 'nocopy' | 'stale' | 'decision' | 'merged' | 'closed' | 'draft' | 'progress' | 'paused' | 'planned' | 'note' | 'overlap';
+  kind: 'claimed' | 'done' | 'failed' | 'fixing' | 'review' | 'ended' | 'nocopy' | 'stale' | 'decision' | 'merged' | 'closed' | 'draft' | 'progress' | 'paused' | 'planned' | 'note' | 'overlap' | 'reverted';
   request: number;
   /** What happened, in a line. */
   note?: string;
@@ -80,6 +81,8 @@ export interface RunReport {
   card?: CardDraftDTO;
   /** For a "merged": the Proposed decisions the work made true, which the owner's page marks Accepted (R-042). */
   decisions?: string[];
+  /** For a "reverted": the number of the pull request that reverts `pull`, in its repository. */
+  by?: number;
   /** For an "overlap": the card the earlier draft claims, such as K-12, or the draft itself, such as #12. */
   waits?: string;
 }

@@ -271,8 +271,8 @@ const excerpt = (body: string) =>
 /** The pull request a card's status or the user's run names, as its face and peek mark it. */
 function pullOf(column: BoardColumn, card: Card, cardRun?: CardRun): PullMark | undefined {
   if (column !== 'roadmap') return undefined;
-  // Only where a status names its pull request: "Running: o/r#3", "In review: o/r#3", "Done in o/r#3".
-  const named = /^(?:Running:|In review:|Done in|Fixed in)\s*([\w.-]+\/[\w.-]+)?#(\d+)/.exec(card.status);
+  // Only where a status names its pull request: "Running: o/r#3", "In review: o/r#3", "Done in o/r#3", "Open: reverted by o/r#4".
+  const named = /^(?:Running:|In review:|Done in|Fixed in|Open: reverted by)\s*([\w.-]+\/[\w.-]+)?#(\d+)/.exec(card.status);
   const repo = named ? named[1] : cardRun?.pull?.repo;
   const number = named ? Number(named[2]) : cardRun?.pull?.number;
   if (!number) return undefined;
@@ -280,7 +280,7 @@ function pullOf(column: BoardColumn, card: Card, cardRun?: CardRun): PullMark | 
   return {
     number,
     repo,
-    state: lane === 'done' ? 'merged' : lane === 'review' ? 'review' : 'draft',
+    state: lane === 'done' || card.status.startsWith('Open: reverted') ? 'merged' : lane === 'review' ? 'review' : 'draft',
     href: repo ? `https://github.com/${repo}/pull/${number}` : undefined,
   };
 }
