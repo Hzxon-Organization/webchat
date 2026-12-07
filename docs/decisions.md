@@ -3049,19 +3049,6 @@ resumed session starts as already answered, so it gets no brief and no check rul
 the owner wants it out of the current version. Cost: an owner who started work in a terminal
 starts again in WebChat. The code and its tests stay, and `test/agent.test.ts` turns it on.
 
-### D-216: A board near the budget keeps the budget and the excerpt
-
-Status: Accepted 2026-12-08 in #505, for R-102. It changes D-206.
-
-`BOARD.budget` stays 40,000 bytes and the index's excerpt 150 characters. `npm run eval:board --
---big` checks D-210's seven cases on a fixed board of 124 items, 37 KB, with items near each case
-that settle none. On Sonnet and Haiku, 28 checks in full and 28 as an index missed no repeat or
-conflict. The index named every related item but D-1 in one case, whose verdict was still right.
-Sonnet blocked no clear card; Haiku blocked the two twin cards in both modes alike. The index took
-one read round and saved about a quarter of the bytes and 10 to 15% of the peak tokens. Why: D-206's
-numbers were guesses, measured only on a 16-item board. Cost: no board over the budget was
-measured, so a bigger budget may hold as well. Board tools in the turn stay unbuilt.
-Instead of: a bigger budget, which nothing has measured yet.
 ### D-214: The board check's test set runs talks with tools in a fixture repository
 
 Status: Accepted 2026-12-07 in #503, for R-103. It changes D-210.
@@ -3076,3 +3063,19 @@ The report says per turn whether the reply names main's file, whether it ran `gi
 its tool calls and its seconds. Why: D-210's talk-only turns cannot read code. Cost: the sandbox
 is not the owner's setup, and a reply finds the work only when it names the file's path.
 Instead of: the owner's own setup, whose hooks, CLAUDE.md and MCP servers would change the answers.
+
+### D-216: A board near the budget keeps the budget and the excerpt
+
+Status: Accepted 2026-12-08 in #505, for R-102. It changes D-206.
+
+`BOARD.budget` stays 40,000 bytes and the index's excerpt 150 characters. `npm run eval:board --
+--big` checks D-210's seven cases on a fixed board of 124 items, 37 KB, with items near each case
+that settle none. On Sonnet and Haiku, 28 checks in full and 28 as an index missed no repeat or
+conflict. The index named every related item but D-1 in one case, whose verdict was still right.
+Sonnet blocked no clear card; Haiku blocked the two twin cards in both modes alike. The index took
+one read round and saved about a quarter of the bytes and 10 to 15% of the peak tokens. Why: D-206's
+numbers were guesses, measured only on a 16-item board. Cost: no board over the budget was
+measured, so a bigger budget may hold as well. Board tools in the turn stay unbuilt. With this board
+in D-214's talks, R-101's line still sent both models to grep main in every turn, naming the work
+in 17 of 18 against 18 without a board; with no line, 10 of 18 against 17. Turns took 6 s more.
+Instead of: a bigger budget, which nothing has measured yet.

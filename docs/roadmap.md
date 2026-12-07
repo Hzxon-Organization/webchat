@@ -5,23 +5,6 @@ step 3 of "How to work here" in AGENTS.md says (D-163).
 
 ## Running
 
-### R-102: The board check's test set sets the budget on a board near it
-
-Status: Running in #505. Proposed 2026-12-06 from R-098's first runs in #487.
-
-Why: on R-098's board of 16 items, about 6 KB, the index found as much as the full board, even by
-titles alone, in one read round and about as many bytes. A board that small cannot show where
-either mode fails, so `BOARD.budget` (40 KB) and the 150-character excerpt are still guesses (D-206).
-
-Scope: a second fixture board near the budget, about 100 items, with the same kinds of cases among
-them, so `npm run eval:board` tries each mode where it is meant to work: in full just under the
-budget, and as an index just over it. Run it on the default model of a card check and a cheaper one.
-Also run R-103's talk cases with this board in the brief, to see whether a board near the budget
-crowds out R-101's search line.
-
-Done when its report sets the budget and the excerpt length, or shows that in-turn board tools are
-needed (D-206).
-
 ## Ready
 
 ### R-014: Cards for pasted pull request links
@@ -705,3 +688,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-119: A session resumed from a terminal gets a first brief's rules on its first turn here, once (R-101) | #501 |
 | R-103: `npm run eval:board -- --code` runs talks with tools in a fixture repository, with and without R-101's search line, three times each (D-214) | #503 |
 | R-101: An own conversation's first brief asks for at most two searches of the fetched main per topic. #506's runs found work on main in 9 of 9 turns with it on Sonnet and Haiku, against 9 and 8 of 9 without, at no time cost (D-206, D-214) | #501, #506 |
+| R-102: `npm run eval:board -- --big` checks the cases on a 124-item board near the budget, which keeps the 40 KB budget and the 150-character excerpt. With that board in R-103's talks, R-101's line still searched main in every turn (D-216) | #505 |
