@@ -10,6 +10,7 @@ paths:
   - "agent/pluginFiles.ts"
   - "scripts/board-evals.ts"
   - "scripts/board-evals-cases.ts"
+  - "scripts/board-evals-big.ts"
   - "scripts/board-evals-talks.ts"
   - "test/agentRuns.ts"
   - "test/agentConnect.ts"

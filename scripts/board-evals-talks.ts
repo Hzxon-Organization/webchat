@@ -31,7 +31,7 @@ const approve = async (ask: Ask): Promise<Reply> => (ask.kind === 'execute' ? { 
 // A search of main's contents, as R-101 asks for: a grep of the ref, not a listing or a log.
 const searchesMain = (command: string) => /\bgit\b.*\bgrep\b.*\borigin\/main\b/.test(command);
 
-export async function runTalks(harness: Harness, dir: string, model: string | undefined, jobs: number, runs: number, names: string[]) {
+export async function runTalks(harness: Harness, dir: string, model: string | undefined, jobs: number, runs: number, names: string[], board?: Parameters<typeof promptBrief>[1]) {
   const unknown = names.filter((name) => !TALKS.some((t) => t.name === name));
   if (unknown.length) throw new Error(`No talk is named ${unknown.join(', ')}.`);
   const origin = path.join(dir, 'origin');
@@ -42,7 +42,7 @@ export async function runTalks(harness: Harness, dir: string, model: string | un
   const main = { ref: 'origin/main', tip: (await git(origin, 'rev-parse', 'HEAD')).stdout.trim() };
   // The lines R-101 adds, which the run without the search leaves out.
   const search = talkRules(main).filter((line) => !talkRules().includes(line));
-  const brief = (say: string, on: boolean) => promptBrief(say, undefined, 'rantang/app', '', true, main).split('\n').filter((line) => on || !search.includes(line)).join('\n');
+  const brief = (say: string, on: boolean) => promptBrief(say, board, 'rantang/app', '', true, main).split('\n').filter((line) => on || !search.includes(line)).join('\n');
 
   type Job = { talk: (typeof TALKS)[number]; on: boolean; run: number };
   async function talk({ talk, on, run }: Job) {
@@ -86,7 +86,7 @@ export async function runTalks(harness: Harness, dir: string, model: string | un
   // A hit is a turn whose reply names the file on main that does what it asks. An errored talk counts once, and its turns in no mean.
   const rows = all.flatMap((job, i) => results[i]!.map((t, n) => ({ ...t, talk: job.talk.name, n: n + 1, run: job.run, on: job.on, hit: !!t.file && t.reply.includes(t.file) })));
   const mean = (ns: number[]) => (ns.reduce((a, b) => a + b, 0) / (ns.length || 1)).toFixed(1);
-  console.log(`Model: ${model || 'Claude Code’s default'}. Runs per talk and brief: ${runs}.\n`);
+  console.log(`Model: ${model || 'Claude Code’s default'}. Board: ${board ? `Rantang fixture, ${board.decisions.length + board.cards.length} items` : 'none'}. Runs per talk and brief: ${runs}.\n`);
   console.log('| Talk | Run | Turn | Search line | Work on main | Named it | Grepped main | Tool calls | Seconds |\n|---|---|---|---|---|---|---|---|---|');
   for (const r of rows) console.log(`| ${r.talk} | ${r.run} | ${r.n} | ${r.on ? 'yes' : 'no'} | ${r.file ?? '–'} | ${r.error ? 'error' : r.file ? (r.hit ? 'yes' : 'no') : '–'} | ${r.grep ? 'yes' : 'no'} | ${r.tools} | ${r.seconds.toFixed(1)} |`);
   console.log('\n| Search line | Turns | Work named | Turns that grepped main | Tool calls per turn | Seconds per turn | Errored talks |\n|---|---|---|---|---|---|---|');

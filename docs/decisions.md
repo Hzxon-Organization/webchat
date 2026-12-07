@@ -1091,15 +1091,17 @@ Docs. Status is wording, not a field, so an unknown status sorts with the open i
 
 ### D-083: A work tool's palette and type
 
-Status: Accepted 2026-11-04 in #77 (R-022), the first step of the rebrand. Changed in #252 for Astryx (D-129), which left in #388 (D-181). Changed in #254 to warm neutrals. Changed in #310: the icons follow the accent, and the chat's composer and bubbles have rounder corners (#295). Changed in #403: the frame's panes split by tone, not lines.
+Status: Accepted 2026-11-04 in #77 (R-022), the first step of the rebrand. Changed in #252 for Astryx (D-129), which left in #388 (D-181). Changed in #254 to warm neutrals. Changed in #310: the icons follow the accent, and the chat's composer and bubbles have rounder corners (#295). Changed in #403: the frame's panes split by tone, not lines. Changed in #509 (K-94): a second corner token.
 
 One orange accent, `#c2410c` light and `#f97a3d` dark, on warm neutrals: off-white with a hint of
 yellow, and a warm near black. Success has its own green, `--ok`. The sidebar sets `--panel`,
 `--panel-2` and `--hover`. Panels are flat, a 1px line with no shadow; only dialogs, toasts and the
 reaction tray cast one. Inside the app's frame, the sidebars and the pane meet without a line: the
 sidebars are a shade darker than the pane, and in dark mode the frame is a step lighter than the
-window. Every corner, avatars included, has the 6px `--radius`, except the chat's pill composer and
-12px bubbles (#295). Messages and composer keep an 860px column. Fonts are the system's. The
+window. Every corner is `--radius` (6px) for controls and small surfaces, or `--radius-lg` (12px) for large
+ones: lanes, cards, groups, menus, sheets and bubbles. Smaller steps use `calc` on the token. A
+circle or a pill is `50%` or `999px`. Only the chat composer's own radii stay raw (28px, and 23px
+and 20px in the agents' box), since the shape follows its height (#295). Messages and composer keep an 860px column. Fonts are the system's. The
 variables live in `client/src/styles/base.css`. Why: the old look said consumer messenger, and cool
 gray and indigo read as a generic dashboard.
 
@@ -2943,19 +2945,20 @@ Instead of: `GITHUB_TOKEN`, which needs no App but starts none of those workflow
 
 Status: Accepted 2026-12-05 in #475. Changed in #485: the model names an overlap as the talk shows one. Changed in #501:
 an own conversation's first brief asks for at most two searches of the fetched ref per topic (R-101).
-Measured in #487 (D-210). It changes D-176.
+Measured in #487 (D-210). Changed in #505: D-216 keeps the budget and the excerpt. It changes D-176.
 
 A check's brief, for a draft, Check again or a run, holds every held decision and card in full
 while their bytes fit `BOARD.budget`, with no read rule. A bigger board goes as D-176's index, each
 line with the first 150 characters of its body. The mode is the session's first brief's: a reply
 in a full session holds what changed in full while it fits. The board and the code are one
-problem, a map, a way to navigate and a budget; in-turn board tools wait for R-102. A
+problem, a map, a way to navigate and a budget; in-turn board tools wait for a board the index
+fails (D-216). A
 conversation's brief also tells the model to name an overlap as soon as the talk shows one, as
 advice; the verdict still comes only with a draft. Why: the model read in full only what a title
 or a search word led to, so a duplicate with a vague title or in another language passed as clear.
 Cost: a full board rides in every turn of its session. On a 16-item board, D-210's test set found
 the index, even by titles alone, as right as the full board, with one read round and about as many
-bytes; the budget and the excerpt wait for a board near the budget (R-102). A session resumed from
+bytes, and D-216 found the same on a board near the budget. A session resumed from
 a terminal, or compacted, keeps no board. An early silence clears nothing.
 Instead of: a scan model, which needs a trigger, a second model and a tool-less turn on each harness.
 
@@ -3076,3 +3079,19 @@ to theirs. A pipe's default DACL lets another account read at most, and the agen
 before a hello, which `test/pipe.test.ts` checks as a second account on desktop.yml's Windows
 runner. Cost: every hello carries a nonce, and on Windows a client reads `pipe` at each connection.
 Instead of: an explicit DACL, which Node cannot set on a pipe without a native module.
+
+### D-216: A board near the budget keeps the budget and the excerpt
+
+Status: Accepted 2026-12-08 in #505, for R-102. It changes D-206.
+
+`BOARD.budget` stays 40,000 bytes and the index's excerpt 150 characters. `npm run eval:board --
+--big` checks D-210's seven cases on a fixed board of 124 items, 37 KB, with items near each case
+that settle none. On Sonnet and Haiku, 28 checks in full and 28 as an index missed no repeat or
+conflict. The index named every related item but D-1 in one case, whose verdict was still right.
+Sonnet blocked no clear card; Haiku blocked the two twin cards in both modes alike. The index took
+one read round and saved about a quarter of the bytes and 10 to 15% of the peak tokens. Why: D-206's
+numbers were guesses, measured only on a 16-item board. Cost: no board over the budget was
+measured, so a bigger budget may hold as well. Board tools in the turn stay unbuilt. With this board
+in D-214's talks, R-101's line still sent both models to grep main in every turn, naming the work
+in 17 of 18 against 18 without a board; with no line, 10 of 18 against 17. Turns took 6 s more.
+Instead of: a bigger budget, which nothing has measured yet.

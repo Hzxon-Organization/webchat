@@ -83,21 +83,6 @@ Done when, with two accounts that share a chat, one sending and the other receiv
 
 ## Ideas
 
-### R-102: The board check's test set sets the budget on a board near it
-
-Status: Idea. Proposed 2026-12-06 from R-098's first runs in #487.
-
-Why: on R-098's board of 16 items, about 6 KB, the index found as much as the full board, even by
-titles alone, in one read round and about as many bytes. A board that small cannot show where
-either mode fails, so `BOARD.budget` (40 KB) and the 150-character excerpt are still guesses (D-206).
-
-Scope: a second fixture board near the budget, about 100 items, with the same kinds of cases among
-them, so `npm run eval:board` tries each mode where it is meant to work: in full just under the
-budget, and as an index just over it. Run it on the default model of a card check and a cheaper one.
-
-Done when its report sets the budget and the excerpt length, or shows that in-turn board tools are
-needed (D-206).
-
 ### R-093: A card run loads the team's context
 
 Status: Idea. Proposed 2026-12-04 in #446.
@@ -222,26 +207,6 @@ that card back to `Open` with a line that names the revert, under its lock, as i
 moves.
 
 Done when: a merged revert of a card's pull request reopens the card, and a test proves it.
-
-### K-94: 58 corners use raw pixels instead of `--radius`
-
-Status: Idea. Found on 2026-11-30 in a review of main at 760f0ee.
-
-Why: `.claude/rules/client.md` says every corner uses `--radius` (D-083). But 55 `border-radius`
-values under `client/src/styles/` are raw pixels, against 64 that use the token, and 3 more sit in
-`.module.css` files (`NewProject`, `Switch`, `Agents`). Board lanes take
-12px, cards 10px and chips 11px (`board.css`), and `github.css`, `agents.css`, `chat.css`,
-`layout.css`, `base.css`, `docs.css`, `encryption.css` and `late.css` hold the rest. A change to `--radius`
-(6px, in `base.css`) leaves all of them as they are, so the rule describes a page the CSS does not
-build.
-
-What: the owner decides which gives way. The rule could allow a second token for large surfaces,
-or the CSS could move to the token. Also, `.pulls-open:hover` in `github.css` sits outside
-`@media (hover: hover)`, against the line before it in client.md, though it only sets the color
-the link already has.
-
-Done when: every corner uses a radius token from `base.css`, or client.md and D-083 name the
-corners that may differ and why.
 
 ### K-96: A run's progress still counts as unread and rings Bark
 
@@ -671,6 +636,8 @@ Done when: `npm audit` reports no picomatch advisory.
 | R-100: CI holds `checkBrief` and `promptBrief` to a byte budget on the test set's board, in `test/board.test.ts` (D-212) | #496 |
 | K-119: A session resumed from a terminal gets a first brief's rules on its first turn here, once (R-101) | #501 |
 | K-90: The agent's overlap gate counts a renamed file's old path and reads a list of 100 files again (D-128) | #510 |
+| K-94: Every corner uses `--radius`, `--radius-lg`, a `calc` on one, or a circle or pill; `.pulls-open:hover` sits behind the hover query (D-083) | #509 |
 | R-103: `npm run eval:board -- --code` runs talks with tools in a fixture repository, with and without R-101's search line, three times each (D-214) | #503 |
 | R-101: An own conversation's first brief asks for at most two searches of the fetched main per topic. #506's runs found work on main in 9 of 9 turns with it on Sonnet and Haiku, against 9 and 8 of 9 without, at no time cost (D-206, D-214) | #501, #506 |
 | K-98: The agent picks a random pipe name and key at each start on Windows, and its clients heed only a keyholder that proves the key; a second local account cannot block or reach it, checked on Windows (D-215) | #507 |
+| R-102: `npm run eval:board -- --big` checks the cases on a 124-item board near the budget, which keeps the 40 KB budget and the 150-character excerpt. With that board in R-103's talks, R-101's line still searched main in every turn (D-216) | #505 |
