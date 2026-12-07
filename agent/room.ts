@@ -25,6 +25,7 @@ import { SUPPORTED } from './harnesses.ts';
 import type { AgentStatus } from './plugin.ts';
 import { Quiet } from './runner.ts';
 import { Peer, RpcError } from './rpc.ts';
+import { keyOf, proofOf, proves } from './socket.ts';
 
 /** The longest line either side reads, so a peer cannot fill memory with one that never ends. */
 export const LINE_MAX = 4 * 1024 * 1024;
@@ -57,7 +58,7 @@ export interface Handlers {
 /** What `status` answers: the agent's own, and whether a runner is connected. */
 export type RoomStatus = AgentStatus & { runner: boolean };
 
-type Hello = { role: 'runner' | 'cli' | 'updater' | 'page'; version: string; uid: number; user: string; home: string };
+type Hello = { role: 'runner' | 'cli' | 'updater' | 'page'; version: string; uid: number; user: string; home: string; nonce?: string };
 
 const mismatch = () => new Error('The runner sent something that does not fit, so I did not use it.');
 const record = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
@@ -123,7 +124,10 @@ async function dial(file: string, role: Hello['role'], version: string, handle?:
   const peer = new Peer({ input: linesOf(socket), output: socket, handle, notified });
   const gone = new Promise<void>((resolve) => socket.once('close', () => (peer.fail(new Error('The keyholder went away.')), resolve())));
   const { username } = os.userInfo();
-  const { version: keyholder } = await peer.request<{ version: string }>('hello', { role, version, uid: process.getuid?.() ?? -1, user: username, home: os.homedir() } satisfies Hello).catch((error: unknown) => (socket.destroy(), Promise.reject(error)));
+  const nonce = randomBytes(16).toString('hex');
+  const { version: keyholder, proof } = await peer.request<{ version: string; proof?: unknown }>('hello', { role, version, uid: process.getuid?.() ?? -1, user: username, home: os.homedir(), nonce } satisfies Hello).catch((error: unknown) => (socket.destroy(), Promise.reject(error)));
+  // Another account's pipe under the agent's last name on Windows, which could hear what this sends (K-98).
+  if (!proves(file, nonce, proof)) throw (socket.destroy(), new Error(`What answers on ${file} is not your agent.`));
   return { peer, socket, gone, version: keyholder };
 }
 
@@ -175,6 +179,8 @@ export class Room {
   readonly turns = new Map<string, Turn>();
   readonly bench = new SocketBench(this);
   private handlers?: Handlers;
+  /** The Windows pipe's key, which each hello's nonce is answered with (K-98). */
+  private key?: string;
   private readonly sockets = new Set<net.Socket>();
   /** The desktop app's connections for its page (R-077), which get the agent's messages and live sessions as they happen. */
   private readonly pages = new Set<Peer>();
@@ -191,6 +197,7 @@ export class Room {
 
   async listen(file: string, handlers: Handlers) {
     this.handlers = handlers;
+    this.key = keyOf(file);
     // On Windows it is a named pipe, which has no folder, no file to remove and no mode (R-077).
     const pipe = process.platform === 'win32';
     if (!pipe) await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
@@ -331,7 +338,7 @@ export class Room {
   }
 
   private hello(peer: Peer, params: Record<string, unknown>, set: (role: Hello['role'], runner?: NonNullable<Room['runner']>) => void) {
-    const { role, version, uid, user, home } = params;
+    const { role, version, uid, user, home, nonce } = params;
     if (role !== 'runner' && role !== 'cli' && role !== 'updater' && role !== 'page') throw new RpcError(FIRST, 'Say who you are.');
     // The page's messages are WebChat's own, which an agent of any version reads by their kinds, so the app meets a login service's agent of another version (R-077).
     if (role === 'page') {
@@ -347,7 +354,7 @@ export class Room {
       set(role, runner);
       for (const resolve of this.waiting.splice(0)) resolve(gone.signal);
     } else set(role);
-    return { version: this.options.version };
+    return { version: this.options.version, ...(this.key && typeof nonce === 'string' && { proof: proofOf(this.key, nonce) }) };
   }
 
   private async fromRunner(method: string, params: Record<string, unknown>) {

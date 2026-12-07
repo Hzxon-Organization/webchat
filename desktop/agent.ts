@@ -20,7 +20,7 @@ export class AppAgent {
   private timer?: NodeJS.Timeout;
 
   /** `argv` runs the agent's `desktop` command, which serves on `socket`. */
-  constructor(private readonly options: { argv: string[]; socket: string; cwd?: string; restartMs?: number }) {}
+  constructor(private readonly options: { argv: string[]; socket: () => string; cwd?: string; restartMs?: number }) {}
 
   /**
    * Starts the agent, unless one already answers on its socket, such as the login service's from the
@@ -29,7 +29,7 @@ export class AppAgent {
    */
   async start(code = ''): Promise<boolean> {
     if (this.child) return true;
-    if (await answers(this.options.socket)) return false;
+    if (await answers(this.options.socket())) return false;
     const [command, ...args] = this.options.argv;
     const child = spawn(command!, args, { cwd: this.options.cwd, env: { ...process.env, WEBCHAT_PAIRING: code }, stdio: ['pipe', 'inherit', 'inherit'] });
     this.child = child;

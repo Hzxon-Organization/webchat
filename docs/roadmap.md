@@ -275,22 +275,6 @@ itself to the next one.
 Until then the Mac app does not use Squirrel.Mac: it asks, then runs the release's install line
 (R-084, D-183). A signed app could go back to updating in place.
 
-### K-98: The agent's pipe on Windows has a name anyone can guess
-
-Status: Idea. Found on 2026-12-01 by the security review of #354. The owner chose to leave it until a Windows build runs.
-
-On Windows the agent serves its commands on a named pipe, named after the agent's folder
-(`agentSocket` in `agent/socket.ts`). Another account on the same computer can make that pipe
-first: the desktop app then finds an agent that answers and starts none. Whether another account
-can also open the real pipe was never checked, since nothing has run on Windows.
-
-Whoever opens the pipe as a page also hears a session's live steps, reasoning and answer text
-(R-080), which cross it as plain text. On macOS and Linux only the owner's own programs reach the
-socket; on Windows that is what this item must make true.
-
-Done when the pipe lets only its owner's account connect or listen, a test on Windows shows it, and
-a pipe someone else made first does not stop the app's agent.
-
 ### K-101: The usage chip reads fields Claude Code does not document
 
 Status: Idea. Found on 2026-12-03 while building D-190 in #400.
@@ -688,4 +672,5 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-119: A session resumed from a terminal gets a first brief's rules on its first turn here, once (R-101) | #501 |
 | R-103: `npm run eval:board -- --code` runs talks with tools in a fixture repository, with and without R-101's search line, three times each (D-214) | #503 |
 | R-101: An own conversation's first brief asks for at most two searches of the fetched main per topic. #506's runs found work on main in 9 of 9 turns with it on Sonnet and Haiku, against 9 and 8 of 9 without, at no time cost (D-206, D-214) | #501, #506 |
+| K-98: The agent picks a random pipe name and key at each start on Windows, and its clients heed only a keyholder that proves the key; a second local account cannot block or reach it, checked on Windows (D-215) | #507 |
 | R-102: `npm run eval:board -- --big` checks the cases on a 124-item board near the budget, which keeps the 40 KB budget and the 150-character excerpt. With that board in R-103's talks, R-101's line still searched main in every turn (D-216) | #505 |
