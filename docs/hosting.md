@@ -33,7 +33,15 @@ it a public HTTPS address, `https://webchat.<tailnet>.ts.net`, with no domain an
    sudo sh setup.sh
    ```
 
-4. Add your settings to `/etc/webchat.env`, such as `INVITE_CODE`, `BARK_APNS_KEY` and the GitHub
+4. If your tailnet policy limits what reaches a tagged server, grant your own devices port 443 on
+   it. Devices on the tailnet skip Funnel: MagicDNS sends them to the server's tailnet address, and
+   without this grant the site times out for them while it works for everyone else.
+
+   ```jsonc
+   {"src": ["my-mac"], "dst": ["tag:webchat"], "ip": ["tcp:443"]},
+   ```
+
+5. Add your settings to `/etc/webchat.env`, such as `INVITE_CODE`, `BARK_APNS_KEY` and the GitHub
    ones, then restart. A value of several lines, such as `BARK_APNS_KEY`, goes on one line in single
    quotes, with `\n` where each line ends, or the server does not start.
 
@@ -41,7 +49,7 @@ it a public HTTPS address, `https://webchat.<tailnet>.ts.net`, with no domain an
    sudo systemctl restart webchat
    ```
 
-5. On GitHub, move every address to the new one: the OAuth App's callback URL
+6. On GitHub, move every address to the new one: the OAuth App's callback URL
    (`/api/github/callback`), and the GitHub App's callback URL (`/api/github/app/callback`), Setup
    URL (`/api/github/app/setup`) and Webhook URL (`/api/github/webhook`).
 
