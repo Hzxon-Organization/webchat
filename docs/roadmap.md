@@ -177,21 +177,6 @@ Done when: cloning works from the window, signed, and the rules files name the n
 
 ## Known issues
 
-### K-90: The agent's overlap gate misses renamed files and files past 100
-
-Status: Idea. Found on 2026-11-30 by the review that fixed the same gap in the `overlap` check.
-
-Why: before a card's work starts and before each push, the owner's agent asks whether an earlier
-open draft holds a file the run needs (`heldBy` in `agent/plugin.ts`). It reads the drafts' files
-from `gh pr list --json files`, which asks GraphQL for a pull request's first 100 files and names a
-renamed file by its new path only. The run's own files come from `git diff --name-only`
-(`agent/keep.ts`), which also names a rename by its new path. So a draft that moves a file the run
-edits, or changes it after its 100th file, holds nothing, and the two runs conflict. The `overlap`
-check reads such a list again from REST (`scripts/overlap.ts`). The agent does not.
-
-Done when: the gate counts a renamed file's old path on both sides and reads a list of 100 files
-again, as the check does, and a test shows that a draft which renamed a file holds its old path.
-
 ### K-96: A run's progress still counts as unread and rings Bark
 
 Status: Idea. Found on 2026-11-30 in a code review. The page's half is fixed in #324.
@@ -619,6 +604,7 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-115: Rules 2, 4 and 5 have tests. Rule 2 changes each signed field of a sealed message and doc. Rule 4 checks the stream's bytes and, after each chat test, that a change in a bootstrap changed the stamp. Rule 5 adds a key copy for one person too many and too few to the chat tests | #495 |
 | R-100: CI holds `checkBrief` and `promptBrief` to a byte budget on the test set's board, in `test/board.test.ts` (D-212) | #496 |
 | K-119: A session resumed from a terminal gets a first brief's rules on its first turn here, once (R-101) | #501 |
+| K-90: The agent's overlap gate counts a renamed file's old path and reads a list of 100 files again (D-128) | #510 |
 | K-94: Every corner uses `--radius`, `--radius-lg`, a `calc` on one, or a circle or pill; `.pulls-open:hover` sits behind the hover query (D-083) | #509 |
 | R-103: `npm run eval:board -- --code` runs talks with tools in a fixture repository, with and without R-101's search line, three times each (D-214) | #503 |
 | R-101: An own conversation's first brief asks for at most two searches of the fetched main per topic. #506's runs found work on main in 9 of 9 turns with it on Sonnet and Haiku, against 9 and 8 of 9 without, at no time cost (D-206, D-214) | #501, #506 |

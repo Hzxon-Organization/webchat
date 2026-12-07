@@ -30,7 +30,7 @@ docs/decisions.md that explains it.
 - The brief refuses a card whose status shows someone else's agent `Running:`, `In review` or `Waiting for`, the only run state teammates see (K-59, D-100, D-118).
 - A card run refuses a card an open pull request claims. Its first turn checks the card and commits nothing; only then come the claim commit and draft, before any code (D-118).
 - With the plan gate on, the default, a card run waits before the claim commit for the owner's `fix`; a stop or 7 days end it. Only `noPlan` skips it, for a harness that declares the knob (D-138).
-- A file share with a lower-numbered draft, checked through `shared/overlap.ts` before each push, stops a card run until a card owner signs an `Overlap with` line; the agent never chooses (D-128, R-049).
+- A file share with a lower-numbered draft, checked through `shared/overlap.ts` before each push, with a renamed file's old path and every file past GraphQL's 100 read from REST (K-90), stops a card run until a card owner signs an `Overlap with` line; the agent never chooses (D-128, R-049).
 - A run that fails or waits 7 days closes its draft and keeps its branch; a merge accepts only the Proposed decisions the run named that its board holds (D-118).
 - A stop before the work is done pauses the run; the owner's `fix` resumes it with their words fenced, and a second stop closes the draft (D-136).
 - Progress reaches the owner as sealed `progress` reports, at most every 30 seconds, never the harness's output itself (D-136, D-047).
