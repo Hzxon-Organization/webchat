@@ -3052,13 +3052,13 @@ starts again in WebChat. The code and its tests stay, and `test/agent.test.ts` t
 
 Status: Accepted 2026-12-07 in #503, for R-103. It changes D-210.
 
-`npm run eval:board -- --code` runs talks of several turns in a fixture repository whose main has
-moved past the owner's branch, so only a search of main finds that work. Each talk runs with
-R-101's search line and without it. The brief is an own conversation's, but the turn runs in the
-Claude Code adapter's restricted setup: its tools in WebChat's sandbox, and none of the owner's
-settings, hooks, CLAUDE.md or MCP servers. The eval approves each shell command the sandbox
-asks about, since nobody answers there. The report says per turn which files of main the reply
-names, whether it searched main, its tool calls and its seconds. Why: D-210's talk-only turns
-cannot read code, so R-101 and K-122 had no measure. Cost: the sandbox is not the owner's setup,
-and a reply counts as finding the work only when it names the file's path.
+`npm run eval:board -- --code` runs talks of several turns, each three times, with R-101's search
+line and without it. Its fixture's main has moved past the owner's branch: one commit with a
+neutral subject puts the work in files whose names do not say it, among some 40 others, so only a
+search of main's contents finds it. The brief is an own conversation's, but the turn runs in the
+Claude Code adapter's restricted setup, with tools in WebChat's sandbox and none of the owner's
+settings, hooks, CLAUDE.md or MCP servers; the eval approves each command the sandbox asks about.
+The report says per turn whether the reply names main's file, whether it ran `git grep` on main,
+its tool calls and its seconds. Why: D-210's talk-only turns cannot read code. Cost: the sandbox
+is not the owner's setup, and a reply finds the work only when it names the file's path.
 Instead of: the owner's own setup, whose hooks, CLAUDE.md and MCP servers would change the answers.
