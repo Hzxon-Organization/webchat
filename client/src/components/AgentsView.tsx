@@ -4,7 +4,7 @@
 // chat with the agent (D-102). On a phone the list, a conversation and a new question each take the
 // whole screen.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { asksAnywhere, listsSessions, takesFiles, type UserDTO } from '../../../shared/types';
+import { asksAnywhere, takesFiles, type UserDTO } from '../../../shared/types';
 import {
   asleep,
   blockedBy,
@@ -37,7 +37,6 @@ import { AgentDialog } from './AgentDialog';
 import { AgentAsks } from './AgentAsks';
 import { AgentSetup } from './AgentSetup';
 import { AgentThread, Box, BranchIcon, useFileList } from './AgentThread';
-import { TerminalSessions } from './TerminalSessions';
 import { NewProject } from './NewProject';
 import { ModelButton, useStartPick } from './HarnessPicker';
 import { Popover, SetupButton } from './SessionControls';
@@ -651,12 +650,6 @@ function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: T
           What should your agent look at?
         </h1>
         <div className="agents-new-form">
-          {/* A terminal's session, continued here, in the user's own setup (R-072). */}
-          {agent && repo && listsSessions(seatFor(agent, repo)?.protocol ?? 0) && (
-            <div className="agents-new-sessions">
-              <TerminalSessions key={`${project?.id ?? ''}:${repo}`} agent={agent} project={project} repo={repo} />
-            </div>
-          )}
           {blocked && <Banner status={blocked === STARTING ? 'info' : 'warning'} title={blocked} />}
           <div className="agents-new-chips">
             {modelButton}

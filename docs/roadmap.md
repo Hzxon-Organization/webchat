@@ -83,6 +83,18 @@ Done when, with two accounts that share a chat, one sending and the other receiv
 
 ## Ideas
 
+### R-103: Bring back the terminal's sessions in the ask pane
+
+Status: Idea. Proposed 2026-12-07 when the owner hid the picker for now.
+
+Why: the owner chose to stop picking a terminal's session in WebChat for now. The pane no longer
+shows "Sessions from your terminal", but `TerminalSessions`, `askSessions` and the agent's answer
+stay, so a session can come back without rebuilding R-072.
+
+Scope: render `TerminalSessions` in the ask pane of `AgentsView.tsx` again, behind `listsSessions`.
+
+Done when the owner wants the picker back and the pane shows it again.
+
 ### R-102: The board check's test set sets the budget on a board near it
 
 Status: Idea. Proposed 2026-12-06 from R-098's first runs in #487.
