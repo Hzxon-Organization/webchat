@@ -98,9 +98,26 @@ budget, and as an index just over it. Run it on the default model of a card chec
 Done when its report sets the budget and the excerpt length, or shows that in-turn board tools are
 needed (D-206).
 
+### R-103: The board check's test set runs turns with tools in a fixture checkout
+
+Status: Idea. Proposed 2026-12-07 while building R-101.
+
+Why: every turn of `npm run eval:board` is talk-only, with no tool, so it measures the board and
+never the code (D-210). R-101's search and K-122's rules can only be measured with turns that read
+code, over more than one turn.
+
+Scope: a small fixture repository with a known main, its turns in the Claude Code adapter's own
+setup with tools, and none of the owner's settings, hooks, CLAUDE.md or MCP servers. Add cases
+where main already does what the talk describes, and a talk of several turns. The report adds
+whether the model named the existing file, before or only at the draft, its tool calls and each
+turn's time.
+
+Done when R-101's case runs and its report shows whether the search found the existing work, and
+how much it slowed the talk turns.
+
 ### R-101: The agent searches main once per topic while it talks
 
-Status: In review. #501 sends the line; R-098's case, with a fixture checkout and tools, still measures it.
+Status: In review. #501 sends the line; R-103's case, with a fixture checkout and tools, still measures it.
 
 Why: since #485 the model names an overlap as the talk shows one, but only with code it happened to
 read. Work main already does is still found only when the card is drafted, after the talk.
