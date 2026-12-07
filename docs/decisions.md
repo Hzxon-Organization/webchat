@@ -2956,7 +2956,7 @@ or a search word led to, so a duplicate with a vague title or in another languag
 Cost: a full board rides in every turn of its session. On a 16-item board, D-210's test set found
 the index, even by titles alone, as right as the full board, with one read round and about as many
 bytes; the budget and the excerpt wait for a board near the budget (R-102). A session resumed from
-a terminal, or compacted, keeps no board. An early silence clears nothing.
+a terminal keeps no board; a compacted one gets it again (D-215). An early silence clears nothing.
 Instead of: a scan model, which needs a trigger, a second model and a tool-less turn on each harness.
 
 ### D-207: An own-setup turn checks against the fetched default branch
@@ -3061,3 +3061,17 @@ names, whether it searched main, its tool calls and its seconds. Why: D-210's ta
 cannot read code, so R-101 and K-122 had no measure. Cost: the sandbox is not the owner's setup,
 and a reply counts as finding the work only when it names the file's path.
 Instead of: the owner's own setup, whose hooks, CLAUDE.md and MCP servers would change the answers.
+
+### D-215: A compacted talk gets its rules and its board again, once
+
+Status: Accepted 2026-12-08 in #512, for K-122. It changes D-206.
+
+Claude Code writes a `system` line with `subtype` `compact_boundary` into its stream-json output
+when it compacts a session, by hand or on its own (read live in 2.1.337, and in its docs). When a
+turn's stream holds one, the plugin forgets what the conversation `seen`, so its next reply holds
+the rules and the board as a terminal session's first reply does (K-119, D-206). The reply after
+that holds neither. The line crosses the agent's socket as a `compacted` notice. Why: a talk sends
+its rules once, and a summary may drop them, the check and R-101's search with them. Cost: the
+board, in full or as its index, once per compaction. Codex and ACP agents give no such line, so
+their talks still lose the rules.
+Instead of: the rules on every reply, which crowd the context and prompt a search each turn (R-101).

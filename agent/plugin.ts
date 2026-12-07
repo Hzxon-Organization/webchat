@@ -1271,7 +1271,7 @@ export class Plugin {
     };
     const live = talk && this.options.pages?.paged ? (text: string, thinking?: boolean) => this.options.pages!.live({ chat: talk.chat, to: talk.to, text, ...(thinking && { thinking: true as const }) }) : undefined;
     const context = 'context' in who ? who.context : undefined;
-    const { answer, applied } = await this.bench.turn({ harness: harness.name, cwd, ...(also.length && { also }), ...(context && { context }), session, resume, message, schema, schemas, setup: this.setup.choice, ...(own && { own }), ...(model && { model }), ...(effort && { effort }), ...(own && mode && { mode }) }, { signal, progress: progress?.line, events: steps?.add, about, text: live, permit }).finally(async () => {
+    const { answer, applied } = await this.bench.turn({ harness: harness.name, cwd, ...(also.length && { also }), ...(context && { context }), session, resume, message, schema, schemas, setup: this.setup.choice, ...(own && { own }), ...(model && { model }), ...(effort && { effort }), ...(own && mode && { mode }) }, { signal, progress: progress?.line, events: steps?.add, about, compacted: talk?.compacted, text: live, permit }).finally(async () => {
       // Before the answer, so the timeline is whole when it ends.
       await steps?.end();
       progress?.end();
@@ -1363,8 +1363,9 @@ export class Plugin {
     // A reply in a session that started in full holds what changed in full too, while it fits (D-206).
     if (!resume) conversation.full = fitsInFull(items.map((c) => c.text)) || undefined;
     const update = resume ? boardBrief(changed, input, 'Cards and decisions that changed on the board since', !!conversation.full && fitsInFull(changed)) : undefined;
-    // A terminal's session starts as answered, so its first turn here is a reply: it gets the rules a first brief holds, once (K-119).
-    const rules = update && conversation.resumed && !conversation.seen ? [...talkRules(fetchedBase), ...update.rule, ''] : [];
+    // A session that has seen no board gets the rules a first brief holds, once: a terminal's starts as answered, so its first turn
+    // here is a reply (K-119), and a compacted one may have lost them, so its `seen` was forgotten (K-122).
+    const rules = update && !conversation.seen ? [...talkRules(fetchedBase), ...update.rule, ''] : [];
     const message = update
       ? [
           ...(moved ? [moved, ''] : []),
@@ -1382,11 +1383,13 @@ export class Plugin {
     // The team's context, in its own setup only, where a turn loads more than WebChat's sandbox allows (R-091).
     const context = own && board ? await this.teamContext(conversation.project!, conversation.skills ?? [], conversation.session, !!harness.offers.team) : undefined;
     const told = context?.note ? `${asked}\n\n${context.note}` : asked;
-    const who = { chat: conversation.chat, to: conversation.root, asks: conversation.asks, own, events: conversation.events, ...(base && { branch: base.ref.replace(/^origin\//, '') }), model: conversation.model, effort: conversation.effort, mode, ...(context && { context: context.dirs }) };
+    let compacted = false;
+    const who = { chat: conversation.chat, to: conversation.root, asks: conversation.asks, own, events: conversation.events, compacted: () => (compacted = true), ...(base && { branch: base.ref.replace(/^origin\//, '') }), model: conversation.model, effort: conversation.effort, mode, ...(context && { context: context.dirs }) };
     const first = (await this.ask(cwd, conversation.session, resume, told, REPLY, signal, harness, who, also)) as Record<string, unknown>;
     const answer = await afterReads(first, items.map((c) => c.text), async (message) => (await this.ask(cwd, conversation.session, true, message, REPLY, signal, harness, who, also)) as Record<string, unknown>);
-    // Only once the turn read them, so a turn cut short tells the next one again.
-    conversation.seen = seen;
+    // Only once the turn read them, so a turn cut short tells the next one again. A session the harness compacted may have
+    // lost the board and the rules: with no `seen`, its next reply holds both again, as a new session's brief does (K-122).
+    conversation.seen = compacted ? undefined : seen;
     conversation.pulls = listed;
     // A file of the code counts only when the default branch fetched for this turn holds it (D-208).
     const paths = fetchedBase ? [...new Set(codePaths(answer.drafts))] : [];

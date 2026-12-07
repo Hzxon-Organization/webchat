@@ -128,10 +128,11 @@ names a concrete feature, and again when it moves to another, at most two search
 such as `git grep -il <name> origin/main`, for the names the code would use. The reply says which
 files hold it, and that finding nothing proves nothing. A rule repeated on each reply would crowd
 the context with copies and prompt a search every turn. The same change fixes K-119, so a session
-resumed from a terminal gets the line once too. A compacted session loses it, as it loses the board
-(K-122). A D-206 change, and a case in R-098's test set, which needs a fixture checkout and a turn
-with tools: the test set's turns have none (D-210). Test it against a list of main's file paths in
-the first brief, which gives a map with no search round but costs bytes in every session (R-100).
+resumed from a terminal gets the line once too. A compacted session gets it again with the board
+(K-122, D-215). A D-206 change, and a case in R-098's test set, which needs a fixture checkout and a
+turn with tools: the test set's turns have none (D-210). Test it against a list of main's file
+paths in the first brief, which gives a map with no search round but costs bytes in every session
+(R-100).
 
 Done when R-098's test set shows the search catches existing work early without slowing talk turns much, or
 shows it does not, and the item is dropped.
@@ -229,21 +230,6 @@ new folder by cloning: the owner clones a project's repository on a laptop from 
 Done when: cloning works from the window, signed, and the rules files name the new fields.
 
 ## Known issues
-
-### K-122: A compacted session loses the first brief's rules
-
-Status: Idea. Found on 2026-12-07 while scoping R-101.
-
-Why: a talk sends its rules once, in `promptBrief`, and each reply resumes the same Claude Code
-session with only what changed. When Claude Code compacts a long talk, the board, the check rules
-and R-101's search line may be summarized away, and nothing under `agent/` notices. D-206 accepts
-this for the board, but a draft written after it may carry no verdict.
-
-Fix: detect a compaction in the session's stream, if Claude Code marks one, and send the rules once
-on the next turn. Never repeat them on every reply.
-
-Done when R-098's test set, with R-103's turns of several rounds and tools, shows whether rules fade
-in a long talk, and a turn after a compaction holds the same rules as a new session's, or the item is dropped.
 
 ### K-80: A reverted run's card stays Done
 
@@ -739,3 +725,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-115: Rules 2, 4 and 5 have tests. Rule 2 changes each signed field of a sealed message and doc. Rule 4 checks the stream's bytes and, after each chat test, that a change in a bootstrap changed the stamp. Rule 5 adds a key copy for one person too many and too few to the chat tests | #495 |
 | R-100: CI holds `checkBrief` and `promptBrief` to a byte budget on the test set's board, in `test/board.test.ts` (D-212) | #496 |
 | K-119: A session resumed from a terminal gets a first brief's rules on its first turn here, once (R-101) | #501 |
+| K-122: A compacted talk gets the rules and the board again on its next reply, once, when Claude Code's stream marks the compaction (D-215). R-098's test set was not run: it forces no compaction, and measuring fade takes a talk of hundreds of thousands of tokens | #512 |
