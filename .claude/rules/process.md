@@ -23,7 +23,7 @@ docs/decisions.md that explains it. The process itself is in AGENTS.md.
 - "Protect main" takes pull requests through a merge queue that runs `checks` and `overlap` on top of main, squash only. A required check must also run on `merge_group`, or the queue waits for it forever (D-204).
 - Marking a pull request ready queues it, through `auto-queue.yml` and an App's token; never queue with `GITHUB_TOKEN`, which starts no workflow (D-205).
 - A `pull_request_target` workflow never checks out or runs the pull request's code, and the queue App's key lives only in the `queue` environment, which only main may use (D-205).
-- Every job runs on GitHub's runners, free for a public repository, but `deploy`, which runs on the owner's Linux runner. Never run a pull request's code on the owner's machines (D-137).
+- Every job runs on GitHub's runners, free for a public repository. Never run a pull request's code on the owner's machines (D-137, D-211).
 - A release job uploads through `scripts/release-upload.sh`, which tries four times and replaces a half-sent file: one slow upload from the Mac runner dropped the Mac app from 0.19.0.
 - Below 1.0.0, `!` or `BREAKING CHANGE:` bumps only the minor (D-055).
 - Release Please acts with the queue App's token from the `queue` environment, so its pull request runs the checks the queue requires (D-055).
@@ -34,7 +34,7 @@ docs/decisions.md that explains it. The process itself is in AGENTS.md.
 - `npm run build:agent` needs Node from nodejs.org: Homebrew's has single executables disabled. On macOS the file is signed ad hoc, or the system kills it (D-155).
 - A file under `docs/`, `test/`, `.github/`, `scripts/`, `deploy/` or `agent/`, or any Markdown, never ships; move a file the app reads at runtime out first (D-058).
 - A change under `deploy/` reaches the server only when `deploy/setup.sh` runs there again: the deploy service runs the copy of `deploy.sh` it installed (D-003).
-- A commit of main deploys only after `checks` passes on it: the `deploy` job writes it to `/srv/webchat-trigger/main`, the one place outside `$RUNNER_TEMP` a job writes, so keep that job on the Linux runner whose container shares the folder (D-170).
+- The server deploys the newest push to main whose `ci` run passed, which it asks GitHub for (D-211): a new job in `ci.yml` that can fail on main blocks every deploy.
 - `engines` pins Node 26.x; changing it also changes the requirement in `docs/hosting.md` (D-013).
 - `allowScripts` in `package.json` keeps denying esbuild and fsevents install scripts (D-013).
 - `browserTargets` in `vite.config.ts` keeps iOS 15.4 as the floor; raising it also changes the README line (D-052).

@@ -94,14 +94,3 @@ jobs:
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: 1
         run: npm ci && npm run typecheck
-
-  # Deploys a commit of main once its checks pass (D-170). The Linux runner's container shares one
-  # folder with the owner's server, whose path unit deploys the commit written there. A newer push
-  # cancels this run with the rest, so only the newest commit that passed deploys.
-  deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: checks
-    runs-on: [self-hosted, linux]
-    timeout-minutes: 5
-    steps:
-      - run: echo "$GITHUB_SHA" > /srv/webchat-trigger/main

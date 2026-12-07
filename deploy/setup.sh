@@ -31,9 +31,6 @@ install -d $app $app/releases
 chown root:root $app $app/releases
 install -d -o webchat -g webchat $app/files $app/home
 install -d -o postgres -g postgres -m 700 $app/backups
-# CI's deploy job writes the commit that passed here, from the runner's container (docs/hosting.md).
-# mkdir leaves alone the owner that step gives it.
-mkdir -p $app/trigger
 if [ ! -d $app/repo/.git ]; then
   install -d -o webchat -g webchat $app/repo
   runuser -u webchat -- git clone -q https://github.com/Hzxon-Organization/webchat.git $app/repo
@@ -103,17 +100,20 @@ SystemCallErrorNumber=EPERM
 [Install]
 WantedBy=multi-user.target
 EOF
-# A commit deploys only once CI's checks pass on it (D-170): the deploy job writes it to the trigger
-# file, and this path unit runs the deploy.
-cat >/etc/systemd/system/webchat-deploy.path <<EOF
+# A commit deploys only once CI's checks pass on it: the deploy asks GitHub for it (D-211). A server
+# set up before then deployed from a path unit that a CI runner's file started.
+systemctl disable --now webchat-deploy.path 2>/dev/null || true
+rm -f /etc/systemd/system/webchat-deploy.path
+cat >/etc/systemd/system/webchat-deploy.timer <<EOF
 [Unit]
-Description=Deploy WebChat when CI passes a commit of main
+Description=Deploy the newest commit of main that passed CI
 
-[Path]
-PathChanged=$app/trigger/main
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=2min
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=timers.target
 EOF
 cat >/etc/systemd/system/webchat-deploy.service <<EOF
 [Unit]
@@ -160,5 +160,5 @@ rm -f $app/failed
 /usr/local/sbin/webchat-deploy
 systemctl enable webchat
 systemctl restart webchat
-systemctl enable --now webchat-deploy.path
+systemctl enable --now webchat-deploy.timer
 echo "WebChat runs at https://$host"
