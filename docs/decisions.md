@@ -3094,7 +3094,7 @@ in D-214's talks, R-101's line still sent both models to grep main in every turn
 in 17 of 18 against 18 without a board; with no line, 10 of 18 against 17. Turns took 6 s more.
 Instead of: a bigger budget, which nothing has measured yet.
 
-### D-217: A merged revert reopens the run's card
+### D-218: A merged revert reopens the run's card
 
 Status: Accepted 2026-12-08 in #513, for K-80. It changes D-118.
 
