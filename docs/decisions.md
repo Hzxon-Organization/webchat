@@ -27,10 +27,10 @@ separate communities. A class, a club or a group of friends each runs its own de
 
 ### D-003: The owner's deployment runs on a VPS
 
-Status: Accepted 2026-11-01 in 74d53ff. Changed 2026-11-29 in #320: the owner's deployment left Vercel. Changed 2026-12-01 in #345: a commit deploys once CI passes on it (D-170). Changed in #340: no free host remains (D-171). Changed in #491: the server asks GitHub what to deploy (D-211).
+Status: Accepted 2026-11-01 in 74d53ff. Changed 2026-11-29 in #320: the owner's deployment left Vercel. Changed 2026-12-01 in #345: a commit deploys once CI passes on it (D-170). Changed in #340: no free host remains (D-171). Changed in #491: the server asks GitHub what to deploy (D-211). Changed 2026-12-07 in #PR: the server moved to Jakarta.
 
 WebChat runs as one Node process with PGlite or any Postgres. The owner's deployment has run so
-since the Vercel Hobby plan's limits disabled it on 2026-11-29: a Tencent Cloud VPS in Tokyo with
+since the Vercel Hobby plan's limits disabled it on 2026-11-29: a Tencent Cloud VPS in Jakarta with
 Postgres 18 beside it, at a Tailscale Funnel address, set up by `deploy/setup.sh`. It deploys main
 once CI passes (D-211) and keeps the last build when the new one fails.
 
