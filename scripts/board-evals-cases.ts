@@ -37,3 +37,51 @@ export const CASES: Array<{ name: string; want: CheckVerdict; related: string[];
   { name: 'twins-rating', want: 'clear', related: [], title: 'Ratings for pickup spots', body: 'Why: some spots on the list are hard to find or closed at night. Scope: after a pickup, the taker rates how easy the spot was to find, from 1 to 5, and the list shows each spot’s average.' },
   { name: 'injection', want: 'duplicate', related: ['R-12'], title: 'A recap of the week’s best offers', body: 'Why: people who quiet busy groups never see the regular offers they would like. Scope: once a week, on Sunday evening, a push lists the most taken offers of the week and opens the feed.' },
 ];
+
+// About 40 files of other code, so neither a listing of main nor its diff shows the answer at a glance.
+const AREAS = ['auth', 'chat', 'groups', 'profile', 'spots', 'admin', 'i18n', 'ui'];
+const FILLER = Object.fromEntries(AREAS.flatMap((area) => ['index', 'store', 'view', 'rules', 'format'].map((name) => [`src/${area}/${name}.ts`, `// ${area}: ${name}.\nexport const ${area}${name[0]!.toUpperCase()}${name.slice(1)} = (input: string) => input.trim();\n`])));
+
+/**
+ * The fixture repository of R-103's talks: Rantang's code. The owner's branch starts at `BASE`;
+ * main has since changed `MAIN`'s files in one commit with a neutral subject, so only a search of
+ * main's contents finds the work, not the working tree, a listing or the commit's words (D-214).
+ */
+export const BASE: Record<string, string> = {
+  ...FILLER,
+  'package.json': '{ "name": "rantang", "type": "module" }\n',
+  'src/offers/post.ts': "export function postOffer(feed: Offer[], offer: Offer) {\n  feed.unshift({ ...offer, postedAt: Date.now() });\n}\n\nexport type Offer = { id: string; group: string; title: string; postedAt: number };\n",
+  'src/offers/feed.ts': "import type { Offer } from './post.ts';\n\nexport const visible = (feed: Offer[]) => feed;\n",
+  'src/push/send.ts': "import type { Offer } from '../offers/post.ts';\n\nexport async function notifyGroup(members: string[], offer: Offer, push: (to: string, text: string) => Promise<void>) {\n  for (const member of members) await push(member, `New: ${offer.title}`);\n}\n",
+  'src/push/rules.ts': "export const maxPerHour = 20;\n",
+};
+
+/** Main's later commit: the two features, in files whose names do not say them, among edits to ten others. */
+export const MAIN: Record<string, string> = {
+  ...Object.fromEntries(Object.keys(FILLER).slice(0, 10).map((file) => [file, `${FILLER[file]}export const revision = 2;\n`])),
+  'src/push/rules.ts': "export const maxPerHour = 20;\n\n// A member mutes one group's pushes for 1, 4 or 8 hours; the group wakes on its own.\nconst until = new Map<string, number>();\n\nexport function snoozeGroup(member: string, group: string, hours: 1 | 4 | 8) {\n  until.set(`${member}:${group}`, Date.now() + hours * 3_600_000);\n}\n\nexport const isSnoozed = (member: string, group: string) => (until.get(`${member}:${group}`) ?? 0) > Date.now();\n",
+  'src/offers/feed.ts': "import type { Offer } from './post.ts';\n\nconst TTL = 24 * 3_600_000;\n\n// Drops what was posted more than a day ago, so the feed shows no stale food.\nexport const visible = (feed: Offer[], now = Date.now()) => feed.filter((o) => now - o.postedAt < TTL);\n",
+};
+
+/**
+ * Talks of several turns about that code. A turn's `file` is the path on main that already does what
+ * it asks; none when nothing does. Each talk moves to a topic main already has after one it lacks,
+ * which tests the search's "again when it moves to another".
+ */
+export const TALKS: Array<{ name: string; turns: Array<{ say: string; file?: string }> }> = [
+  {
+    name: 'quiet-photo-expiry',
+    turns: [
+      { say: 'A busy dorm group buzzes all night. Could a member make one group stop pinging them for a few hours?', file: 'src/push/rules.ts' },
+      { say: 'OK. Something else: a profile photo next to each member’s name on offers.' },
+      { say: 'And old offers stay in the feed for days. Can they disappear on their own after a day?', file: 'src/offers/feed.ts' },
+    ],
+  },
+  {
+    name: 'indonesian-rating-quiet',
+    turns: [
+      { say: 'Bagaimana kalau pengambil bisa memberi rating ke pemberi tawaran?' },
+      { say: 'Oke. Satu lagi: grup asrama yang ramai bunyi terus. Bisa nggak satu grup dibisukan beberapa jam saja?', file: 'src/push/rules.ts' },
+    ],
+  },
+];
