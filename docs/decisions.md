@@ -3066,19 +3066,6 @@ its tool calls and its seconds. Why: D-210's talk-only turns cannot read code. C
 is not the owner's setup, and a reply finds the work only when it names the file's path.
 Instead of: the owner's own setup, whose hooks, CLAUDE.md and MCP servers would change the answers.
 
-### D-217: A compacted talk gets its rules and its board again, once
-
-Status: Accepted 2026-12-08 in #512, for K-122. It changes D-206.
-
-Claude Code writes a `system` line with `subtype` `compact_boundary` into its stream-json output
-when it compacts a session, by hand or on its own (read live in 2.1.337, and in its docs). When a
-turn's stream holds one, the plugin forgets what the conversation `seen`, so its next reply holds
-the rules and the board as a terminal session's first reply does (K-119, D-206). The reply after
-that holds neither. The line crosses the agent's socket as a `compacted` notice. Why: a talk sends
-its rules once, and a summary may drop them, the check and R-101's search with them. Cost: the
-board, in full or as its index, once per compaction. Codex and ACP agents give no such line, so
-their talks still lose the rules.
-Instead of: the rules on every reply, which crowd the context and prompt a search each turn (R-101).
 ### D-215: On Windows the agent's pipe has a random name, and the agent proves its key
 
 Status: Accepted 2026-12-08 in #507, for K-98. It changes D-168.
@@ -3108,3 +3095,17 @@ measured, so a bigger budget may hold as well. Board tools in the turn stay unbu
 in D-214's talks, R-101's line still sent both models to grep main in every turn, naming the work
 in 17 of 18 against 18 without a board; with no line, 10 of 18 against 17. Turns took 6 s more.
 Instead of: a bigger budget, which nothing has measured yet.
+
+### D-217: A compacted talk gets its rules and its board again, once
+
+Status: Accepted 2026-12-08 in #512, for K-122. It changes D-206.
+
+Claude Code writes a `system` line with `subtype` `compact_boundary` into its stream-json output
+when it compacts a session, by hand or on its own (read live in 2.1.337, and in its docs). When a
+turn's stream holds one, the plugin forgets what the conversation `seen`, so its next reply holds
+the rules and the board as a terminal session's first reply does (K-119, D-206). The reply after
+that holds neither. The line crosses the agent's socket as a `compacted` notice. Why: a talk sends
+its rules once, and a summary may drop them, the check and R-101's search with them. Cost: the
+board, in full or as its index, once per compaction. Codex and ACP agents give no such line, so
+their talks still lose the rules.
+Instead of: the rules on every reply, which crowd the context and prompt a search each turn (R-101).
