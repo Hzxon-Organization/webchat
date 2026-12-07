@@ -19,7 +19,7 @@ import { FAKE_CLAUDE, FAKE_CODEX } from './fakes.ts';
 import type { Server } from 'node:http';
 import type { WebChatApp } from '../server/app.ts';
 
-/** What the tests in one agent run share, which the first test sets up and the later ones use, in order. */
+/** What the tests in one agent run share, which agent.test.ts sets up before any of them. */
 export interface World {
   instance: WebChatApp;
   server: Server;
