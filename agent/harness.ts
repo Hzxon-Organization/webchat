@@ -121,6 +121,8 @@ export interface Turn {
   events?: (event: SessionEventDTO) => void;
   /** Takes what the session runs with, a part at a time, as the harness says it (R-072). */
   about?: (about: SessionAboutDTO) => void;
+  /** Called when the harness compacted the session's context, so its earlier briefs may be summarized away (K-122). */
+  compacted?: () => void;
   /**
    * Takes the whole text the harness is writing now, each time it grows, for an adapter that can
    * read its partial output; '' when it became a step. `thinking` marks the agent's reasoning, not

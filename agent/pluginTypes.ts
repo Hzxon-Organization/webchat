@@ -168,4 +168,4 @@ export interface Asked {
 }
 
 /** Who a turn is for: a card's run, or a conversation. `asks` says the owner's page can show a question. */
-export type Who = { taken: TakenRequest; asks?: true; model?: string; effort?: string; mode?: PermissionMode } | { chat: number; to: string; asks?: true; own?: boolean; events?: true; branch?: string; model?: string; effort?: string; mode?: PermissionMode; context?: Turn['context'] };
+export type Who = { taken: TakenRequest; asks?: true; model?: string; effort?: string; mode?: PermissionMode } | { chat: number; to: string; asks?: true; own?: boolean; events?: true; compacted?: () => void; branch?: string; model?: string; effort?: string; mode?: PermissionMode; context?: Turn['context'] };

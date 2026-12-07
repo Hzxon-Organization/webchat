@@ -1091,15 +1091,17 @@ Docs. Status is wording, not a field, so an unknown status sorts with the open i
 
 ### D-083: A work tool's palette and type
 
-Status: Accepted 2026-11-04 in #77 (R-022), the first step of the rebrand. Changed in #252 for Astryx (D-129), which left in #388 (D-181). Changed in #254 to warm neutrals. Changed in #310: the icons follow the accent, and the chat's composer and bubbles have rounder corners (#295). Changed in #403: the frame's panes split by tone, not lines.
+Status: Accepted 2026-11-04 in #77 (R-022), the first step of the rebrand. Changed in #252 for Astryx (D-129), which left in #388 (D-181). Changed in #254 to warm neutrals. Changed in #310: the icons follow the accent, and the chat's composer and bubbles have rounder corners (#295). Changed in #403: the frame's panes split by tone, not lines. Changed in #509 (K-94): a second corner token.
 
 One orange accent, `#c2410c` light and `#f97a3d` dark, on warm neutrals: off-white with a hint of
 yellow, and a warm near black. Success has its own green, `--ok`. The sidebar sets `--panel`,
 `--panel-2` and `--hover`. Panels are flat, a 1px line with no shadow; only dialogs, toasts and the
 reaction tray cast one. Inside the app's frame, the sidebars and the pane meet without a line: the
 sidebars are a shade darker than the pane, and in dark mode the frame is a step lighter than the
-window. Every corner, avatars included, has the 6px `--radius`, except the chat's pill composer and
-12px bubbles (#295). Messages and composer keep an 860px column. Fonts are the system's. The
+window. Every corner is `--radius` (6px) for controls and small surfaces, or `--radius-lg` (12px) for large
+ones: lanes, cards, groups, menus, sheets and bubbles. Smaller steps use `calc` on the token. A
+circle or a pill is `50%` or `999px`. Only the chat composer's own radii stay raw (28px, and 23px
+and 20px in the agents' box), since the shape follows its height (#295). Messages and composer keep an 860px column. Fonts are the system's. The
 variables live in `client/src/styles/base.css`. Why: the old look said consumer messenger, and cool
 gray and indigo read as a generic dashboard.
 
@@ -2956,6 +2958,8 @@ advice; the verdict still comes only with a draft. Why: the model read in full o
 or a search word led to, so a duplicate with a vague title or in another language passed as clear.
 Cost: a full board rides in every turn of its session. On a 16-item board, D-210's test set found
 the index, even by titles alone, as right as the full board, with one read round and about as many
+bytes; the budget and the excerpt wait for a board near the budget (R-102). A session resumed from
+a terminal keeps no board; a compacted one gets it again (D-217). An early silence clears nothing.
 bytes, and D-216 found the same on a board near the budget. A session resumed from
 a terminal, or compacted, keeps no board. An early silence clears nothing.
 Instead of: a scan model, which needs a trigger, a second model and a tool-less turn on each harness.
@@ -3108,3 +3112,16 @@ watched, so a card finished by hand or by a teammate's run stays Done after a re
 that lands after 90 days is missed. A revert of the revert does not close the card again.
 Instead of: reading `Done in` statuses on the board, which would find cards finished by hand, but
 needs no request to report on and so no way to reach the owner's page.
+### D-217: A compacted talk gets its rules and its board again, once
+
+Status: Accepted 2026-12-08 in #512, for K-122. It changes D-206.
+
+Claude Code writes a `system` line with `subtype` `compact_boundary` into its stream-json output
+when it compacts a session, by hand or on its own (read live in 2.1.337, and in its docs). When a
+turn's stream holds one, the plugin forgets what the conversation `seen`, so its next reply holds
+the rules and the board as a terminal session's first reply does (K-119, D-206). The reply after
+that holds neither. The line crosses the agent's socket as a `compacted` notice. Why: a talk sends
+its rules once, and a summary may drop them, the check and R-101's search with them. Cost: the
+board, in full or as its index, once per compaction. Codex and ACP agents give no such line, so
+their talks still lose the rules.
+Instead of: the rules on every reply, which crowd the context and prompt a search each turn (R-101).
