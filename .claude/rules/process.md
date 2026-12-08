@@ -28,7 +28,7 @@ docs/decisions.md that explains it. The process itself is in AGENTS.md.
 - Below 1.0.0, `fix` and `feat` bump the patch, and only `!` or `BREAKING CHANGE:` bumps the minor (D-055).
 - Release Please acts with the queue App's token from the `queue` environment, so its pull request runs the checks the queue requires (D-055).
 - Release Please creates a draft release with its tag; the `publish` job makes it public once every upload job ends. A new upload job goes in its `needs` (D-209).
-- `publish` runs on `!cancelled()`, not `always()`, so the watchdog's cancel leaves the release a draft for its rerun; a new job that can wait in a queue stays out of the watchdog's skip list (D-220).
+- `publish` runs on `!cancelled()`, not `always()`, and needs the watchdog, so a cancelled run or a failed watchdog leaves the release a draft for the rerun; a new job that can wait in a queue stays out of the watchdog's skip list (D-220).
 - A Release Please commit deploys, since `GET /api/config` names the version it sets; the ignore script skips only commits that change none of the app (D-058).
 - Each agent binary is built on its own OS and processor and run with `--version` before it ships (D-155).
 - `agent/install.sh` installs nothing that misses its `.sha256` in the release; the job replaces every `@BASE@` with the release's address (D-155).

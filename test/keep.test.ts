@@ -44,7 +44,9 @@ describe("the keyholder's clone", () => {
     [data, origin, work] = [path.join(root, 'data'), path.join(root, 'origin.git'), path.join(root, 'work')];
     global = process.env.GIT_CONFIG_GLOBAL;
     process.env.GIT_CONFIG_GLOBAL = path.join(root, 'gitconfig');
-    await fs.writeFile(process.env.GIT_CONFIG_GLOBAL, '');
+    // Git ends a fetch, push or commit by starting maintenance that goes on after the command
+    // returns, and its repack would write into the folder while `after` removes it (K-132).
+    await fs.writeFile(process.env.GIT_CONFIG_GLOBAL, '[maintenance]\n\tauto = false\n');
     await stand(REPO, origin);
     await sh('git', ['init', '-q', '--bare', '-b', 'main', origin]);
     await sh('git', ['clone', '-q', origin, work]);
