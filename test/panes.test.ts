@@ -24,7 +24,7 @@ const { store } = await import(clientStore);
 const { AgentAsks } = await import(agentAsks);
 const { Rail } = await import(sidebar);
 const { modelName, offered } = await import(harnessPicker);
-const { seatsOf } = await import(agentBrief);
+const { noSeat, seatsOf } = await import(agentBrief);
 
 const ME = 1;
 const AGENT = 2;
@@ -115,5 +115,11 @@ describe("Where a card's brief runs, in client/src/components/AgentBrief.tsx (R-
     assert.deepEqual(where(laptop(true, 'Hzxon/webChat'), ['Hzxon/webChat']), ['Hzxon/webChat']);
     assert.deepEqual(where(laptop(false, 'Hzxon/webChat'), ['Hzxon/webChat']), ['Hzxon/webChat'], 'while the agent sleeps');
     assert.deepEqual(where(laptop(true, 'hzxon/webchat', 'me/tool'), ['team/app', 'Hzxon/webChat']), ['team/app (clones first)', 'hzxon/webchat', 'me/tool']);
+  });
+
+  test('a brief with no seat names the missing repository when the agent is in the team', () => {
+    assert.match(noSeat(false, true), /not in this team/);
+    assert.match(noSeat(true, true), /links no GitHub repository.*Link one, then start/);
+    assert.match(noSeat(true, false), /Ask the team’s owner to link one/, 'only the owner links');
   });
 });
