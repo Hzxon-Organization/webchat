@@ -726,16 +726,18 @@ alert. No delivered tick until WebChat opens. Link state is not in the sync fing
 
 ### D-055: Versions follow Semantic Versioning and stay at 0.y.z for now
 
-Status: Accepted 2026-11-02 in #25. Changed in #310: release commits build (D-058). Changed in #482 (K-117): Release Please acts with the queue App's token.
+Status: Accepted 2026-11-02 in #25. Changed in #310: release commits build (D-058). Changed in #482 (K-117): Release Please acts with the queue App's token. Changed in this pull request: `feat` bumps the patch below 1.0.0.
 
 WebChat follows Semantic Versioning 2.0.0, with major 0 for now, so any release may change anything.
 A version speaks to whoever runs WebChat: README settings, the Node `engines` pin (D-013),
 migrations (D-010), tabs on the previous build. Breaking: they must act on upgrade, or stored data
 or open tabs stop working. The type in a pull request title sets the version, since the squash makes
-it the commit subject (D-035): `fix` bumps the patch, `feat` the minor, and a breaking change also
-the minor below 1.0.0. `docs`, `ci` and `chore` make no release alone. Release Please keeps one
-release pull request open with the version files and `CHANGELOG.md`, which nobody edits by hand;
-merging it tags `v0.y.z` and publishes a GitHub release (D-058). 1.0.0 is the owner's call (Q-4).
+it the commit subject (D-035). Below 1.0.0, `fix` and `feat` bump the patch and only a breaking
+change bumps the minor, so the minor tells a host that the upgrade needs them to act. From 1.0.0,
+`feat` bumps the minor and a breaking change the major. The changelog still lists features and fixes
+apart. `docs`, `ci` and `chore` make no release alone. Release Please keeps one release pull request
+open with the version files and `CHANGELOG.md`, which nobody edits by hand; merging it tags `v0.y.z`
+and publishes a GitHub release (D-058). 1.0.0 is the owner's call (Q-4).
 
 Cost: a wrong type gives a wrong version; fix it with a `BEGIN_COMMIT_OVERRIDE` section in the
 merged pull request's body. Release Please acts with the queue App's token from the `queue`

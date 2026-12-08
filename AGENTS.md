@@ -124,8 +124,9 @@ Rules that hold throughout:
   the first word after the type, uses the imperative and has no final period. The body explains what
   changed and why, wrapped at 72 characters. Never add AI attribution, such as a `Co-Authored-By`
   line for an AI or a "Generated with" line.
-- The type in the pull request title sets the next version: `fix` bumps the patch and `feat` the
-  minor. Never edit the version or `CHANGELOG.md` by hand. Release Please does both (D-055).
+- The type in the pull request title sets the next version. Below 1.0.0, `fix` and `feat` bump the
+  patch and only a breaking change bumps the minor. Never edit the version or `CHANGELOG.md` by
+  hand. Release Please does both (D-055).
 - Write documentation in short, plain sentences with one idea each. Code comments explain why the
   code is the way it is, not what it does.
 
