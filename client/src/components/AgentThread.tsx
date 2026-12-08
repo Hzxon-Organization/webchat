@@ -312,8 +312,8 @@ export function AgentThread({
     const el = list.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [thread.messages.length, steps.length, liveSteps, liveText]);
-  // A question's steps page apart from the chat's history, back to its prompt (R-072).
-  const since = thread.kind === 'question' ? thread.messages[0]!.id : 0;
+  // A question's or a card run's steps page apart from the chat's history, back to its prompt or request (R-072, K-3).
+  const since = thread.kind === 'question' || thread.kind === 'card' ? thread.messages[0]!.id : 0;
   useEffect(() => {
     if (since > 0) void loadSteps(thread.conversationId, since).catch(() => undefined);
   }, [thread.conversationId, since]);
@@ -745,7 +745,7 @@ function WhereItRuns({ thread, seat, folder, setup }: { thread: Thread; seat: Se
           {seat.agent.displayName}
         </span>
       )}
-      {/* Only what the agent says it ran in: a card run sends nothing, and since D-165 it runs in own setup. */}
+      {/* Only what the agent says it ran in: a card run from an older page sends nothing, and since D-165 it runs in own setup. */}
       {setup ||
         ((!own || about.mode) && (
         <span
