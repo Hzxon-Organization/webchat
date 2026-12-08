@@ -2779,7 +2779,7 @@ through each harness: `--add-dir` for Claude Code and Antigravity, Codex's `writ
 drops ACP's `additionalDirectories`, so it refuses a project of several folders. Why: a student's
 project spans folders, and a folder's name says little. New project is the only way a folder joins:
 the pane's Add folder is gone, and with it Forget. Cost: a project lives on one machine, an agy
-older than its `--add-dir` fails to start in one, and the pane cannot forget a folder.
+older than its `--add-dir` fails to start in one, and the pane cannot forget a folder. The pane lists a project only once Create names it: a folder picked in the open dialog is held back from the list, though the agent holds it already (K-125).
 
 ### D-194: Only a card a check cleared goes on the board, is taken or runs
 
