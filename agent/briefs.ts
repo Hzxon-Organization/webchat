@@ -112,9 +112,13 @@ export function checkBrief(cardId: string, place: Place, card: string, decisions
     "line if it has one, then the code here, the decisions and the team's other cards, as they are now. It no",
     'longer holds when the code already does what it asks, a decision settles or rules it out, or another open card',
     'covers it. A card is open unless its status is Done, Fixed or Dropped.',
-    'End with the outcome "stale" and why as the note, or with "holds"; either way, list in sources what you read.',
-    'With "holds", say in plan how you will do the work, in under 900 characters, as your owner reads it first,',
-    'and list in touches the files you expect to change: a run that would change a file an earlier draft holds waits.',
+    'End with the outcome "stale" and why as the note, or with "ask" or "holds"; in each case list in sources what you read.',
+    'Answer "ask" only when the card holds but you must not start without your owner\'s word: it reads two ways that',
+    'lead to different code; the work would break a rule this repository states; or it would touch far more than the',
+    'card suggests. Then put one short question in note, which your owner reads first. Otherwise answer "holds": a',
+    'piece another open card will also need, or a migration the work plainly calls for, is no reason to ask.',
+    'With "holds" or "ask", say in plan how you will do the work, in under 900 characters, and list in touches the',
+    'files you expect to change: a run that would change a file an earlier draft holds waits.',
     "Change and commit nothing in this turn: once the card holds, your owner's laptop opens a draft pull request that",
     'claims it, and you do the work in the next turn.',
     '',
@@ -148,12 +152,12 @@ export function workBrief(pull: { repo: string; number: number }) {
 }
 
 /**
- * The work turn after the owner read the plan: their go, or their words, fenced as a redirect's are
- * (D-138).
+ * The work turn after the owner read what the check asked, or the plan of a run held before the
+ * question replaced the plan gate: their go, or their words, fenced as a redirect's are (D-138).
  */
 export function planBrief(pull: { repo: string; number: number }, note: string) {
   return [
-    note ? 'Your owner read your plan and says what to change in it.' : 'Your owner read your plan and says go.',
+    note ? 'Your owner read your check and answers you.' : 'Your owner read your check and says go.',
     '',
     workBrief(pull),
     ...(note ? ['', fence('What your owner says', [note], [OWNER, "OWNER'S WORDS"])] : []),
@@ -262,11 +266,11 @@ export function promptBrief(input: string, board: Board | undefined, repo: strin
 export function cardAsk(card: CardAskDTO) {
   const kind = { R: 'idea', K: 'issue', D: 'decision' }[card.kind];
   return [
-    `Your owner has the board's new card form open and wants one new ${kind} from this session. Check it first, as for any`,
-    `draft: against the board, the code and the open pull requests. Put exactly one draft in drafts, of kind ${kind}, with no`,
-    'replaces. Build on the title and details below, which your owner may have edited: keep them, and change them only where',
-    'your check or this session finds something wrong or missing. Say in reply what you changed and why.',
-    'If an open card covers it, still draft it here, with that card in related and its verdict, so the form shows why.',
+    `Your owner has the new card form open and wants one new ${kind}. Check it first against the board, the code and the`,
+    'open pull requests. If any of them repeats it or goes against it, draft nothing: in reply, name each by id and why.',
+    `Otherwise put one draft in drafts, of kind ${kind}, with no replaces. Build on the title and details below, changing`,
+    'them only where your check or this session finds something wrong or missing. The form shows the draft, so reply only',
+    'with one line on what you changed, or that it is clear.',
     '',
     fence('The form as it stands', [`Title: ${card.title.trim() || '(empty)'}`, '', card.body.trim() || '(empty)'], [OWNER, "OWNER'S WORDS"]),
   ].join('\n');

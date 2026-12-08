@@ -20,7 +20,7 @@ import { Markdown } from './Markdown';
 import { QuestionCard } from './AgentAsks';
 import { RunAsk, RunPanel, RunStep } from './RunPanel';
 import { Controls, MODE_WORDS, ShieldIcon, Summary, ThreadSetup, type Choice } from './SessionControls';
-import { SessionSteps } from './SessionSteps';
+import { SessionSteps, stepLine } from './SessionSteps';
 
 /** This tab's asks for each folder's files, by agent and folder, so a box asks at most once a minute (D-195). */
 const fileAsks = new Map<string, { at: number; to: string[] }>();
@@ -221,6 +221,16 @@ export function Box(props: {
   );
 }
 
+/** Text still being written drops a ** or ` that is not closed yet, so the mark never shows raw before its pair comes. */
+function withoutOpenMarks(text: string) {
+  for (const [mark, run] of [[/\*\*/g, '**'], [/`+/g, '`']] as const) {
+    const found = [...text.matchAll(mark)].filter((m) => m[0] === run);
+    const last = found.at(-1);
+    if (found.length % 2 && last) text = text.slice(0, last.index) + text.slice(last.index + last[0].length);
+  }
+  return text;
+}
+
 const isCancel = (m: ChatMessage) => m.prompt?.kind === 'cancel' || m.run?.kind === 'cancel';
 
 export function AgentThread({
@@ -228,6 +238,7 @@ export function AgentThread({
   seat,
   agentId,
   inForm,
+  filling,
   rail,
   panel,
   folder,
@@ -239,6 +250,8 @@ export function AgentThread({
   agentId: number;
   /** In the new card form, its box asks for the draft with the form's fields as they stand (R-071). */
   inForm?: (text: string, choice: Choice) => Promise<unknown>;
+  /** The draft the new card form's fields show, by client id, which the thread leaves out (R-071). */
+  filling?: string | null;
   /** What the pane shows beside the timeline: what the session runs with (R-072), or its card (R-104). */
   rail?: ReactNode;
   /** Reads as a run's panel beside its card: a heading with where it stands, and each message as a step, not a bubble (R-047). */
@@ -303,7 +316,7 @@ export function AgentThread({
   const live = useAppState((s) => s.live[`${thread.conversationId}:${thread.root}`]);
   const batched = useMemo(() => new Set(steps.flatMap((s) => s.events.map((e) => JSON.stringify(e)))), [steps]);
   const liveSteps = useMemo(() => (working && live ? live.events.filter((e) => !batched.has(JSON.stringify(e))) : []), [working, live, batched]);
-  const liveText = working && live?.text ? live.text : '';
+  const liveText = working && live?.text ? withoutOpenMarks(live.text) : '';
   useEffect(() => {
     const el = list.current;
     if (el) el.scrollTop = el.scrollHeight;
@@ -337,7 +350,7 @@ export function AgentThread({
     );
     // What it does now, from its newest step, and how old that is: steps come only with a check-in (R-072).
     const step = newest?.events.at(-1);
-    const doing = step ? `${step.title} · ${formatAgo(newest!.at)}` : thread.progress;
+    const doing = step ? `${stepLine(step)} · ${formatAgo(newest!.at)}` : thread.progress;
     waiting = `${minutes > 0 ? `Working… ${minutes} min` : 'Working…'}${doing ? ` · ${doing}` : ''}`;
   }
 
@@ -355,6 +368,9 @@ export function AgentThread({
               </button>
             </div>
           );
+          if (filling && message.clientId === filling) {
+            return <div key={message.clientId ?? message.id}>{stepsBefore(i)}</div>;
+          }
           if (isCancel(message)) {
             return (
               <div key={message.clientId ?? message.id}>
@@ -527,14 +543,14 @@ export function AgentThread({
           </div>
         ) : paused || planned ? (
           // The owner's words resume the run's session; a second stop ends it, and Start again follows (D-136).
-          // A plan goes on with their go too, and a stop ends it (D-138).
+          // A run that asks first goes on with their go or answer too, and a stop ends it (D-138).
           <>
             <div className="agents-ended">
               <Banner
                 status="info"
                 title={
                   planned
-                    ? 'Go on with this plan, or tell it what to change.'
+                    ? 'It waits for your word before it starts. Answer it, or say go.'
                     : 'Stopped. Tell it what to change, or start over.'
                 }
               />
@@ -554,7 +570,7 @@ export function AgentThread({
             </div>
             <Box
               name={`agents:${thread.root}`}
-              placeholder="Tell it what to change"
+              placeholder={planned ? 'Answer it, or tell it what to change' : 'Tell it what to change'}
               canSend={!blocked && !stopping}
               onSend={(text) => askFix(thread.conversationId, request!.id, text)}
               pill

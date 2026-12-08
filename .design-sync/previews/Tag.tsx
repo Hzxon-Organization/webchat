@@ -6,7 +6,7 @@ const row = { display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' } 
 export const Tones = () => (
   <div style={row}>
     <Tag tone="ok">Approved</Tag>
-    <Tag tone="warn">Plan ready</Tag>
+    <Tag tone="warn">Waiting for your word</Tag>
     <Tag tone="danger">Couldn't finish</Tag>
     <Tag tone="info">Proposal</Tag>
     <Tag tone="muted">Not checked by an agent yet</Tag>

@@ -323,7 +323,7 @@ export const waitsFor = (to: string, names: string[]) => `${to}: ${names.join(' 
 
 /**
  * The states in which a run may still go, so the page asks for no second one. A paused run goes on
- * with the owner's words, or ends on a second stop; a planned one goes on with their go or words.
+ * with the owner's words, or ends on a second stop; a planned one, which asks first, with their go or words.
  */
 export const GOING = new Set<CardRun['state']>(['sending', 'waiting', 'claimed', 'fixing', 'nocopy', 'decision', 'paused', 'planned']);
 
@@ -375,7 +375,7 @@ export const threadOf = (run: CardRun | undefined, threads: Thread[]) => run && 
 /** Why a card waits for the user, in the order the board lists them, with the words its face and the Needs you row show (R-047). */
 export const NEEDS = {
   asking: 'Asking you',
-  planned: 'Plan ready',
+  planned: 'Waiting for your word',
   decision: 'Waiting for a decision',
   paused: 'Stopped',
   review: 'Asks for your review',

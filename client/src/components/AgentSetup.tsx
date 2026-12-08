@@ -37,7 +37,6 @@ const flip = (list: string[], item: string) => (list.includes(item) ? list.filte
 const same = (a: SetupChoice, b: SetupChoice) =>
   a.claudeMd === b.claudeMd &&
   a.noAttribution === b.noAttribution &&
-  !a.noPlan === !b.noPlan &&
   !a.noTalk === !b.noTalk &&
   !a.groupOwn === !b.groupOwn &&
   sorted(a.skills) === sorted(b.skills) &&
@@ -271,10 +270,6 @@ function SetupForm({ agent }: { agent: UserDTO }) {
                 {h.knobs.includes('noAttribution') &&
                   knob('No AI attribution', `No “Co-Authored-By” or “Generated with ${h.name}” lines.`, choice.noAttribution, () =>
                     setEdit({ ...choice, noAttribution: !choice.noAttribution }),
-                  )}
-                {h.knobs.includes('noPlan') &&
-                  knob('Show me the plan before any code', 'A card run waits for your go after its check.', !choice.noPlan, () =>
-                    setEdit({ ...choice, noPlan: !choice.noPlan }),
                   )}
                 {GROUPS.on &&
                   h.knobs.includes('talk') &&

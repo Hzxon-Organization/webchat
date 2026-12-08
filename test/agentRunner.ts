@@ -87,7 +87,7 @@ export default function runnerTests(w: World) {
     }
   });
 
-  test('runs a card with Codex through the socket to a draft: the check, the owner’s go, the runner commits what Codex leaves, and the keyholder pushes the bundle (D-151)', { timeout: 60_000 }, async () => {
+  test('runs a card with Codex through the socket to a draft: the check, its plan as news, the runner commits what Codex leaves, and the keyholder pushes the bundle (D-151)', { timeout: 60_000 }, async () => {
     const origin = path.join(w.home, 'codex-app.git');
     const project = path.join(w.home, 'codex-app');
     await sh('git', ['init', '-q', '--bare', '-b', 'main', origin]);
@@ -114,7 +114,7 @@ export default function runnerTests(w: World) {
       CODEX_HOME: path.join(w.home, 'codex-home'),
       GH_CONFIG_DIR: path.join(w.home, 'codex-gh'),
     });
-    // Codex is the only harness linked, and it declares no knob to skip the plan gate.
+    // Codex is the only harness linked.
     const dataDir = path.join(w.home, 'codex-keyholder');
     await fs.mkdir(path.join(dataDir, 'laptop'), { recursive: true });
     await fs.writeFile(path.join(dataDir, 'laptop', 'setup.json'), JSON.stringify({ choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Codex'] } }));
@@ -160,25 +160,22 @@ export default function runnerTests(w: World) {
         (await w.alice.sync()).filter((m) => m.senderId === agent.id && m.content?.run?.kind !== 'request' && m.content?.run?.request === request).map((m) => [m.content!.run!.kind, m.content!.text]);
       const branches = async () => (await sh('git', ['--git-dir', origin, 'branch', '--format=%(refname:short)'])).stdout.trim();
 
-      // The check turn holds, and the plan waits for the owner's go: nothing is pushed or opened.
+      // The check turn holds, so the plan is only news: the claim, the draft and the work follow with
+      // no go, and Codex's work turn leaves sum.js uncommitted, since its sandbox cannot commit (D-138).
       const plan = 'Fix the off-by-one in sum.js.';
       const check = JSON.stringify({ outcome: 'holds', note: '', sources: { files: ['sum.js'], decisions: [], cards: ['K-7'], pulls: [] }, plan });
-      const request = await withEnv({ FAKE_CODEX_CHECK: check }, async () => {
+      const done = JSON.stringify({ outcome: 'done', note: 'Sums add up now.', title: 'Fix sums', body: 'Sums were off by one.' });
+      const request = await withEnv({ FAKE_CODEX_CHECK: check, FAKE_CODEX_FILE: 'sum.js', FAKE_CODEX_ANSWER: done }, async () => {
         const id = (await w.alice.send(general, { text: 'Run K-7 with Codex', run: { kind: 'request', card: 'K-7', title: 'Sums are off by one', docId: board.id, section, runtime: agent.id, sentAt: Date.now(), repo: 'acme/app', hash, harness: 'Codex' } })).id;
         await checkIn();
         return id;
       });
-      assert.deepEqual(await reports(request), [['claimed', 'I am on K-7: Sums are off by one'], ['planned', `K-7 holds. My plan:\n\n${plan}\n\nSay go, or tell me what to change.`]]);
-      assert.deepEqual([await branches(), JSON.parse(await fs.readFile(ghState, 'utf8')).pulls], ['main', []]);
-
-      // The go claims the card with a draft, and Codex's work turn leaves sum.js uncommitted, since its sandbox cannot commit.
-      const done = JSON.stringify({ outcome: 'done', note: 'Sums add up now.', title: 'Fix sums', body: 'Sums were off by one.' });
-      await withEnv({ FAKE_CODEX_FILE: 'sum.js', FAKE_CODEX_ANSWER: done }, async () => {
-        await w.alice.send(general, { text: 'Go', run: { kind: 'fix', request, sentAt: Date.now() } });
-        await checkIn();
-      });
       const branch = 'agent/k-7-sums-are-off-by-one';
-      assert.deepEqual(await reports(request), [['fixing', 'I am back on K-7: you said go'], ['done', `I finished K-7 on ${branch} (acme/app#1). Sums add up now.`]]);
+      assert.deepEqual(await reports(request), [
+        ['claimed', 'I am on K-7: Sums are off by one'],
+        ['note', `K-7 holds. My plan:\n\n${plan}\n\nI start now. Stop me to change it.`],
+        ['done', `I finished K-7 on ${branch} (acme/app#1). Sums add up now.`],
+      ]);
       // The runner committed what Codex left, titled with the answer's title, and the keyholder pushed it from a bundle.
       assert.equal(await branches(), `${branch}\nmain`);
       assert.deepEqual((await sh('git', ['--git-dir', origin, 'log', '--format=%s', `main..${branch}`])).stdout.trim().split('\n'), ['Fix sums', 'chore: Claim K-7']);

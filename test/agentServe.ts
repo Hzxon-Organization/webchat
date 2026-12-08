@@ -58,9 +58,8 @@ export default function serveTests(w: World) {
         CLAUDE_CONFIG_DIR: path.join(w.home, 'claude'),
       });
       const dataDir = path.join(w.home, 'plugin');
-      // The owner turned the plan gate off for these runs; the gate has a run of its own below.
       await fs.mkdir(path.join(dataDir, 'laptop'), { recursive: true });
-      await fs.writeFile(path.join(dataDir, 'laptop', 'setup.json'), JSON.stringify({ choice: { claudeMd: false, skills: [], noAttribution: false, noPlan: true } }));
+      await fs.writeFile(path.join(dataDir, 'laptop', 'setup.json'), JSON.stringify({ choice: { claudeMd: false, skills: [], noAttribution: false } }));
       // The owner's settings turn the sandbox off, which no longer counts: the background Claude runs under the plugin's.
       await fs.mkdir(path.join(project, '.claude'));
       await fs.writeFile(path.join(project, '.claude', 'settings.local.json'), JSON.stringify({ sandbox: { enabled: false } }));
@@ -315,8 +314,8 @@ export default function serveTests(w: World) {
         const offer = { claudeMd: true, skills: [{ name: 'commit-style', description: 'Writes commit messages.' }, { name: 'other', description: 'Does other things.' }] };
         // The runs before loaded nothing of it, as nothing was chosen.
         const { harnesses, ...shown } = (await setup(w.alice, direct))[0]!;
-        assert.deepEqual({ ...shown, applied: { ...shown.applied, at: 0 } }, { ...offer, choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Claude Code', 'Codex'], noPlan: true }, applied: { claudeMd: false, skills: [], noAttribution: false, at: 0 } });
-        const claudeCode = { name: 'Claude Code', path: path.join(bin, 'claude'), linked: true, attention: undefined, version: '2.1.300', signedIn: true, answers: undefined, refusal: undefined, instructions: path.join(claudeDir, 'CLAUDE.md'), skills: path.join(claudeDir, 'skills'), knobs: ['claudeMd', 'skills', 'noAttribution', 'noPlan', 'own', 'talk'], models: ['claude-opus-5-5', 'claude-fable-5-2', 'claude-sonnet-5-5', 'claude-haiku-5-5'], efforts: { '': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-opus-5-5': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-fable-5-2': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-sonnet-5-5': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-haiku-5-5': ['low', 'medium', 'high', 'xhigh', 'max'] } };
+        assert.deepEqual({ ...shown, applied: { ...shown.applied, at: 0 } }, { ...offer, choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Claude Code', 'Codex'] }, applied: { claudeMd: false, skills: [], noAttribution: false, at: 0 } });
+        const claudeCode = { name: 'Claude Code', path: path.join(bin, 'claude'), linked: true, attention: undefined, version: '2.1.300', signedIn: true, answers: undefined, refusal: undefined, instructions: path.join(claudeDir, 'CLAUDE.md'), skills: path.join(claudeDir, 'skills'), knobs: ['claudeMd', 'skills', 'noAttribution', 'own', 'talk'], models: ['claude-opus-5-5', 'claude-fable-5-2', 'claude-sonnet-5-5', 'claude-haiku-5-5'], efforts: { '': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-opus-5-5': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-fable-5-2': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-sonnet-5-5': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-haiku-5-5': ['low', 'medium', 'high', 'xhigh', 'max'] } };
         const codexState = { name: 'Codex', path: path.join(bin, 'codex'), linked: true, attention: undefined, version: '0.58.0', signedIn: true, answers: undefined, refusal: undefined, instructions: '~/.codex/AGENTS.md', skills: '~/.agents/skills', knobs: ['own'], models: ['gpt-5.5-codex', 'gpt-5.5-mini'], efforts: { 'gpt-5.5-codex': ['low', 'medium', 'high', 'xhigh'], 'gpt-5.5-mini': ['low', 'medium', 'high'], '': ['low', 'medium', 'high', 'xhigh'] } };
         assert.deepEqual(harnesses, [claudeCode, codexState], 'the pane learns each harness the machine has, the knobs it honors');
         // Turned off, Claude Code leaves the linked harnesses, and only Codex is left; a page from before the list keeps it off.
@@ -329,7 +328,7 @@ export default function serveTests(w: World) {
         await setup(w.alice, direct, { claudeMd: false, skills: [], noAttribution: false });
         assert.match((await plugin.status()).text, /^Taking the cards[\s\S]*Linked: Codex\./);
         // Carol's word changes nothing and hears nothing; Alice's is kept, a skill she chose that is gone too.
-        const chosen = { claudeMd: true, skills: ['commit-style', 'gone'], noAttribution: true, noPlan: true };
+        const chosen = { claudeMd: true, skills: ['commit-style', 'gone'], noAttribution: true };
         assert.deepEqual(await setup(w.carol, general, chosen), []);
         assert.deepEqual((await setup(w.alice, direct, { ...chosen, off: [] })).map((s) => s.choice), [{ ...chosen, off: [], linked: ['Claude Code', 'Codex'] }]);
         assert.deepEqual(JSON.parse(await fs.readFile(settings, 'utf8')).attribution, { commit: '', pr: '' }, 'the settings hide the attribution lines');
@@ -629,7 +628,7 @@ export default function serveTests(w: World) {
         const form = { kind: 'R' as const, title: 'Sums add cents', body: 'My edit: keep two places.' };
         const carded = await withEnv({ FAKE_CLAUDE_ANSWER: two, FAKE_CLAUDE_COMMIT: '0' }, () => tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, card: form }, 'Turn this into an idea.'));
         const cardTurn2 = await lastTurn();
-        assert.ok(cardTurn2.input.includes('exactly one draft in drafts, of kind idea') && cardTurn2.input.includes('My edit: keep two places.'), 'the brief asks for one idea and carries the fields');
+        assert.ok(cardTurn2.input.includes('put one draft in drafts, of kind idea') && cardTurn2.input.includes('My edit: keep two places.'), 'the brief asks for one idea and carries the fields');
         assert.ok(cardTurn2.input.includes("OWNER'S WORDS START"), "the fields are fenced as the owner's words");
         const formDrafts = (await w.alice.sync()).filter((m) => m.senderId === agent.id && m.content?.prompt?.kind === 'answer' && (m.content.prompt as { to: string }).to === carded && m.content.prompt.card);
         assert.deepEqual(formDrafts.map((m) => (m.content!.prompt as { card: CardDraftDTO }).card.title), ['Sums add cents'], 'only the one draft of the kind it asked for');
@@ -1058,7 +1057,7 @@ export default function serveTests(w: World) {
         assert.deepEqual([(await pullsNow()).length, await branches()], [pullsBeforeRuns, branchesBeforeRuns], 'nothing was pushed or opened');
 
         // A run that finds a decision nobody foresaw stops for it, with its claim and its work so far
-        // pushed, and holds the card. The plan gate's knob is off, so no plan waits for a go first.
+        // pushed, and holds the card.
         const needed = { kind: 'decision', title: 'Sums round half to even', body: 'Why: money.', sources: { files: ['sum.js'], decisions: [], cards: [], pulls: [] }, verdict: 'clear' };
         const paused = await runK7({ FAKE_CLAUDE_ANSWER: JSON.stringify({ outcome: 'decision', note: 'Rounding needs a rule.', drafts: [needed] }) });
         assert.deepEqual(paused.said.map((r) => r.text), ['I am on K-7: Sums are off by one', 'K-7 needs a decision first: Sums round half to even. Add it on the board, then tell me to go on.']);
@@ -1212,38 +1211,66 @@ export default function serveTests(w: World) {
         assert.deepEqual(runSteps.flatMap((p) => p.events.map((e) => e.title)), ['Where is the sum?', 'sum.js', 'npm test']);
         assert.deepEqual(heardRun.filter((m) => m.content?.run?.kind !== 'request' && m.content?.run?.request === stepsRequest.id).map((m) => m.content!.run!.kind), ['claimed', 'done'], 'no progress line');
 
-        // With the gate on, a card that holds shows its plan and waits, with nothing committed or
-        // pushed; the owner's go claims it, and the work goes on in the check's session
-        // (D-138). Every run above had the knob off, and none waited.
-        await setup(w.alice, direct, { ...chosen, noPlan: false });
+        // A check that asks waits with its question, with nothing committed or pushed; the owner's
+        // words resume the check's session, fenced, and the claim follows (D-138).
         await unthrottle();
         const [pullsBeforePlan, branchesBeforePlan, turnsBeforePlan] = [(await pullsNow()).length, await branches(), (await turns()).length];
         const plan = 'Fix the off-by-one in sum.js.\nAdd a test for it.';
-        const planned = await runK7({ FAKE_CLAUDE_CHECK: JSON.stringify({ outcome: 'holds', note: '', sources: { files: ['sum.js'], decisions: [], cards: ['K-7'], pulls: [] }, plan }) });
+        const question = 'Should a sum round once, at the total?';
+        const asking = { FAKE_CLAUDE_CHECK: JSON.stringify({ outcome: 'ask', note: question, sources: { files: ['sum.js'], decisions: [], cards: ['K-7'], pulls: [] }, plan }) };
+        const planned = await runK7(asking);
         assert.deepEqual(
           planned.said.map((r) => [r.run.kind, r.text, r.run.note]),
           [
             ['claimed', 'I am on K-7: Sums are off by one', undefined],
-            ['planned', `K-7 holds. My plan:\n\n${plan}\n\nSay go, or tell me what to change.`, plan],
+            ['planned', `Before I start K-7, I ask you: ${question}\n\nMy plan: ${plan}\n\nAnswer, or say go.`, `${question}\n\nMy plan: ${plan}`],
           ],
         );
         const [planCheck] = (await turns()).slice(turnsBeforePlan);
         assert.equal((await turns()).length, turnsBeforePlan + 1, 'only the check ran');
         assert.deepEqual([(await pullsNow()).length, await branches()], [pullsBeforePlan, branchesBeforePlan], 'nothing was pushed or opened');
         assert.notEqual((await git(planCheck!.cwd, 'log', '-1', '--format=%s')).stdout.trim(), 'chore: Claim K-7', 'nothing was committed');
-        await w.alice.send(general, { text: 'Go', run: { kind: 'fix', request: planned.id, sentAt: Date.now() } });
+        const answer = 'Yes, once.';
+        await w.alice.send(general, { text: answer, run: { kind: 'fix', request: planned.id, sentAt: Date.now(), note: answer } });
         await (await checkIn()).handled;
         const planPull = (await pullsNow()).at(-1)!;
-        assert.equal((await pullsNow()).length, pullsBeforePlan + 1, 'the go opened the draft');
-        assert.deepEqual(await reportsOn(planned.id), ['I am back on K-7: you said go', `I finished K-7 on ${planPull.head} (acme/app#${pullsBeforePlan + 1}). Sums add up now.`]);
+        assert.equal((await pullsNow()).length, pullsBeforePlan + 1, 'the answer opened the draft');
+        assert.deepEqual(await reportsOn(planned.id), ['I am back on K-7: you answered', `I finished K-7 on ${planPull.head} (acme/app#${pullsBeforePlan + 1}). Sums add up now.`]);
         assert.deepEqual(await log(planPull.head), ['Change sum.test.js', 'chore: Claim K-7']);
         const [, planWork] = (await turns()).slice(turnsBeforePlan);
         assert.equal(planWork!.session, planCheck!.session, 'the work resumes the check');
-        assert.ok(planWork!.input.includes('says go') && planWork!.input.includes(`acme/app#${pullsBeforePlan + 1} claims it`), 'the brief carries the go');
+        assert.ok(planWork!.input.includes('answers you') && planWork!.input.includes(answer) && planWork!.input.includes(`acme/app#${pullsBeforePlan + 1} claims it`), 'the brief carries the answer');
+        // A bare go resumes it too, as it did a plan held before the question replaced the gate.
+        await unthrottle();
+        await fs.writeFile(ghState, JSON.stringify({ ...JSON.parse(await fs.readFile(ghState, 'utf8')), open: [] }));
+        const goAsk = await runK7(asking);
+        await w.alice.send(general, { text: 'Go', run: { kind: 'fix', request: goAsk.id, sentAt: Date.now() } });
+        await (await checkIn()).handled;
+        assert.equal((await reportsOn(goAsk.id))[0], 'I am back on K-7: you said go');
+        assert.ok((await turns()).at(-1)!.input.includes('Your owner read your check and says go.'), 'the brief carries the go');
+        // A stop ends a run that asks, and so do 7 days with no word.
+        await unthrottle();
+        await fs.writeFile(ghState, JSON.stringify({ ...JSON.parse(await fs.readFile(ghState, 'utf8')), open: [] }));
+        const stoppedAsk = await runK7(asking);
+        await w.alice.send(general, { text: 'Stop', run: { kind: 'cancel', request: stoppedAsk.id } });
+        await (await checkIn()).handled;
+        await plugin.pollPulls();
+        assert.deepEqual(await reportsOn(stoppedAsk.id), ['I could not run K-7: You stopped it.']);
+        await unthrottle();
+        const silentAsk = await runK7(asking);
+        await plugin.pollPulls();
+        assert.deepEqual(await reportsOn(silentAsk.id), [], 'a run that asks waits');
+        await plugin.pollPulls(Date.now() + 8 * DAY);
+        assert.deepEqual(await reportsOn(silentAsk.id), ['I could not run K-7: No word came within 7 days.']);
+        assert.equal((await pullsNow()).length, pullsBeforePlan + 2, 'neither opened a draft');
+        // A check that asks nothing fails: it neither waits nor starts.
+        await unthrottle();
+        const mute = await runK7({ FAKE_CLAUDE_CHECK: JSON.stringify({ outcome: 'ask', note: '', sources: { files: [], decisions: [], cards: ['K-7'], pulls: [] }, plan }) });
+        assert.equal(mute.said.at(-1)!.text, 'I could not run K-7: Its check gave no answer I could use.');
+        assert.equal((await pullsNow()).length, pullsBeforePlan + 2, 'nor did that');
         // A card run asks its owner before an action Claude Code would ask about, through its permission
         // prompt tool, which the fake calls on a loopback endpoint of the plugin; the owner's second
-        // device answers (D-120). The plan gate is off again for these.
-        await setup(w.alice, direct, { ...chosen, noPlan: true });
+        // device answers (D-120).
         await unthrottle();
         await fs.writeFile(ghState, JSON.stringify({ ...JSON.parse(await fs.readFile(ghState, 'utf8')), open: [] }));
         await fs.copyFile(path.join(w.home, 'alice.json'), path.join(w.home, 'alice-phone2.json'));

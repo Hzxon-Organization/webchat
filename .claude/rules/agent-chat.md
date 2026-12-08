@@ -32,7 +32,7 @@ docs/decisions.md that explains it.
 - The approval endpoint (`agent/approve.ts`) listens on 127.0.0.1 only, reads its token from a 0600 file, never arguments or the environment, and refuses a request with an `Origin`. `--disallowedTools` hides it from the model (D-120).
 - A question renders as plain text, never Markdown, since a command can hide in it. The lock screen shows only "Your agent asks your permission" (D-120).
 - A session's steps reach its owner only when its signed prompt, or a card's signed request, says `events`. Runner steps cross the socket as data, through `readEvents` (R-072).
-- A signed `card` mark asks for exactly one new draft, fenced as the owner's words; the agent keeps only that draft (R-071).
+- A signed `card` mark asks for one new draft, or none when the check finds a duplicate or conflict, fenced as the owner's words; the agent keeps only that draft (R-071).
 - What a session runs with travels as the sealed `about` of its `events` messages. The runner's parts cross the socket as data, through `readAbout` (R-072).
 - The runner rechecks a signed `model` and `effort` against `offers()`. A signed `mode` counts only in own setup; a restricted run keeps WebChat's mode (D-115, R-072).
 - Pages show controls only with `AGENT_LEVEL.controls`, and the mode only with `AGENT_LEVEL.switches`. Pages offer no restricted setup, and show where a session ran only from its `about` (R-072, D-162, D-165).
@@ -41,7 +41,7 @@ docs/decisions.md that explains it.
 - Terminal sessions are listed and resumed only in own setup in a connected folder, on the owner's signed ask, and checked as data by `readTerminalSessions` (R-072).
 - While `TERMINAL.on` in `shared/types/agent.ts` is false, the default, the page offers no terminal session, and the agent lists none and fails a `resume`. It waits for a later version (D-213).
 - A message the desktop app hands over goes only through `AgentClient.deliver`: opened and checked as a check-in's, once per sender and signed client id, never by the server's id, which the page process chose (D-168).
-- A session's live steps and text (`LiveDTO`) go only to the desktop app's pages: never to the server, never stored. The page shows them only through `SessionSteps`, as plain text, and never as an answer, a draft or a card. An agent's reasoning is marked `thinking` and shows under a "Thinking" label (D-168, R-080).
+- A session's live steps and text (`LiveDTO`) go only to the desktop app's pages: never to the server, never stored. The page shows them only through `SessionSteps`, never as an answer, a draft or a card. An agent's reasoning is marked `thinking` and shows under a "Thinking" label (D-168, R-080).
 - A prompt's `files` are saved only under the agent's `attachments/<conversation>/`, never a connected folder, after `downloadFile` checks their type; the conversation's end removes them (D-197).
 - A `files` ask counts only from the owner, signed within 10 minutes. The `fileList` lists paths of a connected folder alone, through `Bench.files` in the runner, never the keyholder's own reads (D-195).
 - A conversation loads a team's context only in own setup, written afresh each turn under the agent's `context/<session>`, never the owner's folders. Skills load only when the signed prompt's `skills` names them, in the version the team's owner approved, and only for a harness whose `offers()` says `team`; any other gets only the files' place (D-198).

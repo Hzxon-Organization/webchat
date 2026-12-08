@@ -878,7 +878,7 @@ describe('The board index a brief holds, in agent/briefs.ts (D-176)', async () =
 
   // The bytes each brief may hold on the test set's board, as `npm run eval:board` builds it. Raise one
   // only on purpose, after running that eval, since it is the only check of what the model does with it.
-  const BRIEF_BYTES = { checkFull: 6439, checkIndex: 5398, draftFull: 8037, draftIndex: 6996 };
+  const BRIEF_BYTES = { checkFull: 6868, checkIndex: 5827, draftFull: 8037, draftIndex: 6996 };
 
   test('each brief stays within its byte budget on the test set board (R-100)', async () => {
     const { cardAsk } = await import('../agent/briefs.ts');
