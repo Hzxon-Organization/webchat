@@ -80,7 +80,7 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
   const answer = reading
     ? JSON.parse(env('FAKE_CLAUDE_READ'))
     : check
-    ? JSON.parse(env('FAKE_CLAUDE_CHECK') ?? '{"outcome":"holds","note":"","checked":"Read K-7 and sum.js on main."}')
+    ? JSON.parse(env('FAKE_CLAUDE_CHECK') ?? '{"outcome":"holds","note":"","sources":{"files":["sum.js"],"decisions":[],"cards":["K-7"],"pulls":[]}}')
     : env('FAKE_CLAUDE_ANSWER')
       ? JSON.parse(env('FAKE_CLAUDE_ANSWER'))
       : { outcome: 'done', note: 'Sums add up now.', title: 'Fix sums', body: 'Sums were off by one.', reply: allowed ? 'It adds.' : 'Denied.' };

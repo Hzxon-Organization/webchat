@@ -3165,3 +3165,16 @@ Why: twice a Mac runner GitHub handed to the agent build never came online, and 
 while 0.35.0 stayed a draft. A queued job has no timeout, and a run cannot rerun itself. Cost: a
 release cancelled by hand stays a draft until someone reruns it.
 Instead of: a cron that hunts stuck runs, which bills a runner every few minutes all day.
+
+### D-221: A check shows its verdict in words and what it read by source
+
+Status: Accepted 2026-12-08 in #548. It changes D-175.
+
+An agent's check answers `sources`: the commit, files, decisions, cards and open pull requests it
+read. The agent writes them as the Checked line's text with `sourcesLine`, such as "Code at bb6e0c3:
+a.ts. Decisions: D-150.", so the line's form and hash stay as D-175 has them. A draft, the new card
+form and a card's peek show a clear verdict as a sentence, and fold what the check read under
+Code, Decisions, Cards and Pull requests. A line from before reads as the agent wrote it.
+Why: the agent's own line, with commit, line numbers and ranges, was a log nobody could read, so
+people skipped the check. Cost: line numbers are gone, and a long check shows "N more".
+Instead of: "Checked against the code and the board", true of every check, so it tells nothing.

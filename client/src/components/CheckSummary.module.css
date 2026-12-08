@@ -1,0 +1,10 @@
+@layer app {
+  .clear {
+    color: var(--ok);
+  }
+
+  .read {
+    color: var(--muted);
+    font-size: 0.875em;
+  }
+}

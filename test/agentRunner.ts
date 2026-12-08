@@ -163,7 +163,7 @@ export default function runnerTests(w: World) {
       // The check turn holds, so the plan is only news: the claim, the draft and the work follow with
       // no go, and Codex's work turn leaves sum.js uncommitted, since its sandbox cannot commit (D-138).
       const plan = 'Fix the off-by-one in sum.js.';
-      const check = JSON.stringify({ outcome: 'holds', note: '', checked: 'Read K-7 and sum.js on main.', plan });
+      const check = JSON.stringify({ outcome: 'holds', note: '', sources: { files: ['sum.js'], decisions: [], cards: ['K-7'], pulls: [] }, plan });
       const done = JSON.stringify({ outcome: 'done', note: 'Sums add up now.', title: 'Fix sums', body: 'Sums were off by one.' });
       const request = await withEnv({ FAKE_CODEX_CHECK: check, FAKE_CODEX_FILE: 'sum.js', FAKE_CODEX_ANSWER: done }, async () => {
         const id = (await w.alice.send(general, { text: 'Run K-7 with Codex', run: { kind: 'request', card: 'K-7', title: 'Sums are off by one', docId: board.id, section, runtime: agent.id, sentAt: Date.now(), repo: 'acme/app', hash, harness: 'Codex' } })).id;
@@ -180,7 +180,7 @@ export default function runnerTests(w: World) {
       assert.equal(await branches(), `${branch}\nmain`);
       assert.deepEqual((await sh('git', ['--git-dir', origin, 'log', '--format=%s', `main..${branch}`])).stdout.trim().split('\n'), ['Fix sums', 'chore: Claim K-7']);
       assert.equal((await sh('git', ['--git-dir', origin, 'show', `${branch}:sum.js`])).stdout, 'done\n');
-      assert.deepEqual(JSON.parse(await fs.readFile(ghState, 'utf8')).pulls, [{ head: branch, base: 'main', draft: true, title: 'K-7: Sums are off by one', body: `Claims K-7. Checked ${new Date().toISOString().slice(0, 10)}: Read K-7 and sum.js on main.`, edited: { title: 'Fix sums', body: 'Sums were off by one.' } }]);
+      assert.deepEqual(JSON.parse(await fs.readFile(ghState, 'utf8')).pulls, [{ head: branch, base: 'main', draft: true, title: 'K-7: Sums are off by one', body: `Claims K-7. Checked ${new Date().toISOString().slice(0, 10)}: Code: sum.js. Cards: K-7.`, edited: { title: 'Fix sums', body: 'Sums were off by one.' } }]);
     } finally {
       runner?.close();
       await harness.end?.();
