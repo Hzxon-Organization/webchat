@@ -225,6 +225,19 @@ export default function serveTests(w: World) {
         assert.ok(go!.input.startsWith('You are fixing the draft') && !go!.input.includes("OWNER'S WORDS"), 'a draft that is not paused gets the fix brief');
         assert.deepEqual(await reportsOn(asked), ['I am back on K-7: review from bob, alice', `I finished K-7 on ${branch} (acme/app#1). Renamed.`]);
 
+        // Words that need no code get the answer, with no push and no failure (K-4).
+        const pushed = (await sh('git', ['--git-dir', origin, 'rev-parse', branch])).stdout;
+        await w.alice.send(general, { text: 'Mark it ready', run: { kind: 'fix', request: asked, note: 'Looks good. Mark it ready?', sentAt: Date.now() } });
+        await withEnv({ FAKE_CLAUDE_ANSWER: JSON.stringify({ outcome: 'done', note: 'Press Ready for review on GitHub.' }), FAKE_CLAUDE_COMMIT: '0' }, async () => (await checkIn()).handled);
+        assert.ok((await turns()).at(-1)!.input.includes('commit nothing and answer them in the note'), "the brief allows an answer alone to its owner's words");
+        assert.deepEqual(await reportsOn(asked), ['I am back on K-7: you asked for changes', `I finished K-7 on ${branch} (acme/app#1). Press Ready for review on GitHub.`]);
+        assert.equal((await sh('git', ['--git-dir', origin, 'rev-parse', branch])).stdout, pushed, 'nothing was pushed');
+        // A round for failed CI that commits nothing still fails.
+        await fs.writeFile(ghState, JSON.stringify({ ...JSON.parse(await fs.readFile(ghState, 'utf8')), pulls: [{ ...gh.pulls[0], view: { ...failing, updatedAt: new Date().toISOString() } }] }));
+        await withEnv({ FAKE_CLAUDE_ANSWER: JSON.stringify({ outcome: 'done', note: 'Nothing to do.' }), FAKE_CLAUDE_COMMIT: '0' }, () => plugin.pollPulls());
+        assert.ok(!(await turns()).at(-1)!.input.includes('commit nothing'), 'a round nobody asked for must commit');
+        assert.deepEqual(await reportsOn(asked), ['I am back on K-7: CI failed: test', 'I could not run K-7: I left no new commits.']);
+
         // Someone else pushes to it, as GitHub's Update branch does: it is theirs now, and Claude runs
         // no more, even for failed CI. Its merge still finishes the card (K-104).
         await git(worktree, 'commit', '-q', '--allow-empty', '-m', 'By hand');
@@ -237,7 +250,7 @@ export default function serveTests(w: World) {
         await plugin.pollPulls();
         assert.deepEqual(JSON.parse(await fs.readFile(path.join(dataDir, 'laptop', 'pulls.json'), 'utf8')), []);
         assert.deepEqual((await reports(asked)).map((r) => [r.run.kind, r.text]), [['merged', 'I stopped watching acme/app#1: it was merged.']]);
-        assert.equal((await turns()).length, 4, 'four turns in all');
+        assert.equal((await turns()).length, 6, 'six turns in all');
 
         // A merged pull request that reverts it reopens the card, once; an unrelated merge says nothing (K-80).
         const lookAt = Date.now() + 11 * 60_000;
