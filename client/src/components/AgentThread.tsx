@@ -78,8 +78,11 @@ export function Box(props: {
   model?: ReactNode;
   pill?: boolean;
 }) {
-  const { name, placeholder, canSend, onSend, stop, commands, files, onWant, model, pill, attach } = props;
+  const { name, placeholder, onSend, stop, commands, files, onWant, model, pill, attach } = props;
   const [text, edit] = useDraft(name);
+  // The box keeps a paste that is too long and says so: one cut to fit would send words its owner never saw go (K-133).
+  const over = text.length - LIMITS.messageLength;
+  const canSend = props.canSend && over <= 0;
   const input = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const [attached, setAttached] = useState<Attachment[]>([]);
@@ -158,6 +161,7 @@ export function Box(props: {
       </List>
     )}
     {problem && <Banner status="warning" title={problem} />}
+    {over > 0 && <Banner status="warning" title={`This is ${over.toLocaleString('en')} characters too long to send. Shorten it, or send it in parts.`} />}
     {attached.map((a, i) => (
       <AttachmentChip key={i} attachment={a} onRemove={() => setAttached(attached.filter((x) => x !== a))} />
     ))}
@@ -182,7 +186,6 @@ export function Box(props: {
         ref={input}
         rows={1}
         value={text}
-        maxLength={LIMITS.messageLength}
         placeholder={placeholder}
         onChange={(e) => {
           edit(e.target.value);
