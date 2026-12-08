@@ -138,6 +138,8 @@ export function BoardView({ project }: { project: ProjectDTO }) {
   // With no GitHub App on the server, the pane's repositories are the agent's folders (R-038).
   const repos = (linked?.configured ? linked.repos : agent?.agentRepos.map((s) => s.repo)) ?? [];
   const repo = repos[0];
+  // With the App set up and nothing linked, a check reads the board alone; the card pane says how to link code (K-124, D-050).
+  const unlinked = linked?.configured && repos.length === 0 ? { owner: project.ownerId === meId } : undefined;
   const seat = agent && seatFor(agent, repo ?? '');
   // Not before the repositories load, so a check never runs on the board alone by mistake.
   const check =
@@ -194,6 +196,7 @@ export function BoardView({ project }: { project: ProjectDTO }) {
             doc={boards[column]}
             proposals={proposals.filter((p) => columnOf(p.draft.kind) === column)}
             check={check}
+            unlinked={unlinked}
             // One of the user's own agents drafts a new card from the form, in the project's first repository (R-071).
             askers={askers}
             elsewhere={editingIn && editingIn !== column ? COLUMN_TITLES[editingIn] : undefined}
@@ -324,6 +327,7 @@ function BoardColumnView({
   doc,
   proposals,
   check,
+  unlinked,
   askers,
   elsewhere,
   onEditing,
@@ -341,6 +345,8 @@ function BoardColumnView({
   /** The drafts of `webchat-agent card` that wait for the user to add them to this column. */
   proposals: Proposal[];
   check?: (id: string) => Promise<void>;
+  /** Set while the team links no repository, so a check reads the board alone. */
+  unlinked?: { owner: boolean };
   /** The user's own agents in the project, one of which drafts a new card from the form's prompt box (R-071). */
   askers: Asker[];
   /** The other column's title while it holds the open editor. */
@@ -1061,6 +1067,18 @@ function BoardColumnView({
               )}
             </p>
             {!card.check && <p className={styles.muted}>Your agent checks it against the board, the code and the open pull requests.</p>}
+            {check && unlinked && (
+              <p className={styles.muted}>
+                This team links no repository, so a check reads the board alone.{' '}
+                {unlinked.owner ? (
+                  <button type="button" className="btn btn-ghost sm" onClick={() => actions.setReposFor(projectId)}>
+                    Link a repository
+                  </button>
+                ) : (
+                  'Ask the project’s owner to link one.'
+                )}
+              </p>
+            )}
             {card.check?.detail && (
               <details>
                 <summary>Details</summary>
