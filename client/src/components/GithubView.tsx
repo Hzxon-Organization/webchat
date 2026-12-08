@@ -124,17 +124,16 @@ const BackButton = () => (
   />
 );
 
-type LaneKey = 'draft' | 'review' | 'approved' | 'merged';
+type LaneKey = 'draft' | 'ready' | 'merged';
 type Lane = (typeof LANES)[number];
 /** The Merged lane shows the newest few; Show all opens them in the List view. */
 const MERGED_CARDS = 3;
 type Sort = 'newest' | 'oldest' | 'owner' | 'id';
 type Show = 'all' | 'mine' | 'waiting';
 
-const LANES: Array<{ key: LaneKey; title: string; tab: string; mark: 'draft' | 'ready' | 'approved' | 'merged' }> = [
+const LANES: Array<{ key: LaneKey; title: string; tab: string; mark: 'draft' | 'ready' | 'merged' }> = [
   { key: 'draft', title: 'Draft', tab: 'Draft', mark: 'draft' },
-  { key: 'review', title: 'In review', tab: 'Review', mark: 'ready' },
-  { key: 'approved', title: 'Approved', tab: 'Approved', mark: 'approved' },
+  { key: 'ready', title: 'Ready', tab: 'Ready', mark: 'ready' },
   { key: 'merged', title: 'Merged', tab: 'Merged', mark: 'merged' },
 ];
 const SORTS: Array<[Sort, string]> = [
@@ -156,7 +155,7 @@ const ORDER: Record<Sort, (a: PullRequestDTO, b: PullRequestDTO) => number> = {
 };
 
 const laneOf = (pull: PullRequestDTO): LaneKey =>
-  pull.mergedAt ? 'merged' : pull.draft ? 'draft' : pull.review === 'approved' ? 'approved' : 'review';
+  pull.mergedAt ? 'merged' : pull.draft ? 'draft' : 'ready';
 
 /** The same pull request can come in several lists; the first copy wins. */
 const unique = (pulls: PullRequestDTO[]) => [...new Map(pulls.map((p) => [p.id, p] as const)).values()];
@@ -247,7 +246,7 @@ function Pulls({
   const me = account.login.toLowerCase();
   const pulls = useMemo(() => {
     if (!lists) return [];
-    // For you also holds the teammates' pull requests the user approved, as the design's Approved lane does.
+    // For you also holds the teammates' pull requests the user approved.
     const approved = (p: PullRequestDTO) => p.approvedBy?.some((login) => login.toLowerCase() === me);
     const team = scope === 'all' ? (lists.team ?? []) : (lists.team ?? []).filter(approved);
     return linkedPulls(unique([...lists.authored, ...lists.reviewRequested, ...(lists.merged ?? []), ...team]), linked).filter(
