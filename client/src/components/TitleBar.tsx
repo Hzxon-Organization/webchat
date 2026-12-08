@@ -28,7 +28,8 @@ const onHistory = (change: () => void) => {
  */
 export function TitleBar({ onToggleSide }: { onToggleSide: () => void }) {
   const { threads } = useAgentThreads();
-  const open = threads.find((t) => t.root === useAppState((s) => s.agentThread));
+  const root = useAppState((s) => s.agentThread);
+  const open = threads.find((t) => t.root === root);
   const title = useAppState((s) => viewTitle(s, open && threadTitle(open)));
   const canBack = useSyncExternalStore(onHistory, () => navigation.canGoBack);
   const canForward = useSyncExternalStore(onHistory, () => navigation.canGoForward);
