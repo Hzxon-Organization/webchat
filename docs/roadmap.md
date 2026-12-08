@@ -19,19 +19,6 @@ Done when a page that receives a new GitHub card, or a run's report that its dra
 closed or was reverted, refreshes its pull requests at once, the way the refresh button does. Other
 changes, such as reviews and checks on a repository no team links, still wait for the timer.
 
-### K-132: The keyholder's clone test sometimes fails to remove its folder
-
-Status: Running. Found on 2026-12-08 in CI, on a pull request that changed no code.
-
-`test/keep.test.ts` removes its temporary folder when it ends, and once failed there with
-`ENOTEMPTY`. Each `git fetch`, `git push` and `git commit` the test runs ends by starting
-`git maintenance run --auto --detach`, which goes on in the background after the command returns.
-When that one repacks, it writes into the clone while `fs.rm` empties it. The failure blocks a pull
-request that has nothing to do with it.
-
-Done when no git process the test starts outlives the command that started it, and the test passes
-in a loop.
-
 ## Ready
 
 ### R-014: Cards for pasted pull request links
@@ -623,3 +610,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | R-104: A card run's session in the Coding agents pane shows its card in the right sidebar, opened by itself, with a button beside the details button to show or hide it (D-127) | #535 |
 | R-105: The Coding agents sidebar lists one team or project at a time, picked in its head, with its sessions under Working, Done and Settled (D-219) | #536 |
 | D-220: A release job stuck in the queue gets its run cancelled and rerun by a watchdog job and `unstick.yml` | #537 |
+| K-132: `test/keep.test.ts` turns git's auto maintenance off, so no detached repack writes into its folder while the test removes it | #553 |
