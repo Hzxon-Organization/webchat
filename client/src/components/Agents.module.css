@@ -1,5 +1,52 @@
 /* The text and stacks the coding-agent screens share, which replaced Astryx's Text and Stack (D-181). */
 @layer app {
+  /* The sidebar's head names the team or project its list shows, and opens the menu that picks one (R-104). */
+  .scope {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .scope > strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .scope > svg {
+    flex: none;
+    color: var(--muted);
+  }
+
+  /* Settled conversations fold into one line with their count. */
+  .settled {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .settled > span {
+    flex: 1;
+  }
+
+  .settled[aria-expanded='false'] > svg {
+    transform: rotate(-90deg);
+  }
+
   .text,
   .muted,
   .strong {

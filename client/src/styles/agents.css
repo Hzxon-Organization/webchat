@@ -422,40 +422,6 @@
   cursor: default;
 }
 
-.agents-project-head {
-  position: relative;
-}
-
-/* Room for the add button, so a long name ends before it. */
-.agents-project-head > .agents-row {
-  padding-right: 40px;
-}
-
-/* Centred by its margins, not a transform: `.btn:active` sets its own, which would drop the button
-   under the pointer mid-press and send the click to the row. */
-.agents-project-add {
-  position: absolute;
-  inset-block: 0;
-  right: 4px;
-  margin-block: auto;
-}
-
-/* A folder connected to a team has a menu beside its add button. */
-.agents-project-add.agents-project-more {
-  right: 36px;
-}
-
-.agents-project-head.has-more > .agents-row {
-  padding-right: 72px;
-}
-
-.agents-row.is-nested {
-  gap: 8px;
-  min-height: 34px;
-  padding-left: 36px;
-  font-size: 13px;
-}
-
 .agents-row.is-note {
   color: var(--muted);
   cursor: default;
@@ -465,17 +431,6 @@
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* A project's folders under its name (R-088), lined up with the name past the 18px icon and 10px gap. */
-.agents-row-folders {
-  display: block;
-  overflow: hidden;
-  padding: 0 8px 4px 36px;
-  color: var(--muted);
-  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -495,18 +450,6 @@
   color: var(--muted);
   font-size: 13px;
   font-weight: 500;
-}
-
-.agents-side-h-row {
-  display: flex;
-  align-items: center;
-  margin: 12px 0 2px 8px;
-}
-
-.agents-side-h-row h3 {
-  flex: 1;
-  margin: 0;
-  font: inherit;
 }
 
 /* A run's pull request: dashed while a draft, solid once ready, the merge mark once merged. */
@@ -1350,15 +1293,6 @@
     background: var(--sidebar-hover);
   }
 
-  /* With a pointer, a team's add button shows only while its row is hovered or focused; a touch screen always shows it. */
-  .agents-project-head:not(:hover, :focus-within) .agents-project-add {
-    opacity: 0;
-  }
-
-  .agents-project-head:hover > .agents-row {
-    background: var(--sidebar-hover);
-  }
-
   .model-button > button:hover,
   .model-picker-tabs button:not(:disabled):hover,
   .model-picker-list button:not(:disabled):hover,
@@ -1413,11 +1347,6 @@
   .agents-row {
     min-height: 44px;
     font-size: 15px;
-  }
-
-  .agents-row.is-nested {
-    padding-left: 42px;
-    font-size: 14px;
   }
 
   .agents-new-body {

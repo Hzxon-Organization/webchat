@@ -62,6 +62,17 @@ export const THREAD_STATE: Record<Thread['state'], { label: string; tone: Tone }
   asking: { label: 'Asking you', tone: 'warn' },
 };
 
+/**
+ * A conversation's group in the sidebar (R-104, D-219). What waits for the owner shows in every
+ * scope, so a merged pull request never settles it.
+ */
+export function threadGroup(thread: Pick<Thread, 'state'>, merged: boolean): 'waiting' | 'working' | 'done' | 'settled' {
+  const { state } = thread;
+  if (state === 'asking' || state === 'waiting' || state === 'planned') return 'waiting';
+  if (merged || state === 'ended' || state === 'done' || state === 'stale') return 'settled';
+  return state === 'working' ? 'working' : 'done';
+}
+
 /** What each run message makes of its card's conversation; a cancel changes nothing until the agent says it stopped. */
 const RUN_STATE: Partial<Record<RunDTO['kind'], Thread['state']>> = {
   claimed: 'working',

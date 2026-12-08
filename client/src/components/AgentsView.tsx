@@ -1,5 +1,5 @@
-// The Coding agents window (R-035, D-103): a sidebar of what waits for the user, their projects with
-// each one's conversations and card runs, and those in no project, beside the open conversation or
+// The Coding agents window (R-035, D-103): a sidebar of what waits for the user and one team's or
+// project's conversations and card runs, grouped by state (R-104), beside the open conversation or
 // a new question. A conversation is a prompt and the messages that name it, in the user's direct
 // chat with the agent (D-102). On a phone the list, a conversation and a new question each take the
 // whole screen.
@@ -15,6 +15,7 @@ import {
   STARTING,
   THREAD_STATE,
   threadCard,
+  threadGroup,
   threadProject,
   threadTitle,
   useAgentThreads,
@@ -29,8 +30,9 @@ import { useLinkedRepos } from '../linkedRepos';
 import { actions, useAppState } from '../store';
 import { Banner } from '../ui/Banner';
 import { IconButton } from '../ui/IconButton';
-import { Menu, MenuItem } from '../ui/Menu';
-import { BackIcon, BellIcon, CloseIcon, FolderIcon, NewChatIcon, PanelRightIcon, PlusIcon, SearchIcon, UsersIcon, DownIcon, BoardIcon, MoreIcon } from './icons';
+import { Menu, MenuDivider, MenuGroup, MenuItem, MenuRadioGroup, MenuRadioItem } from '../ui/Menu';
+import { BackIcon, BellIcon, CloseIcon, FolderIcon, NewChatIcon, PanelRightIcon, PlusIcon, SearchIcon, UsersIcon, DownIcon, BoardIcon } from './icons';
+import styles from './Agents.module.css';
 import { AgentBrief } from './AgentBrief';
 import { Avatar } from './Avatar';
 import { AgentDialog } from './AgentDialog';
@@ -42,8 +44,7 @@ import { NewProject } from './NewProject';
 import { ModelButton, useStartPick } from './HarnessPicker';
 import { Popover, SetupButton } from './SessionControls';
 
-/** States that wait for the user: a question, a review's go, a plan's go, or a draft to add. */
-const WAITS: ReadonlySet<Thread['state']> = new Set(['asking', 'waiting', 'planned']);
+const SCOPE_KEY = 'webchat.agentsScope';
 
 export function AgentsView() {
   const conversations = useAppState((s) => s.conversations);
@@ -274,8 +275,8 @@ function PullMark({ pull }: { pull: { number: number; state: 'draft' | 'ready' |
 }
 
 /**
- * The window's sidebar (R-038): New chat, what waits for the user, each of their projects with its
- * conversations and card runs, folding on its own, and those in no project. Its foot holds the
+ * The window's sidebar (R-038, R-104): New chat, what waits for the user in every team and project,
+ * then the conversations and card runs of the one its head picked, by state. Its foot holds the
  * agents' own actions; on a phone they drop from the gear in its head instead.
  */
 type Spaces = ReturnType<typeof useWorkspaces>;
@@ -306,7 +307,6 @@ function AgentsSidebar({
   // Which chats have loaded only their newest page, as one string, so a new message renders nothing here.
   const partial = useAppState((s) => chats.filter((c) => s.messages[c.id] && !s.historyComplete[c.id]).map((c) => c.id).join());
   const pullOf = usePullOf();
-  const [closed, setClosed] = useState<Record<string, boolean>>({});
   // Searching narrows every list to the chats whose title holds the words.
   const [query, setQuery] = useState<string | null>(null);
   const q = query?.trim().toLowerCase();
@@ -324,28 +324,57 @@ function AgentsSidebar({
         .sort((a, b) => a.name.localeCompare(b.name)),
     [projects, meId, agents],
   );
-  // Each project's conversations, each workspace's (R-085), and those in none of them.
-  const { byProject, bySpace, loose } = useMemo(() => {
-    const byProject = new Map<number, Thread[]>();
-    const bySpace = new Map<string, Thread[]>();
-    const loose: Thread[] = [];
+  // Where each conversation lives: `t:` and its team, `f:` and its folder project (R-085), or `none`.
+  const homes = useMemo(() => {
     // A chat in a folder that joined a project later shows under that project (R-088).
-    const home = new Map(folderProjects.flatMap((p) => [p.id, ...(p.also ?? [])].map((id) => [id, p.id] as const)));
-    for (const t of shown) {
-      // A team's chat stays under its team, even when it ran in one of the agent's local folders.
-      const id = threadProject(t, docs, conversations);
-      if (id != null && mine.some((p) => p.id === id)) {
-        byProject.set(id, [...(byProject.get(id) ?? []), t]);
-        continue;
-      }
-      const space = t.workspace && home.get(t.workspace);
-      if (space) bySpace.set(space, [...(bySpace.get(space) ?? []), t]);
-      else loose.push(t);
+    const space = new Map(folderProjects.flatMap((p) => [p.id, ...(p.also ?? [])].map((id) => [id, p.id] as const)));
+    return new Map(
+      all.map((t) => {
+        // A team's chat stays under its team, even when it ran in one of the agent's local folders.
+        const id = threadProject(t, docs, conversations);
+        if (id != null && mine.some((p) => p.id === id)) return [t.root, `t:${id}`];
+        const folder = t.workspace && space.get(t.workspace);
+        return [t.root, folder ? `f:${folder}` : 'none'];
+      }),
+    );
+  }, [all, docs, conversations, mine, folderProjects]);
+  const hasLoose = [...homes.values()].includes('none');
+  // The team or project the list shows, kept per browser; the newest conversation's until one is picked.
+  const [picked, setPicked] = useState(() => {
+    try {
+      return localStorage.getItem(SCOPE_KEY);
+    } catch {
+      return null;
     }
-    return { byProject, bySpace, loose };
-  }, [shown, docs, conversations, mine, folderProjects]);
-  const waiting = shown.filter((t) => WAITS.has(t.state));
-  const waitingAll = all.filter((t) => WAITS.has(t.state));
+  });
+  const known = picked === 'all' || mine.some((p) => `t:${p.id}` === picked) || folderProjects.some((w) => `f:${w.id}` === picked) || (picked === 'none' && hasLoose);
+  const scope = (known ? picked : all[0] && homes.get(all[0].root)) ?? 'all';
+  const pick = (to: string) => {
+    setPicked(to);
+    try {
+      localStorage.setItem(SCOPE_KEY, to);
+    } catch {
+      // Private browsing: the choice lasts for this visit.
+    }
+  };
+  // A conversation opened from anywhere, such as the bell or a board's peek, brings its team's list with it.
+  const home = homes.get(selected);
+  useEffect(() => {
+    if (home && home !== scope && scope !== 'all') pick(home);
+  }, [selected, home]);
+  const team = mine.find((p) => `t:${p.id}` === scope);
+  const folder = folderProjects.find((w) => `f:${w.id}` === scope);
+  const groups: Record<ReturnType<typeof threadGroup>, Thread[]> = { waiting: [], working: [], done: [], settled: [] };
+  for (const t of shown) {
+    const group = threadGroup(t, pullOf(t)?.state === 'merged');
+    // What waits for the user shows whatever the list is on, and a search looks everywhere.
+    if (group === 'waiting' || q || scope === 'all' || homes.get(t.root) === scope) groups[group].push(t);
+  }
+  const waitingAll = all.filter((t) => threadGroup(t, false) === 'waiting');
+  const [settledOpen, setSettledOpen] = useState(false);
+  const busy = new Map<string, number>();
+  for (const t of all) if (t.state === 'working') busy.set(homes.get(t.root)!, (busy.get(homes.get(t.root)!) ?? 0) + 1);
+  const working = (at: string) => (busy.has(at) ? `${busy.get(at)} working` : undefined);
 
   const awake = agents.some((a) => a.online);
   // An agent runs several cards at once, so the head says how many go (R-037).
@@ -359,13 +388,13 @@ function AgentsSidebar({
           ? STARTING
           : asleep(Math.max(0, ...agents.map((a) => a.lastSeen ?? 0)) || null);
 
-  const row = (t: Thread, nested: boolean, start?: ReactNode, end?: ReactNode) => {
+  const row = (t: Thread, start?: ReactNode, end?: ReactNode) => {
     const pull = pullOf(t);
     return (
       <button
         key={t.root}
         type="button"
-        className={`agents-row${nested ? ' is-nested' : ''}`}
+        className="agents-row"
         aria-current={selected === t.root || undefined}
         onClick={() => actions.setAgentsOpen(true, t.root)}
       >
@@ -395,7 +424,44 @@ function AgentsSidebar({
     <aside className="agents-side" aria-label="Coding agents">
       <header className="agents-side-head">
         <div className="agents-side-title">
-          <strong>Coding agents</strong>
+          <Menu
+            width="260px"
+            renderTrigger={(trigger) => (
+              <button type="button" {...trigger} className={styles.scope} title={folder && `${folder.folders.join(' · ')} · ${folder.agent.displayName}`}>
+                <strong>{team?.name ?? folder?.title ?? (scope === 'none' ? 'No team' : 'Coding agents')}</strong>
+                <DownIcon width={16} height={16} />
+              </button>
+            )}
+          >
+            <MenuRadioGroup label="Team or project" value={scope} onChange={pick}>
+              <MenuRadioItem value="all" label="All teams and projects" />
+              {mine.length > 0 && (
+                <MenuGroup title="Teams">
+                  {mine.map((p) => (
+                    <MenuRadioItem key={p.id} value={`t:${p.id}`} label={p.name} icon={<UsersIcon />} description={working(`t:${p.id}`)} />
+                  ))}
+                </MenuGroup>
+              )}
+              {/* A local folder joins only through New project, as a workspace, which screens call a project, never under teams (D-188, R-088). */}
+              <MenuGroup title="Projects">
+                {folderProjects.map((w) => (
+                  <MenuRadioItem
+                    key={w.id}
+                    value={`f:${w.id}`}
+                    label={w.title}
+                    icon={<FolderIcon />}
+                    description={[working(`f:${w.id}`), w.folders.length > 1 && w.folders.map(folderName).join(' · ')].filter(Boolean).join(' · ') || undefined}
+                  />
+                ))}
+                <MenuItem label="New project" icon={<PlusIcon />} onClick={() => setMenu('project')} />
+              </MenuGroup>
+              {hasLoose && <MenuRadioItem value="none" label="No team" description={working('none')} />}
+            </MenuRadioGroup>
+            {!!folder?.teams.length && <MenuDivider />}
+            {folder?.teams.map((id) => (
+              <MenuItem key={id} label={`Disconnect from ${projects[id]?.name ?? 'a team you left'}`} onClick={() => void noteLink(folder.agent.id, folder.id, id, false, `Disconnect ${folder.title} from ${projects[id]?.name ?? 'a team'}`)} />
+            ))}
+          </Menu>
           <span>
             <span className={`agents-dot${awake ? ' is-on' : ''}`} aria-hidden="true" />
             {status}
@@ -450,70 +516,42 @@ function AgentsSidebar({
         </label>
       )}
       <div className="agents-side-list">
-        <button type="button" className="agents-row" aria-current={selected === 'new' || undefined} onClick={() => onNew()}>
+        <button
+          type="button"
+          className="agents-row"
+          aria-current={selected === 'new' || undefined}
+          onClick={() => onNew(team ? { project: team.id } : folder ? { project: 0, repo: `${folder.agent.id} ${folder.id}` } : undefined)}
+        >
           <NewChatIcon width={18} height={18} />
           Ask your agent
         </button>
-        {waiting.length > 0 && (
+        {groups.waiting.length > 0 && (
           <>
             <h3 className="agents-side-h">Waiting for you</h3>
-            {waiting.map((t) => row(t, false, <AskIcon />, <span className="agents-row-end is-warn">{THREAD_STATE[t.state].label}</span>))}
+            {groups.waiting.map((t) => row(t, <AskIcon />, <span className="agents-row-end is-warn">{THREAD_STATE[t.state].label}</span>))}
           </>
         )}
-        {mine.length > 0 && <h3 className="agents-side-h">Teams</h3>}
-        {mine.map((p) => {
-          const isOpen = !closed[p.id];
-          const own = byProject.get(p.id) ?? [];
-          return (
-            <div key={p.id} className="agents-project">
-              <div className="agents-project-head">
-                <button
-                  type="button"
-                  className="agents-row"
-                  aria-expanded={isOpen}
-                  onClick={() => setClosed({ ...closed, [p.id]: isOpen })}
-                >
-                  <UsersIcon width={18} height={18} />
-                  <span className="agents-row-title">{p.name}</span>
-                </button>
-                <IconButton variant="ghost" size="sm" className="agents-project-add" label={`Ask in ${p.name}`} icon={<PlusIcon />} onClick={() => onNew({ project: p.id })} />
-              </div>
-              {isOpen && own.map((t) => row(t, true))}
-            </div>
-          );
-        })}
-        {/* A local folder joins only through New project, as a workspace, which screens call a project, never under teams (D-188, R-088). */}
-        <div className="agents-side-h agents-side-h-row">
-          <h3>Projects</h3>
-          <IconButton variant="ghost" label="New project" icon={<PlusIcon />} onClick={() => setMenu('project')} />
-        </div>
-        {folderProjects.map((w) => {
-          const isOpen = !closed[w.id];
-          return (
-            <div key={w.id} className="agents-project">
-              <div className={`agents-project-head${w.teams.length ? ' has-more' : ''}`}>
-                <button type="button" className="agents-row" aria-expanded={isOpen} title={`${w.folders.join(' · ')} · ${w.agent.displayName}`} onClick={() => setClosed({ ...closed, [w.id]: isOpen })}>
-                  <FolderIcon width={18} height={18} />
-                  <span className="agents-row-title">{w.title}</span>
-                </button>
-                {w.teams.length > 0 && (
-                  <Menu placement="below-end" renderTrigger={(trigger) => <IconButton {...trigger} variant="ghost" size="sm" className="agents-project-add agents-project-more" label={`More for ${w.title}`} icon={<MoreIcon />} />}>
-                    {w.teams.map((id) => (
-                      <MenuItem key={id} label={`Disconnect from ${projects[id]?.name ?? 'a team you left'}`} onClick={() => void noteLink(w.agent.id, w.id, id, false, `Disconnect ${w.title} from ${projects[id]?.name ?? 'a team'}`)} />
-                    ))}
-                  </Menu>
-                )}
-                <IconButton variant="ghost" size="sm" className="agents-project-add" label={`Ask in ${w.title}`} icon={<PlusIcon />} onClick={() => onNew({ project: 0, repo: `${w.agent.id} ${w.id}` })} />
-              </div>
-              {isOpen && w.folders.length > 1 && <span className="agents-row-folders">{w.folders.map(folderName).join(' · ')}</span>}
-              {isOpen && (bySpace.get(w.id) ?? []).map((t) => row(t, true))}
-            </div>
-          );
-        })}
-        {loose.length > 0 && (
+        {groups.working.length > 0 && (
           <>
-            <h3 className="agents-side-h">No team</h3>
-            {loose.map((t) => row(t, false))}
+            <h3 className="agents-side-h">Working</h3>
+            {groups.working.map((t) => row(t))}
+          </>
+        )}
+        {groups.done.length > 0 && (
+          <>
+            <h3 className="agents-side-h">Done</h3>
+            {/* An answer needs no word; a draft or a failure says which it is, unless its pull request's mark does. */}
+            {groups.done.map((t) => row(t, undefined, t.state !== 'answered' && !pullOf(t) ? <span className="agents-row-end">{THREAD_STATE[t.state].label}</span> : undefined))}
+          </>
+        )}
+        {groups.settled.length > 0 && (
+          <>
+            <button type="button" className={`agents-side-h ${styles.settled}`} aria-expanded={settledOpen || !!q} onClick={() => setSettledOpen(!settledOpen)}>
+              <span>Settled</span>
+              {groups.settled.length}
+              <DownIcon width={14} height={14} />
+            </button>
+            {(settledOpen || q) && groups.settled.map((t) => row(t))}
           </>
         )}
         {/* A chat loads its newest page first, so older conversations wait for a tap. */}

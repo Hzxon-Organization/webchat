@@ -3133,3 +3133,18 @@ its rules once, and a summary may drop them, the check and R-101's search with t
 board, in full or as its index, once per compaction. Codex and ACP agents give no such line, so
 their talks still lose the rules.
 Instead of: the rules on every reply, which crowd the context and prompt a search each turn (R-101).
+
+### D-219: The agents sidebar lists one team or project, by state
+
+Status: Accepted 2026-12-08 in #TBD, for R-104. It changes R-038's list.
+
+The Coding agents sidebar shows the sessions of one team or folder project, which a menu in its
+head picks and the browser remembers. `threadGroup` in `client/src/agents.ts` sorts them: Working,
+Done (an answer, a draft, a failure, a stop) and Settled (ended, done, no longer holds, or a merged
+pull request), which folds into one line with its count. Waiting for you lists every team's, and
+opening a session brings its team's list. A search looks everywhere. Why: the folding tree of every
+team and project grew without end and mixed finished sessions with live ones. Cost: a session in
+another team shows only when it waits or its team is picked, or under All teams and projects; a
+session cannot be settled early by hand. New project and a folder's Disconnect moved into the menu.
+Instead of: a Settle button, which needs a signed note that every page would have to read, as the
+groups must come out the same on each of the owner's devices.

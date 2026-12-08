@@ -4,7 +4,7 @@ import { ASK_WAIT_MS, harnessRow, type HarnessState } from '../shared/types.ts';
 
 // In a variable, so the tools tsconfig, which has no DOM types, does not typecheck the client module.
 const clientAgents = '../client/src/agents.ts';
-const { agentOf, draftsAhead, mentioned, proposalsWaiting, seatFor, threadCard, threadsOf, threadTitle, THREAD_TTL_MS, waitingProposals } = await import(clientAgents);
+const { agentOf, draftsAhead, mentioned, proposalsWaiting, seatFor, threadCard, threadGroup, threadsOf, threadTitle, THREAD_TTL_MS, waitingProposals } = await import(clientAgents);
 
 const ME = 1;
 const AGENT = 2;
@@ -277,6 +277,18 @@ describe('Conversations with an agent in client/src/agents.ts (D-102, D-103)', (
     assert.equal(agentOf(state, direct(5)), undefined, 'a removed agent');
     assert.equal(agentOf(state, { type: 'group', members: [{ userId: 1 }, { userId: 2 }] }), undefined);
   });
+});
+
+test("a session's group in the sidebar follows its state, and a merged pull request settles it (R-104)", () => {
+  const groups = {
+    waiting: ['asking', 'waiting', 'planned'],
+    working: ['working'],
+    done: ['answered', 'draft', 'failed', 'unsent', 'unfinished', 'paused'],
+    settled: ['ended', 'done', 'stale'],
+  };
+  for (const [group, states] of Object.entries(groups)) for (const state of states) assert.equal(threadGroup({ state }, false), group, state);
+  assert.equal(threadGroup({ state: 'draft' }, true), 'settled');
+  assert.equal(threadGroup({ state: 'waiting' }, true), 'waiting', 'what waits for the owner never hides');
 });
 
 describe('A harness row in shared/types.ts (D-152)', () => {
