@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.35.1](https://github.com/Hzxon-Organization/webchat/compare/v0.35.0...v0.35.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **desktop:** Stop the title bar blanking the app ([#538](https://github.com/Hzxon-Organization/webchat/issues/538)) ([879e706](https://github.com/Hzxon-Organization/webchat/commit/879e7063d1deb6fa61416895ad5d0749d13691b7))
+
 ## [0.35.0](https://github.com/Hzxon-Organization/webchat/compare/v0.34.0...v0.35.0) (2026-12-08)
 
 
