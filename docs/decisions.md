@@ -3154,16 +3154,17 @@ groups must come out the same on each of the owner's devices.
 
 ### D-220: A release job stuck in the queue gets its run cancelled and rerun
 
-Status: Accepted 2026-12-08 in #537.
+Status: Accepted 2026-12-08 in #537. Changed in #550: a job GitHub cancelled counts as stuck, and `publish` waits for the watchdog.
 
-A `watchdog` job in `release-please.yml` polls the run's jobs every minute. When one has been
-queued for 15 minutes, it starts `unstick.yml`, which cancels the run, waits for it to end and
-reruns its failed jobs. The watchdog fails as it does that, so it runs again in the next attempt.
-It stays out of the third attempt. `publish` now runs on `!cancelled()` instead of `always()`. A
-cancelled run leaves the release a draft (D-209), and the rerun publishes it.
-Why: twice a Mac runner GitHub handed to the agent build never came online, and the job sat queued
-while 0.35.0 stayed a draft. A queued job has no timeout, and a run cannot rerun itself. Cost: a
-release cancelled by hand stays a draft until someone reruns it.
+A `watchdog` job in `release-please.yml` polls the run's jobs every minute. When GitHub has
+cancelled one, or one has been queued for over 15 minutes, it starts `unstick.yml`, which cancels
+the run, waits for it to end and reruns its failed jobs. The watchdog fails as it does that, so it
+runs again in the next attempt, and `publish`, which needs it, stays out until then. It stays out
+of the third attempt, which publishes what it has. `publish` runs on `!cancelled()`.
+Why: GitHub is short of macOS arm64 runners and cancels a job no runner took for 15 minutes, and
+only that job. The first watchdog waited for a longer queue, never saw one, and 0.35.2 went out
+without its Mac files. A queued job has no timeout, and a run cannot rerun itself. Cost: a release
+cancelled by hand stays a draft until someone reruns it, and a rerun may meet the same shortage.
 Instead of: a cron that hunts stuck runs, which bills a runner every few minutes all day.
 
 ### D-221: A check shows its verdict in words and what it read by source
