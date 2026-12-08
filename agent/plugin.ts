@@ -1099,7 +1099,7 @@ export class Plugin {
    * it commits is pushed, never forced. Its drafts are what it asks of the board. A stop before the
    * work is done pauses it instead (D-136).
    */
-  private async finish(pull: Watched, brief: string, resume: boolean, signal: AbortSignal): Promise<RunResult> {
+  private async finish(pull: Watched, brief: string, resume: boolean, signal: AbortSignal, owner?: true): Promise<RunResult> {
     let answer: Answer;
     try {
       answer = await this.work(pull, pull.session!, resume, brief, signal, await this.harnessFor(pull.harness));
@@ -1123,7 +1123,10 @@ export class Plugin {
       return { kind: 'decision', branch: pull.branch, pull: pull.pull, note: answer.note || undefined, card: decision };
     }
     // Before each push, the files the branch really changes, against what earlier drafts hold (R-049).
-    const head = (await this.accept(pull.pull.repo, pull, pull.head))!;
+    const head = await this.accept(pull.pull.repo, pull, pull.head, !owner);
+    // Its owner's words may need no code, such as a question: the answer is the round's result. A
+    // round of fixes nobody asked for still fails, so MAX_FIXES stops it (K-4).
+    if (!head) return { branch: pull.branch, pull: pull.pull, note: answer.note || undefined, drafts };
     const files = await this.keep.changed(pull.pull.repo, pull.base, head);
     const holder = await this.heldBy(pull, files);
     if (holder) return this.wait(pull, holder, { files });
@@ -1725,7 +1728,7 @@ export class Plugin {
             // A stopped run's words go to its brief as they are, fenced (D-136).
             const why = pull.unfinished?.stopped
               ? { line: 'you told me what to change', details: pull.go.note }
-              : { line: asked?.line ?? (pull.unfinished ? 'you added the decision' : 'you asked for changes'), details: [asked?.details, pull.go.note && `Your owner asks:\n\n${pull.go.note}`].filter(Boolean).join('\n\n') };
+              : { line: asked?.line ?? (pull.unfinished ? 'you added the decision' : 'you asked for changes'), details: [asked?.details, pull.go.note && `Your owner asks:\n\n${pull.go.note}`].filter(Boolean).join('\n\n'), ...(!pull.unfinished && pull.go.note ? { owner: true as const } : {}) };
             pull.waiting = pull.waiting?.filter((w) => w !== asked);
             delete pull.go;
             await this.saveWatched();
@@ -1874,7 +1877,7 @@ export class Plugin {
   }
 
   /** A round of fixes: fetches here, since the shell reaches no GitHub, then resumes the run's Claude session. */
-  private async fix(pull: Watched, why: { line: string; details: string }, signal: AbortSignal): Promise<RunResult> {
+  private async fix(pull: Watched, why: { line: string; details: string; owner?: true }, signal: AbortSignal): Promise<RunResult> {
     const folder = this.folderOf(pull.pull.repo);
     if (!folder) throw new Error(noCopy(pull.pull.repo));
     await this.fetchBase(folder);
@@ -1883,7 +1886,7 @@ export class Plugin {
     // A draft from before R-035 has no session to resume, so its first round starts one.
     const resume = pull.session !== undefined;
     pull.session ??= randomUUID();
-    return this.finish(pull, (pull.unfinished?.stopped ? steerBrief : pull.unfinished ? goBrief : fixBrief)(pull, why), resume, signal);
+    return this.finish(pull, (pull.unfinished?.stopped ? steerBrief : pull.unfinished ? goBrief : fixBrief)(pull, why), resume, signal, why.owner);
   }
 
   /**

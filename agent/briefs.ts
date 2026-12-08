@@ -272,12 +272,15 @@ export function cardAsk(card: CardAskDTO) {
   ].join('\n');
 }
 
-export function fixBrief(pull: Watched, why: { line: string; details: string }) {
+export function fixBrief(pull: Watched, why: { line: string; details: string; owner?: true }) {
   return [
     `You are fixing the draft pull request ${pull.pull.repo}#${pull.pull.number} of card ${pull.request.card}: ${why.line}.`,
     '',
     `Work in this worktree, on branch \`${pull.branch}\`. origin is fetched. Commit the fix on this branch and end`,
     'with the outcome "done" and a note; the plugin pushes it. If you cannot fix it, end with the outcome "failed".',
+    ...(why.owner
+      ? ['When your owner\'s words need no code, such as a question, commit nothing and answer them in the note. Never mark', 'the pull request ready: your owner does that (D-205), so tell them how when they ask.']
+      : []),
     '',
     ...RULES,
     '',
