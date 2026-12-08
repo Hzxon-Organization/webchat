@@ -312,7 +312,9 @@ function AgentsSidebar({
   const q = query?.trim().toLowerCase();
   const shown = useMemo(() => (q ? all.filter((t) => threadTitle(t).toLowerCase().includes(q)) : all), [all, q]);
   const [menu, setMenu] = useState<'gear' | 'project' | null>(null);
-  const folderProjects = useMemo(() => projectsOf(spaces), [spaces]);
+  // A folder picked in New project is no project until Create names it (K-125, D-193).
+  const [pending, setPending] = useState<string[]>([]);
+  const folderProjects = useMemo(() => projectsOf(spaces.filter((w) => !pending.includes(w.id))), [spaces, pending]);
   const toggle = (m: NonNullable<typeof menu>) => setMenu(menu === m ? null : m);
   // Only projects one of the user's agents is in: an agent reads a project's board only as its member (rule 5).
   const mine = useMemo(
@@ -523,7 +525,15 @@ function AgentsSidebar({
       </div>
       <footer className="agents-side-foot">{own()}</footer>
       {/* Outside the list, whose scrolling would cut them. */}
-      {menu === 'project' && <NewProject agents={agents} spaces={spaces} onClose={() => setMenu(null)} />}
+      {menu === 'project' && <NewProject
+          agents={agents}
+          spaces={spaces}
+          onPick={setPending}
+          onClose={() => {
+            setPending([]);
+            setMenu(null);
+          }}
+        />}
     </aside>
   );
 }
@@ -753,7 +763,7 @@ function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: T
                 </span>
               )}
               {/* A repository's key names no path, only a workspace's does. */}
-              {where?.workspace && (
+              {where?.workspace && folderName(where.path).toLowerCase() !== where.name.toLowerCase() && (
                 <span className="agents-where-path" title={where.path}>
                   {folderName(where.path)}
                 </span>

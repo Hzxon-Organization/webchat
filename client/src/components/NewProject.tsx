@@ -16,7 +16,8 @@ import { Select } from '../ui/Select';
 import { CloseIcon, FolderIcon, PlusIcon } from './icons';
 import styles from './NewProject.module.css';
 
-export function NewProject({ agents, spaces, onClose }: { agents: UserDTO[]; spaces: Workspace[]; onClose: () => void }) {
+// `onPick` tells the list the folders picked so far, which it holds back until Create names the project (K-125).
+export function NewProject({ agents, spaces, onPick, onClose }: { agents: UserDTO[]; spaces: Workspace[]; onPick: (ids: string[]) => void; onClose: () => void }) {
   const appPick = window.webchatDesktop?.pickFolder;
   const isApp = (agent: UserDTO) => !!appPick && agent.id === appAgentId();
   const [name, setName] = useState('');
@@ -35,6 +36,8 @@ export function NewProject({ agents, spaces, onClose }: { agents: UserDTO[]; spa
   // A folder is in one project at most, as the agent holds it.
   const grouped = new Set(projectsOf(here).flatMap((p) => (p.name ? [p.id, ...(p.also ?? [])] : [])));
   const free = here.filter((w) => !grouped.has(w.id) && !picked.includes(w.id));
+
+  useEffect(() => onPick(picked), [picked, onPick]);
 
   useEffect(() => {
     const fresh = before && spaces.find((w) => w.agent.id === agentId && !before.has(w.id));
