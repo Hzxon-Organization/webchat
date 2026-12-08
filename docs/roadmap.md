@@ -19,6 +19,19 @@ Done when a page that receives a new GitHub card, or a run's report that its dra
 closed or was reverted, refreshes its pull requests at once, the way the refresh button does. Other
 changes, such as reviews and checks on a repository no team links, still wait for the timer.
 
+### R-106: Agent replies read at a glance
+
+Status: Running. Asked on 2026-12-09 by the owner.
+
+Why: an agent's question that offers choices comes as prose, so its owner types the choice back.
+Code in an answer shows as a bare block with no copy button. Among the steps, a tool call shows its
+raw JSON and an edit its whole change, so the agent's own words drown in output.
+
+Done when a check's question and a conversation's answer can carry up to four options, which the
+pane shows as buttons that send the pick as the owner's reply. Fenced code shows in a code box with
+its language and a copy button. Tool calls and edits fold with reads and commands, a tool call names
+its arguments one per line, and an edit marks each removed and added line.
+
 ## Ready
 
 ### R-014: Cards for pasted pull request links
