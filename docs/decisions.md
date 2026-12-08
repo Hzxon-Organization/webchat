@@ -3136,7 +3136,7 @@ Instead of: the rules on every reply, which crowd the context and prompt a searc
 
 ### D-219: The agents sidebar lists one team or project, by state
 
-Status: Accepted 2026-12-08 in #TBD, for R-104. It changes R-038's list.
+Status: Accepted 2026-12-08 in #536, for R-104. It changes R-038's list.
 
 The Coding agents sidebar shows the sessions of one team or folder project, which a menu in its
 head picks and the browser remembers. `threadGroup` in `client/src/agents.ts` sorts them: Working,
