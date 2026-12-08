@@ -474,9 +474,9 @@
   opacity: 0.45;
 }
 
-/* Send keeps its full color while the box is empty, as the design draws it. */
+/* A disabled Send fades like the attach button and the agents' Send (K-129). */
 .composer-send:disabled {
-  opacity: 1;
+  opacity: 0.45;
   cursor: default;
 }
 
