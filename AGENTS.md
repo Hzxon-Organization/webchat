@@ -108,7 +108,7 @@ its own roadmap item. Nothing coordinates them except what is on GitHub (D-062).
    change people can see, also try it in a browser with two accounts, at desktop width and at 375
    pixels, in light and dark mode.
 5. **Show the owner the evidence and wait for their go.** The pull request body says how the change
-   was tested and how to undo it, with screenshots or a recording for a change people can see.
+   was tested, with screenshots or a recording for a change people can see.
    Marking the pull request ready puts it in the merge queue (D-205), so mark it ready only after
    the owner's go, or let the owner do it. Main is squash-merged, and the squash commit's subject
    is the pull request title followed by "(#N)".
