@@ -308,7 +308,9 @@ export function AgentThread({
   // The answers the agent offers to the question it waits on, past any card drafts after it; a pick is the owner's reply (R-106).
   const asked = thread.messages.findLast((m) => !(m.prompt?.kind === 'answer' && m.prompt.card));
   const offered = asked?.run && 'options' in asked.run ? asked.run.options : asked?.prompt?.kind === 'answer' ? asked.prompt.options : undefined;
-  const options = planned || thread.state === 'answered' ? offered : undefined;
+  // Not while a permit waits, whose card takes the number keys too.
+  const options = useMemo(() => offered?.map((o) => [o, o] as const), [offered]);
+  const offers = (planned || thread.state === 'answered') && (!thread.ask || thread.ask.answered) ? options : undefined;
   const again = () => {
     const projectId = threadProject(thread, docs, conversations);
     if (projectId) actions.openBrief({ projectId, docId: request!.run.docId, section: request!.run.section });
@@ -537,10 +539,10 @@ export function AgentThread({
   );
   const foot = (
     <>
-        {options && (
+        {offers && (
           <QuestionCard
             key={asked!.clientId ?? asked!.id}
-            options={options.map((o) => [o, o] as const)}
+            options={offers}
             isDisabled={!!blocked || stopping}
             onAnswer={(o) => void send(o)}
           />

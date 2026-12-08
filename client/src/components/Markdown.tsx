@@ -77,7 +77,7 @@ function blocks(lines: string[], level = 0): ReactNode[] {
         <div key={key} className="markdown-code">
           <div className="markdown-code-bar">
             <span>{line.trim().slice(fence[1]!.length).trim().split(/\s/)[0] || 'Code'}</span>
-            <button type="button" className="btn btn-icon sm" aria-label="Copy code" title="Copy code" onClick={() => void navigator.clipboard.writeText(code)}>
+            <button type="button" className="btn btn-icon sm" aria-label="Copy code" title="Copy code" onClick={() => navigator.clipboard.writeText(code).catch(() => alert('Copying failed. Select the code and copy it.'))}>
               <CopyIcon width={16} height={16} />
             </button>
           </div>

@@ -554,7 +554,7 @@ const short = (value: unknown, max: number) => (typeof value === 'string' && val
 
 /** The answers an agent offers to its question: two to four short ones, or none (R-106). */
 export function readOptions(raw: unknown): { options?: string[] } {
-  const options = Array.isArray(raw) ? raw.flatMap((o) => short(o, 200)?.trim() || []).slice(0, 4) : [];
+  const options = Array.isArray(raw) ? [...new Set(raw.flatMap((o) => short(o, 200)?.trim() || []))].slice(0, 4) : [];
   return options.length > 1 ? { options } : {};
 }
 
