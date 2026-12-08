@@ -49,11 +49,11 @@ export interface TerminalSessionDTO {
  */
 export const TERMINAL = { on: false };
 
-/** How long a question of an agent waits for its owner: the plan gate's 7 days. */
+/** How long a question of an agent waits for its owner: as long as a run that asks before it starts (D-138). */
 export const ASK_WAIT_MS = 7 * 24 * 60 * 60_000;
 
 /** What a choice loads, in words, for the agent's answer and the pane alike (R-039). */
-export const setupWords = (c: SetupChoice) => [c.claudeMd && 'your CLAUDE.md', ...c.skills, c.noAttribution && 'no AI attribution', c.noPlan && 'no plan first', c.own?.length && `your own setup in your ${c.own.join(' and ')} sessions`].filter(Boolean).join(', ') || 'nothing of your Claude setup';
+export const setupWords = (c: SetupChoice) => [c.claudeMd && 'your CLAUDE.md', ...c.skills, c.noAttribution && 'no AI attribution', c.own?.length && `your own setup in your ${c.own.join(' and ')} sessions`].filter(Boolean).join(', ') || 'nothing of your Claude setup';
 
 /**
  * What the owner's agent loads from their setup on its laptop into every run and turn (R-039,
@@ -74,7 +74,7 @@ export interface SetupChoice {
   linked?: string[];
   /** The harnesses an older page turned off, by name: still read, and they mute a linked one. A page that sends `linked` sends none. */
   off?: string[];
-  /** Whether a card run goes on without showing its plan first; a page from before the gate sends none, which keeps it on (D-138). */
+  /** The plan gate's old switch, which nothing heeds since it went (D-138). Still read, so an older page gets back the choice it sent. */
   noPlan?: boolean;
   /**
    * The harnesses whose sessions the owner starts run in their own setup, by name: their folder,

@@ -1746,7 +1746,7 @@ server can keep one quiet. Cost: the server sees which chats each person muted (
 Status: Accepted 2026-11-17 in #259 (R-047). Changed in #535 (R-104): the pane shows the card too.
 
 The peek of a card with a run of the user's own shows that run beside the card's text: its
-messages, a waiting question with its answers, the plan gate, pause, and the box for the words that
+messages, a waiting question with its answers, a run that asks first (D-138), pause, and the box for the words that
 redirect it. It is the view the Coding agents pane shows for that conversation, one component in
 both places, built from the same messages in the user's direct chat with their agent. The pane
 still lists the conversation. A notification for a card's run opens the board on that card; one for
@@ -1895,21 +1895,21 @@ before checks finished 90 times in a month (K-105). They were chosen when the pr
 ran out of Actions minutes; the repository is public now, and GitHub's runners cost it nothing.
 They also kept pull requests' code off the owner's Mac, which held their files and keys.
 
-### D-138: A run shows its plan first, and the owner's go or words redirect it
+### D-138: A run asks its owner first only when the card needs their word
 
-Status: Accepted 2026-11-09 in #182. Extends the redirect of D-136 (#181). Changed in #310: Running, the board's word (D-150).
+Status: Accepted 2026-11-09 in #182. Extends the redirect of D-136 (#181). Changed in #310: Running, the board's word (D-150). Changed in #549: the plan gate became a question.
 
-The check turn of a card run also answers with a plan: a few lines on how it will do the work.
-When the card holds, the run reports `planned` with the plan and waits, before the claim commit and
-the draft, in `plans.json` beside the watched drafts. The owner's go, or their words, through the
-same `fix` message a redirect takes, resume the check's session: the claim commit and the draft,
-then the work with their words. A stop ends it, and with no go it fails after 7 days, as a paused
-run does. The gate is on by default. `noPlan` in the setup choice turns it off, and only a harness
-whose adapter declares the knob honors it. Why: one round trip per run fits WebChat's cadence while
-dozens do not (decided 2026-11-09), and a wrong plan costs a minute instead of a draft.
+A card run's check answers `holds`, `stale` or `ask`, with a plan of how it will do the work. On
+`holds` the claim commit, the draft and the work follow at once. The plan reaches the owner only as a
+sealed `note` report, never in the draft, and a stop redirects the run (D-136). `ask` means the card
+holds but needs the owner's word: it reads two ways, would break a stated rule, or is far bigger
+than it looks. A piece another open card shares is no reason: the test set's twins asked. The run
+reports `planned` with one question and waits in `plans.json` before the claim commit. The owner's
+go or words, through the `fix` message a redirect takes, resume the check's session; a stop ends
+it, and 7 days of silence fail it. Why: most plans got a reflexive go. Cost: a wrong plan now costs
+a stopped run, and the check can miss a reason to ask.
 
-Cost: every run waits for its owner once. No draft claims the card while it waits, so another pull
-request can claim it first; the card shows Running meanwhile.
+Instead of: a gate on every run, which cost a round trip each time and left the card unclaimed while it waited.
 
 ### D-139: An agent's board traffic is a quiet sync message
 

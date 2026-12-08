@@ -13,13 +13,13 @@ export interface RunResult {
    * How the run ended: done, stale when its check found the card no longer holds and nothing was
    * pushed, paused for a decision nobody foresaw, which waits for its owner's go (R-042), or paused
    * because its owner stopped it before its work was done (D-136), or
-   * planned, when its card holds and its plan waits for its owner's go (D-138),
+   * planned, when its check asks its owner before it starts and waits for their word (D-138),
    * or overlap, when an earlier draft holds files it needs (R-049).
    */
   kind?: 'done' | 'stale' | 'decision' | 'paused' | 'planned' | 'overlap';
   branch: string;
   pull?: { repo: string; number: number };
-  /** A line for the report, such as what the agent said last, why the card no longer holds, or the plan. */
+  /** A line for the report, such as what the agent said last, why the card no longer holds, or its question. */
   note?: string;
   /** For stale, the change of the card's status that the owner's page offers; for decision, the decision's draft (R-042). */
   card?: CardDraftDTO;
@@ -165,7 +165,7 @@ export class Runs {
       stale: `${taken.card} no longer holds: ${note}.`,
       decision: `${taken.card} needs a decision first: ${card?.title}. Add it on the board, then tell me to go on.`,
       paused: `I stopped ${taken.card} as you asked. What I committed is on ${branch}${pull ? ` (${pull.repo}#${pull.number})` : ''}, and I keep where I was. Tell me what to change, or start the card over.`,
-      planned: `${taken.card} holds. My plan:\n\n${note ?? 'I made none.'}\n\nSay go, or tell me what to change.`,
+      planned: `Before I start ${taken.card}, I ask you: ${note}\n\nAnswer, or say go.`,
       overlap: `${taken.card} waits for ${waits}, which changes ${note} too. The owners of the two cards choose on ${taken.card}: wait for ${waits}, stack on it, or fold into it.`,
     }[kind];
     await this.report(taken, { kind, branch, pull, card, waits, ...(note && { note }) }, text);

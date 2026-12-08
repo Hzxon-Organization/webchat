@@ -73,7 +73,7 @@ async function check({ c, mode, kind }: Job) {
     // Without related ids, a check names what it found in its words.
     const ids = draft ? (draft.related ?? []).map((r) => r.id) : [...new Set(String(run ? answer.note : answer.reply).match(/\b[DRKQ]-\d{1,6}\b/g))];
     // A form check drafts nothing on an overlap and names it in its reply: a block with a verdict. One that names nothing has none (D-194).
-    const got = run ? ({ holds: 'clear', stale: 'stale' }[String(answer.outcome)] ?? 'none') : draft ? (draft.verdict ?? 'none') : ids.length ? 'no draft' : 'none';
+    const got = run ? ({ holds: 'clear', ask: 'ask', stale: 'stale' }[String(answer.outcome)] ?? 'none') : draft ? (draft.verdict ?? 'none') : ids.length ? 'no draft' : 'none';
     const limit = rounds === 2 && strings(answer.read).length + strings(answer.search).length > 0;
     return { got, ids, rounds, limit, bytes, tokens, answer };
   } catch (error) {
@@ -101,9 +101,13 @@ await fs.writeFile(path.join(dir, 'answers.json'), JSON.stringify(jobs.map((job,
 console.error(`The answers are in ${path.join(dir, 'answers.json')}.`);
 
 // A wrong block is a clear card the check stopped; a miss is a repeat or a conflict it let through (D-194).
+// A question lets a run through on its owner's go, so it is a miss on those too, and right only where the case wants one (D-138).
 const rows = jobs.map((job, i) => {
   const r = results[i]!;
-  const outcome = r.got === 'error' ? 'error' : job.c.want === 'clear' ? (r.got === 'clear' ? 'ok' : 'wrong block') : r.got === 'clear' ? 'miss' : 'ok';
+  // The new card form has no question, so there the card is clear.
+  const want = job.c.want === 'ask' && job.kind === 'draft' ? 'clear' : job.c.want;
+  const through = r.got === 'clear' || r.got === 'ask';
+  const outcome = r.got === 'error' ? 'error' : want === 'clear' || want === 'ask' ? (r.got === want ? 'ok' : through ? 'miss' : 'wrong block') : through ? 'miss' : 'ok';
   return { ...job, ...r, outcome, found: job.c.related.filter((id) => r.ids.includes(id)).length };
 });
 const mean = (ns: number[]) => Math.round(ns.reduce((a, b) => a + b, 0) / (ns.length || 1));

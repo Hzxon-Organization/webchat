@@ -65,8 +65,8 @@ export interface RunReport {
    * owner's page gives the card back the status it had before the run. "progress" says in the note
    * what the run does now, at most every 30 seconds; "paused" says the owner stopped a run whose
    * work was unfinished, which keeps its worktree, branch, draft and session for their next words
-   * (D-136). "planned" holds in the note the plan of a card that holds,
-   * which waits for the owner's go or words before the claim commit (D-138).
+   * (D-136). "planned" holds in the note the question, then the plan, of a run whose check asks
+   * first, which waits for the owner's go or words before the claim commit (D-138).
    * "note" puts a message in the run's thread and changes nothing, such as a screenshot (R-046).
    * "overlap" says the run waits because its files overlap those of an earlier draft, named in
    * `waits`, until the two card owners choose (R-049). "reverted" says a merged pull request, number

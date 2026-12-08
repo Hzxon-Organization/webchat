@@ -112,9 +112,13 @@ export function checkBrief(cardId: string, place: Place, card: string, decisions
     "line if it has one, then the code here, the decisions and the team's other cards, as they are now. It no",
     'longer holds when the code already does what it asks, a decision settles or rules it out, or another open card',
     'covers it. A card is open unless its status is Done, Fixed or Dropped.',
-    'End with the outcome "stale" and why as the note, or with "holds"; either way, say in checked what you read.',
-    'With "holds", say in plan how you will do the work, in under 900 characters, as your owner reads it first,',
-    'and list in touches the files you expect to change: a run that would change a file an earlier draft holds waits.',
+    'End with the outcome "stale" and why as the note, or with "ask" or "holds"; in each case say in checked what you read.',
+    'Answer "ask" only when the card holds but you must not start without your owner\'s word: it reads two ways that',
+    'lead to different code; the work would break a rule this repository states; or it would touch far more than the',
+    'card suggests. Then put one short question in note, which your owner reads first. Otherwise answer "holds": a',
+    'piece another open card will also need, or a migration the work plainly calls for, is no reason to ask.',
+    'With "holds" or "ask", say in plan how you will do the work, in under 900 characters, and list in touches the',
+    'files you expect to change: a run that would change a file an earlier draft holds waits.',
     "Change and commit nothing in this turn: once the card holds, your owner's laptop opens a draft pull request that",
     'claims it, and you do the work in the next turn.',
     '',
@@ -148,12 +152,12 @@ export function workBrief(pull: { repo: string; number: number }) {
 }
 
 /**
- * The work turn after the owner read the plan: their go, or their words, fenced as a redirect's are
- * (D-138).
+ * The work turn after the owner read what the check asked, or the plan of a run held before the
+ * question replaced the plan gate: their go, or their words, fenced as a redirect's are (D-138).
  */
 export function planBrief(pull: { repo: string; number: number }, note: string) {
   return [
-    note ? 'Your owner read your plan and says what to change in it.' : 'Your owner read your plan and says go.',
+    note ? 'Your owner read your check and answers you.' : 'Your owner read your check and says go.',
     '',
     workBrief(pull),
     ...(note ? ['', fence('What your owner says', [note], [OWNER, "OWNER'S WORDS"])] : []),
