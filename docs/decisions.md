@@ -726,7 +726,7 @@ alert. No delivered tick until WebChat opens. Link state is not in the sync fing
 
 ### D-055: Versions follow Semantic Versioning and stay at 0.y.z for now
 
-Status: Accepted 2026-11-02 in #25. Changed in #310: release commits build (D-058). Changed in #482 (K-117): Release Please acts with the queue App's token. Changed in this pull request: `feat` bumps the patch below 1.0.0.
+Status: Accepted 2026-11-02 in #25. Changed in #310: release commits build (D-058). Changed in #482 (K-117): Release Please acts with the queue App's token. Changed in #544: `feat` bumps the patch below 1.0.0.
 
 WebChat follows Semantic Versioning 2.0.0, with major 0 for now, so any release may change anything.
 A version speaks to whoever runs WebChat: README settings, the Node `engines` pin (D-013),
