@@ -1183,6 +1183,20 @@ export default function serveTests(w: World) {
           `I finished K-7 on ${redirectedPull.head} (acme/app#${(await pullsNow()).length}). Sums add up now.`,
         ]);
 
+        // A request from a page that shows steps gets the run's steps in its thread, by the
+        // request's client id, and no progress line, which the read would have sent (K-3).
+        await unthrottle();
+        const stepsRequest = await withEnv({ FAKE_CLAUDE_STEPS: '1' }, async () => {
+          const sent = await ask(w.alice, { hash: await briefNow(), events: true });
+          await (await checkIn()).handled;
+          return sent;
+        });
+        const heardRun = (await w.alice.sync()).filter((m) => m.senderId === agent.id);
+        const runSteps = heardRun.filter((m) => m.kind === 'events').map((m) => m.content!.prompt as Extract<PromptDTO, { kind: 'events' }>);
+        assert.deepEqual(runSteps.map((p) => p.to), [stepsRequest.clientId, stepsRequest.clientId], "the check's batch and the work's, to the card thread");
+        assert.deepEqual(runSteps.flatMap((p) => p.events.map((e) => e.title)), ['Where is the sum?', 'sum.js', 'npm test']);
+        assert.deepEqual(heardRun.filter((m) => m.content?.run?.kind !== 'request' && m.content?.run?.request === stepsRequest.id).map((m) => m.content!.run!.kind), ['claimed', 'done'], 'no progress line');
+
         // With the gate on, a card that holds shows its plan and waits, with nothing committed or
         // pushed; the owner's go claims it, and the work goes on in the check's session
         // (D-138). Every run above had the knob off, and none waited.

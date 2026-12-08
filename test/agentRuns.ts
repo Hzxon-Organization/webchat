@@ -298,10 +298,11 @@ export default function runTests(w: World) {
   });
 
   test('reports each run that a restart cut short as failed (K-46, R-037)', async () => {
-    const ids = [
-      (await w.alice.send(w.generalId, { text: 'Run K-1 with Bot', run: await w.runOf() })).id,
-      (await w.alice.send(w.generalId, { text: 'Run K-2 with Bot', run: await w.runOfK2() })).id,
+    const sent = [
+      await w.alice.send(w.generalId, { text: 'Run K-1 with Bot', run: await w.runOf() }),
+      await w.alice.send(w.generalId, { text: 'Run K-2 with Bot', run: await w.runOfK2() }),
     ];
+    const ids = sent.map((m) => m.id);
     // The daemon stops mid-run: its runners never return.
     let started = 0;
     const runs = new Runs(w.bot, () => (started++, new Promise(() => {})));
@@ -309,8 +310,8 @@ export default function runTests(w: World) {
     while (started < 2) await sleep(10);
     const saved = async () => JSON.parse(await fs.readFile(w.botFile, 'utf8')).running;
     assert.deepEqual(await saved(), [
-      { message: ids[0], conversation: w.generalId, card: 'K-1' },
-      { message: ids[1], conversation: w.generalId, card: 'K-2' },
+      { message: ids[0], conversation: w.generalId, card: 'K-1', clientId: sent[0]!.clientId },
+      { message: ids[1], conversation: w.generalId, card: 'K-2', clientId: sent[1]!.clientId },
     ]);
 
     // Started again from its file, it no longer sees the requests: the cursor is past them.
