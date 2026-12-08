@@ -328,6 +328,13 @@ export const BoardIcon = (p: IconProps) => (
   </Icon>
 );
 
+export const CardIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <rect x="4" y="3" width="16" height="18" rx="2" />
+    <path d="M8 8h8M8 12h8M8 16h5" />
+  </Icon>
+);
+
 export const MoreIcon = (p: IconProps) => (
   <Icon {...p}>
     <circle cx="12" cy="5" r="1.2" />

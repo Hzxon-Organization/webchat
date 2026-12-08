@@ -20,7 +20,6 @@ import { Markdown } from './Markdown';
 import { QuestionCard } from './AgentAsks';
 import { RunAsk, RunPanel, RunStep } from './RunPanel';
 import { Controls, MODE_WORDS, ShieldIcon, Summary, ThreadSetup, type Choice } from './SessionControls';
-import { SessionDetails } from './SessionDetails';
 import { SessionSteps } from './SessionSteps';
 
 /** This tab's asks for each folder's files, by agent and folder, so a box asks at most once a minute (D-195). */
@@ -229,8 +228,7 @@ export function AgentThread({
   seat,
   agentId,
   inForm,
-  details,
-  railToggled,
+  rail,
   panel,
   folder,
 }: {
@@ -241,10 +239,8 @@ export function AgentThread({
   agentId: number;
   /** In the new card form, its box asks for the draft with the form's fields as they stand (R-071). */
   inForm?: (text: string, choice: Choice) => Promise<unknown>;
-  /** Shows what the session runs with beside it, as the pane does (R-072). */
-  details?: boolean;
-  /** The header's details button was pressed: it hides the rail on a wide screen and shows it on a phone. */
-  railToggled?: boolean;
+  /** What the pane shows beside the timeline: what the session runs with (R-072), or its card (R-104). */
+  rail?: ReactNode;
   /** Reads as a run's panel beside its card: a heading with where it stands, and each message as a step, not a bubble (R-047). */
   panel?: boolean;
 }) {
@@ -329,8 +325,6 @@ export function AgentThread({
   }, [thread.messages, steps]);
   const stepsBefore = (i: number) => buckets[i]!.length > 0 && <SessionSteps events={buckets[i]!} />;
   const newest = steps.at(-1);
-  // What the session runs with, once it said anything, beside the timeline (R-072).
-  const rail = !!details && (steps.length > 0 || !!thread.about);
 
   const blocked = blockedBy(seat);
   let waiting: string;
@@ -686,9 +680,7 @@ export function AgentThread({
         <footer className="composer">{foot}</footer>
       </div>
       {rail && (
-        <aside className={`agents-rail${railToggled ? ' is-toggled' : ''}`}>
-          <SessionDetails thread={thread} />
-        </aside>
+        <aside className="agents-rail">{rail}</aside>
       )}
     </div>
   );

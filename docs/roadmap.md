@@ -658,3 +658,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-80: The owner's agent keeps a run's merged pull request for 90 days and looks every 10 minutes for a merged pull request that reverts it; the owner's page then sets the card to `Open: reverted by repo#N` (D-218) | #513 |
 | K-96: A run's progress, how a question ended and a setup answer are quiet sync messages: no unread count, badge or Bark ring (D-139, D-020) | #511 |
 | K-129: A disabled Send fades to the same 0.45 in a channel and in the agents' box, so an empty box never looks pressable (D-159) | #526 |
+| R-104: A card run's session in the Coding agents pane shows its card in the right sidebar, opened by itself, with a button beside the details button to show or hide it (D-127) | #535 |

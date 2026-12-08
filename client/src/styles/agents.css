@@ -239,16 +239,12 @@
     border-radius: calc(var(--radius) * 2);
   }
 
-  /* The header's details button hides them here; on a phone it shows them. */
-  .agents-rail.is-toggled {
-    display: none;
-  }
+}
 
-  /* The header's button reads as pressed while the rail shows. */
-  .agents-rail-toggle:not(.is-toggled) {
-    background: var(--hover);
-    color: var(--text);
-  }
+/* A header button reads as pressed while its part shows in the rail. */
+.agents-rail-toggle.is-on {
+  background: var(--hover);
+  color: var(--text);
 }
 
 @media (max-width: 760px) {
@@ -256,24 +252,15 @@
     flex-direction: column;
   }
 
+  /* Open, the rail takes the timeline's place. */
   .agents-rail {
-    display: none;
-  }
-
-  /* Open, the details take the timeline's place. */
-  .agents-rail.is-toggled {
-    display: block;
     flex: 1 1 auto;
     width: auto;
   }
 
-  .agents-session:has(.agents-rail.is-toggled) > .messages {
+  /* As specific as the timeline's own display rule below, which it must beat. */
+  .agents-session:has(.agents-rail) > .messages:not(.is-panel) {
     display: none;
-  }
-
-  .agents-rail-toggle.is-toggled {
-    background: var(--hover);
-    color: var(--text);
   }
 }
 

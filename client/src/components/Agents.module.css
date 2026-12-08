@@ -51,6 +51,11 @@
     border-top: 1px solid var(--line);
   }
 
+  /* A card's text in the rail, where a long word or path must wrap. */
+  .cardText {
+    overflow-wrap: anywhere;
+  }
+
   /* A folded run of steps: one line each, in a box, each opening to its output. */
   .folded {
     display: flex;
