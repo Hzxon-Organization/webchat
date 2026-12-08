@@ -255,15 +255,6 @@ said "Your agent is starting…" for a few seconds before it said Online.
 
 Done when the last step waits for the agent's first check-in, or says it is still starting.
 
-### K-129: A channel's empty Send button looks pressable
-
-Status: Idea. Found on 2026-12-08 in a hands-on review of the desktop app.
-
-In an empty channel the Send button is disabled but drawn dark, like an active one. The agent's ask
-box draws its disabled Send grey. The two composers disagree.
-
-Done when every disabled Send looks the same, and different from an active one.
-
 ### K-130: The title bar stays on the section in an agent session
 
 Status: Idea. Found on 2026-12-08 in a hands-on review of the desktop app.
@@ -666,3 +657,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-101: The usage chip says in the log when Claude Code stops sending its windows, and a test checks the installed release (D-190) | #508 |
 | K-80: The owner's agent keeps a run's merged pull request for 90 days and looks every 10 minutes for a merged pull request that reverts it; the owner's page then sets the card to `Open: reverted by repo#N` (D-218) | #513 |
 | K-96: A run's progress, how a question ended and a setup answer are quiet sync messages: no unread count, badge or Bark ring (D-139, D-020) | #511 |
+| K-129: A disabled Send fades to the same 0.45 in a channel and in the agents' box, so an empty box never looks pressable (D-159) | #526 |
