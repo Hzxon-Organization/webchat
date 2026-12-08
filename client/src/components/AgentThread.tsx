@@ -4,7 +4,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type K
 import { FILE_EXTENSIONS, FILE_TYPE_LIST, LIMITS, listsFiles, switchesSetup, takesControls, takesFiles, type RunRequest, type SessionEventDTO, type UserDTO } from '../../../shared/types';
 import { blockedBy, folderName, THREAD_STATE, threadProject, useAgentChat, WAKE, type Seat, type Thread } from '../agents';
 import { KIND_NAMES } from '../board';
-import { answerPermit, askClone, askFiles, askFix, cancelRun, discardMessage, loadSteps, retryMessage, saveDraft, tellAgent } from '../chat';
+import { answerPermit, askClone, askFiles, askFix, cancelRun, discardMessage, loadSteps, retryMessage, saveDraft, tellAgent, tooLong } from '../chat';
 import type { ChatMessage } from '../e2ee/keyring';
 import { actions, useAppState } from '../store';
 import { Banner } from '../ui/Banner';
@@ -80,9 +80,8 @@ export function Box(props: {
 }) {
   const { name, placeholder, onSend, stop, commands, files, onWant, model, pill, attach } = props;
   const [text, edit] = useDraft(name);
-  // The box keeps a paste that is too long and says so: one cut to fit would send words its owner never saw go (K-133).
-  const over = text.length - LIMITS.messageLength;
-  const canSend = props.canSend && over <= 0;
+  const long = tooLong(text);
+  const canSend = props.canSend && !long;
   const input = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const [attached, setAttached] = useState<Attachment[]>([]);
@@ -161,7 +160,7 @@ export function Box(props: {
       </List>
     )}
     {problem && <Banner status="warning" title={problem} />}
-    {over > 0 && <Banner status="warning" title={`This is ${over.toLocaleString('en')} characters too long to send. Shorten it, or send it in parts.`} />}
+    {long && <Banner status="warning" title={long} />}
     {attached.map((a, i) => (
       <AttachmentChip key={i} attachment={a} onRemove={() => setAttached(attached.filter((x) => x !== a))} />
     ))}

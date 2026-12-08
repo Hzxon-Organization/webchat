@@ -592,6 +592,7 @@ export function readRun(raw: Record<string, unknown> | undefined): RunDTO | unde
   const run: RunReport = { kind, request: raw.request };
   const note = short(raw.note, LIMITS.runNoteLength);
   if (note) run.note = note;
+  if (raw.more === true) run.more = true;
   const branch = short(raw.branch, LIMITS.branchLength);
   if (branch) run.branch = branch;
   const pull = raw.pull as { repo?: unknown; number?: unknown } | undefined;

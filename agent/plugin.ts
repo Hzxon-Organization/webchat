@@ -1834,9 +1834,9 @@ export class Plugin {
     // GitHub login, so a review of theirs and a note the agent's harness left look the same (D-105, D-167).
     if (notes.length) {
       const names = [...new Set(notes.map((n) => n.author))].join(', ');
-      const text = `${names} asked for changes on ${pull.pull.repo}#${pull.pull.number}:\n\n${notes.map((n) => `- ${n.author}: ${n.text}`).join('\n')}`.slice(0, LIMITS.messageLength);
+      const text = `${names} asked for changes on ${pull.pull.repo}#${pull.pull.number}:\n\n${notes.map((n) => `- ${n.author}: ${n.text}`).join('\n')}`;
       const shown = await this.runs!.report(pull.taken, { kind: 'review', note: `${names} asked for changes`, pull: pull.pull }, text);
-      // The go runs this text, as the report showed it, cut where it was cut.
+      // The go runs this text, as the report showed it.
       pull.waiting = [...(pull.waiting ?? []), { report: shown.id, line: `review from ${names}`, details: text }];
       await this.saveWatched();
     }

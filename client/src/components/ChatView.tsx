@@ -5,7 +5,7 @@ import { FILE_EXTENSIONS, FILE_TYPE_LIST, GROUPS, isPhotoType, LIMITS, RUN_PICKU
 import { mentioned, ownAgents, seatFor } from '../agents';
 import { firstEmoji } from '../chatText';
 import { holdReloadWhile } from '../build';
-import { cancelRun, discardMessage, loadDraft, loadOlder, quoteOf, react, retryMessage, saveDraft, sendFile, sendMessage, setMuted } from '../chat';
+import { cancelRun, discardMessage, loadDraft, loadOlder, quoteOf, react, retryMessage, saveDraft, sendFile, sendMessage, setMuted, tooLong } from '../chat';
 import { downloadFile, formatSize, isExpired, openFile, prepareFile, RefusedFileError, type Attachment } from '../files';
 import type { ChatConversation, ChatMessage } from '../e2ee/keyring';
 import { actions, chatTitle, otherMemberId, senderName, store, useAppState, type MessageReactions, type State } from '../store';
@@ -259,12 +259,21 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
   // Only the agent the request names reports on it, so nobody else can mark it done.
   const { reports, shown } = useMemo(() => {
     const reports = new Map<number, RunReport>();
+    // The start of a report too long for one message, which came ahead of it (D-222).
+    const ahead = new Map<number, string>();
     const shown: ChatMessage[] = [];
     for (const m of messages) {
       const report = m.run?.kind === 'request' || m.run?.kind === 'cancel' || m.run?.kind === 'fix' || m.run?.kind === 'clone' ? null : m.run;
       const request = report ? byId.get(report.request)?.run : null;
-      if (report && request?.kind === 'request' && request.runtime === m.senderId) reports.set(report.request, report);
-      else shown.push(m);
+      if (!report || request?.kind !== 'request' || request.runtime !== m.senderId) {
+        shown.push(m);
+        continue;
+      }
+      const words = (ahead.get(report.request) ?? '') + m.text;
+      ahead.delete(report.request);
+      if (report.more) ahead.set(report.request, words);
+      // The card shows a report's words whole, which only its text holds: its note may be cut.
+      else reports.set(report.request, report.note ? { ...report, note: words } : report);
     }
     return { reports, shown: filter ? shown.filter((m) => m.text.toLowerCase().includes(filter)) : shown };
   }, [messages, byId, filter]);
@@ -883,6 +892,7 @@ export function useDraft(name: number | string) {
 
 function Composer({ conversationId, addressee, blockedReason, replyTo, onCancelReply, dropped }: ComposerProps) {
   const [text, edit] = useDraft(conversationId);
+  const long = tooLong(text);
   const [urgent, setUrgent] = useState(false);
   const filesOn = useAppState((s) => s.files);
   const [attachment, setAttachment] = useState<Attachment | null>(null);
@@ -923,7 +933,7 @@ function Composer({ conversationId, addressee, blockedReason, replyTo, onCancelR
   }
 
   function submit() {
-    if ((!text.trim() && !attachment) || blockedReason) return;
+    if ((!text.trim() && !attachment) || blockedReason || long) return;
     // The file goes as a message of its own, before the text that comes with it. The urgency and the
     // quote go with the text, or with the file when it comes alone.
     const alone = !text.trim();
@@ -965,6 +975,7 @@ function Composer({ conversationId, addressee, blockedReason, replyTo, onCancelR
   return (
     <footer className="composer">
       {blockedReason && <Banner status="warning" title={blockedReason} />}
+      {long && <Banner status="warning" title={long} />}
       {replyTo && (
         <div className="composer-reply">
           <Quote quote={quoteOf(replyTo)} original={replyTo} />
@@ -1015,7 +1026,6 @@ function Composer({ conversationId, addressee, blockedReason, replyTo, onCancelR
           ref={input}
           rows={1}
           value={text}
-          maxLength={LIMITS.messageLength}
           aria-label="Message"
           placeholder={`Message ${addressee}`}
           onChange={(e) => edit(e.target.value)}
@@ -1034,7 +1044,7 @@ function Composer({ conversationId, addressee, blockedReason, replyTo, onCancelR
           aria-label="Send"
           title="Send"
           onClick={submit}
-          disabled={(!text.trim() && !attachment) || blockedReason !== null}
+          disabled={(!text.trim() && !attachment) || blockedReason !== null || !!long}
         >
           <ArrowUpIcon width={18} height={18} />
         </button>

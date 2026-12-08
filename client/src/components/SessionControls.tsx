@@ -4,9 +4,9 @@
 // with the next reply; picking another harness asks the session for a summary, which the user
 // reads and may edit before the new session starts from it.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { LIMITS, type PermissionMode, type UserDTO } from '../../../shared/types';
+import type { PermissionMode, UserDTO } from '../../../shared/types';
 import type { Thread } from '../agents';
-import { tellAgent } from '../chat';
+import { tellAgent, tooLong } from '../chat';
 import type { ChatMessage } from '../e2ee/keyring';
 import { TextArea } from '../ui/TextArea';
 import styles from './Agents.module.css';
@@ -199,13 +199,14 @@ export function Summary({ thread, message }: { thread: Thread; message: ChatMess
         rows={6}
         value={text}
         disabled={!open}
-        onChange={(v) => setText(v.slice(0, LIMITS.messageLength))}
+        description={tooLong(text)}
+        onChange={setText}
       />
       {open && (
         <button
           type="button"
           className="btn btn-primary"
-          disabled={!text.trim()}
+          disabled={!text.trim() || !!tooLong(text)}
           onClick={() =>
             void tellAgent(thread.conversationId, thread.root, 'reply', `Hand over to ${to}`, {
               handover: { harness, summary: text, ...(own !== undefined && { own }) },

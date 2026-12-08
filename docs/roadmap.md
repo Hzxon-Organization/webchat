@@ -611,4 +611,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | R-105: The Coding agents sidebar lists one team or project at a time, picked in its head, with its sessions under Working, Done and Settled (D-219) | #536 |
 | D-220: A release job stuck in the queue gets its run cancelled and rerun by a watchdog job and `unstick.yml` | #537 |
 | K-132: `test/keep.test.ts` turns git's auto maintenance off, so no detached repack writes into its folder while the test removes it | #553 |
-| K-133: A run's report reaches its owner whole, in as many messages as it takes, and the agents' box keeps a paste that is too long and says so instead of cutting it (D-222) | #554 |
+| K-133: A run's report reaches its owner whole, in the pane and on the chat's run card, in as many messages as it takes, and a message box keeps a text that is too long and says so instead of cutting it (D-222) | #554 |

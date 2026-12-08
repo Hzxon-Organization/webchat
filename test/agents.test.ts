@@ -120,6 +120,9 @@ describe('Conversations with an agent in client/src/agents.ts (D-102, D-103)', (
     const go = sayRun(ME, { kind: 'fix', request: request.id, sentAt: 2 });
     const ended = sayRun(AGENT, { kind: 'ended', request: request.id, note: 'it was merged' });
     assert.equal(state(claimed, done).state, 'draft');
+    // A report too long for one message shows as one, and moves the state only at its end (K-133).
+    const [ahead, asks] = [{ ...sayRun(AGENT, { kind: 'note', request: request.id, more: true }), text: 'Before I start, ' }, { ...sayRun(AGENT, { kind: 'planned', request: request.id }), text: 'I ask you.' }];
+    assert.deepEqual([state(claimed, ahead).state, state(claimed, ahead, asks).messages.map((m: { text: string }) => m.text), state(claimed, ahead, asks).state], ['working', ['', '', 'Before I start, I ask you.'], 'planned']);
     assert.equal(state(claimed, done, review).state, 'waiting');
     assert.equal(state(claimed, done, review, go).state, 'working');
     assert.equal(state(claimed, done, ended).state, 'done');

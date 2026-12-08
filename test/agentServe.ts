@@ -211,12 +211,14 @@ export default function serveTests(w: World) {
         // A teammate's review waits for Alice's go, with the comments in full, and so does hers: the
         // agent pushes with her own GitHub login, `alice`, so GitHub cannot tell its notes from hers (D-105, D-167).
         const at = new Date().toISOString();
-        const reviewed = { reviews: [{ author: { login: 'bob' }, body: 'Please rename sum.', submittedAt: at }, { author: { login: 'alice' }, body: 'And keep it short.', submittedAt: at }], updatedAt: at };
+        // Longer than a chat message, so a cut would show (K-133).
+        const short = `And keep it short. ${'No helper for one call. '.repeat(200)}That is all.`;
+        const reviewed = { reviews: [{ author: { login: 'bob' }, body: 'Please rename sum.', submittedAt: at }, { author: { login: 'alice' }, body: short, submittedAt: at }], updatedAt: at };
         await fs.writeFile(ghState, JSON.stringify({ ...gh, pulls: [{ ...gh.pulls[0], view: reviewed }] }));
         await plugin.pollPulls();
         assert.equal((await turns()).length, 3, 'nothing runs before the go, not even for her own review');
         const [review] = (await w.alice.sync()).filter((m) => m.senderId === agent.id && m.content?.run?.kind === 'review');
-        assert.equal(review?.content?.text, 'bob, alice asked for changes on acme/app#1:\n\n- bob: Please rename sum.\n- alice: And keep it short.');
+        assert.equal(review?.content?.text, `bob, alice asked for changes on acme/app#1:\n\n- bob: Please rename sum.\n- alice: ${short}`, 'every word of the reviews');
         // A go without the review runs only Alice's words, and none of Bob's text she did not approve.
         await w.alice.send(general, { text: 'Let the agent fix it', run: { kind: 'fix', request: asked, review: review!.id, note: 'Call it add.', sentAt: Date.now() } });
         await withEnv({ FAKE_CLAUDE_ANSWER: JSON.stringify({ outcome: 'done', note: 'Renamed.' }) }, async () => (await checkIn()).handled);
@@ -1224,7 +1226,7 @@ export default function serveTests(w: World) {
         const question = `Should a sum round once, at the total? ${'Each row rounds today. '.repeat(60)}Or not at all?`;
         const asking = { FAKE_CLAUDE_CHECK: JSON.stringify({ outcome: 'ask', note: question, sources: { files: ['sum.js'], decisions: [], cards: ['K-7'], pulls: [] }, plan }) };
         const planned = await runK7(asking);
-        assert.deepEqual(planned.said.map((r) => r.run.kind), ['claimed', 'note', 'planned'], 'what one message cannot hold goes ahead of the report');
+        assert.deepEqual(planned.said.map((r) => [r.run.kind, r.run.more]), [['claimed', undefined], ['note', true], ['planned', undefined]], 'what one message cannot hold goes ahead of the report, marked');
         assert.equal(planned.said.slice(1).map((r) => r.text).join(''), `Before I start K-7, I ask you: ${question}\n\nMy plan: ${plan}\n\nAnswer, or say go.`, 'the owner reads every word of the question and the plan');
         assert.ok(planned.said.at(-1)!.run.note?.endsWith('…'), "the chat's card keeps a line that says it is cut");
         const [planCheck] = (await turns()).slice(turnsBeforePlan);

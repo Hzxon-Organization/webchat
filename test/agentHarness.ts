@@ -10,8 +10,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { claudeArgs, claudeHarness, claudeSettings, claudeText, restrictedSettings, sandboxProblem } from '../agent/claude.ts';
 import { codexHarness } from '../agent/codex.ts';
 import { partialReply, type Ask, type Harness, type Reply, type Turn } from '../agent/harness.ts';
-import type { SessionAboutDTO, SessionEventDTO } from '../shared/types.ts';
-import { clip, parts } from '../agent/drafts.ts';
+import { LIMITS, type SessionAboutDTO, type SessionEventDTO } from '../shared/types.ts';
+import { clip, draftOf, parts } from '../agent/drafts.ts';
 import { worktreeGit } from '../agent/bench.ts';
 import { FAKE_CLAUDE, FAKE_CODEX } from './fakes.ts';
 import pkg from '../package.json' with { type: 'json' };
@@ -56,6 +56,14 @@ test('cuts a long plan after its last whole line and marks the cut, and leaves a
   assert.ok(cut.length <= 1000 && cut.endsWith('again…'), cut.slice(-20));
   assert.ok(steps.startsWith(cut.slice(0, -1) + '\n'), 'only whole lines stay');
   assert.equal(clip(`${'word '.repeat(300)}`, 1000), `${'word '.repeat(199)}word…`, 'with no line break it cuts at a space');
+});
+
+test('marks a draft body longer than a card may be, and leaves one that fits as it is (K-133)', () => {
+  const body = (text: string) => draftOf({ kind: 'issue', title: 'Sums', body: text }, {}, new Set())!.body;
+  const fits = 'word '.repeat(LIMITS.docSectionLength / 5).trim();
+  assert.equal(body(fits), fits);
+  const cut = body(`${fits} and more`);
+  assert.ok(cut.length <= LIMITS.docSectionLength && cut.endsWith('…'), cut.slice(-20));
 });
 
 test('cuts an answer into messages after line breaks, never inside a surrogate pair', () => {

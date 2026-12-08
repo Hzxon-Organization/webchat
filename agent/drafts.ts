@@ -81,8 +81,8 @@ export function draftOf(raw: Record<string, unknown> | undefined, seen: NonNulla
   const card = seen[replaced];
   // A change keeps its card's own kind.
   const kind = card ? (replaced[0] as CardDraftDTO['kind']) : asked;
-  // A card's limit, not a message's: each draft is a message of its own, sized for a full card.
-  const body = raw.body.trim().slice(0, LIMITS.docSectionLength);
+  // A card's limit, not a message's: each draft is a message of its own, sized for a full card. A longer one says it is cut (D-222).
+  const body = clip(raw.body, LIMITS.docSectionLength);
   const checked = checkedOf(raw);
   const related = (Array.isArray(raw.related) ? raw.related : []).flatMap((r) => {
     const id = line(r?.id, 120);

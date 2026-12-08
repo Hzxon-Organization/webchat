@@ -76,6 +76,8 @@ export interface RunReport {
   request: number;
   /** What happened, in a line. */
   note?: string;
+  /** On a "note": its text is the start of the next report's, which was too long for one message (D-222). */
+  more?: true;
   /** For a run that is done: the branch it left, and the pull request it opened. */
   branch?: string;
   pull?: { repo: string; number: number };

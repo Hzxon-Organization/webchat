@@ -175,12 +175,13 @@ export class Runs {
 
   /**
    * The text is what the owner reads, so it goes whole, in messages as long as an agent's may be
-   * (D-124): what one cannot hold goes ahead of the report as notes, which move no state. The
-   * report's note is only the line on the chat's card, so it alone may be cut, and says so (D-222).
+   * (D-124): what one cannot hold goes ahead of the report as notes marked `more`, which move no
+   * state and which the page joins to it. The report's note only says the report has words: pages
+   * show the text, so the note alone may be cut, to what a reader keeps (D-222).
    */
   async report(taken: TakenRequest, reply: Omit<RunReport, 'request'>, text: string) {
     const said = parts(text, LIMITS.docSectionLength);
-    for (const part of said.slice(0, -1)) await this.client.send(taken.conversation, { text: part, run: { kind: 'note', request: taken.message } });
+    for (const part of said.slice(0, -1)) await this.client.send(taken.conversation, { text: part, run: { kind: 'note', request: taken.message, more: true } });
     return this.client.send(taken.conversation, { text: said.at(-1)!, run: { ...reply, ...(reply.note && { note: clip(reply.note, LIMITS.runNoteLength) }), request: taken.message } });
   }
 }
