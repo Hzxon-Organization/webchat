@@ -120,6 +120,9 @@ export function startable(card: Card, name: string) {
   return !!card.kind && !card.waits && !checkBlock(card) && (lane === 'ready' || (lane === 'open' && card.owner === undefined) || card.status === `Running: ${name}`);
 }
 
+/** Whether an opened card offers a run: not an owned card still open, which runs only once its owner marks it ready. */
+export const offersRun = (card: Pick<Card, 'status' | 'owner'>) => !(laneOf(card.status) === 'open' && card.owner !== undefined);
+
 /** What a waiting card's face says: the cards its After line names that are not Done or Fixed (R-048). */
 export const waitingFace = (waits: Waits) => `${WAITS}${waits.on.join(', ')}`;
 

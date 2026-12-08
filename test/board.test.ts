@@ -8,7 +8,7 @@ import { LIMITS, type CardAskDTO, type PromptDTO } from '../shared/types.ts';
 const clientBoard = '../client/src/board.ts';
 const sharedBoard = '../shared/board.ts';
 
-const { afterWarnings, cardRuns, cardTemplate, statusMove, standsAt, waitsFor, waitingFace, GOING, draftGroup, duplicates, fitsPrompt, idOf, moved, needsYou, otherRun, runnerOf, startable, takeable, unchecked, checkChip, withChecked, workingStatus } = await import(clientBoard);
+const { afterWarnings, cardRuns, cardTemplate, statusMove, standsAt, waitsFor, waitingFace, GOING, draftGroup, duplicates, fitsPrompt, idOf, moved, needsYou, otherRun, runnerOf, startable, offersRun, takeable, unchecked, checkChip, withChecked, workingStatus } = await import(clientBoard);
 const { cardOf, cardsOf, cardSections, cardText, checkBlock, groupOf, keepReviews, parseCard, standing, usernamesOf, withReviews, withStatus } = await import(sharedBoard);
 
 const section = (id: string, text: string) => ({ id, text, pos: 1, failed: false });
@@ -392,6 +392,12 @@ describe('A card waits for the cards its After line names (R-048)', async () => 
   const me = { id: 1, username: 'ann', displayName: 'Ann' };
   const board = (...texts: string[]) => cardsOf(texts.map((t, i) => ({ id: `s${i}`, text: t, pos: i, failed: false })), [1], { 1: 'ann' });
   const byId = (cards: any[], id: string): any => cards.find((c) => c.cardId === id);
+
+  test('an owned card still open offers no run, since only a Ready one starts', () => {
+    assert.equal(offersRun({ status: 'Open', owner: 2 }), false, 'its brief could not start');
+    assert.equal(offersRun({ status: 'Open', owner: undefined }), true, 'an imported card runs from open');
+    assert.equal(offersRun({ status: 'Ready', owner: 2 }), true);
+  });
 
   test('a card that waits cannot be picked or run, and can once the card it names is Done or Fixed', () => {
     const waiting = board('### K-12: Totals type\n\nStatus: Ready.', '### R-30: Sync it\n\nStatus: Open.', '### K-7: Sums\n\nStatus: Ready.\n\nAfter: K-12, R-30\n\nWhy: it uses the type.');

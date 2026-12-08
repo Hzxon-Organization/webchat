@@ -26,6 +26,12 @@ export function seatsOf(agent: UserDTO, linked: string[]) {
   return repos.filter((repo, i) => repos.findIndex((r) => r.toLowerCase() === repo.toLowerCase()) === i).flatMap((repo) => seatFor(agent, repo) ?? []);
 }
 
+/** Why a brief has no seat. An agent in the team has none while the team links no repository and the agent has no folder of one. */
+export const noSeat = (inTeam: boolean, isOwner: boolean) =>
+  inTeam
+    ? `This team links no GitHub repository, so your agent has nowhere to work. ${isOwner ? 'Link one' : 'Ask the team’s owner to link one'}, then start.`
+    : 'Your agent is not in this team. Add it under the team’s people, then start.';
+
 export function AgentBrief({ brief }: { brief: NonNullable<State['agentBrief']> }) {
   const docs = useAppState((s) => s.docs);
   const conversations = useAppState((s) => s.conversations);
@@ -63,13 +69,9 @@ export function AgentBrief({ brief }: { brief: NonNullable<State['agentBrief']> 
   const others = [...new Set(held.map((d) => by(d.authorId)).filter((n): n is string => n !== null))];
   // The agent must be in the card's project to read it. It runs in a repository the project links, or one it has a folder for.
   const members = projects[brief.projectId]?.memberIds;
-  const inProject = useMemo(
-    () =>
-      ownAgents(users, meId)
-        .filter((agent) => members?.includes(agent.id))
-        .flatMap((agent) => seatsOf(agent, linked)),
-    [users, meId, members, linked],
-  );
+  const mine = useMemo(() => ownAgents(users, meId).filter((agent) => members?.includes(agent.id)), [users, meId, members]);
+  const inProject = useMemo(() => mine.flatMap((agent) => seatsOf(agent, linked)), [mine, linked]);
+  const isOwner = projects[brief.projectId]?.ownerId === meId;
   const manyRepos = new Set(inProject.map((s) => s.repo.toLowerCase())).size > 1;
   const can = (s: Seat) => s.online && runsCards(s.protocol);
   const seat = inProject.find((s) => seatKey(s) === picked) ?? inProject.find(can) ?? inProject[0];
@@ -97,7 +99,7 @@ export function AgentBrief({ brief }: { brief: NonNullable<State['agentBrief']> 
       loaded.card.owner === undefined
         ? 'Only an open or Ready card runs.'
         : 'Only a Ready card runs, and only its owner marks it ready.';
-  else if (!seat) blocked = 'Your agent is not in this team. Add it under the team’s people, then start.';
+  else if (!seat) blocked = noSeat(mine.length > 0, isOwner);
   else if (!seat.online) blocked = `${asleep(seat.lastSeen)}. ${WAKE}`;
   else if (!runsCards(seat.protocol))
     blocked = `${short(seat.repo)} can’t take cards yet. Link a coding agent in Agent settings, then add its folder with Choose… in New project in the agents window, which you approve here. Running webchat-agent status says what is missing.`;
@@ -184,7 +186,19 @@ export function AgentBrief({ brief }: { brief: NonNullable<State['agentBrief']> 
                 Your machine has no copy of {short(seat.repo)} yet. Your agent asks you before it clones it.
               </p>
             )}
-            {blocked && <Banner status="warning" title={blocked} />}
+            {blocked && (
+              <Banner
+                status="warning"
+                title={blocked}
+                endContent={
+                  !seat && mine.length > 0 && isOwner && (
+                    <button type="button" className="btn btn-secondary sm" onClick={() => actions.setReposFor(brief.projectId)}>
+                      Link a repository
+                    </button>
+                  )
+                }
+              />
+            )}
             <div className="agents-draft-actions">
               <button type="button" className="btn btn-primary" disabled={!!blocked || busy} onClick={() => void start()}>
                 Start
