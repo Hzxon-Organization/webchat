@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.35.3](https://github.com/Hzxon-Organization/webchat/compare/v0.35.2...v0.35.3) (2026-12-08)
+
+
+### Features
+
+* **agents:** Make agent replies easy to read ([#555](https://github.com/Hzxon-Organization/webchat/issues/555)) ([b45565e](https://github.com/Hzxon-Organization/webchat/commit/b45565ef23a3e273be29285a4f1e2a0965a869fd))
+* **github:** Show Draft, Ready and Merged lanes ([#552](https://github.com/Hzxon-Organization/webchat/issues/552)) ([14faeb8](https://github.com/Hzxon-Organization/webchat/commit/14faeb88d42fa517fb1e66962384d86db88662ca))
+
+
+### Bug Fixes
+
+* **agents:** Send an agent's words whole ([#554](https://github.com/Hzxon-Organization/webchat/issues/554)) ([193ea76](https://github.com/Hzxon-Organization/webchat/commit/193ea769c35ea64b314a4e1865d7408e20449949))
+
 ## [0.35.2](https://github.com/Hzxon-Organization/webchat/compare/v0.35.1...v0.35.2) (2026-12-08)
 
 
