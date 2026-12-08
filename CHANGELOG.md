@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.35.2](https://github.com/Hzxon-Organization/webchat/compare/v0.35.1...v0.35.2) (2026-12-08)
+
+
+### Features
+
+* **agents:** Ask before a card run only on doubt ([#549](https://github.com/Hzxon-Organization/webchat/issues/549)) ([a8eceb3](https://github.com/Hzxon-Organization/webchat/commit/a8eceb3f0436b9112eaaf9535f6a9331f4bc3345))
+* **agents:** Keep card form replies short ([#546](https://github.com/Hzxon-Organization/webchat/issues/546)) ([3d5a5d9](https://github.com/Hzxon-Organization/webchat/commit/3d5a5d91aa9e08e18ae32fe13171fc1f2523107f))
+* **agents:** Pin Settled to the sidebar bottom ([#541](https://github.com/Hzxon-Organization/webchat/issues/541)) ([7c10ce5](https://github.com/Hzxon-Organization/webchat/commit/7c10ce5edfb74e06b732ecfaed857c4cb0a88f48))
+* **board:** Show a check as a verdict and its sources ([#548](https://github.com/Hzxon-Organization/webchat/issues/548)) ([0ca66f8](https://github.com/Hzxon-Organization/webchat/commit/0ca66f8467d9df97b3967ccda436a382a12f2dc4))
+
+
+### Bug Fixes
+
+* **agents:** Hide raw output in the agent pane ([#547](https://github.com/Hzxon-Organization/webchat/issues/547)) ([934fd27](https://github.com/Hzxon-Organization/webchat/commit/934fd27274ff84f11281984f3daf54dc4242111b))
+* **agents:** Keep the attach button bottom-left ([#540](https://github.com/Hzxon-Organization/webchat/issues/540)) ([72deb7b](https://github.com/Hzxon-Organization/webchat/commit/72deb7b6b998e372541370be3422eab3289bd329))
+* **github:** Refresh the PR board when a card arrives ([#545](https://github.com/Hzxon-Organization/webchat/issues/545)) ([c4b8717](https://github.com/Hzxon-Organization/webchat/commit/c4b87173bc11573ab22876e769c7ec4dacc1fffe))
+
 ## [0.35.1](https://github.com/Hzxon-Organization/webchat/compare/v0.35.0...v0.35.1) (2026-12-08)
 
 
