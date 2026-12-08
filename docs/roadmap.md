@@ -193,6 +193,87 @@ itself to the next one.
 Until then the Mac app does not use Squirrel.Mac: it asks, then runs the release's install line
 (R-084, D-183). A signed app could go back to updating in place.
 
+### K-123: The new card form's Done looks ready but saves nothing until a check
+
+Status: Idea. Found on 2026-12-08 in a hands-on review of the desktop app.
+
+A card typed by hand needs a clear check before it goes on the board (D-194). The form still shows
+Done as its primary button. Pressing it only shows "No agent's check read this card as it is. Ask
+your agent to check it again." The form does not say how to ask, and nothing starts a check.
+
+Done when the form says a check comes first, offers one press that asks the agent to check the card
+as written, and shows Done as unavailable until a clear check holds.
+
+### K-124: A card check cannot read the code the owner's agent already has
+
+Status: Idea. Found on 2026-12-08 in a hands-on review of the desktop app.
+
+The reviewer's agent had a project on `~/dev/projects/webChat`. A card check on their team's board
+still said no repository was linked, so it could not read the README. A team links code only
+through the GitHub App (D-050, D-191), and nothing on the board or in the check's answer says so.
+
+Done when a check with no linked repository says how to link one, or the board shows the team's
+linked repositories and a way to add one.
+
+### K-125: A new project shows in the list before Create, under another name
+
+Status: Idea. Found on 2026-12-08 in a hands-on review of the desktop app.
+
+In New project, picking a folder put a project named after the folder (`webChat`) in the sidebar
+while the dialog was still open. After Create it took the typed name (`webchat`). The ask box then
+showed both names side by side, one for the project and one for the folder.
+
+Done when a project appears only after Create, and the ask box names a project once when its one
+folder has the same name.
+
+### K-126: The ask box shows no model button right after pairing
+
+Status: Idea. Found on 2026-12-08 in a hands-on review of the desktop app.
+
+The first ask box after pairing showed the team, the agent and the shield, but no model button. The
+new card form's agent panel, opened later, showed "Opus 5.5 Medium". `button` from `useStartPick`
+in `AgentsView.tsx` is likely unset until the agent lists its harnesses.
+
+Done when the ask box shows the model button, or a placeholder for it, from the first ask.
+
+### K-127: The permission mode hides while a reply runs
+
+Status: Idea. Found on 2026-12-08 in a hands-on review of the desktop app.
+
+The reviewer picked Plan first and sent a question. While the reply ran, the chips under the box
+showed only the folder and the agent. The mode came back as "Plan" once the reply ended. The owner
+cannot see what the running session may do.
+
+Done when the mode chip stays in view, read-only if it must, while a reply runs.
+
+### K-128: Pairing says connected while the sidebar says starting
+
+Status: Idea. Found on 2026-12-08 in a hands-on review of the desktop app.
+
+After Approve, the dialog's last step said "Reviewer's agent connected". Behind it the sidebar
+said "Your agent is starting…" for a few seconds before it said Online.
+
+Done when the last step waits for the agent's first check-in, or says it is still starting.
+
+### K-129: A channel's empty Send button looks pressable
+
+Status: Idea. Found on 2026-12-08 in a hands-on review of the desktop app.
+
+In an empty channel the Send button is disabled but drawn dark, like an active one. The agent's ask
+box draws its disabled Send grey. The two composers disagree.
+
+Done when every disabled Send looks the same, and different from an active one.
+
+### K-130: The title bar stays on the section in an agent session
+
+Status: Idea. Found on 2026-12-08 in a hands-on review of the desktop app.
+
+In a channel or the board, the desktop title bar names the place, such as "#general" or "Review
+team · Board". In an agent session it stays "Coding agents", and the session's name shows only in
+the breadcrumb below it.
+
+Done when the title bar names the open session, as it names a channel.
+
 ## Open questions
 
 ### Q-2: One community per deployment?
