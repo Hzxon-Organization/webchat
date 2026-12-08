@@ -228,6 +228,7 @@ export function AgentThread({
   seat,
   agentId,
   inForm,
+  filling,
   rail,
   panel,
   folder,
@@ -239,6 +240,8 @@ export function AgentThread({
   agentId: number;
   /** In the new card form, its box asks for the draft with the form's fields as they stand (R-071). */
   inForm?: (text: string, choice: Choice) => Promise<unknown>;
+  /** The draft the new card form's fields show, by client id, which the thread leaves out (R-071). */
+  filling?: string | null;
   /** What the pane shows beside the timeline: what the session runs with (R-072), or its card (R-104). */
   rail?: ReactNode;
   /** Reads as a run's panel beside its card: a heading with where it stands, and each message as a step, not a bubble (R-047). */
@@ -355,6 +358,9 @@ export function AgentThread({
               </button>
             </div>
           );
+          if (filling && message.clientId === filling) {
+            return <div key={message.clientId ?? message.id}>{stepsBefore(i)}</div>;
+          }
           if (isCancel(message)) {
             return (
               <div key={message.clientId ?? message.id}>

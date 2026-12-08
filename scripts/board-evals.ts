@@ -70,10 +70,10 @@ async function check({ c, mode, kind }: Job) {
   try {
     const answer = await afterReads(await ask(false, brief), run ? [...DECISIONS, ...cards] : items.map((i) => i.text), again);
     const draft = formDrafts(draftsOf(answer.drafts, seen, new Set(Object.keys(seen))), 'R')[0];
-    // A form check that drafts nothing adds no card, so it blocks too, but records no verdict (D-194).
-    const got = run ? ({ holds: 'clear', stale: 'stale' }[String(answer.outcome)] ?? 'none') : draft ? (draft.verdict ?? 'none') : 'no draft';
     // Without related ids, a check names what it found in its words.
     const ids = draft ? (draft.related ?? []).map((r) => r.id) : [...new Set(String(run ? answer.note : answer.reply).match(/\b[DRKQ]-\d{1,6}\b/g))];
+    // A form check drafts nothing on an overlap and names it in its reply: a block with a verdict. One that names nothing has none (D-194).
+    const got = run ? ({ holds: 'clear', stale: 'stale' }[String(answer.outcome)] ?? 'none') : draft ? (draft.verdict ?? 'none') : ids.length ? 'no draft' : 'none';
     const limit = rounds === 2 && strings(answer.read).length + strings(answer.search).length > 0;
     return { got, ids, rounds, limit, bytes, tokens, answer };
   } catch (error) {
@@ -116,5 +116,5 @@ for (const kind of ['draft', 'run'] as const)
     const group = rows.filter((r) => r.kind === kind && r.mode === mode);
     const count = (outcome: string) => group.filter((r) => r.outcome === outcome).length;
     if (!group.length) continue;
-    console.log(`| ${kind} | ${mode} | ${group.length} | ${count('miss')} | ${count('wrong block')} | ${group.filter((r) => r.got === 'none' || r.got === 'no draft').length} | ${count('error')} | ${group.reduce((n, r) => n + r.found, 0)}/${group.reduce((n, r) => n + r.c.related.length, 0)} | ${group.reduce((n, r) => n + r.rounds, 0)} | ${group.filter((r) => r.limit).length} | ${mean(group.map((r) => r.bytes))} | ${mean(group.map((r) => r.tokens))} |`);
+    console.log(`| ${kind} | ${mode} | ${group.length} | ${count('miss')} | ${count('wrong block')} | ${group.filter((r) => r.got === 'none').length} | ${count('error')} | ${group.reduce((n, r) => n + r.found, 0)}/${group.reduce((n, r) => n + r.c.related.length, 0)} | ${group.reduce((n, r) => n + r.rounds, 0)} | ${group.filter((r) => r.limit).length} | ${mean(group.map((r) => r.bytes))} | ${mean(group.map((r) => r.tokens))} |`);
   }
