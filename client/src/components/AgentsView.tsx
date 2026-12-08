@@ -30,17 +30,23 @@ import { actions, useAppState } from '../store';
 import { Banner } from '../ui/Banner';
 import { IconButton } from '../ui/IconButton';
 import { Menu, MenuItem } from '../ui/Menu';
-import { BackIcon, BellIcon, CloseIcon, FolderIcon, NewChatIcon, PanelRightIcon, PlusIcon, SearchIcon, UsersIcon, DownIcon, BoardIcon, MoreIcon } from './icons';
+import { BackIcon, BellIcon, CloseIcon, FolderIcon, NewChatIcon, PanelRightIcon, PlusIcon, SearchIcon, UsersIcon, DownIcon, BoardIcon, CardIcon, MoreIcon } from './icons';
 import { AgentBrief } from './AgentBrief';
 import { Avatar } from './Avatar';
 import { AgentDialog } from './AgentDialog';
 import { AgentAsks } from './AgentAsks';
 import { AgentSetup } from './AgentSetup';
 import { AgentThread, Box, BranchIcon, useFileList } from './AgentThread';
+import { useNarrow } from './BoardParts';
+import { SessionCard } from './SessionCard';
+import { SessionDetails } from './SessionDetails';
 import { TerminalSessions } from './TerminalSessions';
 import { NewProject } from './NewProject';
 import { ModelButton, useStartPick } from './HarnessPicker';
 import { Popover, SetupButton } from './SessionControls';
+
+/** A part the right sidebar of a conversation shows. */
+type Rail = 'details' | 'card';
 
 /** States that wait for the user: a question, a review's go, a plan's go, or a draft to add. */
 const WAITS: ReadonlySet<Thread['state']> = new Set(['asking', 'waiting', 'planned']);
@@ -85,7 +91,15 @@ export function AgentsView() {
   };
   const shown = thread ? 'thread' : brief ? 'brief' : composing ? 'new' : null;
   const [width, setWidth] = useState(300);
-  const [railToggled, setRailToggled] = useState(false);
+  // The right sidebar of the open conversation: its card (R-104) or what it runs with (R-072).
+  const docs = useAppState((s) => s.docs);
+  const narrow = useNarrow();
+  const card = thread?.kind === 'card' ? threadCard(thread, docs, conversations) : undefined;
+  const hasDetails = !!thread && (!!thread.about || !!thread.steps?.length);
+  // A choice holds for the conversation it was made in. Any other opens with its card, or else its
+  // details; on a phone, where the sidebar takes the timeline's place, it opens closed.
+  const [picked, setPicked] = useState<{ root: string; rail: Rail | null }>();
+  const rail = picked && picked.root === thread?.root ? picked.rail : narrow ? null : card ? 'card' : hasDetails ? 'details' : null;
   const resize = (w: number) => setWidth(Math.max(220, Math.min(480, w)));
   const drag = (e: React.PointerEvent) => {
     e.preventDefault();
@@ -143,12 +157,15 @@ export function AgentsView() {
               agent={agentOf(thread)}
               space={projectsOf(spaces).find((p) => p.id === thread.workspace || p.also?.includes(thread.workspace!))?.title}
               onBack={back}
-              railToggled={railToggled} onRail={() => setRailToggled(!railToggled)} />
+              card={card}
+              hasDetails={hasDetails}
+              rail={rail}
+              onRail={(to) => setPicked({ root: thread.root, rail: rail === to ? null : to })}
+            />
             <AgentThread
               key={thread.root}
               thread={thread}
-              details
-              railToggled={railToggled}
+              rail={rail === 'card' && card ? <SessionCard docId={card.docId} section={card.section} /> : rail === 'details' && <SessionDetails thread={thread} />}
               seat={seatOf(thread)}
               folder={spaces.find((s) => s.id === thread.workspace)?.folder}
               agentId={conversations[thread.conversationId]?.members.find((m) => m.userId !== meId)?.userId ?? 0}
@@ -191,7 +208,9 @@ function ThreadHead({
   agent,
   space,
   onBack,
-  railToggled,
+  card,
+  hasDetails,
+  rail,
   onRail,
 }: {
   thread: Thread;
@@ -199,13 +218,14 @@ function ThreadHead({
   /** The title of the folder project (R-085) a chat with no team runs in. */
   space: string | undefined;
   onBack: () => void;
-  railToggled: boolean;
-  onRail: () => void;
+  card: ReturnType<typeof threadCard>;
+  hasDetails: boolean;
+  /** What the right sidebar shows now. */
+  rail: Rail | null;
+  /** Shows a part in the right sidebar, or hides the one that shows. */
+  onRail: (to: Rail) => void;
 }) {
-  const docs = useAppState((s) => s.docs);
-  const conversations = useAppState((s) => s.conversations);
   const projects = useAppState((s) => s.projects);
-  const card = thread.kind === 'card' ? threadCard(thread, docs, conversations) : undefined;
   const project = projects[card?.projectId ?? thread.project ?? -1];
   // Where it runs, as "Ann's laptop · Claude Code"; a proposal is its repository's.
   const title = threadTitle(thread);
@@ -227,7 +247,8 @@ function ThreadHead({
           Open card
         </button>
       )}
-      {thread.about && <IconButton variant="ghost" size="sm" className={`agents-rail-toggle${railToggled ? ' is-toggled' : ''}`} label="Show or hide details" icon={<PanelRightIcon width={16} height={16} />} onClick={onRail} />}
+      {hasDetails && <IconButton variant="ghost" size="sm" className={`agents-rail-toggle${rail === 'details' ? ' is-on' : ''}`} label="Show or hide details" aria-pressed={rail === 'details'} icon={<PanelRightIcon width={16} height={16} />} onClick={() => onRail('details')} />}
+      {card && <IconButton variant="ghost" size="sm" className={`agents-rail-toggle${rail === 'card' ? ' is-on' : ''}`} label="Show or hide the card" aria-pressed={rail === 'card'} icon={<CardIcon width={16} height={16} />} onClick={() => onRail('card')} />}
     </header>
   );
 }

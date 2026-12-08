@@ -315,7 +315,7 @@ export const threadTitle = (t: Thread) => (t.kind === 'card' ? t.messages[0]!.te
 export function threadCard(thread: Thread, docs: State['docs'], conversations: State['conversations']) {
   const run = thread.messages[0]!.run;
   const projectId = threadProject(thread, docs, conversations);
-  return run?.kind === 'request' && projectId ? { projectId, section: run.section } : undefined;
+  return run?.kind === 'request' && projectId ? { projectId, docId: run.docId, section: run.section } : undefined;
 }
 
 /**
