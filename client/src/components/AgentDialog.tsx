@@ -69,7 +69,7 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
   const [picked, setPicked] = useState<Set<number>>(() => new Set());
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<{ name: string; projects: string }>();
+  const [done, setDone] = useState<{ id: number; name: string; projects: string }>();
   const [note, setNote] = useState('');
   // The server's release names the files the line fetches. Without it, the line is left out.
   const [release, setRelease] = useState('');
@@ -173,7 +173,7 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
     try {
       const agent = await connectAgent(code, keys!, name.trim(), [...picked]);
       const joined = sorted.filter((p) => picked.has(p.id)).map((p) => p.name);
-      setDone({ name: agent.displayName, projects: joined.join(', ') || 'No team yet' });
+      setDone({ id: agent.id, name: agent.displayName, projects: joined.join(', ') || 'No team yet' });
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -182,6 +182,8 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
   }
 
   const step = done ? 2 : keys ? 1 : 0;
+  // The agent's first check-in sets lastSeen, the same state the sidebar reads (K-128).
+  const starting = done !== undefined && users[done.id]?.lastSeen == null;
   return (
     <Dialog
       title="Connect agent"
@@ -221,7 +223,7 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
       <div className="connect-body">
         {done ? (
           <>
-            <h3 className="connect-h is-title">{done.name} connected</h3>
+            <h3 className="connect-h is-title">{done.name} {starting ? 'is starting…' : 'connected'}</h3>
             <dl className="connect-summary" aria-label="What was set up">
               <dt>Name</dt>
               <dd>{done.name}</dd>
