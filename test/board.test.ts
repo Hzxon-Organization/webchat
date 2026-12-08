@@ -8,7 +8,7 @@ import { LIMITS, type CardAskDTO, type PromptDTO } from '../shared/types.ts';
 const clientBoard = '../client/src/board.ts';
 const sharedBoard = '../shared/board.ts';
 
-const { afterWarnings, cardRuns, cardTemplate, statusMove, standsAt, waitsFor, waitingFace, GOING, draftGroup, duplicates, fitsPrompt, idOf, moved, needsYou, otherRun, runnerOf, startable, takeable, unchecked, checkChip, withChecked, workingStatus } = await import(clientBoard);
+const { afterWarnings, cardRuns, cardTemplate, statusMove, standsAt, waitsFor, waitingFace, GOING, draftGroup, duplicates, fitsPrompt, idOf, moved, needsYou, otherRun, runnerOf, startable, takeable, unchecked, checkChip, withChecked, workingStatus, newCardBlock } = await import(clientBoard);
 const { cardOf, cardsOf, cardSections, cardText, checkBlock, groupOf, keepReviews, parseCard, standing, usernamesOf, withReviews, withStatus } = await import(sharedBoard);
 
 const section = (id: string, text: string) => ({ id, text, pos: 1, failed: false });
@@ -140,6 +140,15 @@ describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
     }
     assert.ok(!standsAt(['Ready'], waiting, working), 'a move that does not start from a wait leaves it');
     assert.ok(!standsAt(from, waiting, waiting), 'a card the move already made moves no more, so a second tab pushes nobody again');
+  });
+
+  test('the new card form holds Done until a clear check read the fields as they are (D-194)', () => {
+    const draft = { kind: 'K', title: 'Bug', body: 'Seen: here', verdict: 'clear', checked: 'Read.' };
+    assert.match(newCardBlock('K', 'Bug', 'Seen: here') ?? '', /No agent’s check read/, 'a card typed by hand waits');
+    assert.equal(newCardBlock('K', ' Bug ', 'Seen: here\n', draft), undefined, 'a clear check of these fields lifts it');
+    assert.match(newCardBlock('K', 'Bug', 'Seen: there', draft) ?? '', /No agent’s check read/, 'an edit after the check waits again');
+    assert.match(newCardBlock('K', 'Bug', 'Seen: here', { ...draft, verdict: 'conflict', related: [{ id: 'D-5' }] }) ?? '', /goes against D-5/, 'a conflict stays blocked');
+    assert.match(newCardBlock('K', 'Bug', 'Seen: here', { ...draft, verdict: undefined }) ?? '', /No agent’s check read/, 'a draft with no verdict is no check');
   });
 
   test('a check names its verdict and cards, and holds only for the text it read (the check-binding decision)', () => {
