@@ -5,6 +5,18 @@ step 3 of "How to work here" in AGENTS.md says (D-163).
 
 ## Running
 
+### K-131: The PR board lags behind a pull request's card
+
+Status: Running. Found on 2026-12-08 by the owner.
+
+When a pull request opens, goes ready, merges or closes, the GitHub App's webhook puts a card in
+the channel at once (D-050). The Pull requests page still shows the old state until its own timer
+polls again, up to a minute in a visible tab and three in a hidden one (D-034). People who see the
+card and open the page get confused, or wait.
+
+Done when a page that receives a new GitHub card refreshes its pull requests at once, the way the
+refresh button does. Repositories no team links still wait for the timer.
+
 ## Ready
 
 ### R-014: Cards for pasted pull request links
