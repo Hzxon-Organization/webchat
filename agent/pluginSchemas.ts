@@ -66,6 +66,13 @@ export const ANSWER = {
   required: ['outcome', 'note'],
 };
 
+/** The answers an agent offers to its own question, which its owner's page shows as buttons (R-106). */
+const OPTIONS = {
+  type: 'array',
+  items: { type: 'string' },
+  description: 'two to four answers your owner can pick, each a short sentence in their words, such as "Split it into two cards first".',
+};
+
 /** How a run's first turn ends: whether the card still holds, and what the check read (R-042, D-107). */
 export const CHECK = {
   type: 'object',
@@ -76,6 +83,7 @@ export const CHECK = {
     sources: SOURCES,
     plan: { type: 'string', description: 'For holds or ask: how you will do the work, in a few short lines: what you will change, and how you will test it.' },
     touches: { type: 'array', items: { type: 'string' }, description: 'For holds or ask: the files you expect to change, as paths from the root of the repository; a folder ends in /.' },
+    options: { ...OPTIONS, description: `For ask: ${OPTIONS.description}` },
     ...READ,
   },
   required: ['outcome', 'note', 'sources'],
@@ -89,6 +97,7 @@ export const REPLY = {
   type: 'object',
   properties: {
     reply: { type: 'string', description: 'Your answer to your owner, in Markdown.' },
+    options: { ...OPTIONS, description: `Only when your reply ends with a question to your owner: ${OPTIONS.description}` },
     drafts: { ...DRAFTS, description: 'Only when your owner asks you to draft a board card or decision, or a change to one: at most a card and the decision it needs, or a contract card and the card after it.' },
     ...READ,
   },

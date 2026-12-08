@@ -3154,16 +3154,17 @@ groups must come out the same on each of the owner's devices.
 
 ### D-220: A release job stuck in the queue gets its run cancelled and rerun
 
-Status: Accepted 2026-12-08 in #537.
+Status: Accepted 2026-12-08 in #537. Changed in #550: a job GitHub cancelled counts as stuck, and `publish` waits for the watchdog.
 
-A `watchdog` job in `release-please.yml` polls the run's jobs every minute. When one has been
-queued for 15 minutes, it starts `unstick.yml`, which cancels the run, waits for it to end and
-reruns its failed jobs. The watchdog fails as it does that, so it runs again in the next attempt.
-It stays out of the third attempt. `publish` now runs on `!cancelled()` instead of `always()`. A
-cancelled run leaves the release a draft (D-209), and the rerun publishes it.
-Why: twice a Mac runner GitHub handed to the agent build never came online, and the job sat queued
-while 0.35.0 stayed a draft. A queued job has no timeout, and a run cannot rerun itself. Cost: a
-release cancelled by hand stays a draft until someone reruns it.
+A `watchdog` job in `release-please.yml` polls the run's jobs every minute. When GitHub has
+cancelled one, or one has been queued for over 15 minutes, it starts `unstick.yml`, which cancels
+the run, waits for it to end and reruns its failed jobs. The watchdog fails as it does that, so it
+runs again in the next attempt, and `publish`, which needs it, stays out until then. It stays out
+of the third attempt, which publishes what it has. `publish` runs on `!cancelled()`.
+Why: GitHub is short of macOS arm64 runners and cancels a job no runner took for 15 minutes, and
+only that job. The first watchdog waited for a longer queue, never saw one, and 0.35.2 went out
+without its Mac files. A queued job has no timeout, and a run cannot rerun itself. Cost: a release
+cancelled by hand stays a draft until someone reruns it, and a rerun may meet the same shortage.
 Instead of: a cron that hunts stuck runs, which bills a runner every few minutes all day.
 
 ### D-221: A check shows its verdict in words and what it read by source
@@ -3178,3 +3179,33 @@ Code, Decisions, Cards and Pull requests. A line from before reads as the agent 
 Why: the agent's own line, with commit, line numbers and ranges, was a log nobody could read, so
 people skipped the check. Cost: line numbers are gone, and a long check shows "N more".
 Instead of: "Checked against the code and the board", true of every check, so it tells nothing.
+
+### D-222: An agent offers its choices as options, and its steps fold
+
+Status: Accepted 2026-12-09 in #555. It changes R-072's open edits and tool calls.
+
+A check that asks and a conversation's answer may carry two to four `options`, sealed beside the
+words, each at most 200 characters. The pane shows the newest one's as a numbered form above the
+box while the thread waits, and a pick sends that option's text as the owner's reply. Fenced code
+shows in a code box with its language and a copy button. Edits and tool calls fold with reads,
+searches and commands, a tool call lists its arguments one per line, and a plan reads as a
+checklist. Why: owners typed back choices the agent had just written, and output hid the agent's
+own words. Cost: an edit takes a click to see, and an older agent sends no options.
+Instead of: reading choices out of the reply's prose, which breaks on any wording the page did
+not expect.
+
+### D-223: Words between an agent and its owner are never cut
+
+Status: Accepted 2026-12-09 in #554.
+
+What a harness writes for its owner, and what the owner writes for it, arrives whole or not at
+all. A run's report sends its text in messages as long as an agent's may be (D-124); what one
+cannot hold goes ahead of it as `note` reports marked `more`, which move no state and which the
+page joins to it (`Runs.report`). The pane and the chat's run card show a report's text, never its
+`note`, which only says the report has words and may be cut. A message box and the summary box
+keep a text that is too long and refuse to send it, with how far it is over (`tooLong`). Text with
+a real limit is marked "…" by `clip`, never sliced: a card draft's body, a status line a stale
+check offers, and a hand over's summary, which the harness is asked to keep within one message.
+Why: the harness's session keeps the whole text, so an owner who said go had read half a plan
+(K-133); three fixes that only moved the cut did not end it. Cost: the chat's run card shows the
+report's whole sentence, long ones too. Instead of: a larger limit, which only moves the cut.

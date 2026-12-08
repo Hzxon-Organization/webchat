@@ -383,6 +383,11 @@ export default function runTests(w: World) {
     // A skill by its name, not the tool's arguments as JSON.
     const skill = line('assistant', [{ type: 'tool_use', id: 't7', name: 'Skill', input: { skill: 'hzxon-prompting' } }]);
     assert.deepEqual(claudeEvents(skill, '/w', open, 1), [{ kind: 'tool', title: 'Skill hzxon-prompting', at: 1 }]);
+    // An edit marks each line it changes, and another tool names its arguments one per line, never as JSON (R-106).
+    const edit = line('assistant', [{ type: 'tool_use', id: 't8', name: 'Edit', input: { file_path: '/w/sum.js', old_string: 'a\nb', new_string: 'c' } }]);
+    assert.deepEqual(claudeEvents(edit, '/w', open, 1), [{ kind: 'edit', title: 'sum.js', detail: '- a\n- b\n+ c', at: 1 }]);
+    const mcp = line('assistant', [{ type: 'tool_use', id: 't9', name: 'mcp__browser__click', input: { ref: 'ref_3', keys: ['shift'] } }]);
+    assert.deepEqual(claudeEvents(mcp, '/w', open, 1), [{ kind: 'tool', title: 'click (browser)', detail: 'ref: ref_3\nkeys: ["shift"]', at: 1 }]);
     const todo = line('assistant', [{ type: 'tool_use', id: 't3', name: 'TodoWrite', input: { todos: [{ content: 'Read', status: 'completed' }, { content: 'Fix', status: 'in_progress' }, { content: 'Test', status: 'pending' }] } }]);
     assert.deepEqual(claudeEvents(todo, '/w', open, 1), [{ kind: 'plan', title: 'Plan', detail: '[x] Read\n[~] Fix\n[ ] Test', at: 1 }]);
   });

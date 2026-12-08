@@ -467,6 +467,9 @@ async function restoreUnsent(run: number) {
   }
 }
 
+/** Why a text cannot go as one message, or nothing when it fits. A box says this and keeps the text, since one cut to fit would send words nobody saw go (D-223). */
+export const tooLong = (text: string) => (text.length > LIMITS.messageLength ? `This is ${(text.length - LIMITS.messageLength).toLocaleString('en')} characters too long to send in one message.` : undefined);
+
 /** The draft this device keeps for a chat or a doc section, or an empty string (D-051). */
 export async function loadDraft(name: number | string): Promise<string> {
   const draft = await keystore.getDraft(name).catch(() => undefined);

@@ -610,3 +610,6 @@ Done when: `npm audit` reports no picomatch advisory.
 | R-104: A card run's session in the Coding agents pane shows its card in the right sidebar, opened by itself, with a button beside the details button to show or hide it (D-127) | #535 |
 | R-105: The Coding agents sidebar lists one team or project at a time, picked in its head, with its sessions under Working, Done and Settled (D-219) | #536 |
 | D-220: A release job stuck in the queue gets its run cancelled and rerun by a watchdog job and `unstick.yml` | #537 |
+| K-132: `test/keep.test.ts` turns git's auto maintenance off, so no detached repack writes into its folder while the test removes it | #553 |
+| R-106: An agent's question offers its choices as a numbered form above the box, a pick sends it as the owner's reply, fenced code shows in a code box, and edits and tool calls fold with the other steps (D-222) | #555 |
+| K-133: A run's report reaches its owner whole, in the pane and on the chat's run card, in as many messages as it takes, and a message box keeps a text that is too long and says so instead of cutting it (D-223) | #554 |
