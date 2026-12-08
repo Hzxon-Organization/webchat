@@ -189,10 +189,13 @@ export const otherRun = (status: string, name: string) =>
   status.startsWith(WAITS) ||
   (status.startsWith('Running:') && status !== workingStatus(name) && status !== `Running: ${name}`);
 
-/** A new card's id: the next free number of its kind, as wide as the widest id of that kind, so R-043 follows R-005 (R-040). */
-export function idOf(ids: string[], kind: CardKind) {
+/**
+ * A new card's id: the next free number of its kind, as wide as the widest id of that kind, so R-043 follows R-005 (R-040).
+ * `ahead` skips that many more, for a draft's label after drafts of its kind still waiting before it (K-1).
+ */
+export function idOf(ids: string[], kind: CardKind, ahead = 0) {
   const own = ids.filter((id) => id.startsWith(`${kind}-`));
-  const next = Math.max(0, ...own.map((id) => Number(id.slice(2)))) + 1;
+  const next = Math.max(0, ...own.map((id) => Number(id.slice(2)))) + 1 + ahead;
   return `${kind}-${String(next).padStart(Math.max(1, ...own.map((id) => id.length - 2)), '0')}`;
 }
 

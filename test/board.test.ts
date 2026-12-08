@@ -201,6 +201,11 @@ describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
     assert.equal(idOf([], 'Q'), 'Q-1');
   });
 
+  test('a draft counts past the drafts of its kind still waiting before it (K-1)', () => {
+    assert.equal(idOf([], 'K', 1), 'K-2');
+    assert.equal(idOf(['R-005'], 'R', 2), 'R-008');
+  });
+
   test('a card shows its latest run, and only an unfinished one blocks another (R-027)', () => {
     const now = 1_000_000_000;
     const ask = (id: number, section: string, extra = {}) => ({
