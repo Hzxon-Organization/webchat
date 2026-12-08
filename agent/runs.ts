@@ -88,7 +88,7 @@ export class Runs {
     if (run.kind !== 'request' || run.runtime !== this.client.id) return;
     // A copy the server posted again under a new id: nothing runs, and nothing answers it (K-47).
     if (!this.client.remember(message.clientId ?? '', run.sentAt ?? 0)) return;
-    const taken: TakenRequest = { message: message.id, conversation: message.conversationId, card: run.card };
+    const taken: TakenRequest = { message: message.id, conversation: message.conversationId, card: run.card, ...(message.clientId && { clientId: message.clientId }) };
     const failed = (note: string) => this.fail(taken, note);
     // The signature checked the sender against the keys pinned for them, so the id is the owner's.
     if (message.senderId !== this.client.owner) {
