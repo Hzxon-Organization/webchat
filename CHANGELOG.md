@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.34.0](https://github.com/Hzxon-Organization/webchat/compare/v0.33.0...v0.34.0) (2026-12-08)
+
+
+### Features
+
+* **board:** Show one next step in the card pane ([#521](https://github.com/Hzxon-Organization/webchat/issues/521)) ([c6e807c](https://github.com/Hzxon-Organization/webchat/commit/c6e807ceb585a112af8f530fe7993f4698ac40c2))
+
 ## [0.33.0](https://github.com/Hzxon-Organization/webchat/compare/v0.32.0...v0.33.0) (2026-12-08)
 
 
