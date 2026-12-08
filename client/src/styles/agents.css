@@ -747,6 +747,12 @@
 
 .composer-row.agents-pill.is-tall textarea {
   flex: 1 0 100%;
+  order: -1;
+}
+
+/* The attach button comes first in the markup, so it moves under the text with the others, at the left. */
+.composer-row.agents-pill.is-tall > :first-child {
+  margin-right: auto;
 }
 
 .composer-row.agents-pill:focus-within {
