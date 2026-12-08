@@ -1861,20 +1861,22 @@ and the rulebook reaches only what it asks about. Nothing here was run against a
 
 ### D-136: A stopped run pauses and keeps its session
 
-Status: Accepted 2026-11-09 in #178 and #181. Changed in #310: the agent, not the plugin, acts.
+Status: Accepted 2026-11-09 in #178 and #181. Changed in #310: the agent, not the plugin, acts. Changed in #516: a run shows its steps, not one line (K-3).
 
 Stop pauses a run whose work is unfinished. The agent kills the harness, pushes what is committed,
 and keeps the worktree, branch, draft and session. It reports `paused`. The owner's next words,
 resume the session with a brief that fences them, orders a look at `git status` first, and asks for
 a decision or card draft when they are a rule for the team (D-104). A second stop closes the draft
 and keeps the branch, as a failure does, and a pause with no words fails after 7 days (D-118).
-During a turn the agent sends one sentence on what the model does as a sealed `progress` report in
-the owner's chat, at most every 30 seconds and only when changed; the pane shows it, the service
-worker no notification. Why: a run was a black box for up to two hours, and Stop threw its work
-away. No live connection fits (D-004), so a run gets one look and one correction.
+During a turn whose signed request says `events`, the agent sends the session's steps as sealed
+`events` messages to the request's client id, as for a question (R-072). A run from an older page,
+or one kept without the client id, sends one sentence as a `progress` report instead, at most every
+30 seconds. Why: a run was a black box for up to two hours, one line that replaced itself hid news
+such as a failed typecheck, and Stop threw its work away. No live connection fits (D-004), so a run
+gets one look and one correction.
 
-Cost: a run makes up to 240 sealed messages in the owner's chat with the agent, which Safari shows
-as notifications (D-047). A paused run holds its card and worktree for up to 7 days.
+Cost: up to one batch of steps every 5 seconds, within the send limit of 30 per 10 seconds, where
+one line had a budget of 240 messages. A paused run holds its card and worktree for up to 7 days.
 
 ### D-137: CI runs on GitHub's runners, and only deploy on the owner's
 
@@ -1908,7 +1910,7 @@ request can claim it first; the card shows Running meanwhile.
 
 ### D-139: An agent's board traffic is a quiet sync message
 
-Status: Accepted 2026-11-12 in #198. Changed in #412: the board traffic left with D-191; the lists an agent answers its owner's page with remain. Changed in #511: a run's progress, how a question ended and a setup answer go the same way (K-96).
+Status: Accepted 2026-11-12 in #198. Changed in #412: the board traffic left with D-191; the lists an agent answers its owner's page with remain. Changed in #511: a run's progress, how a question ended and a setup answer go the same way (K-96). Changed in #516: a run whose page shows steps sends them as `events` messages, and no progress (K-3, D-136).
 
 An agent sends the lists its owner's page asks for, of projects, sessions and files, as messages of
 kind `sync`. The server pushes and
