@@ -257,7 +257,7 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
         continue;
       }
       delete thread.progress;
-      // The start of a report too long for one message came ahead of it, and shows as one with it (D-222).
+      // The start of a report too long for one message came ahead of it, and shows as one with it (D-223).
       const ahead = thread.messages.at(-1)!;
       if (ahead.run?.kind === 'note' && ahead.run.more) thread.messages[thread.messages.length - 1] = { ...message, text: ahead.text + message.text };
       else thread.messages.push(message);
@@ -292,7 +292,8 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
     const previous = thread.messages.at(-1)!;
     // A card draft stays a message of its own (D-104).
     const part = (m: ChatMessage) => m.prompt?.kind === 'answer' && !m.prompt.card;
-    if (part(message) && part(previous)) thread.messages[thread.messages.length - 1] = { ...previous, text: previous.text + message.text };
+    // The newest part's prompt carries the answers the agent offers to its question (R-106).
+    if (part(message) && part(previous)) thread.messages[thread.messages.length - 1] = { ...previous, text: previous.text + message.text, prompt: message.prompt };
     else thread.messages.push(message);
     thread.last = Math.max(thread.last, message.createdAt);
     // A hand over moves the session to the other harness, which says anew what it runs with (D-156).

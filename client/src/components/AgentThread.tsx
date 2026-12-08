@@ -17,7 +17,7 @@ import { AlertIcon, BotIcon, FolderIcon, PlusIcon, SendIcon, StopIcon } from './
 import { prepareFile, type Attachment } from '../files';
 import { AgentDraft } from './AgentDraft';
 import { Markdown } from './Markdown';
-import { QuestionCard } from './AgentAsks';
+import { DECISIONS, QuestionCard } from './AgentAsks';
 import { RunAsk, RunPanel, RunStep } from './RunPanel';
 import { Controls, MODE_WORDS, ShieldIcon, Summary, ThreadSetup, type Choice } from './SessionControls';
 import { SessionSteps, stepLine } from './SessionSteps';
@@ -300,6 +300,19 @@ export function AgentThread({
   };
   const stop = () =>
     void (request ? cancelRun(request) : tellAgent(thread.conversationId, thread.root, 'cancel', 'Stop'));
+  // While a review waits, a reply is the go for it too, unless the owner said Not now.
+  const send = (text: string, attachments?: Attachment[]) =>
+    request
+      ? askFix(thread.conversationId, request.id, text, notNow ? undefined : review?.id)
+      : inForm
+        ? inForm(text, choice)
+        : tellAgent(thread.conversationId, thread.root, 'reply', text, choice, attachments);
+  // The answers the agent offers to the question it waits on, past any card drafts after it; a pick is the owner's reply (R-106).
+  const asked = thread.messages.findLast((m) => !(m.prompt?.kind === 'answer' && m.prompt.card));
+  const offered = asked?.run && 'options' in asked.run ? asked.run.options : asked?.prompt?.kind === 'answer' ? asked.prompt.options : undefined;
+  // Not while a permit waits, whose card takes the number keys too.
+  const options = useMemo(() => offered?.map((o) => [o, o] as const), [offered]);
+  const offers = (planned || thread.state === 'answered') && (!thread.ask || thread.ask.answered) ? options : undefined;
   const again = () => {
     const projectId = threadProject(thread, docs, conversations);
     if (projectId) actions.openBrief({ projectId, docId: request!.run.docId, section: request!.run.section });
@@ -528,6 +541,14 @@ export function AgentThread({
   );
   const foot = (
     <>
+        {offers && (
+          <QuestionCard
+            key={asked!.clientId ?? asked!.id}
+            options={offers}
+            isDisabled={!!blocked || stopping}
+            onAnswer={(o) => void send(o)}
+          />
+        )}
         {/* A proposal is the repository's: it waits for Add or Update, and takes no reply (R-040). */}
         {thread.kind === 'proposal' ? null : thread.state === 'ended' ? (
           <div className="agents-ended">
@@ -606,6 +627,7 @@ export function AgentThread({
                   days={askDays}
                   answered={thread.ask.answered}
                   isDisabled={!!blocked}
+                  options={DECISIONS}
                   onAnswer={(decision) => void answerPermit(thread.conversationId, thread.ask!.message, decision)}
                 />
               ))}
@@ -641,14 +663,7 @@ export function AgentThread({
                         : 'Ask a follow-up'
               }
               canSend={!blocked && !working && !asking}
-              // While a review waits, a reply is the go for it too, unless the owner said Not now.
-              onSend={(text, attachments) =>
-                request
-                  ? askFix(thread.conversationId, request.id, text, notNow ? undefined : review?.id)
-                  : inForm
-                    ? inForm(text, choice)
-                    : tellAgent(thread.conversationId, thread.root, 'reply', text, choice, attachments)
-              }
+              onSend={send}
               attach={!request && !inForm && takesFiles(agent?.protocol ?? 0)}
               stop={working || asking ? { stopping, onStop: stop } : undefined}
               commands={thread.about?.commands ?? (thread.harness ? fileList.commands?.[thread.harness] : undefined)}

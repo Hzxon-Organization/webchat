@@ -17,7 +17,7 @@ import { LIMITS, type PermissionMode, type SessionAboutDTO, type SessionEventDTO
 import { SESSION_ID } from '../shared/e2ee.ts';
 import { fits } from './answer.ts';
 import { APPROVE_TOOL, openApprover, TOOL_TIMEOUT_MS, type Call } from './approve.ts';
-import { cutStep, isCredential, partialReply, olderThan, planLine, SANDBOX, secretDirs, shownPath, type Ask, type Harness, type Turn } from './harness.ts';
+import { cutStep, diffOf, isCredential, partialReply, olderThan, planLine, SANDBOX, secretDirs, shownPath, type Ask, type Harness, type Turn } from './harness.ts';
 import { line } from './plugin.ts';
 import { shellPaths, within } from './rulebook.ts';
 import { hold, IDLE_MS, keep, Quiet, watchdog, type Final } from './runner.ts';
@@ -202,7 +202,7 @@ function toolStep(name: string, input: Record<string, unknown>, cwd: string, at:
     case 'Write':
       return { kind: 'edit', title: file, detail: field('content'), at };
     case 'Edit':
-      return { kind: 'edit', title: file, detail: `- ${field('old_string')}\n+ ${field('new_string')}`, at };
+      return { kind: 'edit', title: file, detail: diffOf(field('old_string'), field('new_string')), at };
     case 'Skill':
       return { kind: 'tool', title: `Skill ${field('skill')}`, at };
     case 'TodoWrite': {
@@ -210,7 +210,8 @@ function toolStep(name: string, input: Record<string, unknown>, cwd: string, at:
       return { kind: 'plan', title: 'Plan', detail: todos.map((t) => planLine(t.status, String(t.content ?? ''))).join('\n'), at };
     }
     default:
-      return { kind: 'tool', title: `${name} ${JSON.stringify(input)}`, at };
+      // An MCP tool by its own name and its server's; its arguments one per line, not as JSON (R-106).
+      return { kind: 'tool', title: name.replace(/^mcp__(.+?)__(.+)$/, '$2 ($1)'), detail: Object.entries(input).map(([key, value]) => `${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`).join('\n'), at };
   }
 }
 

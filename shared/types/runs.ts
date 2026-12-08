@@ -76,7 +76,7 @@ export interface RunReport {
   request: number;
   /** What happened, in a line. */
   note?: string;
-  /** On a "note": its text is the start of the next report's, which was too long for one message (D-222). */
+  /** On a "note": its text is the start of the next report's, which was too long for one message (D-223). */
   more?: true;
   /** For a run that is done: the branch it left, and the pull request it opened. */
   branch?: string;
@@ -89,6 +89,8 @@ export interface RunReport {
   by?: number;
   /** For an "overlap": the card the earlier draft claims, such as K-12, or the draft itself, such as #12. */
   waits?: string;
+  /** For a "planned": the answers the agent offers to its question, which the pane shows as buttons (R-106). */
+  options?: string[];
 }
 
 /** The owner stops a run, or the watching of its pull request (R-030). The agent heeds only its owner. */
@@ -174,7 +176,8 @@ export type PromptDTO =
   // `own` names the setup a switch hands over to (D-162).
   | { kind: 'summary'; to: string; harness: string; own?: boolean }
   | { kind: 'cancel'; to: string; sentAt: number }
-  | { kind: 'answer'; to: string; card?: CardDraftDTO }
+  // `options` are the answers the agent offers to its own question, which the pane shows as buttons (R-106).
+  | { kind: 'answer'; to: string; card?: CardDraftDTO; options?: string[] }
   | { kind: 'failed'; to: string }
   // The agent's laptop has no folder of the prompt's repository, and the turn waits for a clone; the
   // owner's clone has it made; a note says what the agent does meanwhile, and changes no state (R-036).

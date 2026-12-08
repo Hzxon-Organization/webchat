@@ -12,7 +12,7 @@ import pkg from '../package.json' with { type: 'json' };
 import { HARNESS_WARNING, type PermissionMode, type SessionAboutDTO, type SessionEventDTO } from '../shared/types.ts';
 import type { AcpAgent } from './acp-agents.ts';
 import { listenForAnswers } from './answer.ts';
-import { cutStep, isCredential, olderThan, planLine, SANDBOX, secretDirs, shownPath, type Harness, type Turn } from './harness.ts';
+import { cutStep, diffOf, isCredential, olderThan, planLine, SANDBOX, secretDirs, shownPath, type Harness, type Turn } from './harness.ts';
 import { Peer, RpcError } from './rpc.ts';
 import { IDLE_MS, Quiet, watchdog } from './runner.ts';
 import { judge, toolName, type Action } from './rulebook.ts';
@@ -130,7 +130,7 @@ export function acpSteps(update: Update, cwd: string): SessionEventDTO[] {
   }
   // A tool call's content is a list; only its diffs name a file it changed, once the call has finished.
   if ((update.sessionUpdate !== 'tool_call' && update.sessionUpdate !== 'tool_call_update') || update.status !== 'completed' || !Array.isArray(update.content)) return [];
-  return update.content.filter((c) => c.type === 'diff' && c.path).map((c) => cutStep({ kind: 'edit', title: shownPath(cwd, c.path!), detail: `${c.oldText ? `- ${c.oldText}\n` : ''}+ ${c.newText ?? ''}`, at }));
+  return update.content.filter((c) => c.type === 'diff' && c.path).map((c) => cutStep({ kind: 'edit', title: shownPath(cwd, c.path!), detail: diffOf(c.oldText ?? '', c.newText ?? ''), at }));
 }
 
 /** How progress reads for each kind of tool call: a sentence of ours, never the agent's own words. */

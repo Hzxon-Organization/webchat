@@ -28,6 +28,8 @@ export interface RunResult {
   drafts?: CardDraftDTO[];
   /** For overlap: the card of the draft it waits for, or the draft. */
   waits?: string;
+  /** For planned: the answers it offers to its question (R-106). */
+  options?: string[];
 }
 
 /**
@@ -160,7 +162,7 @@ export class Runs {
   }
 
   /** Reports how a run ended, then each draft its finished work asks of the board (R-042). */
-  async done(taken: TakenRequest, { kind = 'done', branch, pull, note, card, drafts = [], waits }: RunResult) {
+  async done(taken: TakenRequest, { kind = 'done', branch, pull, note, card, drafts = [], waits, options }: RunResult) {
     const text = {
       done: `I finished ${taken.card} on ${branch}${pull ? ` (${pull.repo}#${pull.number})` : ''}.${note ? ` ${note}` : ''}`,
       stale: `${taken.card} no longer holds: ${note}.`,
@@ -169,7 +171,7 @@ export class Runs {
       planned: `Before I start ${taken.card}, I ask you: ${note}\n\nAnswer, or say go.`,
       overlap: `${taken.card} waits for ${waits}, which changes ${note} too. The owners of the two cards choose on ${taken.card}: wait for ${waits}, stack on it, or fold into it.`,
     }[kind];
-    await this.report(taken, { kind, branch, pull, card, waits, ...(note && { note }) }, text);
+    await this.report(taken, { kind, branch, pull, card, waits, options, ...(note && { note }) }, text);
     for (const draft of drafts) await this.report(taken, { kind: 'draft', card: draft }, `${draft.kind === 'D' ? 'Decision' : 'Card'} draft: ${draft.title}`);
   }
 
@@ -177,7 +179,7 @@ export class Runs {
    * The text is what the owner reads, so it goes whole, in messages as long as an agent's may be
    * (D-124): what one cannot hold goes ahead of the report as notes marked `more`, which move no
    * state and which the page joins to it. The report's note only says the report has words: pages
-   * show the text, so the note alone may be cut, to what a reader keeps (D-222).
+   * show the text, so the note alone may be cut, to what a reader keeps (D-223).
    */
   async report(taken: TakenRequest, reply: Omit<RunReport, 'request'>, text: string) {
     const said = parts(text, LIMITS.docSectionLength);

@@ -497,12 +497,14 @@ export default function serveTests(w: World) {
         const long = `Why: money.\n\nDone when: ${'两个账户在聊天中都能看到照片。'.repeat(700)}`.slice(0, LIMITS.docSectionLength);
         // A verdict that disagrees with related, clear with a conflict, is left out, so the page writes no check.
         const decision = { kind: 'decision', title: 'Sums round to cents', body: long, sources: { files: Array(3).fill('读'.repeat(200)), decisions: [], cards: [], pulls: [] }, verdict: 'clear', related: [{ id: 'D-1', kind: 'conflict', why: '冲'.repeat(LIMITS.relatedWhyLength) }] };
-        await withEnv({ FAKE_CLAUDE_ANSWER: JSON.stringify({ reply: 'Here is the change.', drafts: [card, decision] }), FAKE_CLAUDE_COMMIT: '0' }, () =>
+        // The answers it offers to its question go with its words, never a draft, and a lone one is no choice (R-106).
+        const replyOptions = ['Add both', 'Only the card', 'x'.repeat(201)];
+        await withEnv({ FAKE_CLAUDE_ANSWER: JSON.stringify({ reply: 'Here is the change. Add both?', drafts: [card, decision], options: replyOptions }), FAKE_CLAUDE_COMMIT: '0' }, () =>
           tell({ kind: 'reply', to: prompted, sentAt: Date.now() }, 'Draft a change to K-7.'),
         );
         const seen = await textHash(K7);
         assert.deepEqual((await w.alice.sync()).filter((m) => m.senderId === agent.id).map((m) => [m.content?.text, m.content?.prompt]), [
-          ['Here is the change.', { kind: 'answer', to: prompted }],
+          ['Here is the change. Add both?', { kind: 'answer', to: prompted, options: replyOptions.slice(0, 2) }],
           [
             'Card draft: Sums are off by two',
             {
@@ -1224,8 +1226,10 @@ export default function serveTests(w: World) {
         // Longer than a note and than one message, so a cut anywhere would show (K-133).
         const plan = Array.from({ length: 200 }, (_, i) => `${i + 1}. Fix the off-by-one in sum.js, then add a test for it.`).join('\n');
         const question = `Should a sum round once, at the total? ${'Each row rounds today. '.repeat(60)}Or not at all?`;
-        const asking = { FAKE_CLAUDE_CHECK: JSON.stringify({ outcome: 'ask', note: question, sources: { files: ['sum.js'], decisions: [], cards: ['K-7'], pulls: [] }, plan }) };
+        const choices = ['Round once, at the total', 'Round each term'];
+        const asking = { FAKE_CLAUDE_CHECK: JSON.stringify({ outcome: 'ask', note: question, sources: { files: ['sum.js'], decisions: [], cards: ['K-7'], pulls: [] }, plan, options: choices }) };
         const planned = await runK7(asking);
+        assert.deepEqual(planned.said.at(-1)!.run.options, choices, 'the answers it offers reach the page (R-106)');
         assert.deepEqual(planned.said.map((r) => [r.run.kind, r.run.more]), [['claimed', undefined], ['note', true], ['planned', undefined]], 'what one message cannot hold goes ahead of the report, marked');
         assert.equal(planned.said.slice(1).map((r) => r.text).join(''), `Before I start K-7, I ask you: ${question}\n\nMy plan: ${plan}\n\nAnswer, or say go.`, 'the owner reads every word of the question and the plan');
         assert.ok(planned.said.at(-1)!.run.note?.endsWith('…'), "the chat's card keeps a line that says it is cut");
