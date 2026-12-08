@@ -111,11 +111,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           JOBS: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs
         run: |
+          # A poll GitHub's API fails is tried again: failing here would hold `publish` back with no rerun.
           while sleep 60; do
             state=$(gh api "$JOBS" --jq '[.jobs[] | select(.name != "watchdog" and .name != "publish")]
               | if any(.conclusion == "cancelled" or (.status == "queued" and now - (.created_at | fromdate) > 900)) then "stuck"
                 elif all(.status == "completed") then "done"
-                else "wait" end')
+                else "wait" end') || continue
             [ "$state" = done ] && exit 0
             if [ "$state" = stuck ]; then
               gh workflow run unstick.yml --repo "${{ github.repository }}" -f run=${{ github.run_id }}
