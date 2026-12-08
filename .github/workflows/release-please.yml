@@ -94,10 +94,11 @@ jobs:
     with:
       tag: ${{ needs.release-please.outputs.tag }}
 
-  # A hosted runner, most often a Mac, sometimes never comes online, and its job waits in the queue
-  # for up to a day while the release stays a draft. When a job has waited 15 minutes, this asks
-  # unstick.yml to cancel the run and rerun what did not finish, since a run cannot rerun itself.
-  # It fails then, so the rerun brings it back, and gives up after the third attempt (D-220).
+  # GitHub is at times short of hosted Macs. A job no runner takes waits in the queue, and after 15
+  # minutes GitHub cancels that job alone, so the run would go on without its files. When a job is
+  # cancelled, or has waited longer than that, this asks unstick.yml to cancel the run and rerun
+  # what did not finish, since a run cannot rerun itself. It fails then, which holds `publish` back
+  # and brings it back in the rerun. It gives up after the third attempt (D-220).
   watchdog:
     needs: release-please
     if: needs.release-please.outputs.created == 'true' && github.run_attempt < 3
@@ -111,9 +112,9 @@ jobs:
           JOBS: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs
         run: |
           while sleep 60; do
-            state=$(gh api "$JOBS" --jq '[.jobs[] | select(.name != "watchdog" and .name != "publish" and .status != "completed")]
-              | if length == 0 then "done"
-                elif any(.status == "queued" and now - (.created_at | fromdate) > 900) then "stuck"
+            state=$(gh api "$JOBS" --jq '[.jobs[] | select(.name != "watchdog" and .name != "publish")]
+              | if any(.conclusion == "cancelled" or (.status == "queued" and now - (.created_at | fromdate) > 900)) then "stuck"
+                elif all(.status == "completed") then "done"
                 else "wait" end')
             [ "$state" = done ] && exit 0
             if [ "$state" = stuck ]; then
@@ -125,10 +126,11 @@ jobs:
   # Release Please leaves the release a draft, with its tag, until every job above has uploaded its
   # files. The desktop updater and the install lines follow the latest release, so they never meet
   # one without its files (D-209). It publishes even when a job failed, as a release always has,
-  # but not when the run is cancelled, so the watchdog's rerun publishes it instead (D-220).
+  # but not when the run is cancelled or the watchdog failed, so its rerun publishes it instead. In
+  # the third attempt the watchdog is skipped, and the release goes out with what it has (D-220).
   publish:
-    needs: [release-please, agent, desktop]
-    if: ${{ !cancelled() && needs.release-please.outputs.created == 'true' }}
+    needs: [release-please, agent, desktop, watchdog]
+    if: ${{ !cancelled() && needs.release-please.outputs.created == 'true' && needs.watchdog.result != 'failure' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
