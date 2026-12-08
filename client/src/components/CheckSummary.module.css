@@ -1,0 +1,35 @@
+@layer app {
+  .clear {
+    color: var(--ok);
+  }
+
+  .read {
+    color: var(--muted);
+    font-size: 0.875em;
+  }
+
+  .read summary {
+    cursor: pointer;
+  }
+
+  .read dl {
+    display: grid;
+    gap: 4px;
+    margin: 6px 0 0;
+  }
+
+  .read dl > div {
+    display: grid;
+    grid-template-columns: 9em 1fr;
+    gap: 8px;
+  }
+
+  .read dt {
+    font-weight: 600;
+  }
+
+  .read dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+}

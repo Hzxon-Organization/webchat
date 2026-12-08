@@ -214,6 +214,56 @@ function readCheck(title: string, body: string): Check | undefined {
   if (!m) return;
   return { verdict: m[2] as CheckVerdict, related: m[3]!.trim().split(' ').filter(Boolean), holds: m[4] === checkHash(title, body), day: m[1]!, detail: m[5]!.trim() };
 }
+/** What a check read, by source, as the agent's answer gives it. */
+export interface CheckSources {
+  commit?: string;
+  files: string[];
+  decisions: string[];
+  cards: string[];
+  pulls: string[];
+}
+
+const SOURCES = [
+  ['files', 'Code'],
+  ['decisions', 'Decisions'],
+  ['cards', 'Cards'],
+  ['pulls', 'Pull requests'],
+] as const;
+const SEGMENT = /(Code(?: at ([0-9a-f]{7,40}))?|Decisions|Cards|Pull requests): (.*?)\.(?= (?:Code|Decisions|Cards|Pull requests)\b|$)/y;
+
+/**
+ * A check's sources as the one line its card keeps: "Code at bb6e0c3: a.ts, b.ts. Decisions: D-1."
+ * Items lose commas and dots at their ends, so `readSources` splits them back. Past `max`, the
+ * longest list gives up its last items for "N more".
+ */
+export function sourcesLine(sources: CheckSources, max: number) {
+  const lists = SOURCES.map(([key]) => sources[key].map((s) => s.replace(/[\s,]+/g, ' ').replace(/^[\s.]+|[\s.]+$/g, '')).filter(Boolean));
+  const cut = lists.map(() => 0);
+  const commit = /^[0-9a-f]{7,40}$/.test(sources.commit ?? '') ? ` at ${sources.commit!.slice(0, 7)}` : '';
+  const text = () =>
+    SOURCES.flatMap(([, label], i) => {
+      const items = cut[i] ? [...lists[i]!, `${cut[i]} more`] : lists[i]!;
+      return items.length ? [`${label}${i === 0 ? commit : ''}: ${items.join(', ')}.`] : [];
+    }).join(' ');
+  while (text().length > max) {
+    const i = lists.reduce((longest, list, j) => (list.length > lists[longest]!.length ? j : longest), 0);
+    if (!lists[i]!.length) break;
+    lists[i]!.pop();
+    cut[i]!++;
+  }
+  return text().slice(0, max) || 'Nothing to read: no other cards, decisions, code or open pull requests.';
+}
+
+/** The groups of a line `sourcesLine` wrote, or none for the agent's own words from before it. */
+export function readSources(text: string) {
+  const groups: { label: string; items: string[] }[] = [];
+  SEGMENT.lastIndex = 0;
+  for (let m; (m = SEGMENT.exec(text)); SEGMENT.lastIndex += 1) {
+    groups.push({ label: m[2] ? `Code at ${m[2]}` : m[1]!, items: m[3]!.split(', ') });
+    if (SEGMENT.lastIndex === text.length) return groups;
+  }
+}
+
 export const AFTER = /^After:(.*)$/m;
 
 export interface Waits {

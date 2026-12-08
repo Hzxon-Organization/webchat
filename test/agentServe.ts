@@ -12,6 +12,7 @@ import { SANDBOX } from '../agent/harness.ts';
 import { Plugin } from '../agent/plugin.ts';
 import { REQUEST_TTL_MS } from '../agent/runs.ts';
 import { TALK_ONLY } from '../agent/conversations.ts';
+import { sourcesLine } from '../shared/board.ts';
 import { newKeyId, newPairingCode, pairingId, openPicks, textHash, permitHash, type MessageContent } from '../shared/e2ee.ts';
 import { briefText, harnessRow, LIMITS, TERMINAL, type CardDraftDTO, type RunReport, type CreateProjectResponse, type PermitDTO, type PromptDTO, type RunRequest, type SetupChoice } from '../shared/types.ts';
 import { FAKE_CLAUDE, FAKE_CODEX } from './fakes.ts';
@@ -194,7 +195,7 @@ export default function serveTests(w: World) {
         const log = async (head: string) => (await sh('git', ['--git-dir', origin, 'log', '--format=%s', `main..${head}`])).stdout.trim().split('\n');
         assert.deepEqual(await log(branch), ['Change sum.test.js', 'chore: Claim K-7']);
         const gh = JSON.parse(await fs.readFile(ghState, 'utf8'));
-        const claim = { title: 'K-7: Sums are off by one', body: `Claims K-7. Checked ${today}: Read K-7 and sum.js on main.` };
+        const claim = { title: 'K-7: Sums are off by one', body: `Claims K-7. Checked ${today}: Code: sum.js. Cards: K-7.` };
         assert.deepEqual(gh.pulls, [{ head: branch, base: 'main', draft: true, ...claim, edited: { title: 'Fix sums', body: 'Sums were off by one.' } }]);
 
         // CI fails on it: Claude gets another round, in the same session, with the log.
@@ -489,12 +490,12 @@ export default function serveTests(w: World) {
           { id: 'K-99', kind: 'duplicate', why: 'Not on the board.' },
           { id: '#9', kind: 'duplicate', why: 'Not open.' },
         ];
-        const card = { kind: 'issue', title: 'Sums are off by two', body: 'Seen: in the tests.', replaces: 'K-7', checked: 'Read 1 card, 1 decision, the code and 2 open pull requests.', verdict: 'duplicate', related };
+        const card = { kind: 'issue', title: 'Sums are off by two', body: 'Seen: in the tests.', replaces: 'K-7', sources: { files: ['sum.js'], decisions: ['D-1'], cards: ['K-7'], pulls: ['#5', '#6'] }, verdict: 'duplicate', related };
         // A full card, past a chat message's 4,000 characters and its 32 KB padding band, reaches the
         // owner whole: three-byte characters, a check and a related reason fill the message.
         const long = `Why: money.\n\nDone when: ${'两个账户在聊天中都能看到照片。'.repeat(700)}`.slice(0, LIMITS.docSectionLength);
         // A verdict that disagrees with related, clear with a conflict, is left out, so the page writes no check.
-        const decision = { kind: 'decision', title: 'Sums round to cents', body: long, checked: '读'.repeat(LIMITS.checkedLength), verdict: 'clear', related: [{ id: 'D-1', kind: 'conflict', why: '冲'.repeat(LIMITS.relatedWhyLength) }] };
+        const decision = { kind: 'decision', title: 'Sums round to cents', body: long, sources: { files: Array(3).fill('读'.repeat(200)), decisions: [], cards: [], pulls: [] }, verdict: 'clear', related: [{ id: 'D-1', kind: 'conflict', why: '冲'.repeat(LIMITS.relatedWhyLength) }] };
         await withEnv({ FAKE_CLAUDE_ANSWER: JSON.stringify({ reply: 'Here is the change.', drafts: [card, decision] }), FAKE_CLAUDE_COMMIT: '0' }, () =>
           tell({ kind: 'reply', to: prompted, sentAt: Date.now() }, 'Draft a change to K-7.'),
         );
@@ -506,10 +507,10 @@ export default function serveTests(w: World) {
             {
               kind: 'answer',
               to: prompted,
-              card: { kind: 'K', title: 'Sums are off by two', body: 'Seen: in the tests.', replaces: { card: 'K-7', doc: board.id, section, seen }, checked: card.checked, verdict: 'duplicate', related: related.slice(0, 2) },
+              card: { kind: 'K', title: 'Sums are off by two', body: 'Seen: in the tests.', replaces: { card: 'K-7', doc: board.id, section, seen }, checked: 'Code: sum.js. Decisions: D-1. Cards: K-7. Pull requests: #5, #6.', verdict: 'duplicate', related: related.slice(0, 2) },
             },
           ],
-          ['Decision draft: Sums round to cents', { kind: 'answer', to: prompted, card: { kind: 'D', title: 'Sums round to cents', body: long, checked: decision.checked, related: decision.related } }],
+          ['Decision draft: Sums round to cents', { kind: 'answer', to: prompted, card: { kind: 'D', title: 'Sums round to cents', body: long, checked: sourcesLine(decision.sources, LIMITS.checkedLength), related: decision.related } }],
         ]);
         // Runs below hash a brief with no decisions.
         await w.alice.request('DELETE', `/docs/${decisions.id}`);
@@ -541,7 +542,7 @@ export default function serveTests(w: World) {
         // A teammate's mention in a channel gets a talk-only turn: no tool, none of Alice's setup, in an
         // empty folder made for it and gone after, with the chat and the board, and no draft (R-079, D-169).
         await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
-        const talkAnswer = JSON.stringify({ reply: 'I cannot read files here. K-7 is open.', drafts: [{ kind: 'idea', title: 'Never posted', body: 'No.', checked: 'No.' }] });
+        const talkAnswer = JSON.stringify({ reply: 'I cannot read files here. K-7 is open.', drafts: [{ kind: 'idea', title: 'Never posted', body: 'No.', sources: { files: [], decisions: [], cards: [], pulls: [] } }] });
         const carolAsks = async (text: string, env: Record<string, string> = {}) => {
           const before = (await turns()).length;
           await w.carol.sync();
@@ -624,7 +625,7 @@ export default function serveTests(w: World) {
 
         // The new card form asks for one checked draft of its kind, from its fields as they stand (R-071).
         await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
-        const two = JSON.stringify({ reply: 'Checked.', drafts: [{ kind: 'idea', title: 'Sums add cents', body: 'Why: totals.', checked: 'Read sum.js.', verdict: 'clear' }, { kind: 'decision', title: 'Cents stay exact', body: 'Why.', checked: 'Read sum.js.', verdict: 'clear' }] });
+        const two = JSON.stringify({ reply: 'Checked.', drafts: [{ kind: 'idea', title: 'Sums add cents', body: 'Why: totals.', sources: { files: ['sum.js'], decisions: [], cards: [], pulls: [] }, verdict: 'clear' }, { kind: 'decision', title: 'Cents stay exact', body: 'Why.', sources: { files: ['sum.js'], decisions: [], cards: [], pulls: [] }, verdict: 'clear' }] });
         const form = { kind: 'R' as const, title: 'Sums add cents', body: 'My edit: keep two places.' };
         const carded = await withEnv({ FAKE_CLAUDE_ANSWER: two, FAKE_CLAUDE_COMMIT: '0' }, () => tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, card: form }, 'Turn this into an idea.'));
         const cardTurn2 = await lastTurn();
@@ -940,12 +941,13 @@ export default function serveTests(w: World) {
         const roadmapDoc = (await w.alice.boardDocs(app.project.id)).roadmap!;
         await fs.writeFile(ghState, JSON.stringify({ ...JSON.parse(await fs.readFile(ghState, 'utf8')), open: [{ number: 8, title: 'Fix totals', body: 'Claims K-7. Checked it.', headRefName: 'claude/k7-totals' }] }));
         const typed = '### R: From the terminal\n\nStatus: Idea.\n\nWhy: no merge first.\n';
-        const checkedDraft = { kind: 'idea', title: 'From the terminal', body: 'Why: no merge first.', checked: 'Read the board and the code.', verdict: 'clear' };
+        const checkedDraft = { kind: 'idea', title: 'From the terminal', body: 'Why: no merge first.', sources: { files: ['sum.js'], decisions: [], cards: [], pulls: [] }, verdict: 'clear' };
+        const checkedCard = { kind: 'R', title: 'From the terminal', body: 'Why: no merge first.', checked: 'Code: sum.js.', verdict: 'clear' };
         const fromTerminal = (waitMs?: number) => plugin.requestCard('acme/app', 'docs/roadmap/new-terminal.md', typed, waitMs);
         const typedCard = withEnv({ FAKE_CLAUDE_ANSWER: JSON.stringify({ reply: 'No card covers it.', drafts: [checkedDraft] }) }, () => fromTerminal());
         let drafted: Awaited<ReturnType<typeof fromAgent>>[number] | undefined;
         while (!(drafted = (await fromAgent()).find((m) => m.kind === 'proposal'))) await sleep(50);
-        assert.deepEqual(drafted.kind === 'proposal' && [drafted.card, drafted.project, drafted.sentAs], [{ ...checkedDraft, kind: 'R' }, app.project.id, 'message'], 'the checked draft goes to the owner, as a proposal does');
+        assert.deepEqual(drafted.kind === 'proposal' && [drafted.card, drafted.project, drafted.sentAs], [checkedCard, app.project.id, 'message'], 'the checked draft goes to the owner, as a proposal does');
         await w.alice.send(direct, { text: 'Added R-2 to the board.', added: { to: drafted.clientId, draft: drafted.clientId, card: 'R-2' } });
         await (await checkIn()).handled;
         const added = await typedCard;
@@ -960,19 +962,19 @@ export default function serveTests(w: World) {
         await assert.rejects(plugin.requestCard('acme/web', 'docs/roadmap/new-x.md', typed), /no copy|Connect it/i);
         assert.equal((await fromAgent()).filter((m) => m.kind === 'proposal').length, 0, 'nothing refused reaches the owner');
         // A check that finds the card changes a contract and uses it proposes the split: the contract card, then the card after it (R-048).
-        const contractDraft = { kind: 'idea', title: 'Totals type', body: 'Why: the terminal card needs it.', checked: 'Read shared/types.ts.', verdict: 'clear' };
+        const contractDraft = { kind: 'idea', title: 'Totals type', body: 'Why: the terminal card needs it.', sources: { files: ['shared/types.ts'], decisions: [], cards: [], pulls: [] }, verdict: 'clear' };
         const afterDraft = { ...checkedDraft, after: 'Totals type' };
         const split = await withEnv({ FAKE_CLAUDE_ANSWER: JSON.stringify({ reply: 'It changes a shared type and uses it.', drafts: [contractDraft, afterDraft] }) }, () => fromTerminal(10));
         assert.ok((await turns()).at(-1)!.input.includes('split it: a shared type, a migration'), "the check's brief asks for the split");
         assert.match(split.text, /split it: “From the terminal” waits on the board until it is done/);
         assert.deepEqual(
           (await fromAgent()).flatMap((m) => (m.kind === 'proposal' ? [m.card] : [])),
-          [{ ...contractDraft, kind: 'R' }, { ...afterDraft, kind: 'R' }],
+          [{ kind: 'R', title: 'Totals type', body: 'Why: the terminal card needs it.', checked: 'Code: shared/types.ts.', verdict: 'clear' }, { ...checkedCard, after: 'Totals type' }],
           'both drafts reach the owner, who adds both or neither, and the second names the first',
         );
         // An after that names no card drafted before it is dropped.
         await withEnv({ FAKE_CLAUDE_ANSWER: JSON.stringify({ reply: 'Fine.', drafts: [{ ...checkedDraft, after: 'Nothing' }] }) }, () => fromTerminal(10));
-        assert.deepEqual((await fromAgent()).flatMap((m) => (m.kind === 'proposal' ? [m.card] : [])), [{ ...checkedDraft, kind: 'R' }]);
+        assert.deepEqual((await fromAgent()).flatMap((m) => (m.kind === 'proposal' ? [m.card] : [])), [checkedCard]);
 
         // A card run follows the repository's workflow (R-042, D-118).
         await unthrottle();
@@ -1017,14 +1019,14 @@ export default function serveTests(w: World) {
         assert.equal((await turns()).length, turnsBeforeAfter, 'no Claude ran for it');
         await w.alice.editSection(boardDoc, section, () => ({ text: `### K-7: Sums are off by one\n\nStatus: Open.\n\n${clearLine('Sums are off by one', 'After: K-12')}\n\nAfter: K-12`, pos: 1 }));
         await plugin.client!.sync();
-        const afterDone = await runK7({ FAKE_CLAUDE_CHECK: JSON.stringify({ outcome: 'stale', status: 'Done', note: 'sum.js adds exactly already.', checked: 'Read K-7.' }) });
+        const afterDone = await runK7({ FAKE_CLAUDE_CHECK: JSON.stringify({ outcome: 'stale', status: 'Done', note: 'sum.js adds exactly already.', sources: { files: [], decisions: [], cards: ['K-7'], pulls: [] } }) });
         assert.equal(afterDone.said[0]?.text, 'I am on K-7: Sums are off by one', 'K-12 is Done, so K-7 runs');
         await w.alice.editSection(boardDoc, section, () => ({ text: k7Text, pos: 1 }));
         await afterK12('Done on 2026-11-18', true);
         await plugin.client!.sync();
         const [pullsBeforeRuns, branchesBeforeRuns] = [(await pullsNow()).length, await branches()];
         const turnsBeforeStale = (await turns()).length;
-        const check = { outcome: 'stale', status: 'Done', note: 'sum.js adds exactly already.', checked: 'Read K-7 and sum.js on main.' };
+        const check = { outcome: 'stale', status: 'Done', note: 'sum.js adds exactly already.', sources: { files: ['sum.js'], decisions: [], cards: ['K-7'], pulls: [] } };
         const stale = await runK7({ FAKE_CLAUDE_CHECK: JSON.stringify(check) });
         assert.deepEqual(stale.said.map((r) => r.text), ['I am on K-7: Sums are off by one', 'K-7 no longer holds: sum.js adds exactly already.']);
         assert.deepEqual(stale.said[1]!.run.card, {
@@ -1032,7 +1034,7 @@ export default function serveTests(w: World) {
           title: 'Sums are off by one',
           body: clearLine('Sums are off by one'),
           status: `Done on ${today}: sum.js adds exactly already`,
-          checked: 'Read K-7 and sum.js on main.',
+          checked: 'Code: sum.js. Cards: K-7.',
           replaces: { card: 'K-7', doc: board.id, section, seen: await textHash((await k7Now()).trim()) },
         });
         assert.equal((await turns()).length, turnsBeforeStale + 1, 'only the check ran');
@@ -1057,10 +1059,10 @@ export default function serveTests(w: World) {
 
         // A run that finds a decision nobody foresaw stops for it, with its claim and its work so far
         // pushed, and holds the card. The plan gate's knob is off, so no plan waits for a go first.
-        const needed = { kind: 'decision', title: 'Sums round half to even', body: 'Why: money.', checked: 'Read sum.js.', verdict: 'clear' };
+        const needed = { kind: 'decision', title: 'Sums round half to even', body: 'Why: money.', sources: { files: ['sum.js'], decisions: [], cards: [], pulls: [] }, verdict: 'clear' };
         const paused = await runK7({ FAKE_CLAUDE_ANSWER: JSON.stringify({ outcome: 'decision', note: 'Rounding needs a rule.', drafts: [needed] }) });
         assert.deepEqual(paused.said.map((r) => r.text), ['I am on K-7: Sums are off by one', 'K-7 needs a decision first: Sums round half to even. Add it on the board, then tell me to go on.']);
-        assert.deepEqual(paused.said[1]!.run.card, { kind: 'D', title: 'Sums round half to even', body: 'Why: money.', checked: 'Read sum.js.', verdict: 'clear' });
+        assert.deepEqual(paused.said[1]!.run.card, { kind: 'D', title: 'Sums round half to even', body: 'Why: money.', checked: 'Code: sum.js.', verdict: 'clear' });
         const number = pullsBeforeRuns + 1;
         const pausedPull = (await pullsNow())[number - 1]!;
         assert.deepEqual(pausedPull, { head: pausedPull.head, base: 'main', draft: true, ...claim }, 'the claim opened the draft, and nothing edited it');
@@ -1082,7 +1084,7 @@ export default function serveTests(w: World) {
             { section: d1, envelope: await w.alice.sealDoc(decisionsNow, d1, { text: '### D-1: Sums round half to even\n\nStatus: Proposed.\n\nWhy: money.', pos: 1 }) },
           ],
         });
-        const gap = { kind: 'issue', title: 'Totals round twice', body: 'Seen: in totals.js.', checked: 'Read totals.js.', verdict: 'clear' };
+        const gap = { kind: 'issue', title: 'Totals round twice', body: 'Seen: in totals.js.', sources: { files: ['totals.js'], decisions: [], cards: [], pulls: [] }, verdict: 'clear' };
         const finished = { outcome: 'done', note: 'Sums round half to even.', title: 'fix: Round sums half to even', body: 'As D-1 says.', decisions: ['D-1', 'D-9'], drafts: [gap] };
         await w.alice.send(general, { text: 'Go on with D-1', run: { kind: 'fix', request: paused.id, note: 'I added the decision as D-1. Go on with the work.', sentAt: Date.now() } });
         await withEnv({ FAKE_CLAUDE_ANSWER: JSON.stringify(finished) }, async () => (await checkIn()).handled);
@@ -1095,7 +1097,7 @@ export default function serveTests(w: World) {
           `I finished K-7 on ${pausedPull.head} (acme/app#${number}). Sums round half to even.`,
           'Card draft: Totals round twice',
         ]);
-        assert.deepEqual(goneOn[2]!.run.card, { kind: 'K', title: 'Totals round twice', body: 'Seen: in totals.js.', checked: 'Read totals.js.', verdict: 'clear' }, 'a gap the run found waits for Alice');
+        assert.deepEqual(goneOn[2]!.run.card, { kind: 'K', title: 'Totals round twice', body: 'Seen: in totals.js.', checked: 'Code: totals.js.', verdict: 'clear' }, 'a gap the run found waits for Alice');
         assert.deepEqual((await pullsNow())[number - 1]!.edited, { title: 'fix: Round sums half to even', body: 'As D-1 says.' });
         // Once it is merged, the agent says so, with the decision the work made true, which Alice's
         // page accepts; a decision the board does not have is left out.
@@ -1217,7 +1219,7 @@ export default function serveTests(w: World) {
         await unthrottle();
         const [pullsBeforePlan, branchesBeforePlan, turnsBeforePlan] = [(await pullsNow()).length, await branches(), (await turns()).length];
         const plan = 'Fix the off-by-one in sum.js.\nAdd a test for it.';
-        const planned = await runK7({ FAKE_CLAUDE_CHECK: JSON.stringify({ outcome: 'holds', note: '', checked: 'Read K-7 and sum.js on main.', plan }) });
+        const planned = await runK7({ FAKE_CLAUDE_CHECK: JSON.stringify({ outcome: 'holds', note: '', sources: { files: ['sum.js'], decisions: [], cards: ['K-7'], pulls: [] }, plan }) });
         assert.deepEqual(
           planned.said.map((r) => [r.run.kind, r.text, r.run.note]),
           [
@@ -1349,7 +1351,7 @@ export default function serveTests(w: World) {
         // The check names the files it will change; its work then commits sum.test.js.
         const runTouching = async (...touches: string[]) => {
           await unthrottle();
-          const run = await runK7({ FAKE_CLAUDE_CHECK: JSON.stringify({ outcome: 'holds', note: '', checked: 'Read K-7 and sum.js on main.', touches }) });
+          const run = await runK7({ FAKE_CLAUDE_CHECK: JSON.stringify({ outcome: 'holds', note: '', sources: { files: ['sum.js'], decisions: [], cards: ['K-7'], pulls: [] }, touches }) });
           const pulls = await pullsNow();
           return { ...run, pull: pulls.at(-1)!, number: pulls.length };
         };

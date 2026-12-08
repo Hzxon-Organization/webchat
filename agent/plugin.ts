@@ -31,7 +31,7 @@ import { type AgentStatus, type Answer, type Asked, type Filed, type Merged, typ
 import { cardKey, choiceOf, choosers, overlaps, stackedLine, withAllFiles, FILE_PATHS, type Pull as Footprint } from '../shared/overlap.ts';
 import { ANSWER, CHECK, REPLY, TALK } from './pluginSchemas.ts';
 import { OWNER, TEAMMATES, afterReads, boardBrief, cardAsk, checkBrief, fence, fitsInFull, fixBrief, goBrief, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, talkRules, workBrief } from './briefs.ts';
-import { clip, codePaths, draftsOf, formDrafts, line, strings } from './drafts.ts';
+import { checkedOf, clip, codePaths, draftsOf, formDrafts, line, strings } from './drafts.ts';
 import { freeLock, markOf, noCopy, projectOf, spaceMarkOf, readState, shown, takeLock, writeState } from './pluginFiles.ts';
 export { line } from './drafts.ts';
 export type { AgentStatus, PluginOptions } from './pluginTypes.ts';
@@ -1050,11 +1050,11 @@ export class Plugin {
       const why = line(check.note, 500).replace(/\.$/, '') || 'It no longer holds';
       const status = `${check.status === 'Done' ? 'Done' : 'Dropped'} on ${date}: ${why}`.slice(0, LIMITS.checkedLength);
       const replaces = { card: now.id, doc: request.docId, section: request.section, seen: await textHash(card.trim()) };
-      return { kind: 'stale', branch, note: why, card: { kind: now.kind, title: now.title, body: now.body, status, checked: line(check.checked, 500), replaces } };
+      return { kind: 'stale', branch, note: why, card: { kind: now.kind, title: now.title, body: now.body, status, checked: checkedOf(check), replaces } };
     }
     // The files it expects to change, on a line of its own as `scripts/claim.sh -t` writes it, which the overlap rule reads (R-049).
     const touches = strings(check.touches).filter((t) => /^[^\s,`]{1,200}$/.test(t)).slice(0, 100);
-    const body = `Claims ${request.card}. Checked ${date}: ${line(check.checked, 500)}${touches.length ? `\n\nTouches: ${touches.join(', ')}` : ''}`;
+    const body = `Claims ${request.card}. Checked ${date}: ${checkedOf(check)}${touches.length ? `\n\nTouches: ${touches.join(', ')}` : ''}`;
     const held: Planned = { ...place, taken, request, session, harness: harness.name, repo: folder.repo, body, at: Date.now() };
     // The plan gate, on unless the owner turned off the knob its harness declares (D-138).
     if (!(this.setup.choice.noPlan && harness.offers.knobs.includes('noPlan'))) {

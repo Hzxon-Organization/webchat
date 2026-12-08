@@ -18,6 +18,7 @@ import { actions, senderName, useAppState } from '../store';
 import { Banner } from '../ui/Banner';
 import { Select } from '../ui/Select';
 import { formatSince } from './format';
+import { CheckSummary } from './CheckSummary';
 import { Markdown } from './Markdown';
 
 /** A text's paragraphs, split at blank lines outside code fences, so a block of code stays whole. */
@@ -195,7 +196,7 @@ export function AgentDraft({
           <Markdown text={p} />
         </div>
       ))}
-      {draft.checked && <p className="agents-draft-label">Checked: {draft.checked}</p>}
+      <CheckSummary verdict={draft.verdict} read={draft.checked} />
       {/* Nothing is blocked: the owner weighs what the check found (R-041). */}
       {!added && related.length > 0 && (
         <ul className="agents-related">

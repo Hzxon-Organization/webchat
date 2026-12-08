@@ -112,7 +112,7 @@ export function checkBrief(cardId: string, place: Place, card: string, decisions
     "line if it has one, then the code here, the decisions and the team's other cards, as they are now. It no",
     'longer holds when the code already does what it asks, a decision settles or rules it out, or another open card',
     'covers it. A card is open unless its status is Done, Fixed or Dropped.',
-    'End with the outcome "stale" and why as the note, or with "holds"; either way, say in checked what you read.',
+    'End with the outcome "stale" and why as the note, or with "holds"; either way, list in sources what you read.',
     'With "holds", say in plan how you will do the work, in under 900 characters, as your owner reads it first,',
     'and list in touches the files you expect to change: a run that would change a file an earlier draft holds waits.',
     "Change and commit nothing in this turn: once the card holds, your owner's laptop opens a draft pull request that",
@@ -208,8 +208,8 @@ export function talkRules(main?: { ref: string }) {
     '  sync fingerprint or a field bound into a signature. A card written against the old contract merges clean and still',
     '  breaks the build. Draft a small card that changes only the contract, then the card that uses it, with after set to',
     "  the first one's title, so it runs only once the first is done. Your owner adds both or neither.",
-    'When a card needs a decision, draft both; a new decision starts as Proposed. In each draft, checked says in',
-    'one line what you read, and related lists each card, decision, pull request or file it repeats or goes against.',
+    'When a card needs a decision, draft both; a new decision starts as Proposed. In each draft, sources lists',
+    'what you read, and related lists each card, decision, pull request or file it repeats or goes against.',
     'verdict is clear only when related is empty; otherwise duplicate or conflict, the worst one you found.',
   ];
 }

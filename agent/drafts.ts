@@ -1,9 +1,21 @@
 import { isCodePath, LIMITS, verdictOf, type CardDraftDTO } from '../shared/types.ts';
 import { type Conversation } from './conversations.ts';
+import { sourcesLine } from '../shared/board.ts';
 
 /** A value the model gave, as one line of at most `max` characters, or '' when it is no text. */
 /** A value as one line of at most `max` characters, or '' when it is no string. */
 export const line = (value: unknown, max: number) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '');
+
+/**
+ * What an answer's check read, as the one line a card keeps: its sources grouped as `sourcesLine`
+ * writes them, else the words of a harness that answered in the older `checked` form.
+ */
+export function checkedOf(raw: Record<string, unknown> | undefined) {
+  const s = raw?.sources as Record<string, unknown> | undefined;
+  const list = (v: unknown) => (Array.isArray(v) ? v.map((x) => line(x, 200)).filter(Boolean) : []);
+  if (s && typeof s === 'object') return sourcesLine({ commit: line(s.commit, 40), files: list(s.files), decisions: list(s.decisions), cards: list(s.cards), pulls: list(s.pulls) }, LIMITS.checkedLength);
+  return line(raw?.checked, LIMITS.checkedLength);
+}
 
 /** A value cut to at most `max` characters at the last line break that fits, else the last space, ending in "…" when cut, or '' when it is no string (K-5). */
 export const clip = (value: unknown, max: number) => {
@@ -53,7 +65,7 @@ export function draftOf(raw: Record<string, unknown> | undefined, seen: NonNulla
   const kind = card ? (replaced[0] as CardDraftDTO['kind']) : asked;
   // A card's limit, not a message's: each draft is a message of its own, sized for a full card.
   const body = raw.body.trim().slice(0, LIMITS.docSectionLength);
-  const checked = line(raw.checked, LIMITS.checkedLength);
+  const checked = checkedOf(raw);
   const related = (Array.isArray(raw.related) ? raw.related : []).flatMap((r) => {
     const id = line(r?.id, 120);
     return held.has(id) && (r.kind === 'duplicate' || r.kind === 'conflict') ? [{ id, kind: r.kind as 'duplicate' | 'conflict', why: line(r.why, LIMITS.relatedWhyLength) }] : [];

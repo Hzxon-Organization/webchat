@@ -2,6 +2,20 @@
 
 import { VERDICTS } from '../shared/types.ts';
 
+/** What a check read, by source, which the page shows grouped under the verdict. */
+const SOURCES = {
+  type: 'object',
+  description: 'What your check read. Leave a list empty when you read none of it.',
+  properties: {
+    commit: { type: 'string', description: 'The commit of the code you read, such as bb6e0c3.' },
+    files: { type: 'array', items: { type: 'string' }, description: 'The files of the code you read, as paths from the root, without line numbers.' },
+    decisions: { type: 'array', items: { type: 'string' }, description: 'The decisions you read, such as D-150.' },
+    cards: { type: 'array', items: { type: 'string' }, description: "The cards you read, such as K-12, each on its own; this card's Checked line counts as reading this card." },
+    pulls: { type: 'array', items: { type: 'string' }, description: 'The open pull requests you read, such as #545.' },
+  },
+  required: ['files', 'decisions', 'cards', 'pulls'],
+};
+
 /** Cards and decisions a turn drafts, for its owner's page to add (D-104, D-116). */
 export const DRAFTS = {
   type: 'array',
@@ -12,7 +26,7 @@ export const DRAFTS = {
       title: { type: 'string' },
       body: { type: 'string', description: 'What goes under the title and the status line, in Markdown, shaped like the cards on the board.' },
       replaces: { type: 'string', description: 'The card or decision your draft changes, such as K-12 or D-3. Leave it out for a new one.' },
-      checked: { type: 'string', description: 'One line on what your check read: the cards, the decisions, the code at which commit, and the open pull requests.' },
+      sources: SOURCES,
       verdict: { type: 'string', enum: [...VERDICTS], description: 'clear when the draft repeats and goes against nothing; otherwise list each card, decision, pull request or file of the code in related.' },
       after: { type: 'string', description: 'For the second card of a split: the title of the contract card you drafted before it.' },
       related: {
@@ -29,7 +43,7 @@ export const DRAFTS = {
         },
       },
     },
-    required: ['kind', 'title', 'body', 'checked', 'verdict'],
+    required: ['kind', 'title', 'body', 'sources', 'verdict'],
   },
 };
 
@@ -59,12 +73,12 @@ export const CHECK = {
     outcome: { type: 'string', enum: ['holds', 'stale'] },
     note: { type: 'string', description: 'For stale, why the card no longer holds, in one or two sentences.' },
     status: { type: 'string', enum: ['Done', 'Dropped'], description: 'For stale: Done when the code already does what the card asks, Dropped when a decision or another card rules it out or covers it.' },
-    checked: { type: 'string', description: "One line on what your check read: the card's Checked line, the code at which commit, the decisions and the cards." },
+    sources: SOURCES,
     plan: { type: 'string', description: 'For holds: how you will do the work, in a few short lines: what you will change, and how you will test it.' },
     touches: { type: 'array', items: { type: 'string' }, description: 'For holds: the files you expect to change, as paths from the root of the repository; a folder ends in /.' },
     ...READ,
   },
-  required: ['outcome', 'note', 'checked'],
+  required: ['outcome', 'note', 'sources'],
 };
 
 /**

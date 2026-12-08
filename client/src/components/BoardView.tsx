@@ -118,6 +118,7 @@ import { CardPeek } from './CardPeek';
 import { RunAgent } from './RunPanel';
 import { SectionEditor, SectionHistory } from './DocView';
 import { BackIcon, BotIcon, DownIcon, HistoryIcon, PlusIcon } from './icons';
+import { CheckSummary } from './CheckSummary';
 import { Markdown } from './Markdown';
 import { REVIEWS, RUN_TAGS, Tag, type Tone } from './PullTags';
 import { confirmAction } from './ConfirmHost';
@@ -1081,12 +1082,7 @@ function BoardColumnView({
                 )}
               </p>
             )}
-            {card.check?.detail && (
-              <details>
-                <summary>Details</summary>
-                <Markdown text={card.check.detail} />
-              </details>
-            )}
+            {card.check?.detail && <CheckSummary read={card.check.detail} />}
           </section>
         )}
         <hr className="peek-line" />
@@ -1629,7 +1625,7 @@ function NewCardForm({
             />
           </>
         )}
-        {draft?.checked && <span className={styles.muted}>Checked: {draft.checked}</span>}
+        {draft && <CheckSummary verdict={draft.verdict} read={draft.checked} />}
         {block && (
           <Banner
             status="info"
