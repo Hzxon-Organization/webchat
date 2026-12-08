@@ -552,6 +552,12 @@ const CARD_ID = /^[DRKQ]-\d{1,6}$/;
 const REPORT_KINDS: ReadonlyArray<RunReport['kind']> = ['claimed', 'done', 'failed', 'fixing', 'review', 'ended', 'nocopy', 'stale', 'decision', 'merged', 'closed', 'draft', 'progress', 'paused', 'planned', 'note', 'overlap', 'reverted'];
 const short = (value: unknown, max: number) => (typeof value === 'string' && value.length <= max ? value : undefined);
 
+/** The answers an agent offers to its question: two to four short ones, or none (R-106). */
+export function readOptions(raw: unknown): { options?: string[] } {
+  const options = Array.isArray(raw) ? [...new Set(raw.flatMap((o) => short(o, 200)?.trim() || []))].slice(0, 4) : [];
+  return options.length > 1 ? { options } : {};
+}
+
 /** A run request or report, if it has the right shape. A pull request is named by repository and number only. */
 export function readRun(raw: Record<string, unknown> | undefined): RunDTO | undefined {
   if (!raw) return;
@@ -603,6 +609,8 @@ export function readRun(raw: Record<string, unknown> | undefined): RunDTO | unde
   const waits = short(raw.waits, 8);
   if (waits && (CARD_ID.test(waits) || /^#\d{1,7}$/.test(waits))) run.waits = waits;
   if (isId(raw.by)) run.by = raw.by;
+  const { options } = readOptions(raw.options);
+  if (options) run.options = options;
   return run;
 }
 
@@ -647,7 +655,7 @@ export function readPrompt(raw: Record<string, unknown> | undefined): PromptDTO 
   if (raw.kind === 'clone') return typeof raw.repo === 'string' && isRepoName(raw.repo) && isId(raw.sentAt) ? { kind: 'clone', to, repo: raw.repo, sentAt: raw.sentAt, ...((raw.pick === 'parent' || raw.pick === 'checkout') && { pick: raw.pick }) } : undefined;
   if (raw.kind !== 'answer') return;
   const card = readDraft(raw.card as Record<string, unknown> | undefined);
-  return card ? { kind: 'answer', to, card } : { kind: 'answer', to };
+  return card ? { kind: 'answer', to, card } : { kind: 'answer', to, ...readOptions(raw.options) };
 }
 
 /** A model's name, as a harness's command line takes it (R-072). */

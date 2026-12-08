@@ -14,7 +14,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
-import { pairingId, textHash } from '../shared/e2ee.ts';
+import { pairingId, readOptions, textHash } from '../shared/e2ee.ts';
 import { cardsOf, checkBlock, proposalOf, readCard, usernamesOf, type DocSection } from '../shared/board.ts';
 import { AGENT_LEVEL, isHeld, isRepoName, LIMITS, projectRefused, TERMINAL, WORKSPACE_ID, setupWords, type DocDTO, type HarnessState, type AskDTO, type PairingPick, type ProjectDTO, type ProjectReposDTO, type RunFix, type MessageDTO, type RunRequest, type SessionAboutDTO, type SessionEventDTO, type SetupChoice, type WorkspaceDTO } from '../shared/types.ts';
 import { ApiError } from './api.ts';
@@ -1071,7 +1071,7 @@ export class Plugin {
     }
     this.plans.push(held);
     await this.savePlans();
-    return { kind: 'planned', branch, note: clip([question, plan && `My plan: ${plan}`].filter(Boolean).join('\n\n'), LIMITS.runNoteLength) };
+    return { kind: 'planned', branch, note: clip([question, plan && `My plan: ${plan}`].filter(Boolean).join('\n\n'), LIMITS.runNoteLength), ...readOptions(check.options) };
   }
 
   /** An empty commit and the draft claim the card before any code (D-062), then the work goes on in the check's session. */
@@ -1415,7 +1415,7 @@ export class Plugin {
     const held = new Set([...Object.keys(seen), ...(pulls ?? []).map((p) => `#${p.number}`), ...code]);
     const drafts = draftsOf(answer.drafts, seen, held);
     const note = own && folder ? await this.overlapNote(folder.dir, pulls as Array<Pull & Footprint> | undefined) : '';
-    return { reply: [String(answer.reply ?? ''), note].filter(Boolean).join('\n\n'), drafts: card ? formDrafts(drafts, card.kind) : drafts.slice(0, 2) };
+    return { reply: [String(answer.reply ?? ''), note].filter(Boolean).join('\n\n'), drafts: card ? formDrafts(drafts, card.kind) : drafts.slice(0, 2), ...readOptions(answer.options) };
   }
 
   /**

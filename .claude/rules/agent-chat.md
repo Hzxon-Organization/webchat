@@ -31,6 +31,7 @@ docs/decisions.md that explains it.
 - On the restricted path the agent allows nothing on its own but a command whose harness `sandboxed()` says cannot leave the sandbox, after `judge` passed its paths. A grant is exact-match and lasts only this run (D-120).
 - The approval endpoint (`agent/approve.ts`) listens on 127.0.0.1 only, reads its token from a 0600 file, never arguments or the environment, and refuses a request with an `Origin`. `--disallowedTools` hides it from the model (D-120).
 - A question renders as plain text, never Markdown, since a command can hide in it. The lock screen shows only "Your agent asks your permission" (D-120).
+- An answer's or a planned run's `options` pass `readOptions` on both sides and show as plain text, only the newest while the thread waits; a pick sends its text as the owner's reply, never a signed field of its own (D-222).
 - A session's steps reach its owner only when its signed prompt, or a card's signed request, says `events`. Runner steps cross the socket as data, through `readEvents` (R-072).
 - A signed `card` mark asks for one new draft, or none when the check finds a duplicate or conflict, fenced as the owner's words; the agent keeps only that draft (R-071).
 - What a session runs with travels as the sealed `about` of its `events` messages. The runner's parts cross the socket as data, through `readAbout` (R-072).

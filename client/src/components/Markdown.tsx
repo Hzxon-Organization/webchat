@@ -4,6 +4,7 @@
 // text, code and links. Underscores stay plain, because names like snake_case are common in specs.
 import { Component, Fragment, memo, type ReactNode } from 'react';
 import { linkify } from './format';
+import { CopyIcon } from './icons';
 
 const LIST_ITEM = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
 const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
@@ -69,10 +70,21 @@ function blocks(lines: string[], level = 0): ReactNode[] {
     } else if (fence) {
       let end = i + 1;
       while (end < lines.length && !lines[end]!.trim().startsWith(fence[1]!)) end++;
+      // A box with its language, from the fence's info string, and a copy button. Not ui/CodeBlock,
+      // whose CSS module the Markdown tests cannot load.
+      const code = lines.slice(i + 1, end).join('\n');
       out.push(
-        <pre key={key}>
-          <code>{lines.slice(i + 1, end).join('\n')}</code>
-        </pre>,
+        <div key={key} className="markdown-code">
+          <div className="markdown-code-bar">
+            <span>{line.trim().slice(fence[1]!.length).trim().split(/\s/)[0] || 'Code'}</span>
+            <button type="button" className="btn btn-icon sm" aria-label="Copy code" title="Copy code" onClick={() => navigator.clipboard.writeText(code).catch(() => alert('Copying failed. Select the code and copy it.'))}>
+              <CopyIcon width={16} height={16} />
+            </button>
+          </div>
+          <pre>
+            <code>{code}</code>
+          </pre>
+        </div>,
       );
       i = end + 1;
     } else if (heading) {

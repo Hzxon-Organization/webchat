@@ -289,7 +289,8 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
     const previous = thread.messages.at(-1)!;
     // A card draft stays a message of its own (D-104).
     const part = (m: ChatMessage) => m.prompt?.kind === 'answer' && !m.prompt.card;
-    if (part(message) && part(previous)) thread.messages[thread.messages.length - 1] = { ...previous, text: previous.text + message.text };
+    // The newest part's prompt carries the answers the agent offers to its question (R-106).
+    if (part(message) && part(previous)) thread.messages[thread.messages.length - 1] = { ...previous, text: previous.text + message.text, prompt: message.prompt };
     else thread.messages.push(message);
     thread.last = Math.max(thread.last, message.createdAt);
     // A hand over moves the session to the other harness, which says anew what it runs with (D-156).
