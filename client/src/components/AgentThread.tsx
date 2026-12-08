@@ -4,7 +4,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type K
 import { FILE_EXTENSIONS, FILE_TYPE_LIST, LIMITS, listsFiles, switchesSetup, takesControls, takesFiles, type RunRequest, type SessionEventDTO, type UserDTO } from '../../../shared/types';
 import { blockedBy, folderName, THREAD_STATE, threadProject, useAgentChat, WAKE, type Seat, type Thread } from '../agents';
 import { KIND_NAMES } from '../board';
-import { answerPermit, askClone, askFiles, askFix, cancelRun, discardMessage, loadSteps, retryMessage, saveDraft, tellAgent } from '../chat';
+import { answerPermit, askClone, askFiles, askFix, cancelRun, discardMessage, loadSteps, retryMessage, saveDraft, tellAgent, tooLong } from '../chat';
 import type { ChatMessage } from '../e2ee/keyring';
 import { actions, useAppState } from '../store';
 import { Banner } from '../ui/Banner';
@@ -78,8 +78,10 @@ export function Box(props: {
   model?: ReactNode;
   pill?: boolean;
 }) {
-  const { name, placeholder, canSend, onSend, stop, commands, files, onWant, model, pill, attach } = props;
+  const { name, placeholder, onSend, stop, commands, files, onWant, model, pill, attach } = props;
   const [text, edit] = useDraft(name);
+  const long = tooLong(text);
+  const canSend = props.canSend && !long;
   const input = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const [attached, setAttached] = useState<Attachment[]>([]);
@@ -158,6 +160,7 @@ export function Box(props: {
       </List>
     )}
     {problem && <Banner status="warning" title={problem} />}
+    {long && <Banner status="warning" title={long} />}
     {attached.map((a, i) => (
       <AttachmentChip key={i} attachment={a} onRemove={() => setAttached(attached.filter((x) => x !== a))} />
     ))}
@@ -182,7 +185,6 @@ export function Box(props: {
         ref={input}
         rows={1}
         value={text}
-        maxLength={LIMITS.messageLength}
         placeholder={placeholder}
         onChange={(e) => {
           edit(e.target.value);

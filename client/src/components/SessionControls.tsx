@@ -4,9 +4,9 @@
 // with the next reply; picking another harness asks the session for a summary, which the user
 // reads and may edit before the new session starts from it.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { LIMITS, type PermissionMode, type UserDTO } from '../../../shared/types';
+import type { PermissionMode, UserDTO } from '../../../shared/types';
 import type { Thread } from '../agents';
-import { tellAgent } from '../chat';
+import { tellAgent, tooLong } from '../chat';
 import type { ChatMessage } from '../e2ee/keyring';
 import { TextArea } from '../ui/TextArea';
 import styles from './Agents.module.css';
@@ -188,6 +188,7 @@ export function Summary({ thread, message }: { thread: Thread; message: ChatMess
   // Once handed over, the summary as the user sent it, edits and all.
   const sent = thread.messages.find((m) => m.id > message.id && m.prompt?.kind === 'reply' && m.prompt.handover?.summary !== undefined)?.prompt;
   const [text, setText] = useState((sent?.kind === 'reply' && sent.handover?.summary) || message.text);
+  const long = tooLong(text);
   // Only the newest summary hands over, and only once.
   const open = thread.messages.at(-1) === message && thread.state !== 'working';
   return (
@@ -199,13 +200,14 @@ export function Summary({ thread, message }: { thread: Thread; message: ChatMess
         rows={6}
         value={text}
         disabled={!open}
-        onChange={(v) => setText(v.slice(0, LIMITS.messageLength))}
+        description={long}
+        onChange={setText}
       />
       {open && (
         <button
           type="button"
           className="btn btn-primary"
-          disabled={!text.trim()}
+          disabled={!text.trim() || !!long}
           onClick={() =>
             void tellAgent(thread.conversationId, thread.root, 'reply', `Hand over to ${to}`, {
               handover: { harness, summary: text, ...(own !== undefined && { own }) },

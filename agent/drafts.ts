@@ -22,6 +22,28 @@ export const clip = (value: unknown, max: number) => {
   return `${(at > 0 ? head.slice(0, at) : head.slice(0, max - 1)).trimEnd()}…`;
 };
 
+/**
+ * An answer as messages of at most `max` characters, cut after a line break where one is near, and
+ * never inside a surrogate pair. Joined, they are the answer again, which the pane shows whole.
+ */
+export function parts(text: string, max: number = LIMITS.messageLength) {
+  const out: string[] = [];
+  let rest = text.trim() || '(No answer.)';
+  while (rest.length > max) {
+    const cut = rest.lastIndexOf('\n', max - 1) + 1;
+    if (cut > max / 2) {
+      out.push(rest.slice(0, cut));
+      rest = rest.slice(cut);
+      continue;
+    }
+    const code = rest.charCodeAt(max - 1);
+    const at = code >= 0xd800 && code <= 0xdbff ? max - 1 : max;
+    out.push(rest.slice(0, at));
+    rest = rest.slice(at);
+  }
+  return [...out, rest];
+}
+
 /** The strings in a value the model gave as a list, or none. */
 export const strings = (value: unknown) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []);
 
@@ -59,8 +81,8 @@ export function draftOf(raw: Record<string, unknown> | undefined, seen: NonNulla
   const card = seen[replaced];
   // A change keeps its card's own kind.
   const kind = card ? (replaced[0] as CardDraftDTO['kind']) : asked;
-  // A card's limit, not a message's: each draft is a message of its own, sized for a full card.
-  const body = raw.body.trim().slice(0, LIMITS.docSectionLength);
+  // A card's limit, not a message's: each draft is a message of its own, sized for a full card. A longer one says it is cut (D-223).
+  const body = clip(raw.body, LIMITS.docSectionLength);
   const checked = checkedOf(raw);
   const related = (Array.isArray(raw.related) ? raw.related : []).flatMap((r) => {
     const id = line(r?.id, 120);

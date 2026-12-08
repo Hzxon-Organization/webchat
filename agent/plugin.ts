@@ -1047,8 +1047,8 @@ export class Plugin {
       this.endSession(session);
       // The owner's page offers the card's new status, with the reason, as a change they add (D-104).
       const now = readCard(card)!;
-      const why = line(check.note, 500).replace(/\.$/, '') || 'It no longer holds';
-      const status = `${check.status === 'Done' ? 'Done' : 'Dropped'} on ${date}: ${why}`.slice(0, LIMITS.checkedLength);
+      const why = line(check.note, Infinity).replace(/\.$/, '') || 'It no longer holds';
+      const status = clip(`${check.status === 'Done' ? 'Done' : 'Dropped'} on ${date}: ${why}`, LIMITS.checkedLength);
       const replaces = { card: now.id, doc: request.docId, section: request.section, seen: await textHash(card.trim()) };
       return { kind: 'stale', branch, note: why, card: { kind: now.kind, title: now.title, body: now.body, status, checked: checkedOf(check), replaces } };
     }
@@ -1057,13 +1057,13 @@ export class Plugin {
     const body = `Claims ${request.card}. Checked ${date}: ${checkedOf(check)}${touches.length ? `\n\nTouches: ${touches.join(', ')}` : ''}`;
     const held: Planned = { ...place, taken, request, session, harness: harness.name, repo: folder.repo, body, at: Date.now() };
     // The plan goes to the owner sealed, never into the draft: it may quote the board, and the overlap rule reads the body.
-    const plan = clip(check.plan, LIMITS.runNoteLength);
+    const plan = clip(check.plan, Infinity);
     // A card that holds is claimed at once; its plan is only news, and a stop redirects it (D-138, D-136).
     if (check.outcome === 'holds') {
       if (plan) await this.runs!.report(taken, { kind: 'note', note: plan }, `${request.card} holds. My plan:\n\n${plan}\n\nI start now. Stop me to change it.`);
       return this.claim(held, workBrief, signal);
     }
-    const question = clip(check.note, LIMITS.runNoteLength);
+    const question = clip(check.note, Infinity);
     // Any other answer than a question would start the run, or hold it, on nothing its owner read.
     if (check.outcome !== 'ask' || !question) {
       this.endSession(session);
@@ -1071,7 +1071,7 @@ export class Plugin {
     }
     this.plans.push(held);
     await this.savePlans();
-    return { kind: 'planned', branch, note: clip([question, plan && `My plan: ${plan}`].filter(Boolean).join('\n\n'), LIMITS.runNoteLength), ...readOptions(check.options) };
+    return { kind: 'planned', branch, note: [question, plan && `My plan: ${plan}`].filter(Boolean).join('\n\n'), ...readOptions(check.options) };
   }
 
   /** An empty commit and the draft claim the card before any code (D-062), then the work goes on in the check's session. */
@@ -1307,7 +1307,7 @@ export class Plugin {
   /** A turn on a card: done or paused with a note, or failed with what blocks it. */
   private async work(pull: Watched, session: string, resume: boolean, message: string, signal: AbortSignal, harness: HarnessInfo) {
     const answer = (await this.ask(pull.worktree, session, resume, message, ANSWER, signal, harness, { taken: pull.taken, asks: pull.request.asks, events: pull.request.events, model: pull.request.model, effort: pull.request.effort, mode: pull.request.mode })) as Answer;
-    const note = answer.note.trim().slice(0, 500);
+    const note = answer.note.trim();
     if (answer.outcome !== 'done' && answer.outcome !== 'decision') throw new Error(note || 'I gave up.');
     return { ...answer, note };
   }
@@ -1834,9 +1834,9 @@ export class Plugin {
     // GitHub login, so a review of theirs and a note the agent's harness left look the same (D-105, D-167).
     if (notes.length) {
       const names = [...new Set(notes.map((n) => n.author))].join(', ');
-      const text = `${names} asked for changes on ${pull.pull.repo}#${pull.pull.number}:\n\n${notes.map((n) => `- ${n.author}: ${n.text}`).join('\n')}`.slice(0, LIMITS.messageLength);
+      const text = `${names} asked for changes on ${pull.pull.repo}#${pull.pull.number}:\n\n${notes.map((n) => `- ${n.author}: ${n.text}`).join('\n')}`;
       const shown = await this.runs!.report(pull.taken, { kind: 'review', note: `${names} asked for changes`, pull: pull.pull }, text);
-      // The go runs this text, as the report showed it, cut where it was cut.
+      // The go runs this text, as the report showed it.
       pull.waiting = [...(pull.waiting ?? []), { report: shown.id, line: `review from ${names}`, details: text }];
       await this.saveWatched();
     }
