@@ -2,7 +2,7 @@
 // the format of this repository's docs/decisions.md and docs/roadmap.md. A card is Markdown that
 // starts with "### D-3: Title" and a "Status:" line. This module only reads and writes that text,
 // so the tests run it without a browser.
-import { ASKED, cardText, CHECKED, checkBlock, checkHash, groupOf, SESSION, laneOf, WAITING, WAITS, withReviews, type Card, type CardKind, type Lane, type Review, type Waits } from '../../shared/board';
+import { ASKED, cardText, CHECKED, checkBlock, checkHash, groupOf, parseCard, SESSION, laneOf, WAITING, WAITS, withReviews, type Card, type CardKind, type Lane, type Review, type Waits } from '../../shared/board';
 import type { DocContent } from '../../shared/e2ee';
 import { isCodePath, relatedWords, RUN_PICKUP_MS, type CardAskDTO, type CardDraftDTO, type RunReport, type UserDTO } from '../../shared/types';
 import type { Thread } from './agents';
@@ -148,6 +148,16 @@ export function withChecked(title: string, body: string, draft: Pick<CardDraftDT
   const rest = body.replace(new RegExp(CHECKED.source, 'gm'), '').trim();
   const ids = (draft.related ?? []).map((r) => ` ${r.id}`).join('');
   return [`Checked: ${dateOf(today)}, ${draft.verdict}${ids}, text ${checkHash(title, rest)}. ${draft.checked}`, rest].filter(Boolean).join('\n\n');
+}
+
+/**
+ * Why a new card's Done must wait, or undefined once a clear check holds: `checkBlock` of the card as
+ * the form would save it, with the draft's check only while the fields still read as the agent drafted them (D-194).
+ */
+export function newCardBlock(kind: CardKind, title: string, body: string, draft?: CardDraftDTO) {
+  const [t, b] = [title.trim(), body.trim()];
+  const read = draft && draft.title.trim() === t && draft.body.trim() === b;
+  return checkBlock(parseCard({ id: '', text: cardText(`${kind}-1`, t, NEW_STATUS[kind], read ? withChecked(t, b, draft) : b), pos: 0, failed: false }));
 }
 
 /** A card body with a line naming the session it was drafted in, by its prompt's client id, which only its owner's pane opens (R-071). */

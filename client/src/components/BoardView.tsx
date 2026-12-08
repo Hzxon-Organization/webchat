@@ -46,6 +46,7 @@ import {
   moved,
   NEEDS,
   needsYou,
+  newCardBlock,
   NEW_STATUS,
   openChange,
   runnerOf,
@@ -1516,6 +1517,13 @@ function NewCardForm({
     onCancel();
   }
 
+  // A new card goes on only once a check cleared it as written, so Done waits and one press asks for the check (D-194).
+  const block = newCardBlock(kind, title, body, draft);
+  const checking = () =>
+    ask(
+      `Check this card as written, against the other cards, the decisions, the code and the open pull requests. Then draft it as new with your verdict, keeping its text unless the check calls for a change.`,
+    ).catch(() => undefined);
+
   async function done() {
     if (!title.trim()) return setNeedTitle(true);
     setBusy(true);
@@ -1622,6 +1630,12 @@ function NewCardForm({
           </>
         )}
         {draft?.checked && <span className={styles.muted}>Checked: {draft.checked}</span>}
+        {block && (
+          <Banner
+            status="info"
+            title={`A check comes first. ${draft?.verdict && block.startsWith('The check') ? block : 'Done is available once your agent has checked this card as written and found it clear.'}`}
+          />
+        )}
         {/* Nothing is blocked: the user weighs what the check found, a conflict as a warning (R-041). */}
         {draft?.related?.map((r) => (
           <Banner
@@ -1635,7 +1649,12 @@ function NewCardForm({
           <button type="button" className="btn btn-secondary" onClick={() => void cancel()}>
             Cancel
           </button>
-          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void done()}>
+          {block && asker && (
+            <button type="button" className="btn btn-primary" disabled={!title.trim() || working} onClick={() => void checking()}>
+              Check card
+            </button>
+          )}
+          <button type="button" className={`btn ${block ? 'btn-secondary' : 'btn-primary'}`} disabled={busy || !!block} onClick={() => void done()}>
             Done
           </button>
         </div>
