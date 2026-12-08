@@ -39,12 +39,14 @@ export function useHarnessPick(agent: UserDTO | undefined, questions = false) {
     chat ? s.messages[chat.id]?.findLast((m) => m.senderId === agent?.id && m.setupState)?.setupState : undefined,
   );
   const [picked, setPicked] = useState(remembered);
+  // Right after pairing the agent is offline until its first check-in, so ask again once it is not.
+  const blocked = !!blockedBy(agent, true);
   useEffect(() => {
-    if (agent && !state && !asked.has(agent.id) && !blockedBy(agent, true)) {
+    if (agent && !state && !asked.has(agent.id) && !blocked) {
       asked.add(agent.id);
       void askSetup(agent.id);
     }
-  }, [agent?.id, !!state]);
+  }, [agent?.id, !!state, blocked]);
   const list = state?.harnesses?.map((h): HarnessChoice => ({
     name: h.name,
     models: h.models,
