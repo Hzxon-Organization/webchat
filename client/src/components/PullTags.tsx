@@ -25,7 +25,7 @@ export const RUN_TAGS: Record<RunReport['kind'], [Tone, string]> = {
   draft: ['ok', 'Draft ready'],
   progress: ['info', 'Working…'],
   paused: ['warn', 'Stopped'],
-  planned: ['warn', 'Plan ready'],
+  planned: ['warn', 'Waiting for your word'],
   note: ['info', 'Working…'],
   overlap: ['warn', 'Waiting for another card'],
   reverted: ['warn', 'Reverted'],

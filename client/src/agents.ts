@@ -58,7 +58,7 @@ export const THREAD_STATE: Record<Thread['state'], { label: string; tone: Tone }
   done: { label: 'Done', tone: 'muted' },
   stale: { label: 'No longer holds', tone: 'warn' },
   paused: { label: 'Stopped', tone: 'warn' },
-  planned: { label: 'Plan ready', tone: 'warn' },
+  planned: { label: 'Waiting for your word', tone: 'warn' },
   asking: { label: 'Asking you', tone: 'warn' },
 };
 

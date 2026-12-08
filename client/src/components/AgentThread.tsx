@@ -527,14 +527,14 @@ export function AgentThread({
           </div>
         ) : paused || planned ? (
           // The owner's words resume the run's session; a second stop ends it, and Start again follows (D-136).
-          // A plan goes on with their go too, and a stop ends it (D-138).
+          // A run that asks first goes on with their go or answer too, and a stop ends it (D-138).
           <>
             <div className="agents-ended">
               <Banner
                 status="info"
                 title={
                   planned
-                    ? 'Go on with this plan, or tell it what to change.'
+                    ? 'It waits for your word before it starts. Answer it, or say go.'
                     : 'Stopped. Tell it what to change, or start over.'
                 }
               />
@@ -554,7 +554,7 @@ export function AgentThread({
             </div>
             <Box
               name={`agents:${thread.root}`}
-              placeholder="Tell it what to change"
+              placeholder={planned ? 'Answer it, or tell it what to change' : 'Tell it what to change'}
               canSend={!blocked && !stopping}
               onSend={(text) => askFix(thread.conversationId, request!.id, text)}
               pill

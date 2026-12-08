@@ -116,8 +116,8 @@ export interface Overlap {
 }
 
 /**
- * A run whose card holds, waiting for its owner's go on its plan before the claim commit, so it has
- * no draft yet (D-138). Kept on disk.
+ * A run whose check asks its owner before it starts, waiting for their word before the claim commit,
+ * so it has no draft yet (D-138). Kept on disk.
  */
 export interface Planned extends Place {
   taken: TakenRequest;
@@ -128,7 +128,7 @@ export interface Planned extends Place {
   repo: string;
   /** The draft's body, with what the check read. */
   body: string;
-  /** When the plan was reported. */
+  /** When the question was reported. */
   at: number;
 }
 

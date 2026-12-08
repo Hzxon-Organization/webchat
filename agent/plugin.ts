@@ -1010,11 +1010,11 @@ export class Plugin {
       return void (await this.runs!.report(taken, { kind: 'failed', note: text }, text));
     }
     if (plan) {
-      // The plan waits no longer: the claim, the draft and the work follow, with the owner's words (D-138).
+      // The run waits no longer: the claim, the draft and the work follow, with the owner's words (D-138).
       this.plans = this.plans.filter((p) => p !== plan);
       await this.savePlans();
       const note = fix.note?.trim() ?? '';
-      return void (await this.runs!.follow(plan.taken, plan.request, note ? 'you changed the plan' : 'you said go', { branch: plan.branch }, (signal) => this.claim(plan, (pull) => planBrief(pull, note), signal)));
+      return void (await this.runs!.follow(plan.taken, plan.request, note ? 'you answered' : 'you said go', { branch: plan.branch }, (signal) => this.claim(plan, (pull) => planBrief(pull, note), signal)));
     }
     if (!pull) return;
     pull.go = { review: fix.review, note: fix.note ?? '' };
@@ -1027,9 +1027,9 @@ export class Plugin {
   /**
    * A run, as Runs hands it over, in the steps of the repository's own workflow (R-042, D-118). In a
    * worktree of the repository's folder, the background Claude first checks that the card still
-   * holds (D-107); a card that no longer does ends the run as stale, with nothing pushed. Otherwise
-   * the check's plan waits for its owner's go, unless they turned the gate off, and then an empty
-   * commit and the draft claim it before any code (D-062), and the work goes on in the same session.
+   * holds (D-107); a card that no longer does ends the run as stale, with nothing pushed, and one the
+   * check asks about waits for its owner's word (D-138). Otherwise an empty commit and the draft
+   * claim it before any code (D-062), and the work goes on in the same session.
    */
   private async run({ request, taken, card, cards, decisions, signal }: Parameters<Runner>[0]): Promise<RunResult> {
     const text = noCopy(request.repo!);
@@ -1056,14 +1056,22 @@ export class Plugin {
     const touches = strings(check.touches).filter((t) => /^[^\s,`]{1,200}$/.test(t)).slice(0, 100);
     const body = `Claims ${request.card}. Checked ${date}: ${line(check.checked, 500)}${touches.length ? `\n\nTouches: ${touches.join(', ')}` : ''}`;
     const held: Planned = { ...place, taken, request, session, harness: harness.name, repo: folder.repo, body, at: Date.now() };
-    // The plan gate, on unless the owner turned off the knob its harness declares (D-138).
-    if (!(this.setup.choice.noPlan && harness.offers.knobs.includes('noPlan'))) {
-      this.plans.push(held);
-      await this.savePlans();
-      const plan = clip(check.plan, LIMITS.runNoteLength);
-      return { kind: 'planned', branch, note: plan || undefined };
+    // The plan goes to the owner sealed, never into the draft: it may quote the board, and the overlap rule reads the body.
+    const plan = clip(check.plan, LIMITS.runNoteLength);
+    // A card that holds is claimed at once; its plan is only news, and a stop redirects it (D-138, D-136).
+    if (check.outcome === 'holds') {
+      if (plan) await this.runs!.report(taken, { kind: 'note', note: plan }, `${request.card} holds. My plan:\n\n${plan}\n\nI start now. Stop me to change it.`);
+      return this.claim(held, workBrief, signal);
     }
-    return this.claim(held, workBrief, signal);
+    const question = clip(check.note, LIMITS.runNoteLength);
+    // Any other answer than a question would start the run, or hold it, on nothing its owner read.
+    if (check.outcome !== 'ask' || !question) {
+      this.endSession(session);
+      throw new Error('Its check gave no answer I could use.');
+    }
+    this.plans.push(held);
+    await this.savePlans();
+    return { kind: 'planned', branch, note: clip([question, plan && `My plan: ${plan}`].filter(Boolean).join('\n\n'), LIMITS.runNoteLength) };
   }
 
   /** An empty commit and the draft claim the card before any code (D-062), then the work goes on in the check's session. */
@@ -1655,7 +1663,7 @@ export class Plugin {
    * waits for the owner's go, and those rounds count toward no limit (D-105).
    * Watching stops when it is closed or merged, or the owner cancels its run. Once someone else
    * pushes, no round runs, but its merge or close still moves the card (K-104).
-   * A plan that waits for its owner's go ends on a stop, or after 7 days.
+   * A run whose check asks its owner first ends on a stop, or after 7 days with no word.
    */
   async pollPulls(now = Date.now()) {
     // A question nobody answered in 7 days fails its turn, whatever else holds the poll back.
@@ -1667,7 +1675,7 @@ export class Plugin {
     const rounds: Promise<unknown>[] = [];
     try {
       for (const plan of [...this.plans]) {
-        const why = this.runs.cancelled.has(plan.taken.message) ? 'You stopped it.' : now - plan.at > 7 * DAY_MS ? 'No go came within 7 days.' : '';
+        const why = this.runs.cancelled.has(plan.taken.message) ? 'You stopped it.' : now - plan.at > 7 * DAY_MS ? 'No word came within 7 days.' : '';
         if (!why) continue;
         this.plans = this.plans.filter((p) => p !== plan);
         this.endSession(plan.session);

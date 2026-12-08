@@ -35,7 +35,7 @@ test('with the sandbox on, turns run as before D-165: a card run restricted, a q
     assert.deepEqual(turnSetup(knobs, { own: false, mode: 'plan' }), { own: false }, `${h.name}: a question its owner did not turn on`);
     assert.deepEqual(turnSetup(knobs, { own: true }), { own: true, mode: undefined }, `${h.name}: a question with no mode keeps the harness's`);
   }
-  assert.deepEqual(claudeHarness('', dir).offers().knobs, ['claudeMd', 'skills', 'noAttribution', 'noPlan', 'own', 'talk']);
+  assert.deepEqual(claudeHarness('', dir).offers().knobs, ['claudeMd', 'skills', 'noAttribution', 'own', 'talk']);
 });
 
 test('only an own-setup Claude Code turn turns on Claude in Chrome (D-174)', () => {

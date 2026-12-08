@@ -56,12 +56,12 @@ export const ANSWER = {
 export const CHECK = {
   type: 'object',
   properties: {
-    outcome: { type: 'string', enum: ['holds', 'stale'] },
-    note: { type: 'string', description: 'For stale, why the card no longer holds, in one or two sentences.' },
+    outcome: { type: 'string', enum: ['holds', 'ask', 'stale'] },
+    note: { type: 'string', description: 'For stale, why the card no longer holds, in one or two sentences. For ask, your one short question to your owner.' },
     status: { type: 'string', enum: ['Done', 'Dropped'], description: 'For stale: Done when the code already does what the card asks, Dropped when a decision or another card rules it out or covers it.' },
     checked: { type: 'string', description: "One line on what your check read: the card's Checked line, the code at which commit, the decisions and the cards." },
-    plan: { type: 'string', description: 'For holds: how you will do the work, in a few short lines: what you will change, and how you will test it.' },
-    touches: { type: 'array', items: { type: 'string' }, description: 'For holds: the files you expect to change, as paths from the root of the repository; a folder ends in /.' },
+    plan: { type: 'string', description: 'For holds or ask: how you will do the work, in a few short lines: what you will change, and how you will test it.' },
+    touches: { type: 'array', items: { type: 'string' }, description: 'For holds or ask: the files you expect to change, as paths from the root of the repository; a folder ends in /.' },
     ...READ,
   },
   required: ['outcome', 'note', 'checked'],
