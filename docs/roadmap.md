@@ -594,3 +594,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-128: Pairing's last step says the agent is starting until its first check-in, then connected | #532 |
 | K-130: The desktop title bar names the open agent session, through the breadcrumb's `threadTitle` | #529 |
 | R-104: A card run's session in the Coding agents pane shows its card in the right sidebar, opened by itself, with a button beside the details button to show or hide it (D-127) | #535 |
+| R-105: The Coding agents sidebar lists one team or project at a time, picked in its head, with its sessions under Working, Done and Settled (D-219) | #536 |

@@ -205,7 +205,7 @@ export function MenuRadioGroup({ label, value, onChange, children }: { label: st
   );
 }
 
-export function MenuRadioItem({ value, label }: { value: string; label: string }) {
+export function MenuRadioItem({ value, label, icon, description }: { value: string; label: string; icon?: ReactNode; description?: string }) {
   const radio = useContext(Radio)!;
   const checked = radio.value === value;
   const check = (
@@ -213,5 +213,5 @@ export function MenuRadioItem({ value, label }: { value: string; label: string }
       <path d="M20 6 9 17l-5-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
-  return <MenuItem label={label} checked={checked} end={checked && check} onClick={() => radio.onChange(value)} />;
+  return <MenuItem label={label} icon={icon} description={description} checked={checked} end={checked && check} onClick={() => radio.onChange(value)} />;
 }
