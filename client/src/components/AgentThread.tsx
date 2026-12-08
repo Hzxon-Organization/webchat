@@ -355,6 +355,10 @@ export function AgentThread({
               </button>
             </div>
           );
+          // The new card form shows its draft beside the thread, and its Done is the one way the draft goes on (R-071).
+          if (inForm && message.prompt?.kind === 'answer' && message.prompt.card) {
+            return <div key={message.clientId ?? message.id}>{stepsBefore(i)}</div>;
+          }
           if (isCancel(message)) {
             return (
               <div key={message.clientId ?? message.id}>
@@ -382,7 +386,7 @@ export function AgentThread({
                   ) : message.prompt?.kind === 'summary' ? (
                     <Summary thread={thread} message={message} />
                   ) : message.prompt?.kind === 'answer' && message.prompt.card ? (
-                    <AgentDraft message={message} draft={message.prompt.card} thread={thread} agentId={agentId} inForm={!!inForm} />
+                    <AgentDraft message={message} draft={message.prompt.card} thread={thread} agentId={agentId} />
                   ) : message.board?.kind === 'proposal' ? (
                     <AgentDraft message={message} draft={message.board.card} thread={thread} agentId={agentId} />
                   ) : draft ? (

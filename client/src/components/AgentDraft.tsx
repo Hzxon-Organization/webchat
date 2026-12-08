@@ -44,14 +44,11 @@ export function AgentDraft({
   draft,
   thread,
   agentId,
-  inForm,
 }: {
   message: ChatMessage;
   draft: CardDraftDTO;
   thread: Thread;
   agentId: number;
-  /** In the new card form, whose Done is the one way the draft goes on, or both would add it (R-071). */
-  inForm?: boolean;
 }) {
   const projects = useAppState((s) => s.projects);
   const docs = useAppState((s) => s.docs);
@@ -261,7 +258,7 @@ export function AgentDraft({
           )}
           {dismissButton && <div className="agents-draft-actions">{dismissButton}</div>}
         </>
-      ) : inForm ? null : (
+      ) : (
         <div className="agents-draft-actions">
           {!change && shared.length > 1 && (
             <Select
