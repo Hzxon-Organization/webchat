@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.35.0](https://github.com/Hzxon-Organization/webchat/compare/v0.34.0...v0.35.0) (2026-12-08)
+
+
+### Features
+
+* **agents:** Scope the sidebar to one team ([#536](https://github.com/Hzxon-Organization/webchat/issues/536)) ([15a49de](https://github.com/Hzxon-Organization/webchat/commit/15a49dedf900702d6b44726ca047ddf881241930))
+* **agents:** Show a session's card beside it ([#535](https://github.com/Hzxon-Organization/webchat/issues/535)) ([f1b1174](https://github.com/Hzxon-Organization/webchat/commit/f1b1174e3573890e2f7c0e5f847d50d2585dc730))
+
+
+### Bug Fixes
+
+* **agents:** Ask for the harness list once the agent is online ([#527](https://github.com/Hzxon-Organization/webchat/issues/527)) ([81cd8b9](https://github.com/Hzxon-Organization/webchat/commit/81cd8b9150946baed1bac4b3436d7f8bd6525a21))
+* **agents:** Keep the mode chip while a reply runs ([#530](https://github.com/Hzxon-Organization/webchat/issues/530)) ([0c27122](https://github.com/Hzxon-Organization/webchat/commit/0c27122942c20246cafacc58dfcd2ca00bed9dfb))
+* **agent:** Wait for first check-in before connected ([#532](https://github.com/Hzxon-Organization/webchat/issues/532)) ([107a092](https://github.com/Hzxon-Organization/webchat/commit/107a0922528cbc52715fabbb202d3c67399c5fde))
+* **board:** Check a new card before Done ([#525](https://github.com/Hzxon-Organization/webchat/issues/525)) ([861cff4](https://github.com/Hzxon-Organization/webchat/commit/861cff45ba3137025aceadc97e2149824a9296d6))
+* **board:** Remove two dead ends before a run ([#524](https://github.com/Hzxon-Organization/webchat/issues/524)) ([10a8039](https://github.com/Hzxon-Organization/webchat/commit/10a8039664e60c3e4bc4ecfabea8d31024b87c41))
+* **board:** Say a check reads no code without a repository ([#528](https://github.com/Hzxon-Organization/webchat/issues/528)) ([4e61594](https://github.com/Hzxon-Organization/webchat/commit/4e61594490603e13aaabeb6b21bf25a4861544d7))
+* **chat:** Fade a disabled Send like the agents' Send ([#526](https://github.com/Hzxon-Organization/webchat/issues/526)) ([5dbd1e3](https://github.com/Hzxon-Organization/webchat/commit/5dbd1e392dc2af53eb37788d573d1cdf18e2580e))
+* **client:** List a project only after Create ([#533](https://github.com/Hzxon-Organization/webchat/issues/533)) ([9e6279e](https://github.com/Hzxon-Organization/webchat/commit/9e6279e0a1106f5a2263aec5c88a6242433c7908))
+* **desktop:** Name the open session in the title bar ([#529](https://github.com/Hzxon-Organization/webchat/issues/529)) ([c9b3570](https://github.com/Hzxon-Organization/webchat/commit/c9b35700dddec4107d76ca0b1c4cae3e9e02fdef))
+
 ## [0.34.0](https://github.com/Hzxon-Organization/webchat/compare/v0.33.0...v0.34.0) (2026-12-08)
 
 
