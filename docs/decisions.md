@@ -3152,7 +3152,7 @@ groups must come out the same on each of the owner's devices.
 
 ### D-220: A release job stuck in the queue gets its run cancelled and rerun
 
-Status: Accepted 2026-12-08.
+Status: Accepted 2026-12-08 in #537.
 
 A `watchdog` job in `release-please.yml` polls the run's jobs every minute. When one has been
 queued for 15 minutes, it starts `unstick.yml`, which cancels the run, waits for it to end and
