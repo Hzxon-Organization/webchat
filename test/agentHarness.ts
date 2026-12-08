@@ -11,8 +11,7 @@ import { claudeArgs, claudeHarness, claudeSettings, claudeText, restrictedSettin
 import { codexHarness } from '../agent/codex.ts';
 import { partialReply, type Ask, type Harness, type Reply, type Turn } from '../agent/harness.ts';
 import type { SessionAboutDTO, SessionEventDTO } from '../shared/types.ts';
-import { parts } from '../agent/conversations.ts';
-import { clip } from '../agent/drafts.ts';
+import { clip, parts } from '../agent/drafts.ts';
 import { worktreeGit } from '../agent/bench.ts';
 import { FAKE_CLAUDE, FAKE_CODEX } from './fakes.ts';
 import pkg from '../package.json' with { type: 'json' };

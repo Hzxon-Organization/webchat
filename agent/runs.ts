@@ -5,7 +5,8 @@
 // that names the request, and pages fold them into one card. The owner can cancel a request the
 // same way (R-030).
 import { textHash } from '../shared/e2ee.ts';
-import { briefText, heldDecisions, type CardDraftDTO, type RunReport, type RunRequest } from '../shared/types.ts';
+import { briefText, heldDecisions, LIMITS, type CardDraftDTO, type RunReport, type RunRequest } from '../shared/types.ts';
+import { clip, parts } from './drafts.ts';
 import type { AgentClient, OpenedMessage, TakenRequest } from './client.ts';
 
 export interface RunResult {
@@ -172,7 +173,14 @@ export class Runs {
     for (const draft of drafts) await this.report(taken, { kind: 'draft', card: draft }, `${draft.kind === 'D' ? 'Decision' : 'Card'} draft: ${draft.title}`);
   }
 
-  report(taken: TakenRequest, reply: Omit<RunReport, 'request'>, text: string) {
-    return this.client.send(taken.conversation, { text, run: { ...reply, request: taken.message } });
+  /**
+   * The text is what the owner reads, so it goes whole, in messages as long as an agent's may be
+   * (D-124): what one cannot hold goes ahead of the report as notes, which move no state. The
+   * report's note is only the line on the chat's card, so it alone may be cut, and says so (D-222).
+   */
+  async report(taken: TakenRequest, reply: Omit<RunReport, 'request'>, text: string) {
+    const said = parts(text, LIMITS.docSectionLength);
+    for (const part of said.slice(0, -1)) await this.client.send(taken.conversation, { text: part, run: { kind: 'note', request: taken.message } });
+    return this.client.send(taken.conversation, { text: said.at(-1)!, run: { ...reply, ...(reply.note && { note: clip(reply.note, LIMITS.runNoteLength) }), request: taken.message } });
   }
 }

@@ -1018,8 +1018,12 @@ export default function serveTests(w: World) {
         assert.equal((await turns()).length, turnsBeforeAfter, 'no Claude ran for it');
         await w.alice.editSection(boardDoc, section, () => ({ text: `### K-7: Sums are off by one\n\nStatus: Open.\n\n${clearLine('Sums are off by one', 'After: K-12')}\n\nAfter: K-12`, pos: 1 }));
         await plugin.client!.sync();
-        const afterDone = await runK7({ FAKE_CLAUDE_CHECK: JSON.stringify({ outcome: 'stale', status: 'Done', note: 'sum.js adds exactly already.', sources: { files: [], decisions: [], cards: ['K-7'], pulls: [] } }) });
+        const reason = `sum.js adds exactly already, ${'and its test covers each row, '.repeat(25)}so nothing is left`;
+        const afterDone = await runK7({ FAKE_CLAUDE_CHECK: JSON.stringify({ outcome: 'stale', status: 'Done', note: `${reason}.`, sources: { files: [], decisions: [], cards: ['K-7'], pulls: [] } }) });
         assert.equal(afterDone.said[0]?.text, 'I am on K-7: Sums are off by one', 'K-12 is Done, so K-7 runs');
+        assert.equal(afterDone.said[1]?.text, `K-7 no longer holds: ${reason}.`, 'a long reason reaches the owner whole (K-133)');
+        const staleStatus = afterDone.said[1]!.run.card!.status!;
+        assert.ok(staleStatus.length <= LIMITS.checkedLength && staleStatus.endsWith('…'), 'the status line it offers says it is cut');
         await w.alice.editSection(boardDoc, section, () => ({ text: k7Text, pos: 1 }));
         await afterK12('Done on 2026-11-18', true);
         await plugin.client!.sync();
@@ -1215,17 +1219,14 @@ export default function serveTests(w: World) {
         // words resume the check's session, fenced, and the claim follows (D-138).
         await unthrottle();
         const [pullsBeforePlan, branchesBeforePlan, turnsBeforePlan] = [(await pullsNow()).length, await branches(), (await turns()).length];
-        const plan = 'Fix the off-by-one in sum.js.\nAdd a test for it.';
-        const question = 'Should a sum round once, at the total?';
+        // Longer than a note and than one message, so a cut anywhere would show (K-133).
+        const plan = Array.from({ length: 200 }, (_, i) => `${i + 1}. Fix the off-by-one in sum.js, then add a test for it.`).join('\n');
+        const question = `Should a sum round once, at the total? ${'Each row rounds today. '.repeat(60)}Or not at all?`;
         const asking = { FAKE_CLAUDE_CHECK: JSON.stringify({ outcome: 'ask', note: question, sources: { files: ['sum.js'], decisions: [], cards: ['K-7'], pulls: [] }, plan }) };
         const planned = await runK7(asking);
-        assert.deepEqual(
-          planned.said.map((r) => [r.run.kind, r.text, r.run.note]),
-          [
-            ['claimed', 'I am on K-7: Sums are off by one', undefined],
-            ['planned', `Before I start K-7, I ask you: ${question}\n\nMy plan: ${plan}\n\nAnswer, or say go.`, `${question}\n\nMy plan: ${plan}`],
-          ],
-        );
+        assert.deepEqual(planned.said.map((r) => r.run.kind), ['claimed', 'note', 'planned'], 'what one message cannot hold goes ahead of the report');
+        assert.equal(planned.said.slice(1).map((r) => r.text).join(''), `Before I start K-7, I ask you: ${question}\n\nMy plan: ${plan}\n\nAnswer, or say go.`, 'the owner reads every word of the question and the plan');
+        assert.ok(planned.said.at(-1)!.run.note?.endsWith('…'), "the chat's card keeps a line that says it is cut");
         const [planCheck] = (await turns()).slice(turnsBeforePlan);
         assert.equal((await turns()).length, turnsBeforePlan + 1, 'only the check ran');
         assert.deepEqual([(await pullsNow()).length, await branches()], [pullsBeforePlan, branchesBeforePlan], 'nothing was pushed or opened');
@@ -1244,9 +1245,14 @@ export default function serveTests(w: World) {
         await unthrottle();
         await fs.writeFile(ghState, JSON.stringify({ ...JSON.parse(await fs.readFile(ghState, 'utf8')), open: [] }));
         const goAsk = await runK7(asking);
-        await w.alice.send(general, { text: 'Go', run: { kind: 'fix', request: goAsk.id, sentAt: Date.now() } });
-        await (await checkIn()).handled;
-        assert.equal((await reportsOn(goAsk.id))[0], 'I am back on K-7: you said go');
+        const longNote = `${'I moved the rounding to the total. '.repeat(30)}The test passes.`;
+        await withEnv({ FAKE_CLAUDE_ANSWER: JSON.stringify({ outcome: 'done', note: longNote }) }, async () => {
+          await w.alice.send(general, { text: 'Go', run: { kind: 'fix', request: goAsk.id, sentAt: Date.now() } });
+          await (await checkIn()).handled;
+        });
+        const went = await reportsOn(goAsk.id);
+        assert.equal(went[0], 'I am back on K-7: you said go');
+        assert.ok(went.at(-1)!.endsWith(longNote), 'a long closing note reaches the owner whole');
         assert.ok((await turns()).at(-1)!.input.includes('Your owner read your check and says go.'), 'the brief carries the go');
         // A stop ends a run that asks, and so do 7 days with no word.
         await unthrottle();

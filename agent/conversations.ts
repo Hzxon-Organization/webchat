@@ -12,6 +12,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { GROUPS, LIMITS, type CardAskDTO, type CardDraftDTO, type ConversationDTO, type FileDTO, type MessageDTO, type PermissionMode } from '../shared/types.ts';
 import { fence, OWNER } from './briefs.ts';
+import { clip, parts } from './drafts.ts';
 import type { AgentClient, OpenedMessage } from './client.ts';
 import { messageOf, REQUEST_TTL_MS } from './runs.ts';
 
@@ -85,7 +86,7 @@ type Handover = { harness: string; own?: boolean };
 
 /** What the harness that ran a session writes before another session takes it over: another harness, or the same in the other setup (D-156). */
 const summaryAsk = ({ harness, own }: Handover) =>
-  `Your owner hands this session over to ${own === undefined ? harness : `a new session of ${harness} ${own ? 'in their own setup' : 'in WebChat’s sandbox'}`}, which knows only what you write now and the files. In reply, write the summary it starts from: the goal, what is done, what is next, and anything it must not redo. Plain words, no drafts.`;
+  `Your owner hands this session over to ${own === undefined ? harness : `a new session of ${harness} ${own ? 'in their own setup' : 'in WebChat’s sandbox'}`}, which knows only what you write now and the files. In reply, write the summary it starts from: the goal, what is done, what is next, and anything it must not redo. Plain words, no drafts, in at most ${LIMITS.messageLength.toLocaleString('en')} characters: your owner sends it on in one message, and a longer one is cut.`;
 
 /** How the next session starts: the summary, which its owner read and may have edited, as their words (D-156). */
 const handoverBrief = (summary: string) => `Your owner handed this session over to you from another session, with this summary of it. Go on from it.\n\n${summary.trim()}`;
@@ -233,7 +234,7 @@ export class Conversations {
         if (mention) conversation.read = mention;
         delete conversation.prompt;
         if (handover) {
-          await this.client.send(conversation.chat, { text: reply.slice(0, LIMITS.messageLength), prompt: { kind: 'summary', to: conversation.root, harness: handover.harness, ...(handover.own !== undefined && { own: handover.own }) } });
+          await this.client.send(conversation.chat, { text: clip(reply, LIMITS.messageLength), prompt: { kind: 'summary', to: conversation.root, harness: handover.harness, ...(handover.own !== undefined && { own: handover.own }) } });
           return;
         }
         for (const part of parts(reply)) await this.say(conversation, 'answer', part);
@@ -391,26 +392,4 @@ export class Conversations {
       .then(() => fs.writeFile(this.file, JSON.stringify(this.list, null, 2)));
     return this.written.catch(() => undefined);
   }
-}
-
-/**
- * An answer as messages no longer than a message may be, cut after a line break where one is near,
- * and never inside a surrogate pair. Joined, they are the answer again, which the pane shows whole.
- */
-export function parts(text: string) {
-  const out: string[] = [];
-  let rest = text.trim() || '(No answer.)';
-  while (rest.length > LIMITS.messageLength) {
-    const cut = rest.lastIndexOf('\n', LIMITS.messageLength - 1) + 1;
-    if (cut > LIMITS.messageLength / 2) {
-      out.push(rest.slice(0, cut));
-      rest = rest.slice(cut);
-      continue;
-    }
-    const code = rest.charCodeAt(LIMITS.messageLength - 1);
-    const at = code >= 0xd800 && code <= 0xdbff ? LIMITS.messageLength - 1 : LIMITS.messageLength;
-    out.push(rest.slice(0, at));
-    rest = rest.slice(at);
-  }
-  return [...out, rest];
 }
