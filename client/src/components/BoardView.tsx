@@ -31,6 +31,7 @@ import {
   cardTemplate,
   dateOf,
   startable,
+  offersRun,
   withChecked,
   withSession,
   sessionOf,
@@ -925,7 +926,7 @@ function BoardColumnView({
               </button>
             )}
             {moves.filter(([kind]) => kind !== next).map(moveButton)}
-            {next !== 'run' && runButton}
+            {next !== 'run' && offersRun(card) && runButton}
             {off.size > 0 && (
               <span className="board-why">
                 {[...off].map(([why, labels]) => `${labels.join(', ')}: ${why}.`).join(' ')}
