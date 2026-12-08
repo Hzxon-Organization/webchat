@@ -238,7 +238,6 @@
     border: 1px solid var(--line);
     border-radius: calc(var(--radius) * 2);
   }
-
 }
 
 /* A header button reads as pressed while its part shows in the rail. */
