@@ -149,7 +149,7 @@ describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
     const body = withChecked('Bug', 'Seen: here\n\nChecked: 2026-01-01. Old.', draft, new Date(2026, 11, 2));
     assert.match(body, /^Checked: 2026-12-02, conflict D-5 #12, text [0-9a-f]{8}\. Read 3 cards\.\n\nSeen: here$/);
     const text = cardText('K-1', 'Bug', 'Open', body);
-    assert.deepEqual(read(text), { verdict: 'conflict', related: ['D-5', '#12'], holds: true });
+    assert.deepEqual(read(text), { verdict: 'conflict', related: ['D-5', '#12'], holds: true, day: '2026-12-02', detail: 'Read 3 cards.' });
     assert.equal(read(text.replace('Seen: here', 'Seen: there'))?.holds, false, 'an edit of the body clears it');
     assert.equal(read(text.replace('Bug', 'Bugs'))?.holds, false, 'and so does one of the title');
     assert.equal(read(withStatus(text, 'Ready'))?.holds, true, 'a status move keeps it');

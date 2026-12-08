@@ -759,16 +759,6 @@
   background: var(--lane);
 }
 
-.peek-no-run {
-  padding: 20px;
-}
-
-.peek-no-run p {
-  margin: 0 0 10px;
-  color: var(--muted);
-  font-size: 13.5px;
-}
-
 /* The run: whose agent and when it started, its steps, and its question pinned under them. */
 .peek-run .run-head {
   padding: 12px 16px;
@@ -1082,11 +1072,5 @@
     padding: 12px 14px calc(16px + env(safe-area-inset-bottom));
     border-top: 1px solid var(--line);
     background: var(--panel);
-  }
-
-  .peek-no-run {
-    margin: 0 18px 18px;
-    border-radius: var(--radius-lg);
-    background: var(--lane);
   }
 }
