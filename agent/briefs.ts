@@ -266,11 +266,11 @@ export function promptBrief(input: string, board: Board | undefined, repo: strin
 export function cardAsk(card: CardAskDTO) {
   const kind = { R: 'idea', K: 'issue', D: 'decision' }[card.kind];
   return [
-    `Your owner has the board's new card form open and wants one new ${kind} from this session. Check it first, as for any`,
-    `draft: against the board, the code and the open pull requests. Put exactly one draft in drafts, of kind ${kind}, with no`,
-    'replaces. Build on the title and details below, which your owner may have edited: keep them, and change them only where',
-    'your check or this session finds something wrong or missing. Say in reply what you changed and why.',
-    'If an open card covers it, still draft it here, with that card in related and its verdict, so the form shows why.',
+    `Your owner has the new card form open and wants one new ${kind}. Check it first against the board, the code and the`,
+    'open pull requests. If any of them repeats it or goes against it, draft nothing: in reply, name each by id and why.',
+    `Otherwise put one draft in drafts, of kind ${kind}, with no replaces. Build on the title and details below, changing`,
+    'them only where your check or this session finds something wrong or missing. The form shows the draft, so reply only',
+    'with one line on what you changed, or that it is clear.',
     '',
     fence('The form as it stands', [`Title: ${card.title.trim() || '(empty)'}`, '', card.body.trim() || '(empty)'], [OWNER, "OWNER'S WORDS"]),
   ].join('\n');

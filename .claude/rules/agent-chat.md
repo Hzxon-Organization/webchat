@@ -32,7 +32,7 @@ docs/decisions.md that explains it.
 - The approval endpoint (`agent/approve.ts`) listens on 127.0.0.1 only, reads its token from a 0600 file, never arguments or the environment, and refuses a request with an `Origin`. `--disallowedTools` hides it from the model (D-120).
 - A question renders as plain text, never Markdown, since a command can hide in it. The lock screen shows only "Your agent asks your permission" (D-120).
 - A session's steps reach its owner only when its signed prompt, or a card's signed request, says `events`. Runner steps cross the socket as data, through `readEvents` (R-072).
-- A signed `card` mark asks for exactly one new draft, fenced as the owner's words; the agent keeps only that draft (R-071).
+- A signed `card` mark asks for one new draft, or none when the check finds a duplicate or conflict, fenced as the owner's words; the agent keeps only that draft (R-071).
 - What a session runs with travels as the sealed `about` of its `events` messages. The runner's parts cross the socket as data, through `readAbout` (R-072).
 - The runner rechecks a signed `model` and `effort` against `offers()`. A signed `mode` counts only in own setup; a restricted run keeps WebChat's mode (D-115, R-072).
 - Pages show controls only with `AGENT_LEVEL.controls`, and the mode only with `AGENT_LEVEL.switches`. Pages offer no restricted setup, and show where a session ran only from its `about` (R-072, D-162, D-165).
