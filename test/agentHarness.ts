@@ -12,6 +12,7 @@ import { codexHarness } from '../agent/codex.ts';
 import { partialReply, type Ask, type Harness, type Reply, type Turn } from '../agent/harness.ts';
 import type { SessionAboutDTO, SessionEventDTO } from '../shared/types.ts';
 import { parts } from '../agent/conversations.ts';
+import { clip } from '../agent/drafts.ts';
 import { worktreeGit } from '../agent/bench.ts';
 import { FAKE_CLAUDE, FAKE_CODEX } from './fakes.ts';
 import pkg from '../package.json' with { type: 'json' };
@@ -47,6 +48,15 @@ test("runs git in a worktree on the git folder its checkout lists, whatever the 
   await worktreeGit(worktree, 'diff', '--cached', '--quiet').catch(() => undefined);
   assert.equal(existsSync(ran), false, 'the planted config ran nothing');
   await fs.rm(dir, { recursive: true, force: true });
+});
+
+test('cuts a long plan after its last whole line and marks the cut, and leaves a short one as it is (K-5)', () => {
+  assert.equal(clip('  1. Fix sum.js.\n2. Test it.  ', 1000), '1. Fix sum.js.\n2. Test it.');
+  const steps = Array.from({ length: 30 }, (_, i) => `${i + 1}. Change the file and run npm run typecheck again`).join('\n');
+  const cut = clip(steps, 1000);
+  assert.ok(cut.length <= 1000 && cut.endsWith('again…'), cut.slice(-20));
+  assert.ok(steps.startsWith(cut.slice(0, -1) + '\n'), 'only whole lines stay');
+  assert.equal(clip(`${'word '.repeat(300)}`, 1000), `${'word '.repeat(199)}word…`, 'with no line break it cuts at a space');
 });
 
 test('cuts an answer into messages after line breaks, never inside a surrogate pair', () => {

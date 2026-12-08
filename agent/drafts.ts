@@ -5,6 +5,15 @@ import { type Conversation } from './conversations.ts';
 /** A value as one line of at most `max` characters, or '' when it is no string. */
 export const line = (value: unknown, max: number) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 
+/** A value cut to at most `max` characters at the last line break that fits, else the last space, ending in "…" when cut, or '' when it is no string (K-5). */
+export const clip = (value: unknown, max: number) => {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (text.length <= max) return text;
+  const head = text.slice(0, max);
+  const at = head.lastIndexOf('\n') > 0 ? head.lastIndexOf('\n') : head.lastIndexOf(' ');
+  return `${(at > 0 ? head.slice(0, at) : head.slice(0, max - 1)).trimEnd()}…`;
+};
+
 /** The strings in a value the model gave as a list, or none. */
 export const strings = (value: unknown) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []);
 
