@@ -204,6 +204,17 @@ your agent to check it again." The form does not say how to ask, and nothing sta
 Done when the form says a check comes first, offers one press that asks the agent to check the card
 as written, and shows Done as unavailable until a clear check holds.
 
+### K-124: A card check cannot read the code the owner's agent already has
+
+Status: Idea. Found on 2026-12-08 in a hands-on review of the desktop app.
+
+The reviewer's agent had a project on `~/dev/projects/webChat`. A card check on their team's board
+still said no repository was linked, so it could not read the README. A team links code only
+through the GitHub App (D-050, D-191), and nothing on the board or in the check's answer says so.
+
+Done when a check with no linked repository says how to link one, or the board shows the team's
+linked repositories and a way to add one.
+
 ### K-125: A new project shows in the list before Create, under another name
 
 Status: Idea. Found on 2026-12-08 in a hands-on review of the desktop app.
@@ -655,4 +666,3 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-101: The usage chip says in the log when Claude Code stops sending its windows, and a test checks the installed release (D-190) | #508 |
 | K-80: The owner's agent keeps a run's merged pull request for 90 days and looks every 10 minutes for a merged pull request that reverts it; the owner's page then sets the card to `Open: reverted by repo#N` (D-218) | #513 |
 | K-96: A run's progress, how a question ended and a setup answer are quiet sync messages: no unread count, badge or Bark ring (D-139, D-020) | #511 |
-| K-124: A card's check section says a team that links no repository gets a check of the board alone, and the owner links one from there (D-050) | #528 |
