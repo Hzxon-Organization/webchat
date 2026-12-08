@@ -1751,8 +1751,7 @@ still lists the conversation. A notification for a card's run opens the board on
 a conversation with no card still opens the pane. This changes D-103, where such a chat showed only
 in the pane. Start stays in the pane's brief (D-105). Why: the owner of a running card went back
 and forth between the board, which says a card runs, and the pane, which holds what the run asks.
-The pane mirrors it: a card run's session shows its card, read-only, in the right sidebar, open by
-itself on a wide screen, so its owner rereads the card without leaving the session.
+The pane mirrors it: a card run's session shows its card, read-only, in its right sidebar (R-104).
 
 Cost: a run can be answered from two places, so both must show the same state. A teammate sees the
 same card with no run column, since run messages reach only their owner (D-100).
