@@ -19,6 +19,23 @@
     font-weight: 500;
   }
 
+  .copy {
+    padding: 2px 4px;
+    margin-left: -4px;
+    border: 0;
+    border-radius: var(--radius);
+    background: none;
+    font-family: inherit;
+    cursor: pointer;
+  }
+
+  @media (hover: hover) {
+    .copy:hover {
+      background: var(--hover);
+      color: var(--text);
+    }
+  }
+
   @media (max-width: 760px) {
     .peek > * > header {
       min-height: 56px;

@@ -173,9 +173,12 @@ export interface Check {
   related: string[];
   /** Whether the card's text is still the text the check read: any edit clears a check. */
   holds: boolean;
+  /** The day it was checked, as YYYY-MM-DD, and what the check read, in the agent's words. */
+  day: string;
+  detail: string;
 }
 
-const CHECK_LINE = /^\d{4}-\d{2}-\d{2}, (clear|duplicate|conflict)((?: [\w@.\/#-]{1,120})*), text ([0-9a-f]{8})\./;
+const CHECK_LINE = /^(\d{4}-\d{2}-\d{2}), (clear|duplicate|conflict)((?: [\w@.\/#-]{1,120})*), text ([0-9a-f]{8})\.(.*)$/;
 /**
  * Why a card may not go on the board, be taken or run, or undefined once a check that holds says
  * clear (R-089). Only a new check lifts it. The server cannot read a card, so the page and the agent
@@ -209,7 +212,7 @@ export function checkHash(title: string, body: string) {
 function readCheck(title: string, body: string): Check | undefined {
   const m = CHECK_LINE.exec(CHECKED.exec(body)?.[1]?.trim() ?? '');
   if (!m) return;
-  return { verdict: m[1] as CheckVerdict, related: m[2]!.trim().split(' ').filter(Boolean), holds: m[3] === checkHash(title, body) };
+  return { verdict: m[2] as CheckVerdict, related: m[3]!.trim().split(' ').filter(Boolean), holds: m[4] === checkHash(title, body), day: m[1]!, detail: m[5]!.trim() };
 }
 export const AFTER = /^After:(.*)$/m;
 

@@ -16,8 +16,10 @@ import {
   WAITING,
   withReviews,
   withStatus,
+  CHECKED,
   type Card,
   type DocSection,
+  type Lane,
 } from '../../../shared/board';
 import { cardKey, lineChoice, waitsOn, withChoice, type Choice } from '../../../shared/overlap';
 import { LIMITS, relatedWords, switchesSetup, takesControls, type CardDraftDTO, type CardNoteDTO, type ProjectDTO, type UserDTO } from '../../../shared/types';
@@ -27,6 +29,8 @@ import {
   cardRuns,
   GOING,
   cardTemplate,
+  dateOf,
+  startable,
   withChecked,
   withSession,
   sessionOf,
@@ -108,13 +112,14 @@ import {
   type Person,
   type PullMark,
 } from './BoardParts';
-import { CardPeek, type PeekTool } from './CardPeek';
+import { CardPeek } from './CardPeek';
 import { RunAgent } from './RunPanel';
 import { SectionEditor, SectionHistory } from './DocView';
-import { BackIcon, BotIcon, DownIcon, HistoryIcon, PlusIcon, TrashIcon } from './icons';
+import { BackIcon, BotIcon, DownIcon, HistoryIcon, PlusIcon } from './icons';
 import { Markdown } from './Markdown';
 import { REVIEWS, RUN_TAGS, Tag, type Tone } from './PullTags';
 import { confirmAction } from './ConfirmHost';
+import { formatAgo } from './format';
 
 type Proposal = ReturnType<typeof waitingProposals>[number];
 
@@ -292,6 +297,16 @@ const MOVES: Array<[keyof typeof MOVE_FROM, string]> = [
   ['again', 'Run again'],
   ['close', 'Close'],
 ];
+/** The moves an opened card offers as its next step, by lane, the first one on taking it; a Ready card's next step is a run. */
+const NEXT: Partial<Record<Lane, Array<keyof typeof MOVE_FROM>>> = { open: ['ready', 'ask'], running: ['review'], review: ['close', 'again'] };
+const HINTS: Partial<Record<keyof typeof MOVE_FROM | 'run', string>> = {
+  ready: 'Ready cards can be run by an agent.',
+  ask: 'Sends its owner a message asking them to mark it ready.',
+  review: 'Moves it to In review.',
+  again: 'Runs it again with the accepted changes.',
+  close: 'Marks it done.',
+  run: 'Shows you the brief, then your agent works on the card and opens a pull request.',
+};
 /** What the owners of a card that waits for another can choose, with what each does (R-049). */
 const CHOICES: Array<[Choice, (waits: string) => string, (waits: string) => string]> = [
   ['wait', (w) => `Wait for ${w}`, (w) => `The run goes on once ${w}'s draft no longer holds the files`],
@@ -676,7 +691,6 @@ function BoardColumnView({
     const cardRun = runs?.get(card.id);
     const need = needs.find((n) => n.card === card)?.need;
     const pull = pullOf(column, card, cardRun);
-    const checkMark = checkChip(card);
     const person = (id: number) => (
       <>
         {avatarOf(id, 20)} {nameOf(id)}
@@ -720,26 +734,11 @@ function BoardColumnView({
           </>
         ),
       ],
-      // No agent checked it, as it is now, against the board, the code and the open pull requests (R-041).
-      ['Checked', checkMark && <StateChip chip={checkMark} />],
       ['Editing', lock && nameOf(lock.userId)],
     ];
   };
 
   /** The card's own buttons in its peek's header. */
-  const toolsOf = (card: Card): PeekTool[] => [
-    { label: 'History', icon: <HistoryIcon width={18} height={18} />, onClick: () => setHistory(true) },
-    ...(canDelete(card)
-      ? [
-          {
-            label: 'Delete card',
-            icon: <TrashIcon width={18} height={18} />,
-            onClick: () => run(remove(card)),
-            isDisabled: editorOpen || !!lockOf(card.id),
-          },
-        ]
-      : []),
-  ];
 
   /** A card's face in its lane, or its row in the List view, or what stands under its facts in its peek. */
   const cardView = (card: Card, part: 'face' | 'row' | 'body') => {
@@ -845,8 +844,59 @@ function BoardColumnView({
       );
     }
     const request = cardRun && agentMessages.find((m) => m.id === cardRun.request);
+    const lane = laneOf(card.status);
+    // The brief says why a card cannot run yet (D-105); with no agent in the project, the button points to the Coding agents pane.
+    const runnable = face && !!card.kind && !card.failed && lane !== 'review' && lane !== 'done' && !(cardRun && GOING.has(cardRun.state));
+    const next =
+      lane === 'ready' && runnable
+        ? 'run'
+        : (NEXT[lane]?.find((kind) => moves.some(([m]) => m === kind) && !offWhy(kind)) ?? (runnable && startable(card, meName) ? 'run' : undefined));
+    const runButton = runnable && (
+      <button
+        type="button"
+        className={`btn ${next === 'run' ? 'btn-primary' : 'btn-secondary'} sm`}
+        onClick={canRun ? () => actions.openBrief({ projectId, docId: doc!.id, section: card.id }) : () => actions.setAgentsOpen(true)}
+      >
+        {canRun ? 'Run with your agent' : 'Connect coding agent'}
+      </button>
+    );
+    const moveButton = ([kind, label]: (typeof MOVES)[number]) => {
+      const ok = !offWhy(kind);
+      const act = () =>
+        kind === 'ask'
+          ? ask(card, card.owner!, 'ask', 'ready', `Asks you to mark ${card.cardId} ready: ${card.title}`)
+          : kind === 'again'
+            ? // Only the run whose pull request the card waits in: another draft of the user's is not this work.
+              again(
+                card,
+                cardRun?.state === 'done' && cardRun.pull && runnerOf(card.status) === `${cardRun.pull.repo}#${cardRun.pull.number}` ? request : undefined,
+              )
+            : move(card, kind);
+      return (
+        <button
+          key={kind}
+          type="button"
+          className={`btn ${kind === next ? 'btn-primary' : 'btn-secondary'} sm`}
+          disabled={!ok}
+          title={ok && kind === 'ask' ? 'Sends the card’s owner a message asking them to mark it ready' : undefined}
+          onClick={() => run(act())}
+        >
+          {label}
+        </button>
+      );
+    };
+    // The check's own line shows in its box, not in the text; what is stored stays as it is (R-041).
+    const verdict = !card.check
+      ? 'Not checked yet'
+      : !card.check.holds
+        ? 'Changed since its check'
+        : card.check.verdict === 'clear'
+          ? 'No overlap found'
+          : checkChip(card)!.label;
+    // A Checked line names only its day, so a check from today is not "5 h ago".
+    const ago = card.check && (card.check.day === dateOf(new Date()) ? 'today' : formatAgo(new Date(`${card.check.day}T00:00`).getTime()));
     // Its review lines show above the rest, as who said what.
-    const shown = face ? withReviews(card.body, []) : card.body;
+    const shown = (face ? withReviews(card.body, []) : card.body).replace(card.check ? CHECKED : '', '').trim();
     return (
       <div className="board-card-body">
         {card.refused && (
@@ -855,8 +905,14 @@ function BoardColumnView({
             title={`${nameOf(card.refused.by)} ${card.refused.status === null ? 'deleted this card' : `set “${card.refused.status}”`}. Only ${whom(card.owner!)}, who opened it, can do that.`}
           />
         )}
-        {(moves.length > 0 || take) && (
-          <p className="board-card-run">
+        {(moves.length > 0 || take || runnable) && (
+          <div className={styles.next}>
+            {next && (
+              <>
+                {next === 'run' ? runButton : moveButton(MOVES.find(([kind]) => kind === next)!)}
+                <span className={styles.hint}>{next === 'run' && !canRun ? 'Connect a coding agent to run cards.' : HINTS[next]}</span>
+              </>
+            )}
             {take && (
               <button
                 type="button"
@@ -867,41 +923,14 @@ function BoardColumnView({
                 Take
               </button>
             )}
-            {moves.map(([kind, label]) => {
-              const ok = !offWhy(kind);
-              const act = () =>
-                kind === 'ask'
-                  ? ask(card, card.owner!, 'ask', 'ready', `Asks you to mark ${card.cardId} ready: ${card.title}`)
-                  : kind === 'again'
-                    ? // Only the run whose pull request the card waits in: another draft of the user's is not this work.
-                      again(
-                        card,
-                        cardRun?.state === 'done' &&
-                          cardRun.pull &&
-                          runnerOf(card.status) === `${cardRun.pull.repo}#${cardRun.pull.number}`
-                          ? request
-                          : undefined,
-                      )
-                    : move(card, kind);
-              return (
-                <button
-                  key={kind}
-                  type="button"
-                  className="btn btn-secondary sm"
-                  disabled={!ok}
-                  title={ok && kind === 'ask' ? 'Sends the card’s owner a message asking them to mark it ready' : undefined}
-                  onClick={() => run(act())}
-                >
-                  {label}
-                </button>
-              );
-            })}
+            {moves.filter(([kind]) => kind !== next).map(moveButton)}
+            {next !== 'run' && runButton}
             {off.size > 0 && (
               <span className="board-why">
                 {[...off].map(([why, labels]) => `${labels.join(', ')}: ${why}.`).join(' ')}
               </span>
             )}
-          </p>
+          </div>
         )}
         {chooses && waits && (
           <p className="board-card-run">
@@ -1020,14 +1049,27 @@ function BoardColumnView({
             </button>
           </p>
         )}
-        {check && card.kind && !card.failed && (
-          <p className="board-card-run">
-            <span>Your agent checks it against the board, the code and the open pull requests.</span>
-            <button type="button" className="btn btn-ghost" onClick={() => run(check(card.cardId))}>
-              Check again
-            </button>
-          </p>
+        {!!card.kind && !card.failed && (check || card.check) && (
+          <section className={styles.check} aria-label="The agent’s check">
+            <p className={styles.verdict}>
+              <strong className={card.check?.holds ? (card.check.verdict === 'clear' ? styles.ok : styles.warn) : undefined}>{verdict}</strong>
+              {ago && <span className={styles.muted}>Checked {ago}</span>}
+              {check && (
+                <button type="button" className="btn btn-secondary sm" onClick={() => run(check(card.cardId))}>
+                  {card.check ? 'Check again' : 'Check'}
+                </button>
+              )}
+            </p>
+            {!card.check && <p className={styles.muted}>Your agent checks it against the board, the code and the open pull requests.</p>}
+            {card.check?.detail && (
+              <details>
+                <summary>Details</summary>
+                <Markdown text={card.check.detail} />
+              </details>
+            )}
+          </section>
         )}
+        <hr className="peek-line" />
         {shown ? <Markdown text={shown} /> : <p className="doc-note">Nothing more.</p>}
       </div>
     );
@@ -1302,7 +1344,8 @@ function BoardColumnView({
           title={peek ? titleOf(peek) : 'New card'}
           // The card reads as a page; its editor and its history take the peek alone.
           id={page?.cardId || undefined}
-          tools={page && toolsOf(page)}
+          tools={page && [{ label: 'History', icon: <HistoryIcon width={18} height={18} />, onClick: () => setHistory(true) }]}
+          onDelete={page && canDelete(page) && !editorOpen && !lockOf(page.id) ? () => run(remove(page)) : undefined}
           facts={page && factsOf(page)}
           onClose={() => openCard(null)}
           isEditing={editsPeek}
@@ -1317,15 +1360,6 @@ function BoardColumnView({
             // From the text that stands, so a typo fix never signs a status someone could not set.
             run(edit(doc!, peek!.id, peek!.text, peek!.pos));
           }}
-          // The brief starts a run (D-105); with no agent in the project, the button points to the Coding agents pane.
-          onRun={
-            column !== 'roadmap' || !peek?.kind || peek.failed || (peekRun && GOING.has(peekRun.state))
-              ? undefined
-              : canRun
-                ? () => actions.openBrief({ projectId, docId: doc!.id, section: peek.id })
-                : () => actions.setAgentsOpen(true)
-          }
-          runLabel={canRun ? undefined : 'Connect coding agent'}
           run={
             runThread && (
               <RunAgent.Provider value={nameOf(peekRun!.runtime)}>
@@ -1361,6 +1395,7 @@ function BoardColumnView({
             />
           ) : history ? (
             <>
+              <hr className="peek-line" />
               <button type="button" className="btn btn-secondary" onClick={() => setHistory(false)}>
                 Back to the card
               </button>
