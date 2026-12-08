@@ -51,7 +51,8 @@ jobs:
         include:
           - { runner: macos-latest, file: webchat-agent-darwin-arm64 }
           - { runner: ubuntu-latest, file: webchat-agent-linux-x64 }
-    runs-on: ${{ matrix.runner }}
+    # macos-15 on a rerun, as in desktop.yml (D-222).
+    runs-on: ${{ matrix.runner == 'macos-latest' && github.run_attempt > 1 && 'macos-15' || matrix.runner }}
     # A few times a usual build, so a hung one frees its runner (K-111).
     timeout-minutes: 20
     steps:

@@ -3178,3 +3178,17 @@ Code, Decisions, Cards and Pull requests. A line from before reads as the agent 
 Why: the agent's own line, with commit, line numbers and ranges, was a log nobody could read, so
 people skipped the check. Cost: line numbers are gone, and a long check shows "N more".
 Instead of: "Checked against the code and the board", true of every check, so it tells nothing.
+
+### D-222: A rerun builds the Mac files on macos-15
+
+Status: Accepted 2026-12-08.
+
+The Mac jobs in `release-please.yml` and `desktop.yml` run on `macos-latest` on the first attempt
+and on `macos-15` on every rerun, whether D-220's watchdog or a person starts it. Both are Apple
+silicon, so the files are the same kind. A rerun keeps its run's old workflow, so `desktop.yml`
+also runs by hand with a release's `tag` and its `runners`, such as `["macos-15"]`, to add a Mac
+app that never built.
+Why: on 0.35.2 the rerun's Mac build waited in the queue again, so a rerun on the same label is no
+backup. `macos-15` draws on another pool of machines. Cost: a rerun's files come from an older
+macOS and Xcode, and the label must move on when GitHub retires that image.
+Instead of: a self-hosted Mac, which D-137 rules out for release builds.

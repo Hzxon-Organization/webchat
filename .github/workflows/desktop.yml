@@ -1,13 +1,22 @@
 # Builds the desktop app (R-077) on each system, with that system's agent program beside the app.
-# A release calls it with its tag and gets the installers and the update feed. Run by hand, it
-# builds the commit it is run on and keeps each system's installer on the run for 7 days, to try a
-# change before a release. That build takes the latest release's version from package.json, so its
+# A release calls it with its tag and gets the installers and the update feed. Run by hand without
+# a tag, it builds the commit it is run on and keeps each system's installer on the run for 7 days,
+# to try a change before a release. That build takes the latest release's version from package.json, so its
 # updater offers nothing until a newer release ships.
 # Every system builds on GitHub's runners (D-137). Unsigned, so macOS and Windows warn on first open.
 name: desktop
 
 on:
   workflow_dispatch:
+    # A release's Mac app whose job never left the queue is built again here, on another runner,
+    # with a tag and runners such as ["macos-15"] (D-222).
+    inputs:
+      tag:
+        description: A release's tag, to build it and upload to it. Left out, nothing is uploaded.
+        default: ''
+      runners:
+        description: The runners to build on, as a JSON list.
+        default: '["macos-latest", "ubuntu-latest", "windows-latest"]'
   workflow_call:
     inputs:
       tag:
@@ -24,8 +33,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-latest, ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.runner }}
+        runner: ${{ fromJSON(inputs.runners || '["macos-latest", "ubuntu-latest", "windows-latest"]') }}
+    # A rerun takes the Mac build to macos-15, another pool of Apple silicon, because a rerun on
+    # macos-latest has waited in the queue as long as the first try (D-222).
+    runs-on: ${{ matrix.runner == 'macos-latest' && github.run_attempt > 1 && 'macos-15' || matrix.runner }}
     # About 4 minutes on the slowest system; a hung build frees its runner (K-111).
     timeout-minutes: 20
     defaults:
