@@ -188,6 +188,7 @@ export function Summary({ thread, message }: { thread: Thread; message: ChatMess
   // Once handed over, the summary as the user sent it, edits and all.
   const sent = thread.messages.find((m) => m.id > message.id && m.prompt?.kind === 'reply' && m.prompt.handover?.summary !== undefined)?.prompt;
   const [text, setText] = useState((sent?.kind === 'reply' && sent.handover?.summary) || message.text);
+  const long = tooLong(text);
   // Only the newest summary hands over, and only once.
   const open = thread.messages.at(-1) === message && thread.state !== 'working';
   return (
@@ -199,14 +200,14 @@ export function Summary({ thread, message }: { thread: Thread; message: ChatMess
         rows={6}
         value={text}
         disabled={!open}
-        description={tooLong(text)}
+        description={long}
         onChange={setText}
       />
       {open && (
         <button
           type="button"
           className="btn btn-primary"
-          disabled={!text.trim() || !!tooLong(text)}
+          disabled={!text.trim() || !!long}
           onClick={() =>
             void tellAgent(thread.conversationId, thread.root, 'reply', `Hand over to ${to}`, {
               handover: { harness, summary: text, ...(own !== undefined && { own }) },

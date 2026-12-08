@@ -181,7 +181,8 @@ export class Runs {
    */
   async report(taken: TakenRequest, reply: Omit<RunReport, 'request'>, text: string) {
     const said = parts(text, LIMITS.docSectionLength);
-    for (const part of said.slice(0, -1)) await this.client.send(taken.conversation, { text: part, run: { kind: 'note', request: taken.message, more: true } });
-    return this.client.send(taken.conversation, { text: said.at(-1)!, run: { ...reply, ...(reply.note && { note: clip(reply.note, LIMITS.runNoteLength) }), request: taken.message } });
+    const last = said.pop()!;
+    for (const part of said) await this.client.send(taken.conversation, { text: part, run: { kind: 'note', request: taken.message, more: true } });
+    return this.client.send(taken.conversation, { text: last, run: { ...reply, ...(reply.note && { note: clip(reply.note, LIMITS.runNoteLength) }), request: taken.message } });
   }
 }

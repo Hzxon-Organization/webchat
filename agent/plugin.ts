@@ -1057,13 +1057,13 @@ export class Plugin {
     const body = `Claims ${request.card}. Checked ${date}: ${checkedOf(check)}${touches.length ? `\n\nTouches: ${touches.join(', ')}` : ''}`;
     const held: Planned = { ...place, taken, request, session, harness: harness.name, repo: folder.repo, body, at: Date.now() };
     // The plan goes to the owner sealed, never into the draft: it may quote the board, and the overlap rule reads the body.
-    const plan = typeof check.plan === 'string' ? check.plan.trim() : '';
+    const plan = clip(check.plan, Infinity);
     // A card that holds is claimed at once; its plan is only news, and a stop redirects it (D-138, D-136).
     if (check.outcome === 'holds') {
       if (plan) await this.runs!.report(taken, { kind: 'note', note: plan }, `${request.card} holds. My plan:\n\n${plan}\n\nI start now. Stop me to change it.`);
       return this.claim(held, workBrief, signal);
     }
-    const question = typeof check.note === 'string' ? check.note.trim() : '';
+    const question = clip(check.note, Infinity);
     // Any other answer than a question would start the run, or hold it, on nothing its owner read.
     if (check.outcome !== 'ask' || !question) {
       this.endSession(session);

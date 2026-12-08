@@ -270,10 +270,13 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
         continue;
       }
       const words = (ahead.get(report.request) ?? '') + m.text;
+      if (report.more) {
+        ahead.set(report.request, words);
+        continue;
+      }
       ahead.delete(report.request);
-      if (report.more) ahead.set(report.request, words);
       // The card shows a report's words whole, which only its text holds: its note may be cut.
-      else reports.set(report.request, report.note ? { ...report, note: words } : report);
+      reports.set(report.request, report.note ? { ...report, note: words } : report);
     }
     return { reports, shown: filter ? shown.filter((m) => m.text.toLowerCase().includes(filter)) : shown };
   }, [messages, byId, filter]);

@@ -258,8 +258,8 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
       }
       delete thread.progress;
       // The start of a report too long for one message came ahead of it, and shows as one with it (D-222).
-      const ahead = thread.messages.at(-1)!.run;
-      if (ahead?.kind === 'note' && ahead.more) thread.messages[thread.messages.length - 1] = { ...message, text: thread.messages.at(-1)!.text + message.text };
+      const ahead = thread.messages.at(-1)!;
+      if (ahead.run?.kind === 'note' && ahead.run.more) thread.messages[thread.messages.length - 1] = { ...message, text: ahead.text + message.text };
       else thread.messages.push(message);
       if (run.kind === 'done') drafted.add(thread);
       let state = RUN_STATE[run.kind];
