@@ -61,7 +61,7 @@ export function PullTags({ pull }: { pull: Pick<PullCardDTO, 'draft' | 'checks' 
 export const svg = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true } as const;
 
 /** A pull request's mark: Draft dashed, Ready solid, Merged as the merge icon. */
-export function PullMark({ state }: { state: 'draft' | 'ready' | 'approved' | 'merged' }) {
+export function PullMark({ state }: { state: 'draft' | 'ready' | 'merged' }) {
   if (state === 'merged')
     return (
       <svg {...svg} width={16} height={16} className="pulls-mark tone-ok">
@@ -75,7 +75,7 @@ export function PullMark({ state }: { state: 'draft' | 'ready' | 'approved' | 'm
       {...svg}
       width={16}
       height={16}
-      className={`pulls-mark ${state === 'approved' ? 'tone-ok' : ''}`}
+      className="pulls-mark"
       strokeDasharray={state === 'draft' ? '3 2.5' : undefined}
     >
       <path d="M6 3v12" />
@@ -108,12 +108,13 @@ export function StateChip({ tone, children }: { tone: Tone; children: string }) 
   );
 }
 
-/** The chips of a pull request on the Pull requests pane: its checks, a requested change and conflicts. */
+/** The chips of a pull request on the Pull requests pane: its checks, its review decision and conflicts. */
 export function PullChips({ pull }: { pull: Pick<PullCardDTO, 'checks' | 'review' | 'conflicts'> }) {
   const checks = pull.checks && CHECKS[pull.checks];
   return (
     <>
       {checks && <StateChip tone={checks[0]}>{checks[1]}</StateChip>}
+      {pull.review === 'approved' && <StateChip tone="ok">Approved</StateChip>}
       {pull.review === 'changes_requested' && <StateChip tone="danger">Changes requested</StateChip>}
       {pull.conflicts && <StateChip tone="danger">Conflicts</StateChip>}
     </>
