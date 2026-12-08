@@ -1040,7 +1040,7 @@ export class Plugin {
     const { branch, worktree } = await this.bench.prepare({ dir: folder.dir, slug: slugOf(`${request.card}-${request.title}`), taken: await this.keep.branches(folder.repo), tip: base.tip });
     const place: Place = { branch, worktree, base: base.ref, tip: base.tip };
     const session = randomUUID();
-    const ask = (resume: boolean, message: string) => this.ask(worktree, session, resume, message, CHECK, signal, harness, { taken, asks: request.asks, model: request.model, effort: request.effort, mode: request.mode }) as Promise<Record<string, unknown>>;
+    const ask = (resume: boolean, message: string) => this.ask(worktree, session, resume, message, CHECK, signal, harness, { taken, asks: request.asks, events: request.events, model: request.model, effort: request.effort, mode: request.mode }) as Promise<Record<string, unknown>>;
     const check = await afterReads(await ask(false, checkBrief(request.card, place, card, decisions, cards)), [...decisions, ...cards], (message) => ask(true, message));
     const date = new Date().toISOString().slice(0, 10);
     if (check.outcome === 'stale') {
@@ -1156,8 +1156,8 @@ export class Plugin {
   }
 
   /**
-   * The progress reports of a run: what its turn does now, at most every 30 seconds and only when
-   * it changed, as a sealed message in the owner's direct chat (D-136).
+   * The progress reports of a run that sends no steps: what its turn does now, at most every 30
+   * seconds and only when it changed, as a sealed message in the owner's direct chat (D-136).
    * `end` drops a line still waiting, so none comes after the turn's own report.
    */
   private progress(taken: TakenRequest) {
@@ -1245,10 +1245,9 @@ export class Plugin {
     return (doc && this.client!.conversations.get(doc.conversationId)?.projectId) ?? undefined;
   }
 
-  /** One turn of `harness` in `cwd`: the message on stdin, the JSON answer `schema` asks for (D-097). A card's turn reports its progress to `taken`. */
+  /** One turn of `harness` in `cwd`: the message on stdin, the JSON answer `schema` asks for (D-097). A card's turn sends its steps to its thread, or else its progress, to `taken`. */
   private async ask(cwd: string, session: string, resume: boolean, message: string, schema: object, signal: AbortSignal, harness: HarnessInfo, who: Who, also: string[] = []) {
     const taken = 'taken' in who ? who.taken : undefined;
-    const progress = taken && this.progress(taken);
     // A page from before questions sets no flag, and gets no question: its harness refuses what it would ask (D-120).
     const permit = who.asks
       ? () =>
@@ -1267,7 +1266,10 @@ export class Plugin {
     const { own, mode } = talk ? { own: !!talk.own, mode: talk.mode } : turnSetup(harness.offers.knobs, { own: false, mode: who.mode });
     const { model, effort } = who;
     // Only a page that shows the steps asks for them; an older one would show each batch as a message (R-072).
-    const steps = talk?.events ? this.steps(talk.chat, talk.to, { own, ...(talk.branch && { branch: talk.branch }) }) : undefined;
+    // A card's steps go under its request's client id; a run kept from before K-3 has none and keeps the progress line (D-136).
+    const thread = talk ?? (taken?.clientId ? { chat: taken.conversation, to: taken.clientId } : undefined);
+    const steps = who.events && thread ? this.steps(thread.chat, thread.to, { own, ...(talk?.branch && { branch: talk.branch }) }) : undefined;
+    const progress = taken && !steps ? this.progress(taken) : undefined;
     // What the harness writes, as it writes it, only to the desktop app's page that listens as the turn starts (R-080).
     // A harness's commands, kept for the box of a session not started yet (D-195).
     const about = (more: SessionAboutDTO) => {
@@ -1293,7 +1295,7 @@ export class Plugin {
 
   /** A turn on a card: done or paused with a note, or failed with what blocks it. */
   private async work(pull: Watched, session: string, resume: boolean, message: string, signal: AbortSignal, harness: HarnessInfo) {
-    const answer = (await this.ask(pull.worktree, session, resume, message, ANSWER, signal, harness, { taken: pull.taken, asks: pull.request.asks, model: pull.request.model, effort: pull.request.effort, mode: pull.request.mode })) as Answer;
+    const answer = (await this.ask(pull.worktree, session, resume, message, ANSWER, signal, harness, { taken: pull.taken, asks: pull.request.asks, events: pull.request.events, model: pull.request.model, effort: pull.request.effort, mode: pull.request.mode })) as Answer;
     const note = answer.note.trim().slice(0, 500);
     if (answer.outcome !== 'done' && answer.outcome !== 'decision') throw new Error(note || 'I gave up.');
     return { ...answer, note };

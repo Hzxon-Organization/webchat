@@ -101,6 +101,8 @@ export interface TakenRequest {
   conversation: number;
   /** The card's id, such as K-12, for the report's text. */
   card: string;
+  /** The request's client id, which the page files the run's steps under. None in a run kept from before K-3. */
+  clientId?: string;
 }
 
 export interface Credentials {
