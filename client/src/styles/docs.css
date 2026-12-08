@@ -196,6 +196,32 @@
   background: none;
 }
 
+/* Fenced code: a box with its language and a copy button above the code (D-222). */
+.markdown-code {
+  margin: 8px 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+
+.markdown-code-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 2px 2px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.markdown-code pre {
+  margin: 0;
+  border-radius: 0 0 var(--radius) var(--radius);
+  background: none;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .markdown hr {
   border: 0;
   border-top: 1px solid var(--line);

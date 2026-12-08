@@ -3178,3 +3178,17 @@ Code, Decisions, Cards and Pull requests. A line from before reads as the agent 
 Why: the agent's own line, with commit, line numbers and ranges, was a log nobody could read, so
 people skipped the check. Cost: line numbers are gone, and a long check shows "N more".
 Instead of: "Checked against the code and the board", true of every check, so it tells nothing.
+
+### D-222: An agent offers its choices as options, and its steps fold
+
+Status: Accepted 2026-12-09 in #555. It changes R-072's open edits and tool calls.
+
+A check that asks and a conversation's answer may carry two to four `options`, sealed beside the
+words, each at most 200 characters. The pane shows the newest one's as a numbered form above the
+box while the thread waits, and a pick sends that option's text as the owner's reply. Fenced code
+shows in a code box with its language and a copy button. Edits and tool calls fold with reads,
+searches and commands, a tool call lists its arguments one per line, and a plan reads as a
+checklist. Why: owners typed back choices the agent had just written, and output hid the agent's
+own words. Cost: an edit takes a click to see, and an older agent sends no options.
+Instead of: reading choices out of the reply's prose, which breaks on any wording the page did
+not expect.

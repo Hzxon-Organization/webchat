@@ -74,7 +74,7 @@ export interface Conversation {
 }
 
 /** One turn: the owner's words in, the answer out, with drafts when they asked for them. Where the background Claude runs. */
-export type Answerer = (job: { conversation: Conversation; input: string; resume: boolean; signal: AbortSignal; card?: CardAskDTO; talk?: true }) => Promise<{ reply: string; drafts?: CardDraftDTO[] }>;
+export type Answerer = (job: { conversation: Conversation; input: string; resume: boolean; signal: AbortSignal; card?: CardAskDTO; talk?: true }) => Promise<{ reply: string; drafts?: CardDraftDTO[]; options?: string[] }>;
 
 /** What a teammate reads above a talk-only answer, so they know what it could not do (R-079). */
 export const TALK_ONLY = '*A talk-only answer: I see only what this chat said and, in a channel, its team’s board. I cannot read files, run anything or reach GitHub.*';
@@ -228,7 +228,7 @@ export class Conversations {
         const words = files?.length ? `${said}\n\n${await this.attach(conversation, files)}` : said;
         const where = this.client.conversations.get(conversation.chat)?.type === 'channel' ? 'a channel' : 'a group';
         const asked = handover ? summaryAsk(handover) : mention ? await this.inChat(conversation, mention, `Your owner mentions you in ${where} of their team, where every member reads your answer. Draft no cards there. Their words:`, words) : words;
-        const { reply, drafts = [] } = await this.answer({ conversation, input: asked, resume: conversation.answered, signal: stop.signal, card });
+        const { reply, drafts = [], options } = await this.answer({ conversation, input: asked, resume: conversation.answered, signal: stop.signal, card });
         conversation.answered = true;
         if (mention) conversation.read = mention;
         delete conversation.prompt;
@@ -236,7 +236,9 @@ export class Conversations {
           await this.client.send(conversation.chat, { text: reply.slice(0, LIMITS.messageLength), prompt: { kind: 'summary', to: conversation.root, harness: handover.harness, ...(handover.own !== undefined && { own: handover.own }) } });
           return;
         }
-        for (const part of parts(reply)) await this.say(conversation, 'answer', part);
+        // The answers it offers to its question go with the last part, which ends with the question (R-106).
+        const answered = parts(reply);
+        for (const [i, part] of answered.entries()) await this.say(conversation, 'answer', part, i === answered.length - 1 && !mention ? options : undefined);
         // Each a message of its own, so the answer's parts and every draft fit in one (D-104). Only the
         // owner's direct chat shows a draft's button, so a group or a channel gets none.
         for (const card of mention ? [] : drafts) {
@@ -331,8 +333,8 @@ export class Conversations {
     return [...(said.length ? [fence('What the chat said before', said), ''] : []), header, '', words].join('\n');
   }
 
-  private say(conversation: Conversation, kind: 'answer' | 'failed', text: string) {
-    return this.client.send(conversation.chat, { text, prompt: { kind, to: conversation.root } });
+  private say(conversation: Conversation, kind: 'answer' | 'failed', text: string, options?: string[]) {
+    return this.client.send(conversation.chat, { text, prompt: kind === 'answer' && options ? { kind, to: conversation.root, options } : { kind, to: conversation.root } });
   }
 
   /**

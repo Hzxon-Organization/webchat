@@ -72,6 +72,9 @@ export function partialReply(json: string) {
   return out;
 }
 
+/** An edit's change with every removed line marked - and every added one +, as the page colors a diff (R-106). */
+export const diffOf = (removed: string, added: string) => [...(removed ? removed.split('\n').map((l) => `- ${l}`) : []), ...added.split('\n').map((l) => `+ ${l}`)].join('\n');
+
 /** A step cut to `LIMITS`, its detail kept at its end, where a command's output ends. */
 export const cutStep = (s: SessionEventDTO): SessionEventDTO => ({ ...s, title: s.title.slice(0, LIMITS.eventTitleLength), ...(s.label && { label: s.label.slice(0, LIMITS.eventTitleLength) }), ...(s.detail && { detail: s.detail.slice(-LIMITS.eventDetailLength) }) });
 

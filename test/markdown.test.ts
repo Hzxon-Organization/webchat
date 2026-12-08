@@ -20,6 +20,13 @@ describe('Markdown in client/src/components/Markdown.tsx (D-009)', () => {
     assert.equal(render('> a\n> > b'), '<div class="markdown"><blockquote><p>a</p><blockquote><p>b</p></blockquote></blockquote></div>');
   });
 
+  test('fenced code shows in a box named by its language, with a copy button (D-222)', () => {
+    const html = render('```ts title\nconst a = 1 < 2;\n```\n\n```\nplain\n```');
+    assert.match(html, /<div class="markdown-code"><div class="markdown-code-bar"><span>ts<\/span><button [^>]*aria-label="Copy code"/);
+    assert.ok(html.includes('<pre><code>const a = 1 &lt; 2;</code></pre>'));
+    assert.ok(html.includes('<span>Code</span>'), 'a fence with no language');
+  });
+
   test('a heading with a long run of spaces or #s renders at once, without its closing #s', () => {
     const timed = (text: string) => {
       const started = performance.now();
