@@ -4,7 +4,7 @@ import { ASK_WAIT_MS, harnessRow, type HarnessState } from '../shared/types.ts';
 
 // In a variable, so the tools tsconfig, which has no DOM types, does not typecheck the client module.
 const clientAgents = '../client/src/agents.ts';
-const { agentOf, mentioned, proposalsWaiting, seatFor, threadCard, threadsOf, threadTitle, THREAD_TTL_MS, waitingProposals } = await import(clientAgents);
+const { agentOf, draftsAhead, mentioned, proposalsWaiting, seatFor, threadCard, threadsOf, threadTitle, THREAD_TTL_MS, waitingProposals } = await import(clientAgents);
 
 const ME = 1;
 const AGENT = 2;
@@ -21,6 +21,18 @@ const say = (senderId: number, prompt: object, clientId = `c${++id}`, createdAt 
 });
 
 describe('Conversations with an agent in client/src/agents.ts (D-102, D-103)', () => {
+  test('a draft counts the new cards of its kind before it in its answer that wait still (K-1)', () => {
+    const prompt = say(ME, { kind: 'prompt', sentAt: 1, project: 4 }, 'k1');
+    const card = (kind: string, clientId: string, replaces?: object) => say(AGENT, { kind: 'answer', to: 'k1', card: { kind, title: clientId, body: '', ...(replaces && { replaces }) } }, clientId);
+    const earlier = card('K', 'old');
+    const text = say(AGENT, { kind: 'answer', to: 'k1' });
+    const drafts = [card('K', 'a'), card('R', 'b'), card('K', 'c', { card: 'K-3' }), card('K', 'd'), card('K', 'e')];
+    const [thread] = threadsOf([prompt, earlier, text, ...drafts], ME, AGENT, {}, 100);
+    assert.deepEqual(drafts.map((m, i) => draftsAhead(thread, m, 'KRKKK'[i])), [0, 0, 1, 1, 2], 'not past the text, a change or another kind');
+    thread.added.a = 'K-1';
+    assert.equal(draftsAhead(thread, drafts[4], 'K'), 1, 'an added draft is on the board already');
+  });
+
   test('a prompt and what names it make one conversation, whose state follows the newest turn', () => {
     const prompt = say(ME, { kind: 'prompt', repo: 'team/app', sentAt: 1 }, 'p1');
     const answer = say(AGENT, { kind: 'answer', to: 'p1' });
