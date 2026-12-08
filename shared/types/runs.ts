@@ -43,6 +43,8 @@ export interface RunRequest {
   harness?: string;
   /** The owner's page can show a question of the agent, so the agent may ask before an action (D-120). An older page never sets it. */
   asks?: true;
+  /** The owner's page shows the run's steps rather than each batch as a message (R-072). An older page never sets it. */
+  events?: true;
   /** The model, effort and permission mode the owner picked for the run's turns, as a session's controls take them; none runs the harness's default model in Auto (R-094). */
   model?: string;
   effort?: string;
