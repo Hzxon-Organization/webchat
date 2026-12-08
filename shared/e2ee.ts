@@ -574,6 +574,7 @@ export function readRun(raw: Record<string, unknown> | undefined): RunDTO | unde
       ...(short(raw.was, LIMITS.runNoteLength) !== undefined && { was: raw.was as string }),
       ...(short(raw.harness, LIMITS.harnessFieldLength) && { harness: raw.harness as string }),
       ...(raw.asks === true && { asks: true as const }),
+      ...(raw.events === true && { events: true as const }),
       ...readControls(raw),
     };
   }

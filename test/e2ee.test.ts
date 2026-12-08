@@ -397,6 +397,9 @@ describe('end-to-end encryption', () => {
     const run = { kind: 'request', card: 'K-1', title: 'T', docId: 'd', section: 's', runtime: 3, sentAt: 1, asks: true };
     assert.deepEqual((await open({ text: 'x', run })).run, run);
     assert.equal(((await open({ text: 'x', run: { ...run, asks: 'yes' } })).run as { asks?: true }).asks, undefined);
+    // A page that shows steps says so in its request; an older page's request still reads without it.
+    assert.deepEqual((await open({ text: 'x', run: { ...run, events: true } })).run, { ...run, events: true });
+    assert.equal(((await open({ text: 'x', run: { ...run, events: 'yes' } })).run as { events?: true }).events, undefined);
     const prompt = { kind: 'prompt', project: 2, sentAt: 1, asks: true };
     assert.deepEqual((await open({ text: 'x', prompt })).prompt, prompt);
     // A prompt with neither a project nor a repository asks in an empty folder.
