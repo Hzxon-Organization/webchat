@@ -10,12 +10,14 @@ step 3 of "How to work here" in AGENTS.md says (D-163).
 Status: Running. Found on 2026-12-08 by the owner.
 
 When a pull request opens, goes ready, merges or closes, the GitHub App's webhook puts a card in
-the channel at once (D-050). The Pull requests page still shows the old state until its own timer
-polls again, up to a minute in a visible tab and three in a hidden one (D-034). People who see the
-card and open the page get confused, or wait.
+the channel at once (D-050), and a card's run tells its owner when it opens, merges or closes its
+draft. The Pull requests page still shows the old state until its own timer polls again, up to a
+minute in a visible tab and three in a hidden one (D-034). People who see the news and open the page
+get confused, or wait.
 
-Done when a page that receives a new GitHub card refreshes its pull requests at once, the way the
-refresh button does. Repositories no team links still wait for the timer.
+Done when a page that receives a new GitHub card, or a run's report that its draft opened, merged,
+closed or was reverted, refreshes its pull requests at once, the way the refresh button does. Other
+changes, such as reviews and checks on a repository no team links, still wait for the timer.
 
 ## Ready
 
