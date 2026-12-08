@@ -31,7 +31,7 @@ import { type AgentStatus, type Answer, type Asked, type Filed, type Merged, typ
 import { cardKey, choiceOf, choosers, overlaps, stackedLine, withAllFiles, FILE_PATHS, type Pull as Footprint } from '../shared/overlap.ts';
 import { ANSWER, CHECK, REPLY, TALK } from './pluginSchemas.ts';
 import { OWNER, TEAMMATES, afterReads, boardBrief, cardAsk, checkBrief, fence, fitsInFull, fixBrief, goBrief, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, talkRules, workBrief } from './briefs.ts';
-import { codePaths, draftsOf, formDrafts, line, strings } from './drafts.ts';
+import { clip, codePaths, draftsOf, formDrafts, line, strings } from './drafts.ts';
 import { freeLock, markOf, noCopy, projectOf, spaceMarkOf, readState, shown, takeLock, writeState } from './pluginFiles.ts';
 export { line } from './drafts.ts';
 export type { AgentStatus, PluginOptions } from './pluginTypes.ts';
@@ -1060,7 +1060,7 @@ export class Plugin {
     if (!(this.setup.choice.noPlan && harness.offers.knobs.includes('noPlan'))) {
       this.plans.push(held);
       await this.savePlans();
-      const plan = typeof check.plan === 'string' ? check.plan.trim().slice(0, LIMITS.runNoteLength) : '';
+      const plan = clip(check.plan, LIMITS.runNoteLength);
       return { kind: 'planned', branch, note: plan || undefined };
     }
     return this.claim(held, workBrief, signal);
