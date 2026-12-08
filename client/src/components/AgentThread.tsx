@@ -19,7 +19,7 @@ import { AgentDraft } from './AgentDraft';
 import { Markdown } from './Markdown';
 import { QuestionCard } from './AgentAsks';
 import { RunAsk, RunPanel, RunStep } from './RunPanel';
-import { Controls, ShieldIcon, Summary, ThreadSetup, type Choice } from './SessionControls';
+import { Controls, MODE_WORDS, ShieldIcon, Summary, ThreadSetup, type Choice } from './SessionControls';
 import { SessionDetails } from './SessionDetails';
 import { SessionSteps } from './SessionSteps';
 
@@ -722,6 +722,9 @@ function WhereItRuns({ thread, seat, folder, setup }: { thread: Thread; seat: Se
   const done = thread.messages.findLast((m) => m.run && 'branch' in m.run && m.run.branch)?.run;
   const name = about.branch ?? (done && 'branch' in done ? done.branch : undefined);
   const own = about.own !== false;
+  // Until the agent reports what it runs in, the mode the page asked for (K-127). Once it reports, its word replaces this.
+  const asked = thread.messages.findLast((m) => (m.prompt?.kind === 'prompt' || m.prompt?.kind === 'reply') && m.prompt.mode)?.prompt;
+  const mode = about.mode ?? (asked && 'mode' in asked && asked.mode ? MODE_WORDS[asked.mode][0] : undefined);
   const { session, week } = about.limits ?? {};
   const used = session ?? week;
   const limits = [session !== undefined && `${session}% of the 5-hour limit used`, week !== undefined && `${week}% of the weekly limit used`].filter(Boolean).join(', ');
@@ -745,9 +748,9 @@ function WhereItRuns({ thread, seat, folder, setup }: { thread: Thread; seat: Se
           {seat.agent.displayName}
         </span>
       )}
-      {/* Only what the agent says it ran in: a card run from an older page sends nothing, and since D-165 it runs in own setup. */}
+      {/* Only what the agent says it ran in, or what the page asked until it says: a card run from an older page sends nothing, and since D-165 it runs in own setup. */}
       {setup ||
-        ((!own || about.mode) && (
+        ((!own || mode) && (
         <span
           className={own ? 'is-own' : undefined}
           title={
@@ -757,7 +760,7 @@ function WhereItRuns({ thread, seat, folder, setup }: { thread: Thread; seat: Se
           }
         >
           <ShieldIcon own={own} />
-          {own ? about.mode : 'Restricted by WebChat'}
+          {own ? mode : 'Restricted by WebChat'}
         </span>
       ))}
       <span className="agents-where-gap" />
