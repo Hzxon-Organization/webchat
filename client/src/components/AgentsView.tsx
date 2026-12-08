@@ -565,21 +565,21 @@ function AgentsSidebar({
             {groups.done.map((t) => row(t, undefined, t.state !== 'answered' && !pullOf(t) ? <span className="agents-row-end">{THREAD_STATE[t.state].label}</span> : undefined))}
           </>
         )}
+        {/* A chat loads its newest page first, so older conversations wait for a tap. */}
+        {partial && (
+          <button type="button" className="btn btn-ghost sm" onClick={() => partial.split(',').forEach((id) => void loadOlder(Number(id)))}>
+            Show earlier chats
+          </button>
+        )}
         {groups.settled.length > 0 && (
-          <>
+          <div className={styles.settledGroup}>
             <button type="button" className={`agents-side-h ${styles.settled}`} aria-expanded={settledOpen || !!q} onClick={() => setSettledOpen(!settledOpen)}>
               <span>Settled</span>
               {groups.settled.length}
               <DownIcon width={14} height={14} />
             </button>
             {(settledOpen || q) && groups.settled.map((t) => row(t))}
-          </>
-        )}
-        {/* A chat loads its newest page first, so older conversations wait for a tap. */}
-        {partial && (
-          <button type="button" className="btn btn-ghost sm" onClick={() => partial.split(',').forEach((id) => void loadOlder(Number(id)))}>
-            Show earlier chats
-          </button>
+          </div>
         )}
       </div>
       <footer className="agents-side-foot">{own()}</footer>
