@@ -1,0 +1,27 @@
+# Cancels a release run whose job never left the queue, then reruns the jobs that did not finish.
+# The run's watchdog job starts it, because a run cannot rerun itself (D-220).
+name: unstick
+
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: The id of the run to cancel and rerun.
+        required: true
+
+permissions:
+  actions: write
+
+jobs:
+  unstick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ inputs.run }}
+        run: |
+          gh run cancel "$RUN"
+          until [ "$(gh run view "$RUN" --json status --jq .status)" = completed ]; do sleep 10; done
+          gh run rerun "$RUN" --failed

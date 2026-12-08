@@ -3149,3 +3149,17 @@ another team shows only when it waits or its team is picked, or under All teams 
 session cannot be settled early by hand. New project and a folder's Disconnect moved into the menu.
 Instead of: a Settle button, which needs a signed note that every page would have to read, as the
 groups must come out the same on each of the owner's devices.
+
+### D-220: A release job stuck in the queue gets its run cancelled and rerun
+
+Status: Accepted 2026-12-08 in #537.
+
+A `watchdog` job in `release-please.yml` polls the run's jobs every minute. When one has been
+queued for 15 minutes, it starts `unstick.yml`, which cancels the run, waits for it to end and
+reruns its failed jobs. The watchdog fails as it does that, so it runs again in the next attempt.
+It stays out of the third attempt. `publish` now runs on `!cancelled()` instead of `always()`. A
+cancelled run leaves the release a draft (D-209), and the rerun publishes it.
+Why: twice a Mac runner GitHub handed to the agent build never came online, and the job sat queued
+while 0.35.0 stayed a draft. A queued job has no timeout, and a run cannot rerun itself. Cost: a
+release cancelled by hand stays a draft until someone reruns it.
+Instead of: a cron that hunts stuck runs, which bills a runner every few minutes all day.

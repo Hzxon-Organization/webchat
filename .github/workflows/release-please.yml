@@ -94,12 +94,41 @@ jobs:
     with:
       tag: ${{ needs.release-please.outputs.tag }}
 
+  # A hosted runner, most often a Mac, sometimes never comes online, and its job waits in the queue
+  # for up to a day while the release stays a draft. When a job has waited 15 minutes, this asks
+  # unstick.yml to cancel the run and rerun what did not finish, since a run cannot rerun itself.
+  # It fails then, so the rerun brings it back, and gives up after the third attempt (D-220).
+  watchdog:
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true' && github.run_attempt < 3
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          JOBS: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs
+        run: |
+          while sleep 60; do
+            state=$(gh api "$JOBS" --jq '[.jobs[] | select(.name != "watchdog" and .name != "publish" and .status != "completed")]
+              | if length == 0 then "done"
+                elif any(.status == "queued" and now - (.created_at | fromdate) > 900) then "stuck"
+                else "wait" end')
+            [ "$state" = done ] && exit 0
+            if [ "$state" = stuck ]; then
+              gh workflow run unstick.yml --repo "${{ github.repository }}" -f run=${{ github.run_id }}
+              exit 1
+            fi
+          done
+
   # Release Please leaves the release a draft, with its tag, until every job above has uploaded its
   # files. The desktop updater and the install lines follow the latest release, so they never meet
-  # one without its files (D-209). It publishes even when a job failed, as a release always has.
+  # one without its files (D-209). It publishes even when a job failed, as a release always has,
+  # but not when the run is cancelled, so the watchdog's rerun publishes it instead (D-220).
   publish:
     needs: [release-please, agent, desktop]
-    if: always() && needs.release-please.outputs.created == 'true'
+    if: ${{ !cancelled() && needs.release-please.outputs.created == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

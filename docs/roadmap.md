@@ -595,3 +595,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-130: The desktop title bar names the open agent session, through the breadcrumb's `threadTitle` | #529 |
 | R-104: A card run's session in the Coding agents pane shows its card in the right sidebar, opened by itself, with a button beside the details button to show or hide it (D-127) | #535 |
 | R-105: The Coding agents sidebar lists one team or project at a time, picked in its head, with its sessions under Working, Done and Settled (D-219) | #536 |
+| D-220: A release job stuck in the queue gets its run cancelled and rerun by a watchdog job and `unstick.yml` | #537 |
