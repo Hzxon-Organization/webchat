@@ -27,6 +27,13 @@
   }
 
   /* Settled conversations fold into one line with their count. */
+  /* Pinned under the open sessions, which matter more. */
+  .settledGroup {
+    display: flex;
+    flex-direction: column;
+    margin-top: auto;
+  }
+
   .settled {
     display: flex;
     align-items: center;
