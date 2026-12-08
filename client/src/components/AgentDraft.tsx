@@ -9,7 +9,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Card } from '../../../shared/board';
 import { textHash } from '../../../shared/e2ee';
 import { isCodePath, relatedWords, type CardDraftDTO } from '../../../shared/types';
-import { threadProject, type Thread } from '../agents';
+import { draftsAhead, threadProject, type Thread } from '../agents';
 import { boardDocs, columnOf, COLUMNS, contractOf, idOf, KIND_NAMES } from '../board';
 import { noteAdded, noteDismissed, syncNow, tellAgent } from '../chat';
 import { addDraft, boardCards, createBoard, sectionHistory } from '../docs';
@@ -158,6 +158,12 @@ export function AgentDraft({
   }
 
   const kind = KIND_NAMES[draft.kind];
+  // A number only once the board is known; drafts before it in the answer, for the same board, take the ones before it (K-1).
+  const label = change
+    ? `Update ${change.card}`
+    : projectId === null || cards === null
+      ? `Add as ${kind}`
+      : `Add as ${kind} ${idOf(cards.map((c) => c.cardId), draft.kind, projectId === board ? draftsAhead(thread, message, draft.kind) : 0)}`;
   const dismissButton = thread.kind === 'proposal' && (
     <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void dismiss()}>
       Dismiss
@@ -282,7 +288,7 @@ export function AgentDraft({
             disabled={busy || cards === null || projectId === null || (!!change && !current) || (!!draft.after && !contract) || (!change && draft.verdict !== 'clear')}
             onClick={() => void add()}
           >
-            {change ? `Update ${change.card}` : `Add as ${kind} ${idOf((cards ?? []).map((c) => c.cardId), draft.kind)}`}
+            {label}
           </button>
           {dismissButton}
         </div>

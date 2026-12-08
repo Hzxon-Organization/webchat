@@ -5,6 +5,7 @@ import { useMemo } from 'react';
 import { AGENT_LEVEL, ASK_WAIT_MS, takesSetup, type AgentRepoDTO, type PermitDTO, type RunDTO, type SessionAboutDTO, type SessionEventDTO, type UserDTO } from '../../shared/types';
 import { formatSince } from './components/format';
 import type { Tone } from './components/PullTags';
+import type { CardKind } from '../../shared/board';
 import type { ChatConversation, ChatMessage } from './e2ee/keyring';
 import { otherMemberId, useAppState, type State } from './store';
 
@@ -315,6 +316,21 @@ export function threadCard(thread: Thread, docs: State['docs'], conversations: S
   const run = thread.messages[0]!.run;
   const projectId = threadProject(thread, docs, conversations);
   return run?.kind === 'request' && projectId ? { projectId, section: run.section } : undefined;
+}
+
+/**
+ * How many new cards of a kind wait before a draft in its answer, whose drafts the agent sends as
+ * messages in a row (D-104), so the draft's label counts past them (K-1).
+ */
+export function draftsAhead(thread: Thread, message: ChatMessage, kind: CardKind) {
+  let ahead = 0;
+  for (let i = thread.messages.findIndex((m) => m.clientId === message.clientId) - 1; i >= 0; i--) {
+    const m = thread.messages[i]!;
+    const draft = m.prompt?.kind === 'answer' ? m.prompt.card : m.run?.kind === 'draft' || m.run?.kind === 'stale' || m.run?.kind === 'decision' ? m.run.card : undefined;
+    if (!draft) break;
+    if (draft.kind === kind && !draft.replaces && !thread.added[m.clientId ?? '']) ahead++;
+  }
+  return ahead;
 }
 
 /**
