@@ -6,15 +6,11 @@ import { sourcesLine } from '../shared/board.ts';
 /** A value as one line of at most `max` characters, or '' when it is no string. */
 export const line = (value: unknown, max: number) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 
-/**
- * What an answer's check read, as the one line a card keeps: its sources grouped as `sourcesLine`
- * writes them, else the words of a harness that answered in the older `checked` form.
- */
+/** What an answer's check read, as the one line a card keeps: its sources, grouped by `sourcesLine` (D-221). */
 export function checkedOf(raw: Record<string, unknown> | undefined) {
-  const s = raw?.sources as Record<string, unknown> | undefined;
-  const list = (v: unknown) => (Array.isArray(v) ? v.map((x) => line(x, 200)).filter(Boolean) : []);
-  if (s && typeof s === 'object') return sourcesLine({ commit: line(s.commit, 40), files: list(s.files), decisions: list(s.decisions), cards: list(s.cards), pulls: list(s.pulls) }, LIMITS.checkedLength);
-  return line(raw?.checked, LIMITS.checkedLength);
+  const s = (raw?.sources ?? {}) as Record<string, unknown>;
+  const commit = typeof s.commit === 'string' ? s.commit : undefined;
+  return sourcesLine({ commit, files: strings(s.files), decisions: strings(s.decisions), cards: strings(s.cards), pulls: strings(s.pulls) }, LIMITS.checkedLength);
 }
 
 /** A value cut to at most `max` characters at the last line break that fits, else the last space, ending in "…" when cut, or '' when it is no string (K-5). */

@@ -229,7 +229,8 @@ const SOURCES = [
   ['cards', 'Cards'],
   ['pulls', 'Pull requests'],
 ] as const;
-const SEGMENT = /(Code(?: at ([0-9a-f]{7,40}))?|Decisions|Cards|Pull requests): (.*?)\.(?= (?:Code|Decisions|Cards|Pull requests)\b|$)/y;
+const LABELS = SOURCES.map(([, label]) => label).join('|');
+const SEGMENT = new RegExp(`(Code at ([0-9a-f]{7,40})|${LABELS}): (.*?)\\.(?= (?:${LABELS})\\b|$)`, 'y');
 
 /**
  * A check's sources as the one line its card keeps: "Code at bb6e0c3: a.ts, b.ts. Decisions: D-1."

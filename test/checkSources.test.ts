@@ -24,6 +24,5 @@ test('a line past its limit counts what it drops, and still reads back (D-221)',
 test('an agent’s own words from before the groups read as none, and a check of nothing says so (D-221)', () => {
   assert.equal(readSources('origin/main bb6e0c3: client/src/x.tsx (LANES); docs D-150.'), undefined);
   assert.equal(readSources(sourcesLine({ files: [], decisions: [], cards: [], pulls: [] }, 500)), undefined);
-  assert.equal(checkedOf({ checked: 'Read the board.' }), 'Read the board.');
   assert.equal(checkedOf({ sources: { files: [], decisions: ['D-1'], cards: [], pulls: [] } }), 'Decisions: D-1.');
 });

@@ -2,6 +2,8 @@
 // grouped by source. A Checked line from before the groups shows as the agent wrote it.
 import { readSources } from '../../../shared/board';
 import type { CheckVerdict } from '../../../shared/types';
+import { Collapsible } from '../ui/Collapsible';
+import { MetadataList, MetadataListItem } from '../ui/MetadataList';
 import styles from './CheckSummary.module.css';
 
 export function CheckSummary({ verdict, read }: { verdict?: CheckVerdict; read?: string }) {
@@ -12,21 +14,21 @@ export function CheckSummary({ verdict, read }: { verdict?: CheckVerdict; read?:
         <p className={styles.clear}>Clear: nothing on the board, in the code or in open pull requests repeats this or goes against it.</p>
       )}
       {read && (
-        <details className={styles.read}>
-          <summary>What the check read</summary>
-          {groups ? (
-            <dl>
-              {groups.map((g) => (
-                <div key={g.label}>
-                  <dt>{g.label}</dt>
-                  <dd>{g.items.join(', ')}</dd>
-                </div>
-              ))}
-            </dl>
-          ) : (
-            <p>{read}</p>
-          )}
-        </details>
+        <div className={styles.read}>
+          <Collapsible trigger="What the check read">
+            {groups ? (
+              <MetadataList>
+                {groups.map((g) => (
+                  <MetadataListItem key={g.label} label={g.label}>
+                    {g.items.join(', ')}
+                  </MetadataListItem>
+                ))}
+              </MetadataList>
+            ) : (
+              <p>{read}</p>
+            )}
+          </Collapsible>
+        </div>
       )}
     </>
   );
