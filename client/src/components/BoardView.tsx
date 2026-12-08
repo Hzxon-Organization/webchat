@@ -1457,8 +1457,10 @@ function NewCardForm({
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   // The session's newest new draft of this kind fills the fields, once each, over what they held (R-071).
+  // A turn sends its reply before its drafts, so a newer reply means its check drafted nothing, and
+  // no older draft's check holds for Done (D-194).
   const message = thread?.messages.findLast(
-    (m) => m.prompt?.kind === 'answer' && m.prompt.card?.kind === kind && !m.prompt.card.replaces,
+    (m) => m.prompt?.kind === 'answer' && (!m.prompt.card || (m.prompt.card.kind === kind && !m.prompt.card.replaces)),
   );
   const draft = message?.prompt?.kind === 'answer' ? message.prompt.card : undefined;
   const [filled, setFilled] = useState<string>();
@@ -1521,7 +1523,7 @@ function NewCardForm({
   const block = newCardBlock(kind, title, body, draft);
   const checking = () =>
     ask(
-      `Check this card as written, against the other cards, the decisions, the code and the open pull requests. Then draft it as new with your verdict, keeping its text unless the check calls for a change.`,
+      `Check this card as written, against the other cards, the decisions, the code and the open pull requests. Keep its text unless the check calls for a change.`,
     ).catch(() => undefined);
 
   async function done() {
@@ -1544,7 +1546,7 @@ function NewCardForm({
       run={
         // The session drafts the card from its box, which carries the fields as they stand (R-071).
         thread ? (
-          <AgentThread key={thread.root} thread={thread} seat={asker?.seat} agentId={asker?.seat.agent.id ?? 0} inForm={ask} />
+          <AgentThread key={thread.root} thread={thread} seat={asker?.seat} agentId={asker?.seat.agent.id ?? 0} inForm={ask} filling={draft && message?.clientId} />
         ) : (
           // The session's own frame and pill box, so the box stays put when the first message starts it.
           <div className="agents-session">
