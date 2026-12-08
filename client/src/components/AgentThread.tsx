@@ -20,7 +20,7 @@ import { Markdown } from './Markdown';
 import { QuestionCard } from './AgentAsks';
 import { RunAsk, RunPanel, RunStep } from './RunPanel';
 import { Controls, MODE_WORDS, ShieldIcon, Summary, ThreadSetup, type Choice } from './SessionControls';
-import { SessionSteps } from './SessionSteps';
+import { SessionSteps, stepLine } from './SessionSteps';
 
 /** This tab's asks for each folder's files, by agent and folder, so a box asks at most once a minute (D-195). */
 const fileAsks = new Map<string, { at: number; to: string[] }>();
@@ -221,6 +221,16 @@ export function Box(props: {
   );
 }
 
+/** Text still being written drops a ** or ` that is not closed yet, so the mark never shows raw before its pair comes. */
+function withoutOpenMarks(text: string) {
+  for (const [mark, run] of [[/\*\*/g, '**'], [/`+/g, '`']] as const) {
+    const found = [...text.matchAll(mark)].filter((m) => m[0] === run);
+    const last = found.at(-1);
+    if (found.length % 2 && last) text = text.slice(0, last.index) + text.slice(last.index + last[0].length);
+  }
+  return text;
+}
+
 const isCancel = (m: ChatMessage) => m.prompt?.kind === 'cancel' || m.run?.kind === 'cancel';
 
 export function AgentThread({
@@ -303,7 +313,7 @@ export function AgentThread({
   const live = useAppState((s) => s.live[`${thread.conversationId}:${thread.root}`]);
   const batched = useMemo(() => new Set(steps.flatMap((s) => s.events.map((e) => JSON.stringify(e)))), [steps]);
   const liveSteps = useMemo(() => (working && live ? live.events.filter((e) => !batched.has(JSON.stringify(e))) : []), [working, live, batched]);
-  const liveText = working && live?.text ? live.text : '';
+  const liveText = working && live?.text ? withoutOpenMarks(live.text) : '';
   useEffect(() => {
     const el = list.current;
     if (el) el.scrollTop = el.scrollHeight;
@@ -337,7 +347,7 @@ export function AgentThread({
     );
     // What it does now, from its newest step, and how old that is: steps come only with a check-in (R-072).
     const step = newest?.events.at(-1);
-    const doing = step ? `${step.title} · ${formatAgo(newest!.at)}` : thread.progress;
+    const doing = step ? `${stepLine(step)} · ${formatAgo(newest!.at)}` : thread.progress;
     waiting = `${minutes > 0 ? `Working… ${minutes} min` : 'Working…'}${doing ? ` · ${doing}` : ''}`;
   }
 

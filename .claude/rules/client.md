@@ -47,7 +47,7 @@ docs/decisions.md that explains it. Encryption, GitHub and projects have their o
 - Load global stylesheets only through `layers.css`: `styles/reset.css` in the `reset` layer under everything, `styles.css` in the `app` layer with every module. `index.html` names the layer order, ahead of every stylesheet, since the build may link a module first (D-181).
 - `ui/Dialog`'s Escape and close button close it even after typing: a form that would lose typed text asks with `confirmAction` in its `onClose` (K-63).
 - React's `autoFocus` does nothing inside `ui/Dialog`, which opens after render: mark the field `data-autofocus` (D-181).
-- A session's steps are never thread messages: page them apart with `loadSteps` and show them only through `SessionSteps`, as plain text, never Markdown (R-072).
+- A session's steps are never thread messages: page them apart with `loadSteps` and show them only through `SessionSteps`. Its text and reasoning render as Markdown, like an answer; commands, edits and tool calls stay plain text, and a line names a command by its label, never its raw text (R-072).
 - A team's question offers only the workspaces the owner linked to it by a `link` note, and teammates never see one (D-196).
 - The box offers attachments only to an agent with `AGENT_LEVEL.attaches`; they upload before the sealed prompt names them in `files` (D-197).
 - The box asks for a folder's files only when `@` or `/` opens an offer, once a minute per folder, and only an agent with `AGENT_LEVEL.lists`; paths show as plain text (D-195).

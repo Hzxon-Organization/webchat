@@ -1,24 +1,29 @@
 // A harness session's steps, as the agent sent them (R-072): a run of thinking, reads, searches and
 // commands folds to one line, each step in it to a line that opens, and an edit, a tool call and the
-// agent's words stay open. Every field is the harness's own text, shown as plain text, never
-// Markdown: a command can hide in it.
+// agent's words stay open. The agent's words and reasoning show as Markdown, like its answer, so no
+// raw ** or backticks reach the page; commands, edits and tool calls stay plain text, since a
+// command can hide in Markdown.
 import type { SessionEventDTO } from '../../../shared/types';
 import { CodeBlock } from '../ui/CodeBlock';
 import { Collapsible } from '../ui/Collapsible';
+import { Markdown } from './Markdown';
 import styles from './Agents.module.css';
 
 const FOLDS: ReadonlySet<SessionEventDTO['kind']> = new Set(['thinking', 'read', 'search', 'command']);
 
-/** Lines of plain text, each its own paragraph, so a line break shows without Markdown. */
-const Lines = ({ text }: { text: string }) => (
-  <div className={styles.stack1}>
-    {text.split('\n').map((line, i) => (
-      <p key={i} className={styles.muted}>
-        {line || ' '}
-      </p>
-    ))}
-  </div>
-);
+/** A step in words, never the raw command: "Read client/x.ts", or a command's own description. */
+export const stepLine = (event: SessionEventDTO) =>
+  event.kind === 'thinking'
+    ? 'Thought'
+    : event.kind === 'text'
+      ? 'Wrote'
+      : event.kind === 'read'
+        ? `Read ${event.title}`
+        : event.kind === 'search'
+          ? `Searched for ${event.title}`
+          : event.kind === 'command'
+            ? (event.label ?? 'Ran a command')
+            : event.title;
 
 /** A folded run in words, such as "Ran 2 commands, read 3 files and searched twice". */
 export function foldLine(events: SessionEventDTO[]) {
@@ -37,22 +42,21 @@ export function foldLine(events: SessionEventDTO[]) {
 /** A folded step's line: a command in its harness's words, else as typed. */
 function FoldedStep({ event }: { event: SessionEventDTO }) {
   if (event.kind === 'read' || event.kind === 'search') return <Step event={event} />;
-  const line = event.kind === 'thinking' ? 'Thought' : (event.label ?? `$ ${event.title}`);
   return (
-    <Collapsible trigger={<span className={styles.foldedLine}>{line}</span>}>
+    <Collapsible trigger={<span className={styles.foldedLine}>{stepLine(event)}</span>}>
       <Step event={event} />
     </Collapsible>
   );
 }
 
 function Step({ event }: { event: SessionEventDTO }) {
-  if (event.kind === 'thinking' || event.kind === 'text') return <Lines text={event.detail ?? event.title} />;
-  if (event.kind === 'read' || event.kind === 'search')
+  if (event.kind === 'thinking' || event.kind === 'text')
     return (
-      <p className={styles.muted}>
-        {event.kind === 'read' ? 'Read' : 'Searched for'} {event.title}
-      </p>
+      <div className={styles.muted}>
+        <Markdown text={event.detail ?? event.title} />
+      </div>
     );
+  if (event.kind === 'read' || event.kind === 'search') return <p className={styles.muted}>{stepLine(event)}</p>;
   // A command with its output, an edit with its change, or another tool with its arguments.
   return (
     <CodeBlock
