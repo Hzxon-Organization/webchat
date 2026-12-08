@@ -194,6 +194,10 @@ async function applyChanges(result: Extract<SyncResponse, { changed: true }>, si
   const fresh = messages.filter((m) => !seen.has(m.id));
   for (const m of fresh) seen.add(m.id);
   for (const message of fresh) if (shouldAlert(message, byId.get(message.conversationId)!)) onIncoming(message);
+  // A GitHub card, or a run that opened, merged, closed or saw reverted its draft, means a pull
+  // request changed: the Pull requests page catches up now, not on its timer (K-131).
+  const pullRuns = ['done', 'merged', 'closed', 'reverted'];
+  if (fresh.some((m) => m.id > alertFloor && (m.security === 'github' || pullRuns.includes(m.run?.kind ?? '')))) void refreshGithub(true);
   // The server has these after all, for example from a tab that closed before it heard back.
   for (const message of messages) if (message.senderId === meId && message.clientId) forgetUnsent(message.clientId);
 
