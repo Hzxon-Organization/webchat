@@ -64,3 +64,4 @@ docs/decisions.md that explains it.
 - Every review on an agent's pull request, the owner's own too, waits for the owner's `fix`, and only the report text they saw runs, so nothing posted later rides along (D-105, D-167).
 - The plugin stops watching a draft whose request is not in the owner's direct chat with the agent, since the pane cannot show its reviews (K-58, D-105).
 - A merged run's pull request is watched for a revert for 90 days, and only a `reverted` report on its request moves its card back to Open, from the status its merge gave it (K-80, D-218).
+- A harness's words for its owner go whole: send a run's report only through `Runs.report`, which splits a long text, and never `slice` them; a field with a real limit is cut with `clip`, which marks it (D-222).

@@ -19,21 +19,6 @@ Done when a page that receives a new GitHub card, or a run's report that its dra
 closed or was reverted, refreshes its pull requests at once, the way the refresh button does. Other
 changes, such as reviews and checks on a repository no team links, still wait for the timer.
 
-### K-133: An agent's words reach its owner cut
-
-Status: Running. Found on 2026-12-09 by the owner.
-
-A card run cuts what its harness wrote before the owner reads it: the question and the plan of a
-check to 1,000 characters, a run's closing note and a stale card's reason to 500, and a hand over's
-summary to 4,000. The harness's session keeps the whole text, so the owner answers "go" to a plan
-they read half of. Earlier fixes moved the cut to a line break and marked it; the words were still
-gone. The other way, a prompt pasted into the agents' box loses everything past 4,000 characters
-with no sign.
-
-Done when a run's report reaches its owner whole however long the harness wrote, in as many
-messages as it takes, a test fails when a report is cut, and the agents' box keeps a long paste and
-says it is too long instead of cutting it.
-
 ## Ready
 
 ### R-014: Cards for pasted pull request links
@@ -625,3 +610,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | R-104: A card run's session in the Coding agents pane shows its card in the right sidebar, opened by itself, with a button beside the details button to show or hide it (D-127) | #535 |
 | R-105: The Coding agents sidebar lists one team or project at a time, picked in its head, with its sessions under Working, Done and Settled (D-219) | #536 |
 | D-220: A release job stuck in the queue gets its run cancelled and rerun by a watchdog job and `unstick.yml` | #537 |
+| K-133: A run's report reaches its owner whole, in as many messages as it takes, and the agents' box keeps a paste that is too long and says so instead of cutting it (D-222) | #554 |
