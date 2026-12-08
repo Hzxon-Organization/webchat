@@ -63,7 +63,7 @@ export const THREAD_STATE: Record<Thread['state'], { label: string; tone: Tone }
 };
 
 /**
- * A conversation's group in the sidebar (R-104, D-219). What waits for the owner shows in every
+ * A conversation's group in the sidebar (R-105, D-219). What waits for the owner shows in every
  * scope, so a merged pull request never settles it.
  */
 export function threadGroup(thread: Pick<Thread, 'state'>, merged: boolean): 'waiting' | 'working' | 'done' | 'settled' {
@@ -326,7 +326,7 @@ export const threadTitle = (t: Thread) => (t.kind === 'card' ? t.messages[0]!.te
 export function threadCard(thread: Thread, docs: State['docs'], conversations: State['conversations']) {
   const run = thread.messages[0]!.run;
   const projectId = threadProject(thread, docs, conversations);
-  return run?.kind === 'request' && projectId ? { projectId, section: run.section } : undefined;
+  return run?.kind === 'request' && projectId ? { projectId, docId: run.docId, section: run.section } : undefined;
 }
 
 /**

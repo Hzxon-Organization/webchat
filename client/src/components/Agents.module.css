@@ -1,6 +1,6 @@
 /* The text and stacks the coding-agent screens share, which replaced Astryx's Text and Stack (D-181). */
 @layer app {
-  /* The sidebar's head names the team or project its list shows, and opens the menu that picks one (R-104). */
+  /* The sidebar's head names the team or project its list shows, and opens the menu that picks one (R-105). */
   .scope {
     display: flex;
     align-items: center;
@@ -96,6 +96,11 @@
 
   .details > * + * {
     border-top: 1px solid var(--line);
+  }
+
+  /* A card's text in the rail, where a long word or path must wrap. */
+  .cardText {
+    overflow-wrap: anywhere;
   }
 
   /* A folded run of steps: one line each, in a box, each opening to its output. */

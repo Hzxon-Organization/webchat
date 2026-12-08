@@ -149,7 +149,7 @@ describe('Conversations with an agent in client/src/agents.ts (D-102, D-103)', (
     const [asked] = threadsOf([say(ME, { kind: 'prompt', sentAt: 1, project: 4 }, 'q0')], ME, AGENT, {}, 100);
     const docs = { d: { conversationId: 3 } };
     const conversations = { 3: { projectId: 4 } };
-    assert.deepEqual(threadCard(run, docs, conversations), { projectId: 4, section: 's' });
+    assert.deepEqual(threadCard(run, docs, conversations), { projectId: 4, docId: 'd', section: 's' });
     assert.equal(threadCard(run, {}, conversations), undefined, 'a board the page does not hold');
     assert.equal(threadCard(asked, docs, conversations), undefined);
   });
@@ -279,7 +279,7 @@ describe('Conversations with an agent in client/src/agents.ts (D-102, D-103)', (
   });
 });
 
-test("a session's group in the sidebar follows its state, and a merged pull request settles it (R-104)", () => {
+test("a session's group in the sidebar follows its state, and a merged pull request settles it (R-105)", () => {
   const groups = {
     waiting: ['asking', 'waiting', 'planned'],
     working: ['working'],
