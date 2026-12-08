@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.33.0](https://github.com/Hzxon-Organization/webchat/compare/v0.32.0...v0.33.0) (2026-12-08)
+
+
+### Features
+
+* **agent:** Show a card run's steps, not one line ([#516](https://github.com/Hzxon-Organization/webchat/issues/516)) ([6bb80eb](https://github.com/Hzxon-Organization/webchat/commit/6bb80eb034fa3f9ce31b413e410f372aea2aac5d))
+* **runs:** Say in a run request that the page shows steps ([#515](https://github.com/Hzxon-Organization/webchat/issues/515)) ([f23545b](https://github.com/Hzxon-Organization/webchat/commit/f23545b3dab3b0b8be37c5699de1700deadc82a9))
+
+
+### Bug Fixes
+
+* **agent:** Answer an owner's round that commits nothing ([#520](https://github.com/Hzxon-Organization/webchat/issues/520)) ([380302a](https://github.com/Hzxon-Organization/webchat/commit/380302a055c976931e16d2b41dd9bb7a164aba6f))
+* **agent:** Cut a long plan at a whole line ([#518](https://github.com/Hzxon-Organization/webchat/issues/518)) ([bec483f](https://github.com/Hzxon-Organization/webchat/commit/bec483f4d45924c003c7e6a1f05656d51164ffd2))
+* **agents:** Number each draft in an answer apart ([#514](https://github.com/Hzxon-Organization/webchat/issues/514)) ([50d1e30](https://github.com/Hzxon-Organization/webchat/commit/50d1e3026264ac5df90282881ec10987263a6e01))
+
 ## [0.32.0](https://github.com/Hzxon-Organization/webchat/compare/v0.31.0...v0.32.0) (2026-12-07)
 
 
