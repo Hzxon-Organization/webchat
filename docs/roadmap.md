@@ -114,26 +114,6 @@ today, since it is the brief for the run that builds it.
 Done when: a check that splits a card states its verdict and the order to add its drafts before any
 file path, in a real check and in `npm run eval:board` on a case that splits a card.
 
-### R-108: A card change marks the sentences it rewrites and removes
-
-Status: Ready. Proposed 2026-12-09 by the owner.
-
-Why: a change to a card (`client/src/components/AgentDraft.tsx`) shows the card as it is under
-Now, then the new text under After, and marks each paragraph of the new text that the old one lacks
-(`agents-changed`). One rewritten sentence marks its whole paragraph, and a removed sentence or
-paragraph shows nowhere. So the owner reads both texts in full to find what goes, about 300 words
-twice on 2026-12-09. The label After also reads like the line that names the card a card waits for
-(R-048).
-
-Scope: the change shows the new text once. Sentences it adds or rewrites are marked, and sentences
-it removes show struck through, compared sentence by sentence. A full stop inside a code span ends
-no sentence. The card as it is folds behind a button. A changed title or status keeps its mark. The
-page has no diff library, and a longest common subsequence of sentences is enough, so none is added.
-
-Done when: a change that rewrites one sentence of a long paragraph marks only that sentence, a
-removed sentence shows struck through, and the card as it is shows only on request. Checked at
-desktop width and at 375 pixels, in light and dark mode.
-
 ## Ideas
 
 ### R-093: A card run loads the team's context
@@ -652,3 +632,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-132: `test/keep.test.ts` turns git's auto maintenance off, so no detached repack writes into its folder while the test removes it | #553 |
 | R-106: An agent's question offers its choices as a numbered form above the box, a pick sends it as the owner's reply, fenced code shows in a code box, and edits and tool calls fold with the other steps (D-222) | #555 |
 | K-133: A run's report reaches its owner whole, in the pane and on the chat's run card, in as many messages as it takes, and a message box keeps a text that is too long and says so instead of cutting it (D-223) | #554 |
+| R-108: A card change shows its new text once, marks the sentences it adds or rewrites and strikes through the ones it removes, and folds the card as it is behind a button | #558 |

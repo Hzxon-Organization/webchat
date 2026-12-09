@@ -5,6 +5,7 @@ import { newKeyId, randomBytes, textHash, toBase64Url, type DocContent } from '.
 import { cardsOf, cardSections, cardText, checkBlock, keepReviews, parseCard, sectionOf, usernamesOf, withReviews, type Card, type DocSection } from '../../shared/board';
 import { cardStatus, type CardDraftDTO, type DocRevisionDTO } from '../../shared/types';
 import { api, ApiError } from './api';
+import { diff } from './diff';
 import { boardDocs, COLUMN_TITLES, contractOf, idOf, NEW_STATUS, takeable, withChecked, type BoardColumn, type CardKind } from './board';
 import { currentLookup, loadDraft, openDocs, setEditing, syncNow, withChatKey } from './chat';
 import { keystore } from './e2ee/keystore';
@@ -324,45 +325,5 @@ export function markSeen(doc: ChatDoc) {
 /** Words as a word processor counts them: runs of letters and digits, with apostrophes inside. */
 export const wordCount = (texts: string[]) => texts.reduce((n, t) => n + (t.match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu)?.length ?? 0), 0);
 
-interface DiffLine {
-  kind: 'same' | 'added' | 'removed';
-  text: string;
-}
-
-/** The lines one text adds to and removes from another, from their longest common subsequence. */
-export function lineDiff(before: string, after: string): DiffLine[] {
-  let a = before ? before.split('\n') : [];
-  let b = after ? after.split('\n') : [];
-  // An edit usually touches a few lines, so the table below only spans the lines between the ones
-  // both texts share at their start and end.
-  let head = 0;
-  while (head < a.length && head < b.length && a[head] === b[head]) head++;
-  let tail = 0;
-  while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
-  const same = (lines: string[]) => lines.map((text): DiffLine => ({ kind: 'same', text }));
-  const start = same(a.slice(0, head));
-  const end = same(a.slice(a.length - tail));
-  a = a.slice(head, a.length - tail);
-  b = b.slice(head, b.length - tail);
-  // common[i][j] is the length of the longest common subsequence of a[i..] and b[j..].
-  const common = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
-  for (let i = a.length - 1; i >= 0; i--) {
-    for (let j = b.length - 1; j >= 0; j--) {
-      common[i]![j] = a[i] === b[j] ? common[i + 1]![j + 1]! + 1 : Math.max(common[i + 1]![j]!, common[i]![j + 1]!);
-    }
-  }
-  const lines = start;
-  let i = 0;
-  let j = 0;
-  while (i < a.length || j < b.length) {
-    if (i < a.length && j < b.length && a[i] === b[j]) {
-      lines.push({ kind: 'same', text: a[i++]! });
-      j++;
-    } else if (j < b.length && (i === a.length || common[i]![j + 1]! >= common[i + 1]![j]!)) {
-      lines.push({ kind: 'added', text: b[j++]! });
-    } else {
-      lines.push({ kind: 'removed', text: a[i++]! });
-    }
-  }
-  return lines.concat(end);
-}
+/** The lines one text adds to and removes from another. */
+export const lineDiff = (before: string, after: string) => diff(before ? before.split('\n') : [], after ? after.split('\n') : []);
