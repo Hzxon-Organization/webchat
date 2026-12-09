@@ -3,6 +3,7 @@
 // paragraphs, lists with checkboxes, quotes, code, tables and rules, with bold, italic, struck-out
 // text, code and links. Underscores stay plain, because names like snake_case are common in specs.
 import { Component, Fragment, memo, type ReactNode } from 'react';
+import { ADDED, END, REMOVED } from '../diff';
 import { linkify } from './format';
 import { CopyIcon } from './icons';
 
@@ -15,9 +16,12 @@ const QUOTE = /^\s*>/;
 // Quotes and lists nest by calling blocks again, so past this depth the rest shows as text: a line
 // of thousands of '>' would otherwise overflow the stack.
 const MAX_DEPTH = 20;
+// A change's marks around a code block stand alone on a line (R-108).
+const BLOCK_MARK = /^[\u0001\u0002]$/;
+const MARKS = /([\u0001-\u0003])/;
 
 const startsBlock = (line: string) =>
-  FENCE.test(line) || HEADING.test(line) || RULE.test(line) || QUOTE.test(line) || LIST_ITEM.test(line);
+  BLOCK_MARK.test(line) || FENCE.test(line) || HEADING.test(line) || RULE.test(line) || QUOTE.test(line) || LIST_ITEM.test(line);
 
 const cells = (row: string) =>
   row
@@ -67,6 +71,12 @@ function blocks(lines: string[], level = 0): ReactNode[] {
     const heading = HEADING.exec(line);
     if (!line.trim()) {
       i++;
+    } else if (BLOCK_MARK.test(line)) {
+      let end = i + 1;
+      while (end < lines.length && lines[end] !== END) end++;
+      const inner = blocks(lines.slice(i + 1, end), level + 1);
+      out.push(line === ADDED ? <ins key={key}>{inner}</ins> : <del key={key} className="markdown-removed">{inner}</del>);
+      i = end + 1;
     } else if (fence) {
       let end = i + 1;
       while (end < lines.length && !lines[end]!.trim().startsWith(fence[1]!)) end++;
@@ -197,6 +207,7 @@ const INLINE = /(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)|\[([^\]\n]+)\]\(([^)\s]+)\)|\
 const SAFE_URL = /^(https?:|mailto:)/i;
 
 function inline(text: string): ReactNode[] {
+  if (MARKS.test(text)) return marked(text);
   const out: ReactNode[] = [];
   let last = 0;
   const plain = (part: string) =>
@@ -229,4 +240,19 @@ function inline(text: string): ReactNode[] {
   }
   if (last < text.length) plain(text.slice(last));
   return out;
+}
+
+/** Text with a change's marks: what it adds or rewrites in `ins`, what it removes in `del` (R-108). */
+function marked(text: string): ReactNode[] {
+  let mark = END;
+  return text.split(MARKS).map((part, n) => {
+    if (n % 2) {
+      mark = part;
+      return null;
+    }
+    if (!part) return null;
+    if (mark === ADDED) return <ins key={n}>{inline(part)}</ins>;
+    if (mark === REMOVED) return <del key={n} className="markdown-removed">{inline(part)}</del>;
+    return <Fragment key={n}>{inline(part)}</Fragment>;
+  });
 }

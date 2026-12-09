@@ -81,12 +81,28 @@
   color: var(--warn);
 }
 
-/* A paragraph the change adds or rewrites. */
+/* A title or status the change rewrites. */
 .agents-changed {
   margin: 0 -6px;
   padding: 0 6px;
   border-radius: var(--radius);
   background: var(--accent-soft);
+}
+
+/* What the change adds or rewrites, and what it removes, sentence by sentence (R-108). */
+.agents-draft .markdown ins {
+  background: var(--accent-soft);
+  text-decoration: none;
+}
+
+.agents-draft .markdown-removed {
+  color: var(--muted);
+}
+
+/* A code block's mark holds the whole block. */
+.agents-draft .markdown > ins,
+.agents-draft .markdown > del {
+  display: block;
 }
 
 .agents-draft-actions {

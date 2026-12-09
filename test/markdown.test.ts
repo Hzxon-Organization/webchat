@@ -50,4 +50,9 @@ describe('Markdown in client/src/components/Markdown.tsx (D-009)', () => {
     assert.equal(heading('# #'), '1 ');
     assert.equal(render('#hashtag'), '<div class="markdown"><p>#hashtag</p></div>');
   });
+
+  test("a change's marks show as ins and del, around a sentence or a code block (R-108)", () => {
+    assert.equal(render('A. \u0002B.\u0003 \u0001**C.**\u0003'), '<div class="markdown"><p>A. <del class="markdown-removed">B.</del> <ins><strong>C.</strong></ins></p></div>');
+    assert.ok(render('A.\n\u0001\n```\nx\n```\n\u0003').startsWith('<div class="markdown"><p>A.</p><ins><div class="markdown-code">'));
+  });
 });
