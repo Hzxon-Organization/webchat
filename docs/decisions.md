@@ -1760,7 +1760,7 @@ same card with no run column, since run messages reach only their owner (D-100).
 
 ### D-128: Two runs never hold the same file at once
 
-Status: Accepted 2026-11-18 in #260, proposed 2026-11-17 by the owner (R-049). Changed in #335: the CI check warns. Changed in #563: rule files never count.
+Status: Accepted 2026-11-18 in #260, proposed 2026-11-17 by the owner (R-049). Changed in #335: the CI check warns. Changed in #567: rule files never count.
 
 A run declares the files it will change, and an overlap with a running card's files blocks it: the
 run waits, and the two card owners choose to wait, stack or fold the cards. The draft with the lower
