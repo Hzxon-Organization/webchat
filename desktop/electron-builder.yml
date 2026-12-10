@@ -10,6 +10,8 @@ files:
   - package.json
 # The page is in English, so Chromium's own words stay English too: 54 other languages weigh 9 MB (D-224).
 electronLanguages: [en-US]
+# Drops what the Mac app never loads (D-228).
+afterPack: ./afterPack.mjs
 # The agent as one script, built by `npx vite build --config vite.agent.config.ts` in the
 # repository. The app runs it on its own Electron as Node, so it ships no second Node (D-224). On
 # Windows the workflow builds the program with Node inside from it, in its place (K-151).
