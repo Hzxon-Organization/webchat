@@ -88,9 +88,13 @@ jobs:
       # The agent's single file must still build and run (D-155).
       - if: steps.changed.outputs.run == 'true'
         run: npm run build:agent && dist/agent/webchat-agent --version
-      # The desktop app has its own install, which the root typecheck does not read (R-077). Types only: no Electron download.
+      # The desktop app has its own install, which the root typecheck does not read (R-077).
       - if: steps.changed.outputs.run == 'true'
         working-directory: desktop
-        env:
-          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
         run: npm ci && npm run typecheck
+      # A packaged app runs its agent on its own Electron as Node: an older Node than this job's, with
+      # BoringSSL for OpenSSL. So the tests that load the agent's code run there too (K-149, D-224).
+      - if: steps.changed.outputs.run == 'true'
+        env:
+          ELECTRON_RUN_AS_NODE: 1
+        run: desktop/node_modules/.bin/electron --test --test-concurrency=1 --test-timeout=15000 --test-force-exit --import tsx $(grep -l "from '../agent/" test/*.test.ts)

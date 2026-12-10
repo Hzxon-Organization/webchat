@@ -31,8 +31,11 @@ export const BROWSER_ASSET = {
 
 const BIN = path.join('out', 'Default', 'gen', 'src', 'bin', 'chrome-devtools-mcp.js');
 
-/** The package: root-owned in the program's folder, where setup put it, or in node_modules when working on WebChat. */
-export const browserDir = () => (isSea() || process.versions.electron ? path.join(layoutFor(process.platform === 'darwin' ? 'darwin' : 'linux').programDir, 'chrome-devtools-mcp') : path.join(import.meta.dirname, '..', 'node_modules', 'chrome-devtools-mcp'));
+/** The package: in node_modules when working on WebChat, which no shipped agent has beside it, or root-owned in the program's folder, where setup put it. */
+export const browserDir = () => {
+  const own = isSea() ? '' : path.join(import.meta.dirname, '..', 'node_modules', 'chrome-devtools-mcp');
+  return own && existsSync(own) ? own : path.join(layoutFor(process.platform === 'darwin' ? 'darwin' : 'linux').programDir, 'chrome-devtools-mcp');
+};
 
 /** `webchat-agent browser`: the single file runs the package, which it cannot `import()` itself, through code the main context's loader compiles. */
 export async function runBrowser(args: string[]) {
