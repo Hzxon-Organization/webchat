@@ -6,6 +6,7 @@ paths:
   - "test/build.test.ts"
   - "test/ios.test.ts"
   - "test/ignoreBuild.test.ts"
+  - "test/diff.test.ts"
 ---
 # The page
 
@@ -54,3 +55,4 @@ docs/decisions.md that explains it. Encryption, GitHub and projects have their o
 - A team prompt names its skills from `tickedSkills`, the owner's newest `use` note per skill across their agents' chats; the agent ignores the notes (D-198).
 - The Coding agents sidebar groups a session only through `threadGroup`, from its state and its pull request; no page stores a group (D-219).
 - A box for a message never has `maxLength` and never slices what was typed: it keeps the text, shows `tooLong` and sends nothing until it fits (D-223).
+- Markdown reads the characters U+0001 to U+0003 as a card change's marks; only `changeMarks` writes them, and it drops any the texts hold first (R-108).

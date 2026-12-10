@@ -12,30 +12,16 @@ import { isCodePath, relatedWords, type CardDraftDTO } from '../../../shared/typ
 import { draftsAhead, threadProject, type Thread } from '../agents';
 import { boardDocs, columnOf, COLUMNS, contractOf, idOf, KIND_NAMES } from '../board';
 import { noteAdded, noteDismissed, syncNow, tellAgent } from '../chat';
+import { changeMarks } from '../diff';
 import { addDraft, boardCards, createBoard, sectionHistory } from '../docs';
 import type { ChatMessage } from '../e2ee/keyring';
 import { actions, senderName, useAppState } from '../store';
 import { Banner } from '../ui/Banner';
+import { Collapsible } from '../ui/Collapsible';
 import { Select } from '../ui/Select';
 import { formatSince } from './format';
 import { CheckSummary } from './CheckSummary';
 import { Markdown } from './Markdown';
-
-/** A text's paragraphs, split at blank lines outside code fences, so a block of code stays whole. */
-function paragraphsOf(text: string) {
-  const out: string[] = [];
-  let current: string[] = [];
-  let fenced = false;
-  for (const line of text.split('\n')) {
-    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
-    if (!fenced && !line.trim()) {
-      if (current.length) out.push(current.join('\n').trim());
-      current = [];
-    } else current.push(line);
-  }
-  if (current.length) out.push(current.join('\n').trim());
-  return out.filter(Boolean);
-}
 
 /** Why a change cannot go on: its card changed or went since the agent drafted it. */
 type Stale = { by: string; at: number } | 'deleted';
@@ -123,6 +109,8 @@ export function AgentDraft({
   }, [...needed.flatMap((c) => [columns[c]?.id, columns[c]?.version]), added]);
 
   const current = change ? cards?.find((c) => c.id === change.section) : undefined;
+  // The new text once, with what the change adds, rewrites and removes marked sentence by sentence (R-108).
+  const body = useMemo(() => (current ? changeMarks(current.body, draft.body) : draft.body), [current?.body, draft.body]);
   // A card or decision the board no longer has is left out; a pull request or a file the page cannot look up stays (R-041, D-208).
   const related = (draft.related ?? []).filter((r) => r.id.startsWith('#') || isCodePath(r.id) || cards?.some((c) => c.cardId === r.id));
   // A split's second card goes on only after its contract card, the newest of that title, whose number its After line names (R-048).
@@ -170,32 +158,24 @@ export function AgentDraft({
       Dismiss
     </button>
   );
-  // What the change adds or rewrites, marked so a small edit shows.
-  const now = new Set(paragraphsOf(current?.body ?? ''));
-  const marked = (changed: boolean) => (change && changed ? 'agents-changed' : undefined);
+  const marked = (changed: boolean) => (current && changed ? 'agents-changed' : undefined);
 
   return (
     <div className="agents-draft">
       <p className="agents-draft-head">{change ? `A change to ${change.card}` : `A new ${kind} for the board`}</p>
-      {change && current && (
-        <>
-          <p className="agents-draft-label">Now</p>
-          <strong>
-            {change.card}: {current.title}
-          </strong>
-          <Markdown text={current.body} />
-          <p className="agents-draft-label">After</p>
-        </>
-      )}
       <strong className={marked(current?.title !== draft.title)}>
         {change ? `${change.card}: ${draft.title}` : draft.title}
       </strong>
       {draft.status && <p className={marked(current?.status !== draft.status)}>Status: {draft.status}.</p>}
-      {paragraphsOf(draft.body).map((p, i) => (
-        <div key={i} className={marked(!now.has(p))}>
-          <Markdown text={p} />
-        </div>
-      ))}
+      <Markdown text={body} />
+      {change && current && (
+        <Collapsible trigger={`${change.card} as it is now`}>
+          <strong>
+            {change.card}: {current.title}
+          </strong>
+          <Markdown text={current.body} />
+        </Collapsible>
+      )}
       <CheckSummary verdict={draft.verdict} read={draft.checked} />
       {/* Nothing is blocked: the owner weighs what the check found (R-041). */}
       {!added && related.length > 0 && (
