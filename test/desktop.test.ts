@@ -12,7 +12,7 @@ import { test } from 'node:test';
 import { randomBytes } from 'node:crypto';
 import pkg from '../package.json' with { type: 'json' };
 import { callRoom, Room, type Handlers } from '../agent/room.ts';
-import { agentSocket, answers, newPipe } from '../agent/socket.ts';
+import { accountFile, agentSocket, answers, newPipe } from '../agent/socket.ts';
 import { AppAgent, repoTs } from '../desktop/agent.ts';
 import { Channel } from '../desktop/channel.ts';
 import { appOrigin, badgeCount, debugPort, mayBridge, mayNavigate, mayOpenWindow, mayUse, menu, offlinePage, opensOutside, ORIGIN, packagedAgent, pairingFor, socketProblem, testPick } from '../desktop/policy.ts';
@@ -151,13 +151,46 @@ test('a packaged app runs its agent’s script on its own Electron, on macOS the
   assert.deepEqual(packagedAgent('C:/WebChat/WebChat.exe', 'C:/WebChat/resources', 'win32'), { argv: [path.join('C:/WebChat/resources', 'webchat-agent.exe'), 'desktop'] });
 });
 
+/** The account file of an agent in the folder, as a paired agent keeps one. */
+async function paired(home: string) {
+  await fs.mkdir(path.dirname(accountFile(home)), { recursive: true });
+  await fs.writeFile(accountFile(home), '{}');
+  return accountFile(home);
+}
+
+test('the app starts no agent that has neither an account nor a code, since it would only wait (D-227)', { timeout: 15_000 }, async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'd227-desktop-'));
+  const said = path.join(dir, 'said');
+  // A stand-in for the agent's program: with a code it exits, as the agent does when nobody approves it.
+  const program = `require('fs').appendFileSync(process.argv[1], (process.env.WEBCHAT_PAIRING || 'no code') + '\\n'); if (!process.env.WEBCHAT_PAIRING) setInterval(() => {}, 1e9);`;
+  const agent = new AppAgent({ argv: [process.execPath, '-e', program, said], socket: () => path.join(dir, 'keyholder.sock'), account: accountFile(dir), restartMs: 50 });
+  const lines = async () => (await fs.readFile(said, 'utf8').catch(() => '')).trim().split('\n').filter(Boolean);
+
+  try {
+    assert.equal(await agent.start(), false);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    assert.ok(!agent.running && !existsSync(said), 'it started nothing');
+    const code = `${ORIGIN}#${newPairingCode()}`;
+    assert.equal(await agent.pair(code), true, 'a code starts one');
+    await waitFor('the agent with the code exits', async () => (await lines()).length === 1 && !agent.running);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.deepEqual(await lines(), [code], 'and nothing starts it again');
+    await paired(dir);
+    assert.equal(await agent.start(), true, 'an account starts one too');
+    await waitFor('the paired agent starts', async () => (await lines()).length === 2);
+    assert.deepEqual(await lines(), [code, 'no code']);
+  } finally {
+    await agent.stop();
+  }
+});
+
 test('the app runs one agent: none while another answers on the socket, and it hands its own the code in the environment, never the arguments', { timeout: 15_000 }, async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'r077-desktop-'));
   const socket = path.join(dir, 'keyholder.sock');
   const said = path.join(dir, 'said');
   // A stand-in for the agent's program: it notes what it got, then serves until stopped.
   const program = `require('fs').appendFileSync(process.argv[1], JSON.stringify({ code: process.env.WEBCHAT_PAIRING, as: process.env.WEBCHAT_STAND_IN, argv: process.argv }) + '\\n'); setInterval(() => {}, 1e9);`;
-  const agent = new AppAgent({ argv: [process.execPath, '-e', program, said], env: { WEBCHAT_STAND_IN: 'node' }, socket: () => socket, restartMs: 50 });
+  const agent = new AppAgent({ argv: [process.execPath, '-e', program, said], env: { WEBCHAT_STAND_IN: 'node' }, socket: () => socket, account: await paired(dir), restartMs: 50 });
   const lines = async () => (await fs.readFile(said, 'utf8').catch(() => '')).trim().split('\n').filter(Boolean).map((line) => JSON.parse(line) as { code: string; as: string; argv: string[] });
 
   // The login service's agent answers on the socket.
@@ -188,7 +221,7 @@ test('the app hands its own agent a picked folder on stdin, one line each (R-082
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'r082-desktop-'));
   const heard = path.join(dir, 'heard');
   const program = `require('readline').createInterface({ input: process.stdin }).on('line', (line) => require('fs').appendFileSync(process.argv[1], line + '\\n'));`;
-  const agent = new AppAgent({ argv: [process.execPath, '-e', program, heard], socket: () => path.join(dir, 'keyholder.sock') });
+  const agent = new AppAgent({ argv: [process.execPath, '-e', program, heard], socket: () => path.join(dir, 'keyholder.sock'), account: await paired(dir) });
   assert.equal(agent.pick('/Users/alice/app'), false, 'no agent yet');
   assert.equal(await agent.start(), true);
   assert.equal(agent.pick('/Users/alice/app'), true);

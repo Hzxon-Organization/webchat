@@ -6,7 +6,7 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { agentSocket } from '../agent/socket.ts';
+import { accountFile, agentSocket } from '../agent/socket.ts';
 import { AppAgent, repoTs } from './agent.ts';
 import { Channel } from './channel.ts';
 import { appOrigin, BACKGROUND, badgeCount, debugPort, mayBridge, mayNavigate, mayOpenWindow, mayUse, menu, offlinePage, opensOutside, packagedAgent, pairingFor, socketProblem, testPick } from './policy.ts';
@@ -32,6 +32,7 @@ const agent = new AppAgent({
   // The release's agent, which the build puts beside the app; for work on the app, the repository's.
   ...(app.isPackaged ? packagedAgent(process.execPath, process.resourcesPath, process.platform) : { argv: [...repoTs(repo), path.join(repo, 'agent', 'index.ts'), 'desktop'], cwd: repo }),
   socket,
+  account: accountFile(home),
 });
 
 // Where the window was, so it opens there again.

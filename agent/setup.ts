@@ -26,7 +26,7 @@ import {
 } from './lockroom.ts';
 import { callRoom, type RoomStatus } from './room.ts';
 import { messageOf } from './runs.ts';
-import { agentSocket } from './socket.ts';
+import { accountFile, agentSocket } from './socket.ts';
 import { compareReleases, describeState, ownLayout, readState, tick, type TickOptions } from './update.ts';
 
 export { agentSocket };
@@ -139,7 +139,6 @@ const mac = () => process.platform === 'darwin';
 const plistFile = (label: string) => path.join(os.homedir(), 'Library', 'LaunchAgents', `${label}.plist`);
 const unitFile = (name: string) => path.join(process.env.XDG_CONFIG_HOME ?? path.join(os.homedir(), '.config'), 'systemd', 'user', name);
 const domain = () => `gui/${process.getuid!()}`;
-const accountFile = (home: string) => path.join(home, 'laptop', 'account.json');
 const readAccount = (home: string) => fs.readFile(accountFile(home), 'utf8').then((text) => JSON.parse(text) as AccountFile, () => null);
 /** Where `~/.local/bin/webchat-agent` is, the name the installer gives the program. */
 const linkFile = () => path.join(os.homedir(), '.local', 'bin', 'webchat-agent');

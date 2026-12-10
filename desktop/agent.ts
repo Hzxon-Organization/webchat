@@ -3,6 +3,7 @@
 // again for the tools of a turn, which in Electron's process would be the app. A packaged app runs
 // it on its own Electron as Node, so it ships no second Node (D-224).
 import { spawn, type ChildProcess } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { answers } from '../agent/socket.ts';
 
@@ -19,8 +20,8 @@ export class AppAgent {
   private stopped = false;
   private timer?: NodeJS.Timeout;
 
-  /** `argv` runs the agent's `desktop` command, which serves on `socket`; `env` adds to the app's environment. */
-  constructor(private readonly options: { argv: string[]; socket: () => string; env?: NodeJS.ProcessEnv; cwd?: string; restartMs?: number }) {}
+  /** `argv` runs the agent's `desktop` command, which serves on `socket` and keeps its account in `account`; `env` adds to the app's environment. */
+  constructor(private readonly options: { argv: string[]; socket: () => string; account: string; env?: NodeJS.ProcessEnv; cwd?: string; restartMs?: number }) {}
 
   /**
    * Starts the agent, unless one already answers on its socket, such as the login service's from the
@@ -29,6 +30,8 @@ export class AppAgent {
    */
   async start(code = ''): Promise<boolean> {
     if (this.child) return true;
+    // With neither an account nor a code the agent only waits, as one more process (D-227).
+    if (!code && !existsSync(this.options.account)) return false;
     if (await answers(this.options.socket())) return false;
     const [command, ...args] = this.options.argv;
     const child = spawn(command!, args, { cwd: this.options.cwd, env: { ...process.env, ...this.options.env, WEBCHAT_PAIRING: code }, stdio: ['pipe', 'inherit', 'inherit'] });
