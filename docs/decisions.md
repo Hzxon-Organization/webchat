@@ -1760,7 +1760,7 @@ same card with no run column, since run messages reach only their owner (D-100).
 
 ### D-128: Two runs never hold the same file at once
 
-Status: Accepted 2026-11-18 in #260, proposed 2026-11-17 by the owner (R-049). Changed in #335: the CI check warns.
+Status: Accepted 2026-11-18 in #260, proposed 2026-11-17 by the owner (R-049). Changed in #335: the CI check warns. Changed in #563: rule files never count.
 
 A run declares the files it will change, and an overlap with a running card's files blocks it: the
 run waits, and the two card owners choose to wait, stack or fold the cards. The draft with the lower
@@ -1770,10 +1770,13 @@ contract, such as a type, a migration or a signed field, is its own card that la
 cards that use it wait for it (R-048). No agent manages the other agents: the gate is in the board,
 so it holds when every laptop is off. It changes D-116, where a conflict blocks nothing; that holds
 for every conflict but a card run's. Why: a clash found after a merge costs a person's review, and a
-run that waits costs only time; a blocked merge outside WebChat cost more.
+run that waits costs only time; a blocked merge outside WebChat cost more. A card, a decision and a
+rule file in `.claude/rules/` never count: each only lists or proposes, and every new source file
+adds a line to a rule file.
 
 Cost: two cards in one area run in a row, not at once. A footprint guessed too wide holds others
-back. Two sessions outside WebChat that ignore the warning can still clash, and git shows it.
+back. Two pull requests that add to one rule file can still conflict at merge; the queue drops one
+and a push that fixes it queues it again (D-205). Two sessions outside WebChat that ignore the warning can still clash, and git shows it.
 
 ### D-129: The app runs on Astryx, under one theme and its reset
 

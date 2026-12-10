@@ -13,8 +13,9 @@ export interface Pull {
 
 // The board copy's pull request and Release Please's never count, on either side.
 const exemptBranch = (branch: string) => branch === 'agent/board' || branch.startsWith('release-please--');
-// A card or a decision file is a proposal, not a change to shared code.
-const exemptFile = (file: string) => file.startsWith('docs/roadmap/') || file.startsWith('docs/decisions/');
+// A card or a decision file is a proposal, not a change to shared code. A rule file only lists its
+// area's files, and every new source file adds a line to one (D-128).
+const exemptFile = (file: string) => ['docs/roadmap/', 'docs/decisions/', '.claude/rules/'].some((folder) => file.startsWith(folder));
 
 /** The files and folders on a `Touches:` line, separated by commas or spaces. A folder ends in `/`. */
 export function touches(body: string): string[] {
