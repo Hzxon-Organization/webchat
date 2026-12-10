@@ -84,6 +84,7 @@ paths:
   - "shared/types/files.ts"
   - "scripts/size-budget.mjs"
   - "test/agents.test.ts"
+  - "test/alerts.test.ts"
   - "test/attention.test.ts"
   - "test/banner.test.ts"
   - "test/chatFixes.test.ts"
@@ -131,6 +132,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - No Popover API or `:popover-open`: Safari before 17 lacks them, so menus and dialogs portal and position themselves (D-052, D-181).
 - A new or rebuilt screen styles itself with a `.module.css` file whose rules sit in `@layer app` and name colors only through D-083's variables; `test/css-modules.test.ts` checks both (D-181).
 - Everything after sign-in goes in `ChatLayout.tsx`, which loads lazily; `scripts/size-budget.mjs` fails CI past 120 kB brotli at start (D-181).
+- In the desktop app `tone` in `alerts.ts` resumes the audio context for a sound and suspends it five seconds after the last: left running, it costs a second of processor time a minute. A browser's still runs from the first click on, until Safari and an iPhone are tried (D-226, K-150).
 - Load global stylesheets only through `layers.css`: `styles/reset.css` in the `reset` layer under everything, `styles.css` in the `app` layer with every module. `index.html` names the layer order, ahead of every stylesheet, since the build may link a module first (D-181).
 - `ui/Dialog`'s Escape and close button close it even after typing: a form that would lose typed text asks with `confirmAction` in its `onClose` (K-63).
 - React's `autoFocus` does nothing inside `ui/Dialog`, which opens after render: mark the field `data-autofocus` (D-181).
