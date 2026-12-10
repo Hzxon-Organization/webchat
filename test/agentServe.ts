@@ -205,6 +205,7 @@ export default function serveTests(w: World) {
         assert.equal(fix!.session, first!.session, 'the fix resumes the first turn');
         assert.equal(fix!.cwd, worktree);
         assert.ok(fix!.input.includes('CI failed: test') && fix!.input.includes('expected 3, got 4'), 'the brief says what failed, with the end of its log');
+        assert.match(fix!.input, /CI LOG START =+\n[^]*expected 3, got 4[^]*\n=+ CI LOG END/, 'the log is fenced, since the checks printed it');
         assert.deepEqual(await reportsOn(asked), ['I am back on K-7: CI failed: test', `I finished K-7 on ${branch} (acme/app#1). The test passes.`]);
         assert.equal(JSON.parse(await fs.readFile(ghState, 'utf8')).pulls.length, 1, 'the fix went to the same pull request');
 
@@ -224,7 +225,9 @@ export default function serveTests(w: World) {
         await withEnv({ FAKE_CLAUDE_ANSWER: JSON.stringify({ outcome: 'done', note: 'Renamed.' }) }, async () => (await checkIn()).handled);
         const [, , , go] = await turns();
         assert.ok(go!.input.includes('Please rename sum.') && go!.input.includes('And keep it short.') && go!.input.includes('Call it add.'), "the round has the reviews and Alice's words");
-        assert.ok(go!.input.startsWith('You are fixing the draft') && !go!.input.includes("OWNER'S WORDS"), 'a draft that is not paused gets the fix brief');
+        assert.ok(go!.input.startsWith('You are fixing the draft'), 'a draft that is not paused gets the fix brief');
+        assert.match(go!.input, /REVIEWERS' TEXT START =+\nbob, alice asked for changes[^]*That is all\.\n=+ REVIEWERS' TEXT END/, 'the reviews are fenced');
+        assert.ok(go!.input.includes("OWNER'S WORDS START ============\nCall it add.\n============"), "Alice's words are fenced");
         assert.deepEqual(await reportsOn(asked), ['I am back on K-7: review from bob, alice', `I finished K-7 on ${branch} (acme/app#1). Renamed.`]);
 
         // Words that need no code get the answer, with no push and no failure (K-4).

@@ -24,9 +24,9 @@ export const RULES = [
  */
 const INDEX_RULE = [
   'The board below is an index, one line per item. Read an item in full before you rely on it or name it in',
-  'related: put its id in read, or words in search to find items whose title does not say enough, and leave the',
-  'rest of your answer empty. The texts come back in this session and you answer again. Ask only for what bears',
-  'on your answer, never the whole board.',
+  'related: put its id in read, or words in search to find items whose title does not say enough, and put',
+  'placeholders in required fields. The texts come back in this session and you answer again. Ask only for',
+  'what bears on your answer, never the whole board.',
 ];
 
 /**

@@ -49,7 +49,7 @@ export const DRAFTS = {
 
 /** How an answer asks for board items before it answers, from the brief's index (D-176). */
 const READ = {
-  read: { type: 'array', items: { type: 'string' }, description: 'Ids from the board index whose full text you need before you answer, such as D-12. Leave the rest of the answer empty when you set it.' },
+  read: { type: 'array', items: { type: 'string' }, description: 'Ids from the board index whose full text you need before you answer, such as D-12. When you set it, put placeholders in required fields.' },
   search: { type: 'array', items: { type: 'string' }, description: 'Words to find board items by, when no title in the index says enough.' },
 };
 
@@ -57,7 +57,7 @@ export const ANSWER = {
   type: 'object',
   properties: {
     outcome: { type: 'string', enum: ['done', 'failed', 'decision'] },
-    note: { type: 'string', description: 'One or two sentences on what you did, on what blocks you, or on the decision you need.' },
+    note: { type: 'string', description: 'One or two sentences on what you did, on what blocks you, or on the decision you need. When your owner asked something that needs no code, your whole answer to it.' },
     title: { type: 'string', description: 'The draft pull request title, the first time the work is done.' },
     body: { type: 'string', description: 'The draft pull request body: what changed and why.' },
     drafts: { ...DRAFTS, description: 'The decision you need, or the changes to the board the work calls for.' },
