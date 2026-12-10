@@ -95,6 +95,238 @@ Done when, with two accounts that share a chat, one sending and the other receiv
 8. Deleting the chat deletes its stored files.
 9. docs/security.md and D-020 list what the server and the storage service see, and say that nobody scans files.
 
+### K-134: A member the server adds gets a chat's key and its history
+
+Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository. The audit's
+most severe finding.
+
+Why: a chat's member list and its `needs_new_key` flag come from the server unsigned. When a
+check-in says `needsNewKey`, the page wraps a new key for the members the server lists, with the old
+key linked inside it (`replaceChatKey` in `client/src/chat/core.ts`). `Keyring.chatKey` in
+`shared/keyring.ts` accepts a key wrapped by anyone the server lists as a member. Nothing checks
+that a direct chat holds exactly its two people, or that a channel's members are its team's (D-024).
+
+So someone who can write to the database adds their own account to a direct chat and sets
+`needs_new_key`. The next check-in gives that account the chat's new key, every older key through
+the links, and every later message. The chat still shows one name, and the security code still
+matches. The owner's direct chat with their agent, which carries run output, is open the same way
+(`ownerChat` in `agent/plugin.ts`). D-020 accepts that the server names who gets a new key. It does
+not cover direct chats, history through the links, or that nobody is told.
+
+Scope: in `shared/keyring.ts`, which the page and the agent share (K-40), refuse a direct chat whose
+members are not its two people, and a channel whose members differ from its team's. Make a new key
+on `needsNewKey` only when someone this device saw is gone from the list. Show a line in the chat
+when its key changes, naming who made it.
+
+Done when tests show that a direct chat with a third member, or a channel with someone outside its
+team, neither gets a new key from a page nor opens one, and docs/security.md and D-020 say what is
+left.
+
+### K-135: A file deleted before its upload stays on disk, outside every quota
+
+Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository. Reproduced
+against the real server.
+
+Why: the upload `PUT` in `server/files.ts` checks only its signed address, which stays valid for 10
+minutes. It never checks the file's row. When the row goes first, through `DELETE /api/files/:id` or
+a chat's or account's deletion, the upload still writes its ciphertext. No quota counts it, and
+`sweepFiles` knows files only from their rows, so nothing removes it. A member can store about 4.4
+GB a month this way: ask for a kept 10 MB upload address, delete the file, then upload. On the
+owner's server, `FILES_DIR` shares its disk with Postgres, so a full disk stops the whole service.
+
+Scope: the `PUT` writes only while the row exists, checked before and after the write, and removes
+its file when the row is gone. `sweepFiles` also removes files in `FILES_DIR` that have no row and
+are older than an upload address.
+
+Done when a test deletes a file, uploads to its address, and finds nothing on disk after the next
+sweep.
+
+### K-136: Crafted Markdown freezes the page
+
+Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository. Measured in
+Node, not yet in a browser.
+
+Why: `TABLE_RULE` in `client/src/components/Markdown.tsx` backtracks in cubic time on a line that
+almost matches. 3,000 characters took 5.6 seconds, so a doc section of 8,000 takes minutes. A table
+has no cell limit either: every row is padded to the header's cells, so 4,500 characters made 2.25
+million cells. `LIST_ITEM` and `INLINE` are quadratic. `diff` in `client/src/diff.ts` builds the
+whole LCS table: a 10,000-line section edited at both ends takes about 600 MB.
+
+The text comes from a teammate's doc section or card, an agent's answer or session steps, and anyone
+on GitHub who comments on a pull request in a linked public repository: `PullDetails` renders a pull
+request's body and comments uncut. Whoever opens it gets a frozen tab, which the error boundary
+cannot catch, and the text stays.
+
+Scope: check the delimiter row cell by cell, with the header's number of cells. Cap a table's cells.
+Render text past a set length as plain text. Bound `diff`'s table.
+
+Done when a test renders each crafted input above in under 200 ms, and a normal table still renders
+as a table.
+
+### K-137: The install line shows the pairing code to other accounts on the machine
+
+Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository.
+
+Why: the Connect dialog's line is `curl … | sh -s -- '<address>#<code>'` (`installLine` in
+`client/src/components/AgentDialog.tsx`). The `sh` process keeps the code in its arguments while
+`agent/install.sh` downloads the program and its checksum, unpacks it and runs it. `ps` shows other
+accounts' arguments on macOS, and so does `/proc` on Linux. On a shared machine, such as a lab
+computer or a university server, another account reads the code and files its own half of the
+pairing first. The server keeps the first half (D-093), so the owner's dialog offers Approve for
+that account's keys. Once approved, it is their agent, with every chosen team's keys.
+`agent/index.ts` hides the code with `process.title` for this very reason, but only after the
+`exec`.
+
+Scope: pass the code in the environment, as the desktop app does with `WEBCHAT_PAIRING` (D-168), or
+have setup ask for it on `/dev/tty`. Setup and the dialog could also show a short fingerprint of the
+agent's keys before Approve.
+
+Done when the code appears in no process's arguments during install, and a test checks the line.
+
+### K-138: An unsigned urgent flag still rings
+
+Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository.
+
+Why: D-019 says a message written into the database never alerts, and D-078 says urgent counts only
+with a valid signature. Three places break that:
+
+- `unreadUrgentFrom` in `server/db/rows.ts` has no filter on kind or envelope. An urgent row written
+  into the database rings every 15 seconds for 3 days, its push carries its text with no "Not
+  encrypted:", and Bark makes it a critical alarm (`server/notify.ts`, `server/bark.ts`).
+- The service worker keeps `urgent` on any push without an envelope (`notificationBody` in
+  `client/src/sw.ts`), including a real message too long for a push, whose envelope the server
+  leaves out.
+- The page raises the urgent alert for a GitHub card, which nobody signs (`onIncoming` in
+  `client/src/chat/core.ts`).
+
+Scope: ring only messages of kind `message` with an envelope. In the service worker, treat a push
+without a checked envelope as not urgent. On the page, honour `urgent` only when `security` is
+`encrypted`.
+
+Done when tests show that an urgent row without an envelope neither rings nor alerts, and an urgent
+GitHub card shows as a normal one.
+
+### K-139: Read-only access on GitHub links a repository, and the link is never checked again
+
+Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository.
+
+Why: `reachableRepos` in `server/githubApp.ts` grants every repository that
+`GET /user/installations/{id}/repositories` lists. GitHub lists every repository there that the
+person can read, and the code ignores each one's `permissions`. D-050 says only someone who can
+install the app can link. So a read-only member of an organization that installed the app can link
+one of its private repositories to their own team, whose members are outside the organization. Each
+pull request then posts its title, author and reviewers into that channel. The link stays after its
+maker loses access on GitHub. Only uninstalling the app, or taking the repository off it, ends it.
+
+Scope: keep only listed repositories whose `permissions` say `admin` or `maintain`. Either check
+links again, or say in docs/security.md that a link outlives its maker's access.
+
+Done when a read-only listing on the fake GitHub grants nothing, and a test proves it.
+
+### K-140: A leaked database lets anyone push notifications that open any page
+
+Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository.
+
+Why: without `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`, `server/push.ts` keeps the pair in
+`webchat.meta`, and `deploy/setup.sh` sets only `VAPID_SUBJECT`. A database dump then holds the
+private key and every subscription's endpoint and keys, which is all it takes to push to every
+device. The service worker shows any title and body, and opens `payload.url` on a click with no
+check (`client/src/sw.ts`). A leaked backup becomes an urgent "sign in again" alert that opens a
+look-alike page.
+
+Scope: the service worker opens only this origin or `https://github.com/`. Setup moves the VAPID
+pair into the environment file and keeps the keys the server already has, since new keys break every
+subscription.
+
+Done when a test shows the service worker refuses another origin, and docs/hosting.md says where the
+keys live.
+
+### K-141: `sslmode=verify-full` is dropped, and a remote Postgres is not verified
+
+Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository.
+
+Why: `connectPostgres` in `server/sql.ts` deletes `sslmode` from `DATABASE_URL`. Without
+`DATABASE_CA_CERT`, it then connects to any other host with `rejectUnauthorized: false`. Someone who
+adds the standard `?sslmode=verify-full` gets an unverified connection without a word, even for a
+certificate from a public CA. Whoever sits between the app and the database can then read and change
+every row. The owner's server uses a local Postgres, which this does not touch.
+
+Scope: honour `require`, `verify-ca` and `verify-full` from the URL, and log a warning when a
+connection to another host is not verified. Whether to verify by default, with the system's CAs, is
+the owner's call.
+
+Done when a test shows that `verify-full` checks the certificate.
+
+### K-142: A session can outlive its deleted account
+
+Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository. Reasoned from
+the code, not run.
+
+Why: `sessionUser` in `server/db/accounts.ts` does not skip an account with `deleted_at`. Deleting
+an account removes its sessions in one transaction. A sign-in that read the account before that
+commit still adds its session after it, once scrypt finishes about 50 ms later. That session then
+works as the deleted account for 30 days. A removed agent's `agent_owner` is null, so its session
+would also pass the checks meant for people, such as approving a pairing.
+
+Scope: add `deleted_at IS NULL` to `sessionUser`, and check it in `approvePairing`'s transaction.
+
+Done when a test shows that a session row of a deleted account authenticates nobody.
+
+### K-143: A failed clone can delete a folder the agent did not make
+
+Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository. A race, not
+run.
+
+Why: `clone` in `agent/plugin.ts` checks that the folder does not exist, then waits for the
+keyholder's fetch, which takes minutes for a large repository. Only then does `LocalBench.clone` in
+`agent/bench.ts` run `git init` in it, and on any error it removes the folder with
+`fs.rm(dir, { recursive: true, force: true })`. A folder made in between is taken over and then
+deleted with everything in it. The owner, their editor or a second clone can make it: `cloning` is
+keyed by `owner/name`, so clones of `a/x` and `b/x` into one parent run at once.
+
+Scope: make the folder with a plain `mkdir` just before `git init`, and remove only a folder this
+call made. Or clone into a temporary sibling folder and rename it into place.
+
+Done when a test that makes the folder during the fetch keeps the folder and its files.
+
+### K-144: A draft's section id reaches request paths unchecked
+
+Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository.
+
+Why: `readDraft` in `shared/e2ee.ts` checks `replaces.section` only as a string of at most 64
+characters, never against `SECTION_ID`. `rewriteCard` in `client/src/docs.ts` posts to
+`/docs/<doc>/sections/<section>/lock` before it looks the card up, and `client/src/api.ts` does not
+encode path parts. So a proposal whose section is `../../../conversations/12/leave?` turns the
+owner's **Add all** on the board into `POST /api/conversations/12/leave`, under the owner's session.
+It needs the agent's keys, which docs/security.md says any program of the owner can read.
+
+Scope: in `readDraft`, check `replaces.section` against `SECTION_ID` and `replaces.doc` against a
+doc id's shape. In `addDraft`, skip a section that is not a loaded card. Encode path parameters in
+`client/src/api.ts`.
+
+Done when a test shows that `readDraft` refuses such a section.
+
+### K-145: Rule files, D-088 and two workflows disagree with the code
+
+Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository.
+
+Why: AGENTS.md says a new source file goes into its area's rule file, and a document that disagrees
+with the code gets fixed. The audit found:
+
+- `shared/context.ts` and `shared/overlap.ts` are in no rule file's `paths:`. #562 rewrites those
+  lists, so this waits for it.
+- D-088 says a deleted account keeps "no keys". `removeAccount` in `server/db/helpers.ts` keeps its
+  public keys on purpose, so members still open what it wrapped and check what it signed.
+- `release-please.yml` sets `issues: write` and `pull-requests: write` for the whole workflow, and
+  its `agent` job, which has no `permissions` of its own, needs neither.
+- A run of `desktop.yml` by hand gets `contents: write`, though it uploads nothing to a release.
+
+Scope: list both files in their areas' rule files, fix D-088's wording, and narrow both workflows'
+permissions where each job allows it.
+
+Done when the rule files list both files, D-088 matches the code, and each job asks only for what it
+uses.
+
 ## Ideas
 
 ### R-093: A card run loads the team's context
@@ -206,6 +438,51 @@ itself to the next one.
 
 Until then the Mac app does not use Squirrel.Mac: it asks, then runs the release's install line
 (R-084, D-183). A signed app could go back to updating in place.
+
+### K-146: The page sends the password whenever the server asks for an upgrade
+
+Status: Idea. Found on 2026-12-10 from the code, in an audit of the whole repository.
+
+Why: `client/src/e2ee/account.ts` posts the plain password whenever the server answers
+`upgrade_required`, and the server decides that from `users.auth_version` alone. No device remembers
+that an account already signs in with a login key. So a database write of `auth_version = 1` makes
+the next sign-in send the password. Someone who also reads request bodies on the host then has the
+password, and with it the backup key and every private key. D-019 keeps the upgrade for accounts
+from before encryption.
+
+Question: retire the upgrade if no `auth_version` 1 account is left, or have the device remember an
+upgraded account and never send its password again?
+
+Done when the owner picks one, and the code follows.
+
+### K-147: Bark alert IVs have only 48 random bits
+
+Status: Idea. Found on 2026-12-10 from the code, in an audit of the whole repository.
+
+Why: `randomIv` in `server/bark.ts` draws 12 hex characters, 48 random bits, for AES-256-GCM under
+one long-lived key per person. Two alerts that share an IV let Apple combine them, and forge alerts
+under that key. The odds stay tiny at a class's volume: about 0.2% after a million alerts to one
+phone.
+
+Scope: draw the 12 characters from a 64-character alphabet, for 72 bits, once a check shows that
+Bark takes any UTF-8 IV.
+
+Done when Bark on a real phone decrypts alerts with the wider IVs.
+
+### K-148: Sign-in and pairing limits count per address only
+
+Status: Idea. Not yet confirmed: it depends on the address Tailscale Funnel passes on. Found on
+2026-12-10 from the code, in an audit of the whole repository.
+
+Why: `limitAuth` in `server/api/context.ts` and `POST /api/pairings` key their limits by the full
+client address, and no limit counts per account. If clients reach the server over IPv6 and Funnel
+passes their address on, one attacker holds a whole /64 of addresses. That allows unlimited password
+guesses against one account, and unlimited scrypt work on `/api/auth/login` and `/api/pairings`.
+
+Scope: check what `req.ip` holds behind Funnel. If it can be IPv6, key those limits by /64, and add
+a limit per username on sign-in.
+
+Done when a check on the owner's server says what `req.ip` holds, and the limits follow.
 
 ## Open questions
 
