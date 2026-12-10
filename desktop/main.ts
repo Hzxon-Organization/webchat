@@ -2,7 +2,6 @@
 // runs, and the owner's coding agent inside. The window is locked down, since it shows a page from a
 // server: the rules are in policy.ts.
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, shell } from 'electron';
-import updater from 'electron-updater';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -10,7 +9,7 @@ import path from 'node:path';
 import { agentSocket } from '../agent/socket.ts';
 import { AppAgent, repoTs } from './agent.ts';
 import { Channel } from './channel.ts';
-import { appOrigin, BACKGROUND, badgeCount, debugPort, mayBridge, mayNavigate, mayOpenWindow, mayUse, menu, offlinePage, opensOutside, pairingFor, socketProblem, testPick } from './policy.ts';
+import { appOrigin, BACKGROUND, badgeCount, debugPort, mayBridge, mayNavigate, mayOpenWindow, mayUse, menu, offlinePage, opensOutside, packagedAgent, pairingFor, socketProblem, testPick } from './policy.ts';
 
 // For work on the app, a local server; a packaged app ignores it.
 const origin = appOrigin(process.env.WEBCHAT_DESKTOP_URL, app.isPackaged);
@@ -30,10 +29,9 @@ const socket = () => process.env.WEBCHAT_SOCKET ?? agentSocket(home);
 const unreachable = socketProblem(socket(), process.platform);
 if (unreachable) console.error(unreachable);
 const agent = new AppAgent({
-  // The release's agent program for this system, which the build puts beside the app; for work on the app, the repository's.
-  argv: app.isPackaged ? [path.join(process.resourcesPath, process.platform === 'win32' ? 'webchat-agent.exe' : 'webchat-agent'), 'desktop'] : [...repoTs(repo), path.join(repo, 'agent', 'index.ts'), 'desktop'],
+  // The release's agent, which the build puts beside the app; for work on the app, the repository's.
+  ...(app.isPackaged ? packagedAgent(process.execPath, process.resourcesPath, process.platform) : { argv: [...repoTs(repo), path.join(repo, 'agent', 'index.ts'), 'desktop'], cwd: repo }),
   socket,
-  cwd: app.isPackaged ? undefined : repo,
 });
 
 // Where the window was, so it opens there again.
@@ -100,14 +98,19 @@ function open() {
 // The update feed is the GitHub release's (R-084, D-183). On macOS the app downloads nothing:
 // Squirrel.Mac may refuse a release whose ad-hoc signature differs (K-99), so the owner's yes runs
 // that release's install line, which replaces ~/Applications/WebChat.app, and the app restarts.
-const { autoUpdater } = updater;
-autoUpdater.autoDownload = process.platform !== 'darwin';
+// Its library loads at the first check, after the page: its 158 modules would hold the window back (D-224).
+async function updater() {
+  const { autoUpdater } = (await import('electron-updater')).default;
+  autoUpdater.autoDownload = process.platform !== 'darwin';
+  return autoUpdater;
+}
 const releases = 'https://github.com/Hzxon-Organization/webchat/releases';
 const installed = path.join(os.homedir(), 'Applications', 'WebChat.app');
 
 async function checkForUpdates(asked: boolean) {
   const say = async (message: string, buttons = ['OK']) => (await dialog.showMessageBox({ message, buttons, defaultId: 0, cancelId: buttons.length - 1 })).response === 0;
   let failure = '';
+  const autoUpdater = await updater();
   const result = await autoUpdater.checkForUpdates().catch((error: Error) => {
     console.error(error);
     // electron-updater's message can carry a stack and the whole feed after its first line.
@@ -224,9 +227,11 @@ if (first) void app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_contents, permission, grant, details) => grant(mayUse(permission, details.requestingUrl, origin)));
   session.defaultSession.setPermissionCheckHandler((_contents, permission, requestingOrigin) => mayUse(permission, requestingOrigin, origin));
   open();
+  // The page comes first: an agent that starts beside it takes the processor and the server from its load (D-224).
+  await new Promise<void>((resolve) => main!.webContents.once('did-stop-loading', () => resolve()));
   channel.open();
   await agent.start();
   // Elsewhere an update downloads and installs on the next quit; on macOS the owner is asked.
   if (app.isPackaged && process.platform === 'darwin') await checkForUpdates(false);
-  else if (app.isPackaged) await autoUpdater.checkForUpdatesAndNotify().catch((error: unknown) => console.error(error));
+  else if (app.isPackaged) await (await updater()).checkForUpdatesAndNotify().catch((error: unknown) => console.error(error));
 });

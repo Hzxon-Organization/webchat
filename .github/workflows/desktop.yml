@@ -1,4 +1,4 @@
-# Builds the desktop app (R-077) on each system, with that system's agent program beside the app.
+# Builds the desktop app (R-077) on each system, with the agent beside the app (D-224).
 # A release calls it with its tag and gets the installers and the update feed. Run by hand, it
 # builds the commit it is run on and keeps each system's installer on the run for 7 days, to try a
 # change before a release. That build takes the latest release's version from package.json, so its
@@ -55,14 +55,15 @@ jobs:
           $env:WEBCHAT_OTHER_USER = "k98other"
           node --test --test-force-exit --import tsx test/pipe.test.ts
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      # The agent's program, as `npm run build:agent` builds it, whose shell line Windows lacks.
+      # The agent as one script, which the app runs on its own Electron (D-224). On Windows still the
+      # program with Node inside, built from the script and shipped in its place (K-151).
       - run: |
           npx vite build --config vite.agent.config.ts
-          node --build-sea agent/sea.json
-          case "$RUNNER_OS" in
-            macOS) codesign --sign - dist/agent/webchat-agent ;;
-            Windows) mv dist/agent/webchat-agent dist/agent/webchat-agent.exe ;;
-          esac
+          if [ "$RUNNER_OS" = Windows ]; then
+            node --build-sea agent/sea.json
+            mv dist/agent/webchat-agent dist/agent/webchat-agent.exe
+            rm dist/agent/webchat-agent.mjs
+          fi
       - working-directory: desktop
         env:
           TAG: ${{ inputs.tag }}
@@ -72,6 +73,25 @@ jobs:
           version=${TAG#v}
           npx electron-builder --publish never -c.extraMetadata.version="${version:-$(node -p "require('../package.json').version")}"
           ls -l release
+      # The packaged agent answers as the app starts it on this system (`packagedAgent`), which no
+      # test on Node shows (D-224).
+      - working-directory: desktop/release
+        run: |
+          version=$(node -p "require('../../package.json').version")
+          case "$RUNNER_OS" in
+            macOS) cd mac*/WebChat.app/Contents && set -- 'Frameworks/WebChat Helper.app/Contents/MacOS/WebChat Helper' Resources/webchat-agent.mjs ;;
+            Linux) cd linux*-unpacked && set -- ./webchat* resources/webchat-agent.mjs ;;
+            Windows) cd win*-unpacked && set -- resources/webchat-agent.exe ;;
+          esac
+          test "$(ELECTRON_RUN_AS_NODE=1 "$@" --version)" = "$version"
+      # What the install line downloads on macOS, named as the DMG: xz packs the whole app as one
+      # stream, to half the DMG's size (D-224).
+      - if: runner.os == 'macOS'
+        working-directory: desktop/release
+        run: |
+          dmg=$(echo *.dmg)
+          tar --options xz:compression-level=9 -cJf "${dmg%.dmg}.tar.xz" -C mac-arm64 WebChat.app
+          ls -l *.tar.xz
       - if: inputs.tag != ''
         working-directory: desktop/release
         env:
@@ -79,13 +99,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           shopt -s nullglob
-          sh ../../scripts/release-upload.sh "$TAG" *.dmg *.zip *.exe *.AppImage *.blockmap latest*.yml
+          sh ../../scripts/release-upload.sh "$TAG" *.dmg *.tar.xz *.zip *.exe *.AppImage *.blockmap latest*.yml
       - if: inputs.tag == ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: WebChat-${{ runner.os }}-${{ github.sha }}
           path: |
             desktop/release/*.dmg
+            desktop/release/*.tar.xz
             desktop/release/*.exe
             desktop/release/*.AppImage
           if-no-files-found: error

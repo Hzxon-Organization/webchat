@@ -36,7 +36,7 @@ export interface PluginOptions {
   bench?: Bench;
   /** Set with a `SocketBench`: resolves with a signal that aborts when the runner goes, once one is connected. */
   runner?: { up(): Promise<AbortSignal> };
-  /** Finds the harnesses again, which `harnesses` holds as found when the host started: every minute, so one installed later shows (D-152). */
+  /** Finds the harnesses again, which `harnesses` holds as found when the host started: every ten minutes, so one installed later shows (D-152, D-224). */
   find?: () => Promise<Harness[]>;
   /**
    * The desktop app's pages, when the app connected (R-077): they get each message the agent sends,

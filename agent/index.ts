@@ -28,7 +28,7 @@ import { runBrowser } from './browser.ts';
 import { programOf } from './lockroom.ts';
 import { NO_REPOSITORY } from './plugin.ts';
 import { callRoom, Room } from './room.ts';
-import { agentSocket, doctor, loginPath, ROOM_GONE, servicePath, setup, status, uninstall, update } from './setup.ts';
+import { agentSocket, doctor, quickPath, ROOM_GONE, setup, status, uninstall, update } from './setup.ts';
 import { answers, newPipe } from './socket.ts';
 import { startAgent } from './start.ts';
 import { ownLayout } from './update.ts';
@@ -94,7 +94,9 @@ async function main([command, ...args]: string[]) {
       const code = process.env.WEBCHAT_PAIRING ?? '';
       // Not passed on to the harnesses this process starts.
       delete process.env.WEBCHAT_PAIRING;
-      if (process.platform !== 'win32') process.env.PATH = servicePath(await loginPath(), os.homedir());
+      // The app runs this program on its own Electron, as Node (D-224). A harness must not inherit that: an Electron app it started would run as Node too.
+      delete process.env.ELECTRON_RUN_AS_NODE;
+      if (process.platform !== 'win32') await quickPath(home);
       // Only the app holds this process's stdin, so a line there is a folder its owner picked in the app (D-177).
       // Its end is the app gone, even killed, which stops nothing: an agent left running holds the
       // keyholder's socket, and the app's next agent could never start.

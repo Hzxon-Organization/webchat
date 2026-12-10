@@ -84,7 +84,7 @@ test('the desktop line installs the app of its own release', { skip: !['darwin-a
     const app = path.join(root, 'image', 'WebChat.app', 'Contents');
     await fs.mkdir(app, { recursive: true });
     await fs.writeFile(path.join(app, 'version'), '9.9.9');
-    await run('hdiutil', ['create', '-quiet', '-srcfolder', path.join(root, 'image'), '-format', 'UDZO', path.join(tag, 'WebChat-9.9.9-arm64.dmg')]);
+    await run('tar', ['-cJf', path.join(tag, 'WebChat-9.9.9-arm64.tar.xz'), '-C', path.join(root, 'image'), 'WebChat.app']);
   } else {
     await fs.writeFile(path.join(tag, 'WebChat-9.9.9.AppImage'), '9.9.9');
   }

@@ -76,6 +76,27 @@ export async function loginPath() {
   return pathFrom(printed) || process.env.PATH || '';
 }
 
+/**
+ * Sets the desktop app's agent's PATH without holding its start for the login shell, which takes a
+ * second or two (D-224): the PATH of its last start, kept in the agent's folder, until the shell
+ * answers. Only a first start waits.
+ */
+export async function quickPath(home: string) {
+  const file = path.join(home, 'path');
+  // Read before the shell is asked: its answer must come last, and never while the file is half written.
+  const kept = await fs.readFile(file, 'utf8').catch(() => '');
+  if (kept) process.env.PATH = kept;
+  const fresh = loginPath()
+    .then(async (login) => {
+      process.env.PATH = servicePath(login, os.homedir());
+      await fs.mkdir(home, { recursive: true, mode: 0o700 });
+      await fs.writeFile(file, process.env.PATH, { mode: 0o600 });
+    })
+    // A PATH that cannot be kept is asked for again at the next start.
+    .catch(() => undefined);
+  if (!kept) await fresh;
+}
+
 /** A LaunchAgent: it starts at login, and then again whenever it exits, or every `every` seconds. */
 export const launchdPlist = (label: string, args: string[], pathEnv: string, log: string, every?: number) => `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

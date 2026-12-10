@@ -32,7 +32,7 @@ export const BROWSER_ASSET = {
 const BIN = path.join('out', 'Default', 'gen', 'src', 'bin', 'chrome-devtools-mcp.js');
 
 /** The package: root-owned in the program's folder, where setup put it, or in node_modules when working on WebChat. */
-export const browserDir = () => (isSea() ? path.join(layoutFor(process.platform === 'darwin' ? 'darwin' : 'linux').programDir, 'chrome-devtools-mcp') : path.join(import.meta.dirname, '..', 'node_modules', 'chrome-devtools-mcp'));
+export const browserDir = () => (isSea() || process.versions.electron ? path.join(layoutFor(process.platform === 'darwin' ? 'darwin' : 'linux').programDir, 'chrome-devtools-mcp') : path.join(import.meta.dirname, '..', 'node_modules', 'chrome-devtools-mcp'));
 
 /** `webchat-agent browser`: the single file runs the package, which it cannot `import()` itself, through code the main context's loader compiles. */
 export async function runBrowser(args: string[]) {
@@ -171,7 +171,8 @@ export class Lab {
       type: 'stdio',
       command,
       args: [...args, '--headless', '--isolated', '--viewport=1280x800', '--no-usage-statistics', '--no-performance-crux', '--no-file-navigations', '--no-category-performance', '--no-category-memory', `--filesystemRoot=${cwd}`, `--proxyServer=http://127.0.0.1:${this.proxy}`, ...chrome.map((arg) => `--chromeArg=${arg}`)],
-      env: { CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS: '1', CHROME_DEVTOOLS_MCP_NO_CONFIG_DISCOVERY: '1' },
+      // In the desktop app this program is the app's Electron, which only the last variable runs as Node (D-224).
+      env: { CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS: '1', CHROME_DEVTOOLS_MCP_NO_CONFIG_DISCOVERY: '1', ...(process.versions.electron && { ELECTRON_RUN_AS_NODE: '1' }) },
     };
   }
 

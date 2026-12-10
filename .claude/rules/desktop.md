@@ -22,6 +22,10 @@ docs/decisions.md that explains it.
 - On Windows the channel sends nothing but its hello, and passes on nothing the agent says, until the agent proves the pipe's key (D-215).
 - The main process never awaits `app.whenReady()` at the top level: Electron gets ready only after the ESM entry has run.
 - The app is built by `.github/workflows/desktop.yml`: the release calls it with its tag, and a run by hand builds a commit, uploads nothing to a release, and keeps the installers on the run for 7 days under the latest release's version, so their updater stays quiet. For a release it holds back no other job: nothing needs it, and it continues on error (D-168).
+- A packaged app runs its agent as `webchat-agent.mjs` on its own Electron with `ELECTRON_RUN_AS_NODE`, on macOS the helper, which has no Dock icon (`packagedAgent`). Never turn off Electron's `runAsNode` fuse, and never ship a second Node for it (D-224).
+- On Windows the agent stays `webchat-agent.exe`, the program with Node inside: as Electron it would have no console, so Windows would open one for each program it starts. Move it only with those hidden, checked on a Windows machine (K-151).
+- The window opens first: the agent and the channel start once the page stops loading, and `electron-updater` is imported only inside `updater()`, at the first check. Its 158 modules held the window back 0.1 s, and an agent that starts beside the page slows its load (D-224).
+- On macOS the install line downloads `WebChat-<version>-arm64.tar.xz`, which the desktop job packs from the built app; the DMG and the zip stay for a download by hand and for the update feed. Never unpack it compressed on disk (`--hfsCompression`): every launch then takes 0.4 s longer (D-224).
 - The local channel is the main process's one connection to the agent's socket as a `page`, its own agent's or a login service's. A page may only `deliver` a stored message; the agent refuses every other method from it (D-168).
 - What the agent says goes only to windows whose main frame shows the built-in origin (D-168).
 - For work on the app, it runs the repository's agent through tsx's own program (`repoTs`), never `node --import tsx`: the agent starts itself again from a harness's folder, where a bare `tsx` does not resolve (D-168).
@@ -31,5 +35,5 @@ docs/decisions.md that explains it.
 - The menu is `menu` in `policy.ts`. Keep its `fileMenu`: on macOS that is Close Window, which Cmd+W presses.
 - The menu offers Reload and DevTools only in an unpackaged app; a packaged one holds the owner's keys (D-178).
 - On macOS the app never updates through Squirrel.Mac (`autoDownload` stays off): Check for Updates… runs the release's `install-desktop.sh`, which installs only into ~/Applications (D-183, K-99).
-- Electron's Node connects to a Unix socket only by a path of at most 104 bytes, though the agent's Node 26 listens on a longer one: `socketProblem` in `policy.ts` says so at start, since the channel retries in silence.
+- Electron's Node reaches a Unix socket only by a path of at most 104 bytes, to listen or to connect, so with a longer one the app's own agent never starts and the repository's, on Node 26, is never heard: `socketProblem` in `policy.ts` says so at start, since the channel retries in silence.
 - On macOS the window has no title bar: the page draws it when the bridge says `titleBar`, and any page the window shows keeps a 40-pixel strip that drags it (D-186).

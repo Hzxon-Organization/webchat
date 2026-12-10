@@ -106,6 +106,8 @@ export async function listenForAnswers() {
     env: [
       { name: 'WEBCHAT_ANSWER_SOCKET', value: address },
       { name: 'WEBCHAT_ANSWER_TOKEN', value: token },
+      // In the desktop app this program is the app's Electron run as Node, which only this variable makes of it (D-224).
+      ...(process.versions.electron ? [{ name: 'ELECTRON_RUN_AS_NODE', value: '1' }] : []),
     ],
     /** Waits for the answer to one turn. A turn may differ in schema from the last, so the servers are told to list their tool again. */
     ask(next: object) {

@@ -1,7 +1,7 @@
 // The agent inside the desktop app (R-077, D-168). It runs as a child of the app, the agent's own
-// program with its `desktop` command, not in Electron's process: Electron's Node is not the Node 26
-// the agent is built for, and the agent starts its own program again for the tools of a turn, which
-// in Electron's process would be the app.
+// program with its `desktop` command, not in Electron's process: the agent starts its own program
+// again for the tools of a turn, which in Electron's process would be the app. A packaged app runs
+// it on its own Electron as Node, so it ships no second Node (D-224).
 import { spawn, type ChildProcess } from 'node:child_process';
 import path from 'node:path';
 import { answers } from '../agent/socket.ts';
@@ -19,8 +19,8 @@ export class AppAgent {
   private stopped = false;
   private timer?: NodeJS.Timeout;
 
-  /** `argv` runs the agent's `desktop` command, which serves on `socket`. */
-  constructor(private readonly options: { argv: string[]; socket: () => string; cwd?: string; restartMs?: number }) {}
+  /** `argv` runs the agent's `desktop` command, which serves on `socket`; `env` adds to the app's environment. */
+  constructor(private readonly options: { argv: string[]; socket: () => string; env?: NodeJS.ProcessEnv; cwd?: string; restartMs?: number }) {}
 
   /**
    * Starts the agent, unless one already answers on its socket, such as the login service's from the
@@ -31,7 +31,7 @@ export class AppAgent {
     if (this.child) return true;
     if (await answers(this.options.socket())) return false;
     const [command, ...args] = this.options.argv;
-    const child = spawn(command!, args, { cwd: this.options.cwd, env: { ...process.env, WEBCHAT_PAIRING: code }, stdio: ['pipe', 'inherit', 'inherit'] });
+    const child = spawn(command!, args, { cwd: this.options.cwd, env: { ...process.env, ...this.options.env, WEBCHAT_PAIRING: code }, stdio: ['pipe', 'inherit', 'inherit'] });
     this.child = child;
     // A write after the agent exits fails with EPIPE; its restart takes the next pick.
     child.stdin!.on('error', () => undefined);
