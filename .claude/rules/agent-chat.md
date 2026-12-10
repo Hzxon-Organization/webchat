@@ -11,6 +11,7 @@ paths:
   - "test/permits.test.ts"
   - "test/agentChannel.ts"
   - "test/agentPrompts.ts"
+  - "shared/types/agent.ts"
 ---
 # Agent conversations, questions and sleep
 

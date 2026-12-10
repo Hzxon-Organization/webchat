@@ -3,13 +3,18 @@ paths:
   - "shared/e2ee.ts"
   - "shared/keyring.ts"
   - "agent/client.ts"
-  - "client/src/e2ee/**"
   - "client/src/sw.ts"
-  - "server/push.ts"
-  - "server/notify.ts"
   - "test/e2ee.test.ts"
   - "test/keyring.test.ts"
   - "test/sw.test.ts"
+  - "server/notify.ts"
+  - "server/api/conversations.ts"
+  - "server/api/helpers.ts"
+  - "server/db/helpers.ts"
+  - "client/src/e2ee/account.ts"
+  - "client/src/e2ee/keyring.ts"
+  - "client/src/e2ee/keystore.ts"
+  - "shared/types/files.ts"
 ---
 # End-to-end encryption
 

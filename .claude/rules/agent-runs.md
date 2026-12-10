@@ -19,6 +19,11 @@ paths:
   - "test/keep.test.ts"
   - "test/reverts.test.ts"
   - "test/keyholderFixes.test.ts"
+  - "shared/overlap.ts"
+  - "shared/types/runs.ts"
+  - "test/agentHelpers.ts"
+  - "test/board.test.ts"
+  - "test/overlap.test.ts"
 ---
 # Agent requests, runs and pushes
 

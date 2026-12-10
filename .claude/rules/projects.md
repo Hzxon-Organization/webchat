@@ -1,13 +1,21 @@
 ---
 paths:
-  - "server/api.ts"
-  - "server/api/**"
-  - "server/db.ts"
-  - "server/db/**"
-  - "client/src/chat.ts"
-  - "client/src/chat/**"
-  - "client/src/components/**"
+  - "server/api/projects.ts"
+  - "server/db/projects.ts"
+  - "server/api/conversations.ts"
+  - "server/db/conversations.ts"
+  - "client/src/chat/members.ts"
+  - "client/src/components/MembersDialog.tsx"
+  - "client/src/components/NewChatDialog.tsx"
+  - "client/src/components/ProjectDialogs.tsx"
   - "test/channelName.test.ts"
+  - "server/api/context.ts"
+  - "server/api/helpers.ts"
+  - "server/db/helpers.ts"
+  - "client/src/chat/core.ts"
+  - "client/src/components/AgentsView.tsx"
+  - "client/src/components/Sidebar.tsx"
+  - "shared/types/chat.ts"
 ---
 # Projects, channels and groups
 

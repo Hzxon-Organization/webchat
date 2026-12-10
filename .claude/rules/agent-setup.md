@@ -21,6 +21,8 @@ paths:
   - "test/lockroom.test.ts"
   - "test/install.test.ts"
   - "test/room.test.ts"
+  - "test/fakeRoom.ts"
+  - "test/pipe.test.ts"
 ---
 # Agent accounts, setup and the updater
 
