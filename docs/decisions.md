@@ -3228,7 +3228,7 @@ against 0.35.4 on an Apple silicon Mac, the download went from 164 MB to 79 MB, 
 to 257 MB, the chats show 1.1 s after launch, not 1.5 s, and the agent answers at 1.2 s, not 3.0 s.
 
 Cost: the agent's code must run on Electron's Node, now 24, which no test does (K-149). The Mac job
-packs for two more minutes. Instead of: files compressed on disk (`tar --hfsCompression`), which
+packs for five more minutes. Instead of: files compressed on disk (`tar --hfsCompression`), which
 halve the app again but add 0.4 s to every launch.
 
 ### D-225: A screen's code loads without Suspense
