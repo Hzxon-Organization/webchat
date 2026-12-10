@@ -15,7 +15,7 @@ run a card for its owner. The owner runs the only deployment, as
   paths it applies to. Claude Code loads a file when it reads or edits one of those paths. Any
   other agent or person reads the file for the area they touch. Each line names the decision behind
   it. A file lists its area's own files, never a folder that other areas share, since each file it
-  loads lengthens the turn (K-113). A new source file goes into its area's list.
+  loads lengthens the turn (K-113). A new source file goes into its area's list, and `test/rulePaths.test.ts` fails when it does not.
 - [docs/decisions.md](docs/decisions.md) is the log of why. When a rule or a code comment names a
   decision, such as D-021, grep that number and read that entry. Do not read the file top to
   bottom.
