@@ -1753,7 +1753,7 @@ export class Plugin {
           }
           pull.fixes++;
           await this.saveWatched();
-          rounds.push(this.runs.follow(pull.taken, pull.request, why.line, { branch: pull.branch, pull: pull.pull }, (signal) => this.fix(pull, why, signal)).catch(log));
+          rounds.push(this.runs.follow(pull.taken, pull.request, why.line, { branch: pull.branch, pull: pull.pull }, (signal) => this.fix(pull, { ...why, round: [pull.fixes, MAX_FIXES] }, signal)).catch(log));
         } catch (error) {
           log(error);
         }
@@ -1885,7 +1885,7 @@ export class Plugin {
   }
 
   /** A round of fixes: fetches here, since the shell reaches no GitHub, then resumes the run's Claude session. */
-  private async fix(pull: Watched, why: { line: string; details: string; owner?: true }, signal: AbortSignal): Promise<RunResult> {
+  private async fix(pull: Watched, why: { line: string; details: string; owner?: true; round?: [number, number] }, signal: AbortSignal): Promise<RunResult> {
     const folder = this.folderOf(pull.pull.repo);
     if (!folder) throw new Error(noCopy(pull.pull.repo));
     await this.fetchBase(folder);
