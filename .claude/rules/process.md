@@ -33,7 +33,7 @@ Each line is a constraint the code cannot state on its own. The number names the
 docs/decisions.md that explains it. The process itself is in AGENTS.md.
 
 - A claim pushes the tag `claim/K-12` (unpadded) before its draft opens, so a second claim fails; `claim-tag` deletes it when the pull request merges or closes (K-75).
-- The `overlap` check warns, and never fails, when a pull request changes a file a lower-numbered open one changes, unless its body says `After #12` or `Stacked on #12`; files under `docs/roadmap/` and `docs/decisions/`, `agent/board` and Release Please never count (D-128).
+- The `overlap` check warns, and never fails, when a pull request changes a file a lower-numbered open one changes, unless its body says `After #12` or `Stacked on #12`; files under `docs/roadmap/`, `docs/decisions/` and `.claude/rules/`, `agent/board` and Release Please never count (D-128).
 - `scripts/claim.sh -t` writes the `Touches:` line on its own line after `Claims K-12`, never inside it; `overlap` reads it for a draft with no diff (D-128).
 - Never use the union driver for `docs/roadmap.md`, where entries move (D-076).
 - The `checks` job's id check reads only `docs/decisions.md` and `docs/roadmap.md`, where every entry lives (D-063, D-163).

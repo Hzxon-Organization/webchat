@@ -50,6 +50,12 @@ describe('the overlap check in scripts/overlap.ts (D-128)', () => {
     assert.deepEqual(overlaps(open[1], open), []);
   });
 
+  test('a shared rule file passes, since a new source file adds a line to its area\'s list', () => {
+    const open = [pull(12, ['.claude/rules/client.md', 'client/src/a.ts']), pull(15, ['.claude/rules/client.md', 'client/src/b.ts'])];
+    assert.deepEqual(overlaps(open[1], open), []);
+    assert.deepEqual(overlaps(pull(20, [], 'Touches: .claude/rules/'), open), []);
+  });
+
   test('the board copy and the release pull request never count, on either side', () => {
     const board = pull(5, ['README.md'], '', 'agent/board');
     const release = pull(6, ['package.json'], '', 'release-please--branches--main');
