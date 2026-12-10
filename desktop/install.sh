@@ -20,8 +20,13 @@ case "$(uname -s)-$(uname -m)" in
     /usr/bin/tar -xf "$tmp/WebChat.tar.xz" -C "$tmp"
     # A copy over an older app would merge the two bundles.
     rm -rf "$dir/WebChat.app"
-    # Copied, not moved: the files as tar wrote them hold 12 MB of room they do not use.
-    cp -R "$tmp/WebChat.app" "$dir/"
+    # Copied, not moved: the files as tar wrote them hold 12 MB of room they do not use. The system's aa
+    # stores the copy compressed, at half the room and no cost to a launch (D-229); a macOS whose aa
+    # cannot gets a plain copy.
+    { /usr/bin/aa archive -a raw -d "$tmp" -subdir WebChat.app | /usr/bin/aa extract -afsc lzbitmap -afsc-all -d "$dir"; } 2>/dev/null || {
+      rm -rf "$dir/WebChat.app"
+      cp -R "$tmp/WebChat.app" "$dir/"
+    }
     echo "Installed WebChat $version in $dir. Open it from Launchpad or Spotlight."
     ;;
   Linux-x86_64)

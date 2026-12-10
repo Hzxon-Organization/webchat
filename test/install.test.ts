@@ -72,7 +72,7 @@ test('a release upload that fails is tried again, replacing what it left, and gi
 });
 
 // desktop/install.sh against a release in a folder named for its tag, on the system that runs the
-// tests: it puts that release's app into ~/Applications (R-081).
+// tests: it puts that release's app into ~/Applications (R-081), on macOS stored compressed (D-229).
 const desktop = `${process.platform}-${process.arch}`;
 test('the desktop line installs the app of its own release', { skip: !['darwin-arm64', 'linux-x64'].includes(desktop) }, async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-desktop-'));
@@ -84,6 +84,7 @@ test('the desktop line installs the app of its own release', { skip: !['darwin-a
     const app = path.join(root, 'image', 'WebChat.app', 'Contents');
     await fs.mkdir(app, { recursive: true });
     await fs.writeFile(path.join(app, 'version'), '9.9.9');
+    await fs.writeFile(path.join(app, 'framework'), 'Electron '.repeat(100_000));
     await run('tar', ['-cJf', path.join(tag, 'WebChat-9.9.9-arm64.tar.xz'), '-C', path.join(root, 'image'), 'WebChat.app']);
   } else {
     await fs.writeFile(path.join(tag, 'WebChat-9.9.9.AppImage'), '9.9.9');
@@ -97,6 +98,16 @@ test('the desktop line installs the app of its own release', { skip: !['darwin-a
   if (desktop === 'darwin-arm64') {
     assert.equal(await fs.readFile(path.join(home, 'Applications/WebChat.app/Contents/version'), 'utf8'), '9.9.9');
     assert.equal(existsSync(path.join(home, 'Applications/WebChat.app/Contents/old')), false, 'the older app is replaced, not merged');
+    assert.deepEqual(await fs.readdir(path.join(home, 'Applications')), ['WebChat.app']);
+    const framework = path.join(home, 'Applications/WebChat.app/Contents/framework');
+    assert.equal(await fs.readFile(framework, 'utf8'), 'Electron '.repeat(100_000));
+    const { blocks, size } = await fs.stat(framework);
+    assert.ok(blocks * 512 < size / 2, 'it takes half the room on disk, or less');
+    // A macOS whose aa cannot store it compressed still gets the app.
+    await fs.writeFile(script, (await fs.readFile(script, 'utf8')).replaceAll('/usr/bin/aa', '/usr/bin/false'));
+    await run('sh', [script], { env: { PATH: process.env.PATH, HOME: home } });
+    assert.equal(await fs.readFile(framework, 'utf8'), 'Electron '.repeat(100_000));
+    assert.ok((await fs.stat(framework)).blocks * 512 >= size, 'as a plain copy');
   } else {
     assert.equal(await fs.readFile(path.join(home, 'Applications/WebChat.AppImage'), 'utf8'), '9.9.9');
   }
