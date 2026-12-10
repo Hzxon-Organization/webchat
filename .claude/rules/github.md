@@ -2,6 +2,8 @@
 paths:
   - "server/github.ts"
   - "server/githubApp.ts"
+  - "server/api/github.ts"
+  - "server/db/github.ts"
   - "shared/github.ts"
   - "client/src/github.ts"
   - "test/github.test.ts"

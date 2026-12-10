@@ -5,8 +5,6 @@ paths:
   - "agent/client.ts"
   - "client/src/e2ee/**"
   - "client/src/sw.ts"
-  - "server/push.ts"
-  - "server/notify.ts"
   - "test/e2ee.test.ts"
   - "test/keyring.test.ts"
   - "test/sw.test.ts"

@@ -1,11 +1,18 @@
 ---
 paths:
   - ".github/**"
-  - "scripts/**"
   - "docs/**"
   - "package.json"
   - "vite.config.ts"
   - "tsconfig*.json"
+  - "scripts/claim.sh"
+  - "scripts/compress.ts"
+  - "scripts/gen-icons.ts"
+  - "scripts/ignore-build.sh"
+  - "scripts/overlap.ts"
+  - "scripts/release-upload.sh"
+  - "scripts/restack.sh"
+  - "scripts/size-budget.mjs"
 ---
 # Process, release and tooling
 
