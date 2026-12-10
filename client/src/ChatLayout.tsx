@@ -1,6 +1,7 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { openConversation } from './chat';
 import type { ChatDoc } from './e2ee/keyring';
+import { lazily } from './lazily';
 import { formatRoute, parseRoute, routeOf } from './route';
 import { actions, store, useAppState } from './store';
 import { Toasts, UrgentAlert } from './components/Alerts';
@@ -18,11 +19,12 @@ import { followRuns } from './runStatus';
 
 // The panes a chat list does not show at start load when first opened, so a cold signed-in load on a
 // phone downloads only the sidebar and the chat (D-181).
-const BoardView = lazy(() => import('./components/BoardView').then((m) => ({ default: m.BoardView })));
-const DocView = lazy(() => import('./components/DocView').then((m) => ({ default: m.DocView })));
-const RenameDialog = lazy(() => import('./components/DocView').then((m) => ({ default: m.RenameDialog })));
-const AgentsView = lazy(() => import('./components/AgentsView').then((m) => ({ default: m.AgentsView })));
-const GithubView = lazy(() => import('./components/GithubView').then((m) => ({ default: m.GithubView })));
+const pane = <section className="chat chat-empty" />;
+const BoardView = lazily(() => import('./components/BoardView').then((m) => m.BoardView), pane);
+const DocView = lazily(() => import('./components/DocView').then((m) => m.DocView), pane);
+const RenameDialog = lazily(() => import('./components/DocView').then((m) => m.RenameDialog));
+const AgentsView = lazily(() => import('./components/AgentsView').then((m) => m.AgentsView), pane);
+const GithubView = lazily(() => import('./components/GithubView').then((m) => m.GithubView), pane);
 // Everything after sign-in loads only then, so a first visit downloads only the sign-in screen (D-181).
 export default function SignedIn() {
   return (
@@ -149,35 +151,29 @@ function ChatLayout() {
             <SidebarResizer width={sideWidth} onChange={resize} />
           </>
         )}
-        <Suspense fallback={<section className="chat chat-empty" />}>
-          {githubOpen !== null ? (
-            <GithubView key={githubOpen} projectId={githubOpen} />
-          ) : agentsOpen ? (
-            <AgentsView />
-          ) : doc ? (
-            <DocView key={doc.id} doc={doc} />
-          ) : board ? (
-            <BoardView key={board.id} project={board} />
-          ) : active ? (
-            <ChatView key={active.id} conversation={active} onAddPeople={addPeople} onMembers={showMembers} />
-          ) : (
-            <section className="chat chat-empty">
-              <div className="chat-empty-card">
-                <p>End-to-end encrypted chats, team channels and boards. Pick one from the sidebar to start.</p>
-              </div>
-            </section>
-          )}
-        </Suspense>
+        {githubOpen !== null ? (
+          <GithubView key={githubOpen} projectId={githubOpen} />
+        ) : agentsOpen ? (
+          <AgentsView />
+        ) : doc ? (
+          <DocView key={doc.id} doc={doc} />
+        ) : board ? (
+          <BoardView key={board.id} project={board} />
+        ) : active ? (
+          <ChatView key={active.id} conversation={active} onAddPeople={addPeople} onMembers={showMembers} />
+        ) : (
+          <section className="chat chat-empty">
+            <div className="chat-empty-card">
+              <p>End-to-end encrypted chats, team channels and boards. Pick one from the sidebar to start.</p>
+            </div>
+          </section>
+        )}
       </div>
       {dialog?.kind === 'new-chat' && <NewChatDialog initialMode={dialog.mode} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'notifications' && <NotificationDialog onClose={() => setDialog(null)} />}
       {dialog?.kind === 'new-channel' && <NewChannelDialog projectId={dialog.projectId} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'new-doc' && <NewDocDialog projectId={dialog.projectId} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'rename-doc' && (
-        <Suspense fallback={null}>
-          <RenameDialog doc={dialog.doc} onClose={() => setDialog(null)} />
-        </Suspense>
-      )}
+      {dialog?.kind === 'rename-doc' && <RenameDialog doc={dialog.doc} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'add-people' && <AddPeopleDialog target={dialog.target} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'members' && (
         <MembersDialog target={dialog.target} onAdd={() => addPeople(dialog.target)} onClose={() => setDialog(null)} />

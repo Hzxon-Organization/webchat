@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import path from 'node:path';
 import { beforeEach, describe, test } from 'node:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import './fakeBrowser.ts';
@@ -20,11 +22,13 @@ const agentAsks = '../client/src/components/AgentAsks.tsx';
 const sidebar = '../client/src/components/Sidebar.tsx';
 const harnessPicker = '../client/src/components/HarnessPicker.tsx';
 const agentBrief = '../client/src/components/AgentBrief.tsx';
+const lazilyModule = '../client/src/lazily.tsx';
 const { store } = await import(clientStore);
 const { AgentAsks } = await import(agentAsks);
 const { Rail } = await import(sidebar);
 const { modelName, offered } = await import(harnessPicker);
 const { noSeat, seatsOf } = await import(agentBrief);
+const { lazily } = await import(lazilyModule);
 
 const ME = 1;
 const AGENT = 2;
@@ -121,5 +125,22 @@ describe("Where a card's brief runs, in client/src/components/AgentBrief.tsx (R-
     assert.match(noSeat(false, true), /not in this team/);
     assert.match(noSeat(true, true), /links no GitHub repository.*Link one, then start/);
     assert.match(noSeat(true, false), /Ask the team’s owner to link one/, 'only the owner links');
+  });
+});
+
+// React shows a Suspense fallback first, then holds back what replaces it for 300 ms, which the
+// chats and each pane's first opening waited out (D-225).
+describe('Code that loads at first use, in client/src/lazily.tsx', () => {
+  test('a pane shows its fallback until its code has loaded, and from then on at once', async () => {
+    const Pane = lazily(async () => () => React.createElement('p', null, 'the pane'), React.createElement('i', null, 'empty'));
+    assert.equal(renderToStaticMarkup(React.createElement(Pane)), '<i>empty</i>');
+    await Pane.load();
+    assert.equal(renderToStaticMarkup(React.createElement(Pane)), '<p>the pane</p>');
+  });
+
+  test('the page loads code only through it, never under Suspense', () => {
+    for (const file of fs.readdirSync('client/src', { recursive: true, encoding: 'utf8' }).filter((name) => /\.tsx?$/.test(name))) {
+      assert.doesNotMatch(fs.readFileSync(path.join('client/src', file), 'utf8'), /<Suspense|\blazy\(/, `${file} must load its code through lazily`);
+    }
   });
 });
