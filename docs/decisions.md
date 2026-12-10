@@ -2342,18 +2342,19 @@ be decided again. A harness can push with that login too, outside the agent's ru
 
 ### D-168: The desktop app is Electron, shows the server's page and holds the agent
 
-Status: Accepted 2026-12-01 in #354 (the app, its agent, one-click pairing) and #357 (the local channel, live output). Proposed 2026-11-30 in #332. It changes D-004 and D-093. Changed for R-082: a folder picked in the app's window connects at once (D-177). Changed in #568: the agent runs on the app's own Electron, and the download is half the size on macOS (D-224).
+Status: Accepted 2026-12-01 in #354 (the app, its agent, one-click pairing) and #357 (the local channel, live output). Proposed 2026-11-30 in #332. It changes D-004 and D-093. Changed for R-082: a folder picked in the app's window connects at once (D-177). Changed in #568: the agent runs on the app's own Electron, the download is half the size on macOS (D-224), and the agent starts only with an account or a code (D-227).
 
 WebChat ships an Electron app for macOS, Windows and Linux. Its window shows the page of the one
 WebChat its owner runs, at a built-in address, and it runs the agent as a child process, on its own
-Electron as Node (D-224). The page hands the pairing code through the app's bridge, which only the
-built-in origin gets, and the owner approves in a click. Over the agent's socket, with no local
-port, page and agent pass the signed, sealed messages they send through the server, still the path
-for other devices. While a page listens, a session's steps and its harness's text reach it live and
-unstored. Why: Electron's Chromium gives Web Crypto, IndexedDB and the service worker one behaviour
-on every system. Tauri would add Rust and three web engines to test.
+Electron as Node (D-224), once that has an account or a code (D-227). The page hands the pairing
+code through the app's bridge, which only the built-in origin gets, and the owner approves in a
+click. Over the agent's socket, with no local port, page and agent pass the signed, sealed messages
+they send through the server, still the path for other devices. While a page listens, a session's
+steps and its harness's text reach it live and unstored. Why: Electron's Chromium gives Web Crypto,
+IndexedDB and the service worker one behaviour on every system. Tauri would add Rust and three web
+engines to test.
 
-Cost: a 79 MB download on macOS, two systems' signing certificates and a Windows runner. Unsigned
+Cost: a 75 MB download on macOS, two systems' signing certificates and a Windows runner. Unsigned
 first releases warn on open, and macOS does not update them in place. A local connection stays open;
 D-004 forbade the server's only. Any process of the owner can read a session's live text as a page.
 
