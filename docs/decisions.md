@@ -2342,20 +2342,20 @@ be decided again. A harness can push with that login too, outside the agent's ru
 
 ### D-168: The desktop app is Electron, shows the server's page and holds the agent
 
-Status: Accepted 2026-12-01 in #354 (the app, its agent, one-click pairing) and #357 (the local channel, live output). Proposed 2026-11-30 in #332. It changes D-004 and D-093. Changed for R-082: a folder picked in the app's window connects at once (D-177).
+Status: Accepted 2026-12-01 in #354 (the app, its agent, one-click pairing) and #357 (the local channel, live output). Proposed 2026-11-30 in #332. It changes D-004 and D-093. Changed for R-082: a folder picked in the app's window connects at once (D-177). Changed in #568: the agent runs on the app's own Electron, and the download is half the size on macOS (D-224).
 
 WebChat ships an Electron app for macOS, Windows and Linux. Its window shows the page of the one
-WebChat its owner runs, at a built-in address, and it runs the agent as a child process, since
-Electron's Node is 24 and the agent needs 26. The page hands the pairing code through the app's
-bridge, which only the built-in origin gets, and the owner approves in a click. Over the agent's
-socket, with no local port, page and agent pass the signed, sealed messages they send through the
-server, still the path for other devices. While a page listens, a session's steps and its harness's
-text reach it live and unstored. Why: Electron's Chromium gives Web Crypto, IndexedDB and the
-service worker one behaviour on every system. Tauri would add Rust and three web engines to test.
+WebChat its owner runs, at a built-in address, and it runs the agent as a child process, on its own
+Electron as Node (D-224). The page hands the pairing code through the app's bridge, which only the
+built-in origin gets, and the owner approves in a click. Over the agent's socket, with no local
+port, page and agent pass the signed, sealed messages they send through the server, still the path
+for other devices. While a page listens, a session's steps and its harness's text reach it live and
+unstored. Why: Electron's Chromium gives Web Crypto, IndexedDB and the service worker one behaviour
+on every system. Tauri would add Rust and three web engines to test.
 
-Cost: a 150 MiB download, two systems' signing certificates and a Windows runner. Unsigned first
-releases warn on open, and macOS does not update them in place. A local connection stays open; D-004
-forbade the server's only. Any process of the owner can read a session's live text as a page.
+Cost: a 79 MB download on macOS, two systems' signing certificates and a Windows runner. Unsigned
+first releases warn on open, and macOS does not update them in place. A local connection stays open;
+D-004 forbade the server's only. Any process of the owner can read a session's live text as a page.
 
 ### D-169: An agent answers in a group with no tools, unless its owner's setup gives theirs
 
@@ -2511,16 +2511,17 @@ shows, or serve a member's older edit as their newest, such as a review verdict 
 
 ### D-173: The desktop app installs with one line per system
 
-Status: Accepted 2026-12-02 in #366 (R-081).
+Status: Accepted 2026-12-02 in #366 (R-081). Changed in #568: on macOS the line downloads the app as `.tar.xz` (D-224).
 
-Each release carries `install-desktop.sh` for macOS and Linux and `install-desktop.ps1` for
-Windows. The release job writes the release's address over `@BASE@`, and the script takes the
-version from the tag at its end, so `releases/latest/download/` always gives the newest app. The
-Mac and Linux script puts the app in `~/Applications`, as you, with no password, like the agent
-(D-166). The Windows script runs the installer silently. Why: the hand install meant picking a file
-and, on a Mac, opening a disk image and passing a warning. curl sets no quarantine, so the Mac opens
-the app without one. Cost: the line checks no checksum; HTTPS from GitHub is all it trusts. A
-release whose desktop job failed serves a line that cannot download, until the next release.
+Each release carries `install-desktop.sh` for macOS and Linux and `install-desktop.ps1` for Windows.
+The release job writes the release's address over `@BASE@`, and the script takes the version from
+the tag at its end, so `releases/latest/download/` always gives the newest app. The Mac and Linux
+script puts the app in `~/Applications`, as you, with no password, like the agent (D-166); on macOS
+it unpacks `WebChat-<version>-arm64.tar.xz`, half the disk image's size (D-224). The Windows script
+runs the installer silently. Why: the hand install meant picking a file and, on a Mac, opening a
+disk image and passing a warning. curl sets no quarantine, so the Mac opens the app without one.
+Cost: the line checks no checksum; HTTPS from GitHub is all it trusts. A release whose desktop job
+failed serves a line that cannot download, until the next release.
 
 ### D-174: An own-setup Claude Code turn turns on Claude in Chrome
 
@@ -2641,8 +2642,8 @@ owner's own mentions are unchanged. Hermes's warning tells the owner to give it 
 Why: Anthropic's Consumer Terms say "You also may not make your Account available to anyone else",
 and its Usage Policy bans services that "route requests through consumer subscriptions". OpenAI's
 and Antigravity's terms forbid sharing a plan in the same way.
-Cost: on a subscription, teammates' mentions go unanswered, with no word to them. The check reads the
-harness list, which refreshes each minute, so a login changed just now counts a minute late.
+Cost: on a subscription, teammates' mentions go unanswered, with no word to them. Since #568 the
+check looks for the harnesses again first, so a login changed just now counts at once (D-224).
 
 ### D-183: The desktop app updates by hand on macOS
 
@@ -3212,3 +3213,51 @@ check offers, and a hand over's summary, which the harness is asked to keep with
 Why: the harness's session keeps the whole text, so an owner who said go had read half a plan
 (K-133); three fixes that only moved the cut did not end it. Cost: the chat's run card shows the
 report's whole sentence, long ones too. Instead of: a larger limit, which only moves the cut.
+
+### D-224: The desktop app carries one runtime and shows its page first
+
+Status: Accepted 2026-12-11 in #568 (R-109). It changes D-168 and D-173.
+
+A packaged app ships its agent as one script, `webchat-agent.mjs`, and runs it on its own Electron
+with `ELECTRON_RUN_AS_NODE`, on macOS the helper; the 143 MB program with Node inside is gone,
+except on Windows (K-151). The agent starts once the page has loaded, on the PATH of its last start,
+and the channel's first tries come every 100 ms. The update library loads at the first check, and
+Chromium keeps only English. On macOS the install line downloads the app as `.tar.xz`. An agent
+looks for its harnesses every ten minutes, or when Settings, a pairing or a teammate asks. Why:
+against 0.35.4 on an Apple silicon Mac, the download went from 164 MB to 79 MB, the app from 408 MB
+to 257 MB, the chats show 1.1 s after launch, not 1.5 s, and the agent answers at 1.2 s, not 3.0 s.
+
+Cost: the agent's code must run on Electron's Node, now 24, which no test does (K-149). The Mac job
+packs for two more minutes. Instead of: files compressed on disk (`tar --hfsCompression`), which
+halve the app again but add 0.4 s to every launch.
+
+### D-225: A screen's code loads without Suspense
+
+Status: Accepted 2026-12-11 in #568 (R-109).
+
+Code that loads at first use loads through `lazily` in `client/src/lazily.tsx`: a component that
+shows its fallback, loads its code in an effect, then draws it. Nothing in the page uses React's
+`lazy` or `Suspense`, and `test/panes.test.ts` fails when something does. Why: React shows what
+replaces a Suspense fallback only 300 ms after the fallback, so that a spinner does not flicker, and
+`lazy` shows the fallback even for code that has loaded. The store is read with
+`useSyncExternalStore`, whose updates no transition holds back. So the chats showed 0.3 s after they
+were ready, and so did the first opening of the board, a doc, the agents and the pull requests.
+Measured on a reload, the chats show after 47 ms, not 358, and the board opens in 10 ms, not 307.
+
+Cost: a fallback may show for one frame. A pane whose code fails to load keeps its fallback, where
+React threw. Instead of: a transition around each change of pane, which the store's updates end.
+
+### D-226: In the desktop app the page's audio context runs only around a sound
+
+Status: Accepted 2026-12-11 in #568 (R-109).
+
+In the desktop app `client/src/alerts.ts` resumes its audio context for a sound and suspends it five
+seconds after the last one. No click makes or starts one there, since the app's audio is never
+locked. Why: a running context keeps its audio thread and the system's output going for as long as
+the page lives, and the page made one at the first click or sound and never stopped it. Measured in
+the desktop app at rest after one sound, the app used 1.5 s of processor time a minute, most of it
+the page's audio thread, against 0.3 s with the context suspended.
+
+Cost: a sound starts some milliseconds later, while the output opens. A browser's context still runs
+from the first click on (K-150): there a click must unlock it, and whether Safari starts a suspended
+one again without a click is not tried.
