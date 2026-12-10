@@ -3229,8 +3229,7 @@ against 0.35.4 on an Apple silicon Mac, the download went from 164 MB to 79 MB, 
 to 263 MB, the chats show 1.1 s after launch, not 1.5 s, and the agent answers at 1.2 s, not 3.0 s.
 
 Cost: the agent's code must run on Electron's Node, now 24, so `checks` runs its tests there too
-(K-149). The Mac job packs for five more minutes. Instead of: files compressed on disk
-(`tar --hfsCompression`), which halve the app again but add 0.4 s to every launch.
+(K-149). The Mac job packs for five more minutes.
 
 ### D-225: A screen's code loads without Suspense
 
@@ -3292,3 +3291,18 @@ the card off the app that still held the file offered no WebGL either.
 Cost: a page that starts to use WebGL or WebGPU needs the file back, for a Mac whose graphics card
 cannot draw them. The build stops when Electron moves the file. Instead of: the same cut on Windows
 and Linux, where the app was not tried without it.
+
+### D-229: The install line stores the Mac app compressed on disk
+
+Status: Accepted 2026-12-11 in #568 (R-109). It changes D-224.
+
+On macOS `install-desktop.sh` copies the app into ~/Applications through the system's `aa`, which
+stores each file with APFS compression, LZBITMAP. A macOS whose `aa` cannot do that gets a plain
+copy. Why: Electron's framework is one file of 206 MB. Compressed, the app takes 123 MB, not 247 MB,
+which is 29% of what 0.35.4 took. It launches no slower. On an 8 GB Mac, launched in turns with
+other apps, the chats showed after 881 ms against 928 ms for a plain copy. Launched back to back
+they showed after 493 ms against 495 ms.
+
+Cost: the install takes 0.7 s longer, and an app dragged from the DMG stays plain. Instead of: LZVN,
+the same size and 0.1 s slower at each launch in turns; LZFSE and zlib (`tar --hfsCompression`),
+0.07 s and 0.28 s slower again.

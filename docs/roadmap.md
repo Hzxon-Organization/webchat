@@ -496,10 +496,10 @@ click, and nobody has tried whether Safari and an iPhone start a suspended conte
 one.
 
 Scope: suspend the context between sounds in browsers too, and keep the first click's unlock. Try a
-message and an urgent message in Safari on a Mac and on an iPhone, in a tab and from the home screen,
-with the page in view, and again after a call or another app has interrupted its audio. WebKit's
-tracker has reports of a `resume()` that never settles after such a break (bugs 281566 and 273511,
-not read in full), so keep a click able to start the context again.
+message and an urgent message in Safari on a Mac and on an iPhone, in a tab and from the home
+screen, with the page in view, and again after a call or another app has interrupted its audio.
+WebKit's tracker has reports of a `resume()` that never settles after such a break (bugs 281566 and
+273511, not read in full), so keep a click able to start the context again.
 
 Done when the context is suspended at rest in every browser, and both sounds still play in Safari
 and on an iPhone.
@@ -562,16 +562,16 @@ Done when the owner picks one, and the design or a new R-item follows.
 
 Status: Idea. Asked on 2026-12-11, after #568 took what Electron allows (D-224).
 
-Why: the goal was an app half as heavy and twice as fast. The download is half on macOS, and the
-agent, the chats after a reload and each pane come in less than half the time. Three numbers stop
-short: the app on disk went from 418 MB to 247 MB, memory at rest from 156 MB to 143 MB, and the
-chats show 1.1 s after launch, where they took 1.5 s.
+Why: the goal was an app half as heavy and twice as fast. The download is half on macOS, the app on
+disk is under a third as the install line stores it (D-229), and the agent, the chats after a reload
+and each pane come in less than half the time. Two numbers stop short. Memory at rest went from 156
+MB to 143 MB. The chats show 0.47 s after a launch that follows another, where they took 0.81 s, and
+0.88 s after a launch in turns with other apps, where they took 1.25 s.
 
-What stands in the way: Electron itself. Its framework file is 206 MB, half of the old app. Its
-four processes hold 120 MB of the 143 MB, and the agent the rest. On the test machine an empty
-Electron window, which shows one line of text, takes 0.8 to 1.0 s to show it and holds 84 MB, more
-than half of the old app's memory. Files compressed on disk halve the app, but every launch then
-takes 0.4 s longer (D-224).
+What stands in the way: Electron itself. Its four processes hold 120 MB of the 143 MB, and the agent
+the rest. On the test machine an empty Electron window, which shows one line of text, holds 84 MB,
+more than half of the old app's memory. It shows that line 0.37 s after a launch that follows
+another, and 0.8 to 1.0 s after one in turns with other apps.
 
 The question: is that floor fine, or is half worth a shell on each system's own web view, such as
 Tauri? Such a shell is a few MB, but the agent then needs its own Node again, and the page would
@@ -949,5 +949,5 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-133: A run's report reaches its owner whole, in the pane and on the chat's run card, in as many messages as it takes, and a message box keeps a text that is too long and says so instead of cutting it (D-223) | #554 |
 | R-108: A card change shows its new text once, marks the sentences it adds or rewrites and strikes through the ones it removes, and folds the card as it is behind a button | #558 |
 | R-107: A reply with drafts opens with at most three short sentences, with no path: whether the card still holds, what the drafts do and which the owner adds first. Its findings follow, and ids carry their titles. `eval:board -- --code check-split` led so in 4 of 4 runs, against none of 4 before | #559 |
-| R-109: The desktop app is half the download on macOS and two fifths smaller on disk, its agent answers 1.2 s after launch instead of 3.0 s, the chats and each pane show without React's 300 ms hold, and at rest the app's page keeps no audio context running, and it starts no agent before one is paired (D-224, D-225, D-226, D-227, D-228) | #568 |
+| R-109: The desktop app is half the download on macOS and under a third of the size on disk, its agent answers 1.2 s after launch instead of 3.0 s, the chats and each pane show without React's 300 ms hold, and at rest the app's page keeps no audio context running, and it starts no agent before one is paired (D-224, D-225, D-226, D-227, D-228, D-229) | #568 |
 | K-149: `checks` runs every test that loads the agent's code a second time on Electron as Node, the Node a packaged desktop app gives its agent (D-224) | #568 |
