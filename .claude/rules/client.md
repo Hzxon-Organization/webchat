@@ -67,13 +67,37 @@ paths:
   - "test/queue.test.ts"
   - "test/build.test.ts"
   - "test/ios.test.ts"
-  - "test/ignoreBuild.test.ts"
   - "test/diff.test.ts"
+  - "client/index.html"
+  - "client/src/sw.ts"
+  - "client/src/docs.ts"
+  - "client/src/chat/members.ts"
+  - "client/src/e2ee/keystore.ts"
+  - "client/src/components/BoardParts.tsx"
+  - "client/src/components/BoardView.tsx"
+  - "client/src/components/CardPeek.tsx"
+  - "client/src/components/ContextDialog.tsx"
+  - "client/src/components/DocView.tsx"
+  - "client/src/components/MembersDialog.tsx"
+  - "client/src/components/NewChatDialog.tsx"
+  - "client/src/components/ProjectDialogs.tsx"
+  - "shared/types/files.ts"
+  - "scripts/size-budget.mjs"
+  - "test/agents.test.ts"
+  - "test/attention.test.ts"
+  - "test/banner.test.ts"
+  - "test/chatFixes.test.ts"
+  - "test/chatText.test.ts"
+  - "test/css-modules.test.ts"
+  - "test/fakeBrowser.ts"
+  - "test/markdown.test.ts"
+  - "test/panes.test.ts"
+  - "test/route.test.ts"
 ---
 # The page
 
 Each line is a constraint the code cannot state on its own. The number names the decision in
-docs/decisions.md that explains it. Encryption, GitHub and projects have their own files.
+docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and the board have their own files; a file that holds the code of several areas is named in each of their files.
 
 - Every API request names the account its tab shows in `x-webchat-user`; on `409 account_changed` the tab reloads (D-008).
 - A tab with no push subscription checks in every 3 seconds; a closing tab sends `POST /api/away` (D-007).

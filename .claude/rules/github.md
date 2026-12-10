@@ -7,6 +7,10 @@ paths:
   - "shared/github.ts"
   - "client/src/github.ts"
   - "test/github.test.ts"
+  - "client/src/components/GithubView.tsx"
+  - "client/src/components/PullDetails.tsx"
+  - "shared/types/github.ts"
+  - "test/repoName.test.ts"
 ---
 # GitHub connector and GitHub App
 

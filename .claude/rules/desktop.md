@@ -2,6 +2,8 @@
 paths:
   - "desktop/**"
   - "test/desktop.test.ts"
+  - "client/src/attention.ts"
+  - "test/attention.test.ts"
 ---
 # The desktop app
 

@@ -4,6 +4,7 @@ paths:
   - "server/apns.ts"
   - "server/api/bark.ts"
   - "server/db/bark.ts"
+  - "server/db/system.ts"
 ---
 # Bark push
 

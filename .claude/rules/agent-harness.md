@@ -18,6 +18,7 @@ paths:
   - "test/ownSetup.test.ts"
   - "test/runnerFixes.test.ts"
   - "test/acp.test.ts"
+  - "test/fakes.ts"
 ---
 # Harnesses and linking
 

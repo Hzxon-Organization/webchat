@@ -9,6 +9,13 @@ paths:
   - "client/src/components/NewChatDialog.tsx"
   - "client/src/components/ProjectDialogs.tsx"
   - "test/channelName.test.ts"
+  - "server/api/context.ts"
+  - "server/api/helpers.ts"
+  - "server/db/helpers.ts"
+  - "client/src/chat/core.ts"
+  - "client/src/components/AgentsView.tsx"
+  - "client/src/components/Sidebar.tsx"
+  - "shared/types/chat.ts"
 ---
 # Projects, channels and groups
 

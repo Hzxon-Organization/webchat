@@ -28,15 +28,34 @@ paths:
   - "server/db/system.ts"
   - "server/migrations/**"
   - "shared/types.ts"
-  - "shared/types/**"
   - "test/api.test.ts"
   - "test/chat.test.ts"
   - "test/sql.test.ts"
+  - "server/bark.ts"
+  - "server/api/conversations.ts"
+  - "server/api/github.ts"
+  - "server/api/projects.ts"
+  - "server/db/bark.ts"
+  - "server/db/conversations.ts"
+  - "server/db/docs.ts"
+  - "server/db/github.ts"
+  - "server/db/projects.ts"
+  - "shared/types/account.ts"
+  - "shared/types/agent.ts"
+  - "shared/types/chat.ts"
+  - "shared/types/limits.ts"
+  - "shared/types/push.ts"
+  - "deploy/setup.sh"
+  - "test/compress.test.ts"
+  - "test/http_ece.d.ts"
+  - "test/rings.test.ts"
+  - "test/serverFixes.test.ts"
+  - "test/shutdown.test.ts"
 ---
 # Server, database and sync
 
 Each line is a constraint the code cannot state on its own. The number names the decision in
-docs/decisions.md that explains it. Encryption, GitHub and projects have their own files.
+docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and the board have their own files; a file that holds the code of several areas is named in each of their files.
 
 - Hash owners in the fingerprint, never sum them, so two handovers cannot cancel out (D-021).
 - Work that can finish after the response, such as sending pushes, runs in the same Node process (D-005).

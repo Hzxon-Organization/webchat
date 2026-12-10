@@ -16,6 +16,22 @@ paths:
   - "agent/briefs.ts"
   - "agent/client.ts"
   - "test/board.test.ts"
+  - "client/src/components/AgentBrief.tsx"
+  - "client/src/components/AgentDraft.tsx"
+  - "client/src/components/GithubView.tsx"
+  - "client/src/chat/agent.ts"
+  - "client/src/context.ts"
+  - "client/src/runStatus.ts"
+  - "server/api/sync.ts"
+  - "server/db/messages.ts"
+  - "server/db/rows.ts"
+  - "shared/context.ts"
+  - "shared/types/docs.ts"
+  - "shared/types/runs.ts"
+  - "test/boardCopy.test.ts"
+  - "test/checkSources.test.ts"
+  - "test/context.test.ts"
+  - "test/docs.test.ts"
 ---
 # Docs and the board
 
