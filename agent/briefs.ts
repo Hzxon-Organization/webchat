@@ -190,6 +190,11 @@ export function talkRules(main?: { ref: string }) {
   return [
     'Put your answer, in Markdown, in reply. Only when your owner asks you to draft a card or a decision for the',
     'board, or a change to one, also fill in drafts, grounded in what you read: they add them themselves.',
+    // The owner decides from the first lines of a check, so its findings come after (R-107).
+    'A reply with drafts starts with one paragraph of three short sentences at most, with no path, line or rule number:',
+    'one says whether the card still holds, one what the drafts do, one which your owner adds first. Your findings,',
+    'with files and lines, follow. Name each card or decision with its title the first time, such as R-3 (pairing again',
+    'leaves the old agent). This is for reply: a draft keeps every detail, since the run that builds it reads it.',
     'While you talk, before any draft: when what your owner describes repeats or goes against a card, a decision or an',
     'open pull request below, or code you have read, say so in reply at once, once per item, with its id. That is',
     'advice, not the check: saying nothing clears nothing, and the check still runs when you draft.',

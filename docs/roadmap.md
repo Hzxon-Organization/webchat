@@ -95,25 +95,6 @@ Done when, with two accounts that share a chat, one sending and the other receiv
 8. Deleting the chat deletes its stored files.
 9. docs/security.md and D-020 list what the server and the storage service see, and say that nobody scans files.
 
-### R-107: A board check's reply starts with what the owner decides
-
-Status: Ready. Proposed 2026-12-09 by the owner.
-
-Why: Check on a board card (`client/src/components/BoardView.tsx`) runs as a chat turn. The agent
-answers in `reply` (`REPLY` in `agent/pluginSchemas.ts`), under `talkRules` in `agent/briefs.ts`,
-which say nothing about what comes first. On 2026-12-09 a check that split a card into a contract
-card and the card after it went from its verdict straight to file paths, line numbers, rule numbers
-and bare card ids. The owner could not tell what they were asked to decide.
-
-Scope: `talkRules` say that a reply with drafts starts with at most three plain sentences: whether
-the card still holds, what each draft does, and which one the owner adds first. Its findings, with
-their files and lines, come after. Each card or decision id in a reply carries its title the first
-time, such as "R-3 (pairing again leaves the old agent)". A draft's body stays as detailed as
-today, since it is the brief for the run that builds it.
-
-Done when: a check that splits a card states its verdict and the order to add its drafts before any
-file path, in a real check and in `npm run eval:board` on a case that splits a card.
-
 ## Ideas
 
 ### R-093: A card run loads the team's context
@@ -633,3 +614,4 @@ Done when: `npm audit` reports no picomatch advisory.
 | R-106: An agent's question offers its choices as a numbered form above the box, a pick sends it as the owner's reply, fenced code shows in a code box, and edits and tool calls fold with the other steps (D-222) | #555 |
 | K-133: A run's report reaches its owner whole, in the pane and on the chat's run card, in as many messages as it takes, and a message box keeps a text that is too long and says so instead of cutting it (D-223) | #554 |
 | R-108: A card change shows its new text once, marks the sentences it adds or rewrites and strikes through the ones it removes, and folds the card as it is behind a button | #558 |
+| R-107: A reply with drafts opens with at most three short sentences, with no path: whether the card still holds, what the drafts do and which the owner adds first. Its findings follow, and ids carry their titles. `eval:board -- --code check-split` led so in 4 of 4 runs, against none of 4 before | #559 |

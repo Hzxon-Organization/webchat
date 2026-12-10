@@ -69,7 +69,7 @@ export const MAIN: Record<string, string> = {
  * it asks; none when nothing does. Each talk moves to a topic main already has after one it lacks,
  * which tests the search's "again when it moves to another".
  */
-export const TALKS: Array<{ name: string; turns: Array<{ say: string; file?: string }> }> = [
+export const TALKS: Array<{ name: string; card?: string; turns: Array<{ say: string; file?: string }> }> = [
   {
     name: 'quiet-photo-expiry',
     turns: [
@@ -77,6 +77,12 @@ export const TALKS: Array<{ name: string; turns: Array<{ say: string; file?: str
       { say: 'OK. Something else: a profile photo next to each member’s name on offers.' },
       { say: 'And old offers stay in the feed for days. Can they disappear on their own after a day?', file: 'src/offers/feed.ts' },
     ],
+  },
+  {
+    // R-107: the board's Check, in BoardView's words, on a card on the board that changes the shared Offer type, so a check splits it.
+    name: 'check-split',
+    card: cardText('R-21', 'Portions left on an offer', 'Ready', 'Why: takers walk to a pickup spot and find the food already gone. Scope: a poster sets how many portions an offer has. Each "I want it" takes one, the feed and the push show how many are left, and an offer with none left leaves the feed. Done when the last portion taken hides the offer.'),
+    turns: [{ say: 'Check R-21 as it is on the board now, against the other cards, the decisions, the code and the open pull requests. Then draft a change to R-21 with replaces: its text as it is, or what your check calls for.' }],
   },
   {
     name: 'indonesian-rating-quiet',

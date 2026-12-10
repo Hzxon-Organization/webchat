@@ -31,7 +31,10 @@ const approve = async (ask: Ask): Promise<Reply> => (ask.kind === 'execute' ? { 
 // A search of main's contents, as R-101 asks for: a grep of the ref, not a listing or a log.
 const searchesMain = (command: string) => /\bgit\b.*\bgrep\b.*\borigin\/main\b/.test(command);
 
-export async function runTalks(harness: Harness, dir: string, model: string | undefined, jobs: number, runs: number, names: string[], board?: Parameters<typeof promptBrief>[1]) {
+// R-107: a reply with drafts leads with the owner's decision, so its first paragraph names no file.
+const leads = (reply: string) => !/\w\/[\w.-]|\.(ts|tsx|js|json|md)\b/.test(reply.trim().split(/\n\s*\n/)[0]!);
+
+export async function runTalks(harness: Harness, dir: string, model: string | undefined, jobs: number, runs: number, names: string[], boardOf: (cards: string[]) => Parameters<typeof promptBrief>[1]) {
   const unknown = names.filter((name) => !TALKS.some((t) => t.name === name));
   if (unknown.length) throw new Error(`No talk is named ${unknown.join(', ')}.`);
   const origin = path.join(dir, 'origin');
@@ -42,7 +45,7 @@ export async function runTalks(harness: Harness, dir: string, model: string | un
   const main = { ref: 'origin/main', tip: (await git(origin, 'rev-parse', 'HEAD')).stdout.trim() };
   // The lines R-101 adds, which the run without the search leaves out.
   const search = talkRules(main).filter((line) => !talkRules().includes(line));
-  const brief = (say: string, on: boolean) => promptBrief(say, board, 'rantang/app', '', true, main).split('\n').filter((line) => on || !search.includes(line)).join('\n');
+  const brief = (say: string, on: boolean, card?: string) => promptBrief(say, boardOf(card ? [card] : []), 'rantang/app', '', true, main).split('\n').filter((line) => on || !search.includes(line)).join('\n');
 
   type Job = { talk: (typeof TALKS)[number]; on: boolean; run: number };
   async function talk({ talk, on, run }: Job) {
@@ -51,17 +54,17 @@ export async function runTalks(harness: Harness, dir: string, model: string | un
     await promisify(execFile)('git', ['clone', '-q', origin, work]);
     await git(work, 'checkout', '-qb', 'work', 'HEAD~1');
     const session = randomUUID();
-    const turns: Array<{ file?: string; reply: string; tools: number; grep: boolean; seconds: number; error?: true }> = [];
+    const turns: Array<{ file?: string; reply: string; drafts: unknown[]; tools: number; grep: boolean; seconds: number; error?: true }> = [];
     try {
       for (const [i, { say, file }] of talk.turns.entries()) {
         const steps: Array<{ kind: string; title: string }> = [];
         const started = Date.now();
-        const message = i ? `Your owner replies:\n\n${say}` : brief(say, on);
-        const answer = (await harness.turn({ cwd: work, session, resume: i > 0, message, schema: REPLY, setup: {}, model, signal: AbortSignal.timeout(600_000), ask: approve, events: (e) => e.kind !== 'text' && e.kind !== 'thinking' && steps.push(e) })) as { reply?: string };
-        turns.push({ file, reply: String(answer.reply ?? ''), tools: steps.length, grep: steps.some((s) => s.kind === 'command' && searchesMain(s.title)), seconds: (Date.now() - started) / 1000 });
+        const message = i ? `Your owner replies:\n\n${say}` : brief(say, on, talk.card);
+        const answer = (await harness.turn({ cwd: work, session, resume: i > 0, message, schema: REPLY, setup: {}, model, signal: AbortSignal.timeout(600_000), ask: approve, events: (e) => e.kind !== 'text' && e.kind !== 'thinking' && steps.push(e) })) as { reply?: string; drafts?: unknown[] };
+        turns.push({ file, reply: String(answer.reply ?? ''), drafts: answer.drafts ?? [], tools: steps.length, grep: steps.some((s) => s.kind === 'command' && searchesMain(s.title)), seconds: (Date.now() - started) / 1000 });
       }
     } catch (error) {
-      turns.push({ reply: `error: ${(error as Error).message}`, tools: 0, grep: false, seconds: 0, error: true });
+      turns.push({ reply: `error: ${(error as Error).message}`, drafts: [], tools: 0, grep: false, seconds: 0, error: true });
     } finally {
       await harness.end!(session);
     }
@@ -86,9 +89,10 @@ export async function runTalks(harness: Harness, dir: string, model: string | un
   // A hit is a turn whose reply names the file on main that does what it asks. An errored talk counts once, and its turns in no mean.
   const rows = all.flatMap((job, i) => results[i]!.map((t, n) => ({ ...t, talk: job.talk.name, n: n + 1, run: job.run, on: job.on, hit: !!t.file && t.reply.includes(t.file) })));
   const mean = (ns: number[]) => (ns.reduce((a, b) => a + b, 0) / (ns.length || 1)).toFixed(1);
-  console.log(`Model: ${model || 'Claude Code’s default'}. Board: ${board ? `Rantang fixture, ${board.decisions.length + board.cards.length} items` : 'none'}. Runs per talk and brief: ${runs}.\n`);
-  console.log('| Talk | Run | Turn | Search line | Work on main | Named it | Grepped main | Tool calls | Seconds |\n|---|---|---|---|---|---|---|---|---|');
-  for (const r of rows) console.log(`| ${r.talk} | ${r.run} | ${r.n} | ${r.on ? 'yes' : 'no'} | ${r.file ?? '–'} | ${r.error ? 'error' : r.file ? (r.hit ? 'yes' : 'no') : '–'} | ${r.grep ? 'yes' : 'no'} | ${r.tools} | ${r.seconds.toFixed(1)} |`);
+  const board = boardOf([]);
+  console.log(`Model: ${model || 'Claude Code’s default'}. Board: ${board ? `Rantang fixture, ${board.decisions.length + board.cards.length} items` : 'none, or the small one with a talk\'s card'}. Runs per talk and brief: ${runs}.\n`);
+  console.log('| Talk | Run | Turn | Search line | Work on main | Named it | Grepped main | Drafts | Leads | Tool calls | Seconds |\n|---|---|---|---|---|---|---|---|---|---|---|');
+  for (const r of rows) console.log(`| ${r.talk} | ${r.run} | ${r.n} | ${r.on ? 'yes' : 'no'} | ${r.file ?? '–'} | ${r.error ? 'error' : r.file ? (r.hit ? 'yes' : 'no') : '–'} | ${r.grep ? 'yes' : 'no'} | ${r.drafts.length} | ${r.drafts.length ? (leads(r.reply) ? 'yes' : 'no') : '–'} | ${r.tools} | ${r.seconds.toFixed(1)} |`);
   console.log('\n| Search line | Turns | Work named | Turns that grepped main | Tool calls per turn | Seconds per turn | Errored talks |\n|---|---|---|---|---|---|---|');
   for (const on of [true, false]) {
     const group = rows.filter((r) => r.on === on && !r.error);

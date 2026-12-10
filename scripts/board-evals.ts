@@ -36,7 +36,7 @@ const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'board-evals-turn-'));
 let model = values.model ?? '';
 const boardOf = (cards: string[]) => ({ project: 'Rantang', decisions: DECISIONS.map((text, i) => ({ text, doc: 'decisions', section: `${i}` })), cards: cards.map((text, i) => ({ text, doc: 'roadmap', section: `${i}` })) });
 if (values.code) {
-  await runTalks(harness, dir, values.model, Number(values.jobs), Number(values.runs), positionals, values.big ? boardOf(CARDS) : undefined);
+  await runTalks(harness, dir, values.model, Number(values.jobs), Number(values.runs), positionals, (extra) => (values.big || extra.length ? boardOf([...CARDS, ...extra]) : undefined));
   await harness.end!();
   await Promise.all([cwd, data].map((folder) => fs.rm(folder, { recursive: true, force: true })));
   process.exit(0);
