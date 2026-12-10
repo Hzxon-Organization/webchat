@@ -129,6 +129,13 @@ export function claudeResult(line: string): Final | undefined {
   return { text: String(event.result ?? ''), error: event.is_error === true, session: event.session_id, answer: event.structured_output };
 }
 
+/** A turn's tokens by billing class, per model, and its cost, from its `result` line: no content. */
+export function claudeUsage(line: string) {
+  const event = JSON.parse(line) as { num_turns?: unknown; duration_ms?: unknown; total_cost_usd?: unknown; modelUsage?: Record<string, { inputTokens?: unknown; cacheCreationInputTokens?: unknown; cacheReadInputTokens?: unknown; outputTokens?: unknown } | undefined> };
+  const models = Object.entries(event.modelUsage ?? {}).map(([model, u]) => ({ model, input: u?.inputTokens, cacheWrite: u?.cacheCreationInputTokens, cacheRead: u?.cacheReadInputTokens, output: u?.outputTokens }));
+  return { turns: event.num_turns, ms: event.duration_ms, usd: event.total_cost_usd, models };
+}
+
 /** Whether a line of the stream is Claude Code's mark of a compaction, manual or automatic (K-122). */
 export function claudeCompacted(output: string) {
   if (!output.includes('"compact_boundary"')) return false;
@@ -544,7 +551,9 @@ export function claudeHarness(program: string, dataDir: string): Harness {
       const block: Parameters<typeof claudeText>[1] = { json: '' };
       let shown = '';
       const dog = watchdog(IDLE_MS, t.quiet ?? new Quiet(), () => finish(new Error(`the agent printed nothing for ${IDLE_MS / 60_000} minutes.`)));
-      const onAbort = () => finish(new Error(CANCELLED));
+      // A timeout, as an eval sets, aborts too: a turn it cut must not read as the owner's cancel.
+      const stopped = () => new Error(t.signal.reason instanceof DOMException && t.signal.reason.name === 'TimeoutError' ? 'the turn timed out.' : CANCELLED);
+      const onAbort = () => finish(stopped());
       function finish(error?: Error, answer?: unknown) {
         if (done) return;
         done = true;
@@ -561,7 +570,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
         else resolve(answer);
       }
       // An abort while the process opened fired before this listener.
-      if (t.signal.aborted) return finish(new Error(CANCELLED));
+      if (t.signal.aborted) return finish(stopped());
       t.signal.addEventListener('abort', onAbort, { once: true });
       live.turn = {
         ask: t.ask,
@@ -588,6 +597,8 @@ export function claudeHarness(program: string, dataDir: string): Harness {
             if (said) t.progress!(said);
             return;
           }
+          // One log line per turn, so effort, caps and briefs can be measured by cost per run, the session's turns summed.
+          console.error(`webchat-usage ${JSON.stringify({ session: t.session, ...claudeUsage(output) })}`);
           const problem = result.error || !result.answer ? undefined : fits(t.schema, result.answer);
           if (result.error || !result.answer) finish(new Error(result.text.trim().slice(0, 500) || 'Claude stopped without an answer.'));
           else if (problem) finish(new Error(`Claude’s answer did not fit: ${problem}.`));

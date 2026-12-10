@@ -50,6 +50,24 @@ for (const [name, fake, harnessOf] of [['Codex', FAKE_CODEX, codexHarness], ['Cl
   });
 }
 
+test('Claude Code: a turn its timeout cuts says so, never that the owner cancelled it', async () => {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-timeout-')));
+  const program = path.join(dir, 'harness');
+  await fs.writeFile(program, FAKE_CLAUDE, { mode: 0o755 });
+  Object.assign(process.env, { FAKE_CLAUDE_LOG: path.join(dir, 'log'), FAKE_CLAUDE_COMMIT: '0' });
+  const harness = claudeHarness(program, dir);
+  try {
+    const stop = new AbortController();
+    const turn = harness.turn({ cwd: dir, session: 's-1', resume: false, message: 'Go', schema: SCHEMA, setup: {}, signal: stop.signal });
+    // The reason AbortSignal.timeout gives, as the board eval sets on each turn.
+    stop.abort(new DOMException('The operation timed out.', 'TimeoutError'));
+    await assert.rejects(turn, /the turn timed out/);
+  } finally {
+    await harness.end?.();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
 /** A Codex whose turn sends the agent messages in FAKE_CODEX_MESSAGES, each with its phase or none, and ends. */
 const MESSAGES_CODEX = String.raw`#!/usr/bin/env node
 import readline from 'node:readline';

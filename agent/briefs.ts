@@ -75,17 +75,21 @@ export const namedIn = (text: string, texts: string[]) => itemsOf(texts, text.ma
 export function boardRead(texts: string[], ids: string[], terms: string[], last: boolean) {
   const found = itemsOf(texts, ids.slice(0, 20));
   const words = terms.slice(0, 5).map((t) => t.toLowerCase()).filter(Boolean);
-  const hits = boardIndex(
-    texts
-      .filter((text) => {
-        const low = text.toLowerCase();
-        return words.some((w) => low.includes(w));
-      })
-      .slice(0, 30),
-  );
+  const matched = texts.filter((text) => {
+    const low = text.toLowerCase();
+    return words.some((w) => low.includes(w));
+  });
+  const hits = boardIndex(matched.slice(0, 30));
+  // Each cut is said, so a turn does not take a part of the board for all of it.
+  const cut = [
+    ...(ids.length > 20 ? [`Only the first 20 of the ${ids.length} ids you asked for were read.`] : []),
+    ...(terms.length > 5 ? [`Only the first 5 of your ${terms.length} search words were used.`] : []),
+    ...(matched.length > 30 ? [`${matched.length} items hold those words; only the first 30 are listed.`] : []),
+  ];
   return [
     ...(found.length ? [fence('The board items you asked for', found)] : ids.length ? ['None of the ids you asked for is on the board.'] : []),
     ...(words.length ? ['', fence(`The board items that hold ${words.map((w) => `"${w}"`).join(' or ')}`, hits.length ? hits : ['None.'])] : []),
+    ...(cut.length ? ['', ...cut] : []),
     '',
     last ? 'That is the last read: answer now, from what you have.' : 'Answer now, or ask for more the same way.',
   ].join('\n');
@@ -281,12 +285,13 @@ export function cardAsk(card: CardAskDTO) {
   ].join('\n');
 }
 
-export function fixBrief(pull: Watched, why: { line: string; details: string; owner?: true }) {
+export function fixBrief(pull: Watched, why: { line: string; details: string; owner?: true; round?: [number, number] }) {
   return [
     `You are fixing the draft pull request ${pull.pull.repo}#${pull.pull.number} of card ${pull.request.card}: ${why.line}.`,
     '',
     `Work in this worktree, on branch \`${pull.branch}\`. origin is fetched. Commit the fix on this branch and end`,
     'with the outcome "done" and a note; the plugin pushes it. If you cannot fix it, end with the outcome "failed".',
+    ...(why.round ? [`This is round ${why.round[0]} of the ${why.round[1]} the plugin runs for failed checks and conflicts; if a fix is still needed after the last, it stops the run.`] : []),
     ...(why.owner
       ? ['When your owner\'s words need no code, such as a question, commit nothing and answer them in the note. Never mark', 'the pull request ready: your owner does that (D-205), so tell them how when they ask.']
       : []),

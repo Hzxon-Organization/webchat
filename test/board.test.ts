@@ -876,6 +876,15 @@ describe('The board index a brief holds, in agent/briefs.ts (D-176)', async () =
     assert.match(boardRead(texts, ['K-9'], [], true), /None of the ids you asked for is on the board\.[^]*That is the last read/);
   });
 
+  test('a read says what it leaves out, so a part of the board does not pass for all of it', () => {
+    const many = Array.from({ length: 31 }, (_, i) => `### K-${i + 1}: Sums ${i + 1}\n\nStatus: Ready.`);
+    const read = boardRead(many, Array.from({ length: 21 }, (_, i) => `R-${i + 1}`), ['sums', 'a', 'b', 'c', 'd', 'e'], false);
+    assert.match(read, /Only the first 20 of the 21 ids you asked for were read\./);
+    assert.match(read, /Only the first 5 of your 6 search words were used\./);
+    assert.match(read, /31 items hold those words; only the first 30 are listed\./);
+    assert.doesNotMatch(boardRead(texts, ['R-5'], ['sums'], false), /only the first/i, 'nothing cut, nothing said');
+  });
+
   // The bytes each brief may hold on the test set's board, as `npm run eval:board` builds it. Raise one
   // only on purpose, after running that eval, since it is the only check of what the model does with it.
   const BRIEF_BYTES = { checkFull: 6868, checkIndex: 5827, draftFull: 8425, draftIndex: 7384 };
