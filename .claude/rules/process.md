@@ -25,6 +25,7 @@ paths:
   - "test/compress.test.ts"
   - "test/ignoreBuild.test.ts"
   - "test/overlap.test.ts"
+  - "test/rulePaths.test.ts"
   - "test/rules.test.ts"
 ---
 # Process, release and tooling
