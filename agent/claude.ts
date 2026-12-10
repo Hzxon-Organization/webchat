@@ -551,7 +551,9 @@ export function claudeHarness(program: string, dataDir: string): Harness {
       const block: Parameters<typeof claudeText>[1] = { json: '' };
       let shown = '';
       const dog = watchdog(IDLE_MS, t.quiet ?? new Quiet(), () => finish(new Error(`the agent printed nothing for ${IDLE_MS / 60_000} minutes.`)));
-      const onAbort = () => finish(new Error(CANCELLED));
+      // A timeout, as an eval sets, aborts too: a turn it cut must not read as the owner's cancel.
+      const stopped = () => new Error(t.signal.reason instanceof DOMException && t.signal.reason.name === 'TimeoutError' ? 'the turn timed out.' : CANCELLED);
+      const onAbort = () => finish(stopped());
       function finish(error?: Error, answer?: unknown) {
         if (done) return;
         done = true;
@@ -568,7 +570,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
         else resolve(answer);
       }
       // An abort while the process opened fired before this listener.
-      if (t.signal.aborted) return finish(new Error(CANCELLED));
+      if (t.signal.aborted) return finish(stopped());
       t.signal.addEventListener('abort', onAbort, { once: true });
       live.turn = {
         ask: t.ask,
