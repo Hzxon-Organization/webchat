@@ -577,6 +577,16 @@ The question: is that floor fine, or is half worth a shell on each system's own 
 Tauri? Such a shell is a few MB, but the agent then needs its own Node again, and the page would
 have to be tried in three web views: notifications, the service worker and where the keys are kept.
 
+Tried on macOS on 2026-12-11, with a window of 110 lines around the system's WKWebView and the same
+account: it does not reach half either. The chats show 0.50 s after a launch that follows another,
+where this app takes 0.47 s, and 1.32 s after one in turns with other apps, where this app takes
+0.97 s. At rest it holds 90 MB with no agent, where Electron's four processes hold 145 MB, so with
+the agent's own Node it would hold about 117 MB against the old app's 173 MB. Only the size is far
+under half. The page also needs work there. WebKit keeps the keys a page stores under a master key
+from the Keychain, and in a rebuilt shell the page's unlock hung there until the shell handed WebKit
+a key of its own. A service worker's registration has no `pushManager`, which the page calls when a
+session has ended.
+
 Done when the owner picks one, and a new R-item follows if the shell changes.
 
 ## Dropped
