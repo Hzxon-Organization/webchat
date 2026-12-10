@@ -3219,17 +3219,17 @@ report's whole sentence, long ones too. Instead of: a larger limit, which only m
 Status: Accepted 2026-12-11 in #568 (R-109). It changes D-168 and D-173.
 
 A packaged app ships its agent as one script, `webchat-agent.mjs`, and runs it on its own Electron
-with `ELECTRON_RUN_AS_NODE`, on macOS the helper; the 143 MB program with Node inside is gone,
+with `ELECTRON_RUN_AS_NODE`, on macOS the helper; the 146 MB program with Node inside is gone,
 except on Windows (K-151). The agent starts once the page has loaded, on the PATH of its last start,
 and the channel's first tries come every 100 ms. The update library loads at the first check, and
 Chromium keeps only English. On macOS the install line downloads the app as `.tar.xz`. An agent
 looks for its harnesses every ten minutes, or when Settings, a pairing or a teammate asks. Why:
-against 0.35.4 on an Apple silicon Mac, the download went from 164 MB to 79 MB, the app from 408 MB
-to 257 MB, the chats show 1.1 s after launch, not 1.5 s, and the agent answers at 1.2 s, not 3.0 s.
+against 0.35.4 on an Apple silicon Mac, the download went from 164 MB to 79 MB, the app from 418 MB
+to 263 MB, the chats show 1.1 s after launch, not 1.5 s, and the agent answers at 1.2 s, not 3.0 s.
 
-Cost: the agent's code must run on Electron's Node, now 24, which no test does (K-149). The Mac job
-packs for five more minutes. Instead of: files compressed on disk (`tar --hfsCompression`), which
-halve the app again but add 0.4 s to every launch.
+Cost: the agent's code must run on Electron's Node, now 24, so `checks` runs its tests there too
+(K-149). The Mac job packs for five more minutes. Instead of: files compressed on disk
+(`tar --hfsCompression`), which halve the app again but add 0.4 s to every launch.
 
 ### D-225: A screen's code loads without Suspense
 
@@ -3261,3 +3261,33 @@ the page's audio thread, against 0.3 s with the context suspended.
 Cost: a sound starts some milliseconds later, while the output opens. A browser's context still runs
 from the first click on (K-150): there a click must unlock it, and whether Safari starts a suspended
 one again without a click is not tried.
+
+### D-227: The desktop app starts no agent that has neither an account nor a code
+
+Status: Accepted 2026-12-11 in #568 (R-109). It changes D-168.
+
+The app starts its agent when the agent's folder holds an account, the file `accountFile` in
+`agent/socket.ts` names, or when the page hands it a pairing code. With neither it starts none, at
+launch and after the agent has exited. Why: such an agent can only wait. A code reaches it by a new
+start alone, which the page asks the app for, so nothing is lost by not waiting. It still ran for
+every owner who never paired one, as a fifth process. Measured at rest with no agent paired, the app
+holds 140 MB in four processes, where 0.35.4 held 163 MB in five.
+
+Cost: the app knows where the agent keeps its account. If that file moved without `accountFile`, a
+paired agent would never start in the app. `webchat-agent setup` reads the same name, so its tests
+fail first.
+
+### D-228: The Mac app ships without Chromium's software Vulkan
+
+Status: Accepted 2026-12-11 in #568 (R-109).
+
+`desktop/afterPack.mjs` takes `libvk_swiftshader.dylib` and `vk_swiftshader_icd.json` out of the Mac
+app before it is signed. Why: SwiftShader draws WebGL and WebGPU on the processor, where no graphics
+card can. The page asks for neither, and Chromium has not turned to it by itself since version 139.
+It is 16 MB: the app on disk went from 263 MB to 247 MB, and its download from 79 MB to 75 MB. The
+app was tried with the graphics card on and with `--disable-gpu`: the page draws the same, and with
+the card off the app that still held the file offered no WebGL either.
+
+Cost: a page that starts to use WebGL or WebGPU needs the file back, for a Mac whose graphics card
+cannot draw them. The build stops when Electron moves the file. Instead of: the same cut on Windows
+and Linux, where the app was not tried without it.

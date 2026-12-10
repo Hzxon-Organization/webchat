@@ -484,20 +484,6 @@ a limit per username on sign-in.
 
 Done when a check on the owner's server says what `req.ip` holds, and the limits follow.
 
-### K-149: No test runs the agent on the Node the desktop app gives it
-
-Status: Idea. Found on 2026-12-11 while the desktop app's agent moved onto Electron's Node (#568,
-D-224).
-
-Why: a packaged desktop app runs the agent on Electron's Node, which is 24, while `engines` and CI
-use 26. A change that uses an API only Node 26 has would break the desktop app's agent and pass
-every test. The desktop workflow only runs the packaged agent's `--version` on each system.
-
-Scope: run the agent's tests once on Electron's Node in CI, with `ELECTRON_RUN_AS_NODE`, or on a
-Node of Electron's major version.
-
-Done when a change that uses an API missing from Electron's Node fails a check.
-
 ### K-150: In a browser the page's audio context runs for as long as the tab lives
 
 Status: Idea. Found on 2026-12-11 while measuring the desktop app at rest (#568, D-226).
@@ -578,13 +564,14 @@ Status: Idea. Asked on 2026-12-11, after #568 took what Electron allows (D-224).
 
 Why: the goal was an app half as heavy and twice as fast. The download is half on macOS, and the
 agent, the chats after a reload and each pane come in less than half the time. Three numbers stop
-short: the app on disk went from 408 MB to 257 MB, memory at rest from 156 MB to 143 MB, and the
+short: the app on disk went from 418 MB to 247 MB, memory at rest from 156 MB to 143 MB, and the
 chats show 1.1 s after launch, where they took 1.5 s.
 
 What stands in the way: Electron itself. Its framework file is 206 MB, half of the old app. Its
 four processes hold 120 MB of the 143 MB, and the agent the rest. On the test machine an empty
-Electron window takes 0.8 to 1.0 s to show one line of text. Files compressed on disk halve the app,
-but every launch then takes 0.4 s longer (D-224).
+Electron window, which shows one line of text, takes 0.8 to 1.0 s to show it and holds 84 MB, more
+than half of the old app's memory. Files compressed on disk halve the app, but every launch then
+takes 0.4 s longer (D-224).
 
 The question: is that floor fine, or is half worth a shell on each system's own web view, such as
 Tauri? Such a shell is a few MB, but the agent then needs its own Node again, and the page would
@@ -962,4 +949,5 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-133: A run's report reaches its owner whole, in the pane and on the chat's run card, in as many messages as it takes, and a message box keeps a text that is too long and says so instead of cutting it (D-223) | #554 |
 | R-108: A card change shows its new text once, marks the sentences it adds or rewrites and strikes through the ones it removes, and folds the card as it is behind a button | #558 |
 | R-107: A reply with drafts opens with at most three short sentences, with no path: whether the card still holds, what the drafts do and which the owner adds first. Its findings follow, and ids carry their titles. `eval:board -- --code check-split` led so in 4 of 4 runs, against none of 4 before | #559 |
-| R-109: The desktop app is half the download on macOS and a third smaller on disk, its agent answers 1.2 s after launch instead of 3.0 s, the chats and each pane show without React's 300 ms hold, and at rest the app's page keeps no audio context running (D-224, D-225, D-226) | #568 |
+| R-109: The desktop app is half the download on macOS and two fifths smaller on disk, its agent answers 1.2 s after launch instead of 3.0 s, the chats and each pane show without React's 300 ms hold, and at rest the app's page keeps no audio context running, and it starts no agent before one is paired (D-224, D-225, D-226, D-227, D-228) | #568 |
+| K-149: `checks` runs every test that loads the agent's code a second time on Electron as Node, the Node a packaged desktop app gives its agent (D-224) | #568 |
