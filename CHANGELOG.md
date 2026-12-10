@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.35.4](https://github.com/Hzxon-Organization/webchat/compare/v0.35.3...v0.35.4) (2026-12-10)
+
+
+### Features
+
+* **agent:** Log usage and tell Claude its limits ([#563](https://github.com/Hzxon-Organization/webchat/issues/563)) ([bed6578](https://github.com/Hzxon-Organization/webchat/commit/bed6578565d683d396f502ce4421cf0d61f0f919))
+* **agents:** Lead a board check's reply with the decision ([#559](https://github.com/Hzxon-Organization/webchat/issues/559)) ([01d346d](https://github.com/Hzxon-Organization/webchat/commit/01d346d8c880499499f5d05af59e39489552b06e))
+* **agents:** Mark sentences a card change edits ([#558](https://github.com/Hzxon-Organization/webchat/issues/558)) ([c79901f](https://github.com/Hzxon-Organization/webchat/commit/c79901f0cab47c0baf40d2ee55bf3fb497487be7))
+
+
+### Bug Fixes
+
+* **agents:** Fence fix-round text, match schemas ([#565](https://github.com/Hzxon-Organization/webchat/issues/565)) ([9648fe1](https://github.com/Hzxon-Organization/webchat/commit/9648fe1e8f61c81aec81f4bc806ca2cd564979a1))
+* **overlap:** Never count a change to a rule file ([#567](https://github.com/Hzxon-Organization/webchat/issues/567)) ([891f30a](https://github.com/Hzxon-Organization/webchat/commit/891f30a655ef508cd2f90e99ad391514c9e16539))
+
 ## [0.35.3](https://github.com/Hzxon-Organization/webchat/compare/v0.35.2...v0.35.3) (2026-12-08)
 
 
