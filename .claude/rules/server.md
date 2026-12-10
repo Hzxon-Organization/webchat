@@ -13,7 +13,7 @@ Each line is a constraint the code cannot state on its own. The number names the
 docs/decisions.md that explains it. Encryption, GitHub and projects have their own files.
 
 - Hash owners in the fingerprint, never sum them, so two handovers cannot cancel out (D-021).
-- A route runs inside the shared 30-second `maxDuration`; work after the response goes through `waitUntil` (D-005).
+- Work that can finish after the response, such as sending pushes, runs in the same Node process (D-005).
 - Put every table in the `webchat` schema, never `public` (D-006).
 - Every query must run on both PGlite and Postgres; PGlite takes one statement per query (D-006).
 - Each migration runs once, in order, in a transaction under an advisory lock (D-010).
@@ -27,7 +27,7 @@ docs/decisions.md that explains it. Encryption, GitHub and projects have their o
 - A push endpoint moves to another account only with its stored keys; the endpoint alone is not proof. A refusal answers `409 endpoint_taken`, and the page subscribes anew.
 - Every `/api` response carries `X-WebChat-Build`; send none without a built page (D-040).
 - Send a bundle in `dist/client/assets` from its build-time `.br` or `.gz` copy with `Vary: Accept-Encoding`; compress nothing per request (D-180).
-- Count a sign-in attempt before it runs, never on the `finish` event: the function may stop after the answer (D-068).
+- Count a sign-in attempt before it runs, never on the `finish` event: counting after a failure would let parallel guesses all pass (D-068).
 - Sign-up refuses a browser that sends the `webchat_device` cookie; sign-up, sign-in and sign-out set it (D-080).
 - Account deletion goes through the leave path so chat keys rotate; keep the `users` row with `deleted_at` (D-088).
 - Treat a deleted id as "Person not found" wherever someone would key a chat for it (D-088).
