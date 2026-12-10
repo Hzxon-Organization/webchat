@@ -49,7 +49,7 @@ export const DRAFTS = {
 
 /** How an answer asks for board items before it answers, from the brief's index (D-176). */
 const READ = {
-  read: { type: 'array', items: { type: 'string' }, description: 'Ids from the board index whose full text you need before you answer, such as D-12. When you set it, fill required fields with placeholders.' },
+  read: { type: 'array', items: { type: 'string' }, description: 'Ids from the board index whose full text you need before you answer, such as D-12. When you set it, put placeholders in required fields.' },
   search: { type: 'array', items: { type: 'string' }, description: 'Words to find board items by, when no title in the index says enough.' },
 };
 
