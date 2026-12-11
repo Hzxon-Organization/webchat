@@ -9,7 +9,8 @@ import path from 'node:path';
 import { accountFile, agentSocket } from '../agent/socket.ts';
 import { AppAgent, repoTs } from './agent.ts';
 import { Channel } from './channel.ts';
-import { appOrigin, BACKGROUND, badgeCount, debugPort, feedVersion, laterVersion, mayBridge, mayNavigate, mayOpenWindow, mayUse, menu, offlinePage, opensOutside, packagedAgent, pairingFor, socketProblem, testPick } from './policy.ts';
+import { appOrigin, BACKGROUND, badgeCount, debugPort, feedVersion, GIVE_UP_MS, keeps, laterVersion, mayBridge, mayNavigate, mayOpenWindow, mayUse, menu, offlinePage, opensOutside, packagedAgent, pairingFor, placeFor, socketProblem, testPick } from './policy.ts';
+import { Rings } from './rings.ts';
 
 // For work on the app, a local server; a packaged app ignores it.
 const origin = appOrigin(process.env.WEBCHAT_DESKTOP_URL, app.isPackaged);
@@ -40,7 +41,52 @@ const bounds = path.join(app.getPath('userData'), 'window.json');
 let main: BrowserWindow | undefined;
 let quitting = false;
 
-function open() {
+// On macOS a closed window gives up its page (R-110, D-234). The page and what it drew hold 60 MB
+// and more, and the app spends most of a day closed. From the close on the app holds a ring stream
+// of its own. Once no ring came for a while it asks the page to go, and the page answers when it
+// may. At the next ring the app builds a window it does not show, whose page checks in and alerts.
+/** Set for the close that gives the page up, which the window lets through. */
+let leaving = false;
+/** A ring came since the page was asked to go. */
+let rung = false;
+/** What the last page left for the next one: its own text, and its address. */
+let kept: string | undefined;
+let place: string | undefined;
+let idle: ReturnType<typeof setTimeout> | undefined;
+const rings = new Rings({
+  // Chromium's network stack, which sends the session's cookie without this file reading it.
+  request: () => net.request({ url: `${origin}/api/events`, useSessionCookies: true }),
+  ring: () => {
+    // A page that lives checks in by itself, and stays while rings come. With none left, one is built.
+    if (!main) return open(false);
+    rung = true;
+    wait();
+  },
+});
+
+/** Asks the hidden window's page to go, once no ring came for a while. It answers with `webchat:mayGo`, or stays. */
+function wait() {
+  clearTimeout(idle);
+  idle = setTimeout(() => {
+    if (!main) return;
+    wait();
+    // Only with the stream up, so that a ring after the page's last check-in is heard here.
+    if (!rings.live) return;
+    rung = false;
+    main.webContents.send('webchat:leave');
+  }, GIVE_UP_MS);
+}
+
+/** A window that shows keeps its page, which hears the rings itself. */
+function stay() {
+  clearTimeout(idle);
+  rings.close();
+}
+
+/** Opens the window, or with `shown` false builds it hidden, for a page that only checks in and alerts. */
+function open(shown = true) {
+  // The page checks in as it starts, for every ring so far.
+  rung = false;
   const saved = (() => {
     try {
       return JSON.parse(fs.readFileSync(bounds, 'utf8')) as Electron.Rectangle;
@@ -50,6 +96,7 @@ function open() {
   })();
   const window = (main = new BrowserWindow({
     ...saved,
+    show: shown,
     // Wider than the page's phone layout, which starts at 760 pixels.
     minWidth: 800,
     minHeight: 560,
@@ -71,7 +118,10 @@ function open() {
   }));
   // A page that did not load says so and offers Retry; -3 is a load the next one replaced.
   window.webContents.on('did-fail-load', (_event, code, _text, _url, mainFrame) => {
-    if (mainFrame && code !== -3) void window.loadURL(offlinePage(origin));
+    if (!mainFrame || code === -3) return;
+    if (window.isVisible()) void window.loadURL(offlinePage(origin));
+    // Nobody would press Retry in a hidden window: it goes, and the next ring builds one again.
+    else window.destroy();
   });
   // The agent names its account once, when the channel connects: a page that loads later hears it here.
   window.webContents.on('did-finish-load', () => {
@@ -84,12 +134,33 @@ function open() {
   });
   // Hidden, the page still calls itself visible and focused, since its throttling is off (D-179).
   window.on('hide', () => window.webContents.send('webchat:shown', false));
-  window.on('show', () => window.webContents.send('webchat:shown', true));
+  window.on('show', () => {
+    stay();
+    window.webContents.send('webchat:shown', true);
+  });
+  // A page that refuses to unload, while a message goes out, keeps its window: neither the quit
+  // nor the give-up that asked follows, so the next close only hides it again (K-155).
+  window.webContents.on('will-prevent-unload', () => {
+    quitting = false;
+    leaving = false;
+  });
+  window.on('closed', () => {
+    main = undefined;
+    if (process.platform !== 'darwin' || quitting) return;
+    leaving = false;
+    // No page is left, so the stream is how the app hears of news. A ring that came as the page
+    // went builds the next one now.
+    rings.open();
+    if (rung) open(false);
+  });
   window.on('close', (event) => {
     fs.writeFileSync(bounds, JSON.stringify(window.getNormalBounds()));
     // On macOS closing only hides the window, so the agent and the alerts go on until Quit (D-179).
-    if (process.platform === 'darwin' && !quitting) {
+    if (process.platform === 'darwin' && !quitting && !leaving) {
       event.preventDefault();
+      // The stream connects now, long before the page is asked to go, so no ring falls in a gap (D-234).
+      rings.open();
+      wait();
       // The page clears what it drew first, behind a clear window: hidden, Chromium frees none of
       // it, 20 MB and more (D-233).
       window.setOpacity(0);
@@ -101,7 +172,10 @@ function open() {
       }, 100);
     }
   });
-  void window.loadURL(origin).catch(() => undefined);
+  // A page built at a ring lives like one whose window was closed.
+  if (shown) stay();
+  else wait();
+  void window.loadURL(placeFor(place, origin)).catch(() => undefined);
 }
 
 // The update feed is the GitHub release's (R-084, D-183). On macOS the app downloads nothing:
@@ -159,12 +233,14 @@ Menu.setApplicationMenu(Menu.buildFromTemplate(menu(app.isPackaged, process.plat
 // A second copy would show a second window over the same agent.
 const first = app.requestSingleInstanceLock();
 if (!first) app.quit();
+/** Shows the window, and builds it again when its page was given up (D-234). */
+const show = () => (main ? main.show() : open());
 app.on('second-instance', () => {
   if (main?.isMinimized()) main.restore();
-  main?.show();
+  show();
   main?.focus();
 });
-app.on('activate', () => main?.show());
+app.on('activate', show);
 app.on('before-quit', () => (quitting = true));
 
 app.on('web-contents-created', (_event, contents) => {
@@ -210,6 +286,32 @@ ipcMain.handle('webchat:pickFolder', async (event) => {
   return { ok: true, text: `Your agent connects ${path.basename(dir)} and says so in its chat.`, folder };
 });
 
+// What a page learns as it starts, ahead of its first check-in: whether its window shows, since a
+// page built at a ring must not count as looked at, and what the page before it left. That text is
+// handed on once, so no message alerts twice (D-234).
+ipcMain.on('webchat:start', (event) => {
+  const mine = mayBridge(event.senderFrame?.origin, origin);
+  event.returnValue = mine ? { shown: BrowserWindow.fromWebContents(event.sender)?.isVisible() ?? true, kept } : {};
+  if (mine) kept = undefined;
+});
+
+// A page leaves its place among the messages as it unloads, for the page the app builds next.
+ipcMain.on('webchat:keep', (event, state: unknown) => {
+  if (mayBridge(event.senderFrame?.origin, origin)) kept = keeps(state);
+  // The page waits for this.
+  event.returnValue = null;
+});
+
+// The page's answer to `webchat:leave`: a check-in since has brought everything, and it holds
+// nothing that would be lost. Not after a ring, which it may not have checked in for yet.
+ipcMain.on('webchat:mayGo', (event) => {
+  if (event.sender !== main?.webContents || main.isVisible() || rung || !rings.live || !mayBridge(event.senderFrame?.origin, origin)) return;
+  place = event.sender.getURL();
+  leaving = true;
+  // Through close(), never destroy(): the page may still refuse the unload, and it hands over in it.
+  main.close();
+});
+
 // The local channel (R-077): what the agent says goes only to windows that show the built-in origin.
 let self: unknown;
 const channel = new Channel({
@@ -230,8 +332,12 @@ ipcMain.handle('webchat:deliver', (event, message: unknown) => {
   channel.deliver(message);
 });
 
-app.on('window-all-closed', () => app.quit());
+// On macOS the app lives on without a window: its page was given up (D-234), or only Quit ends it (D-179).
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});
 app.on('will-quit', () => {
+  rings.close();
   channel.close();
   void agent.stop();
 });

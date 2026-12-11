@@ -35,3 +35,17 @@ test('the page in a hidden desktop window shows nothing, and gives the focus bac
   assert.equal(page.documentElement.style.visibility, '');
   assert.equal(focusedAgain, 1);
 });
+
+// Last: it loads the module a second time, as a page the app built with no window to show does.
+test('a page the desktop app built in a hidden window is away, and shows nothing, from its first moment (D-234)', async () => {
+  const page = (globalThis as unknown as { document: { documentElement: { style: { visibility: string } } } }).document;
+  Object.assign((globalThis as unknown as { webchatDesktop: object }).webchatDesktop, { shown: false });
+  const { attention: built } = await import(`${clientAttention}?hidden`);
+  input();
+  assert.equal(built.isAttentive(), false, 'used, in a window nobody sees');
+  assert.equal(page.documentElement.style.visibility, 'hidden');
+  shown(true);
+  input();
+  assert.equal(built.isAttentive(), true, 'shown and used');
+  assert.equal(page.documentElement.style.visibility, '');
+});

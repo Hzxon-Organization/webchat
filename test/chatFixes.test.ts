@@ -36,7 +36,7 @@ delete (globalThis as { BroadcastChannel?: unknown }).BroadcastChannel;
 
 // In variables, so the tools tsconfig, which has no DOM types, does not typecheck the client modules.
 const [clientCore, clientApi, clientKeyring, clientFiles, clientStore] = ['../client/src/chat/core.ts', '../client/src/api.ts', '../client/src/e2ee/keyring.ts', '../client/src/files.ts', '../client/src/store.ts'];
-const { loadChat, loadOlder, loadSteps, markRead, onIncoming, openDocs, retryMessage, sendContent, sendFile, sessionExpired, shouldAlert } = await import(clientCore);
+const { handedOver, handOver, loadChat, loadOlder, loadSteps, markRead, onIncoming, openDocs, retryMessage, seen, sendContent, sendFile, sessionExpired, shouldAlert } = await import(clientCore);
 const { api } = await import(clientApi);
 const { keyring } = await import(clientKeyring);
 const { openFile, RefusedFileError } = await import(clientFiles);
@@ -56,6 +56,24 @@ const chatWith = (id: number, memberIds: number[], fields = {}) => ({
 });
 
 describe('Alerts in client/src/chat/core.ts', () => {
+  test('a page the desktop app gives up leaves the next one its place among the messages, for the same account only (D-234)', () => {
+    const left = handOver(1, 40, [38, 40, 41, 43]);
+    assert.deepEqual(handedOver(left, 1), { userId: 1, cursor: 40, seen: [41, 43] });
+    assert.equal(handedOver(left, 2), undefined, 'another account signed in since');
+    assert.equal(handedOver(undefined, 1), undefined, 'a page that only loads');
+  });
+
+  test('history handles no message: one that came since the page before this one alerts at the check-in that brings it (D-234)', async () => {
+    const [ME, BO, CHAT] = [1, 3, 34];
+    const since = { id: 912, conversationId: CHAT, senderId: BO, kind: 'message', urgent: false, createdAt: 1, clientId: 'c912', body: 'While no page lived', envelope: null };
+    actions.reset();
+    actions.bootstrap({ me: person(ME), users: [person(ME), person(BO)], projects: [], conversations: [chatWith(CHAT, [ME, BO])], docs: [], docsSeen: {} });
+    globalThis.fetch = async () => Response.json([since]);
+    await loadOlder(CHAT);
+    assert.deepEqual(store.get().messages[CHAT].map((m: { id: number }) => m.id), [912]);
+    assert.equal(seen.has(912), false);
+  });
+
   test('a message whose signature does not check out never alerts, so the server cannot ring the urgent alarm, but in view it is read (D-016, D-078)', () => {
     const [ME, BO, CHAT] = [1, 3, 21];
     const forged = { id: 5, conversationId: CHAT, senderId: BO, kind: 'message', urgent: true, createdAt: 1, clientId: 'c5', text: '', security: 'failed' };

@@ -875,7 +875,8 @@ export function useDraft(name: number | string) {
   useEffect(() => {
     draft.current = text;
   }, [text]);
-  useEffect(() => holdReloadWhile(() => draft.current.trim() !== ''), []);
+  // The device keeps the draft (D-051), so the desktop app may still give up a closed window's page (D-234).
+  useEffect(() => holdReloadWhile(() => draft.current.trim() !== '', true), []);
   useEffect(() => {
     let current = true;
     setText('');

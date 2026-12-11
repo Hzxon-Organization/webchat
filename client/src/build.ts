@@ -6,6 +6,8 @@ let current: string | null = null;
 /** Set while a new build's page is checked, and for good once the page differs. */
 let checking = false;
 const holds = new Set<() => boolean>();
+/** The holds for what the device keeps too, such as a chat's draft: only a reload minds those. */
+const saved = new Set<() => boolean>();
 /** Where the reload lands. The chat module points it at what is open, so the user keeps their place. */
 let target: () => string = () => '/';
 /** A reload waits until nobody has pressed a key, clicked, touched or scrolled for this long. */
@@ -57,12 +59,20 @@ async function pageChanged(): Promise<boolean> {
  * Holds off the reload while `check` says a reload would lose something that lives only in this
  * page, such as a draft. Returns the function that ends the hold.
  */
-export function holdReloadWhile(check: () => boolean): () => void {
+export function holdReloadWhile(check: () => boolean, onDevice = false): () => void {
   holds.add(check);
+  if (onDevice) saved.add(check);
   return () => {
     holds.delete(check);
+    saved.delete(check);
   };
 }
+
+/**
+ * Whether this page holds something that would go with it. The desktop app asks before it gives up
+ * a closed window's page (D-234). What the device keeps comes back in the next page, so it does not count.
+ */
+export const pageHolds = () => [...holds].some((check) => !saved.has(check) && check());
 
 /** Sets where a reload lands, such as the chat that is open. Returns the function that resets it. */
 export function setReloadTarget(where: () => string): () => void {

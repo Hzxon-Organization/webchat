@@ -54,6 +54,19 @@ describe('The reload after a deploy in client/src/build.ts (D-040)', () => {
     await settle();
     assert.deepEqual(reloads, ['/']);
   });
+
+  test('a hold for what the device keeps too, such as a draft, does not keep the desktop app from giving up the page (D-234)', async () => {
+    const { holdReloadWhile, pageHolds } = await import(clientBuild);
+    const draft = holdReloadWhile(() => true, true);
+    assert.equal(pageHolds(), false, 'the next page finds the draft on the device');
+    let sending = true;
+    const send = holdReloadWhile(() => sending);
+    assert.equal(pageHolds(), true, 'a message on its way lives only in this page');
+    sending = false;
+    assert.equal(pageHolds(), false);
+    draft();
+    send();
+  });
 });
 
 describe("The build name of a server without one in its settings (D-040)", () => {

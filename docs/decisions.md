@@ -3368,3 +3368,20 @@ and 20 MB. On the list of chats it held 166 MB, and closed it holds 140 to 147 M
 Cost: a window shown again draws its page one or two frames later, 25 ms in the test. Hiding the
 app with Cmd+H frees nothing, since the page hears of it once the window is hidden. Not seen by
 eye: the test read the window's state, the page's focus and its scroll place, not the screen.
+
+### D-234: On macOS a closed window gives up its page, and the app hears the rings
+
+Status: Accepted 2026-12-11 in #569 (R-110). It adds to D-179 and D-201, and to D-049.
+
+From a close on, the main process holds `GET /api/events` itself, with the session's cookie. After
+2 minutes with no ring it asks the hidden page to go. The page checks in, and agrees only when that
+brought everything and nothing would be lost; a draft stays on the device (D-051). The app closes
+the window with `close()`, and with no window a ring or a new connection builds a hidden one. A
+page leaves its cursor and the messages it handled above it as it unloads, and the next one starts
+there, so what came between alerts once. A page learns before its code runs whether its window
+shows. Why: with no page the app holds 91 to 96 MB, where its closed window held 130 to 163 MB. An
+idle account hears no ring, and a teammate who comes and goes rings twice, 60 s apart.
+Cost: a window opened again loads like a launch and loses its scroll place. With no page a message
+alerts after 0.6 to 1.1 s, and its page lives 3 minutes. A lively team's page never goes. Waking
+from sleep builds a page that may find nothing. Cmd+H gives up nothing.
+Instead of: the main process checking in and alerting itself, which needs the keys outside the page.

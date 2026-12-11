@@ -44,6 +44,14 @@ declare global {
       onShown?(listener: (shown: boolean) => void): void;
       /** Whether the window has no title bar of its own, so the page draws one (D-186). */
       titleBar?: boolean;
+      /** Whether the window showed as this page started; false for a page the app built at a ring (D-234). */
+      shown?: boolean;
+      /** What the page before this one left with `keep`, when the app gave it up (D-234). */
+      kept?: string;
+      /** The app asks a closed window's page to go; the page calls `mayGo` when it may. */
+      onLeave?(listener: () => void): void;
+      mayGo?(): void;
+      keep?(state: string): void;
     };
   }
 }
