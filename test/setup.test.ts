@@ -52,6 +52,16 @@ test('the desktop app’s agent starts on the PATH of its last start, and takes 
   }
 });
 
+test('the agent loads without Node’s fetch library and never calls fetch, which holds megabytes of its memory (D-232)', async () => {
+  const repo = path.join(import.meta.dirname, '..');
+  // In a process of its own, since this one has used fetch.
+  const { stdout } = await promisify(execFile)(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', "await import('./agent/start.ts'); console.log(process.moduleLoadList.filter((m) => m.includes('undici')).length)"], { cwd: repo });
+  assert.equal(stdout.trim(), '0', 'a module of the agent loaded undici');
+  for (const file of await fs.readdir(path.join(repo, 'agent'))) {
+    if (file.endsWith('.ts')) assert.doesNotMatch(await fs.readFile(path.join(repo, 'agent', file), 'utf8'), /(await|return|void|[=(,>]) ?fetch\(/, `${file} calls fetch`);
+  }
+});
+
 test('a LaunchAgent runs the agent at login and again after it exits, or the updater every 15 minutes, with the saved PATH, and escapes what XML reserves', async () => {
   const plist = launchdPlist('webchat-agent', ['/Users/ann/.webchat/bin/webchat-agent', 'run'], '/a&b:/usr/bin', '/Users/ann/.webchat/agent.log');
   assert.match(plist, /<string>\/Users\/ann\/\.webchat\/bin\/webchat-agent<\/string>\s*<string>run<\/string>/);

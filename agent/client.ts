@@ -8,6 +8,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { arrayBuffer } from 'node:stream/consumers';
 import { setTimeout as sleep } from 'node:timers/promises';
 import {
   createIdentity,
@@ -56,7 +57,7 @@ import {
   type UploadDTO,
   type UserDTO,
 } from '../shared/types.ts';
-import { Api, ApiError } from './api.ts';
+import { Api, ApiError, send } from './api.ts';
 import { REQUEST_TTL_MS } from './runs.ts';
 
 /** What the daemon keeps on disk for one account. Only its owner can read the file. */
@@ -463,16 +464,16 @@ export class AgentClient {
       const connection = new AbortController();
       let silent: ReturnType<typeof setTimeout> | undefined;
       try {
-        const res = await fetch(`${this.api.baseUrl}/api/events`, {
+        const res = await send(`${this.api.baseUrl}/api/events`, {
           headers: { cookie: this.api.cookie, accept: 'text/event-stream' },
           signal: AbortSignal.any([signal, connection.signal]),
         });
-        if (!res.ok || !res.body) throw new ApiError(res.status, 'No event stream.');
+        if (!res.ok) throw new ApiError(res.status, 'No event stream.');
         failures = 0;
         onRing();
         const decoder = new TextDecoder();
         let buffer = '';
-        for await (const chunk of res.body) {
+        for await (const chunk of res) {
           // The server writes a comment every 25 seconds, so a stream silent for longer has dropped.
           clearTimeout(silent);
           silent = setTimeout(() => connection.abort(), 60_000);
@@ -486,6 +487,8 @@ export class AgentClient {
         // Down or refused: the interval covers it until the next try.
       }
       clearTimeout(silent);
+      // A refused stream is never read, so this is what closes its connection.
+      connection.abort();
       await sleep(Math.min(60_000, 1000 * 2 ** failures++), undefined, { signal }).catch(() => undefined);
     }
   }
@@ -558,7 +561,8 @@ export class AgentClient {
   async uploadFile(conversationId: number, plain: Uint8Array<ArrayBuffer>) {
     const sealed = await encryptFile(plain);
     const { id, url } = await this.request<UploadDTO>('POST', `/conversations/${conversationId}/files`, { size: sealed.data.length });
-    const res = await fetch(new URL(url, this.api.baseUrl), { method: 'PUT', body: sealed.data, signal: AbortSignal.timeout(5 * 60_000) }).catch(() => null);
+    const res = await send(new URL(url, this.api.baseUrl), { method: 'PUT', body: sealed.data, signal: AbortSignal.timeout(5 * 60_000) }).catch(() => null);
+    res?.resume();
     if (!res?.ok) throw new ApiError(res?.status ?? 0, 'The file did not upload.');
     return { id, key: sealed.key };
   }
@@ -569,9 +573,9 @@ export class AgentClient {
    */
   async downloadFile(file: FileDTO) {
     const { url } = await this.request<{ url: string }>('GET', `/files/${file.id}`);
-    const res = await fetch(new URL(url, this.api.baseUrl), { signal: AbortSignal.timeout(5 * 60_000) }).catch(() => null);
+    const res = await send(new URL(url, this.api.baseUrl), { signal: AbortSignal.timeout(5 * 60_000) }).catch(() => null);
     if (!res?.ok) throw new ApiError(res?.status ?? 0, `${file.name} did not download.`);
-    const plain = await decryptFile(file.key, new Uint8Array(await res.arrayBuffer()));
+    const plain = await decryptFile(file.key, new Uint8Array(await arrayBuffer(res)));
     if (fileTypeOf(file.name, plain) !== file.type) throw new Error(`${file.name} was refused: its contents do not match its name.`);
     return plain;
   }
@@ -620,9 +624,9 @@ export class AgentClient {
   /** An entry's files: its upload downloaded, decrypted and cut apart (R-091). */
   async entryFiles(entry: ContextEntry) {
     const { url } = await this.request<{ url: string }>('GET', `/files/${entry.bundle.id}`);
-    const res = await fetch(new URL(url, this.api.baseUrl), { signal: AbortSignal.timeout(5 * 60_000) }).catch(() => null);
+    const res = await send(new URL(url, this.api.baseUrl), { signal: AbortSignal.timeout(5 * 60_000) }).catch(() => null);
     if (!res?.ok) throw new ApiError(res?.status ?? 0, `${entry.name} did not download.`);
-    return unpack(entry, await decryptFile(entry.bundle.key, new Uint8Array(await res.arrayBuffer())));
+    return unpack(entry, await decryptFile(entry.bundle.key, new Uint8Array(await arrayBuffer(res))));
   }
 
   /** The doc's sections that open, in order. The title and removed sections are left out. */

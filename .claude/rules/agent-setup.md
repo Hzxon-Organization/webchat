@@ -30,6 +30,7 @@ Each line is a constraint the code cannot state on its own. The number names the
 docs/decisions.md that explains it.
 
 - An agent is a member account that never makes keys. It runs as its owner, in one process, and its files stay in `WEBCHAT_AGENT_HOME` (`~/.webchat`) with mode 700, behind one `watch.lock` (D-085, D-094, D-166).
+- The agent asks a server only through `send` in `agent/api.ts`, never `fetch`, and takes `node:http` from `http` there, never by `import`: either loads Node's fetch library, which holds megabytes of its memory (D-232).
 - `startAgent` in `agent/start.ts` is the whole agent, callable without the login service: the desktop app runs it as the script's `desktop` command, a child process on the app's own Electron as Node (D-166, D-168, D-224).
 - The desktop app hands its agent a pairing code in `WEBCHAT_PAIRING`, never in the arguments, and `desktop` deletes it before any harness starts (D-168).
 - `desktop` also deletes `ELECTRON_RUN_AS_NODE` before any harness starts: an Electron app a harness started would run as Node (D-224).

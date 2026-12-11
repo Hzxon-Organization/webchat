@@ -8,7 +8,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
-import http from 'node:http';
+import type { IncomingMessage, Server } from 'node:http';
 import net, { type AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,6 +16,7 @@ import { isSea } from 'node:sea';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import vm from 'node:vm';
+import { http } from './api.ts';
 import { onPath } from './claude.ts';
 import { isCredential } from './harness.ts';
 import { layoutFor } from './lockroom.ts';
@@ -79,7 +80,7 @@ function proxy(ports: number[]) {
     req.pipe(upstream);
   });
   // Chrome tunnels https and WebSockets, a dev server's live reload among them.
-  server.on('connect', (req: http.IncomingMessage, socket: net.Socket, head: Buffer) => {
+  server.on('connect', (req: IncomingMessage, socket: net.Socket, head: Buffer) => {
     socket.on('error', () => undefined);
     const url = URL.parse(`http://${req.url}`);
     if (!url || !onRunPort(url.href, ports)) return void socket.end(`HTTP/1.1 403 Forbidden\r\n\r\n${REFUSED}`);
@@ -139,7 +140,7 @@ export class Lab {
   private constructor(
     /** The two ports the dev server may bind, as `PORT` and `PORT_2`. */
     readonly ports: number[],
-    private readonly server: http.Server,
+    private readonly server: Server,
     private readonly tmp: string,
     private readonly secrets: string[],
   ) {}

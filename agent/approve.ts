@@ -5,8 +5,9 @@
 // the model, and the token never goes in arguments or the environment, which `ps` shows (D-097).
 import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs/promises';
-import http from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
+import { http } from './api.ts';
 import type { Reply } from './harness.ts';
 import { mcpInit } from './rpc.ts';
 
@@ -72,7 +73,7 @@ function listen() {
   }));
 }
 
-async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
+async function handle(req: IncomingMessage, res: ServerResponse) {
   const token = /^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1];
   const served = token ? deciders.get(hashOf(token)) : undefined;
   // A browser page cannot reach it either: it names an Origin, which Claude Code does not.
