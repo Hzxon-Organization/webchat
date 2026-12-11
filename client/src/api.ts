@@ -109,6 +109,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return data as T;
 }
 
+let early: Promise<BootstrapDTO> | undefined;
+
 export const api = {
   config: () => request<ConfigDTO>('GET', '/config'),
   register: (input: RegisterInput) => request<UserDTO>('POST', '/auth/register', input),
@@ -119,7 +121,17 @@ export const api = {
   deleteAccount: () => request<void>('DELETE', '/auth/account'),
   keysBackup: (authKey: string) => request<LoginResponse>('POST', '/keys/backup', { authKey }),
   putKeys: (authKey: string, keys: AccountKeysInput) => request<UserDTO>('PUT', '/keys', { authKey, keys }),
-  bootstrap: () => request<BootstrapDTO>('GET', '/bootstrap'),
+  /** Sends the first check-in before anyone asks for it, so its answer does not wait for the page's first draw (D-230). */
+  bootstrapEarly: () => {
+    early = request<BootstrapDTO>('GET', '/bootstrap');
+    // The ask that takes it hears a failure. Until then it is nobody's unhandled rejection.
+    early.catch(() => undefined);
+  },
+  bootstrap: () => {
+    const first = early;
+    early = undefined;
+    return first ?? request<BootstrapDTO>('GET', '/bootstrap');
+  },
   reserveConversationId: () => request<{ id: number }>('POST', '/conversations/ids'),
   openDirect: (userId: number, key: FirstChatKeyInput) =>
     request<ConversationDTO>('POST', '/conversations/direct', { userId, key }),

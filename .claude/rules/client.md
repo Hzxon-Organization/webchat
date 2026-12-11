@@ -132,6 +132,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - No Popover API or `:popover-open`: Safari before 17 lacks them, so menus and dialogs portal and position themselves (D-052, D-181).
 - A new or rebuilt screen styles itself with a `.module.css` file whose rules sit in `@layer app` and name colors only through D-083's variables; `test/css-modules.test.ts` checks both (D-181).
 - Everything after sign-in goes in `ChatLayout.tsx`, which loads lazily; `scripts/size-budget.mjs` fails CI past 120 kB brotli at start (D-181).
+- `main.tsx` sends the first check-in and opens the key database as the page's code starts, and `api.bootstrap` hands that answer to its first ask only. That ask stays where the page mounts, in `startChat`: asked later, it would read an old answer (D-230).
 - Code that loads at first use goes through `lazily`, never React's `lazy` or `Suspense`: React holds back what replaces a fallback for 300 ms, loaded or not. `test/panes.test.ts` checks it (D-225).
 - In the desktop app `tone` in `alerts.ts` resumes the audio context for a sound and suspends it five seconds after the last: left running, it costs a second of processor time a minute. A browser's still runs from the first click on, until Safari and an iPhone are tried (D-226, K-150).
 - Load global stylesheets only through `layers.css`: `styles/reset.css` in the `reset` layer under everything, `styles.css` in the `app` layer with every module. `index.html` names the layer order, ahead of every stylesheet, since the build may link a module first (D-181).

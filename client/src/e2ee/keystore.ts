@@ -72,6 +72,9 @@ const set = (key: string, value: unknown) => run<IDBValidKey>('readwrite', (s) =
 const remove = (key: string) => run<undefined>('readwrite', (s) => s.delete(key));
 
 export const keystore = {
+  /** Opens the database ahead of its first read, which waits 30 ms for it after a launch (D-230). */
+  open: () => void database().catch(() => undefined),
+
   getIdentity: () => get<StoredIdentity>('identity'),
   setIdentity: (value: StoredIdentity) => set('identity', value),
 
