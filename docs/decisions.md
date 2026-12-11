@@ -3395,7 +3395,7 @@ The `checks` job starts Postgres 18, the version production runs, and hands its 
 without it the test skips on a laptop and fails on GitHub's runners. Today that is one test, of two
 sends in a chat that commit out of order. Why: PGlite runs one transaction at a time, so that race
 shows only on Postgres, and the test ran nowhere unless someone set the address by hand. Cost: each
-run that tests pulls the image and waits for the database. The image is named by its tag, not a
-digest, so it follows 18's fixes; the container gets no token and no secret.
+run that tests pulls the image and waits for the database, 7 s in its first run. The image is named
+by its tag, not a digest, so it follows 18's fixes; the container gets no token and no secret.
 Instead of: a `services:` block, which starts for a change to the docs alone too (D-076); the
 runner's own PostgreSQL, which is not production's version.
