@@ -1,16 +1,13 @@
 import assert from 'node:assert/strict';
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import readline from 'node:readline';
 import { promisify } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { claudeResult } from '../agent/claude.ts';
 import { AgentClient } from '../agent/client.ts';
 import { repoHome } from '../agent/keep.ts';
-import type { Final } from '../agent/runner.ts';
 import { checkHash } from '../shared/board.ts';
 import { newChatKeyBytes, newKeyId, pairingId, pairingProof, wrapChatKey } from '../shared/e2ee.ts';
 import type { DocDTO, FirstChatKeyInput, PairingDTO, RunDTO, RunRequest, UserDTO } from '../shared/types.ts';
@@ -118,19 +115,6 @@ export async function newChatKey(client: AgentClient, memberIds: number[]): Prom
     memberIds.map(async (id) => ({ id, ...(await wrapChatKey(raw, me, { id, dh: client.keysOf(id)!.dh }, keyId, conversationId)) })),
   ).then((keys) => keys.map(({ id, ...k }) => ({ userId: id, ...k })));
   return { conversationId, keyId, wrappedKeys };
-}
-
-/** One turn of the real `claude` with the adapter's arguments: its stream-json line on stdin, then the end of stdin, which ends the process. */
-export async function runClaude(args: string[], cwd: string, input: string, seen: (line: string) => void = () => undefined) {
-  const child = spawn('claude', args, { cwd, stdio: ['pipe', 'pipe', 'inherit'], signal: AbortSignal.timeout(5 * 60_000) });
-  child.stdin.end(`${JSON.stringify({ type: 'user', message: { role: 'user', content: input } })}\n`);
-  let last: Final | undefined;
-  for await (const line of readline.createInterface({ input: child.stdout })) {
-    seen(line);
-    last = claudeResult(line) ?? last;
-  }
-  assert.ok(last, 'the turn ends with a result');
-  return last;
 }
 
 /** Does `work` with these environment variables set, then puts back what was there. */
