@@ -4,6 +4,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, describe, test } from 'node:test';
 import ece from 'http_ece';
+import { backgroundDone } from '../server/api/helpers.ts';
 import { createApp, type WebChatApp } from '../server/app.ts';
 import { newSessionToken } from '../server/auth.ts';
 import type { Config } from '../server/config.ts';
@@ -364,8 +365,6 @@ function makeSubscription(endpoint: string) {
   };
 }
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 describe('GitHub connector', () => {
   let instance: WebChatApp;
   let server: http.Server;
@@ -575,9 +574,6 @@ describe('GitHub connector', () => {
     assert.deepEqual(data.pulls!.reviewRequested.map((p) => p.number), [9]);
 
     // Several changes at once: only the three that need the user most are pushed. All stay in the activity list.
-    const deadline = Date.now() + 3000;
-    while (pushService.received.length < 3 && Date.now() < deadline) await sleep(20);
-    await sleep(100);
     const payloads = pushService.received.map((body) => phone.decrypt(body));
     assert.deepEqual(payloads.map((p) => p.title).sort(), [
       'Checks failed on your pull request',
@@ -603,7 +599,6 @@ describe('GitHub connector', () => {
 
     const { data } = await request<GithubDTO>('GET', '/github');
     assert.deepEqual([data.events[0]!.kind, data.events[0]!.actor], ['commented', 'bob']);
-    await sleep(200);
     assert.equal(pushService.received.length, 0);
   });
 
@@ -854,8 +849,7 @@ describe('GitHub connector', () => {
     }
 
     // Dana's phone and Eve's both get it.
-    const deadline = Date.now() + 3000;
-    while (pushService.received.length < 2 && Date.now() < deadline) await sleep(20);
+    await backgroundDone();
     const forEve = pushService.received.flatMap((body) => {
       try {
         return [evePhone.decrypt(body)];

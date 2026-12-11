@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, afterEach, before, describe, test } from 'node:test';
 import ece from 'http_ece';
+import { backgroundDone } from '../server/api/helpers.ts';
 import { createApp, type WebChatApp } from '../server/app.ts';
 import { hashPassword } from '../server/auth.ts';
 import type { Config } from '../server/config.ts';
@@ -341,10 +342,9 @@ class Client {
   }
 }
 
-/** Pushes go out after the send request returns, so wait until the expected number arrive. */
-async function waitForPushes<T>(received: T[], count: number, timeoutMs = 3000): Promise<T[]> {
-  const deadline = Date.now() + timeoutMs;
-  while (received.length < count && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20));
+/** Pushes go out after the send request returns, so wait until the server has sent them all (D-005). */
+async function waitForPushes<T>(received: T[], count: number): Promise<T[]> {
+  await backgroundDone();
   return received.slice(0, count);
 }
 
@@ -436,6 +436,8 @@ describe('chat server', () => {
   // learns of it (D-021). After each test, a change in anyone's bootstrap needs a new stamp.
   const seen = new Map<Client, { stamp: string; view: string }>();
   afterEach(async () => {
+    // A push still on its way would count in the next test.
+    await backgroundDone();
     for (const client of [alice, bob, carol].filter((c) => c.cookie)) {
       const { status, data } = await client.request<BootstrapDTO>('GET', '/bootstrap');
       if (status !== 200) continue;
@@ -726,7 +728,6 @@ describe('chat server', () => {
     pushService.received.length = 0;
     await alice.send(directChat.id, 'You there?');
     const [push] = await waitForPushes(pushService.received, 1);
-    await sleep(200);
     assert.deepEqual(
       pushService.received.map((p) => p.path),
       ['/bob-laptop'],
@@ -738,7 +739,7 @@ describe('chat server', () => {
     await bob.sync(true, null);
     pushService.received.length = 0;
     await alice.send(directChat.id, 'Still there?');
-    await sleep(300);
+    await backgroundDone();
     assert.equal(pushService.received.length, 0);
   });
 
@@ -755,7 +756,6 @@ describe('chat server', () => {
     const wave = { text: '', reaction: { messageId: sent.data.id, emoji: '👋' } };
     assert.equal((await alice.send(directChat.id, wave, false, 'reaction')).status, 201);
     const [push] = await waitForPushes(pushService.received, 1);
-    await sleep(200);
     assert.deepEqual(
       pushService.received.map((p) => p.path),
       ['/bob-laptop'],
@@ -818,7 +818,6 @@ describe('chat server', () => {
     assert.ok((await viewOf(bob, directChat.id)).unread > 0, 'the chat keeps its own count');
     await bob.send(directChat.id, 'Not muted for Alice');
     await waitForPushes(pushService.received, 1);
-    await sleep(300);
     assert.deepEqual(pushService.received.map((p) => p.path), ['/alice-phone']);
 
     pushService.received.length = 0;
@@ -877,7 +876,6 @@ describe('chat server', () => {
     assert.equal((await alice.send(directChat.id, note)).status, 201);
     await instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
     const pushes = await waitForPushes(pushService.received, 4);
-    await sleep(200);
     const paths = pushService.received.map((p) => p.path);
     assert.ok(paths.length > 0 && paths.every((p) => p.startsWith('/bob-')), `only Bob's devices: ${paths}`);
     assert.equal(new Set(paths).size, paths.length, 'each device once');
@@ -903,7 +901,7 @@ describe('chat server', () => {
     await instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
     assert.equal(sent.status, 201);
     assert.equal(sent.data.kind, 'sync');
-    await sleep(300);
+    await backgroundDone();
     assert.equal(pushService.received.length, 0, 'nobody is looking, so nothing is pushed');
 
     const res = await bob.sync(false);
@@ -924,7 +922,7 @@ describe('chat server', () => {
     await bob.sync(false);
     await alice.send(directChat.id, 'Wake up', true);
     const newest = await alice.send(directChat.id, 'Wake up now', true);
-    await sleep(300);
+    await backgroundDone();
     const ring = async () => {
       pushService.received.length = 0;
       await instance.ringUrgent();
@@ -966,7 +964,6 @@ describe('chat server', () => {
     pushService.received.length = 0;
     await alice.send(directChat.id, 'Anyone home?');
     await waitForPushes(pushService.received, 4);
-    await sleep(100);
     const rows = await instance.sql.query('SELECT 1 FROM webchat.push_subscriptions WHERE endpoint = $1', [expired.json.endpoint]);
     assert.equal(rows.length, 0);
   });
@@ -1004,7 +1001,6 @@ describe('chat server', () => {
     const rows = await instance.sql.query('SELECT id FROM webchat.messages WHERE client_id = $1', [clientId]);
     assert.equal(rows.length, 1, 'stored once');
     await waitForPushes(pushService.received, 3);
-    await sleep(100);
     assert.equal(pushService.received.length, 3, 'alerted once');
   });
 
@@ -1848,14 +1844,14 @@ describe('chat server', () => {
     await bob.sync(true, null);
     apns.received.length = 0;
     await alice.send(directChat.id, 'Looking?');
-    await sleep(300);
+    await backgroundDone();
     assert.equal(apns.received.length, 0);
 
     await bob.sync(false);
     const last = (await bob.bootstrap()).conversations.find((c) => c.id === directChat.id)!.lastMessage!;
     const wave = { text: '', reaction: { messageId: last.id, emoji: '👋' } };
     assert.equal((await alice.send(directChat.id, wave, false, 'reaction')).status, 201);
-    await sleep(300);
+    await backgroundDone();
     assert.equal(apns.received.length, 0);
   });
 
@@ -1923,7 +1919,6 @@ describe('chat server', () => {
     apns.received.length = 0;
     await alice.send(directChat.id, 'Still there?');
     await waitForPushes(apns.received, 1);
-    await sleep(100);
     assert.deepEqual((await bob.request<BarkDTO>('GET', '/bark')).data.link!.devices, [], 'a phone Apple no longer knows is forgotten');
     apns.failing.delete(bobPhoneToken);
   });
@@ -1953,7 +1948,7 @@ describe('chat server', () => {
     assert.equal((await fetch(`${bobServerUrl}/ping`)).status, 404);
     apns.received.length = 0;
     await alice.send(directChat.id, 'Anyone?');
-    await sleep(300);
+    await backgroundDone();
     assert.equal(apns.received.length, 0);
   });
 
@@ -2427,7 +2422,7 @@ describe('chat server', () => {
     const preview = `data:image/jpeg;base64,${'A'.repeat(LIMITS.previewLength - 23)}`;
     const file = { id: photo.id, key: photo.key, name, type: 'image/jpeg', size: 4, width: 1600, height: 1200, preview };
     assert.equal((await alice.send(directChat.id, { text: '📷 Photo', file })).status, 201);
-    const pushed = (await waitForPushes(pushService.received, 10, 1000)).find((p) => p.path === '/bob-tablet')!;
+    const pushed = (await waitForPushes(pushService.received, 10)).find((p) => p.path === '/bob-tablet')!;
     const serialized = JSON.stringify(tablet.decrypt(pushed.body));
     assert.ok(Buffer.byteLength(serialized) <= 3000, `this one is ${Buffer.byteLength(serialized)} bytes`);
     assert.notEqual(tablet.decrypt(pushed.body).envelope, null, 'the device can still show "📷 Photo"');

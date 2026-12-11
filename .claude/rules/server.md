@@ -59,6 +59,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 
 - Hash owners in the fingerprint, never sum them, so two handovers cannot cancel out (D-021).
 - Work that can finish after the response, such as sending pushes, runs in the same Node process (D-005).
+- A test of what the server did after a response awaits `backgroundDone` in `server/api/helpers.ts`, never a sleep: a push that lands later passes a test that nothing was pushed (D-005).
 - Put every table in the `webchat` schema, never `public` (D-006).
 - Every query must run on both PGlite and Postgres; PGlite takes one statement per query (D-006).
 - Each migration runs once, in order, in a transaction under an advisory lock (D-010).

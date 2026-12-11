@@ -207,10 +207,15 @@ export function inBackground(work: Promise<unknown>, logger: Config['logger']) {
   background.add(tracked);
 }
 
+/** Resolves once no background work is left, the work that other background work started too. */
+export async function backgroundDone() {
+  while (background.size > 0) await Promise.allSettled(background);
+}
+
 /**
  * Stops the server gently: requests in flight get their
  * answers, and the background work they started, such as pushes, ends before the database closes
- * (D-005). Work started by other background work is waited for too.
+ * (D-005).
  */
 export async function stopServer(server: Server, close: () => Promise<void>) {
   // A proxy keeps its connections open and reuses them, which would keep the server from closing:
@@ -219,6 +224,6 @@ export async function stopServer(server: Server, close: () => Promise<void>) {
   const sweep = setInterval(() => server.closeIdleConnections(), 250);
   await new Promise((resolve) => server.close(resolve));
   clearInterval(sweep);
-  while (background.size > 0) await Promise.allSettled(background);
+  await backgroundDone();
   await close();
 }
