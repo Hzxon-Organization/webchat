@@ -520,6 +520,69 @@ Start the agent hidden. Then move it onto Electron, with every program it starts
 
 Done when the Windows app ships no second Node and opens no console window.
 
+### K-152: A packaged desktop app opens a DevTools port when its command line asks
+
+Status: Idea. Found on 2026-12-11 while measuring the app (#568): a packaged copy started with
+`--remote-debugging-port=9334` answered on that port.
+
+Why: D-178 says a packaged app never opens a DevTools port, since it holds the owner's keys, and
+`debugPort` in `policy.ts` keeps `WEBCHAT_DESKTOP_DEBUG_PORT` from one. Chromium reads the switch
+itself, though. So a program of the owner that starts the app with it can read every chat the page
+has open, with no password.
+
+Scope: a packaged app removes `remote-debugging-port` and `remote-debugging-pipe` from its command
+line before it is ready. Look at Node's `--inspect` too, which a fuse governs.
+
+Done when a packaged app started with either switch opens no port, and the desktop job checks it.
+
+### K-153: An empty `claude.json` stops the agent at every start
+
+Status: Idea. Found on 2026-12-11 while measuring the desktop app (#568): a test agent that was
+killed left `runner/laptop/claude.json` empty. From then on the agent quit at each start with
+"Unexpected end of JSON input", and the app's second try ended the same way.
+
+Why: `writeSettings` in `agent/claude.ts` writes the plugin's settings file in place, so a kill or a
+power cut during the write leaves it empty or cut short. `sandboxProblem` takes a missing file as
+`{}`, but one that does not parse throws, and nothing catches that at start. The owner sees an agent
+that never comes online, and nothing says why.
+
+Scope: write the file through `writeState` in `agent/pluginFiles.ts`, which exists for this. Decide
+what a settings file that does not parse means for the sandbox check: write it anew, or say so.
+
+Done when an agent whose `claude.json` is empty or cut short starts, and a test shows it.
+
+### K-154: The Linux desktop app packs with gzip on AppImage's old runtime
+
+Status: Idea. Not yet confirmed: it needs a Linux desktop. Found on 2026-12-11 in electron-builder's
+source, while the app's downloads were cut (#568).
+
+Why: the AppImage is 124 MB, the largest of the three downloads, and nearly all of it is Electron.
+electron-builder packs it with gzip on its old runtime, which starts only where `libfuse2` is
+installed. Its newer runtime needs no such library and packs with zstd, which is smaller and unpacks
+faster at each launch. electron-builder 26.18.0 still calls that runtime a beta
+(`toolsets.appimage`).
+
+Scope: on a Linux desktop, build with `toolsets.appimage` and compare the size, the launch and an
+update in place. `appImage.compression: xz` on the old runtime packs smaller still, but an AppImage
+unpacks what it reads at each launch, and xz unpacks several times slower than gzip.
+
+Done when the Linux download is measured both ways and the smaller one that launches no slower
+ships, or a measurement shows nothing to gain.
+
+### K-155: After a quit that a sending message held back, closing the window quits the app
+
+Status: Idea. Not yet confirmed: read from `desktop/main.ts` on 2026-12-11 (#568). The first half
+was seen: a quit while the page held `beforeunload` left the app running.
+
+Why: on macOS closing the window only hides it, so the agent and the alerts go on (D-179). The app
+tells a close from a quit by `quitting`, which `before-quit` sets and nothing clears. The page
+refuses to unload while a message is going out, and that quit never happens. From then on the red
+button closes the window for good, and the app quits with it.
+
+Scope: clear `quitting` when the page refuses the unload, or set it only once the quit is certain.
+
+Done when a window closed after a refused quit only hides, and a test or a try in the app shows it.
+
 ## Open questions
 
 ### Q-2: One community per deployment?
@@ -565,13 +628,14 @@ Status: Idea. Asked on 2026-12-11, after #568 took what Electron allows (D-224).
 Why: the goal was an app half as heavy and twice as fast. The download is half on macOS, the app on
 disk is under a third as the install line stores it (D-229), and the agent, the chats after a reload
 and each pane come in less than half the time. Two numbers stop short. Memory at rest went from 156
-MB to 143 MB. The chats show 0.47 s after a launch that follows another, where they took 0.81 s, and
-0.88 s after a launch in turns with other apps, where they took 1.25 s.
+MB to 143 MB. The chats show 0.48 s after a launch that follows another, where they took 0.84 s, and
+0.75 s after a launch in turns with other apps, where they took 1.26 s (D-230).
 
 What stands in the way: Electron itself. Its four processes hold 120 MB of the 143 MB, and the agent
-the rest. On the test machine an empty Electron window, which shows one line of text, holds 84 MB,
-more than half of the old app's memory. It shows that line 0.37 s after a launch that follows
-another, and 0.8 to 1.0 s after one in turns with other apps.
+the rest. The page is not what weighs: at rest its JS heap is 3.4 MB and it draws two layers, the
+window and the list of chats. On the test machine an empty Electron window, which shows one line of
+text, holds 84 MB, more than half of the old app's memory. It shows that line 0.37 s after a launch
+that follows another, and 0.8 to 1.0 s after one in turns with other apps.
 
 The question: is that floor fine, or is half worth a shell on each system's own web view, such as
 Tauri? Such a shell is a few MB, but the agent then needs its own Node again, and the page would
@@ -959,5 +1023,5 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-133: A run's report reaches its owner whole, in the pane and on the chat's run card, in as many messages as it takes, and a message box keeps a text that is too long and says so instead of cutting it (D-223) | #554 |
 | R-108: A card change shows its new text once, marks the sentences it adds or rewrites and strikes through the ones it removes, and folds the card as it is behind a button | #558 |
 | R-107: A reply with drafts opens with at most three short sentences, with no path: whether the card still holds, what the drafts do and which the owner adds first. Its findings follow, and ids carry their titles. `eval:board -- --code check-split` led so in 4 of 4 runs, against none of 4 before | #559 |
-| R-109: The desktop app is half the download on macOS and under a third of the size on disk, its agent answers 1.2 s after launch instead of 3.0 s, the chats and each pane show without React's 300 ms hold, and at rest the app's page keeps no audio context running, and it starts no agent before one is paired (D-224, D-225, D-226, D-227, D-228, D-229) | #568 |
+| R-109: The desktop app is half the download on macOS and under a third of the size on disk, its agent answers 1.2 s after launch instead of 3.0 s, the chats and each pane show without React's 300 ms hold, and at rest the app's page keeps no audio context running, and it starts no agent before one is paired. Its page sends its first check-in as its code starts, and on macOS it checks for updates without a library (D-224, D-225, D-226, D-227, D-228, D-229, D-230, D-231) | #568 |
 | K-149: `checks` runs every test that loads the agent's code a second time on Electron as Node, the Node a packaged desktop app gives its agent (D-224) | #568 |

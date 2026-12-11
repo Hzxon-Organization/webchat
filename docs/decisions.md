@@ -2648,7 +2648,7 @@ check looks for the harnesses again first, so a login changed just now counts at
 
 ### D-183: The desktop app updates by hand on macOS
 
-Status: Accepted 2026-12-03 in #389, for R-084.
+Status: Accepted 2026-12-03 in #389, for R-084. D-231 changes how macOS reads the feed.
 
 A packaged app offers Check for Updates… in its menu: the app menu on macOS, Help elsewhere. On
 Windows and Linux electron-updater still downloads an update and installs it on quit; the menu
@@ -3222,7 +3222,7 @@ Status: Accepted 2026-12-11 in #568 (R-109). It changes D-168 and D-173.
 A packaged app ships its agent as one script, `webchat-agent.mjs`, and runs it on its own Electron
 with `ELECTRON_RUN_AS_NODE`, on macOS the helper; the 146 MB program with Node inside is gone,
 except on Windows (K-151). The agent starts once the page has loaded, on the PATH of its last start,
-and the channel's first tries come every 100 ms. The update library loads at the first check, and
+and the channel's first tries come every 25 ms. The update library loads at the first check, and
 Chromium keeps only English. On macOS the install line downloads the app as `.tar.xz`. An agent
 looks for its harnesses every ten minutes, or when Settings, a pairing or a teammate asks. Why:
 against 0.35.4 on an Apple silicon Mac, the download went from 164 MB to 79 MB, the app from 418 MB
@@ -3306,3 +3306,34 @@ they showed after 493 ms against 495 ms.
 Cost: the install takes 0.7 s longer, and an app dragged from the DMG stays plain. Instead of: LZVN,
 the same size and 0.1 s slower at each launch in turns; LZFSE and zlib (`tar --hfsCompression`),
 0.07 s and 0.28 s slower again.
+
+### D-230: The page's first check-in and key database start with its code
+
+Status: Accepted 2026-12-11 in #568 (R-109). It adds to D-224.
+
+`client/src/main.tsx` sends the first check-in and opens the key database as the page's code starts,
+ahead of the first draw. `api.bootstrap` hands that answer to its first ask only, which stays at
+mount in `startChat`. Why: after a launch the draw takes 15 ms and the key database 30 ms to open,
+and the check-in waited for one after the other. In the desktop app, launched back to back, the
+chats show after 475 ms, not 516 ms, and in turns with other apps after 747 ms, not 795 ms. The
+channel's first tries come every 25 ms: its agent listens 115 ms after its start, and at 100 ms
+apart it waited for the second try.
+
+Cost: the page changes in every browser and was tried in Chromium only. Instead of: loading the
+signed-in layout's code early, which gained nothing (518 ms against 521 ms); and loading the Mac
+page before its window is built, which gained 25 ms alone and 5 ms beside this, and had `main.ts`
+do a window's work for its page by hand.
+
+### D-231: On macOS the app reads the newest release's version itself
+
+Status: Accepted 2026-12-11 in #568 (R-109). It changes D-183 and D-224.
+
+On macOS `checkForUpdates` fetches the release's `latest-mac.yml` with Electron's `net`, takes the
+version from its `version:` line (`feedVersion`) and compares it with its own (`laterVersion`). The
+install line then runs as before (D-183). `electron-updater` no longer loads there; Windows and
+Linux keep it, since it downloads and installs for them. Why: on macOS the library only read that
+one line, and once loaded it held 4 MB in the app's main process, 55 MB against 52 MB in five
+launches each.
+
+Cost: the feed's form is electron-builder's, so a change to its first lines needs `feedVersion`
+changed too. Only three plain numbers count as a version, so a pre-release would read as no answer.
