@@ -3337,3 +3337,34 @@ launches each.
 
 Cost: the feed's form is electron-builder's, so a change to its first lines needs `feedVersion`
 changed too. Only three plain numbers count as a version, so a pre-release would read as no answer.
+
+### D-232: The agent asks servers over `node:http`, loaded without an import
+
+Status: Accepted 2026-12-11 in #568 (R-109). It adds to D-224.
+
+`send` in `agent/api.ts` is the agent's one way to ask a server, over `node:http` and `node:https`,
+and no file of the agent calls `fetch`. The agent takes `node:http` from `process.getBuiltinModule`,
+as `http` in `agent/api.ts`, never through `import`. Why: an import reads every export of
+`node:http`, and three of them (`WebSocket`, `CloseEvent`, `MessageEvent`) load undici, Node's fetch
+library. On Electron's Node an idle process holds 12 MB, 13 MB after a request over `node:http`,
+18 MB once undici is loaded and 20 MB after one `fetch`; on Node 26 it holds 11, 15, 20 and 35 MB.
+The app's agent holds 21 MB at rest, not 23 MB, and run from source on Node 26 it holds 35 MB, not
+48 MB. A test loads the agent's code and fails when undici loads or a file calls `fetch`.
+
+Cost: `send` follows no redirect and reads no compressed answer; the server sends the agent neither.
+`getBuiltinModule` needs Node 22.3.
+
+### D-233: On macOS the page clears what it drew before the app's window hides
+
+Status: Accepted 2026-12-11 in #568 (R-109). It adds to D-179.
+
+A close makes the window clear at once, tells the page it is hidden, and hides the window 100 ms
+later. Told so, the page sets `visibility: hidden` on its root; shown again, it takes that off and
+gives the focus back to the element that had it. Why: what the page drew stays in the graphics
+process, and Chromium frees it only as a frame without it is drawn, which a hidden window never
+draws. With a chat open the app held 203 to 230 MB, 58 to 84 MB of it there; closed it holds 163 MB
+and 20 MB. On the list of chats it held 166 MB, and closed it holds 140 to 147 MB.
+
+Cost: a window shown again draws its page one or two frames later, 25 ms in the test. Hiding the
+app with Cmd+H frees nothing, since the page hears of it once the window is hidden. Not seen by
+eye: the test read the window's state, the page's focus and its scroll place, not the screen.

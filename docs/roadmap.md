@@ -531,7 +531,9 @@ itself, though. So a program of the owner that starts the app with it can read e
 has open, with no password.
 
 Scope: a packaged app removes `remote-debugging-port` and `remote-debugging-pipe` from its command
-line before it is ready. Look at Node's `--inspect` too, which a fuse governs.
+line before it is ready. Node's `--inspect` opens too: a packaged copy started with
+`--inspect=9231` answered there on 2026-12-11, and that port runs code in the main process. A fuse
+governs it.
 
 Done when a packaged app started with either switch opens no port, and the desktop job checks it.
 
@@ -583,6 +585,24 @@ Scope: clear `quitting` when the page refuses the unload, or set it only once th
 
 Done when a window closed after a refused quit only hides, and a test or a try in the app shows it.
 
+### K-156: Each size and weight of the system font holds 1 MB in the desktop app's page
+
+Status: Idea. Measured on 2026-12-11 in the desktop app on macOS (#568). Not checked in Chrome,
+in Safari, or on Windows and Linux.
+
+Why: the page's font is `system-ui`, on a Mac the variable font San Francisco. For each size and
+weight of it that the page has drawn, Chromium holds two blocks of 448 KB and 320 KB, about 1.1 MB
+of the process. The list of chats alone draws 11 such pairs. Its process holds 46 MB, 35 MB with
+one size and weight for everything, 37 MB with four weights in one size and 42 MB with eight sizes
+in one weight. Helvetica Neue in the same sizes and weights holds 37 MB. `font-optical-sizing: none`
+changes nothing, and `-apple-system` and `SF Pro Text` only fall back to another font in Chromium.
+
+Scope: the owner's call, since it changes how the app looks. Either fewer pairs, where 10 px in 500
+and 600 and 12 px in 600 beside 12.24 px in 700 are near ones, or a named font on a Mac. Measure in
+Chrome and Safari first: the page is the same in a browser.
+
+Done when the list of chats draws at most 6 pairs, or the owner decides the type stays.
+
 ## Open questions
 
 ### Q-2: One community per deployment?
@@ -632,8 +652,8 @@ MB to 143 MB. The chats show 0.48 s after a launch that follows another, where t
 0.75 s after a launch in turns with other apps, where they took 1.26 s (D-230).
 
 What stands in the way: Electron itself. Its four processes hold 120 MB of the 143 MB, and the agent
-the rest. The page is not what weighs: at rest its JS heap is 3.4 MB and it draws two layers, the
-window and the list of chats. On the test machine an empty Electron window, which shows one line of
+the rest. The page's code is not what weighs: at rest its JS heap is 3.4 MB. What it shows weighs
+more, as the figures for each process say below. On the test machine an empty Electron window, which shows one line of
 text, holds 84 MB, more than half of the old app's memory. It shows that line 0.37 s after a launch
 that follows another, and 0.8 to 1.0 s after one in turns with other apps.
 
@@ -650,6 +670,27 @@ under half. The page also needs work there. WebKit keeps the keys a page stores 
 from the Keychain, and in a rebuilt shell the page's unlock hung there until the shell handed WebKit
 a key of its own. A service worker's registration has no `pushManager`, which the page calls when a
 session has ended.
+
+Also measured on 2026-12-11, with no agent, where the app held 146 MB: with Chromium's
+`--in-process-gpu` it held 134 MB, and with its network service inside the main process
+(`--enable-features=NetworkServiceInProcess2`) 135 MB. Chromium supports neither on a desktop: a
+graphics fault would then end the app, and the network code would run outside its sandbox. Low-end
+device mode gave 142 MB and `--disable-gpu` 206 MB. None of the four is in the app.
+
+Process by process, 30 s after a launch on 2026-12-11, the app held 170 MB and the empty window
+83 MB: the page's process 46 MB against 17 MB, the graphics process 40 MB against 19 MB, the main
+process 52 MB against 40 MB, the network process 9 MB against 7 MB, and the agent 23 MB. A full
+garbage collection and a memory warning freed nothing. In the page's process the difference is
+mostly fonts (K-156). In the graphics process it is what the page drew: 23 MB for the list of chats
+in a window of 1280 by 860 points on a 2x screen. With a chat open the app holds 203 MB, and up to
+230 MB after scrolling, 58 to 84 MB of it in the graphics process;
+`--force-gpu-mem-available-mb=64` changed nothing. A closed window now lets that go (D-233), and the
+agent holds 21 MB (D-232).
+
+Half of the memory is out of reach for any shell that shows the page in a web view: the web view
+with this page holds 90 MB or more, the agent's Node 21 MB, and half of the old app is 78 to 90 MB.
+On Linux and Windows the downloads are 124 MB and 141 MB, where half is 87 MB and 75 MB; K-154 and
+K-151 hold what could still come off there.
 
 Done when the owner picks one, and a new R-item follows if the shell changes.
 
