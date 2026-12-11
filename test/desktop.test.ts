@@ -15,7 +15,7 @@ import { callRoom, Room, type Handlers } from '../agent/room.ts';
 import { accountFile, agentSocket, answers, newPipe } from '../agent/socket.ts';
 import { AppAgent, repoTs } from '../desktop/agent.ts';
 import { Channel } from '../desktop/channel.ts';
-import { appOrigin, badgeCount, debugPort, mayBridge, mayNavigate, mayOpenWindow, mayUse, menu, offlinePage, opensOutside, ORIGIN, packagedAgent, pairingFor, socketProblem, testPick } from '../desktop/policy.ts';
+import { appOrigin, badgeCount, debugPort, feedVersion, laterVersion, mayBridge, mayNavigate, mayOpenWindow, mayUse, menu, offlinePage, opensOutside, ORIGIN, packagedAgent, pairingFor, socketProblem, testPick } from '../desktop/policy.ts';
 import { newPairingCode } from '../shared/e2ee.ts';
 import { waitFor } from './agentHelpers.ts';
 
@@ -85,6 +85,16 @@ test('the menu keeps Close Window on macOS, DevTools and reload only for work on
     assert.ok(JSON.stringify(menu(true, mac, check)).includes('Check for Updates…'), `mac ${mac}`);
     assert.ok(!JSON.stringify(menu(false, mac, check)).includes('Check for Updates…'), `mac ${mac}`);
   }
+});
+
+test('on macOS the app reads the newest release’s version from its feed, and only a plain one (D-231)', () => {
+  assert.equal(feedVersion('version: 0.35.10\nfiles:\n  - url: WebChat-0.35.10-arm64-mac.zip\npath: WebChat-0.35.10-arm64-mac.zip\n'), '0.35.10');
+  // The version becomes part of the install line's address.
+  for (const feed of ['version: 9.0.0/../../x\n', 'version: "9.0.0"\n', 'path: version: 9.0.0\n', '<html>Not found</html>', '']) assert.equal(feedVersion(feed), undefined, feed);
+  assert.ok(laterVersion('0.35.10', '0.35.4'), 'numbers compare as numbers');
+  assert.ok(laterVersion('1.0.0', '0.99.9'));
+  assert.ok(!laterVersion('0.35.4', '0.35.4'), 'the same release');
+  assert.ok(!laterVersion('0.35.4', '0.36.0'), 'an older release');
 });
 
 test('a page that does not load leaves a page that says so and links back to the origin', () => {

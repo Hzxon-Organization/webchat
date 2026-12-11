@@ -83,6 +83,12 @@ export const badgeCount = (title: string) => {
   return count ? Number(count) : undefined;
 };
 
+/** The version a release's `latest-mac.yml` names. Only three plain numbers count, since it becomes part of the install line's address (D-231). */
+export const feedVersion = (feed: string) => /^version: (\d+\.\d+\.\d+)$/m.exec(feed)?.[1];
+
+/** Whether release `a` is later than release `b`: 0.35.10 is later than 0.35.4. */
+export const laterVersion = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true }) > 0;
+
 /** What the window shows when the page does not load. Its link back is a navigation the window allows, so it needs no script. */
 export const offlinePage = (origin: string) =>
   `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><meta charset="utf-8"><title>WebChat is offline</title>
