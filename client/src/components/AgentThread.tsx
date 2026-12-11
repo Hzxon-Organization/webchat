@@ -2,7 +2,7 @@
 // run, the card's peek beside the card (the card-run-in-peek decision, proposed in #259).
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { FILE_EXTENSIONS, FILE_TYPE_LIST, LIMITS, listsFiles, switchesSetup, takesControls, takesFiles, type RunRequest, type SessionEventDTO, type UserDTO } from '../../../shared/types';
-import { blockedBy, folderName, THREAD_STATE, threadProject, useAgentChat, WAKE, type Seat, type Thread } from '../agents';
+import { answerDrafts, blockedBy, folderName, THREAD_STATE, threadProject, useAgentChat, WAKE, type Seat, type Thread } from '../agents';
 import { KIND_NAMES } from '../board';
 import { answerPermit, askClone, askFiles, askFix, cancelRun, discardMessage, loadSteps, retryMessage, saveDraft, tellAgent, tooLong } from '../chat';
 import type { ChatMessage } from '../e2ee/keyring';
@@ -15,7 +15,7 @@ import { AttachmentChip, FileBubble, useAutoGrow, useDraft } from './ChatView';
 import { formatAgo, formatTime } from './format';
 import { AlertIcon, BotIcon, FolderIcon, PlusIcon, SendIcon, StopIcon } from './icons';
 import { prepareFile, type Attachment } from '../files';
-import { AgentDraft } from './AgentDraft';
+import { AddDrafts, AgentDraft } from './AgentDraft';
 import { Markdown } from './Markdown';
 import { DECISIONS, QuestionCard } from './AgentAsks';
 import { RunAsk, RunPanel, RunStep } from './RunPanel';
@@ -286,6 +286,9 @@ export function AgentThread({
   const decision =
     thread.state === 'waiting' ? thread.messages.findLast((m) => m.run?.kind === 'decision' && m.run.card) : undefined;
   const decided = decision && thread.added[decision.clientId ?? ''];
+  // One button under the newest answer's drafts puts them all on the board (R-111); the new card form has its own Done.
+  const waitingDrafts = inForm ? [] : answerDrafts(thread);
+  const group = waitingDrafts.length > 1 ? waitingDrafts : undefined;
   // The session's controls, for an agent that takes them: the model, effort and mode the next reply carries (R-072).
   const controls = thread.kind === 'question' && !!seat && takesControls(seat.protocol);
   const [choice, setChoice] = useState<Choice>({});
@@ -413,7 +416,7 @@ export function AgentThread({
                   ) : message.prompt?.kind === 'summary' ? (
                     <Summary thread={thread} message={message} />
                   ) : message.prompt?.kind === 'answer' && message.prompt.card ? (
-                    <AgentDraft message={message} draft={message.prompt.card} thread={thread} agentId={agentId} inForm={!!inForm} />
+                    <AgentDraft message={message} draft={message.prompt.card} thread={thread} agentId={agentId} inForm={!!inForm} grouped={!!group} />
                   ) : message.board?.kind === 'proposal' ? (
                     <AgentDraft message={message} draft={message.board.card} thread={thread} agentId={agentId} />
                   ) : draft ? (
@@ -445,6 +448,7 @@ export function AgentThread({
           const failed = message.prompt?.kind === 'failed' || message.run?.kind === 'failed';
           const after = (
             <>
+              {group && message === group.at(-1)!.message && <AddDrafts thread={thread} agentId={agentId} items={group} />}
               {message === review && !notNow && (
                 <div className="agents-draft-actions">
                   <button
