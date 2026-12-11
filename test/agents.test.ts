@@ -4,7 +4,7 @@ import { ASK_WAIT_MS, harnessRow, type HarnessState } from '../shared/types.ts';
 
 // In a variable, so the tools tsconfig, which has no DOM types, does not typecheck the client module.
 const clientAgents = '../client/src/agents.ts';
-const { agentOf, draftsAhead, mentioned, proposalsWaiting, seatFor, threadCard, threadGroup, threadsOf, threadTitle, THREAD_TTL_MS, waitingProposals } = await import(clientAgents);
+const { agentOf, answerDrafts, draftsAhead, mentioned, proposalsWaiting, seatFor, threadCard, threadGroup, threadsOf, threadTitle, THREAD_TTL_MS, waitingProposals } = await import(clientAgents);
 
 const ME = 1;
 const AGENT = 2;
@@ -31,6 +31,18 @@ describe('Conversations with an agent in client/src/agents.ts (D-102, D-103)', (
     assert.deepEqual(drafts.map((m, i) => draftsAhead(thread, m, 'KRKKK'[i])), [0, 0, 1, 1, 2], 'not past the text, a change or another kind');
     thread.added.a = 'K-1';
     assert.equal(draftsAhead(thread, drafts[4], 'K'), 1, 'an added draft is on the board already');
+  });
+
+  test("one press takes the newest answer's drafts that wait still, in the agent's order (R-111)", () => {
+    const prompt = say(ME, { kind: 'prompt', sentAt: 1, project: 4 }, 'w1');
+    const card = (clientId: string) => say(AGENT, { kind: 'answer', to: 'w1', card: { kind: 'K', title: clientId, body: '' } }, clientId);
+    const text = () => say(AGENT, { kind: 'answer', to: 'w1' });
+    const [thread] = threadsOf([prompt, text(), card('older'), text(), card('contract'), card('uses')], ME, AGENT, {}, 100);
+    const titles = () => answerDrafts(thread).map((d: { draft: { title: string } }) => d.draft.title);
+    assert.deepEqual(titles(), ['contract', 'uses'], "not the earlier answer's draft");
+    thread.added.contract = 'K-6';
+    assert.deepEqual(titles(), ['uses'], 'an added draft is on the board already');
+    assert.deepEqual(answerDrafts(threadsOf([prompt, text()], ME, AGENT, {}, 100)[0]), []);
   });
 
   test('a prompt and what names it make one conversation, whose state follows the newest turn', () => {

@@ -334,6 +334,17 @@ export function threadCard(thread: Thread, docs: State['docs'], conversations: S
 }
 
 /**
+ * The newest answer's drafts that still wait, in the agent's order, which one press puts on the
+ * board: a split's contract card first (R-111). An older answer's drafts are not among them.
+ */
+export function answerDrafts(thread: Thread) {
+  const drafted = (m: ChatMessage) => (m.prompt?.kind === 'answer' ? m.prompt.card : undefined);
+  const last = thread.messages.findLastIndex(drafted);
+  const from = thread.messages.findLastIndex((m, i) => i < last && !drafted(m)) + 1;
+  return thread.messages.slice(from, last + 1).flatMap((message) => (thread.added[message.clientId ?? ''] ? [] : [{ message, draft: drafted(message)! }]));
+}
+
+/**
  * How many new cards of a kind wait before a draft in its answer, whose drafts the agent sends as
  * messages in a row (D-104), so the draft's label counts past them (K-1).
  */
