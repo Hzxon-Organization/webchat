@@ -2342,20 +2342,21 @@ be decided again. A harness can push with that login too, outside the agent's ru
 
 ### D-168: The desktop app is Electron, shows the server's page and holds the agent
 
-Status: Accepted 2026-12-01 in #354 (the app, its agent, one-click pairing) and #357 (the local channel, live output). Proposed 2026-11-30 in #332. It changes D-004 and D-093. Changed for R-082: a folder picked in the app's window connects at once (D-177).
+Status: Accepted 2026-12-01 in #354 (the app, its agent, one-click pairing) and #357 (the local channel, live output). Proposed 2026-11-30 in #332. It changes D-004 and D-093. Changed for R-082: a folder picked in the app's window connects at once (D-177). Changed in #568: the agent runs on the app's own Electron, the download is half the size on macOS (D-224), and the agent starts only with an account or a code (D-227).
 
 WebChat ships an Electron app for macOS, Windows and Linux. Its window shows the page of the one
-WebChat its owner runs, at a built-in address, and it runs the agent as a child process, since
-Electron's Node is 24 and the agent needs 26. The page hands the pairing code through the app's
-bridge, which only the built-in origin gets, and the owner approves in a click. Over the agent's
-socket, with no local port, page and agent pass the signed, sealed messages they send through the
-server, still the path for other devices. While a page listens, a session's steps and its harness's
-text reach it live and unstored. Why: Electron's Chromium gives Web Crypto, IndexedDB and the
-service worker one behaviour on every system. Tauri would add Rust and three web engines to test.
+WebChat its owner runs, at a built-in address, and it runs the agent as a child process, on its own
+Electron as Node (D-224), once that has an account or a code (D-227). The page hands the pairing
+code through the app's bridge, which only the built-in origin gets, and the owner approves in a
+click. Over the agent's socket, with no local port, page and agent pass the signed, sealed messages
+they send through the server, still the path for other devices. While a page listens, a session's
+steps and its harness's text reach it live and unstored. Why: Electron's Chromium gives Web Crypto,
+IndexedDB and the service worker one behaviour on every system. Tauri would add Rust and three web
+engines to test.
 
-Cost: a 150 MiB download, two systems' signing certificates and a Windows runner. Unsigned first
-releases warn on open, and macOS does not update them in place. A local connection stays open; D-004
-forbade the server's only. Any process of the owner can read a session's live text as a page.
+Cost: a 75 MB download on macOS, two systems' signing certificates and a Windows runner. Unsigned
+first releases warn on open, and macOS does not update them in place. A local connection stays open;
+D-004 forbade the server's only. Any process of the owner can read a session's live text as a page.
 
 ### D-169: An agent answers in a group with no tools, unless its owner's setup gives theirs
 
@@ -2511,16 +2512,17 @@ shows, or serve a member's older edit as their newest, such as a review verdict 
 
 ### D-173: The desktop app installs with one line per system
 
-Status: Accepted 2026-12-02 in #366 (R-081).
+Status: Accepted 2026-12-02 in #366 (R-081). Changed in #568: on macOS the line downloads the app as `.tar.xz` (D-224).
 
-Each release carries `install-desktop.sh` for macOS and Linux and `install-desktop.ps1` for
-Windows. The release job writes the release's address over `@BASE@`, and the script takes the
-version from the tag at its end, so `releases/latest/download/` always gives the newest app. The
-Mac and Linux script puts the app in `~/Applications`, as you, with no password, like the agent
-(D-166). The Windows script runs the installer silently. Why: the hand install meant picking a file
-and, on a Mac, opening a disk image and passing a warning. curl sets no quarantine, so the Mac opens
-the app without one. Cost: the line checks no checksum; HTTPS from GitHub is all it trusts. A
-release whose desktop job failed serves a line that cannot download, until the next release.
+Each release carries `install-desktop.sh` for macOS and Linux and `install-desktop.ps1` for Windows.
+The release job writes the release's address over `@BASE@`, and the script takes the version from
+the tag at its end, so `releases/latest/download/` always gives the newest app. The Mac and Linux
+script puts the app in `~/Applications`, as you, with no password, like the agent (D-166); on macOS
+it unpacks `WebChat-<version>-arm64.tar.xz`, half the disk image's size (D-224). The Windows script
+runs the installer silently. Why: the hand install meant picking a file and, on a Mac, opening a
+disk image and passing a warning. curl sets no quarantine, so the Mac opens the app without one.
+Cost: the line checks no checksum; HTTPS from GitHub is all it trusts. A release whose desktop job
+failed serves a line that cannot download, until the next release.
 
 ### D-174: An own-setup Claude Code turn turns on Claude in Chrome
 
@@ -2641,12 +2643,12 @@ owner's own mentions are unchanged. Hermes's warning tells the owner to give it 
 Why: Anthropic's Consumer Terms say "You also may not make your Account available to anyone else",
 and its Usage Policy bans services that "route requests through consumer subscriptions". OpenAI's
 and Antigravity's terms forbid sharing a plan in the same way.
-Cost: on a subscription, teammates' mentions go unanswered, with no word to them. The check reads the
-harness list, which refreshes each minute, so a login changed just now counts a minute late.
+Cost: on a subscription, teammates' mentions go unanswered, with no word to them. Since #568 the
+check looks for the harnesses again first, so a login changed just now counts at once (D-224).
 
 ### D-183: The desktop app updates by hand on macOS
 
-Status: Accepted 2026-12-03 in #389, for R-084.
+Status: Accepted 2026-12-03 in #389, for R-084. D-231 changes how macOS reads the feed.
 
 A packaged app offers Check for Updates… in its menu: the app menu on macOS, Help elsewhere. On
 Windows and Linux electron-updater still downloads an update and installs it on quit; the menu
@@ -3212,3 +3214,157 @@ check offers, and a hand over's summary, which the harness is asked to keep with
 Why: the harness's session keeps the whole text, so an owner who said go had read half a plan
 (K-133); three fixes that only moved the cut did not end it. Cost: the chat's run card shows the
 report's whole sentence, long ones too. Instead of: a larger limit, which only moves the cut.
+
+### D-224: The desktop app carries one runtime and shows its page first
+
+Status: Accepted 2026-12-11 in #568 (R-109). It changes D-168 and D-173.
+
+A packaged app ships its agent as one script, `webchat-agent.mjs`, and runs it on its own Electron
+with `ELECTRON_RUN_AS_NODE`, on macOS the helper; the 146 MB program with Node inside is gone,
+except on Windows (K-151). The agent starts once the page has loaded, on the PATH of its last start,
+and the channel's first tries come every 25 ms. The update library loads at the first check, and
+Chromium keeps only English. On macOS the install line downloads the app as `.tar.xz`. An agent
+looks for its harnesses every ten minutes, or when Settings, a pairing or a teammate asks. Why:
+against 0.35.4 on an Apple silicon Mac, the download went from 164 MB to 79 MB, the app from 418 MB
+to 263 MB, the chats show 1.1 s after launch, not 1.5 s, and the agent answers at 1.2 s, not 3.0 s.
+
+Cost: the agent's code must run on Electron's Node, now 24, so `checks` runs its tests there too
+(K-149). The Mac job packs for five more minutes.
+
+### D-225: A screen's code loads without Suspense
+
+Status: Accepted 2026-12-11 in #568 (R-109).
+
+Code that loads at first use loads through `lazily` in `client/src/lazily.tsx`: a component that
+shows its fallback, loads its code in an effect, then draws it. Nothing in the page uses React's
+`lazy` or `Suspense`, and `test/panes.test.ts` fails when something does. Why: React shows what
+replaces a Suspense fallback only 300 ms after the fallback, so that a spinner does not flicker, and
+`lazy` shows the fallback even for code that has loaded. The store is read with
+`useSyncExternalStore`, whose updates no transition holds back. So the chats showed 0.3 s after they
+were ready, and so did the first opening of the board, a doc, the agents and the pull requests.
+Measured on a reload, the chats show after 47 ms, not 358, and the board opens in 10 ms, not 307.
+
+Cost: a fallback may show for one frame. A pane whose code fails to load keeps its fallback, where
+React threw. Instead of: a transition around each change of pane, which the store's updates end.
+
+### D-226: In the desktop app the page's audio context runs only around a sound
+
+Status: Accepted 2026-12-11 in #568 (R-109).
+
+In the desktop app `client/src/alerts.ts` resumes its audio context for a sound and suspends it five
+seconds after the last one. No click makes or starts one there, since the app's audio is never
+locked. Why: a running context keeps its audio thread and the system's output going for as long as
+the page lives, and the page made one at the first click or sound and never stopped it. Measured in
+the desktop app at rest after one sound, the app used 1.5 s of processor time a minute, most of it
+the page's audio thread, against 0.3 s with the context suspended.
+
+Cost: a sound starts some milliseconds later, while the output opens. A browser's context still runs
+from the first click on (K-150): there a click must unlock it, and whether Safari starts a suspended
+one again without a click is not tried.
+
+### D-227: The desktop app starts no agent that has neither an account nor a code
+
+Status: Accepted 2026-12-11 in #568 (R-109). It changes D-168.
+
+The app starts its agent when the agent's folder holds an account, the file `accountFile` in
+`agent/socket.ts` names, or when the page hands it a pairing code. With neither it starts none, at
+launch and after the agent has exited. Why: such an agent can only wait. A code reaches it by a new
+start alone, which the page asks the app for, so nothing is lost by not waiting. It still ran for
+every owner who never paired one, as a fifth process. Measured at rest with no agent paired, the app
+holds 140 MB in four processes, where 0.35.4 held 163 MB in five.
+
+Cost: the app knows where the agent keeps its account. If that file moved without `accountFile`, a
+paired agent would never start in the app. `webchat-agent setup` reads the same name, so its tests
+fail first.
+
+### D-228: The Mac app ships without Chromium's software Vulkan
+
+Status: Accepted 2026-12-11 in #568 (R-109).
+
+`desktop/afterPack.mjs` takes `libvk_swiftshader.dylib` and `vk_swiftshader_icd.json` out of the Mac
+app before it is signed. Why: SwiftShader draws WebGL and WebGPU on the processor, where no graphics
+card can. The page asks for neither, and Chromium has not turned to it by itself since version 139.
+It is 16 MB: the app on disk went from 263 MB to 247 MB, and its download from 79 MB to 75 MB. The
+app was tried with the graphics card on and with `--disable-gpu`: the page draws the same, and with
+the card off the app that still held the file offered no WebGL either.
+
+Cost: a page that starts to use WebGL or WebGPU needs the file back, for a Mac whose graphics card
+cannot draw them. The build stops when Electron moves the file. Instead of: the same cut on Windows
+and Linux, where the app was not tried without it.
+
+### D-229: The install line stores the Mac app compressed on disk
+
+Status: Accepted 2026-12-11 in #568 (R-109). It changes D-224.
+
+On macOS `install-desktop.sh` copies the app into ~/Applications through the system's `aa`, which
+stores each file with APFS compression, LZBITMAP. A macOS whose `aa` cannot do that gets a plain
+copy. Why: Electron's framework is one file of 206 MB. Compressed, the app takes 123 MB, not 247 MB,
+which is 29% of what 0.35.4 took. It launches no slower. On an 8 GB Mac, launched in turns with
+other apps, the chats showed after 881 ms against 928 ms for a plain copy. Launched back to back
+they showed after 493 ms against 495 ms.
+
+Cost: the install takes 0.7 s longer, and an app dragged from the DMG stays plain. Instead of: LZVN,
+the same size and 0.1 s slower at each launch in turns; LZFSE and zlib (`tar --hfsCompression`),
+0.07 s and 0.28 s slower again.
+
+### D-230: The page's first check-in and key database start with its code
+
+Status: Accepted 2026-12-11 in #568 (R-109). It adds to D-224.
+
+`client/src/main.tsx` sends the first check-in and opens the key database as the page's code starts,
+ahead of the first draw. `api.bootstrap` hands that answer to its first ask only, which stays at
+mount in `startChat`. Why: after a launch the draw takes 15 ms and the key database 30 ms to open,
+and the check-in waited for one after the other. In the desktop app, launched back to back, the
+chats show after 475 ms, not 516 ms, and in turns with other apps after 747 ms, not 795 ms. The
+channel's first tries come every 25 ms: its agent listens 115 ms after its start, and at 100 ms
+apart it waited for the second try.
+
+Cost: the page changes in every browser and was tried in Chromium only. Instead of: loading the
+signed-in layout's code early, which gained nothing (518 ms against 521 ms); and loading the Mac
+page before its window is built, which gained 25 ms alone and 5 ms beside this, and had `main.ts`
+do a window's work for its page by hand.
+
+### D-231: On macOS the app reads the newest release's version itself
+
+Status: Accepted 2026-12-11 in #568 (R-109). It changes D-183 and D-224.
+
+On macOS `checkForUpdates` fetches the release's `latest-mac.yml` with Electron's `net`, takes the
+version from its `version:` line (`feedVersion`) and compares it with its own (`laterVersion`). The
+install line then runs as before (D-183). `electron-updater` no longer loads there; Windows and
+Linux keep it, since it downloads and installs for them. Why: on macOS the library only read that
+one line, and once loaded it held 4 MB in the app's main process, 55 MB against 52 MB in five
+launches each.
+
+Cost: the feed's form is electron-builder's, so a change to its first lines needs `feedVersion`
+changed too. Only three plain numbers count as a version, so a pre-release would read as no answer.
+
+### D-232: The agent asks servers over `node:http`, loaded without an import
+
+Status: Accepted 2026-12-11 in #568 (R-109). It adds to D-224.
+
+`send` in `agent/api.ts` is the agent's one way to ask a server, over `node:http` and `node:https`,
+and no file of the agent calls `fetch`. The agent takes `node:http` from `process.getBuiltinModule`,
+as `http` in `agent/api.ts`, never through `import`. Why: an import reads every export of
+`node:http`, and three of them (`WebSocket`, `CloseEvent`, `MessageEvent`) load undici, Node's fetch
+library. On Electron's Node an idle process holds 12 MB, 13 MB after a request over `node:http`,
+18 MB once undici is loaded and 20 MB after one `fetch`; on Node 26 it holds 11, 15, 20 and 35 MB.
+The app's agent holds 21 MB at rest, not 23 MB, and run from source on Node 26 it holds 35 MB, not
+48 MB. A test loads the agent's code and fails when undici loads or a file calls `fetch`.
+
+Cost: `send` follows no redirect and reads no compressed answer; the server sends the agent neither.
+`getBuiltinModule` needs Node 22.3.
+
+### D-233: On macOS the page clears what it drew before the app's window hides
+
+Status: Accepted 2026-12-11 in #568 (R-109). It adds to D-179.
+
+A close makes the window clear at once, tells the page it is hidden, and hides the window 100 ms
+later. Told so, the page sets `visibility: hidden` on its root; shown again, it takes that off and
+gives the focus back to the element that had it. Why: what the page drew stays in the graphics
+process, and Chromium frees it only as a frame without it is drawn, which a hidden window never
+draws. With a chat open the app held 203 to 230 MB, 58 to 84 MB of it there; closed it holds 163 MB
+and 20 MB. On the list of chats it held 166 MB, and closed it holds 140 to 147 MB.
+
+Cost: a window shown again draws its page one or two frames later, 25 ms in the test. Hiding the
+app with Cmd+H frees nothing, since the page hears of it once the window is hidden. Not seen by
+eye: the test read the window's state, the page's focus and its scroll place, not the screen.

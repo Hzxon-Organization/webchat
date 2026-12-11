@@ -8,7 +8,8 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { test } from 'node:test';
 import { checkInEvery } from '../agent/client.ts';
-import { installSteps, launchdPlist, pathFrom, servicePath, systemdUnit } from '../agent/setup.ts';
+import { installSteps, launchdPlist, pathFrom, quickPath, servicePath, systemdUnit } from '../agent/setup.ts';
+import { waitFor } from './agentHelpers.ts';
 
 test('the login shell’s PATH is what stands between the markers, whatever the profile prints', () => {
   const noisy = 'Last login: Tue\nWelcome to nvm!\n__webchat_path__/opt/homebrew/bin:/usr/bin__webchat_path__\n';
@@ -20,6 +21,45 @@ test('the login shell’s PATH is what stands between the markers, whatever the 
 test('the service’s PATH ends with the installers’ folder, once', () => {
   assert.equal(servicePath('/usr/bin:/bin', '/home/ann'), '/usr/bin:/bin:/home/ann/.local/bin');
   assert.equal(servicePath('/home/ann/.local/bin:/usr/bin::', '/home/ann'), '/home/ann/.local/bin:/usr/bin');
+});
+
+test('the desktop app’s agent starts on the PATH of its last start, and takes the login shell’s once it answers (D-224)', { skip: process.platform === 'win32' }, async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-path-'));
+  const kept = path.join(home, 'path');
+  // A login shell that takes its time, as one with a long profile does.
+  const shell = path.join(home, 'shell');
+  await fs.writeFile(shell, '#!/bin/sh\n/bin/sleep 0.5\nprintf __webchat_path__/from/shell__webchat_path__\n', { mode: 0o755 });
+  const fromShell = servicePath('/from/shell', os.homedir());
+  const before = { PATH: process.env.PATH, SHELL: process.env.SHELL };
+  try {
+    process.env.SHELL = shell;
+    // A first start has no PATH kept, so it waits for the shell.
+    await quickPath(home);
+    assert.equal(process.env.PATH, fromShell);
+    assert.equal(await fs.readFile(kept, 'utf8'), fromShell);
+    assert.equal((await fs.stat(kept)).mode & 0o777, 0o600);
+
+    await fs.writeFile(kept, '/kept/bin');
+    const started = Date.now();
+    await quickPath(home);
+    assert.ok(Date.now() - started < 300, `it waited ${Date.now() - started} ms for the shell`);
+    assert.equal(process.env.PATH, '/kept/bin');
+    await waitFor('the shell’s PATH is kept for the next start', async () => (await fs.readFile(kept, 'utf8')) === fromShell);
+    assert.equal(process.env.PATH, fromShell, 'the shell’s PATH replaces the kept one');
+  } finally {
+    Object.assign(process.env, before);
+    await fs.rm(home, { recursive: true, force: true });
+  }
+});
+
+test('the agent loads without Node’s fetch library and never calls fetch, which holds megabytes of its memory (D-232)', async () => {
+  const repo = path.join(import.meta.dirname, '..');
+  // In a process of its own, since this one has used fetch.
+  const { stdout } = await promisify(execFile)(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', "await import('./agent/start.ts'); console.log(process.moduleLoadList.filter((m) => m.includes('undici')).length)"], { cwd: repo });
+  assert.equal(stdout.trim(), '0', 'a module of the agent loaded undici');
+  for (const file of await fs.readdir(path.join(repo, 'agent'))) {
+    if (file.endsWith('.ts')) assert.doesNotMatch(await fs.readFile(path.join(repo, 'agent', file), 'utf8'), /(await|return|void|[=(,>]) ?fetch\(/, `${file} calls fetch`);
+  }
 });
 
 test('a LaunchAgent runs the agent at login and again after it exits, or the updater every 15 minutes, with the saved PATH, and escapes what XML reserves', async () => {

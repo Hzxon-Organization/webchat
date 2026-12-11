@@ -28,13 +28,27 @@ export const debugPort = (port: string | undefined, packaged: boolean) => (!pack
 export const testPick = (dir: string | undefined, packaged: boolean) => (!packaged && dir && path.isAbsolute(dir) ? dir : undefined);
 
 /**
- * Why the app cannot reach its agent's socket, if it cannot. Electron's Node connects to a Unix
- * socket only by a path of at most 104 bytes (measured on macOS with Electron's Node 24), though
- * the agent's Node 26 listens on a longer one, so a long WEBCHAT_AGENT_HOME leaves the page deaf.
+ * Why the app cannot reach its agent's socket, if it cannot. Electron's Node reaches a Unix socket
+ * only by a path of at most 104 bytes, to listen or to connect (measured on macOS with Electron's
+ * Node 24), so with a long WEBCHAT_AGENT_HOME the app's own agent never starts, and the
+ * repository's, on Node 26, listens where the page cannot hear it.
  */
 export const socketProblem = (socket: string, platform: NodeJS.Platform) => {
   const bytes = Buffer.byteLength(socket);
   return platform !== 'win32' && bytes > 104 ? `The agent's socket, ${socket}, is ${bytes} bytes long, and this app reaches one of at most 104 bytes, so its page never hears its agent. Set WEBCHAT_AGENT_HOME to a shorter folder.` : undefined;
+};
+
+/**
+ * How a packaged app starts its agent, which the build puts in `resources`: one script on the app's
+ * own Electron as Node (D-224), on macOS its helper, which macOS gives no Dock icon. On Windows still
+ * a program with Node inside: as Electron the agent would have no console, and Windows would open
+ * one for each program it starts (K-151). `exe` is the app's own program.
+ */
+export const packagedAgent = (exe: string, resources: string, platform: NodeJS.Platform): { argv: string[]; env?: NodeJS.ProcessEnv } => {
+  if (platform === 'win32') return { argv: [path.join(resources, 'webchat-agent.exe'), 'desktop'] };
+  const helper = `${path.basename(exe)} Helper`;
+  const node = platform === 'darwin' ? path.join(exe, '..', '..', 'Frameworks', `${helper}.app`, 'Contents', 'MacOS', helper) : exe;
+  return { argv: [node, path.join(resources, 'webchat-agent.mjs'), 'desktop'], env: { ELECTRON_RUN_AS_NODE: '1' } };
 };
 
 /** Whether the window may go to the address, rather than stop. */
@@ -68,6 +82,12 @@ export const badgeCount = (title: string) => {
   const count = /^\((\d+)\) WebChat$/.exec(title)?.[1];
   return count ? Number(count) : undefined;
 };
+
+/** The version a release's `latest-mac.yml` names. Only three plain numbers count, since it becomes part of the install line's address (D-231). */
+export const feedVersion = (feed: string) => /^version: (\d+\.\d+\.\d+)$/m.exec(feed)?.[1];
+
+/** Whether release `a` is later than release `b`: 0.35.10 is later than 0.35.4. */
+export const laterVersion = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true }) > 0;
 
 /** What the window shows when the page does not load. Its link back is a navigation the window allows, so it needs no script. */
 export const offlinePage = (origin: string) =>

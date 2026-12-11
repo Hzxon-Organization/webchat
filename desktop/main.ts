@@ -1,16 +1,15 @@
 // WebChat's desktop app (R-077, D-168): one window that shows the page of the one WebChat its owner
 // runs, and the owner's coding agent inside. The window is locked down, since it shows a page from a
 // server: the rules are in policy.ts.
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, shell } from 'electron';
-import updater from 'electron-updater';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, session, shell } from 'electron';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { agentSocket } from '../agent/socket.ts';
+import { accountFile, agentSocket } from '../agent/socket.ts';
 import { AppAgent, repoTs } from './agent.ts';
 import { Channel } from './channel.ts';
-import { appOrigin, BACKGROUND, badgeCount, debugPort, mayBridge, mayNavigate, mayOpenWindow, mayUse, menu, offlinePage, opensOutside, pairingFor, socketProblem, testPick } from './policy.ts';
+import { appOrigin, BACKGROUND, badgeCount, debugPort, feedVersion, laterVersion, mayBridge, mayNavigate, mayOpenWindow, mayUse, menu, offlinePage, opensOutside, packagedAgent, pairingFor, socketProblem, testPick } from './policy.ts';
 
 // For work on the app, a local server; a packaged app ignores it.
 const origin = appOrigin(process.env.WEBCHAT_DESKTOP_URL, app.isPackaged);
@@ -30,10 +29,10 @@ const socket = () => process.env.WEBCHAT_SOCKET ?? agentSocket(home);
 const unreachable = socketProblem(socket(), process.platform);
 if (unreachable) console.error(unreachable);
 const agent = new AppAgent({
-  // The release's agent program for this system, which the build puts beside the app; for work on the app, the repository's.
-  argv: app.isPackaged ? [path.join(process.resourcesPath, process.platform === 'win32' ? 'webchat-agent.exe' : 'webchat-agent'), 'desktop'] : [...repoTs(repo), path.join(repo, 'agent', 'index.ts'), 'desktop'],
+  // The release's agent, which the build puts beside the app; for work on the app, the repository's.
+  ...(app.isPackaged ? packagedAgent(process.execPath, process.resourcesPath, process.platform) : { argv: [...repoTs(repo), path.join(repo, 'agent', 'index.ts'), 'desktop'], cwd: repo }),
   socket,
-  cwd: app.isPackaged ? undefined : repo,
+  account: accountFile(home),
 });
 
 // Where the window was, so it opens there again.
@@ -91,7 +90,15 @@ function open() {
     // On macOS closing only hides the window, so the agent and the alerts go on until Quit (D-179).
     if (process.platform === 'darwin' && !quitting) {
       event.preventDefault();
-      window.hide();
+      // The page clears what it drew first, behind a clear window: hidden, Chromium frees none of
+      // it, 20 MB and more (D-233).
+      window.setOpacity(0);
+      window.webContents.send('webchat:shown', false);
+      setTimeout(() => {
+        if (window.isDestroyed()) return;
+        window.hide();
+        window.setOpacity(1);
+      }, 100);
     }
   });
   void window.loadURL(origin).catch(() => undefined);
@@ -100,29 +107,40 @@ function open() {
 // The update feed is the GitHub release's (R-084, D-183). On macOS the app downloads nothing:
 // Squirrel.Mac may refuse a release whose ad-hoc signature differs (K-99), so the owner's yes runs
 // that release's install line, which replaces ~/Applications/WebChat.app, and the app restarts.
-const { autoUpdater } = updater;
-autoUpdater.autoDownload = process.platform !== 'darwin';
+// Elsewhere a library downloads and installs it. It loads at the first check, after the page: its
+// 158 modules would hold the window back (D-224).
+const updater = async () => (await import('electron-updater')).default.autoUpdater;
 const releases = 'https://github.com/Hzxon-Organization/webchat/releases';
 const installed = path.join(os.homedir(), 'Applications', 'WebChat.app');
 
 async function checkForUpdates(asked: boolean) {
   const say = async (message: string, buttons = ['OK']) => (await dialog.showMessageBox({ message, buttons, defaultId: 0, cancelId: buttons.length - 1 })).response === 0;
   let failure = '';
-  const result = await autoUpdater.checkForUpdates().catch((error: Error) => {
+  const failed = (error: Error) => {
     console.error(error);
     // electron-updater's message can carry a stack and the whole feed after its first line.
     failure = error.message.split('\n')[0];
-  });
-  if (!result?.isUpdateAvailable) {
-    if (asked) await say(result ? `You have the newest WebChat, ${app.getVersion()}.` : `WebChat could not check its releases on GitHub: ${failure}`);
-    return;
-  }
-  const { version } = result.updateInfo;
+    return undefined;
+  };
+  // With nothing to install, only an owner who asked hears so.
+  const none = async (checked: unknown) => {
+    if (asked) await say(checked ? `You have the newest WebChat, ${app.getVersion()}.` : `WebChat could not check its releases on GitHub: ${failure}`);
+  };
   if (process.platform !== 'darwin') {
+    const autoUpdater = await updater();
+    const result = await autoUpdater.checkForUpdates().catch(failed);
+    if (!result?.isUpdateAvailable) return none(result);
     await result.downloadPromise;
-    if (await say(`WebChat ${version} is ready. It installs when you quit.`, ['Restart now', 'Later'])) autoUpdater.quitAndInstall();
+    if (await say(`WebChat ${result.updateInfo.version} is ready. It installs when you quit.`, ['Restart now', 'Later'])) autoUpdater.quitAndInstall();
     return;
   }
+  // macOS only asks which release is the newest, and its feed says so in one line. The library that
+  // reads the feed elsewhere holds 4 MB once it is loaded (D-231).
+  const version = await net
+    .fetch(`${releases}/latest/download/latest-mac.yml`)
+    .then(async (answer) => feedVersion(await answer.text()) ?? Promise.reject(new Error(`the Mac feed named no version (HTTP ${answer.status})`)))
+    .catch(failed);
+  if (!version || !laterVersion(version, app.getVersion())) return none(version);
   if (!(await say(`WebChat ${version} is out. You have ${app.getVersion()}.`, ['Update and restart', 'Later']))) return;
   // The install line puts the app only in ~/Applications, so an app elsewhere gets the release's page.
   if (!app.getPath('exe').startsWith(installed + path.sep)) return void shell.openExternal(`${releases}/tag/v${version}`);
@@ -224,9 +242,11 @@ if (first) void app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_contents, permission, grant, details) => grant(mayUse(permission, details.requestingUrl, origin)));
   session.defaultSession.setPermissionCheckHandler((_contents, permission, requestingOrigin) => mayUse(permission, requestingOrigin, origin));
   open();
+  // The page comes first: an agent that starts beside it takes the processor and the server from its load (D-224).
+  await new Promise<void>((resolve) => main!.webContents.once('did-stop-loading', () => resolve()));
   channel.open();
   await agent.start();
   // Elsewhere an update downloads and installs on the next quit; on macOS the owner is asked.
   if (app.isPackaged && process.platform === 'darwin') await checkForUpdates(false);
-  else if (app.isPackaged) await autoUpdater.checkForUpdatesAndNotify().catch((error: unknown) => console.error(error));
+  else if (app.isPackaged) await (await updater()).checkForUpdatesAndNotify().catch((error: unknown) => console.error(error));
 });

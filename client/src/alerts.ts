@@ -1,5 +1,6 @@
 // In-page alerts: sounds made with Web Audio (no audio files), the tab title, the favicon dot,
 // and the app badge of an installed app.
+import { desktopApp } from './push';
 
 const SOUND_KEY = 'webchat.sound';
 
@@ -30,13 +31,27 @@ function unlock() {
   const ctx = audio();
   if (ctx && ctx.state !== 'running') void ctx.resume();
 }
-for (const event of ['pointerdown', 'keydown', 'touchstart'] as const) {
-  window.addEventListener(event, unlock, { capture: true });
+// The desktop app's audio is never locked. There the context runs only around a sound: left running,
+// it keeps its audio thread and the system's output going, a second of processor time a minute for
+// as long as the page lives (D-226). A browser's stays as it was: whether Safari starts a context
+// again without a click is not tried (K-150).
+let rest: ReturnType<typeof setTimeout> | undefined;
+if (!desktopApp) {
+  for (const event of ['pointerdown', 'keydown', 'touchstart'] as const) {
+    window.addEventListener(event, unlock, { capture: true });
+  }
 }
 
 function tone(frequency: number, start: number, duration: number, volume: number) {
   const ctx = audio();
   if (!ctx) return;
+  if (desktopApp) {
+    clearTimeout(rest);
+    void ctx.resume().then(() => {
+      clearTimeout(rest);
+      rest = setTimeout(() => void ctx.suspend(), 5000);
+    });
+  }
   const oscillator = ctx.createOscillator();
   const gain = ctx.createGain();
   oscillator.type = 'sine';

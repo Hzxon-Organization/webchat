@@ -50,6 +50,9 @@ export async function newPipe(home: string) {
   return name;
 }
 
+/** The agent's account, which it has once it is paired. The desktop app starts none before (D-227). */
+export const accountFile = (home: string) => path.join(home, 'laptop', 'account.json');
+
 /** Whether a keyholder answers on the socket, and proves itself when its key is known: a file nobody listens on is stale. */
 export const answers = (socket: string) =>
   new Promise<boolean>((resolve) => {

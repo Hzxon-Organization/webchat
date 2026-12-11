@@ -78,7 +78,8 @@ export default function connectTests(w: World) {
     await room.listen(path.join(w.home, 'connector', 'keyholder.sock'), terminal);
     const run = await sh(process.execPath, ['--import', import.meta.resolve('tsx'), fileURLToPath(new URL('../agent/index.ts', import.meta.url)), 'connect'], {
       cwd: folder,
-      env: { PATH: '/usr/bin:/bin', HOME: path.join(w.home, 'connector'), WEBCHAT_AGENT_HOME: path.join(w.home, 'connector'), WEBCHAT_SOCKET: path.join(w.home, 'connector', 'keyholder.sock') },
+      // On Electron's Node, where CI runs these tests too (K-149), a program started without the last one opens as an app.
+      env: { PATH: '/usr/bin:/bin', HOME: path.join(w.home, 'connector'), WEBCHAT_AGENT_HOME: path.join(w.home, 'connector'), WEBCHAT_SOCKET: path.join(w.home, 'connector', 'keyholder.sock'), ...(process.versions.electron && { ELECTRON_RUN_AS_NODE: '1' }) },
     }).finally(() => room.close());
     assert.match(run.stdout, /Asked your agent's owner to connect acme\/app/);
     await nothing('a typed connect marks nothing');

@@ -131,8 +131,10 @@ export class Plugin {
   private nudge?: AbortController;
   /** What runs and turns load from the owner's Claude setup, as they chose, and what the last one loaded (R-039). Kept on disk. */
   private setup: { choice: SetupChoice; applied?: SetupChoice & { at: number }; asks?: Record<string, Asked>; spaces?: string; commands?: Record<string, string[]> } = { choice: { claudeMd: false, skills: [], noAttribution: false } };
-  /** The harnesses as the laptop last had them, found again every minute. */
+  /** The harnesses as the laptop had them at the last look. */
   private harnesses: HarnessInfo[] = [];
+  /** The PATH of the last look for them. */
+  private lookedOn?: string;
   private readonly bench: Bench;
   /** Its own clone of each repository, which holds the keys: nothing else here fetches or pushes. */
   private readonly keep: Keep;
@@ -324,6 +326,7 @@ export class Plugin {
 
   /** Looks for the harnesses again, which hands a new adapter the owner's choice. */
   private async refreshHarnesses() {
+    this.lookedOn = process.env.PATH;
     this.harnesses = await this.bench.harnesses();
   }
 
@@ -466,10 +469,15 @@ export class Plugin {
         void this.sendAsks().catch(log);
       }, SYNC_INTERVAL_MS),
       setInterval(() => {
-        void this.refreshHarnesses().then(() => this.updateLevel()).then(() => this.pollPulls()).catch(log);
+        void this.updateLevel().then(() => this.pollPulls()).catch(log);
         void this.conversations!.sweep().catch(log);
         this.permits!.sweep(new Set([...this.watched, ...this.plans].flatMap((p) => (p.session ? [p.session] : []))));
+        // The desktop app's agent starts on the PATH of its last start, and the login shell's comes a moment after its first look (D-224).
+        if (process.env.PATH !== this.lookedOn) void this.refreshHarnesses().catch(log);
       }, 60_000),
+      // Settings and a pairing look for the harnesses themselves, so this look only notices one that came or went.
+      // Each look starts every harness's own programs, so it is not every minute's (D-224).
+      setInterval(() => void this.refreshHarnesses().catch(log), 10 * 60_000),
     ];
     const every = () => {
       if (this.busy().length) this.lastWork = Date.now();
@@ -1424,6 +1432,8 @@ export class Plugin {
    */
   private async talker(teammate = false) {
     if (teammate && this.setup.choice.noTalk) return undefined;
+    // The last look may be ten minutes old (D-224), and a login that changed since must count now (D-182).
+    if (teammate) await this.refreshHarnesses();
     for (const harness of this.linkedHarnesses()) {
       if (harness.offers.knobs.includes('talk') && !(teammate && harness.subscription !== false) && !(await this.harnessRefusal(harness))) return harness;
     }

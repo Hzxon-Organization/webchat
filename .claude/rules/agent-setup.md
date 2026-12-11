@@ -30,11 +30,16 @@ Each line is a constraint the code cannot state on its own. The number names the
 docs/decisions.md that explains it.
 
 - An agent is a member account that never makes keys. It runs as its owner, in one process, and its files stay in `WEBCHAT_AGENT_HOME` (`~/.webchat`) with mode 700, behind one `watch.lock` (D-085, D-094, D-166).
-- `startAgent` in `agent/start.ts` is the whole agent, callable without the login service: the desktop app runs it as `webchat-agent desktop`, a child process, since Electron's Node is not 26 (D-166, D-168).
+- The agent asks a server only through `send` in `agent/api.ts`, never `fetch`, and takes `node:http` from `http` there, never by `import`: either loads Node's fetch library, which holds megabytes of its memory (D-232).
+- `startAgent` in `agent/start.ts` is the whole agent, callable without the login service: the desktop app runs it as the script's `desktop` command, a child process on the app's own Electron as Node (D-166, D-168, D-224).
 - The desktop app hands its agent a pairing code in `WEBCHAT_PAIRING`, never in the arguments, and `desktop` deletes it before any harness starts (D-168).
+- `desktop` also deletes `ELECTRON_RUN_AS_NODE` before any harness starts: an Electron app a harness started would run as Node (D-224).
+- The agent's code also runs on Electron's Node, which is 24 while `engines` says 26, with BoringSSL for OpenSSL. So `checks` runs every test file that imports `agent/` there too: a test that starts `process.execPath` with an environment of its own passes `ELECTRON_RUN_AS_NODE` on, or the child opens as an app (D-224, K-149).
+- `desktop` starts on the PATH of its last start, kept in `<home>/path`, and takes the login shell's once it answers. Never make its start wait for the shell again: that took 2 seconds (D-224).
 - Only `desktop` reads its stdin, as folder picks from the app (`picks`); no harness inherits it, since each gets pipes of its own (D-177).
 - `desktop` exits when its stdin ends, which is the app gone even if killed: a leftover agent holds the keyholder's socket, so the app's next agent never starts (D-168).
 - `agentSocket` in `agent/socket.ts` is where the agent and the desktop app both look for the agent; on Windows it is a named pipe, which `Room.listen` neither creates a folder for nor chmods (D-168).
+- `accountFile` in `agent/socket.ts` is where a paired agent keeps its account, `account.json` in `Plugin`'s `dataDir`. The desktop app starts its agent only once that file exists, so the two never move apart (D-227).
 - On Windows the pipe's name and key live in `<home>/pipe`, new at each start (`newPipe`). Read the name at each connection, never once, and never derive it from anything another account knows (D-215).
 - A hello carries a nonce, and a client heeds only a keyholder whose `proof` matches the pipe's key (`proves`). The agent writes nothing on a connection before its hello (D-215).
 - `startAgent` is the one host of `Plugin`, and sets umask 077; `plugin.ts` never names a harness or a command of its host (D-141).

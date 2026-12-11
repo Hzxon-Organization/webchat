@@ -1,19 +1,18 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { UserDTO } from '../../shared/types';
 import { ApiError } from './api';
 import { sessionExpired, signOut, startChat } from './chat';
 import { AuthScreen } from './components/AuthScreen';
 import { UnlockScreen } from './components/UnlockScreen';
 import styles from './components/Auth.module.css';
-
-// The chats load only once the server knows the session, so a first visit downloads the sign-in screen
-// alone; for a signed-in visit the download overlaps the decryption (D-181).
-const loadChats = () => import('./ChatLayout');
-const SignedIn = lazy(loadChats);
-
-type Phase = 'loading' | 'signed-out' | 'locked' | 'signed-in' | 'error';
+import { lazily } from './lazily';
 
 const loading = <p className={styles.centered}>Loading…</p>;
+// The chats load only once the server knows the session, so a first visit downloads the sign-in screen
+// alone; for a signed-in visit the download overlaps the decryption (D-181).
+const SignedIn = lazily(() => import('./ChatLayout').then((m) => m.default), loading);
+
+type Phase = 'loading' | 'signed-out' | 'locked' | 'signed-in' | 'error';
 
 export function App() {
   const [phase, setPhase] = useState<Phase>('loading');
@@ -22,7 +21,7 @@ export function App() {
 
   const start = useCallback(() => {
     setPhase('loading');
-    startChat(() => setPhase('signed-out'), () => void loadChats())
+    startChat(() => setPhase('signed-out'), () => void SignedIn.load())
       .then((result) => {
         if (result.status === 'locked') {
           setLockedUser(result.me);
@@ -63,9 +62,5 @@ export function App() {
       </div>
     );
   }
-  return (
-    <Suspense fallback={loading}>
-      <SignedIn />
-    </Suspense>
-  );
+  return <SignedIn />;
 }

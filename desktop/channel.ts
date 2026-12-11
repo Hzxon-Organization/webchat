@@ -13,6 +13,7 @@ export class Channel {
   private timer?: NodeJS.Timeout;
   private stopped = false;
   private next = 1;
+  private misses = 0;
 
   /** `heard` takes each notification of the agent, and `closed` when the connection ends. */
   constructor(private readonly options: { socket: () => string; heard: (method: string, params: unknown) => void; retryMs?: number }) {}
@@ -53,9 +54,15 @@ export class Channel {
       // readline passes on its socket's error, such as no agent on the socket yet; the close below retries.
       .on('error', () => undefined);
     socket.on('error', () => undefined).once('close', () => {
-      if (this.socket === socket) this.options.heard('closed', undefined);
+      if (this.socket === socket) {
+        this.options.heard('closed', undefined);
+        this.misses = 0;
+      }
       this.socket = undefined;
-      if (!this.stopped) this.timer = setTimeout(() => this.open(), this.options.retryMs ?? 2000);
+      // The app's own agent listens about 115 ms after the app starts it, so for two seconds the tries
+      // come every 25 ms: at 100 ms apart it waited for the second one (D-224, D-230).
+      const retry = this.options.retryMs ?? 2000;
+      if (!this.stopped) this.timer = setTimeout(() => this.open(), this.misses++ < 80 ? Math.min(retry, 25) : retry);
     });
   }
 

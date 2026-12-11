@@ -15,12 +15,18 @@ trap 'rm -rf "$tmp"' EXIT
 
 case "$(uname -s)-$(uname -m)" in
   Darwin-arm64)
-    curl -#fL -o "$tmp/WebChat.dmg" "$base/WebChat-$version-arm64.dmg"
-    hdiutil attach -quiet -nobrowse -readonly -mountpoint "$tmp/mnt" "$tmp/WebChat.dmg"
+    curl -#fL -o "$tmp/WebChat.tar.xz" "$base/WebChat-$version-arm64.tar.xz"
+    # The system's tar reads xz by itself; one from Homebrew ahead of it in the PATH needs an xz program.
+    /usr/bin/tar -xf "$tmp/WebChat.tar.xz" -C "$tmp"
     # A copy over an older app would merge the two bundles.
     rm -rf "$dir/WebChat.app"
-    cp -R "$tmp/mnt/WebChat.app" "$dir/"
-    hdiutil detach -quiet "$tmp/mnt"
+    # Copied, not moved: the files as tar wrote them hold 12 MB of room they do not use. The system's aa
+    # stores the copy compressed, at half the room and no cost to a launch (D-229); a macOS whose aa
+    # cannot gets a plain copy.
+    { /usr/bin/aa archive -a raw -d "$tmp" -subdir WebChat.app | /usr/bin/aa extract -afsc lzbitmap -afsc-all -d "$dir"; } 2>/dev/null || {
+      rm -rf "$dir/WebChat.app"
+      cp -R "$tmp/WebChat.app" "$dir/"
+    }
     echo "Installed WebChat $version in $dir. Open it from Launchpad or Spotlight."
     ;;
   Linux-x86_64)

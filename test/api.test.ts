@@ -17,6 +17,8 @@ describe('The request helper in client/src/api.ts', () => {
     sync: (input: unknown) => Promise<unknown>;
     logout: () => Promise<void>;
     sendMessage: (conversationId: number, input: unknown) => Promise<unknown>;
+    bootstrap: () => Promise<unknown>;
+    bootstrapEarly: () => void;
   };
   let ApiError: new (...args: never[]) => Error & { status: number };
   const originalFetch = globalThis.fetch;
@@ -63,6 +65,25 @@ describe('The request helper in client/src/api.ts', () => {
   test('a 204 has no body and resolves to nothing', async () => {
     answerWith({ status: 204, body: null });
     assert.equal(await api.logout(), undefined);
+  });
+
+  test('the first check-in may leave before anyone asks, and answers the first ask only (D-230)', async () => {
+    let sent = 0;
+    globalThis.fetch = async () => (sent++, new Response('{"cursor":1}', { status: 200 }));
+    api.bootstrapEarly();
+    assert.equal(sent, 1);
+    assert.deepEqual(await api.bootstrap(), { cursor: 1 });
+    assert.equal(sent, 1, 'the ask took the early answer');
+    await api.bootstrap();
+    assert.equal(sent, 2, 'a later ask goes to the server');
+  });
+
+  test('an early check-in that fails tells the first ask, and is no unhandled rejection before it', async () => {
+    answerWith({ status: 401, body: '{"error":"Sign in."}' });
+    api.bootstrapEarly();
+    // It fails here with no one listening, which would end this run were it unhandled.
+    await new Promise((resolve) => setImmediate(resolve));
+    await assert.rejects(api.bootstrap(), (error: unknown) => error instanceof ApiError && error.status === 401);
   });
 
   test('a send that never gets an answer fails after a minute, and the next send in its chat goes out (K-32)', async (t) => {

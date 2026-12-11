@@ -77,7 +77,8 @@ describe('the lab of a run that browses (R-046)', darwin, () => {
     }
   });
 
-  test('its dev server binds and reaches only the run ports, writes only the folder, and reads no secret', async () => {
+  // Its probe is this test's own program. On Electron's Node (K-149) that is the repository's Electron, which the lab's sandbox does not let it load.
+  test('its dev server binds and reaches only the run ports, writes only the folder, and reads no secret', { skip: !!process.versions.electron && 'the probe cannot run on the repository’s Electron' }, async () => {
     own.close();
     const probe = path.join(work, 'probe.mjs');
     const otherPort = (other.address() as AddressInfo).port;

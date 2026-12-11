@@ -584,6 +584,8 @@ export default function serveTests(w: World) {
         assert.deepEqual(await carolAsks('@Claude Code and now?'), { ran: [], heard: [] });
         await setup(w.alice, direct, { ...chosen, off: [] });
         restoreAuth();
+        // Back on her subscription, the very next mention runs nothing, though the agent last looked a moment ago (D-182, D-224).
+        assert.deepEqual(await carolAsks('@Claude Code and on her plan again?'), { ran: [], heard: [] });
         await w.alice.sync();
 
         // Her own setup (D-157) is off at first, so a question she typed runs restricted all the same.

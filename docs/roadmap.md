@@ -421,6 +421,32 @@ new folder by cloning: the owner clones a project's repository on a laptop from 
 
 Done when: cloning works from the window, signed, and the rules files name the new fields.
 
+### R-110: A closed desktop window gives up its page
+
+Status: Idea. Measured on 2026-12-11 on macOS (#568). Nothing is built.
+
+Why: on a Mac the app lives on with its window closed (D-179), and that is how it spends most of a
+day. With a chat open, 0.35.4 then held 230 MB, and since D-233 the app holds 163 MB. With its
+window destroyed it held 99 to 105 MB: the page's process is gone, the graphics process holds
+21 MB, the main process 51 to 55 MB, the network process 8 MB and the agent 19 MB. Nothing else
+that was measured takes the app under half of the old one's memory.
+
+What it costs: the page is what alerts while the window is closed (D-179); whether Web Push
+reaches the desktop app was not checked. So the main process would hold `GET /api/events` with the
+session's cookie and build a hidden page at a ring, which checks in, alerts, sets the badge and
+goes again once idle. A ring comes at every change of the account's fingerprint, also when a
+teammate comes or goes, so how often a page would be built has to be counted first. A page built
+hidden must know so before its first check-in, or it counts as looked at. A reopened window shows
+its page about as late as a launch does, and the open chat, its scroll place and an unsent draft
+must outlive the page.
+
+Scope: the owner's call first, whether the app in the Dock is worth these costs. Then the window
+is destroyed on a close only when the page allows the unload, the main process holds the stream,
+and the page keeps what a reopened window needs.
+
+Done when the app holds under 115 MB a minute after its window closed, a message to it alerts
+within 2 seconds, and a reopened window shows the chat that was open.
+
 ## Known issues
 
 ### K-99: The Mac desktop app may not update itself
@@ -484,6 +510,138 @@ a limit per username on sign-in.
 
 Done when a check on the owner's server says what `req.ip` holds, and the limits follow.
 
+### K-150: In a browser the page's audio context runs for as long as the tab lives
+
+Status: Idea. Found on 2026-12-11 while measuring the desktop app at rest (#568, D-226).
+
+Why: the page makes its audio context at the first click or sound and never stops it. A running
+context keeps an audio thread and the system's output going. In the desktop app that was about one
+second of processor time a minute, most of what the app used at rest, and on a phone it costs
+battery. D-226 suspends it between sounds in the desktop app only: a browser locks audio until a
+click, and nobody has tried whether Safari and an iPhone start a suspended context again without
+one.
+
+Scope: suspend the context between sounds in browsers too, and keep the first click's unlock. Try a
+message and an urgent message in Safari on a Mac and on an iPhone, in a tab and from the home
+screen, with the page in view, and again after a call or another app has interrupted its audio.
+WebKit's tracker has reports of a `resume()` that never settles after such a break (bugs 281566 and
+273511, not read in full), so keep a click able to start the context again.
+
+Done when the context is suspended at rest in every browser, and both sounds still play in Safari
+and on an iPhone.
+
+### K-151: On Windows the desktop app's agent is still a program with Node inside
+
+Status: Idea. Not yet confirmed: it needs a Windows machine. Found on 2026-12-11 from Node's and
+libuv's documentation, while the agent moved onto Electron's Node elsewhere (#568, D-224).
+
+Why: on macOS and Linux the app runs its agent on its own Electron as Node. On Windows that agent
+would have no console, so Windows would open a console window for each program it starts, such as
+git and the harnesses. So the Windows app still ships `webchat-agent.exe`, and its download did not
+shrink. The app also starts that program without `windowsHide`, so it may show a console window of
+its own today.
+
+Measured on GitHub's Windows runner on 2026-12-11 (#568): the agent's program is 101 MB of the
+app's 427 MB. Packed whole by 7-Zip at its highest level the app is 117 MB, and 93 MB without that
+program, where the installer is 141 MB. The installer packs each file alone, so that an update
+downloads only the files that changed (`differentialPackage`). Half of 0.35.4's installer is 75 MB,
+so Electron alone stays over half on Windows.
+
+Scope: on a Windows machine, see which windows the app's agent and the programs it starts open.
+Start the agent hidden. Then move it onto Electron, with every program it starts hidden too.
+
+Done when the Windows app ships no second Node and opens no console window.
+
+### K-152: A packaged desktop app opens a DevTools port when its command line asks
+
+Status: Idea. Found on 2026-12-11 while measuring the app (#568): a packaged copy started with
+`--remote-debugging-port=9334` answered on that port.
+
+Why: D-178 says a packaged app never opens a DevTools port, since it holds the owner's keys, and
+`debugPort` in `policy.ts` keeps `WEBCHAT_DESKTOP_DEBUG_PORT` from one. Chromium reads the switch
+itself, though. So a program of the owner that starts the app with it can read every chat the page
+has open, with no password.
+
+Scope: a packaged app removes `remote-debugging-port` and `remote-debugging-pipe` from its command
+line before it is ready. Node's `--inspect` opens too: a packaged copy started with
+`--inspect=9231` answered there on 2026-12-11, and that port runs code in the main process. A fuse
+governs it.
+
+Done when a packaged app started with either switch opens no port, and the desktop job checks it.
+
+### K-153: An empty `claude.json` stops the agent at every start
+
+Status: Idea. Found on 2026-12-11 while measuring the desktop app (#568): a test agent that was
+killed left `runner/laptop/claude.json` empty. From then on the agent quit at each start with
+"Unexpected end of JSON input", and the app's second try ended the same way.
+
+Why: `writeSettings` in `agent/claude.ts` writes the plugin's settings file in place, so a kill or a
+power cut during the write leaves it empty or cut short. `sandboxProblem` takes a missing file as
+`{}`, but one that does not parse throws, and nothing catches that at start. The owner sees an agent
+that never comes online, and nothing says why.
+
+Scope: write the file through `writeState` in `agent/pluginFiles.ts`, which exists for this. Decide
+what a settings file that does not parse means for the sandbox check: write it anew, or say so.
+
+Done when an agent whose `claude.json` is empty or cut short starts, and a test shows it.
+
+### K-154: The Linux desktop app packs with gzip on AppImage's old runtime
+
+Status: Idea. Not yet confirmed: it needs a Linux desktop. Found on 2026-12-11 in electron-builder's
+source, while the app's downloads were cut (#568).
+
+Why: the AppImage is 124 MB, the largest of the three downloads, and nearly all of it is Electron.
+electron-builder packs it with gzip on its old runtime, which starts only where `libfuse2` is
+installed. Its newer runtime needs no such library and packs with zstd, which is smaller and unpacks
+faster at each launch. electron-builder 26.18.0 still calls that runtime a beta
+(`toolsets.appimage`).
+
+Measured on GitHub's Linux runner on 2026-12-11 (#568), from the app's 282 MB unpacked. As now,
+with gzip, it is 124 MB and unpacks whole on one core in 1.2 s. With zstd at level 22 in blocks of
+1 MB it is 105 MB and unpacks in 0.5 s. With xz in blocks of 1 MB it is 97 MB and unpacks in 3.3 s.
+As a `.tar.xz` it is 89 MB, where half of 0.35.4's 174 MB is 87 MB. An install line could unpack
+that, but the app would then take 282 MB on disk, not 124 MB, and need an update of its own, since
+electron-updater updates only an AppImage.
+
+Scope: on a Linux desktop, build with `toolsets.appimage` and compare the size, the launch and an
+update in place. `appImage.compression: xz` on the old runtime packs smaller still, but an AppImage
+unpacks what it reads at each launch, and xz unpacks several times slower than gzip.
+
+Done when the Linux download is measured both ways and the smaller one that launches no slower
+ships, or a measurement shows nothing to gain.
+
+### K-155: After a quit that a sending message held back, closing the window quits the app
+
+Status: Idea. Not yet confirmed: read from `desktop/main.ts` on 2026-12-11 (#568). The first half
+was seen: a quit while the page held `beforeunload` left the app running.
+
+Why: on macOS closing the window only hides it, so the agent and the alerts go on (D-179). The app
+tells a close from a quit by `quitting`, which `before-quit` sets and nothing clears. The page
+refuses to unload while a message is going out, and that quit never happens. From then on the red
+button closes the window for good, and the app quits with it.
+
+Scope: clear `quitting` when the page refuses the unload, or set it only once the quit is certain.
+
+Done when a window closed after a refused quit only hides, and a test or a try in the app shows it.
+
+### K-156: Each size and weight of the system font holds 1 MB in the desktop app's page
+
+Status: Idea. Measured on 2026-12-11 in the desktop app on macOS (#568). Not checked in Chrome,
+in Safari, or on Windows and Linux.
+
+Why: the page's font is `system-ui`, on a Mac the variable font San Francisco. For each size and
+weight of it that the page has drawn, Chromium holds two blocks of 448 KB and 320 KB, about 1.1 MB
+of the process. The list of chats alone draws 11 such pairs. Its process holds 46 MB, 35 MB with
+one size and weight for everything, 37 MB with four weights in one size and 42 MB with eight sizes
+in one weight. Helvetica Neue in the same sizes and weights holds 37 MB. `font-optical-sizing: none`
+changes nothing, and `-apple-system` and `SF Pro Text` only fall back to another font in Chromium.
+
+Scope: the owner's call, since it changes how the app looks. Either fewer pairs, where 10 px in 500
+and 600 and 12 px in 600 beside 12.24 px in 700 are near ones, or a named font on a Mac. Measure in
+Chrome and Safari first: the page is the same in a browser.
+
+Done when the list of chats draws at most 6 pairs, or the owner decides the type stays.
+
 ## Open questions
 
 ### Q-2: One community per deployment?
@@ -521,6 +679,60 @@ place where a request waits? Or does Add Member, which already finds anyone on t
 cover it, so the design drops the code?
 
 Done when the owner picks one, and the design or a new R-item follows.
+
+### Q-10: Should the desktop app leave Electron to get below its floor?
+
+Status: Idea. Asked on 2026-12-11, after #568 took what Electron allows (D-224).
+
+Why: the goal was an app half as heavy and twice as fast. The download is half on macOS, the app on
+disk is under a third as the install line stores it (D-229), and the agent, the chats after a reload
+and each pane come in less than half the time. Two numbers stop short. Memory at rest went from 156
+MB to 143 MB. The chats show 0.48 s after a launch that follows another, where they took 0.84 s, and
+0.75 s after a launch in turns with other apps, where they took 1.26 s (D-230).
+
+What stands in the way: Electron itself. Its four processes hold 120 MB of the 143 MB, and the agent
+the rest. The page's code is not what weighs: at rest its JS heap is 3.4 MB. What it shows weighs
+more, as the figures for each process say below. On the test machine an empty Electron window, which shows one line of
+text, holds 84 MB, more than half of the old app's memory. It shows that line 0.37 s after a launch
+that follows another, and 0.8 to 1.0 s after one in turns with other apps.
+
+The question: is that floor fine, or is half worth a shell on each system's own web view, such as
+Tauri? Such a shell is a few MB, but the agent then needs its own Node again, and the page would
+have to be tried in three web views: notifications, the service worker and where the keys are kept.
+
+Tried on macOS on 2026-12-11, with a window of 110 lines around the system's WKWebView and the same
+account: it does not reach half either. The chats show 0.50 s after a launch that follows another,
+where this app takes 0.47 s, and 1.32 s after one in turns with other apps, where this app takes
+0.97 s. At rest it holds 90 MB with no agent, where Electron's four processes hold 145 MB, so with
+the agent's own Node it would hold about 117 MB against the old app's 173 MB. Only the size is far
+under half. The page also needs work there. WebKit keeps the keys a page stores under a master key
+from the Keychain, and in a rebuilt shell the page's unlock hung there until the shell handed WebKit
+a key of its own. A service worker's registration has no `pushManager`, which the page calls when a
+session has ended.
+
+Also measured on 2026-12-11, with no agent, where the app held 146 MB: with Chromium's
+`--in-process-gpu` it held 134 MB, and with its network service inside the main process
+(`--enable-features=NetworkServiceInProcess2`) 135 MB. Chromium supports neither on a desktop: a
+graphics fault would then end the app, and the network code would run outside its sandbox. Low-end
+device mode gave 142 MB and `--disable-gpu` 206 MB. None of the four is in the app.
+
+Process by process, 30 s after a launch on 2026-12-11, the app held 170 MB and the empty window
+83 MB: the page's process 46 MB against 17 MB, the graphics process 40 MB against 19 MB, the main
+process 52 MB against 40 MB, the network process 9 MB against 7 MB, and the agent 23 MB. A full
+garbage collection and a memory warning freed nothing. In the page's process the difference is
+mostly fonts (K-156). In the graphics process it is what the page drew: 23 MB for the list of chats
+in a window of 1280 by 860 points on a 2x screen. With a chat open the app holds 203 MB, and up to
+230 MB after scrolling, 58 to 84 MB of it in the graphics process;
+`--force-gpu-mem-available-mb=64` changed nothing. A closed window now lets that go (D-233), and the
+agent holds 21 MB (D-232). R-110 holds the one measured way under half: a closed window without
+its page, 99 to 105 MB.
+
+Half of the memory is out of reach for any shell that shows the page in a web view: the web view
+with this page holds 90 MB or more, the agent's Node 21 MB, and half of the old app is 78 to 90 MB.
+On Linux and Windows the downloads are 124 MB and 141 MB, where half is 87 MB and 75 MB; K-154 and
+K-151 hold what could still come off there.
+
+Done when the owner picks one, and a new R-item follows if the shell changes.
 
 ## Dropped
 
@@ -892,3 +1104,5 @@ Done when: `npm audit` reports no picomatch advisory.
 | K-133: A run's report reaches its owner whole, in the pane and on the chat's run card, in as many messages as it takes, and a message box keeps a text that is too long and says so instead of cutting it (D-223) | #554 |
 | R-108: A card change shows its new text once, marks the sentences it adds or rewrites and strikes through the ones it removes, and folds the card as it is behind a button | #558 |
 | R-107: A reply with drafts opens with at most three short sentences, with no path: whether the card still holds, what the drafts do and which the owner adds first. Its findings follow, and ids carry their titles. `eval:board -- --code check-split` led so in 4 of 4 runs, against none of 4 before | #559 |
+| R-109: The desktop app is half the download on macOS and under a third of the size on disk, its agent answers 1.2 s after launch instead of 3.0 s, the chats and each pane show without React's 300 ms hold, and at rest the app's page keeps no audio context running, and it starts no agent before one is paired. Its page sends its first check-in as its code starts, and on macOS it checks for updates without a library (D-224, D-225, D-226, D-227, D-228, D-229, D-230, D-231) | #568 |
+| K-149: `checks` runs every test that loads the agent's code a second time on Electron as Node, the Node a packaged desktop app gives its agent (D-224) | #568 |

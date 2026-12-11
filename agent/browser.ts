@@ -8,7 +8,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
-import http from 'node:http';
+import type { IncomingMessage, Server } from 'node:http';
 import net, { type AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,6 +16,7 @@ import { isSea } from 'node:sea';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import vm from 'node:vm';
+import { http } from './api.ts';
 import { onPath } from './claude.ts';
 import { isCredential } from './harness.ts';
 import { layoutFor } from './lockroom.ts';
@@ -31,8 +32,11 @@ export const BROWSER_ASSET = {
 
 const BIN = path.join('out', 'Default', 'gen', 'src', 'bin', 'chrome-devtools-mcp.js');
 
-/** The package: root-owned in the program's folder, where setup put it, or in node_modules when working on WebChat. */
-export const browserDir = () => (isSea() ? path.join(layoutFor(process.platform === 'darwin' ? 'darwin' : 'linux').programDir, 'chrome-devtools-mcp') : path.join(import.meta.dirname, '..', 'node_modules', 'chrome-devtools-mcp'));
+/** The package: in node_modules when working on WebChat, which no shipped agent has beside it, or root-owned in the program's folder, where setup put it. */
+export const browserDir = () => {
+  const own = isSea() ? '' : path.join(import.meta.dirname, '..', 'node_modules', 'chrome-devtools-mcp');
+  return own && existsSync(own) ? own : path.join(layoutFor(process.platform === 'darwin' ? 'darwin' : 'linux').programDir, 'chrome-devtools-mcp');
+};
 
 /** `webchat-agent browser`: the single file runs the package, which it cannot `import()` itself, through code the main context's loader compiles. */
 export async function runBrowser(args: string[]) {
@@ -76,7 +80,7 @@ function proxy(ports: number[]) {
     req.pipe(upstream);
   });
   // Chrome tunnels https and WebSockets, a dev server's live reload among them.
-  server.on('connect', (req: http.IncomingMessage, socket: net.Socket, head: Buffer) => {
+  server.on('connect', (req: IncomingMessage, socket: net.Socket, head: Buffer) => {
     socket.on('error', () => undefined);
     const url = URL.parse(`http://${req.url}`);
     if (!url || !onRunPort(url.href, ports)) return void socket.end(`HTTP/1.1 403 Forbidden\r\n\r\n${REFUSED}`);
@@ -136,7 +140,7 @@ export class Lab {
   private constructor(
     /** The two ports the dev server may bind, as `PORT` and `PORT_2`. */
     readonly ports: number[],
-    private readonly server: http.Server,
+    private readonly server: Server,
     private readonly tmp: string,
     private readonly secrets: string[],
   ) {}
@@ -171,7 +175,8 @@ export class Lab {
       type: 'stdio',
       command,
       args: [...args, '--headless', '--isolated', '--viewport=1280x800', '--no-usage-statistics', '--no-performance-crux', '--no-file-navigations', '--no-category-performance', '--no-category-memory', `--filesystemRoot=${cwd}`, `--proxyServer=http://127.0.0.1:${this.proxy}`, ...chrome.map((arg) => `--chromeArg=${arg}`)],
-      env: { CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS: '1', CHROME_DEVTOOLS_MCP_NO_CONFIG_DISCOVERY: '1' },
+      // In the desktop app this program is the app's Electron, which only the last variable runs as Node (D-224).
+      env: { CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS: '1', CHROME_DEVTOOLS_MCP_NO_CONFIG_DISCOVERY: '1', ...(process.versions.electron && { ELECTRON_RUN_AS_NODE: '1' }) },
     };
   }
 

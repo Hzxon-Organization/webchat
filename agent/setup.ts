@@ -26,7 +26,7 @@ import {
 } from './lockroom.ts';
 import { callRoom, type RoomStatus } from './room.ts';
 import { messageOf } from './runs.ts';
-import { agentSocket } from './socket.ts';
+import { accountFile, agentSocket } from './socket.ts';
 import { compareReleases, describeState, ownLayout, readState, tick, type TickOptions } from './update.ts';
 
 export { agentSocket };
@@ -76,6 +76,27 @@ export async function loginPath() {
   return pathFrom(printed) || process.env.PATH || '';
 }
 
+/**
+ * Sets the desktop app's agent's PATH without holding its start for the login shell, which takes a
+ * second or two (D-224): the PATH of its last start, kept in the agent's folder, until the shell
+ * answers. Only a first start waits.
+ */
+export async function quickPath(home: string) {
+  const file = path.join(home, 'path');
+  // Read before the shell is asked: its answer must come last, and never while the file is half written.
+  const kept = await fs.readFile(file, 'utf8').catch(() => '');
+  if (kept) process.env.PATH = kept;
+  const fresh = loginPath()
+    .then(async (login) => {
+      process.env.PATH = servicePath(login, os.homedir());
+      await fs.mkdir(home, { recursive: true, mode: 0o700 });
+      await fs.writeFile(file, process.env.PATH, { mode: 0o600 });
+    })
+    // A PATH that cannot be kept is asked for again at the next start.
+    .catch(() => undefined);
+  if (!kept) await fresh;
+}
+
 /** A LaunchAgent: it starts at login, and then again whenever it exits, or every `every` seconds. */
 export const launchdPlist = (label: string, args: string[], pathEnv: string, log: string, every?: number) => `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -118,7 +139,6 @@ const mac = () => process.platform === 'darwin';
 const plistFile = (label: string) => path.join(os.homedir(), 'Library', 'LaunchAgents', `${label}.plist`);
 const unitFile = (name: string) => path.join(process.env.XDG_CONFIG_HOME ?? path.join(os.homedir(), '.config'), 'systemd', 'user', name);
 const domain = () => `gui/${process.getuid!()}`;
-const accountFile = (home: string) => path.join(home, 'laptop', 'account.json');
 const readAccount = (home: string) => fs.readFile(accountFile(home), 'utf8').then((text) => JSON.parse(text) as AccountFile, () => null);
 /** Where `~/.local/bin/webchat-agent` is, the name the installer gives the program. */
 const linkFile = () => path.join(os.homedir(), '.local', 'bin', 'webchat-agent');
