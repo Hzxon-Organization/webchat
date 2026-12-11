@@ -59,9 +59,10 @@ export class Channel {
         this.misses = 0;
       }
       this.socket = undefined;
-      // The app's own agent listens a moment after the app starts it, so the first tries come quickly (D-224).
+      // The app's own agent listens about 115 ms after the app starts it, so for two seconds the tries
+      // come every 25 ms: at 100 ms apart it waited for the second one (D-224, D-230).
       const retry = this.options.retryMs ?? 2000;
-      if (!this.stopped) this.timer = setTimeout(() => this.open(), this.misses++ < 20 ? Math.min(retry, 100) : retry);
+      if (!this.stopped) this.timer = setTimeout(() => this.open(), this.misses++ < 80 ? Math.min(retry, 25) : retry);
     });
   }
 
