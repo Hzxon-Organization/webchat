@@ -93,40 +93,6 @@ jobs:
           dmg=$(echo *.dmg)
           tar --options xz:compression-level=9 -cJf "${dmg%.dmg}.tar.xz" -C mac-arm64 WebChat.app
           ls -l *.tar.xz
-      # One run only, for K-154 and K-151: what other packings would weigh. Nothing here is uploaded.
-      - if: inputs.tag == '' && runner.os != 'macOS'
-        continue-on-error: true
-        working-directory: desktop/release
-        shell: bash
-        run: |
-          if [ "$RUNNER_OS" = Windows ]; then
-            ls -l *.exe win-unpacked/resources/webchat-agent.exe
-            du -sb win-unpacked
-            7z a -t7z -mx=9 "$RUNNER_TEMP/with-agent.7z" win-unpacked > /dev/null
-            rm win-unpacked/resources/webchat-agent.exe
-            7z a -t7z -mx=9 "$RUNNER_TEMP/without-agent.7z" win-unpacked > /dev/null
-            ls -l "$RUNNER_TEMP"/*.7z
-            exit 0
-          fi
-          sudo apt-get install -y squashfs-tools > /dev/null
-          ls -l *.AppImage
-          du -sb linux-unpacked
-          XZ_OPT=-9 tar -cJf "$RUNNER_TEMP/linux.tar.xz" -C linux-unpacked .
-          ls -l "$RUNNER_TEMP/linux.tar.xz"
-          try() {
-            name=$1; shift
-            mksquashfs linux-unpacked "$RUNNER_TEMP/$name.sqfs" "$@" -noappend -no-progress > /dev/null
-            ls -l "$RUNNER_TEMP/$name.sqfs"
-            start=$(date +%s%N)
-            unsquashfs -p 1 -n -f -d "$RUNNER_TEMP/out" "$RUNNER_TEMP/$name.sqfs" > /dev/null
-            echo "$name unpacks on one core in $(( ($(date +%s%N) - start) / 1000000 )) ms"
-            rm -rf "$RUNNER_TEMP/out"
-          }
-          try gzip-128k -comp gzip
-          try zstd15-128k -comp zstd
-          try zstd22-1m -comp zstd -Xcompression-level 22 -b 1M
-          try xz-128k -comp xz
-          try xz-1m-bcj -comp xz -Xbcj x86 -Xdict-size 100% -b 1M
       - if: inputs.tag != ''
         working-directory: desktop/release
         env:

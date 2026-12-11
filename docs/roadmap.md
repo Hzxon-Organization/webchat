@@ -421,6 +421,32 @@ new folder by cloning: the owner clones a project's repository on a laptop from 
 
 Done when: cloning works from the window, signed, and the rules files name the new fields.
 
+### R-110: A closed desktop window gives up its page
+
+Status: Idea. Measured on 2026-12-11 on macOS (#568). Nothing is built.
+
+Why: on a Mac the app lives on with its window closed (D-179), and that is how it spends most of a
+day. With a chat open, 0.35.4 then held 230 MB, and since D-233 the app holds 163 MB. With its
+window destroyed it held 99 to 105 MB: the page's process is gone, the graphics process holds
+21 MB, the main process 51 to 55 MB, the network process 8 MB and the agent 19 MB. Nothing else
+that was measured takes the app under half of the old one's memory.
+
+What it costs: the page is what alerts while the window is closed (D-179); whether Web Push
+reaches the desktop app was not checked. So the main process would hold `GET /api/events` with the
+session's cookie and build a hidden page at a ring, which checks in, alerts, sets the badge and
+goes again once idle. A ring comes at every change of the account's fingerprint, also when a
+teammate comes or goes, so how often a page would be built has to be counted first. A page built
+hidden must know so before its first check-in, or it counts as looked at. A reopened window shows
+its page about as late as a launch does, and the open chat, its scroll place and an unsent draft
+must outlive the page.
+
+Scope: the owner's call first, whether the app in the Dock is worth these costs. Then the window
+is destroyed on a close only when the page allows the unload, the main process holds the stream,
+and the page keeps what a reopened window needs.
+
+Done when the app holds under 115 MB a minute after its window closed, a message to it alerts
+within 2 seconds, and a reopened window shows the chat that was open.
+
 ## Known issues
 
 ### K-99: The Mac desktop app may not update itself
@@ -515,6 +541,12 @@ git and the harnesses. So the Windows app still ships `webchat-agent.exe`, and i
 shrink. The app also starts that program without `windowsHide`, so it may show a console window of
 its own today.
 
+Measured on GitHub's Windows runner on 2026-12-11 (#568): the agent's program is 101 MB of the
+app's 427 MB. Packed whole by 7-Zip at its highest level the app is 117 MB, and 93 MB without that
+program, where the installer is 141 MB. The installer packs each file alone, so that an update
+downloads only the files that changed (`differentialPackage`). Half of 0.35.4's installer is 75 MB,
+so Electron alone stays over half on Windows.
+
 Scope: on a Windows machine, see which windows the app's agent and the programs it starts open.
 Start the agent hidden. Then move it onto Electron, with every program it starts hidden too.
 
@@ -563,6 +595,13 @@ electron-builder packs it with gzip on its old runtime, which starts only where 
 installed. Its newer runtime needs no such library and packs with zstd, which is smaller and unpacks
 faster at each launch. electron-builder 26.18.0 still calls that runtime a beta
 (`toolsets.appimage`).
+
+Measured on GitHub's Linux runner on 2026-12-11 (#568), from the app's 282 MB unpacked. As now,
+with gzip, it is 124 MB and unpacks whole on one core in 1.2 s. With zstd at level 22 in blocks of
+1 MB it is 105 MB and unpacks in 0.5 s. With xz in blocks of 1 MB it is 97 MB and unpacks in 3.3 s.
+As a `.tar.xz` it is 89 MB, where half of 0.35.4's 174 MB is 87 MB. An install line could unpack
+that, but the app would then take 282 MB on disk, not 124 MB, and need an update of its own, since
+electron-updater updates only an AppImage.
 
 Scope: on a Linux desktop, build with `toolsets.appimage` and compare the size, the launch and an
 update in place. `appImage.compression: xz` on the old runtime packs smaller still, but an AppImage
@@ -685,7 +724,8 @@ mostly fonts (K-156). In the graphics process it is what the page drew: 23 MB fo
 in a window of 1280 by 860 points on a 2x screen. With a chat open the app holds 203 MB, and up to
 230 MB after scrolling, 58 to 84 MB of it in the graphics process;
 `--force-gpu-mem-available-mb=64` changed nothing. A closed window now lets that go (D-233), and the
-agent holds 21 MB (D-232).
+agent holds 21 MB (D-232). R-110 holds the one measured way under half: a closed window without
+its page, 99 to 105 MB.
 
 Half of the memory is out of reach for any shell that shows the page in a web view: the web view
 with this page holds 90 MB or more, the agent's Node 21 MB, and half of the old app is 78 to 90 MB.
