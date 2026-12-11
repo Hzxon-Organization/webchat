@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.35.5](https://github.com/Hzxon-Organization/webchat/compare/v0.35.4...v0.35.5) (2026-12-11)
+
+
+### Performance Improvements
+
+* **desktop:** Give up a closed window's page ([#569](https://github.com/Hzxon-Organization/webchat/issues/569)) ([85724e6](https://github.com/Hzxon-Organization/webchat/commit/85724e6c4414cec909363857592c4dca92536e21))
+* **desktop:** Ship one runtime, show page first ([#568](https://github.com/Hzxon-Organization/webchat/issues/568)) ([21f34dc](https://github.com/Hzxon-Organization/webchat/commit/21f34dce6eec1e5fd209a5d6e75292c09e0debe5))
+
 ## [0.35.4](https://github.com/Hzxon-Organization/webchat/compare/v0.35.3...v0.35.4) (2026-12-10)
 
 
