@@ -11,7 +11,7 @@ import { LIMITS, previewOf, showsEveryPush, type ConversationDTO, type DocDTO, t
 import { showUnreadInTab, sound } from '../alerts';
 import { announceAccountChange, api, ApiError, sendAwayBeacon, setTabUser } from '../api';
 import { attention } from '../attention';
-import { holdReloadWhile, setReloadTarget } from '../build';
+import { holdReloadWhile, pageHolds, setReloadTarget } from '../build';
 import { fileText, type Attachment } from '../files';
 import {
   EncryptionUnavailableError,
@@ -66,6 +66,22 @@ const sendInOrder = keyedQueue();
  * empty on every load, and sync re-sends the last few seconds of messages as an overlap.
  */
 let alertFloor = 0;
+/**
+ * The desktop app gives up a closed window's page and builds one at the next ring (R-110, D-234).
+ * As it unloads, a page leaves the next one its place among the messages: its cursor, and the
+ * messages above it that it handled. The next page starts there, so a message that came in between
+ * alerts once, where a page that only loads keeps everything before it quiet (D-049).
+ */
+export const handOver = (userId: number, at: number, handled: Iterable<number>) => JSON.stringify({ userId, cursor: at, seen: [...handled].filter((id) => id > at) });
+
+/** What the page before this one left, when it showed the same account. */
+export function handedOver(text: string | undefined, userId: number) {
+  const left = text ? (JSON.parse(text) as { userId: number; cursor: number; seen: number[] }) : undefined;
+  return left?.userId === userId ? left : undefined;
+}
+
+/** What the app handed this page as it started. Only the first start takes it: a later one, after a sign-in, follows messages this page has shown. */
+let kept = window.webchatDesktop?.kept;
 /** Check-ins in a row that the server answered with `more`. */
 let catchUpRounds = 0;
 const MAX_CATCH_UP_ROUNDS = 10;
@@ -308,12 +324,20 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
   if (run !== generation) return { status: 'stale' };
 
   actions.bootstrap({ me: data.me, users: data.users, projects: data.projects, conversations, docs, docsSeen });
-  cursor = data.cursor;
-  alertFloor = data.cursor;
-  stamp = data.stamp;
+  // After a page the desktop app gave up, the first check-in brings what came since, and it alerts (D-234).
+  const left = handedOver(kept, data.me.id);
+  kept = undefined;
+  cursor = left?.cursor ?? data.cursor;
+  alertFloor = cursor;
+  for (const id of left?.seen ?? []) seen.add(id);
+  // With no fingerprint the server answers in full, with the messages since that cursor.
+  stamp = left ? '' : data.stamp;
   running = true;
 
-  const onAway = () => sendAwayBeacon(tabId);
+  const onAway = () => {
+    sendAwayBeacon(tabId);
+    window.webchatDesktop?.keep?.(handOver(meId, cursor, seen));
+  };
   window.addEventListener('pagehide', onAway);
   window.addEventListener('online', syncNow);
   cleanups.push(
@@ -357,7 +381,8 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
   if (oldIos) void api.bark().then(actions.setBark, () => undefined);
   void api.config().then(({ files }) => actions.setFiles(files), () => undefined);
   cleanups.push(startGithub(() => pushActiveHere));
-  void alertMissedUrgent(data.urgent, keysOf, run);
+  // The page before this one rang for those it had, and the first check-in brings the rest.
+  if (!left) void alertMissedUrgent(data.urgent, keysOf, run);
 
   // A notification click on a closed app opens /?chat=<id>.
   const query = new URLSearchParams(location.search);
@@ -397,6 +422,18 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
   });
   return { status: 'ready' };
 }
+
+/**
+ * The desktop app asks a closed window's page to go (D-234). The page says it may once a check-in
+ * after the question has brought everything, so the app's own stream hears whatever comes later,
+ * and only while it holds nothing that would go with it. Otherwise it stays, and is asked again.
+ */
+window.webchatDesktop?.onLeave?.(async () => {
+  await syncNow();
+  // A check-in that was under way started before the question: the one it queued is the one that counts.
+  while (inFlight) await new Promise((resolve) => setTimeout(resolve, 50));
+  if (running && failures === 0 && !pageHolds()) window.webchatDesktop?.mayGo?.();
+});
 
 /**
  * Asks before the tab closes or reloads while a message is still on its way. The message would come
@@ -632,7 +669,6 @@ export async function loadOlder(conversationId: number) {
     if (raw.length > 0) pagedTo.set(conversationId, raw[0]!.id);
     const keysOf = currentLookup();
     const page = await Promise.all(raw.map((m) => keyring.open(m, conversation, keysOf)));
-    for (const m of page) seen.add(m.id);
     const complete = raw.length < LIMITS.pageSize;
     actions.setHistory(conversationId, page, complete);
     if (complete || page.some((m) => m.kind !== 'reaction')) return;

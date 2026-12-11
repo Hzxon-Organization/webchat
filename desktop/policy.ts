@@ -66,6 +66,18 @@ export const mayBridge = (frameOrigin: string | undefined, origin: string) => fr
 /** Whether a frame of that origin gets the permission. */
 export const mayUse = (permission: string, requestingOrigin: string, origin: string) => PERMISSIONS.has(permission) && originOf(requestingOrigin) === origin;
 
+/**
+ * On macOS, how long a closed window keeps its page after the last ring before the app gives the
+ * page up (R-110, D-234). A lively team rings more often than this, so its page stays, as before.
+ */
+export const GIVE_UP_MS = 2 * 60_000;
+
+/** What a page may leave for the page after it: its own text, which the app holds and never reads (D-234). */
+export const keeps = (state: unknown) => (typeof state === 'string' && state.length <= 100_000 ? state : undefined);
+
+/** Where a new window opens: where the last page was, whose hash names the open chat and never reaches the server, or the app's origin. */
+export const placeFor = (last: string | undefined, origin: string) => (last && originOf(last) === origin ? last : origin);
+
 /** The pairing code the page hands over, `<origin>#<code>` as Connect coding agent shows it, when it names this app's origin (D-093). */
 export const pairingFor = (text: unknown, origin: string) => {
   if (typeof text !== 'string') return undefined;

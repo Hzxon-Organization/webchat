@@ -421,32 +421,6 @@ new folder by cloning: the owner clones a project's repository on a laptop from 
 
 Done when: cloning works from the window, signed, and the rules files name the new fields.
 
-### R-110: A closed desktop window gives up its page
-
-Status: Idea. Measured on 2026-12-11 on macOS (#568). Nothing is built.
-
-Why: on a Mac the app lives on with its window closed (D-179), and that is how it spends most of a
-day. With a chat open, 0.35.4 then held 230 MB, and since D-233 the app holds 163 MB. With its
-window destroyed it held 99 to 105 MB: the page's process is gone, the graphics process holds
-21 MB, the main process 51 to 55 MB, the network process 8 MB and the agent 19 MB. Nothing else
-that was measured takes the app under half of the old one's memory.
-
-What it costs: the page is what alerts while the window is closed (D-179); whether Web Push
-reaches the desktop app was not checked. So the main process would hold `GET /api/events` with the
-session's cookie and build a hidden page at a ring, which checks in, alerts, sets the badge and
-goes again once idle. A ring comes at every change of the account's fingerprint, also when a
-teammate comes or goes, so how often a page would be built has to be counted first. A page built
-hidden must know so before its first check-in, or it counts as looked at. A reopened window shows
-its page about as late as a launch does, and the open chat, its scroll place and an unsent draft
-must outlive the page.
-
-Scope: the owner's call first, whether the app in the Dock is worth these costs. Then the window
-is destroyed on a close only when the page allows the unload, the main process holds the stream,
-and the page keeps what a reopened window needs.
-
-Done when the app holds under 115 MB a minute after its window closed, a message to it alerts
-within 2 seconds, and a reopened window shows the chat that was open.
-
 ## Known issues
 
 ### K-99: The Mac desktop app may not update itself
@@ -610,20 +584,6 @@ unpacks what it reads at each launch, and xz unpacks several times slower than g
 Done when the Linux download is measured both ways and the smaller one that launches no slower
 ships, or a measurement shows nothing to gain.
 
-### K-155: After a quit that a sending message held back, closing the window quits the app
-
-Status: Idea. Not yet confirmed: read from `desktop/main.ts` on 2026-12-11 (#568). The first half
-was seen: a quit while the page held `beforeunload` left the app running.
-
-Why: on macOS closing the window only hides it, so the agent and the alerts go on (D-179). The app
-tells a close from a quit by `quitting`, which `before-quit` sets and nothing clears. The page
-refuses to unload while a message is going out, and that quit never happens. From then on the red
-button closes the window for good, and the app quits with it.
-
-Scope: clear `quitting` when the page refuses the unload, or set it only once the quit is certain.
-
-Done when a window closed after a refused quit only hides, and a test or a try in the app shows it.
-
 ### K-156: Each size and weight of the system font holds 1 MB in the desktop app's page
 
 Status: Idea. Measured on 2026-12-11 in the desktop app on macOS (#568). Not checked in Chrome,
@@ -641,6 +601,24 @@ and 600 and 12 px in 600 beside 12.24 px in 700 are near ones, or a named font o
 Chrome and Safari first: the page is the same in a browser.
 
 Done when the list of chats draws at most 6 pairs, or the owner decides the type stays.
+
+### K-157: Nobody has seen the desktop app's alert on the screen
+
+Status: Idea. Found on 2026-12-11 while building R-110 (#569). Not confirmed either way.
+
+Why: with its window closed, the desktop app alerts from its page, which calls the service worker's
+`showNotification` (D-179, D-234). In test copies on macOS that call resolved for every message, and
+no banner was seen; a plain `new Notification` from the unpackaged copy fired no `show` event
+either. The test copies were unsigned, and macOS never asked to allow their notifications, so this
+may be the test setup alone. If it is the app, a closed window alerts only by its sound and its
+Dock badge.
+
+Scope: with the installed app, close the window and send a message from a second account. If no
+banner shows, the main process shows it with Electron's `Notification`, with the title and text the
+page hands it, as it takes the badge's count from the page.
+
+Done when a banner with the message's text shows for the installed app with its window closed, or
+this entry says why it cannot.
 
 ## Open questions
 
@@ -724,8 +702,8 @@ mostly fonts (K-156). In the graphics process it is what the page drew: 23 MB fo
 in a window of 1280 by 860 points on a 2x screen. With a chat open the app holds 203 MB, and up to
 230 MB after scrolling, 58 to 84 MB of it in the graphics process;
 `--force-gpu-mem-available-mb=64` changed nothing. A closed window now lets that go (D-233), and the
-agent holds 21 MB (D-232). R-110 holds the one measured way under half: a closed window without
-its page, 99 to 105 MB.
+agent holds 21 MB (D-232). R-110 built the one measured way under half (D-234): a closed window
+gives up its page, and the app then holds 91 to 96 MB.
 
 Half of the memory is out of reach for any shell that shows the page in a web view: the web view
 with this page holds 90 MB or more, the agent's Node 21 MB, and half of the old app is 78 to 90 MB.
@@ -1106,3 +1084,5 @@ Done when: `npm audit` reports no picomatch advisory.
 | R-107: A reply with drafts opens with at most three short sentences, with no path: whether the card still holds, what the drafts do and which the owner adds first. Its findings follow, and ids carry their titles. `eval:board -- --code check-split` led so in 4 of 4 runs, against none of 4 before | #559 |
 | R-109: The desktop app is half the download on macOS and under a third of the size on disk, its agent answers 1.2 s after launch instead of 3.0 s, the chats and each pane show without React's 300 ms hold, and at rest the app's page keeps no audio context running, and it starts no agent before one is paired. Its page sends its first check-in as its code starts, and on macOS it checks for updates without a library (D-224, D-225, D-226, D-227, D-228, D-229, D-230, D-231) | #568 |
 | K-149: `checks` runs every test that loads the agent's code a second time on Electron as Node, the Node a packaged desktop app gives its agent (D-224) | #568 |
+| R-110: On macOS a closed desktop window gives up its page after 2 minutes with no ring, and the app then holds 91 to 96 MB, or 104 MB once a sound has played, where its closed window held 130 to 163 MB. The app hears the rings itself and builds a hidden page at one: a message alerts once, with its text, 0.6 to 1.1 s later, and a window opened again shows the open chat and its draft. An idle account hears no ring; a teammate who comes and goes rings twice (D-234) | #569 |
+| K-155: A page that refuses the unload clears the desktop app's `quitting` flag, so a window closed after a quit that a sending message held back only hides (D-234) | #569 |

@@ -5,6 +5,7 @@ import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
+import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,7 +16,8 @@ import { callRoom, Room, type Handlers } from '../agent/room.ts';
 import { accountFile, agentSocket, answers, newPipe } from '../agent/socket.ts';
 import { AppAgent, repoTs } from '../desktop/agent.ts';
 import { Channel } from '../desktop/channel.ts';
-import { appOrigin, badgeCount, debugPort, feedVersion, laterVersion, mayBridge, mayNavigate, mayOpenWindow, mayUse, menu, offlinePage, opensOutside, ORIGIN, packagedAgent, pairingFor, socketProblem, testPick } from '../desktop/policy.ts';
+import { appOrigin, badgeCount, debugPort, feedVersion, keeps, laterVersion, mayBridge, mayNavigate, mayOpenWindow, mayUse, menu, offlinePage, opensOutside, ORIGIN, packagedAgent, pairingFor, placeFor, socketProblem, testPick } from '../desktop/policy.ts';
+import { Rings } from '../desktop/rings.ts';
 import { newPairingCode } from '../shared/e2ee.ts';
 import { waitFor } from './agentHelpers.ts';
 
@@ -300,5 +302,66 @@ test('the app’s channel waits quietly while no agent answers on its socket, an
     channel.close();
     server.close();
     await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('a window built again opens where the last page was, on the built-in origin only, and a page leaves the next one only a text of bounded size (R-110, D-234)', () => {
+  assert.equal(placeFor(`${ORIGIN}/#/chat/7`, ORIGIN), `${ORIGIN}/#/chat/7`);
+  assert.equal(placeFor(undefined, ORIGIN), ORIGIN);
+  assert.equal(placeFor('https://github.com/login', ORIGIN), ORIGIN, 'the window showed GitHub’s sign-in when it went');
+  assert.equal(keeps('{"cursor":7}'), '{"cursor":7}');
+  assert.equal(keeps({ cursor: 7 }), undefined);
+  assert.equal(keeps('x'.repeat(100_001)), undefined);
+});
+
+test('the app’s own ring stream tells of each ring and each connection, and connects again when the server refuses, ends the stream or goes silent (R-110, D-234)', { timeout: 15_000 }, async () => {
+  const streams: http.ServerResponse[] = [];
+  let refuse = true;
+  let asked = 0;
+  const server = http.createServer((_, res) => {
+    asked++;
+    if (refuse) return void res.writeHead(401).end();
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.write('retry: 3000\n\n');
+    streams.push(res);
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as net.AddressInfo;
+  let heard = 0;
+  const rings = new Rings({ request: () => http.request({ host: '127.0.0.1', port, path: '/api/events' }), ring: () => heard++, silentMs: 400, retryMs: 10 });
+  try {
+    // Signed out, or the server is starting: no stream, so the app must not give up a page on it.
+    rings.open();
+    await waitFor('the app asks again after a refusal', () => asked >= 2);
+    assert.deepEqual([rings.live, heard], [false, 0]);
+
+    // A connection counts as a ring: something may have changed while no stream was held.
+    refuse = false;
+    await waitFor('the stream connects', () => rings.live);
+    assert.equal(heard, 1);
+
+    // The server's comment every 25 seconds is no ring, and a ring may come in two pieces.
+    streams[0]!.write(': \n\n');
+    streams[0]!.write('event: ring\nda');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(heard, 1);
+    streams[0]!.write('ta: {}\n\nevent: ring\ndata: {}\n\n');
+    await waitFor('both rings are heard', () => heard === 3);
+
+    streams[0]!.end();
+    await waitFor('the app connects again when the stream ends', () => streams.length === 2 && heard === 4);
+    // A connection that died without a word, as after the laptop slept, says nothing either.
+    await waitFor('the app connects again when the stream goes silent', () => streams.length === 3 && heard === 5);
+
+    rings.close();
+    assert.equal(rings.live, false);
+    await waitFor('closing ends the request', () => streams[2]!.destroyed);
+    const before = asked;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.deepEqual([asked, heard], [before, 5], 'closed, it asks no more');
+  } finally {
+    rings.close();
+    server.closeAllConnections();
+    server.close();
   }
 });
