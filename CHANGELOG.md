@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.35.6](https://github.com/Hzxon-Organization/webchat/compare/v0.35.5...v0.35.6) (2026-12-11)
+
+
+### Features
+
+* **agents:** Fold drafts, add them at one press ([#571](https://github.com/Hzxon-Organization/webchat/issues/571)) ([d437e19](https://github.com/Hzxon-Organization/webchat/commit/d437e191bf37f2e90ef85fe2eb7fc5e840708a34))
+
 ## [0.35.5](https://github.com/Hzxon-Organization/webchat/compare/v0.35.4...v0.35.5) (2026-12-11)
 
 
