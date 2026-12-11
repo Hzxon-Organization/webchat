@@ -90,7 +90,15 @@ function open() {
     // On macOS closing only hides the window, so the agent and the alerts go on until Quit (D-179).
     if (process.platform === 'darwin' && !quitting) {
       event.preventDefault();
-      window.hide();
+      // The page clears what it drew first, behind a clear window: hidden, Chromium frees none of
+      // it, 20 MB and more (D-233).
+      window.setOpacity(0);
+      window.webContents.send('webchat:shown', false);
+      setTimeout(() => {
+        if (window.isDestroyed()) return;
+        window.hide();
+        window.setOpacity(1);
+      }, 100);
     }
   });
   void window.loadURL(origin).catch(() => undefined);

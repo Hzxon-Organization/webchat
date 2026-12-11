@@ -34,6 +34,7 @@ docs/decisions.md that explains it.
 - `overrides` pins `tar` to 8 for electron-builder, which still asks for 7, because every fix for tar 7's advisories is in 8 only. Tar 8 dropped Node streams, so node-gyp's download of headers breaks: the app takes no native module while the override stands. Drop it once electron-builder asks for tar 8.
 - On macOS, closing the window hides it and only Quit ends the app; the page keeps `backgroundThrottling: false` so it checks in while hidden. Windows and Linux quit on close, since there is no tray (D-179).
 - A hidden window's page still reports itself visible and focused, so `attention.ts` heeds the bridge's `onShown`, which the main process sends on `hide` and `show` (D-179).
+- On macOS a close tells the page first and hides the window 100 ms later, so the page can clear what it drew (`attention.ts`); once hidden, Chromium frees none of it. Never hide the window on a close directly (D-233).
 - The menu is `menu` in `policy.ts`. Keep its `fileMenu`: on macOS that is Close Window, which Cmd+W presses.
 - The menu offers Reload and DevTools only in an unpackaged app; a packaged one holds the owner's keys (D-178).
 - On macOS the app never updates through Squirrel.Mac and never loads `electron-updater`, which holds 4 MB: it reads the newest version from the release's `latest-mac.yml` (`feedVersion`), and Check for Updates… runs the release's `install-desktop.sh`, which installs only into ~/Applications (D-183, D-231, K-99).

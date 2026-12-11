@@ -12,7 +12,7 @@ Object.assign(globalThis, {
   removeEventListener: events.removeEventListener.bind(events),
   dispatchEvent: events.dispatchEvent.bind(events),
   matchMedia: () => ({ matches: false, addEventListener: () => {} }),
-  document: Object.assign(new EventTarget(), { visibilityState: 'visible', hasFocus: () => true, documentElement: { dataset: {} } }),
+  document: Object.assign(new EventTarget(), { visibilityState: 'visible', hasFocus: () => true, documentElement: { dataset: {}, style: {} } }),
   setInterval: (...args: Parameters<typeof setInterval>) => setInterval(...args).unref(),
 });
 

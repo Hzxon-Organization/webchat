@@ -33,8 +33,16 @@ window.addEventListener('focus', onInput);
 window.addEventListener('blur', update);
 document.addEventListener('visibilitychange', () => (document.visibilityState === 'visible' ? onInput() : update()));
 setInterval(update, 10_000);
+// A hidden window's page shows nothing, so the app lets go of what it drew, 20 MB and more (D-233).
+// That takes the focus off whatever had it, so it is given back.
+let focused: Element | null = null;
 window.webchatDesktop?.onShown?.((shown) => {
+  // Closing says it twice: before the window hides, and as it does.
+  if (shown === !windowHidden) return;
   windowHidden = !shown;
+  if (!shown) focused = document.activeElement;
+  document.documentElement.style.visibility = shown ? '' : 'hidden';
+  if (shown) (focused as HTMLElement | null)?.focus({ preventScroll: true });
   update();
 });
 

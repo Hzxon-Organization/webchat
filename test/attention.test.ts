@@ -21,3 +21,17 @@ test('the page in a hidden desktop window counts as away, though Electron calls 
   input();
   assert.equal(attention.isAttentive(), true, 'shown again and used');
 });
+
+test('the page in a hidden desktop window shows nothing, and gives the focus back when shown (D-233)', () => {
+  const page = (globalThis as unknown as { document: { activeElement: unknown; documentElement: { style: { visibility: string } } } }).document;
+  let focusedAgain = 0;
+  page.activeElement = { focus: () => focusedAgain++ };
+  shown(false);
+  assert.equal(page.documentElement.style.visibility, 'hidden');
+  // Hiding took the focus off, and closing says it a second time as the window hides.
+  page.activeElement = { focus: () => assert.fail('the page gave the focus to the wrong element') };
+  shown(false);
+  shown(true);
+  assert.equal(page.documentElement.style.visibility, '');
+  assert.equal(focusedAgain, 1);
+});
