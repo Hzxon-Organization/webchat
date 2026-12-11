@@ -15,7 +15,7 @@ import { noteAdded, noteDismissed, syncNow, tellAgent } from '../chat';
 import { changeMarks } from '../diff';
 import { addDraft, boardCards, createBoard, sectionHistory } from '../docs';
 import type { ChatMessage } from '../e2ee/keyring';
-import { actions, senderName, useAppState } from '../store';
+import { actions, senderName, store, useAppState, type State } from '../store';
 import { Banner } from '../ui/Banner';
 import { Collapsible } from '../ui/Collapsible';
 import { Select } from '../ui/Select';
@@ -26,12 +26,68 @@ import { Markdown } from './Markdown';
 /** Why a change cannot go on: its card changed or went since the agent drafted it. */
 type Stale = { by: string; at: number } | 'deleted';
 
+/** The teams the user and the agent are both in: a new card goes on one of their boards. */
+const sharedTeams = (projects: State['projects'], meId: number | undefined, agentId: number) =>
+  Object.values(projects).filter((p) => meId !== undefined && p.memberIds.includes(meId) && p.memberIds.includes(agentId));
+
+/** The team whose board a draft goes on with no pick: its card's for a change, else the one the question was about, else the only one shared. */
+function boardOf(draft: CardDraftDTO, thread: Thread, shared: Array<{ id: number }>, docs: State['docs'], conversations: State['conversations']) {
+  if (draft.replaces) return conversations[docs[draft.replaces.doc]?.conversationId ?? 0]?.projectId ?? null;
+  const named = threadProject(thread, docs, conversations);
+  return named !== undefined && shared.some((p) => p.id === named) ? named : shared.length === 1 ? shared[0]!.id : null;
+}
+
+/** Puts a draft on its team's board as the user, and notes it in the conversation. One that cannot go on now keeps waiting. */
+async function putOn(thread: Thread, message: ChatMessage, draft: CardDraftDTO, projectId: number) {
+  const { docs, conversations } = store.get();
+  const column = columnOf(draft.kind);
+  const id = await addDraft(boardDocs(docs, conversations, projectId)[column] ?? (await createBoard(projectId, column)), draft);
+  if (id !== null) await noteAdded(thread.conversationId, thread.root, message.clientId!, id);
+}
+
+/**
+ * One press for an answer's waiting drafts, in the agent's order, so a split's contract card goes on
+ * before the card that waits for it (R-111). One that cannot go on now keeps waiting, and its own
+ * draft says why.
+ */
+export function AddDrafts({ thread, agentId, items }: { thread: Thread; agentId: number; items: Array<{ message: ChatMessage; draft: CardDraftDTO }> }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function addAll() {
+    setBusy(true);
+    setError('');
+    try {
+      for (const { message, draft } of items) {
+        const { projects, docs, conversations, me } = store.get();
+        const projectId = boardOf(draft, thread, sharedTeams(projects, me?.id, agentId), docs, conversations);
+        if (projectId !== null) await putOn(thread, message, draft, projectId);
+      }
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+      void syncNow();
+    }
+  }
+
+  return (
+    <div className="agents-draft-actions">
+      <button type="button" className="btn btn-primary" disabled={busy} aria-busy={busy} onClick={() => void addAll()}>
+        {items.length === 2 ? 'Put both on the board' : `Put all ${items.length} on the board`}
+      </button>
+      {error && <Banner status="error" title={error} />}
+    </div>
+  );
+}
+
 export function AgentDraft({
   message,
   draft,
   thread,
   agentId,
   inForm,
+  grouped,
 }: {
   message: ChatMessage;
   draft: CardDraftDTO;
@@ -39,6 +95,8 @@ export function AgentDraft({
   agentId: number;
   /** In the new card form, whose Done is the one way the draft goes on, or both would add it (R-071). */
   inForm?: boolean;
+  /** One button under the answer puts this draft on with the others, so its own steps back (R-111). */
+  grouped?: boolean;
 }) {
   const projects = useAppState((s) => s.projects);
   const docs = useAppState((s) => s.docs);
@@ -51,20 +109,10 @@ export function AgentDraft({
   const added = thread.added[message.clientId ?? ''];
   // A new card goes to the board the question was about, else one the agent shares with the user;
   // a change, to its card's board.
-  const shared = useMemo(
-    () =>
-      Object.values(projects).filter(
-        (p) => meId !== undefined && p.memberIds.includes(meId) && p.memberIds.includes(agentId),
-      ),
-    [projects, meId, agentId],
-  );
+  const shared = useMemo(() => sharedTeams(projects, meId, agentId), [projects, meId, agentId]);
   const [picked, setPicked] = useState<number | null>(null);
-  const named = threadProject(thread, docs, conversations);
-  const board =
-    named !== undefined && shared.some((p) => p.id === named) ? named : shared.length === 1 ? shared[0]!.id : null;
-  const projectId = change
-    ? (conversations[docs[change.doc]?.conversationId ?? 0]?.projectId ?? null)
-    : (picked ?? board);
+  const board = boardOf(draft, thread, shared, docs, conversations);
+  const projectId = change ? board : (picked ?? board);
   const [redone, setRedone] = useState(false);
   const column = columnOf(draft.kind);
   const columns = projectId === null ? {} : boardDocs(docs, conversations, projectId);
@@ -121,10 +169,8 @@ export function AgentDraft({
     setBusy(true);
     setError('');
     try {
-      const id = await addDraft(target ?? (await createBoard(projectId, column)), draft);
-      // Changed since the page last looked: the next load says how.
-      if (id === null) return void syncNow();
-      await noteAdded(thread.conversationId, thread.root, message.clientId!, id);
+      await putOn(thread, message, draft, projectId);
+      // Added, or changed since the page last looked: the next load says how.
       void syncNow();
     } catch (err) {
       setError((err as Error).message);
@@ -166,16 +212,19 @@ export function AgentDraft({
       <strong className={marked(current?.title !== draft.title)}>
         {change ? `${change.card}: ${draft.title}` : draft.title}
       </strong>
-      {draft.status && <p className={marked(current?.status !== draft.status)}>Status: {draft.status}.</p>}
-      <Markdown text={body} />
-      {change && current && (
-        <Collapsible trigger={`${change.card} as it is now`}>
-          <strong>
-            {change.card}: {current.title}
-          </strong>
-          <Markdown text={current.body} />
-        </Collapsible>
-      )}
+      {/* The owner decides from the agent's words above; the text is for the run that builds it (R-111). */}
+      <Collapsible trigger={change ? 'The new text, with its changes marked' : 'The text'} defaultIsOpen={inForm}>
+        {draft.status && <p className={marked(current?.status !== draft.status)}>Status: {draft.status}.</p>}
+        <Markdown text={body} />
+        {change && current && (
+          <Collapsible trigger={`${change.card} as it is now`}>
+            <strong>
+              {change.card}: {current.title}
+            </strong>
+            <Markdown text={current.body} />
+          </Collapsible>
+        )}
+      </Collapsible>
       <CheckSummary verdict={draft.verdict} read={draft.checked} />
       {/* Nothing is blocked: the owner weighs what the check found (R-041). */}
       {!added && related.length > 0 && (
@@ -265,7 +314,7 @@ export function AgentDraft({
           )}
           <button
             type="button"
-            className="btn btn-primary"
+            className={grouped ? 'btn btn-secondary' : 'btn btn-primary'}
             disabled={busy || cards === null || projectId === null || (!!change && !current) || (!!draft.after && !contract) || (!change && draft.verdict !== 'clear')}
             onClick={() => void add()}
           >
