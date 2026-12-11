@@ -64,4 +64,5 @@ docs/decisions.md that explains it. The process itself is in AGENTS.md.
 - Tests in `test/chat.test.ts` run in order and share state (D-036).
 - Never change or remove a line of `FROZEN_MIGRATIONS` in `test/rules.test.ts`; the hash skips SQL comments, so a comment may change (D-091).
 - A new test that sends from Alice in `test/chat.test.ts` may hit her 30 sends per 10 seconds; clear the `send:` rate limit rows after it (D-091).
+- A test that only a real Postgres can run reads `WEBCHAT_TEST_DATABASE_URL`: without it the test skips on a laptop and fails on GitHub's runners, where the `checks` job starts Postgres 18 for `npm test` (D-235).
 - `desktop/install.sh` and `install.ps1` ship as `install-desktop.*` with every release; the job replaces `@BASE@`, and the scripts read the version from the tag at its end (D-173).
