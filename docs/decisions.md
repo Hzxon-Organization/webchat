@@ -2741,12 +2741,12 @@ Under the session's floating box, the usage chip shows the share of the plan's 5
 with the weekly share in its label. The agent reads both from Claude Code's `rate_limit_event`
 line, whose `unifiedWindows` hold each window's `utilization` as a fraction; Claude Code 2.1.337
 sends them though its docs leave them out. They travel sealed in the session's `about` as `limits`,
-percentages from 0 to 100. A line with neither window goes once to the agent's log, and
-`test/claudeLimits.test.ts` fails when the installed Claude Code stops sending both (K-101). Why:
-what stops a session is the plan's limit, not its context. Cost: Codex and ACP agents show no chip;
-a change to that line still hides it for Claude Code, but with a warning. The test skips where
-`claude` or a plan is missing, such as CI. The documented `usage_report` stays unused: it is
-experimental and arrives only for a `/usage` prompt, which would add a turn to every live session.
+percentages from 0 to 100. A line with neither window goes once to the agent's log (K-101). No
+test runs the installed Claude Code: its result hung on a sign-in, the network and the plan's use,
+and CI skipped it (#572). Why: what stops a session is the plan's limit, not its context. Cost:
+Codex and ACP agents show no chip; a change to that line still hides it for Claude Code, but with
+a warning. The documented `usage_report` stays unused: it is experimental and arrives only for a
+`/usage` prompt, which would add a turn to every live session.
 
 ### D-191: The board is the only place, and no repository keeps a copy
 
@@ -3385,3 +3385,17 @@ Cost: a window opened again loads like a launch and loses its scroll place. With
 alerts after 0.6 to 1.1 s, and its page lives 3 minutes. A lively team's page never goes. Waking
 from sleep builds a page that may find nothing. Cmd+H gives up nothing.
 Instead of: the main process checking in and alerting itself, which needs the keys outside the page.
+
+### D-235: CI runs the tests on a Postgres too
+
+Status: Accepted 2026-12-11 in #572. It adds to D-006 and D-076.
+
+The `checks` job starts Postgres 18, the version production runs, and hands its address to
+`npm test` as `WEBCHAT_TEST_DATABASE_URL`. A test that only a real Postgres can run reads it:
+without it the test skips on a laptop and fails on GitHub's runners. Today that is one test, of two
+sends in a chat that commit out of order. Why: PGlite runs one transaction at a time, so that race
+shows only on Postgres, and the test ran nowhere unless someone set the address by hand. Cost: each
+run that tests pulls the image and waits for the database, 7 s in its first run. The image is named
+by its tag, not a digest, so it follows 18's fixes; the container gets no token and no secret.
+Instead of: a `services:` block, which starts for a change to the docs alone too (D-076); the
+runner's own PostgreSQL, which is not production's version.

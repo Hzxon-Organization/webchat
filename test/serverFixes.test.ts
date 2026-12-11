@@ -118,10 +118,12 @@ describe('push (server/push.ts)', () => {
 
 describe('message ids on Postgres (server/db/messages.ts)', () => {
   // PGlite runs one transaction at a time, so only a real Postgres can commit two sends out of order.
+  // CI starts one, so on GitHub's runners a missing address fails the test instead of skipping it (D-235).
   const url = process.env.WEBCHAT_TEST_DATABASE_URL;
 
-  test('a send that commits after a newer one in its chat still changes the fingerprint', { skip: !url && 'set WEBCHAT_TEST_DATABASE_URL to a throwaway Postgres database' }, async () => {
-    const pg = connectPostgres({ connectionString: url! });
+  test('a send that commits after a newer one in its chat still changes the fingerprint', { skip: !url && !process.env.GITHUB_ACTIONS && 'set WEBCHAT_TEST_DATABASE_URL to a throwaway Postgres database' }, async () => {
+    assert.ok(url, 'the job that runs this test must set WEBCHAT_TEST_DATABASE_URL');
+    const pg = connectPostgres({ connectionString: url });
     let inserted!: () => void;
     let resume!: () => void;
     const paused = new Promise<void>((resolve) => (inserted = resolve));
