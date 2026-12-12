@@ -182,6 +182,8 @@ export interface PairingInput {
   authKey: string;
   /** The harnesses it asks to link, sealed under the code (`sealPicks`); the server cannot read them. */
   picks?: string;
+  /** The id of the agent account this machine had before (R-4), sealed under the code (`sealReplaces`). An older agent never sets it. */
+  replaces?: string;
 }
 
 export interface PairingDTO {
@@ -190,6 +192,7 @@ export interface PairingDTO {
   /** Once the owner approved: the agent's new account, and the owner's keys bound to the code. */
   approved: { user: UserDTO; owner: { id: number; keys: PublicKeysDTO }; proof: string } | null;
   picks?: string;
+  replaces?: string;
 }
 
 /** How long a pairing code works, from the page showing it to the owner's approval (R-030). */

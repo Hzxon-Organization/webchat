@@ -24,6 +24,7 @@ import {
   pairingId,
   pairingProof,
   sealPicks,
+  sealReplaces,
   randomBytes,
   sealIdentity,
   toBase64Url,
@@ -235,15 +236,23 @@ export class AgentClient {
    * keys, proved with the code, so they are pinned before the first check-in. The code never leaves
    * this machine. Overwrites the file, so a new code pairs again. `picks` are the harnesses it asks
    * to link: sealed under the code for the owner's approval dialog, and kept in the file once approved.
+   * `replaces` is the id of the account this machine had before, sealed the same way (R-4).
    */
-  static async pair(filePath: string, server: string, code: string, pollMs = 2000, picks?: PairingPick[]) {
+  static async pair(filePath: string, server: string, code: string, pollMs = 2000, picks?: PairingPick[], replaces?: number) {
     const api = new Api(server);
     const secrets = await createIdentity();
     const keys = secrets.publicKeys;
     // Random: an agent has no password to derive it from.
     const authKey = toBase64Url(randomBytes(32));
     const id = await pairingId(code);
-    const half: PairingInput = { id, keys, proof: await pairingProof(code, keys), authKey, ...(picks && { picks: await sealPicks(code, keys, picks) }) };
+    const half: PairingInput = {
+      id,
+      keys,
+      proof: await pairingProof(code, keys),
+      authKey,
+      ...(picks && { picks: await sealPicks(code, keys, picks) }),
+      ...(replaces !== undefined && { replaces: await sealReplaces(code, keys, replaces) }),
+    };
     await api.request('POST', '/pairings', half);
     const until = Date.now() + PAIRING_TTL_MS;
     let approved: PairingDTO['approved'] | undefined;

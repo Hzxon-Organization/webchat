@@ -76,7 +76,8 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   reaches what you reach, and its pull requests are yours. The server knows which accounts are agents
   and whose, the names of the repositories the laptop has a folder for (never where), when the agent
   is online, and what the laptop can do. It sees a run as messages like any other. Pairing shows it
-  public keys and proofs, never the code.
+  public keys and proofs, never the code. It also shows whether the agent names an account it
+  replaces, but never which one.
 - **Every turn runs in your own setup, unconfined.** A card run, a fix round, Check again and a
   question all run each coding agent as your terminal would: your settings, hooks, plugins, MCP
   servers and permission rules load, with your environment and logins. WebChat adds no sandbox and

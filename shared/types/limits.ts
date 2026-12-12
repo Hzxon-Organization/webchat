@@ -71,6 +71,8 @@ export const LIMITS = {
   eventsJsonLength: 40_000,
   /** A pairing's sealed picks, in base64url characters. */
   pairingPicks: 4096,
+  /** A pairing's sealed old account id (R-4), in base64url characters: one padded block. */
+  pairingReplaces: 512,
   /** A file's plain bytes (R-005, D-123); its ciphertext adds FILE_OVERHEAD in shared/e2ee.ts. */
   fileBytes: 10 * 1024 * 1024,
   /** A photo's longer side after the page resizes it. */
