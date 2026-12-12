@@ -1,6 +1,6 @@
 {
   "name": "webchat",
-  "version": "0.35.6",
+  "version": "0.35.7",
   "private": true,
   "description": "Self-hosted web chat for friends with realtime and push notifications",
   "type": "module",

@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.35.7](https://github.com/Hzxon-Organization/webchat/compare/v0.35.6...v0.35.7) (2026-12-12)
+
+
+### Features
+
+* **agents:** Replace an agent on pairing again ([#576](https://github.com/Hzxon-Organization/webchat/issues/576)) ([212c335](https://github.com/Hzxon-Organization/webchat/commit/212c3353d5c466dd53cb71a2cde12a9f48c0c357))
+* **pairing:** Name the account a pairing replaces ([#575](https://github.com/Hzxon-Organization/webchat/issues/575)) ([ca20472](https://github.com/Hzxon-Organization/webchat/commit/ca20472e2ce3f0994d3acc581504f665e9cc2523))
+
 ## [0.35.6](https://github.com/Hzxon-Organization/webchat/compare/v0.35.5...v0.35.6) (2026-12-11)
 
 
