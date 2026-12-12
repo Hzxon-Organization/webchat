@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { Api } from '../agent/api.ts';
 import { AgentClient } from '../agent/client.ts';
 import { createIdentity, keyFingerprint, newPairingCode, pairingId, pairingProof, openPicks, openReplaces, sealPicks } from '../shared/e2ee.ts';
@@ -65,21 +64,20 @@ export default function pairingTests(w: World) {
     const old = await new Api(w.baseUrl).request<PairingDTO>('GET', `/pairings/${plain.id}`);
     assert.equal(old.picks, undefined);
     assert.equal(old.replaces, undefined);
-    for (const bad of ['', 'not base64!', 'a'.repeat(513)]) {
+    for (const bad of ['not base64!', 'a'.repeat(378), 'a'.repeat(380)]) {
       await assert.rejects(new Api(w.baseUrl).request('POST', '/pairings', await half({ replaces: bad })), { status: 400 }, `replaces ${bad.slice(0, 12)}`);
     }
     // The tests after this one pair too, and the limit is per address.
     await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'pair:%'");
   });
 
-  test('a pairing names the account it replaces, and the page reads the same id back (R-4)', async () => {
+  test('a pairing names the account it replaces, and the page reads the same id back (D-093)', async () => {
     const code = newPairingCode();
     const pairing = AgentClient.pair(path.join(w.home, 'replacing.json'), w.baseUrl, code, 10, undefined, w.bot.id);
-    const id = await pairingId(code);
-    let read: PairingDTO | undefined;
-    while (!(read = await w.alice.api.request<PairingDTO | undefined>('GET', `/pairings/${id}`))) await sleep(10);
+    // A pairing that fails before it files anything ends the test, where the approval would wait for good.
+    await Promise.race([pairing, approve(w.alice, code, 'Replacing')]);
+    const read = await w.alice.api.request<PairingDTO>('GET', `/pairings/${await pairingId(code)}`);
     assert.equal(await openReplaces(code, read.keys, read.replaces!), w.bot.id);
-    await approve(w.alice, code, 'Replacing');
     await pairing;
     await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'pair:%'");
   });

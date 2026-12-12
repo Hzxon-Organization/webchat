@@ -182,7 +182,7 @@ export interface PairingInput {
   authKey: string;
   /** The harnesses it asks to link, sealed under the code (`sealPicks`); the server cannot read them. */
   picks?: string;
-  /** The id of the agent account this machine had before (R-4), sealed under the code (`sealReplaces`). An older agent never sets it. */
+  /** The id of the agent account this machine had before (D-093), sealed under the code (`sealReplaces`). An older agent never sets it. */
   replaces?: string;
 }
 

@@ -43,7 +43,7 @@ import {
   type MessageContent,
   type MessageMeta,
 } from '../shared/e2ee.ts';
-import { fileTypeOf, previewOf, type PullCardDTO, type RunDTO } from '../shared/types.ts';
+import { fileTypeOf, LIMITS, previewOf, type PullCardDTO, type RunDTO } from '../shared/types.ts';
 
 // Fewer PBKDF2 rounds keep the suite fast; one test runs the real count.
 const FAST = 1000;
@@ -433,10 +433,11 @@ describe('end-to-end encryption', () => {
     assert.deepEqual(await openPicks(code, publicKeys, toBase64Url(bytes)), [], 'one flipped byte');
   });
 
-  test('the account a pairing replaces opens only with its code, for its agent, and never from picks (R-4)', async () => {
+  test('the account a pairing replaces opens only with its code, for its agent, and never from picks (D-093)', async () => {
     const code = newPairingCode();
     const { publicKeys } = alice.identity;
     const sealed = await sealReplaces(code, publicKeys, 42);
+    assert.equal(sealed.length, LIMITS.pairingReplaces, 'the one length the server takes');
     assert.equal(await openReplaces(code, publicKeys, sealed), 42);
     assert.equal(await openReplaces(newPairingCode(), publicKeys, sealed), undefined, 'another code');
     assert.equal(await openReplaces(code, bob.identity.publicKeys, sealed), undefined, 'another agent');

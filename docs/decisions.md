@@ -1240,17 +1240,19 @@ the agent: its last release only runs `webchat-agent`.
 
 ### D-093: An agent pairs through a one-time code, and runs only in the repository its owner signed
 
-Status: Accepted 2026-11-05 in #100. The code carries the address since #101 (R-031), changed in #131. Changed in #310: the keyholder checks in (D-094).
+Status: Accepted 2026-11-05 in #100. The code carries the address since #101 (R-031), changed in #131. Changed in #310: the keyholder checks in (D-094). Changed in #575: a pairing may name the account it replaces.
 
 The owner's page shows 128 random bits as a code, after its own address as `<address>#<code>`, so
 the agent needs no address setting and a browser never sends the code. The agent sends new keys and
 a random login key with an HMAC of the keys under the code, filed under the code's SHA-256. The page
 checks the HMAC; on approval the server makes the owner's agent account, with no key backup. The
 approval carries an HMAC of the owner's id and keys and the agent's keys, which the agent checks and
-pins. A pairing works once and lapses after 10 minutes. The keyholder's check-ins name the GitHub
-repositories its laptop has folders for (D-094); the page signs the one its menu showed into the
-request, and the agent runs it only in that repository's folder (D-101, D-108). In the desktop app
-the page hands the code to the app's agent through its bridge; the owner still approves (D-168).
+pins. A pairing works once and lapses after 10 minutes. It may carry the id of the account its
+machine had before, sealed under its own key from the code as the picks are (D-152): the server
+learns only that one is named. The keyholder's check-ins name the GitHub repositories its laptop
+has folders for (D-094); the page signs the one its menu showed into the request, and the agent
+runs it only in that repository's folder (D-101, D-108). In the desktop app the page hands the code
+to the app's agent through its bridge; the owner still approves (D-168).
 
 Cost: the server sees which repositories an agent's laptop has folders for (D-101). Deleting an
 account deletes its agents. A new code makes a new account, and the old one stays, asleep.

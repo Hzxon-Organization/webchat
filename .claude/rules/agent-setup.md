@@ -52,6 +52,7 @@ docs/decisions.md that explains it.
 - Every value in a systemd unit or launchd plist goes through `systemdUnit` or `launchdPlist`, which escape it (R-066).
 - An agent's account comes only from pairing. The server sees only the code's SHA-256 and HMAC proofs, and each side pins the keys the code proved (D-093).
 - The picks at pairing are sealed under a key from the code; the server never holds a harness name (D-152).
+- The account a pairing replaces is sealed like the picks, under its own HKDF info, so neither blob opens as the other; the server learns only that one is named (D-093).
 - Nothing secret crosses the agent's socket (`agent/room.ts`) and nothing on it carries authority, since any process of the owner can connect. Check every reply as data (D-151).
 - Pairing never crosses the socket: a code from another WebChat account would make that account the owner (D-151).
 - The rulebook runs in the runner (`LocalBench.turn`); the keyholder's `Permits` only caps, grants and asks (D-151).

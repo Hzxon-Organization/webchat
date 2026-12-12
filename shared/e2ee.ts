@@ -1323,7 +1323,7 @@ export async function openPicks(code: string, agent: PublicKeysDTO, sealed: stri
   }
 }
 
-/** Seals the id of the account a pairing replaces (R-4), so only the owner's page reads it. */
+/** Seals the id of the account a pairing replaces (D-093), so only the owner's page reads it. */
 export const sealReplaces = (code: string, agent: PublicKeysDTO, userId: number) => sealForPairing(REPLACES_INFO, code, agent, userId);
 
 /** The id a pairing names to replace, or nothing when it does not open or is not an id. */
