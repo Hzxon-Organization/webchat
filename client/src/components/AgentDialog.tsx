@@ -18,7 +18,7 @@ import {
 import { ownAgents } from '../agents';
 import { api, ApiError } from '../api';
 import { holdReloadWhile } from '../build';
-import { connectAgent, pairingKeys, removeAgent } from '../chat';
+import { connectAgent, pairingKeys, removeAgent, replaceAgent } from '../chat';
 import { store, useAppState } from '../store';
 import { Banner } from '../ui/Banner';
 import { CodeBlock } from '../ui/CodeBlock';
@@ -72,7 +72,7 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
   const [keys, setKeys] = useState<PublicKeysDTO | null>(null);
   // The harnesses the agent asks to link, which its code opens: shown before the owner approves.
   const [picks, setPicks] = useState<PairingPick[]>([]);
-  // The agent this machine had before (R-3): approving removes it, so one machine stays one agent.
+  // The agent this machine had before (D-236): it goes once the new one checks in, so one machine stays one agent.
   const [replaces, setReplaces] = useState<UserDTO>();
   // The owner's name, since teammates see it; never a harness's, as an agent may link several.
   const [name, setName] = useState(() => (meName ? `${meName}’s agent` : 'My agent').slice(0, LIMITS.displayNameLength));
@@ -187,7 +187,13 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
     setBusy(true);
     setError('');
     try {
-      const agent = await connectAgent(code, keys!, name.trim(), [...picked], replaces);
+      const agent = await connectAgent(code, keys!, name.trim(), [...picked]);
+      // Not awaited: the pairing is done, and the old agent goes when this one checks in.
+      if (replaces) {
+        void replaceAgent(replaces, agent.id).catch((err: Error) =>
+          setError(`Couldn’t remove ${replaces.displayName}: ${err.message} If it still shows under Your agents, remove it there.`),
+        );
+      }
       const joined = sorted.filter((p) => picked.has(p.id)).map((p) => p.name);
       setDone({ id: agent.id, name: agent.displayName, projects: joined.join(', ') || 'No team yet' });
     } catch (err) {
@@ -321,8 +327,8 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
             )}
             {mine.length > 1 && (
               <p className={styles.muted}>
-                Pairing a machine again now replaces its agent. An agent that stopped answering may be a machine paired
-                before that: remove it here.
+                Pairing a machine again replaces its agent. An agent that stopped answering may be left from an earlier
+                pairing: remove it here.
               </p>
             )}
           </>
@@ -337,7 +343,11 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
           >
             <p className={styles.text}>Your agent sent the code. Name it, and pick any teams it joins: it reads their channels.</p>
             {replaces && (
-              <Banner status="info" title={`This machine was ${replaces.displayName}. Approving replaces it: ${replaces.displayName} leaves its teams, and this agent joins the ones you pick.`} />
+              <Banner
+                status="warning"
+                title={`This machine was ${replaces.displayName}. Approving replaces it.`}
+                description={`Once this agent starts, ${replaces.displayName} leaves its teams and your conversations with it are deleted. This cannot be undone.`}
+              />
             )}
             {/* Display only: Unlink in Agent settings takes one back. */}
             {picks.length > 0 && (

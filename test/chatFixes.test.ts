@@ -41,7 +41,7 @@ const { api } = await import(clientApi);
 const { keyring } = await import(clientKeyring);
 const { openFile, RefusedFileError } = await import(clientFiles);
 const { actions, store } = await import(clientStore);
-const { pairingKeys } = await import(clientAgent);
+const { pairingKeys, replaceAgent } = await import(clientAgent);
 
 // People and chats as the page's store keeps them, with only the fields the code here reads.
 const person = (id: number, agentOwner: number | null = null) => ({ id, displayName: `Person ${id}`, keys: null, agentOwner, deleted: false });
@@ -309,7 +309,7 @@ describe('Session steps on the page, in client/src/chat/core.ts', () => {
     assert.deepEqual(asked, [steps, steps]);
   });
 
-  test("a pairing's old account counts only when it is one of the owner's own agents (R-3)", async () => {
+  test("a pairing's old account counts only when it is one of the owner's own agents (D-236)", async () => {
     const [ME, MINE, THEIRS, OTHER] = [1, 2, 3, 4];
     actions.bootstrap({ me: person(ME), users: [person(ME), person(MINE, ME), person(THEIRS, OTHER), person(OTHER)], projects: [], conversations: [], docs: [], docsSeen: {} });
     const code = newPairingCode();
@@ -323,5 +323,19 @@ describe('Session steps on the page, in client/src/chat/core.ts', () => {
     assert.equal(await named(MINE), MINE);
     assert.equal(await named(THEIRS), undefined, "another owner's agent");
     assert.equal(await named(OTHER), undefined, 'a person');
+  });
+
+  test('the agent a pairing replaced goes only once the new one checked in (D-236)', async () => {
+    const [ME, OLD, NEW] = [1, 2, 3];
+    const world = { me: person(ME), projects: [], conversations: [], docs: [], docsSeen: {} };
+    actions.bootstrap({ ...world, users: [person(ME), person(OLD, ME), person(NEW, ME)] });
+    const asked: string[] = [];
+    globalThis.fetch = async (url, init) => (asked.push(`${init?.method} ${url}`), new Response(null, { status: 204 }));
+    const gone = replaceAgent(store.get().users[OLD], NEW);
+    await new Promise(setImmediate);
+    assert.deepEqual(asked, [], 'a pairing the machine never finished removes nothing');
+    actions.bootstrap({ ...world, users: [person(ME), person(OLD, ME), { ...person(NEW, ME), lastSeen: Date.now() }] });
+    await gone;
+    assert.deepEqual(asked, [`DELETE /api/agents/${OLD}`]);
   });
 });
