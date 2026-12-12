@@ -57,6 +57,7 @@ export interface PairingRow {
   agent_id: number | null;
   owner_proof: string | null;
   picks: string | null;
+  replaces: string | null;
 }
 
 

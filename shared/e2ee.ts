@@ -1274,14 +1274,16 @@ export async function pairingProof(code: string, agent: PublicKeysDTO, owner?: {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The harnesses an agent asks to link, which ride its pairing
+// What rides an agent's pairing for its owner's eyes only: the harnesses it asks to link, and the
+// account it replaces
 
 const PICKS_INFO = 'webchat/pair/picks/v1';
+const REPLACES_INFO = 'webchat/pair/replaces/v1';
 
 /** The key the agent and the owner's page derive from the code, which the server never has. */
-const picksKey = async (code: string) =>
+const pairingKey = async (code: string, info: string) =>
   subtle().deriveKey(
-    { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(), info: utf8(PICKS_INFO) },
+    { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(), info: utf8(info) },
     await subtle().importKey('raw', pairingSecret(code), 'HKDF', false, ['deriveKey']),
     { name: 'AES-GCM', length: 256 },
     false,
@@ -1289,21 +1291,28 @@ const picksKey = async (code: string) =>
   );
 
 /** The agent's keys are bound in, so the server cannot lay a blob of another pairing's under this one. */
-const picksAad = (agent: PublicKeysDTO) => concat(utf8(PICKS_INFO), fromBase64Url(agent.dh), fromBase64Url(agent.sign));
+const pairingAad = (info: string, agent: PublicKeysDTO) => concat(utf8(info), fromBase64Url(agent.dh), fromBase64Url(agent.sign));
 
-/** Seals the picks under the pairing code, padded as content is, so the server sees only a size band. */
-export async function sealPicks(code: string, agent: PublicKeysDTO, picks: PairingPick[]): Promise<string> {
+/** Seals JSON under the pairing code, padded as content is, so the server sees only a size band. */
+async function sealForPairing(info: string, code: string, agent: PublicKeysDTO, value: unknown): Promise<string> {
   const iv = randomBytes(12);
-  const data = await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: picksAad(agent) }, await picksKey(code), padContent(utf8(JSON.stringify(picks))));
+  const data = await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: pairingAad(info, agent) }, await pairingKey(code, info), padContent(utf8(JSON.stringify(value))));
   return toBase64Url(concat(iv, new Uint8Array(data)));
 }
+
+/** Throws when the blob does not open with this code, for this agent and this field. */
+async function openForPairing(info: string, code: string, agent: PublicKeysDTO, sealed: string): Promise<unknown> {
+  const bytes = fromBase64Url(sealed);
+  const plain = await subtle().decrypt({ name: 'AES-GCM', iv: bytes.subarray(0, 12), additionalData: pairingAad(info, agent) }, await pairingKey(code, info), bytes.subarray(12));
+  return JSON.parse(decoder.decode(unpadContent(new Uint8Array(plain))));
+}
+
+export const sealPicks = (code: string, agent: PublicKeysDTO, picks: PairingPick[]) => sealForPairing(PICKS_INFO, code, agent, picks);
 
 /** Opens sealed picks, or returns nothing when they do not open or have the wrong shape: the owner still approves as before. */
 export async function openPicks(code: string, agent: PublicKeysDTO, sealed: string): Promise<PairingPick[]> {
   try {
-    const bytes = fromBase64Url(sealed);
-    const plain = await subtle().decrypt({ name: 'AES-GCM', iv: bytes.subarray(0, 12), additionalData: picksAad(agent) }, await picksKey(code), bytes.subarray(12));
-    const list = JSON.parse(decoder.decode(unpadContent(new Uint8Array(plain)))) as Array<Record<string, unknown> | null>;
+    const list = (await openForPairing(PICKS_INFO, code, agent, sealed)) as Array<Record<string, unknown> | null>;
     return list.slice(0, LIMITS.harnesses).flatMap((p) => {
       const name = short(p?.name, LIMITS.harnessFieldLength);
       const version = short(p?.version, 64);
@@ -1311,5 +1320,18 @@ export async function openPicks(code: string, agent: PublicKeysDTO, sealed: stri
     });
   } catch {
     return [];
+  }
+}
+
+/** Seals the id of the account a pairing replaces (D-093), so only the owner's page reads it. */
+export const sealReplaces = (code: string, agent: PublicKeysDTO, userId: number) => sealForPairing(REPLACES_INFO, code, agent, userId);
+
+/** The id a pairing names to replace, or nothing when it does not open or is not an id. */
+export async function openReplaces(code: string, agent: PublicKeysDTO, sealed: string): Promise<number | undefined> {
+  try {
+    const id = await openForPairing(REPLACES_INFO, code, agent, sealed);
+    return Number.isSafeInteger(id) && (id as number) > 0 ? (id as number) : undefined;
+  } catch {
+    return undefined;
   }
 }

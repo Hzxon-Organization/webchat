@@ -21,6 +21,7 @@ import {
   openIdentity,
   openKeyLink,
   openPicks,
+  openReplaces,
   padContent,
   permitHash,
   PAD_MIN_BYTES,
@@ -28,6 +29,7 @@ import {
   safetyCode,
   sealIdentity,
   sealPicks,
+  sealReplaces,
   TamperedMessageError,
   toBase64Url,
   unpadContent,
@@ -41,7 +43,7 @@ import {
   type MessageContent,
   type MessageMeta,
 } from '../shared/e2ee.ts';
-import { fileTypeOf, previewOf, type PullCardDTO, type RunDTO } from '../shared/types.ts';
+import { fileTypeOf, LIMITS, previewOf, type PullCardDTO, type RunDTO } from '../shared/types.ts';
 
 // Fewer PBKDF2 rounds keep the suite fast; one test runs the real count.
 const FAST = 1000;
@@ -429,6 +431,18 @@ describe('end-to-end encryption', () => {
     const bytes = fromBase64Url(sealed);
     bytes[bytes.length - 1]! ^= 1;
     assert.deepEqual(await openPicks(code, publicKeys, toBase64Url(bytes)), [], 'one flipped byte');
+  });
+
+  test('the account a pairing replaces opens only with its code, for its agent, and never from picks (D-093)', async () => {
+    const code = newPairingCode();
+    const { publicKeys } = alice.identity;
+    const sealed = await sealReplaces(code, publicKeys, 42);
+    assert.equal(sealed.length, LIMITS.pairingReplaces, 'the one length the server takes');
+    assert.equal(await openReplaces(code, publicKeys, sealed), 42);
+    assert.equal(await openReplaces(newPairingCode(), publicKeys, sealed), undefined, 'another code');
+    assert.equal(await openReplaces(code, bob.identity.publicKeys, sealed), undefined, 'another agent');
+    assert.equal(await openReplaces(code, publicKeys, await sealPicks(code, publicKeys, [])), undefined, 'a picks blob');
+    assert.deepEqual(await openPicks(code, publicKeys, sealed), [], 'read as picks');
   });
 
   test('a run request and its reports travel inside the envelope, and a malformed one is dropped (R-027)', async () => {

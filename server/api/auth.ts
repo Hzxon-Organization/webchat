@@ -131,6 +131,7 @@ export function authRoutes(router: Router, { db, push, github, files, config, in
       proof: base64url(body?.proof, 'Pairing proof', 43),
       authKey: loginKey(body),
       ...(body?.picks !== undefined && { picks: base64url(body.picks, 'Picks', 40, LIMITS.pairingPicks) }),
+      ...(body?.replaces !== undefined && { replaces: base64url(body.replaces, 'Replaces', LIMITS.pairingReplaces) }),
     };
     if (!(await db.createPairing(input, await hashPassword(input.authKey)))) {
       throw new HttpError(409, 'This pairing code was used already. Make a new one in WebChat.');

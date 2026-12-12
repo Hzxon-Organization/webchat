@@ -94,7 +94,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - A `sync` message, an agent's board traffic with its owner's page, is handled like a reaction and is never urgent (D-139).
 - Invite pushes show even while the app is open; the server writes project invite text, since project names are not encrypted (D-031, D-043).
 - Everyone on a deployment sees every member's name and online status; sign-up needs `INVITE_CODE` (D-002).
-- `/api/pairings` needs no sign-in, so it holds only public keys and proofs; approving needs the owner's session (D-093).
+- `/api/pairings` needs no sign-in, so it holds only public keys, proofs and what the code seals; approving needs the owner's session (D-093).
 - Deleting an account deletes the agents it owns, in the same transaction (D-093).
 - A check-in names repositories, never a path; the sync fingerprint covers them (D-094).
 - A new chat takes the id its first key names, usable once and only by the person it was reserved for; a channel's id must be above #general's (D-111).
