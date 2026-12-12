@@ -82,6 +82,35 @@ export default function pairingTests(w: World) {
     await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'pair:%'");
   });
 
+  test("a machine paired again names its old account, so its owner's page can remove it (R-3)", async () => {
+    const file = path.join(w.home, 'again.json');
+    const first = newPairingCode();
+    const pairing = AgentClient.pair(file, w.baseUrl, first, 10);
+    const old = await approve(w.alice, first, 'Again');
+    await pairing;
+    const code = newPairingCode();
+    const again = AgentClient.pair(file, w.baseUrl, code, 10);
+    const id = await pairingId(code);
+    let read: PairingDTO | undefined;
+    while (!(read = await w.alice.api.request<PairingDTO | undefined>('GET', `/pairings/${id}`))) await sleep(10);
+    assert.equal(await openReplaces(code, read.keys, read.replaces!), old.id);
+    // What the owner's page does on approval: the new account in, then the old one out.
+    await approve(w.alice, code, 'Again');
+    assert.notEqual((await again).id, old.id);
+    await w.alice.request('DELETE', `/agents/${old.id}`);
+    await w.alice.sync();
+    assert.deepEqual([w.alice.users.get(old.id)?.deleted, w.alice.users.get(old.id)?.agentOwner], [true, null]);
+    // A file from another server names nothing there.
+    await fs.writeFile(file, JSON.stringify({ ...JSON.parse(await fs.readFile(file, 'utf8')), server: 'https://other.example' }));
+    const elsewhere = newPairingCode();
+    const third = AgentClient.pair(file, w.baseUrl, elsewhere, 10);
+    while (!(read = await w.alice.api.request<PairingDTO | undefined>('GET', `/pairings/${await pairingId(elsewhere)}`))) await sleep(10);
+    assert.equal(read.replaces, undefined);
+    await approve(w.alice, elsewhere, 'Elsewhere');
+    await third;
+    await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'pair:%'");
+  });
+
   test('reads and answers in a project it was added to', async () => {
     await w.alice.send(w.generalId, { text: 'Hello bot' });
 
