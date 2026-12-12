@@ -3401,3 +3401,18 @@ run that tests pulls the image and waits for the database, 7 s in its first run.
 by its tag, not a digest, so it follows 18's fixes; the container gets no token and no secret.
 Instead of: a `services:` block, which starts for a change to the docs alone too (D-076); the
 runner's own PostgreSQL, which is not production's version.
+
+### D-236: Pairing a machine again replaces its old agent, once the new one checks in
+
+Status: Accepted 2026-12-12 in #576. It adds to D-093.
+
+An agent that pairs over an account file of the same server names that account, sealed under the
+pairing code. The owner's page counts the name only when it is one of the owner's own agents, says
+which agent goes, and removes it once the new agent has checked in. Why: each new pairing left the
+old account in every team, where it kept getting the key of every new chat (rule 5), and Runs on
+listed one machine twice. Sealed, the server cannot choose which agent goes; it only learns which
+one went. A torn file, a file of another server, or a pairing the machine never finished removes
+nothing. Cost: the owner's conversations with the old agent are deleted with it, which the approval
+says. A page closed before the new agent checks in leaves the old one, to remove under Your agents.
+Instead of: removing it at the approval, which loses a working agent when the machine never takes
+the new account; the server removing it, which would let the server pick an agent to delete.

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { createIdentity, decryptContent, encryptFile, importChatKey, newChatKeyBytes, newKeyId } from '../shared/e2ee.ts';
+import { createIdentity, decryptContent, encryptFile, importChatKey, newChatKeyBytes, newKeyId, newPairingCode, pairingProof, sealReplaces } from '../shared/e2ee.ts';
 import type { EnvelopeDTO } from '../shared/types.ts';
 
 // The page's modules run in a browser. This stands in for the little of it they touch when they
@@ -35,12 +35,13 @@ Object.assign(globalThis, {
 delete (globalThis as { BroadcastChannel?: unknown }).BroadcastChannel;
 
 // In variables, so the tools tsconfig, which has no DOM types, does not typecheck the client modules.
-const [clientCore, clientApi, clientKeyring, clientFiles, clientStore] = ['../client/src/chat/core.ts', '../client/src/api.ts', '../client/src/e2ee/keyring.ts', '../client/src/files.ts', '../client/src/store.ts'];
+const [clientCore, clientApi, clientKeyring, clientFiles, clientStore, clientAgent] = ['../client/src/chat/core.ts', '../client/src/api.ts', '../client/src/e2ee/keyring.ts', '../client/src/files.ts', '../client/src/store.ts', '../client/src/chat/agent.ts'];
 const { handedOver, handOver, loadChat, loadOlder, loadSteps, markRead, onIncoming, openDocs, retryMessage, seen, sendContent, sendFile, sessionExpired, shouldAlert } = await import(clientCore);
 const { api } = await import(clientApi);
 const { keyring } = await import(clientKeyring);
 const { openFile, RefusedFileError } = await import(clientFiles);
 const { actions, store } = await import(clientStore);
+const { pairingKeys, replaceAgent } = await import(clientAgent);
 
 // People and chats as the page's store keeps them, with only the fields the code here reads.
 const person = (id: number, agentOwner: number | null = null) => ({ id, displayName: `Person ${id}`, keys: null, agentOwner, deleted: false });
@@ -306,5 +307,35 @@ describe('Session steps on the page, in client/src/chat/core.ts', () => {
     await loadSteps(CHAT, 5);
     const steps = `/api/conversations/${CHAT}/messages?events=1`;
     assert.deepEqual(asked, [steps, steps]);
+  });
+
+  test("a pairing's old account counts only when it is one of the owner's own agents (D-236)", async () => {
+    const [ME, MINE, THEIRS, OTHER] = [1, 2, 3, 4];
+    actions.bootstrap({ me: person(ME), users: [person(ME), person(MINE, ME), person(THEIRS, OTHER), person(OTHER)], projects: [], conversations: [], docs: [], docsSeen: {} });
+    const code = newPairingCode();
+    const { publicKeys: keys } = await createIdentity();
+    const proof = await pairingProof(code, keys);
+    const named = async (id: number) => {
+      const replaces = await sealReplaces(code, keys, id);
+      globalThis.fetch = async () => Response.json({ keys, proof, approved: null, replaces });
+      return (await pairingKeys(code))?.replaces?.id;
+    };
+    assert.equal(await named(MINE), MINE);
+    assert.equal(await named(THEIRS), undefined, "another owner's agent");
+    assert.equal(await named(OTHER), undefined, 'a person');
+  });
+
+  test('the agent a pairing replaced goes only once the new one checked in (D-236)', async () => {
+    const [ME, OLD, NEW] = [1, 2, 3];
+    const world = { me: person(ME), projects: [], conversations: [], docs: [], docsSeen: {} };
+    actions.bootstrap({ ...world, users: [person(ME), person(OLD, ME), person(NEW, ME)] });
+    const asked: string[] = [];
+    globalThis.fetch = async (url, init) => (asked.push(`${init?.method} ${url}`), new Response(null, { status: 204 }));
+    const gone = replaceAgent(store.get().users[OLD], NEW);
+    await new Promise(setImmediate);
+    assert.deepEqual(asked, [], 'a pairing the machine never finished removes nothing');
+    actions.bootstrap({ ...world, users: [person(ME), person(OLD, ME), { ...person(NEW, ME), lastSeen: Date.now() }] });
+    await gone;
+    assert.deepEqual(asked, [`DELETE /api/agents/${OLD}`]);
   });
 });

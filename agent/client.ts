@@ -236,9 +236,12 @@ export class AgentClient {
    * keys, proved with the code, so they are pinned before the first check-in. The code never leaves
    * this machine. Overwrites the file, so a new code pairs again. `picks` are the harnesses it asks
    * to link: sealed under the code for the owner's approval dialog, and kept in the file once approved.
-   * `replaces` is the id of the account this machine had before, sealed the same way (R-4).
+   * `replaces` is the id of the account this machine had before, sealed the same way (D-093): by
+   * default the file's, when it is on the same server, so the owner's page removes it (D-236).
    */
   static async pair(filePath: string, server: string, code: string, pollMs = 2000, picks?: PairingPick[], replaces?: number) {
+    const old = await fs.readFile(filePath, 'utf8').then((text) => JSON.parse(text) as AccountFile).catch(() => null);
+    if (old?.server === server) replaces ??= old.userId;
     const api = new Api(server);
     const secrets = await createIdentity();
     const keys = secrets.publicKeys;

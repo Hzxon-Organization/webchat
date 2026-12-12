@@ -82,6 +82,35 @@ export default function pairingTests(w: World) {
     await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'pair:%'");
   });
 
+  test("a machine paired again names its old account, so its owner's page can remove it (D-236)", async () => {
+    const file = path.join(w.home, 'again.json');
+    const first = newPairingCode();
+    const pairing = AgentClient.pair(file, w.baseUrl, first, 10);
+    const old = await approve(w.alice, first, 'Again');
+    await pairing;
+    const code = newPairingCode();
+    const again = AgentClient.pair(file, w.baseUrl, code, 10);
+    await approve(w.alice, code, 'Again');
+    const read = await w.alice.api.request<PairingDTO>('GET', `/pairings/${await pairingId(code)}`);
+    assert.equal(await openReplaces(code, read.keys, read.replaces!), old.id);
+    // What the owner's page does once the new account checked in: the old one out.
+    assert.notEqual((await again).id, old.id);
+    await w.alice.request('DELETE', `/agents/${old.id}`);
+    await w.alice.sync();
+    assert.deepEqual([w.alice.users.get(old.id)?.deleted, w.alice.users.get(old.id)?.agentOwner], [true, null]);
+    // A file from another server names nothing there, and a torn one still pairs.
+    for (const text of [JSON.stringify({ ...JSON.parse(await fs.readFile(file, 'utf8')), server: 'https://other.example' }), '{"serv']) {
+      await fs.writeFile(file, text);
+      const next = newPairingCode();
+      const third = AgentClient.pair(file, w.baseUrl, next, 10);
+      // A pairing that fails before it files anything ends the test, where the approval would wait for good.
+      await Promise.race([third, approve(w.alice, next, 'Elsewhere')]);
+      await third;
+      assert.equal((await w.alice.api.request<PairingDTO>('GET', `/pairings/${await pairingId(next)}`)).replaces, undefined);
+    }
+    await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'pair:%'");
+  });
+
   test('reads and answers in a project it was added to', async () => {
     await w.alice.send(w.generalId, { text: 'Hello bot' });
 
