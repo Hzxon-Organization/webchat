@@ -1,4 +1,4 @@
-import { keyFingerprint, openPicks, pairingId, pairingProof, permitHash } from '../../../shared/e2ee';
+import { keyFingerprint, openPicks, openReplaces, pairingId, pairingProof, permitHash } from '../../../shared/e2ee';
 import { LIMITS, type CardNoteDTO, type PullCardDTO, type PullRequestDTO, type AskDTO, type CardAskDTO, type ClonePick, type PromptDTO, type PermitDTO, type PairingPick, type PermissionMode, type PublicKeysDTO, type RunDTO, type RunRequest, type SetupChoice, type UserDTO } from '../../../shared/types';
 import { api } from '../api';
 import { keyring, type ChatMessage } from '../e2ee/keyring';
@@ -174,22 +174,26 @@ export async function removeAgent(agent: UserDTO) {
 
 /**
  * The coding agent's half of a pairing, once it sent one: its keys, which the code proves (R-030,
- * D-093), and the harnesses it asks to link, which the code opens. Null while it has sent none. The
- * code stays in this page: the server sees only a hash of it.
+ * D-093), the harnesses it asks to link, which the code opens, and the agent it had before on that
+ * machine (R-3), only when that is one of this user's own. Null while it has sent none. The code
+ * stays in this page: the server sees only a hash of it.
  */
-export async function pairingKeys(code: string): Promise<{ keys: PublicKeysDTO; picks: PairingPick[] } | null> {
+export async function pairingKeys(code: string): Promise<{ keys: PublicKeysDTO; picks: PairingPick[]; replaces?: UserDTO } | null> {
   const pairing = await api.pairing(await pairingId(code));
   if (!pairing) return null;
   if (pairing.proof !== (await pairingProof(code, pairing.keys))) throw new Error('These keys did not come with the code. Close this window and make a new code.');
-  return { keys: pairing.keys, picks: pairing.picks ? await openPicks(code, pairing.keys, pairing.picks) : [] };
+  const old = pairing.replaces && (await openReplaces(code, pairing.keys, pairing.replaces));
+  const replaces = old ? ownAgents(store.get().users, store.get().me?.id).find((agent) => agent.id === old) : undefined;
+  return { keys: pairing.keys, picks: pairing.picks ? await openPicks(code, pairing.keys, pairing.picks) : [], ...(replaces && { replaces }) };
 }
 
 /**
  * Approves a pairing: the server makes the agent's account, this browser pins the keys the code
  * proved, and the agent joins the projects picked, with their channel keys. The agent pins this
- * user's keys from the proof sent along (D-093).
+ * user's keys from the proof sent along (D-093). The machine's old agent, when it named one, goes
+ * last, so its teams never lack the machine's agent, and its chats get new keys (R-3, D-044).
  */
-export async function connectAgent(code: string, keys: PublicKeysDTO, displayName: string, projectIds: number[]) {
+export async function connectAgent(code: string, keys: PublicKeysDTO, displayName: string, projectIds: number[], replaces?: UserDTO) {
   const proof = await pairingProof(code, keys, { id: meId, keys: keyring.myKeys() });
   const agent = await api.approvePairing(await pairingId(code), { displayName, proof });
   if (agent.keys?.dh !== keys.dh || agent.keys.sign !== keys.sign) throw new Error('The server made the agent’s account with other keys.');
@@ -199,6 +203,7 @@ export async function connectAgent(code: string, keys: PublicKeysDTO, displayNam
   for (const projectId of projectIds) await addProjectMembers(projectId, [agent.id]);
   // The agent never makes a chat key, so it needs this chat to send a request into (D-153).
   await startDirectChat(agent.id).catch(() => undefined);
+  if (replaces) await removeAgent(replaces);
   return agent;
 }
 
