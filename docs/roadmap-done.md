@@ -130,7 +130,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-133: A run's report reaches its owner whole, in the pane and on the chat's run card, in as many messages as it takes, and a message box keeps a text that is too long and says so instead of cutting it (D-223) | #554 |
 | K-149: `checks` runs every test that loads the agent's code a second time on Electron as Node, the Node a packaged desktop app gives its agent (D-224) | #568 |
 | K-155: A page that refuses the unload clears the desktop app's `quitting` flag, so a window closed after a quit that a sending message held back only hides (D-234) | #569 |
-| K-158: The Done table is its own file, `docs/roadmap-done.md`, with the union merge driver, and a row goes where its id sorts, so two pull requests that finish different items rarely meet there, on GitHub or in a merge of main (D-237) | #579 |
+| K-158: The Done table is its own file, `docs/roadmap-done.md`, with its rows in id order and the union merge driver, so two pull requests that finish different items rarely conflict there on GitHub, and never in a merge of main (D-237) | #579 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |
