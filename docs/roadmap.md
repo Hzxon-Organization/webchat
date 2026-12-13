@@ -422,6 +422,29 @@ new folder by cloning: the owner clones a project's repository on a laptop from 
 
 Done when: cloning works from the window, signed, and the rules files name the new fields.
 
+### R-112: WebChat lands a team's pull requests one at a time, tested on the base
+
+Status: Idea. Proposed 2026-12-13. It changes D-200 and D-202, so the owner decides it first.
+
+Why: a team's repository on a personal account has no merge queue, since GitHub offers it only to
+an organization's (D-204). A pull request then merges from WebChat's merge box on checks that ran
+against an older base. Two that pass apart can break the base together, and nothing tells the
+team. A card run's fix round starts only on failed checks or a conflict GitHub reports
+(`whatToFix`), so it never sees this. A rule that every branch holds the newest base costs an
+Update branch by hand for each merge, as it did here (D-204), and that push ends the agent's
+rounds on the draft (D-200).
+
+Scope: the merge box offers Land beside Merge. The server keeps one line for each repository and
+branch it merges into. For the pull request at the front it asks GitHub to update the branch when
+the base moved, waits for the checks on the new head, and merges with the token of the person who
+pressed Land (D-202). Failed checks or a conflict take it out of the line and say why, and the
+run's agent gets its usual fix round: an update the line made never hands the draft off (D-200).
+The agent still never merges (D-167), and GitHub's own rules still decide each merge.
+
+Done when two pull requests that pass apart and fail together are both sent to Land in a personal
+repository: the first merges, the second leaves the line with the failed check named, and the
+base stays green.
+
 ## Known issues
 
 ### K-99: The Mac desktop app may not update itself
