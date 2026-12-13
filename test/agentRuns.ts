@@ -13,8 +13,8 @@ import { Permits, SHOT } from '../agent/permits.ts';
 import { connectRunner, Room } from '../agent/room.ts';
 import type { Final } from '../agent/runner.ts';
 import { REQUEST_TTL_MS, Runs, type Runner } from '../agent/runs.ts';
-import { decryptFile, keyFingerprint, newKeyId, readAbout } from '../shared/e2ee.ts';
-import { LIMITS, type BootstrapDTO, type DocDTO, type RunDTO } from '../shared/types.ts';
+import { decryptFile, keyFingerprint, newKeyId, readAbout, textHash } from '../shared/e2ee.ts';
+import { briefText, LIMITS, type BootstrapDTO, type DocDTO, type RunDTO } from '../shared/types.ts';
 import { newChatKey } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
 
@@ -69,6 +69,9 @@ export default function runTests(w: World) {
     // Without the time the page signed, as from a page before D-089, or with an old one.
     assert.deepEqual(await ask(w.alice, await w.runOf({ sentAt: 0 })), stale);
     assert.deepEqual(await ask(w.alice, await w.runOf({ sentAt: Date.now() - REQUEST_TTL_MS - 1000 })), stale);
+    // The brief Alice opened before Carol's edit no longer matches the card (D-105).
+    const before = await textHash(briefText(w.cardText, []));
+    assert.deepEqual(await ask(w.alice, await w.runOf({ hash: before })), [['failed', 'I could not run K-1: The card or a decision changed since you opened it. Open the card again and press Start.']]);
     assert.equal(jobs.length, 0);
 
     assert.deepEqual(await ask(w.alice, await w.runOf()), [
