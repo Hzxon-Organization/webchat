@@ -1408,19 +1408,19 @@ Cost: each turn reads the board. An agent in two projects that share a card id c
 
 ### D-105: A card runs from a brief its owner saw and signed
 
-Status: Accepted 2026-11-06 in #122 (R-035), changed in #168 (R-042). Changed in #310: every linked harness that takes cards runs them. Changed in #352: on the owner's own login, and every review waits for their go (D-167).
+Status: Accepted 2026-11-06 in #122 (R-035), changed in #168 (R-042). Changed in #310: every linked harness that takes cards runs them. Changed in #352: on the owner's own login, and every review waits for their go (D-167). Changed in #580: the brief opens on the card as the board shows it, and Source shows it raw.
 
-A card's play button opens its brief: the card and the decisions the team holds, without the
-superseded ones, raw, each teammate's passage marked with their name, and a line that the agent
-follows it with the owner's GitHub login (D-167). Start sends the request to the agent with the hash
-of that brief and the card's status; the agent refuses a missing or changed hash. The agent names
-`AGENT_LEVEL.cards` only while its `gh` login works and a linked harness takes cards (D-119, D-152).
-Every review on the agent's pull request, the owner's own included, waits for the owner's go, which
-names the review's report; only the text that report showed runs. CI and conflicts start a round on
-their own. A go also resumes a run that waits for a decision (D-118). Why: text teammates wrote runs
-with the owner's login, so the owner sees it first; and with one login, the owner's reviews and
-notes the agent's harness left look the same. Cost: a card edited between brief and claim must start
-again. The owner's own review costs a click.
+A card's play button opens its brief: the card and the decisions the team holds, not the superseded
+ones, each teammate's passage marked, and a line that it runs on the owner's GitHub login (D-167).
+It shows the card as the board does, with link addresses and the Checked, review and Session lines;
+Source shows it raw. Start signs the raw text's hash and the card's status; the agent refuses a
+missing or changed hash. The agent names `AGENT_LEVEL.cards` only while its `gh` login works and a
+linked harness takes cards (D-119, D-152). Every review on the agent's pull request, the owner's own
+too, waits for the owner's go, which names the review's report; only the text that report showed
+runs. CI and conflicts start a round on their own. A go also resumes a run that waits for a decision
+(D-118). Why: teammates' text runs on the owner's login, so they read it first, and with one login
+their reviews and the harness's notes look alike. Cost: a card edited after the brief starts again,
+the owner's review costs a click, and text the renderer shows wrongly stays unseen until Source.
 
 ### D-106: Parallel pull requests never append at the same spot
 

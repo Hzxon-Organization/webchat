@@ -384,7 +384,7 @@ export function usernamesOf(members: number[], users: Record<number, Pick<UserDT
 
 const VERDICTS: Record<string, Verdict> = { 'Review required': 'review_required', Approved: 'approved', 'Changes requested': 'changes_requested' };
 // The owner's answer ends the line, so a reviewer's note never holds one that counts.
-const REVIEW = /^Review: @(\S+) (Review required|Approved|Changes requested)\b(.*?)( (Accepted|Declined) \d{4}-\d{2}-\d{2}\.)?$/;
+export const REVIEW = /^Review: @(\S+) (Review required|Approved|Changes requested)\b(.*?)( (Accepted|Declined) \d{4}-\d{2}-\d{2}\.)?$/;
 
 /** A review line as written: `base` without the answer, and the answer's word and `suffix`. */
 interface Line {

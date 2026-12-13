@@ -2,7 +2,7 @@
 // Content Security Policy is strict (D-009). It covers what specs and reports use: headings,
 // paragraphs, lists with checkboxes, quotes, code, tables and rules, with bold, italic, struck-out
 // text, code and links. Underscores stay plain, because names like snake_case are common in specs.
-import { Component, Fragment, memo, type ReactNode } from 'react';
+import { Component, createContext, Fragment, memo, useContext, type ReactNode } from 'react';
 import { ADDED, END, REMOVED } from '../diff';
 import { linkify } from './format';
 import { CopyIcon } from './icons';
@@ -31,16 +31,33 @@ const cells = (row: string) =>
     .split('|')
     .map((cell) => cell.trim());
 
+// A run's brief shows each link's address after its label, since the agent reads the address too (D-105).
+const ShowUrls = createContext(false);
+
 // Memoized: an open doc renders again on every check-in that changes anything, and most of its sections did not.
-export const Markdown = memo(function Markdown({ text }: { text: string }) {
+export const Markdown = memo(function Markdown({ text, urls = false }: { text: string; urls?: boolean }) {
   return (
     <div className="markdown">
-      <AsTyped key={text} text={text}>
-        <Blocks text={text} />
-      </AsTyped>
+      <ShowUrls.Provider value={urls}>
+        <AsTyped key={text} text={text}>
+          <Blocks text={text} />
+        </AsTyped>
+      </ShowUrls.Provider>
     </div>
   );
 });
+
+function Link({ url, children }: { url: string; children: ReactNode }) {
+  const show = useContext(ShowUrls);
+  return (
+    <>
+      <a href={url} target="_blank" rel="noopener noreferrer">
+        {children}
+      </a>
+      {show && ` (${url})`}
+    </>
+  );
+}
 
 const Blocks = ({ text }: { text: string }) => blocks(text.replace(/\r\n?/g, '\n').split('\n'));
 
@@ -228,9 +245,9 @@ function inline(text: string): ReactNode[] {
     if (code !== undefined) out.push(<code key={key}>{code}</code>);
     else if (label !== undefined && SAFE_URL.test(url!)) {
       out.push(
-        <a key={key} href={url} target="_blank" rel="noopener noreferrer">
+        <Link key={key} url={url!}>
           {inline(label)}
-        </a>,
+        </Link>,
       );
     } else if (label !== undefined) plain(whole);
     else if (bold !== undefined) out.push(<strong key={key}>{inline(bold)}</strong>);

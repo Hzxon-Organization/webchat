@@ -1,9 +1,10 @@
 // A card's brief before its owner hands it to their agent (R-035, D-105): the card and the
-// decisions it follows, as the agent will get them, raw, so nothing Markdown hides is missed, with
-// each passage a teammate wrote marked. The page signs a hash of exactly this text into the
-// request, so the agent refuses to run it once the card or a decision changed.
+// decisions it follows, with each passage a teammate wrote marked. It opens on the card as the board
+// shows it, with each link's address and the lines the board hides, and Source shows the raw text
+// the agent gets. The page signs a hash of exactly that text into the request, so the agent
+// refuses to run it once the card or a decision changed.
 import { useEffect, useMemo, useState } from 'react';
-import { checkBlock, type Card, type DocSection } from '../../../shared/board';
+import { CHECKED, checkBlock, parseCard, REVIEW, SESSION, type Card, type DocSection } from '../../../shared/board';
 import { textHash } from '../../../shared/e2ee';
 import { briefText, isHeld, runsCards, takesRunControls, type UserDTO } from '../../../shared/types';
 import { asleep, ownAgents, seatFor, seatKey, short, WAKE, type Seat } from '../agents';
@@ -14,11 +15,31 @@ import { boardCards, loadSections } from '../docs';
 import { actions, senderName, useAppState, type State } from '../store';
 import { Banner } from '../ui/Banner';
 import { Select } from '../ui/Select';
+import { SegmentedControl, SegmentedControlItem } from '../ui/SegmentedControl';
 import styles from './Agents.module.css';
 import { HarnessPicker, ModelButton, useStartPick } from './HarnessPicker';
+import { Markdown } from './Markdown';
+import { CardView } from './SessionCard';
 import { SetupButton } from './SessionControls';
 
 const NONE: string[] = [];
+
+// The lines the board hides or folds, which the agent still reads.
+const MARKS = [CHECKED, REVIEW, SESSION];
+const marked = (line: string) => MARKS.some((m) => m.test(line.trim()));
+
+/** The card as the board shows it, from the text the agent gets, with the lines the board hides in small print under it (D-105). */
+function Preview({ card }: { card: Card }) {
+  const shown = parseCard({ ...card, text: card.written });
+  const lines = shown.body.split('\n');
+  const hidden = lines.filter(marked);
+  return (
+    <div className={styles.brief}>
+      <CardView card={shown} body={lines.filter((l) => !marked(l)).join('\n').trim()} urls />
+      {hidden.length > 0 && <p className={styles.finePrint}>{hidden.map((l) => l.trim()).join('\n')}</p>}
+    </div>
+  );
+}
 
 /** Where an agent may run a card: each repository the project links, then each it has a folder of, once, since GitHub ignores case in names. */
 export function seatsOf(agent: UserDTO, linked: string[]) {
@@ -43,6 +64,7 @@ export function AgentBrief({ brief }: { brief: NonNullable<State['agentBrief']> 
   const decisionsDoc = boardDocs(docs, conversations, brief.projectId).decisions;
   const [loaded, setLoaded] = useState<{ card?: Card; decisions: DocSection[] } | null>(null);
   const [picked, setPicked] = useState('');
+  const [view, setView] = useState('preview');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   // The repositories the project links (D-050), where an agent with no folder of one clones it first (R-036).
@@ -129,7 +151,15 @@ export function AgentBrief({ brief }: { brief: NonNullable<State['agentBrief']> 
   return (
     <div className="messages agents-list-view">
       <div className="agents-brief">
-        <p className="agents-draft-head">What your agent will follow</p>
+        <div className={styles.briefHead}>
+          <p className="agents-draft-head">What your agent will follow</p>
+          {loaded?.card && (
+            <SegmentedControl label="Show the brief as" size="sm" value={view} onChange={setView}>
+              <SegmentedControlItem value="preview" label="Preview" />
+              <SegmentedControlItem value="source" label="Source" />
+            </SegmentedControl>
+          )}
+        </div>
         {!loaded ? (
           <p className={styles.muted}>Loading the card…</p>
         ) : !card ? (
@@ -139,7 +169,7 @@ export function AgentBrief({ brief }: { brief: NonNullable<State['agentBrief']> 
             <p className="agents-draft-label">
               The card{by(card.authorId) ? ` · last written by ${by(card.authorId)}` : ''}
             </p>
-            <pre className="agents-brief-text">{card.written.trim()}</pre>
+            {view === 'source' ? <pre className="agents-brief-text">{card.written.trim()}</pre> : <Preview card={card} />}
             {held.length > 0 && (
               <details>
                 <summary className="agents-draft-label">
@@ -150,7 +180,13 @@ export function AgentBrief({ brief }: { brief: NonNullable<State['agentBrief']> 
                 {held.map((d) => (
                   <div key={d.id}>
                     {by(d.authorId) && <p className="agents-draft-label">By {by(d.authorId)}</p>}
-                    <pre className="agents-brief-text">{d.text.trim()}</pre>
+                    {view === 'source' ? (
+                      <pre className="agents-brief-text">{d.text.trim()}</pre>
+                    ) : (
+                      <div className={`${styles.brief} ${styles.cardText}`}>
+                        <Markdown text={d.text.trim()} urls />
+                      </div>
+                    )}
                   </div>
                 ))}
               </details>
