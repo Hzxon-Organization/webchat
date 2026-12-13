@@ -2540,16 +2540,19 @@ site still asks the owner first in the extension. Without the extension, the fla
 
 ### D-175: A card's check names its verdict and holds only for the text it read
 
-Status: Accepted 2026-12-02 in #372. It changes D-116. Changed in #424: only a clear check that holds lets a card go on or run (D-194).
+Status: Accepted 2026-12-02 in #372. It changes D-116. Changed in #424: only a clear check that holds lets a card go on or run (D-194). Changed in #582: a check that read nothing keeps no verdict.
 
 A draft's check says `clear`, `duplicate` or `conflict`; the agent keeps a verdict only when it
-agrees with `related`. The page writes `Checked: 2026-12-02, conflict D-5, text 1a2b3c4d. …`: the
-hash covers the title and body, bar the Checked, review and session lines. Any edit clears the
-check, and a line without a verdict and hash counts for nothing. Open ideas and issues and Proposed
-decisions show Unchecked until a check holds. A check runs only when an agent drafts a card or
-someone presses Check again, and a board change never makes it stale: a run's first turn checks the
-card again (D-118). Why: an empty `related` read as clean whether or not the agent looked, and a
-check outlived any edit. Cost: every card checked before this shows Unchecked until checked again.
+agrees with `related`, and drops it when the sources name nothing while the turn's brief held a
+card, a decision, an open pull request or a fetched default branch. The page writes
+`Checked: 2026-12-02, conflict D-5, text 1a2b3c4d. …`: the hash covers the title and body, bar the
+Checked, review and session lines. Any edit clears the check, and a line without a verdict and hash
+counts for nothing. Open ideas and issues and Proposed decisions show Unchecked until a check holds.
+A check runs only when an agent drafts a card or someone presses Check again, and a board change
+never makes it stale: a run's first turn checks the card again (D-118). Why: an empty `related`, or
+empty sources, read as clean whether or not the agent looked, and a check outlived any edit. Cost:
+every card checked before this shows Unchecked until checked again. The agent trusts the model's
+list of what it read, and a card cleared with nothing read before #582 keeps its line.
 
 ### D-176: A turn reads the board by its index, and asks for the items it needs
 
@@ -3177,13 +3180,15 @@ Instead of: a cron that hunts stuck runs, which bills a runner every few minutes
 
 ### D-221: A check shows its verdict in words and what it read by source
 
-Status: Accepted 2026-12-08 in #548. It changes D-175.
+Status: Accepted 2026-12-08 in #548. It changes D-175. Changed in #582: empty sources clear only a check with nothing to read.
 
 An agent's check answers `sources`: the commit, files, decisions, cards and open pull requests it
 read. The agent writes them as the Checked line's text with `sourcesLine`, such as "Code at bb6e0c3:
-a.ts. Decisions: D-150.", so the line's form and hash stay as D-175 has them. A draft, the new card
-form and a card's peek show a clear verdict as a sentence, and fold what the check read under
-Code, Decisions, Cards and Pull requests. A line from before reads as the agent wrote it.
+a.ts. Decisions: D-150.", so the line's form and hash stay as D-175 has them. Empty sources write
+"Nothing to read" only when the brief held nothing to read; otherwise the draft keeps no verdict and
+its line says the check read nothing, so it does not count. A draft, the new card form and a card's
+peek show a clear verdict as a sentence, and fold what the check read under Code, Decisions, Cards
+and Pull requests. A line from before reads as the agent wrote it.
 Why: the agent's own line, with commit, line numbers and ranges, was a log nobody could read, so
 people skipped the check. Cost: line numbers are gone, and a long check shows "N more".
 Instead of: "Checked against the code and the board", true of every check, so it tells nothing.

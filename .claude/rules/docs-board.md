@@ -51,6 +51,7 @@ docs/decisions.md that explains it.
 - A page numbers a new card only through `addCard`, under its column doc's `title` lock, from the cards loaded under that lock (D-116).
 - A draft's `related` ids are only ones the brief held, or paths the keyholder's clone finds at the turn's fetched default branch, through `Keep.holds` (D-116, D-208).
 - A check's text is `sourcesLine`'s, from the answer's `sources`; the page groups it with `readSources` and shows any other text as written (D-221).
+- A draft whose `sources` name nothing keeps no verdict whenever the turn's brief held something to read: a card, a decision, an open pull request or a fetched default branch. Every caller of `draftsOf` says which (D-175).
 - A card's check holds only while `checkHash` of its title and body matches its Checked line; only `withChecked` writes that line, and only for a draft with a verdict (D-175).
 - A card goes on through `addCard`, is picked or taken, or runs only while `checkBlock` finds a clear check that holds; the agent's `cardRefusal` checks it too, and nothing overrides it (D-194).
 - Nothing writes a board into a repository. The Pull requests page and `webchat-agent card` find a team's board through the repositories the team links, never a `repo` in a sealed title (D-191, D-050).
