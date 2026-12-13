@@ -7,6 +7,7 @@ import { type Db, type UserRow } from '../db.js';
 import type { KeyRefusal } from '../db/helpers.js';
 import { type Github } from '../github.js';
 import type { GithubApp } from '../githubApp.js';
+import type { Land } from '../land.js';
 import type { Push } from '../push.js';
 import type { Rings } from '../rings.js';
 import { type FirstChatKeyInput, type MessageDTO } from '../../shared/types.js';
@@ -19,6 +20,7 @@ export interface ApiDeps {
   bark: Bark;
   github: Github;
   githubApp: GithubApp;
+  land: Land;
   /** Null when the server has no file store: then it offers no photos or files (R-005). */
   files: FileStore | null;
   config: Config;
@@ -27,7 +29,7 @@ export interface ApiDeps {
 }
 
 /** What the routes share: the services, and the guards and checks every resource uses. */
-export function createContext({ db, rings, push, bark, github, githubApp, files, config, inviteCode, kdfSalt }: ApiDeps) {
+export function createContext({ db, rings, push, bark, github, githubApp, land, files, config, inviteCode, kdfSalt }: ApiDeps) {
   /**
    * Deletes the ciphertext of files past their days, of uploads no message followed, and of deleted
    * chats and accounts, then their rows. With no scheduler, it runs when someone asks for an upload
@@ -189,7 +191,7 @@ export function createContext({ db, rings, push, bark, github, githubApp, files,
     return upTo.size > 0 ? db.markDelivered(userId, upTo) : Promise.resolve();
   }
 
-  return { db, rings, push, bark, github, githubApp, files, config, inviteCode, kdfSalt, sweepFiles, startSession, markDevice, authLimitKey, limitAuth, sessionOf, requireAuth, requireMember, requireProjectMember, requireProjectOwner, requireGroupOwner, newOwnerOf, ownsProject, keyError, requireCurrentKey, requireDoc, requireKeys, firstKey, markDeliveredFrom };
+  return { db, rings, push, bark, github, githubApp, land, files, config, inviteCode, kdfSalt, sweepFiles, startSession, markDevice, authLimitKey, limitAuth, sessionOf, requireAuth, requireMember, requireProjectMember, requireProjectOwner, requireGroupOwner, newOwnerOf, ownsProject, keyError, requireCurrentKey, requireDoc, requireKeys, firstKey, markDeliveredFrom };
 }
 
 export type Context = ReturnType<typeof createContext>;

@@ -168,4 +168,24 @@ describe("the keyholder's clone", () => {
     await keep.baseBundle(REPO, again, now.ref, now.tip);
     assert.equal(await verifies(again), true, 'with nothing new, it holds all');
   });
+
+  test("counts only a clean merge of the base as nobody's work, as the landing line's update makes it (R-112)", async () => {
+    const head = await commit('agent/k-1-land', 'land.txt', base.tip);
+    const news = await commit('land-base', 'news.txt', base.tip);
+    await git(work, 'switch', '-q', 'agent/k-1-land');
+    await git(work, 'merge', '-q', '--no-edit', 'land-base');
+    const clean = await git(work, 'rev-parse', 'HEAD');
+    // The same two parents, with a change of its own slipped into the merge.
+    await fs.writeFile(path.join(work, 'land.txt'), 'changed in the merge\n');
+    await git(work, 'commit', '-q', '--amend', '-a', '--no-edit');
+    const sneaky = await git(work, 'rev-parse', 'HEAD');
+    const plain = await commit('agent/k-1-plain', 'plain.txt', head);
+    await git(work, 'push', '-q', 'origin', 'land-base', `${clean}:refs/heads/clean`, `${sneaky}:refs/heads/sneaky`, 'agent/k-1-plain');
+    await keep.fetch(REPO);
+    const updates = (from: string, next: string) => keep.updates(REPO, from, next, 'origin/land-base');
+    assert.equal(await updates(head, clean), true);
+    assert.equal(await updates(head, sneaky), false, 'a merge that changes a file of its own');
+    assert.equal(await updates(head, plain), false, 'a commit of its own');
+    assert.equal(await updates(news, clean), false, 'a merge onto another head');
+  });
 });

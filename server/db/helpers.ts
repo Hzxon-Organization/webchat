@@ -298,7 +298,7 @@ export function createHelpers(sql: Sql) {
         await leaveChat(tx, chat.id, userId);
       }
     }
-    for (const table of ['sessions', 'push_subscriptions', 'bark_devices', 'bark_links', 'github_events', 'github_accounts', 'github_app_grants', 'doc_locks', 'agent_repos']) {
+    for (const table of ['sessions', 'push_subscriptions', 'bark_devices', 'bark_links', 'github_events', 'land_line', 'github_accounts', 'github_app_grants', 'doc_locks', 'agent_repos']) {
       await tx.query(`DELETE FROM webchat.${table} WHERE user_id = $1`, [userId]);
     }
     // The username is freed. A hyphen is not allowed in one, so nobody can sign up as the stand-in.

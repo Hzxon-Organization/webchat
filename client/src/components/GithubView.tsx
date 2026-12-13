@@ -804,6 +804,7 @@ const EVENT_TONES: Record<GithubEventKind, Tone> = {
   conflicts: 'warn',
   merged: 'ok',
   closed: 'muted',
+  left_line: 'danger',
 };
 
 function Activity({ events }: { events: GithubEventDTO[] }) {

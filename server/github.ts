@@ -19,6 +19,7 @@ import {
   type PullCheckDTO,
   type PullChecks,
   MERGE_METHODS,
+  type MergeMethod,
   type MergePullInput,
   type PullDetailsDTO,
   type PullListsDTO,
@@ -71,12 +72,13 @@ const POLL_CONCURRENCY = 4;
 const SCHEDULED_POLL_STALE_MS = 10 * 60_000;
 const REST_API_VERSION = '2022-11-28';
 
-/** A failure to show the user. revoked means GitHub refused the token, so they must connect again. */
+/**
+ * A failure to show the user. revoked means GitHub refused the token, so they must connect again;
+ * retry, that GitHub did not answer, so asking again later may work.
+ */
 export class GithubError extends Error {
-  revoked: boolean;
-  constructor(message: string, revoked = false) {
+  constructor(message: string, readonly revoked = false, readonly retry = false) {
     super(message);
-    this.revoked = revoked;
   }
 }
 
@@ -182,11 +184,12 @@ const DETAIL_ITEMS = 50;
 
 /** One pull request as its page on GitHub shows it, for the details beside the list (R-096). */
 const PULL_QUERY = `
-query Pull($owner: String!, $name: String!, $number: Int!) {
+query Pull($owner: String!, $name: String!, $number: Int!, $ref: String!) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
-      id number title url state isDraft body createdAt baseRefName headRefName additions deletions
-      mergeable reviewDecision mergeStateStatus
+      id number title url state isDraft body createdAt baseRefName headRefName headRefOid additions deletions
+      mergeable reviewDecision mergeStateStatus isMergeQueueEnabled
+      baseRef { compare(headRef: $ref) { behindBy headTarget { oid } } }
       autoMergeRequest { enabledBy { login } }
       repository { nameWithOwner squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed autoMergeAllowed }
       author { login }
@@ -212,6 +215,10 @@ interface PullDetailsResult {
           id: string;
           state: 'OPEN' | 'CLOSED' | 'MERGED';
           mergeStateStatus: string;
+          headRefOid: string;
+          isMergeQueueEnabled: boolean;
+          /** Null once the base branch is deleted. headTarget lags behind headRefOid for a moment after a push. */
+          baseRef: { compare: { behindBy: number; headTarget: { oid: string } } | null } | null;
           autoMergeRequest: { enabledBy: { login: string } | null } | null;
           repository: { nameWithOwner: string; squashMergeAllowed: boolean; mergeCommitAllowed: boolean; rebaseMergeAllowed: boolean; autoMergeAllowed: boolean };
           body: string;
@@ -241,11 +248,16 @@ function checkOf(node: CheckNode): PullCheckDTO {
   return { name: node.name, state, url: node.detailsUrl };
 }
 
-const MERGE_MUTATIONS: Record<MergePullInput['action'], string> = {
+/** The merge box's actions, and the landing line's: an update of the branch, and a merge of exactly the head whose checks passed (R-112). */
+type MergeAction = MergePullInput | { action: 'update'; head: string } | { action: 'merge'; method: MergeMethod; head: string };
+
+const MERGE_MUTATIONS: Record<MergeAction['action'], string> = {
   ready: 'mutation Ready($id: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $id }) { clientMutationId } }',
   merge:
-    'mutation Merge($id: ID!, $method: PullRequestMergeMethod!) { mergePullRequest(input: { pullRequestId: $id, mergeMethod: $method }) { clientMutationId } }',
+    'mutation Merge($id: ID!, $method: PullRequestMergeMethod!, $head: GitObjectID) { mergePullRequest(input: { pullRequestId: $id, mergeMethod: $method, expectedHeadOid: $head }) { clientMutationId } }',
   auto: 'mutation Auto($id: ID!, $method: PullRequestMergeMethod!) { enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: $method }) { clientMutationId } }',
+  update:
+    'mutation Update($id: ID!, $head: GitObjectID!) { updatePullRequestBranch(input: { pullRequestId: $id, expectedHeadOid: $head, updateMethod: MERGE }) { clientMutationId } }',
 };
 /** GitHub's merge states in which a merge goes through now; in the others it waits or refuses. */
 const MERGEABLE_STATES = ['CLEAN', 'UNSTABLE', 'HAS_HOOKS'];
@@ -492,7 +504,7 @@ export function createGithub(db: Db, push: Push, config: Config) {
       signal: AbortSignal.timeout(15_000),
     });
     if (res.status === 401) throw new GithubError('GitHub no longer accepts this connection. Connect GitHub again.', true);
-    if (!res.ok) throw new GithubError(`GitHub answered ${res.status}. Trying again in a few minutes.`);
+    if (!res.ok) throw new GithubError(`GitHub answered ${res.status}. Trying again in a few minutes.`, false, true);
     const body = (await res.json()) as { data?: T | null; errors?: GraphqlError[] };
     if (!body.data) throw new GithubError(body.errors?.[0]?.message ?? 'GitHub sent an empty answer.');
     return { data: body.data, errors: body.errors ?? [] };
@@ -790,11 +802,12 @@ export function createGithub(db: Db, push: Push, config: Config) {
     async pull(userId: number, repo: string, number: number): Promise<PullDetailsDTO> {
       const { token } = await tokenOf(userId);
       const [owner, name] = repo.split('/');
-      const { data } = await graphql<PullDetailsResult>(token, PULL_QUERY, { owner, name, number });
+      const { data } = await graphql<PullDetailsResult>(token, PULL_QUERY, { owner, name, number, ref: `refs/pull/${number}/head` });
       const pull = data.repository?.pullRequest;
       if (!pull) throw new GithubError('GitHub has no such pull request, or this account cannot see it.');
       const contexts = pull.commits.nodes?.[0]?.commit.statusCheckRollup?.contexts.nodes ?? [];
       const allowed = { squash: pull.repository.squashMergeAllowed, merge: pull.repository.mergeCommitAllowed, rebase: pull.repository.rebaseMergeAllowed };
+      const compare = pull.baseRef?.compare;
       return {
         id: pull.id,
         repo: pull.repository.nameWithOwner,
@@ -826,6 +839,10 @@ export function createGithub(db: Db, push: Push, config: Config) {
         autoMerge: pull.repository.autoMergeAllowed,
         autoMergeBy: pull.autoMergeRequest ? (pull.autoMergeRequest.enabledBy?.login ?? '') : null,
         mergeable: MERGEABLE_STATES.includes(pull.mergeStateStatus),
+        head: pull.headRefOid,
+        behind: compare?.headTarget.oid === pull.headRefOid ? compare.behindBy : null,
+        queue: pull.isMergeQueueEnabled,
+        line: (await db.landAhead(pull.id)) ?? null,
       };
     },
 
@@ -833,11 +850,17 @@ export function createGithub(db: Db, push: Push, config: Config) {
      * Marks a draft ready, merges, or turns on auto-merge, with the user's own token, so GitHub's
      * branch rules decide and its refusal reaches the user as it is (R-097).
      */
-    async mergePull(userId: number, id: string, input: MergePullInput) {
+    async mergePull(userId: number, id: string, input: MergeAction) {
       const { token } = await tokenOf(userId);
-      const { errors } = await graphql(token, MERGE_MUTATIONS[input.action], { id, ...('method' in input && { method: input.method.toUpperCase() }) });
+      const { errors } = await graphql(token, MERGE_MUTATIONS[input.action], { id, ...('method' in input && { method: input.method.toUpperCase() }), ...('head' in input && { head: input.head }) });
       if (errors.length) throw new GithubError(`GitHub refused it: ${errors[0]!.message}`);
       await poll(userId, MANUAL_POLL_INTERVAL_MS);
+    },
+
+    /** Records an event the landing line found, and pushes it as a poll's would be (R-112). */
+    async tell(userId: number, event: NewGithubEvent) {
+      const added = await db.addGithubEvents(userId, [event]);
+      if ((await db.githubAccount(userId))?.notify) await alert(userId, added);
     },
 
     /** Unlinks the account here, and deletes the app's grant on GitHub so the token stops working. */

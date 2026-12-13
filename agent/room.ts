@@ -19,7 +19,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { isRepoName, LIMITS, SKILL_NAME, type LiveDTO, type MessageDTO, type SessionAboutDTO, type SessionEventDTO, type SetupChoice } from '../shared/types.ts';
 import { MODEL_NAME, readAbout, readEfforts, readEvents, readMessage, readTerminalSessions } from '../shared/e2ee.ts';
 import { fits } from './answer.ts';
-import { NO_RUNNER, PrerequisitesMissing, type Bench, type Folder, type HarnessInfo, type LocalBench, type Permit, type TurnJob } from './bench.ts';
+import { NO_RUNNER, PrerequisitesMissing, SHA, type Bench, type Folder, type HarnessInfo, type LocalBench, type Permit, type TurnJob } from './bench.ts';
 import type { Ask, Reply } from './harness.ts';
 import { SUPPORTED } from './harnesses.ts';
 import type { AgentStatus } from './plugin.ts';
@@ -38,7 +38,6 @@ const BUSY = -32001;
 const VERSION = -32002;
 const FIRST = -32003;
 const PREREQUISITES = -32010;
-const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 const KINDS = ['read', 'edit', 'delete', 'move', 'search', 'execute', 'think', 'fetch', 'switch_mode', 'other'];
 
 /** What the keyholder does for the commands. The `Plugin` is one. */
@@ -507,7 +506,7 @@ export class SocketBench implements Bench {
     return { branch: branch as string, worktree };
   }
 
-  async reopen(job: { dir: string; worktree: string; branch: string }) {
+  async reopen(job: { dir: string; worktree: string; branch: string; to?: string }) {
     await this.call('reopen', job);
   }
 

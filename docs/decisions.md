@@ -2874,15 +2874,19 @@ started in Default and asked before every action. Cost: a mode a harness lacks r
 
 ### D-200: A finished run's draft stays watched after someone else pushes
 
-Status: Accepted 2026-12-04 in #454 for K-104. It changes R-042's rule that watching ends on such a push.
+Status: Accepted 2026-12-04 in #454 for K-104. It changes R-042's rule that watching ends on such a push. #587 (D-238) lets a clean merge of the base through.
 
-When a commit the agent did not push lands on a finished run's draft, such as GitHub's Update
-branch, the agent marks the draft `handed`, tells the owner once in a `note` report, and runs no
-more rounds on it, for CI, conflicts or reviews alike. It still looks at the draft's state, without
-its folder or harness, and reports `merged` or `closed`, which move the card as before. An
-unfinished run still ends on such a push, since it cannot go on from someone else's commits. Why:
-the `ended` report moves no card, so a merge after Update branch left the card Running. Cost: the
-agent keeps asking GitHub about a draft it will never fix, until it merges or closes.
+When someone else's commit lands on a finished run's draft, the agent marks the draft `handed`,
+tells the owner once in a `note` report, and runs no more rounds on it, for CI, conflicts or
+reviews alike. It still looks at the draft's state, without its folder or harness, and reports
+`merged` or `closed`, which move the card as before. A head that only merges the base in, cleanly,
+as the landing line's update and GitHub's Update branch make it, is nobody's work (`Keep.updates`):
+the agent takes it as the draft's head, and the next round fast-forwards its worktree to it. An
+unfinished run still ends on any push, since it cannot go on from someone else's commits. Why: the
+`ended` report moves no card, so a merge after Update branch left the card Running, and a failure
+the landing line finds needs the run's fix round. Cost: the agent keeps asking GitHub about a draft
+it will never fix, until it merges or closes. The tree check needs git 2.38's `merge-tree
+--write-tree`; with an older git every push hands the draft off.
 
 ### D-201: Agents and visible pages hear a ring over Server-Sent Events
 
@@ -2902,17 +2906,18 @@ a check-in, one round trip more than sending content.
 
 ### D-202: The server merges a pull request on its viewer's click
 
-Status: Accepted 2026-12-05 in #460, for R-097. It changes D-033. D-167 stands: the agent never merges.
+Status: Accepted 2026-12-05 in #460, for R-097. It changes D-033. D-167 stands: the agent never merges. #587 (D-238) adds Land, which merges later.
 
 A pull request's details (R-096) hold GitHub's merge box: Ready for review for a draft, Merge with
-the methods the repository allows, and Merge when ready, GitHub's auto-merge, while checks or
-reviews hold it. The server calls GitHub's GraphQL API with the token of the person who clicked,
-so GitHub records them as the one who merged, and its branch rules and permissions decide. WebChat
-adds no gate of its own and shows GitHub's refusal as it is. The card goes to Done through the
-agent's merged report, as for a merge on GitHub. Why: a card in review ended only on GitHub, one
-more place to visit for one click. Cost: the `repo` token now writes on a click, not only reads,
-so a changed server could merge as anyone who connected GitHub. A merge is rate limited to 20 per
-15 minutes per person.
+the methods the repository allows, Merge when ready, GitHub's auto-merge, while checks or reviews
+hold it, and Land, which the landing line merges later (D-238). The server calls GitHub's GraphQL
+API with the token of the person who clicked, so GitHub records them as the one who merged, and
+its branch rules and permissions decide. Merge adds no gate of its own and shows GitHub's refusal
+as it is. The card goes to Done through the agent's merged report, as for a merge on GitHub. Why:
+a card in review ended only on GitHub, one more place to visit for one click. Cost: the `repo`
+token now writes on a click, or on the server's timer after a Land, not only reads, so a changed
+server could merge as anyone who connected GitHub. A merge or a Land is rate limited to 20 per 15
+minutes per person.
 
 ### D-203: A decision's status is one of six words, and CI checks it
 
@@ -3433,3 +3438,19 @@ still conflict on GitHub, and a union merge may leave their rows out of order. T
 lists items in the order they landed. A new entry's number must miss this file's rows too.
 Instead of: the union driver alone, which GitHub ignores; a file per finished item, which never
 conflicts but makes 218 files of the table.
+
+### D-238: The server lands pull requests one at a time, tested on the newest base
+
+Status: Accepted 2026-12-13 in #587, for R-112. It changes D-200 and D-202.
+
+Land in the merge box puts a pull request at the end of the server's line for its repository and
+base. Every 20 seconds the server looks at the front of each line with the token of whoever
+pressed Land: when the base moved, it asks GitHub to merge the base into the branch; then it waits
+for the checks on that head and merges exactly it (`expectedHeadOid`), so GitHub's rules decide.
+Failed checks, a conflict, a missing approval or GitHub's refusal take it out of the line, and an
+event tells the presser why. A base with GitHub's merge queue gets no Land. Why: a personal
+account's repository has no merge queue (D-204), so two pull requests that pass apart could break
+the base together, and no fix round saw it. Cost: each land waits for a full CI run after the one
+ahead, and a head with no checks waits 2 minutes in case they start late. The server keeps which
+pull requests wait, and merges on its timer. The update is a push to the branch, so D-200 changed.
+Instead of: requiring branches up to date, an Update branch by hand before each merge (D-204).

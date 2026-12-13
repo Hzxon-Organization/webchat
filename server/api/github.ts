@@ -17,7 +17,7 @@ async function asGithubError<T>(work: () => Promise<T>): Promise<T> {
 import { GITHUB_APP_COOKIE, GITHUB_STATE_COOKIE, HttpError, currentUser, inBackground, positiveInt, queryOf } from './helpers.js';
 import type { Context } from './context.js';
 
-export function githubRoutes(router: Router, { db, push, github, githubApp, config, sessionOf, requireAuth, ownsProject }: Context) {
+export function githubRoutes(router: Router, { db, push, github, githubApp, land, config, sessionOf, requireAuth, ownsProject }: Context) {
   /** Where GitHub sends the user back. It must match the callback URL registered on the OAuth App. */
   const githubCallbackUrl = (req: Request) =>
     config.githubCallbackUrl ?? `${req.protocol}://${req.get('host')}/api/github/callback`;
@@ -108,12 +108,39 @@ export function githubRoutes(router: Router, { db, push, github, githubApp, conf
     res.json(await asGithubError(() => github.openPull(me.id, { repo, base, branch, title: title.trim() })));
   });
 
+  /** The pull request a route's path names. */
+  const pullOf = ({ params }: Request) => {
+    const repo = `${params.owner}/${params.name}`;
+    if (!isRepoName(repo)) throw new HttpError(400, 'Name the repository as owner/name.');
+    return { repo, number: positiveInt(params.number, 'Pull request number') };
+  };
+
   /** One pull request's details, loaded with the user's token each time and kept nowhere (R-096). */
   router.get('/github/pulls/:owner/:name/:number', requireAuth, async (req, res) => {
     const me = currentUser(res);
-    const repo = `${req.params.owner}/${req.params.name}`;
-    if (!isRepoName(repo)) throw new HttpError(400, 'Name the repository as owner/name.');
-    res.json(await asGithubError(() => github.pull(me.id, repo, positiveInt(req.params.number, 'Pull request number'))));
+    const { repo, number } = pullOf(req);
+    res.json(await asGithubError(() => github.pull(me.id, repo, number)));
+  });
+
+  /** Sends a pull request to the landing line of its base, whose merge uses the user's token (R-112). */
+  router.post('/github/pulls/:owner/:name/:number/land', requireAuth, async (req, res) => {
+    const me = currentUser(res);
+    const { repo, number } = pullOf(req);
+    const { method } = (req.body ?? {}) as { method?: MergeMethod };
+    if (!MERGE_METHODS.includes(method!)) throw new HttpError(400, 'Say squash, merge or rebase.');
+    if (!(await db.takeRateLimit(`github-merge:${me.id}`, 20, 15 * 60_000))) {
+      throw new HttpError(429, 'You merged many pull requests just now. Try again in a few minutes.');
+    }
+    const refusal = await asGithubError(() => land.join(me.id, repo, number, method!));
+    if (refusal) throw new HttpError(409, refusal);
+    res.status(204).end();
+  });
+
+  router.delete('/github/pulls/:owner/:name/:number/land', requireAuth, async (req, res) => {
+    const me = currentUser(res);
+    const { repo, number } = pullOf(req);
+    await asGithubError(() => land.leave(me.id, repo, number));
+    res.status(204).end();
   });
 
   /** Marks a draft ready, merges, or turns on auto-merge, as the user on GitHub (R-097). */

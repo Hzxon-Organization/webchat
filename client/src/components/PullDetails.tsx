@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { MergeMethod, MergePullInput, PullCheckDTO, PullDetailsDTO } from '../../../shared/types';
+import type { MergeMethod, PullCheckDTO, PullDetailsDTO } from '../../../shared/types';
 import { api } from '../api';
 import { refreshGithub } from '../github';
 import { Select } from '../ui/Select';
@@ -45,6 +45,12 @@ export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: (
       live = false;
     };
   }, [pull.repo, pull.number, loads]);
+  // The landing line moves on the server, so the details load again while it waits in one (R-112).
+  useEffect(() => {
+    if (details?.line == null) return;
+    const timer = setTimeout(() => setLoads((n) => n + 1), 20_000);
+    return () => clearTimeout(timer);
+  }, [details]);
 
   const githubLink = (label: string, href: string | null) =>
     href && (
@@ -178,17 +184,19 @@ const METHODS: Record<MergeMethod, string> = {
 
 /**
  * GitHub's merge box, acting as the viewer with their own token, so GitHub's branch rules decide
- * and its refusal shows as it is (R-097). The card moves to Done on the agent's merged report.
+ * and its refusal shows as it is (R-097). Land sends it to the server's landing line instead, where
+ * it merges once its checks pass on the newest base (R-112). The card moves to Done on the agent's
+ * merged report.
  */
 function MergeBox({ details, onDone }: { details: PullDetailsDTO; onDone: () => void }) {
   const [method, setMethod] = useState(details.methods[0] ?? 'merge');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  async function act(input: MergePullInput) {
+  async function act(work: () => Promise<void>) {
     setBusy(true);
     setError('');
     try {
-      await api.mergePull(details.id, input);
+      await work();
       onDone();
     } catch (e) {
       setError((e as Error).message);
@@ -205,8 +213,21 @@ function MergeBox({ details, onDone }: { details: PullDetailsDTO; onDone: () => 
         <>
           <p className={styles.muted}>This pull request is still a draft.</p>
           <div className={styles.actions}>
-            <button type="button" className="btn btn-primary sm" disabled={busy} onClick={() => void act({ action: 'ready' })}>
+            <button type="button" className="btn btn-primary sm" disabled={busy} onClick={() => void act(() => api.mergePull(details.id, { action: 'ready' }))}>
               Ready for review
+            </button>
+          </div>
+        </>
+      ) : details.line !== null ? (
+        <>
+          <p className={styles.muted}>
+            {details.line === 0
+              ? `It lands next, once its checks pass on the newest ${details.base}.`
+              : `It lands after the ${details.line === 1 ? 'pull request' : `${details.line} pull requests`} ahead of it in the line for ${details.base}.`}
+          </p>
+          <div className={styles.actions}>
+            <button type="button" className="btn btn-secondary sm" disabled={busy} onClick={() => void act(() => api.leaveLine(details.repo, details.number))}>
+              Leave the line
             </button>
           </div>
         </>
@@ -234,13 +255,25 @@ function MergeBox({ details, onDone }: { details: PullDetailsDTO; onDone: () => 
           )}
           <div className={styles.actions}>
             {waits && (
-              <button type="button" className="btn btn-primary sm" disabled={busy} onClick={() => void act({ action: 'auto', method })}>
+              <button type="button" className="btn btn-primary sm" disabled={busy} onClick={() => void act(() => api.mergePull(details.id, { action: 'auto', method }))}>
                 Merge when ready
               </button>
             )}
-            <button type="button" className={`btn ${waits ? 'btn-secondary' : 'btn-primary'} sm`} disabled={busy || details.conflicts} onClick={() => void act({ action: 'merge', method })}>
+            <button type="button" className={`btn ${waits ? 'btn-secondary' : 'btn-primary'} sm`} disabled={busy || details.conflicts} onClick={() => void act(() => api.mergePull(details.id, { action: 'merge', method }))}>
               {many ? 'Merge' : METHODS[method]}
             </button>
+            {/* A base with GitHub's merge queue tests each merge on it already. */}
+            {!details.queue && (
+              <button
+                type="button"
+                className="btn btn-secondary sm"
+                disabled={busy || details.conflicts}
+                title={`Merges it once its checks pass on the newest ${details.base}, one pull request at a time`}
+                onClick={() => void act(() => api.landPull(details.repo, details.number, method))}
+              >
+                Land
+              </button>
+            )}
           </div>
         </>
       )}

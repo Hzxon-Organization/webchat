@@ -1,6 +1,9 @@
 import { type GithubEventDTO, type RepoChoiceDTO } from '../../shared/types.js';
 import type { Sql } from '../sql.js';
-import { GITHUB_EVENTS_KEPT, GITHUB_SCHEDULED_AT, GRANT_TTL_MS, type GithubAccountRow, type GithubEventRow, type GithubRepoGrant, one, toGithubEventDTO } from './rows.js';
+import { GITHUB_EVENTS_KEPT, GITHUB_SCHEDULED_AT, GRANT_TTL_MS, type GithubAccountRow, type GithubEventRow, type GithubRepoGrant, type LandRow, one, toGithubEventDTO } from './rows.js';
+
+/** The rows ahead of `l` in its line: the same repository and base, sent to Land before it. */
+const AHEAD = `webchat.land_line o WHERE lower(o.repo) = lower(l.repo) AND o.base = l.base AND (o.joined_at, o.pull_id) < (l.joined_at, l.pull_id)`;
 import type { Helpers } from './helpers.js';
 
 export function githubQueries(sql: Sql, _helpers: Helpers) {
@@ -107,8 +110,7 @@ export function githubQueries(sql: Sql, _helpers: Helpers) {
       one(sql.query<GithubAccountRow>('SELECT * FROM webchat.github_accounts WHERE user_id = $1', [userId])),
     deleteGithubAccount: (userId: number) =>
       sql.transaction(async (tx) => {
-        await tx.query('DELETE FROM webchat.github_events WHERE user_id = $1', [userId]);
-        await tx.query('DELETE FROM webchat.github_accounts WHERE user_id = $1', [userId]);
+        for (const table of ['github_events', 'land_line', 'github_accounts']) await tx.query(`DELETE FROM webchat.${table} WHERE user_id = $1`, [userId]);
       }),
     setGithubNotify: async (userId: number, notify: boolean) => {
       await sql.query('UPDATE webchat.github_accounts SET notify = $2 WHERE user_id = $1', [userId, notify]);
@@ -168,9 +170,9 @@ export function githubQueries(sql: Sql, _helpers: Helpers) {
         for (const e of events) {
           const row = await one(
             tx.query<GithubEventRow>(
-              `INSERT INTO webchat.github_events (user_id, kind, repo, number, title, url, actor, created_at)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
-              [userId, e.kind, e.repo, e.number, e.title, e.url, e.actor, now],
+              `INSERT INTO webchat.github_events (user_id, kind, repo, number, title, url, actor, detail, created_at)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
+              [userId, e.kind, e.repo, e.number, e.title, e.url, e.actor, e.detail ?? null, now],
             ),
           );
           added.push(toGithubEventDTO(row!));
@@ -183,6 +185,25 @@ export function githubQueries(sql: Sql, _helpers: Helpers) {
         return added;
       });
     },
+    /** Puts a pull request at the end of its line, unless it waits in it already. */
+    joinLand: async (row: Omit<LandRow, 'joined_at' | 'head' | 'head_at' | 'updated_at'>) => {
+      await sql.query(
+        `INSERT INTO webchat.land_line (pull_id, repo, base, number, title, url, user_id, method, joined_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (pull_id) DO NOTHING`,
+        [row.pull_id, row.repo, row.base, row.number, row.title, row.url, row.user_id, row.method, Date.now()],
+      );
+    },
+    leaveLand: async (pullId: string) => {
+      await sql.query('DELETE FROM webchat.land_line WHERE pull_id = $1', [pullId]);
+    },
+    saveLand: async (row: Pick<LandRow, 'pull_id' | 'head' | 'head_at' | 'updated_at'>) => {
+      await sql.query('UPDATE webchat.land_line SET head = $2, head_at = $3, updated_at = $4 WHERE pull_id = $1', [row.pull_id, row.head, row.head_at, row.updated_at]);
+    },
+    /** The pull request at the front of each line. */
+    landFronts: () => sql.query<LandRow>(`SELECT * FROM webchat.land_line l WHERE NOT EXISTS (SELECT 1 FROM ${AHEAD})`),
+    /** How many are ahead of a pull request in its line, or undefined when it waits in none. */
+    landAhead: async (pullId: string) =>
+      (await one(sql.query<{ ahead: number }>(`SELECT (SELECT count(*) FROM ${AHEAD})::int AS ahead FROM webchat.land_line l WHERE l.pull_id = $1`, [pullId])))?.ahead,
     githubEvents: async (userId: number) =>
       (
         await sql.query<GithubEventRow>('SELECT * FROM webchat.github_events WHERE user_id = $1 ORDER BY id DESC LIMIT $2', [

@@ -157,6 +157,21 @@ export class Keep {
     });
   }
 
+  /**
+   * Whether `next`, which the clone fetched, only merges `base`, such as `origin/main`, into `head`,
+   * as the landing line's update and GitHub's Update branch do: two parents, `head` first and a
+   * commit of `base` second, and the tree a clean merge of the two gives, so it holds nobody's own
+   * change (R-112). A git before 2.38 has no `merge-tree --write-tree`, and says no.
+   */
+  updates(repo: string, head: string, next: string, base: string) {
+    return this.locked(repo, async () => {
+      const [, first, second, ...more] = (await this.git(repo, ['rev-list', '--parents', '-n', '1', next])).split(' ');
+      if (first !== head || !second || more.length || !(await this.can(repo, ['merge-base', '--is-ancestor', second, `refs/remotes/${base}`]))) return false;
+      const tree = await this.git(repo, ['merge-tree', '--write-tree', head, second]).catch(() => '');
+      return tree.split('\n')[0] === (await this.git(repo, ['rev-parse', `${next}^{tree}`]));
+    });
+  }
+
   /** The files `head` changes since it left `base`, such as `origin/main`, as its pull request lists them: a renamed file by both paths (R-049, K-90). */
   changed(repo: string, base: string, head: string) {
     return this.locked(repo, async () => {
