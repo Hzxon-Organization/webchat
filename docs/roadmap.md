@@ -621,6 +621,25 @@ page hands it, as it takes the badge's count from the page.
 Done when a banner with the message's text shows for the installed app with its window closed, or
 this entry says why it cannot.
 
+### K-159: The merge box says every check passed beside one that failed
+
+Status: Idea. Found on 2026-12-13 while trying R-112 in a browser (#587).
+
+Why: when a repository requires no checks, GitHub merges a pull request whose checks failed or
+still run, and calls its state `UNSTABLE`. `MERGEABLE_STATES` in `server/github.ts` counts that
+state as mergeable, so the merge box in `PullDetails.tsx` says "Every check and review GitHub
+requires has passed." Right below it, the same pane lists the failed check in red. The line is
+true, since GitHub requires none, but it reads as a contradiction, and someone may merge thinking
+the checks passed. Most repositories on a personal account require no checks.
+
+Scope: the merge box's line for a pull request that GitHub would merge while a check failed or
+still runs. The line says so, and that GitHub requires none of them. Merge stays offered, and
+GitHub's rules still decide.
+
+Done when a pull request with a failed check, in a repository that requires no checks, shows a line
+that says a check failed and GitHub would still merge it, and one whose checks all passed keeps
+today's line.
+
 ## Open questions
 
 ### Q-2: One community per deployment?
