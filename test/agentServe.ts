@@ -243,8 +243,26 @@ export default function serveTests(w: World) {
         assert.ok(!(await turns()).at(-1)!.input.includes('commit nothing'), 'a round nobody asked for must commit');
         assert.deepEqual(await reportsOn(asked), ['I am back on K-7: CI failed: test', 'I could not run K-7: I left no new commits.']);
 
-        // Someone else pushes to it, as GitHub's Update branch does: it is theirs now, and Claude runs
-        // no more, even for failed CI. Its merge still finishes the card (K-104).
+        // GitHub merges main into it, as the landing line's update does: that is nobody's work, so CI
+        // that fails on it gets a round, which starts from the merge (R-112).
+        const other = path.join(w.home, 'other');
+        await sh('git', ['clone', '-q', origin, other]);
+        await fs.writeFile(path.join(other, 'NEWS.md'), 'News\n');
+        await git(other, 'add', 'NEWS.md');
+        await git(other, 'commit', '-q', '-m', 'News on main');
+        await git(other, 'push', '-q', 'origin', 'main');
+        await git(other, 'checkout', '-q', branch);
+        await git(other, 'merge', '-q', '--no-edit', 'origin/main');
+        await git(other, 'push', '-q', 'origin', branch);
+        const update = (await git(other, 'rev-parse', 'HEAD')).stdout.trim();
+        await fs.writeFile(ghState, JSON.stringify({ ...JSON.parse(await fs.readFile(ghState, 'utf8')), pulls: [{ ...gh.pulls[0], view: { ...failing, updatedAt: new Date().toISOString() } }] }));
+        await withEnv({ FAKE_CLAUDE_ANSWER: JSON.stringify({ outcome: 'done', note: 'It works with the news.' }) }, () => plugin.pollPulls());
+        assert.deepEqual(await reportsOn(asked), ['I am back on K-7: CI failed: test', `I finished K-7 on ${branch} (acme/app#1). It works with the news.`]);
+        assert.ok((await turns()).at(-1)!.input.includes("a merge of origin/main's newest commits"), 'the brief says main came in');
+        assert.equal((await sh('git', ['--git-dir', origin, 'rev-parse', `${branch}~1`])).stdout.trim(), update, 'the round pushed on top of the merge');
+
+        // Someone else pushes a commit of their own to it: it is theirs now, and Claude runs no
+        // more, even for failed CI. Its merge still finishes the card (K-104).
         await git(worktree, 'commit', '-q', '--allow-empty', '-m', 'By hand');
         await git(worktree, 'push', '-q', 'origin', `HEAD:${branch}`);
         await fs.writeFile(ghState, JSON.stringify({ ...gh, pulls: [{ ...gh.pulls[0], view: failing }] }));
@@ -255,7 +273,7 @@ export default function serveTests(w: World) {
         await plugin.pollPulls();
         assert.deepEqual(JSON.parse(await fs.readFile(path.join(dataDir, 'laptop', 'pulls.json'), 'utf8')), []);
         assert.deepEqual((await reports(asked)).map((r) => [r.run.kind, r.text]), [['merged', 'I stopped watching acme/app#1: it was merged.']]);
-        assert.equal((await turns()).length, 6, 'six turns in all');
+        assert.equal((await turns()).length, 7, 'seven turns in all');
 
         // A merged pull request that reverts it reopens the card, once; an unrelated merge says nothing (K-80).
         const lookAt = Date.now() + 11 * 60_000;

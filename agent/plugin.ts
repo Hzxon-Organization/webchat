@@ -1611,6 +1611,14 @@ export class Plugin {
     return base;
   }
 
+  /** Brings a branch of origin into a folder as `origin/<branch>`, beside the base `fetchBase` sends. */
+  private takeBranch(folder: Folder, branch: string, from?: string) {
+    return this.bundled(async (file) => {
+      await this.keep.baseBundle(folder.repo, file, `origin/${branch}`, from);
+      await this.bench.take(folder.dir, file, `origin/${branch}`, true);
+    });
+  }
+
   /** Opens the run's draft pull request, with the title and body the answer gave. */
   private async openDraft(branch: string, base: string, title: string, body: string, repo: string) {
     const opened = await gh(['pr', 'create', '--draft', '--repo', repo, '--base', base.replace(/^origin\//, ''), '--head', branch, '--title', title, '--body', body]);
@@ -1716,12 +1724,20 @@ export class Plugin {
             continue;
           }
           if (pull.handed) continue;
-          // A finished run's draft is theirs now, but its merge or close still moves the card, which nobody else reports (K-104).
           if (view.headRefOid !== pull.head) {
-            pull.handed = true;
-            await this.saveWatched();
-            await this.runs.report(pull.taken, { kind: 'note', note: 'Someone else pushed to it.', pull: pull.pull }, `Someone else pushed to ${pull.pull.repo}#${pull.pull.number}, so I fix nothing more on it. I still finish ${pull.request.card} when it is merged.`);
-            continue;
+            await this.keep.fetch(pull.pull.repo);
+            // A clean merge of its base, such as the landing line's update, is nobody's work, and the rounds go on from it (R-112).
+            if (await this.keep.updates(pull.pull.repo, pull.head, view.headRefOid, pull.base)) {
+              pull.head = view.headRefOid;
+              pull.moved = true;
+              await this.saveWatched();
+            } else {
+              // A finished run's draft is theirs now, but its merge or close still moves the card, which nobody else reports (K-104).
+              pull.handed = true;
+              await this.saveWatched();
+              await this.runs.report(pull.taken, { kind: 'note', note: 'Someone else pushed to it.', pull: pull.pull }, `Someone else pushed to ${pull.pull.repo}#${pull.pull.number}, so I fix nothing more on it. I still finish ${pull.request.card} when it is merged.`);
+              continue;
+            }
           }
           if (pull.unfinished?.overlap) {
             await this.overlapLook(pull, pull.unfinished.overlap, rounds);
@@ -1830,6 +1846,7 @@ export class Plugin {
       const failed = view.statusCheckRollup.filter((c) => FAILED.has(c.conclusion || c.state || ''));
       if (failed.length) {
         why.push(`CI failed: ${failed.map((c) => c.name ?? c.context).join(', ')}`);
+        if (pull.moved) details.push(`The branch holds a merge of ${pull.base}'s newest commits now, which the worktree has too: the failure may come from them and this work together.`);
         details.push(await this.ciLog(pull.pull.repo, failed));
       }
       if (view.mergeable === 'CONFLICTING') {
@@ -1898,9 +1915,12 @@ export class Plugin {
   private async fix(pull: Watched, why: { line: string; details: string; owner?: true; round?: [number, number] }, signal: AbortSignal): Promise<RunResult> {
     const folder = this.folderOf(pull.pull.repo);
     if (!folder) throw new Error(noCopy(pull.pull.repo));
-    await this.fetchBase(folder);
+    const base = await this.fetchBase(folder);
+    // The branch on GitHub took a merge of its base, which the worktree takes before the round (R-112).
+    if (pull.moved) await this.takeBranch(folder, pull.branch, base.tip);
     // With hooks off: the branch the worktree checks out is the model's.
-    await this.bench.reopen({ dir: folder.dir, worktree: pull.worktree, branch: pull.branch });
+    await this.bench.reopen({ dir: folder.dir, worktree: pull.worktree, branch: pull.branch, ...(pull.moved && { to: pull.head }) });
+    delete pull.moved;
     // A draft from before R-035 has no session to resume, so its first round starts one.
     const resume = pull.session !== undefined;
     pull.session ??= randomUUID();
@@ -1981,11 +2001,7 @@ export class Plugin {
     if (!folder) throw new Error(noCopy(pull.pull.repo));
     await this.fetchBase(folder);
     const stacked = pull.stacked === wait.number ? wait.branch : undefined;
-    if (stacked)
-      await this.bundled(async (file) => {
-        await this.keep.baseBundle(folder.repo, file, `origin/${stacked}`);
-        await this.bench.take(folder.dir, file, `origin/${stacked}`, true);
-      });
+    if (stacked) await this.takeBranch(folder, stacked);
     await this.bench.reopen({ dir: folder.dir, worktree: pull.worktree, branch: pull.branch });
     pull.unfinished = {};
     await this.saveWatched();

@@ -12,6 +12,7 @@ import type { Config } from './config.js';
 import { openDb } from './db.js';
 import { createGithub } from './github.js';
 import { createGithubApp } from './githubApp.js';
+import { createLand } from './land.js';
 import { ringUrgent } from './notify.js';
 import { createPush } from './push.js';
 import { createRings, watchWrites, type Rings } from './rings.js';
@@ -39,6 +40,8 @@ export interface WebChatApp {
   /** Polls every connected GitHub account that is due. server/index.ts runs it on a timer. */
   pollGithub(): Promise<number>;
   githubConfigured: boolean;
+  /** Looks at the front of each landing line (R-112), as at `now`. server/index.ts runs it on a timer. */
+  landPulls(now?: number): Promise<void>;
   /** Rings the unread urgent messages again. server/index.ts runs it on a timer. */
   ringUrgent(): Promise<number>;
   /** Ends the streams of `GET /api/events`, which would keep a stopping server open. server/index.ts calls it first. */
@@ -83,6 +86,7 @@ export async function createApp(config: Config): Promise<WebChatApp> {
   const push = await createPush(db, config, bark);
   const github = createGithub(db, push, config);
   const githubApp = createGithubApp(db, config);
+  const land = createLand(db, github, config);
   const files = config.filesDir
     ? diskStore(config.filesDir, await db.claimMeta('files_secret', toBase64Url(randomBytes(32))))
     : null;
@@ -111,7 +115,7 @@ export async function createApp(config: Config): Promise<WebChatApp> {
   app.use(
     '/api',
     express.json({ limit: '256kb' }),
-    createApiRouter({ db, rings, push, bark, github, githubApp, files, config, inviteCode, kdfSalt }),
+    createApiRouter({ db, rings, push, bark, github, githubApp, land, files, config, inviteCode, kdfSalt }),
   );
   // The body parser runs before the API router, so its errors never reach the router's handler.
   // Answer them as JSON too, which the page can show, and without Express's stack-trace page.
@@ -173,6 +177,7 @@ export async function createApp(config: Config): Promise<WebChatApp> {
     sql,
     pollGithub: github.pollAll,
     githubConfigured: github.configured,
+    landPulls: land.step,
     ringUrgent: () => ringUrgent(db, push),
     endStreams: rings.close,
     close: () => (rings.close(), db.close()),
