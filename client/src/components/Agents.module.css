@@ -110,6 +110,32 @@
     overflow-wrap: anywhere;
   }
 
+  .briefHead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  /* A run's brief: the card or a decision as the board shows it, in the box Source shows it raw in (D-3). */
+  .brief {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: var(--radius);
+    background: var(--panel-2);
+  }
+
+  /* The lines the board hides, as written: small, but never folded (D-3). */
+  .finePrint {
+    margin: 0;
+    color: var(--muted);
+    font-size: 12px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
   /* A folded run of steps: one line each, in a box, each opening to its output. */
   .folded {
     display: flex;

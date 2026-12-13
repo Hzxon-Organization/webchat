@@ -33,6 +33,15 @@ export function SessionCard({ docId, section }: { docId: string; section: string
   const body = withReviews(card.body, []).replace(CHECKED, '').trim();
   return (
     <div className={styles.details}>
+      <CardView card={card} body={body} />
+    </div>
+  );
+}
+
+/** A card as the board shows it: beside its run here, and in its run's brief with `urls` (D-3). */
+export function CardView({ card, body, urls }: { card: Card; body: string; urls?: boolean }) {
+  return (
+    <>
       <div className={styles.stack1}>
         <p className={styles.muted}>{card.cardId}</p>
         <p className={styles.strong}>{card.title || 'Untitled'}</p>
@@ -40,9 +49,9 @@ export function SessionCard({ docId, section }: { docId: string; section: string
       </div>
       {body && (
         <div className={styles.cardText}>
-          <Markdown text={body} />
+          <Markdown text={body} urls={urls} />
         </div>
       )}
-    </div>
+    </>
   );
 }
