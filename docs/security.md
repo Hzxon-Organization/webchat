@@ -65,8 +65,9 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   server loads them from GitHub with your token and passes them to your page. It keeps none of it,
   but it sees it, and it learns which pull request you opened (R-096).
 - **A merge.** The server merges a pull request with your GitHub token when you click Merge in its
-  details. The token can write to your repositories, so a changed server could merge as you
-  (D-202).
+  details, or later on its own timer after you click Land, when it also updates the branch with its
+  base as you. The token can write to your repositories, so a changed server could merge as you.
+  The server knows which pull requests wait to land and who sent each (D-202, D-238).
 - **The server says who gets a new channel's key**, and who keeps a chat's key after someone leaves.
   The New channel dialog names them, so check that list.
 - **An agent's keys live in files on its owner's laptop, readable as the owner.** `webchat-agent

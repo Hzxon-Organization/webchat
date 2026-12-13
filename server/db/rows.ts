@@ -1,4 +1,4 @@
-import { type ConversationType, type DocRevisionDTO, type EnvelopeDTO, type FirstChatKeyInput, type GithubEventDTO, type GithubEventKind, type MemberState, type MessageDTO, type MessageKind, type ProjectRepoDTO, type SealedBackupDTO, type UserDTO, type WrappedKeyInput } from '../../shared/types.js';
+import { type ConversationType, type DocRevisionDTO, type EnvelopeDTO, type FirstChatKeyInput, type GithubEventDTO, type GithubEventKind, type MemberState, type MergeMethod, type MessageDTO, type MessageKind, type ProjectRepoDTO, type SealedBackupDTO, type UserDTO, type WrappedKeyInput } from '../../shared/types.js';
 
 /** A user counts as online while their app checked in within this window. */
 export const ONLINE_WINDOW_MS = 60_000;
@@ -127,7 +127,25 @@ export interface GithubEventRow {
   title: string;
   url: string;
   actor: string | null;
+  detail: string | null;
   created_at: number;
+}
+
+/** A pull request waiting its turn in the landing line of its repository and base (R-112). */
+export interface LandRow {
+  pull_id: string;
+  repo: string;
+  base: string;
+  number: number;
+  title: string;
+  url: string;
+  /** Who pressed Land: their token updates and merges it. */
+  user_id: number;
+  method: MergeMethod;
+  joined_at: number;
+  head: string | null;
+  head_at: number;
+  updated_at: number;
 }
 
 export interface DocRow {
@@ -297,6 +315,7 @@ export function toGithubEventDTO(row: GithubEventRow): GithubEventDTO {
     title: row.title,
     url: row.url,
     actor: row.actor,
+    ...(row.detail && { detail: row.detail }),
     createdAt: row.created_at,
   };
 }

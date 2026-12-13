@@ -141,7 +141,8 @@ export type GithubEventKind =
   | 'checks_passed'
   | 'conflicts'
   | 'merged'
-  | 'closed';
+  | 'closed'
+  | 'left_line';
 
 /** A change to a watched pull request, found by comparing two polls. */
 export interface GithubEventDTO {
@@ -153,6 +154,8 @@ export interface GithubEventDTO {
   url: string;
   /** The person behind the change, when GitHub says who it was. */
   actor: string | null;
+  /** Why it left the landing line (R-112). Absent for every other kind. */
+  detail?: string;
   createdAt: number;
 }
 
@@ -252,6 +255,14 @@ export interface PullDetailsDTO {
   autoMergeBy: string | null;
   /** GitHub would merge it now: no conflicts, and every required check and review passed. */
   mergeable: boolean;
+  /** The newest commit of its branch. */
+  head: string;
+  /** How many commits of its base its branch lacks, or null while GitHub cannot say yet (R-112). */
+  behind: number | null;
+  /** Its base takes merges through GitHub's merge queue, which tests each one there already, so the box offers no Land (R-112). */
+  queue: boolean;
+  /** How many pull requests are ahead of it in WebChat's landing line for its base, or null while it is in none (R-112). */
+  line: number | null;
 }
 
 export const MERGE_METHODS = ['squash', 'merge', 'rebase'] as const;

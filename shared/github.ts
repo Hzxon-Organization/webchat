@@ -2,7 +2,7 @@
 import { readPull } from './e2ee.js';
 import type { GithubCardDTO, GithubEventDTO, PullEvent } from './types.js';
 
-export function describeGithubEvent(event: Pick<GithubEventDTO, 'kind' | 'actor' | 'repo' | 'number' | 'title'>): {
+export function describeGithubEvent(event: Pick<GithubEventDTO, 'kind' | 'actor' | 'repo' | 'number' | 'title' | 'detail'>): {
   title: string;
   body: string;
 } {
@@ -17,8 +17,9 @@ export function describeGithubEvent(event: Pick<GithubEventDTO, 'kind' | 'actor'
     conflicts: 'Your pull request has merge conflicts',
     merged: event.actor ? `${event.actor} merged your pull request` : 'Your pull request was merged',
     closed: 'Your pull request was closed',
+    left_line: 'A pull request left the landing line',
   }[event.kind];
-  return { title, body: `${event.title} (${event.repo}#${event.number})` };
+  return { title, body: `${event.detail ? `${event.detail} ` : ''}${event.title} (${event.repo}#${event.number})` };
 }
 
 const PULL_EVENTS = new Set<PullEvent>(['opened', 'ready', 'reopened', 'merged', 'closed']);

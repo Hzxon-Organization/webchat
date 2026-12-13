@@ -32,6 +32,17 @@ const APP_CLIENT_SECRET = 'test-app-secret';
 const APP_TOKEN = 'ghu_test_app_token';
 const WEBHOOK_SECRET = 'test-webhook-secret';
 
+/** A pull request of acme/site, which the landing line merges (R-112): the changes its branch holds, and how its checks stand. */
+interface SitePull {
+  id: string;
+  changes: string[];
+  checks: 'pending' | 'done' | 'none';
+  state: 'OPEN' | 'MERGED';
+}
+
+/** A head commit's id, from the changes it holds. */
+const oidOf = (changes: string[]) => crypto.createHash('sha1').update(changes.join()).digest('hex');
+
 interface FakePull {
   id: string;
   number: number;
@@ -92,8 +103,10 @@ async function startFakeGithub() {
     /** Pull requests opened through POST /repos/:owner/:name/pulls. */
     opened: [] as unknown[],
     /** Merge mutations asked for, and the refusal GitHub gives them, if any (R-097). */
-    mutations: [] as Array<{ query: string; variables: unknown }>,
+    mutations: [] as Array<{ field: string; variables: unknown }>,
     refuseMerge: '',
+    /** acme/site's main, as the changes it holds, and its pull requests by number (R-112). Changes a and b pass apart and fail together. */
+    site: { main: ['base'], pulls: new Map<number, SitePull>() },
   };
 
   const toNode = (p: FakePull) => ({
@@ -215,9 +228,40 @@ async function startFakeGithub() {
           return json(200, errors.length > 0 ? { data, errors } : { data });
         }
         if (query.startsWith('mutation')) {
-          state.mutations.push({ query, variables: body.variables });
           const field = /\{\s*(\w+)\(/.exec(query)![1]!;
+          state.mutations.push({ field, variables: body.variables });
+          const site = [...state.site.pulls.values()].find((p) => p.id === body.variables.id);
+          if (site) {
+            if (body.variables.head !== oidOf(site.changes)) return json(200, { data: { [field]: null }, errors: [{ message: 'Head branch was modified.' }] });
+            const own = site.changes.filter((c) => !state.site.main.includes(c));
+            // An update merges main into the branch; a merge puts the branch's changes on main.
+            if (field === 'updatePullRequestBranch') site.changes = [...state.site.main, ...own];
+            else if (field === 'mergePullRequest') (state.site.main.push(...own), (site.state = 'MERGED'));
+            return json(200, { data: { [field]: { clientMutationId: null } } });
+          }
           return json(200, state.refuseMerge ? { data: { [field]: null }, errors: [{ message: state.refuseMerge }] } : { data: { [field]: { clientMutationId: null } } });
+        }
+        if (query.includes('query Pull(') && body.variables.name === 'site') {
+          const pull = state.site.pulls.get(body.variables.number);
+          if (!pull) return json(200, { data: { repository: { pullRequest: null } } });
+          const head = oidOf(pull.changes);
+          const fails = pull.changes.includes('a') && pull.changes.includes('b');
+          const check = { __typename: 'CheckRun', name: 'test', status: pull.checks === 'pending' ? 'IN_PROGRESS' : 'COMPLETED', conclusion: pull.checks === 'pending' ? null : fails ? 'FAILURE' : 'SUCCESS', detailsUrl: null };
+          return json(200, {
+            data: {
+              repository: {
+                pullRequest: {
+                  ...{ id: pull.id, number: body.variables.number, title: `Change ${body.variables.number}`, url: `https://github.com/acme/site/pull/${body.variables.number}`, state: pull.state },
+                  ...{ isDraft: false, body: '', createdAt: '2026-12-13T10:00:00Z', baseRefName: 'main', headRefName: `change-${body.variables.number}`, headRefOid: head, additions: 1, deletions: 0 },
+                  ...{ mergeable: 'MERGEABLE', reviewDecision: null, mergeStateStatus: 'CLEAN', isMergeQueueEnabled: false, autoMergeRequest: null, author: { login: 'octo' } },
+                  baseRef: { compare: { behindBy: state.site.main.filter((c) => !pull.changes.includes(c)).length, headTarget: { oid: head } } },
+                  repository: { nameWithOwner: 'acme/site', squashMergeAllowed: true, mergeCommitAllowed: false, rebaseMergeAllowed: false, autoMergeAllowed: false },
+                  commits: { nodes: [{ commit: { statusCheckRollup: pull.checks === 'none' ? null : { contexts: { nodes: [check] } } } }] },
+                  ...{ latestReviews: { nodes: [] }, reviewRequests: { nodes: [] }, comments: { totalCount: 0, nodes: [] }, files: { totalCount: 0, nodes: [] } },
+                },
+              },
+            },
+          });
         }
         if (query.includes('query Pull(')) {
           const { owner, name, number } = body.variables;
@@ -228,6 +272,10 @@ async function startFakeGithub() {
                 pullRequest: {
                   id: 'PR_21',
                   mergeStateStatus: 'BLOCKED',
+                  headRefOid: 'c'.repeat(40),
+                  isMergeQueueEnabled: true,
+                  // GitHub's copy of refs/pull/21/head has not caught up with the push yet.
+                  baseRef: { compare: { behindBy: 2, headTarget: { oid: 'b'.repeat(40) } } },
                   autoMergeRequest: null,
                   number: 21,
                   title: 'R-1: Fix range end times',
@@ -1012,6 +1060,7 @@ describe('GitHub connector', () => {
     assert.equal((await request('GET', '/github/pulls/acme/app/22')).res.status, 502);
     assert.equal((await request('GET', '/github/pulls/acme/app/0')).res.status, 400);
     assert.deepEqual([data.id, data.methods, data.autoMerge, data.autoMergeBy, data.mergeable], ['PR_21', ['squash', 'rebase'], true, null, false]);
+    assert.deepEqual([data.head, data.behind, data.queue, data.line], ['c'.repeat(40), null, true, null], 'nothing is behind until GitHub compared the newest head');
   });
 
   test('a merge goes to GitHub as the user, and GitHub’s refusal reaches them (R-097)', async () => {
@@ -1021,7 +1070,7 @@ describe('GitHub connector', () => {
     assert.equal((await merge({ action: 'ready', method: 'squash' })).res.status, 204);
     assert.equal((await merge({ action: 'auto', method: 'rebase' })).res.status, 204);
     assert.deepEqual(
-      github.state.mutations.map((m) => [/\{\s*(\w+)\(/.exec(m.query)![1], m.variables]),
+      github.state.mutations.map((m) => [m.field, m.variables]),
       [
         ['markPullRequestReadyForReview', { id: 'PR_21' }],
         ['enablePullRequestAutoMerge', { id: 'PR_21', method: 'REBASE' }],
@@ -1032,6 +1081,58 @@ describe('GitHub connector', () => {
     assert.equal(refused.res.status, 502);
     assert.equal(refused.data.error, 'GitHub refused it: Required status check "test" is in progress.');
     github.state.refuseMerge = '';
+  });
+
+  test('pull requests sent to Land merge one at a time, each tested on the newest main (R-112)', async () => {
+    const { main, pulls } = github.state.site;
+    // Two changes that pass apart and fail together, branched from main as it is.
+    pulls.set(31, { id: 'PR_31', changes: ['base', 'a'], checks: 'pending', state: 'OPEN' });
+    pulls.set(32, { id: 'PR_32', changes: ['base', 'b'], checks: 'done', state: 'OPEN' });
+    const land = (repo: string, number: number, method = 'squash') => request<{ error: string }>('POST', `/github/pulls/${repo}/${number}/land`, { body: { method } });
+    const line = async (number: number) => (await request<PullDetailsDTO>('GET', `/github/pulls/acme/site/${number}`)).data.line;
+    const mutationsBefore = github.state.mutations.length;
+    assert.equal((await land('acme/site', 31, 'octopus')).status, 400);
+    assert.equal((await land('acme/site', 31, 'rebase')).data.error, 'The repository does not allow that merge method.');
+    assert.equal((await land('acme/app', 21)).data.error, 'Only an open pull request that is ready for review can land.');
+    assert.equal((await land('acme/site', 31)).status, 204);
+    assert.equal((await land('acme/site', 32)).status, 204);
+    assert.deepEqual([await line(31), await line(32)], [0, 1], 'one line for the repository and main, in the order they came');
+
+    // The front waits for its checks, and the one behind it waits its turn.
+    await instance.landPulls();
+    assert.deepEqual(main, ['base']);
+    pulls.get(31)!.checks = 'done';
+    await instance.landPulls();
+    assert.deepEqual(main, ['base', 'a'], 'the first merges, its checks run on the newest main');
+    assert.equal(await line(32), 0);
+    // main moved, so the second takes it first, and merges only if its checks pass with it.
+    await instance.landPulls();
+    assert.deepEqual(pulls.get(32)!.changes, ['base', 'a', 'b']);
+    await instance.landPulls();
+    assert.deepEqual(main, ['base', 'a'], 'main stays green');
+    assert.equal(await line(32), null, 'the second left the line');
+    const [left] = (await request<GithubDTO>('GET', '/github')).data.events;
+    assert.deepEqual([left?.kind, left?.number, left?.detail], ['left_line', 32, 'Its checks failed on the newest main: test.'], 'whoever pressed Land learns why');
+    assert.deepEqual(
+      github.state.mutations.slice(mutationsBefore).map((m) => [m.field, m.variables]),
+      [
+        ['mergePullRequest', { id: 'PR_31', method: 'SQUASH', head: oidOf(['base', 'a']) }],
+        ['updatePullRequestBranch', { id: 'PR_32', head: oidOf(['base', 'b']) }],
+      ],
+      'it merges exactly the head whose checks passed, with the token of whoever pressed Land',
+    );
+
+    // A head with no checks lands only after a while, in case its checks start late.
+    pulls.set(33, { id: 'PR_33', changes: ['base', 'a', 'c'], checks: 'none', state: 'OPEN' });
+    assert.equal((await land('acme/site', 33)).status, 204);
+    await instance.landPulls();
+    assert.equal(await line(33), 0);
+    await instance.landPulls(Date.now() + 3 * 60_000);
+    assert.deepEqual(main, ['base', 'a', 'c']);
+    // And anyone who sees it may take it out of the line.
+    assert.equal((await land('acme/site', 32)).status, 204);
+    assert.equal((await request('DELETE', '/github/pulls/acme/site/32/land')).status, 204);
+    assert.equal(await line(32), null);
   });
 
   test('disconnecting deletes the token and revokes the grant on GitHub', async () => {

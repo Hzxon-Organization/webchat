@@ -4,9 +4,10 @@ import { stopServer } from './api/helpers.js';
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
 import { URGENT_RING_SECONDS } from './db.js';
+import { LAND_TICK_MS } from './land.js';
 
 const config = loadConfig();
-const { app, inviteCode, pollGithub, githubConfigured, ringUrgent, endStreams, close } = await createApp(config);
+const { app, inviteCode, pollGithub, githubConfigured, landPulls, ringUrgent, endStreams, close } = await createApp(config);
 const server = http.createServer(app);
 await new Promise<void>((resolve) => server.listen(config.port, config.host, resolve));
 
@@ -22,6 +23,9 @@ if (githubConfigured && config.githubPollSeconds > 0) {
   void poll();
   setInterval(poll, config.githubPollSeconds * 1000).unref();
 }
+
+// Pull requests sent to Land merge one at a time, each tested on the newest base (R-112).
+if (githubConfigured) setInterval(() => landPulls().catch((error: unknown) => config.logger.error('The landing line failed', error)), LAND_TICK_MS).unref();
 
 // The same for urgent messages: they ring again until read, with every tab closed (D-079).
 const ring = () => ringUrgent().catch((error: unknown) => config.logger.error('Urgent ring failed', error));

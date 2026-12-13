@@ -89,8 +89,13 @@ export interface Watched extends Place {
   stacked?: number;
   /** The Proposed decisions the work made true, which its merge accepts (R-042). */
   decisions?: string[];
-  /** Someone else pushed to it, such as GitHub's Update branch: no round runs, and only its merge or close is watched, which moves the card (K-104). */
+  /** Someone else pushed to it: no round runs, and only its merge or close is watched, which moves the card (K-104, D-200). */
   handed?: true;
+  /**
+   * Its head on GitHub is a clean merge of its base that the worktree lacks, such as the landing
+   * line's update: the next round starts from it (R-112).
+   */
+  moved?: true;
 }
 
 /** A run's pull request that was merged, kept for 90 days to see whether a later merge reverts it (K-80). `oid` is its merge commit. */

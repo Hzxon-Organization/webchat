@@ -23,6 +23,8 @@ const exec = promisify(execFile);
 
 /** For git in the owner's folders: the files there, hooks and all, are what the model wrote. */
 const NO_HOOKS = ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false'];
+/** A commit id, SHA-1 or SHA-256. */
+export const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 
 /** What the laptop has of a harness, and what it declares of itself. */
 export interface HarnessInfo {
@@ -92,8 +94,8 @@ export interface Bench {
   clone(dir: string, repo: string, file: string, base: string): Promise<void>;
   /** Adds a worktree on a new branch named after the card, apart from `taken` and the checkout's own, from `tip`. */
   prepare(job: { dir: string; slug: string; taken: string[]; tip: string }): Promise<{ branch: string; worktree: string }>;
-  /** Adds a worktree that went missing back, on its branch. */
-  reopen(job: { dir: string; worktree: string; branch: string }): Promise<void>;
+  /** Adds a worktree that went missing back, on its branch, and moves it on to `to`, a commit the checkout has, when that only adds to it (R-112). */
+  reopen(job: { dir: string; worktree: string; branch: string; to?: string }): Promise<void>;
   /** Commits in a worktree: an empty commit, or what a harness that cannot commit left. Returns the head. */
   commit(job: { worktree: string; message: string; allowEmpty?: true; leftovers?: true }): Promise<string>;
   /** Writes a worktree's commits after `since` as a bundle of its branch alone, or undefined when it has none. */
@@ -301,10 +303,15 @@ export class LocalBench implements Bench {
     return { branch, worktree };
   }
 
-  async reopen({ dir, worktree, branch }: { dir: string; worktree: string; branch: string }) {
-    if (existsSync(worktree)) return;
-    await exec('git', ['-C', dir, ...NO_HOOKS, 'worktree', 'add', '-q', worktree, branch]);
-    await fs.writeFile(`${worktree}.checkout`, dir);
+  async reopen({ dir, worktree, branch, to }: { dir: string; worktree: string; branch: string; to?: string }) {
+    if (!existsSync(worktree)) {
+      await exec('git', ['-C', dir, ...NO_HOOKS, 'worktree', 'add', '-q', worktree, branch]);
+      await fs.writeFile(`${worktree}.checkout`, dir);
+    }
+    if (to === undefined) return;
+    // A name that is not a commit id could be read as an option.
+    if (!SHA.test(to)) throw new Error(`${to} is no commit.`);
+    await worktreeGit(worktree, 'merge', '-q', '--ff-only', to);
   }
 
   async commit({ worktree, message, allowEmpty, leftovers }: { worktree: string; message: string; allowEmpty?: true; leftovers?: true }) {

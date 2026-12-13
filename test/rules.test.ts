@@ -54,6 +54,7 @@ const FROZEN_MIGRATIONS = [
   '780c4663a321488b9404f3926e76c0c62c9351b36b6505489aa82b5a7e667542',
   '2b0ce64120df0d3687ae664d929bd802bd6d7e20f977816a0e99e7a425fbd3f5',
   '04feb91c0e65a5ce71ddaaaf42c836f7e4b6ca3e024b5897e0f9c3ecba3a1aac',
+  '66cd731ef4903264160a34482564c4c7eba426ff222da935590c61dd15b86c1c',
 ];
 
 /** The same field with another value of its kind, as a server could put it. */
