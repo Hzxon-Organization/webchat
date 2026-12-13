@@ -295,7 +295,7 @@ function pullOf(column: BoardColumn, card: Card, cardRun?: CardRun): PullMark | 
     href: repo ? `https://github.com/${repo}/pull/${number}` : undefined,
   };
 }
-// Pick shows on a Ready card's face; the others in the opened card.
+// Do it myself (the pick move) shows on a Ready card's face; the others in the opened card.
 const MOVES: Array<[keyof typeof MOVE_FROM, string]> = [
   ['ask', 'Ask owner to mark ready'],
   ['ready', 'Mark ready'],
@@ -825,8 +825,13 @@ function BoardColumnView({
         chips,
         pull: pullOf(column, card, cardRun),
         action: pick && (
-          <button type="button" className="board-small-button" onClick={() => run(move(card, 'pick'))}>
-            Pick
+          <button
+            type="button"
+            className="board-small-button"
+            title="Moves the card to Running under your name. No agent runs it."
+            onClick={() => run(move(card, 'pick'))}
+          >
+            Do it myself
           </button>
         ),
         isWaiting: face && !!need,

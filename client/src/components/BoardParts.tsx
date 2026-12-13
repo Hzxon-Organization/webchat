@@ -324,7 +324,7 @@ type FaceProps = {
   /** Where its run stands, or why it waits for the user. */
   chips?: Chip[];
   pull?: PullMark;
-  /** A button beside the card's open button, such as Pick. */
+  /** A button beside the card's open button, such as Do it myself. */
   action?: ReactNode;
   /** Its agent waits for the user's answer, which tints it amber. */
   isWaiting?: boolean;
@@ -349,7 +349,7 @@ const Foot = ({ owner, chips, pull, action }: Pick<FaceProps, 'owner' | 'chips' 
 /**
  * A card in its lane: white, with its id, a bold title, three lines of its text, and under them its
  * owner, its state chips and its pull request. Its button opens the card's peek; an action such as
- * Pick sits outside that button.
+ * Do it myself sits outside that button.
  */
 export function CardFace({ title, id, text, isWaiting, isLocked, onOpen, children, ...foot }: FaceProps & { text?: string }) {
   return (
