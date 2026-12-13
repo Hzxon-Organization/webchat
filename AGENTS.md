@@ -20,9 +20,10 @@ run a card for its owner. The owner runs the only deployment, as
   decision, such as D-021, grep that number and read that entry. Do not read the file top to
   bottom.
 - [docs/roadmap.md](docs/roadmap.md) lists features (R), known issues (K) and open questions (Q).
-  Pick from it when you are asked what to do next.
+  Pick from it when you are asked what to do next. Finished ones are rows of
+  [docs/roadmap-done.md](docs/roadmap-done.md).
 
-Both files are the source of truth for WebChat's own work, edited by hand in this repository. No
+These files are the source of truth for WebChat's own work, edited by hand in this repository. No
 board in WebChat writes them (D-163). Step 3 below says how to change them.
 
 ## Commands
@@ -93,9 +94,10 @@ its own roadmap item. Nothing coordinates them except what is on GitHub (D-062).
    merges through a merge queue, which tests each pull request on top of main (D-204). A
    branch stacked on another runs `scripts/restack.sh <parent-branch>` when its parent lands,
    instead of merging main, because the squash makes the parent's own lines conflict (D-106).
-3. **Edit the roadmap and decisions in place.** A pull request that finishes an item moves it to
-   the Done table of `docs/roadmap.md` as one row that names the pull request. A new entry takes
-   the next free number of its kind. A Running or Ready entry goes under that section, and any
+3. **Edit the roadmap and decisions in place.** A pull request that finishes an item removes its
+   entry and adds one row that names the pull request to `docs/roadmap-done.md`, where its id
+   sorts: by letter, then by number (D-237). A new entry takes the next number of its kind that
+   neither file uses. A Running or Ready entry goes under that section, and any
    other open entry under its kind, as the board's copy files them. It holds
    `### K-12: Title`, the `Status:` line, then why it matters, what it covers and when it is done.
    A status is one of Ready, Idea, Blocked, Running, In review, Done, Fixed or Dropped. A dropped

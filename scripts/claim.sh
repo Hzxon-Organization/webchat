@@ -62,13 +62,13 @@ case "$status" in
   "Status: Done"*|"Status: Fixed"*|"Status: Dropped"*)
     echo "$item is finished: \"$status\". Pick another item." >&2; exit 1 ;;
 esac
-if grep -q "^| $item\b" docs/roadmap.md; then
-  echo "$item is in the Done table of docs/roadmap.md. Pick another item." >&2
+if grep -q "^| $item\b" docs/roadmap-done.md; then
+  echo "$item is in the Done table of docs/roadmap-done.md. Pick another item." >&2
   exit 1
 fi
 echo "$item: $status"
 echo "Named by these decisions and entries; make sure none settles or covers it (D-107):"
-grep -n "\b$item\b" docs/decisions.md docs/roadmap.md | grep -v "^$entry:[0-9]*:### $item:" || echo "  none"
+grep -n "\b$item\b" docs/decisions.md docs/roadmap.md docs/roadmap-done.md | grep -v "^$entry:[0-9]*:### $item:" || echo "  none"
 branch=$(git rev-parse --abbrev-ref HEAD)
 # K-12 matches branch names such as claude/k12-bad-push-keys and claude/k-12-keys.
 slug=$(printf '%s' "$item" | tr 'A-Z' 'a-z' | sed 's/-/-\\{0,1\\}/')

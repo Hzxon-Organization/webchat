@@ -50,6 +50,7 @@ describe('claiming an item that another claim takes at the same time', () => {
     await sh('git', ['clone', '-q', origin, seed]);
     await fs.mkdir(path.join(seed, 'docs'), { recursive: true });
     await fs.writeFile(path.join(seed, 'docs/roadmap.md'), '### K-12: Sums are off\n\nStatus: Open.\n');
+    await fs.writeFile(path.join(seed, 'docs/roadmap-done.md'), '| Work | Where |\n| --- | --- |\n');
     await fs.writeFile(path.join(seed, 'docs/decisions.md'), '');
     await git(seed, 'add', '.');
     await git(seed, 'commit', '-q', '-m', 'Start');
@@ -112,5 +113,16 @@ describe('claiming an item that another claim takes at the same time', () => {
     const run = await sh('sh', [SCRIPT, '-c', 'Read K-14 on main.', 'K-14', 'fix: Total the sums'], { cwd: dir, env }).then(() => ({ code: 0, stderr: '' }), (error: { code: number; stderr: string }) => error);
     assert.equal(run.code, 1, run.stderr);
     assert.match(run.stderr, /K-14 is already claimed by an open pull request:\n#1 fix: Totals are off \(K-14\)/);
+  });
+
+  test('an item with a row in docs/roadmap-done.md is refused, though its entry is still in docs/roadmap.md (K-158)', async () => {
+    // On main, so a claim that missed the table stops at the branch check, before GitHub.
+    const dir = path.join(root, 'done');
+    await sh('git', ['clone', '-q', origin, dir]);
+    await fs.appendFile(path.join(dir, 'docs/roadmap.md'), '\n### K-3: Sums add up\n\nStatus: In review.\n');
+    await fs.appendFile(path.join(dir, 'docs/roadmap-done.md'), '| K-3: Sums add up | #2 |\n');
+    const run = await sh('sh', [SCRIPT, '-c', 'Read K-3 on main.', 'K-3', 'fix: Add up the sums'], { cwd: dir, env: { ...process.env, ...ALICE } }).then(() => ({ code: 0, stderr: '' }), (error: { code: number; stderr: string }) => error);
+    assert.equal(run.code, 1, run.stderr);
+    assert.match(run.stderr, /K-3 is in the Done table of docs\/roadmap-done\.md/);
   });
 });
