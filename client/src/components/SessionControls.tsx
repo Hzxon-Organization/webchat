@@ -95,7 +95,7 @@ export function SetupButton({ own, mode, label, isDisabled, onMode }: { own: boo
         className={`agents-mode${own ? ' is-own' : ''}`}
         aria-expanded={open}
         disabled={isDisabled}
-        title={own ? OWN_TITLE : RESTRICTED_TITLE}
+        title={own ? `${MODE_WORDS[mode][1]} ${OWN_TITLE}` : RESTRICTED_TITLE}
         onClick={() => setOpen(!open)}
       >
         <ShieldIcon own={own} />
@@ -112,10 +112,12 @@ export function SetupButton({ own, mode, label, isDisabled, onMode }: { own: boo
                   type="button"
                   role="radio"
                   aria-checked={m === mode}
-                  title={MODE_WORDS[m][1]}
                   onClick={() => pick(() => onMode(m))}
                 >
-                  {MODE_WORDS[m][0]}
+                  <span>
+                    {MODE_WORDS[m][0]}
+                    <small>{MODE_WORDS[m][1]}</small>
+                  </span>
                 </button>
               ))
             ) : (

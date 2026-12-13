@@ -1118,6 +1118,18 @@
   font-size: 13px;
 }
 
+/* Each mode's sentence shows under its name, since a phone never shows a title. */
+.setup-menu button > span {
+  display: grid;
+  gap: 2px;
+  padding: 4px 0;
+}
+
+.setup-menu small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
 /* The shield's menu: where a session runs and its permission mode, opening above the shield. */
 .setup-menu {
   bottom: calc(100% + 8px);
