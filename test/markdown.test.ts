@@ -55,4 +55,11 @@ describe('Markdown in client/src/components/Markdown.tsx (D-009)', () => {
     assert.equal(render('A. \u0002B.\u0003 \u0001**C.**\u0003'), '<div class="markdown"><p>A. <del class="markdown-removed">B.</del> <ins><strong>C.</strong></ins></p></div>');
     assert.ok(render('A.\n\u0001\n```\nx\n```\n\u0003').startsWith('<div class="markdown"><p>A.</p><ins><div class="markdown-code">'));
   });
+
+  test("a link shows its address after its label only when asked, as a run's brief does (D-3)", () => {
+    const link = '<a href="https://x.test/a" target="_blank" rel="noopener noreferrer">the spec</a>';
+    assert.equal(render('See [the spec](https://x.test/a).'), `<div class="markdown"><p>See ${link}.</p></div>`);
+    const html = renderToStaticMarkup(React.createElement(Markdown, { text: 'See [the spec](https://x.test/a).', urls: true }));
+    assert.equal(html, `<div class="markdown"><p>See ${link} (https://x.test/a).</p></div>`);
+  });
 });
