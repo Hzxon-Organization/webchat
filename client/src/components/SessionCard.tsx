@@ -2,7 +2,8 @@
 // card's peek, which shows the run beside the card (D-127), so its owner rereads the card without
 // leaving the session. It only reads: the card changes on the board.
 import { useEffect, useState } from 'react';
-import { CHECKED, withReviews, type Card } from '../../../shared/board';
+import type { Card } from '../../../shared/board';
+import { shownBody } from '../board';
 import { boardCards } from '../docs';
 import { useAppState } from '../store';
 import { Markdown } from './Markdown';
@@ -29,8 +30,7 @@ export function SessionCard({ docId, section }: { docId: string; section: string
         <p className={styles.muted}>{card ? 'This card could not be decrypted.' : card === null ? 'This card is no longer on the board.' : 'Loading the card…'}</p>
       </div>
     );
-  // Its review and Checked lines are the board's to show.
-  const body = withReviews(card.body, []).replace(CHECKED, '').trim();
+  const body = shownBody(card);
   return (
     <div className={styles.details}>
       <div className={styles.stack1}>

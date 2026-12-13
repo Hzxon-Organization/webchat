@@ -16,7 +16,6 @@ import {
   WAITING,
   withReviews,
   withStatus,
-  CHECKED,
   type Card,
   type DocSection,
   type Lane,
@@ -35,6 +34,7 @@ import {
   withChecked,
   withSession,
   sessionOf,
+  shownBody,
   COLUMN_TITLES,
   columnOf,
   COLUMNS,
@@ -904,8 +904,8 @@ function BoardColumnView({
           : checkChip(card)!.label;
     // A Checked line names only its day, so a check from today is not "5 h ago".
     const ago = card.check && (card.check.day === dateOf(new Date()) ? 'today' : formatAgo(new Date(`${card.check.day}T00:00`).getTime()));
-    // Its review lines show above the rest, as who said what.
-    const shown = (face ? withReviews(card.body, []) : card.body).replace(card.check ? CHECKED : '', '').trim();
+    // A Roadmap card's review lines show above the rest, as who said what.
+    const shown = shownBody(card, face);
     return (
       <div className="board-card-body">
         {card.refused && (

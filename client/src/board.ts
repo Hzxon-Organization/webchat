@@ -166,6 +166,14 @@ export const withSession = (body: string, session: string) => `${body}\n\nSessio
 /** The session a card was drafted in, from its `Session:` line (R-071). */
 export const sessionOf = (body: string) => SESSION.exec(body)?.[1];
 
+/**
+ * An opened card's body as the board and the agents pane show it. Its review lines show as who said
+ * what, a Checked line that reads as a check in its box, and the Session line as Open the session,
+ * which only its owner has (R-071). The stored text keeps them all, and the run brief shows them (D-3).
+ */
+export const shownBody = ({ body, check }: Pick<Card, 'body' | 'check'>, reviews = true) =>
+  (reviews ? withReviews(body, []) : body).replace(check ? CHECKED : '', '').replace(SESSION, '').trim();
+
 /** A day as the cards write it, 2026-11-07, in the user's time zone. */
 export const dateOf = (day: Date) => `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
 

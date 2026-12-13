@@ -8,7 +8,7 @@ import { LIMITS, type CardAskDTO, type PromptDTO } from '../shared/types.ts';
 const clientBoard = '../client/src/board.ts';
 const sharedBoard = '../shared/board.ts';
 
-const { afterWarnings, cardRuns, cardTemplate, statusMove, standsAt, waitsFor, waitingFace, GOING, draftGroup, duplicates, fitsPrompt, idOf, moved, needsYou, otherRun, runnerOf, startable, offersRun, takeable, unchecked, checkChip, withChecked, workingStatus, newCardBlock } = await import(clientBoard);
+const { afterWarnings, cardRuns, cardTemplate, statusMove, standsAt, waitsFor, waitingFace, GOING, draftGroup, duplicates, fitsPrompt, idOf, moved, needsYou, otherRun, runnerOf, startable, offersRun, takeable, unchecked, checkChip, withChecked, workingStatus, newCardBlock, sessionOf, shownBody, withSession } = await import(clientBoard);
 const { cardOf, cardsOf, cardSections, cardText, checkBlock, groupOf, keepReviews, parseCard, standing, usernamesOf, withReviews, withStatus } = await import(sharedBoard);
 
 const section = (id: string, text: string) => ({ id, text, pos: 1, failed: false });
@@ -165,6 +165,17 @@ describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
     assert.equal(read(cardText('K-1', 'Bug', 'Open', withReviews(`${body}\n\nSession: s-1`, ['Review: @dan Approved.'])))?.holds, true, 'as do reviews and the session line');
     assert.equal(read('### K-1: Bug\n\nStatus: Open.\n\nChecked: 2026-11-07. Read 3 cards.'), undefined, 'a line without a verdict and hash is no check');
     assert.equal(withChecked('Bug', 'Seen: here', { checked: 'Read 3 cards.' }), 'Seen: here', 'a draft with no verdict writes no line');
+  });
+
+  test('an opened card shows no review, Checked or Session line, and its text keeps them (K-9)', () => {
+    const body = withSession(withReviews(withChecked('Bug', 'Seen: here', { verdict: 'clear', checked: 'Read.' }), ['Review: @dan Approved.']), 's-1');
+    const card = parseCard(section('a', cardText('K-1', 'Bug', 'Open', body)));
+    assert.equal(shownBody(card), 'Seen: here');
+    assert.match(card.body, /^Review: @dan Approved\.$/m);
+    assert.equal(sessionOf(card.body), 's-1', 'Open the session still reads it');
+    assert.deepEqual(shownBody(card, false).split(/\n+/), ['Review: @dan Approved.', 'Seen: here'], 'a decision keeps its review lines');
+    const typed = parseCard(section('a', cardText('K-1', 'Bug', 'Open', 'Checked: by hand.\n\nSeen: here\n\nSession: s-1')));
+    assert.equal(shownBody(typed), 'Checked: by hand.\n\nSeen: here', 'a Checked line that is no check shows as written');
   });
 
   test('an open idea or issue, or a Proposed decision, is unchecked until a check holds (R-041)', () => {
