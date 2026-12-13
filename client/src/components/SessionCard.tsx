@@ -38,7 +38,7 @@ export function SessionCard({ docId, section }: { docId: string; section: string
   );
 }
 
-/** A card as the board shows it: beside its run here, and in its run's brief with `urls` (D-3). */
+/** A card as the board shows it: beside its run here, and in its run's brief with `urls` (D-105). */
 export function CardView({ card, body, urls }: { card: Card; body: string; urls?: boolean }) {
   return (
     <>

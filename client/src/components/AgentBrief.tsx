@@ -1,7 +1,7 @@
 // A card's brief before its owner hands it to their agent (R-035, D-105): the card and the
 // decisions it follows, with each passage a teammate wrote marked. It opens on the card as the board
 // shows it, with each link's address and the lines the board hides, and Source shows the raw text
-// the agent gets (D-3). The page signs a hash of exactly that text into the request, so the agent
+// the agent gets. The page signs a hash of exactly that text into the request, so the agent
 // refuses to run it once the card or a decision changed.
 import { useEffect, useMemo, useState } from 'react';
 import { CHECKED, checkBlock, parseCard, REVIEW, SESSION, type Card, type DocSection } from '../../../shared/board';
@@ -28,7 +28,7 @@ const NONE: string[] = [];
 const MARKS = [CHECKED, REVIEW, SESSION];
 const marked = (line: string) => MARKS.some((m) => m.test(line.trim()));
 
-/** The card as the board shows it, from the text the agent gets, with the lines the board hides in small print under it (D-3). */
+/** The card as the board shows it, from the text the agent gets, with the lines the board hides in small print under it (D-105). */
 function Preview({ card }: { card: Card }) {
   const shown = parseCard({ ...card, text: card.written });
   const lines = shown.body.split('\n');

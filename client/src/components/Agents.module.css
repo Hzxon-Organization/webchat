@@ -117,7 +117,7 @@
     gap: 8px;
   }
 
-  /* A run's brief: the card or a decision as the board shows it, in the box Source shows it raw in (D-3). */
+  /* A run's brief: the card or a decision as the board shows it, in the box Source shows it raw in (D-105). */
   .brief {
     display: flex;
     flex-direction: column;
@@ -127,7 +127,7 @@
     background: var(--panel-2);
   }
 
-  /* The lines the board hides, as written: small, but never folded (D-3). */
+  /* The lines the board hides, as written: small, but never folded (D-105). */
   .finePrint {
     margin: 0;
     color: var(--muted);

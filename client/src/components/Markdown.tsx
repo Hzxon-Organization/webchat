@@ -31,7 +31,7 @@ const cells = (row: string) =>
     .split('|')
     .map((cell) => cell.trim());
 
-// A run's brief shows each link's address after its label, since the agent reads the address too (D-3).
+// A run's brief shows each link's address after its label, since the agent reads the address too (D-105).
 const ShowUrls = createContext(false);
 
 // Memoized: an open doc renders again on every check-in that changes anything, and most of its sections did not.
