@@ -1357,6 +1357,7 @@ function BoardColumnView({
           kind={adding.kind}
           projectId={projectId}
           askers={askers}
+          noChecker={noChecker}
           thread={sessionThread}
           onSession={setSession}
           onDone={(title, body, from) => add(adding.kind, title, body, from)}
@@ -1469,6 +1470,7 @@ function NewCardForm({
   kind,
   projectId,
   askers,
+  noChecker,
   thread,
   onSession,
   onDone,
@@ -1477,6 +1479,7 @@ function NewCardForm({
   kind: CardKind;
   projectId: number;
   askers: Asker[];
+  noChecker?: string;
   /** The session that drafts this card, once there is one. */
   thread?: Thread;
   onSession: (root: string) => void;
@@ -1544,8 +1547,9 @@ function NewCardForm({
       (title.trim() || body.trim()) &&
       !(await confirmAction({ title: 'Discard this card?', body: 'What you typed is lost.', confirmLabel: 'Discard' }))
     )
-      return;
+      return false;
     onCancel();
+    return true;
   }
 
   // A new card goes on only once a check cleared it as written, so Done waits and one press asks for the check (D-194).
@@ -1582,10 +1586,9 @@ function NewCardForm({
             <div className="messages">
               <div className={styles.fill}>
                 <p className={styles.note}>
-                  {asker
-                    ? 'Your agent drafts this card from what you tell it.'
-                    : 'To draft cards with your coding agent, connect it in the Coding agents pane.'}
+                  {asker ? 'Your agent drafts this card from what you tell it.' : noChecker && needsCheck(`This ${KIND_NAMES[kind]}`, noChecker)}
                 </p>
+                {noChecker === NO_AGENT && <ConnectAgent onClick={() => void cancel().then((gone) => gone && actions.setAgentsOpen(true))} />}
               </div>
               {asker && (
                 <footer className="composer">

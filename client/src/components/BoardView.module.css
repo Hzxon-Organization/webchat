@@ -25,6 +25,10 @@
 
   .fill {
     flex: 1;
+    display: grid;
+    align-content: start;
+    justify-items: start;
+    gap: 12px;
     padding: 20px;
   }
 
