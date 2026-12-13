@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.35.7](https://github.com/Hzxon-Organization/webchat/compare/v0.35.6...v0.35.7) (2026-12-13)
+
+
+### Features
+
+* **agents:** Replace an agent on pairing again ([#576](https://github.com/Hzxon-Organization/webchat/issues/576)) ([212c335](https://github.com/Hzxon-Organization/webchat/commit/212c3353d5c466dd53cb71a2cde12a9f48c0c357))
+* **agents:** Show the brief's card as the board does ([#580](https://github.com/Hzxon-Organization/webchat/issues/580)) ([7bdc1e5](https://github.com/Hzxon-Organization/webchat/commit/7bdc1e5701c0e20542fbb809f1edf8eea842b2a9))
+* **board:** Say a card needs an agent up front ([#581](https://github.com/Hzxon-Organization/webchat/issues/581)) ([ff0480b](https://github.com/Hzxon-Organization/webchat/commit/ff0480b05a6724fe616044b69d579f8755ebfcbd))
+* **github:** Land pull requests one at a time ([#587](https://github.com/Hzxon-Organization/webchat/issues/587)) ([8b8dc4a](https://github.com/Hzxon-Organization/webchat/commit/8b8dc4ac9c7eee3547d271eec709d7c18a46430f))
+* **pairing:** Name the account a pairing replaces ([#575](https://github.com/Hzxon-Organization/webchat/issues/575)) ([ca20472](https://github.com/Hzxon-Organization/webchat/commit/ca20472e2ce3f0994d3acc581504f665e9cc2523))
+
 ## [0.35.6](https://github.com/Hzxon-Organization/webchat/compare/v0.35.5...v0.35.6) (2026-12-11)
 
 
