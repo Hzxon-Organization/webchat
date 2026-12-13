@@ -861,6 +861,18 @@ describe('The board index a brief holds, in agent/briefs.ts (D-176)', async () =
     }
   });
 
+  test('an empty board is said, so a turn does not take it for one it lost; the reply names nothing of the brief (K-8)', () => {
+    const place = { branch: 'agent/k-1', worktree: '/tmp/w', base: 'origin/main', tip: 'abc' };
+    const card = '### K-1: New\n\nStatus: Ready.';
+    const empty = promptBrief('Draft a card.', { project: 'App', decisions: [], cards: [] }, undefined, '');
+    assert.ok(empty.includes('The board of App is empty: it has no cards and no decisions yet.'));
+    assert.ok(empty.includes('Your owner sees only reply, and each draft as a card: in reply, name no field'));
+    assert.ok(!promptBrief('Hi.', undefined, 'acme/app', '', true).includes('is empty: it has no cards'), 'a talk with no board names none');
+    const alone = 'The board has no other cards and no decisions yet: this card is its only item.';
+    assert.ok(checkBrief('K-1', place, card, [], [card]).includes(alone));
+    assert.ok(!checkBrief('K-1', place, card, texts.slice(0, 1), [card]).includes(alone), 'a decision is another item');
+  });
+
   test("an own turn's brief names the default branch to check against, fetched for the turn (D-207)", () => {
     const own = promptBrief('Draft a card.', undefined, 'acme/app', '', true, { ref: 'origin/main', tip: '0123456789' });
     assert.ok(own.includes('origin/main at 0123456') && own.includes('git show origin/main:<path>'));
@@ -897,7 +909,7 @@ describe('The board index a brief holds, in agent/briefs.ts (D-176)', async () =
 
   // The bytes each brief may hold on the test set's board, as `npm run eval:board` builds it. Raise one
   // only on purpose, after running that eval, since it is the only check of what the model does with it.
-  const BRIEF_BYTES = { checkFull: 6868, checkIndex: 5827, draftFull: 8425, draftIndex: 7384 };
+  const BRIEF_BYTES = { checkFull: 6868, checkIndex: 5827, draftFull: 8636, draftIndex: 7595 };
 
   test('each brief stays within its byte budget on the test set board (R-100)', async () => {
     const { cardAsk } = await import('../agent/briefs.ts');

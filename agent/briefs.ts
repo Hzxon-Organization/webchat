@@ -133,7 +133,9 @@ export function checkBrief(cardId: string, place: Place, card: string, decisions
     '',
     card.trim(),
     ...(view.named.length ? ['', fence('The board items the card names', view.named)] : []),
-    ...(board.length ? ['', view.part] : []),
+    // Said, so a check does not take a board left out for one it lost (K-8).
+    '',
+    board.length ? view.part : 'The board has no other cards and no decisions yet: this card is its only item.',
   ].join('\n');
 }
 
@@ -194,6 +196,9 @@ export function talkRules(main?: { ref: string }) {
   return [
     'Put your answer, in Markdown, in reply. Only when your owner asks you to draft a card or a decision for the',
     'board, or a change to one, also fill in drafts, grounded in what you read: they add them themselves.',
+    // A model repeated the brief's words to an owner who never saw them (K-8).
+    'Your owner sees only reply, and each draft as a card: in reply, name no field of your answer and nothing of this',
+    'brief, such as drafts, sources, verdict, read or the index, and ask for nothing they cannot give.',
     // The owner decides from the first lines of a check, so its findings come after (R-107).
     'A reply with drafts starts with one paragraph of three short sentences at most, with no path, line or rule number:',
     'one says whether the card still holds, one what the drafts do, one which your owner adds first. Your findings,',
@@ -266,7 +271,7 @@ export function promptBrief(input: string, board: Board | undefined, repo: strin
     '',
     input,
     ...(view.named.length ? ['', fence('The board items your owner names', view.named)] : []),
-    ...(texts.length ? ['', view.part] : []),
+    ...(texts.length ? ['', view.part] : board ? ['', `The board of ${board.project} is empty: it has no cards and no decisions yet.`] : []),
     ...(pulls ? ['', pulls] : []),
   ].join('\n');
 }
