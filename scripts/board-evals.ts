@@ -69,7 +69,7 @@ async function check({ c, mode, kind }: Job) {
   };
   try {
     const answer = await afterReads(await ask(false, brief), run ? [...DECISIONS, ...cards] : items.map((i) => i.text), again);
-    const draft = formDrafts(draftsOf(answer.drafts, seen, new Set(Object.keys(seen))), 'R')[0];
+    const draft = formDrafts(draftsOf(answer.drafts, seen, new Set(Object.keys(seen)), items.length > 0), 'R')[0];
     // Without related ids, a check names what it found in its words.
     const ids = draft ? (draft.related ?? []).map((r) => r.id) : [...new Set(String(run ? answer.note : answer.reply).match(/\b[DRKQ]-\d{1,6}\b/g))];
     // A form check drafts nothing on an overlap and names it in its reply: a block with a verdict. One that names nothing has none (D-194).
