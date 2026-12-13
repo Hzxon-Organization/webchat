@@ -543,13 +543,16 @@ export function withStatus(text: string, status: string): string {
   return lines.join('\n');
 }
 
+/** A status line a draft's body starts with, which the card's own status line replaces (K-1 in #170, K-8). */
+export const LEAD_STATUS = /^\s*Status:[^\n]*\n*/;
+
 /**
  * A card's text: the heading with its id and title, the status line, then what is under them. A
  * status line the body starts with goes, as an agent's draft may write one: the card would show
  * both, and a run moves only the first (K-1 in #170).
  */
 export const cardText = (id: string, title: string, status: string, body: string) =>
-  `### ${id}: ${title}\n\nStatus: ${status}.\n\n${body.replace(/^\s*Status:[^\n]*\n*/, '')}`;
+  `### ${id}: ${title}\n\nStatus: ${status}.\n\n${body.replace(LEAD_STATUS, '')}`;
 
 /** What every copy says after its title, so the agent and a check can tell a copy from a file written by hand. */
 export const COPY_MARK = 'This file is a copy of the';

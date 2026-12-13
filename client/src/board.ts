@@ -2,7 +2,7 @@
 // the format of this repository's docs/decisions.md and docs/roadmap.md. A card is Markdown that
 // starts with "### D-3: Title" and a "Status:" line. This module only reads and writes that text,
 // so the tests run it without a browser.
-import { ASKED, cardText, CHECKED, checkBlock, checkHash, groupOf, parseCard, SESSION, laneOf, WAITING, WAITS, withReviews, type Card, type CardKind, type Lane, type Review, type Waits } from '../../shared/board';
+import { ASKED, cardText, CHECKED, checkBlock, checkHash, groupOf, LEAD_STATUS, parseCard, SESSION, laneOf, WAITING, WAITS, withReviews, type Card, type CardKind, type Lane, type Review, type Waits } from '../../shared/board';
 import type { DocContent } from '../../shared/e2ee';
 import { isCodePath, relatedWords, RUN_PICKUP_MS, type CardAskDTO, type CardDraftDTO, type RunReport, type UserDTO } from '../../shared/types';
 import type { Thread } from './agents';
@@ -145,7 +145,8 @@ export const takeable = (card: Card, name: string) => card.owner === undefined &
  */
 export function withChecked(title: string, body: string, draft: Pick<CardDraftDTO, 'verdict' | 'checked' | 'related'>, today = new Date()) {
   if (!draft.verdict || !draft.checked) return body;
-  const rest = body.replace(new RegExp(CHECKED.source, 'gm'), '').trim();
+  // A status line the draft starts with goes too, or the Checked line would keep it under the card's own (K-8).
+  const rest = body.replace(new RegExp(CHECKED.source, 'gm'), '').trim().replace(LEAD_STATUS, '');
   const ids = (draft.related ?? []).map((r) => ` ${r.id}`).join('');
   return [`Checked: ${dateOf(today)}, ${draft.verdict}${ids}, text ${checkHash(title, rest)}. ${draft.checked}`, rest].filter(Boolean).join('\n\n');
 }

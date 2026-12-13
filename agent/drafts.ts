@@ -1,6 +1,6 @@
 import { isCodePath, LIMITS, verdictOf, type CardDraftDTO } from '../shared/types.ts';
 import { type Conversation } from './conversations.ts';
-import { sourcesLine } from '../shared/board.ts';
+import { LEAD_STATUS, sourcesLine } from '../shared/board.ts';
 
 /** A value the model gave, as one line of at most `max` characters, or '' when it is no text. */
 /** A value as one line of at most `max` characters, or '' when it is no string. */
@@ -82,7 +82,8 @@ export function draftOf(raw: Record<string, unknown> | undefined, seen: NonNulla
   // A change keeps its card's own kind.
   const kind = card ? (replaced[0] as CardDraftDTO['kind']) : asked;
   // A card's limit, not a message's: each draft is a message of its own, sized for a full card. A longer one says it is cut (D-223).
-  const body = clip(raw.body, LIMITS.docSectionLength);
+  // A status line the body starts with goes, so the form and the preview show only the card's own (K-8).
+  const body = clip(raw.body.replace(LEAD_STATUS, ''), LIMITS.docSectionLength);
   const checked = checkedOf(raw);
   const related = (Array.isArray(raw.related) ? raw.related : []).flatMap((r) => {
     const id = line(r?.id, 120);

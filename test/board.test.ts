@@ -100,6 +100,16 @@ describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
     assert.deepEqual([made.status, made.body], ['Open', 'Seen: here']);
   });
 
+  test("a draft's own status line goes, in the agent and under a check's line, which still holds (K-8)", async () => {
+    const { draftOf } = await import('../agent/drafts.ts');
+    assert.equal(draftOf({ kind: 'issue', title: 'Bug', body: 'Status: Ready.\n\nSeen: here' }, {}, new Set())?.body, 'Seen: here');
+    // As a draft from an older agent still writes it.
+    const text = cardText('K-1', 'Bug', 'Open', withChecked('Bug', 'Status: Ready.\n\nSeen: here', { verdict: 'clear', checked: 'Read K-2.' }));
+    const made = parseCard(section('a', text));
+    assert.equal(text.match(/^Status:/gm)?.length, 1, text);
+    assert.deepEqual([made.status, made.check?.holds], ['Open', true]);
+  });
+
   test('a merged revert reopens its card, naming the revert (K-80)', () => {
     const run = { request: 1, runtime: 9, state: 'reverted', pull: { repo: 'o/r', number: 3 }, by: 5 };
     const [from, to] = statusMove(run, 'K-1', 'Open', workingStatus('Ann'));
