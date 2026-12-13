@@ -620,6 +620,28 @@ page hands it, as it takes the badge's count from the page.
 Done when a banner with the message's text shows for the installed app with its window closed, or
 this entry says why it cannot.
 
+### K-158: Most merge conflicts are in the roadmap's Done table
+
+Status: Idea. Proposed 2026-12-13. It changes D-076 and D-163, so the owner decides it first.
+
+Why: a pull request that finishes an item adds its row at the end of `docs/roadmap.md`, so two that
+are open at once conflict there. The merge queue dropped 5 of the 100 pull requests from #474 to
+#576 for a conflict (D-205). Their branches hold 13 merges of main that conflict when
+`git merge-tree` repeats them: 12 in `docs/roadmap.md`, and 11 of those in no other file. 10 of the
+12 conflict in the Done table's rows, and 4 where an entry was added or moved. Each one costs a
+merge, a push and a second pass through the queue, and no code clashed. 55 of the last 200 commits
+on main add a Done row.
+
+Scope: the Done table moves to its own file, `docs/roadmap-done.md`, which takes the union merge
+driver, as its rows are only added (D-076). `docs/roadmap.md` still never takes it.
+`scripts/claim.sh`, its test and AGENTS.md's step 3 read the table there. The id check reads
+headings alone and stays as it is (D-063). Entries stay in `docs/roadmap.md`: one file per entry is
+what D-163 folded away. Two pull requests that add an entry at the same place still conflict, which
+this leaves.
+
+Done when two branches that each finish a different item merge with no conflict, and
+`scripts/claim.sh` still refuses an item whose row is in the Done table.
+
 ## Open questions
 
 ### Q-2: One community per deployment?
