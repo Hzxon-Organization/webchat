@@ -232,6 +232,9 @@ const SOURCES = [
 const LABELS = SOURCES.map(([, label]) => label).join('|');
 const SEGMENT = new RegExp(`(Code at ([0-9a-f]{7,40})|${LABELS}): (.*?)\\.(?= (?:${LABELS})\\b|$)`, 'y');
 
+/** The line of a check whose sources name nothing, which counts only when its brief held nothing to read (D-175). */
+export const NOTHING_READ = 'Nothing to read: no other cards, decisions, code or open pull requests.';
+
 /**
  * A check's sources as the one line its card keeps: "Code at bb6e0c3: a.ts, b.ts. Decisions: D-1."
  * Items lose commas and dots at their ends, so `readSources` splits them back. Past `max`, the
@@ -252,7 +255,7 @@ export function sourcesLine(sources: CheckSources, max: number) {
     lists[i]!.pop();
     cut[i]!++;
   }
-  return text().slice(0, max) || 'Nothing to read: no other cards, decisions, code or open pull requests.';
+  return text().slice(0, max) || NOTHING_READ;
 }
 
 /** The groups of a line `sourcesLine` wrote, or none for the agent's own words from before it. */

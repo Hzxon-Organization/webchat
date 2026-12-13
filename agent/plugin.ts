@@ -1126,8 +1126,8 @@ export class Plugin {
     // The board is read only for an answer that names cards or decisions.
     const named = [answer.drafts, answer.decisions].some((list) => Array.isArray(list) && list.length);
     const { seen } = await seenOf(named ? await this.board(this.projectOf(pull.request)) : undefined);
-    // A few drafts at most, since each is a message of its own.
-    const drafts = draftsOf(answer.drafts, seen, new Set(Object.keys(seen))).slice(0, 5);
+    // A few drafts at most, since each is a message of its own. A run's turn works in its repository, so it had code to read.
+    const drafts = draftsOf(answer.drafts, seen, new Set(Object.keys(seen)), true).slice(0, 5);
     await this.leftovers(pull, answer.title);
     // Only what this turn added: the claim, or the last round, is pushed already.
     if (answer.outcome === 'decision') {
@@ -1421,7 +1421,7 @@ export class Plugin {
     const paths = fetchedBase ? [...new Set(codePaths(answer.drafts))] : [];
     const code = fetchedBase ? await this.keep.holds(checkout!.repo, fetchedBase.tip, paths) : [];
     const held = new Set([...Object.keys(seen), ...(pulls ?? []).map((p) => `#${p.number}`), ...code]);
-    const drafts = draftsOf(answer.drafts, seen, held);
+    const drafts = draftsOf(answer.drafts, seen, held, !!(items.length || pulls?.length || fetchedBase));
     const note = own && folder ? await this.overlapNote(folder.dir, pulls as Array<Pull & Footprint> | undefined) : '';
     return { reply: [String(answer.reply ?? ''), note].filter(Boolean).join('\n\n'), drafts: card ? formDrafts(drafts, card.kind) : drafts.slice(0, 2), ...readOptions(answer.options) };
   }

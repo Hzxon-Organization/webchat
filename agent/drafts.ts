@@ -1,6 +1,6 @@
 import { isCodePath, LIMITS, verdictOf, type CardDraftDTO } from '../shared/types.ts';
 import { type Conversation } from './conversations.ts';
-import { sourcesLine } from '../shared/board.ts';
+import { NOTHING_READ, sourcesLine } from '../shared/board.ts';
 
 /** A value the model gave, as one line of at most `max` characters, or '' when it is no text. */
 /** A value as one line of at most `max` characters, or '' when it is no string. */
@@ -55,10 +55,10 @@ export const codePaths = (raw: unknown) =>
 export const formDrafts = (drafts: CardDraftDTO[], kind: CardDraftDTO['kind']) => drafts.filter((d) => !d.replaces && d.kind === kind).slice(0, 1);
 
 /** The drafts in a turn's answer that have the right shape, as `draftOf` reads each. */
-export function draftsOf(raw: unknown, seen: NonNullable<Conversation['seen']>, held: Set<string>) {
+export function draftsOf(raw: unknown, seen: NonNullable<Conversation['seen']>, held: Set<string>, readable: boolean) {
   const drafts: CardDraftDTO[] = [];
   for (const r of Array.isArray(raw) ? (raw as Array<Record<string, unknown>>) : []) {
-    const draft = draftOf(r, seen, held);
+    const draft = draftOf(r, seen, held, readable);
     if (!draft) continue;
     // A split's second card names a new card drafted before it, whose number it waits for (R-048).
     const after = line(r?.after, LIMITS.docTitleLength);
@@ -71,9 +71,10 @@ export function draftsOf(raw: unknown, seen: NonNullable<Conversation['seen']>, 
  * A draft in a turn's answer, if it has the right shape (D-104). A change names a card or decision
  * the brief held, with the hash of its text there; a draft naming another becomes a new one. It
  * keeps only related ids the brief held: cards, decisions and open pull requests (D-116), and files
- * the default branch holds (D-208).
+ * the default branch holds (D-208). When the brief held something to read (`readable`) and the
+ * check names nothing it read, the draft keeps no verdict (D-175).
  */
-export function draftOf(raw: Record<string, unknown> | undefined, seen: NonNullable<Conversation['seen']>, held: Set<string>): CardDraftDTO | undefined {
+export function draftOf(raw: Record<string, unknown> | undefined, seen: NonNullable<Conversation['seen']>, held: Set<string>, readable: boolean): CardDraftDTO | undefined {
   const title = line(raw?.title, LIMITS.docTitleLength);
   const asked = raw?.kind === 'idea' ? 'R' : raw?.kind === 'issue' ? 'K' : raw?.kind === 'decision' ? 'D' : undefined;
   if (!raw || !asked || !title || typeof raw.body !== 'string') return;
@@ -83,12 +84,14 @@ export function draftOf(raw: Record<string, unknown> | undefined, seen: NonNulla
   const kind = card ? (replaced[0] as CardDraftDTO['kind']) : asked;
   // A card's limit, not a message's: each draft is a message of its own, sized for a full card. A longer one says it is cut (D-223).
   const body = clip(raw.body, LIMITS.docSectionLength);
-  const checked = checkedOf(raw);
+  const read = checkedOf(raw);
+  const blind = readable && read === NOTHING_READ;
+  const checked = blind ? 'The check read nothing, so it does not count. Ask your agent to check again.' : read;
   const related = (Array.isArray(raw.related) ? raw.related : []).flatMap((r) => {
     const id = line(r?.id, 120);
     return held.has(id) && (r.kind === 'duplicate' || r.kind === 'conflict') ? [{ id, kind: r.kind as 'duplicate' | 'conflict', why: line(r.why, LIMITS.relatedWhyLength) }] : [];
   });
-  const verdict = verdictOf(raw.verdict, related.length);
+  const verdict = blind ? undefined : verdictOf(raw.verdict, related.length);
   return {
     kind,
     title,

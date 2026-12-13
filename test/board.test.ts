@@ -391,8 +391,8 @@ describe('A check may name a file of the code (D-208)', async () => {
   test('a draft keeps a path only when the agent found it on the default branch', () => {
     const raw = { kind: 'idea', title: 'Push', body: 'Send it.', checked: 'Read.', verdict: 'duplicate', related: [{ id: 'src/push.ts', kind: 'duplicate', why: 'It sends.' }] };
     assert.deepEqual(codePaths([raw, { related: [{ id: 'K-2' }] }]), ['src/push.ts']);
-    assert.deepEqual(draftOf(raw, {}, new Set(['src/push.ts']))?.related, [{ id: 'src/push.ts', kind: 'duplicate', why: 'It sends.' }]);
-    assert.equal(draftOf(raw, {}, new Set())?.verdict, undefined, 'a path it did not find leaves no verdict');
+    assert.deepEqual(draftOf(raw, {}, new Set(['src/push.ts']), false)?.related, [{ id: 'src/push.ts', kind: 'duplicate', why: 'It sends.' }]);
+    assert.equal(draftOf(raw, {}, new Set(), false)?.verdict, undefined, 'a path it did not find leaves no verdict');
   });
 });
 

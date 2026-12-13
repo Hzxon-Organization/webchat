@@ -12,7 +12,7 @@ import { SANDBOX } from '../agent/harness.ts';
 import { Plugin } from '../agent/plugin.ts';
 import { REQUEST_TTL_MS } from '../agent/runs.ts';
 import { TALK_ONLY } from '../agent/conversations.ts';
-import { sourcesLine } from '../shared/board.ts';
+import { NOTHING_READ, sourcesLine } from '../shared/board.ts';
 import { newKeyId, newPairingCode, pairingId, openPicks, textHash, permitHash, type MessageContent } from '../shared/e2ee.ts';
 import { briefText, harnessRow, LIMITS, TERMINAL, type CardDraftDTO, type RunReport, type CreateProjectResponse, type PermitDTO, type PromptDTO, type RunRequest, type SetupChoice } from '../shared/types.ts';
 import { FAKE_CLAUDE, FAKE_CODEX } from './fakes.ts';
@@ -529,21 +529,34 @@ export default function serveTests(w: World) {
         // Its first answer asks for an item in full and searches for a word: the next round, in the same
         // session, holds that item and the index lines that match, and its answer is the one posted (D-176).
         const reading = JSON.stringify({ reply: '', read: ['K-07', 'R-99'], search: ['SUMS'] });
-        await withEnv({ FAKE_CLAUDE_READ: reading, FAKE_CLAUDE_ANSWER: '{"reply":"From the board."}', FAKE_CLAUDE_COMMIT: '0' }, () => tell({ kind: 'prompt', sentAt: Date.now(), project: app.project.id }, 'What is left to do?'));
+        // A clear check that names nothing it read keeps no verdict while the brief held a board; one that names a card stays clear (D-175).
+        const blind = { kind: 'idea', title: 'Sums add tax', body: 'Why: totals.', sources: { files: [], decisions: [], cards: [], pulls: [] }, verdict: 'clear' };
+        const named = { ...blind, title: 'Sums add fees', sources: { ...blind.sources, cards: ['K-7'] } };
+        const fromBoard = JSON.stringify({ reply: 'From the board.', drafts: [blind, named] });
+        await withEnv({ FAKE_CLAUDE_READ: reading, FAKE_CLAUDE_ANSWER: fromBoard, FAKE_CLAUDE_COMMIT: '0' }, () => tell({ kind: 'prompt', sentAt: Date.now(), project: app.project.id }, 'What is left to do?'));
         const [boardTurn, readTurn] = (await turns()).slice(-2);
         assert.deepEqual(await fs.readdir(boardTurn!.cwd), [], 'an empty folder, with no code');
         assert.ok(boardTurn!.input.includes('It links no code') && boardTurn!.input.includes('K-7 (Open): Sums are off by one') && !boardTurn!.input.includes('### K-7'), 'the brief indexes the board');
         assert.equal(readTurn!.session, boardTurn!.session, 'the read round goes on in the same session');
         assert.ok(readTurn!.input.includes('### K-7: Sums are off by one'), 'it holds the card it asked for, however its number is padded');
         assert.ok(/The board items that hold "sums"[^]*^K-7 \(Open\): Sums are off by one$/m.test(readTurn!.input), 'and the index lines its words match');
-        assert.deepEqual(await answers(), ['From the board.']);
+        const posted = async () => (await w.alice.sync()).filter((m) => m.senderId === agent.id && m.content?.prompt?.kind === 'answer').map((m) => [m.content?.text, (m.content!.prompt as { card?: CardDraftDTO }).card]);
+        assert.deepEqual(await posted(), [
+          ['From the board.', undefined],
+          ['Card draft: Sums add tax', { kind: 'R', title: 'Sums add tax', body: 'Why: totals.', checked: 'The check read nothing, so it does not count. Ask your agent to check again.' }],
+          ['Card draft: Sums add fees', { kind: 'R', title: 'Sums add fees', body: 'Why: totals.', checked: 'Cards: K-7.', verdict: 'clear' }],
+        ]);
         // With neither a project nor a repository, it runs in an empty folder with no board, and the check-in says it can.
+        // With nothing to read, a clear check that names nothing stays clear.
         assert.equal(plugin.client!.protocol & 256, 256);
-        await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Anything."}', FAKE_CLAUDE_COMMIT: '0' }, () => tell({ kind: 'prompt', sentAt: Date.now() }, 'What is a monad?'));
+        await withEnv({ FAKE_CLAUDE_ANSWER: JSON.stringify({ reply: 'Anything.', drafts: [blind] }), FAKE_CLAUDE_COMMIT: '0' }, () => tell({ kind: 'prompt', sentAt: Date.now() }, 'What is a monad?'));
         const [looseTurn] = (await turns()).slice(-1);
         assert.deepEqual(await fs.readdir(looseTurn!.cwd), [], 'an empty folder, with no code');
         assert.ok(looseTurn!.input.includes('about no team and no code') && !looseTurn!.input.includes('### K-7'), 'no board in the brief');
-        assert.deepEqual((await answers()).slice(-1), ['Anything.']);
+        assert.deepEqual(await posted(), [
+          ['Anything.', undefined],
+          ['Card draft: Sums add tax', { kind: 'R', title: 'Sums add tax', body: 'Why: totals.', checked: NOTHING_READ, verdict: 'clear' }],
+        ]);
 
         // A teammate's mention in a channel gets a talk-only turn: no tool, none of Alice's setup, in an
         // empty folder made for it and gone after, with the chat and the board, and no draft (R-079, D-169).

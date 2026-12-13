@@ -58,7 +58,7 @@ test('cuts a long plan after its last whole line and marks the cut, and leaves a
 });
 
 test('marks a draft body longer than a card may be, and leaves one that fits as it is (K-133)', () => {
-  const body = (text: string) => draftOf({ kind: 'issue', title: 'Sums', body: text }, {}, new Set())!.body;
+  const body = (text: string) => draftOf({ kind: 'issue', title: 'Sums', body: text }, {}, new Set(), false)!.body;
   const fits = 'word '.repeat(LIMITS.docSectionLength / 5).trim();
   assert.equal(body(fits), fits);
   const cut = body(`${fits} and more`);
