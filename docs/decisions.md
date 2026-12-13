@@ -2270,13 +2270,13 @@ other's session. Cost: a switch loses what the summary leaves out.
 Status: Accepted 2026-11-30. D-191 removes the board's copy for every project. Changed in #579 (K-158): the Done table has its own file (D-237).
 
 This changes D-117 for this repository only. The owner works on WebChat with one coding agent, so
-`docs/roadmap.md`, its Done table in `docs/roadmap-done.md`, and `docs/decisions.md` are the source
-of truth, edited by hand in the pull request that changes them. Its 86 waiting proposal files were
-folded in, and CI no longer fails a hand edit. The owner closes any `agent/board` draft unmerged,
-since it would overwrite both files. A new entry takes the next free number, and the id check fails
-when two pull requests take the same one. The board feature and its copy stay for any other project
-that links a repository. Why: the copy lagged the board by eight days and 86 files, and each new
-entry waited for its card. Cost: nothing written here reaches the board.
+`docs/roadmap.md` and `docs/decisions.md` are the source of truth, edited by hand in the pull
+request that changes them. Its 86 waiting proposal files were folded in, and CI no longer fails a
+hand edit. The owner closes any `agent/board` draft unmerged, since it would overwrite both files.
+A new entry takes the next free number, and the id check fails when two pull requests take the
+same one. The board feature and its copy stay for any other project that links a repository. Why:
+the copy lagged the board by eight days and 86 files, and each new entry waited for its card.
+Cost: nothing written here reaches the board.
 
 ### D-164: The production service runs in a strict systemd sandbox
 
