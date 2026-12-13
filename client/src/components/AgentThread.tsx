@@ -657,14 +657,15 @@ export function AgentThread({
                   ? request
                     ? 'Ask for changes to the draft'
                     : 'Reply'
-                  : // In the window, the box says what a reply does now, as the design words it.
+                  : // In the window, the box says what a reply does now, as the design words it. Beside the
+                    // model button on a phone, the box has about 70 pixels, so the idle word stays short.
                     asking
                     ? 'Answer your agent'
                     : working
                       ? 'Tell your agent something'
                       : request
                         ? 'Ask for a change'
-                        : 'Ask a follow-up'
+                        : 'Reply'
               }
               canSend={!blocked && !working && !asking}
               onSend={send}
