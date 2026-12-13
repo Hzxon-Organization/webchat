@@ -37,6 +37,7 @@ docs/decisions.md that explains it. The process itself is in AGENTS.md.
 - The `overlap` check warns, and never fails, when a pull request changes a file a lower-numbered open one changes, unless its body says `After #12` or `Stacked on #12`; files under `docs/roadmap/`, `docs/decisions/` and `.claude/rules/`, `agent/board` and Release Please never count (D-128).
 - `scripts/claim.sh -t` writes the `Touches:` line on its own line after `Claims K-12`, never inside it; `overlap` reads it for a draft with no diff (D-128).
 - Never use the union driver for `docs/roadmap.md`, where entries move (D-076).
+- `docs/roadmap-done.md` takes the union driver, but GitHub's merges and its queue ignore it, so a new row goes where its id sorts: rows of two open pull requests then rarely meet (D-237).
 - The `checks` job's id check reads only `docs/decisions.md` and `docs/roadmap.md`, where every entry lives (D-063, D-163).
 - The same step fails a decision whose `Status:` line does not start with Proposed, Accepted, Superseded, Partly superseded, Dropped or Reverted (D-203).
 - Cite a decision or roadmap item by its id, never by a file under `docs/decisions/` or `docs/roadmap/`: those were folded into the two files (D-163, D-203).

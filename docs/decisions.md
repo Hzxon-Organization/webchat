@@ -977,7 +977,7 @@ two tabs that send to one chat at once still race.
 
 ### D-076: Fix pull requests edit the roadmap in place, and CI runs the checks
 
-Status: Partly superseded by D-204 in #467: main takes merges through a queue. Accepted 2026-11-03. Changed in #167 (R-040), #221, #262 and #474 (K-108).
+Status: Partly superseded by D-204 in #467: main takes merges through a queue. Accepted 2026-11-03. Changed in #167 (R-040), #221, #262, #474 (K-108) and #579 (K-158): the Done table's own file takes the union driver too (D-237).
 
 The `checks` job of `ci.yml` runs the id check (D-063) first, then typecheck, tests and build, on
 every pull request, on main and in the merge queue. A change to `docs/` or Markdown alone skips the
@@ -986,11 +986,12 @@ required a branch that held the newest main. Since D-204 the merge queue tests e
 top of main instead, so that setting is off, and nobody may bypass the ruleset.
 
 Pull requests edit `docs/roadmap.md` and `docs/decisions.md` in place (D-163).
-`.gitattributes` gives `docs/decisions.md` the union merge driver, since its entries are only
-added; `docs/roadmap.md`, where entries move, never takes it.
+`.gitattributes` gives `docs/decisions.md` and `docs/roadmap-done.md` the union merge driver,
+since their entries are only added; `docs/roadmap.md`, where entries move, never takes it.
 
 Cost: the union driver keeps both sides of a conflict, so a clash inside one entry shows up only
-when someone reads it.
+when someone reads it. GitHub's own merges, and so its queue, ignore the driver: it resolves only
+an author's merge of main.
 
 ### D-077: A request gives up when its answer has not started after a minute
 
@@ -2266,16 +2267,16 @@ other's session. Cost: a switch loses what the summary leaves out.
 
 ### D-163: WebChat's own roadmap and decisions live in this repository
 
-Status: Accepted 2026-11-30. D-191 removes the board's copy for every project.
+Status: Accepted 2026-11-30. D-191 removes the board's copy for every project. Changed in #579 (K-158): the Done table has its own file (D-237).
 
 This changes D-117 for this repository only. The owner works on WebChat with one coding agent, so
-`docs/roadmap.md` and `docs/decisions.md` are the source of truth, edited by hand in the pull
-request that changes them. Its 86 waiting proposal files were folded in, and CI no longer fails a
-hand edit. The owner closes any `agent/board` draft unmerged, since it would overwrite both files.
-A new entry takes the next free number, and the id check fails when two pull requests take the
-same one. The board feature and its copy stay for any other project that links a repository. Why:
-the copy lagged the board by eight days and 86 files, and each new entry waited for its card.
-Cost: nothing written here reaches the board.
+`docs/roadmap.md`, its Done table in `docs/roadmap-done.md`, and `docs/decisions.md` are the source
+of truth, edited by hand in the pull request that changes them. Its 86 waiting proposal files were
+folded in, and CI no longer fails a hand edit. The owner closes any `agent/board` draft unmerged,
+since it would overwrite both files. A new entry takes the next free number, and the id check fails
+when two pull requests take the same one. The board feature and its copy stay for any other project
+that links a repository. Why: the copy lagged the board by eight days and 86 files, and each new
+entry waited for its card. Cost: nothing written here reaches the board.
 
 ### D-164: The production service runs in a strict systemd sandbox
 
@@ -3416,3 +3417,19 @@ nothing. Cost: the owner's conversations with the old agent are deleted with it,
 says. A page closed before the new agent checks in leaves the old one, to remove under Your agents.
 Instead of: removing it at the approval, which loses a working agent when the machine never takes
 the new account; the server removing it, which would let the server pick an agent to delete.
+
+### D-237: Finished items are rows of their own file, in id order
+
+Status: Accepted 2026-12-13 in #579 (K-158). It changes D-076 and D-163.
+
+The Done table moved from `docs/roadmap.md` to `docs/roadmap-done.md`, which takes the union merge
+driver, as its rows are only added. A pull request that finishes an item adds its row where its id
+sorts, by letter and then by number, and `scripts/claim.sh` reads the table there. Why: each row
+went at the table's end, so any two open pull requests that finished items met there. Since #474,
+branches merged main 34 times where two items' rows met; in id order, 30 of those merge cleanly.
+GitHub's merges, the queue's included, ignore merge drivers, so only the order spares the queue;
+the union driver spares an author's merge of main. Cost: two items whose ids sort side by side
+still conflict on GitHub, and a union merge may leave their rows out of order. The table no longer
+lists items in the order they landed. A new entry's number must miss this file's rows too.
+Instead of: the union driver alone, which GitHub ignores; a file per finished item, which never
+conflicts but makes 218 files of the table.

@@ -1,2 +1,4 @@
-# Entries are only ever added, so both sides of a conflict are kept. See D-076.
+# Entries and rows are only ever added, so both sides of a conflict are kept. GitHub's own merges
+# ignore this, so it spares only an author's merge of main. See D-076 and D-237.
 docs/decisions.md merge=union
+docs/roadmap-done.md merge=union
