@@ -351,7 +351,7 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
             )}
             {/* Display only: Unlink in Agent settings takes one back. */}
             {picks.length > 0 && (
-              <List header="Harnesses it links, and runs your questions and cards with" isFlush>
+              <List header="It works with" isFlush>
                 {picks.map((p) => (
                   <ListItem
                     key={p.name}
@@ -382,6 +382,10 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
                 />
               ))}
             </List>
+            <p className={styles.muted}>
+              It answers questions about a team and runs its cards only in the teams you tick. In none, it answers only
+              you, about folders on your machine.
+            </p>
           </form>
         )}
         {error && <Banner status="error" title={error} />}
