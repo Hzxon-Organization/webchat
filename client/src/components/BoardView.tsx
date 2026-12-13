@@ -60,7 +60,7 @@ import {
   type CardRun,
   type Move,
 } from '../board';
-import { asleep, inOrder, ownAgents, ready, seatFor, short, STARTING, UPDATE, useAgentThreads, WAKE, waitingProposals, type Seat, type Thread } from '../agents';
+import { blockedBy, inOrder, ownAgents, ready, seatFor, short, STARTING, useAgentThreads, waitingProposals, type Seat, type Thread } from '../agents';
 import { askAgent, askFix, noteAdded, sendCardNote, startDirectChat, syncNow, tellAgent } from '../chat';
 import {
   addCard,
@@ -86,7 +86,6 @@ import { IconButton } from '../ui/IconButton';
 import { SegmentedControl, SegmentedControlItem } from '../ui/SegmentedControl';
 import { Select } from '../ui/Select';
 import styles from './BoardView.module.css';
-import { noSeat } from './AgentBrief';
 import { AgentDraft } from './AgentDraft';
 import { AgentThread, Box } from './AgentThread';
 import { ModelButton, useStartPick } from './HarnessPicker';
@@ -168,19 +167,17 @@ export function BoardView({ project }: { project: ProjectDTO }) {
           return s && ready(s) ? [{ seat: s, repo }] : [];
         })
     : [];
-  // Why none can, which the board says before the form opens (K-6, D-194). Not while the repositories load, so no wrong reason flashes.
+  // Why none can, which the board says before the form opens (D-194), in the Agents pane's words. Not while the repositories load, so no wrong reason flashes.
   const noChecker =
     askers.length || (agent && !linked)
       ? undefined
       : !ownAgents(users, meId).length
         ? NO_AGENT
         : !agent
-          ? noSeat(false, false)
+          ? 'Your agent is not in this team. Add it under the team’s people.'
           : agent.lastSeen === null
             ? STARTING
-            : seat && !seat.online
-              ? `${asleep(seat.lastSeen)}. ${WAKE}`
-              : UPDATE;
+            : blockedBy(seat);
   // Drafts from `webchat-agent card` reach only the owner, in their chat with their agent, so only their board shows them (R-044, R-047).
   const { threads } = useAgentThreads();
   const proposals = project.ownerId === meId ? waitingProposals(threads, project.id) : [];
@@ -368,7 +365,7 @@ function BoardColumnView({
   unlinked?: { owner: boolean };
   /** The user's own agents in the project, one of which drafts a new card from the form's prompt box (R-071). */
   askers: Asker[];
-  /** Why none of the user's agents can check a card here, once that is known (K-6). */
+  /** Why none of the user's agents can check a card here, once that is known (D-194). */
   noChecker?: string;
   /** The other column's title while it holds the open editor. */
   elsewhere?: string;
@@ -425,7 +422,7 @@ function BoardColumnView({
   const [session, setSession] = useState<string | null>(null);
   const editorOpen = editing !== null || adding !== null;
   const empty = !doc && !proposals.length && !editorOpen;
-  // An empty board offers no new card that could not go on; a board with cards keeps its + (K-6).
+  // An empty board offers no new card that could not go on; a board with cards keeps its + (D-194).
   const held = empty && !!noChecker;
   const [history, setHistory] = useState(false);
   // In the open card: the member picked to ask for a review, and the note of a requested change being written.
@@ -887,7 +884,7 @@ function BoardColumnView({
         className={`btn ${next === 'run' ? 'btn-primary' : 'btn-secondary'} sm`}
         onClick={canRun ? () => actions.openBrief({ projectId, docId: doc!.id, section: card.id }) : () => actions.setAgentsOpen(true)}
       >
-        {canRun ? 'Run with your agent' : 'Connect coding agent'}
+        {canRun ? 'Run with your agent' : 'Connect agent'}
       </button>
     );
     const moveButton = ([kind, label]: (typeof MOVES)[number]) => {
@@ -1451,12 +1448,12 @@ function BoardColumnView({
   );
 }
 
-/** Why a card cannot go on yet when the user has no coding agent: Agents is the rail's word (K-6). */
+/** Why a card cannot go on yet when the user has no coding agent (D-194): Agents is the rail's word. */
 const NO_AGENT = 'Connect yours in Agents.';
 const needsCheck = (what: string, why: string) => `${what} goes on the board once your coding agent has checked it. ${why}`;
 const ConnectAgent = ({ onClick }: { onClick: () => void }) => (
   <button type="button" className="btn btn-primary" onClick={onClick}>
-    Connect coding agent
+    Connect agent
   </button>
 );
 
