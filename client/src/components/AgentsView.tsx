@@ -537,15 +537,20 @@ function AgentsSidebar({
         </label>
       )}
       <div className="agents-side-list">
-        <button
-          type="button"
-          className="agents-row"
-          aria-current={selected === 'new' || undefined}
-          onClick={() => onNew(team ? { project: team.id } : folder ? { project: 0, repo: `${folder.agent.id} ${folder.id}` } : undefined)}
-        >
-          <NewChatIcon width={18} height={18} />
-          Ask your agent
-        </button>
+        {/* With no agent, asking opens only Connect agent, so that row takes its place, also on a phone, which hides the foot. */}
+        {agents.length > 0 ? (
+          <button
+            type="button"
+            className="agents-row"
+            aria-current={selected === 'new' || undefined}
+            onClick={() => onNew(team ? { project: team.id } : folder ? { project: 0, repo: `${folder.agent.id} ${folder.id}` } : undefined)}
+          >
+            <NewChatIcon width={18} height={18} />
+            Ask your agent
+          </button>
+        ) : (
+          own()
+        )}
         {groups.waiting.length > 0 && (
           <>
             <h3 className="agents-side-h">Waiting for you</h3>
@@ -582,7 +587,7 @@ function AgentsSidebar({
           </div>
         )}
       </div>
-      <footer className="agents-side-foot">{own()}</footer>
+      {agents.length > 0 && <footer className="agents-side-foot">{own()}</footer>}
       {/* Outside the list, whose scrolling would cut them. */}
       {menu === 'project' && <NewProject
           agents={agents}
@@ -816,7 +821,7 @@ function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: T
                           ))}
                       </optgroup>
                     )}
-                    {repos.includes('') && <option value="">Board only</option>}
+                    {repos.includes('') && <option value="">Board only, no code</option>}
                   </select>
                   <DownIcon className="agents-pick-arrow" />
                 </span>
