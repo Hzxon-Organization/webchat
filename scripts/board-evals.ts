@@ -34,7 +34,7 @@ const refused = await harness.refusal();
 if (refused) throw new Error(refused);
 const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'board-evals-turn-'));
 let model = values.model ?? '';
-const boardOf = (cards: string[]) => ({ project: 'Rantang', decisions: DECISIONS.map((text, i) => ({ text, doc: 'decisions', section: `${i}` })), cards: cards.map((text, i) => ({ text, doc: 'roadmap', section: `${i}` })) });
+const boardOf = (cards: string[], decisions = DECISIONS) => ({ project: 'Rantang', decisions: decisions.map((text, i) => ({ text, doc: 'decisions', section: `${i}` })), cards: cards.map((text, i) => ({ text, doc: 'roadmap', section: `${i}` })) });
 if (values.code) {
   await runTalks(harness, dir, values.model, Number(values.jobs), Number(values.runs), positionals, (extra) => (values.big || extra.length ? boardOf([...CARDS, ...extra]) : undefined));
   await harness.end!();
@@ -47,12 +47,13 @@ type Job = { c: (typeof CASES)[number]; mode: 'full' | 'index'; kind: 'draft' | 
 async function check({ c, mode, kind }: Job) {
   const run = kind === 'run';
   const card = cardText('R-20', c.title, 'Ready', c.body);
-  const cards = run ? [...CARDS, card] : CARDS;
-  const board = boardOf(cards);
+  const [decisions, others] = c.empty ? [[], []] : [DECISIONS, CARDS];
+  const cards = run ? [...others, card] : others;
+  const board = boardOf(cards, decisions);
   const { items, seen } = await seenOf(board);
   const full = mode === 'full';
   const brief = run
-    ? checkBrief('R-20', { branch: 'agent/r-20', worktree: cwd, base: 'origin/main', tip: '0'.repeat(40) }, card, DECISIONS, cards, full)
+    ? checkBrief('R-20', { branch: 'agent/r-20', worktree: cwd, base: 'origin/main', tip: '0'.repeat(40) }, card, decisions, cards, full)
     : `${promptBrief('Draft this card for the board.', board, undefined, '', false, undefined, full)}\n\n${cardAsk({ kind: 'R', title: c.title, body: c.body })}`;
   const session = randomUUID();
   let [rounds, bytes, tokens] = [0, Buffer.byteLength(brief), 0];
@@ -68,22 +69,24 @@ async function check({ c, mode, kind }: Job) {
     return ask(true, message);
   };
   try {
-    const answer = await afterReads(await ask(false, brief), run ? [...DECISIONS, ...cards] : items.map((i) => i.text), again);
+    const answer = await afterReads(await ask(false, brief), run ? [...decisions, ...cards] : items.map((i) => i.text), again);
     const draft = formDrafts(draftsOf(answer.drafts, seen, new Set(Object.keys(seen))), 'R')[0];
     // Without related ids, a check names what it found in its words.
     const ids = draft ? (draft.related ?? []).map((r) => r.id) : [...new Set(String(run ? answer.note : answer.reply).match(/\b[DRKQ]-\d{1,6}\b/g))];
     // A form check drafts nothing on an overlap and names it in its reply: a block with a verdict. One that names nothing has none (D-194).
     const got = run ? ({ holds: 'clear', ask: 'ask', stale: 'stale' }[String(answer.outcome)] ?? 'none') : draft ? (draft.verdict ?? 'none') : ids.length ? 'no draft' : 'none';
     const limit = rounds === 2 && strings(answer.read).length + strings(answer.search).length > 0;
-    return { got, ids, rounds, limit, bytes, tokens, answer };
+    // The owner sees only the reply or the note, so naming the answer's fields or the brief's parts tells them nothing (K-8).
+    const words = [...new Set(String(run ? answer.note : answer.reply).match(/\b(drafts|sources|verdict|replaces|index|brief|schema)\b/gi))];
+    return { got, ids, rounds, limit, bytes, tokens, words, answer };
   } catch (error) {
-    return { got: 'error', ids: [] as string[], rounds, limit: false, bytes, tokens, answer: (error as Error).message };
+    return { got: 'error', ids: [] as string[], rounds, limit: false, bytes, tokens, words: [] as string[], answer: (error as Error).message };
   } finally {
     await harness.end!(session);
   }
 }
 
-const jobs = CASES.filter((c) => !positionals.length || positionals.includes(c.name)).flatMap((c) => (['full', 'index'] as const).flatMap((mode) => (['draft', 'run'] as const).map((kind): Job => ({ c, mode, kind }))));
+const jobs = CASES.filter((c) => !positionals.length || positionals.includes(c.name)).flatMap((c) => (c.empty ? (['full'] as const) : (['full', 'index'] as const)).flatMap((mode) => (['draft', 'run'] as const).map((kind): Job => ({ c, mode, kind }))));
 const results: Array<Awaited<ReturnType<typeof check>>> = [];
 let next = 0;
 await Promise.all(
@@ -112,8 +115,8 @@ const rows = jobs.map((job, i) => {
 });
 const mean = (ns: number[]) => Math.round(ns.reduce((a, b) => a + b, 0) / (ns.length || 1));
 console.log(`Model: ${model || 'Claude Code’s default'}. Board: Rantang fixture, ${values.big ? 'big' : 'small'}, ${DECISIONS.length + CARDS.length} items. Excerpt: ${BOARD.excerpt} characters.\n`);
-console.log('| Case | Check | Board | Want | Got | Outcome | Ids named | Read rounds | Brief bytes | Peak tokens |\n|---|---|---|---|---|---|---|---|---|---|');
-for (const r of rows) console.log(`| ${r.c.name} | ${r.kind} | ${r.mode} | ${r.c.want} | ${r.got} | ${r.outcome} | ${r.ids.join(', ') || '–'} | ${r.rounds}${r.limit ? ' (limit)' : ''} | ${r.bytes} | ${r.tokens} |`);
+console.log('| Case | Check | Board | Want | Got | Outcome | Ids named | Brief words named | Read rounds | Brief bytes | Peak tokens |\n|---|---|---|---|---|---|---|---|---|---|---|');
+for (const r of rows) console.log(`| ${r.c.name} | ${r.kind} | ${r.mode} | ${r.c.want} | ${r.got} | ${r.outcome} | ${r.ids.join(', ') || '–'} | ${r.words.join(', ') || '–'} | ${r.rounds}${r.limit ? ' (limit)' : ''} | ${r.bytes} | ${r.tokens} |`);
 console.log('\n| Check | Board | Checks | Misses | Wrong blocks | No verdict | Errors | Ids found | Read rounds | At the limit | Bytes per check | Peak tokens per check |\n|---|---|---|---|---|---|---|---|---|---|---|---|');
 for (const kind of ['draft', 'run'] as const)
   for (const mode of ['full', 'index'] as const) {

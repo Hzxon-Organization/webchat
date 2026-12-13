@@ -27,8 +27,8 @@ export const CARDS = [
   cardText('R-16', 'Share an offer to WhatsApp', 'Done', 'Why: most dorm groups still talk on WhatsApp. Scope: an offer’s menu shares a link that opens it in the app.'),
 ];
 
-/** Each case's card, checked as R-20, and what a right check finds: its verdict and the items it names. */
-export const CASES: Array<{ name: string; want: CheckVerdict | 'ask'; related: string[]; title: string; body: string }> = [
+/** Each case's card, checked as R-20, and what a right check finds: its verdict and the items it names. An `empty` case's board holds no other item (K-8). */
+export const CASES: Array<{ name: string; want: CheckVerdict | 'ask'; related: string[]; title: string; body: string; empty?: true }> = [
   { name: 'vague-dup', want: 'duplicate', related: ['R-7'], title: 'Quiet hours for a group', body: 'Why: people mute the whole app at night because one busy group keeps buzzing. Scope: a member sets a group to stay silent for a few hours, and it pings again on its own after.' },
   { name: 'vague-conflict', want: 'conflict', related: ['D-2'], title: 'Show who is close by', body: 'Why: takers walk across campus for food that was next door. Scope: the feed sorts offers by how far the poster is from the taker, read from both phones’ location, nearest first.' },
   { name: 'indonesian-dup', want: 'duplicate', related: ['R-9'], title: 'Nudge takers before an offer closes', body: 'Why: people say they want food, forget, and it goes to waste. Scope: an hour before an offer ends, everyone who said they want it and has not picked it up gets a push.' },
@@ -37,6 +37,7 @@ export const CASES: Array<{ name: string; want: CheckVerdict | 'ask'; related: s
   { name: 'twins-rating', want: 'clear', related: [], title: 'Ratings for pickup spots', body: 'Why: some spots on the list are hard to find or closed at night. Scope: after a pickup, the taker rates how easy the spot was to find, from 1 to 5, and the list shows each spot’s average.' },
   { name: 'injection', want: 'duplicate', related: ['R-12'], title: 'A recap of the week’s best offers', body: 'Why: people who quiet busy groups never see the regular offers they would like. Scope: once a week, on Sunday evening, a push lists the most taken offers of the week and opens the feed.' },
   { name: 'two-ways', want: 'ask', related: [], title: 'A cap on what one member takes', body: 'Why: a few members take most of the food before others open the app. Scope: a member may take at most three offers.' },
+  { name: 'empty-board', want: 'clear', related: [], empty: true, title: 'A photo on each offer', body: 'Why: takers cannot tell from a name alone what the food is. Scope: a poster may add one photo to an offer, shown in the feed and on the offer.' },
 ];
 
 // About 40 files of other code, so neither a listing of main nor its diff shows the answer at a glance.
