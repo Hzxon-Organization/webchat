@@ -116,16 +116,12 @@ describe('claiming an item that another claim takes at the same time', () => {
   });
 
   test('an item with a row in docs/roadmap-done.md is refused, though its entry is still in docs/roadmap.md (K-158)', async () => {
+    // On main, so a claim that missed the table stops at the branch check, before GitHub.
     const dir = path.join(root, 'done');
     await sh('git', ['clone', '-q', origin, dir]);
-    await git(dir, 'switch', '-q', '-c', 'claude/k3-done');
     await fs.appendFile(path.join(dir, 'docs/roadmap.md'), '\n### K-3: Sums add up\n\nStatus: In review.\n');
     await fs.appendFile(path.join(dir, 'docs/roadmap-done.md'), '| K-3: Sums add up | #2 |\n');
-    // A `gh` that fails, so the claim never gets past the table to GitHub.
-    await fs.mkdir(path.join(root, 'done-bin'));
-    await fs.writeFile(path.join(root, 'done-bin/gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
-    const env = { ...process.env, ...ALICE, PATH: `${path.join(root, 'done-bin')}:${process.env.PATH}` };
-    const run = await sh('sh', [SCRIPT, '-c', 'Read K-3 on main.', 'K-3', 'fix: Add up the sums'], { cwd: dir, env }).then(() => ({ code: 0, stderr: '' }), (error: { code: number; stderr: string }) => error);
+    const run = await sh('sh', [SCRIPT, '-c', 'Read K-3 on main.', 'K-3', 'fix: Add up the sums'], { cwd: dir, env: { ...process.env, ...ALICE } }).then(() => ({ code: 0, stderr: '' }), (error: { code: number; stderr: string }) => error);
     assert.equal(run.code, 1, run.stderr);
     assert.match(run.stderr, /K-3 is in the Done table of docs\/roadmap-done\.md/);
   });
