@@ -60,7 +60,7 @@ import {
   type CardRun,
   type Move,
 } from '../board';
-import { inOrder, ownAgents, ready, seatFor, short, useAgentThreads, waitingProposals, type Seat, type Thread } from '../agents';
+import { asleep, inOrder, ownAgents, ready, seatFor, short, STARTING, UPDATE, useAgentThreads, WAKE, waitingProposals, type Seat, type Thread } from '../agents';
 import { askAgent, askFix, noteAdded, sendCardNote, startDirectChat, syncNow, tellAgent } from '../chat';
 import {
   addCard,
@@ -86,6 +86,7 @@ import { IconButton } from '../ui/IconButton';
 import { SegmentedControl, SegmentedControlItem } from '../ui/SegmentedControl';
 import { Select } from '../ui/Select';
 import styles from './BoardView.module.css';
+import { noSeat } from './AgentBrief';
 import { AgentDraft } from './AgentDraft';
 import { AgentThread, Box } from './AgentThread';
 import { ModelButton, useStartPick } from './HarnessPicker';
@@ -167,6 +168,19 @@ export function BoardView({ project }: { project: ProjectDTO }) {
           return s && ready(s) ? [{ seat: s, repo }] : [];
         })
     : [];
+  // Why none can, which the board says before the form opens (K-6, D-194). Not while the repositories load, so no wrong reason flashes.
+  const noChecker =
+    askers.length || (agent && !linked)
+      ? undefined
+      : !ownAgents(users, meId).length
+        ? NO_AGENT
+        : !agent
+          ? noSeat(false, false)
+          : agent.lastSeen === null
+            ? STARTING
+            : seat && !seat.online
+              ? `${asleep(seat.lastSeen)}. ${WAKE}`
+              : UPDATE;
   // Drafts from `webchat-agent card` reach only the owner, in their chat with their agent, so only their board shows them (R-044, R-047).
   const { threads } = useAgentThreads();
   const proposals = project.ownerId === meId ? waitingProposals(threads, project.id) : [];
@@ -202,6 +216,7 @@ export function BoardView({ project }: { project: ProjectDTO }) {
             unlinked={unlinked}
             // One of the user's own agents drafts a new card from the form, in the project's first repository (R-071).
             askers={askers}
+            noChecker={noChecker}
             elsewhere={editingIn && editingIn !== column ? COLUMN_TITLES[editingIn] : undefined}
             onEditing={(on) => setEditingIn(on ? column : null)}
             onPeek={() => setShown(column)}
@@ -332,6 +347,7 @@ function BoardColumnView({
   check,
   unlinked,
   askers,
+  noChecker,
   elsewhere,
   onEditing,
   onPeek,
@@ -352,6 +368,8 @@ function BoardColumnView({
   unlinked?: { owner: boolean };
   /** The user's own agents in the project, one of which drafts a new card from the form's prompt box (R-071). */
   askers: Asker[];
+  /** Why none of the user's agents can check a card here, once that is known (K-6). */
+  noChecker?: string;
   /** The other column's title while it holds the open editor. */
   elsewhere?: string;
   onEditing: (on: boolean) => void;
@@ -406,6 +424,9 @@ function BoardColumnView({
   // The session that drafts the new card, by its prompt's client id (R-071).
   const [session, setSession] = useState<string | null>(null);
   const editorOpen = editing !== null || adding !== null;
+  const empty = !doc && !proposals.length && !editorOpen;
+  // An empty board offers no new card that could not go on; a board with cards keeps its + (K-6).
+  const held = empty && !!noChecker;
   const [history, setHistory] = useState(false);
   // In the open card: the member picked to ask for a review, and the note of a requested change being written.
   const [asking, setAsking] = useState('');
@@ -1097,7 +1118,7 @@ function BoardColumnView({
   };
   /** What a lane's + offers: a card of each kind of its column, starting in it. A card starts in the Inbox; its owner marks it ready. */
   const addOf = (lane: LaneView): MenuEntry[] | undefined => {
-    if (!lane.starts || editorOpen || elsewhere) return undefined;
+    if (!lane.starts || editorOpen || elsewhere || held) return undefined;
     return kinds.map((kind) => ({ label: `New ${KIND_NAMES[kind]}`, onSelect: () => startAdding(kind) }));
   };
   /** A lane's menu: how it sorts, whose cards it shows, folding it, and copying the board. */
@@ -1186,7 +1207,7 @@ function BoardColumnView({
       </div>
     </div>
   );
-  const newDecision = column === 'decisions' && !editorOpen && !elsewhere && (
+  const newDecision = column === 'decisions' && !editorOpen && !elsewhere && !held && (
     <button type="button" className="board-quiet-button" onClick={() => startAdding('D')}>
       <PlusIcon width={16} height={16} />
       New decision
@@ -1267,15 +1288,18 @@ function BoardColumnView({
         />
       )}
       {/* An empty board shows one way in, the new card buttons of the lane a card starts in, instead of a row of empty lanes. */}
-      {!doc && !proposals.length && !editorOpen ? (
+      {empty ? (
         <div className={styles.empty}>
           <h2 className={styles.emptyTitle}>{column === 'decisions' ? 'No decisions yet' : 'No tasks or bugs yet'}</h2>
           <p className={styles.note}>
-            {column === 'decisions'
-              ? 'Write down what the team decided and why, so nobody has to ask again.'
-              : 'Add the first card. Everyone in the team sees it here and can pick it up.'}
+            {noChecker
+              ? needsCheck(column === 'decisions' ? 'A decision' : 'A card', noChecker)
+              : column === 'decisions'
+                ? 'Write down what the team decided and why, so nobody has to ask again.'
+                : 'Add the first card. Everyone in the team sees it here and can pick it up.'}
           </p>
           <div className={styles.emptyActions}>
+            {noChecker === NO_AGENT && <ConnectAgent onClick={() => actions.setAgentsOpen(true)} />}
             {addOf(lanes[0]!)?.map(
               (entry, i) =>
                 entry &&
@@ -1425,6 +1449,15 @@ function BoardColumnView({
     </div>
   );
 }
+
+/** Why a card cannot go on yet when the user has no coding agent: Agents is the rail's word (K-6). */
+const NO_AGENT = 'Connect yours in Agents.';
+const needsCheck = (what: string, why: string) => `${what} goes on the board once your coding agent has checked it. ${why}`;
+const ConnectAgent = ({ onClick }: { onClick: () => void }) => (
+  <button type="button" className="btn btn-primary" onClick={onClick}>
+    Connect coding agent
+  </button>
+);
 
 /** A new card's title and details. Nothing reaches the server, and no number is taken, until Done (D-116). */
 /** The user's own agent in a project, ready to answer, and the repository it reads. */

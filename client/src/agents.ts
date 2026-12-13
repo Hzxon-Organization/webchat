@@ -110,7 +110,7 @@ export function seatFor(agent: UserDTO, repo: string): Seat | undefined {
   return { repo, online: agent.online, lastSeen: agent.lastSeen ?? 0, protocol: agent.protocol, agent, noFolder: !seat || agent.online };
 }
 
-const UPDATE = 'Your agent is too old for this. Run webchat-agent setup in a terminal on your machine to update it.';
+export const UPDATE = 'Your agent is too old for this. Run webchat-agent setup in a terminal on your machine to update it.';
 
 /** What wakes the agent: one service serves every folder on the laptop (R-036). */
 export const WAKE = 'Your machine must be awake and logged in, with the webchat-agent services running. If you put your agent to sleep, run webchat-agent wake in a terminal there.';
