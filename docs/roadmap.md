@@ -713,6 +713,31 @@ K-151 hold what could still come off there.
 
 Done when the owner picks one, and a new R-item follows if the shell changes.
 
+### Q-11: May some pull requests join the merge queue without the owner's go?
+
+Status: Idea. Asked on 2026-12-13.
+
+Why: every pull request waits for the owner to mark it ready (D-205). Some teams report that they
+merge thousands of agent pull requests a month by letting checks stand in for that wait on routine
+changes, with review after. Here the wait is short today. Of the 89 pull requests merged from #477
+to #586, bar Release Please's, the median went from its last commit to ready in 4 minutes and was
+open for 26. The wait is 16% of the time they were open, and 3 waited more than an hour. So the
+gain is small while the owner is at the screen. It grows when they are away or more sessions run
+at once.
+
+What stands in the way: a green run does not show that a change keeps the product's promises.
+Rule 1 of AGENTS.md has no check, and the tests cover only the cases they name (D-091). A change
+people can see is judged by eye, from its screenshots. Main needs no approval (D-205) and the
+server deploys the newest push that passed (D-211), so the go is the only stop before people get
+the change.
+
+The question: should a class of changes queue once its checks pass, with the owner's review after
+and a revert when one is wrong? The narrowest class is Markdown alone, which already skips
+typecheck, tests and build (D-076), though a rule file steers every agent. A wider class needs a
+check for what the owner's eye catches now. Or does the go stay for all, since it costs minutes?
+
+Done when the owner picks one, and D-205 changes or stays with the reason.
+
 ## Dropped
 
 ### K-91: Astryx screens still lay out with raw `<div>` elements
