@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.35.8](https://github.com/Hzxon-Organization/webchat/compare/v0.35.7...v0.35.8) (2026-12-18)
+
+
+### Bug Fixes
+
+* **agents:** Let the Ask pane pick the machine ([#592](https://github.com/Hzxon-Organization/webchat/issues/592)) ([d98e1a3](https://github.com/Hzxon-Organization/webchat/commit/d98e1a36ccddaecb38f0bb95eee988de0645b49c))
+
 ## [0.35.7](https://github.com/Hzxon-Organization/webchat/compare/v0.35.6...v0.35.7) (2026-12-13)
 
 
