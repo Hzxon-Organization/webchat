@@ -44,7 +44,7 @@ import { SessionCard } from './SessionCard';
 import { SessionDetails } from './SessionDetails';
 import { TerminalSessions } from './TerminalSessions';
 import { NewProject } from './NewProject';
-import { ModelButton, useStartPick } from './HarnessPicker';
+import { MachinePick, ModelButton, useStartPick } from './HarnessPicker';
 import { Popover, SetupButton } from './SessionControls';
 
 const SCOPE_KEY = 'webchat.agentsScope';
@@ -597,8 +597,8 @@ function AgentsSidebar({
   );
 }
 
-/** A new question's team, 0 for none, and its repository, or with no team the key of its folder or workspace. */
-type Start = { project?: number; repo?: string };
+/** A new question's team, 0 for none, its repository, or with no team the key of its folder or workspace, and the machine picked. */
+type Start = { project?: number; repo?: string; agent?: number };
 
 function greeting() {
   const hour = new Date().getHours();
@@ -626,8 +626,9 @@ function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: T
     [projects, meId],
   );
   const linked = useLinkedRepos(mine.map((p) => p.id));
-  // The agent that works in a project: the user's own that is a member, since it reads a board only as one (rule 5).
-  const agentIn = (projectId: number) => agents.find((a) => projects[projectId]?.memberIds.includes(a.id));
+  // The agents that can work in a project: the user's own that are members, since one reads a board only as one (rule 5).
+  const membersOf = (projectId: number) => agents.filter((a) => projects[projectId]?.memberIds.includes(a.id));
+  const agentIn = (projectId: number) => membersOf(projectId).find((a) => a.id === picked.agent) ?? membersOf(projectId)[0];
   // A project's repositories: those it links (D-050), or on a server with no GitHub App, the agent's folders.
   const reposOf = (projectId: number) => {
     const view = linked[projectId];
@@ -641,7 +642,7 @@ function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: T
   };
   const askable = mine.filter((p) => agentIn(p.id));
   // Outside every project, a chat runs in one of the user's agents' folders or workspaces (R-085), or
-  // with No folder in an empty one on the first agent's laptop, with no board in its brief.
+  // with No folder in an empty one on the laptop of the agent picked, with no board in its brief.
   const spaceList = projectsOf(spaces);
   const folders: Array<{ key: string; agent: UserDTO; name: string; path: string; repo?: string; workspace?: string; teams?: number[] }> = [
     ...agents.flatMap((a) => a.agentRepos.map((s) => ({ key: `${a.id} ${s.repo}`, agent: a, name: short(s.repo), path: s.repo, repo: s.repo }))),
@@ -668,7 +669,9 @@ function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: T
   const inFolder = local.find((f) => f.key === at.repo);
   const where = folder ?? inFolder;
   const repo = outside ? folder?.repo : inFolder ? undefined : (repos.find((r) => r === at.repo) ?? repos[0]);
-  const agent = folder?.agent ?? (outside ? agents[0] : project && agentIn(project.id));
+  const agent = folder?.agent ?? (outside ? (agents.find((a) => a.id === picked.agent) ?? agents[0]) : project && agentIn(project.id));
+  // A folder is on one machine; a team offers its member agents, and No folder any of the user's.
+  const machines = folder ? [folder.agent] : project ? membersOf(project.id) : agents;
   const { harness, model, effort, mode, setMode, button } = useStartPick(agent, true);
   const fileList = useFileList(agent, where?.workspace ? { workspace: where.workspace } : { repo });
   // With no repository, the agent answers from the board alone, on its laptop (R-038).
@@ -755,7 +758,7 @@ function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: T
                   value={project ? String(project.id) : `f:${folder?.key ?? ''}`}
                   onChange={(e) => {
                     const v = e.target.value;
-                    setPicked(v.startsWith('f:') ? { project: 0, repo: v.slice(2) } : { project: Number(v) });
+                    setPicked({ ...(v.startsWith('f:') ? { project: 0, repo: v.slice(2) } : { project: Number(v) }), agent: agent?.id });
                   }}
                 >
                   {askable.length > 0 && (
@@ -788,7 +791,7 @@ function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: T
                       const v = e.target.value;
                       const add = v.startsWith('+') && spacesHere.find((f) => f.key === v.slice(1));
                       if (add) void noteLink(add.agent.id, add.workspace!, project.id, true, `Connect ${add.name} to ${project.name}`);
-                      setPicked({ project: project.id, repo: add ? add.key : v });
+                      setPicked({ project: project.id, repo: add ? add.key : v, agent: agent?.id });
                     }}
                   >
                     {repos.filter(Boolean).map((r) => (
@@ -827,12 +830,7 @@ function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: T
                   {folderName(where.path)}
                 </span>
               )}
-              {agent && (
-                <span title="Its agent: one per machine, with its own account">
-                  <BotIcon />
-                  {agent.displayName}
-                </span>
-              )}
+              {agent && <MachinePick agents={machines} agent={agent} onPick={(id) => setPicked({ ...at, agent: id })} />}
               {modeButton}
             </div>
           )}

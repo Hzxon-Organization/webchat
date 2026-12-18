@@ -88,7 +88,7 @@ import { Select } from '../ui/Select';
 import styles from './BoardView.module.css';
 import { AgentDraft } from './AgentDraft';
 import { AgentThread, Box } from './AgentThread';
-import { ModelButton, useStartPick } from './HarnessPicker';
+import { MachinePick, ModelButton, useStartPick } from './HarnessPicker';
 import { SetupButton, type Choice as SessionChoice } from './SessionControls';
 import {
   BoardGroup,
@@ -117,7 +117,7 @@ import {
 import { CardPeek } from './CardPeek';
 import { RunAgent } from './RunPanel';
 import { SectionEditor, SectionHistory } from './DocView';
-import { BackIcon, BotIcon, DownIcon, HistoryIcon, PlusIcon } from './icons';
+import { BackIcon, HistoryIcon, PlusIcon } from './icons';
 import { CheckSummary } from './CheckSummary';
 import { Markdown } from './Markdown';
 import { REVIEWS, RUN_TAGS, Tag, type Tone } from './PullTags';
@@ -1599,23 +1599,7 @@ function NewCardForm({
                   />
                   {/* As the session shows it once it starts: the machine, then the mode. */}
                   <div className="agents-where">
-                    <span className={askers.length > 1 ? 'agents-pick' : undefined} title="Its agent: one per machine, with its own account">
-                      <BotIcon />
-                      {askers.length > 1 ? (
-                        <>
-                          <select aria-label="Machine" value={asker.seat.agent.id} onChange={(e) => setPickedAgent(Number(e.target.value))}>
-                            {askers.map((a) => (
-                              <option key={a.seat.agent.id} value={a.seat.agent.id}>
-                                {a.seat.agent.displayName}
-                              </option>
-                            ))}
-                          </select>
-                          <DownIcon className="agents-pick-arrow" />
-                        </>
-                      ) : (
-                        asker.seat.agent.displayName
-                      )}
-                    </span>
+                    <MachinePick agents={askers.map((a) => a.seat.agent)} agent={asker.seat.agent} onPick={setPickedAgent} />
                     {modes && <SetupButton own mode={start.mode} onMode={start.setMode} />}
                   </div>
                 </footer>
