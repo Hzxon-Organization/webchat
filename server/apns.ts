@@ -52,8 +52,6 @@ const TOKEN_KEY = 'apns_provider_token';
 const TOKEN_MAX_AGE_MS = 50 * 60_000;
 const TIMEOUT_MS = 10_000;
 
-export type Apns = ReturnType<typeof createApns>;
-
 export function createApns(store: TokenStore, options: ApnsOptions) {
   const key = crypto.createPrivateKey(options.privateKey);
   let cached: ProviderToken | null = null;

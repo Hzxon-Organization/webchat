@@ -20,7 +20,7 @@ import { isRepoName, LIMITS, SKILL_NAME, type LiveDTO, type MessageDTO, type Ses
 import { MODEL_NAME, readAbout, readEfforts, readEvents, readMessage, readTerminalSessions } from '../shared/e2ee.ts';
 import { fits } from './answer.ts';
 import { NO_RUNNER, PrerequisitesMissing, SHA, type Bench, type Folder, type HarnessInfo, type LocalBench, type Permit, type TurnJob } from './bench.ts';
-import type { Ask, Reply } from './harness.ts';
+import { CANCELLED, type Ask, type Reply } from './harness.ts';
 import { SUPPORTED } from './harnesses.ts';
 import type { AgentStatus } from './plugin.ts';
 import { Quiet } from './runner.ts';
@@ -537,7 +537,7 @@ export class SocketBench implements Bench {
 
   async turn(job: TurnJob, { signal, progress, events, about, compacted, text, permit }: Parameters<Bench['turn']>[1]) {
     // A cancel sent ahead of the turn would name a turn the runner does not have yet.
-    if (signal.aborted) throw new Error('the owner cancelled the run.');
+    if (signal.aborted) throw new Error(CANCELLED);
     const id = randomUUID();
     const asked = permit?.();
     // Before the request goes, so no line the runner sends for it comes first.

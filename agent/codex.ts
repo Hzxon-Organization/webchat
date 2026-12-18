@@ -13,7 +13,7 @@ import { promisify } from 'node:util';
 import pkg from '../package.json' with { type: 'json' };
 import type { SessionAboutDTO } from '../shared/types.ts';
 import { fits } from './answer.ts';
-import { cutStep, partialReply, planLine, shownPath, type Ask, type Harness, type Turn } from './harness.ts';
+import { CANCELLED, cutStep, partialReply, planLine, shownPath, type Ask, type Harness, type Turn } from './harness.ts';
 import { Peer } from './rpc.ts';
 import { shellPaths } from './rulebook.ts';
 import { hold, IDLE_MS, keep, Quiet, watchdog } from './runner.ts';
@@ -22,8 +22,6 @@ const exec = promisify(execFile);
 
 /** An idle Codex is ended after this long without a turn; the next turn starts it again and resumes the thread. */
 export const CODEX_KEEP_MS = 10 * 60_000;
-
-const CANCELLED = 'the owner cancelled the run.';
 
 type Schema = { type?: string; properties?: Record<string, Schema>; required?: string[]; items?: Schema };
 

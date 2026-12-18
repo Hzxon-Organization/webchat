@@ -6,8 +6,8 @@ import path from 'node:path';
 import { pipeline } from 'node:stream';
 import { promisify } from 'node:util';
 import express from 'express';
-import { FILE_ID, FILE_OVERHEAD } from '../shared/e2ee.js';
-import { LIMITS } from '../shared/types.js';
+import { FILE_OVERHEAD } from '../shared/e2ee.js';
+import { FILE_ID, LIMITS } from '../shared/types.js';
 import { safeEqual } from './auth.js';
 
 export interface FileStore {

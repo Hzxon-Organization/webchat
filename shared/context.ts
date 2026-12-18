@@ -2,7 +2,7 @@
 // The library is one doc in #general, marked by `context` in its sealed title. Each section is one
 // entry, whose files travel back to back as one encrypted upload that the server keeps until a
 // member deletes it. A skill counts only in the version the team's owner approved.
-import { LIMITS } from './types.js';
+import { FILE_ID, FILE_KEY, isSize, LIMITS } from './types.js';
 
 export interface ContextEntry {
   /** The file's or folder's name, one part of a path. */
@@ -17,10 +17,6 @@ export interface ContextEntry {
   /** Counts only on a revision the team's owner wrote: they approved this version of a skill. */
   approved?: true;
 }
-
-const FILE_ID = /^[A-Za-z0-9_-]{22}$/;
-const FILE_KEY = /^[A-Za-z0-9_-]{43}$/;
-const isSize = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0;
 
 /** A relative path with no part that climbs, hides a drive or holds a control character. */
 const safePath = (value: unknown, parts = Infinity): value is string =>

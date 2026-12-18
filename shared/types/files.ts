@@ -24,6 +24,11 @@ export interface UploadDTO {
   url: string;
 }
 
+/** A file's id: 16 random bytes, base64url. */
+export const FILE_ID = /^[A-Za-z0-9_-]{22}$/;
+export const FILE_KEY = /^[A-Za-z0-9_-]{43}$/;
+export const isSize = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0;
+
 // The types a message may carry, by the extension of its name, and how each file starts. No
 // programs, scripts, HTML or SVG (R-005). Office files from before 2007 share one container format.
 export const ZIP = [[0x50, 0x4b, 0x03, 0x04], [0x50, 0x4b, 0x05, 0x06]];

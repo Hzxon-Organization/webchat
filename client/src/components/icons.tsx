@@ -46,14 +46,6 @@ export const BellRingIcon = (p: IconProps) => (
   </Icon>
 );
 
-export const SlidersIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M20 7h-9M14 17H5" />
-    <circle cx="17" cy="17" r="3" />
-    <circle cx="7" cy="7" r="3" />
-  </Icon>
-);
-
 export const PlusIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M12 5v14M5 12h14" />
@@ -90,12 +82,6 @@ export const PanelRightIcon = (p: IconProps) => (
   <Icon {...p}>
     <rect x="3" y="3" width="18" height="18" rx="2" />
     <path d="M15 3v18" />
-  </Icon>
-);
-
-export const UpIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="m18 15-6-6-6 6" />
   </Icon>
 );
 
@@ -151,13 +137,6 @@ export const UsersIcon = (p: IconProps) => (
     <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
     <circle cx="9" cy="7" r="4" />
     <path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8" />
-  </Icon>
-);
-
-export const VolumeIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M11 5 6 9H2v6h4l5 4Z" />
-    <path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14" />
   </Icon>
 );
 

@@ -89,12 +89,6 @@ export interface RegisterInput {
   keys: AccountKeysInput;
 }
 
-export interface LoginInput {
-  username: string;
-  /** Derived from the password in the browser, or for an agent, the random key it paired with. */
-  authKey: string;
-}
-
 export interface LoginResponse {
   user: UserDTO;
   /** Null when the account has no keys yet; the client then creates them. */

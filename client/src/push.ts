@@ -1,6 +1,7 @@
 // Browser notification permission and the Web Push subscription for this device.
 import { api, ApiError } from './api';
 import { iosVersion } from './ios';
+import { fromBase64Url } from '../../shared/e2ee';
 
 export type PermissionState = NotificationPermission | 'unsupported';
 
@@ -42,14 +43,6 @@ export function registerServiceWorker(): Promise<ServiceWorkerRegistration | nul
   return registration;
 }
 
-function base64UrlToBytes(value: string): Uint8Array<ArrayBuffer> {
-  const base64 = (value + '='.repeat((4 - (value.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/');
-  const raw = atob(base64);
-  const bytes = new Uint8Array(raw.length);
-  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-  return bytes;
-}
-
 export async function getPushState(): Promise<PushState> {
   const permission: PermissionState = 'Notification' in window ? Notification.permission : 'unsupported';
   const pushSupported = !desktopApp && 'PushManager' in window && 'serviceWorker' in navigator;
@@ -78,7 +71,7 @@ async function subscribeThisDevice() {
   if (!reg || desktopApp || !('PushManager' in window)) return;
   const subscribe = async () => {
     const { vapidPublicKey } = await api.config();
-    return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64UrlToBytes(vapidPublicKey) });
+    return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: fromBase64Url(vapidPublicKey) });
   };
   const subscription = (await reg.pushManager.getSubscription()) ?? (await subscribe());
   try {
