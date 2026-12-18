@@ -17,6 +17,7 @@
 import {
   isCodePath,
   isRepoName,
+  isSize,
   LIMITS,
   verdictOf,
   type AskDTO,
@@ -24,6 +25,8 @@ import {
   type CardNoteDTO,
   type CardDraftDTO,
   type EnvelopeDTO,
+  FILE_ID,
+  FILE_KEY,
   FILE_TYPE_LIST,
   type FileDTO,
   type HarnessState,
@@ -954,11 +957,7 @@ function readCardNote(raw: Record<string, unknown> | undefined): CardNoteDTO | u
   return kind && card && CARD_ID.test(card) && docId && section ? { kind, card, docId, section } : undefined;
 }
 
-/** A file's id: 16 random bytes, base64url. */
-export const FILE_ID = /^[A-Za-z0-9_-]{22}$/;
-const FILE_KEY = /^[A-Za-z0-9_-]{43}$/;
 const PREVIEW = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
-const isSize = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0;
 
 /** A file, if it has the right shape: a type on the list, and a preview that is only an inline image. */
 function readFile(raw: Record<string, unknown> | undefined): FileDTO | undefined {

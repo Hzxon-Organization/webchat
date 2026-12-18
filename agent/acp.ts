@@ -12,7 +12,7 @@ import pkg from '../package.json' with { type: 'json' };
 import { HARNESS_WARNING, type PermissionMode, type SessionAboutDTO, type SessionEventDTO } from '../shared/types.ts';
 import type { AcpAgent } from './acp-agents.ts';
 import { listenForAnswers } from './answer.ts';
-import { cutStep, diffOf, isCredential, olderThan, planLine, SANDBOX, secretDirs, shownPath, type Harness, type Turn } from './harness.ts';
+import { CANCELLED, cutStep, diffOf, isCredential, olderThan, planLine, SANDBOX, secretDirs, shownPath, type Harness, type Turn } from './harness.ts';
 import { Peer, RpcError } from './rpc.ts';
 import { IDLE_MS, Quiet, watchdog } from './runner.ts';
 import { judge, toolName, type Action } from './rulebook.ts';
@@ -32,7 +32,6 @@ export const TIMING = {
   stop: 5_000,
 };
 
-const CANCELLED = 'the owner cancelled the run.';
 const NUDGES = 2;
 
 /** Every agent still running, so none outlives the daemon. */

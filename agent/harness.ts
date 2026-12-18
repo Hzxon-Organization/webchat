@@ -15,6 +15,7 @@ import type { Action } from './rulebook.ts';
  * An object, so a test of the restricted path can set `on`.
  */
 export const SANDBOX = { on: false };
+export const CANCELLED = 'the owner cancelled the run.';
 
 /**
  * Whether a turn runs in its owner's own setup, and in which permission mode. A card's turn never

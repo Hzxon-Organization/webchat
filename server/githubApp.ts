@@ -11,9 +11,8 @@ import { LIMITS, type GithubCardDTO, type MessageDTO, type PullCardDTO, type Pul
 import { safeEqual } from './auth.js';
 import type { Config } from './config.js';
 import type { Db, GithubRepoGrant } from './db.js';
-import { GithubError } from './github.js';
+import { GithubError, REST_API_VERSION } from './github.js';
 
-const REST_API_VERSION = '2022-11-28';
 /** Installations read when someone signs in to link a repository. A student has a few. */
 const MAX_INSTALLATIONS = 20;
 /** Repositories read from each installation. */

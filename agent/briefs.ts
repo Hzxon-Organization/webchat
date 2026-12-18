@@ -348,19 +348,3 @@ export function steerBrief(pull: Watched, why: { details: string }) {
     fence('What your owner says', [why.details], [OWNER, "OWNER'S WORDS"]),
   ].join('\n');
 }
-
-/** Texts in parts of at most 20 KB as JSON, so each part fits one message; one part when there are none. */
-export function inParts(texts: string[]) {
-  const parts: string[][] = [[]];
-  let size = 0;
-  for (const text of texts) {
-    const bytes = new TextEncoder().encode(JSON.stringify(text)).length + 1;
-    if (size + bytes > 20_000 && parts.at(-1)!.length) {
-      parts.push([]);
-      size = 0;
-    }
-    parts.at(-1)!.push(text);
-    size += bytes;
-  }
-  return parts;
-}

@@ -17,7 +17,7 @@ import { LIMITS, type PermissionMode, type SessionAboutDTO, type SessionEventDTO
 import { SESSION_ID } from '../shared/e2ee.ts';
 import { fits } from './answer.ts';
 import { APPROVE_TOOL, openApprover, TOOL_TIMEOUT_MS, type Call } from './approve.ts';
-import { cutStep, diffOf, isCredential, partialReply, olderThan, planLine, SANDBOX, secretDirs, shownPath, type Ask, type Harness, type Turn } from './harness.ts';
+import { CANCELLED, cutStep, diffOf, isCredential, partialReply, olderThan, planLine, SANDBOX, secretDirs, shownPath, type Ask, type Harness, type Turn } from './harness.ts';
 import { line } from './plugin.ts';
 import { shellPaths, within } from './rulebook.ts';
 import { hold, IDLE_MS, keep, Quiet, watchdog, type Final } from './runner.ts';
@@ -434,8 +434,6 @@ export function mergeSchemas(schemas: Schema[]): Schema {
 
 /** An idle Claude is ended after this long without a turn; the next turn starts it again and resumes the session. */
 export const CLAUDE_KEEP_MS = 10 * 60_000;
-
-const CANCELLED = 'the owner cancelled the run.';
 
 /** One Claude process, which takes the turns of one session. */
 interface Live {

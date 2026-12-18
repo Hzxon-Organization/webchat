@@ -21,7 +21,7 @@ import { ApiError } from './api.ts';
 import { AgentClient, checkInEvery, readPairing, SYNC_INTERVAL_MS, type OpenedMessage, type TakenRequest } from './client.ts';
 import { Conversations, type Answerer, type Conversation } from './conversations.ts';
 import { LocalBench, NO_RUNNER, PrerequisitesMissing, type Bench, type Folder, type HarnessInfo } from './bench.ts';
-import { SANDBOX, turnSetup } from './harness.ts';
+import { CANCELLED, SANDBOX, turnSetup } from './harness.ts';
 import { within } from './rulebook.ts';
 import { Keep } from './keep.ts';
 import { reverts } from './reverts.ts';
@@ -425,7 +425,7 @@ export class Plugin {
         const waiters = this.waiting.get(key) ?? new Set();
         const done = () => (waiters.delete(waiter), stop.removeEventListener('abort', aborted));
         const waiter = { resolve: () => (done(), resolve()), reject: (error: Error) => (done(), reject(error)) };
-        const aborted = () => waiter.reject(new Error(signal.aborted ? 'the owner cancelled the run.' : `Nobody had me clone ${repo} within 30 minutes.`));
+        const aborted = () => waiter.reject(new Error(signal.aborted ? CANCELLED : `Nobody had me clone ${repo} within 30 minutes.`));
         this.waiting.set(key, waiters.add(waiter));
         // A stop while the offer went out aborted it already, and an aborted signal fires no event.
         stop.aborted ? aborted() : stop.addEventListener('abort', aborted, { once: true });
@@ -1308,7 +1308,7 @@ export class Plugin {
     this.setup.applied = { ...applied, at: Date.now() };
     await this.keepSetup();
     // The owner may cancel while the turn ends; nothing is pushed or posted then.
-    if (signal.aborted) throw new Error('the owner cancelled the run.');
+    if (signal.aborted) throw new Error(CANCELLED);
     return answer;
   }
 

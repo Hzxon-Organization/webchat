@@ -70,7 +70,7 @@ const POLL_CONCURRENCY = 4;
  * this long without a run, five missed runs of a 2-minute clock, the pane says alerts need an open tab.
  */
 const SCHEDULED_POLL_STALE_MS = 10 * 60_000;
-const REST_API_VERSION = '2022-11-28';
+export const REST_API_VERSION = '2022-11-28';
 
 /**
  * A failure to show the user. revoked means GitHub refused the token, so they must connect again;

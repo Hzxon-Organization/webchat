@@ -1,7 +1,7 @@
 // Service worker: turns Web Push messages into system notifications, even when no tab is open.
 // Pushed messages arrive encrypted; it decrypts them here, on the device, with the keys the page
 // left in IndexedDB. vite.sw.config.ts bundles it into one plain script at /sw.js.
-import { decryptContent } from '../../shared/e2ee';
+import { decryptContent, fromBase64Url } from '../../shared/e2ee';
 import { previewOf, showsEveryPush, type ConfigDTO, type PushPayload, type WorkerToPageMessage } from '../../shared/types';
 import { keystore } from './e2ee/keystore';
 
@@ -190,7 +190,7 @@ self.addEventListener('pushsubscriptionchange', (rawEvent) => {
       }
       const subscription = await self.registration.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: base64UrlToBytes(config.vapidPublicKey),
+        applicationServerKey: fromBase64Url(config.vapidPublicKey),
       });
       // Open pages send their endpoint with each check-in, and the old one is dead now.
       for (const client of await windowClients()) post(client, { type: 'subscription-changed' });
@@ -202,11 +202,3 @@ self.addEventListener('pushsubscriptionchange', (rawEvent) => {
     })(),
   );
 });
-
-function base64UrlToBytes(value: string): Uint8Array<ArrayBuffer> {
-  const base64 = (value + '='.repeat((4 - (value.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/');
-  const raw = atob(base64);
-  const bytes = new Uint8Array(raw.length);
-  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-  return bytes;
-}
