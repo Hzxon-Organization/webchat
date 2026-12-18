@@ -1673,7 +1673,7 @@ Approvals cover only what a harness asks about.
 
 ### D-122: The runner starts a run's dev server in a sandbox it owns, and a browser reaches only that
 
-Status: Accepted 2026-11-14 in #235. Changed in #346: the lab holds only for restricted runs (D-165, D-174).
+Status: Accepted 2026-11-14 in #235. Changed in #346: the lab holds only for restricted runs (D-165, D-174). Changed in #591: the pin is package.json's, since nothing installs the package's tarball (D-166).
 
 On macOS, a Claude Code turn that can ask the owner gets the browser `chrome-devtools-mcp` (pinned)
 and WebChat's `dev_server` tool. The runner starts the dev server under a Seatbelt profile of its
@@ -1686,7 +1686,8 @@ on Linux, and a dev server is the model's code, which must not run as a plain pr
 
 Cost: a sandbox on deprecated `sandbox-exec`; a toolchain in the home folder other than `node`'s
 does not run. The ports are free only when picked. The MCP server runs outside every sandbox, so its
-tool list and path checks carry the weight. Linux has no browser yet. A new pin needs setup.
+tool list and path checks carry the weight. Linux has no browser yet. The pin is the exact version in
+package.json and the lockfile's integrity. No shipped agent has the package (D-166).
 
 ### D-123: Files are ciphertext on the server for 7 days, and the receiving device checks them
 

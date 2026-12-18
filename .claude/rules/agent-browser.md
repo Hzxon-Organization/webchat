@@ -18,6 +18,6 @@ docs/decisions.md that explains it.
 - Seatbelt matches a socket path as given and a `unix-socket` filter takes one path: give real paths, one rule per folder (D-122).
 - Chrome comes only from chrome-devtools-mcp launching it, never `--browserUrl`, `--wsEndpoint` or `--autoConnect`, and every request goes through the lab's proxy, loopback included (D-122).
 - `judge` allows a browser tool only from `BROWSER_TOOLS`, with a lab; add one only after reading its arguments. Path-named arguments are judged as paths, and a `url` passes only `onRunPort` (D-122).
-- chrome-devtools-mcp is pinned by version and SHA-256, the same version as package.json; a run never fetches it. It loads via `vm`, since a single executable cannot `import()` a file (D-122).
+- chrome-devtools-mcp is pinned by its exact version in package.json and the lockfile's integrity; a run never fetches it. Nothing installs it for a shipped agent, so shipping the restricted path means installing it first. It loads via `vm`, since a single executable cannot `import()` a file (D-122).
 - A screenshot reaches the owner only through `send_screenshot`, with a lab. `Permits.shot` checks the bytes as data and tells the model only the fixed `SHOT` sentences (D-125).
 - A screenshot is an ordinary message with a sealed `file`, in the owner's direct chat, with a `note` report that changes no state; the pane shows its text as plain text (D-125).
