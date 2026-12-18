@@ -4,7 +4,7 @@
 // model asks for the dev server with WebChat's `dev_server` tool, and the runner starts it under a
 // Seatbelt profile of its own, since it is the model's code: it writes only the working folder and
 // the lab's temp folder, binds and reaches only the two ports, and reads no secret folder. The
-// browser is `chrome-devtools-mcp`, pinned below; setup installs it, and a run never fetches it.
+// browser is `chrome-devtools-mcp`, at the version package.json pins; a run never fetches it.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
@@ -22,17 +22,9 @@ import { isCredential } from './harness.ts';
 import { layoutFor } from './lockroom.ts';
 import { onRunPort, real } from './rulebook.ts';
 
-/** Update the version and the sum together, from `npm view chrome-devtools-mcp@<version> dist.tarball` and the tarball's SHA-256, and the exact version in package.json. */
-export const BROWSER_VERSION = '1.13.0';
-export const BROWSER_ASSET = {
-  name: `chrome-devtools-mcp-${BROWSER_VERSION}.tgz`,
-  url: `https://registry.npmjs.org/chrome-devtools-mcp/-/chrome-devtools-mcp-${BROWSER_VERSION}.tgz`,
-  sha256: '9158c4b4a8792cb522ae46f76eeaa9491ce04616a3ae97229a16277e02a4aea4',
-};
-
 const BIN = path.join('out', 'Default', 'gen', 'src', 'bin', 'chrome-devtools-mcp.js');
 
-/** The package: in node_modules when working on WebChat, which no shipped agent has beside it, or root-owned in the program's folder, where setup put it. */
+/** The package: in node_modules when working on WebChat, or root-owned in the program's folder, where the locked room's setup put it. Nothing installs it now, so no shipped agent has it (D-166). */
 export const browserDir = () => {
   const own = isSea() ? '' : path.join(import.meta.dirname, '..', 'node_modules', 'chrome-devtools-mcp');
   return own && existsSync(own) ? own : path.join(layoutFor(process.platform === 'darwin' ? 'darwin' : 'linux').programDir, 'chrome-devtools-mcp');
