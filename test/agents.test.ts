@@ -231,7 +231,7 @@ describe('Conversations with an agent in client/src/agents.ts (D-102, D-103)', (
     assert.deepEqual(waiting(propose('d1', { kind: 'K', title: 'Bug' }), propose('d2', { kind: 'K', title: ' bug ' }), propose('d3', { kind: 'R', title: 'Bug' })).sort(), ['d2', 'd3'], 'a copy with the same kind and title');
   });
 
-  test("the owner's note settles or unsettles a session, until a newer turn (D-252)", () => {
+  test("the owner's note settles or unsettles a session, until a newer turn (D-253)", () => {
     const note = (senderId: number, to: string, undo = false) => ({ ...say(senderId, {}), prompt: null, dismissed: { to, ...(undo && { undo }) } });
     const prompt = say(ME, { kind: 'prompt', sentAt: 1 }, 'q1');
     const answer = say(AGENT, { kind: 'answer', to: 'q1' });
