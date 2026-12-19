@@ -1768,10 +1768,11 @@ same card with no run column, since run messages reach only their owner (D-100).
 
 ### D-128: Two runs never hold the same file at once
 
-Status: Accepted 2026-11-18 in #260, proposed 2026-11-17 by the owner (R-049). Changed in #335: the CI check warns. Changed in #567: rule files never count.
+Status: Accepted 2026-11-18 in #260, proposed 2026-11-17 by the owner (R-049). Changed in #335: the CI check warns. Changed in #567: rule files never count. Changed in #628: only a contract overlap waits (D-255).
 
-A run declares the files it will change, and an overlap with a running card's files blocks it: the
-run waits, and the two card owners choose to wait, stack or fold the cards. The draft with the lower
+A run declares the files it will change, and an overlap with a running card's contract files blocks
+it: the run waits, and the two card owners choose to wait, stack or fold the cards. Any other
+overlap stacks the run by itself (D-255). The draft with the lower
 number keeps the file. CI's `overlap` check names the same overlap for a session outside WebChat as
 a warning and never fails a pull request: the authors agree the order (R-051). A change to a shared
 contract, such as a type, a migration or a signed field, is its own card that lands first, and the
@@ -3705,3 +3706,19 @@ the rules it no longer follows. Why: the line changes only with the draft, so a 
 the same as an agent that went offline days ago. Cost: the row trusts the 2-minute presence of
 R-066, so it says nothing of a watch that fails while the agent still checks in.
 Instead of: a line on each poll with its time, which would send a message a minute per draft.
+
+### D-255: An overlapping run stacks by itself unless the overlap is a shared contract
+
+Status: Accepted 2026-12-20 in #628, for R-8. It changes D-128.
+
+A card run whose files overlap a lower-numbered draft's stacks on it at once when no shared file is
+a contract: its body gains `Stacked on #N`, it merges that draft's branch and goes on. Its owner
+gets a run note; the agent writes nothing on the other card (D-104). `CONTRACTS` in
+`shared/overlap.ts` lists `shared/types/`, `server/migrations/` and `shared/e2ee.ts`, which holds
+the signed fields. A contract overlap keeps D-128's wait for the owners' wait, stack or fold. A run
+stacks on one draft: it also goes after the drafts its parent names, and any other overlap waits.
+Why: most overlaps are small edits git merges cleanly, and a wait for a teammate's word held a
+two-minute card for hours. Cost: a stacked draft shows its parent's work and merges only after it.
+Until a restack runs by itself, or when the parent closes unmerged, its owner rebases it by hand.
+Fold comes up only for a contract, and a path the list misses lets a contract change stack.
+Instead of: removing the gate, which lets two runs rewrite one contract at once.
