@@ -129,8 +129,9 @@ Rules that hold throughout:
 - The type in the pull request title sets the next version. Below 1.0.0, `fix` and `feat` bump the
   patch and only a breaking change bumps the minor. Never edit the version or `CHANGELOG.md` by
   hand. Release Please does both (D-055).
-- Write documentation in short, plain sentences with one idea each. Code comments explain why the
-  code is the way it is, not what it does.
+- Write documentation in short, plain sentences with one idea each. A code comment only states
+  what we cannot change: how a browser, vendor, platform or protocol behaves. Our own reasons go
+  in a decision, a rule line or a name (D-242).
 
 ## Keep these documents alive
 

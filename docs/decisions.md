@@ -3500,3 +3500,16 @@ Why: a student runs several teams and sessions at once, and each switch took the
 and a search. Cost: a quit takes one more click, and a tab's history is lost at a restart.
 Instead of: one Back and Forward for the window, which would walk a tab into another team's;
 dragging tabs, reopening a closed one and a list of those that do not fit, left for later.
+
+### D-242: Code comments only for behavior we cannot change
+
+Status: Accepted 2026-12-19 in #PR.
+
+A code comment states only what the code cannot say and we cannot change: how a browser, vendor,
+platform or protocol behaves, such as Safari's 16px zoom or GitHub's API limits. Our own reasons
+live in a decision, a line of `.claude/rules/` or a name; a surprise in our own code is fixed in
+the code. The pull request that made this deleted about 7,700 comment lines and kept about 185.
+Why: a comment on our own choices drifts from the code it explains, and the rules files and this
+log already hold the reasons. Cost: code no longer points at the decision behind it, so a reader
+greps the area's rules file for the symbol instead.
+Instead of: comments on why our code is the way it is, which AGENTS.md asked for until now.
