@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { CloseIcon } from '../components/icons';
 import styles from './Dialog.module.css';
 
@@ -17,6 +17,19 @@ type Props = {
   className?: string;
 };
 
+export function useModal(ref: RefObject<HTMLDialogElement | null>) {
+  useEffect(() => {
+    const dialog = ref.current!;
+    const opener = document.activeElement as HTMLElement | null;
+    dialog.showModal();
+    dialog.querySelector<HTMLElement>('[data-autofocus]')?.focus();
+    return () => {
+      dialog.close();
+      opener?.focus();
+    };
+  }, [ref]);
+}
+
 export function Dialog(props: Props) {
   const { title, onClose, children, footer, headerStart, headerEnd, busy, flush, phoneFullscreen, className } = props;
   const ref = useRef<HTMLDialogElement>(null);
@@ -27,16 +40,7 @@ export function Dialog(props: Props) {
     if (!busy) onClose();
   };
 
-  useEffect(() => {
-    const dialog = ref.current!;
-    const opener = document.activeElement as HTMLElement | null;
-    dialog.showModal();
-    dialog.querySelector<HTMLElement>('[data-autofocus]')?.focus();
-    return () => {
-      dialog.close();
-      opener?.focus();
-    };
-  }, []);
+  useModal(ref);
 
   const style = { '--width': `${props.width ?? 440}px`, '--max-height': props.maxHeight ?? 'min(680px, 85dvh)' } as CSSProperties;
   return (
