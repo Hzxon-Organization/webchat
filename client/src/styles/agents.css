@@ -694,7 +694,7 @@
   margin-top: auto;
   z-index: 1;
   padding: 16px 0 max(14px, env(safe-area-inset-bottom));
-  background: none;
+  background: linear-gradient(transparent, var(--chat-bg) 16px);
 }
 
 .messages > .composer .agents-where {
@@ -762,27 +762,6 @@
   .composer-row.agents-pill textarea {
     font-size: 14px;
   }
-}
-
-.agents-chip-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.agents-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  padding: 0 14px 0 12px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--panel);
-  color: var(--text);
-  font: inherit;
-  font-size: 14px;
-  cursor: pointer;
 }
 
 .agents-where {
@@ -1242,8 +1221,7 @@
 }
 
 @media (hover: hover) {
-  .agents-row:not(:disabled, .is-note):hover,
-  .agents-chip:hover {
+  .agents-row:not(:disabled, .is-note):hover {
     background: var(--sidebar-hover);
   }
 

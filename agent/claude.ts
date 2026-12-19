@@ -187,7 +187,7 @@ export function claudeEvents(output: string, cwd: string, open: Map<string, Sess
   for (const block of blocks) {
     const words = typeof block.thinking === 'string' ? block.thinking : typeof block.text === 'string' ? block.text : '';
     const held = said && open.get(WORDS);
-    if (held) {
+    if (held && block.type !== 'thinking') {
       if (block.type !== 'tool_use' || block.name !== 'StructuredOutput') steps.push(held);
       open.delete(WORDS);
     }
