@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { describeGithubEvent } from '../../../shared/github';
 import type { Card } from '../../../shared/board';
 import type {
@@ -21,7 +21,6 @@ import { linkedPulls, useLinkedRepos } from '../linkedRepos';
 import {
   BackIcon,
   BellIcon,
-  CloseIcon,
   CommentIcon,
   GithubIcon,
   LockIcon,
@@ -30,14 +29,16 @@ import {
   RefreshIcon,
   ShareIcon,
 } from './icons';
-import { PullChips, PullMark, svg, type Tone } from './PullTags';
+import { CHECKS, REVIEWS, type Tone } from './PullTags';
 import { SharePullDialog } from './SharePullDialog';
 import { confirmAction } from './ConfirmHost';
 import { Banner } from '../ui/Banner';
 import { IconButton } from '../ui/IconButton';
 import { List, ListItem } from '../ui/List';
+import { SegmentedControl, SegmentedControlItem } from '../ui/SegmentedControl';
 import { Switch } from '../ui/Switch';
 import styles from './Dialogs.module.css';
+import css from './GithubView.module.css';
 
 /** A team's pull requests pane: takes the place of a chat, with a back button on phones. */
 export function GithubView({ projectId }: { projectId: number }) {
@@ -124,38 +125,44 @@ const BackButton = () => (
   />
 );
 
-type LaneKey = 'draft' | 'ready' | 'merged';
-type Lane = (typeof LANES)[number];
-/** The Merged lane shows the newest few; Show all opens them in the List view. */
-const MERGED_CARDS = 3;
-type Sort = 'newest' | 'oldest' | 'owner' | 'id';
-type Show = 'all' | 'mine' | 'waiting';
+/** The stops on a pull request's line, in the order it rides them. */
+const STOPS = ['Draft', 'Checks', 'Review', 'Ready', 'Merged'];
+type Signal = 'moving' | 'waiting' | 'blocked' | 'clear' | 'merged';
+type Group = 'you' | 'stopped' | 'moving' | 'merged';
+/** Merged shows the newest few until Show all. */
+const MERGED_ROWS = 4;
 
-const LANES: Array<{ key: LaneKey; title: string; tab: string; mark: 'draft' | 'ready' | 'merged' }> = [
-  { key: 'draft', title: 'Draft', tab: 'Draft', mark: 'draft' },
-  { key: 'ready', title: 'Ready', tab: 'Ready', mark: 'ready' },
-  { key: 'merged', title: 'Merged', tab: 'Merged', mark: 'merged' },
+const GROUPS: Array<{ key: Group; title: string; hint: string }> = [
+  { key: 'you', title: 'Your move', hint: 'Waiting for your review, or yours to fix or merge' },
+  { key: 'stopped', title: 'Stopped', hint: 'Failed checks, changes requested or conflicts' },
+  { key: 'moving', title: 'On the way', hint: 'Drafts, running checks and reviews under way' },
+  { key: 'merged', title: 'Merged', hint: 'Merged into the base branch' },
 ];
-const SORTS: Array<[Sort, string]> = [
-  ['newest', 'Newest'],
-  ['oldest', 'Oldest'],
-  ['owner', 'Owner'],
-  ['id', 'Id'],
-];
-const SHOWS: Array<[Show, string]> = [
-  ['all', 'All'],
-  ['mine', 'Mine'],
-  ['waiting', 'Waiting for my review'],
-];
-const ORDER: Record<Sort, (a: PullRequestDTO, b: PullRequestDTO) => number> = {
-  newest: (a, b) => b.updatedAt - a.updatedAt,
-  oldest: (a, b) => a.updatedAt - b.updatedAt,
-  owner: (a, b) => (a.author ?? '').localeCompare(b.author ?? '') || b.updatedAt - a.updatedAt,
-  id: (a, b) => b.number - a.number,
-};
 
-const laneOf = (pull: PullRequestDTO): LaneKey =>
-  pull.mergedAt ? 'merged' : pull.draft ? 'draft' : 'ready';
+/**
+ * Where a pull request stands on its line: the first stop it has not cleared, and whether it is
+ * held there. Conflicts hold it wherever it is, since nothing merges past them.
+ */
+function journey(pull: PullRequestDTO): { at: number; signal: Signal; says: string } {
+  if (pull.mergedAt) return { at: 4, signal: 'merged', says: 'Merged' };
+  const trip = stage(pull);
+  return pull.conflicts ? { ...trip, signal: 'blocked', says: `${trip.says} · Conflicts` } : trip;
+}
+
+function stage({ draft, checks, review }: PullRequestDTO): { at: number; signal: Signal; says: string } {
+  if (draft) return { at: 0, signal: 'waiting', says: 'Draft' };
+  if (checks === 'failure' || checks === 'pending') return { at: 1, signal: checks === 'failure' ? 'blocked' : 'moving', says: CHECKS[checks][1] };
+  if (review === 'changes_requested' || review === 'review_required')
+    return { at: 2, signal: review === 'changes_requested' ? 'blocked' : 'waiting', says: REVIEWS[review][1] };
+  return { at: 3, signal: 'clear', says: 'Ready to merge' };
+}
+
+/** Whose move it is: the user's when a review waits on them, or their own pull request is held or clear to merge. */
+function whoseMove(signal: Signal, mine: boolean, yours: boolean): Group {
+  if (signal === 'merged') return 'merged';
+  if (yours || (mine && (signal === 'blocked' || signal === 'clear'))) return 'you';
+  return signal === 'blocked' ? 'stopped' : 'moving';
+}
 
 /** The same pull request can come in several lists; the first copy wins. */
 const unique = (pulls: PullRequestDTO[]) => [...new Map(pulls.map((p) => [p.id, p] as const)).values()];
@@ -178,7 +185,7 @@ function Face({ login, label = login ?? 'Unknown' }: { login: string | null; lab
   const me = useAppState((s) => s.github?.account?.login.toLowerCase());
   const tint = login?.toLowerCase() === me ? 0 : 1 + ([...(login ?? '')].reduce((sum, c) => sum + c.charCodeAt(0), 0) % 3);
   return (
-    <span className={`pulls-face tint-${tint}`} role="img" aria-label={label} title={label}>
+    <span className={`${css.face} ${css[`tint${tint}`]}`} role="img" aria-label={label} title={label}>
       {(login ?? '?').slice(0, 2).toUpperCase()}
     </span>
   );
@@ -218,6 +225,8 @@ function usePeeks(pulls: PullRequestDTO[], projectId: number, repos: string[]) {
   }, [pulls, cards, linked, projectId]);
 }
 
+type Ride = ReturnType<typeof journey> & { pull: PullRequestDTO; yours: boolean; group: Group };
+
 function Pulls({
   github,
   account,
@@ -230,19 +239,14 @@ function Pulls({
   projectId: number;
 }) {
   const [scope, setScope] = useState<'mine' | 'all'>('mine');
-  const [layout, setLayout] = useState<'board' | 'list'>('board');
-  const [showMerged, setShowMerged] = useState(false);
-  const [folded, setFolded] = useState<LaneKey[]>([]);
-  const [menu, setMenu] = useState<LaneKey | null>(null);
-  const [prefs, setPrefs] = useState<Partial<Record<LaneKey, { sort: Sort; show: Show }>>>({});
-  const [phoneLane, setPhoneLane] = useState<LaneKey>('draft');
+  const [only, setOnly] = useState<Group | null>(null);
+  const [allMerged, setAllMerged] = useState(false);
   const [opening, setOpening] = useState(false);
   const [settings, setSettings] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [note, setNote] = useState('');
 
   const lists = github.pulls;
-  const waiting = useMemo(() => new Set(lists?.reviewRequested.map((p) => p.id)), [lists]);
   const me = account.login.toLowerCase();
   const pulls = useMemo(() => {
     if (!lists) return [];
@@ -253,32 +257,23 @@ function Pulls({
       (p) => p.mergedAt || !p.closed,
     );
   }, [lists, scope, me, linked]);
-  const lanes = useMemo(
-    () =>
-      LANES.filter((l) => l.key !== 'merged' || showMerged).map((lane) => {
-        const { sort = 'newest', show = 'all' } = prefs[lane.key] ?? {};
-        const shown = pulls
-          .filter((p) => laneOf(p) === lane.key)
-          .filter((p) => show === 'all' || (show === 'mine' ? p.author?.toLowerCase() === me : waiting.has(p.id)))
-          .sort(ORDER[sort]);
-        return { ...lane, pulls: shown };
-      }),
-    [pulls, prefs, waiting, showMerged, me],
-  );
-  const mergedCount = pulls.filter((p) => p.mergedAt).length;
-  const authors = [...new Set(pulls.filter((p) => !p.mergedAt).flatMap((p) => (p.author ? [p.author] : [])))];
-  const current = lanes.some((l) => l.key === phoneLane) ? phoneLane : 'draft';
+  const rides = useMemo(() => {
+    const waiting = new Set(lists?.reviewRequested.map((p) => p.id));
+    return pulls
+      .map((pull): Ride => {
+        const trip = journey(pull);
+        const yours = waiting.has(pull.id);
+        return { ...trip, pull, yours, group: whoseMove(trip.signal, pull.author?.toLowerCase() === me, yours) };
+      })
+      .sort((a, b) => (b.pull.mergedAt ?? b.pull.updatedAt) - (a.pull.mergedAt ?? a.pull.updatedAt));
+  }, [pulls, lists, me]);
+  const byGroup = useMemo(() => {
+    const by: Record<Group, Ride[]> = { you: [], stopped: [], moving: [], merged: [] };
+    for (const ride of rides) by[ride.group].push(ride);
+    return by;
+  }, [rides]);
   const peeks = usePeeks(pulls, projectId, linked?.repos ?? []);
   const githubPull = useAppState((s) => s.githubPull);
-
-  const setPref = (key: LaneKey, change: Partial<{ sort: Sort; show: Show }>) => {
-    setPrefs((was) => ({ ...was, [key]: { sort: 'newest', show: 'all', ...was[key], ...change } }));
-    setMenu(null);
-  };
-  const fold = (key: LaneKey) => {
-    setFolded((was) => [...was, key]);
-    setMenu(null);
-  };
 
   async function refresh() {
     setRefreshing(true);
@@ -289,214 +284,96 @@ function Pulls({
     }
   }
 
-  const laneMenu = ({ key, title }: Lane) => {
-    const { sort = 'newest', show = 'all' } = prefs[key] ?? {};
-    return (
-      <>
-        <button type="button" className="pulls-menu-back" aria-label="Close" onClick={() => setMenu(null)} />
-        <div
-          className="pulls-menu"
-          role="menu"
-          aria-label={`${title} lane`}
-          onKeyDown={(e) => e.key === 'Escape' && setMenu(null)}
-        >
-          <span className="pulls-grab" aria-hidden="true" />
-          <span className="pulls-menu-label">Sort by</span>
-          {SORTS.map(([value, label]) => (
-            <MenuChoice key={value} label={label} checked={sort === value} onClick={() => setPref(key, { sort: value })} />
-          ))}
-          <hr />
-          <span className="pulls-menu-label">Show</span>
-          {SHOWS.map(([value, label]) => (
-            <MenuChoice key={value} label={label} checked={show === value} onClick={() => setPref(key, { show: value })} />
-          ))}
-          {key !== 'merged' && (
-            <span className="pulls-fold">
-              <hr />
-              <button type="button" role="menuitem" onClick={() => fold(key)}>
-                <FoldIcon />
-                Fold lane
-              </button>
-            </span>
-          )}
-        </div>
-      </>
-    );
-  };
-
-  /** The List view's group heads carry only +, as the design's do. */
-  const laneButtons = ({ key, title }: Lane, list = false) =>
-    key === 'merged' ? (
-      !list && (
-        <button type="button" className="pulls-icon" aria-label="Hide merged" title="Hide merged" onClick={() => setShowMerged(false)}>
-          <CloseIcon width={16} height={16} />
-        </button>
-      )
-    ) : (
-      <>
-        <button
-          type="button"
-          className="pulls-icon"
-          aria-label={`New pull request in ${title}`}
-          title="Open a pull request"
-          onClick={() => setOpening(true)}
-        >
-          <PlusIcon width={16} height={16} />
-        </button>
-        {!list && (
-          <button
-            type="button"
-            className="pulls-icon"
-            aria-label={`More for ${title}`}
-            aria-haspopup="menu"
-            aria-expanded={menu === key}
-            onClick={() => setMenu(menu === key ? null : key)}
-          >
-            <DotsIcon />
-          </button>
-        )}
-      </>
-    );
-
   return (
     <>
-      <header className="pulls-header">
+      <header className={css.head}>
         <BackButton />
         <h1>Pull requests</h1>
-        <span className="pulls-seg" role="group" aria-label="Show">
-          <SegButton pressed={scope === 'mine'} onClick={() => setScope('mine')}>
-            For you
-          </SegButton>
-          <SegButton pressed={scope === 'all'} onClick={() => setScope('all')}>
-            All
-          </SegButton>
-        </span>
-        <span className="pulls-gap" />
-        {folded.map((key) => {
-          const lane = lanes.find((l) => l.key === key)!;
-          return (
-            <button
-              key={key}
-              type="button"
-              className="pulls-fold-chip"
-              aria-label={`Unfold ${lane.title}`}
-              title={`Unfold ${lane.title}`}
-              onClick={() => setFolded((was) => was.filter((k) => k !== key))}
-            >
-              <PullMark state={lane.mark} />
-              {lane.title}
-              <span className="pulls-n">{lane.pulls.length}</span>
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          className="pulls-quiet"
-          aria-label={`Show ${mergedCount} merged`}
-          aria-pressed={showMerged}
-          onClick={() => {
-            setShowMerged(!showMerged);
-            if (!showMerged) setPhoneLane('merged');
-          }}
-        >
-          <PullMark state="merged" />
-          Merged<span className="pulls-n">{mergedCount}</span>
-        </button>
-        {authors.length > 0 && (
-          <span className="pulls-stack" aria-label="People with open pull requests">
-            {authors.slice(0, 3).map((login) => (
-              <Face key={login} login={login} />
-            ))}
-            {authors.length > 3 && <span className="pulls-n">+{authors.length - 3}</span>}
-          </span>
-        )}
-        <span className="pulls-seg pulls-layout" role="group" aria-label="Layout">
-          <SegButton pressed={layout === 'list'} label="List" onClick={() => setLayout('list')}>
-            <ListIcon />
-          </SegButton>
-          <SegButton pressed={layout === 'board'} label="Board" onClick={() => setLayout('board')}>
-            <LanesIcon />
-          </SegButton>
-        </span>
-        <button
-          type="button"
-          className="pulls-icon pulls-phone-more"
-          aria-label="Sort and show"
-          aria-haspopup="menu"
-          aria-expanded={menu === current}
-          onClick={() => setMenu(current)}
-        >
-          <DotsIcon />
+        <SegmentedControl label="Show" size="sm" value={scope} onChange={(v) => setScope(v as 'mine' | 'all')}>
+          <SegmentedControlItem value="mine" label="For you" />
+          <SegmentedControlItem value="all" label="All" />
+        </SegmentedControl>
+        <button type="button" className="btn btn-secondary sm" title="Open a pull request" onClick={() => setOpening(true)}>
+          <PlusIcon width={16} height={16} />
+          <span className={css.newLabel}>New</span>
         </button>
       </header>
       {!lists ? (
-        <p className={`${styles.note} pulls-loading`}>{github.error ? '' : 'Loading your pull requests from GitHub…'}</p>
-      ) : layout === 'board' ? (
+        <p className={`${styles.note} ${css.loading}`}>{github.error ? '' : 'Loading your pull requests from GitHub…'}</p>
+      ) : (
         <>
-          <nav className="pulls-tabs" aria-label="Lanes">
-            {lanes.map((lane) => (
-              <SegButton key={lane.key} pressed={current === lane.key} onClick={() => setPhoneLane(lane.key)}>
-                {lane.tab}
-                <small>{lane.pulls.length}</small>
-              </SegButton>
+          <nav className={css.signals} aria-label="Show only">
+            {GROUPS.map((g) => (
+              <button
+                key={g.key}
+                type="button"
+                className={css.signal}
+                data-group={g.key}
+                aria-pressed={only === g.key}
+                title={g.hint}
+                onClick={() => setOnly(only === g.key ? null : g.key)}
+              >
+                <strong>{byGroup[g.key].length}</strong>
+                {g.title}
+              </button>
             ))}
           </nav>
-          <div className="pulls-board">
-            {lanes.map((lane) => (
-              <section
-                key={lane.key}
-                className={`pulls-lane ${folded.includes(lane.key) ? 'is-folded' : ''} ${current === lane.key ? 'is-current' : ''} is-${lane.key}`}
-                aria-label={lane.title}
-              >
-                <h3 className="pulls-lane-head">
-                  <PullMark state={lane.mark} />
-                  {lane.title}
-                  <span className="pulls-n">{lane.pulls.length}</span>
-                  {laneButtons(lane)}
-                </h3>
-                {menu === lane.key && laneMenu(lane)}
-                <div className="pulls-cards">
-                  {(lane.key === 'merged' ? lane.pulls.slice(0, MERGED_CARDS) : lane.pulls).map((pull) => (
-                    <PullCard key={pull.id} pull={pull} waiting={waiting.has(pull.id)} />
+          <div className={css.map}>
+            {rides.length === 0 ? (
+              <div className={css.empty}>
+                <span className={css.track} role="img" aria-label="An empty line" style={{ '--at': 0 } as CSSProperties}>
+                  {STOPS.map((name) => (
+                    <span key={name} className={css.stop} />
                   ))}
-                  {lane.key === 'merged' && lane.pulls.length > MERGED_CARDS && (
-                    <button type="button" className="pulls-quiet pulls-show-all" onClick={() => setLayout('list')}>
-                      Show all {lane.pulls.length}
-                    </button>
-                  )}
-                  {lane.pulls.length === 0 && <p className="pulls-empty">No pull requests</p>}
+                </span>
+                <p>No pull requests on this line yet.</p>
+                <button type="button" className="btn btn-primary" onClick={() => setOpening(true)}>
+                  Open one from a branch
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className={css.stations} aria-hidden="true">
+                  <span>
+                    {STOPS.map((name) => (
+                      <span key={name}>{name}</span>
+                    ))}
+                  </span>
                 </div>
-              </section>
-            ))}
+                {GROUPS.filter((g) => (only ? only === g.key : byGroup[g.key].length)).map((g) => {
+                  const group = byGroup[g.key];
+                  const shown = g.key === 'merged' && !allMerged ? group.slice(0, MERGED_ROWS) : group;
+                  return (
+                    <section key={g.key} className={css.group} data-group={g.key} aria-label={g.title}>
+                      <h3>
+                        {g.title}
+                        <span>{group.length}</span>
+                      </h3>
+                      {shown.map((ride, i) => (
+                        <RideRow key={ride.pull.id} ride={ride} index={i} />
+                      ))}
+                      {shown.length < group.length && (
+                        <button type="button" className={css.more} onClick={() => setAllMerged(true)}>
+                          Show all {group.length}
+                        </button>
+                      )}
+                      {group.length === 0 && <p className={css.clear}>Nothing here. The line is clear.</p>}
+                    </section>
+                  );
+                })}
+              </>
+            )}
           </div>
         </>
-      ) : (
-        <div className="pulls-list">
-          {lanes.map((lane) => (
-            <section key={lane.key} className="pulls-group" aria-label={lane.title}>
-              <h3 className="pulls-group-head">
-                <PullMark state={lane.mark} />
-                {lane.title}
-                <span className="pulls-n">{lane.pulls.length}</span>
-                <span className="pulls-gap" />
-                {laneButtons(lane, true)}
-              </h3>
-              {!folded.includes(lane.key) &&
-                lane.pulls.map((pull) => (
-                  <PullCard key={pull.id} row pull={pull} waiting={waiting.has(pull.id)} />
-                ))}
-            </section>
-          ))}
-        </div>
       )}
-      <footer className="pulls-foot">
+      <footer className={css.foot}>
         <GithubIcon width={16} height={16} />
-        <span className="pulls-who">
+        <span className={css.who}>
           @{account.login}
           {github.fetchedAt ? ` · updated ${formatAgo(github.fetchedAt)}` : ''}
         </span>
-        {note && <span className="pulls-note">{note}</span>}
-        <span className="pulls-gap" />
+        {note && <span className={css.note}>{note}</span>}
+        <span className={css.gap} />
         {!github.reconnect && (
           <IconButton
             size="sm"
@@ -530,83 +407,16 @@ function Pulls({
   );
 }
 
-const SegButton = ({
-  pressed,
-  label,
-  onClick,
-  children,
-}: {
-  pressed: boolean;
-  label?: string;
-  onClick: () => void;
-  children: ReactNode;
-}) => (
-  <button type="button" aria-pressed={pressed} aria-label={label} title={label} onClick={onClick}>
-    {children}
-  </button>
-);
-
-const MenuChoice = ({ label, checked, onClick }: { label: string; checked: boolean; onClick: () => void }) => (
-  <button type="button" role="menuitemradio" aria-checked={checked} onClick={onClick}>
-    <span className="pulls-check">
-      <CheckIcon />
-    </span>
-    {label}
-  </button>
-);
-
-const icon = { ...svg, width: 16, height: 16 };
-const CheckIcon = () => (
-  <svg {...icon}>
-    <polyline points="5 12.5 10 17 19 7" />
-  </svg>
-);
-const FoldIcon = () => (
-  <svg {...icon}>
-    <polyline points="7 15 12 10 17 15" />
-    <line x1="5" y1="19" x2="19" y2="19" />
-  </svg>
-);
-const DotsIcon = () => (
-  <svg {...icon}>
-    <circle cx="5" cy="12" r="1" />
-    <circle cx="12" cy="12" r="1" />
-    <circle cx="19" cy="12" r="1" />
-  </svg>
-);
-const LanesIcon = () => (
-  <svg {...icon}>
-    <rect x="3" y="4" width="5" height="16" rx="1" />
-    <rect x="10" y="4" width="5" height="11" rx="1" />
-    <rect x="17" y="4" width="4" height="7" rx="1" />
-  </svg>
-);
-const ListIcon = () => (
-  <svg {...icon}>
-    <line x1="8" y1="6" x2="20" y2="6" />
-    <line x1="8" y1="12" x2="20" y2="12" />
-    <line x1="8" y1="18" x2="20" y2="18" />
-    <circle cx="4" cy="6" r="1" />
-    <circle cx="4" cy="12" r="1" />
-    <circle cx="4" cy="18" r="1" />
-  </svg>
-);
-
-/** A pull request as a card in a lane, or as a one-line row in the List view. */
-function PullCard({
-  pull,
-  waiting,
-  row = false,
-}: {
-  pull: PullRequestDTO;
-  waiting: boolean;
-  row?: boolean;
-}) {
+/**
+ * A pull request as a train on its line: the author's face rides to the stop it has reached, and
+ * departs from Draft each time the pane opens.
+ */
+function RideRow({ ride: { pull, at, signal, says, yours }, index }: { ride: Ride; index: number }) {
   const [sharing, setSharing] = useState(false);
   return (
-    <article className={row ? 'pulls-row' : 'pulls-card'}>
+    <article className={css.ride} data-signal={signal}>
       <a
-        className="pulls-open"
+        className={css.open}
         href={pull.url}
         target="_blank"
         rel="noopener noreferrer"
@@ -618,33 +428,46 @@ function PullCard({
       >
         <small>
           #{pull.number} · {pull.repo.split('/')[1]}
+          <span className={css.add}>+{pull.additions}</span>
+          <span className={css.del}>−{pull.deletions}</span>
         </small>
         <strong>{pull.title}</strong>
-        {!row && pull.branch && <code>{pull.branch}</code>}
+        <span className={css.says}>
+          {yours && <b>Your review · </b>}
+          {says}
+        </span>
       </a>
-      <span className="pulls-foot-row">
-        <Face login={pull.author} />
-        {waiting && <span className="pull-chip is-yours">Your review</span>}
-        <PullChips pull={pull} />
-        <span className="pulls-end">
-          {pull.review === 'approved' && pull.approvedBy?.length && !pull.mergedAt ? (
-            pull.approvedBy.map((login) => <Face key={login} login={login} label={`Approved by ${login}`} />)
-          ) : pull.comments > 0 ? (
-            <>
-              <CommentIcon width={13} height={13} aria-label="Comments" />
-              {pull.comments} ·{' '}
-            </>
-          ) : null}
-          {shortAgo(pull.mergedAt ?? pull.updatedAt)}
-          <span className="pulls-share">
-            <IconButton
-              size="sm"
-              variant="ghost"
-              label="Share to a chat"
-              icon={<ShareIcon width={14} height={14} />}
-              onClick={() => setSharing(true)}
-            />
-          </span>
+      <span
+        className={css.track}
+        role="img"
+        aria-label={`Stop ${at + 1} of ${STOPS.length}, ${STOPS[at]}: ${says}`}
+        style={{ '--at': at, '--i': index } as CSSProperties}
+      >
+        {STOPS.map((name, i) => (
+          <span key={name} className={css.stop} data-stop={i < at ? 'past' : i === at ? 'here' : undefined} />
+        ))}
+        <span className={css.train}>
+          <Face login={pull.author} />
+        </span>
+      </span>
+      <span className={css.meta}>
+        {pull.review === 'approved' && pull.approvedBy?.length && !pull.mergedAt ? (
+          pull.approvedBy.map((login) => <Face key={login} login={login} label={`Approved by ${login}`} />)
+        ) : pull.comments > 0 ? (
+          <>
+            <CommentIcon width={13} height={13} aria-label="Comments" />
+            {pull.comments} ·{' '}
+          </>
+        ) : null}
+        {shortAgo(pull.mergedAt ?? pull.updatedAt)}
+        <span className={css.share}>
+          <IconButton
+            size="sm"
+            variant="ghost"
+            label="Share to a chat"
+            icon={<ShareIcon width={14} height={14} />}
+            onClick={() => setSharing(true)}
+          />
         </span>
       </span>
       {sharing && <SharePullDialog pull={pull} onClose={() => setSharing(false)} />}

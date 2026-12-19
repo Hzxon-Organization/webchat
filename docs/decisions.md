@@ -3471,3 +3471,17 @@ called it clear anyway. Cost: the yes is one click, and the model writes the lin
 edit a card, a teammate too, can type the line and lift a conflict D-194 blocked, seen only on the
 card. A path names a file, not its entry. The check's briefs changed without a board eval run.
 Instead of: an override, which D-194 rules out; a form that adds a card with its decision.
+
+### D-240: The Pull requests pane is a transit map, grouped by whose move it is
+
+Status: Accepted 2026-12-19.
+
+Each pull request rides one line of five stops: Draft, Checks, Review, Ready and Merged. Its
+author's face is the train, at the first stop it has not cleared, ringed red when held there and in
+the accent while checks run. Conflicts hold it wherever it is. Rows group by whose move it is: Your
+move (a review asks for the user, or their own pull request is held or clear to merge), Stopped, On
+the way and Merged. Four counts over the map filter to one group. Why: three lanes of Draft, Ready
+and Merged said where a pull request was, not what it waited for, so a failed check looked like a
+passing one. Cost: no Board and List switch, no sort, show or fold menus per lane. The grouping is
+the page's own, from the lists the server already sends.
+Instead of: keeping the lanes and adding a chip per blocker, which already showed and was missed.
