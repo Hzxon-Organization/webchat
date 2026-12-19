@@ -1,6 +1,5 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, screen, session, shell, WebContentsView } from 'electron';
 import { execFile } from 'node:child_process';
-import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { accountFile, agentSocket } from '../agent/socket.ts';
@@ -8,6 +7,7 @@ import { AppAgent, repoTs } from './agent.ts';
 import { Channel } from './channel.ts';
 import { appOrigin, BACKGROUND, badgeCount, debugPort, feedVersion, GIVE_UP_MS, keeps, laterVersion, mayBridge, mayNavigate, mayOpenWindow, mayUse, menu, offlinePage, opensOutside, packagedAgent, pairingFor, placeFor, socketProblem, testPick } from './policy.ts';
 import { Rings } from './rings.ts';
+import { splashPage } from './splash.ts';
 
 const origin = appOrigin(process.env.WEBCHAT_DESKTOP_URL, app.isPackaged);
 if (!app.isPackaged && !app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', path.join(app.getPath('appData'), 'WebChat Dev'));
@@ -24,7 +24,6 @@ const agent = new AppAgent({
   account: accountFile(home),
 });
 
-const bounds = path.join(app.getPath('userData'), 'window.json');
 let main: BrowserWindow | undefined;
 let quitting = false;
 
@@ -60,15 +59,8 @@ function stay() {
 
 function open(shown = true) {
   rung = false;
-  const saved = (() => {
-    try {
-      return JSON.parse(fs.readFileSync(bounds, 'utf8')) as Electron.Rectangle;
-    } catch {
-      return { width: 1280, height: 860 };
-    }
-  })();
   const window = (main = new BrowserWindow({
-    ...saved,
+    ...screen.getPrimaryDisplay().workArea,
     show: shown,
     minWidth: 800,
     minHeight: 560,
@@ -114,7 +106,6 @@ function open(shown = true) {
     if (rung) open(false);
   });
   window.on('close', (event) => {
-    fs.writeFileSync(bounds, JSON.stringify(window.getNormalBounds()));
     if (process.platform === 'darwin' && !quitting && !leaving) {
       event.preventDefault();
       rings.open();
@@ -128,9 +119,26 @@ function open(shown = true) {
       }, 100);
     }
   });
-  if (shown) stay();
-  else wait();
   void window.loadURL(placeFor(place, origin)).catch(() => undefined);
+  if (shown) {
+    stay();
+    splash(window);
+  } else wait();
+}
+
+function splash(window: BrowserWindow) {
+  const view = new WebContentsView();
+  const { width, height } = window.getContentBounds();
+  view.setBounds({ x: 0, y: 0, width, height });
+  view.setBackgroundColor(nativeTheme.shouldUseDarkColors ? BACKGROUND.dark : BACKGROUND.light);
+  window.contentView.addChildView(view);
+  void view.webContents.loadURL(splashPage);
+  window.webContents.once('did-finish-load', () => {
+    void view.webContents.executeJavaScript('leave()').finally(() => {
+      if (!window.isDestroyed()) window.contentView.removeChildView(view);
+      view.webContents.close();
+    });
+  });
 }
 
 const updater = async () => (await import('electron-updater')).default.autoUpdater;
