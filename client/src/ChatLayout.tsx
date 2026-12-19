@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { openConversation } from './chat';
 import type { ChatDoc } from './e2ee/keyring';
 import { lazily } from './lazily';
 import { formatRoute, parseRoute, routeOf } from './route';
+import { desktopApp } from './push';
 import { actions, store, useAppState } from './store';
 import { Toasts, UrgentAlert } from './components/Alerts';
 import { ChatView } from './components/ChatView';
@@ -12,6 +12,7 @@ import { NewChatDialog, type NewChatMode } from './components/NewChatDialog';
 import { NotificationDialog } from './components/NotificationDialog';
 import { AddPeopleDialog, NewChannelDialog, NewDocDialog, ProjectReposDialog } from './components/ProjectDialogs';
 import { clampSide, Rail, Sidebar, SidebarResizer } from './components/Sidebar';
+import { followTabs, showRoute } from './components/Tabs';
 import { TitleBar } from './components/TitleBar';
 import { fitToVisualViewport } from './viewport';
 import { runSignature } from './agents';
@@ -44,7 +45,8 @@ type OpenDialog =
   | { kind: 'add-people'; target: MembersTarget }
   | { kind: 'members'; target: MembersTarget };
 
-// The desktop app on macOS hides its own title bar, so the page draws one (D-186).
+// The desktop app shows its tabs in a bar of the page's own (R-113). On macOS the window hides its
+// title bar, so that bar takes its place (D-186).
 const titleBar = window.webchatDesktop?.titleBar === true;
 
 const WIDTH_KEY = 'webchat.sidebarWidth';
@@ -71,16 +73,7 @@ function followHash() {
   const open = () => {
     // The store changes several times on the way; none of them is a new history entry.
     opening = true;
-    const route = parseRoute(location.hash);
-    const s = store.get();
-    if (route?.kind === 'chat' && s.conversations[route.id]) void openConversation(route.id);
-    else if (route?.kind === 'doc' && s.docs[route.id]) actions.setDocOpen(route.id);
-    else if (route?.kind === 'board' && s.projects[route.id]) actions.setBoardOpen(route.id);
-    else if (route?.kind === 'github' && s.projects[route.id]) actions.setGithubOpen(route.id);
-    else if (route?.kind === 'agents') {
-      actions.setTab('chats');
-      actions.setAgentsOpen(true, route.thread);
-    } else actions.closePanes();
+    showRoute(parseRoute(location.hash));
     opening = false;
     // A hash naming something this user cannot see gives way to the landing pane's.
     write(history.replaceState);
@@ -122,16 +115,17 @@ function ChatLayout() {
 
   useEffect(fitToVisualViewport, []);
   useEffect(followHash, []);
+  useEffect(() => (desktopApp ? followTabs() : undefined), []);
   // A card's status line follows its run from any page of its owner's (D-105).
   const runs = useAppState(runSignature);
   useEffect(() => void followRuns().catch(() => undefined), [runs]);
 
   return (
     <div
-      className={`layout ${activeId !== null || githubOpen !== null || agentsOpen || doc || board ? 'has-active' : ''} ${agentsOpen ? 'agents-open' : ''} ${sideHidden ? 'side-hidden' : ''} ${titleBar ? 'has-title-bar' : ''}`}
+      className={`layout ${activeId !== null || githubOpen !== null || agentsOpen || doc || board ? 'has-active' : ''} ${agentsOpen ? 'agents-open' : ''} ${sideHidden ? 'side-hidden' : ''} ${desktopApp ? 'has-title-bar' : ''}`}
       style={{ '--side-width': `${sideWidth}px` } as React.CSSProperties}
     >
-      {titleBar && <TitleBar onToggleSide={() => setSideHidden(!sideHidden)} />}
+      {desktopApp && <TitleBar mac={titleBar} onToggleSide={() => setSideHidden(!sideHidden)} />}
       <Rail onNotifications={() => setDialog({ kind: 'notifications' })} />
       <div className="frame">
         {/* Coding agents brings its own sidebar (D-103). */}

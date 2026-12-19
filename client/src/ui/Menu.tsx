@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type MouseEvent,
   type ReactNode,
   type Ref,
 } from 'react';
@@ -167,7 +168,7 @@ type ItemProps = {
   destructive?: boolean;
   /** Makes it a radio item; only MenuRadioItem sets it. */
   checked?: boolean;
-  onClick: () => void;
+  onClick: (event: MouseEvent) => void;
 };
 
 export function MenuItem({ label, icon, description, end, destructive, checked, onClick }: ItemProps) {
@@ -181,9 +182,9 @@ export function MenuItem({ label, icon, description, end, destructive, checked, 
       className={`${styles.item} ${destructive ? styles.destructive : ''}`}
       onMouseMove={focusSelf}
       // The trigger has the focus back before onClick runs, so a dialog it opens returns there.
-      onClick={() => {
+      onClick={(event) => {
         close();
-        onClick();
+        onClick(event);
       }}
     >
       {icon && <span className={styles.icon}>{icon}</span>}

@@ -75,17 +75,33 @@ test('the Dock badge follows the unread count in the page’s title and keeps it
 
 test('the menu keeps Close Window on macOS, DevTools and reload only for work on the app, and updates only when packaged', () => {
   const check = () => undefined;
+  const quit = () => undefined;
   const roles = (items: ReturnType<typeof menu>) => [...JSON.stringify(items).matchAll(/"role":"(\w+)"/g)].map((match) => match[1]);
-  // On macOS the File menu is Close Window, which Cmd+W presses; elsewhere it is Quit.
-  for (const mac of [true, false]) assert.ok(roles(menu(true, mac, check)).includes('fileMenu'), `mac ${mac}`);
-  assert.ok(roles(menu(true, true, check)).includes('appMenu'));
-  assert.ok(!roles(menu(true, false, check)).includes('appMenu'));
-  assert.ok(!roles(menu(true, true, check)).includes('toggleDevTools'), 'a packaged app offers no DevTools');
-  assert.ok(roles(menu(false, true, check)).includes('toggleDevTools'));
+  assert.ok(roles(menu(true, true, check, quit)).includes('close'));
+  assert.ok(roles(menu(true, true, check, quit)).includes('appMenu'));
+  assert.ok(!roles(menu(true, false, check, quit)).includes('appMenu'));
+  assert.ok(!roles(menu(true, true, check, quit)).includes('toggleDevTools'), 'a packaged app offers no DevTools');
+  assert.ok(roles(menu(false, true, check, quit)).includes('toggleDevTools'));
   // A packaged app has an update feed (R-084); a copy for work on the app has none.
   for (const mac of [true, false]) {
-    assert.ok(JSON.stringify(menu(true, mac, check)).includes('Check for Updates…'), `mac ${mac}`);
-    assert.ok(!JSON.stringify(menu(false, mac, check)).includes('Check for Updates…'), `mac ${mac}`);
+    assert.ok(JSON.stringify(menu(true, mac, check, quit)).includes('Check for Updates…'), `mac ${mac}`);
+    assert.ok(!JSON.stringify(menu(false, mac, check, quit)).includes('Check for Updates…'), `mac ${mac}`);
+  }
+});
+
+test('Cmd+W and Ctrl+W reach the page, which closes its tab, and Cmd+Q quits only through `quit`, which asks (R-113)', () => {
+  type Item = { role?: string; accelerator?: string; click?: () => void; submenu?: Item[] };
+  const all = (items: Item[]): Item[] => items.flatMap((item) => [item, ...all(item.submenu ?? [])]);
+  const quit = () => undefined;
+  for (const mac of [true, false]) {
+    const items = all(menu(true, mac, () => undefined, quit) as Item[]);
+    // Electron's own File menu and Quit take Cmd+W and Cmd+Q, and its Window menu closes on Ctrl+W off macOS.
+    for (const role of ['fileMenu', 'quit', ...(mac ? [] : ['windowMenu', 'close'])]) assert.ok(!items.some((item) => item.role === role), `${role}, mac ${mac}`);
+    assert.deepEqual(
+      items.flatMap((item) => item.accelerator ?? []),
+      mac ? ['CommandOrControl+Q', 'Shift+Command+W'] : ['CommandOrControl+Q'],
+    );
+    assert.equal(items.find((item) => item.accelerator === 'CommandOrControl+Q')?.click, quit);
   }
 });
 

@@ -20,25 +20,6 @@ Done when a page that receives a new GitHub card, or a run's report that its dra
 closed or was reverted, refreshes its pull requests at once, the way the refresh button does. Other
 changes, such as reviews and checks on a repository no team links, still wait for the timer.
 
-### R-113: Tabs for teams and sessions in the desktop app
-
-Status: Running. Asked for by the owner on 2026-12-19, who settled the sketch's questions.
-
-Why: a student runs several group projects and several agent sessions at once. The app shows one
-view, so going from a team's channel to a running session and back takes the rail, a sidebar and a
-search each time.
-
-Scope: in the desktop app only, a strip of tabs in the title bar on macOS and in the page's first
-row elsewhere. A tab holds one team or one coding-agent session; chats never open in tabs. A move
-to another team or session of the same kind changes the open tab, unless that one has a tab of its
-own, which it jumps to. A move to the other kind jumps to its tab or opens one. The + button and
-Cmd+T open a picker, and Cmd-click opens a team or a session in a new tab. Cmd+W closes the tab,
-Cmd+Q closes the window, and Quit stays in the app menu and the Dock. Tabs come back after a
-restart, per account.
-
-Done when the owner moves between two teams and two sessions by tab in the desktop app on macOS,
-closes the window with Cmd+Q, and finds the same tabs after a restart.
-
 ## Ready
 
 ### R-014: Cards for pasted pull request links
