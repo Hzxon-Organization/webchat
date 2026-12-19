@@ -577,7 +577,7 @@ function readCardAsk(raw: unknown): { card?: CardAskDTO } {
   return (card?.kind === 'R' || card?.kind === 'K' || card?.kind === 'D') && title !== undefined && body !== undefined ? { card: { kind: card.kind, title, body } } : {};
 }
 
-const EVENT_KINDS: ReadonlyArray<SessionEventDTO['kind']> = ['thinking', 'read', 'search', 'command', 'edit', 'tool', 'text', 'plan'];
+const EVENT_KINDS: ReadonlyArray<SessionEventDTO['kind']> = ['thinking', 'read', 'search', 'command', 'edit', 'tool', 'text', 'plan', 'task'];
 
 const readCommands = (raw: unknown) => (Array.isArray(raw) ? raw.filter((n): n is string => typeof n === 'string' && /^[\w:.-]{1,64}$/.test(n)).slice(0, 200) : undefined);
 
@@ -604,7 +604,8 @@ export function readAbout(raw: unknown): SessionAboutDTO | undefined {
   };
   const limits = windows(a.limits, (n) => n >= 0 && n <= 100);
   const ends = windows(a.ends, (n) => n > 0 && n < 1e11);
-  const about: SessionAboutDTO = { model: text(a.model), mode: text(a.mode), branch: text(a.branch), own: typeof a.own === 'boolean' ? a.own : undefined, plugins: count(a.plugins), skills: count(a.skills), hooks: count(a.hooks), mcp, context: count(a.context), window: count(a.window), limits, ends, commands };
+  const tasks = Array.isArray(a.tasks) ? a.tasks.filter((t): t is string => short(t, LIMITS.eventTitleLength) !== undefined).slice(0, 20) : undefined;
+  const about: SessionAboutDTO = { model: text(a.model), mode: text(a.mode), branch: text(a.branch), own: typeof a.own === 'boolean' ? a.own : undefined, plugins: count(a.plugins), skills: count(a.skills), hooks: count(a.hooks), mcp, context: count(a.context), window: count(a.window), limits, ends, commands, tasks, watch: short(a.watch, LIMITS.eventTitleLength) };
   return Object.fromEntries(Object.entries(about).filter(([, v]) => v !== undefined)) as SessionAboutDTO;
 }
 

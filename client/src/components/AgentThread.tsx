@@ -321,6 +321,8 @@ export function AgentThread({
     return events.length > 0 && <WorkedFor events={events} until={thread.messages[i]?.createdAt ?? events.at(-1)!.at} />;
   };
   const newest = steps.at(-1);
+  const tasks = thread.state === 'ended' ? undefined : thread.about?.tasks;
+  const watch = thread.state === 'draft' || thread.state === 'waiting' ? thread.about?.watch : undefined;
 
   const blocked = blockedBy(seat);
   let waiting: string;
@@ -500,6 +502,8 @@ export function AgentThread({
             {waiting}
           </p>
         )}
+        {!!tasks?.length && <SessionSteps events={[{ kind: 'task', title: '', label: 'Running in the background', detail: tasks.join('\n'), at: 0 }]} />}
+        {watch && <SessionSteps events={[{ kind: 'task', title: '', label: 'Watching the draft', detail: watch, at: 0 }]} />}
     </>
   );
   const foot = (

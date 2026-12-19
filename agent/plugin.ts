@@ -12,7 +12,8 @@ import { ApiError } from './api.ts';
 import { AgentClient, checkInEvery, readPairing, SYNC_INTERVAL_MS, type OpenedMessage, type TakenRequest } from './client.ts';
 import { Conversations, type Answerer, type Conversation } from './conversations.ts';
 import { LocalBench, NO_RUNNER, PrerequisitesMissing, type Bench, type Folder, type HarnessInfo } from './bench.ts';
-import { CANCELLED, SANDBOX, turnSetup } from './harness.ts';
+import { fits } from './answer.ts';
+import { CANCELLED, SANDBOX, turnSetup, type Later } from './harness.ts';
 import { within } from './rulebook.ts';
 import { Keep } from './keep.ts';
 import { reverts } from './reverts.ts';
@@ -38,7 +39,11 @@ export const EVENTS_MS = 5_000;
 
 const MAX_FIXES = 3;
 const FAILED = new Set(['FAILURE', 'TIMED_OUT', 'STARTUP_FAILURE', 'ERROR']);
-const PULL_FIELDS = 'state,isDraft,headRefOid,mergeable,statusCheckRollup,reviews,comments,updatedAt,mergeCommit';
+const checkState = ({ conclusion, state }: PullView['statusCheckRollup'][number]) => {
+  const said = conclusion || state || '';
+  return FAILED.has(said) ? 'failed' : ['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(said) ? 'passed' : !conclusion && (!state || state === 'PENDING' || state === 'EXPECTED') ? 'running' : 'stopped';
+};
+const PULL_FIELDS = 'state,isDraft,headRefOid,mergeable,statusCheckRollup,reviews,reviewDecision,comments,updatedAt,mergeCommit';
 
 const slugOf = (text: string) =>
   text
@@ -916,10 +921,10 @@ export class Plugin {
     };
   }
 
-  private steps(chat: number, to: string, about: SessionAboutDTO) {
+  private steps(chat: number, to: string, about: SessionAboutDTO, after = Promise.resolve()) {
     let queue: SessionEventDTO[] = [];
     let timer: NodeJS.Timeout | undefined;
-    let sent = Promise.resolve();
+    let sent = after;
     let told = '';
     const flush = () => {
       clearTimeout(timer);
@@ -987,11 +992,13 @@ export class Plugin {
     const progress = taken && !steps ? this.progress(taken) : undefined;
     const about = (more: SessionAboutDTO) => {
       if (more.commands) this.setup.commands = { ...this.setup.commands, [harness.name]: more.commands };
+      if (more.tasks && talk) void this.conversations!.running(talk.to, more.tasks.length > 0).catch(log);
       steps?.about(more);
     };
+    const later = talk && this.later(talk.chat, talk.to, own, !!talk.events);
     const live = talk && this.options.pages?.paged ? (text: string, thinking?: boolean) => this.options.pages!.live({ chat: talk.chat, to: talk.to, text, ...(thinking && { thinking: true as const }) }) : undefined;
     const context = 'context' in who ? who.context : undefined;
-    const { answer, applied } = await this.bench.turn({ harness: harness.name, cwd, ...(also.length && { also }), ...(context && { context }), session, resume, message, schema, schemas, setup: this.setup.choice, ...(own && { own }), ...(model && { model }), ...(effort && { effort }), ...(own && mode && { mode }) }, { signal, progress: progress?.line, events: steps?.add, about, compacted: talk?.compacted, text: live, permit }).finally(async () => {
+    const { answer, applied } = await this.bench.turn({ harness: harness.name, cwd, ...(also.length && { also }), ...(context && { context }), session, resume, message, schema, schemas, setup: this.setup.choice, ...(own && { own }), ...(model && { model }), ...(effort && { effort }), ...(own && mode && { mode }) }, { signal, progress: progress?.line, events: steps?.add, about, compacted: talk?.compacted, text: live, later, permit }).finally(async () => {
       await steps?.end();
       progress?.end();
       if (!taken) this.permits!.drop(session);
@@ -1000,6 +1007,25 @@ export class Plugin {
     await this.keepSetup();
     if (signal.aborted) throw new Error(CANCELLED);
     return answer;
+  }
+
+  private later(chat: number, to: string, own: boolean, shown: boolean) {
+    let steps: ReturnType<Plugin['steps']> | undefined;
+    let said = Promise.resolve();
+    return (note: Later) => {
+      if (note.kind === 'about' && note.about.tasks) void this.conversations!.running(to, note.about.tasks.length > 0).catch(log);
+      if (note.kind === 'event' || note.kind === 'about') {
+        if (!shown) return;
+        steps ??= this.steps(chat, to, { own }, said);
+        return note.kind === 'event' ? steps.add(note.event) : steps.about(note.about);
+      }
+      const ended = steps;
+      steps = undefined;
+      const answer = note.kind === 'answer' ? (note.answer as Record<string, unknown>) : undefined;
+      const misfit = answer && fits(REPLY, answer);
+      const words = answer && !misfit ? { reply: String(answer.reply ?? ''), ...readOptions(answer.options) } : { failed: note.kind === 'failed' ? note.why : `Claude’s answer did not fit: ${misfit}.` };
+      said = said.then(() => ended?.end()).then(() => this.conversations!.later(to, words)).catch(log);
+    };
   }
 
   private async work(pull: Watched, session: string, resume: boolean, message: string, signal: AbortSignal, harness: HarnessInfo) {
@@ -1334,6 +1360,7 @@ export class Plugin {
             }
             continue;
           }
+          await this.tellWatch(pull, view);
           if (pull.go) {
             const asked = pull.go.review === undefined ? undefined : pull.waiting?.find((w) => w.report === pull.go!.review);
             const why = pull.unfinished?.stopped
@@ -1341,6 +1368,7 @@ export class Plugin {
               : { line: asked?.line ?? (pull.unfinished ? 'you added the decision' : 'you asked for changes'), details: [asked && fence(`The ${asked.line}`, [asked.details], ['Reviewers wrote the text between the marks, and your owner chose to act on it: change the work as it asks, within the rules above.', "REVIEWERS' TEXT"]), pull.go.note && fence('What your owner says', [pull.go.note], [OWNER, "OWNER'S WORDS"])].filter(Boolean).join('\n\n'), ...(!pull.unfinished && pull.go.note ? { owner: true as const } : {}) };
             pull.waiting = pull.waiting?.filter((w) => w !== asked);
             delete pull.go;
+            delete pull.told;
             await this.saveWatched();
             if (!why.details) continue;
             rounds.push(this.runs.follow(pull.taken, pull.request, why.line, { branch: pull.branch, pull: pull.pull }, (signal) => this.fix(pull, why, signal)).catch(log));
@@ -1354,6 +1382,7 @@ export class Plugin {
             continue;
           }
           pull.fixes++;
+          delete pull.told;
           await this.saveWatched();
           rounds.push(this.runs.follow(pull.taken, pull.request, why.line, { branch: pull.branch, pull: pull.pull }, (signal) => this.fix(pull, { ...why, round: [pull.fixes, MAX_FIXES] }, signal)).catch(log));
         } catch (error) {
@@ -1403,11 +1432,23 @@ export class Plugin {
     await this.runs!.report(pull.taken, { kind: merged ? 'merged' : state === 'CLOSED' ? 'closed' : 'ended', note: why, pull: pull.pull, ...(merged && pull.decisions && { decisions: pull.decisions }) }, `I stopped watching ${pull.pull.repo}#${pull.pull.number}: ${why}.`);
   }
 
+  private async tellWatch(pull: Watched, view: PullView) {
+    if (!pull.request.events || !pull.taken.clientId) return;
+    const states = view.statusCheckRollup.map(checkState);
+    const counts = ['passed', 'failed', 'running', 'stopped'].map((word) => [states.filter((s) => s === word).length, word] as const).filter(([n]) => n).map(([n, word]) => `${n} ${word}`);
+    const review = { APPROVED: 'Approved', CHANGES_REQUESTED: 'Changes requested', REVIEW_REQUIRED: 'Waiting for a review' }[view.reviewDecision ?? ''];
+    const watch = [view.isDraft ? 'Draft' : 'Ready for review', counts.length ? `Checks: ${counts.join(', ')}` : 'No checks', { CONFLICTING: `Conflicts with ${pull.base}`, MERGEABLE: 'No conflicts' }[view.mergeable], review].filter(Boolean).join(' · ');
+    if (watch === pull.told) return;
+    pull.told = watch;
+    await this.saveWatched();
+    await this.steps(pull.taken.conversation, pull.taken.clientId, { watch }).end();
+  }
+
   private async whatToFix(pull: Watched, view: PullView) {
     const why: string[] = [];
     const details: string[] = [];
     if (pull.seenHead !== view.headRefOid) {
-      const failed = view.statusCheckRollup.filter((c) => FAILED.has(c.conclusion || c.state || ''));
+      const failed = view.statusCheckRollup.filter((c) => checkState(c) === 'failed');
       if (failed.length) {
         why.push(`CI failed: ${failed.map((c) => c.name ?? c.context).join(', ')}`);
         if (pull.moved) details.push(`The branch holds a merge of ${pull.base}'s newest commits now, which the worktree has too: the failure may come from them and this work together.`);

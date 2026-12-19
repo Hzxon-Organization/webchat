@@ -36,6 +36,7 @@ docs/decisions.md that explains it.
 - A session's steps reach its owner only when its signed prompt, or a card's signed request, says `events`. Runner steps cross the socket as data, through `readEvents` (R-072).
 - A signed `card` mark asks for one new draft, or none when the check finds a duplicate or conflict, fenced as the owner's words; the agent keeps only that draft (R-071). On a conflict it asks whether the card changes it, and a yes puts a `Changes:` line in the draft (D-239).
 - What a session runs with travels as the sealed `about` of its `events` messages. The runner's parts cross the socket as data, through `readAbout` (R-072).
+- An answer from a turn Claude Code started on its own posts only through `Conversations.later`, after the steps it follows, and only in a conversation that has not ended. Stop with no owner's turn running ends the session (D-248).
 - The runner rechecks a signed `model` and `effort` against `offers()`. A signed `mode` counts only in own setup; a restricted run keeps WebChat's mode (D-115, R-072).
 - Pages show controls only with `AGENT_LEVEL.controls`, and the mode only with `AGENT_LEVEL.switches`. Pages offer no restricted setup, and show where a session ran only from its `about` (R-072, D-162, D-165).
 - A hand over takes two signed replies: one naming the harness, then one carrying the summary as the owner edited it. A card run and its fix rounds never hand over (D-156).

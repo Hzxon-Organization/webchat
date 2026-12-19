@@ -58,5 +58,6 @@ docs/decisions.md that explains it.
 - A talk-only turn runs in an empty folder the runner makes for it and removes after, never one of the owner's, and its process ends with it (D-169, R-079).
 - The usage chip's share and the limit bars come only from `claudeAbout` reading `unifiedWindows` of Claude Code's `rate_limit_event` (`utilization`, `resetsAt`, and `seven_day_overage_included` for the Fable row), which its docs leave out; check that line again after a Claude Code update. The context size comes from the `result` line's `modelUsage` `contextWindow` (D-190, K-101).
 - `--chrome` goes only on the own-setup path of `claudeArgs`, never on a restricted or talk-only turn (D-174).
+- A turn Claude Code starts on its own is told apart only by its `result` line's `origin.kind` `task-notification` (the Agent SDK's `SDKMessageOrigin`); check that line again after a Claude Code update. Its steps, `about` and answer go only to `Turn.later`, never to the owner's turn, and cross the socket as data through `readLater` (D-248).
 - Codex and ACP are never told `acceptForSession`, an amendment or `allow_always` (D-120).
 - The usage chip reads `unifiedWindows` from Claude Code's `rate_limit_event`, which its docs leave out. Keep `noteLimitsGone` when you touch the reader, and prefer the SDK's `usage_report` once it is stable and arrives without a prompt (D-190, K-101).

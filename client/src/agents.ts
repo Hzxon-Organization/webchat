@@ -197,6 +197,7 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
       if (ahead.run?.kind === 'note' && ahead.run.more) thread.messages[thread.messages.length - 1] = { ...message, text: ahead.text + message.text };
       else thread.messages.push(message);
       if (run.kind === 'done') drafted.add(thread);
+      if (run.kind === 'fixing') delete thread.about?.watch;
       let state = RUN_STATE[run.kind];
       if (run.kind === 'failed' && drafted.has(thread)) state = 'draft';
       if (fromMe && pending[message.clientId ?? ''] === 'failed') state = 'unsent';
@@ -216,6 +217,7 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
       if (thread && message.senderId === agentId) {
         (thread.steps ??= []).push({ id: message.id, at: message.createdAt, events: prompt.events });
         if (prompt.about) thread.about = { ...thread.about, ...prompt.about };
+        if (prompt.events.length && thread.kind === 'question' && (thread.state === 'answered' || thread.state === 'failed')) thread.state = 'working';
       }
       continue;
     }
@@ -224,7 +226,7 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
     if (!thread || message.senderId !== (fromMe ? meId : agentId)) continue;
     const previous = thread.messages.at(-1)!;
     const part = (m: ChatMessage) => m.prompt?.kind === 'answer' && !m.prompt.card;
-    if (part(message) && part(previous)) thread.messages[thread.messages.length - 1] = { ...previous, text: previous.text + message.text, prompt: message.prompt };
+    if (part(message) && part(previous) && thread.state !== 'working') thread.messages[thread.messages.length - 1] = { ...previous, text: previous.text + message.text, prompt: message.prompt };
     else thread.messages.push(message);
     thread.last = Math.max(thread.last, message.createdAt);
     if (prompt.kind === 'reply' && prompt.handover?.summary !== undefined) {
