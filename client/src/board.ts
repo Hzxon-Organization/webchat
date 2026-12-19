@@ -153,11 +153,16 @@ export function withChecked(title: string, body: string, draft: Pick<CardDraftDT
 /**
  * Why a new card's Done must wait, or undefined once a clear check holds: `checkBlock` of the card as
  * the form would save it, with the draft's check only while the fields still read as the agent drafted them (D-194).
+ * `replied` says the session has answered. A check that finds an overlap drafts nothing (#546), and a draft
+ * whose verdict named only ids the brief did not hold loses it in `draftOf`, so either way only its reply says why.
  */
-export function newCardBlock(kind: CardKind, title: string, body: string, draft?: CardDraftDTO) {
+export function newCardBlock(kind: CardKind, title: string, body: string, draft?: CardDraftDTO, replied = false) {
   const [t, b] = [title.trim(), body.trim()];
   const read = draft && draft.title.trim() === t && draft.body.trim() === b;
-  return checkBlock(parseCard({ id: '', text: cardText(`${kind}-1`, t, NEW_STATUS[kind], read ? withChecked(t, b, draft) : b), pos: 0, failed: false }));
+  const block = checkBlock(parseCard({ id: '', text: cardText(`${kind}-1`, t, NEW_STATUS[kind], read ? withChecked(t, b, draft) : b), pos: 0, failed: false }));
+  return block && replied && !draft?.verdict
+    ? 'Your agent has not cleared this card yet. Its last reply says what stands in the way: answer it there, or change the card.'
+    : block;
 }
 
 /** A card body with a line naming the session it was drafted in, by its prompt's client id, which only its owner's pane opens (R-071). */

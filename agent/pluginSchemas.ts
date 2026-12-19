@@ -27,7 +27,7 @@ export const DRAFTS = {
       body: { type: 'string', description: 'What goes under the title and the status line, in Markdown, shaped like the cards on the board.' },
       replaces: { type: 'string', description: 'The card or decision your draft changes, such as K-12 or D-3. Leave it out for a new one.' },
       sources: SOURCES,
-      verdict: { type: 'string', enum: [...VERDICTS], description: 'clear when the draft repeats and goes against nothing; otherwise list each card, decision, pull request or file of the code in related.' },
+      verdict: { type: 'string', enum: [...VERDICTS], description: 'clear when the draft repeats nothing and goes against nothing but what its Changes: line names; otherwise list each card, decision, pull request or file of the code in related.' },
       after: { type: 'string', description: 'For the second card of a split: the title of the contract card you drafted before it.' },
       related: {
         type: 'array',

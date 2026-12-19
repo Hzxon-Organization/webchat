@@ -53,6 +53,7 @@ docs/decisions.md that explains it.
 - A check's text is `sourcesLine`'s, from the answer's `sources`; the page groups it with `readSources` and shows any other text as written (D-221).
 - A card's check holds only while `checkHash` of its title and body matches its Checked line; only `withChecked` writes that line, and only for a draft with a verdict (D-175).
 - A card goes on through `addCard`, is picked or taken, or runs only while `checkBlock` finds a clear check that holds; the agent's `cardRefusal` checks it too, and nothing overrides it (D-194).
+- A card's `Changes:` line names what it means to change, and a check counts no conflict with it. Code that does otherwise is the work; a decision only a repository file holds is related by its path (D-239).
 - Nothing writes a board into a repository. The Pull requests page and `webchat-agent card` find a team's board through the repositories the team links, never a `repo` in a sealed title (D-191, D-050).
 - `copyOf` in `shared/board.ts` is only Copy as Markdown (D-191).
 - A run's brief shows every line of `written` the agent reads: Preview prints each link's address (`Markdown`'s `urls`) and the Checked, review and Session lines, whatever the board hides; Source shows the raw text whose hash Start signs (D-105).
