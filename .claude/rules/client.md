@@ -158,3 +158,4 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - Cmd+T and the + button open `Launcher`, never a menu; while it is open it takes Cmd+1 to Cmd+9 and Cmd+T, and prevents their default, which the tab keys skip (D-243).
 - The Ask your agent form starts with a team or text only through `actions.startSession`. Every other way into the Coding agents pane clears `agentStart`, so the launcher's text is sent at most once (D-243).
 - The All tabs button keeps its room while hidden: a button that took room only once the tabs overflowed would keep them overflowing. A closed tab is kept, with its history, only until the page goes (D-241).
+- A session's code comes only from `sessionCodes`. A new question or card run seals its `next` in the prompt or request, and nothing rewrites a sealed code (D-246).

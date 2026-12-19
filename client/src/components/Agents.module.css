@@ -1,4 +1,9 @@
 @layer app {
+  .code {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
   .settledGroup {
     display: flex;
     flex-direction: column;

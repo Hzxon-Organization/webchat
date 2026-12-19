@@ -1,0 +1,9 @@
+@layer app {
+  .warning {
+    margin: 0 8px 4px;
+  }
+
+  .warning > button:first-child > svg {
+    color: var(--warn);
+  }
+}

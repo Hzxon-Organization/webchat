@@ -30,10 +30,12 @@ import { pickInTabs, showRoute, teamRoute } from './Tabs';
 import { ContextDialog } from './ContextDialog';
 import { formatListTime } from './format';
 import {
+  AlertIcon,
   BellIcon,
   BellOffIcon,
   BoardIcon,
   ChatIcon,
+  CloseIcon,
   DownIcon,
   FileIcon,
   FolderIcon,
@@ -52,6 +54,7 @@ import {
   UsersIcon,
 } from './icons';
 import { receiptState } from './receipts';
+import styles from './Sidebar.module.css';
 import { confirmAction } from './ConfirmHost';
 
 interface SidebarProps {
@@ -407,6 +410,7 @@ function ProjectSide(props: SideProps) {
   const projects = useAppState((s) => s.projects);
   const conversations = useAppState((s) => s.conversations);
   const githubApp = useAppState((s) => s.github?.appConfigured ?? false);
+  const [contextOpen, setContextOpen] = useState(false);
 
   const pick = (id: number) => {
     setPicked(id);
@@ -471,9 +475,10 @@ function ProjectSide(props: SideProps) {
           <MenuDivider />
           <MenuItem label="New team" icon={<PlusIcon />} onClick={onNewProject} />
           <MenuDivider />
-          <MenuItem label={`${project.name} settings`} icon={<GearIcon />} onClick={() => onMembers(project.id)} />
           {githubApp && <MenuItem label="GitHub repositories" icon={<GithubIcon />} onClick={() => onRepos(project.id)} />}
+          <MenuItem label="Context" icon={<FolderIcon />} onClick={() => setContextOpen(true)} />
         </Menu>
+        {contextOpen && <ContextDialog projectId={project.id} onClose={() => setContextOpen(false)} />}
         <SearchButton label="Search this team" onClick={onSearch} />
       </header>
       {banners}
@@ -512,7 +517,6 @@ function ProjectList(props: {
   const generalId = useAppState((s) => generalOf(s, project.id)?.id);
   const owner = project.ownerId === meId;
   const q = query.trim().toLowerCase();
-  const [contextOpen, setContextOpen] = useState(false);
   const configured = github?.configured ?? false;
 
   useEffect(() => {
@@ -572,11 +576,6 @@ function ProjectList(props: {
               {reviews > 0 && <span className="side-note">{reviews}</span>}
             </button>
           )}
-          <button type="button" className="side-row" onClick={() => setContextOpen(true)}>
-            <FolderIcon width={18} height={18} />
-            <span className="side-label">Context</span>
-          </button>
-          {contextOpen && <ContextDialog projectId={project.id} onClose={() => setContextOpen(false)} />}
         </>
       )}
       <div className="side-heading">
@@ -745,26 +744,28 @@ function AlertSetupBanner({ onOpen }: { onOpen: () => void }) {
   const text = push && shownWarning(notificationWarning(push, bark), closed);
   if (text) {
     return (
-      <Banner
-        key={text}
-        status="warning"
-        container="section"
-        title={text}
-        endContent={
-          <button type="button" className="btn btn-secondary sm" onClick={onOpen}>
-            Set up
-          </button>
-        }
-        dismissLabel="Hide this warning"
-        onDismiss={() => {
-          setClosed(text);
-          try {
-            localStorage.setItem(CLOSED_WARNING_KEY, text);
-          } catch {
-            // A private window shows it again on the next load; the account's dot stays either way.
-          }
-        }}
-      />
+      <section className={`side-item ${styles.warning}`}>
+        <button type="button" className="side-row" title={text} onClick={onOpen}>
+          <AlertIcon width={18} height={18} />
+          <span className="side-label">{text}</span>
+        </button>
+        <button
+          type="button"
+          className="btn btn-icon sm"
+          aria-label="Hide this warning"
+          title="Hide this warning"
+          onClick={() => {
+            setClosed(text);
+            try {
+              localStorage.setItem(CLOSED_WARNING_KEY, text);
+            } catch {
+              // A private window shows it again on the next load; the account's dot stays either way.
+            }
+          }}
+        >
+          <CloseIcon width={16} height={16} />
+        </button>
+      </section>
     );
   }
   return null;
