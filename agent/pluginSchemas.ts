@@ -88,7 +88,7 @@ export const REPLY = {
   type: 'object',
   properties: {
     reply: { type: 'string', description: 'Your answer to your owner, in Markdown.' },
-    options: { ...OPTIONS, description: `Only when your reply ends with a question to your owner: ${OPTIONS.description}` },
+    options: { ...OPTIONS, description: `Only when you cannot go on until your owner picks between concrete choices, never for an open offer such as "What would you like to look at?": ${OPTIONS.description}` },
     drafts: { ...DRAFTS, description: 'Only when your owner asks you to draft a board card or decision, or a change to one: at most a card and the decision it needs, or a contract card and the card after it.' },
     ...READ,
   },
