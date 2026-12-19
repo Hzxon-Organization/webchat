@@ -1105,7 +1105,7 @@ sidebars are a shade darker than the pane, and in dark mode the frame is a step 
 window. Every corner is `--radius` (6px) for controls and small surfaces, or `--radius-lg` (12px) for large
 ones: lanes, cards, groups, menus, sheets and bubbles. Smaller steps use `calc` on the token. A
 circle or a pill is `50%` or `999px`. Only the chat composer's own radii stay raw (28px, and 23px
-and 20px in the agents' box), since the shape follows its height (#295). Messages and composer keep an 860px column. Fonts are the system's. The
+and 20px in the agents' box), since the shape follows its height (#295). Messages and composer keep an 860px column unless Chat width widens it (D-248). Fonts are the system's. The
 variables live in `client/src/styles/base.css`. Why: the old look said consumer messenger, and cool
 gray and indigo read as a generic dashboard.
 
@@ -3602,15 +3602,16 @@ Instead of: merging the groups in `threadGroup`, which tests and other callers r
 
 ### D-248: Appearance is set per device, in one Settings dialog
 
-Status: Accepted 2026-12-20 in #617, for R-124. It changes D-083's one accent.
+Status: Accepted 2026-12-20 in #617, for R-124. It changes D-083's one accent and 860px column.
 
 The account menu opens Settings: Appearance, Notifications and Account, and rows that open Agent
-settings and Pull request alerts. Appearance holds the theme, five accents, text size, density and
-reduce motion. `appearance.ts` keeps each choice in localStorage and sets it on `<html>` as a data
-attribute. An accent's rule in `base.css` matches any element, so a swatch shows its own accent.
-Font sizes are in `rem`, and Text size sets the root to 93.75% or 112.5%. Compact tightens the
-sidebar rows and message bubbles. Reduce motion cuts animations and transitions to 1ms, so their end
-events still fire. Why: the theme sat alone in a menu, and one place keeps settings findable as they
-grow. Cost: a choice does not follow the account to another device.
+settings and Pull request alerts. Appearance holds the color scheme, five accent themes, contrast,
+chat width, density, reduce motion, the interface font and size, the code font and size, and word
+wrap. `appearance.ts` keeps each choice in localStorage and sets it on `<html>`. A palette or accent
+in `base.css` applies to any element that names it, so a card previews its own scheme. Font sizes
+are in `rem`, so the interface size scales the root. Contrast mixes `--text` into `--line` and
+`--muted`. Fonts stay the system's. Why: the theme sat alone in a menu, and one place keeps
+settings findable as they grow. Cost: a choice does not follow the account to another device.
 Instead of: keeping them on the account, which needs a migration and a change to the sync
-fingerprint; and CSS `zoom` for text, which scales every box and the positions menus measure.
+fingerprint; CSS `zoom` for text, which scales every box and the positions menus measure; and
+custom themes, which need a color editor and contrast checks.

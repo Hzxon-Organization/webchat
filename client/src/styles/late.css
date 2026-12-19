@@ -18,7 +18,9 @@
   margin: 2px 0;
   padding: 8px 10px;
   overflow-x: auto;
-  white-space: pre;
+  font-size: var(--code-size, 0.9em);
+  white-space: var(--code-wrap, pre);
+  overflow-wrap: anywhere;
 }
 
 .tray-any {
