@@ -1094,10 +1094,11 @@ Docs. Status is wording, not a field, so an unknown status sorts with the open i
 
 ### D-083: A work tool's palette and type
 
-Status: Accepted 2026-11-04 in #77 (R-022), the first step of the rebrand. Changed in #252 for Astryx (D-129), which left in #388 (D-181). Changed in #254 to warm neutrals. Changed in #310: the icons follow the accent, and the chat's composer and bubbles have rounder corners (#295). Changed in #403: the frame's panes split by tone, not lines. Changed in #509 (K-94): a second corner token. Changed in #617 (D-248): other accents on the device.
+Status: Accepted 2026-11-04 in #77 (R-022), the first step of the rebrand. Changed in #252 for Astryx (D-129), which left in #388 (D-181). Changed in #254 to warm neutrals. Changed in #310: the icons follow the accent, and the chat's composer and bubbles have rounder corners (#295). Changed in #403: the frame's panes split by tone, not lines. Changed in #509 (K-94): a second corner token. Changed in #615: a warmer success green. Changed in #617 (D-248): other accents on the device.
 
 One accent, orange unless Settings picks another (D-248), `#c2410c` light and `#f97a3d` dark, on warm neutrals: off-white with a hint of
-yellow, and a warm near black. Success has its own green, `--ok`. The sidebar sets `--panel`,
+yellow, and a warm near black. Success has its own green, `--ok`: a true green at the accent's
+lightness, `#1d7d3e` light and `#5bbd74` dark, since a teal sat cold on the yellow neutrals. The sidebar sets `--panel`,
 `--panel-2` and `--hover`. Panels are flat, a 1px line with no shadow; only dialogs, toasts and the
 reaction tray cast one. Inside the app's frame, the sidebars and the pane meet without a line: the
 sidebars are a shade darker than the pane, and in dark mode the frame is a step lighter than the

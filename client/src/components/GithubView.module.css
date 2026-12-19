@@ -45,7 +45,7 @@
     cursor: pointer;
   }
 
-  /* Each group's colour, for its count and its lamp. */
+  /* Each group's colour, for its lamp. */
   [data-group] {
     --tone: var(--text);
   }
@@ -63,7 +63,7 @@
   }
 
   .signal strong {
-    color: var(--tone);
+    color: var(--text);
     font-size: 1.5rem;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
