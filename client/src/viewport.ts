@@ -10,6 +10,7 @@ export function fitToVisualViewport(): () => void {
   const viewport = window.visualViewport;
   if (!viewport) return () => undefined;
   const root = document.documentElement;
+  const keyboardOpen = () => viewport.height < root.clientHeight - 100;
 
   // Safari animates its scroll to the focused field, and resetting the scroll midway made the page
   // drop and slide back up. So a field that takes the focus while the keyboard is closed is moved
@@ -24,8 +25,7 @@ export function fitToVisualViewport(): () => void {
   };
   const lift = (event: FocusEvent) => {
     const field = event.target;
-    const keyboardOpen = viewport.height < root.clientHeight - 100;
-    if (!(field instanceof HTMLElement) || !field.matches(TYPING_FIELDS) || keyboardOpen) return;
+    if (!(field instanceof HTMLElement) || !field.matches(TYPING_FIELDS) || keyboardOpen()) return;
     if (!window.matchMedia('(hover: none)').matches) return;
     putBack();
     lifted = field;
@@ -37,9 +37,11 @@ export function fitToVisualViewport(): () => void {
     putBack();
     if (viewport.scale > 1.01) {
       root.style.removeProperty('--visible-height');
+      root.classList.remove('keyboard-open');
       return;
     }
     root.style.setProperty('--visible-height', `${viewport.height}px`);
+    root.classList.toggle('keyboard-open', keyboardOpen());
     if (window.scrollX !== 0 || window.scrollY !== 0) window.scrollTo(0, 0);
   };
 
@@ -55,5 +57,6 @@ export function fitToVisualViewport(): () => void {
     window.removeEventListener('scroll', fit);
     putBack();
     root.style.removeProperty('--visible-height');
+    root.classList.remove('keyboard-open');
   };
 }
