@@ -3600,17 +3600,17 @@ owner and what just finished are the sessions they open first. Cost: Done has no
 for waiting sessions, so only the icon and label tell them apart.
 Instead of: merging the groups in `threadGroup`, which tests and other callers read apart.
 
-### D-249: The desktop window opens across the screen behind an ASCII splash
+### D-249: The desktop window opens across the screen behind an ASCII warp jump
 
-Status: Accepted 2026-12-20.
+Status: Accepted 2026-12-20 in #618.
 
 The window opens on the primary display's work area, every time, so it spans the screen's width
 without going full screen; the app no longer keeps the size it closed at. A window built to show
 lays `splashPage` from `desktop/splash.ts` over the page in a `WebContentsView`, while the page
-loads under it. Grey ASCII dots fly in from every edge, gather into the chat bubble, sharpen into
-`@` and turn orange over 2.5 s. Once the page has loaded, `leave()` fades the splash and the view
-goes. A hidden window gets none, and Reduce Motion shows the last frame. Why: the owner chose this
-from three mockups, and dropped a stormy version with lightning flashes as too harsh on the eyes.
-Cost: every visible start waits at least 2.95 s before the page shows, and the splash draws in a
-second renderer while the page loads. Instead of: a splash window of its own, which would open and
-close a second window.
+loads under it. ASCII stars stretch into streaks as the warp starts, the chat bubble's dots shoot
+in from the edges, and it turns orange by 1.05 s. The warp runs until the page has loaded; then
+`leave()` brakes it and fades the splash in 0.45 s. A hidden window gets none, and Reduce Motion
+shows the still logo. Why: the owner wants the start to feel fast; a slow gather and a storm with
+flashes were dropped. Cost: every visible start shows the page at least 1.5 s after it opens, and
+the splash draws in a second renderer while the page loads.
+Instead of: a splash window of its own, which would open and close a second window.
