@@ -3529,6 +3529,18 @@ The notifications warning is one line that opens the bell's dialog and closes wi
 account's dot stays. Why: members opened from three places, the header showed five icons of equal
 weight, and the warning filled the top of the sidebar. Cost: Mute and the security codes take two
 clicks, and Context is out of sight until the team menu opens.
+### D-244: A card's peek offers one step at a time
+
+Status: Accepted 2026-12-19 in #605, for R-117.
+
+The peek shows the card's next step as its one button, with its hint. A move that is open but not
+next sits under a More menu beside it, and a closed move shows no button. When no step is open, one
+line says what each closed move waits for. Reviews and a clear check are rows of the card's facts.
+The check keeps its panel only while it asks for something: no check yet, a card changed since its
+check, or a finding. A card's face shows its owner only when the board's cards have two owners or
+more. Why: greyed buttons stood beside the one a person could press, and a clear check took a
+panel. Cost: a side move, such as Mark ready from In review, takes two clicks.
+Instead of: renaming `Idea` and `Open` to Inbox in a card's text, which is the board's format.
 ### D-243: Cmd+T opens a launcher bar
 
 Status: Accepted 2026-12-19 in #601.
