@@ -23,14 +23,14 @@ import {
   sessionCodes,
   type Thread,
 } from '../agents';
-import { askAgent, loadChat, loadOlder, noteLink, saveDraft } from '../chat';
+import { askAgent, loadChat, loadOlder, noteLink, noteSettled, saveDraft } from '../chat';
 import type { ChatConversation } from '../e2ee/keyring';
 import type { Attachment } from '../files';
 import { useLinkedRepos } from '../linkedRepos';
 import { actions, useAppState, type Start } from '../store';
 import { Banner } from '../ui/Banner';
 import { IconButton } from '../ui/IconButton';
-import { BackIcon, CloseIcon, FolderIcon, NewChatIcon, PanelRightIcon, PlusIcon, SearchIcon, UsersIcon, DownIcon, BoardIcon } from './icons';
+import { BackIcon, CheckIcon, CloseIcon, ResetIcon, FolderIcon, NewChatIcon, PanelRightIcon, PlusIcon, SearchIcon, UsersIcon, DownIcon, BoardIcon } from './icons';
 import styles from './Agents.module.css';
 import { AgentBrief } from './AgentBrief';
 import { Avatar, ProjectTile } from './Avatar';
@@ -302,6 +302,8 @@ function AgentsSidebar({
     groups[group].push(t);
   }
   const [settledOpen, setSettledOpen] = useState(false);
+  const [swiped, setSwiped] = useState<string | null>(null);
+  const touch = useRef({ x: 0, y: 0 });
 
   const awake = agents.some((a) => a.online);
   const status =
@@ -313,12 +315,12 @@ function AgentsSidebar({
           ? STARTING
           : asleep(Math.max(0, ...agents.map((a) => a.lastSeen ?? 0)) || null);
 
-  const row = (t: Thread, start?: ReactNode, end?: ReactNode) => {
+  const row = (t: Thread, start?: ReactNode, end?: ReactNode, settle?: boolean) => {
     const pull = pullOf(t);
     const home = homes.get(t.root)!;
     const team = home.startsWith('t:') ? projects[Number(home.slice(2))] : undefined;
     const folder = home.startsWith('f:') ? folderProjects.find((w) => `f:${w.id}` === home) : undefined;
-    return (
+    const button = (
       <button
         key={t.root}
         type="button"
@@ -333,6 +335,31 @@ function AgentsSidebar({
         </span>
         {end ?? (pull && <PullMark pull={pull} />)}
       </button>
+    );
+    if (settle === undefined) return button;
+    const title = codeTitle(codes?.get(t.root), t);
+    return (
+      <div
+        key={t.root}
+        className={styles.settleRow}
+        data-swiped={swiped === t.root || undefined}
+        onTouchStart={(e) => (touch.current = { x: e.touches[0]!.clientX, y: e.touches[0]!.clientY })}
+        onTouchEnd={(e) => {
+          const dx = e.changedTouches[0]!.clientX - touch.current.x;
+          if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(e.changedTouches[0]!.clientY - touch.current.y)) return;
+          e.preventDefault();
+          setSwiped(dx < 0 ? t.root : null);
+        }}
+      >
+        {button}
+        <IconButton
+          variant="ghost"
+          size="sm"
+          label={`${settle ? 'Settle' : 'Unsettle'} ${title}`}
+          icon={settle ? <CheckIcon width={16} height={16} /> : <ResetIcon width={16} height={16} />}
+          onClick={() => (setSwiped(null), void noteSettled(t.conversationId, t.root, title, settle))}
+        />
+      </div>
     );
   };
 
@@ -413,9 +440,9 @@ function AgentsSidebar({
         {groups.waiting.length + groups.done.length > 0 && (
           <>
             <h3 className="agents-side-h">Done</h3>
-            {groups.waiting.map((t) => row(t, <AskIcon />, <span className="agents-row-end is-warn">{THREAD_STATE[t.state].label}</span>))}
+            {groups.waiting.map((t) => row(t, <AskIcon />, <span className="agents-row-end is-warn">{THREAD_STATE[t.state].label}</span>, true))}
             {/* An answer needs no word; a draft or a failure says which it is, unless its pull request's mark does. */}
-            {groups.done.map((t) => row(t, undefined, t.state !== 'answered' && !pullOf(t) ? <span className="agents-row-end">{THREAD_STATE[t.state].label}</span> : undefined))}
+            {groups.done.map((t) => row(t, undefined, t.state !== 'answered' && !pullOf(t) ? <span className="agents-row-end">{THREAD_STATE[t.state].label}</span> : undefined, true))}
           </>
         )}
         {groups.working.length > 0 && (
@@ -437,7 +464,7 @@ function AgentsSidebar({
               {groups.settled.length}
               <DownIcon width={14} height={14} />
             </button>
-            {(settledOpen || q) && groups.settled.map((t) => row(t))}
+            {(settledOpen || q) && groups.settled.map((t) => row(t, undefined, undefined, false))}
           </div>
         )}
       </div>
