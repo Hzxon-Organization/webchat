@@ -10,7 +10,6 @@ export function docsQueries(sql: Sql, { docs, keyRefusal }: Helpers) {
     docFor: async (userId: number, docId: string) => (await docs(userId, docId))[0],
     getDoc: (docId: string) => one(sql.query<DocRow>('SELECT * FROM webchat.docs WHERE id = $1', [docId])),
 
-    /** Stores a new doc with its title and first sections. Null once stored, else why not. */
     createDoc(docId: string, conversationId: number, userId: number, revisions: Array<{ section: string; envelope: EnvelopeDTO }>) {
       return sql.transaction(async (tx): Promise<KeyRefusal | 'id_taken' | null> => {
         const refused = await keyRefusal(tx, conversationId, userId, revisions.map((r) => r.envelope.kid));
@@ -33,7 +32,6 @@ export function docsQueries(sql: Sql, { docs, keyRefusal }: Helpers) {
       });
     },
 
-    /** The newest revision of each section of a doc, the title among them. */
     docSections: async (docId: string) =>
       (
         await sql.query<DocRevisionRow>(
@@ -42,7 +40,6 @@ export function docsQueries(sql: Sql, { docs, keyRefusal }: Helpers) {
         )
       ).map(toDocRevisionDTO),
 
-    /** Each section's oldest revision and each author's newest of it, in id order: a card's opener and its members' words. */
     docWords: async (docId: string) =>
       (
         await sql.query<DocRevisionRow>(
@@ -53,7 +50,6 @@ export function docsQueries(sql: Sql, { docs, keyRefusal }: Helpers) {
         )
       ).map(toDocRevisionDTO),
 
-    /** A section's revisions, newest first. */
     sectionHistory: async (docId: string, section: string) =>
       (
         await sql.query<DocRevisionRow>(
@@ -62,11 +58,6 @@ export function docsQueries(sql: Sql, { docs, keyRefusal }: Helpers) {
         )
       ).map(toDocRevisionDTO),
 
-    /**
-     * Locks a section for this user, or keeps the lock they hold, and returns who holds it now: this
-     * user, or someone else whose lock has not run out. A lock that ran out, as a closed tab leaves
-     * it, ended its editing session, so the next session's first save adds a revision.
-     */
     lockSection: async (docId: string, section: string, userId: number) => {
       const now = Date.now();
       const row = await one(
@@ -89,7 +80,6 @@ export function docsQueries(sql: Sql, { docs, keyRefusal }: Helpers) {
     unlockSection: async (docId: string, section: string, userId: number) => {
       await sql.query('DELETE FROM webchat.doc_locks WHERE doc_id = $1 AND section = $2 AND user_id = $3', [docId, section, userId]);
     },
-    /** Keeps the lock of the section a tab is editing, while its user is still in the doc's chat. */
     renewSectionLock: async (userId: number, docId: string, section: string) => {
       await sql.query(
         `UPDATE webchat.doc_locks l SET expires_at = $4
@@ -100,11 +90,6 @@ export function docsQueries(sql: Sql, { docs, keyRefusal }: Helpers) {
       );
     },
 
-    /**
-     * Saves a section for the holder of its lock. The editing session's first save adds a revision,
-     * and later ones replace it, so the history keeps one revision per session. Null without the lock, and
-     * the refusal when the chat's key or members changed since the route checked them.
-     */
     saveSection(docId: string, conversationId: number, section: string, userId: number, envelope: EnvelopeDTO) {
       return sql.transaction(async (tx): Promise<DocRevisionDTO | KeyRefusal | null> => {
         const refused = await keyRefusal(tx, conversationId, userId, [envelope.kid]);

@@ -52,7 +52,6 @@ export default function connectTests(w: World) {
       failures.push(...asks.filter((c) => c.ask?.step === 'failed').map((c) => c.text));
       return asks.filter((c) => c.ask?.step !== 'failed');
     };
-    // What a person types in the folder, then the serving agent's tick: the request Alice sees, and its client id.
     const ask = async () => {
       assert.match(await terminal.requestConnect(folder, 'acme/app'), /Asked your agent's owner to connect acme\/app/);
       await plugin.sendAsks();
@@ -72,8 +71,6 @@ export default function connectTests(w: World) {
       assert.deepEqual(plugin.client!.repos, [], why);
     };
 
-    // The real command, typed in a terminal, files a request and returns: nothing changes.
-    // It asks the keyholder over its socket, which here is the terminal's plugin.
     const room = new Room({ version: pkg.version });
     await room.listen(path.join(w.home, 'connector', 'keyholder.sock'), terminal);
     const run = await sh(process.execPath, ['--import', import.meta.resolve('tsx'), fileURLToPath(new URL('../agent/index.ts', import.meta.url)), 'connect'], {
@@ -87,36 +84,30 @@ export default function connectTests(w: World) {
     const [first] = await said();
     assert.deepEqual([first?.ask?.step, (first?.ask as { repo?: string })?.repo], ['request', 'acme/app']);
     await nothing('a request marks nothing');
-    // A second command for the repository while one waits sends no second request.
     await terminal.requestConnect(folder, 'acme/app');
     await plugin.sendAsks();
     assert.deepEqual(await said(), []);
-    // Not the owner's word: Carol's in her own chat with the agent, Alice's outside her direct chat, a request nobody made, and one signed too long ago.
     const open: Asked = { request: first!.ask as Asked['request'], to: Object.keys(pending())[0]! };
     await answer(w.carol, carols, 'approve', open);
     await answer(w.alice, group, 'approve', open);
     await answer(w.alice, direct, 'approve', { ...open, to: 'nobody' });
     await answer(w.alice, direct, 'approve', open, { sentAt: Date.now() - REQUEST_TTL_MS - 1000 });
     await nothing('only the owner, in the direct chat, lately, and for a request that was made');
-    // Her approve connects the folder the laptop recorded, once.
     const approving = await answer(w.alice, direct, 'approve', open);
     assert.equal(await fs.readFile(mark, 'utf8'), await fs.realpath(folder), 'the folder the command ran in');
     assert.deepEqual(plugin.client!.repos, ['acme/app']);
     assert.equal((await said()).at(-1)?.ask?.step, 'done');
-    // The same message again, or another that names the same request, connects nothing once it is disconnected.
     await fs.rm(mark);
     await plugin.handle(approving.find((m) => m.content?.ask)!);
     await answer(w.alice, direct, 'approve', open);
     await nothing('an approval counts once');
 
-    // A request left past 10 minutes by the agent's clock fails with a note.
     const lapsed = await ask();
     pending()[lapsed.to]!.at -= REQUEST_TTL_MS + 1000;
     await answer(w.alice, direct, 'approve', lapsed);
     await nothing('a lapsed request');
     await said();
     assert.match(failures.at(-1)!, /older than 10 minutes/);
-    // An approval for another folder or repository than the request showed, and a folder that moved to another repository, connect nothing.
     const another = await ask();
     await answer(w.alice, direct, 'approve', another, { folder: `${another.request.folder}-other` });
     await nothing('another folder');
@@ -128,22 +119,18 @@ export default function connectTests(w: World) {
     await answer(w.alice, direct, 'approve', moved);
     await setOrigin('acme/app');
     await nothing('a folder that pushes elsewhere now');
-    // A decline connects nothing, and the request cannot be approved after it.
     const declined = await ask();
     await answer(w.alice, direct, 'decline', declined);
     await answer(w.alice, direct, 'approve', declined);
     await nothing('a decline');
     await said();
     assert.equal(failures.length, 4, 'each refusal is said, and a decline or an approval of nothing is not');
-    // A folder its owner picked in the desktop app's own window connects with no approval, and the agent says so (R-082, D-177).
-    // Even a checkout of a team's repository joins as a workspace: only a request naming the repository makes its folder (D-185).
     await plugin.connectPicked('relative/app');
     await nothing('a relative folder');
     await plugin.connectPicked(folder);
     await nothing('a pick is a workspace');
     const told = (await w.alice.sync()).filter((m) => m.senderId === agent.id && !m.content?.ask).map((m) => m.content?.text ?? '');
     assert.match(told.at(-1)!, /^Connected a project: I work in /);
-    // A folder connected already asks nothing.
     await connect(dataDir, 'acme/app', folder);
     assert.match(await terminal.requestConnect(folder, 'acme/app'), /connected to this folder already/);
   });
@@ -170,7 +157,6 @@ export default function connectTests(w: World) {
     const starting = plugin.start();
     const agent = await approve(w.alice, code, 'Spaces');
     assert.equal(await starting, true);
-    // This file runs with WebChat's sandbox on, where a workspace runs only in the owner's own setup (D-185).
     (plugin as unknown as { setup: { choice: SetupChoice } }).setup.choice.own = ['Fake'];
     await w.alice.sync();
     const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(w.alice, [w.alice.id, agent.id]) })).id;
@@ -182,7 +168,6 @@ export default function connectTests(w: World) {
     };
     const listed = (messages: OpenedMessage[]) => messages.findLast((m) => m.content?.workspaces)?.content?.workspaces;
 
-    // A folder with no git, picked in the desktop app, is a workspace: the owner learns it sealed, the server not at all.
     const notes = path.join(w.home, 'spaces-notes');
     await fs.mkdir(notes);
     await plugin.connectPicked(notes);
@@ -192,18 +177,15 @@ export default function connectTests(w: World) {
     const rows = await w.instance.sql.query<Record<string, unknown>>('SELECT * FROM webchat.messages WHERE sender_id = $1', [agent.id]);
     assert.ok(!JSON.stringify(rows).includes('spaces-notes'), 'the server holds the list sealed');
 
-    // A prompt that names it runs there; one that names a workspace the laptop lacks says so.
     await w.alice.send(direct, { text: 'What is here?', prompt: { kind: 'prompt', sentAt: Date.now(), workspace: space!.id, own: true } });
     await handle();
     await waitFor('the turn ran', async () => turns.length === 1);
     assert.equal(turns[0], notes);
     await w.alice.send(direct, { text: 'And there?', prompt: { kind: 'prompt', sentAt: Date.now(), workspace: '0'.repeat(16), own: true } });
     await handle();
-    // A sync returns each message once, so what each try heard adds up.
     const seen: string[] = [];
     await waitFor('the failure is said', async () => (seen.push(...(await fromAgent()).map((m) => m.content?.text ?? '')), seen.some((t) => /no longer connected/.test(t))));
 
-    // A pick never makes a repository's folder, even its first checkout: both become workspaces.
     const first = path.join(w.home, 'spaces-app');
     const second = path.join(w.home, 'spaces-app-2');
     for (const dir of [first, second]) {
@@ -217,7 +199,6 @@ export default function connectTests(w: World) {
     assert.deepEqual(both.map((s) => `${s.folder} ${s.repo ?? ''}`).sort(), [`${notes} `, `${first} acme/app`, `${second} acme/app`].sort());
     assert.deepEqual(plugin.client!.repos, [], 'the check-in names no workspace');
 
-    // The owner makes a project of two of them: a name, the main folder, and the other its chats work in too (R-088).
     const [main, other] = [both.find((s) => s.folder === first)!, both.find((s) => s.folder === second)!];
     await w.alice.send(direct, { text: 'Make the project App', project: { workspace: main.id, name: 'App', also: [other.id], sentAt: Date.now() } });
     await handle();
@@ -228,19 +209,16 @@ export default function connectTests(w: World) {
     await handle();
     await waitFor('the project turn ran', async () => turns.length === 2);
     assert.deepEqual([turns[1], alsos[1]], [first, [second]]);
-    // A folder already in a project, or one not connected, makes no other project.
     await w.alice.send(direct, { text: 'Again', project: { workspace: space!.id, name: 'Notes', also: [other.id], sentAt: Date.now() } });
     await handle();
     assert.ok((await fromAgent()).some((m) => /could not make the project Notes/.test(m.content?.text ?? '')));
     assert.equal(existsSync(path.join(dataDir, 'workspaces', space!.id, 'project.json')), false);
 
-    // Forget takes the workspace's mark, never its files.
     await w.alice.send(direct, { text: 'Forget', forget: { workspace: space!.id, sentAt: Date.now() } });
     await handle();
     assert.deepEqual(listed(await fromAgent())!.map((s) => s.folder).sort(), [first, second].sort());
     assert.ok(existsSync(notes));
 
-    // From a terminal or a page's pick, a folder with no repository asks to connect with none, and the owner's approval repeats that.
     assert.match(await plugin.requestConnect(notes), /Asked your agent's owner to connect .*spaces-notes/);
     await plugin.sendAsks();
     const request = (await fromAgent()).find((m) => m.content?.ask?.step === 'request')!;

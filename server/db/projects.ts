@@ -5,7 +5,6 @@ import type { Helpers } from './helpers.js';
 
 export function projectsQueries(sql: Sql, { insertWrappedKeys, projects, insertChannel, lockProject, projectChannels, canReplace, replaceKey, leaveChat }: Helpers) {
   return {
-    /** Creates a project with its members and its #general channel, keyed for every member. */
     createProject(
       name: string,
       createdBy: number,
@@ -31,11 +30,6 @@ export function projectsQueries(sql: Sql, { insertWrappedKeys, projects, insertC
       });
     },
 
-    /**
-     * Adds a channel to a project. Its key must be wrapped for exactly the project's members at
-     * this moment, so a member added meanwhile cannot be left out. An id below #general's would
-     * make it #general, which pages tell by the lowest id (D-081, D-111).
-     */
     createChannel(
       projectId: number,
       title: string,
@@ -44,7 +38,6 @@ export function projectsQueries(sql: Sql, { insertWrappedKeys, projects, insertC
     ): Promise<number | ProjectChangeRefusal> {
       return sql.transaction(async (tx) => {
         const { memberIds } = await lockProject(tx, projectId);
-        // Removed since the route checked: the copies would come from someone outside the project.
         if (!memberIds.includes(createdBy)) return 'stale';
         if (!sameIds(memberIds, key.wrappedKeys.map((k) => k.userId))) return 'stale';
         if (key.conversationId < Math.min(...(await projectChannels(tx, projectId)).map((c) => c.id))) return 'stale';
@@ -52,12 +45,6 @@ export function projectsQueries(sql: Sql, { insertWrappedKeys, projects, insertC
       });
     },
 
-    /**
-     * Deletes a channel for everyone, with its messages, keys and repository links. Never #general,
-     * the project's first channel, whose key opens its docs and board (D-081). It takes the
-     * project's lock, as adding or removing people does, since they must bring a key for every
-     * channel there is.
-     */
     deleteChannel(projectId: number, conversationId: number): Promise<true | 'not_found' | 'general'> {
       return sql.transaction(async (tx) => {
         await lockProject(tx, projectId);
@@ -69,11 +56,6 @@ export function projectsQueries(sql: Sql, { insertWrappedKeys, projects, insertC
       });
     },
 
-    /**
-     * Adds people to a project and to every channel in it. Each channel's key must come wrapped for
-     * them, so they can read its history. Their read pointers start at the newest message, so that
-     * history does not count as unread.
-     */
     addProjectMembers(
       projectId: number,
       addedBy: number,
@@ -83,7 +65,6 @@ export function projectsQueries(sql: Sql, { insertWrappedKeys, projects, insertC
       const now = Date.now();
       return sql.transaction(async (tx) => {
         const { memberIds } = await lockProject(tx, projectId);
-        // Removed meanwhile: the copies they wrapped would come from someone outside the project.
         if (!memberIds.includes(addedBy)) return 'stale';
         if (userIds.some((id) => memberIds.includes(id))) return 'already_member';
         const channels = await tx.query<{ id: number; key_id: string | null; last_message_id: number }>(
@@ -111,12 +92,6 @@ export function projectsQueries(sql: Sql, { insertWrappedKeys, projects, insertC
       });
     },
 
-    /**
-     * Removes someone from a project and from every channel in it. Each channel gets a new key from
-     * the member removing them, wrapped for exactly the people who stay, so the person removed
-     * cannot read what is sent next. Stale when that person is gone already, a key changed, or the
-     * caller no longer owns the project.
-     */
     removeProjectMember(
       projectId: number,
       removedBy: number,
@@ -125,7 +100,6 @@ export function projectsQueries(sql: Sql, { insertWrappedKeys, projects, insertC
     ): Promise<true | ProjectChangeRefusal> {
       return sql.transaction(async (tx) => {
         const { ownerId, memberIds } = await lockProject(tx, projectId);
-        // Handed over since the route checked: the new owner may be the one removed, which leaves the project without one (D-045).
         if (ownerId !== removedBy) return 'stale';
         const staying = memberIds.filter((id) => id !== userId);
         if (staying.length === memberIds.length) return 'stale';
@@ -143,10 +117,6 @@ export function projectsQueries(sql: Sql, { insertWrappedKeys, projects, insertC
       });
     },
 
-    /**
-     * Takes someone out of a project and every channel in it, at their own request. The owner must
-     * hand it over first, so a project always has an owner among its members.
-     */
     leaveProject(projectId: number, userId: number): Promise<true | ProjectChangeRefusal> {
       return sql.transaction(async (tx) => {
         const { ownerId, memberIds } = await lockProject(tx, projectId);
@@ -158,7 +128,6 @@ export function projectsQueries(sql: Sql, { insertWrappedKeys, projects, insertC
       });
     },
 
-    /** Makes another member the owner. False unless the caller still owns the project and the other person is in it. */
     handOverProject(projectId: number, ownerId: number, newOwnerId: number): Promise<boolean> {
       return sql.transaction(async (tx) => {
         const project = await lockProject(tx, projectId);
@@ -168,7 +137,6 @@ export function projectsQueries(sql: Sql, { insertWrappedKeys, projects, insertC
       });
     },
 
-    /** Deletes a project for everyone. Its channels, their messages and their keys go with it. */
     deleteProject: async (projectId: number) => {
       await sql.query('DELETE FROM webchat.projects WHERE id = $1', [projectId]);
     },
@@ -194,11 +162,6 @@ export function projectsQueries(sql: Sql, { insertWrappedKeys, projects, insertC
         )
       ).map(toProjectRepoDTO),
 
-    /**
-     * Links a repository someone reaches through the GitHub App to a project, or moves its link to
-     * another channel. Refused when the channel is not one of the project's, or the project links
-     * as many repositories as it may.
-     */
     linkProjectRepo(projectId: number, grant: GithubRepoGrant, conversationId: number, addedBy: number) {
       return sql.transaction(async (tx): Promise<true | 'no_channel' | 'too_many'> => {
         await lockProject(tx, projectId);

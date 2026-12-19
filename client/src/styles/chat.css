@@ -1,5 +1,3 @@
-/* Chat */
-
 .chat {
   display: flex;
   flex-direction: column;
@@ -17,7 +15,6 @@
   background: var(--panel);
 }
 
-/* People are round here, as in the design; a channel's project stays square. */
 .chat-header .avatar:not(.avatar-square) {
   border-radius: 50%;
 }
@@ -40,7 +37,6 @@
   font-size: 13px;
 }
 
-/* A day between messages, as a small pill. */
 .day-pill {
   width: fit-content;
   margin: 8px auto;
@@ -58,10 +54,8 @@
 
 .messages {
   flex: 1;
-  /* On a phone the hidden tools of a wide bubble reach past the right edge and let the list slide sideways. */
   overflow-x: hidden;
   overflow-y: auto;
-  /* On a wide screen the messages keep a reading width in the middle, as an editor's text does. */
   padding: 16px max(6%, calc((100% - 860px) / 2)) 12px;
   overscroll-behavior: contain;
 }
@@ -84,14 +78,12 @@
   align-items: flex-start;
 }
 
-/* The bubble plus its hover tools and reaction tray, which sit outside it. */
 .bubble-line {
   position: relative;
   display: flex;
   max-width: min(75%, 640px);
 }
 
-/* The time floats at the end of the text's last line, so a short message stays one line. */
 .bubble {
   position: relative;
   display: block;
@@ -160,8 +152,6 @@
   color: var(--read);
 }
 
-/* Quoted replies */
-
 .quote {
   display: grid;
   gap: 1px;
@@ -211,8 +201,6 @@
     box-shadow: 0 0 0 3px transparent;
   }
 }
-
-/* Message tools: react and reply. Desktop shows them on hover; phones open the tray with a tap. */
 
 .message-tools {
   position: absolute;
@@ -322,8 +310,6 @@
   box-shadow: 0 0 0 2px var(--accent);
 }
 
-/* Reaction chips under a message */
-
 .reactions {
   position: relative;
   z-index: 1;
@@ -390,10 +376,7 @@
   color: var(--muted);
 }
 
-/* Composer: the urgent pill above a rounded box with attach, the message and a round Send. */
-
 .composer {
-  /* The same reading width as the messages above it. */
   padding: 8px max(16px, calc((100% - 860px) / 2)) max(14px, env(safe-area-inset-bottom));
   background: var(--chat-bg);
 }
@@ -474,7 +457,6 @@
   opacity: 0.45;
 }
 
-/* A disabled Send fades like the attach button and the agents' Send (K-129). */
 .composer-send:disabled {
   opacity: 0.45;
   cursor: default;
@@ -504,8 +486,6 @@
   outline: none;
 }
 
-/* Search in a chat: a field under the header that narrows the loaded messages. */
-
 .chat-search {
   display: flex;
   align-items: center;
@@ -515,13 +495,10 @@
   background: var(--panel);
 }
 
-/* The sidebar's search field, filling the row. */
 .chat-search .side-search {
   flex: 1;
   margin: 0;
 }
-
-/* Empty chat pane */
 
 .chat-empty {
   display: grid;
@@ -541,8 +518,6 @@
 .chat-empty-card p {
   margin: 0;
 }
-
-/* Urgent alert */
 
 .urgent-overlay {
   position: fixed;
@@ -647,8 +622,6 @@
   }
 }
 
-/* Toasts */
-
 .toasts {
   position: fixed;
   top: max(12px, env(safe-area-inset-top));
@@ -672,7 +645,6 @@
     transform var(--duration-exit) var(--ease-standard);
 }
 
-/* Leaves through the edge it came in from. */
 .toast.is-leaving {
   opacity: 0;
   transform: translateY(-8px);
@@ -714,8 +686,6 @@
   white-space: nowrap;
 }
 
-/* Phones: one pane at a time */
-
 @media (max-width: 760px) {
   .layout {
     grid-template-columns: 1fr;
@@ -742,7 +712,6 @@
     padding: 8px 6px 8px 10px;
   }
 
-  /* The phone's chat header holds only the shield and Mute, as the design draws it. */
   .chat-search-toggle {
     display: none;
   }
@@ -757,7 +726,6 @@
   }
 }
 
-/* The new chat dialog's people, in a bordered list as the design draws them. */
 .people-list {
   overflow: hidden;
   border: 1px solid var(--line);

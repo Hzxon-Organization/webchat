@@ -1,5 +1,3 @@
-// One conversation with the user's coding agent, as the Coding agents pane shows it and, for a card's
-// run, the card's peek beside the card (the card-run-in-peek decision, proposed in #259).
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { FILE_EXTENSIONS, FILE_TYPE_LIST, LIMITS, listsFiles, switchesSetup, takesControls, takesFiles, type RunRequest, type SessionEventDTO, type UserDTO } from '../../../shared/types';
 import { answerDrafts, blockedBy, folderName, THREAD_STATE, threadProject, useAgentChat, WAKE, type Seat, type Thread } from '../agents';
@@ -22,17 +20,11 @@ import { RunAsk, RunPanel, RunStep } from './RunPanel';
 import { Controls, MODE_WORDS, ShieldIcon, Summary, ThreadSetup, type Choice } from './SessionControls';
 import { SessionSteps, stepLine } from './SessionSteps';
 
-/** This tab's asks for each folder's files, by agent and folder, so a box asks at most once a minute (D-195). */
 const fileAsks = new Map<string, { at: number; to: string[] }>();
 
-/**
- * A folder's files and the harnesses' commands, as the agent last listed them for this tab, and
- * `want`, which asks for them again when the last ask is a minute old (D-195).
- */
 export function useFileList(agent: UserDTO | undefined, where: { repo?: string; workspace?: string }) {
   const chat = useAgentChat(agent);
   const key = agent && (where.repo || where.workspace) && listsFiles(agent.protocol) ? `${agent.id} ${where.repo ?? ''} ${where.workspace ?? ''}` : undefined;
-  // The answer to this folder's newest ask, which the answer to the next one replaces when it comes.
   const list = useAppState((s) => {
     const asked = key ? fileAsks.get(key)?.to : undefined;
     return asked?.length && chat ? s.messages[chat.id]?.findLast((m) => m.senderId === agent!.id && asked.includes(m.fileList?.to ?? ''))?.fileList : undefined;
@@ -46,7 +38,6 @@ export function useFileList(agent: UserDTO | undefined, where: { repo?: string; 
   return { files: list?.files, commands: list?.commands, want };
 }
 
-/** Paths that hold `query`, those whose name starts with it first. */
 function matchFiles(files: string[], query: string) {
   const q = query.toLowerCase();
   const name = (f: string) => f.replace(/\/$/, '').split('/').pop()!.toLowerCase();
@@ -54,11 +45,6 @@ function matchFiles(files: string[], query: string) {
   return files.filter((f) => f.toLowerCase().includes(q)).sort((a, b) => rank(a) - rank(b)).slice(0, 8);
 }
 
-/**
- * A message box that sends on Enter, as the chat's does, and grows with its text. While the agent
- * works, Send turns into Stop, and the text waits.
- */
-/** The pill box's text field holds one line within this height: 22px of line and 10px of padding. */
 const ONE_LINE = 40;
 
 export function Box(props: {
@@ -66,15 +52,11 @@ export function Box(props: {
   placeholder: string;
   canSend: boolean;
   onSend: (text: string, attachments: Attachment[]) => Promise<unknown>;
-  /** Offers to attach photos and files, which only an agent with `AGENT_LEVEL.attaches` saves (R-092). */
   attach?: boolean;
   stop?: { stopping: boolean; onStop: () => void };
-  /** The harness's own commands and skills, offered after a slash (R-072). */
   commands?: string[];
-  /** The folder's files, offered after `@`, and what asks for them and the commands when either offer opens (D-195). */
   files?: string[];
   onWant?: () => void;
-  /** The model button, between the text and the round button, in the pane's pill box. */
   model?: ReactNode;
   pill?: boolean;
 }) {
@@ -94,8 +76,6 @@ export function Box(props: {
     setAttached((a) => [...a, ...results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))]);
   }
   useAutoGrow(input, text);
-  // A prompt that needs a second line stacks over the controls and takes the box's whole width. It
-  // stays so until the box is empty, since the wider text would fit one line again and flip back.
   const [tall, setTall] = useState(false);
   useLayoutEffect(() => {
     if (!text) setTall(false);
@@ -106,14 +86,11 @@ export function Box(props: {
     const sent = attached;
     edit('');
     setAttached([]);
-    // Text that could not even be kept as an unsent message comes back into the box, and so do files that did not upload.
     onSend(text, sent).catch(() => {
       edit(text);
       setAttached(sent);
     });
   }
-  // A slash and a word offer the commands that start with it, and `@` before the caret the files
-  // that hold what follows it; a space ends either offer, and so does Escape until the text changes.
   const [caret, setCaret] = useState(0);
   const [active, setActive] = useState(0);
   const [closed, setClosed] = useState<string>();
@@ -126,7 +103,6 @@ export function Box(props: {
   function pick(offer: string) {
     setActive(0);
     if (sign === '/') return edit(`/${offer} `);
-    // A folder stays open, so its files come next.
     const start = caret - mention!.length - 1;
     const put = offer.endsWith('/') ? `@${offer}` : `@${offer} `;
     edit(text.slice(0, start) + put + text.slice(caret));
@@ -134,7 +110,6 @@ export function Box(props: {
     setCaret(at);
     requestAnimationFrame(() => input.current?.setSelectionRange(at, at));
   }
-  // The row picked, which typing moves back to the first.
   const current = Math.min(active, offered.length - 1);
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (offered.length && !event.nativeEvent.isComposing) {
@@ -203,7 +178,6 @@ export function Box(props: {
       {model}
       {/* One round button: it stops a running turn while the box is empty, and sends otherwise (R-072). */}
       {pill ? (
-        // The pill box's round button, in the text color, as the design draws it.
         stop && !text.trim() ? (
           <button type="button" className="agents-send" aria-label="Stop" title="Stop" disabled={stop.stopping} onClick={stop.onStop}>
             <StopIcon width={14} height={14} />
@@ -223,7 +197,6 @@ export function Box(props: {
   );
 }
 
-/** Text still being written drops a ** or ` that is not closed yet, so the mark never shows raw before its pair comes. */
 function withoutOpenMarks(text: string) {
   for (const [mark, run] of [[/\*\*/g, '**'], [/`+/g, '`']] as const) {
     const found = [...text.matchAll(mark)].filter((m) => m[0] === run);
@@ -247,16 +220,11 @@ export function AgentThread({
 }: {
   thread: Thread;
   seat: Seat | undefined;
-  /** The folder of the project it runs in, which only the agent's sealed list names (R-085). */
   folder?: string;
   agentId: number;
-  /** In the new card form, its box asks for the draft with the form's fields as they stand (R-071). */
   inForm?: (text: string, choice: Choice) => Promise<unknown>;
-  /** The draft the new card form's fields show, by client id, which the thread leaves out (R-071). */
   filling?: string | null;
-  /** What the pane shows beside the timeline: what the session runs with (R-072), or its card (R-104). */
   rail?: ReactNode;
-  /** Reads as a run's panel beside its card: a heading with where it stands, and each message as a step, not a bubble (R-047). */
   panel?: boolean;
 }) {
   const pending = useAppState((s) => s.pending);
@@ -274,25 +242,19 @@ export function AgentThread({
   const last = thread.messages.at(-1)!;
   const stopping =
     (working || asking || paused || planned) && isCancel(last) && pending[last.clientId ?? ''] !== 'failed';
-  // A card's conversation: its request, which a stop and the owner's go name (D-105).
   const request = thread.kind === 'card' ? (thread.messages[0] as ChatMessage & { run: RunRequest }) : undefined;
   const review = thread.state === 'waiting' ? thread.messages.findLast((m) => m.run?.kind === 'review') : undefined;
-  // The laptop has no copy of the repository, and the run or turn waits for the owner's word (R-036).
   const nocopy =
     thread.state === 'waiting'
       ? thread.messages.findLast((m) => m.run?.kind === 'nocopy' || m.prompt?.kind === 'nocopy')
       : undefined;
-  // A run that waits for a decision goes on once its owner added the decision and gave the go (R-042).
   const decision =
     thread.state === 'waiting' ? thread.messages.findLast((m) => m.run?.kind === 'decision' && m.run.card) : undefined;
   const decided = decision && thread.added[decision.clientId ?? ''];
-  // One button under the newest answer's drafts puts them all on the board (R-111); the new card form has its own Done.
   const waitingDrafts = inForm ? [] : answerDrafts(thread);
   const group = waitingDrafts.length > 1 ? waitingDrafts : undefined;
-  // The session's controls, for an agent that takes them: the model, effort and mode the next reply carries (R-072).
   const controls = thread.kind === 'question' && !!seat && takesControls(seat.protocol);
   const [choice, setChoice] = useState<Choice>({});
-  // Make a card: the session drafts one of the kind picked, into the board's new card form (R-071).
   const [kinds, setKinds] = useState(false);
   const makeCard = (cardKind: 'R' | 'K' | 'D') => {
     setKinds(false);
@@ -303,24 +265,20 @@ export function AgentThread({
   };
   const stop = () =>
     void (request ? cancelRun(request) : tellAgent(thread.conversationId, thread.root, 'cancel', 'Stop'));
-  // While a review waits, a reply is the go for it too, unless the owner said Not now.
   const send = (text: string, attachments?: Attachment[]) =>
     request
       ? askFix(thread.conversationId, request.id, text, notNow ? undefined : review?.id)
       : inForm
         ? inForm(text, choice)
         : tellAgent(thread.conversationId, thread.root, 'reply', text, choice, attachments);
-  // The answers the agent offers to the question it waits on, past any card drafts after it; a pick is the owner's reply (R-106).
   const asked = thread.messages.findLast((m) => !(m.prompt?.kind === 'answer' && m.prompt.card));
   const offered = asked?.run && 'options' in asked.run ? asked.run.options : asked?.prompt?.kind === 'answer' ? asked.prompt.options : undefined;
-  // Not while a permit waits, whose card takes the number keys too.
   const options = useMemo(() => offered?.map((o) => [o, o] as const), [offered]);
   const offers = (planned || thread.state === 'answered') && (!thread.ask || thread.ask.answered) ? options : undefined;
   const again = () => {
     const projectId = threadProject(thread, docs, conversations);
     if (projectId) actions.openBrief({ projectId, docId: request!.run.docId, section: request!.run.section });
   };
-  // A turn can take long, so the time it has taken shows, a minute at a time.
   const [now, setNow] = useState(Date.now);
   const askDays = thread.ask ? Math.max(1, Math.round((thread.ask.message.permit.expires - now) / 86_400_000)) : 0;
   useEffect(() => {
@@ -328,9 +286,7 @@ export function AgentThread({
     return () => clearInterval(timer);
   }, []);
 
-  // The newest message stays in view as answers and steps come in.
   const steps = thread.steps ?? [];
-  // In the desktop app, what the turn does and writes now, before its batch or its answer comes; display only (R-077, R-080).
   const live = useAppState((s) => s.live[`${thread.conversationId}:${thread.root}`]);
   const batched = useMemo(() => new Set(steps.flatMap((s) => s.events.map((e) => JSON.stringify(e)))), [steps]);
   const liveSteps = useMemo(() => (working && live ? live.events.filter((e) => !batched.has(JSON.stringify(e))) : []), [working, live, batched]);
@@ -339,12 +295,10 @@ export function AgentThread({
     const el = list.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [thread.messages.length, steps.length, liveSteps, liveText]);
-  // A question's or a card run's steps page apart from the chat's history, back to its prompt or request (R-072, K-3).
   const since = thread.kind === 'question' || thread.kind === 'card' ? thread.messages[0]!.id : 0;
   useEffect(() => {
     if (since > 0) void loadSteps(thread.conversationId, since).catch(() => undefined);
   }, [thread.conversationId, since]);
-  // Each message's steps, those after the message before it, in one pass, as both lists go by id; a message still sending has no id yet.
   const buckets = useMemo(() => {
     const out: SessionEventDTO[][] = thread.messages.map(() => []).concat([[]]);
     let i = 0;
@@ -366,7 +320,6 @@ export function AgentThread({
     const minutes = Math.floor(
       (now - (thread.messages.findLast((m) => m.senderId === meId && !isCancel(m))?.createdAt ?? thread.last)) / 60_000,
     );
-    // What it does now, from its newest step, and how old that is: steps come only with a check-in (R-072).
     const step = newest?.events.at(-1);
     const doing = step ? `${stepLine(step)} · ${formatAgo(newest!.at)}` : thread.progress;
     waiting = `${minutes > 0 ? `Working… ${minutes} min` : 'Working…'}${doing ? ` · ${doing}` : ''}`;
@@ -400,7 +353,6 @@ export function AgentThread({
           }
           const mine = message.senderId === meId;
           const first = thread.messages[i - 1]?.senderId !== message.senderId;
-          // What a run asks of the board: its card's new status, a decision it waits for, or a change after its work (R-042).
           const draft =
             message.run?.kind === 'stale' || message.run?.kind === 'decision' || message.run?.kind === 'draft'
               ? message.run.card
@@ -425,7 +377,6 @@ export function AgentThread({
                       <AgentDraft message={message} draft={draft} thread={thread} agentId={agentId} />
                     </>
                   ) : message.file ? (
-                    // A run's screenshot (R-046): its caption is the model's, so it shows as plain text.
                     <>
                       <FileBubble file={message.file} sentAt={message.createdAt} />
                       <span className="bubble-text">{message.text}</span>
@@ -569,8 +520,6 @@ export function AgentThread({
             </button>
           </div>
         ) : paused || planned ? (
-          // The owner's words resume the run's session; a second stop ends it, and Start again follows (D-136).
-          // A run that asks first goes on with their go or answer too, and a stop ends it (D-138).
           <>
             <div className="agents-ended">
               <Banner
@@ -657,8 +606,7 @@ export function AgentThread({
                   ? request
                     ? 'Ask for changes to the draft'
                     : 'Reply'
-                  : // In the window, the box says what a reply does now, as the design words it.
-                    asking
+                  : asking
                     ? 'Answer your agent'
                     : working
                       ? 'Tell your agent something'
@@ -740,18 +688,11 @@ const CardPlusIcon = () => (
   </svg>
 );
 
-/**
- * Where a session runs, under its box: its branch, its laptop, its permission mode by its harness's
- * name or that it runs restricted by WebChat, and how much of its plan's usage limits is used (R-072). A session's
- * setup is fixed when it starts (D-157), so the mode reads, it does not switch.
- */
 function WhereItRuns({ thread, seat, folder, setup }: { thread: Thread; seat: Seat | undefined; folder?: string; setup?: ReactNode }) {
   const about = thread.about ?? {};
-  // A card's branch is the one its run left, which its done report names.
   const done = thread.messages.findLast((m) => m.run && 'branch' in m.run && m.run.branch)?.run;
   const name = about.branch ?? (done && 'branch' in done ? done.branch : undefined);
   const own = about.own !== false;
-  // Until the agent reports what it runs in, the mode the page asked for (K-127). Once it reports, its word replaces this.
   const asked = thread.messages.findLast((m) => (m.prompt?.kind === 'prompt' || m.prompt?.kind === 'reply') && m.prompt.mode)?.prompt;
   const mode = about.mode ?? (asked && 'mode' in asked && asked.mode ? MODE_WORDS[asked.mode][0] : undefined);
   const { session, week } = about.limits ?? {};
@@ -814,5 +755,4 @@ export const BranchIcon = () => (
     <path d="M18 9a9 9 0 0 1-9 9" />
   </svg>
 );
-
 

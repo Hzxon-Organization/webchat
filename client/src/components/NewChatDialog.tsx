@@ -14,7 +14,6 @@ const NO_KEYS = 'Must sign in again to turn on encryption';
 
 export type NewChatMode = 'person' | 'group' | 'project';
 
-/** People and groups start from one list: pick one person or several. A project starts from the same list with a name. */
 export function NewChatDialog({ initialMode = 'person', onClose }: { initialMode?: NewChatMode; onClose: () => void }) {
   const users = useAppState((s) => s.users);
   const projects = useAppState((s) => s.projects);
@@ -47,7 +46,6 @@ export function NewChatDialog({ initialMode = 'person', onClose }: { initialMode
     }
   }
 
-  // One person picked opens the chat with them; more make a group, named by its people unless named.
   function startChat() {
     const ids = [...picked];
     if (ids.length === 1) return run(() => startDirectChat(ids[0]));
@@ -65,7 +63,6 @@ export function NewChatDialog({ initialMode = 'person', onClose }: { initialMode
     });
   }
 
-  // A person reads by a project the user shares with them, as the design shows; else by when they were last here.
   const about = (userId: number) => Object.values(projects).find((p) => p.memberIds.includes(userId))?.name;
 
   return (

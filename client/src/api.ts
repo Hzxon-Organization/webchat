@@ -43,7 +43,6 @@ import { noteBuild } from './build';
 
 export class ApiError extends Error {
   status: number;
-  /** The server's machine-readable reason, such as "upgrade_required". */
   code: string | undefined;
   constructor(status: number, message: string, code?: string) {
     super(message);
@@ -52,22 +51,15 @@ export class ApiError extends Error {
   }
 }
 
-/** The account this tab shows. Sent with every request so the server can refuse a stale tab. */
 let tabUserId: number | null = null;
 export const setTabUser = (userId: number | null) => {
   tabUserId = userId;
 };
 
-/** Reloads every tab of this site, for example after signing in to another account. */
 const accountChannel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('webchat-account');
 export const announceAccountChange = () => accountChannel?.postMessage('changed');
 accountChannel?.addEventListener('message', () => location.reload());
 
-/**
- * How long a request waits for its answer to start. A healthy answer starts well before; the rest
- * leaves room for a slow upload. Reading the body is not
- * timed, so a large check-in answer on a slow phone still arrives whole (D-077).
- */
 const ANSWER_TIMEOUT_MS = 60_000;
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -97,13 +89,10 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   try {
     data = await res.json();
   } catch {
-    // A 2xx whose body breaks off, for example when the connection drops mid-answer, must not pass
-    // as success: the sync loop would read its cursor as NaN and ask from 0 until a reload (K-7).
     if (res.ok) throw new ApiError(res.status, 'The server answer broke off. Try again.');
     data = {};
   }
   if (data.code === 'account_changed') {
-    // Another tab switched accounts. Start over as the account this browser is now signed in to.
     location.reload();
   }
   if (!res.ok) throw new ApiError(res.status, data.error ?? `Request failed (${res.status}).`, data.code);
@@ -122,10 +111,8 @@ export const api = {
   deleteAccount: () => request<void>('DELETE', '/auth/account'),
   keysBackup: (authKey: string) => request<LoginResponse>('POST', '/keys/backup', { authKey }),
   putKeys: (authKey: string, keys: AccountKeysInput) => request<UserDTO>('PUT', '/keys', { authKey, keys }),
-  /** Sends the first check-in before anyone asks for it, so its answer does not wait for the page's first draw (D-230). */
   bootstrapEarly: () => {
     early = request<BootstrapDTO>('GET', '/bootstrap');
-    // The ask that takes it hears a failure. Until then it is nobody's unhandled rejection.
     early.catch(() => undefined);
   },
   bootstrap: () => {
@@ -169,8 +156,6 @@ export const api = {
   sync: (input: SyncRequest) => request<SyncResponse>('POST', '/sync', input),
   createDoc: (input: CreateDocInput) => request<DocDTO>('POST', '/docs', input),
   deleteDoc: (docId: string) => request<void>('DELETE', `/docs/${docId}`),
-  // A revision is checked as part of the doc and section asked for, whatever its row names, since
-  // all of a project's docs share one key and only the signed doc and section keep them apart (D-081).
   docSections: async (docId: string) => (await request<DocRevisionDTO[]>('GET', `/docs/${docId}`)).map((r) => ({ ...r, docId })),
   docWords: async (docId: string) => (await request<DocRevisionDTO[]>('GET', `/docs/${docId}/words`)).map((r) => ({ ...r, docId })),
   sectionHistory: async (docId: string, section: string) =>
@@ -179,7 +164,6 @@ export const api = {
   unlockSection: (docId: string, section: string) => request<void>('DELETE', `/docs/${docId}/sections/${section}/lock`),
   saveSection: (docId: string, section: string, envelope: EnvelopeDTO) =>
     request<DocRevisionDTO>('PUT', `/docs/${docId}/sections/${section}`, { envelope }),
-  /** A page of a chat's history, or with `events`, of the agent sessions' steps in it alone (R-072). */
   messages: (conversationId: number, before?: number, events = false) =>
     request<MessageDTO[]>('GET', `/conversations/${conversationId}/messages?${new URLSearchParams({ ...(before && { before: String(before) }), ...(events && { events: '1' }) })}`),
   sendMessage: (conversationId: number, input: SendMessageInput) =>
@@ -210,7 +194,6 @@ export const api = {
   removeAgent: (id: number) => request<void>('DELETE', `/agents/${id}`),
 };
 
-/** Tells the server this tab closed. A beacon still gets sent while the page unloads. */
 export function sendAwayBeacon(tabId: string) {
   navigator.sendBeacon('/api/away', new Blob([JSON.stringify({ tabId })], { type: 'application/json' }));
 }

@@ -17,7 +17,6 @@ let choice = remembered();
 
 export const colorChoice = () => choice;
 
-/** The mode the page paints. styles.css keys its dark palette on `data-theme`. */
 export const colorMode = (): 'light' | 'dark' =>
   choice === 'system' ? (systemDark.matches ? 'dark' : 'light') : choice;
 
@@ -37,7 +36,6 @@ export function setColorChoice(next: ColorChoice) {
     if (next === 'system') localStorage.removeItem(KEY);
     else localStorage.setItem(KEY, next);
   } catch {
-    // A private window follows the choice until it closes.
   }
   apply();
 }

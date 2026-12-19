@@ -1,5 +1,3 @@
-# Puts a pull request into the merge queue when it is marked ready, and again when a push follows
-# the queue dropping it for a merge conflict (D-205).
 name: auto-queue
 
 on:
@@ -10,8 +8,6 @@ on:
 permissions: {}
 
 jobs:
-  # The queue drops a pull request with a conflict and turns auto-merge off. The push that fixes the
-  # conflict sends no ready_for_review, so it queues again only when the queue's last word was that.
   conflict:
     if: >-
       github.event.action == 'synchronize' && !github.event.pull_request.draft &&
@@ -39,12 +35,9 @@ jobs:
 
   queue:
     needs: conflict
-    # A fork's pull request needs no approval to merge, so only branches of this repository queue.
     if: >-
       !cancelled() && github.event.pull_request.head.repo.full_name == github.repository &&
       (github.event.action == 'ready_for_review' || needs.conflict.outputs.requeue == 'true')
-    # Only main may use this environment, and it holds the App's key, so a workflow on a branch
-    # cannot read it. pull_request_target runs as main, so this job passes (K-116).
     environment: queue
     runs-on: ubuntu-latest
     timeout-minutes: 5

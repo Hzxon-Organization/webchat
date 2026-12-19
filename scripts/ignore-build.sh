@@ -1,13 +1,4 @@
 #!/bin/sh
-# Says whether a commit needs a new build: exit 0 skips it, exit 1 runs it.
-# See D-058. deploy/deploy.sh asks it, with PREVIOUS_SHA set to the running
-# build. A Release Please commit builds, since it changes package.json's
-# version, which GET /api/config names (D-155).
-# Commits that change only the docs, the tests, the CI, these scripts, the
-# server's setup and deploy scripts, or the coding agent, which runs on people's own
-# machines, since the last deployment would ship the same app again, and
-# every open tab would check the new build for nothing (K-36). When the last
-# deployment's commit is unknown, git fails and the build runs.
 if [ -n "${PREVIOUS_SHA:-}" ] &&
   git diff --quiet "$PREVIOUS_SHA" HEAD -- . ':!docs' ':!test' ':!.github' ':!scripts' ':!deploy' ':!agent' ':!*.md' 2>/dev/null; then
   exit 0

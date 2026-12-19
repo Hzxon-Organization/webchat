@@ -4,8 +4,6 @@ import type { BarkDTO } from '../shared/types.ts';
 
 type Push = { permission: string; oldIos: boolean; needsInstall: boolean };
 
-// The path lives in a variable so the tools tsconfig, which has no DOM types, does not typecheck
-// the client module. tsx still loads it.
 const clientBanner = '../client/src/banner.ts';
 const { notificationWarning, shownWarning } = (await import(clientBanner)) as {
   notificationWarning: (push: Push, bark: BarkDTO | null) => string | null;

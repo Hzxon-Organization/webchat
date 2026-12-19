@@ -1,5 +1,3 @@
-// What a new doc starts with. Each string is one section, so team members can each take one.
-
 interface DocTemplate {
   name: string;
   description: string;

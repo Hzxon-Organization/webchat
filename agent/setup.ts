@@ -1,10 +1,3 @@
-// The agent's setup commands (R-066, D-155, D-166, D-167). `setup` checks
-// the laptop read-only, asks once, then installs the agent as its owner: the program in the agent's
-// own folder, a login service that runs it, and one that runs `update` every 15 minutes. It makes no
-// account, runs nothing as root and asks for no password. `doctor` repeats the checks, `status` says
-// what runs, `update` follows the server's release, and `uninstall` takes it all away, with the
-// locked room of an earlier release (agent/lockroom.ts), which only uninstall still reaches. Nothing
-// here changes a security setting: where one blocks the agent, it prints the fix.
 import { execFile, spawn } from 'node:child_process';
 import { existsSync, openSync, realpathSync } from 'node:fs';
 import fs from 'node:fs/promises';
@@ -32,22 +25,16 @@ import { compareReleases, describeState, ownLayout, readState, tick, type TickOp
 export { agentSocket };
 
 const exec = promisify(execFile);
-/** The services' names on both systems: webchat-agent.plist, webchat-agent.service, and the updater's. */
 const NAME = 'webchat-agent';
 const UPDATER = 'webchat-agent-update';
-/** Seconds between the updater's checks. A check is one small request, and a release is rare. */
 const CHECK_SECONDS = 15 * 60;
-/** Claude Code's own installer, which puts `claude` in ~/.local/bin. */
 const CLAUDE_INSTALL = 'curl -fsSL https://claude.ai/install.sh | bash';
-/** Codex's own installer, from https://learn.chatgpt.com/docs/codex/cli. */
 const CODEX_INSTALL = 'curl -fsSL https://chatgpt.com/codex/install.sh | sh';
 const GIB = 2 ** 30;
 
-/** What `status`, `doctor`, setup and the room's old services say on a laptop that has the locked room (D-166). */
 export const ROOM_GONE =
   'This machine has the agent’s locked room from an earlier release, which is out of use. Run `webchat-agent uninstall`: it asks for your administrator password one last time. Then run the line in WebChat’s Connect dialog to pair again.';
 
-/** One line of the summary. `needs` names the harness setup would install for a `todo`. */
 interface Row {
   level: 'ok' | 'warn' | 'todo' | 'fail';
   text: string;
@@ -60,13 +47,11 @@ const works = (cmd: string, args: string[]) => run(cmd, args).then(() => true, (
 
 const MARK = '__webchat_path__';
 
-/** The PATH an interactive login shell printed between two markers, which keep what a profile echoes out of it. Empty when they are missing. */
 export function pathFrom(output: string) {
   const parts = output.split(MARK);
   return parts.length === 3 ? parts[1]! : '';
 }
 
-/** The service's PATH: the login shell's, then the folder the installers use, which a profile may not list until a new login. */
 export const servicePath = (login: string, home: string) => [...new Set([...login.split(path.delimiter).filter(Boolean), path.join(home, '.local', 'bin')])].join(path.delimiter);
 
 /** What a terminal has on its PATH is not what a service gets, so ask the shell the way a login does. */
@@ -76,14 +61,8 @@ export async function loginPath() {
   return pathFrom(printed) || process.env.PATH || '';
 }
 
-/**
- * Sets the desktop app's agent's PATH without holding its start for the login shell, which takes a
- * second or two (D-224): the PATH of its last start, kept in the agent's folder, until the shell
- * answers. Only a first start waits.
- */
 export async function quickPath(home: string) {
   const file = path.join(home, 'path');
-  // Read before the shell is asked: its answer must come last, and never while the file is half written.
   const kept = await fs.readFile(file, 'utf8').catch(() => '');
   if (kept) process.env.PATH = kept;
   const fresh = loginPath()
@@ -92,12 +71,10 @@ export async function quickPath(home: string) {
       await fs.mkdir(home, { recursive: true, mode: 0o700 });
       await fs.writeFile(file, process.env.PATH, { mode: 0o600 });
     })
-    // A PATH that cannot be kept is asked for again at the next start.
     .catch(() => undefined);
   if (!kept) await fresh;
 }
 
-/** A LaunchAgent: it starts at login, and then again whenever it exits, or every `every` seconds. */
 export const launchdPlist = (label: string, args: string[], pathEnv: string, log: string, every?: number) => `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -140,15 +117,11 @@ const plistFile = (label: string) => path.join(os.homedir(), 'Library', 'LaunchA
 const unitFile = (name: string) => path.join(process.env.XDG_CONFIG_HOME ?? path.join(os.homedir(), '.config'), 'systemd', 'user', name);
 const domain = () => `gui/${process.getuid!()}`;
 const readAccount = (home: string) => fs.readFile(accountFile(home), 'utf8').then((text) => JSON.parse(text) as AccountFile, () => null);
-/** Where `~/.local/bin/webchat-agent` is, the name the installer gives the program. */
 const linkFile = () => path.join(os.homedir(), '.local', 'bin', 'webchat-agent');
-/** The agent's own socket, where the commands find it. */
 const logFile = (home: string) => path.join(home, 'agent.log');
 
-/** The files of both services, as each system names them. */
 const serviceFiles = () => (mac() ? [plistFile(NAME), plistFile(UPDATER)] : [`${NAME}.service`, `${UPDATER}.service`, `${UPDATER}.timer`].map(unitFile));
 
-/** Installs the agent's service and the updater's, or replaces those there, and starts them. */
 async function installServices(program: string, pathEnv: string, home: string) {
   if (mac()) {
     for (const [label, args, log, every] of [[NAME, [program, 'run'], logFile(home)], [UPDATER, [program, 'update'], path.join(home, 'update.log'), CHECK_SECONDS]] as const) {
@@ -174,7 +147,6 @@ async function removeServices() {
   if (!mac()) await run('systemctl', ['--user', 'daemon-reload']).catch(() => undefined);
 }
 
-/** The agent's login service, which the updater restarts after a swap. */
 const restartAgent = () => [mac() ? { argv: ['launchctl', 'kickstart', '-k', `${domain()}/${NAME}`] } : { argv: ['systemctl', '--user', 'restart', NAME] }];
 
 async function serviceState(): Promise<'running' | 'stopped' | 'missing'> {
@@ -183,7 +155,6 @@ async function serviceState(): Promise<'running' | 'stopped' | 'missing'> {
   return (mac() ? /state = running/.test(said) : said.trim() === 'active') ? 'running' : 'stopped';
 }
 
-/** Whether the locked room of an earlier release is on this laptop, by any of its files (D-166). */
 const roomThere = (l: Layout) => [l.unit, l.updaterUnit, l.programDir, l.data, l.ipc].some((file) => existsSync(file));
 
 async function systemRow(): Promise<Row> {
@@ -207,14 +178,12 @@ async function serviceRow(): Promise<Row> {
   };
 }
 
-/** The owner's own git, which the agent fetches and pushes with (D-167). Setup installs none: it says how. */
 async function gitRow(): Promise<Row> {
   const git = await onPath('git');
   if (git) return ok(`git: ${git}`);
   return { level: 'fail', text: 'git: not installed.', fix: mac() ? 'Run `xcode-select --install`, which installs Apple’s command line tools with git.' : 'Install git with your system’s packager, such as `sudo apt-get install git`.' };
 }
 
-/** The owner's own `gh`, signed in as them, which the agent opens pull requests with (D-167). Setup installs none and signs nobody in. */
 async function ghRow(): Promise<Row> {
   const why = 'Cards, clones and private repositories need it.';
   if (!(await onPath('gh'))) return { level: 'warn', text: `GitHub CLI: not installed. ${why}`, fix: 'Install it from https://cli.github.com, then run `gh auth login`.' };
@@ -245,7 +214,6 @@ async function networkRow(server: string | undefined): Promise<Row> {
   }
 }
 
-/** A supported harness as this laptop has it, for the summary and for the owner's picks. */
 interface Found {
   id: string;
   name: string;
@@ -255,15 +223,9 @@ interface Found {
   signedIn?: boolean;
 }
 
-/**
- * Each supported harness: where it is, its version, whether it is signed in, and whether the owner
- * linked it, from the setup the agent keeps (D-152). `Found` says what
- * the owner can pick; the rows are `harnessRow`'s four states.
- */
 async function harnessRows(home: string, said?: RoomStatus): Promise<{ rows: Row[]; found: Found[] }> {
   const dataDir = path.join(home, 'laptop');
   const adapters = await harnessFinder({ dataDir })();
-  // The running agent holds what the owner linked; a stopped one has it in its file.
   const stored: Partial<SetupChoice> | undefined = said?.linked ? { linked: said.linked } : (await fs.readFile(path.join(dataDir, 'laptop', 'setup.json'), 'utf8').then((t) => JSON.parse(t) as { choice?: SetupChoice }, () => null))?.choice;
   const found: Found[] = await Promise.all(
     adapters.map(async (adapter, i) => {
@@ -286,7 +248,6 @@ async function harnessRows(home: string, said?: RoomStatus): Promise<{ rows: Row
   return { rows, found };
 }
 
-/** What the running agent says about itself, or undefined when it does not answer. */
 const askAgent = (home: string) => callRoom<RoomStatus>(agentSocket(home), 'status', {}, pkg.version).catch(() => undefined);
 
 /** Read-only commands: `dscl` and `getent` list accounts to anyone. */
@@ -297,7 +258,6 @@ export const turnedOff = (dump: string, plist: string) => dump.split(/^\s*UUID:/
 
 const logHint = (home: string) => (mac() ? `Its log is ${logFile(home)}.` : `Its log is in \`journalctl --user -u ${NAME}\`.`);
 
-/** The agent's login service, and what the running agent says of its pairing. */
 async function agentRow(home: string, said?: RoomStatus): Promise<Row> {
   const state = await serviceState();
   if (state === 'missing') return { level: 'todo', text: 'Agent: not installed. Setup installs it.' };
@@ -309,7 +269,6 @@ async function agentRow(home: string, said?: RoomStatus): Promise<Row> {
   return said.paired ? ok('Agent: running, and paired') : { level: 'warn', text: 'Agent: running, and not paired.', fix: said.text };
 }
 
-/** The updater: installed, and what its last check found, from the state file it keeps. */
 async function updaterRow(home: string): Promise<Row> {
   if (!existsSync(serviceFiles().at(-1)!)) return { level: 'todo', text: 'Updater: not installed. Setup installs it.' };
   const log = mac() ? `Its log is ${path.join(home, 'update.log')}.` : `Its log is in \`journalctl --user -u ${UPDATER}\`.`;
@@ -321,7 +280,6 @@ async function updaterRow(home: string): Promise<Row> {
   return fix ? { level: 'warn', text: `Updater: ${text}.`, fix } : ok(`Updater: ${text}, checked ${Math.round((now - state.at) / 60_000)} min ago`);
 }
 
-/** The read-only checks. The caller's PATH is already the login shell's. */
 async function checks(home: string, layout: Layout, server?: string) {
   const said = await askAgent(home);
   const [system, service, git, gh, disk, network, { rows: harnesses, found }, agent, updater] = await Promise.all([systemRow(), serviceRow(), gitRow(), ghRow(), diskRow(), networkRow(server ?? said?.server), harnessRows(home, said), agentRow(home, said), updaterRow(home)]);
@@ -336,13 +294,11 @@ function show(rows: Row[]) {
   }
 }
 
-/** One thing setup does for a harness, as the question says it, with the commands that do it. */
 interface Step {
   say: string;
   commands: string[][];
 }
 
-/** A missing harness installs with its own installer, as its owner would install it: no sudo (D-166). */
 export function installSteps(needs: Array<NonNullable<Row['needs']>>): Step[] {
   const steps: Step[] = [];
   if (needs.includes('claude')) steps.push({ say: `install Claude Code with its own installer: ${CLAUDE_INSTALL}`, commands: [['sh', '-c', CLAUDE_INSTALL]] });
@@ -350,7 +306,6 @@ export function installSteps(needs: Array<NonNullable<Row['needs']>>): Step[] {
   return steps;
 }
 
-/** Runs a command with the terminal as its output, so an installer shows. */
 const inherit = (cmd: string, args: string[]) =>
   new Promise<void>((resolve, reject) =>
     spawn(cmd, args, { stdio: ['ignore', 'inherit', 'inherit'] })
@@ -372,7 +327,6 @@ export async function askLine(question: string) {
   // A file stream reads the terminal on a worker thread, and closing it leaves that read waiting, so
   // it took the next line typed and the next question never got it. A tty stream leaves none behind.
   const input = new tty.ReadStream(fd);
-  // Not a terminal interface: the terminal keeps echoing and Ctrl+C still stops setup.
   const lines = readline.createInterface({ input, output: process.stdout, terminal: false });
   const answer = await lines.question(question);
   lines.close();
@@ -383,10 +337,6 @@ export async function askLine(question: string) {
 const yes = (answer: string) => /^y(es)?$/i.test(answer.trim());
 const confirm = async (question: string) => yes(await askLine(question));
 
-/**
- * The harnesses an answer to setup's question links: yes takes the ticked ones, those found and
- * signed in; names take exactly those; `none` takes none; anything else stops setup.
- */
 export function linksFrom(answer: string, found: Found[]) {
   const text = answer.trim().toLowerCase();
   if (yes(text)) return found.filter((f) => f.program && f.signedIn);
@@ -395,7 +345,6 @@ export function linksFrom(answer: string, found: Found[]) {
   return text && named.every(Boolean) ? [...new Set(named as Found[])] : undefined;
 }
 
-/** Pairs this laptop's account with the owner who made the code, once they approve in WebChat. */
 export async function pairInto(file: string, pasted: string, picks?: PairingPick[]) {
   const { server, code } = readPairing(pasted, '');
   console.log('Approve the agent in WebChat, in the window that shows the code.');
@@ -406,17 +355,13 @@ export async function pairInto(file: string, pasted: string, picks?: PairingPick
 
 interface Options {
   home: string;
-  /** The webchat-agent file this runs from, which setup copies into the agent's folder. Empty when this is not the single file. */
   program: string;
-  /** Asks the one question and returns what was typed. */
   ask?: (question: string) => Promise<string>;
-  /** Where the locked room of an earlier release would be. Tests give one of their own. */
   layout?: Layout;
 }
 
 const defaultLayout = () => layoutFor(mac() ? 'darwin' : 'linux');
 
-/** Asks for the administrator password once, and keeps sudo's cache warm while uninstall removes the room. Returns what stops that. */
 async function openSudo() {
   await inherit('sudo', ['-v']);
   const keep = setInterval(() => void run('sudo', ['-n', '-v']).catch(() => undefined), 60_000);
@@ -424,7 +369,6 @@ async function openSudo() {
 }
 
 export async function setup(pasted: string | undefined, { home, program, ask = askLine, layout = defaultLayout() }: Options) {
-  // Nothing is moved out of the room: it goes first, and the owner pairs again (D-166).
   if (roomThere(layout)) throw new Error(`${ROOM_GONE} Nothing was changed.`);
   if (!program) throw new Error('Setup installs the webchat-agent file that a release ships. Run the line in WebChat’s Connect dialog.');
   const server = pasted ? readPairing(pasted, '').server : (await readAccount(home))?.server;
@@ -435,7 +379,6 @@ export async function setup(pasted: string | undefined, { home, program, ask = a
   show(rows);
   if (rows.some((row) => row.level === 'fail')) throw new Error('Fix what failed above, then run setup again. Nothing was changed.');
 
-  // The owner picks what to link only with a new pairing, since the picks ride it (D-152).
   const ticked = found.filter((f) => f.program && f.signedIn);
   const describe = (f: Found) => (f.program ? `${f.name}${f.version ? ` ${f.version}` : ''}, ${f.signedIn === undefined ? 'sign-in unknown' : f.signedIn ? 'signed in' : 'not signed in'}` : `${f.name}, not installed${f.id === 'codex' ? ': linking it installs it' : ''}`);
   const stepsFor = (picks: Found[]) => installSteps([...rows.flatMap((row) => row.needs ?? []), ...(picks.some((f) => f.id === 'codex' && !f.program) ? ['codex' as const] : [])]);
@@ -452,14 +395,11 @@ export async function setup(pasted: string | undefined, { home, program, ask = a
   const picks = pasted ? linksFrom(answer, found) : yes(answer) ? [] : undefined;
   if (!picks) throw new Error('Nothing was changed.');
 
-  // Mode 700 keeps the laptop's other accounts out of the agent's keys; a session of the owner's can read them (D-166).
   await fs.mkdir(path.dirname(installed), { recursive: true, mode: 0o700 });
   await fs.chmod(home, 0o700);
-  // First, while the owner is at WebChat: the code lapses after 10 minutes, and an installer can take longer.
   if (pasted) await pairInto(accountFile(home), pasted, picks.map((f) => ({ name: f.name, ...(f.version && { version: f.version }), ...(f.signedIn !== undefined && { signedIn: f.signedIn }) })));
   for (const step of stepsFor(picks)) for (const [cmd, ...args] of step.commands) await inherit(cmd, args);
 
-  // By a rename, so a running agent's file is never written to.
   if (!existsSync(installed) || realpathSync(program) !== realpathSync(installed)) {
     await fs.copyFile(program, `${installed}.new`);
     await fs.chmod(`${installed}.new`, 0o755);
@@ -500,11 +440,6 @@ export async function status(home: string, layout = defaultLayout()) {
   if (said) console.log(said.text);
 }
 
-/**
- * `webchat-agent update`, which the updater's login service runs as the owner: one check of `tick`
- * on the owner's install, with the release address the program pins and the server it paired with.
- * It never restarts the agent while a card runs, however long that takes.
- */
 export async function update(home: string, options: Partial<TickOptions> = {}) {
   const server = (await readAccount(home))?.server;
   return tick({ layout: ownLayout(home), root: selfRoot, config: { ...(server && { server }), releases: AGENT_RELEASES, suffix: '' }, restart: restartAgent(), waitMs: Infinity, ...options });
@@ -524,7 +459,6 @@ export async function uninstall(home: string, ask = confirm, { layout = defaultL
     }
   }
   await removeServices();
-  // What the agent keeps in its folder, and what a laptop from before the room kept there.
   await Promise.all([...['bin', 'laptop', 'runner', 'agent.log', 'update.log', path.basename(agentSocket(home))].map((name) => path.join(home, name)), linkFile()].map((file) => fs.rm(file, { recursive: true, force: true })));
   console.log('Removed the agent’s services and its account on this machine.');
   console.log('The agent stays in WebChat until you remove it under Coding agents. The repositories it cloned in ~/WebChat stay on this machine.');

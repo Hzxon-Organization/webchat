@@ -1,7 +1,3 @@
-# Runs the checks a pull request must pass: the doc id check, then typecheck, the tests and the
-# build. A change to the docs alone skips all but the first, so a docs pull request holds one runner
-# for seconds.
-# They also run on main and in the merge queue. See D-076 in docs/decisions.md.
 name: ci
 
 on:
@@ -13,25 +9,18 @@ on:
 permissions:
   contents: read
 
-# A newer push to a pull request or to main cancels its older run, which would hold a runner for
-# nothing. On main, a burst of merges then tests only the newest commit: a break still shows, but
-# finding the merge that caused it takes a bisect.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   checks:
-    # GitHub's runners, free for a public repository, so pull requests never queue for the owner's (D-137).
     runs-on: ubuntu-latest
-    # A test that leaves a process behind once held a run for hours.
     timeout-minutes: 15
     steps:
-      # Pinned to commits, like the actions in release-please.yml.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      # Two headings that share an id land in different places, so git sees no conflict (D-063).
       - name: Check that no id is used twice
         run: |
           status=0
@@ -43,15 +32,12 @@ jobs:
               status=1
             fi
           done
-          # A status outside D-203's six words hides whether a decision holds.
           bad=$(awk '/^### D-/{id=$2; getline; getline; if ($0 !~ /^Status: (Proposed|Accepted|Superseded|Partly superseded|Dropped|Reverted)[ .]/) print id}' docs/decisions.md | tr -d ':')
           if [ -n "$bad" ]; then
             echo "::error file=docs/decisions.md::No status that D-203 allows: $(echo $bad)"
             status=1
           fi
           exit $status
-      # No check reads `docs/` or a Markdown file, so a change to those alone skips the steps below
-      # and leaves the runner free (D-076).
       - name: Check whether anything but the docs changed
         id: changed
         env:
@@ -65,7 +51,6 @@ jobs:
             merge_group) base="$GROUP_BASE" ;;
             *) base="$BEFORE" ;;
           esac
-          # With no base to compare to, such as a new branch, run.
           if [ -z "${base//0/}" ] || ! git diff --quiet "$base" HEAD -- . ':!docs' ':!*.md'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
@@ -78,8 +63,6 @@ jobs:
         run: npm ci
       - if: steps.changed.outputs.run == 'true'
         run: npm run typecheck
-      # Postgres 18, as in production, for the tests PGlite cannot run. A step, not a service, so a
-      # change to the docs alone starts no database (D-235).
       - if: steps.changed.outputs.run == 'true'
         run: |
           docker run -d --name postgres -e POSTGRES_PASSWORD=test -p 127.0.0.1:5432:5432 postgres:18
@@ -90,18 +73,13 @@ jobs:
         run: npm test
       - if: steps.changed.outputs.run == 'true'
         run: npm run build
-      # A first visit on a phone must stay fast on a cold cache (D-181).
       - if: steps.changed.outputs.run == 'true'
         run: node scripts/size-budget.mjs
-      # The agent's single file must still build and run (D-155).
       - if: steps.changed.outputs.run == 'true'
         run: npm run build:agent && dist/agent/webchat-agent --version
-      # The desktop app has its own install, which the root typecheck does not read (R-077).
       - if: steps.changed.outputs.run == 'true'
         working-directory: desktop
         run: npm ci && npm run typecheck
-      # A packaged app runs its agent on its own Electron as Node: an older Node than this job's, with
-      # BoringSSL for OpenSSL. So the tests that load the agent's code run there too (K-149, D-224).
       - if: steps.changed.outputs.run == 'true'
         env:
           ELECTRON_RUN_AS_NODE: 1

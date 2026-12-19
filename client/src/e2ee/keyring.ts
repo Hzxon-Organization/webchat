@@ -1,5 +1,3 @@
-// The page's side of end-to-end encryption: holds the unlocked account keys, opens chat keys,
-// and turns server messages into readable text.
 import {
   createIdentity,
   decryptContent,
@@ -42,68 +40,40 @@ import type {
 } from '../../../shared/types';
 import { keystore } from './keystore';
 
-/** What decrypting a message gives the page. */
 interface Opened {
   text: string;
-  /** The message this one replies to, as the sender quoted it. */
   replyTo: QuotedMessage | null;
-  /** Set on every readable message of kind "reaction". */
   reaction: MessageContent['reaction'] | null;
-  /** A shared pull request, shown as a card instead of the text. */
   pull: PullCardDTO | null;
-  /** Set on every readable message of kind "github": the card the server wrote from GitHub. */
   github: GithubCardDTO | null;
-  /** A card handed to a coding agent, or the agent's report on it (R-027). */
   run: RunDTO | null;
-  /** A message of a conversation with the owner's coding agent (D-102). */
   prompt: PromptDTO | null;
-  /** The owner's note that a card draft went on the board (D-104). */
   added: MessageContent['added'] | null;
-  /** The owner's note that they dismissed a proposal draft. */
   dismissed: MessageContent['dismissed'] | null;
-  /** The owner's note that connects a workspace to a team, for them alone. */
   link: MessageContent['link'] | null;
-  /** The owner's tick of a team's skill for their own agents (R-091). */
   use: MessageContent['use'] | null;
-  /** The agent's answer about what its runs load from its owner's Claude setup (R-039). */
   setupState: MessageContent['setupState'] | null;
-  /** The sessions a terminal started in a connected folder, as the agent listed them (R-072). */
   sessionList: MessageContent['sessionList'] | null;
-  /** A folder's files and the harnesses' commands, as the agent listed them for the box (D-195). */
   fileList: MessageContent['fileList'] | null;
-  /** The agent's workspaces, as it last listed them (R-085). */
   workspaces: MessageContent['workspaces'] | null;
-  /** A draft of `webchat-agent card` for the owner's board (R-044), or traffic of a board link from before D-191. */
   board: MessageContent['board'] | null;
-  /** A request from the owner's laptop and the owner's answer to it (D-152). */
   ask: MessageContent['ask'] | null;
   permit: MessageContent['permit'] | null;
-  /** A request about a board card to the member asked (the card-notes decision). */
   card: MessageContent['card'] | null;
-  /** A photo or file, shown instead of the text (R-005). */
   file: FileDTO | null;
-  /**
-   * "plain" for messages from before encryption; "github" for a card the server wrote, which
-   * nobody signs; "failed" if decryption or the signature check failed.
-   */
   security: 'encrypted' | 'plain' | 'github' | 'failed';
 }
 
-/** A message as the page shows it: the server's copy plus its readable content. */
 export interface ChatMessage extends MessageDTO, Opened {}
 
 export interface ChatConversation extends Omit<ConversationDTO, 'lastMessage'> {
   lastMessage: ChatMessage | null;
 }
 
-/** A doc as the page lists it, with its title decrypted. */
 export interface ChatDoc extends DocDTO {
   name: string;
-  /** Set on the two docs behind the project board (R-021), which the Docs list leaves out. */
   board?: DocContent['board'];
-  /** On the board's Roadmap doc: the repository whose docs copy the board, as its title names it (R-040). */
   repo?: string;
-  /** Set on the team's context library (R-091), which the Docs list leaves out. */
   context?: true;
 }
 
@@ -114,24 +84,13 @@ const chatKeyStore: ChatKeyStore = {
   set: (conversationId, keyId, key) => keystore.setChatKey(conversationId, keyId, key).catch(() => undefined),
 };
 const saveReplaced = (replaced: Record<number, string[]>) => void keystore.setReplaced(replaced).catch(() => undefined);
-/** The unlocked account's keyring, with its chat keys and whose keys changed. Null when locked. */
 let keys: Keyring | null = null;
-/** Content already decrypted, by message id, with the signed fields it was checked against. */
 const opened = new Map<number, { content: Opened; signed: string }>();
-/**
- * Messages and reactions that failed to open, by id. The store drops a failed reaction, so these
- * stay here for reopen to try again after the user checks a changed security code (D-018).
- */
 const held = new Map<number, MessageDTO>();
-/** Doc revisions already decrypted, by revision id, with what their signature covered. */
 const openedDocs = new Map<number, { content: DocContent; signed: string }>();
 
 type SignedMeta = Pick<MessageDTO, 'conversationId' | 'senderId' | 'urgent' | 'kind' | 'clientId'>;
 
-/**
- * What a message's signature covers, plus the signature itself. The server can send a message
- * again with other values in these fields; then the cached content must not be shown under them.
- */
 const signedFields = (meta: SignedMeta, envelope: EnvelopeDTO) =>
   JSON.stringify([meta.conversationId, meta.senderId, meta.urgent, meta.kind, meta.clientId ?? '', envelope.kid, envelope.sig]);
 
@@ -159,7 +118,6 @@ const openedFrom = (content: MessageContent): Opened => ({
   security: 'encrypted',
 });
 
-/** People a chat key gets wrapped for must have keys, and keys this device has not seen change. */
 function checkRecipients(members: Array<{ id: number; name: string; keys: PublicKeysDTO | null }>, changed: Set<number>) {
   const missing = members.filter((m) => !m.keys).map((m) => m.name);
   if (missing.length) {
@@ -170,19 +128,15 @@ function checkRecipients(members: Array<{ id: number; name: string; keys: Public
     throw new EncryptionUnavailableError(`Check ${suspicious.join(', ')}'s security code first.`);
   }
 }
-// Read once from the device. A failed read throws rather than reading as empty, which the next
-// write would store over the device's copy, pinning whatever keys the server lists now (D-018).
 let pins: Record<number, string> | null = null;
 let verified: Record<number, string> | null = null;
 
 export const keyring = {
   myKeys: (): PublicKeysDTO => keys!.self.identity.publicKeys,
 
-  /** Loads this device's keys for the user. False means the user must unlock with their password. */
   async load(userId: number): Promise<boolean> {
     const stored = await keystore.getIdentity().catch(() => undefined);
     if (!stored || stored.userId !== userId) return false;
-    // A reload of the same account keeps whose keys changed until checkKeys runs again.
     if (keys?.self.id !== userId) {
       const replaced = (await keystore.getReplaced()) ?? {};
       keys = new Keyring({ id: userId, identity: stored.identity }, replaced, saveReplaced, chatKeyStore);
@@ -190,7 +144,6 @@ export const keyring = {
     return true;
   },
 
-  /** Keeps freshly opened or created account keys on this device. */
   async adopt(userId: number, secrets: IdentitySecrets) {
     const identity = await importIdentity(secrets);
     await keystore.clearKeys();
@@ -202,7 +155,6 @@ export const keyring = {
 
   createSecrets: () => createIdentity(),
 
-  /** Drops every key from memory and from this device. The pins and the replaced key ids stay. */
   async forget() {
     keys = null;
     pins = null;
@@ -213,11 +165,6 @@ export const keyring = {
     await keystore.clearKeys().catch(() => undefined);
   },
 
-  /**
-   * Shares everyone's public keys with the service worker, and compares each person's keys with
-   * the ones first seen on this device. Returns the people whose keys changed since. Their keys stay
-   * out of the service worker's directory, so a push signed with them shows no text.
-   */
   async checkKeys(users: UserDTO[]): Promise<Set<number>> {
     const ring = keys!;
     pins ??= (await keystore.getPins()) ?? {};
@@ -228,7 +175,6 @@ export const keyring = {
     return ring.changed;
   },
 
-  /** Accepts a person's new keys after the user checked the security code with them. */
   async trust(user: UserDTO) {
     if (!user.keys) return;
     pins ??= (await keystore.getPins()) ?? {};
@@ -236,7 +182,6 @@ export const keyring = {
     await keystore.setPins(pins);
   },
 
-  /** Marks a person's current keys verified, once the user compared the security code with them. */
   async verify(user: UserDTO) {
     if (!user.keys) return;
     verified ??= (await keystore.getVerified()) ?? {};
@@ -244,7 +189,6 @@ export const keyring = {
     await keystore.setVerified(verified);
   },
 
-  /** The people whose keys are still the ones the user marked verified; new keys need a new check. */
   async verifiedOf(users: UserDTO[]): Promise<Set<number>> {
     verified ??= (await keystore.getVerified()) ?? {};
     const marks = verified;
@@ -253,19 +197,12 @@ export const keyring = {
     return ids;
   },
 
-  /** Opens this user's copy of a chat key, after checking that a member of the chat created it. */
   chatKey: (conversation: KeyedConversation, keysOf: KeyLookup) => keys?.chatKey(conversation, keysOf) ?? null,
 
-  /** The chat's current key, to seal with. Throws OldKeyCopyError for a copy that names no chat. */
   sealingKey: (conversation: KeyedConversation, keysOf: KeyLookup) => keys?.sealingKey(conversation, keysOf) ?? null,
 
-  /** Opens the key a message names: the chat's current key, or an earlier one through its links. */
   keyFor: (conversation: KeyedConversation, keyId: string, keysOf: KeyLookup) => keys?.keyFor(conversation, keyId, keysOf) ?? null,
 
-  /**
-   * Makes a new key for the chat with this id and wraps it for every member. Refuses members
-   * without keys or with changed keys.
-   */
   async createChatKey(conversationId: number, members: Array<{ id: number; name: string; keys: PublicKeysDTO | null }>, changed: Set<number>) {
     checkRecipients(members, changed);
     const raw = newChatKeyBytes();
@@ -277,10 +214,6 @@ export const keyring = {
     return { input, key: await importChatKey(raw) };
   },
 
-  /**
-   * Wraps a chat's existing key for people joining it, from this user's own copy, so they can read
-   * its history too. Checks first that a member of the chat made that copy.
-   */
   async shareChatKey(
     conversation: Pick<ConversationDTO, 'id' | 'keyId' | 'myKey' | 'members'>,
     keysOf: KeyLookup,
@@ -297,15 +230,10 @@ export const keyring = {
       throw new EncryptionUnavailableError(WRAPPER_CHANGED);
     }
     const { raw, namesChat } = await openChatKeyBytes(myKey, keys!.self, { id: myKey.wrappedBy, dh: wrapperKeys.dh }, keyId, id);
-    // The newcomer's copy would name this chat, and so let them seal with a key from another chat (K-65).
     if (!namesChat) throw new OldKeyCopyError();
     return Promise.all(recipients.map(async (r) => ({ userId: r.id, ...(await wrapChatKey(raw, keys!.self, { id: r.id, dh: r.keys!.dh }, keyId, id)) })));
   },
 
-  /**
-   * Makes a new key to replace a chat's current one, wrapped for the given members, with the current
-   * key inside it so they can still read the messages from before.
-   */
   async rotateChatKey(
     conversation: Pick<ConversationDTO, 'id' | 'keyId' | 'myKey'>,
     keysOf: KeyLookup,
@@ -315,16 +243,12 @@ export const keyring = {
     const { id, keyId, myKey } = conversation;
     const wrapperKeys = myKey ? keysOf(myKey.wrappedBy) : null;
     if (!keyId || !myKey || !wrapperKeys) throw new EncryptionUnavailableError('This device cannot open the chat key. Reload the page.');
-    // Unlike chatKey, the wrapper need not be a member still: after someone leaves, they may have
-    // wrapped this copy. The old key only goes inside the new one, to read old messages, and never
-    // encrypts anything again.
     const { raw: previous } = await openChatKeyBytes(myKey, keys!.self, { id: myKey.wrappedBy, dh: wrapperKeys.dh }, keyId, id);
     const { input, key } = await keyring.createChatKey(id, members, changed);
     const link = await linkChatKey(key, input.keyId, id, previous, keyId);
     return { input: { ...input, link: { previousKeyId: keyId, ...link } }, key };
   },
 
-  /** Keeps a chat key this device created, once the server has assigned the chat its id. */
   remember: (conversationId: number, keyId: string, key: CryptoKey) => keys!.remember(conversationId, keyId, key),
 
   async seal(
@@ -340,10 +264,8 @@ export const keyring = {
     return encryptDoc(chatKey, keyId, keys!.self.identity.signPrivate, { ...meta, authorId: keys!.self.id }, content);
   },
 
-  /** Decrypts a doc revision and checks its author's signature. Null when either fails. */
   async openDoc(revision: DocRevisionDTO, conversation: ChatConversation, keysOf: KeyLookup): Promise<DocContent | null> {
     const meta: DocMeta = { conversationId: conversation.id, authorId: revision.authorId, docId: revision.docId, section: revision.section };
-    // A save replaces its revision in place, so the signature tells an old copy from a new one.
     const signed = JSON.stringify([meta, revision.envelope.kid, revision.envelope.sig]);
     const known = openedDocs.get(revision.id);
     if (known?.signed === signed) return known.content;
@@ -357,16 +279,13 @@ export const keyring = {
     }
   },
 
-  /** Remembers what a message this device just sent says, so it never needs decrypting. */
   rememberContent(messageId: number, meta: SignedMeta, envelope: EnvelopeDTO, content: MessageContent) {
     opened.set(messageId, { content: openedFrom(content), signed: signedFields(meta, envelope) });
   },
 
-  /** Decrypts a message and checks its signature. Never throws: failures come back as "failed". */
   async open(message: MessageDTO, conversation: ChatConversation | ConversationDTO, keysOf: KeyLookup): Promise<ChatMessage> {
     const none = { replyTo: null, reaction: null, pull: null, github: null, run: null, prompt: null, added: null, dismissed: null, link: null, use: null, setupState: null, sessionList: null, fileList: null, workspaces: null, board: null, ask: null, permit: null, card: null, file: null };
     if (message.kind === 'github') {
-      // Shown as GitHub's, never as a person's, whatever sender the server names.
       const card = readGithubCard(message.body);
       return card
         ? { ...message, ...none, senderId: null, text: describeGithubCard(card), pull: card.pull, github: card, security: 'github' }
@@ -388,7 +307,6 @@ export const keyring = {
     }
   },
 
-  /** Opens again every message that failed in a chat still listed, and returns those that open now. */
   async reopen(conversations: Record<number, ChatConversation>, keysOf: KeyLookup): Promise<ChatMessage[]> {
     const listed = [...held.values()].filter((m) => conversations[m.conversationId]);
     const tried = await Promise.all(listed.map((m) => keyring.open(m, conversations[m.conversationId]!, keysOf)));
@@ -396,10 +314,6 @@ export const keyring = {
   },
 };
 
-/**
- * The chat key something was sealed with, and its signer's public signing key. Throws when either
- * is missing, or when the signer's keys changed and the user has not checked them (D-018).
- */
 async function signedWith(conversation: ChatConversation | ConversationDTO, keyId: string, signerId: number, keysOf: KeyLookup) {
   const key = await keyring.keyFor(conversation, keyId, keysOf);
   const signerKeys = keys?.unchecked(signerId) ? null : keysOf(signerId);

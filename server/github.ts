@@ -1,11 +1,3 @@
-// GitHub connector: links a GitHub account through an OAuth App, watches the user's open pull
-// requests for their Pull requests pane, and turns changes into alerts. Projects link repositories
-// through the GitHub App instead (githubApp.ts).
-//
-// The server holds the token, never the browser, because polls run on the server: that is how a
-// pull request alert reaches a phone while every tab is closed. The token is stored encrypted with
-// a key derived from the OAuth App's client secret, which lives only in the environment, so a copy
-// of the database alone cannot use it.
 import crypto from 'node:crypto';
 import { describeGithubEvent } from '../shared/github.js';
 import {
@@ -34,24 +26,14 @@ import type { Push } from './push.js';
 
 /** Lets the token read pull requests in private repositories too. OAuth Apps have no read-only scope for that. */
 const SCOPE = 'repo';
-/** However many tabs and schedulers ask, one account is polled at most this often. */
 export const POLL_INTERVAL_MS = 60_000;
-/** The refresh button may poll sooner. */
 const MANUAL_POLL_INTERVAL_MS = 10_000;
-/** Scheduled runs poll accounts slightly early, so a run that starts a moment soon does not skip one. */
 const SCHEDULED_POLL_INTERVAL_MS = POLL_INTERVAL_MS - 5_000;
 const PULLS_PER_LIST = 30;
-/** The All view searches at most this many linked repositories, to keep the search query short. */
 const TEAM_REPOS = 10;
-/** The Open a pull request dialog looks at this many repositories, and this many newest branches of each. */
 const BRANCH_REPOS = 6;
 const BRANCHES_PER_REPO = 20;
-/** More changes than this in one poll still show in the activity list, but only the newest are pushed. */
 const MAX_PUSHES_PER_POLL = 3;
-/**
- * Least important first. One poll's events are stored in this order, so when it finds more changes
- * than get pushed or fit in the page's toasts, the ones kept are those that need the user most.
- */
 const IMPORTANCE: GithubEventKind[] = [
   'closed',
   'checks_passed',
@@ -63,26 +45,16 @@ const IMPORTANCE: GithubEventKind[] = [
   'changes_requested',
   'review_requested',
 ];
-/** Accounts polled at the same time by a scheduled run. */
 const POLL_CONCURRENCY = 4;
-/**
- * Alerts reach a phone with every tab closed only while a timer or a scheduler runs pollAll. After
- * this long without a run, five missed runs of a 2-minute clock, the pane says alerts need an open tab.
- */
 const SCHEDULED_POLL_STALE_MS = 10 * 60_000;
 export const REST_API_VERSION = '2022-11-28';
 
-/**
- * A failure to show the user. revoked means GitHub refused the token, so they must connect again;
- * retry, that GitHub did not answer, so asking again later may work.
- */
 export class GithubError extends Error {
   constructor(message: string, readonly revoked = false, readonly retry = false) {
     super(message);
   }
 }
 
-/** The fields of one pull request that the poll asks GitHub for. */
 const PULL_FIELDS = `
 fragment Pull on PullRequest {
   id
@@ -133,16 +105,11 @@ const repoVariables = (repos: string[]) =>
     }),
   );
 
-/** The name GitHub gives each repository now, or null when the token cannot see it. */
 const reposQuery = (count: number) => `
 query Repos(${repoParams(count)}) {
 ${Array.from({ length: count }, (_, i) => `  r${i}: repository(owner: $o${i}, name: $n${i}) { nameWithOwner }`).join('\n')}
 }`;
 
-/**
- * The newest branches of each repository, with whether a pull request was ever opened from them.
- * The repositories come in as aliases, since GraphQL takes no list of them.
- */
 const branchesQuery = (count: number) => `
 query Branches(${repoParams(count)}) {
 ${Array.from(
@@ -173,16 +140,13 @@ interface BranchesRepo {
   } | null;
 }
 
-/** Finds out what happened to pull requests that left the open list. */
 const STATES_QUERY = `
 query States($ids: [ID!]!) {
   nodes(ids: $ids) { ... on PullRequest { id state mergedBy { login } } }
 }`;
 
-/** How many checks, comments and files the details of one pull request show (R-096). */
 const DETAIL_ITEMS = 50;
 
-/** One pull request as its page on GitHub shows it, for the details beside the list (R-096). */
 const PULL_QUERY = `
 query Pull($owner: String!, $name: String!, $number: Int!, $ref: String!) {
   repository(owner: $owner, name: $name) {
@@ -248,7 +212,6 @@ function checkOf(node: CheckNode): PullCheckDTO {
   return { name: node.name, state, url: node.detailsUrl };
 }
 
-/** The merge box's actions, and the landing line's: an update of the branch, and a merge of exactly the head whose checks passed (R-112). */
 type MergeAction = MergePullInput | { action: 'update'; head: string } | { action: 'merge'; method: MergeMethod; head: string };
 
 const MERGE_MUTATIONS: Record<MergeAction['action'], string> = {
@@ -259,7 +222,6 @@ const MERGE_MUTATIONS: Record<MergeAction['action'], string> = {
   update:
     'mutation Update($id: ID!, $head: GitObjectID!) { updatePullRequestBranch(input: { pullRequestId: $id, expectedHeadOid: $head, updateMethod: MERGE }) { clientMutationId } }',
 };
-/** GitHub's merge states in which a merge goes through now; in the others it waits or refuses. */
 const MERGEABLE_STATES = ['CLEAN', 'UNSTABLE', 'HAS_HOOKS'];
 
 const VERDICTS: Record<string, PullDetailsDTO['reviews'][number]['state']> = {
@@ -307,7 +269,6 @@ interface StatesResult {
   nodes: Array<{ id?: string; state?: 'OPEN' | 'CLOSED' | 'MERGED'; mergedBy?: { login: string } | null } | null>;
 }
 
-/** One entry of the errors GitHub's GraphQL API sends next to the data it could still answer. */
 interface GraphqlError {
   type?: string;
   message: string;
@@ -319,10 +280,6 @@ interface GraphqlError {
  */
 const RESTRICTED_ORGANIZATION = /the `([^`]+)` organization has enabled OAuth App access restrictions/g;
 
-/**
- * The organizations whose pull requests GitHub left out of an answer because they restrict OAuth
- * Apps and no owner has approved WebChat yet (K-6). Each is named once, in the order found.
- */
 export function hiddenOrganizations(errors: GraphqlError[]): string[] {
   const names = new Set<string>();
   for (const error of errors) {
@@ -344,11 +301,9 @@ function checksOf(state: string | undefined): PullChecks {
   return null;
 }
 
-/** Who still has to review: GitHub logins, without the teams and the reviewers the token cannot see. */
 const reviewersOf = (node: Pick<PullNode, 'reviewRequests'>) =>
   (node.reviewRequests?.nodes ?? []).flatMap((request) => (request?.requestedReviewer?.login ? [request.requestedReviewer.login] : []));
 
-/** Turns GitHub's answer into the app's shape. Search results that are not pull requests come back empty and are dropped. */
 function toPulls(list: { nodes: Array<PullNode | null> | null } | null): PullRequestDTO[] {
   return (list?.nodes ?? []).flatMap((node) => {
     if (!node?.id) return [];
@@ -393,10 +348,6 @@ const eventFor = (pull: PullRequestDTO, kind: NewGithubEvent['kind'], actor: str
   actor,
 });
 
-/**
- * Compares two polls. Returns the changes worth an alert, and the pull requests that left the open
- * list (merged, closed, or no longer found), whose fate needs one more question.
- */
 export function comparePulls(before: PullListsDTO, after: PullListsDTO, login: string) {
   const events: NewGithubEvent[] = [];
   const waitingBefore = new Set(before.reviewRequested.map((p) => p.id));
@@ -426,7 +377,6 @@ export function comparePulls(before: PullListsDTO, after: PullListsDTO, login: s
   return { events, left };
 }
 
-/** AES-256-GCM, bound to the account it belongs to so a token cannot be moved to another row. */
 function tokenCipher(clientSecret: string) {
   const key = Buffer.from(crypto.hkdfSync('sha256', clientSecret, 'webchat', 'github token v1', 32));
   return {
@@ -437,7 +387,6 @@ function tokenCipher(clientSecret: string) {
       const data = Buffer.concat([cipher.update(token, 'utf8'), cipher.final(), cipher.getAuthTag()]);
       return ['v1', iv.toString('base64url'), data.toString('base64url')].join('.');
     },
-    /** Null when the token was sealed with another client secret, or altered. */
     open(sealed: string, userId: number): string | null {
       const [version, iv, data] = sealed.split('.');
       if (version !== 'v1' || !iv || !data) return null;
@@ -461,7 +410,6 @@ export function createGithub(db: Db, push: Push, config: Config) {
   const configured = Boolean(clientId && clientSecret);
   const tokens = clientSecret ? tokenCipher(clientSecret) : null;
 
-  /** The user's account and token, for a request they make themselves. */
   async function tokenOf(userId: number) {
     const account = tokens ? await db.githubAccount(userId) : undefined;
     const token = account && tokens!.open(account.token, userId);
@@ -483,7 +431,6 @@ export function createGithub(db: Db, push: Push, config: Config) {
     });
     if (res.status === 401) throw new GithubError('GitHub no longer accepts this connection. Connect GitHub again.', true);
     if (res.status >= 400 && res.status < 500) {
-      // GitHub says why it refused, such as a pull request that already exists, and asking again will not help.
       const detail = (await res.json().catch(() => ({}))) as { errors?: Array<{ message?: string }>; message?: string };
       throw new GithubError(`GitHub refused it: ${detail.errors?.[0]?.message ?? detail.message ?? res.status}.`);
     }
@@ -491,11 +438,6 @@ export function createGithub(db: Db, push: Push, config: Config) {
     return (await res.json()) as T;
   }
 
-  /**
-   * Answers with the data and the errors GitHub sent next to it. An organization that restricts
-   * OAuth Apps makes GitHub leave out its pull requests and add an error for each; the rest of the
-   * answer is still good, and the errors are the only sign of what is missing (K-6).
-   */
   async function graphql<T>(token: string, query: string, variables: Record<string, unknown>) {
     const res = await fetch(`${config.githubApiUrl}/graphql`, {
       method: 'POST',
@@ -530,7 +472,6 @@ export function createGithub(db: Db, push: Push, config: Config) {
       search(`${scope} author:${login}`),
       search(`is:pr is:merged sort:updated-desc author:${login}`),
       // In a busy repository this search alone can run past GitHub's time limit and answer 502.
-      // It makes no events, so the user's own lists and their alerts go on without it (K-103).
       team.repos.length > 0
         ? search(`is:pr archived:false sort:updated-desc ${team.repos.map((r) => `repo:${r}`).join(' ')}`).catch(() => null)
         : undefined,
@@ -541,13 +482,11 @@ export function createGithub(db: Db, push: Push, config: Config) {
       authored: toPulls(authored.data.search),
       merged: toPulls(merged.data.search),
       team: teamPulls === null ? (lastTeam ?? []) : toPulls(teamPulls?.data.search ?? null),
-      // An organization that restricts OAuth Apps hides its repositories from the lookup too (K-6).
       hiddenOrganizations: hiddenOrganizations([...team.errors, ...answers.flatMap((answer) => answer.errors)]),
     };
     return { login: reviewRequested.data.viewer.login, pulls };
   }
 
-  /** Merged or closed events for the user's pull requests that left the open list. */
   async function endings(token: string, left: PullRequestDTO[]): Promise<NewGithubEvent[]> {
     if (left.length === 0) return [];
     const { data } = await graphql<StatesResult>(token, STATES_QUERY, { ids: left.map((p) => p.id) });
@@ -561,11 +500,6 @@ export function createGithub(db: Db, push: Push, config: Config) {
     });
   }
 
-  /**
-   * Pushes new events with the same rule as chat messages: only to the browser in use while the
-   * user looks at the app, to every device otherwise. A tab without push finds them on its next
-   * refresh and shows them itself.
-   */
   async function alert(userId: number, events: GithubEventDTO[]) {
     const user = await db.getUser(userId);
     if (!user) return;
@@ -580,7 +514,6 @@ export function createGithub(db: Db, push: Push, config: Config) {
         body,
         bodyPrefix: '',
         urgent: false,
-        // Later news about the same pull request replaces the earlier notification.
         tag: `github-${event.repo}#${event.number}`,
         conversationId: null,
         messageId: null,
@@ -595,10 +528,6 @@ export function createGithub(db: Db, push: Push, config: Config) {
     }
   }
 
-  /**
-   * Fetches the account's pull requests and records what changed since the last poll, unless it
-   * was polled within minIntervalMs. The first poll after connecting only records them.
-   */
   async function poll(userId: number, minIntervalMs = POLL_INTERVAL_MS): Promise<void> {
     if (!tokens) return;
     const account = await db.claimGithubPoll(userId, minIntervalMs);
@@ -610,7 +539,6 @@ export function createGithub(db: Db, push: Push, config: Config) {
     }
     try {
       const before = account.pulls ? (JSON.parse(account.pulls) as PullListsDTO) : null;
-      // All shows the repositories of the user's projects, and those their own pull requests were in last time.
       const ownRepos = [...(before?.authored ?? []), ...(before?.reviewRequested ?? [])].map((p) => p.repo);
       const teamRepos = [...new Set([...(await db.githubTeamRepos(userId)), ...ownRepos])];
       const { login, pulls } = await fetchPulls(token, account.login, teamRepos, before?.team);
@@ -631,7 +559,6 @@ export function createGithub(db: Db, push: Push, config: Config) {
     }
   }
 
-  /** Deletes the app's grant on GitHub, so every token it gave the user stops working. */
   async function revokeGrant(userId: number, sealedToken: string) {
     const token = tokens?.open(sealedToken, userId);
     if (!token) return;
@@ -659,13 +586,10 @@ export function createGithub(db: Db, push: Push, config: Config) {
   return {
     configured,
 
-    /** Polls if the last poll is older than a minute, or 10 seconds for the refresh button. */
     refresh: (userId: number, manual: boolean) => poll(userId, manual ? MANUAL_POLL_INTERVAL_MS : POLL_INTERVAL_MS),
 
-    /** Polls every account that is due. Runs on the server's timer or when a scheduler calls in. */
     async pollAll(): Promise<number> {
       if (!configured) return 0;
-      // Before polling, so a run that times out still counts: the clock that started it works.
       await db.markGithubScheduledPoll();
       const due = await db.githubAccountsDue(SCHEDULED_POLL_INTERVAL_MS);
       const queue = [...due];
@@ -703,11 +627,6 @@ export function createGithub(db: Db, push: Push, config: Config) {
       };
     },
 
-    /**
-     * Starts linking: returns GitHub's sign-in URL, and the value to keep in a short-lived cookie
-     * until GitHub sends the user back. The state stops another site from linking its own account
-     * to this user; PKCE makes a stolen code useless.
-     */
     beginConnect(userId: number, redirectUri: string): { url: string; cookie: string } {
       const state = crypto.randomBytes(24).toString('base64url');
       const verifier = crypto.randomBytes(32).toString('base64url');
@@ -724,7 +643,6 @@ export function createGithub(db: Db, push: Push, config: Config) {
       return { url: url.toString(), cookie: [userId, state, verifier].join('.') };
     },
 
-    /** Finishes linking once GitHub sends the user back with a code. */
     async completeConnect(userId: number, cookie: string | undefined, state: string, code: string, redirectUri: string) {
       const [cookieUser, cookieState, verifier] = (cookie ?? '').split('.');
       if (Number(cookieUser) !== userId || !cookieState || !verifier || !state || !safeEqual(cookieState, state)) {
@@ -756,10 +674,6 @@ export function createGithub(db: Db, push: Push, config: Config) {
 
     setNotify: (userId: number, notify: boolean) => db.setGithubNotify(userId, notify),
 
-    /**
-     * The branches the user could open a pull request from: the newest ones without any pull
-     * request, other than the default branch, in the repositories of their pull requests and projects.
-     */
     async branches(userId: number): Promise<BranchChoiceDTO[]> {
       const [{ account, token }, teamRepos] = await Promise.all([tokenOf(userId), db.githubTeamRepos(userId)]);
       const lists = account.pulls ? (JSON.parse(account.pulls) as PullListsDTO) : null;
@@ -785,7 +699,6 @@ export function createGithub(db: Db, push: Push, config: Config) {
         .sort((a, b) => b.updatedAt - a.updatedAt);
     },
 
-    /** Opens a draft pull request, then polls so the pane shows it. */
     async openPull(userId: number, input: OpenPullInput): Promise<{ url: string }> {
       const { token } = await tokenOf(userId);
       const pull = await rest<{ html_url: string }>(token, `/repos/${input.repo}/pulls`, {
@@ -798,7 +711,6 @@ export function createGithub(db: Db, push: Push, config: Config) {
       return { url: pull.html_url };
     },
 
-    /** One pull request as its page on GitHub shows it, with the user's own token (R-096). */
     async pull(userId: number, repo: string, number: number): Promise<PullDetailsDTO> {
       const { token } = await tokenOf(userId);
       const [owner, name] = repo.split('/');
@@ -846,10 +758,6 @@ export function createGithub(db: Db, push: Push, config: Config) {
       };
     },
 
-    /**
-     * Marks a draft ready, merges, or turns on auto-merge, with the user's own token, so GitHub's
-     * branch rules decide and its refusal reaches the user as it is (R-097).
-     */
     async mergePull(userId: number, id: string, input: MergeAction) {
       const { token } = await tokenOf(userId);
       const { errors } = await graphql(token, MERGE_MUTATIONS[input.action], { id, ...('method' in input && { method: input.method.toUpperCase() }), ...('head' in input && { head: input.head }) });
@@ -857,13 +765,11 @@ export function createGithub(db: Db, push: Push, config: Config) {
       await poll(userId, MANUAL_POLL_INTERVAL_MS);
     },
 
-    /** Records an event the landing line found, and pushes it as a poll's would be (R-112). */
     async tell(userId: number, event: NewGithubEvent) {
       const added = await db.addGithubEvents(userId, [event]);
       if ((await db.githubAccount(userId))?.notify) await alert(userId, added);
     },
 
-    /** Unlinks the account here, and deletes the app's grant on GitHub so the token stops working. */
     async disconnect(userId: number) {
       const account = await db.githubAccount(userId);
       if (!account) return;

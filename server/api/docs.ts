@@ -4,7 +4,6 @@ import { HttpError, currentUser, docId, docSection, envelope, positiveInt } from
 import type { Context } from './context.js';
 
 export function docsRoutes(router: Router, { db, requireAuth, requireMember, requireProjectOwner, keyError, requireCurrentKey, requireDoc }: Context) {
-  /** A new doc in a project's channel, with its title and first sections (R-020). */
   router.post('/docs', requireAuth, async (req, res) => {
     const me = currentUser(res);
     const input = (req.body ?? {}) as Partial<CreateDocInput>;
@@ -26,21 +25,18 @@ export function docsRoutes(router: Router, { db, requireAuth, requireMember, req
     res.status(201).json(await db.docFor(me.id, id));
   });
 
-  /** The newest revision of every section of a doc. */
   router.get('/docs/:id', requireAuth, async (req, res) => {
     const me = currentUser(res);
     const doc = await requireDoc(docId(req.params.id), me.id);
     res.json(await db.docSections(doc.id));
   });
 
-  /** Each section's oldest revision and each author's newest, which the board reads for owners and words. */
   router.get('/docs/:id/words', requireAuth, async (req, res) => {
     const me = currentUser(res);
     const doc = await requireDoc(docId(req.params.id), me.id);
     res.json(await db.docWords(doc.id));
   });
 
-  /** One person deletes a doc for everyone: whoever made it, or the project's owner. */
   router.delete('/docs/:id', requireAuth, async (req, res) => {
     const me = currentUser(res);
     const doc = await requireDoc(docId(req.params.id), me.id);
@@ -49,14 +45,12 @@ export function docsRoutes(router: Router, { db, requireAuth, requireMember, req
     res.status(204).end();
   });
 
-  /** A section's earlier revisions, newest first. */
   router.get('/docs/:id/sections/:section', requireAuth, async (req, res) => {
     const me = currentUser(res);
     const doc = await requireDoc(docId(req.params.id), me.id);
     res.json(await db.sectionHistory(doc.id, docSection(req.params.section)));
   });
 
-  /** Starts editing a section. Only one person edits a section at a time. */
   router.post('/docs/:id/sections/:section/lock', requireAuth, async (req, res) => {
     const me = currentUser(res);
     const doc = await requireDoc(docId(req.params.id), me.id);
@@ -75,7 +69,6 @@ export function docsRoutes(router: Router, { db, requireAuth, requireMember, req
     res.status(204).end();
   });
 
-  /** Saves a section, sealed for the doc's chat, by the person who holds its lock. */
   router.put('/docs/:id/sections/:section', requireAuth, async (req, res) => {
     const me = currentUser(res);
     const doc = await requireDoc(docId(req.params.id), me.id);

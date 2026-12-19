@@ -1,10 +1,7 @@
-/* The base every screen was drawn on when Astryx loaded its reset (D-181). layers.css puts it in a
-   layer under the page's, so every other rule wins over it. */
 :where(*, *::before, *::after) {
   border: 0 solid currentColor;
 }
 
-/* base.css sets border-box on elements; the reset also gave it to their pseudo-elements. */
 :where(*::before, *::after) {
   box-sizing: border-box;
 }

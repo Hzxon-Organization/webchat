@@ -28,6 +28,4 @@ const board = (
   </div>
 );
 
-// The whole board in WebChat's look: tinted lanes of white cards, one accent. Dark is
-// `mode="dark"` on the one BoardTheme at the page's root: the palette belongs to the whole page.
 export const Light = () => <BoardTheme>{board}</BoardTheme>;

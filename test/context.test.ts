@@ -1,5 +1,3 @@
-// A team's context library (R-091, D-198): what an entry may hold, how its files travel in one
-// upload, and which version of a skill an agent loads.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { libraryOf, pack, readEntry, unpack, type ContextEntry } from '../shared/context.ts';
@@ -33,17 +31,12 @@ test("a skill loads in the owner's approved version, and a teammate's change wai
   const rev = (section: string, authorId: number, content: object | null) => ({ revision: { id: ++id, section, authorId }, content });
   const v1 = { ...skill('v1'), approved: true as const };
   const v2 = skill('v22');
-  // The owner's own upload is approved as it goes in.
   assert.deepEqual(libraryOf([rev('s', owner, { entry: v1 })], owner), [{ id: 's', newest: v1, by: owner, approved: v1 }]);
-  // A teammate's change waits; agents keep v1.
   const waiting = [rev('s', owner, { entry: v1 }), rev('s', mate, { entry: v2 })];
   assert.deepEqual(libraryOf(waiting, owner), [{ id: 's', newest: v2, by: mate, approved: v1 }]);
-  // A teammate cannot approve: their flag counts for nothing.
   assert.equal(libraryOf([rev('t', mate, { entry: { ...v2, approved: true } })], owner)[0]!.approved, undefined);
-  // The owner approves, and it loads.
   const approved = { ...v2, approved: true as const };
   assert.deepEqual(libraryOf([...waiting, rev('s', owner, { entry: approved })], owner)[0]!.approved, approved);
-  // A removal by anyone takes the entry out for everyone; a file needs no approval.
   assert.deepEqual(libraryOf([...waiting, rev('s', mate, { text: '', removed: true })], owner), []);
   const file = { name: 'rubric.pdf', bundle: bundle(4), files: [{ path: 'rubric.pdf', size: 4 }] };
   assert.deepEqual(libraryOf([rev('f', mate, { entry: file }), rev('title', mate, { text: 'Context' })], owner), [{ id: 'f', newest: file, by: mate }]);

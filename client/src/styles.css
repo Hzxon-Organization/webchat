@@ -1,6 +1,3 @@
-/* The page's styles, in the order they cascade (D-083). Each part is one feature's rules, in
-   styles/; add a rule to the file of its feature, and a file for a new feature at the end of this
-   list. Moving a rule to an earlier or later part can change which of two equal rules wins. */
 @import './styles/base.css';
 @import './styles/layout.css';
 @import './styles/chat.css';

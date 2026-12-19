@@ -1,6 +1,3 @@
-// The page's sounds, in client/src/alerts.ts, as the desktop app plays them. A running audio context
-// keeps its audio thread and the system's output going for as long as the page lives, so there it
-// runs only around a sound (D-226). A browser's is left alone until Safari is tried (K-150).
 import './fakeBrowser.ts';
 import assert from 'node:assert/strict';
 import { mock, test } from 'node:test';
@@ -27,7 +24,6 @@ class FakeContext {
   }
 }
 Object.assign(globalThis, { AudioContext: FakeContext, webchatDesktop: {} });
-// A path in a variable, so the tools' typecheck, which has no DOM, does not follow it.
 const clientAlerts = '../client/src/alerts.ts';
 const { sound } = await import(clientAlerts);
 const settled = () => new Promise((resolve) => setImmediate(resolve));

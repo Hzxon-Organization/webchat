@@ -12,10 +12,8 @@ function startOfDay(ts: number): number {
 
 export const formatTime = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-/** When something began, inside a sentence: a time today, else a date. */
 export const formatSince = (ts: number) => (startOfDay(ts) === startOfDay(Date.now()) ? formatTime(ts) : new Date(ts).toLocaleDateString());
 
-/** Short time for the chat list: a time today, "Yesterday", a weekday this week, else a date. */
 export function formatListTime(ts: number): string {
   const days = Math.round((startOfDay(Date.now()) - startOfDay(ts)) / DAY);
   if (days === 0) return formatTime(ts);
@@ -24,7 +22,6 @@ export function formatListTime(ts: number): string {
   return new Date(ts).toLocaleDateString();
 }
 
-/** How long ago something happened: "just now", "5 min ago", "3 h ago", "yesterday", or a date. */
 export function formatAgo(ts: number): string {
   const minutes = Math.floor((Date.now() - ts) / 60_000);
   if (minutes < 1) return 'just now';
@@ -58,7 +55,6 @@ export function presenceText(user: UserDTO | undefined): string {
 
 const URL_PATTERN = /(https?:\/\/[^\s<]+[^\s<.,:;"')\]!?])/g;
 
-/** Turns http(s) links in plain text into anchors. Everything else stays text, so no HTML is injected. */
 export function linkify(text: string): ReactNode[] {
   return text.split(URL_PATTERN).map((part, i) =>
     i % 2 === 1 ? (
@@ -71,7 +67,6 @@ export function linkify(text: string): ReactNode[] {
   );
 }
 
-/** A chat message's text with its bold, italic and code, as elements: another person wrote it, so never as HTML. */
 export function chatText(text: string): ReactNode[] {
   return chatSpans(text).map(({ style, text }, i) =>
     style === 'plain' ? (

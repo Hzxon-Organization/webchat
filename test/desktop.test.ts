@@ -1,5 +1,3 @@
-// The desktop app's rules that need no Electron (R-077): what its window may load, open and offer,
-// the one agent per laptop, and the pairing code it hands its agent.
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -25,7 +23,6 @@ test('the window holds to the built-in origin: it loads only that page and GitHu
   assert.equal(appOrigin(undefined, false), ORIGIN);
   assert.equal(appOrigin('http://r077-alice.localhost:5173/chat', false), 'http://r077-alice.localhost:5173', 'a local server, for work on the app');
   assert.equal(appOrigin('http://r077-alice.localhost:5173', true), ORIGIN, 'a packaged app ignores it');
-  // DevTools and a stand-in folder window only for work on the app (D-178).
   assert.equal(debugPort('9333', false), '9333');
   assert.equal(debugPort('9333', true), undefined, 'a packaged app opens no DevTools port');
   for (const bad of [undefined, '', '0', '9333 --inspect', '123456']) assert.equal(debugPort(bad, false), undefined, String(bad));
@@ -82,7 +79,6 @@ test('the menu keeps Close Window on macOS, DevTools and reload only for work on
   assert.ok(!roles(menu(true, false, check, quit)).includes('appMenu'));
   assert.ok(!roles(menu(true, true, check, quit)).includes('toggleDevTools'), 'a packaged app offers no DevTools');
   assert.ok(roles(menu(false, true, check, quit)).includes('toggleDevTools'));
-  // A packaged app has an update feed (R-084); a copy for work on the app has none.
   for (const mac of [true, false]) {
     assert.ok(JSON.stringify(menu(true, mac, check, quit)).includes('Check for Updates…'), `mac ${mac}`);
     assert.ok(!JSON.stringify(menu(false, mac, check, quit)).includes('Check for Updates…'), `mac ${mac}`);
@@ -107,7 +103,6 @@ test('Cmd+W and Ctrl+W reach the page, which closes its tab, and Cmd+Q quits onl
 
 test('on macOS the app reads the newest release’s version from its feed, and only a plain one (D-231)', () => {
   assert.equal(feedVersion('version: 0.35.10\nfiles:\n  - url: WebChat-0.35.10-arm64-mac.zip\npath: WebChat-0.35.10-arm64-mac.zip\n'), '0.35.10');
-  // The version becomes part of the install line's address.
   for (const feed of ['version: 9.0.0/../../x\n', 'version: "9.0.0"\n', 'path: version: 9.0.0\n', '<html>Not found</html>', '']) assert.equal(feedVersion(feed), undefined, feed);
   assert.ok(laterVersion('0.35.10', '0.35.4'), 'numbers compare as numbers');
   assert.ok(laterVersion('1.0.0', '0.99.9'));
@@ -132,11 +127,9 @@ test('the agent’s socket is a file in its folder; on Windows a pipe it names a
   assert.equal(agentSocket(home, 'win32'), first);
   assert.notEqual(await newPipe(home), first);
 
-  // The same file naming a Unix socket, so the proof runs on every system.
   const name = path.join(home, 'k.sock');
   await fs.writeFile(path.join(home, 'pipe'), JSON.stringify({ name, key: randomBytes(32).toString('hex') }));
   assert.equal(agentSocket(home, 'win32'), name);
-  // Another account's pipe under the agent's last name: it answers as a keyholder would, without the proof.
   const squatter = net.createServer((s) =>
     s.on('error', () => undefined).on('data', (line) => {
       const { id } = JSON.parse(line.toString().split('\n')[0]!) as { id: number };
@@ -179,7 +172,6 @@ test('a packaged app runs its agent’s script on its own Electron, on macOS the
   assert.deepEqual(packagedAgent('C:/WebChat/WebChat.exe', 'C:/WebChat/resources', 'win32'), { argv: [path.join('C:/WebChat/resources', 'webchat-agent.exe'), 'desktop'] });
 });
 
-/** The account file of an agent in the folder, as a paired agent keeps one. */
 async function paired(home: string) {
   await fs.mkdir(path.dirname(accountFile(home)), { recursive: true });
   await fs.writeFile(accountFile(home), '{}');
@@ -189,7 +181,6 @@ async function paired(home: string) {
 test('the app starts no agent that has neither an account nor a code, since it would only wait (D-227)', { timeout: 15_000 }, async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'd227-desktop-'));
   const said = path.join(dir, 'said');
-  // A stand-in for the agent's program: with a code it exits, as the agent does when nobody approves it.
   const program = `require('fs').appendFileSync(process.argv[1], (process.env.WEBCHAT_PAIRING || 'no code') + '\\n'); if (!process.env.WEBCHAT_PAIRING) setInterval(() => {}, 1e9);`;
   const agent = new AppAgent({ argv: [process.execPath, '-e', program, said], socket: () => path.join(dir, 'keyholder.sock'), account: accountFile(dir), restartMs: 50 });
   const lines = async () => (await fs.readFile(said, 'utf8').catch(() => '')).trim().split('\n').filter(Boolean);
@@ -216,12 +207,10 @@ test('the app runs one agent: none while another answers on the socket, and it h
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'r077-desktop-'));
   const socket = path.join(dir, 'keyholder.sock');
   const said = path.join(dir, 'said');
-  // A stand-in for the agent's program: it notes what it got, then serves until stopped.
   const program = `require('fs').appendFileSync(process.argv[1], JSON.stringify({ code: process.env.WEBCHAT_PAIRING, as: process.env.WEBCHAT_STAND_IN, argv: process.argv }) + '\\n'); setInterval(() => {}, 1e9);`;
   const agent = new AppAgent({ argv: [process.execPath, '-e', program, said], env: { WEBCHAT_STAND_IN: 'node' }, socket: () => socket, account: await paired(dir), restartMs: 50 });
   const lines = async () => (await fs.readFile(said, 'utf8').catch(() => '')).trim().split('\n').filter(Boolean).map((line) => JSON.parse(line) as { code: string; as: string; argv: string[] });
 
-  // The login service's agent answers on the socket.
   const other = net.createServer();
   await new Promise<void>((resolve) => other.listen(socket, resolve));
   assert.equal(await agent.start(), false);
@@ -262,7 +251,6 @@ test('the repository’s agent stops when the app that runs it goes, even when t
   const repo = path.resolve(import.meta.dirname, '..');
   const home = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-orphan-'));
   const [command, ...args] = repoTs(repo);
-  // As the app runs it: stdin is the app's pipe, which closes when the app's process ends.
   const child = spawn(command!, [...args, path.join(repo, 'agent', 'index.ts'), 'desktop'], { cwd: repo, env: { ...process.env, WEBCHAT_AGENT_HOME: home }, stdio: ['pipe', 'pipe', 'pipe'], detached: true });
   let said = '';
   for (const out of [child.stdout, child.stderr]) out.on('data', (chunk: Buffer) => (said += chunk));
@@ -273,7 +261,6 @@ test('the repository’s agent stops when the app that runs it goes, even when t
     const code = await Promise.race([exited, new Promise<'running'>((resolve) => setTimeout(() => resolve('running'), 10_000))]);
     assert.notEqual(code, 'running', 'the agent still runs with nobody holding its pipe');
   } finally {
-    // The whole group: tsx's own program runs the agent as its child, which a kill of tsx alone leaves running.
     try {
       process.kill(-child.pid!, 'SIGKILL');
     } catch {}
@@ -286,12 +273,10 @@ test('the repository’s agent, which the app runs for work on it, starts itself
   const repo = path.resolve(import.meta.dirname, '..');
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-self-'));
   try {
-    // What the agent names as itself, run as the app runs it: `selfArgv` in agent/harnesses.ts.
     const self = path.join(dir, 'self.ts');
     await fs.writeFile(self, 'console.log(JSON.stringify([process.execPath, ...process.execArgv]));\n');
     const [command, ...args] = repoTs(repo);
     const argv = JSON.parse((await run(command!, [...args, self], { cwd: repo })).stdout) as string[];
-    // Started again with those arguments from a folder outside the repository, as a harness starts it.
     const again = await run(argv[0]!, [...argv.slice(1), path.join(repo, 'agent', 'index.ts'), '--version'], { cwd: dir }).catch((error: { stderr?: string }) => ({ stdout: '', stderr: error.stderr ?? '' }));
     assert.match(again.stdout, /^\d+\.\d+\.\d+/, again.stderr);
   } finally {
@@ -303,11 +288,9 @@ test('the app’s channel waits quietly while no agent answers on its socket, an
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-channel-'));
   const socket = path.join(dir, 'keyholder.sock');
   const heard: string[] = [];
-  // The retry the app runs with: 2 seconds once an agent stays away.
   const channel = new Channel({ socket: () => socket, heard: (method) => heard.push(method) });
   const server = net.createServer((s) => s.on('data', () => s.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'live', params: {} })}\n`)));
   try {
-    // No socket yet, as while the app's agent starts or after it stopped: a refused connection is no crash.
     const opened = Date.now();
     channel.open();
     await new Promise((resolve) => setTimeout(resolve, 200));
@@ -346,17 +329,14 @@ test('the app’s own ring stream tells of each ring and each connection, and co
   let heard = 0;
   const rings = new Rings({ request: () => http.request({ host: '127.0.0.1', port, path: '/api/events' }), ring: () => heard++, silentMs: 400, retryMs: 10 });
   try {
-    // Signed out, or the server is starting: no stream, so the app must not give up a page on it.
     rings.open();
     await waitFor('the app asks again after a refusal', () => asked >= 2);
     assert.deepEqual([rings.live, heard], [false, 0]);
 
-    // A connection counts as a ring: something may have changed while no stream was held.
     refuse = false;
     await waitFor('the stream connects', () => rings.live);
     assert.equal(heard, 1);
 
-    // The server's comment every 25 seconds is no ring, and a ring may come in two pieces.
     streams[0]!.write(': \n\n');
     streams[0]!.write('event: ring\nda');
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -366,7 +346,6 @@ test('the app’s own ring stream tells of each ring and each connection, and co
 
     streams[0]!.end();
     await waitFor('the app connects again when the stream ends', () => streams.length === 2 && heard === 4);
-    // A connection that died without a word, as after the laptop slept, says nothing either.
     await waitFor('the app connects again when the stream goes silent', () => streams.length === 3 && heard === 5);
 
     rings.close();

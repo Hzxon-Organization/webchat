@@ -1,5 +1,3 @@
-// A check as its reader needs it: the verdict in words first, then what the check read, folded and
-// grouped by source. A Checked line from before the groups shows as the agent wrote it.
 import { readSources } from '../../../shared/board';
 import type { CheckVerdict } from '../../../shared/types';
 import { Collapsible } from '../ui/Collapsible';

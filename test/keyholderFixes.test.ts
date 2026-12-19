@@ -13,11 +13,6 @@ import { Runs, type RunResult } from '../agent/runs.ts';
 import { createIdentity, encryptMessage, importChatKey, importIdentity, newChatKeyBytes, type MessageContent } from '../shared/e2ee.ts';
 import { LIMITS, type RunRequest, type SessionAboutDTO, type SessionEventDTO, type SetupChoice } from '../shared/types.ts';
 
-// The keyholder's fixes, each on a Plugin whose client, clone and GitHub are stand-ins, so no
-// server runs. GitHub's command line shows the drafts of acme/app merged and those of acme/open
-// and acme/flaky open, fails to list the pull requests of acme/flaky, as at a blip, and fails for
-// acme/gone, a repository the agent's login lost. It says that everyone may push, and fails that
-// lookup while FAKE_GH_DOWN is set.
 const OWNER = 1;
 const BOT = 2;
 const CHAT = 5;
@@ -51,11 +46,9 @@ after(async () => {
   await fs.rm(home, { recursive: true, force: true });
 });
 
-/** The agent's account file, on the server at `server`, for OWNER's agent. */
 const accountText = async (server = 'http://127.0.0.1:9') =>
   JSON.stringify({ server, username: 'agent', userId: BOT, authKey: 'key', secrets: await createIdentity(), cookie: '', pins: {}, cursor: 0, owner: OWNER, pairing: 'paired' });
 
-/** A Plugin with one linked harness, a folder for each repository and a bench with the methods given, whose client and clone the test sets. */
 async function stubPlugin(repos: string[], methods: object = {}) {
   const dataDir = await fs.mkdtemp(path.join(home, 'plugin-'));
   await fs.mkdir(path.join(dataDir, 'laptop'));
@@ -68,10 +61,8 @@ async function stubPlugin(repos: string[], methods: object = {}) {
   return { plugin, inside, dataDir };
 }
 
-/** A draft the agent watches for card K-<number>, whose head is the one GitHub shows. */
 const draft = (number: number, repo: string) => ({ taken: { message: number, conversation: CHAT, card: `K-${number}` }, request: { docId: 'roadmap', section: `k${number}`, card: `K-${number}` }, pull: { repo, number }, harness: 'Fake', head: 'h', fixes: 0, seenHead: '', seenNote: '' });
 
-/** A client in the owner's direct chat, whose owner has a project for each repository, with its board linked to it. */
 function boardClient(repos: string[]) {
   return {
     owner: OWNER,
@@ -114,13 +105,11 @@ test('a start reads every state file that parses beside a torn one, and a torn s
   await fs.mkdir(laptop);
   const account = await accountText();
   for (const file of [path.join(dataDir, 'account.json'), path.join(laptop, 'account.json')]) await fs.writeFile(file, account);
-  // Two saves at once left the tail of the longer behind the shorter.
   const torn = (value: unknown) => `${JSON.stringify(value)}\n  "fixes": 0\n}]`;
   const plans = [{ session: 'plan', at: 1 }];
   await fs.writeFile(path.join(laptop, 'pulls.json'), torn([]));
   await fs.writeFile(path.join(laptop, 'setup.json'), torn({ choice: { linked: ['Fake'] } }));
   await fs.writeFile(path.join(laptop, 'plans.json'), JSON.stringify(plans));
-  // The laptop has a harness, which only a first start links on its own.
   const bench = { harnesses: async () => [{ name: 'Fake', path: '/bin/fake' }], apply: async () => undefined, folders: async () => [], refusal: async () => undefined } as unknown as Bench;
   const plugin = new Plugin({ code: '', dataDir, cloneRoot: dataDir, bench });
   try {
@@ -135,7 +124,6 @@ test('a start reads every state file that parses beside a torn one, and a torn s
 
 test("a lock file left with this process's own pid is taken, and one this process holds is not taken twice (AG6)", async () => {
   const file = path.join(home, 'watch.lock');
-  // A keyholder that died with no exit handlers, as at a power cut, whose pid this process got after the restart.
   await fs.writeFile(file, String(process.pid));
   try {
     assert.equal(await takeLock(file), true, 'the lock left behind is taken');
@@ -149,7 +137,6 @@ test('a run stopped while it offers to clone its repository stops waiting for th
   const { plugin } = await stubPlugin([]);
   const inside = plugin as unknown as { folderFor(repo: string, signal: AbortSignal, offer: () => Promise<unknown>): Promise<unknown> };
   const stop = new AbortController();
-  // The owner's stop arrives while the offer is on its way to them.
   await assert.rejects(inside.folderFor('acme/app', stop.signal, async () => stop.abort()), /the owner cancelled the run/);
 });
 
@@ -168,7 +155,6 @@ test('a round on one draft leaves the drafts beside it watched, and no second ro
     },
   };
   inside.runs = new Runs(client as unknown as AgentClient, async () => ({ branch: '' }));
-  // The round on draft 1 waits, as for its owner's answer to a question, until the test answers.
   const looks = plugin as unknown as { polling: boolean; fix(pull: { pull: { repo: string; number: number } }): Promise<unknown> };
   let rounds = 0;
   let answer = () => {};
@@ -182,8 +168,6 @@ test('a round on one draft leaves the drafts beside it watched, and no second ro
   inside.watched = [open, draft(2, 'acme/app')];
   const first = plugin.pollPulls();
   await merged;
-  // The next minute's look goes on while the round runs: it sees a new draft merged, and leaves
-  // draft 1 and the owner's second go on it for after the round.
   while (looks.polling) await new Promise((resolve) => setImmediate(resolve));
   open.go = { note: 'Sort it too.' };
   inside.watched.push(draft(3, 'acme/app'));
@@ -203,7 +187,6 @@ test('two clones of one repository at once clone it once (AG8)', async () => {
   inside.keep = { fetch: async () => ({ ref: 'origin/main', tip: 't' }), baseBundle: async () => undefined };
   const cloning = plugin as unknown as { linked(repo: string): Promise<boolean>; clone(message: unknown): Promise<void> };
   cloning.linked = async () => true;
-  // The owner pressed Clone twice: two messages, each signed and new.
   const ask = (clientId: string) => ({ id: 1, clientId, conversationId: CHAT, senderId: OWNER, security: 'encrypted', content: { run: { kind: 'clone', request: 9, repo: 'acme/app', sentAt: Date.now() } } });
   await Promise.all([cloning.clone(ask('a')), cloning.clone(ask('b'))]);
   assert.deepEqual(clones, [path.join(dataDir, 'acme', 'app')]);
@@ -225,7 +208,6 @@ test('a run that waits for an earlier draft goes on waiting while GitHub does no
 test('a permission lookup that fails is tried again, so the notes of someone who may push are left out only for now (S-agent-3)', async () => {
   const { plugin } = await stubPlugin(['acme/app']);
   const inside = plugin as unknown as { mayPush(repo: string, login: string): Promise<boolean> };
-  // GitHub fails the first lookup, as just after the laptop wakes.
   process.env.FAKE_GH_DOWN = '1';
   try {
     assert.equal(await inside.mayPush('acme/app', 'bo'), false);
@@ -239,11 +221,9 @@ test('a check-in answer that breaks off is tried again, as an outage is, and the
   const stop = new AbortController();
   let checkIns = 0;
   const server = http.createServer((req, res) => {
-    // The event stream (D-201) is not a check-in.
     if (req.url === '/api/events') return void res.writeHead(404).end();
     checkIns++;
     res.writeHead(200, { 'content-type': 'application/json' });
-    // The first answer breaks off, as when the Wi-Fi drops while the agent reads it.
     if (checkIns === 1) return void res.write('{"cursor":', () => res.destroy());
     stop.abort();
     res.end(JSON.stringify({ cursor: 0, stamp: 's', changed: false }));
@@ -267,9 +247,7 @@ test('the ids of requests signed far ahead of the clock are forgotten in time, s
   await fs.writeFile(file, await accountText());
   const client = await AgentClient.load(file);
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
-  // A member who shares a chat with the agent signs requests thousands of years ahead.
   for (let i = 0; i < 100; i++) client.remember(`far-${i}`, 9e15);
-  // The owner's page, whose clock runs 5 minutes ahead, sends a request on time.
   client.remember('ahead', Date.now() + 5 * 60_000);
   t.mock.timers.tick(12 * 60_000);
   client.remember('later', Date.now());
@@ -287,7 +265,6 @@ test('steps in a script of three bytes a character go in batches that each fit a
   const key = await importChatKey(newChatKeyBytes());
   const sent: Array<{ events: number[]; ct: number }> = [];
   inside.client = {
-    // Seals each message as the client does, for the server's limit on an agent's ciphertext.
     send: async (conversationId: number, content: MessageContent, { kind }: { kind: 'events' }) => {
       const { ct } = await encryptMessage(key, 'key', identity.signPrivate, { conversationId, senderId: BOT, urgent: false, clientId: 'c', kind }, content);
       sent.push({ events: (content.prompt as { events: SessionEventDTO[] }).events.map((e) => e.at), ct: ct.length });
@@ -296,7 +273,6 @@ test('steps in a script of three bytes a character go in batches that each fit a
   };
   const session = plugin as unknown as { steps(chat: number, to: string, about: SessionAboutDTO): { add(event: SessionEventDTO): void; end(): Promise<void> } };
   const steps = session.steps(CHAT, 'p1', { own: false, branch: 'main' });
-  // Nine reads of files commented in Chinese, each cut to its last 4,000 characters.
   for (let at = 1; at <= 9; at++) steps.add({ kind: 'read', title: `src/file${at}.ts`, detail: '读取文件'.repeat(1000), at });
   await steps.end();
   assert.deepEqual(sent.flatMap((s) => s.events), [1, 2, 3, 4, 5, 6, 7, 8, 9], 'every step goes, in order');
@@ -308,7 +284,6 @@ test('a runner that goes and comes back leaves the work in flight with what runs
   await fs.mkdir(path.join(dataDir, 'laptop'));
   const account = await accountText();
   for (const file of [path.join(dataDir, 'account.json'), path.join(dataDir, 'laptop', 'account.json')]) await fs.writeFile(file, account);
-  // Every client the plugin loads checks in with no news, and its reports are kept.
   let checkIns = 0;
   const reports: Array<[string, string | undefined]> = [];
   t.mock.method(AgentClient.prototype, 'sync', async () => (checkIns++, []));
@@ -323,13 +298,10 @@ test('a runner that goes and comes back leaves the work in flight with what runs
   try {
     assert.equal(await plugin.start(), true);
     let serving = plugin.loop();
-    // The second check-in is the watch's, after what a start reports.
     await checkedIn(2);
-    // A round that waits for something other than the runner, as a run waits for its repository's clone.
     const taken = { message: 7, conversation: CHAT, card: 'K-7' };
     const waits = (signal: AbortSignal) => new Promise<RunResult>((_, reject) => signal.addEventListener('abort', () => reject(new Error('Cancelled.'))));
     const round = (plugin as unknown as { runs: Runs }).runs.follow(taken, { card: 'K-7', docId: 'roadmap', section: 'k7' } as RunRequest, 'CI failed', { branch: 'agent/k-7' }, waits);
-    // The owner logs out, so the runner goes and the check-ins stop, and logs in again.
     runner.abort();
     await serving;
     runner = new AbortController();
@@ -338,7 +310,6 @@ test('a runner that goes and comes back leaves the work in flight with what runs
     await checkedIn(4);
     assert.equal(applied, 2, "the runner that came back has the owner's choice");
     assert.deepEqual(await plugin.working(), ['K-7'], 'the round still runs, so an update waits for it');
-    // The owner's stop reaches the round.
     void plugin.handle({ id: 8, conversationId: CHAT, senderId: OWNER, security: 'encrypted', content: { run: { kind: 'cancel', request: 7 } } } as unknown as OpenedMessage);
     await round;
     assert.deepEqual(reports, [['fixing', 'CI failed'], ['failed', 'Cancelled.']], 'it is reported failed once, as it stopped');

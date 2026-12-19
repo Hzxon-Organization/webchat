@@ -19,12 +19,10 @@
     background: var(--panel-2);
   }
 
-  /* Keeps the first lines clear of the floating copy button. */
   .floating + .pre {
     padding-right: 40px;
   }
 
-  /* The title grows to fill the bar. */
   .bar {
     display: flex;
     align-items: center;
@@ -58,12 +56,10 @@
     overflow-wrap: anywhere;
   }
 
-  /* A line fills the row, so its tint runs the width of a wrapped line. */
   .line {
     display: block;
   }
 
-  /* --ok on --ok-soft reads 4.41:1, under AA for small text, so the tint alone marks the line. */
   .added {
     background: var(--ok-soft);
   }

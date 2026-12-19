@@ -3,7 +3,6 @@ import { BoardGroup, CardRow } from '@webchat/board-kit';
 const ann = { name: 'Ann Lee', seed: 1 };
 const open = () => undefined;
 
-// The List view: a lane as a group of one-line rows.
 export const Running = () => (
   <div style={{ width: 760 }}>
     <BoardGroup name="Running" kind="running" count={2}>

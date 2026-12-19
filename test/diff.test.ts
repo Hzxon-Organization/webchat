@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { changeMarks } from '../client/src/diff.ts';
 
-// Readable marks: [+added+] and [-removed-].
 const marks = (before: string, after: string) => {
   let open = '';
   return changeMarks(before, after).replace(/[\u0001-\u0003]/g, (m) => (m === '\u0003' ? (open === '\u0001' ? '+]' : '-]') : ((open = m), m === '\u0001' ? '[+' : '[-')));

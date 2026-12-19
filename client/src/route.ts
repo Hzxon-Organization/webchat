@@ -1,9 +1,5 @@
 import type { State } from './store';
 
-/**
- * A view that takes the landing pane's place, as the address hash names it. The hash never reaches
- * the server, so a link names nothing the server could log (rule 1, rule 6).
- */
 export type Route =
   | { kind: 'chat'; id: number }
   | { kind: 'doc'; id: string }
@@ -13,13 +9,11 @@ export type Route =
 
 const ID = /^[1-9]\d*$/;
 
-/** The route a hash such as `#/chat/12` names, or null for the landing pane and anything else. */
 export function parseRoute(hash: string): Route | null {
   let parts: string[];
   try {
     parts = hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   } catch {
-    // A hand-edited hash can hold a broken escape.
     return null;
   }
   const [kind, value, ...extra] = parts;
@@ -36,7 +30,6 @@ export function formatRoute(route: Route | null): string {
   return `#/${route.kind}/${encodeURIComponent(route.id)}`;
 }
 
-/** The view the page shows, in the order ChatLayout picks its pane. */
 export function routeOf(s: Pick<State, 'githubOpen' | 'agentsOpen' | 'agentThread' | 'docOpen' | 'boardOpen' | 'activeId'>): Route | null {
   if (s.githubOpen !== null) return { kind: 'github', id: s.githubOpen };
   if (s.agentsOpen) return { kind: 'agents', thread: s.agentThread };

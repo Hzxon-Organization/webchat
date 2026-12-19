@@ -1,11 +1,7 @@
-// Stands in for root and for the system's account lists, so setup's commands run against a temporary
-// folder on any machine (D-151). It writes what setup writes through stdin,
-// answers the few reads setup makes, and records every command that would have run as root.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { layoutFor, MARK, selfRoot, type Cmd, type Layout, type Read, type Root } from '../agent/lockroom.ts';
 
-/** A layout of names and folders that touch nothing real. `git` is a file the test made, owned by the test's user. */
 export const testLayout = (dir: string, git = path.join(dir, 'git')): Layout => ({
   ...layoutFor(process.platform === 'darwin' ? 'darwin' : 'linux', 'test'),
   data: path.join(dir, 'data'),
@@ -22,15 +18,10 @@ export const testLayout = (dir: string, git = path.join(dir, 'git')): Layout => 
 export interface Fake {
   root: Root;
   read: Read;
-  /** Every command, in order, as it would have run. */
   log: Cmd[];
-  /** What the system's lists say now, which a test changes. */
   system: { made: boolean; members: string[]; foreign?: boolean };
-  /** Whether `gh auth status` succeeds as the role account. */
   signedIn: boolean;
-  /** What the owner's `status` prints, which says whether the keyholder took the account. */
   status: string;
-  /** Pairs, as the role account would, from what setup put on stdin. */
   onPair?: (input: { code: string; picks?: unknown }) => Promise<void>;
 }
 
@@ -45,11 +36,9 @@ export function fakeRoom(layout: Layout): Fake {
       const { argv, stdin } = cmd;
       const text = argv.join(' ');
       if (argv[0] === 'sh' && stdin !== undefined) {
-        // Everything setup writes ends in its destination; the program's gh and the browser's package come out of an archive.
         const dst = argv[2]!.includes('.browser.') ? path.join(argv[4]!, 'chrome-devtools-mcp', 'package.json') : argv[2]!.includes('mktemp') ? path.join(argv[4]!, 'bin', 'gh') : argv.at(-1)!;
         await fs.mkdir(path.dirname(dst), { recursive: true });
         await fs.writeFile(dst, stdin);
-        // The program is executable, and made by root.
         await fs.chmod(dst, 0o755);
       } else if (argv[0] === 'test') await fs.access(argv[2]!);
       else if (argv.at(-1) === 'pair') await fake.onPair?.(JSON.parse(String(stdin)));
@@ -72,11 +61,6 @@ export function fakeRoom(layout: Layout): Fake {
   return fake;
 }
 
-/**
- * Stands in for the updater's root: the `sh` plans run for real in the test's folders, which need no
- * root there, and `launchctl` and `systemctl` only record. A restart calls `onRestart`, as launchd or
- * systemd would start the keyholder from whatever the program is by then.
- */
 export function scriptRoot(onRestart: () => Promise<void>) {
   const log: Cmd[] = [];
   const root: Root = async (cmd) => {

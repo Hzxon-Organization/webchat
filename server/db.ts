@@ -18,10 +18,8 @@ import { createHelpers } from './db/helpers.js';
 
 export type Db = Awaited<ReturnType<typeof openDb>>;
 
-/** Wraps a connection in the app's queries. Creates the tables on first use. */
 export async function openDb(sql: Sql) {
   await sql.transaction(async (tx) => {
-    // Several serverless instances can start at once; the lock makes them create tables one at a time.
     await tx.query('SELECT pg_advisory_xact_lock(7349201)');
     // One statement per query: PGlite's query() does not accept several at once.
     for (const statement of statements(SCHEMA)) await tx.query(statement);

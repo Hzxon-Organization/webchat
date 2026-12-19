@@ -1,4 +1,3 @@
-/* A work tool's look: warm neutrals, one orange accent, a tinted sidebar and flat panels. See D-083. */
 :root {
   --bg: #ebeae5;
   --panel: #f7f7f4;
@@ -26,10 +25,8 @@
   --sidebar: #f2f1ed;
   --sidebar-2: #f9f9f6;
   --sidebar-hover: #e7e6e0;
-  /* A segmented control's selected option sits above its track, so it reads as raised in both modes. */
   --segment-track: var(--hover);
   --segment-thumb: var(--panel);
-  /* Only what floats over the page casts a shadow: dialogs, toasts and the reaction tray. */
   --shadow: 0 4px 12px rgb(0 0 0 / 0.08), 0 12px 32px rgb(0 0 0 / 0.12);
   --backdrop: rgb(20 18 11 / 0.5);
   --quote-bg: rgb(38 37 30 / 0.05);
@@ -39,14 +36,12 @@
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --radius: 6px;
   --radius-lg: 12px;
-  /* Astryx's motion values, kept after #388 removed it. Alerts.tsx times the toast's exit to 175ms. */
   --ease-entrance: cubic-bezier(0.24, 1, 0.4, 1);
   --ease-standard: cubic-bezier(0.24, 1, 0.4, 1);
   --duration-exit: 175ms;
   color-scheme: light;
 }
 
-/* Dark follows the system unless the account menu chose (colorMode.ts); :where keeps the print rules winning. */
 :root:where([data-theme='dark']) {
   --bg: #0d0c07;
   --panel: #1b1913;
@@ -155,7 +150,6 @@ textarea {
   color: inherit;
 }
 
-/* reset.css makes headings plain text; a heading with no class of its own keeps the browser's weight. */
 h1,
 h2,
 h3,
@@ -212,8 +206,6 @@ a {
   color: var(--read);
 }
 
-/* One button set for every screen: primary for the one action, secondary for the
-   way back, quiet and icon-only for the rest, and danger. */
 .btn {
   display: inline-flex;
   flex: none;
@@ -262,7 +254,6 @@ a {
   color: var(--muted);
 }
 
-/* A text button in the body color, for actions beside content; quiet is the muted one. */
 .btn-ghost {
   height: 32px;
   padding: 0 8px;

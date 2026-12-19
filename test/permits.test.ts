@@ -1,5 +1,3 @@
-// What the plugin does when a harness asks before an action (D-120),
-// without a server: the client is a stub that keeps what it sends.
 import assert from 'node:assert/strict';
 import { beforeEach, describe, test } from 'node:test';
 import { permitHash } from '../shared/e2ee.ts';
@@ -40,13 +38,11 @@ describe('questions to the owner', () => {
   const turn = (session = 's-1') => permits.forTurn({ session, chat: CHAT, thread: { to: 'root-1' } });
   const questions = () => sent.filter((m) => m.permit.kind === 'question');
   const settled = () => sent.filter((m) => m.permit.kind === 'settled').map((m) => (m.permit as { outcome: string }).outcome);
-  /** What the owner's page sends: it signs the time and a hash of the question it showed. */
   const answer = async (to: string, decision: 'once' | 'run' | 'deny', over: Partial<OpenedMessage> & { sentAt?: number; seen?: string } = {}) => {
     const question = sent.find((m) => m.cid === to)?.permit as Question | undefined;
     const permit: PermitDTO = { kind: 'answer', to, decision, seen: over.seen ?? (question ? await permitHash(question) : 'x'), sentAt: over.sentAt ?? Date.now() };
     await permits.answer({ senderId: 1, conversationId: CHAT, security: 'encrypted', clientId: `a-${++ids}`, ...over, content: { text: 'answer', permit } } as OpenedMessage);
   };
-  /** Waits for the next question, and returns its client id. */
   const open = async (_waiting: Promise<Reply>) => {
     const before = questions().length;
     for (let tries = 0; tries < 50 && questions().length === before; tries++) await sleep(5);
@@ -67,7 +63,6 @@ describe('questions to the owner', () => {
     await answer(to, 'once');
     assert.deepEqual(await allowed, { allow: true });
     assert.deepEqual(settled(), ['allowed']);
-    // Once: the same action asks again.
     const again = t.ask(shell());
     await open(again);
     assert.equal(questions().length, 2);
@@ -92,14 +87,12 @@ describe('questions to the owner', () => {
     assert.deepEqual(settled(), ['allowedForRun']);
     assert.deepEqual(await t.ask(shell('npm test')), { allow: true }, 'the same action goes on with no message');
     assert.equal(questions().length, 1);
-    // Another command, another tool, or another kind asks again.
     for (const other of [shell('npm test -- --watch'), { ...shell('npm test'), tool: 'Edit' }, { ...shell('npm test'), kind: 'edit' as const, paths: [folder] }]) {
       const before = questions().length;
       void t.ask(other);
       await sleep(20);
       assert.equal(questions().length, before + 1, JSON.stringify(other));
     }
-    // Another session never had the grant, and a session that is over loses it.
     const other = turn('s-2');
     void other.ask(shell('npm test'));
     await sleep(20);
@@ -108,7 +101,6 @@ describe('questions to the owner', () => {
     void turn().ask(shell('npm test'));
     await sleep(20);
     assert.equal(questions().length, 6, 'a run that ended asks again');
-    // A sweep drops the grants of sessions that are not live, and keeps a turn's.
     const grantedAgain = turn('s-3');
     const third = grantedAgain.ask(shell('ls'));
     await answer(await open(third), 'run');
@@ -163,20 +155,16 @@ describe('questions to the owner', () => {
     const t = turn();
     const pending = t.ask(shell());
     const to = await open(pending);
-    // Not the owner, not their direct chat, no such question, and an answer for another action.
     await answer(to, 'once', { senderId: 2 });
     await answer(to, 'once', { conversationId: 99 });
     await answer('nobody', 'once');
     await answer(to, 'once', { seen: 'not what the owner saw' });
-    // Not encrypted.
     await answer(to, 'once', { security: 'plain' as never });
     assert.deepEqual(settled(), []);
-    // Signed more than 10 minutes ago: it says so, and the question stays open.
     await answer(to, 'once', { sentAt: Date.now() - REQUEST_TTL_MS - 1000 });
     assert.deepEqual(settled(), ['stale']);
     await answer(to, 'once');
     assert.deepEqual(await pending, { allow: true });
-    // A second answer finds nothing; the same message again under a new server id is one already counted.
     const replay = { senderId: 1, conversationId: CHAT, security: 'encrypted', clientId: 'a-replay', content: { text: 'x', permit: { kind: 'answer', to, decision: 'once', seen: 'x', sentAt: Date.now() } } } as OpenedMessage;
     await permits.answer(replay);
     await permits.answer({ ...replay, id: 1000 } as OpenedMessage);
@@ -234,7 +222,6 @@ describe('questions to the owner', () => {
 
 describe('screenshots to the owner (R-046)', () => {
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
-  /** A client whose upload fails as `refuse` says, and that keeps what it sends. */
   const permitsWith = (refuse?: ApiError) => {
     const sent: unknown[] = [];
     const client = {

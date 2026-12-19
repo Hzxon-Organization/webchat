@@ -1,9 +1,3 @@
-// The harness adapter for OpenAI's Codex CLI (harness.ts): a `codex app-server` for each
-// session, which speaks JSON-RPC over its stdio and takes the session's turns one after another.
-// Where the owner's page can show a question, Codex asks before a command or a file change outside
-// its sandbox, and the owner answers from WebChat. Its sandbox lets the shell read the owner's files,
-// which the keyholder's account keeps from the agent's secrets (D-151,
-// D-120).
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
@@ -20,7 +14,6 @@ import { hold, IDLE_MS, keep, Quiet, watchdog } from './runner.ts';
 
 const exec = promisify(execFile);
 
-/** An idle Codex is ended after this long without a turn; the next turn starts it again and resumes the thread. */
 export const CODEX_KEEP_MS = 10 * 60_000;
 
 type Schema = { type?: string; properties?: Record<string, Schema>; required?: string[]; items?: Schema };
@@ -37,16 +30,12 @@ function strictSchema(schema: Schema): object {
   return { ...schema, properties: Object.fromEntries(properties), required: Object.keys(schema.properties), additionalProperties: false };
 }
 
-/** A TOML key: bare, or in quotes. */
 const TOML_KEY = /[\w-]+|"(?:[^"\\]|\\.)*"|'[^']*'/g;
-/** A dotted key or a table's name, such as `mcp_servers . "my server"`. */
 const TOML_PATH = `(?:${TOML_KEY.source})(?:\\s*\\.\\s*(?:${TOML_KEY.source}))*`;
 const TOML_HEADER = new RegExp(`^\\s*\\[\\[?\\s*(${TOML_PATH})\\s*\\]\\]?\\s*$`);
 const TOML_PAIR = new RegExp(`^\\s*(${TOML_PATH})\\s*=(.*)$`);
-/** The parts of a dotted key, without their quotes. */
 const tomlKeys = (dotted: string) => [...dotted.matchAll(TOML_KEY)].map(([key]) => key.replace(/^(["'])([\s\S]*)\1$/, '$2'));
 
-/** The first key of each pair at the top of an inline table, as in `{ a = …, "b".c = … }`. */
 function inlineKeys(value: string) {
   const keys: string[] = [];
   let depth = 0;
@@ -61,17 +50,11 @@ function inlineKeys(value: string) {
   return keys;
 }
 
-/**
- * The names of the MCP servers a Codex config lists, in each form TOML has for them: a
- * `[mcp_servers.name]` header, a dotted key, or a key of `[mcp_servers]` or of an inline table.
- * Each is turned off by name, so a name missed leaves its server on in a restricted run.
- */
 export function mcpServerNames(config: string) {
   const names = new Set<string>();
   let table: string[] = [];
   // A multi-line string is a value, and a line of it could read as a header.
   for (const raw of config.replace(/"""[\s\S]*?"""|'''[\s\S]*?'''/g, '""').split('\n')) {
-    // Without its comment: a # outside a string.
     const line = raw.replace(/("(?:[^"\\]|\\.)*"|'[^']*')|#.*/g, (_, quoted?: string) => quoted ?? '');
     const header = TOML_HEADER.exec(line);
     const pair = TOML_PAIR.exec(line);
@@ -87,7 +70,7 @@ export function mcpServerNames(config: string) {
  * The server's arguments. The owner's hooks and MCP servers stay off, as for Claude Code (D-115):
  * `-c` overrides merge into the owner's config and never replace it, so each server is turned off by
  * name. Their execpolicy `.rules` cannot be turned off from app-server and keep applying, which the
- * owner accepted. The shell gets only the core environment variables, none of the owner's tokens.
+ * owner accepted.
  */
 export const codexArgs = (servers: string[]) => [
   'app-server',
@@ -98,11 +81,6 @@ export const codexArgs = (servers: string[]) => [
   ...servers.flatMap((name) => ['-c', `mcp_servers.${/^[\w-]+$/.test(name) ? name : JSON.stringify(name)}.enabled=false`]),
 ];
 
-/**
- * The models Codex shows in its own picker, from a short-lived app-server with the restricted
- * arguments, so a new release's model needs no change here (R-072), and the efforts each takes,
- * `''` for the one Codex runs when none is picked.
- */
 async function listModels(program: string, servers: string[]) {
   const child = spawn(program, codexArgs(servers), { stdio: ['pipe', 'pipe', 'ignore'] });
   const peer = new Peer({ input: child.stdout, output: child.stdin });
@@ -123,10 +101,6 @@ async function listModels(program: string, servers: string[]) {
   }
 }
 
-/**
- * What a session runs with, as its server lists it, for the session's details (R-072). A list an
- * older Codex does not answer is left out. A restricted run turns hooks and MCP servers off.
- */
 async function codexAbout(peer: Peer, threadId: string, cwd: string, own: boolean): Promise<SessionAboutDTO> {
   const ask = <T>(method: string, params: object) => peer.request<T>(method, params).catch(() => undefined);
   const [skills, hooks, mcp] = await Promise.all([
@@ -142,10 +116,8 @@ async function codexAbout(peer: Peer, threadId: string, cwd: string, own: boolea
   };
 }
 
-/** Codex's permission modes, by its sandbox, as its /permissions picker names them. */
 const CODEX_MODES: Record<string, string> = { readOnly: 'Read Only', workspaceWrite: 'Default', dangerFullAccess: 'Full Access' };
 
-/** The parts of turn/completed a turn reads. */
 type Completed = { turn?: { id?: string; status?: string; error?: { message?: string } } };
 
 interface Live {
@@ -160,16 +132,11 @@ interface Live {
   timer?: NodeJS.Timeout;
 }
 
-/**
- * The adapter: Codex in `program`. Codex names its own threads, so the thread of each of the
- * plugin's sessions is kept in `dataDir`, where a restart still finds it.
- */
 export function codexHarness(program: string, dataDir: string): Harness {
   const home = process.env.CODEX_HOME ?? path.join(os.homedir(), '.codex');
   const file = path.join(dataDir, 'codex-threads.json');
   let threads: Record<string, string> | undefined;
   const lives = new Map<string, Live>();
-  /** The models the owner's Codex lists for its picker, and their efforts, as `found` last read them. */
   let models: string[] | undefined;
   let efforts: Record<string, string[]> | undefined;
 
@@ -179,10 +146,8 @@ export function codexHarness(program: string, dataDir: string): Harness {
     live.child.kill();
   }
 
-  /** Starts the server, and opens the session's thread: a new one, or the one an earlier process kept. */
   async function open(t: Turn, key: string): Promise<Live> {
     const servers = mcpServerNames(await fs.readFile(path.join(home, 'config.toml'), 'utf8').catch(() => ''));
-    // The owner's own setup runs Codex as their terminal does: their config, hooks, MCP servers and environment (D-157).
     const child = spawn(program, t.own ? ['app-server'] : codexArgs(servers), { cwd: t.cwd, stdio: ['pipe', 'pipe', 'inherit'] });
     keep(child);
     const live = { child, session: t.session, key, changes: new Map() } as Live;
@@ -205,13 +170,10 @@ export function codexHarness(program: string, dataDir: string): Harness {
       await live.peer.request('initialize', { clientInfo: { name: 'webchat', title: 'WebChat agent', version: pkg.version } });
       live.peer.notify('initialized');
       threads ??= existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Record<string, string>) : {};
-      // Only a question has Codex ask; with none, it never does, and what it would ask is refused.
-      // In their own setup their config sets the sandbox and when to ask, but Plan first only reads.
       const settings = {
         cwd: t.cwd,
         ...(t.model && { model: t.model }),
         ...(t.own ? t.mode === 'plan' && { sandbox: 'read-only' } : { approvalPolicy: t.ask ? 'on-request' : 'never', sandbox: 'workspace-write' }),
-        // A project's other folders, writable as the working folder is; a config override, so the owner's sandbox mode stays theirs (R-088).
         ...(t.also?.length && { config: { sandbox_workspace_write: { writable_roots: t.also } } }),
       };
       const stored = t.resume ? threads[t.session] : undefined;
@@ -221,7 +183,6 @@ export function codexHarness(program: string, dataDir: string): Harness {
       if (t.about) t.about({ ...(opened.model && { model: opened.model }), ...(mode && { mode }), ...(await codexAbout(live.peer, live.thread, t.cwd, !!t.own)) });
       if (threads[t.session] !== live.thread) {
         threads[t.session] = live.thread;
-        // At once, so two sessions that start together cannot interleave their writes.
         writeFileSync(file, JSON.stringify(threads));
       }
     } catch (error) {
@@ -231,16 +192,13 @@ export function codexHarness(program: string, dataDir: string): Harness {
     return live;
   }
 
-  /** What Codex asks of the client: to run a command, or to change files outside its sandbox. Only accept or decline, never a decision that outlives this one. */
   async function approval(live: Live, method: string, params: { command?: string; itemId?: string; grantRoot?: string | null }) {
-    // Other requests, such as a grant of permissions or a form, have answers that are not a decision, and get an error.
     if (method !== 'item/commandExecution/requestApproval' && method !== 'item/fileChange/requestApproval') throw new Error('WebChat answers only the approval of a command or a file change.');
     const turn = live.turn;
     const decline = { decision: 'decline' };
     if (!turn?.ask) return decline;
     const command = method === 'item/commandExecution/requestApproval';
     const files = (live.changes.get(params.itemId ?? '') ?? []).map((p) => path.resolve(turn.cwd, p));
-    // A file change that asks for a whole folder is not one file the owner can read.
     if (!command && (params.grantRoot || !files.length)) return decline;
     const ask: Ask = command
       ? { tool: 'shell', kind: 'execute', paths: shellPaths(params.command ?? '', turn.cwd), detail: params.command ?? '' }
@@ -252,13 +210,11 @@ export function codexHarness(program: string, dataDir: string): Harness {
     return { decision: reply.allow ? 'accept' : 'decline' };
   }
 
-  /** Starts one turn, and waits for the notification that ends it. */
   function converse(live: Live, t: Turn) {
     return new Promise<unknown>((resolve, reject) => {
       let done = false;
       let text = '';
       let final = false;
-      // The message Codex writes now, by item, for the page as it is written (R-080).
       let writing = { item: '', text: '' };
       // A turn's end that came before turn/start's answer named the turn.
       let early: Completed | undefined;
@@ -270,7 +226,6 @@ export function codexHarness(program: string, dataDir: string): Harness {
         dog.stop();
         t.signal.removeEventListener('abort', onAbort);
         live.turn = undefined;
-        // A process that failed a turn is ended: the next turn starts it again and resumes the thread.
         if (error) void close(live);
         else {
           hold(live.child, false);
@@ -279,7 +234,6 @@ export function codexHarness(program: string, dataDir: string): Harness {
         if (error) reject(error);
         else resolve(answer);
       }
-      // An abort while the process opened fired before this listener.
       if (t.signal.aborted) return finish(new Error(CANCELLED));
       t.signal.addEventListener('abort', onAbort, { once: true });
       const turn: NonNullable<Live['turn']> = (live.turn = {
@@ -291,14 +245,12 @@ export function codexHarness(program: string, dataDir: string): Harness {
           const at = Date.now();
           if (method === 'turn/plan/updated' && params.plan) t.events?.(cutStep({ kind: 'plan', title: 'Plan', detail: params.plan.map((s) => planLine(s.status, s.step)).join('\n'), at }));
           if (method === 'item/completed' && params.item?.type === 'fileChange') for (const change of params.item.changes ?? []) t.events?.(cutStep({ kind: 'edit', title: shownPath(t.cwd, change.path), detail: change.diff, at }));
-          // Its answer is the JSON of the turn's schema, whose reply shows as it is written; its other messages show as they are.
           if (method === 'item/agentMessage/delta' && t.text && typeof params.delta === 'string') {
             if (params.itemId !== writing.item) writing = { item: String(params.itemId), text: '' };
             writing.text += params.delta;
             t.text(writing.text.trimStart().startsWith('{') ? partialReply(writing.text) : writing.text);
           }
           if (method === 'thread/tokenUsage/updated' && params.tokenUsage?.last?.inputTokens) t.about?.({ context: params.tokenUsage.last.inputTokens });
-          // The last message of the turn is its answer, the final one if Codex marks it.
           if (method === 'item/completed' && params.item?.type === 'agentMessage' && (params.item.phase === 'final_answer' || !final)) {
             text = params.item.text ?? '';
             final = params.item.phase === 'final_answer';

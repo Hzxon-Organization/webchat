@@ -2,7 +2,6 @@ import { BoardMenu } from '@webchat/board-kit';
 
 const pick = () => undefined;
 
-// A lane's menu: how it sorts, whose cards it shows, and folding it. At phone width it is a sheet.
 export const LaneMenu = () => (
   <div style={{ position: 'relative', width: 260, height: 400, display: 'flex', justifyContent: 'flex-end' }}>
     <span className="board-menu-anchor">

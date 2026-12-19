@@ -1,4 +1,3 @@
-// The owner's conversations on their own (R-035), with a client that only records what it sends.
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -8,7 +7,6 @@ import type { AgentClient, OpenedMessage } from '../agent/client.ts';
 import { Conversations, type Answerer } from '../agent/conversations.ts';
 
 const [OWNER, CHAT] = [1, 7];
-// What Conversations reads of the client: the owner, their direct chat, the ids it saw, and sends.
 const client = { owner: OWNER, conversations: new Map([[CHAT, { type: 'direct' }]]), remember: () => true, send: async () => ({}) } as unknown as AgentClient;
 
 test('a session that a failed first turn leaves for a new one ends, as does one a restart cut short', async () => {

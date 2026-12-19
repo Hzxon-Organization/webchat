@@ -30,7 +30,6 @@ test("runs git in a worktree on the git folder its checkout lists, whatever the 
   await git(project, 'worktree', 'add', '-q', '--detach', worktree);
   const admin = path.join(dir, 'real', 'app', '.git', 'worktrees', 'k-7');
   await fs.writeFile(path.join(admin, 'gitdir'), '../../../.claude/worktrees/k-7/.git\n');
-  // The model points the worktree, and a submodule it stages, at a git folder whose config runs a command.
   const planted = path.join(dir, 'planted');
   await sh('git', ['init', '-q', planted]);
   await git(planted, 'commit', '-q', '--allow-empty', '-m', 'Planted');
@@ -81,7 +80,6 @@ test('answers through Codex app-server, one process for a session, and resumes i
   const program = path.join(dir, 'codex');
   const log = path.join(dir, 'codex.log');
   await fs.writeFile(program, FAKE_CODEX, { mode: 0o755 });
-  // The owner's Codex config lists MCP servers, which are turned off by name.
   const home = path.join(dir, 'home');
   await fs.mkdir(home);
   await fs.writeFile(path.join(home, 'config.toml'), '[mcp_servers.github]\ncommand = "x"\n[mcp_servers.github.env]\nA = "1"\n[mcp_servers."odd.name"]\ncommand = "y"\n');
@@ -97,7 +95,6 @@ test('answers through Codex app-server, one process for a session, and resumes i
     assert.equal(await codexHarness('', dir).refusal(), 'I cannot find Codex on this machine.');
     assert.deepEqual(await turn(harness, false, 'What does sum.js do?'), { reply: 'It adds.' }, 'a null for a left-out field is dropped');
     assert.deepEqual(await turn(harness, true, 'And again?'), { reply: 'It adds.' });
-    // A restart keeps the thread of each session.
     const again = codexHarness(program, dir);
     harnesses.push(again);
     await withEnv({ FAKE_CODEX_ANSWER: '{"reply":"Still adds.","drafts":[{"title":"Sums"}]}' }, () => turn(again, true, 'And now?'));
@@ -217,7 +214,6 @@ test('asks through Claude Code\'s permission prompt tool, one process for a sess
     const turn = (over: Partial<Turn> = {}) =>
       harness.turn({ cwd: dir, session: 's-1', resume: false, message: 'Run it', schema: two, schemas: [one, two], setup: {}, signal: new AbortController().signal, ask: async (ask) => (seen.push(ask), replies[seen.length - 1]!), ...over });
     await withEnv({ FAKE_CLAUDE_ANSWER: '{"outcome":"done","note":"ok"}' }, () => turn());
-    // What the owner is asked is the tool's own input, never the model's description, and paths are the ones that name a place.
     assert.deepEqual(seen.map((a) => [a.tool, a.kind, a.detail, a.paths]), [
       ['Bash', 'execute', 'npm test ../elsewhere', [path.resolve(dir, '../elsewhere')]],
       ['Edit', 'edit', 'Edit src/a.ts', [path.join(dir, 'src/a.ts')]],
@@ -236,14 +232,12 @@ test('asks through Claude Code\'s permission prompt tool, one process for a sess
     assert.deepEqual(first!.mcp.mcpServers.webchat.type, 'http');
     assert.match(first!.mcp.mcpServers.webchat.url, /^http:\/\/127\.0\.0\.1:\d+\/mcp$/, 'a port of this machine only');
     assert.ok(first!.mcp.mcpServers.webchat.timeout > 7 * 24 * 60 * 60_000, 'it outwaits the 7 days a question waits');
-    // One schema serves the session, with what every turn needs; the turn's own schema is in its message.
     const schema = JSON.parse(flag('--json-schema')!) as { properties: Record<string, { enum?: string[] }>; required: string[] };
     assert.deepEqual([Object.keys(schema.properties), schema.properties.outcome!.enum, schema.required], [['outcome', 'note', 'checked', 'title'], ['holds', 'stale', 'done', 'failed'], ['outcome', 'note']]);
     assert.ok(first!.input.includes('Answer this message only') && first!.input.includes(JSON.stringify(two)), 'each turn says to answer afresh, as its own schema says');
     assert.ok(!first!.args.some((arg) => arg.includes('Run it')), 'the message is never in the arguments');
     assert.equal((await fs.readdir(path.join(dir, 'laptop', 'approve'))).length, 1, 'a token file while it runs');
 
-    // A later turn of the session goes to the same process, which takes a different schema; one with no way to ask starts another that refuses.
     seen.length = 0;
     replies.push({ allow: true }, { allow: true }, { allow: true });
     await withEnv({ FAKE_CLAUDE_ANSWER: '{"outcome":"holds","note":"","checked":"x"}' }, () => turn({ resume: true, schema: one }));
@@ -253,9 +247,7 @@ test('asks through Claude Code\'s permission prompt tool, one process for a sess
     const refusing = (await fs.readFile(log, 'utf8')).trim().split('\n').map((l) => JSON.parse(l) as { pid: number; args: string[] }).at(-1)!;
     assert.notEqual(refusing.pid, later[0]!.pid);
     assert.deepEqual([refusing.args.includes('--permission-prompts'), refusing.args.includes('--mcp-config'), refusing.args.includes('--resume')], [true, false, true]);
-    // An answer that does not fit the turn's own schema fails the turn.
     await assert.rejects(withEnv({ FAKE_CLAUDE_ANSWER: '{"outcome":"done"}' }, () => turn({ ask: undefined })), /answer did not fit: the answer\.note: required/);
-    // A question that cannot be asked fails the turn with the reason, and its process ends.
     await assert.rejects(turn({ resume: true, ask: async () => Promise.reject(new Error('No answer came within 7 days.')) }), /^Error: No answer came within 7 days\.$/);
     await harness.end?.();
     assert.deepEqual(await fs.readdir(path.join(dir, 'laptop', 'approve')), [], 'no token file outlives its process');
@@ -299,7 +291,6 @@ test('answers Codex\'s approvals accept or decline only, and never a rule that o
       ],
       'only accept or decline, never a decision for the session or an amendment',
     );
-    // A question that cannot be asked fails the turn with its reason.
     await assert.rejects(harness.turn({ cwd: dir, session: 's-2', resume: false, message: 'Go', schema, setup: {}, signal: new AbortController().signal, ask: () => Promise.reject(new Error('No answer came within 7 days.')) }), /^Error: No answer came within 7 days\.$/);
   } finally {
     restore();
@@ -351,7 +342,6 @@ test('the locked room’s old services idle once its updater brings the new prog
   }
 });
 
-// Python's pty gives setup a real terminal, which is where a second question lost its answer.
 const PTY_DRIVER = `
 import os, pty, select, sys, time
 pid, fd = pty.fork()

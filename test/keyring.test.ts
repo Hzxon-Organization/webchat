@@ -17,10 +17,7 @@ import {
 import { OldKeyCopyError, Keyring as SharedKeyring } from '../shared/keyring.ts';
 import type { ConversationDTO, MessageDTO, PublicKeysDTO, UserDTO } from '../shared/types.ts';
 
-// The keyring keeps keys in IndexedDB, which Node lacks. This stands in for the little of it that
-// client/src/e2ee/keystore.ts uses: one store, and the key ranges that clearKeys deletes.
 const rows = new Map<string, unknown>();
-/** Keys whose next read fails, as when another tab's upgrade aborts the transaction. */
 const failing = new Set<string>();
 type Range = { includes: (key: string) => boolean };
 const isRange = (key: unknown): key is Range => typeof key === 'object' && key !== null && 'includes' in key;
@@ -42,7 +39,6 @@ const fakeDatabase = {
         },
       }),
     };
-    // keystore sets oncomplete after it makes the request, so complete on the next tick.
     const done = (result: unknown) => {
       queueMicrotask(() => tx.oncomplete?.());
       return { result };
@@ -67,8 +63,6 @@ Object.assign(globalThis, {
   },
 });
 
-// The path lives in a variable so the tools tsconfig, which has no DOM types, does not typecheck
-// the client module. tsx still loads it.
 const clientKeyring = '../client/src/e2ee/keyring.ts';
 
 type KeyLookup = (userId: number) => PublicKeysDTO | null;
@@ -122,8 +116,6 @@ describe('The keyring in client/src/e2ee/keyring.ts, after a key change nobody c
     swapped = await importIdentity(await createIdentity());
   });
 
-  // Each test starts on a device that pinned the other person's real keys, and then sees the server
-  // list keys that it swapped in.
   let keysOf: KeyLookup;
   beforeEach(async () => {
     rows.clear();
@@ -133,7 +125,6 @@ describe('The keyring in client/src/e2ee/keyring.ts, after a key change nobody c
     keysOf = (id) => (id === ME ? mine.publicKeys : swapped.publicKeys);
   });
 
-  /** A chat whose new key the swapped keys wrapped for this user, as a server holding them could. */
   async function keyedBySwappedKeys(): Promise<ConversationDTO> {
     const keyId = newKeyId();
     const wrapped = await wrapChatKey(newChatKeyBytes(), { id: OTHER, identity: swapped }, { id: ME, dh: mine.publicKeys.dh }, keyId, CHAT);
@@ -146,10 +137,6 @@ describe('The keyring in client/src/e2ee/keyring.ts, after a key change nobody c
     } as unknown as ConversationDTO;
   }
 
-  /**
-   * A message in the other person's name, and their reaction to it, signed with the given keys,
-   * under a key this device holds.
-   */
   async function signedBy(identity: Identity): Promise<{ message: MessageDTO; reaction: MessageDTO; conversation: ConversationDTO }> {
     const keyId = newKeyId();
     const raw = newChatKeyBytes();
@@ -162,7 +149,6 @@ describe('The keyring in client/src/e2ee/keyring.ts, after a key change nobody c
     const content = { text: '', reaction: { messageId: 5, emoji: '👍' } };
     const reactionEnvelope = await encryptMessage(key, keyId, identity.signPrivate, reactionMeta, content);
     const reaction = { id: 6, body: '', envelope: reactionEnvelope, createdAt: 0, ...reactionMeta } as MessageDTO;
-    // keyring.remember already holds the key, so the wrapped copy is never opened.
     const myKey = { wrappedBy: ME, iv: '', data: '' };
     const conversation = { id: CHAT, keyId, myKey, members: [member(ME), member(OTHER)], keyLinks: [] } as unknown as ConversationDTO;
     return { message, reaction, conversation };
@@ -226,7 +212,6 @@ describe('The keyring in client/src/e2ee/keyring.ts, after a key change nobody c
 
   test('never takes a failed read of the verified marks for none as the page loads', async () => {
     await keyring.verify(user(OTHER, real.publicKeys));
-    // A page load starts with nothing in memory.
     const reloaded: Keyring = (await import(`${clientKeyring}?verified`)).keyring;
     failing.add('verified');
     await assert.rejects(reloaded.verifiedOf([user(OTHER, real.publicKeys)]));
@@ -262,7 +247,6 @@ describe('The key checks in shared/keyring.ts, which the page and the agent shar
   let ring: SharedKeyring;
   let other: Identity;
   let keysOf: KeyLookup;
-  // A chat whose key `newer` replaced `older`, linked as a removal leaves it (D-044).
   const older = newKeyId();
   const newer = newKeyId();
   const olderRaw = newChatKeyBytes();
@@ -301,7 +285,6 @@ describe('The key checks in shared/keyring.ts, which the page and the agent shar
   });
 
   test('never seals with a key whose copy names no chat, which the server could take from another chat (K-65)', async () => {
-    // What wrapChatKey made before D-111: the pair key's info named only the two people.
     const keyId = newKeyId();
     const raw = newChatKeyBytes();
     const shared = await crypto.subtle.deriveBits({ name: 'ECDH', public: await crypto.subtle.importKey('raw', fromBase64Url(ring.self.identity.publicKeys.dh), { name: 'ECDH', namedCurve: 'P-256' }, false, []) }, other.dhPrivate, 256);
@@ -334,7 +317,6 @@ describe('The keyring in client/src/e2ee/keyring.ts, when the server drops a key
     await keyring.remember(CHAT, NEW, key);
   });
 
-  // The device holds both keys, so neither wrapped copy is opened.
   const chat = (keyId: string, keyLinks: unknown[]) =>
     ({ id: CHAT, keyId, myKey: { wrappedBy: ME, iv: '', data: '' }, members: [member(ME)], keyLinks }) as unknown as Conversation;
   const keysOf: KeyLookup = () => null;

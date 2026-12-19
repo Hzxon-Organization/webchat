@@ -16,7 +16,6 @@ import styles from './Dialogs.module.css';
 
 const BARK_APP_STORE = 'https://apps.apple.com/app/id1403753865';
 
-/** A value to type into another app, with a button that copies it. */
 export function CopyRow({ value, onCopied }: { value: string; onCopied: (note: string) => void }) {
   return (
     <CodeBlock
@@ -27,7 +26,6 @@ export function CopyRow({ value, onCopied }: { value: string; onCopied: (note: s
   );
 }
 
-/** A setting's state, with a dot that says whether it is fine. */
 function State({ ok, children }: { ok?: boolean; children: ReactNode }) {
   return (
     <span className={styles.state}>
@@ -42,10 +40,8 @@ export function NotificationDialog({ onClose }: { onClose: () => void }) {
   const soundOn = useSyncExternalStore(sound.subscribe, sound.enabled);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
-  // Undefined while loading; null when the server could not say, which hides the section.
   const [bark, setBark] = useState<BarkDTO | null | undefined>(undefined);
 
-  // The sidebar's banner reads the store, so every answer goes there too (K-1).
   const gotBark = (state: BarkDTO) => {
     setBark(state);
     actions.setBark(state);

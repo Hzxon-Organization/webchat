@@ -1,5 +1,3 @@
-// K-98 on Windows itself, as a second local account that desktop.yml makes on its Windows runner:
-// that account can neither block the agent's pipe nor reach it. Skipped anywhere else.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -15,7 +13,6 @@ import { waitFor } from './agentHelpers.ts';
 
 const run = promisify(execFile);
 
-/** The other account: it squats the agent's last name, then tries the agent's new pipe every way it can. */
 const other = `import fs from 'node:fs';
 import net from 'node:net';
 const [stale, dir] = process.argv.slice(2);
@@ -50,13 +47,11 @@ const wait = setInterval(async () => {
 const user = process.env.WEBCHAT_OTHER_USER;
 
 test('on Windows another account can neither block the agent’s pipe nor reach it (K-98)', { skip: process.platform !== 'win32' || !user ? 'needs Windows and a second account' : false, timeout: 60_000 }, async () => {
-  // Where both accounts can write; the pipe's names go in files, never on a command line.
   const dir = path.join(process.env.PUBLIC ?? 'C:\\Users\\Public', `k98-${randomBytes(4).toString('hex')}`);
   await fs.mkdir(dir);
   await run('icacls', [dir, '/grant', '*S-1-5-32-545:(OI)(CI)M']);
   await fs.writeFile(path.join(dir, 'other.mjs'), other);
   const home = await fs.mkdtemp(path.join(os.tmpdir(), 'k98-'));
-  // The agent's last name, which the other account could list while the agent ran.
   const stale = await newPipe(home);
   const credential = `New-Object System.Management.Automation.PSCredential($env:WEBCHAT_OTHER_USER, (ConvertTo-SecureString $env:WEBCHAT_OTHER_PASSWORD -AsPlainText -Force))`;
   await run('pwsh', ['-NoProfile', '-Command', `Start-Process -FilePath '${process.execPath}' -ArgumentList '${path.join(dir, 'other.mjs')}','${stale}','${dir}' -WorkingDirectory '${dir}' -WindowStyle Hidden -Credential (${credential})`]);
@@ -64,7 +59,6 @@ test('on Windows another account can neither block the agent’s pipe nor reach 
   await waitFor('the other account starts', async () => Boolean(await said('ready')));
   assert.equal(await said('ready'), 'ok', 'it holds the agent’s last name');
 
-  // As agent/index.ts starts the agent: what answers on the last name does not prove itself, so a new one.
   assert.equal(await answers(agentSocket(home)), false);
   const name = await newPipe(home);
   const room = new Room({ version: pkg.version });

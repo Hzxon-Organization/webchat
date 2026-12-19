@@ -38,7 +38,6 @@ export function authRoutes(router: Router, { db, push, github, files, config, in
     if (user?.auth_version === 1) {
       throw new HttpError(409, 'This account needs a one-time upgrade for encryption.', 'upgrade_required');
     }
-    // Check a dummy hash for unknown users too, so response time does not reveal which usernames exist.
     const valid = await verifyPassword(authKey, user?.password_hash ?? (await dummyPasswordHash()));
     if (!user || !valid) throw new HttpError(401, 'Wrong username or password.');
     await db.returnRateLimit(authLimitKey(req));
@@ -48,10 +47,6 @@ export function authRoutes(router: Router, { db, push, github, files, config, in
     res.json(body);
   });
 
-  /**
-   * One-time switch for accounts from before encryption: checks the old password, then stores the
-   * hash of the new login key instead. This is the only request that ever carries a password.
-   */
   router.post('/auth/upgrade', limitAuth, async (req, res) => {
     const username = String(req.body?.username ?? '').trim();
     const password = String(req.body?.password ?? '');
@@ -67,7 +62,6 @@ export function authRoutes(router: Router, { db, push, github, files, config, in
     res.json(body);
   });
 
-  /** Returns the sealed private keys. Needs the login key, so a stolen session cookie alone is not enough. */
   router.post('/keys/backup', limitAuth, requireAuth, async (req, res) => {
     const me = currentUser(res);
     if (me.auth_version === 1) {
@@ -79,7 +73,6 @@ export function authRoutes(router: Router, { db, push, github, files, config, in
     res.json(body);
   });
 
-  /** Stores an account's keys, once. Later changes would let anyone with the login key replace them. */
   router.put('/keys', limitAuth, requireAuth, async (req, res) => {
     const me = currentUser(res);
     if (me.auth_version === 1) {
@@ -95,31 +88,23 @@ export function authRoutes(router: Router, { db, push, github, files, config, in
   router.post('/auth/logout', requireAuth, async (req, res) => {
     await db.deleteSession(res.locals.sessionHash!);
     res.clearCookie(SESSION_COOKIE, { path: '/' });
-    // A browser signed in from before D-080 has no device cookie yet.
     markDevice(req, res);
     res.status(204).end();
   });
 
-  /** Deletes the account (R-028, D-088). Owned projects and groups with other people in them block it. */
   router.delete('/auth/account', requireAuth, async (_req, res) => {
     const me = currentUser(res);
-    // Read before the deletion takes the token with it, so the grant on GitHub goes too (D-033).
     const githubAccount = await db.githubAccount(me.id);
     if (!(await db.deleteUser(me.id))) {
       throw new HttpError(409, 'Hand over or delete the teams and groups you own first.', 'owner');
     }
     if (githubAccount) await github.revokeGrant(me.id, githubAccount.token);
     res.clearCookie(SESSION_COOKIE, { path: '/' });
-    // The device has no account any more, so it may sign up for one again (D-080).
     res.clearCookie(DEVICE_COOKIE, { path: '/' });
     inBackground(sweepFiles(), config.logger);
     res.status(204).end();
   });
 
-  /**
-   * A coding agent's half of a pairing (R-030, D-093), sent before it has an account. Its owner
-   * approves it from their page within 10 minutes. The login key is kept hashed, as a password is.
-   */
   router.post('/pairings', async (req, res) => {
     if (!(await db.takeRateLimit(`pair:${req.ip ?? 'unknown'}`, 10, 15 * 60_000))) {
       throw new HttpError(429, 'Too many pairings. Try again in 15 minutes.');
@@ -139,18 +124,12 @@ export function authRoutes(router: Router, { db, push, github, files, config, in
     res.status(204).end();
   });
 
-  /**
-   * A pairing, for the owner's page and for the agent, found by a hash of the code. It holds only
-   * public keys and proofs, so it needs no sign-in. None yet, or none any more, answers 204: the
-   * page asks every 2 seconds until the agent sends its half.
-   */
   router.get('/pairings/:id', async (req, res) => {
     const pairing = await db.pairing(String(req.params.id));
     if (!pairing) return res.status(204).end();
     res.json(pairing);
   });
 
-  /** The owner approves a pairing their page checked: the agent gets an account of its own, theirs. */
   router.post('/pairings/:id/approve', requireAuth, async (req, res) => {
     const me = currentUser(res);
     if (me.agent_owner !== null) throw new HttpError(403, 'An agent cannot pair another agent.');
@@ -160,7 +139,6 @@ export function authRoutes(router: Router, { db, push, github, files, config, in
     res.status(201).json(toUserDTO(agent));
   });
 
-  /** The owner removes one of their agents for good, such as the one left after pairing again (R-033). */
   router.delete('/agents/:id', requireAuth, async (req, res) => {
     if (!(await db.removeAgent(currentUser(res).id, positiveInt(req.params.id, 'Agent')))) throw new HttpError(404, 'Agent not found.');
     inBackground(sweepFiles(), config.logger);

@@ -32,7 +32,6 @@ const APP_CLIENT_SECRET = 'test-app-secret';
 const APP_TOKEN = 'ghu_test_app_token';
 const WEBHOOK_SECRET = 'test-webhook-secret';
 
-/** A pull request of acme/site, which the landing line merges (R-112): the changes its branch holds, and how its checks stand. */
 interface SitePull {
   id: string;
   changes: string[];
@@ -40,7 +39,6 @@ interface SitePull {
   state: 'OPEN' | 'MERGED';
 }
 
-/** A head commit's id, from the changes it holds. */
 const oidOf = (changes: string[]) => crypto.createHash('sha1').update(changes.join()).digest('hex');
 
 interface FakePull {
@@ -53,26 +51,17 @@ interface FakePull {
   conflicting?: boolean;
   comments?: number;
   lastCommenter?: string;
-  /** "owner/name"; acme/app unless set. */
   repo?: string;
   draft?: boolean;
-  /** Requested reviewers: people by login. */
   reviewers?: string[];
-  /** Teams asked to review. Without a Team fragment in the query, GitHub sends each as an empty object. */
   teams?: string[];
-  /** A requested reviewer the token cannot see, which GitHub answers with null. */
   hiddenReviewer?: boolean;
   assignees?: string[];
 }
 
-/**
- * Stands in for github.com and api.github.com: OAuth, the user, GraphQL search, and grant deletion
- * for the OAuth App; the sign-in, installations and token deletion for the GitHub App.
- */
 async function startFakeGithub() {
   const state = {
     appChallenge: '',
-    /** The GitHub App's installations the signed-in owner reaches, with their repositories. */
     installations: [
       {
         id: 77,
@@ -83,29 +72,20 @@ async function startFakeGithub() {
       },
     ],
     appRevoked: [] as string[],
-    /** The token GitHub accepts; set to something else to act as if the user revoked access. */
     validToken: TOKEN,
     challenge: '',
     reviewRequested: [] as FakePull[],
     authored: [] as FakePull[],
-    /** Organizations that restrict OAuth Apps: GitHub leaves their pull requests out and adds an error for each. */
     restricted: [] as string[],
-    /** Repositories the token cannot see, such as a deleted one: GitHub refuses a whole search that names one. */
     unseen: [] as string[],
-    /** Repositories so busy that a search naming one runs past GitHub's time limit (K-103). */
     slow: [] as string[],
-    /** Anyone's pull requests, which the All view's search by repository finds. */
     team: [] as FakePull[],
-    /** What the States query answers for pull requests that left the open list. */
     endings: new Map<string, { state: 'OPEN' | 'CLOSED' | 'MERGED'; mergedBy?: string }>(),
     searches: [] as string[],
     revoked: [] as Array<{ authorization: string | undefined; body: unknown }>,
-    /** Pull requests opened through POST /repos/:owner/:name/pulls. */
     opened: [] as unknown[],
-    /** Merge mutations asked for, and the refusal GitHub gives them, if any (R-097). */
     mutations: [] as Array<{ field: string; variables: unknown }>,
     refuseMerge: '',
-    /** acme/site's main, as the changes it holds, and its pull requests by number (R-112). Changes a and b pass apart and fail together. */
     site: { main: ['base'], pulls: new Map<number, SitePull>() },
   };
 
@@ -134,7 +114,6 @@ async function startFakeGithub() {
     assignees: { nodes: (p.assignees ?? []).map((login) => ({ login })) },
   });
 
-  /** What GitHub says of each thing it leaves out of an organization that restricts OAuth Apps. */
   const restriction = (owner: string) =>
     `Although you appear to have the correct authorization credentials, the \`${owner}\` organization has enabled OAuth App access restrictions, meaning that data access to third-parties is limited. For more information on these restrictions, including how to enable this app, visit https://docs.github.com/articles/restricting-access-to-your-organization-s-data/`;
 
@@ -180,29 +159,23 @@ async function startFakeGithub() {
       if (req.method === 'POST' && req.url === '/graphql') {
         if (!authorized) return json(401, { message: 'Bad credentials' });
         const query = String(body.query);
-        // GitHub checks the scopes a query needs before it runs it, and refuses all of it.
         if (/\bon Team\b/.test(query)) {
           return json(200, {
             errors: [{ type: 'INSUFFICIENT_SCOPES', message: "The 'combinedSlug' field requires one of the following scopes: ['read:org']" }],
           });
         }
-        // GitHub answers 502 when a request runs past about 10 seconds, which several searches of 30
-        // pull requests in one request do (K-102).
         if ((query.match(/\bsearch\(/g) ?? []).length > 1) return json(502, { message: 'Server Error' });
         if (query.includes('query Pulls')) {
           const search = String(body.variables.query);
           state.searches.push(search);
           const teamRepos = [...search.matchAll(/repo:(\S+)/g)].map((m) => m[1]!.toLowerCase());
           if (teamRepos.some((repo) => state.slow.includes(repo))) return json(502, { message: 'Server Error' });
-          // search is non-null, so its refusal takes the whole answer with it.
           if (teamRepos.some((repo) => state.unseen.includes(repo))) {
             return json(200, {
               data: null,
               errors: [{ path: ['team'], message: 'The listed users and repositories cannot be searched either because the resources do not exist or you do not have permission to view them.' }],
             });
           }
-          // A pull request in a restricted organization comes back as a null node, with a
-          // FORBIDDEN error next to the data that names the organization.
           const errors: unknown[] = [];
           const nodes = (list: FakePull[]) =>
             list.map((p, index) => {
@@ -234,7 +207,6 @@ async function startFakeGithub() {
           if (site) {
             if (body.variables.head !== oidOf(site.changes)) return json(200, { data: { [field]: null }, errors: [{ message: 'Head branch was modified.' }] });
             const own = site.changes.filter((c) => !state.site.main.includes(c));
-            // An update merges main into the branch; a merge puts the branch's changes on main.
             if (field === 'updatePullRequestBranch') site.changes = [...state.site.main, ...own];
             else if (field === 'mergePullRequest') (state.site.main.push(...own), (site.state = 'MERGED'));
             return json(200, { data: { [field]: { clientMutationId: null } } });
@@ -274,7 +246,6 @@ async function startFakeGithub() {
                   mergeStateStatus: 'BLOCKED',
                   headRefOid: 'c'.repeat(40),
                   isMergeQueueEnabled: true,
-                  // GitHub's copy of refs/pull/21/head has not caught up with the push yet.
                   baseRef: { compare: { behindBy: 2, headTarget: { oid: 'b'.repeat(40) } } },
                   autoMergeRequest: null,
                   number: 21,
@@ -319,7 +290,6 @@ async function startFakeGithub() {
           });
         }
         if (query.includes('query Repos')) {
-          // A repository the token cannot see comes back null, with an error next to the data.
           const errors: unknown[] = [];
           const data: Record<string, { nameWithOwner: string } | null> = {};
           for (let i = 0; `o${i}` in body.variables; i++) {
@@ -383,7 +353,6 @@ async function startFakeGithub() {
   };
 }
 
-/** Stands in for a browser push service such as FCM, and records what the server sends to it. */
 async function startFakePushService() {
   const received: Buffer[] = [];
   const server = http.createServer((req, res) => {
@@ -431,15 +400,12 @@ describe('GitHub connector', () => {
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
     });
     const text = await res.text();
-    // Rule 8: the GitHub token never reaches the browser (D-033), on any route this file calls.
     for (const token of [TOKEN, APP_TOKEN]) assert.ok(!text.includes(token), `${method} ${path} answers with the GitHub token`);
     return { res, status: res.status, data: (text && /^[[{]/.test(text) ? JSON.parse(text) : undefined) as T };
   }
 
-  /** Lets the next request poll GitHub again instead of waiting out the minimum interval. */
   const pollDue = () => instance.sql.query('UPDATE webchat.github_accounts SET polled_at = 0');
 
-  /** The connector does not touch encryption, so a user row and a session are enough. */
   async function addUser(username: string, displayName: string) {
     const [user] = await instance.sql.query<{ id: number }>(
       `INSERT INTO webchat.users (username, display_name, password_hash, created_at, auth_version)
@@ -456,7 +422,6 @@ describe('GitHub connector', () => {
     return { id: user!.id, cookie: `webchat_sid=${token}` };
   }
 
-  /** A project whose first member owns it, with a #general channel for every member. Its key is never used here. */
   async function addProject(name: string, memberIds: number[]) {
     const now = Date.now();
     const [project] = await instance.sql.query<{ id: number }>(
@@ -621,7 +586,6 @@ describe('GitHub connector', () => {
     );
     assert.deepEqual(data.pulls!.reviewRequested.map((p) => p.number), [9]);
 
-    // Several changes at once: only the three that need the user most are pushed. All stay in the activity list.
     const payloads = pushService.received.map((body) => phone.decrypt(body));
     assert.deepEqual(payloads.map((p) => p.title).sort(), [
       'Checks failed on your pull request',
@@ -679,7 +643,6 @@ describe('GitHub connector', () => {
     assert.ok(!JSON.stringify(data.pulls).includes('Homework'), 'GitHub left them out, and nothing invents them');
     assert.ok(data.pulls!.authored.some((p) => p.number === 4), 'pull requests from elsewhere still show');
 
-    // An owner approved the app: the pull requests appear, and the note goes away.
     github.state.restricted = [];
     await pollDue();
     ({ data } = await request<GithubDTO>('GET', '/github'));
@@ -746,7 +709,6 @@ describe('GitHub connector', () => {
   let capstone: Awaited<ReturnType<typeof addProject>>;
   const reposPath = () => `/projects/${capstone.projectId}/repos`;
 
-  /** Signs in to the GitHub App as the project's owner, and comes back the way GitHub sends them. */
   async function signInToApp(state?: string) {
     const { res } = await request('GET', `/github/app/link?project=${capstone.projectId}`);
     const authorize = new URL(res.headers.get('location')!);
@@ -757,7 +719,6 @@ describe('GitHub connector', () => {
     });
   }
 
-  /** Sends a webhook the way GitHub signs it. */
   async function webhook(event: string, payload: unknown, options: { delivery?: string; secret?: string } = {}) {
     const body = JSON.stringify(payload);
     const signature = crypto.createHmac('sha256', options.secret ?? WEBHOOK_SECRET).update(body).digest('hex');
@@ -815,7 +776,6 @@ describe('GitHub connector', () => {
     assert.equal(authorize.searchParams.get('redirect_uri'), `${baseUrl}/api/github/app/callback`);
     assert.equal(authorize.searchParams.get('code_challenge_method'), 'S256');
 
-    // Installing goes through GitHub's page, which sends the browser to the Setup URL afterwards.
     const install = await request('GET', `/github/app/install?project=${capstone.projectId}`);
     assert.equal(install.res.headers.get('location'), `${github.url}/apps/${APP_SLUG}/installations/new`);
     const installCookie = install.res.headers.get('set-cookie')!.split(';')[0]!;
@@ -896,7 +856,6 @@ describe('GitHub connector', () => {
       assert.deepEqual([general.unread, general.lastMessage?.id], [1, card.id], 'it counts as unread for everyone, like a message');
     }
 
-    // Dana's phone and Eve's both get it.
     await backgroundDone();
     const forEve = pushService.received.flatMap((body) => {
       try {
@@ -973,7 +932,6 @@ describe('GitHub connector', () => {
     await pollDue();
     const ok = await request<{ polled: number }>('GET', '/github/poll', { headers: { cookie: '', authorization: `Bearer ${CRON_SECRET}` } });
     assert.deepEqual([ok.status, ok.data], [200, { polled: 1 }]);
-    // Polled a moment ago, so nothing is due.
     const again = await request<{ polled: number }>('GET', '/github/poll', { headers: { cookie: '', authorization: `Bearer ${CRON_SECRET}` } });
     assert.deepEqual(again.data, { polled: 0 });
 
@@ -988,7 +946,6 @@ describe('GitHub connector', () => {
     await instance.sql.query("DELETE FROM webchat.meta WHERE key = 'github_scheduled_at'");
     assert.equal(await closedTabAlerts(), false, 'nothing has ever polled on a schedule');
 
-    // A tab's own poll stops when the tab closes, so it does not count.
     const searches = github.state.searches.length;
     await pollDue();
     await request('GET', '/github?refresh=1');
@@ -1085,7 +1042,6 @@ describe('GitHub connector', () => {
 
   test('pull requests sent to Land merge one at a time, each tested on the newest main (R-112)', async () => {
     const { main, pulls } = github.state.site;
-    // Two changes that pass apart and fail together, branched from main as it is.
     pulls.set(31, { id: 'PR_31', changes: ['base', 'a'], checks: 'pending', state: 'OPEN' });
     pulls.set(32, { id: 'PR_32', changes: ['base', 'b'], checks: 'done', state: 'OPEN' });
     const land = (repo: string, number: number, method = 'squash') => request<{ error: string }>('POST', `/github/pulls/${repo}/${number}/land`, { body: { method } });
@@ -1098,14 +1054,12 @@ describe('GitHub connector', () => {
     assert.equal((await land('acme/site', 32)).status, 204);
     assert.deepEqual([await line(31), await line(32)], [0, 1], 'one line for the repository and main, in the order they came');
 
-    // The front waits for its checks, and the one behind it waits its turn.
     await instance.landPulls();
     assert.deepEqual(main, ['base']);
     pulls.get(31)!.checks = 'done';
     await instance.landPulls();
     assert.deepEqual(main, ['base', 'a'], 'the first merges, its checks run on the newest main');
     assert.equal(await line(32), 0);
-    // main moved, so the second takes it first, and merges only if its checks pass with it.
     await instance.landPulls();
     assert.deepEqual(pulls.get(32)!.changes, ['base', 'a', 'b']);
     await instance.landPulls();
@@ -1122,14 +1076,12 @@ describe('GitHub connector', () => {
       'it merges exactly the head whose checks passed, with the token of whoever pressed Land',
     );
 
-    // A head with no checks lands only after a while, in case its checks start late.
     pulls.set(33, { id: 'PR_33', changes: ['base', 'a', 'c'], checks: 'none', state: 'OPEN' });
     assert.equal((await land('acme/site', 33)).status, 204);
     await instance.landPulls();
     assert.equal(await line(33), 0);
     await instance.landPulls(Date.now() + 3 * 60_000);
     assert.deepEqual(main, ['base', 'a', 'c']);
-    // And anyone who sees it may take it out of the line.
     assert.equal((await land('acme/site', 32)).status, 204);
     assert.equal((await request('DELETE', '/github/pulls/acme/site/32/land')).status, 204);
     assert.equal(await line(32), null);

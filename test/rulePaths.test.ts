@@ -3,21 +3,13 @@ import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 
-// Claude Code loads a file of .claude/rules/ when it reads a file that one of its `paths:` matches,
-// and a path matched by no file gets no rules at all. AGENTS.md says a new source file goes into
-// its area's list (K-113): these tests are what makes that stick.
-
 const RULES = '.claude/rules';
-// The folders whose every file belongs to an area. A file in one of them that no rule file lists
-// is a file whose area's constraints Claude Code never loads. `desktop/` is one area behind one
-// `desktop/**`, so it is here only to keep that pattern from being removed.
 const SOURCE = ['server/', 'client/src/', 'shared/', 'agent/', 'scripts/', 'desktop/', 'test/'];
 
 const tracked = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8', maxBuffer: 64 << 20 })
   .split('\0')
   .filter(Boolean);
 
-/** The `paths:` entries of a rule file's frontmatter. */
 function pathsOf(file: string): string[] {
   const front = /^---\n([\s\S]*?)\n---/.exec(readFileSync(`${RULES}/${file}`, 'utf8'))?.[1] ?? '';
   return [...front.matchAll(/^\s+-\s+"([^"]+)"\s*$/gm)].map((m) => m[1]!);

@@ -1,12 +1,3 @@
-// The root-owned updater (R-067, D-154).
-// `webchat-agent update` runs as root from the installed program, every 15 minutes: a LaunchDaemon or
-// a systemd timer that setup installs. It asks the server for its release and moves the program to
-// that release's file from GitHub, forward only. It trusts only the program it runs from and the
-// pinned release address in `shared/types.ts`. The keyholder never writes its program, and the
-// server only names a version.
-//
-// The room is out of use (D-166), and `tick` now runs as the owner: `update` in agent/setup.ts gives
-// it the owner's own install, settings that no file holds, and the owner's login service to restart.
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -20,24 +11,19 @@ import { askUpdater } from './room.ts';
 import { messageOf } from './runs.ts';
 
 const DAY_MS = 24 * 60 * 60_000;
-/** The longest a download may take, and the most a program may weigh. A real one is under 100 MiB. */
 const DOWNLOAD_MS = 10 * 60_000;
 const FILE_MAX = 256 * 1024 * 1024;
 const HEALTH_MS = 2 * 60_000;
 
 export type Outcome = 'no-server' | 'offline' | 'bad-release' | 'older' | 'current' | 'skipped' | 'refused' | 'bad-checksum' | 'bad-file' | 'waiting' | 'updated' | 'rolled-back' | 'stuck';
 
-/** What the last check found, in a file `doctor` and `status` read. */
 export interface UpdateState {
   outcome: Outcome;
-  /** When this check ran, and since when the same outcome for the same release has held. */
   at: number;
   since: number;
-  /** The server's release, when it gave one, and the program's own. */
   release?: string;
   version: string;
   detail?: string;
-  /** Releases whose program did not start: they are skipped until a newer one. */
   bad: string[];
 }
 
@@ -47,13 +33,11 @@ export interface Config {
   suffix: string;
 }
 
-/** Three numbers against three: negative when `a` is the older release. Both must match `RELEASE`. */
 export function compareReleases(a: string, b: string) {
   const [x, y] = [a, b].map((release) => release.split('.').map(Number));
   return x!.map((n, i) => n - y![i]!).find(Boolean) ?? 0;
 }
 
-/** The hash a release's `.sha256` file gives for `asset`: two fields, a 64-digit hash and the asset's name, as `shasum` writes them. */
 export function readSum(text: string, asset: string) {
   const [hash, name, ...rest] = text.trim().split(/\s+/);
   return !rest.length && /^[0-9a-f]{64}$/.test(hash ?? '') && name?.replace(/^\*/, '') === asset ? hash : undefined;
@@ -68,7 +52,6 @@ export async function readState(l: Layout) {
   }
 }
 
-/** The state in words for `doctor`, `status` and the log. A `fix` means the owner should look: at once for some outcomes, after a day for the ones that clear themselves. */
 export function describeState(s: UpdateState, now: number): { text: string; fix?: string } {
   const r = s.release ?? 'unknown';
   const line = `release ${r}`;
@@ -91,7 +74,6 @@ export function describeState(s: UpdateState, now: number): { text: string; fix?
   return { text, ...(fix && (soon || now - s.since > DAY_MS) && { fix }) };
 }
 
-/** Why a check stopped, as the state records it. */
 class Failure extends Error {
   constructor(
     readonly outcome: Outcome,
@@ -129,7 +111,6 @@ async function get(fetcher: typeof fetch, url: string, max: number) {
   return Buffer.concat(chunks);
 }
 
-/** The release's gzip, checked in memory against the checksum the release publishes beside it. */
 async function download(fetcher: typeof fetch, base: string, asset: string) {
   const sum = readSum((await get(fetcher, `${base}.sha256`, 4096)).toString(), asset);
   if (!sum) throw new Failure('bad-checksum', 'the checksum file does not name this file');
@@ -141,28 +122,17 @@ async function download(fetcher: typeof fetch, base: string, asset: string) {
 export interface TickOptions {
   layout: Layout;
   root: Root;
-  /** The program's own release, which tests set. */
   version?: string;
   fetcher?: typeof fetch;
   now?: () => number;
   arch?: string;
-  /** How long a new keyholder has to answer as the new release, and how long cards may hold the swap back. */
   healthMs?: number;
   waitMs?: number;
   pollMs?: number;
-  /** The owner's updater gives its settings, which no file holds, and restarts its own login service (D-166). */
   config: Config;
   restart?: Cmd[];
 }
 
-/**
- * One check. It follows the server's release forward, never back: an older or equal release changes
- * nothing, and a release that is not three numbers is refused before any command is built. A file
- * that fails its checksum or its `--version` probe never reaches the program's place. The swap waits
- * for the keyholder to report nothing running, and goes ahead after a day of cards; then the keyholder
- * restarts, and if it does not answer as the new release in time, the old program comes back and that
- * release is skipped until a newer one.
- */
 export async function tick({ layout: l, root, version = pkg.version, fetcher = fetch, now = Date.now, arch = os.arch(), healthMs = HEALTH_MS, waitMs = DAY_MS, pollMs = 1000, config, restart = restartPlan(l) }: TickOptions) {
   const before = await readState(l);
   const record = async (outcome: Outcome, release?: string, detail?: string, bad = before?.bad ?? []) => {
@@ -170,12 +140,10 @@ export async function tick({ layout: l, root, version = pkg.version, fetcher = f
     const same = before?.outcome === outcome && before.release === release;
     const state: UpdateState = { outcome, at, since: same ? before.since : at, version, ...(release && { release }), ...(detail && { detail: detail.replace(/[^ -~]/g, '?').slice(0, 200) }), bad };
     await root(put(stateOf(l), '644', JSON.stringify(state)));
-    // Only a change is worth a line: the log would otherwise gain four a hour.
     if (!same) console.log(`${new Date(at).toISOString()} ${describeState(state, at).text}`);
     return state;
   };
 
-  // A root command that fails says why in the state, which `doctor` shows, not only in the log.
   const asRoot = (cmds: Cmd[], release: string) => runAll(root, cmds).then(() => undefined, (error: unknown) => record('stuck', release, messageOf(error)));
 
   if (!config.server) return record('no-server');
@@ -212,7 +180,6 @@ export async function tick({ layout: l, root, version = pkg.version, fetcher = f
   }
 
   const busy = (await askUpdater(socketOf(l)))?.busy ?? [];
-  // A restart fails the cards it cuts short, so wait for none, up to a day. A keyholder that does not answer has none to cut.
   if (busy.length && now() - (before?.outcome === 'waiting' && before.release === release ? before.since : now()) < waitMs) return record('waiting', release, busy.join(', '));
 
   try {
@@ -228,9 +195,4 @@ export async function tick({ layout: l, root, version = pkg.version, fetcher = f
   return (await asRoot(cleanupPlan(l), release)) || record('updated', release);
 }
 
-/**
- * The places of the owner's own install (D-166): the program and the updater's files in the agent's
- * `bin` folder, and the socket in the agent's folder. Its `unit` is empty: the owner's login services
- * are setup's.
- */
 export const ownLayout = (home: string): Layout => ({ ...layoutFor(process.platform === 'darwin' ? 'darwin' : 'linux'), programDir: path.join(home, 'bin'), ipc: home, unit: '' });

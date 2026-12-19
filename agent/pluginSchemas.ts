@@ -2,7 +2,6 @@
 
 import { VERDICTS } from '../shared/types.ts';
 
-/** What a check read, by source, which the page shows grouped under the verdict. */
 const SOURCES = {
   type: 'object',
   description: 'What your check read. Leave a list empty when you read none of it.',
@@ -16,7 +15,6 @@ const SOURCES = {
   required: ['files', 'decisions', 'cards', 'pulls'],
 };
 
-/** Cards and decisions a turn drafts, for its owner's page to add (D-104, D-116). */
 export const DRAFTS = {
   type: 'array',
   items: {
@@ -47,7 +45,6 @@ export const DRAFTS = {
   },
 };
 
-/** How an answer asks for board items before it answers, from the brief's index (D-176). */
 const READ = {
   read: { type: 'array', items: { type: 'string' }, description: 'Ids from the board index whose full text you need before you answer, such as D-12. When you set it, put placeholders in required fields.' },
   search: { type: 'array', items: { type: 'string' }, description: 'Words to find board items by, when no title in the index says enough.' },
@@ -66,14 +63,12 @@ export const ANSWER = {
   required: ['outcome', 'note'],
 };
 
-/** The answers an agent offers to its own question, which its owner's page shows as buttons (R-106). */
 const OPTIONS = {
   type: 'array',
   items: { type: 'string' },
   description: 'two to four answers your owner can pick, each a short sentence in their words, such as "Split it into two cards first".',
 };
 
-/** How a run's first turn ends: whether the card still holds, and what the check read (R-042, D-107). */
 export const CHECK = {
   type: 'object',
   properties: {
@@ -89,10 +84,6 @@ export const CHECK = {
   required: ['outcome', 'note', 'sources'],
 };
 
-/**
- * How a conversation's turn ends (D-102), with drafts only when the owner asked for them (D-104):
- * a card, and the decision it needs, each with what the check before it read (D-116).
- */
 export const REPLY = {
   type: 'object',
   properties: {
@@ -104,7 +95,6 @@ export const REPLY = {
   required: ['reply'],
 };
 
-/** How a teammate's talk-only turn ends: words alone, never a draft (R-079). */
 export const TALK = {
   type: 'object',
   properties: { reply: { type: 'string', description: 'Your answer to the teammate, in Markdown.' } },

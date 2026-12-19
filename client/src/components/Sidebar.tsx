@@ -66,21 +66,15 @@ interface SidebarProps {
   onNotifications: () => void;
 }
 
-/** Unread messages in a tab: channels count in Projects, every other chat in Chats. The user's chats with their agents count in neither, since Agents shows them, nor do muted chats. */
 const unreadIn = (tab: SidebarTab) => (s: State) =>
   Object.values(s.conversations).reduce((sum, c) => ((c.type === 'channel') === (tab === 'projects') && !agentOf(s, c) ? sum + loudUnread(c) : sum), 0);
 
 const newestFirst = (a: ChatConversation, b: ChatConversation) =>
   (b.lastMessage?.createdAt ?? b.updatedAt) - (a.lastMessage?.createdAt ?? a.updatedAt);
 
-/** Someone else saved the doc since this device last showed it: a row's dot, and the Projects place's. */
 const updatedSince = (d: ChatDoc, meId: number | undefined, docsSeen: State['docsSeen']) =>
   d.updatedBy !== meId && d.version > (docsSeen[d.id] ?? 0);
 
-/**
- * A chat holds an unread urgent message while its alert waits, or while its newest message is
- * urgent and unread: dismissing the alert leaves the row red until the chat is opened.
- */
 const urgentIn = (urgent: State['urgent'], meId: number | undefined, c: ChatConversation) =>
   urgent.some((m) => m.conversationId === c.id) || (c.unread > 0 && !!c.lastMessage?.urgent && c.lastMessage.senderId !== meId);
 
@@ -118,10 +112,6 @@ const CheckMark = () => (
   </svg>
 );
 
-/**
- * WebChat's places on the app's frame: a labelled rail on a wide screen, a tab bar at a phone's
- * foot (layout.css). A dot says something waits in a place.
- */
 export function Rail({ onNotifications }: { onNotifications: () => void }) {
   const tab = useAppState((s) => s.tab);
   const agentsOpen = useAppState((s) => s.agentsOpen);
@@ -177,7 +167,6 @@ function RailItem(props: { label: string; icon: ReactNode; current: boolean; dot
   );
 }
 
-/** The account's menu: theme, alerts, sign out. Its avatar carries a dot while alerts cannot reach the user. */
 function AccountMenu({ className, onNotifications }: { className: string; onNotifications: () => void }) {
   const me = useAppState((s) => s.me);
   const alertsReady = useAppState((s) => s.push?.permission === 'granted');
@@ -234,7 +223,6 @@ function AccountMenu({ className, onNotifications }: { className: string; onNoti
   );
 }
 
-/** The sidebar of the place the rail picked: the chat list, or one project. */
 export function Sidebar(props: SidebarProps) {
   const me = useAppState((s) => s.me);
   const tab = useAppState((s) => s.tab);
@@ -253,12 +241,10 @@ export function Sidebar(props: SidebarProps) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-  // The field shows only once searching, so it takes focus after it renders.
   useEffect(() => {
     if (searching) searchRef.current?.focus();
   }, [searching]);
 
-  // Each place searches its own list.
   useEffect(() => {
     setQuery('');
     setSearching(false);
@@ -319,7 +305,6 @@ function ChatsSide({ query, search, banners, onSearch, onNewChat, onNotification
   const conversations = useAppState((s) => s.conversations);
   const users = useAppState((s) => s.users);
   const q = query.trim().toLowerCase();
-  // The chats with this user's agents show in their own place (D-103).
   const sorted = useMemo(
     () =>
       Object.values(conversations)
@@ -351,7 +336,6 @@ function ChatsSide({ query, search, banners, onSearch, onNewChat, onNotification
   );
 }
 
-/** A count of unread messages, or the quieter bell of a muted chat with its own count. */
 function UnreadMark({ unread, muted }: { unread: number; muted: boolean }) {
   return (
     <>
@@ -361,7 +345,6 @@ function UnreadMark({ unread, muted }: { unread: number; muted: boolean }) {
   );
 }
 
-/** An unread urgent message tints its chat's row red until the chat is opened. */
 function ChatRow({ conversation }: { conversation: ChatConversation }) {
   const meId = useAppState((s) => s.me?.id);
   const users = useAppState((s) => s.users);
@@ -402,7 +385,6 @@ function ChatRow({ conversation }: { conversation: ChatConversation }) {
   );
 }
 
-/** The project the sidebar shows: the one whose pull requests, board, doc or channel is open, else the last one picked. */
 function useCurrentProject(picked: number | null) {
   return useAppState((s) => {
     const open =
@@ -525,7 +507,6 @@ function ProjectList(props: {
   const docsSeen = useAppState((s) => s.docsSeen);
   const meId = useAppState((s) => s.me?.id);
   const urgent = useAppState((s) => s.urgent);
-  // Not from the filtered list, which a search may have left without #general.
   const generalId = useAppState((s) => generalOf(s, project.id)?.id);
   const owner = project.ownerId === meId;
   const q = query.trim().toLowerCase();
@@ -537,7 +518,6 @@ function ProjectList(props: {
       .filter((c) => !q || (c.title ?? '').includes(q))
       .sort((a, b) => (a.title ?? '').localeCompare(b.title ?? ''));
     const own = Object.values(allDocs).filter((d) => conversations[d.conversationId]?.projectId === project.id);
-    // A second board doc, which two pages made at once, is not on the board, so Docs lists it with its cards (D-082).
     const boards = Object.values(boardDocs(allDocs, conversations, project.id));
     const docs = own.filter((d) => !boards.includes(d) && !d.context && (!q || d.name.toLowerCase().includes(q))).sort((a, b) => a.name.localeCompare(b.name));
     return { channels, docs, boards };
@@ -589,7 +569,6 @@ function ProjectList(props: {
         const isActive = activeId === c.id;
         const hasUrgent = urgentIn(urgent, meId, c);
         const state = [isActive && 'is-active', loudUnread(c) > 0 && 'is-unread', hasUrgent && 'is-urgent'].filter(Boolean).join(' ');
-        // #general stays as long as the project: its key opens the docs and the board (D-081).
         const deletable = owner && c.id !== generalId;
         return (
           <div key={c.id} className={`side-item ${state}`}>
@@ -644,7 +623,6 @@ function ProjectList(props: {
   );
 }
 
-/** The sidebar's foot: Members opens upward, with each member's role and the ways to add and manage them. */
 function MembersFoot({ project, onAddPeople, onMembers }: { project: ProjectDTO; onAddPeople: () => void; onMembers: () => void }) {
   const me = useAppState((s) => s.me);
   const users = useAppState((s) => s.users);
@@ -693,10 +671,6 @@ function MembersFoot({ project, onAddPeople, onMembers }: { project: ProjectDTO;
   );
 }
 
-/**
- * The "⋮" at the end of a doc's or channel's row: Rename, when it can be renamed, and Delete, for
- * those who may. Delete asks the question first, and shows a failure as a toast.
- */
 function RowMenu(props: {
   name: string;
   question: { title: string; body: string };
@@ -743,7 +717,6 @@ function closedWarning() {
   }
 }
 
-/** Nudges the user until alerts can reach them: notifications allowed. */
 function AlertSetupBanner({ onOpen }: { onOpen: () => void }) {
   const push = useAppState((s) => s.push);
   const bark = useAppState((s) => s.bark);
@@ -753,7 +726,6 @@ function AlertSetupBanner({ onOpen }: { onOpen: () => void }) {
   if (text) {
     return (
       <Banner
-        // Each banner keeps its own closed state, so a new warning is not born closed.
         key={text}
         status="warning"
         container="section"
@@ -778,10 +750,6 @@ function AlertSetupBanner({ onOpen }: { onOpen: () => void }) {
   return null;
 }
 
-/**
- * The divider between the sidebar and the pane: drag it, or focus it and press the arrow keys, to
- * size the sidebar between SIDE_MIN and SIDE_MAX pixels.
- */
 export const SIDE_MIN = 220;
 export const SIDE_MAX = 480;
 export const clampSide = (w: number) => Math.max(SIDE_MIN, Math.min(SIDE_MAX, Math.round(w)));

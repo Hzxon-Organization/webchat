@@ -16,7 +16,6 @@ import { FAKE_CLAUDE, FAKE_CODEX } from './fakes.ts';
 import type { Server } from 'node:http';
 import type { WebChatApp } from '../server/app.ts';
 
-/** What the tests in one agent run share, which agent.test.ts sets up before any of them. */
 export interface World {
   instance: WebChatApp;
   server: Server;
@@ -31,24 +30,18 @@ export interface World {
   roadmap: DocDTO;
   cardId: string;
   cardText: string;
-  /** A request for K-1, as the owner's page sends it. */
   runOf: (extra?: Partial<RunRequest>) => Promise<RunDTO>;
-  /** A second card, which the K-51 test puts on the board, to run beside K-1 (R-037). */
   k2: string;
   k2Text: string;
   runOfK2: () => Promise<RunDTO>;
 }
 
 
-// The server never sees how the login key was derived, so fewer PBKDF2 rounds keep tests fast.
 export const KDF_ROUNDS = 1000;
-/** A Checked line of a check that cleared a card with this title and body, which a run needs (R-089). */
 export const clearLine = (title: string, body = '') => `Checked: 2026-12-03, clear, text ${checkHash(title, body)}. Read the board.`;
-/** The card most run tests start, cleared by a check. */
 export const K7 = `### K-7: Sums are off by one\n\nStatus: Open.\n\n${clearLine('Sums are off by one')}`;
 export const sh = promisify(execFile);
 export const git = (dir: string, ...args: string[]) => sh('git', ['-C', dir, '-c', 'user.name=Claude', '-c', 'user.email=claude@example.com', ...args]);
-/** The mark that the owner's approval writes when they connect a folder (D-153). */
 export const markFile = (dataDir: string, repo: string) => path.join(repoHome(dataDir, repo), 'connected');
 export const connect = async (dataDir: string, repo: string, dir: string) => {
   await fs.mkdir(path.dirname(markFile(dataDir, repo)), { recursive: true });
@@ -56,10 +49,6 @@ export const connect = async (dataDir: string, repo: string, dir: string) => {
 };
 export const disconnect = (dataDir: string, repo: string) => fs.rm(markFile(dataDir, repo), { force: true });
 
-/**
- * Stands in for GitHub's command line: opens pull requests into a JSON file, and answers for them
- * with what the test put there, the head commit read from the bare repository.
- */
 export const FAKE_GH = `#!/bin/sh
 ":" //; case "$*" in "auth status"*) exit 0;; "api user"*) echo alice; exit 0;; esac; exec node "$0" "$@"
 import { execFileSync } from 'node:child_process';
@@ -105,7 +94,6 @@ if (args[0] === 'pr' && args[1] === 'create') {
 `;
 export const PASSWORD = 'correct horse battery';
 
-/** A fresh chat key, wrapped by this client for each member, as a browser does when it makes a project. */
 export async function newChatKey(client: AgentClient, memberIds: number[]): Promise<FirstChatKeyInput> {
   const raw = newChatKeyBytes();
   const keyId = newKeyId();
@@ -117,7 +105,6 @@ export async function newChatKey(client: AgentClient, memberIds: number[]): Prom
   return { conversationId, keyId, wrappedKeys };
 }
 
-/** Does `work` with these environment variables set, then puts back what was there. */
 export async function withEnv<T>(vars: Record<string, string>, work: () => Promise<T>) {
   const restore = setEnv(vars);
   try {
@@ -127,11 +114,9 @@ export async function withEnv<T>(vars: Record<string, string>, work: () => Promi
   }
 }
 
-// The fake harnesses are processes the plugin keeps for a session, so they read what a test sets per turn from this file.
 process.env.FAKE_ENV_FILE = path.join(os.tmpdir(), `webchat-fake-env-${process.pid}.json`);
 export const syncFakes = () => writeFileSync(process.env.FAKE_ENV_FILE!, JSON.stringify(Object.fromEntries(Object.entries(process.env).filter(([name]) => name.startsWith('FAKE_')))));
 
-/** Sets environment variables, and returns how to put back what was there. */
 export function setEnv(vars: Record<string, string>) {
   const saved = Object.entries(vars).map(([name]) => [name, process.env[name]] as const);
   Object.assign(process.env, vars);
@@ -145,16 +130,11 @@ export function setEnv(vars: Record<string, string>) {
   };
 }
 
-/** Waits up to 10 seconds for something the plugin does on its own, then checks it. */
 export async function waitFor(what: string, done: () => boolean | Promise<boolean>) {
   for (let tries = 0; tries < 1000 && !(await done()); tries++) await sleep(10);
   assert.ok(await done(), what);
 }
 
-/**
- * Plays the owner's page in a pairing: waits for the agent's half, checks its keys against the
- * code, and approves with the owner's keys bound to the code, as AgentDialog does.
- */
 export async function approve(owner: AgentClient, code: string, displayName: string, proof?: string) {
   const id = await pairingId(code);
   let pairing: PairingDTO | undefined;
@@ -164,20 +144,14 @@ export async function approve(owner: AgentClient, code: string, displayName: str
   return owner.request<UserDTO>('POST', `/pairings/${id}/approve`, { displayName, proof });
 }
 
-/**
- * A laptop for setup to run on: fakes for the service tools and the harnesses it asks of, a room that
- * touches nothing real, and an environment that points at them. `restore` puts the environment back.
- */
 export async function fakeLaptop(dir: string) {
   const [bin, laptopHome, agentHome, log, ghState] = ['bin', 'home', 'home/.webchat', 'services.log', 'gh.json'].map((name) => path.join(dir, name));
   await fs.mkdir(bin);
   await fs.mkdir(laptopHome);
   await fs.writeFile(ghState, JSON.stringify({ pulls: [] }));
   const fake = (name: string, body: string) => fs.writeFile(path.join(bin, name), body, { mode: 0o755 });
-  // One script stands in for launchctl and systemctl: it logs what it was asked and says the service runs.
   const service = `#!/bin/sh\necho "$(basename "$0") $*" >> "${log}"\ncase "$*" in *"print "*) echo "state = running";; *is-active*) echo active;; esac\n`;
   for (const name of ['launchctl', 'systemctl']) await fake(name, service);
-  // Everything the laptop would need is there, so setup installs nothing; a sudo would only be logged, and fail.
   await fake('git', '#!/bin/sh\n');
   await fake('sudo', `#!/bin/sh\necho "sudo $*" >> "${log}"\nexit 1\n`);
   await fake('gh', FAKE_GH);

@@ -18,11 +18,6 @@ import { acpRow, harnessFinder, SUPPORTED, supported, supportedList } from '../a
 import type { Ask, Harness, Reply, Turn } from '../agent/harness.ts';
 import { HARNESS_WARNING, LIMITS, type SessionEventDTO } from '../shared/types.ts';
 
-/**
- * Stands in for an ACP agent. It is also the MCP client that a real agent is: at a session's start
- * it runs the MCP server it was given, and a prompt ends with calls of `submit_answer`. It logs
- * what it gets to FAKE_ACP_LOG, and what it does follows FAKE_ACP_* variables.
- */
 const FAKE_ACP = String.raw`#!/usr/bin/env node
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -137,7 +132,6 @@ readline.createInterface({ input: process.stdin }).on('line', async (line) => {
 const REPLY = { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] };
 const CHECK = { type: 'object', properties: { outcome: { type: 'string', enum: ['holds', 'stale'] } }, required: ['outcome'] };
 const tsx = fileURLToPath(import.meta.resolve('tsx'));
-/** What an agent starts as `<self> answer`: the plugin's own program, as the daemon would run it. */
 const SELF = [process.execPath, '--import', tsx, fileURLToPath(new URL('../agent/index.ts', import.meta.url))];
 
 const FAKE: AcpAgent = {
@@ -151,17 +145,14 @@ const FAKE: AcpAgent = {
   checked: '2026-11-13: fake-acp --version printed fake-acp 0.3.1',
 };
 
-/** Why a list entry may not ship, or undefined (D-135). */
 function entryProblem(agent: AcpAgent, others: AcpAgent[] = []) {
   if (!/^[a-z0-9-]+$/.test(agent.id)) return 'its id is not lower case letters, digits and dashes';
   if (['claude', 'codex'].includes(agent.id) || ['claude code', 'codex'].includes(agent.name.toLowerCase())) return 'it takes a built-in adapter\'s name';
   if (others.some((o) => o.id === agent.id || o.name === agent.name)) return 'its id or name is taken';
-  // A path or a launcher would run something the owner never installed.
   if (!/^[a-z][a-z0-9._-]*$/.test(agent.program) || ['npx', 'uvx', 'bunx', 'pipx', 'sh', 'bash', 'zsh', 'env', 'node', 'python', 'python3'].includes(agent.program)) return 'its program is a path or a launcher';
   if (!/^\d+(\.\d+)*$/.test(agent.min)) return 'its minimum version is no version';
   if (!/^\d{4}-\d\d-\d\d: \S/.test(agent.checked)) return 'it has no dated check';
   const { isolation } = agent;
-  // An agent that cannot run isolated ships only with a warning the owner reads before linking it.
   if (!isolation) return HARNESS_WARNING[agent.name] ? undefined : 'it has no isolation and no warning for the owner';
   if (!isolation.args?.length && !Object.keys(isolation.env ?? {}).length) return 'it has no flag or variable that skips the owner\'s settings and MCP servers';
   if (!/^\d{4}-\d\d-\d\d: \S/.test(isolation.checked)) return 'its isolation has no dated check';
@@ -229,7 +220,6 @@ describe('the ACP adapter', () => {
     const diff = { type: 'diff', path: '/w/src/a.ts', oldText: 'a', newText: 'b' };
     assert.deepEqual(steps({ sessionUpdate: 'tool_call_update', status: 'completed', content: [{ type: 'content' }, diff] }), [{ kind: 'edit', title: 'src/a.ts', detail: '- a\n+ b' }]);
     assert.deepEqual(steps({ sessionUpdate: 'tool_call', status: 'in_progress', content: [diff] }), [], 'only a finished call changed the file');
-    // A tool call shows as it starts, as Antigravity and Hermes name it; its answer is no step of its work (R-080).
     assert.deepEqual(steps({ sessionUpdate: 'tool_call', kind: 'read', title: 'File sum.js', status: 'in_progress', locations: [{ path: 'src/sum.js' }] }), [{ kind: 'read', title: 'src/sum.js' }]);
     assert.deepEqual(steps({ sessionUpdate: 'tool_call', kind: 'execute', title: 'npm test' }), [{ kind: 'command', title: 'npm test' }]);
     for (const title of ['Run mcp_webchat_submit_answer', 'mcp__webchat__submit_answer', 'submit_answer']) assert.deepEqual(steps({ sessionUpdate: 'tool_call', kind: 'other', title }), [], title);
@@ -267,7 +257,6 @@ describe('the ACP adapter', () => {
       const lines = readline.createInterface({ input: socket })[Symbol.asyncIterator]();
       socket.write(`${JSON.stringify({ token: 'wrong', id: 1, op: 'schema' })}\n`);
       assert.deepEqual(JSON.parse((await lines.next()).value as string), { id: 1, error: 'No.' });
-      // An agent lists the tool before the first turn; Hermes drops a server whose schema is not an object.
       socket.write(`${JSON.stringify({ token: listener.env[1].value, id: 2, op: 'schema' })}\n`);
       assert.deepEqual(JSON.parse((await lines.next()).value as string), { id: 2, schema: { type: 'object' } });
       socket.destroy();
@@ -317,10 +306,8 @@ describe('the ACP adapter', () => {
     assert.deepEqual(one((e) => e.tools).tools[0].inputSchema, REPLY);
     const prompt = one((e) => 'prompt' in e).prompt as string;
     assert.ok(prompt.includes('What does sum.js do?') && prompt.includes('submit_answer'));
-    // D-097: the message reaches the agent's stdin only, and no secret reaches it at all.
     const everywhere = JSON.stringify([start.argv, start.env, mcp.args, mcp.env]);
     assert.ok(!everywhere.includes('What does sum.js do?') && !everywhere.includes('canary-gh'));
-    // A sentence of ours, built from the kind and the file, never the agent's own title.
     assert.deepEqual(progress, ['Reading sum.js']);
   });
 
@@ -358,7 +345,6 @@ describe('the ACP adapter', () => {
     process.env.FAKE_ACP_TEXT = 'I think it adds.';
     const texts: string[] = [];
     await assert.rejects(adapter().turn(turn({ session: 's2', text: (t) => texts.push(t) })), /^Error: I think it adds\./);
-    // The chunks append to one message, which shows as it is written; each prompt is a message of its own (R-080).
     assert.deepEqual(texts, ['I think', 'I think it adds.', 'I think', 'I think it adds.', 'I think', 'I think it adds.']);
   });
 
@@ -387,7 +373,6 @@ describe('the ACP adapter', () => {
       { toolCall: { toolCallId: 'y', title: 'mcp__owner__mail', kind: 'other' } },
       { ...call('inside', 'read', path.join(work, 'a.js')), options: [{ optionId: 'aa', name: 'Always', kind: 'allow_always' }, { optionId: 'ra', name: 'Never', kind: 'reject_always' }] },
     ]);
-    // A tool with a title of its own is asked about, whatever the title says: only a `submit_answer` name is let through.
     await adapter().turn(turn());
     const answers = (await logged('permission')).map((e) => [e.permission, e.answer.outcome.optionId ?? e.answer.outcome.outcome]);
     assert.deepEqual(answers, [
@@ -416,10 +401,8 @@ describe('the ACP adapter', () => {
     const asked: Ask[] = [];
     const replies: Reply[] = [{ allow: true }, { allow: false, message: 'No.' }, { allow: true }];
     await adapter().turn(turn({ ask: async (ask) => (asked.push(ask), replies[asked.length - 1]!) }));
-    // The rulebook allows what is in the folder and refuses what is secret, and asks the owner for the rest.
     assert.deepEqual(asked.map((a) => [a.kind, a.detail]), [['execute', 'run shell'], ['execute', 'run shell no'], ['other', 'mcp__owner__mail']]);
     assert.deepEqual((await logged('permission')).map((e) => [e.permission, e.answer.outcome.optionId]), [['shell', 'ao'], ['shell no', 'ro'], ['inside', 'ao'], ['secret', 'ro'], ['mcp__owner__mail', 'ao']]);
-    // A question that cannot be asked, as when nobody answered in 7 days, fails the turn with its reason.
     process.env.FAKE_ACP_ASK = JSON.stringify([call('shell', 'execute')]);
     await assert.rejects(adapter().turn(turn({ session: 's2', ask: () => Promise.reject(new Error('No answer came within 7 days.')) })), /^Error: No answer came within 7 days\.$/);
   });
@@ -433,7 +416,6 @@ describe('the ACP adapter', () => {
   test('a session resumes in a new process, by resume when the agent has it, else by load', async () => {
     process.env.FAKE_ACP_RESUME = '1';
     await adapter({ keep: 50 }).turn(turn());
-    // A new adapter, as after a restart, still finds the agent's id of the session.
     await adapter().turn(turn({ resume: true }));
     assert.deepEqual((await logged('in')).map((e) => e.in).filter((m) => m.startsWith('session/') && m !== 'session/prompt'), ['session/new', 'session/resume']);
     assert.equal((await logged('in')).find((e) => e.in === 'session/resume')!.params.sessionId, 'acp-1');
@@ -465,7 +447,6 @@ describe('the ACP adapter', () => {
   test('a cancel while the agent starts fails the turn before any prompt', async () => {
     const stop = new AbortController();
     const running = adapter().turn(turn({ signal: stop.signal }));
-    // The turn waits for the agent to start by now.
     stop.abort();
     await assert.rejects(running, /the owner cancelled the run\./);
     assert.equal((await logged('prompt')).length, 0, 'no prompt reached the agent');
@@ -488,7 +469,6 @@ describe('the ACP adapter', () => {
     const harness = adapter({ grace: 200 });
     assert.deepEqual(await harness.turn(turn()), { reply: 'It adds.' });
     assert.equal((await logged('in')).filter((e) => e.in === 'session/cancel').length, 1);
-    // It ended its prompt on the cancel, so its process stays for the next turn.
     assert.ok(await alive());
     await harness.end!('s1');
   });
@@ -542,7 +522,6 @@ describe('the ACP adapter', () => {
     const home = path.join(data, 'fake');
     assert.deepEqual((await logged('start'))[0]!.start.argv, ['--acp', '--home', home]);
     assert.ok((await fs.stat(home)).isDirectory(), 'the folder exists before the agent starts');
-    // A file written between turns counts too, since the agent reads it again for the next turn.
     await fs.mkdir(path.join(work, '.agents'));
     await fs.writeFile(path.join(work, '.agents', 'mcp_config.json'), '{}');
     await assert.rejects(harness.turn(turn({ resume: true })), /\.agents\/mcp_config\.json/);
@@ -566,7 +545,6 @@ describe('the ACP adapter', () => {
     const { argv, env } = (await logged('start'))[0]!.start;
     assert.deepEqual(argv, ['--acp'], 'no isolation arguments');
     assert.deepEqual([env.GH_TOKEN, env.FAKE_LOGIN_TOKEN, env.FAKE_ISOLATED], ['canary-gh', 'canary-login', undefined]);
-    // No rulebook: what the rulebook would allow or refuse goes to the owner alike, and only the answer tool passes on its own.
     assert.deepEqual(asked.map((a) => a.detail), ['run inside', 'run secret', 'run shell']);
     assert.deepEqual((await logged('permission')).map((e) => [e.permission, e.answer.outcome.optionId]), [['inside', 'ao'], ['secret', 'ro'], ['shell', 'ao'], ['mcp__webchat__submit_answer', 'ao']]);
     const prompt = (await logged('prompt'))[0]!.prompt as string;
@@ -622,7 +600,6 @@ describe('the ACP adapter', () => {
 
   test('the shipped list holds only entries that isolate the agent from the owner\'s setup, or warn the owner', () => {
     ACP_AGENTS.forEach((agent, i) => assert.equal(entryProblem(agent, ACP_AGENTS.slice(0, i) as AcpAgent[]), undefined, agent.id));
-    // `readHarnesses` drops what passes LIMITS.harnesses, the two built-in adapters among them.
     assert.ok(2 + ACP_AGENTS.length <= LIMITS.harnesses);
     assert.equal(entryProblem(FAKE), undefined);
     const bad: [Partial<AcpAgent>, RegExp][] = [
@@ -644,7 +621,6 @@ describe('the ACP adapter', () => {
   test('an agent that is not on the list cannot be linked, found or run', async () => {
     assert.equal(supported('gemini'), undefined);
     assert.equal(supportedList(), 'claude (Claude Code), codex (Codex), hermes (Hermes), antigravity (Antigravity)');
-    // A program of that name on the PATH is never started, not even to read its version.
     const marker = path.join(root, `gemini-ran-${randomUUID()}`);
     await fs.writeFile(path.join(root, 'bin', 'gemini'), `#!/bin/sh\ntouch ${marker}\n`, { mode: 0o755 });
     process.env.PATH = `${path.join(root, 'bin')}${path.delimiter}${saved.PATH}`;

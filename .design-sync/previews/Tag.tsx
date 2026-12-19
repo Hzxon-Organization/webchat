@@ -2,7 +2,6 @@ import { Tag } from '@webchat/board-kit';
 
 const row = { display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' } as const;
 
-// The five tones, each with a word the board uses it for.
 export const Tones = () => (
   <div style={row}>
     <Tag tone="ok">Approved</Tag>
@@ -13,7 +12,6 @@ export const Tones = () => (
   </div>
 );
 
-// What a run's tag says as it goes.
 export const RunStates = () => (
   <div style={row}>
     <Tag tone="muted">Waiting for the agent</Tag>

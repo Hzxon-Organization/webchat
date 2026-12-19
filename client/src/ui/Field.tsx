@@ -7,7 +7,6 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'onChange'> & {
   onChange: (value: string) => void;
 };
 
-/** A labelled text field; the rest of the props go to the input. */
 export function Field({ label, description, onChange, ...input }: Props) {
   const id = useId();
   return (

@@ -22,7 +22,6 @@ test('a stopping server answers its requests and ends their pushes before the da
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
-  // fetch keeps its connection open after the answer, as Funnel's proxy does.
   const answer = fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`);
   await received;
   const stopping = Date.now();

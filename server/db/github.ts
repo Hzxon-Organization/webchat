@@ -2,14 +2,12 @@ import { type GithubEventDTO, type RepoChoiceDTO } from '../../shared/types.js';
 import type { Sql } from '../sql.js';
 import { GITHUB_EVENTS_KEPT, GITHUB_SCHEDULED_AT, GRANT_TTL_MS, type GithubAccountRow, type GithubEventRow, type GithubRepoGrant, type LandRow, one, toGithubEventDTO } from './rows.js';
 
-/** The rows ahead of `l` in its line: the same repository and base, sent to Land before it. */
 const AHEAD = `webchat.land_line o WHERE lower(o.repo) = lower(l.repo) AND o.base = l.base AND (o.joined_at, o.pull_id) < (l.joined_at, l.pull_id)`;
 import type { Helpers } from './helpers.js';
 
 export function githubQueries(sql: Sql, _helpers: Helpers) {
   return {
 
-    /** Replaces the repositories someone may link with the ones they just showed GitHub they reach. */
     saveGithubGrants: (userId: number, grants: GithubRepoGrant[]) =>
       sql.transaction(async (tx) => {
         await tx.query('DELETE FROM webchat.github_app_grants WHERE user_id = $1', [userId]);
@@ -22,7 +20,6 @@ export function githubQueries(sql: Sql, _helpers: Helpers) {
           );
         }
       }),
-    /** The repositories linked to any project the user is in, for the pane's All view. */
     githubTeamRepos: async (userId: number): Promise<string[]> =>
       (
         await sql.query<{ repo: string }>(
@@ -32,7 +29,6 @@ export function githubQueries(sql: Sql, _helpers: Helpers) {
           [userId],
         )
       ).map((row) => row.repo),
-    /** The repositories someone may link now, without the ones this project links already. */
     githubChoices: async (userId: number, projectId: number): Promise<RepoChoiceDTO[]> =>
       (
         await sql.query<{ repo_id: number; repo: string }>(
@@ -53,7 +49,6 @@ export function githubQueries(sql: Sql, _helpers: Helpers) {
       return row && { repoId: row.repo_id, repo: row.repo, installationId: row.installation_id };
     },
 
-    /** The channels that link a repository. Its name is brought up to date first, as GitHub names it now. */
     async githubChannelsFor(repoId: number, repo: string): Promise<number[]> {
       await sql.query('UPDATE webchat.project_repos SET repo = $2 WHERE repo_id = $1 AND repo <> $2', [repoId, repo]);
       return (
@@ -63,7 +58,6 @@ export function githubQueries(sql: Sql, _helpers: Helpers) {
         )
       ).map((row) => row.conversation_id);
     },
-    /** Forgets links and grants through an installation, or only for some of its repositories. */
     async dropGithubInstallation(installationId: number, repoIds: number[] | null = null) {
       for (const table of ['project_repos', 'github_app_grants']) {
         await sql.query(
@@ -72,7 +66,6 @@ export function githubQueries(sql: Sql, _helpers: Helpers) {
         );
       }
     },
-    /** True the first time a webhook delivery comes in. GitHub may send the same one again. */
     claimGithubDelivery: async (deliveryId: string) =>
       (
         await sql.query(
@@ -84,10 +77,6 @@ export function githubQueries(sql: Sql, _helpers: Helpers) {
       await sql.query('DELETE FROM webchat.github_deliveries WHERE id = $1', [deliveryId]);
     },
 
-    /**
-     * Links a GitHub account, replacing any linked before. The first poll after this only records
-     * the pull requests, so connecting never sends a burst of alerts.
-     */
     saveGithubAccount(userId: number, account: { githubId: number; login: string; name: string | null; token: string }) {
       return sql.transaction(async (tx) => {
         const previous = await one(
@@ -115,10 +104,6 @@ export function githubQueries(sql: Sql, _helpers: Helpers) {
     setGithubNotify: async (userId: number, notify: boolean) => {
       await sql.query('UPDATE webchat.github_accounts SET notify = $2 WHERE user_id = $1', [userId, notify]);
     },
-    /**
-     * Claims an account for one poll, unless it was polled less than minIntervalMs ago or GitHub
-     * revoked its token. Returns undefined when there is nothing to do.
-     */
     claimGithubPoll: (userId: number, minIntervalMs: number) => {
       const now = Date.now();
       return one(
@@ -136,14 +121,12 @@ export function githubQueries(sql: Sql, _helpers: Helpers) {
           [Date.now() - minIntervalMs],
         )
       ).map((row) => row.user_id),
-    /** Records that pollAll started, so the pane can tell whether alerts arrive with every tab closed. */
     markGithubScheduledPoll: async () => {
       await sql.query(
         'INSERT INTO webchat.meta (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value',
         [GITHUB_SCHEDULED_AT, String(Date.now())],
       );
     },
-    /** When pollAll last started, or 0 if it never has. */
     githubScheduledPollAt: async () =>
       Number(
         (await one(sql.query<{ value: string }>('SELECT value FROM webchat.meta WHERE key = $1', [GITHUB_SCHEDULED_AT])))
@@ -162,7 +145,6 @@ export function githubQueries(sql: Sql, _helpers: Helpers) {
         revoked,
       ]);
     },
-    /** Stores new events, drops the oldest beyond the ones kept, and returns the stored events. */
     addGithubEvents(userId: number, events: Array<Omit<GithubEventDTO, 'id' | 'createdAt'>>) {
       return sql.transaction(async (tx) => {
         const now = Date.now();
@@ -185,7 +167,6 @@ export function githubQueries(sql: Sql, _helpers: Helpers) {
         return added;
       });
     },
-    /** Puts a pull request at the end of its line, unless it waits in it already. */
     joinLand: async (row: Omit<LandRow, 'joined_at' | 'head' | 'head_at' | 'updated_at'>) => {
       await sql.query(
         `INSERT INTO webchat.land_line (pull_id, repo, base, number, title, url, user_id, method, joined_at)
@@ -199,9 +180,7 @@ export function githubQueries(sql: Sql, _helpers: Helpers) {
     saveLand: async (row: Pick<LandRow, 'pull_id' | 'head' | 'head_at' | 'updated_at'>) => {
       await sql.query('UPDATE webchat.land_line SET head = $2, head_at = $3, updated_at = $4 WHERE pull_id = $1', [row.pull_id, row.head, row.head_at, row.updated_at]);
     },
-    /** The pull request at the front of each line. */
     landFronts: () => sql.query<LandRow>(`SELECT * FROM webchat.land_line l WHERE NOT EXISTS (SELECT 1 FROM ${AHEAD})`),
-    /** How many are ahead of a pull request in its line, or undefined when it waits in none. */
     landAhead: async (pullId: string) =>
       (await one(sql.query<{ ahead: number }>(`SELECT (SELECT count(*) FROM ${AHEAD})::int AS ahead FROM webchat.land_line l WHERE l.pull_id = $1`, [pullId])))?.ahead,
     githubEvents: async (userId: number) =>

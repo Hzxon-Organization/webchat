@@ -13,11 +13,6 @@ const apiServer = `http://localhost:${process.env.PORT ?? 3000}`;
  */
 export const browserTargets = ['chrome111', 'edge111', 'firefox114', 'safari15.4', 'ios15.4'];
 
-/**
- * Serves the TypeScript service worker at /sw.js in dev, the same path the production build uses,
- * so the worker's scope is the whole site in both modes. In dev it runs as an ES module; the
- * production build (vite.sw.config.ts) bundles it into one plain script.
- */
 function serviceWorkerInDev(): Plugin {
   return {
     name: 'webchat-service-worker-dev',
@@ -47,7 +42,6 @@ export default defineConfig({
     target: browserTargets,
     rolldownOptions: {
       output: {
-        // React changes only on a dependency bump, so it keeps its cache across deploys.
         codeSplitting: {
           groups: [{ name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ }],
         },

@@ -1,6 +1,5 @@
 import { Banner, RunAsk, RunPanel, RunStep } from '@webchat/board-kit';
 
-// The panel fills a column that gives it a height, as the peek's right pane does; that pane styles it.
 const column = { display: 'flex', flexDirection: 'column', width: 420, height: 480, background: 'var(--lane)' } as const;
 const answer = () => undefined;
 
@@ -13,7 +12,6 @@ const start = (
   </>
 );
 
-// The agent asks before it runs a command; the question waits under the steps.
 export const AskingYou = () => (
   <aside className="peek-run" style={column}>
     <RunPanel
@@ -26,7 +24,6 @@ export const AskingYou = () => (
   </aside>
 );
 
-// A plan waits for the owner's go.
 export const PlanReady = () => (
   <aside className="peek-run" style={column}>
     <RunPanel
@@ -52,7 +49,6 @@ export const PlanReady = () => (
   </aside>
 );
 
-// A run that stopped before a draft was ready: the failure carries the danger mark.
 export const Failed = () => (
   <aside className="peek-run" style={column}>
     <RunPanel

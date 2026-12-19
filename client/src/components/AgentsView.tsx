@@ -1,8 +1,3 @@
-// The Coding agents window (R-035, D-103): a sidebar of what waits for the user and one team's or
-// project's conversations and card runs, grouped by state (R-105), beside the open conversation or
-// a new question. A conversation is a prompt and the messages that name it, in the user's direct
-// chat with the agent (D-102). On a phone the list, a conversation and a new question each take the
-// whole screen.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { asksAnywhere, listsSessions, takesFiles, TERMINAL, type UserDTO } from '../../../shared/types';
 import {
@@ -50,7 +45,6 @@ import { Popover, SetupButton } from './SessionControls';
 
 const SCOPE_KEY = 'webchat.agentsScope';
 
-/** A part the right sidebar of a conversation shows. */
 type Rail = 'details' | 'card';
 
 export function AgentsView() {
@@ -61,27 +55,21 @@ export function AgentsView() {
   const brief = useAppState((s) => s.agentBrief);
   const { chats, threads } = useAgentThreads();
   const agents = useMemo(() => ownAgents(users, meId), [users, meId]);
-  // Read once here, as it scans every agent chat, and handed to the parts that list folders.
   const spaces = useWorkspaces(agents);
   const thread = threads.find((t) => t.root === open);
   const [dialog, setDialog] = useState<'connect' | 'settings' | null>(null);
-  // A new question: the main pane's default on a wide screen, a screen of its own on a phone.
   const [composing, setComposing] = useState(false);
-  // The team or project a new question starts in, when it was started from that row.
   const [start, setStart] = useState<Start>({});
-  // Each click opens a fresh box, so a row's + sets its team or folder again even after a change in the box.
   const [opened, setOpened] = useState(0);
   useEffect(() => {
     if (open || brief) setComposing(false);
   }, [open, brief]);
   const agentOf = (t: Thread) => agents.find((a) => conversations[t.conversationId]?.members.some((m) => m.userId === a.id));
-  // Where a conversation is answered: its agent's folder of the repository its prompt names, or its laptop.
   const seatOf = (t: Thread) => {
     const agent = agentOf(t);
     return agent && seatFor(agent, t.repo);
   };
 
-  // The window shows every chat with an agent, so it loads them, and they count as read while it shows.
   const ids = chats.map((c) => c.id).join();
   useEffect(() => {
     for (const id of ids.split(',').filter(Boolean)) void loadChat(Number(id));
@@ -93,13 +81,10 @@ export function AgentsView() {
   };
   const shown = thread ? 'thread' : brief ? 'brief' : composing ? 'new' : null;
   const [width, setWidth] = useState(300);
-  // The right sidebar of the open conversation: its card (R-104) or what it runs with (R-072).
   const docs = useAppState((s) => s.docs);
   const narrow = useNarrow();
   const card = thread?.kind === 'card' ? threadCard(thread, docs, conversations) : undefined;
   const hasDetails = !!thread && (!!thread.about || !!thread.steps?.length);
-  // A choice holds for the conversation it was made in. Any other opens with its card, or else its
-  // details; on a phone, where the sidebar takes the timeline's place, it opens closed.
   const [picked, setPicked] = useState<{ root: string; rail: Rail | null }>();
   const rail = picked && picked.root === thread?.root ? picked.rail : narrow ? null : card ? 'card' : hasDetails ? 'details' : null;
   const resize = (w: number) => setWidth(Math.max(220, Math.min(480, w)));
@@ -204,7 +189,6 @@ export function AgentsView() {
   );
 }
 
-/** The open conversation's head, as a path: its project, then its title. Where it runs shows on hover. */
 function ThreadHead({
   thread,
   agent,
@@ -217,19 +201,15 @@ function ThreadHead({
 }: {
   thread: Thread;
   agent: UserDTO | undefined;
-  /** The title of the folder project (R-085) a chat with no team runs in. */
   space: string | undefined;
   onBack: () => void;
   card: ReturnType<typeof threadCard>;
   hasDetails: boolean;
-  /** What the right sidebar shows now. */
   rail: Rail | null;
-  /** Shows a part in the right sidebar, or hides the one that shows. */
   onRail: (to: Rail) => void;
 }) {
   const projects = useAppState((s) => s.projects);
   const project = projects[card?.projectId ?? thread.project ?? -1];
-  // Where it runs, as "Ann's laptop · Claude Code"; a proposal is its repository's.
   const title = threadTitle(thread);
   const where =
     thread.kind === 'proposal'
@@ -255,7 +235,6 @@ function ThreadHead({
   );
 }
 
-/** The pull request a card's run opened, and whether it is a draft, ready, or merged. */
 function usePullOf() {
   const pulls = useAppState((s) => s.github?.pulls);
   const drafts = useMemo(
@@ -267,7 +246,6 @@ function usePullOf() {
     const pull = run && 'pull' in run ? run.pull : undefined;
     if (!pull) return undefined;
     if (t.messages.some((m) => m.run?.kind === 'merged')) return { ...pull, state: 'merged' as const };
-    // A run opens its pull request as a draft; GitHub's list says once it is ready.
     return { ...pull, state: drafts.get(`${pull.repo.toLowerCase()}#${pull.number}`) === false ? ('ready' as const) : ('draft' as const) };
   };
 }
@@ -296,11 +274,6 @@ function PullMark({ pull }: { pull: { number: number; state: 'draft' | 'ready' |
   );
 }
 
-/**
- * The window's sidebar (R-038, R-105): New chat, what waits for the user in every team and project,
- * then the conversations and card runs of the one its head picked, by state. Its foot holds the
- * agents' own actions; on a phone they drop from the gear in its head instead.
- */
 type Spaces = ReturnType<typeof useWorkspaces>;
 
 function AgentsSidebar({
@@ -326,19 +299,15 @@ function AgentsSidebar({
   const projects = useAppState((s) => s.projects);
   const docs = useAppState((s) => s.docs);
   const conversations = useAppState((s) => s.conversations);
-  // Which chats have loaded only their newest page, as one string, so a new message renders nothing here.
   const partial = useAppState((s) => chats.filter((c) => s.messages[c.id] && !s.historyComplete[c.id]).map((c) => c.id).join());
   const pullOf = usePullOf();
-  // Searching narrows every list to the chats whose title holds the words.
   const [query, setQuery] = useState<string | null>(null);
   const q = query?.trim().toLowerCase();
   const shown = useMemo(() => (q ? all.filter((t) => threadTitle(t).toLowerCase().includes(q)) : all), [all, q]);
   const [menu, setMenu] = useState<'gear' | 'project' | null>(null);
-  // A folder picked in New project is no project until Create names it (K-125, D-193).
   const [pending, setPending] = useState<string[]>([]);
   const folderProjects = useMemo(() => projectsOf(spaces.filter((w) => !pending.includes(w.id))), [spaces, pending]);
   const toggle = (m: NonNullable<typeof menu>) => setMenu(menu === m ? null : m);
-  // Only projects one of the user's agents is in: an agent reads a project's board only as its member (rule 5).
   const mine = useMemo(
     () =>
       Object.values(projects)
@@ -346,13 +315,10 @@ function AgentsSidebar({
         .sort((a, b) => a.name.localeCompare(b.name)),
     [projects, meId, agents],
   );
-  // Where each conversation lives: `t:` and its team, `f:` and its folder project (R-085), or `none`.
   const homes = useMemo(() => {
-    // A chat in a folder that joined a project later shows under that project (R-088).
     const space = new Map(folderProjects.flatMap((p) => [p.id, ...(p.also ?? [])].map((id) => [id, p.id] as const)));
     return new Map(
       all.map((t) => {
-        // A team's chat stays under its team, even when it ran in one of the agent's local folders.
         const id = threadProject(t, docs, conversations);
         if (id != null && mine.some((p) => p.id === id)) return [t.root, `t:${id}`];
         const folder = t.workspace && space.get(t.workspace);
@@ -361,7 +327,6 @@ function AgentsSidebar({
     );
   }, [all, docs, conversations, mine, folderProjects]);
   const hasLoose = [...homes.values()].includes('none');
-  // The team or project the list shows, kept per browser; the newest conversation's until one is picked.
   const [picked, setPicked] = useState(() => {
     try {
       return localStorage.getItem(SCOPE_KEY);
@@ -379,7 +344,6 @@ function AgentsSidebar({
       // Private browsing: the choice lasts for this visit.
     }
   };
-  // A conversation opened from anywhere, such as the bell or a board's peek, brings its team's list with it.
   const home = homes.get(selected);
   useEffect(() => {
     if (home && home !== scope && scope !== 'all') pick(home);
@@ -389,7 +353,6 @@ function AgentsSidebar({
   const groups: Record<ReturnType<typeof threadGroup>, Thread[]> = { waiting: [], working: [], done: [], settled: [] };
   for (const t of shown) {
     const group = threadGroup(t, pullOf(t)?.state === 'merged');
-    // What waits for the user shows whatever the list is on, and a search looks everywhere.
     if (group === 'waiting' || q || scope === 'all' || homes.get(t.root) === scope) groups[group].push(t);
   }
   const waitingAll = all.filter((t) => threadGroup(t, false) === 'waiting');
@@ -399,7 +362,6 @@ function AgentsSidebar({
   const working = (at: string) => (busy.has(at) ? `${busy.get(at)} working` : undefined);
 
   const awake = agents.some((a) => a.online);
-  // An agent runs several cards at once, so the head says how many go (R-037).
   const running = all.filter((t) => t.kind === 'card' && t.state === 'working').length;
   const status =
     agents.length === 0
@@ -426,7 +388,6 @@ function AgentsSidebar({
       </button>
     );
   };
-  // The agents' own actions: in the foot, or on a phone in the gear's menu.
   const own = (role?: 'menuitem') => (
     <>
       <button type="button" role={role} className="agents-row" onClick={() => (setMenu(null), onConnect())}>
@@ -598,7 +559,6 @@ function AgentsSidebar({
   );
 }
 
-/** A new question's team, 0 for none, its repository, or with no team the key of its folder or workspace, and the machine picked. */
 type Start = { project?: number; repo?: string; agent?: number };
 
 function greeting() {
@@ -606,10 +566,6 @@ function greeting() {
   return hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 }
 
-/**
- * A new question (R-038): the box asks in one of the user's projects, about one of its repositories
- * or its board alone, or in No project, about one of the agent's folders or none, with the harness and model picked, in the user's own setup (D-165).
- */
 function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: Thread[]; spaces: Spaces; onClose: () => void }) {
   const users = useAppState((s) => s.users);
   const meId = useAppState((s) => s.me?.id);
@@ -627,35 +583,27 @@ function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: T
     [projects, meId],
   );
   const linked = useLinkedRepos(mine.map((p) => p.id));
-  // The agents that can work in a project: the user's own that are members, since one reads a board only as one (rule 5).
   const membersOf = (projectId: number) => agents.filter((a) => projects[projectId]?.memberIds.includes(a.id));
   const agentIn = (projectId: number) => membersOf(projectId).find((a) => a.id === picked.agent) ?? membersOf(projectId)[0];
-  // A project's repositories: those it links (D-050), or on a server with no GitHub App, the agent's folders.
   const reposOf = (projectId: number) => {
     const view = linked[projectId];
     return view && !view.configured ? (agentIn(projectId)?.agentRepos.map((s) => s.repo) ?? []) : (view?.repos ?? []);
   };
-  // What a question can be about: a repository, or '' for the board alone, which a project that links
-  // none always offers, and on a server with no GitHub App, every project.
   const choicesOf = (projectId: number) => {
     const repos = reposOf(projectId);
     return repos.length && linked[projectId]?.configured !== false ? repos : [...repos, ''];
   };
   const askable = mine.filter((p) => agentIn(p.id));
-  // Outside every project, a chat runs in one of the user's agents' folders or workspaces (R-085), or
-  // with No folder in an empty one on the laptop of the agent picked, with no board in its brief.
   const spaceList = projectsOf(spaces);
   const folders: Array<{ key: string; agent: UserDTO; name: string; path: string; repo?: string; workspace?: string; teams?: number[] }> = [
     ...agents.flatMap((a) => a.agentRepos.map((s) => ({ key: `${a.id} ${s.repo}`, agent: a, name: short(s.repo), path: s.repo, repo: s.repo }))),
     ...spaceList.map((w) => ({ key: `${w.agent.id} ${w.id}`, agent: w.agent, name: w.title, path: w.folder, workspace: w.id, teams: w.teams })),
   ];
-  // With nothing picked, a question starts where the newest one ran: in its folder or folder project when it had no team.
   const last = threads[0];
   const lastSpace = last?.workspace ? spaceList.find((p) => p.id === last.workspace || p.also?.includes(last.workspace!)) : undefined;
   const lastFolder = lastSpace ? `${lastSpace.agent.id} ${lastSpace.id}` : folders.find((f) => last?.repo && f.repo === last.repo)?.key;
   const at = picked.project === undefined && last && !threadProject(last, docs, conversations) && lastFolder ? { project: 0, repo: lastFolder } : picked;
   const outside = at.project === 0 || !askable.length;
-  // The project picked, else the newest conversation's, else the first; then its repository picked, or its first.
   const project = outside
     ? undefined
     : (askable.find((p) => p.id === at.project) ??
@@ -663,19 +611,15 @@ function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: T
       askable[0]);
   const folder = outside ? (folders.find((f) => f.key === at.repo) ?? (at.repo === '' ? undefined : folders[0])) : undefined;
   const repos = project ? choicesOf(project.id) : [];
-  // A team's question can also run in a folder of its agent's that the user connected to the team, for them alone.
   const spacesHere = project ? folders.filter((f) => f.workspace && f.agent.id === agentIn(project.id)?.id) : [];
   const local = spacesHere.filter((f) => f.teams?.includes(project!.id));
-  // A folder's key holds a space, which no repository's name does, so one value names either.
   const inFolder = local.find((f) => f.key === at.repo);
   const where = folder ?? inFolder;
   const repo = outside ? folder?.repo : inFolder ? undefined : (repos.find((r) => r === at.repo) ?? repos[0]);
   const agent = folder?.agent ?? (outside ? (agents.find((a) => a.id === picked.agent) ?? agents[0]) : project && agentIn(project.id));
-  // A folder is on one machine; a team offers its member agents, and No folder any of the user's.
   const machines = folder ? [folder.agent] : project ? membersOf(project.id) : agents;
   const { harness, model, effort, mode, setMode, button } = useStartPick(agent, true);
   const fileList = useFileList(agent, where?.workspace ? { workspace: where.workspace } : { repo });
-  // With no repository, the agent answers from the board alone, on its laptop (R-038).
   const blocked = !agent
     ? 'Connect your agent first: Connect agent, below the list.'
     : agent.lastSeen === null

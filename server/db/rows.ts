@@ -1,18 +1,11 @@
 import { type ConversationType, type DocRevisionDTO, type EnvelopeDTO, type FirstChatKeyInput, type GithubEventDTO, type GithubEventKind, type MemberState, type MergeMethod, type MessageDTO, type MessageKind, type ProjectRepoDTO, type SealedBackupDTO, type UserDTO, type WrappedKeyInput } from '../../shared/types.js';
 
-/** A user counts as online while their app checked in within this window. */
 export const ONLINE_WINDOW_MS = 60_000;
-/** An agent checks in every 60 seconds once it has been idle for an hour, so it counts as online for twice that. */
 export const AGENT_ONLINE_WINDOW_MS = 2 * 60_000;
-/** How long an "I am looking" check-in lasts. Attentive tabs check in more often than this. */
 export const ATTENTION_TTL_MS = 45_000;
-/** Sync re-sends recent messages too, in case a slow insert committed after a newer one. */
 export const SYNC_OVERLAP_MS = 15_000;
-/** Most messages one check-in returns. A check-in that leaves some behind says so (`more`). */
 export const SYNC_PAGE_SIZE = 500;
-/** About the most ciphertext one check-in returns, so a slow phone gets a whole answer in time (D-123). */
 export const SYNC_PAGE_BYTES = 2 * 1024 * 1024;
-/** How long a doc section stays locked after its editor's last check-in or save. A tab in the background checks in every minute. */
 export const DOC_LOCK_MS = 2 * 60_000;
 
 export interface FileRow {
@@ -22,7 +15,6 @@ export interface FileRow {
   size: number;
   created_at: number;
   sent: boolean;
-  /** Kept for a team's context library: it never expires (R-091). */
   kept: boolean;
 }
 
@@ -43,7 +35,6 @@ export interface UserRow {
   agent_owner: number | null;
   protocol: number;
   deleted_at: number | null;
-  /** An agent's sessions, by repository, from listUsers only. */
   repos?: Array<{ repo: string; last_seen: number; protocol: number }>;
 }
 
@@ -59,7 +50,6 @@ export interface PairingRow {
   picks: string | null;
   replaces: string | null;
 }
-
 
 export interface ConversationRow {
   id: number;
@@ -131,7 +121,6 @@ export interface GithubEventRow {
   created_at: number;
 }
 
-/** A pull request waiting its turn in the landing line of its repository and base (R-112). */
 export interface LandRow {
   pull_id: string;
   repo: string;
@@ -139,7 +128,6 @@ export interface LandRow {
   number: number;
   title: string;
   url: string;
-  /** Who pressed Land: their token updates and merges it. */
   user_id: number;
   method: MergeMethod;
   joined_at: number;
@@ -178,10 +166,8 @@ export const toDocRevisionDTO = (row: DocRevisionRow): DocRevisionDTO => ({
   updatedAt: row.updated_at,
 });
 
-/** Each account keeps this many of its newest pull request events. */
 export const GITHUB_EVENTS_KEPT = 50;
 
-/** The meta row with the time pollAll last started, from a timer or a scheduler. */
 export const GITHUB_SCHEDULED_AT = 'github_scheduled_at';
 
 export interface ProjectRepoRow {
@@ -192,36 +178,24 @@ export interface ProjectRepoRow {
   added_at: number;
 }
 
-/** A repository someone reaches through the GitHub App, and the installation that covers it. */
 export interface GithubRepoGrant {
   repoId: number;
   repo: string;
   installationId: number;
 }
 
-/** How long someone may link the repositories they showed GitHub they reach, before signing in to the app again. */
 export const GRANT_TTL_MS = 30 * 60_000;
-/** Webhook deliveries are remembered this long. GitHub redelivers within hours, if at all. */
 export const DELIVERY_TTL_MS = 3 * 24 * 3600_000;
-/** A repository nobody opened Claude Code in for this long leaves the agent's menu (D-094). */
 export const AGENT_REPO_TTL_MS = 30 * 24 * 3600_000;
-/** A reserved chat id left unused this long goes; a page uses its own at once (D-111). */
 export const CONVERSATION_ID_TTL_MS = 3600_000;
-/** An unread urgent message alerts as a page opens for as long as its push waits for an offline device (D-023). */
 export const URGENT_WAIT_MS = 3 * 24 * 3600_000;
 
-/**
- * Urgent messages from the last 3 days, each joined as `msg` with a member `m` who did not send it
- * and has not read it. `now` is SQL for the time in milliseconds: a parameter, or the database clock.
- * Agents are left out: one never reads, so it would keep the ring going for the full 3 days.
- */
 export const unreadUrgentFrom = (now: string) =>
   `webchat.messages msg JOIN webchat.members m ON m.conversation_id = msg.conversation_id
    JOIN webchat.users u ON u.id = m.user_id AND u.agent_owner IS NULL
    WHERE msg.urgent AND msg.created_at > ${now} - ${URGENT_WAIT_MS} AND msg.id > m.last_read_id
      AND msg.sender_id IS DISTINCT FROM m.user_id`;
 
-/** How often an unread urgent message rings again while its recipient looks away (D-079). */
 export const URGENT_RING_SECONDS = 15;
 export interface ProjectRow {
   id: number;
@@ -230,23 +204,16 @@ export interface ProjectRow {
   created_at: number;
 }
 
-/** A new chat's first key, for the id reserved for the chat, and who wrapped it (D-111). */
 export type FirstKey = FirstChatKeyInput & { wrappedBy: number };
 
-/** A channel key for the people being added to a project, wrapped by the member adding them. */
 export interface SharedChannelKey {
   conversationId: number;
   keyId: string;
   wrappedKeys: WrappedKeyInput[];
 }
 
-/**
- * Why a project change was refused: its members or channels changed since the client looked, or
- * the owner tried to leave without handing the project over.
- */
 export type ProjectChangeRefusal = 'stale' | 'name_taken' | 'already_member' | 'owner';
 
-/** Why leaving a group was refused. A group without an owner cannot lose its last member either. */
 export type LeaveRefusal = 'stale' | 'owner' | 'last_member';
 
 export interface PushSubscriptionRow {

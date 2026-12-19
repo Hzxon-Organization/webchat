@@ -9,64 +9,35 @@ export interface Logger {
 export interface Config {
   port: number;
   host: string;
-  /** Postgres connection string. When unset, an embedded PGlite database is used. */
   databaseUrl: string | undefined;
-  /** PEM certificate for verifying a Postgres server signed by its own root CA. */
   databaseCaCert: string | undefined;
-  /** Folder for the embedded database, or ":memory:" for tests. Used only without databaseUrl. */
   pgliteDir: string;
-  /** Code friends must enter to register. Generated and stored in the database when unset. */
   inviteCode: string | undefined;
   vapidPublicKey: string | undefined;
   vapidPrivateKey: string | undefined;
   /** Contact for push services: a mailto: address or an https URL (not localhost; Safari rejects it). */
   vapidSubject: string;
-  /** Express "trust proxy" setting. Set it when running behind a reverse proxy that terminates HTTPS. */
   trustProxy: boolean | number | string;
   sessionDays: number;
-  /** Extra push endpoint hosts to accept, any protocol. Meant for tests only. */
   extraPushHosts: string[];
-  /**
-   * Bark's APNs key, which its author publishes for self-hosted servers, so WebChat can alert the
-   * Bark app on iPhones without Web Push (R-018). Those alerts stay off until it is set. The key id
-   * and team id default to Bark's own.
-   */
   barkApnsKey: string | undefined;
   barkApnsKeyId: string;
   barkApnsTeamId: string;
-  /** Apple's push gateway. Meant for tests only. */
   apnsOrigin: string;
-  /** Built client to serve, or null to serve the API only (the Vite dev server serves the client). */
   clientDir: string | null;
-  /** GitHub OAuth App credentials, for each person's Pull requests pane. It stays off until both are set. */
   githubClientId: string | undefined;
   githubClientSecret: string | undefined;
-  /** Callback URL registered on the OAuth App. When unset, it follows the address the request came to. */
   githubCallbackUrl: string | undefined;
-  /**
-   * The GitHub App that projects link repositories through (D-050): the name in its URL, its OAuth
-   * client, and the secret that signs its webhooks. Linking stays off until all four are set.
-   */
   githubAppSlug: string | undefined;
   githubAppClientId: string | undefined;
   githubAppClientSecret: string | undefined;
   githubWebhookSecret: string | undefined;
-  /** A callback URL registered on the GitHub App. When unset, it follows the address the request came to. */
   githubAppCallbackUrl: string | undefined;
-  /** Base URLs of GitHub's sign-in pages and API. Meant for tests only. */
   githubOauthUrl: string;
   githubApiUrl: string;
-  /** How often the server checks every connected account on its own. 0 turns it off. */
   githubPollSeconds: number;
-  /** Bearer token that GET /api/github/poll and GET /api/urgent/ring require, for an outside scheduler. */
   cronSecret: string | undefined;
-  /**
-   * Names the running build. Every API response carries it, and a tab reloads when it changes, so a
-   * page from before a deploy does not show new data as errors. When unset, the built page and the
-   * service worker are hashed.
-   */
   build: string | undefined;
-  /** The folder the server keeps the ciphertext of photos and files in (R-005). Unset, files are off. */
   filesDir: string | undefined;
   logger: Logger;
 }
@@ -115,7 +86,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     githubApiUrl: env.GITHUB_API_URL || 'https://api.github.com',
     githubPollSeconds: Number(env.GITHUB_POLL_SECONDS ?? 120),
     cronSecret: env.CRON_SECRET || undefined,
-    // WEBCHAT_BUILD can name the build; otherwise the built page and the service worker are hashed.
     build: env.WEBCHAT_BUILD || undefined,
     filesDir: path.resolve(env.FILES_DIR ?? path.join('data', 'files')),
     logger: consoleLogger,

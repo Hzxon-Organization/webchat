@@ -1,6 +1,2 @@
-/* reset.css sits in a layer below everything else, as Astryx's reset did, so any rule of the page
-   or of a CSS Module beats it whatever its specificity. Modules share the `app` layer with
-   styles.css, where a module's class and a global rule compete by specificity, then by source order
-   (D-181). index.html names the order, ahead of every stylesheet. */
 @import './styles/reset.css' layer(reset);
 @import './styles.css' layer(app);

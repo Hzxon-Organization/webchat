@@ -1,5 +1,3 @@
-/* Auth and splash */
-
 .field-input {
   width: 100%;
   padding: 10px 12px;
@@ -15,13 +13,9 @@
   background: var(--panel);
 }
 
-/* The app's frame: a labelled rail on the page's own background, and the place beside it as one
-   inset panel, its sidebar and its pane behind one rounded edge. */
-
 .layout {
   display: grid;
   grid-template-columns: 56px minmax(0, 1fr);
-  /* The part of the screen the on-screen keyboard leaves free, from viewport.ts. */
   height: var(--visible-height, 100%);
   /* viewport-fit=cover lets the page run under an iPhone's notch in landscape. */
   padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
@@ -39,7 +33,6 @@
   background: var(--chat-bg);
 }
 
-/* The desktop app's own title bar on macOS (D-186), and its sidebar button. */
 .layout.has-title-bar {
   grid-template-rows: auto minmax(0, 1fr);
 }
@@ -56,7 +49,6 @@
   display: none;
 }
 
-/* Before the chats load, a strip where the title bar will be still drags the window. */
 :root[data-title-bar] body:not(:has(.layout))::before {
   content: '';
   position: fixed;
@@ -162,7 +154,6 @@
 }
 
 .account-tile .avatar[class] {
-  /* The account wears the accent, as the design's rail shows. */
   background: var(--accent);
   color: var(--on-accent);
   border-radius: calc(var(--radius) + 4px);
@@ -197,13 +188,10 @@
   color: var(--muted);
 }
 
-/* People are round wherever the frame lists them. */
 .chat-row .avatar,
 .member-peek-row .avatar {
   border-radius: 50%;
 }
-
-/* Sidebar */
 
 .sidebar {
   position: relative;
@@ -212,14 +200,12 @@
   flex-direction: column;
   width: var(--side-width, 300px);
   min-width: 0;
-  /* The tint reaches every row, field and banner inside, because they read these same variables. */
   --panel: var(--sidebar);
   --panel-2: var(--sidebar-2);
   --hover: var(--sidebar-hover);
   background: var(--panel);
 }
 
-/* Focus it and press the arrow keys, or drag it, to size the sidebar against the pane. */
 .resizer {
   position: relative;
   z-index: 2;
@@ -313,7 +299,6 @@
   outline: 0;
 }
 
-/* Padding never widens a row past its list, so no list scrolls sideways. */
 .side-list {
   display: flex;
   flex: 1;
@@ -354,7 +339,6 @@
   white-space: nowrap;
 }
 
-/* A row with its own menu: the row's button and the "⋮" beside it share one background. */
 .side-item {
   display: flex;
   align-items: center;
@@ -467,7 +451,6 @@
   border-top: 1px solid var(--line);
 }
 
-/* Chats: two lines a row, its time and unread count at the end. */
 .chat-row {
   min-height: 56px;
 }
@@ -515,7 +498,6 @@
   font-weight: 400;
 }
 
-/* An unread urgent message tints its row red, with no bar, until the chat is opened. */
 .side-row.is-urgent,
 .side-item.is-urgent {
   background: var(--danger-soft);
@@ -531,7 +513,6 @@
   box-shadow: 0 0 0 2px var(--danger);
 }
 
-/* The Members menu's people, above its actions. */
 .member-peek {
   display: grid;
   gap: 1px;
@@ -571,7 +552,6 @@
   font-size: 12px;
 }
 
-/* Member settings and Add Member: rows in one bordered list, Done at the foot. */
 .mlbl,
 .mlbl-row {
   margin: 0 0 6px;
@@ -650,7 +630,6 @@
   margin-left: auto;
 }
 
-/* The back button shows only where the chat covers the list, as in the narrow layout above. */
 .back-button {
   display: none;
   margin-left: -8px;
@@ -662,7 +641,6 @@
   }
 }
 
-/* Paper has no places to go to. */
 @media print {
   .rail,
   .resizer {
@@ -670,8 +648,6 @@
   }
 }
 
-/* A phone: the rail becomes a tab bar at the foot, one pane shows at a time, and nothing shows a
-   scroll bar or moves sideways. */
 @media (max-width: 760px) {
   .layout {
     display: flex;
@@ -736,7 +712,6 @@
     margin-left: 4px;
   }
 
-  /* An open chat, channel, doc or board covers the whole screen; Coding agents stays a place. */
   .layout.has-active:not(.agents-open) .rail {
     display: none;
   }
@@ -756,7 +731,6 @@
     font-size: 20px;
   }
 
-  /* Members ends the list behind a short rule, as the phone artboard draws it. */
   .side-foot {
     padding-top: 0;
     border-top: 0;
@@ -785,8 +759,6 @@
     height: 44px;
   }
 }
-
-/* Sidebar tabs: Chats and Projects */
 
 .chat-list {
   flex: 1;
@@ -878,8 +850,6 @@
   font-weight: 700;
   letter-spacing: 0.02em;
 }
-
-/* Avatar */
 
 .avatar {
   position: relative;

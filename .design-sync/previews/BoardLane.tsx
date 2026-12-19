@@ -11,7 +11,6 @@ const menu = [
   { label: 'Fold lane', onSelect: open },
 ];
 
-// A lane: its icon, name and count, then + and ⋯, over its cards.
 export const Ready = () => (
   <div style={lane}>
     <BoardLane name="Ready" kind="ready" count={2} add={[{ label: 'New idea', onSelect: open }]} menu={menu}>
@@ -21,7 +20,6 @@ export const Ready = () => (
   </div>
 );
 
-// The finished lane, which its head's button hides.
 export const Done = () => (
   <div style={lane}>
     <BoardLane name="Done" kind="done" count={1} onHide={open}>

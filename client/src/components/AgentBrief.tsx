@@ -1,8 +1,3 @@
-// A card's brief before its owner hands it to their agent (R-035, D-105): the card and the
-// decisions it follows, with each passage a teammate wrote marked. It opens on the card as the board
-// shows it, with each link's address and the lines the board hides, and Source shows the raw text
-// the agent gets. The page signs a hash of exactly that text into the request, so the agent
-// refuses to run it once the card or a decision changed.
 import { useEffect, useMemo, useState } from 'react';
 import { CHECKED, checkBlock, parseCard, REVIEW, SESSION, type Card, type DocSection } from '../../../shared/board';
 import { textHash } from '../../../shared/e2ee';
@@ -24,11 +19,9 @@ import { SetupButton } from './SessionControls';
 
 const NONE: string[] = [];
 
-// The lines the board hides or folds, which the agent still reads.
 const MARKS = [CHECKED, REVIEW, SESSION];
 const marked = (line: string) => MARKS.some((m) => m.test(line.trim()));
 
-/** The card as the board shows it, from the text the agent gets, with the lines the board hides in small print under it (D-105). */
 function Preview({ card }: { card: Card }) {
   const shown = parseCard({ ...card, text: card.written });
   const lines = shown.body.split('\n');
@@ -41,13 +34,11 @@ function Preview({ card }: { card: Card }) {
   );
 }
 
-/** Where an agent may run a card: each repository the project links, then each it has a folder of, once, since GitHub ignores case in names. */
 export function seatsOf(agent: UserDTO, linked: string[]) {
   const repos = [...linked, ...agent.agentRepos.map((s) => s.repo)];
   return repos.filter((repo, i) => repos.findIndex((r) => r.toLowerCase() === repo.toLowerCase()) === i).flatMap((repo) => seatFor(agent, repo) ?? []);
 }
 
-/** Why a brief has no seat. An agent in the team has none while the team links no repository and the agent has no folder of one. */
 export const noSeat = (inTeam: boolean, isOwner: boolean) =>
   inTeam
     ? `This team links no GitHub repository, so your agent has nowhere to work. ${isOwner ? 'Link one' : 'Ask the team’s owner to link one'}, then start.`
@@ -67,11 +58,8 @@ export function AgentBrief({ brief }: { brief: NonNullable<State['agentBrief']> 
   const [view, setView] = useState('preview');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  // The repositories the project links (D-050), where an agent with no folder of one clones it first (R-036).
   const linked = useLinkedRepos([brief.projectId])[brief.projectId]?.repos ?? NONE;
 
-  // The card and the decisions as they are now, again whenever either doc changes. The agent reads
-  // only the sections that open, so the page leaves out the others too.
   useEffect(() => {
     let live = true;
     void Promise.all([doc ? boardCards(doc) : [], decisionsDoc ? loadSections(decisionsDoc) : []]).then(
@@ -89,7 +77,6 @@ export function AgentBrief({ brief }: { brief: NonNullable<State['agentBrief']> 
   const by = (authorId: number | undefined) =>
     authorId === undefined || authorId === meId ? null : senderName(users, authorId, 'Someone');
   const others = [...new Set(held.map((d) => by(d.authorId)).filter((n): n is string => n !== null))];
-  // The agent must be in the card's project to read it. It runs in a repository the project links, or one it has a folder for.
   const members = projects[brief.projectId]?.memberIds;
   const mine = useMemo(() => ownAgents(users, meId).filter((agent) => members?.includes(agent.id)), [users, meId, members]);
   const inProject = useMemo(() => mine.flatMap((agent) => seatsOf(agent, linked)), [mine, linked]);
@@ -97,14 +84,12 @@ export function AgentBrief({ brief }: { brief: NonNullable<State['agentBrief']> 
   const manyRepos = new Set(inProject.map((s) => s.repo.toLowerCase())).size > 1;
   const can = (s: Seat) => s.online && runsCards(s.protocol);
   const seat = inProject.find((s) => seatKey(s) === picked) ?? inProject.find(can) ?? inProject[0];
-  // The run's model, effort and permission mode, as the ask box picks them for a question (R-094).
   const { list, harness, pick, model, effort, mode, setMode, button } = useStartPick(seat?.agent);
   const controls = !!seat && takesRunControls(seat.protocol) && !!harness;
   const lock = doc?.locks.find((l) => l.section === brief.section && l.userId !== meId);
 
   let blocked = '';
   const unclear = loaded?.card && checkBlock(loaded.card);
-  // The brief's hash covers the status line, so a run that starts after this check makes the agent refuse (D-105).
   if (loaded?.card && otherRun(loaded.card.status, meName))
     blocked = `The card says “${loaded.card.status}”, so another run of it goes or waits for review. Start once its status changes.`;
   // Not before the cards its After line names are Done or Fixed (R-048).
@@ -199,7 +184,6 @@ export function AgentBrief({ brief }: { brief: NonNullable<State['agentBrief']> 
                 label="Runs on"
                 value={seat ? seatKey(seat) : ''}
                 onChange={setPicked}
-                // Each run starts from origin's newest commit, so machines differ only in where it runs.
                 options={inProject.map((s) => ({
                   value: seatKey(s),
                   label: `${s.agent.displayName}${manyRepos ? ` · ${short(s.repo)}` : ''}${can(s) ? (s.noFolder ? ' (clones first)' : '') : ' (not ready)'}`,

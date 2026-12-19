@@ -3,11 +3,8 @@ import { afterEach, before, describe, test } from 'node:test';
 import { keyedQueue } from '../client/src/queue.ts';
 
 // The client module opens a BroadcastChannel when it loads. Node has that global too, and an open
-// channel would keep this process alive after the tests, so take it away before the module loads.
 delete (globalThis as { BroadcastChannel?: unknown }).BroadcastChannel;
 
-// The path lives in a variable so the tools tsconfig, which has no DOM types, does not typecheck
-// the client module. tsx still loads it.
 const clientApi = '../client/src/api.ts';
 
 type Answer = { status: number; body: string | null };
@@ -81,14 +78,12 @@ describe('The request helper in client/src/api.ts', () => {
   test('an early check-in that fails tells the first ask, and is no unhandled rejection before it', async () => {
     answerWith({ status: 401, body: '{"error":"Sign in."}' });
     api.bootstrapEarly();
-    // It fails here with no one listening, which would end this run were it unhandled.
     await new Promise((resolve) => setImmediate(resolve));
     await assert.rejects(api.bootstrap(), (error: unknown) => error instanceof ApiError && error.status === 401);
   });
 
   test('a send that never gets an answer fails after a minute, and the next send in its chat goes out (K-32)', async (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
-    // Like a connection that drops without a reset: no answer comes, and only an abort ends the request.
     globalThis.fetch = (_input: unknown, init?: RequestInit) =>
       new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)));
     const enqueue = keyedQueue();

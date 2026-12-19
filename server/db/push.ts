@@ -5,7 +5,6 @@ import type { Helpers } from './helpers.js';
 export function pushQueries(sql: Sql, _helpers: Helpers) {
   return {
 
-    /** Saves the subscription; false when another account holds the endpoint under other keys. */
     savePushSubscription: async (userId: number, endpoint: string, p256dh: string, auth: string) => {
       const saved = await sql.query(
         `INSERT INTO webchat.push_subscriptions (endpoint, user_id, p256dh, auth, created_at) VALUES ($1, $2, $3, $4, $5)

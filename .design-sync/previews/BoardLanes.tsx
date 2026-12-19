@@ -11,7 +11,6 @@ const pick = (
   </button>
 );
 
-// The Roadmap's four lanes, side by side.
 export const Roadmap = () => (
   <div style={{ display: 'flex', flexDirection: 'column', width: 1040, height: 420 }}>
     <BoardLanes>

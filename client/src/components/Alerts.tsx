@@ -5,7 +5,6 @@ import { IconButton } from '../ui/IconButton';
 import { formatTime } from './format';
 import { BellRingIcon, CloseIcon } from './icons';
 
-/** Full-screen alert for urgent messages. It stays, and the page keeps ringing, until acknowledged. */
 export function UrgentAlert() {
   const urgent = useAppState((s) => s.urgent);
   const users = useAppState((s) => s.users);
@@ -50,11 +49,8 @@ export function UrgentAlert() {
   );
 }
 
-/** Small pop-ups for messages in other chats while the user is looking at the app. */
 export function Toasts() {
   const toasts = useAppState((s) => s.toasts);
-  // A dismissed toast stays a moment to play its exit. It is kept during render, not in an
-  // effect, so React reuses its node instead of mounting a new one that would enter again.
   const [leaving, setLeaving] = useState<Toast[]>([]);
   const [prev, setPrev] = useState(toasts);
   if (prev !== toasts) {
@@ -63,7 +59,6 @@ export function Toasts() {
   }
   useEffect(() => {
     if (leaving.length === 0) return;
-    // Matches --duration-exit, the length of the leaving transition in chat.css.
     const timer = setTimeout(() => setLeaving([]), 175);
     return () => clearTimeout(timer);
   }, [leaving]);

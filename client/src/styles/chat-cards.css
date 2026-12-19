@@ -1,4 +1,3 @@
-/* A photo or file in a chat (R-005). */
 .file-bubble {
   display: grid;
   gap: 4px;
@@ -20,7 +19,6 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  /* A tall image, such as a phone screenshot, shows its top, where a page starts (R-046). */
   object-position: top;
 }
 
@@ -73,7 +71,6 @@
   filter: blur(2px);
 }
 
-/* A pull request shared into a chat. */
 .pull-card {
   display: grid;
   gap: 3px;
@@ -93,7 +90,6 @@
   }
 }
 
-/* A request about a board card: one line, whose click opens the card. */
 .card-note {
   display: block;
   width: 100%;
@@ -113,7 +109,6 @@
   font-size: 12.5px;
 }
 
-/* Who still has to review a shared pull request, and who it is assigned to. */
 .pull-people {
   color: var(--muted);
   font-size: 12.5px;

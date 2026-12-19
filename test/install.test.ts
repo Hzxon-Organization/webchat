@@ -1,5 +1,3 @@
-// agent/install.sh against a release in a folder: it installs only a file whose checksum matches
-// (R-068).
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -53,7 +51,6 @@ test('the installer installs nothing when a byte changed', async () => {
   assert.equal(existsSync(path.join(home, '.local/bin/webchat-agent')), false);
 });
 
-// scripts/release-upload.sh against a `gh` that fails a set number of times first.
 async function upload(failures: number) {
   const bin = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-upload-'));
   const calls = path.join(bin, 'calls');
@@ -71,8 +68,6 @@ test('a release upload that fails is tried again, replacing what it left, and gi
   assert.equal(down.calls.length, 4);
 });
 
-// desktop/install.sh against a release in a folder named for its tag, on the system that runs the
-// tests: it puts that release's app into ~/Applications (R-081), on macOS stored compressed (D-229).
 const desktop = `${process.platform}-${process.arch}`;
 test('the desktop line installs the app of its own release', { skip: !['darwin-arm64', 'linux-x64'].includes(desktop) }, async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-desktop-'));
@@ -103,7 +98,6 @@ test('the desktop line installs the app of its own release', { skip: !['darwin-a
     assert.equal(await fs.readFile(framework, 'utf8'), 'Electron '.repeat(100_000));
     const { blocks, size } = await fs.stat(framework);
     assert.ok(blocks * 512 < size / 2, 'it takes half the room on disk, or less');
-    // A macOS whose aa cannot store it compressed still gets the app.
     await fs.writeFile(script, (await fs.readFile(script, 'utf8')).replaceAll('/usr/bin/aa', '/usr/bin/false'));
     await run('sh', [script], { env: { PATH: process.env.PATH, HOME: home } });
     assert.equal(await fs.readFile(framework, 'utf8'), 'Electron '.repeat(100_000));

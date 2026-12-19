@@ -1,4 +1,3 @@
-/* Hidden from sight only: screen readers still read it, and an input still takes focus. */
 @layer app {
   .hidden {
     position: absolute;

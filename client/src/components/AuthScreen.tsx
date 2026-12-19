@@ -17,8 +17,6 @@ export function AuthScreen({ onSignedIn }: { onSignedIn: () => void }) {
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError('');
-    // A blank field would count as a failed sign-in, and the server never sees the password, so
-    // the page checks before a request.
     const fields = mode === 'login' ? [username, password] : [username, displayName, password, inviteCode];
     if (fields.some((value) => !value.trim())) {
       setError('Fill in every field.');
@@ -111,7 +109,6 @@ export function AuthScreen({ onSignedIn }: { onSignedIn: () => void }) {
 
 const rina = { name: 'Rina', seed: 0 };
 
-/** A message as the chat draws it, in the chat's own classes. */
 const Bubble = ({ mine, text, time }: { mine?: boolean; text: string; time: string }) => (
   <div className={`bubble-row ${mine ? 'mine' : 'theirs'} first`}>
     <div className="bubble-line">
@@ -123,7 +120,6 @@ const Bubble = ({ mine, text, time }: { mine?: boolean; text: string; time: stri
   </div>
 );
 
-/** The agent's reply, with "Thinking" in its place until it arrives. */
 const Reply = ({ order, text, time }: { order: string; text: string; time: string }) => (
   <div className={`${styles.slot} ${order}`}>
     <span className={styles.thinking}>
@@ -136,7 +132,6 @@ const Reply = ({ order, text, time }: { order: string; text: string; time: strin
   </div>
 );
 
-/** A coding agent runs a card: the card crosses the board while the agent's chat says why. Decoration only. */
 function AgentScene() {
   return (
     <div className={styles.scene} aria-hidden="true">

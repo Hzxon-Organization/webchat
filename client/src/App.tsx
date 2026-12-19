@@ -8,8 +8,6 @@ import styles from './components/Auth.module.css';
 import { lazily } from './lazily';
 
 const loading = <p className={styles.centered}>Loading…</p>;
-// The chats load only once the server knows the session, so a first visit downloads the sign-in screen
-// alone; for a signed-in visit the download overlaps the decryption (D-181).
 const SignedIn = lazily(() => import('./ChatLayout').then((m) => m.default), loading);
 
 type Phase = 'loading' | 'signed-out' | 'locked' | 'signed-in' | 'error';
@@ -32,10 +30,8 @@ export function App() {
       })
       .catch((err: unknown) => {
         if (err instanceof ApiError && err.status === 401) {
-          // Shows the sign-in screen once the keys are gone from this device.
           void sessionExpired();
         } else {
-          // A proxy's 502 or a dropped connection says nothing useful in its own words.
           const unreachable = err instanceof ApiError && (err.status === 0 || err.status >= 500);
           setError(unreachable ? 'WebChat cannot reach the server. Check your connection and try again.' : (err as Error).message);
           setPhase('error');

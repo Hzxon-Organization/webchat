@@ -7,7 +7,6 @@ export function barkQueries(sql: Sql, _helpers: Helpers) {
 
     barkLinkFor: (userId: number) => one(sql.query<BarkLinkRow>('SELECT * FROM webchat.bark_links WHERE user_id = $1', [userId])),
     barkLinkByToken: (token: string) => one(sql.query<BarkLinkRow>('SELECT * FROM webchat.bark_links WHERE token = $1', [token])),
-    /** Makes the person's link, or keeps the one they have. */
     createBarkLink: async (userId: number, token: string, origin: string): Promise<BarkLinkRow> => {
       await sql.query(
         `INSERT INTO webchat.bark_links (user_id, token, origin, cipher_key, created_at) VALUES ($1, $2, $3, NULL, $4)
@@ -23,11 +22,6 @@ export function barkQueries(sql: Sql, _helpers: Helpers) {
       await sql.query('DELETE FROM webchat.bark_devices WHERE user_id = $1', [userId]);
       await sql.query('DELETE FROM webchat.bark_links WHERE user_id = $1', [userId]);
     },
-    /**
-     * Records a Bark install. The app registers again on every launch, so the same phone, found by
-     * its APNs token or by the key it was given, keeps its key. A phone that moves to another
-     * account leaves the old one, so only one person's alerts reach it.
-     */
     registerBarkDevice: async (userId: number, deviceToken: string, key: string | null, newKey: string): Promise<BarkDeviceRow> => {
       const now = Date.now();
       await sql.query('DELETE FROM webchat.bark_devices WHERE device_token = $1 AND user_id <> $2', [deviceToken, userId]);
@@ -38,7 +32,6 @@ export function barkQueries(sql: Sql, _helpers: Helpers) {
         ),
       );
       if (existing) {
-        // A token names one install, so another of this person's rows that holds it was this phone too.
         await sql.query('DELETE FROM webchat.bark_devices WHERE device_token = $1 AND device_key <> $2', [deviceToken, existing.device_key]);
         await sql.query('UPDATE webchat.bark_devices SET device_token = $2, seen_at = $3 WHERE device_key = $1', [
           existing.device_key,

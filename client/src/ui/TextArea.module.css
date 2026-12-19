@@ -1,4 +1,3 @@
-/* The rest comes from Field.module.css, so a field and a text area look alike. */
 @layer app {
   .textarea {
     display: block;

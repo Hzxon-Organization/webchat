@@ -1,9 +1,3 @@
-// The server's ring stream (D-201). While the tab is visible, GET /api/events stays open and
-// `ring` means something this account sees changed. It carries no content: the page checks in with
-// POST /api/sync, which stays the one road for content. The timers in chat/core.ts keep running, so
-// a stream that is down costs only delay.
-
-/** Calls `onRing` at each ring, and at each connection, since a ring sent while it was down was missed. Returns the stop function. */
 export function followRings(onRing: () => void): () => void {
   if (typeof EventSource === 'undefined') return () => undefined;
   let source: EventSource | undefined;

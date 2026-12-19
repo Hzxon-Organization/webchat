@@ -1,8 +1,3 @@
-// A harness session's steps, as the agent sent them (R-072): a run of thinking, reads, searches,
-// commands, edits and tool calls folds to one line, each step in it to a line that opens, so the
-// agent's words and its plan stay open and read first (R-106). The agent's words and reasoning show as Markdown, like its answer, so no
-// raw ** or backticks reach the page; commands, edits and tool calls stay plain text, since a
-// command can hide in Markdown.
 import type { SessionEventDTO } from '../../../shared/types';
 import { CodeBlock } from '../ui/CodeBlock';
 import { Collapsible } from '../ui/Collapsible';
@@ -11,7 +6,6 @@ import styles from './Agents.module.css';
 
 const FOLDS: ReadonlySet<SessionEventDTO['kind']> = new Set(['thinking', 'read', 'search', 'command', 'edit', 'tool']);
 
-/** A step in words, never the raw command: "Read client/x.ts", or a command's own description. */
 export const stepLine = (event: SessionEventDTO) =>
   event.kind === 'thinking'
     ? 'Thought'
@@ -29,7 +23,6 @@ export const stepLine = (event: SessionEventDTO) =>
                 ? `Used ${event.title}`
                 : event.title;
 
-/** A folded run in words, such as "Ran 2 commands, read 3 files and searched twice". */
 export function foldLine(events: SessionEventDTO[]) {
   const count = (kind: SessionEventDTO['kind']) => events.filter((e) => e.kind === kind).length;
   const times = (n: number, one: string, many: string) => (n === 1 ? one : many.replace('#', String(n)));
@@ -45,7 +38,6 @@ export function foldLine(events: SessionEventDTO[]) {
   return line.charAt(0).toUpperCase() + line.slice(1);
 }
 
-/** A folded step's line: a command in its harness's words, else as typed. */
 function FoldedStep({ event }: { event: SessionEventDTO }) {
   if (event.kind === 'read' || event.kind === 'search') return <Step event={event} />;
   return (
@@ -63,10 +55,8 @@ function Step({ event }: { event: SessionEventDTO }) {
       </div>
     );
   if (event.kind === 'read' || event.kind === 'search') return <p className={styles.muted}>{stepLine(event)}</p>;
-  // A plan reads as a checklist, with the step it works on now marked (R-106).
   if (event.kind === 'plan')
     return <Markdown text={(event.detail ?? '').split('\n').filter(Boolean).map((l) => `- ${l.replace(/^\[~\] (.*)/, '[ ] $1 (now)')}`).join('\n')} />;
-  // A command with its output, an edit with its change, or another tool with its arguments.
   return (
     <CodeBlock
       code={
@@ -84,7 +74,6 @@ function Step({ event }: { event: SessionEventDTO }) {
 }
 
 export function SessionSteps({ events }: { events: SessionEventDTO[] }) {
-  // Consecutive folded kinds go together; anything else stands alone.
   const groups: SessionEventDTO[][] = [];
   for (const event of events) {
     const last = groups.at(-1);
@@ -94,7 +83,6 @@ export function SessionSteps({ events }: { events: SessionEventDTO[] }) {
   return (
     <div className={`${styles.stack2} ${styles.steps}`}>
       {groups.map((group, i) =>
-        // A lone step folds once, by its own line, not inside a line that counts it.
         FOLDS.has(group[0]!.kind) && group.length === 1 ? (
           <FoldedStep key={i} event={group[0]!} />
         ) : FOLDS.has(group[0]!.kind) ? (

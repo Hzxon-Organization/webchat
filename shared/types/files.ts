@@ -1,36 +1,25 @@
 
 
-/**
- * A photo or file, sealed in a message's content as its `file` field (R-005, D-123). The server
- * holds only the ciphertext under `id`; the key, name and preview never reach it.
- */
 export interface FileDTO {
   id: string;
-  /** Base64url of the file's own AES-256-GCM key. */
   key: string;
   name: string;
   type: string;
-  /** Plain bytes. */
   size: number;
-  /** For a photo: its size after resizing, and a tiny blurred copy as a data URL. */
   width?: number;
   height?: number;
   preview?: string;
 }
 
-/** Where a member uploads a file's ciphertext with one PUT: the server's own route, or a presigned storage address (R-005). */
 export interface UploadDTO {
   id: string;
   url: string;
 }
 
-/** A file's id: 16 random bytes, base64url. */
 export const FILE_ID = /^[A-Za-z0-9_-]{22}$/;
 export const FILE_KEY = /^[A-Za-z0-9_-]{43}$/;
 export const isSize = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0;
 
-// The types a message may carry, by the extension of its name, and how each file starts. No
-// programs, scripts, HTML or SVG (R-005). Office files from before 2007 share one container format.
 export const ZIP = [[0x50, 0x4b, 0x03, 0x04], [0x50, 0x4b, 0x05, 0x06]];
 export const OLE = [[0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]];
 export const text = (s: string) => [...s].map((c) => c.charCodeAt(0));
@@ -51,19 +40,12 @@ export const FILE_TYPES: Record<string, { type: string; starts: number[][] }> = 
   txt: { type: 'text/plain', starts: [[]] },
 };
 
-/** The types a file may have, for the file picker and the sealed field's check. */
 export const FILE_TYPE_LIST = [...new Set(Object.values(FILE_TYPES).map((t) => t.type))];
 export const FILE_EXTENSIONS = Object.keys(FILE_TYPES).map((e) => `.${e}`);
 export const isPhotoType = (type: string) => type.startsWith('image/');
 
-/**
- * The type of a file by its name, when it is on the list and its bytes start as that type does;
- * otherwise null. The receiving device checks every file with it after decrypting, whatever the
- * sender's page did: a check on the sender's side stops no attacker (D-123).
- */
 export function fileTypeOf(name: string, bytes: Uint8Array): string | null {
   const extension = name.slice(name.lastIndexOf('.') + 1).toLowerCase();
-  // Own entries only: "photo.constructor" would otherwise find what every object has.
   const entry = Object.hasOwn(FILE_TYPES, extension) ? FILE_TYPES[extension] : undefined;
   if (!entry || !name.includes('.')) return null;
   if (!entry.starts.some((start) => start.every((b, i) => bytes[i] === b))) return null;

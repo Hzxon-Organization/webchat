@@ -19,17 +19,9 @@ interface CodeRow {
   userId: number;
   name: string;
   code: string[] | null;
-  /**
-   * The person as the code was computed. Mark as verified pins these keys, not newer ones that a
-   * check-in brought before the code shown caught up (D-018).
-   */
   user: UserDTO;
 }
 
-/**
- * Shows the security code the user shares with each member. If both people see the same code,
- * nobody swapped their keys, so nobody in between can read the chat.
- */
 export function SecurityCodeDialog({ conversation, onClose }: { conversation: ChatConversation; onClose: () => void }) {
   const me = useAppState((s) => s.me);
   const users = useAppState((s) => s.users);
@@ -60,7 +52,6 @@ export function SecurityCodeDialog({ conversation, onClose }: { conversation: Ch
   const verify = (row: CodeRow) => {
     void verifyKeys(row.user).then(() => actions.addToast({ conversationId: null, title: `Marked ${row.name} as verified`, body: 'This device trusts the code you compared.' }));
   };
-  // A direct chat has one code, so the dialog names the person and its footer verifies them.
   const single = rows.length === 1 ? rows[0] : null;
 
   return (

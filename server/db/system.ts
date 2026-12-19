@@ -6,10 +6,6 @@ export function systemQueries(sql: Sql, _helpers: Helpers) {
   return {
     close: () => sql.close(),
 
-    /**
-     * Stores the value unless the key already has one, and returns whichever value won. Server
-     * instances that start at the same moment all end up with the same value.
-     */
     async claimMeta(key: string, value: string): Promise<string> {
       await sql.query('INSERT INTO webchat.meta (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING', [key, value]);
       const row = await one(sql.query<{ value: string }>('SELECT value FROM webchat.meta WHERE key = $1', [key]));
@@ -18,10 +14,6 @@ export function systemQueries(sql: Sql, _helpers: Helpers) {
     getMeta: async (key: string): Promise<string | null> =>
       (await one(sql.query<{ value: string }>('SELECT value FROM webchat.meta WHERE key = $1', [key])))?.value ?? null,
 
-    /**
-     * Replaces a value only while it still is what the caller last read (null: nothing stored yet).
-     * False means another instance changed it first, and the caller should read that instead.
-     */
     setMetaIf: async (key: string, expected: string | null, value: string): Promise<boolean> => {
       const rows =
         expected === null
@@ -33,7 +25,6 @@ export function systemQueries(sql: Sql, _helpers: Helpers) {
       return rows.length > 0;
     },
 
-    /** Counts one hit in a fixed window. Returns false once the key is over its limit. */
     async takeRateLimit(key: string, limit: number, windowMs: number): Promise<boolean> {
       const now = Date.now();
       const row = await one(
@@ -48,7 +39,6 @@ export function systemQueries(sql: Sql, _helpers: Helpers) {
       );
       return (row?.count ?? 0) <= limit;
     },
-    /** Takes back one hit, for an attempt that should not count. */
     returnRateLimit: async (key: string) => {
       await sql.query('UPDATE webchat.rate_limits SET count = count - 1 WHERE key = $1 AND count > 0', [key]);
     },

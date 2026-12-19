@@ -1,5 +1,3 @@
-// The keyholder's own clone of a repository, and what it takes of a run's work (D-151):
-// real git against bare repositories here, which stand in for GitHub through git's `insteadOf`.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
@@ -23,9 +21,7 @@ describe("the keyholder's clone", () => {
   const git = (dir: string, ...args: string[]) => sh('git', ['-C', dir, '-c', 'user.name=Alice', '-c', 'user.email=alice@example.com', ...args]).then((r) => r.stdout.trim());
   const atOrigin = (...args: string[]) => sh('git', ['--git-dir', origin, ...args]).then((r) => r.stdout.trim());
   const inClone = (...args: string[]) => sh('git', ['--git-dir', path.join(repoHome(data, REPO), 'git'), ...args]).then((r) => r.stdout.trim());
-  /** Makes `git` here treat GitHub's address of a repository as a bare repository of the test's. */
   const stand = (repo: string, bare: string) => fs.appendFile(process.env.GIT_CONFIG_GLOBAL!, `[url "${bare}"]\n\tinsteadOf = https://github.com/${repo}.git\n`);
-  /** A run's work as the runner sends it: the commits of `branch` after `since`, and any other ref named. */
   async function bundle(name: string, branch: string, since: string, ...more: string[]) {
     const file = path.join(root, `${name}.bundle`);
     await git(work, 'bundle', 'create', '-q', file, `refs/heads/${branch}`, ...more, `^${since}`);
@@ -94,7 +90,6 @@ describe("the keyholder's clone", () => {
     await keep.push(REPO, 'agent/k-1-good');
     assert.equal(await atOrigin('rev-parse', 'refs/heads/agent/k-1-good'), head);
     assert.ok((await keep.branches(REPO)).includes('agent/k-1-good'));
-    // A later round on top of it.
     const next = await commit('agent/k-1-good', 'b.txt', head);
     assert.equal(await keep.acceptBundle(REPO, await bundle('round', 'agent/k-1-good', head), { branch: 'agent/k-1-good', since: head }), next);
   });
@@ -121,11 +116,9 @@ describe("the keyholder's clone", () => {
     await keep.acceptBundle(REPO, await bundle('one', 'agent/k-3-rewind', base.tip), { branch: 'agent/k-3-rewind', since: base.tip });
     const second = await commit('agent/k-3-rewind', 'two.txt', first);
     await keep.acceptBundle(REPO, await bundle('two', 'agent/k-3-rewind', first), { branch: 'agent/k-3-rewind', since: first });
-    // The branch from its start again, with a different commit: the second one is left out.
     await commit('agent/k-3-rewind', 'other.txt', base.tip);
     await assert.rejects(keep.acceptBundle(REPO, await bundle('rewound', 'agent/k-3-rewind', base.tip), { branch: 'agent/k-3-rewind', since: base.tip }), /would drop commits/);
     assert.equal(await inClone('rev-parse', 'refs/heads/agent/k-3-rewind'), second, 'the branch stays where it was');
-    // Not on top of what the run says it began from.
     await commit('agent/k-3-since', 'since.txt', base.tip);
     await assert.rejects(keep.acceptBundle(REPO, await bundle('since', 'agent/k-3-since', base.tip), { branch: 'agent/k-3-since', since: first }), /does not start from/);
     assert.equal(await inClone('rev-parse', '--verify', '-q', 'refs/heads/agent/k-3-since').catch(() => ''), '');
@@ -141,7 +134,6 @@ describe("the keyholder's clone", () => {
   });
 
   test('refuses a bundle whose objects fail fsck', async () => {
-    // A commit with no email in its author line, which git's own tools never write.
     const tree = await git(work, 'rev-parse', `${base.tip}^{tree}`);
     const text = path.join(root, 'broken-commit');
     await fs.writeFile(text, `tree ${tree}\nparent ${base.tip}\nauthor Mallory 0 +0000\ncommitter Mallory 0 +0000\n\nBroken\n`);
@@ -175,7 +167,6 @@ describe("the keyholder's clone", () => {
     await git(work, 'switch', '-q', 'agent/k-1-land');
     await git(work, 'merge', '-q', '--no-edit', 'land-base');
     const clean = await git(work, 'rev-parse', 'HEAD');
-    // The same two parents, with a change of its own slipped into the merge.
     await fs.writeFile(path.join(work, 'land.txt'), 'changed in the merge\n');
     await git(work, 'commit', '-q', '--amend', '-a', '--no-edit');
     const sneaky = await git(work, 'rev-parse', 'HEAD');

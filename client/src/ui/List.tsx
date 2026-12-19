@@ -2,16 +2,13 @@ import { createElement, useId, type ReactNode } from 'react';
 import styles from './List.module.css';
 
 type ListProps = {
-  /** A small title above the rows, which also names the list. */
   header?: string;
   hasDividers?: boolean;
   listStyle?: 'decimal';
-  /** Lines the rows' text up with the content around the list, with no inset. */
   isFlush?: boolean;
   children: ReactNode;
 };
 
-/** Rows of like things: people, files, events. */
 export function List({ header, hasDividers, listStyle, isFlush, children }: ListProps) {
   const id = useId();
   const Tag = listStyle === 'decimal' ? 'ol' : 'ul';
@@ -38,7 +35,6 @@ type ItemProps = {
   label: ReactNode;
   description?: ReactNode;
   startContent?: ReactNode;
-  /** Sits beside the row's button or link, never inside it, so it can hold buttons of its own. */
   endContent?: ReactNode;
   onClick?: () => void;
   href?: string;
@@ -48,7 +44,6 @@ type ItemProps = {
   disabled?: boolean;
 };
 
-/** A row: a button with `onClick`, a link with `href`, plain text otherwise. */
 export function ListItem({ label, description, startContent, endContent, onClick, href, target, rel, isSelected, disabled }: ItemProps) {
   const main = (
     <>
@@ -81,7 +76,6 @@ export function ListItem({ label, description, startContent, endContent, onClick
 type CheckItemProps = {
   label: string;
   description?: ReactNode;
-  /** Beside the label, such as an avatar. */
   start?: ReactNode;
   checked: boolean;
   onChange: (checked: boolean) => void;
@@ -89,7 +83,6 @@ type CheckItemProps = {
   isCheckboxEnd?: boolean;
 };
 
-/** A row with a checkbox, at its start or its end; a tap anywhere on the row toggles it. */
 export function CheckItem({ label, description, start, checked, onChange, disabled, isCheckboxEnd }: CheckItemProps) {
   const id = useId();
   const box = (
@@ -98,7 +91,6 @@ export function CheckItem({ label, description, start, checked, onChange, disabl
       className={styles.checkbox}
       checked={checked}
       disabled={disabled}
-      // The row's label wraps the description too, so the name comes from the label alone.
       aria-labelledby={`${id}-l`}
       aria-describedby={description ? `${id}-d` : undefined}
       onChange={(event) => onChange(event.target.checked)}

@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-// The path lives in a variable so the tools tsconfig, which has no DOM types, does not typecheck
-// the client module. tsx still loads it.
 const clientRoute = '../client/src/route.ts';
 
 const { formatRoute, parseRoute, routeOf } = await import(clientRoute);

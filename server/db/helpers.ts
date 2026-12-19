@@ -2,7 +2,6 @@ import { type ConversationDTO, type ConversationType, type DocDTO, type KeyLinkD
 import type { Querier, Sql } from '../sql.js';
 import { type ConversationRow, type DocRevisionRow, type DocRow, type FirstKey, type KeyLinkRow, type MemberRow, type MessageRow, type ProjectRow, one, sameIds, toDocRevisionDTO, toMemberState, toMessageDTO } from './rows.js';
 
-/** The queries that more than one resource's methods share, built over one connection. */
 export function createHelpers(sql: Sql) {
   async function conversations(userId: number, onlyId: number | null): Promise<ConversationDTO[]> {
     const [rows, members, lastMessages, links] = await Promise.all([
@@ -75,7 +74,6 @@ export function createHelpers(sql: Sql) {
     }));
   }
 
-
   async function markRead(q: Querier, conversationId: number, userId: number, messageId: number) {
     const row = await one(
       q.query<MemberRow>(
@@ -89,7 +87,6 @@ export function createHelpers(sql: Sql) {
     return row && toMemberState(row);
   }
 
-
   async function insertWrappedKeys(q: Querier, conversationId: number, wrappedBy: number, wrappedKeys: WrappedKeyInput[]) {
     for (const k of wrappedKeys) {
       await q.query(
@@ -99,7 +96,6 @@ export function createHelpers(sql: Sql) {
       );
     }
   }
-
 
   async function projects(userId: number, onlyId: number | null): Promise<ProjectDTO[]> {
     const [rows, members] = await Promise.all([
@@ -128,8 +124,6 @@ export function createHelpers(sql: Sql) {
     }));
   }
 
-
-  /** Inserts a channel with its members and key. Returns undefined if the project has a channel of that name. */
   async function insertChannel(
     q: Querier,
     projectId: number,
@@ -157,8 +151,6 @@ export function createHelpers(sql: Sql) {
     return created.id;
   }
 
-
-  /** Locks a project for a change to its members, owner or channels, and returns who is in it and who owns it. */
   async function lockProject(q: Querier, projectId: number) {
     const project = await one(
       q.query<{ created_by: number }>('SELECT created_by FROM webchat.projects WHERE id = $1 FOR UPDATE', [projectId]),
@@ -169,24 +161,16 @@ export function createHelpers(sql: Sql) {
     return { ownerId: project?.created_by ?? null, memberIds };
   }
 
-
   const chatMembers = async (q: Querier, conversationId: number) =>
     (
       await q.query<{ user_id: number }>('SELECT user_id FROM webchat.members WHERE conversation_id = $1', [conversationId])
     ).map((row) => row.user_id);
-
 
   const projectChannels = (q: Querier, projectId: number) =>
     q.query<{ id: number; key_id: string | null }>('SELECT id, key_id FROM webchat.conversations WHERE project_id = $1', [
       projectId,
     ]);
 
-
-  /**
-   * Whether a new key may replace a chat's current one: it names the current key as the one it
-   * replaces, is wrapped for exactly these people, and has an id the chat never used, so the chain
-   * of earlier keys has one way back.
-   */
   async function canReplace(
     q: Querier,
     chat: { id: number; key_id: string | null },
@@ -202,8 +186,6 @@ export function createHelpers(sql: Sql) {
     return used.length === 0;
   }
 
-
-  /** Puts a new key in place of a chat's current one: a copy for every member, and the old key inside it. */
   async function replaceKey(q: Querier, conversationId: number, wrappedBy: number, key: RotatedKeyInput) {
     await q.query('DELETE FROM webchat.conversation_keys WHERE conversation_id = $1', [conversationId]);
     await insertWrappedKeys(q, conversationId, wrappedBy, key.wrappedKeys);
@@ -218,12 +200,6 @@ export function createHelpers(sql: Sql) {
     ]);
   }
 
-
-  /**
-   * Takes someone out of a chat at their own request. They hold its key and cannot make a new one
-   * for the others, so the chat waits for a member who stays to replace it.
-   */
-  /** Docs in the chats this user is in, or only one of them, with each title and the locks held now (R-020). */
   async function docs(userId: number, onlyId: string | null): Promise<DocDTO[]> {
     const mine = `JOIN webchat.members m ON m.conversation_id = d.conversation_id AND m.user_id = $1
       WHERE ($2::text IS NULL OR d.id = $2)`;
@@ -254,17 +230,6 @@ export function createHelpers(sql: Sql) {
     }));
   }
 
-
-  /**
-   * Deletes one account (R-028, D-088). The row stays, without its name or secrets, so old
-   * messages keep their sender. Its public keys stay too: the members who stay open the copies of
-   * chat keys it wrapped with them, to give each chat its next key, and check what it signed.
-   * The person leaves every group and channel the way leaving does,
-   * so each needs a new key before anyone sends again. Groups with nobody else, and direct chats,
-   * which have nobody left to name them, are deleted. False when the person still owns a project
-   * or group with other people in it: they hand it over or delete it first, as for leaving.
-   * A new table with rows per user needs a line in the list below, since the row is never deleted.
-   */
   async function removeAccount(tx: Querier, userId: number): Promise<boolean> {
     const projects = [];
     for (const { project_id } of await tx.query<{ project_id: number }>(
@@ -290,7 +255,6 @@ export function createHelpers(sql: Sql) {
       if (project.memberIds.length === 1) await tx.query('DELETE FROM webchat.projects WHERE id = $1', [project.id]);
       else await tx.query('DELETE FROM webchat.project_members WHERE project_id = $1 AND user_id = $2', [project.id, userId]);
     }
-    // The channels of a project deleted above are gone already, so these queries skip them.
     for (const chat of chats) {
       if (chat.type === 'direct' || (chat.type === 'group' && chat.members === 1)) {
         await tx.query('DELETE FROM webchat.conversations WHERE id = $1', [chat.id]);
@@ -301,7 +265,6 @@ export function createHelpers(sql: Sql) {
     for (const table of ['sessions', 'push_subscriptions', 'bark_devices', 'bark_links', 'github_events', 'land_line', 'github_accounts', 'github_app_grants', 'doc_locks', 'agent_repos']) {
       await tx.query(`DELETE FROM webchat.${table} WHERE user_id = $1`, [userId]);
     }
-    // The username is freed. A hyphen is not allowed in one, so nobody can sign up as the stand-in.
     await tx.query(
       `UPDATE webchat.users
        SET username = 'deleted-' || id, display_name = 'Deleted account', password_hash = '', last_active_at = NULL,
@@ -312,12 +275,6 @@ export function createHelpers(sql: Sql) {
     return true;
   }
 
-
-  /**
-   * Why content sealed with these key ids may not go into the chat from this user now, or null. It
-   * takes the chat's row lock, which a removal, a leave and a new key also take, so inside the
-   * transaction that stores the content it sees any of them that committed first (K-97).
-   */
   async function keyRefusal(q: Querier, conversationId: number, userId: number, keyIds: string[]): Promise<KeyRefusal | null> {
     const chat = await one(
       q.query<{ key_id: string | null; needs_new_key: boolean; member: boolean }>(

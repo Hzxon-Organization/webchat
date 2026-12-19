@@ -23,7 +23,6 @@
     color: var(--text);
   }
 
-  /* --ok on --ok-soft reads 4.41:1, under AA for small text, so the tint alone carries success. */
   .success {
     background: var(--ok-soft);
     color: var(--text);

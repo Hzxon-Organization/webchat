@@ -1,6 +1,3 @@
-// New project (R-088): a name, the machine, and folders on it, the first one main. Each folder joins
-// when picked, at once in the app or approved for another machine; Create only names and groups
-// folders the agent already holds, in a signed message (D-193).
 import { useEffect, useState } from 'react';
 import { LIMITS, projectRefused, type UserDTO } from '../../../shared/types';
 import { appAgentId, folderName, projectsOf, useAgentChats, type Workspace } from '../agents';
@@ -16,24 +13,20 @@ import { Select } from '../ui/Select';
 import { CloseIcon, FolderIcon, PlusIcon } from './icons';
 import styles from './NewProject.module.css';
 
-// `onPick` tells the list the folders picked so far, which it holds back until Create names the project (K-125).
 export function NewProject({ agents, spaces, onPick, onClose }: { agents: UserDTO[]; spaces: Workspace[]; onPick: (ids: string[]) => void; onClose: () => void }) {
   const appPick = window.webchatDesktop?.pickFolder;
   const isApp = (agent: UserDTO) => !!appPick && agent.id === appAgentId();
   const [name, setName] = useState('');
   const [agentId, setAgentId] = useState(() => (agents.find(isApp) ?? agents.find((a) => a.online) ?? agents[0])?.id);
   const [picked, setPicked] = useState<string[]>([]);
-  // The folders the machine listed when a folder window opened: the first new one it lists joins.
   const [before, setBefore] = useState<Set<string> | null>(null);
   const [busy, setBusy] = useState(false);
-  // Sent: the agent's chat holds messages up to `after`, and a newer one may refuse the project.
   const [sent, setSent] = useState<{ workspace: string; name: string; after: number } | null>(null);
   const [error, setError] = useState('');
   const chat = useAgentChats().find((c) => c.members.some((m) => m.userId === agentId));
   const said = useAppState((s) => (chat ? s.messages[chat.id] : undefined));
   const agent = agents.find((a) => a.id === agentId);
   const here = spaces.filter((w) => w.agent.id === agentId);
-  // A folder is in one project at most, as the agent holds it.
   const grouped = new Set(projectsOf(here).flatMap((p) => (p.name ? [p.id, ...(p.also ?? [])] : [])));
   const free = here.filter((w) => !grouped.has(w.id) && !picked.includes(w.id));
 
@@ -46,7 +39,6 @@ export function NewProject({ agents, spaces, onPick, onClose }: { agents: UserDT
     setPicked((p) => [...p, fresh.id]);
   }, [spaces, agentId, before]);
 
-  // The project is made once the agent lists it; the pane shows no plain answer of the agent's, so a refusal shows here.
   useEffect(() => {
     if (!sent) return;
     if (spaces.some((w) => w.agent.id === agentId && w.id === sent.workspace && w.name === sent.name)) return onClose();
@@ -63,7 +55,6 @@ export function NewProject({ agents, spaces, onPick, onClose }: { agents: UserDT
     try {
       if (isApp(agent)) {
         const picked = await appPick!();
-        // A folder the agent holds already makes no new one to wait for.
         const known = picked.ok && here.find((w) => w.folder === picked.folder);
         if (!picked.ok || known) setBefore(null);
         if (!picked.ok) setError(picked.text);

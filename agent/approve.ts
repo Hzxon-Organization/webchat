@@ -1,8 +1,3 @@
-// How Claude Code asks before an action (D-120): its permission prompt
-// tool, `mcp__webchat__approve`, is served here, on a loopback port of this process, by a minimal
-// MCP server over HTTP. Each Claude process gets its own token in a config file only the owner reads,
-// in the plugin's folder, which neither the shell nor the file tools may read. The tool is hidden from
-// the model, and the token never goes in arguments or the environment, which `ps` shows (D-097).
 import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -11,19 +6,15 @@ import { http } from './api.ts';
 import type { Reply } from './harness.ts';
 import { mcpInit } from './rpc.ts';
 
-/** What Claude Code hands its permission prompt tool. */
 export interface Call {
   tool_name: string;
   input: Record<string, unknown>;
   tool_use_id?: string;
 }
 
-/** The tool's name for Claude Code: the server `webchat`, and the tool `approve`. */
 export const APPROVE_TOOL = 'mcp__webchat__approve';
 
-/** Longer than the 7 days a question waits, so Claude Code does not give up first. */
 export const TOOL_TIMEOUT_MS = 8 * 24 * 60 * 60_000;
-/** A held call sends a comment this often, so no idle limit on the connection ends it. */
 const KEEPALIVE_MS = 20_000;
 const BODY_LIMIT = 256 * 1024;
 
@@ -33,7 +24,6 @@ const TOOL = {
   inputSchema: { type: 'object', properties: { tool_name: { type: 'string' }, input: { type: 'object' }, tool_use_id: { type: 'string' } }, required: ['tool_name', 'input'] },
 };
 
-/** The model's way to start the run's dev server, which the runner sandboxes (R-046). It is visible, unlike `approve`. */
 const DEV_TOOL = {
   name: 'dev_server',
   description:
@@ -41,7 +31,6 @@ const DEV_TOOL = {
   inputSchema: { type: 'object', properties: { command: { type: 'string', description: 'The shell command that starts the dev server.' } }, required: ['command'] },
 };
 
-/** The model's way to show its owner what it built (R-046): a screenshot, as a photo in the run's thread. */
 const SHOT_TOOL = {
   name: 'send_screenshot',
   description:
@@ -51,7 +40,6 @@ const SHOT_TOOL = {
 
 const hashOf = (token: string) => createHash('sha256').update(token).digest('hex');
 
-/** What a token's process gets: its decider, and the dev server's start and the screenshot's send when it browses. */
 interface Served {
   decide: (call: Call) => Promise<Reply>;
   start?: (command: string) => Promise<string>;
@@ -61,7 +49,6 @@ interface Served {
 const deciders = new Map<string, Served>();
 let listening: Promise<number> | undefined;
 
-/** The one server for every Claude process of this program, started at the first. */
 function listen() {
   return (listening ??= new Promise<number>((resolve) => {
     const server = http.createServer((req, res) => void handle(req, res).catch(() => res.headersSent || res.writeHead(500).end()));
@@ -76,7 +63,6 @@ function listen() {
 async function handle(req: IncomingMessage, res: ServerResponse) {
   const token = /^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1];
   const served = token ? deciders.get(hashOf(token)) : undefined;
-  // A browser page cannot reach it either: it names an Origin, which Claude Code does not.
   if (!served || req.headers.origin || req.url !== '/mcp') return void res.writeHead(401).end();
   if (req.method !== 'POST') return void res.writeHead(405, { allow: 'POST' }).end();
   let body = '';
@@ -90,7 +76,6 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   if (method === 'initialize') return reply(mcpInit(params));
   if (method === 'ping') return reply({});
   if (method === 'tools/list') return reply({ tools: [TOOL, ...(served.start ? [DEV_TOOL] : []), ...(served.shot ? [SHOT_TOOL] : [])] });
-  // Claude Code asked `approve` first, and the rulebook let it through.
   if (method === 'tools/call' && params?.name === DEV_TOOL.name && served.start && typeof params.arguments?.command === 'string') {
     const text = await served.start(params.arguments.command).catch((error: unknown) => `It did not start: ${error instanceof Error ? error.message : String(error)}`);
     return reply({ content: [{ type: 'text', text }] });
@@ -101,7 +86,6 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     return reply({ content: [{ type: 'text', text }] });
   }
   if (method !== 'tools/call' || params?.name !== TOOL.name) return void res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32601, message: 'Unknown method.' } }));
-  // The answer may take days, so the response is a stream that starts at once and stays alive.
   res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
   const beat = setInterval(() => res.write(': waiting\n\n'), KEEPALIVE_MS);
   res.on('close', () => clearInterval(beat));
@@ -112,11 +96,6 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   res.end(`event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text }] } })}\n\n`);
 }
 
-/**
- * Serves the tool to one Claude process, and returns the `--mcp-config` file that names it. `decide`
- * answers each call; `close` ends the token and removes the file. With `browser`, the process also
- * gets the `dev_server` tool, the browser's own MCP server and, with `shot`, `send_screenshot` (R-046).
- */
 export async function openApprover(dir: string, decide: (call: Call) => Promise<Reply>, browser?: { start: (command: string) => Promise<string>; shot?: (file: string, caption: string) => Promise<string>; server: object }) {
   const port = await listen();
   const token = randomBytes(32).toString('hex');

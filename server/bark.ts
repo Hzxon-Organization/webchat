@@ -5,16 +5,8 @@ import { createApns } from './apns.js';
 import type { Config } from './config.js';
 import type { Db } from './db.js';
 
-/**
- * Alerts for iPhones without Web Push, through the Bark app (R-018). WebChat stands in for Bark's
- * server: the app registers its APNs token here, and the server pushes to it through Apple with
- * the key Bark's author publishes. The alert carries what a Web Push's title and prefix carry,
- * chat and sender names, never the message text, which the server does not have.
- */
-
 /** The Bark app's bundle id. Every push to it names this topic, whichever server sends it. */
 export const BARK_TOPIC = 'me.fin.bark';
-/** A Bark key the person may have to type: no characters that look alike. */
 const KEY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
 /** AES-256-GCM, as the sample code in Bark's encryption settings makes it. */
 const CIPHER_KEY_LENGTH = 32;
@@ -25,9 +17,7 @@ const MAX_PAYLOAD_BYTES = 3000;
 
 export type Bark = ReturnType<typeof createBark>;
 
-/** The secret in the server URL the Bark app calls: 32 random bytes. */
 export const newLinkToken = () => toBase64Url(randomBytes(32));
-/** What Bark shows for a registered phone. */
 export const newDeviceKey = () => toBase64Url(randomBytes(16));
 
 export function newCipherKey(): string {
@@ -42,17 +32,12 @@ function randomIv(): string {
   return iv;
 }
 
-/**
- * What the phone shows, in Bark's own parameter names. The body is the preview a Web Push shows
- * before decrypting: the server-readable text of a card or a test, else "New message".
- */
 export function barkFields(payload: PushPayload, origin: string): Record<string, string> {
   const fields: Record<string, string> = {
     title: payload.title,
     body: payload.bodyPrefix + (payload.body || (payload.urgent ? 'Urgent message. Open the chat to read it.' : 'New message')),
     // Bark stacks alerts with the same group, one stack per chat.
     group: payload.conversationId === null ? payload.tag : `chat-${payload.conversationId}`,
-    // Opened by a tap: the chat, or the page an alert names, such as a pull request on GitHub.
     url: payload.url ?? (payload.conversationId === null ? origin : `${origin}/?chat=${payload.conversationId}`),
     sound: payload.urgent ? 'alarm.caf' : '1107.caf',
     // A critical alert rings through silent mode and Do Not Disturb, where the person allowed
@@ -85,7 +70,6 @@ export function barkPayload(fields: Record<string, string>, cipherKey: string | 
   };
 }
 
-/** The collapse id Apple sees, with nothing of the chat in it. */
 export const collapseIdFor = (tag: string) => crypto.createHash('sha256').update(tag).digest('base64url').slice(0, 22);
 
 export function createBark(db: Db, config: Config) {
@@ -99,10 +83,6 @@ export function createBark(db: Db, config: Config) {
       })
     : null;
 
-  /**
-   * Sends the alert to every Bark install the user linked. A phone that Apple no longer knows is
-   * forgotten, as a dead push subscription is. Reactions never alert, as with Web Push.
-   */
   async function sendToUser(userId: number, payload: PushPayload): Promise<{ sent: number; failed: number }> {
     const none = { sent: 0, failed: 0 };
     if (!apns || payload.kind === 'reaction' || payload.kind === 'sync') return none;
@@ -121,7 +101,6 @@ export function createBark(db: Db, config: Config) {
         const result = await apns.send({
           deviceToken: device.device_token,
           topic: BARK_TOPIC,
-          // Urgent messages wait up to 3 days for an offline phone; normal ones expire after 1 day.
           ttlSeconds: payload.urgent ? 3 * 24 * 3600 : 24 * 3600,
           collapseId: collapseIdFor(payload.tag),
           payload: body,

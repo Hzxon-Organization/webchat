@@ -1,7 +1,4 @@
-/* Module rules sit in the page's layer with styles.css, so they compete by specificity (D-181). */
 @layer app {
-  /* The dialog element covers the screen and is the backdrop. `::backdrop` inherits no variables
-     before Chrome 122 and Safari 17.4, so it would lose `--backdrop` on the iPhones D-052 keeps. */
   .dialog {
     inset: 0 auto auto 0;
     width: 100%;
@@ -79,7 +76,6 @@
     border-top: 1px solid var(--line);
   }
 
-  /* A phone's dialog rises from the bottom edge, full width, inside the part the keyboard leaves. */
   @media (max-width: 600px) {
     .dialog {
       padding: 24px 0 0;

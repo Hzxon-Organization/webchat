@@ -5,7 +5,6 @@ import styles from './SegmentedControl.module.css';
 
 type Props = Omit<RadioGroup, 'name'> & { label: string; size?: 'sm' | 'md'; children: ReactNode };
 
-/** A few views of the same thing, side by side; native radios give it arrow keys and one tab stop. */
 export function SegmentedControl({ label, size = 'md', children, ...group }: Props) {
   const name = useId();
   return (

@@ -7,7 +7,6 @@ import type { Helpers } from './helpers.js';
 export function accountsQueries(sql: Sql, { removeAccount }: Helpers) {
   return {
 
-    /** Creates an account with its keys. Returns undefined when the username is taken. */
     createUser: async (username: string, displayName: string, loginKeyHash: string, keys: AccountKeysInput) =>
       one(
         sql.query<UserRow>(
@@ -18,11 +17,9 @@ export function accountsQueries(sql: Sql, { removeAccount }: Helpers) {
           [username, displayName, loginKeyHash, Date.now(), keys.dh, keys.sign, JSON.stringify(keys.backup)],
         ),
       ),
-    /** Deletes an account and the agents it owns. False when removeAccount refuses the person. */
     deleteUser(userId: number): Promise<boolean> {
       return sql.transaction(async (tx) => {
         if (!(await removeAccount(tx, userId))) return false;
-        // The person's agents go too (R-030): nobody else may hand them cards. An agent owns nothing.
         for (const { id } of await tx.query<{ id: number }>(
           'SELECT id FROM webchat.users WHERE agent_owner = $1 AND deleted_at IS NULL ORDER BY id',
           [userId],
@@ -33,10 +30,6 @@ export function accountsQueries(sql: Sql, { removeAccount }: Helpers) {
       });
     },
 
-    /**
-     * Deletes an agent its owner removes (R-033): it leaves every chat as a deleted account does, and
-     * loses its owner, so no menu offers it again. False when it is not this owner's.
-     */
     removeAgent: (ownerId: number, agentId: number) =>
       sql.transaction(async (tx) => {
         const agent = await one(
@@ -48,7 +41,6 @@ export function accountsQueries(sql: Sql, { removeAccount }: Helpers) {
         return true;
       }),
 
-    /** Files the agent's half of a pairing (R-030). False when the code was used already. */
     createPairing: async (input: PairingInput, loginHash: string) =>
       (
         await sql.query(
@@ -57,7 +49,6 @@ export function accountsQueries(sql: Sql, { removeAccount }: Helpers) {
           [input.id, input.keys.dh, input.keys.sign, input.proof, loginHash, Date.now() + PAIRING_TTL_MS, input.picks ?? null, input.replaces ?? null],
         )
       ).length > 0,
-    /** A pairing while it lasts, with the agent's account and its owner's keys once approved. */
     async pairing(id: string): Promise<PairingDTO | undefined> {
       const row = await one(sql.query<PairingRow>('SELECT * FROM webchat.pairings WHERE id = $1 AND expires_at > $2', [id, Date.now()]));
       if (!row) return;
@@ -69,10 +60,6 @@ export function accountsQueries(sql: Sql, { removeAccount }: Helpers) {
           : null;
       return { keys: { dh: row.dh_public, sign: row.sign_public }, proof: row.proof, approved, ...(row.picks && { picks: row.picks }), ...(row.replaces && { replaces: row.replaces }) };
     },
-    /**
-     * Makes the agent's account for the owner who approves, once, while the pairing lasts. Nobody but
-     * the agent signs in to it, so its username is random. Undefined when the pairing is gone or done.
-     */
     approvePairing: (id: string, ownerId: number, displayName: string, ownerProof: string) =>
       sql.transaction(async (tx) => {
         const row = await one(
@@ -89,7 +76,6 @@ export function accountsQueries(sql: Sql, { removeAccount }: Helpers) {
         await tx.query('UPDATE webchat.pairings SET agent_id = $2, owner_proof = $3 WHERE id = $1', [id, agent.id, ownerProof]);
         return agent;
       }),
-    /** Switches an account from a raw-password hash to a login-key hash. */
     upgradeAuth: (userId: number, loginKeyHash: string) =>
       one(
         sql.query<UserRow>(
@@ -97,7 +83,6 @@ export function accountsQueries(sql: Sql, { removeAccount }: Helpers) {
           [userId, loginKeyHash],
         ),
       ),
-    /** Stores an account's keys once. Returns undefined if the account already has keys. */
     setUserKeys: (userId: number, keys: AccountKeysInput) =>
       one(
         sql.query<UserRow>(
@@ -116,12 +101,6 @@ export function accountsQueries(sql: Sql, { removeAccount }: Helpers) {
          FROM webchat.users u ORDER BY lower(u.display_name)`,
       ),
 
-    /**
-     * Records a check-in from a tab. An attentive tab claims the user's attention; when that same
-     * tab stops being attentive, the claim ends at once instead of waiting for it to expire. An
-     * agent's laptop checks in once for every repository it has a folder for, and names what it can
-     * do; an older plugin checks in for the one repository its session is open in (D-094).
-     */
     async checkIn(userId: number, attentive: boolean, tabId: string, endpoint: string | null, repos: string[] = [], protocol = 0, laptop = false) {
       const now = Date.now();
       if (attentive) {
@@ -140,7 +119,6 @@ export function accountsQueries(sql: Sql, { removeAccount }: Helpers) {
             ),
           ),
         ]);
-        // A laptop names every folder it has, so the folders it no longer names are gone from it (R-038).
         if (laptop) await sql.query('DELETE FROM webchat.agent_repos WHERE user_id = $1 AND last_seen < $2', [userId, now]);
       } else {
         await sql.query(

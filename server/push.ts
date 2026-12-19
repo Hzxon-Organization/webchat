@@ -4,14 +4,12 @@ import type { Config } from './config.js';
 import type { Db } from './db.js';
 import type { PushPayload } from '../shared/types.js';
 
-// The server only POSTs to browser push services. Without this list, any signed-in user could
-// register an internal URL as an "endpoint" and make the server send requests to it.
 const PUSH_SERVICE_HOSTS = [
-  'fcm.googleapis.com', // Chrome, Edge on Android, Brave, Opera, Samsung Internet
+  'fcm.googleapis.com',
   'android.googleapis.com',
-  'push.services.mozilla.com', // Firefox
-  'push.apple.com', // Safari on macOS and iOS
-  'notify.windows.com', // Edge on Windows
+  'push.services.mozilla.com',
+  'push.apple.com',
+  'notify.windows.com',
 ];
 
 export interface PushSubscriptionInput {
@@ -22,8 +20,6 @@ export interface PushSubscriptionInput {
 export type Push = Awaited<ReturnType<typeof createPush>>;
 
 export async function createPush(db: Db, config: Config, bark: Bark) {
-  // Keys from the environment win. Otherwise the first server to start generates a pair and saves
-  // it as one value, so every instance signs pushes with the same keys.
   const { publicKey, privateKey } =
     config.vapidPublicKey && config.vapidPrivateKey
       ? { publicKey: config.vapidPublicKey, privateKey: config.vapidPrivateKey }
@@ -47,11 +43,6 @@ export async function createPush(db: Db, config: Config, bark: Bark) {
     );
   }
 
-  /**
-   * Sends one payload to the browsers the user enabled push on: all of them, or only the one with
-   * the given endpoint. Dead subscriptions are deleted. Without an endpoint, the user is not
-   * looking at the app anywhere, so the phones they linked through Bark get the alert too (R-018).
-   */
   async function sendToUser(
     userId: number,
     payload: PushPayload,
@@ -71,7 +62,6 @@ export async function createPush(db: Db, config: Config, bark: Bark) {
             { endpoint: subscription.endpoint, keys: { p256dh: subscription.p256dh, auth: subscription.auth } },
             body,
             {
-              // Urgent messages wait up to 3 days for an offline device; normal ones expire after 1 day.
               TTL: payload.urgent ? 3 * 24 * 3600 : 24 * 3600,
               // "high" asks the push service to wake the device now instead of batching for battery.
               urgency: 'high',
@@ -82,7 +72,6 @@ export async function createPush(db: Db, config: Config, bark: Bark) {
           );
         } catch (error) {
           // Keys web-push cannot encrypt for fail the same way on every push, so the row is dead.
-          // A network error below keeps the row: the push service may answer next time.
           config.logger.warn(`Push to user ${userId} dropped a subscription with bad keys: ${String(error)}`);
           await db.deletePushSubscription(subscription.endpoint);
           return false;
@@ -107,8 +96,6 @@ export async function createPush(db: Db, config: Config, bark: Bark) {
         return false;
       }),
     );
-    // Awaited together: a Bark failure while the web pushes run would otherwise be an unhandled
-    // rejection, which stops Node.
     const [results, viaBark] = await Promise.all([pushes, phones]);
     const sent = results.filter(Boolean).length + viaBark.sent;
     return { sent, failed: results.length - results.filter(Boolean).length + viaBark.failed };

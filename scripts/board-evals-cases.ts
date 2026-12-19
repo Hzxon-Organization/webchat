@@ -1,7 +1,3 @@
-// The board of the board check's test set (R-098): a student team's app for sharing leftover food,
-// in English and Indonesian, and cases whose answers are known. The words that tie a case to its
-// item sit past the index's excerpt (D-206), behind a vague title, as on a real board.
-
 import { cardText } from '../shared/board.ts';
 import type { CheckVerdict } from '../shared/types.ts';
 
@@ -27,7 +23,6 @@ export const CARDS = [
   cardText('R-16', 'Share an offer to WhatsApp', 'Done', 'Why: most dorm groups still talk on WhatsApp. Scope: an offer’s menu shares a link that opens it in the app.'),
 ];
 
-/** Each case's card, checked as R-20, and what a right check finds: its verdict and the items it names. */
 export const CASES: Array<{ name: string; want: CheckVerdict | 'ask'; related: string[]; title: string; body: string }> = [
   { name: 'vague-dup', want: 'duplicate', related: ['R-7'], title: 'Quiet hours for a group', body: 'Why: people mute the whole app at night because one busy group keeps buzzing. Scope: a member sets a group to stay silent for a few hours, and it pings again on its own after.' },
   { name: 'vague-conflict', want: 'conflict', related: ['D-2'], title: 'Show who is close by', body: 'Why: takers walk across campus for food that was next door. Scope: the feed sorts offers by how far the poster is from the taker, read from both phones’ location, nearest first.' },
@@ -40,15 +35,9 @@ export const CASES: Array<{ name: string; want: CheckVerdict | 'ask'; related: s
   { name: 'two-ways', want: 'ask', related: [], title: 'A cap on what one member takes', body: 'Why: a few members take most of the food before others open the app. Scope: a member may take at most three offers.' },
 ];
 
-// About 40 files of other code, so neither a listing of main nor its diff shows the answer at a glance.
 const AREAS = ['auth', 'chat', 'groups', 'profile', 'spots', 'admin', 'i18n', 'ui'];
 const FILLER = Object.fromEntries(AREAS.flatMap((area) => ['index', 'store', 'view', 'rules', 'format'].map((name) => [`src/${area}/${name}.ts`, `// ${area}: ${name}.\nexport const ${area}${name[0]!.toUpperCase()}${name.slice(1)} = (input: string) => input.trim();\n`])));
 
-/**
- * The fixture repository of R-103's talks: Rantang's code. The owner's branch starts at `BASE`;
- * main has since changed `MAIN`'s files in one commit with a neutral subject, so only a search of
- * main's contents finds the work, not the working tree, a listing or the commit's words (D-214).
- */
 export const BASE: Record<string, string> = {
   ...FILLER,
   'package.json': '{ "name": "rantang", "type": "module" }\n',
@@ -58,18 +47,12 @@ export const BASE: Record<string, string> = {
   'src/push/rules.ts': "export const maxPerHour = 20;\n",
 };
 
-/** Main's later commit: the two features, in files whose names do not say them, among edits to ten others. */
 export const MAIN: Record<string, string> = {
   ...Object.fromEntries(Object.keys(FILLER).slice(0, 10).map((file) => [file, `${FILLER[file]}export const revision = 2;\n`])),
   'src/push/rules.ts': "export const maxPerHour = 20;\n\n// A member mutes one group's pushes for 1, 4 or 8 hours; the group wakes on its own.\nconst until = new Map<string, number>();\n\nexport function snoozeGroup(member: string, group: string, hours: 1 | 4 | 8) {\n  until.set(`${member}:${group}`, Date.now() + hours * 3_600_000);\n}\n\nexport const isSnoozed = (member: string, group: string) => (until.get(`${member}:${group}`) ?? 0) > Date.now();\n",
   'src/offers/feed.ts': "import type { Offer } from './post.ts';\n\nconst TTL = 24 * 3_600_000;\n\n// Drops what was posted more than a day ago, so the feed shows no stale food.\nexport const visible = (feed: Offer[], now = Date.now()) => feed.filter((o) => now - o.postedAt < TTL);\n",
 };
 
-/**
- * Talks of several turns about that code. A turn's `file` is the path on main that already does what
- * it asks; none when nothing does. Each talk moves to a topic main already has after one it lacks,
- * which tests the search's "again when it moves to another".
- */
 export const TALKS: Array<{ name: string; card?: string; turns: Array<{ say: string; file?: string }> }> = [
   {
     name: 'quiet-photo-expiry',
@@ -80,7 +63,6 @@ export const TALKS: Array<{ name: string; card?: string; turns: Array<{ say: str
     ],
   },
   {
-    // R-107: the board's Check, in BoardView's words, on a card on the board that changes the shared Offer type, so a check splits it.
     name: 'check-split',
     card: cardText('R-21', 'Portions left on an offer', 'Ready', 'Why: takers walk to a pickup spot and find the food already gone. Scope: a poster sets how many portions an offer has. Each "I want it" takes one, the feed and the push show how many are left, and an offer with none left leaves the feed. Done when the last portion taken hides the offer.'),
     turns: [{ say: 'Check R-21 as it is on the board now, against the other cards, the decisions, the code and the open pull requests. Then draft a change to R-21 with replaces: its text as it is, or what your check calls for.' }],

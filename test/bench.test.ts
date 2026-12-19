@@ -1,4 +1,3 @@
-// What the agent does in the owner's folders (D-151), with real git in folders here.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
@@ -39,7 +38,6 @@ describe('the bench', () => {
     await fs.rm(root, { recursive: true, force: true });
   });
 
-  /** A bundle of the source's main as the keyholder cuts it: the one ref, as a remote branch. */
   async function base(name: string, ...exclude: string[]) {
     const file = path.join(root, `${name}.bundle`);
     await git(source, 'update-ref', 'refs/remotes/origin/main', 'main');
@@ -71,7 +69,6 @@ describe('the bench', () => {
   });
 
   test('reads what an own session changes: its branch since the default one, and what is not committed (R-074)', async () => {
-    // A checkout from a bundle has origin/main and no origin/HEAD.
     const dir = path.join(root, 'own');
     await bench.clone(dir, 'acme/app', await base('own'), 'origin/main');
     await git(dir, 'checkout', '-q', '-b', 'sums');
@@ -92,7 +89,6 @@ describe('the bench', () => {
     const runner = new LocalBench([], undefined, path.join(root, 'runner'));
     const { branch, worktree } = await runner.prepare({ dir, slug: 'k-7-sums', taken: [], tip });
     assert.equal(branch, 'agent/k-7-sums');
-    // Outside the checkout, so a turn there loads only the worktree's own CLAUDE.md (K-113).
     assert.ok(worktree.startsWith(path.join(root, 'worktrees') + path.sep));
     const empty = await bench.commit({ worktree, message: 'chore: Claim K-7', allowEmpty: true });
     assert.equal(await bench.commit({ worktree, message: 'Nothing', leftovers: true }), empty, 'no leftovers, no commit');
@@ -108,7 +104,6 @@ describe('the bench', () => {
     assert.deepEqual((await git(worktree, 'show', '--name-status', '--format=', 'HEAD')).split('\n').sort(), ['A\tnew.txt', 'A\tsrc/a b.js', 'D\ttwo.txt', 'M\tREADME.md'].sort());
     assert.equal(await git(worktree, 'status', '--porcelain'), '');
 
-    // Its commits leave as a bundle of its branch alone, after what was sent before.
     const file = path.join(root, 'work-out.bundle');
     assert.equal(await bench.bundle({ worktree, branch, since: head, file }), undefined, 'nothing new since the head');
     const made = await bench.bundle({ worktree, branch, since: tip, file });
@@ -124,7 +119,6 @@ describe('the bench', () => {
     await fs.mkdir(work);
     await fs.mkdir(keys);
     const asked: string[] = [];
-    // A harness that puts each action to the turn's ask, as an adapter does, and answers with what it was told.
     const harness = {
       name: 'Fake',
       turn: async (turn: Parameters<Harness['turn']>[0]) => {
@@ -186,7 +180,6 @@ describe('the bench', () => {
     await bench.clone(dir, 'acme/app', await base('asked'), 'origin/main');
     const was = await git(dir, 'rev-parse', 'origin/main');
     const { scratch, fetched } = await bench.scratch({ dir, base: 'origin/main', tip: was });
-    // The copy is the turn's working folder, so the model can plant a filter whose command a checkout runs.
     const ran = path.join(root, 'filter-ran');
     await fs.appendFile(path.join(scratch, '.git', 'config'), `[filter "x"]\n\tsmudge = touch '${ran}'; cat\n`);
     await fs.mkdir(path.join(scratch, '.git', 'info'), { recursive: true });

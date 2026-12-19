@@ -1,5 +1,3 @@
-// The socket between the keyholder and the runner (D-151), over a temporary
-// socket: an in-process keyholder and runner, as `dev` runs them.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
@@ -20,7 +18,6 @@ const VERSION = '1.2.3';
 const SCHEMA = { type: 'object', properties: { note: { type: 'string' } }, required: ['note'] };
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Everything a connection sends and gets, for the checks on what crosses. */
 async function recorder(to: string, file: string) {
   const seen: Buffer[] = [];
   const server = net.createServer((client) => {
@@ -34,7 +31,6 @@ async function recorder(to: string, file: string) {
   return { server, all: () => Buffer.concat(seen) };
 }
 
-/** What a socket answers to what it is sent, up to its close; a number is a pause in milliseconds. */
 function talk(file: string, ...writes: Array<Buffer | string | number>) {
   return new Promise<Buffer>((resolve) => {
     const socket = net.connect(file);
@@ -53,10 +49,8 @@ describe('the room', () => {
   let room: Room;
   let keys: string;
   let calls: string[];
-  /** What the keyholder says runs, for the updater. */
   let running: string[];
   let closers: Array<() => void>;
-  /** What the fake harness does in its turn. */
   let work: (turn: Turn) => Promise<unknown>;
   const handlers: Handlers = {
     goToSleep: async () => (calls.push('sleep'), 'sleep done'),
@@ -123,7 +117,6 @@ describe('the room', () => {
     await assert.rejects(runner(), /Another runner is connected/);
     closers.pop()!();
     await assert.rejects(connectRunner({ file, bench: new LocalBench([]), version: '9.9.9' }), /version/);
-    // The first one dropped, so the next may come.
     await wait(50);
     await runner();
     assert.ok(room.runner);
@@ -167,7 +160,6 @@ describe('the room', () => {
     assert.match(said[3]!.error!.message, /page may not ask status/);
     assert.deepEqual(calls, ['deliver 5'], 'only the sealed one reached the agent');
 
-    // The app's end, as desktop/main.ts holds it, hears the agent's messages and live sessions.
     const heard: unknown[] = [];
     const channel = new Channel({ socket: () => file, heard: (method, params) => heard.push([method, params]) });
     channel.open();
@@ -182,7 +174,6 @@ describe('the room', () => {
       ['live', { chat: 2, to: 'c-1', text: 'It a' }],
       ['self', { id: 9 }],
     ]);
-    // A page that connects later hears the account at once, so the app knows its own agent (D-177).
     const later: unknown[] = [];
     const again = new Channel({ socket: () => file, heard: (method, params) => later.push([method, params]) });
     again.open();
@@ -190,7 +181,6 @@ describe('the room', () => {
     await wait(100);
     assert.deepEqual(later, [['self', { id: 9 }]]);
 
-    // A turn's text crosses from the runner only for a turn that asks for it.
     const given: boolean[] = [];
     work = async (turn) => {
       given.push(!!turn.text);
@@ -302,7 +292,6 @@ describe('the room', () => {
     room.turns.set(turnId, { permit: { ask: async () => ({ allow: true }), quiet: new Quiet(), done: () => undefined }, uploads: new Map() });
     const line = (id: number, method: string, params: object) => `${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`;
     const ask = { id: turnId, ask: { kind: 'read', paths: [], detail: 'x' } };
-    // As a command: approve is refused. Before hello: everything is. Both, and hello's answer, in one write.
     const hello = { role: 'cli', version: VERSION, uid: 1, user: 'u', home: '/h' };
     const answers = (await talk(file, line(1, 'approve', ask) + line(2, 'hello', hello) + line(3, 'approve', ask) + line(4, 'sleep', {}))).toString().trim().split('\n').map((l) => JSON.parse(l) as { id: number; result?: unknown; error?: { message: string } });
     assert.match(answers[0]!.error!.message, /hello first/);
@@ -314,7 +303,6 @@ describe('the room', () => {
   test('cuts a line that passes the cap, and goes on serving', async () => {
     const closed = await talk(file, Buffer.alloc(LINE_MAX + 1024, 97));
     assert.equal(closed.length, 0);
-    // Past the cap after a first line too.
     const second = await talk(file, `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'hello', params: { role: 'cli', version: VERSION } })}\n`, 100, Buffer.alloc(LINE_MAX + 1024, 97));
     assert.match(second.toString(), /"version":"1.2.3"/);
     assert.deepEqual(await callRoom(file, 'sleep', {}, VERSION), { text: 'sleep done' });
@@ -327,7 +315,6 @@ describe('the room', () => {
     const id = room.transfer(source, 'get');
     assert.equal((await get(id)).toString(), 'bundle bytes');
     assert.equal((await get(id)).length, 0, 'used twice');
-    // A room of its own: a window this short expires a git bundle on a busy machine.
     const quick = new Room({ version: VERSION, transferMs: 200 });
     const quickFile = path.join(root, 'quick.sock');
     await quick.listen(quickFile, handlers);
@@ -350,7 +337,6 @@ describe('the room', () => {
   });
 
   test('a bundle the keyholder refuses fails its call, and the runner stays', async () => {
-    // It says it weighs more than a bundle may, so the keyholder ends the socket while the bytes still go.
     const bundle = async ({ file: out }: { file: string }) => (await fs.writeFile(out, Buffer.alloc(8 * 1024 * 1024)), { head: 'a'.repeat(40), bytes: 513 * 1024 * 1024, sha256: '0'.repeat(64) });
     closers.push((await connectRunner({ file, bench: { bundle } as unknown as LocalBench, version: VERSION })).close);
     await assert.rejects(room.bench.bundle({ worktree: root, branch: 'agent/k-7', since: 'a'.repeat(40), file: path.join(root, 'in.bundle') }), /The keyholder did not take the bytes/);
@@ -367,7 +353,6 @@ describe('the room', () => {
 
     test('crosses as bundles both ways, with the replies checked, and no secret on the wire', async () => {
       const canaries = ['canary-authKey-9f3', 'canary-cookie-77a', 'canary-privatekey-b21', 'ghp_canarytoken0123456789'];
-      // What the keyholder keeps, and its environment: the room reads neither, and the recorder shows it.
       await fs.writeFile(path.join(keys, 'account.json'), JSON.stringify({ authKey: canaries[0], cookie: canaries[1], secrets: { privateKey: canaries[2] } }));
       process.env.GH_TOKEN = canaries[3];
       const tap = await recorder(file, path.join(root, 'tap.sock'));
@@ -411,7 +396,6 @@ describe('the room', () => {
         assert.equal((await fs.stat(out)).mode & 0o777, 0o600);
         assert.equal(await room.bench.bundle({ worktree, branch, since: head, file: path.join(root, 'none.bundle') }), undefined, 'nothing new');
 
-        // A turn with the card's text goes through the same recorder.
         await run(room.bench, worktree);
         const seen = tap.all();
         assert.ok(seen.includes('canary-message'), 'the recorder sees the turn');

@@ -1,6 +1,3 @@
-// Fails when the JavaScript and CSS a first visit loads grow past the budget (D-181). It reads what
-// dist/client/index.html links and counts the brotli copies `npm run build` writes, which the
-// server sends (D-180). Run after `npm run build`.
 import fs from 'node:fs';
 import path from 'node:path';
 

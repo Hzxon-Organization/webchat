@@ -12,7 +12,6 @@ import { loadConfig } from '../server/config.ts';
 const KDF_ROUNDS = 1000;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** Reads a stream's frames into `frames`, until it ends. */
 function readStream(res: Response, frames: string[]) {
   const decoder = new TextDecoder();
   return (async () => {
@@ -36,7 +35,6 @@ describe('rings over Server-Sent Events (R-095, D-201)', () => {
 
   const signUp = (name: string) =>
     AgentClient.signUp(path.join(home, `${name}.json`), { server: baseUrl, username: name, password: 'a good long password', kdfIterations: KDF_ROUNDS }, name, 'friends-only');
-  /** A new account changes the fingerprint of everyone, since it counts the people. */
   const changeSomething = () => signUp(`newcomer${signedUp++}`);
   const open = (client: AgentClient, signal?: AbortSignal) =>
     fetch(`${baseUrl}/api/events`, { headers: { cookie: client.api.cookie }, signal });
@@ -79,7 +77,6 @@ describe('rings over Server-Sent Events (R-095, D-201)', () => {
     await changeSomething();
     await until(() => frames.join('').includes('event: ring'), 1000);
     assert.ok(Date.now() - changed < 1000);
-    // Rule 4: the stream carries no content, only its own frames (D-201).
     assert.match(frames.join(''), /^(retry: \d+\n\n|: \n\n|event: ring\ndata: \{\}\n\n)+$/);
     drop.abort();
   });
@@ -93,7 +90,6 @@ describe('rings over Server-Sent Events (R-095, D-201)', () => {
       for await (const _ of alice.watch(stop.signal, () => 60_000)) void _;
     })();
     try {
-      // The first check-in, then the one the connection itself asks for.
       await until(() => checkIns >= 2);
       const before = checkIns;
       await changeSomething();
@@ -111,7 +107,6 @@ describe('rings over Server-Sent Events (R-095, D-201)', () => {
     const open = new Set<http.ServerResponse>();
     const fake = http.createServer((req, res) => {
       if (req.url === '/api/events') {
-        // The first answer is refused, as by a server from before R-095.
         if (++streams === 1) return void res.writeHead(404).end();
         res.writeHead(200, { 'content-type': 'text/event-stream' });
         open.add(res);
@@ -133,15 +128,12 @@ describe('rings over Server-Sent Events (R-095, D-201)', () => {
       for await (const _ of client.watch(stop.signal, () => 100)) void _;
     })();
     try {
-      // Refused at first: the 100 ms interval keeps it checking in.
       await until(() => checkIns >= 3);
       assert.equal(streams, 1);
-      // Then it connects, and a ring from the server makes it check in well before the interval.
       await until(() => streams === 2, 3000);
       const before = checkIns;
       open.forEach((res) => res.write('event: ring\ndata: {}\n\n'));
       await until(() => checkIns > before, 500);
-      // A dropped stream connects again.
       open.forEach((res) => res.destroy());
       open.clear();
       await until(() => streams === 3, 4000);
@@ -160,7 +152,6 @@ describe('rings over Server-Sent Events (R-095, D-201)', () => {
       const frames: string[] = [];
       streams.push({ res, frames, ended: readStream(res, frames).catch(() => undefined) });
     }
-    // The cap is 10 streams, so the first of 11 has ended.
     await streams[0]!.ended;
     instance.endStreams();
     await Promise.all(streams.map((s) => s.ended));

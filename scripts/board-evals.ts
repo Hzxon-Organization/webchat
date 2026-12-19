@@ -1,13 +1,3 @@
-// The board check's test set (R-098). Each case's card is checked as a draft from the new card form
-// and as a run's first turn, with the board in full and as an index (D-206). The briefs, the read
-// rounds and the filters are the agent's own. Claude Code answers in its talk-only turn, with no
-// tool and none of the owner's setup, so only the brief decides. It calls a paid model, so neither
-// CI nor `npm test` runs it (R-100).
-//   npm run eval:board -- [--model claude-sonnet-5-5] [--big] [--excerpt 150] [--jobs 4] [case ...]
-// `--big` checks the same cases on a board near the budget (R-102).
-// With --code it runs R-103's talks in a fixture repository instead, with tools (board-evals-talks.ts),
-// and with --big the big board in their brief, to see whether it crowds out R-101's search line:
-//   npm run eval:board -- --code [--big] [--model claude-sonnet-5-5] [--runs 3] [--jobs 4] [talk ...]
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -27,7 +17,6 @@ if (values.excerpt) BOARD.excerpt = Number(values.excerpt);
 const { CASES } = small;
 const { CARDS, DECISIONS } = values.big ? big : small;
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'board-evals-'));
-// The adapter's settings name the owner's credential variables and secret folders, so they go after the run.
 const data = path.join(dir, 'harness');
 const harness = claudeHarness(await onPath('claude'), data);
 const refused = await harness.refusal();
@@ -70,9 +59,7 @@ async function check({ c, mode, kind }: Job) {
   try {
     const answer = await afterReads(await ask(false, brief), run ? [...DECISIONS, ...cards] : items.map((i) => i.text), again);
     const draft = formDrafts(draftsOf(answer.drafts, seen, new Set(Object.keys(seen))), 'R')[0];
-    // Without related ids, a check names what it found in its words.
     const ids = draft ? (draft.related ?? []).map((r) => r.id) : [...new Set(String(run ? answer.note : answer.reply).match(/\b[DRKQ]-\d{1,6}\b/g))];
-    // A form check drafts nothing on an overlap and names it in its reply: a block with a verdict. One that names nothing has none (D-194).
     const got = run ? ({ holds: 'clear', ask: 'ask', stale: 'stale' }[String(answer.outcome)] ?? 'none') : draft ? (draft.verdict ?? 'none') : ids.length ? 'no draft' : 'none';
     const limit = rounds === 2 && strings(answer.read).length + strings(answer.search).length > 0;
     return { got, ids, rounds, limit, bytes, tokens, answer };
@@ -100,11 +87,8 @@ await Promise.all([cwd, data].map((folder) => fs.rm(folder, { recursive: true, f
 await fs.writeFile(path.join(dir, 'answers.json'), JSON.stringify(jobs.map((job, i) => ({ case: job.c.name, kind: job.kind, mode: job.mode, answer: results[i]!.answer })), null, 2));
 console.error(`The answers are in ${path.join(dir, 'answers.json')}.`);
 
-// A wrong block is a clear card the check stopped; a miss is a repeat or a conflict it let through (D-194).
-// A question lets a run through on its owner's go, so it is a miss on those too, and right only where the case wants one (D-138).
 const rows = jobs.map((job, i) => {
   const r = results[i]!;
-  // The new card form has no question, so there the card is clear.
   const want = job.c.want === 'ask' && job.kind === 'draft' ? 'clear' : job.c.want;
   const through = r.got === 'clear' || r.got === 'ask';
   const outcome = r.got === 'error' ? 'error' : want === 'clear' || want === 'ask' ? (r.got === want ? 'ok' : through ? 'miss' : 'wrong block') : through ? 'miss' : 'ok';

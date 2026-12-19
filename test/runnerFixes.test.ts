@@ -1,5 +1,3 @@
-// The harness adapters of Claude Code and Codex, run against the fake harnesses, and the finder
-// that looks for them, for what agentHarness.ts does not reach without the agent client's server.
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -21,7 +19,6 @@ test('Codex: a restricted run finds each MCP server of the config to turn off, i
     'mcp_servers.dotted.command = "a"\nmcp_servers.dotted.args = ["-y"]': ['dotted'],
     '[mcp_servers]\ninline = { command = "a", args = ["b, c"] }\nkeyed.command = "d"': ['inline', 'keyed'],
     'mcp_servers = { first = { command = "a", env = { A = "1" } }, "second one" = { url = "b" } }': ['first', 'second one'],
-    // None in a comment, in a string, or under another table.
     '# [mcp_servers.commented]\nnote = """\n[mcp_servers.quoted]\n"""\n[profiles.p]\nmcp_servers.nested.command = "a"': [],
   };
   for (const [config, names] of Object.entries(forms)) assert.deepEqual(mcpServerNames(config), names, config);
@@ -37,10 +34,8 @@ for (const [name, fake, harnessOf] of [['Codex', FAKE_CODEX, codexHarness], ['Cl
     try {
       const stop = new AbortController();
       const turn = harness.turn({ cwd: dir, session: 's-1', resume: false, message: 'Go', schema: SCHEMA, setup: {}, signal: stop.signal });
-      // The adapter waits on the disk before it starts the process, so this lands while it opens.
       stop.abort();
       await assert.rejects(turn, /the owner cancelled the run/);
-      // Each fake logs a turn it takes with its input.
       const turns = (await fs.readFile(log, 'utf8').catch(() => '')).split('\n').filter((line) => line && 'input' in JSON.parse(line));
       assert.deepEqual(turns, [], 'no turn reached the harness');
     } finally {
@@ -59,7 +54,6 @@ test('Claude Code: a turn its timeout cuts says so, never that the owner cancell
   try {
     const stop = new AbortController();
     const turn = harness.turn({ cwd: dir, session: 's-1', resume: false, message: 'Go', schema: SCHEMA, setup: {}, signal: stop.signal });
-    // The reason AbortSignal.timeout gives, as the board eval sets on each turn.
     stop.abort(new DOMException('The operation timed out.', 'TimeoutError'));
     await assert.rejects(turn, /the turn timed out/);
   } finally {
@@ -68,7 +62,6 @@ test('Claude Code: a turn its timeout cuts says so, never that the owner cancell
   }
 });
 
-/** A Codex whose turn sends the agent messages in FAKE_CODEX_MESSAGES, each with its phase or none, and ends. */
 const MESSAGES_CODEX = String.raw`#!/usr/bin/env node
 import readline from 'node:readline';
 const send = (message) => process.stdout.write(JSON.stringify(message) + '\n');

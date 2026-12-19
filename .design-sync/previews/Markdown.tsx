@@ -2,7 +2,6 @@ import { Markdown } from '@webchat/board-kit';
 
 const column = { width: 560 } as const;
 
-// A card's text: a card is Markdown, with its fields as lines that start with a bold word.
 export const CardText = () => (
   <div style={column}>
     <Markdown
@@ -18,7 +17,6 @@ export const CardText = () => (
   </div>
 );
 
-// An agent's answer: headings, code, a link and a task list.
 export const AgentAnswer = () => (
   <div style={column}>
     <Markdown

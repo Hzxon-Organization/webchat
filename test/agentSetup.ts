@@ -27,7 +27,6 @@ export default function setupTests(w: World) {
     const asked: string[] = [];
     const options = { home: agentHome, program, layout, ask: async (question: string) => (asked.push(question), 'y') };
     const commands = async () => (await fs.readFile(log, 'utf8')).trim().split('\n');
-    // The agent answers on its socket once its login service starts it, as `webchat-agent run` does.
     const agent = new Room({ version: pkg.version });
     await agent.listen(agentSocket(agentHome), { status: async () => ({ text: 'Taking cards.', paired: true, asleep: false }), working: async () => [] } as unknown as Handlers);
     const installed = path.join(agentHome, 'bin', 'webchat-agent');
@@ -39,7 +38,6 @@ export default function setupTests(w: World) {
       assert.match(asked[0]!, /\[x\] Claude Code 2\.1\.300, signed in\n {2}\[x\] Codex 0\.58\.0, signed in/, 'both are ticked: found and signed in');
       assert.ok(said.some((line) => /^ {2}ok {2,}GitHub CLI: signed in as alice, which the agent works as$/.test(line)), said.join('\n'));
       assert.ok(said.includes('Paired with Alice.'));
-      // The account is in the owner's folder, mode 700; the program is a copy there, which the login service runs with the login shell's PATH.
       const saved = JSON.parse(await fs.readFile(path.join(agentHome, 'laptop', 'account.json'), 'utf8')) as { userId: number; owner: number; picked: string[] };
       assert.deepEqual([saved.userId, saved.owner, saved.picked], [paired.id, w.alice.id, ['Claude Code', 'Codex']]);
       assert.equal((await fs.stat(agentHome)).mode & 0o777, 0o700);
@@ -50,11 +48,9 @@ export default function setupTests(w: World) {
       assert.equal(await fs.readlink(path.join(laptopHome, '.local', 'bin', 'webchat-agent')), installed);
       const first = await commands();
       assert.ok(first.some((line) => (process.platform === 'darwin' ? line.startsWith(`launchctl bootstrap gui/${process.getuid!()} ${unitFile}`) : line === 'systemctl --user restart webchat-agent')), first.join('\n'));
-      // No password and nothing as root: no sudo, nothing of the room, and no system service.
       assert.deepEqual(first.filter((line) => /^sudo|system\/|^systemctl (?!--user)/.test(line)), []);
       assert.deepEqual([room.log.length, existsSync(layout.data), existsSync(layout.programDir)], [0, false, false]);
 
-      // A second run, with no code, pairs nothing again and replaces the services.
       said.length = 0;
       await setup(undefined, options);
       assert.equal(asked.length, 2);
@@ -65,7 +61,6 @@ export default function setupTests(w: World) {
       await status(agentHome, layout);
       assert.deepEqual(said.slice(0, 1).concat(said.slice(-1)), ['Agent: running, and paired', 'Taking cards.']);
 
-      // Declined, uninstall removes nothing; agreed, it leaves no service, no folder and no link, and asks root for nothing.
       const gone = { layout, root: room.root, read: room.read };
       await assert.rejects(uninstall(agentHome, async () => false, gone), /Nothing was removed/);
       assert.equal(existsSync(unitFile), true);
@@ -107,7 +102,6 @@ export default function setupTests(w: World) {
     const agentHome = path.join(dir, '.webchat');
     const code = newPairingCode();
     await Promise.all([approve(w.alice, code, 'Laptop'), AgentClient.pair(path.join(agentHome, 'laptop', 'account.json'), w.baseUrl, code)]);
-    // A PATH of node and the system's tools only, so no harness of this machine's is found.
     const env = { ...process.env, HOME: dir, WEBCHAT_AGENT_HOME: agentHome, PATH: [path.dirname(process.execPath), '/usr/bin', '/bin'].join(path.delimiter) };
     const child = spawn(process.execPath, ['--import', 'tsx', 'agent/index.ts', 'run'], { env, stdio: 'ignore' });
     const ended = new Promise((resolve) => child.once('close', resolve));
@@ -139,7 +133,6 @@ export default function setupTests(w: World) {
     await fake(bin, 'id', '#!/bin/sh\necho admin sudo\n');
     await fake(bin, 'gh', FAKE_GH);
     await fs.writeFile(path.join(dir, 'gh.json'), JSON.stringify({ pulls: [] }));
-    // A PATH of its own, with node for the shims and none of the real harnesses this machine may have.
     await fs.mkdir(path.join(dir, 'tools'));
     await fs.symlink(process.execPath, path.join(dir, 'tools', 'node'));
     const restore = setEnv({ HOME: userHome, SHELL: path.join(bin, 'shell'), PATH: ['relative-bin', bin, path.join(dir, 'tools'), '/usr/bin', '/bin'].join(path.delimiter), FAKE_GH_STATE: path.join(dir, 'gh.json') });
@@ -152,7 +145,6 @@ export default function setupTests(w: World) {
       const [claude, codex] = await find();
       assert.deepEqual(await where(), [path.join(bin, 'claude'), undefined, undefined, undefined], 'Codex, Hermes and Antigravity are not found, and still listed');
       assert.equal(await codex!.refusal(), 'I cannot find Codex on this machine.');
-      // Installed later, in a folder the installers use, it shows at the next look, and the adapter before it stays.
       await fake(path.join(userHome, '.local', 'bin'), 'codex', FAKE_CODEX);
       assert.deepEqual(await where(), [path.join(bin, 'claude'), path.join(userHome, '.local', 'bin', 'codex'), undefined, undefined]);
       assert.equal((await find())[0], claude, 'an unchanged program keeps its adapter');
@@ -168,7 +160,6 @@ export default function setupTests(w: World) {
         assert.equal(versionAtLeast(found, min), ok, `${found} against ${min}`);
       }
 
-      // One doctor line per supported harness, for each state a row can be in (D-152).
       console.log = (...words: unknown[]) => void said.push(words.join(' '));
       const noRoom = testLayout(path.join(dir, 'no-room'));
       const doctorSays = async (linked: string[], env: Record<string, string> = {}) => {
@@ -186,7 +177,6 @@ export default function setupTests(w: World) {
       await fs.rm(path.join(userHome, '.local', 'bin', 'codex'));
       assert.deepEqual(await doctorSays(['Codex']), ['Claude Code 2.1.300, signed in: found, not linked.', 'Codex: linked, needs attention.']);
       assert.deepEqual(await doctorSays([]), ['Claude Code 2.1.300, signed in: found, not linked.', 'Codex: not installed.']);
-      // A stopped agent names no server, so doctor reads the one its account holds.
       await fs.writeFile(path.join(agentHome, 'laptop', 'account.json'), JSON.stringify({ server: w.baseUrl }));
       said.length = 0;
       await doctor(agentHome, noRoom);
@@ -223,30 +213,24 @@ export default function setupTests(w: World) {
     const project = path.join(dir, 'app');
     await fs.mkdir(path.join(project, '.claude'), { recursive: true });
     await fs.mkdir(data);
-    // A background Claude reads only managed settings and the plugin's file, so the project cannot reopen the secrets (R-035).
     await fs.writeFile(path.join(project, '.claude', 'settings.json'), JSON.stringify({ sandbox: { filesystem: { allowRead: [data] } } }));
     const file = path.join(dir, 'claude.json');
     await fs.writeFile(file, JSON.stringify(claudeSettings({ secrets: [data], npmCache: path.join(dir, 'npm'), env: {} })));
     assert.equal(await sandboxProblem(project, [data], restrictedSettings(file)), undefined);
-    // Its reads stop at the working directories, so only a folder inside them needs a rule of its own.
     assert.match((await sandboxProblem(project, [data, path.join(project, 'keys')], restrictedSettings(file))) ?? '', /could read/, 'a folder in the project the file leaves out');
     const off = path.join(dir, 'off.json');
     await fs.writeFile(off, '{}');
     assert.match((await sandboxProblem(project, [data], restrictedSettings(off))) ?? '', /turn its sandbox off/);
-    // Where the sandbox cannot start, Claude Code would run the shell without it unless told to fail (K-53).
     const unsafe = path.join(dir, 'unsafe.json');
     await fs.writeFile(unsafe, JSON.stringify({ sandbox: { failIfUnavailable: false } }));
     assert.match((await sandboxProblem(project, [data], [[unsafe, dir], [file, dir]])) ?? '', /unsandboxed/);
-    // Managed settings come first and can reopen a folder; the narrower rule decides, as in Claude Code.
     const managed = path.join(dir, 'managed.json');
     await fs.writeFile(managed, JSON.stringify({ sandbox: { filesystem: { allowRead: [path.join(data, 'keys')] } } }));
     assert.match((await sandboxProblem(project, [path.join(data, 'keys')], [[managed, dir], [file, dir]])) ?? '', /could read/, 'a narrower allow wins');
-    // A command outside the sandbox is one the rulebook no longer asks the owner about.
     for (const sandbox of [{ allowUnsandboxedCommands: true }, { excludedCommands: ['docker'] }]) {
       await fs.writeFile(managed, JSON.stringify({ sandbox }));
       assert.match((await sandboxProblem(project, [data], [[managed, dir], [file, dir]])) ?? '', /outside its sandbox/);
     }
-    // Its shell gets no variable that holds a credential, by its name or by a password in a URL.
     const env = { GH_TOKEN: 'x', DATABASE_URL: 'postgres://me:pw@db/app', SSH_AUTH_SOCK: '/tmp/agent', MY_VAR: 'ghp_abc', PATH: '/bin', HOME: '/home/me' };
     const denied = claudeSettings({ secrets: [], npmCache: '', env }).sandbox.credentials.envVars.map((v) => v.name);
     assert.deepEqual(denied, ['GH_TOKEN', 'DATABASE_URL', 'SSH_AUTH_SOCK', 'MY_VAR']);

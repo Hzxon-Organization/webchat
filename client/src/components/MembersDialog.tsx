@@ -16,13 +16,8 @@ import { confirmAction } from './ConfirmHost';
 import { Banner } from '../ui/Banner';
 import { Dialog } from '../ui/Dialog';
 
-/** Whose members to show or add to: a project's or a group's. */
 export type MembersTarget = { kind: 'project'; projectId: number } | { kind: 'group'; conversationId: number };
 
-/**
- * The people in a project or group and their roles. Its owner can remove people, hand it to someone
- * else from a member's role, and delete it for everyone. Everyone else can leave.
- */
 export function MembersDialog({
   target,
   onAdd,
@@ -43,7 +38,6 @@ export function MembersDialog({
   const noun = target.kind;
   const name = project?.name ?? group?.title ?? 'Group';
   const memberIds = project?.memberIds ?? group?.members.map((m) => m.userId) ?? [];
-  // A group from before encryption may have no owner; then any member can manage it.
   const ownerId = project?.ownerId ?? group?.ownerId ?? null;
   const canManage = ownerId === null || ownerId === me.id;
   const rank = (id: number) => (id === ownerId ? 0 : id === me.id ? 1 : 2);
@@ -55,7 +49,6 @@ export function MembersDialog({
       agent: user?.agentOwner != null,
     }))
     .sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name));
-  // The owner hands it over first, so it always has one. The last person in it deletes it instead.
   const canLeave = ownerId !== me.id && people.length > 1;
 
   async function run(work: () => Promise<void>): Promise<boolean> {
@@ -179,7 +172,6 @@ export function MembersDialog({
         </h3>
         <div className="mlist">
           {people.map((person) => {
-            // An agent can neither remove people nor hand it back, so it never owns one (D-114).
             const role = person.id === ownerId ? 'Owner' : person.agent ? 'Agent' : 'Member';
             const manageable = canManage && person.id !== me.id && person.id !== ownerId;
             return (

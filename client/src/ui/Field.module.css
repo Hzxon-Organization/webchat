@@ -1,4 +1,3 @@
-/* Module rules sit in the page's layer with styles.css, so they compete by specificity (D-181). */
 @layer app {
   .field {
     display: grid;
@@ -21,7 +20,6 @@
     line-height: 1.4;
   }
 
-  /* A field marked invalid shows its description as the error. */
   .input[aria-invalid='true'] + .description {
     color: var(--danger);
   }

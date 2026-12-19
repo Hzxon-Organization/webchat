@@ -1,13 +1,9 @@
-// Service worker: turns Web Push messages into system notifications, even when no tab is open.
-// Pushed messages arrive encrypted; it decrypts them here, on the device, with the keys the page
-// left in IndexedDB. vite.sw.config.ts bundles it into one plain script at /sw.js.
 import { decryptContent, fromBase64Url } from '../../shared/e2ee';
 import { previewOf, showsEveryPush, type ConfigDTO, type PushPayload, type WorkerToPageMessage } from '../../shared/types';
 import { keystore } from './e2ee/keystore';
 
 declare const self: ServiceWorkerGlobalScope;
 
-// Fields Chromium supports that TypeScript's DOM types leave out.
 interface ExtendedNotificationOptions extends NotificationOptions {
   renotify?: boolean;
   vibrate?: number[];
@@ -44,11 +40,6 @@ function preview(text: string, length = 180): string {
   return flat.length > length ? `${flat.slice(0, length - 1)}…` : flat;
 }
 
-/**
- * Decrypts a pushed message with this device's chat key and checks the sender's signature. If
- * the key is not on this device yet, or the check fails, the notification says so without text,
- * and it is not urgent: only the signature shows that the sender, not the server, made it so (D-016).
- */
 async function notificationBody(payload: PushPayload): Promise<{ body: string; urgent: boolean; progress?: boolean; ask?: string }> {
   if (payload.kind !== 'message' || !payload.envelope) {
     return { body: payload.body || (payload.urgent ? 'Urgent message. Open the chat to read it.' : 'New message'), urgent: payload.urgent };
@@ -60,7 +51,6 @@ async function notificationBody(payload: PushPayload): Promise<{ body: string; u
     const senderKeys = directory?.[senderId];
     if (!key || !senderKeys) throw new Error('Keys are not on this device yet.');
     const content = await decryptContent(key, senderKeys.sign, { conversationId, senderId, urgent: payload.urgent, clientId }, envelope);
-    // A question stays until its owner answers; the server's tag is replaced by the next message in the chat, so only the page can name it (D-120).
     return { body: payload.bodyPrefix + preview(previewOf(content)), urgent: payload.urgent, progress: content.run?.kind === 'progress' || content.permit?.kind === 'settled', ask: content.permit?.kind === 'question' ? clientId : undefined };
   } catch {
     return { body: payload.bodyPrefix + 'New encrypted message', urgent: false };
@@ -94,12 +84,8 @@ self.addEventListener('push', (event) => {
     (async () => {
       const clients = await windowClients();
       for (const client of clients) post(client, { type: 'push', payload });
-      // A reaction or an agent's board sync notifies nobody; its push only wakes the page (D-030, K-69).
-      // The server can still think the user is looking when nobody is, such as after a laptop slept,
-      // so check here (D-070).
       if (payload.kind === 'reaction' || payload.kind === 'sync') return;
 
-      // Lets the sender see "delivered" even while every tab here is closed.
       if (payload.conversationId !== null && payload.messageId !== null) {
         await fetch('/api/delivered', {
           method: 'POST',
@@ -108,12 +94,7 @@ self.addEventListener('push', (event) => {
         }).catch(() => undefined);
       }
 
-      // While the user is looking at the app, the server pushes only to that browser so the page can
-      // show the message at once. A focused tab shows it already, so only urgent ones also go to the system.
       const someoneLooking = clients.some((c) => c.focused && c.visibilityState === 'visible');
-      // Being added to a project or group is rare, and the page has no alert of its own for it.
-      // Safari revokes a subscription after a few pushes that show nothing, so there every push
-      // shows (D-047); the server already avoids sending those while it knows the user is looking.
       const invite = payload.kind === 'project' || payload.kind === 'group';
       const { body, urgent, progress, ask } = await notificationBody(payload);
       const quiet = someoneLooking && !urgent && payload.kind !== 'test' && !invite;
@@ -123,8 +104,6 @@ self.addEventListener('push', (event) => {
         await self.navigator.setAppBadge(payload.unreadTotal).catch(() => undefined);
       }
 
-      // A run's progress line, every half minute, is for the pane, not the lock screen; only Safari
-      // shows it, since it revokes a subscription after pushes that show nothing (D-047).
       if (progress && !(await showsEveryPushHere())) return;
 
       const options: ExtendedNotificationOptions = {
@@ -156,7 +135,6 @@ self.addEventListener('notificationclick', (event) => {
 
   event.waitUntil(
     (async () => {
-      // A pull request alert opens the pull request on GitHub.
       if (data?.url) {
         await self.clients.openWindow(data.url);
         return;
@@ -173,14 +151,11 @@ self.addEventListener('notificationclick', (event) => {
   );
 });
 
-// Browsers can rotate a subscription. Re-subscribe and tell the server the new address.
 self.addEventListener('pushsubscriptionchange', (rawEvent) => {
   const event = rawEvent as PushSubscriptionChangeEvent;
   event.waitUntil(
     (async () => {
       const config = (await (await fetch('/api/config')).json()) as ConfigDTO;
-      // The push service no longer takes the old endpoint, but the server would push to it until it
-      // answered 404 or 410 (K-33). Deleted before the new one is saved, in case both are the same.
       if (event.oldSubscription) {
         await fetch('/api/push/unsubscribe', {
           method: 'POST',
@@ -192,7 +167,6 @@ self.addEventListener('pushsubscriptionchange', (rawEvent) => {
         userVisibleOnly: true,
         applicationServerKey: fromBase64Url(config.vapidPublicKey),
       });
-      // Open pages send their endpoint with each check-in, and the old one is dead now.
       for (const client of await windowClients()) post(client, { type: 'subscription-changed' });
       await fetch('/api/push/subscribe', {
         method: 'POST',

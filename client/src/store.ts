@@ -5,9 +5,7 @@ import type { PushState } from './push';
 
 export interface Toast {
   id: number;
-  /** The chat a click opens. Null for toasts that open a page instead. */
   conversationId: number | null;
-  /** Page a click opens in a new tab, such as a pull request on GitHub. */
   url?: string;
   title: string;
   body: string;
@@ -15,23 +13,17 @@ export interface Toast {
 
 export type PendingStatus = 'sending' | 'failed';
 
-/** One person's reaction to a message: the newest reaction event they sent for it wins. */
 export interface ReactionMark {
-  /** Id of that event. A reaction still sending uses Number.MAX_SAFE_INTEGER, so no older event replaces it. */
   eventId: number;
-  /** Empty once they took the reaction back. */
   emoji: string;
-  /** The target's sender and client id as the reaction signed them; unset on older reactions (K-44). */
   senderId?: number;
   clientId?: string;
 }
 
-/** By person id. */
 export type MessageReactions = Record<number, ReactionMark>;
 
 export type SidebarTab = 'chats' | 'projects';
 
-/** A pull request on GitHub: its repository as "owner/name", and its number. */
 export type PullRef = { repo: string; number: number };
 
 export interface State {
@@ -39,58 +31,33 @@ export interface State {
   users: Record<number, UserDTO>;
   projects: Record<number, ProjectDTO>;
   conversations: Record<number, ChatConversation>;
-  /** Per chat, oldest first, decrypted. Messages still sending have negative ids and sit at the end. Never reactions. */
   messages: Record<number, ChatMessage[]>;
-  /** Per chat, per message id. */
   reactions: Record<number, Record<number, MessageReactions>>;
   historyComplete: Record<number, boolean>;
   pending: Record<string, PendingStatus>;
   activeId: number | null;
   tab: SidebarTab;
-  /** False while the last check-in with the server failed. */
   connected: boolean;
-  /** Urgent messages the user has not acknowledged yet. They keep ringing. */
   urgent: ChatMessage[];
   toasts: Toast[];
-  /** Notification setup of this browser; null until checked. */
   push: PushState | null;
-  /** The last Bark state the server gave; null until asked. Not in the sync fingerprint (D-054). */
   bark: BarkDTO | null;
-  /** The server keeps photos and files, so the message box offers them (R-005). */
   files: boolean;
-  /** People whose encryption keys differ from the ones this device saw first. */
   keyWarnings: Record<number, true>;
-  /** People whose current keys the user marked verified on this device. */
   verified: Record<number, true>;
-  /** The GitHub connector's state; null until loaded. */
   github: GithubDTO | null;
-  /** The project whose pull requests show instead of a chat. */
   githubOpen: number | null;
-  /** The pull request whose details show over the project's pull requests (R-096). */
   githubPull: PullRef | null;
-  /** The project whose repositories dialog is open. GitHub sends its owner back to it after linking. */
   reposFor: number | null;
   docs: Record<string, ChatDoc>;
-  /** The doc showing instead of a chat. */
   docOpen: string | null;
-  /** The project whose board shows instead of a chat (R-021). */
   boardOpen: number | null;
-  /** The card, by section id, that the board opens on, as a request about it asks (the card-notes decision). */
   boardCard: string | null;
-  /** The version of each doc this device last showed (see keystore.getDocsSeen). */
   docsSeen: Record<string, number>;
-  /** The Coding agents pane is showing instead of a chat (D-103). */
   agentsOpen: boolean;
-  /** The conversation that pane shows, by its prompt's client id, or null for the list. */
   agentThread: string | null;
-  /** The card whose brief that pane shows before its owner presses Start (D-105). */
   agentBrief: { projectId: number; docId: string; section: string } | null;
-  /** A new card form to open on a board, for a session that drafts it (R-071). */
   newCard: { projectId: number; kind: 'R' | 'K' | 'D'; session: string } | null;
-  /**
-   * What each running session of the user's agent shows now, by chat and prompt, as the desktop
-   * app's agent says it (R-077, R-080): display only, never stored, and gone when its turn ends.
-   */
   live: Record<string, { events: SessionEventDTO[]; text?: string; thinking?: boolean }>;
 }
 
@@ -159,7 +126,6 @@ function insertMessage(list: ChatMessage[], message: ChatMessage): ChatMessage[]
   return [...settled, ...sending];
 }
 
-/** Sets one person's reaction to a message, unless a newer one is already there or force is set. */
 function withReaction(
   reactions: State['reactions'],
   conversationId: number,
@@ -176,7 +142,6 @@ function withReaction(
   return { ...reactions, [conversationId]: { ...chat, [messageId]: { ...people, [userId]: mark } } };
 }
 
-/** Sorts events into message lists and reactions. Message lists exist only for chats already loaded. */
 function withEvents(current: State, events: ChatMessage[]): Pick<State, 'messages' | 'reactions'> {
   const messages = { ...current.messages };
   let reactions = current.reactions;
@@ -200,10 +165,6 @@ function withConversation(current: State, id: number, change: (c: ChatConversati
   return { ...current, conversations: { ...current.conversations, [id]: change(conversation) } };
 }
 
-/**
- * Forgets chats the user is no longer in, with everything kept for them: loaded messages (so the
- * history loads again if they come back), urgent alerts, toasts, and the open chat.
- */
 function withoutChats(current: State, gone: Set<number>): State {
   if (gone.size === 0) return current;
   const keep = <T>(record: Record<number, T>) =>
@@ -223,14 +184,9 @@ function withoutChats(current: State, gone: Set<number>): State {
   };
 }
 
-/**
- * Counts the changes this page made to its chats and projects ahead of the server, so a check-in
- * answer requested before one of them is not applied over it (D-069).
- */
 let localEdits = 0;
 export const localEditCount = () => localEdits;
 
-/** Shows one of the panes that take the chat's place: the chat itself, a doc, a board, the pull requests or the agents. */
 const show = (s: State, pane: Partial<State>): State => ({ ...s, activeId: null, githubOpen: null, docOpen: null, boardOpen: null, agentsOpen: false, ...pane });
 
 function editChats(update: (current: State) => State) {
@@ -240,7 +196,6 @@ function editChats(update: (current: State) => State) {
 
 let toastId = 0;
 
-/** Sets a map of people's flags, keeping the state as it is when the set did not change. */
 function withFlags(s: State, field: 'keyWarnings' | 'verified', ids: Set<number>): State {
   const same = ids.size === Object.keys(s[field]).length && [...ids].every((id) => s[field][id]);
   return same ? s : { ...s, [field]: Object.fromEntries([...ids].map((id) => [id, true as const])) };
@@ -267,13 +222,6 @@ export const actions = {
       docsSeen: data.docsSeen,
     })),
 
-  /**
-   * Takes the server's latest people, projects and chats, adds new messages to chats already
-   * loaded, and applies new reactions. Chats the server no longer lists were deleted, or the user
-   * was removed from them. Since is localEditCount() when the answer was requested. When this page
-   * changed a chat or project after that, the answer may not show the change, so it applies nothing
-   * and returns false (D-069).
-   */
   applySync: (
     users: UserDTO[],
     projects: ProjectDTO[],
@@ -296,7 +244,6 @@ export const actions = {
         conversations: Object.fromEntries(conversations.map((c) => [c.id, c])),
         pending,
         docs: Object.fromEntries(docs.map((d) => [d.id, d])),
-        // Someone deleted the open doc, or this user left its project.
         docOpen: docs.some((d) => d.id === s.docOpen) ? s.docOpen : null,
       };
     });
@@ -312,21 +259,17 @@ export const actions = {
       return { ...s, docs, docOpen: s.docOpen === docId ? null : s.docOpen };
     }),
 
-  /** Shows a doc in place of the open chat, or closes it. The sidebar turns to its row, also at start (K-62). */
   setDocOpen: (docOpen: string | null) => store.set((s) => (docOpen === null ? { ...s, docOpen } : show(s, { docOpen, tab: 'projects' }))),
 
-  /** Shows a project's board in place of the open chat, open at a card if one is named, or closes it. The sidebar turns to its row (K-62). */
   setBoardOpen: (boardOpen: number | null, boardCard: string | null = null) =>
     store.set((s) => (boardOpen === null ? { ...s, boardOpen } : show(s, { boardOpen, boardCard, tab: 'projects' }))),
 
-  /** Opens a card of the open board in its peek, or closes the peek. */
   setBoardCard: (boardCard: string | null) => store.set((s) => ({ ...s, boardCard })),
 
   setDocsSeen: (docsSeen: Record<string, number>) => store.set((s) => ({ ...s, docsSeen })),
 
   upsertProject: (project: ProjectDTO) => editChats((s) => ({ ...s, projects: { ...s.projects, [project.id]: project } })),
 
-  /** Forgets a project and its channels at once, after deleting it, ahead of the next check-in. */
   dropProject: (projectId: number) =>
     editChats((s) => {
       const projects = { ...s.projects };
@@ -335,10 +278,8 @@ export const actions = {
       return { ...withoutChats(s, new Set(channels.map((c) => c.id))), projects };
     }),
 
-  /** Forgets a chat at once, after deleting it. */
   dropConversation: (conversationId: number) => editChats((s) => withoutChats(s, new Set([conversationId]))),
 
-  /** Sets this user's own reaction at once, ahead of the server. Force lets a failed send put back the old one. */
   setMyReaction: (conversationId: number, messageId: number, userId: number, mark: ReactionMark) =>
     store.set((s) => {
       const reactions = withReaction(s.reactions, conversationId, messageId, userId, mark, true);
@@ -350,7 +291,6 @@ export const actions = {
   upsertConversation: (conversation: ChatConversation) =>
     editChats((s) => ({ ...s, conversations: { ...s.conversations, [conversation.id]: conversation } })),
 
-  /** Adds a message and updates the chat preview. The caller decides whether it counts as unread. */
   addMessage: (message: ChatMessage, countsAsUnread: boolean) =>
     store.set((s) => {
       if (message.kind === 'reaction') return { ...s, ...withEvents(s, [message]) };
@@ -398,11 +338,9 @@ export const actions = {
       };
     }),
 
-  /** Adds messages that are no page of the chat's history, such as a session's steps (R-072). */
   addMessages: (conversationId: number, older: ChatMessage[]) =>
     store.set((s) => ({ ...s, ...withEvents({ ...s, messages: { ...s.messages, [conversationId]: s.messages[conversationId] ?? [] } }, older) })),
 
-  /** Adds what a session shows now; `end` forgets its session, and null every session (R-080). */
   live: (live: LiveDTO | null, end = false) =>
     store.set((s) => {
       if (!live) return { ...s, live: {} };
@@ -415,7 +353,6 @@ export const actions = {
 
   clearHistory: () => store.set((s) => ({ ...s, messages: {}, reactions: {}, historyComplete: {} })),
 
-  /** Moves one member's delivered and read pointers in a chat. */
   applyReceipt: (receipt: { conversationId: number; userId: number; lastDeliveredId: number; lastReadId: number }) =>
     store.set((s) => {
       const next = withConversation(s, receipt.conversationId, (c) => ({
@@ -446,25 +383,19 @@ export const actions = {
 
   setGithub: (github: GithubDTO) => store.set((s) => ({ ...s, github })),
 
-  /** Shows a project's pull requests in place of the open chat, or closes them. */
   setGithubOpen: (githubOpen: number | null, githubPull: PullRef | null = null) =>
     store.set((s) => (githubOpen === null ? { ...s, githubOpen } : show(s, { githubOpen, githubPull, tab: 'projects' }))),
 
-  /** Shows or closes a pull request's details over the open pull requests (R-096). */
   setGithubPull: (githubPull: PullRef | null) => store.set((s) => ({ ...s, githubPull })),
 
-  /** Shows the Coding agents pane in place of the open chat, at a conversation or at the list, or closes it. */
   setAgentsOpen: (open: boolean, agentThread: string | null = null) =>
     store.set((s) => (open ? show(s, { agentsOpen: true, agentThread, agentBrief: null }) : { ...s, agentsOpen: false })),
 
-  /** Shows a card's brief in the Coding agents pane, which runs it once its owner presses Start (D-105). */
   openBrief: (agentBrief: NonNullable<State['agentBrief']>) => store.set((s) => show(s, { agentsOpen: true, agentThread: null, agentBrief })),
 
-  /** Opens a board's new card form for a session, which then drafts the card there (R-071); null once the board took it. */
   openNewCard: (newCard: State['newCard']) =>
     store.set((s) => (newCard ? show(s, { boardOpen: newCard.projectId, boardCard: null, tab: 'projects', newCard }) : { ...s, newCard })),
 
-  /** Closes whichever pane shows, back to the landing pane. */
   closePanes: () => store.set((s) => show(s, {})),
 
   setReposFor: (reposFor: number | null) => store.set((s) => ({ ...s, reposFor })),
@@ -474,7 +405,6 @@ export const actions = {
   addUrgent: (message: ChatMessage) =>
     store.set((s) => (s.urgent.some((m) => m.id === message.id) ? s : { ...s, urgent: [...s.urgent, message] })),
 
-  /** Clears urgent alerts for a chat, up to a message id (all of them when no id is given). */
   clearUrgent: (conversationId: number, upToId = Number.MAX_SAFE_INTEGER) =>
     store.set((s) => {
       const urgent = s.urgent.filter((m) => !(m.conversationId === conversationId && m.id <= upToId));
@@ -494,7 +424,6 @@ export const actions = {
     store.set((s) => (s.toasts.some((t) => t.id === id) ? { ...s, toasts: s.toasts.filter((t) => t.id !== id) } : s)),
 };
 
-/** The team the user last picked in the sidebar, kept across loads. */
 export const PICKED_KEY = 'webchat.project';
 
 export function rememberedProject() {
@@ -505,14 +434,12 @@ export function rememberedProject() {
   }
 }
 
-/** The project's #general: its first channel, which it keeps as long as it exists (D-081). */
 export function generalOf(state: State, projectId: number): ChatConversation | undefined {
   return Object.values(state.conversations)
     .filter((c) => c.projectId === projectId)
     .sort((a, b) => a.id - b.id)[0];
 }
 
-/** The address a reload after a deploy opens, so the user keeps their place (D-040). */
 export function reloadPath(state: State): string {
   if (state.githubOpen !== null) return `/?github=open&project=${state.githubOpen}`;
   if (state.docOpen) return `/?doc=${state.docOpen}`;
@@ -522,22 +449,16 @@ export function reloadPath(state: State): string {
   return state.activeId === null ? '/' : `/?chat=${state.activeId}`;
 }
 
-/** Who sent a message, as the page names them. A card the server wrote from GitHub has no sender. */
 export function senderName(users: State['users'], senderId: number | null, fallback = 'Someone'): string {
   return senderId === null ? 'GitHub' : (users[senderId]?.displayName ?? fallback);
 }
 
-/** The unread messages that alert: a muted chat keeps its count but adds to no total. */
 export const loudUnread = (c: Pick<ChatConversation, 'muted' | 'unread'>) => (c.muted ? 0 : c.unread);
 
 /** The loud unread messages in a team's channels. */
 export const unreadOf = (conversations: State['conversations'], projectId: number) =>
   Object.values(conversations).reduce((n, c) => (c.projectId === projectId ? n + loudUnread(c) : n), 0);
 
-/**
- * Name shown for a chat: the group name, "#channel · Project" for a channel, or the other person's
- * name in a direct chat.
- */
 export function chatTitle(
   conversation: Pick<ChatConversation, 'type' | 'title' | 'members' | 'projectId'>,
   current: State = state,

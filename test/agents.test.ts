@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { ASK_WAIT_MS, harnessRow, type HarnessState } from '../shared/types.ts';
 
-// In a variable, so the tools tsconfig, which has no DOM types, does not typecheck the client module.
 const clientAgents = '../client/src/agents.ts';
 const { agentOf, answerDrafts, draftsAhead, mentioned, proposalsWaiting, seatFor, threadCard, threadGroup, threadsOf, threadTitle, THREAD_TTL_MS, waitingProposals } = await import(clientAgents);
 
@@ -71,11 +70,9 @@ describe('Conversations with an agent in client/src/agents.ts (D-102, D-103)', (
     assert.deepEqual(thread.steps, [{ id: steps.id, at: 50, events: [step] }]);
     assert.equal(thread.last, 1, 'a step does not move the thread up the list');
     assert.equal(thread.state, 'working');
-    // What the session runs with: the newest of each part, from its own agent's batches.
     const about = say(AGENT, { kind: 'events', to: 'p2', events: [], about: { model: 'm', context: 5 } }, 'e3', 70);
     const later = say(AGENT, { kind: 'events', to: 'p2', events: [], about: { context: 9 } }, 'e4', 80);
     assert.deepEqual(threadsOf([prompt, about, later], ME, AGENT, {}, 100)[0].about, { model: 'm', context: 9 });
-    // A hand over moves the thread to the other harness, which says anew what it runs with (D-156).
     const handed = say(ME, { kind: 'reply', to: 'p2', sentAt: 90, handover: { harness: 'Codex', summary: 'Go on.' } }, 'h1', 90);
     const [after] = threadsOf([prompt, about, later, handed], ME, AGENT, {}, 100);
     assert.deepEqual([after.harness, after.about], ['Codex', undefined]);
@@ -132,28 +129,22 @@ describe('Conversations with an agent in client/src/agents.ts (D-102, D-103)', (
     const go = sayRun(ME, { kind: 'fix', request: request.id, sentAt: 2 });
     const ended = sayRun(AGENT, { kind: 'ended', request: request.id, note: 'it was merged' });
     assert.equal(state(claimed, done).state, 'draft');
-    // A report too long for one message shows as one, and moves the state only at its end (K-133).
     const [ahead, asks] = [{ ...sayRun(AGENT, { kind: 'note', request: request.id, more: true }), text: 'Before I start, ' }, { ...sayRun(AGENT, { kind: 'planned', request: request.id }), text: 'I ask you.' }];
     assert.deepEqual([state(claimed, ahead).state, state(claimed, ahead, asks).messages.map((m: { text: string }) => m.text), state(claimed, ahead, asks).state], ['working', ['', '', 'Before I start, I ask you.'], 'planned']);
     assert.equal(state(claimed, done, review).state, 'waiting');
     assert.equal(state(claimed, done, review, go).state, 'working');
     assert.equal(state(claimed, done, ended).state, 'done');
     assert.equal(state(claimed, sayRun(AGENT, { kind: 'failed', request: request.id })).state, 'unfinished');
-    // A progress line is a note under Working…, not a message; a stop before the work is done pauses the run (D-136).
     const progress = sayRun(AGENT, { kind: 'progress', request: request.id, note: 'Run the tests' });
     assert.deepEqual([state(claimed, progress).state, state(claimed, progress).progress, state(claimed, progress).messages.length], ['working', 'Run the tests', 2]);
     assert.equal(state(claimed, progress, sayRun(AGENT, { kind: 'paused', request: request.id })).progress, undefined);
     assert.equal(state(claimed, sayRun(AGENT, { kind: 'paused', request: request.id })).state, 'paused');
-    // A screenshot is a message in the thread that changes no state (R-046).
     const shot = sayRun(AGENT, { kind: 'note', request: request.id });
     assert.deepEqual([state(claimed, shot).state, state(claimed, done, shot).state, state(claimed, done, shot).messages.at(-1)], ['working', 'draft', shot]);
-    // A plan waits for the owner's go (D-138).
     assert.equal(state(claimed, sayRun(AGENT, { kind: 'planned', request: request.id, note: 'Fix sum.js.' })).state, 'planned');
-    // A round that failed on a draft leaves the draft, and a go that did not send starts nothing.
     assert.equal(state(claimed, done, sayRun(AGENT, { kind: 'failed', request: request.id })).state, 'draft');
     const unsentGo = sayRun(ME, { kind: 'fix', request: request.id, sentAt: 3 });
     assert.equal(threadsOf([request, claimed, done, unsentGo], ME, AGENT, { [unsentGo.clientId]: 'failed' }, 100)[0].state, 'unsent');
-    // Only the agent reports, and a card's conversation does not end after a day.
     assert.equal(state(sayRun(ME, { kind: 'done', request: request.id })).state, 'working');
     assert.equal(threadsOf([request], ME, AGENT, {}, 1 + THREAD_TTL_MS + 1)[0].state, 'working');
   });
@@ -185,7 +176,6 @@ describe('Conversations with an agent in client/src/agents.ts (D-102, D-103)', (
     const prompt = say(ME, { kind: 'prompt', repo: 'team/app', sentAt: 1 }, 'p9');
     const turn = (...rest: object[]) => threadsOf([prompt, ...rest], ME, AGENT, {}, 100)[0].state;
     const clone = say(ME, { kind: 'clone', to: 'p9', repo: 'team/app', sentAt: 2 });
-    // A note says what the agent does meanwhile, and changes nothing.
     assert.deepEqual([turn(say(AGENT, { kind: 'nocopy', to: 'p9' })), turn(say(AGENT, { kind: 'nocopy', to: 'p9' }), clone, say(AGENT, { kind: 'note', to: 'p9' }))], ['waiting', 'working']);
   });
 
@@ -214,7 +204,6 @@ describe('Conversations with an agent in client/src/agents.ts (D-102, D-103)', (
     assert.deepEqual(waiting(one, note(AGENT, 'a')), ['a'], 'only the owner dismisses');
     assert.equal(threadsOf([one, note(ME, 'a')], ME, AGENT, {}, 100)[0].state, 'ended');
     assert.equal(proposalsWaiting(threadsOf([one, note(ME, 'a')], ME, AGENT, {}, 100)), 0);
-    // The agent sends a file again when it changes, and may send one twice (K-71).
     const change = (clientId: string, title: string) => propose(clientId, { kind: 'R', title, replaces: { card: 'R-47', doc: 'd', section: 's', seen: 'h' } });
     const added = { ...say(ME, {}), prompt: null, added: { to: 'c3', draft: 'c3', card: 'R-47' } };
     assert.deepEqual(waiting(change('c1', 'Old'), change('c2', 'Older'), change('c3', 'New'), added), [], 'older changes to a card wait no longer once a newer one is added');
@@ -254,19 +243,14 @@ describe('Conversations with an agent in client/src/agents.ts (D-102, D-103)', (
     const settled = (outcome: string) => sayPermit(AGENT, { kind: 'settled', to: 'q1', outcome }, 's1');
     const thread = (...rest: object[]) => threadsOf([request, ...rest], ME, AGENT, {}, 100)[0];
     assert.deepEqual([thread(asked).state, thread(asked).ask.message.clientId, thread(asked).ask.answered, thread(asked).messages.length], ['asking', 'q1', false, 2]);
-    // The owner's answer turns the buttons off until the agent says it settled; one that did not send leaves them on.
     assert.equal(thread(asked, answered).ask.answered, true);
     assert.equal(threadsOf([request, asked, answered], ME, AGENT, { [answered.clientId]: 'failed' }, 100)[0].ask.answered, false);
-    // Settled, the thread works on; a stale answer leaves the question open, with the buttons back.
     for (const outcome of ['allowed', 'allowedForRun', 'denied', 'expired', 'stopped']) assert.deepEqual([thread(asked, answered, settled(outcome)).state, thread(asked, answered, settled(outcome)).ask], ['working', undefined]);
     assert.deepEqual([thread(asked, answered, settled('stale')).state, thread(asked, answered, settled('stale')).ask.answered], ['asking', false]);
-    // Any later word of the run clears an orphaned question, such as after the agent restarted.
     assert.deepEqual([thread(asked, sayRun(AGENT, { kind: 'failed', request: request.id })).state, thread(asked, sayRun(AGENT, { kind: 'failed', request: request.id })).ask], ['unfinished', undefined]);
-    // Only the thread's own agent asks, and only the owner answers.
     assert.equal(thread(sayPermit(ME, { kind: 'question', request: request.id, what: 'run', detail: 'x', expires: 9 }, 'q2')).state, 'working');
     assert.equal(thread(sayPermit(7, { kind: 'question', request: request.id, what: 'run', detail: 'x', expires: 9 }, 'q3')).state, 'working');
     assert.equal(thread(asked, sayPermit(AGENT, { kind: 'answer', to: 'q1', decision: 'once', seen: 'h', sentAt: 1 }, 'a2')).ask.answered, false);
-    // A conversation asks too, by its prompt's client id, and a question left a day still asks, until 7 days.
     const prompt = say(ME, { kind: 'prompt', repo: 'team/app', sentAt: 1 }, 'p1', 1_000);
     const converse = sayPermit(AGENT, { kind: 'question', to: 'p1', what: 'edit', detail: 'Write x', expires: 9 }, 'q9', 2_000);
     const [chat] = threadsOf([prompt, converse], ME, AGENT, {}, 2_000 + THREAD_TTL_MS + 1);

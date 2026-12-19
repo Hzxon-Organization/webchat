@@ -9,7 +9,6 @@ export const Tag = ({ tone, children }: { tone: Tone; children: string }) => (
   <Badge variant={VARIANT[tone]} label={children} />
 );
 
-/** An agent's latest report on a run, in the chat and on the board (R-027), in the pane's words (D-105). */
 export const RUN_TAGS: Record<RunReport['kind'], [Tone, string]> = {
   claimed: ['info', 'Working…'],
   done: ['ok', 'Draft ready'],
@@ -43,7 +42,6 @@ export const REVIEWS: Record<NonNullable<PullReview>, [Tone, string]> = {
   review_required: ['muted', 'Review required'],
 };
 
-/** The state tags of a pull request: draft, checks, review decision and conflicts. */
 export function PullTags({ pull }: { pull: Pick<PullCardDTO, 'draft' | 'checks' | 'review' | 'conflicts'> }) {
   const checks = pull.checks && CHECKS[pull.checks];
   const review = pull.review && REVIEWS[pull.review];

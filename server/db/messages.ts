@@ -6,12 +6,6 @@ import type { Helpers, KeyRefusal } from './helpers.js';
 export function messagesQueries(sql: Sql, { markRead, keyRefusal }: Helpers) {
   return {
 
-    /**
-     * Stores an encrypted message, moves the chat to the top, and marks it read for its sender. A
-     * reaction only bumps the chat's newest event, so it neither reorders chats nor counts as unread.
-     * A client id the sender used before in this chat is the same send again, after its answer was
-     * lost: nothing changes, and `repeated` says so (D-061).
-     */
     insertMessage(
       conversationId: number,
       senderId: number,
@@ -21,8 +15,6 @@ export function messagesQueries(sql: Sql, { markRead, keyRefusal }: Helpers) {
       clientId: string,
     ) {
       return sql.transaction(async (tx): Promise<{ message: MessageDTO; repeated: boolean } | KeyRefusal> => {
-        // The id is drawn under the chat's lock, so a chat's rows commit in id order: one that
-        // committed after a newer one would leave last_event_id, and so the fingerprint, unchanged.
         const refused = await keyRefusal(tx, conversationId, senderId, [envelope.kid]);
         if (refused) return refused;
         const now = Date.now();
@@ -61,10 +53,8 @@ export function messagesQueries(sql: Sql, { markRead, keyRefusal }: Helpers) {
         return { message: toMessageDTO(row), repeated: false };
       });
     },
-    /** Stores a card from GitHub, as plain JSON with no sender, and moves the chat to the top like a message. */
     insertGithubCard(conversationId: number, card: string) {
       return sql.transaction(async (tx) => {
-        // Under the chat's lock, as in insertMessage.
         await tx.query('SELECT 1 FROM webchat.conversations WHERE id = $1 FOR NO KEY UPDATE', [conversationId]);
         const now = Date.now();
         const row = (await one(
@@ -83,7 +73,6 @@ export function messagesQueries(sql: Sql, { markRead, keyRefusal }: Helpers) {
         return toMessageDTO(row);
       });
     },
-    /** A page of a chat's history, without a session's steps, or only those (R-072). */
     messagesBefore: async (conversationId: number, beforeId: number, limit: number, events = false) =>
       (
         await sql.query<MessageRow>(
@@ -94,7 +83,6 @@ export function messagesQueries(sql: Sql, { markRead, keyRefusal }: Helpers) {
         .reverse()
         .map(toMessageDTO),
 
-    /** Moves the read pointer forward, never past the newest message. */
     async markRead(conversationId: number, userId: number, messageId: number) {
       const newest = await one(
         sql.query<{ last_message_id: number }>('SELECT last_message_id FROM webchat.conversations WHERE id = $1', [
@@ -104,10 +92,6 @@ export function messagesQueries(sql: Sql, { markRead, keyRefusal }: Helpers) {
       return markRead(sql, conversationId, userId, Math.min(messageId, newest?.last_message_id ?? 0));
     },
 
-    /**
-     * Marks messages from others as delivered to this user, per chat, up to the given ids but never
-     * past the chat's newest event. The service worker sends these ids, so a client could send any.
-     */
     async markDelivered(userId: number, upTo: Map<number, number>) {
       for (const [conversationId, messageId] of upTo) {
         await sql.query(
@@ -120,12 +104,10 @@ export function messagesQueries(sql: Sql, { markRead, keyRefusal }: Helpers) {
       }
     },
 
-    /** Mutes or unmutes a chat for one member only. */
     setMuted: async (conversationId: number, userId: number, muted: boolean) => {
       await sql.query('UPDATE webchat.members SET muted = $1 WHERE conversation_id = $2 AND user_id = $3', [muted, conversationId, userId]);
     },
 
-    /** Unread messages in the chats this user has not muted, for the app badge a push sets. */
     unreadTotal: async (userId: number) =>
       (
         await one(
@@ -138,12 +120,6 @@ export function messagesQueries(sql: Sql, { markRead, keyRefusal }: Helpers) {
         )
       )?.total ?? 0,
 
-    /**
-     * One cheap query that changes whenever anything this user sees changes: a new message or
-     * reaction, a read or delivered pointer, a new or deleted chat, channel or project, someone
-     * joining or leaving one of them, a new key, a new owner, a new person, someone coming online
-     * or going offline, a doc saved, added or deleted, or a doc section locked or freed.
-     */
     async stamp(userId: number): Promise<string> {
       const row = await one(
         sql.query<{
@@ -214,15 +190,9 @@ export function messagesQueries(sql: Sql, { markRead, keyRefusal }: Helpers) {
         : '';
     },
 
-    /**
-     * Messages in the user's chats after the cursor, plus recent ones as an overlap, at most
-     * SYNC_PAGE_SIZE, and no more once SYNC_PAGE_BYTES of them are in. Rows after the cursor come
-     * first, so a busy overlap never crowds them out.
-     */
     messagesSince: async (userId: number, cursor: number) =>
       (
         await sql.query<MessageRow>(
-          // The sizes are summed over the first rows only, so the database sorts no more than it keeps.
           `SELECT * FROM (
              SELECT *, SUM(octet_length(COALESCE(envelope, body))) OVER (ORDER BY id > $2::bigint DESC, id) AS upto FROM (
                SELECT msg.* FROM webchat.messages msg
@@ -237,7 +207,6 @@ export function messagesQueries(sql: Sql, { markRead, keyRefusal }: Helpers) {
         .sort((a, b) => a.id - b.id)
         .map(toMessageDTO),
 
-    /** Each chat's newest urgent message from someone else above the user's read pointer (D-078). */
     unreadUrgent: async (userId: number) =>
       (
         await sql.query<MessageRow>(
@@ -249,7 +218,6 @@ export function messagesQueries(sql: Sql, { markRead, keyRefusal }: Helpers) {
         .sort((a, b) => a.id - b.id)
         .map(toMessageDTO),
 
-    /** For every member, the newest urgent message of each chat they have not read: what rings again (D-079). */
     urgentRings: async () =>
       (
         await sql.query<MessageRow & { recipient_id: number }>(

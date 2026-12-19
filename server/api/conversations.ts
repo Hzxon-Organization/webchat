@@ -5,7 +5,6 @@ import { HttpError, chatKey, currentUser, inBackground, leaveRefusal, positiveIn
 import type { Context } from './context.js';
 
 export function conversationsRoutes(router: Router, { db, push, config, sweepFiles, requireAuth, requireMember, requireGroupOwner, newOwnerOf, requireKeys, firstKey }: Context) {
-  /** Reserves the id of a chat this user is about to create, for the copies of its first key to name (D-111). */
   router.post('/conversations/ids', requireAuth, async (_req, res) => {
     res.json({ id: await db.reserveConversationId(currentUser(res).id) });
   });
@@ -37,7 +36,6 @@ export function conversationsRoutes(router: Router, { db, push, config, sweepFil
     res.status(201).json(await db.conversationFor(me.id, id));
   });
 
-  /** Deletes a group for everyone, with its messages. */
   router.delete('/conversations/:id', requireAuth, async (req, res) => {
     const me = currentUser(res);
     const conversationId = positiveInt(req.params.id, 'Chat id');
@@ -47,7 +45,6 @@ export function conversationsRoutes(router: Router, { db, push, config, sweepFil
     res.status(204).end();
   });
 
-  /** Adds people to a group. The member adding them shares its key, so they can read the history. */
   router.post('/conversations/:id/members', requireAuth, async (req, res) => {
     const me = currentUser(res);
     const conversationId = positiveInt(req.params.id, 'Chat id');
@@ -57,29 +54,22 @@ export function conversationsRoutes(router: Router, { db, push, config, sweepFil
     if (added.length === 0) throw new HttpError(400, 'Pick at least one person.');
     if (added.length > LIMITS.addMembersAtOnce) throw new HttpError(400, 'Too many people at once.');
     await requireKeys(added);
-    // Whether the group has a key, and so whether one must come, is checked while the group is locked.
     const key = req.body?.key == null ? null : chatKey(req.body.key, added);
     const result = await db.addGroupMembers(conversationId, me.id, added, key);
     if (result === 'already_member') throw new HttpError(409, 'Someone you picked is already in this group.', 'already_member');
     if (result !== true) throw new HttpError(409, 'The group changed while you were editing. Try again.', 'stale_group');
-    // The adder can be removed, or the group deleted, the moment the change commits.
     const group = await db.conversationFor(me.id, conversationId);
     if (!group) throw new HttpError(403, 'You are no longer in this group.', 'not_member');
     inBackground(notifyAddedToGroup(push, config, group, me, added), config.logger);
     res.json(group);
   });
 
-  /**
-   * Removes someone from a group. The owner's browser sends a new key for the people who stay, so
-   * the person removed cannot read what is sent next.
-   */
   router.delete('/conversations/:id/members/:userId', requireAuth, async (req, res) => {
     const me = currentUser(res);
     const conversationId = positiveInt(req.params.id, 'Chat id');
     const userId = positiveInt(req.params.userId, 'userId');
     await requireGroupOwner(conversationId, me.id);
     if (userId === me.id) throw new HttpError(400, 'You cannot remove yourself.');
-    // Whether the key covers exactly the people who stay is checked while the group is locked.
     const key = req.body?.key == null ? null : rotatedKey(req.body.key);
     if (!(await db.removeGroupMember(conversationId, me.id, userId, key))) {
       throw new HttpError(409, 'The group changed while you were editing. Try again.', 'stale_group');
@@ -87,10 +77,6 @@ export function conversationsRoutes(router: Router, { db, push, config, sweepFil
     res.json(await db.conversationFor(me.id, conversationId));
   });
 
-  /**
-   * Leaves a group. The person leaving cannot make a new key for the others, so a member who stays
-   * replaces it (PUT /conversations/:id/key) before anyone sends again.
-   */
   router.post('/conversations/:id/leave', requireAuth, async (req, res) => {
     const me = currentUser(res);
     const conversationId = positiveInt(req.params.id, 'Chat id');
@@ -101,7 +87,6 @@ export function conversationsRoutes(router: Router, { db, push, config, sweepFil
     res.status(204).end();
   });
 
-  /** Hands a group to another member. Its owner does this before leaving. */
   router.put('/conversations/:id/owner', requireAuth, async (req, res) => {
     const me = currentUser(res);
     const conversationId = positiveInt(req.params.id, 'Chat id');
@@ -112,15 +97,10 @@ export function conversationsRoutes(router: Router, { db, push, config, sweepFil
     res.json(await db.conversationFor(me.id, conversationId));
   });
 
-  /**
-   * Replaces a chat's key: after someone left, or when a page finds its copy is from before copies
-   * named their chat (K-65). Any member can, and the first one wins.
-   */
   router.put('/conversations/:id/key', requireAuth, async (req, res) => {
     const me = currentUser(res);
     const conversationId = positiveInt(req.params.id, 'Chat id');
     await requireMember(conversationId, me.id);
-    // Whether the key covers exactly the members is checked while the chat is locked.
     if (!(await db.replaceConversationKey(conversationId, me.id, rotatedKey(req.body)))) {
       throw new HttpError(409, 'This chat has a new key already. Reload and try again.', 'stale_key');
     }

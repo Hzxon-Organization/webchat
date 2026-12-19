@@ -1,7 +1,3 @@
-// What one text changes in another: a doc's lines (`lineDiff` in docs.ts) and a card's sentences
-// (R-108). A card change shows its new text once, with control characters around what it adds and
-// what it removes, which Markdown turns into marks. Cards never hold these characters:
-// `changeMarks` drops them first.
 export const ADDED = '\u0001';
 export const REMOVED = '\u0002';
 export const END = '\u0003';
@@ -11,10 +7,7 @@ export interface DiffItem {
   text: string;
 }
 
-/** What `b` adds to and removes from `a`, from their longest common subsequence. */
 export function diff(a: string[], b: string[]): DiffItem[] {
-  // An edit usually touches a few items, so the table below only spans the items between the ones
-  // both share at their start and end.
   let head = 0;
   while (head < a.length && head < b.length && a[head] === b[head]) head++;
   let tail = 0;
@@ -24,7 +17,6 @@ export function diff(a: string[], b: string[]): DiffItem[] {
   const end = same(a.slice(a.length - tail));
   a = a.slice(head, a.length - tail);
   b = b.slice(head, b.length - tail);
-  // common[i][j] is the length of the longest common subsequence of a[i..] and b[j..].
   const common = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
   for (let i = a.length - 1; i >= 0; i--) {
     for (let j = b.length - 1; j >= 0; j--) {
@@ -48,16 +40,13 @@ export function diff(a: string[], b: string[]): DiffItem[] {
 }
 
 const FENCE = /^[ \t]*(```|~~~)/;
-// What starts a line before its words: indentation, heading, quote and list markers, a task box.
 const PREFIX = /^[ \t]*(?:(?:#{1,6}|>|[-*+]|\d+[.)])[ \t]+)*(?:\[[ xX]\][ \t]+)?/;
 const RULE = /^\s*([-*_])(\s*\1){2,}\s*$/;
 const TICKS = /`+/y;
-// A line of prose, which a sentence may run on from: Markdown keeps it in the paragraph above.
 const prose = (line: string) => line.trim() !== '' && !/^\s/.test(line) && PREFIX.exec(line)![0] === '' && !FENCE.test(line) && !RULE.test(line) && !line.includes('|');
 
 type Unit = { start: number; end: number; block: boolean };
 
-/** Where a text's sentences, table cells and code blocks start and end. A full stop in a code span ends nothing. */
 export function unitsOf(text: string) {
   const units: Unit[] = [];
   const lineAt = (at: number) => {
@@ -84,7 +73,6 @@ export function unitsOf(text: string) {
         i = line = end + 1;
         continue;
       }
-      // A rule or a table's dashes hold no words, and a mark would stop Markdown from reading them.
       i += /^[\s|:*_-]+$/.test(row) ? row.length : PREFIX.exec(row)![0].length;
       if (i === text.length) break;
     }
@@ -116,7 +104,6 @@ export function unitsOf(text: string) {
   return units;
 }
 
-/** The text after the change, with what it adds or rewrites and what it removes marked. */
 export function changeMarks(before: string, after: string) {
   const strip = (text: string) => text.replace(/[\u0001-\u0003]/g, '');
   before = strip(before);
@@ -124,7 +111,6 @@ export function changeMarks(before: string, after: string) {
   const a = unitsOf(before);
   const b = unitsOf(after);
   const keys = (text: string, units: Unit[]) => units.map((u) => text.slice(u.start, u.end).replace(/\s+/g, ' '));
-  // A code block's marks stand on lines of their own, so its fence still starts a line.
   const wrap = (mark: string, text: string, u: Unit) => {
     const part = text.slice(u.start, u.end);
     return u.block ? `\n${mark}\n${part}\n${END}\n` : `${mark}${part}${END}`;
@@ -138,8 +124,6 @@ export function changeMarks(before: string, after: string) {
   };
   let removed: string[] = [];
   let added: Unit[] = [];
-  // A stretch of changes ends at a sentence both texts keep, or at the end. What it removes goes
-  // where it starts, before what replaces it, or in a paragraph of its own at the end.
   const settle = (next?: Unit) => {
     const at = added[0] ?? next;
     if (removed.length) {

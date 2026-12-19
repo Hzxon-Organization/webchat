@@ -21,7 +21,6 @@ import { connectPostgres, openPglite, type Sql } from './sql.js';
 export const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   "connect-src 'self'",
-  // A photo shows from the bytes the page decrypted.
   "img-src 'self' data: blob:",
   "style-src 'self' 'unsafe-inline'",
   "script-src 'self'",
@@ -35,16 +34,11 @@ export const CONTENT_SECURITY_POLICY = [
 export interface WebChatApp {
   app: express.Express;
   inviteCode: string;
-  /** Raw database access, for tests and maintenance scripts. */
   sql: Sql;
-  /** Polls every connected GitHub account that is due. server/index.ts runs it on a timer. */
   pollGithub(): Promise<number>;
   githubConfigured: boolean;
-  /** Looks at the front of each landing line (R-112), as at `now`. server/index.ts runs it on a timer. */
   landPulls(now?: number): Promise<void>;
-  /** Rings the unread urgent messages again. server/index.ts runs it on a timer. */
   ringUrgent(): Promise<number>;
-  /** Ends the streams of `GET /api/events`, which would keep a stopping server open. server/index.ts calls it first. */
   endStreams(): void;
   close(): Promise<void>;
 }
@@ -54,12 +48,6 @@ async function connect(config: Config): Promise<Sql> {
   return connectPostgres({ connectionString: config.databaseUrl, caCert: config.databaseCaCert });
 }
 
-/**
- * Names the build for the tabs. Without a name from the configuration, the built page and the
- * service worker stand in: the page's script tags carry the bundle hashes, so it changes with every
- * client build, and the worker is built apart from the bundles, so a change to it alone must change
- * the name too (K-36). Null with no built page, as in tests and in development without a build.
- */
 export function buildId(config: Pick<Config, 'build' | 'clientDir'>): string | null {
   if (config.build) return config.build;
   const indexPath = config.clientDir && path.join(config.clientDir, 'index.html');
@@ -70,7 +58,6 @@ export function buildId(config: Pick<Config, 'build' | 'clientDir'>): string | n
   return hash.digest('base64url').slice(0, 16);
 }
 
-/** Builds the Express app. It does not listen: server/index.ts does. */
 export async function createApp(config: Config): Promise<WebChatApp> {
   let rings: Rings | undefined;
   const sql = watchWrites(await connect(config), () => rings?.notify());
@@ -79,7 +66,6 @@ export async function createApp(config: Config): Promise<WebChatApp> {
   const build = buildId(config);
 
   const inviteCode = config.inviteCode ?? (await db.claimMeta('invite_code', randomInviteCode()));
-  // Mixed into every password key derivation, so keys from one deployment are useless on another.
   const kdfSalt = await db.claimMeta('kdf_salt', toBase64Url(randomBytes(16)));
 
   const bark = createBark(db, config);
@@ -109,16 +95,12 @@ export async function createApp(config: Config): Promise<WebChatApp> {
   // GitHub signs the webhook's exact bytes, so that route gets them unparsed. A pull request's
   // description alone can be 65,536 characters. The JSON parser below leaves a parsed body alone.
   app.use('/api/github/webhook', express.raw({ type: () => true, limit: '1mb' }));
-  // A self-hosted store's uploads are raw bytes, larger than any JSON body.
   if (files?.router) app.use('/api', files.router);
-  // Room for a project's wrapped channel keys and the longest encrypted message (D-011).
   app.use(
     '/api',
     express.json({ limit: '256kb' }),
     createApiRouter({ db, rings, push, bark, github, githubApp, land, files, config, inviteCode, kdfSalt }),
   );
-  // The body parser runs before the API router, so its errors never reach the router's handler.
-  // Answer them as JSON too, which the page can show, and without Express's stack-trace page.
   app.use('/api', (error: { status?: number; type?: string }, _req: Request, res: Response, _next: NextFunction) => {
     const status = error.status ?? 500;
     if (status >= 500) config.logger.error('API error', error);
@@ -134,7 +116,6 @@ export async function createApp(config: Config): Promise<WebChatApp> {
   const clientDir = config.clientDir;
   if (clientDir && fs.existsSync(path.join(clientDir, 'index.html'))) {
     const immutable = 'public, max-age=31536000, immutable';
-    // `npm run build` writes a .br and a .gz copy of each text bundle (scripts/compress.ts, D-180).
     // Brotli goes first even though Chrome lists gzip first. The list is read once, since every
     // deploy restarts the server.
     const assetsDir = path.join(clientDir, 'assets');
@@ -158,7 +139,6 @@ export async function createApp(config: Config): Promise<WebChatApp> {
     app.use(
       express.static(clientDir, {
         setHeaders(res, filePath) {
-          // Hashed bundles never change. The page and the service worker must always be re-checked.
           if (filePath.includes(`${path.sep}assets${path.sep}`)) {
             res.setHeader('Cache-Control', immutable);
           } else {

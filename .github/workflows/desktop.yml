@@ -1,9 +1,3 @@
-# Builds the desktop app (R-077) on each system, with the agent beside the app (D-224).
-# A release calls it with its tag and gets the installers and the update feed. Run by hand, it
-# builds the commit it is run on and keeps each system's installer on the run for 7 days, to try a
-# change before a release. That build takes the latest release's version from package.json, so its
-# updater offers nothing until a newer release ships.
-# Every system builds on GitHub's runners (D-137). Unsigned, so macOS and Windows warn on first open.
 name: desktop
 
 on:
@@ -17,7 +11,6 @@ on:
 
 jobs:
   build:
-    # A release goes on without its installers; a run by hand shows what failed.
     continue-on-error: ${{ inputs.tag != '' }}
     permissions:
       contents: write
@@ -26,8 +19,6 @@ jobs:
       matrix:
         runner: [macos-latest, ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.runner }}
-    # About 8 minutes on the slowest system, the Mac, which packs its archive for 5 of them; a hung
-    # build frees its runner (K-111).
     timeout-minutes: 20
     defaults:
       run:
@@ -44,8 +35,6 @@ jobs:
             package-lock.json
             desktop/package-lock.json
       - run: npm ci
-      # Another local account can neither block the agent's pipe nor reach it (K-98). The account
-      # and its password live only on this runner.
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -56,8 +45,6 @@ jobs:
           $env:WEBCHAT_OTHER_USER = "k98other"
           node --test --test-force-exit --import tsx test/pipe.test.ts
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      # The agent as one script, which the app runs on its own Electron (D-224). On Windows still the
-      # program with Node inside, built from the script and shipped in its place (K-151).
       - run: |
           npx vite build --config vite.agent.config.ts
           if [ "$RUNNER_OS" = Windows ]; then
@@ -74,8 +61,6 @@ jobs:
           version=${TAG#v}
           npx electron-builder --publish never -c.extraMetadata.version="${version:-$(node -p "require('../package.json').version")}"
           ls -l release
-      # The packaged agent answers as the app starts it on this system (`packagedAgent`), which no
-      # test on Node shows (D-224).
       - working-directory: desktop/release
         run: |
           version=$(node -p "require('../../package.json').version")
@@ -85,8 +70,6 @@ jobs:
             Windows) cd win*-unpacked && set -- resources/webchat-agent.exe ;;
           esac
           test "$(ELECTRON_RUN_AS_NODE=1 "$@" --version)" = "$version"
-      # What the install line downloads on macOS, named as the DMG: xz packs the whole app as one
-      # stream, to half the DMG's size (D-224).
       - if: runner.os == 'macOS'
         working-directory: desktop/release
         run: |
