@@ -3172,9 +3172,8 @@ box picks the team. Connect agent, Agent settings and New project are in the gea
 sidebar's head, which has no bell, since Waiting for you lists those sessions. Its status line shows
 only while the agent is not online. A folder's Disconnect is in the box's folder picker. Why: the folding tree grew without end and mixed finished sessions with live ones,
 and a scope menu as the title looked like the team switcher but only filtered. Cost: with many
-teams, the Working and Done groups mix them, told apart only by the tile. Nobody can settle a
-session early.
-Instead of: a Settle button, which needs a signed note that every page would have to read.
+teams, the Working and Done groups mix them, told apart only by the tile. D-253 adds a Settle
+button.
 
 ### D-220: A release job stuck in the queue gets its run cancelled and rerun
 
@@ -3677,3 +3676,19 @@ a million cells of LCS. Why: a one-word change in a ten-line edit showed ten red
 lines with no place in the file, and the cut hid the change. Cost: an edit shows once it lands, a
 failed one shows its texts as before, and an edit cut at 4,000 characters counts only its rows.
 Instead of: finding the line in the file at the tool call, which races the edit itself.
+
+### D-253: The owner settles or unsettles a session from its sidebar row
+
+Status: Accepted 2026-12-20. It changes D-219, which ruled a Settle button out.
+
+A row in the Coding agents sidebar ends in Settle, or in Unsettle in the Settled group; Working rows
+have neither. With a pointer it shows only while the pointer is over the row, or a key focuses it. A
+touch screen has no hover, so the button sits under the row, and a swipe left slides the row off it;
+a swipe right puts it back. It sends the owner's signed `dismissed` note, which a proposal's Dismiss
+also sends; Unsettle adds `undo`. `threadsOf` keeps the newest note as `settle`, and `threadGroup`
+lets it decide Settled until a newer turn, such as a reply, comes after it. An unsettled session
+stays out of Settled after its day ends or its pull request merges. The agent ignores the note. Why:
+finished sessions piled up in Done for a day, and an early settle needs a way back. Cost: a phone's
+button is hidden until a swipe, which nothing on screen tells.
+Instead of: a new content field, which would need its own reader when `dismissed` says the same;
+the button always shown on a touch screen, which crowds every row.

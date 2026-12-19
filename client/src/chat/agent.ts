@@ -102,6 +102,10 @@ export function noteDismissed(conversationId: number, to: string, title: string)
   return sendContent(conversationId, { text: `Dismissed the proposal ${title}.`, dismissed: { to } }, false);
 }
 
+export function noteSettled(conversationId: number, to: string, title: string, on: boolean) {
+  return sendContent(conversationId, { text: `${on ? 'Settled' : 'Unsettled'} ${title}.`, dismissed: { to, ...(!on && { undo: true as const }) } }, false);
+}
+
 export async function noteLink(agentId: number, workspace: string, team: number, on: boolean, text: string) {
   await sendContent(await startDirectChat(agentId), { text, link: { workspace, team, on } }, false);
 }

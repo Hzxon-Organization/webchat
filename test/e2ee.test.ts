@@ -199,6 +199,8 @@ describe('end-to-end encryption', () => {
     const dismissal = { text: 'Dismissed the proposal Bug.', dismissed: { to: 'p1' } };
     const plainMeta = { ...meta, kind: undefined };
     assert.deepEqual(await decryptContent(key, alice.identity.publicKeys.sign, plainMeta, await encryptMessage(key, keyId, alice.identity.signPrivate, plainMeta, dismissal)), dismissal);
+    const unsettle = { text: 'Unsettled Bug.', dismissed: { to: 'p1', undo: true as const } };
+    assert.deepEqual(await decryptContent(key, alice.identity.publicKeys.sign, plainMeta, await encryptMessage(key, keyId, alice.identity.signPrivate, plainMeta, unsettle)), unsettle);
     const link = { text: 'Connect notes to Techno', link: { workspace: '0123456789abcdef', team: 3, on: true } };
     assert.deepEqual(await decryptContent(key, alice.identity.publicKeys.sign, plainMeta, await encryptMessage(key, keyId, alice.identity.signPrivate, plainMeta, link)), link);
     const use = { text: 'Use the skill report of Techno', use: { team: 3, skill: 'abcdefghijk', on: true } };

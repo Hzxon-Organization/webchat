@@ -231,6 +231,24 @@ describe('Conversations with an agent in client/src/agents.ts (D-102, D-103)', (
     assert.deepEqual(waiting(propose('d1', { kind: 'K', title: 'Bug' }), propose('d2', { kind: 'K', title: ' bug ' }), propose('d3', { kind: 'R', title: 'Bug' })).sort(), ['d2', 'd3'], 'a copy with the same kind and title');
   });
 
+  test("the owner's note settles or unsettles a session, until a newer turn (D-253)", () => {
+    const note = (senderId: number, to: string, undo = false) => ({ ...say(senderId, {}), prompt: null, dismissed: { to, ...(undo && { undo }) } });
+    const prompt = say(ME, { kind: 'prompt', sentAt: 1 }, 'q1');
+    const answer = say(AGENT, { kind: 'answer', to: 'q1' });
+    const group = (...messages: object[]) => threadGroup(threadsOf(messages, ME, AGENT, {}, 100)[0], false);
+    assert.equal(group(prompt, answer, note(ME, 'q1')), 'settled');
+    assert.equal(group(prompt, answer, note(AGENT, 'q1')), 'done', 'only the owner settles');
+    assert.equal(group(prompt, answer, note(ME, 'q1'), note(ME, 'q1', true)), 'done', 'the newest note wins');
+    assert.equal(group(prompt, answer, note(ME, 'q1'), say(ME, { kind: 'reply', to: 'q1', sentAt: 2 })), 'working', 'a reply opens it again');
+    const old = threadsOf([prompt, answer, note(ME, 'q1', true)], ME, AGENT, {}, 100 + THREAD_TTL_MS)[0];
+    assert.deepEqual([old.state, threadGroup(old, true)], ['ended', 'done'], 'unsettling outlasts its end and a merged pull request');
+    const ask = { ...say(AGENT, {}, 'a1'), prompt: null, permit: { kind: 'question', to: 'q1' } };
+    assert.equal(group(prompt, ask, note(ME, 'q1')), 'settled', 'a session waiting for the owner settles too');
+    const request = { ...say(ME, {}, 'r1'), prompt: null, run: { kind: 'request', card: 'K-7', title: 'Sums', docId: 'd', section: 's', runtime: AGENT, repo: 'team/app', sentAt: 1, hash: 'h' } };
+    const failed = { ...say(AGENT, {}), prompt: null, run: { kind: 'failed', request: request.id } };
+    assert.equal(group(request, failed, note(ME, 'r1')), 'settled');
+  });
+
   test('a laptop that serves every folder takes a repository it has no folder of, and offers to clone it (R-036)', () => {
     const seat = { repo: 'team/app', online: true, lastSeen: 5, protocol: 2 };
     const agent = (extra: object) => ({ id: AGENT, online: true, lastSeen: 5, protocol: 2, agentRepos: [seat], ...extra });
