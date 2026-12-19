@@ -1225,13 +1225,13 @@ r.query` passes the text check. The token check sees only the routes the tests c
 
 ### D-092: The agent pushes each run's branch and opens its draft
 
-Status: Accepted 2026-11-05 in #100, proposed in #99, as an agent that runs inside Claude Code. Its runs moved to a background harness in #117, one process serves every folder since #131 (D-094), and the plugin stopped hosting in #209. Changed in #168 (R-042), #177 and #209 (R-058). Changed in #352: with its owner's own GitHub login (D-167). Changed in #478: its worktrees moved out of the owner's folder (K-113).
+Status: Accepted 2026-11-05 in #100, proposed in #99, as an agent that runs inside Claude Code. Its runs moved to a background harness in #117, one process serves every folder since #131 (D-094), and the plugin stopped hosting in #209. Changed in #168 (R-042), #177 and #209 (R-058). Changed in #352: with its owner's own GitHub login (D-167). Changed in #478: its worktrees moved out of the owner's folder (K-113). Changed in #632: a restack pushes a merge commit no bundle carried (D-256).
 
 The agent's `agent/plugin.ts` is the part that pushes: it keeps the agent's keys, works with its
 owner's own `gh` login (D-167), checks requests as D-089 says, has the runner add a worktree under
 `worktrees` in the agent's home, never inside the owner's folder, where Claude Code would load that
 folder's `CLAUDE.md` too, from whatever branch it is on (K-113), and pushes only that run's `agent/*` branch, from a
-bundle it accepted, never forced and with git hooks off. Its draft opens on an empty claim commit
+bundle it accepted or as a restack's merge (D-256), never forced and with git hooks off. Its draft opens on an empty claim commit
 before any code, and closes, keeping the branch, when the run fails (D-118). The model works in a
 harness the runner starts, in the owner's own setup (D-165). A draft gets three rounds of fixes for
 failed CI and conflicts, each a turn of the run's session, and a round for each review its owner
@@ -3709,7 +3709,7 @@ Instead of: a line on each poll with its time, which would send a message a minu
 
 ### D-255: An overlapping run stacks by itself unless the overlap is a shared contract
 
-Status: Accepted 2026-12-20 in #628, for R-8. It changes D-128.
+Status: Accepted 2026-12-20 in #628, for R-8. It changes D-128. Since #632 a landed parent restacks the draft (D-256).
 
 A card run whose files overlap a lower-numbered draft's stacks on it at once when no shared file is
 a contract: its body gains `Stacked on #N`, it merges that draft's branch and goes on. Its owner
@@ -3719,6 +3719,22 @@ the signed fields. A contract overlap keeps D-128's wait for the owners' wait, s
 stacks on one draft: it also goes after the drafts its parent names, and any other overlap waits.
 Why: most overlaps are small edits git merges cleanly, and a wait for a teammate's word held a
 two-minute card for hours. Cost: a stacked draft shows its parent's work and merges only after it.
-Until a restack runs by itself, or when the parent closes unmerged, its owner rebases it by hand.
+When the parent closes unmerged, or a restack conflicts, its owner rebases it by hand.
 Fold comes up only for a contract, and a path the list misses lets a contract change stack.
 Instead of: removing the gate, which lets two runs rewrite one contract at once.
+
+### D-256: A stacked draft restacks by a merge commit when its parent lands
+
+Status: Accepted 2026-12-20 in #632, for R-9. It changes D-092.
+
+When a finished card run's draft says `Stacked on #N` and #N merges, the agent restacks it with no
+owner's word. `goOn` keeps the parent's tip it took. `Keep.restack` builds, with `git merge-tree
+--merge-base` at the last parent commit the draft holds, the default branch plus the run's own
+changes, commits it on the draft's head and the default branch, and pushes a fast-forward, never
+forced. The diff then holds only the run's files. A conflict, or a parent closed unmerged, pushes
+nothing and tells the owner in a run note. Why: a rebase needs a forced push, which could drop a
+teammate's commits; a merge only adds a commit built from the accepted head and the default
+branch, as Land's update does (D-238). Cost: the keyholder pushes one commit no bundle carried, and
+the branch keeps the parent's commits under a merge, which the squash hides. It needs git 2.40, and
+a draft stacked before #632 kept no tip: either restacks nothing.
+Instead of: a forced push after `scripts/restack.sh`, which changes D-092.
