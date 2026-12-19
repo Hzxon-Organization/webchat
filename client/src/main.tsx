@@ -5,7 +5,7 @@ import { App } from './App';
 import { keystore } from './e2ee/keystore';
 import { registerServiceWorker } from './push';
 import './layers.css';
-import './colorMode';
+import './appearance';
 
 api.bootstrapEarly();
 keystore.open();

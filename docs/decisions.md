@@ -1094,9 +1094,9 @@ Docs. Status is wording, not a field, so an unknown status sorts with the open i
 
 ### D-083: A work tool's palette and type
 
-Status: Accepted 2026-11-04 in #77 (R-022), the first step of the rebrand. Changed in #252 for Astryx (D-129), which left in #388 (D-181). Changed in #254 to warm neutrals. Changed in #310: the icons follow the accent, and the chat's composer and bubbles have rounder corners (#295). Changed in #403: the frame's panes split by tone, not lines. Changed in #509 (K-94): a second corner token.
+Status: Accepted 2026-11-04 in #77 (R-022), the first step of the rebrand. Changed in #252 for Astryx (D-129), which left in #388 (D-181). Changed in #254 to warm neutrals. Changed in #310: the icons follow the accent, and the chat's composer and bubbles have rounder corners (#295). Changed in #403: the frame's panes split by tone, not lines. Changed in #509 (K-94): a second corner token. Changed in #617 (D-248): other accents on the device.
 
-One orange accent, `#c2410c` light and `#f97a3d` dark, on warm neutrals: off-white with a hint of
+One accent, orange unless Settings picks another (D-248), `#c2410c` light and `#f97a3d` dark, on warm neutrals: off-white with a hint of
 yellow, and a warm near black. Success has its own green, `--ok`. The sidebar sets `--panel`,
 `--panel-2` and `--hover`. Panels are flat, a 1px line with no shadow; only dialogs, toasts and the
 reaction tray cast one. Inside the app's frame, the sidebars and the pane meet without a line: the
@@ -3598,3 +3598,18 @@ holds Connect agent, Agent settings and New project, and there is no bell. Why: 
 owner and what just finished are the sessions they open first. Cost: Done has no heading of its own
 for waiting sessions, so only the icon and label tell them apart.
 Instead of: merging the groups in `threadGroup`, which tests and other callers read apart.
+
+### D-248: Appearance is set per device, in one Settings dialog
+
+Status: Accepted 2026-12-20 in #617, for R-124. It changes D-083's one accent.
+
+The account menu opens Settings: Appearance, Notifications and Account, and rows that open Agent
+settings and Pull request alerts. Appearance holds the theme, five accents, text size, density and
+reduce motion. `appearance.ts` keeps each choice in localStorage and sets it on `<html>` as a data
+attribute. An accent's rule in `base.css` matches any element, so a swatch shows its own accent.
+Font sizes are in `rem`, and Text size sets the root to 93.75% or 112.5%. Compact tightens the
+sidebar rows and message bubbles. Reduce motion cuts animations and transitions to 1ms, so their end
+events still fire. Why: the theme sat alone in a menu, and one place keeps settings findable as they
+grow. Cost: a choice does not follow the account to another device.
+Instead of: keeping them on the account, which needs a migration and a change to the sync
+fingerprint; and CSS `zoom` for text, which scales every box and the positions menus measure.

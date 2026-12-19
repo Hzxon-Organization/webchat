@@ -96,7 +96,7 @@
   .finePrint {
     margin: 0;
     color: var(--muted);
-    font-size: 12px;
+    font-size: 0.75rem;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
@@ -124,7 +124,7 @@
   }
 
   .head {
-    font-size: 14px;
+    font-size: 0.875rem;
   }
 
   .result {
@@ -133,7 +133,7 @@
     grid-template-columns: 22px minmax(0, 1fr);
     color: var(--muted);
     font-family: var(--mono);
-    font-size: 12px;
+    font-size: 0.75rem;
     line-height: 1.6;
   }
 

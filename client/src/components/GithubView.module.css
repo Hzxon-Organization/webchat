@@ -14,7 +14,7 @@
   .head h1 {
     flex: 1;
     margin: 0;
-    font-size: 15px;
+    font-size: 0.9375rem;
     font-weight: 600;
   }
 
@@ -40,7 +40,7 @@
     background: var(--card);
     color: var(--muted);
     font: inherit;
-    font-size: 12.5px;
+    font-size: 0.78125rem;
     text-align: left;
     cursor: pointer;
   }
@@ -64,7 +64,7 @@
 
   .signal strong {
     color: var(--tone);
-    font-size: 24px;
+    font-size: 1.5rem;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
     line-height: 1.1;
@@ -110,7 +110,7 @@
 
   .stations span span {
     color: var(--muted);
-    font-size: 11px;
+    font-size: 0.6875rem;
     font-weight: 600;
     text-align: center;
   }
@@ -130,7 +130,7 @@
     margin: 0;
     padding: 10px 16px;
     background: var(--lane);
-    font-size: 13.5px;
+    font-size: 0.84375rem;
     font-weight: 600;
   }
 
@@ -169,7 +169,7 @@
     display: flex;
     gap: 6px;
     color: var(--muted);
-    font-size: 12px;
+    font-size: 0.75rem;
     font-variant-numeric: tabular-nums;
   }
 
@@ -184,7 +184,7 @@
 
   .open strong {
     overflow: hidden;
-    font-size: 14px;
+    font-size: 0.875rem;
     font-weight: 600;
     line-height: 1.3;
     text-overflow: ellipsis;
@@ -198,7 +198,7 @@
 
   .says {
     color: var(--muted);
-    font-size: 12.5px;
+    font-size: 0.78125rem;
   }
 
   .says b {
@@ -349,7 +349,7 @@
     justify-content: flex-end;
     gap: 4px;
     color: var(--muted);
-    font-size: 12px;
+    font-size: 0.75rem;
     white-space: nowrap;
   }
 
@@ -371,7 +371,7 @@
     width: 22px;
     height: 22px;
     border-radius: 50%;
-    font-size: 10px;
+    font-size: 0.625rem;
     font-weight: 700;
   }
 
@@ -410,7 +410,7 @@
     background: transparent;
     color: var(--muted);
     font: inherit;
-    font-size: 13px;
+    font-size: 0.8125rem;
     cursor: pointer;
   }
 
@@ -419,7 +419,7 @@
     padding: 14px 16px;
     border-top: 1px solid var(--line);
     color: var(--muted);
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
 
   .empty {
@@ -449,7 +449,7 @@
     padding: 4px 12px calc(4px + env(safe-area-inset-bottom)) 16px;
     border-top: 1px solid var(--line);
     color: var(--muted);
-    font-size: 12.5px;
+    font-size: 0.78125rem;
   }
 
   .gap {
@@ -518,7 +518,7 @@
     }
 
     .head h1 {
-      font-size: 20px;
+      font-size: 1.25rem;
       white-space: nowrap;
     }
 
@@ -529,11 +529,11 @@
 
     .signal {
       padding: 8px;
-      font-size: 11.5px;
+      font-size: 0.71875rem;
     }
 
     .signal strong {
-      font-size: 20px;
+      font-size: 1.25rem;
     }
 
     .map {

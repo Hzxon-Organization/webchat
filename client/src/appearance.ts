@@ -1,0 +1,53 @@
+export const OPTIONS = {
+  theme: ['system', 'light', 'dark'],
+  accent: ['orange', 'rose', 'violet', 'blue', 'graphite'],
+  textSize: ['default', 'small', 'large'],
+  density: ['comfortable', 'compact'],
+  motion: ['system', 'reduce'],
+} as const;
+
+type Options = typeof OPTIONS;
+export type Appearance = { -readonly [K in keyof Options]: Options[K][number] };
+
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+const listeners = new Set<() => void>();
+
+function remembered<K extends keyof Options>(key: K): Appearance[K] {
+  const options: readonly string[] = OPTIONS[key];
+  try {
+    const value = localStorage.getItem(`webchat.${key}`);
+    if (value && options.includes(value)) return value as Appearance[K];
+  } catch {
+  }
+  return options[0] as Appearance[K];
+}
+
+let current = Object.fromEntries(Object.keys(OPTIONS).map((key) => [key, remembered(key as keyof Options)])) as Appearance;
+
+export const appearance = () => current;
+
+export const reducedMotion = () => current.motion === 'reduce' || matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+export function subscribeAppearance(listener: () => void) {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
+function apply() {
+  const theme = current.theme === 'system' ? (systemDark.matches ? 'dark' : 'light') : current.theme;
+  Object.assign(document.documentElement.dataset, { ...current, theme });
+  for (const listener of listeners) listener();
+}
+
+export function setAppearance<K extends keyof Options>(key: K, value: Appearance[K]) {
+  current = { ...current, [key]: value };
+  try {
+    if (value === OPTIONS[key][0]) localStorage.removeItem(`webchat.${key}`);
+    else localStorage.setItem(`webchat.${key}`, value);
+  } catch {
+  }
+  apply();
+}
+
+systemDark.addEventListener('change', apply);
+apply();

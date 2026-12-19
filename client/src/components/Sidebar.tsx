@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ProjectDTO } from '../../../shared/types';
 import { agentOf, proposalsWaiting, useAgentThreads } from '../agents';
 import { notificationWarning, shownWarning } from '../banner';
 import { boardDocs } from '../board';
-import { colorChoice, setColorChoice, subscribeColorMode, type ColorChoice } from '../colorMode';
-import { deleteAccount, deleteChannel, openConversation, previewText, signOut } from '../chat';
+import { deleteChannel, openConversation, previewText, signOut } from '../chat';
 import { deleteDoc } from '../docs';
 import { linkedPulls, useLinkedRepos } from '../linkedRepos';
 import type { ChatConversation, ChatDoc } from '../e2ee/keyring';
@@ -24,7 +23,7 @@ import {
   type State,
 } from '../store';
 import { Banner } from '../ui/Banner';
-import { Menu, MenuDivider, MenuGroup, MenuItem, MenuRadioGroup, MenuRadioItem } from '../ui/Menu';
+import { Menu, MenuDivider, MenuGroup, MenuItem } from '../ui/Menu';
 import { Avatar, ProjectTile } from './Avatar';
 import { pickInTabs, showRoute, teamRoute } from './Tabs';
 import { ContextDialog } from './ContextDialog';
@@ -56,6 +55,7 @@ import {
 import { receiptState } from './receipts';
 import styles from './Sidebar.module.css';
 import { confirmAction } from './ConfirmHost';
+import type { SettingsSection } from './SettingsDialog';
 
 interface SidebarProps {
   onNewChat: () => void;
@@ -66,7 +66,7 @@ interface SidebarProps {
   onRepos: (projectId: number) => void;
   onNewDoc: (projectId: number) => void;
   onRenameDoc: (doc: ChatDoc) => void;
-  onNotifications: () => void;
+  onSettings: (section: SettingsSection) => void;
 }
 
 const unreadIn = (tab: SidebarTab) => (s: State) =>
@@ -117,7 +117,7 @@ const CheckMark = () => (
   </svg>
 );
 
-export function Rail({ onNotifications }: { onNotifications: () => void }) {
+export function Rail({ onSettings }: { onSettings: (section: SettingsSection) => void }) {
   const tab = useAppState((s) => s.tab);
   const agentsOpen = useAppState((s) => s.agentsOpen);
   const chatsDot = useAppState(unreadIn('chats')) > 0;
@@ -154,7 +154,7 @@ export function Rail({ onNotifications }: { onNotifications: () => void }) {
         dot={agentsDot && 'warn'}
         onClick={() => actions.setAgentsOpen(true)}
       />
-      <AccountMenu className="rail-account" onNotifications={onNotifications} />
+      <AccountMenu className="rail-account" onSettings={onSettings} />
     </nav>
   );
 }
@@ -172,32 +172,10 @@ function RailItem(props: { label: string; icon: ReactNode; current: boolean; dot
   );
 }
 
-function AccountMenu({ className, onNotifications }: { className: string; onNotifications: () => void }) {
+function AccountMenu({ className, onSettings }: { className: string; onSettings: (section: SettingsSection) => void }) {
   const me = useAppState((s) => s.me);
   const alertsReady = useAppState((s) => s.push?.permission === 'granted');
-  const theme = useSyncExternalStore(subscribeColorMode, colorChoice);
   if (!me) return null;
-
-  async function removeAccount() {
-    const warning = 'You leave every team and group, your direct chats are deleted for both people, and your username is freed.';
-    if (
-      !(await confirmAction({
-        title: 'Delete your account?',
-        body: `${warning} This cannot be undone.`,
-        confirmLabel: 'Delete account',
-      }))
-    )
-      return;
-    try {
-      await deleteAccount();
-    } catch (err) {
-      actions.addToast({
-        conversationId: null,
-        title: 'Delete account',
-        body: (err as Error).message,
-      });
-    }
-  }
 
   return (
     <Menu
@@ -210,20 +188,11 @@ function AccountMenu({ className, onNotifications }: { className: string; onNoti
       )}
     >
       <MenuGroup title={`${me.displayName} · @${me.username}`}>
-        <MenuItem label="Notifications" icon={<BellIcon />} onClick={onNotifications} />
-      </MenuGroup>
-      <MenuDivider />
-      <MenuGroup title="Theme">
-        <MenuRadioGroup label="Theme" value={theme} onChange={(value) => setColorChoice(value as ColorChoice)}>
-          <MenuRadioItem value="system" label="System" />
-          <MenuRadioItem value="light" label="Light" />
-          <MenuRadioItem value="dark" label="Dark" />
-        </MenuRadioGroup>
+        <MenuItem label="Settings" icon={<GearIcon />} onClick={() => onSettings('appearance')} />
+        <MenuItem label="Notifications" icon={<BellIcon />} onClick={() => onSettings('notifications')} />
       </MenuGroup>
       <MenuDivider />
       <MenuItem label="Sign out" icon={<LogoutIcon />} onClick={() => void signOut()} />
-      <MenuDivider />
-      <MenuItem label="Delete account" destructive icon={<TrashIcon />} onClick={() => void removeAccount()} />
     </Menu>
   );
 }
@@ -277,7 +246,7 @@ export function Sidebar(props: SidebarProps) {
   const banners = (
     <>
       {!connected && <Banner status="info" container="section" title="Connecting…" />}
-      <AlertSetupBanner onOpen={props.onNotifications} />
+      <AlertSetupBanner onOpen={() => props.onSettings('notifications')} />
     </>
   );
 
@@ -305,7 +274,7 @@ const SearchButton = ({ label, onClick }: { label: string; onClick: () => void }
   </button>
 );
 
-function ChatsSide({ query, search, banners, onSearch, onNewChat, onNotifications }: SideProps) {
+function ChatsSide({ query, search, banners, onSearch, onNewChat, onSettings }: SideProps) {
   const me = useAppState((s) => s.me);
   const conversations = useAppState((s) => s.conversations);
   const users = useAppState((s) => s.users);
@@ -327,7 +296,7 @@ function ChatsSide({ query, search, banners, onSearch, onNewChat, onNotification
         <button type="button" className="btn btn-icon" aria-label="New chat" title="New chat" onClick={onNewChat}>
           <NewChatIcon width={18} height={18} />
         </button>
-        <AccountMenu className="phone-account" onNotifications={onNotifications} />
+        <AccountMenu className="phone-account" onSettings={onSettings} />
       </header>
       {banners}
       {search}

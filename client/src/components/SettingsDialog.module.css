@@ -1,0 +1,136 @@
+@layer app {
+  .frame {
+    display: grid;
+    grid-template-columns: 184px minmax(0, 1fr);
+    min-height: min(480px, 70dvh);
+  }
+
+  .nav,
+  .others {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .nav {
+    padding: 12px;
+    background: var(--panel-2);
+  }
+
+  .others {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+  }
+
+  .tab {
+    flex: none;
+    padding: 7px 10px;
+    border: 0;
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--muted);
+    font-weight: 500;
+    text-align: left;
+  }
+
+  .tab[aria-current] {
+    background: var(--hover);
+    color: var(--text);
+  }
+
+  @media (hover: hover) {
+    .tab:hover {
+      color: var(--text);
+    }
+  }
+
+  .pane {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0;
+    padding: 16px 20px 20px;
+  }
+
+  .setting {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+  }
+
+  .text {
+    display: grid;
+    flex: 1 1 180px;
+    gap: 2px;
+  }
+
+  .label {
+    font-weight: 500;
+  }
+
+  .description {
+    color: var(--muted);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+  }
+
+  .swatches {
+    display: flex;
+    gap: 12px;
+    padding: 4px;
+  }
+
+  .swatch {
+    position: relative;
+    display: flex;
+    cursor: pointer;
+  }
+
+  .dot {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  input:checked + .dot {
+    box-shadow:
+      0 0 0 2px var(--panel),
+      0 0 0 4px var(--accent);
+  }
+
+  input:focus-visible + .dot {
+    outline: 2px solid var(--text);
+    outline-offset: 5px;
+  }
+
+  @media (max-width: 600px) {
+    .frame {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto 1fr;
+    }
+
+    .nav,
+    .others {
+      flex-direction: row;
+    }
+
+    .nav {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      padding: 8px 12px;
+      overflow-x: auto;
+    }
+
+    .others {
+      margin: 0 0 0 6px;
+      padding: 0 0 0 6px;
+      border-top: 0;
+      border-left: 1px solid var(--line);
+    }
+  }
+}

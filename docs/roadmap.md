@@ -20,21 +20,6 @@ Done when a page that receives a new GitHub card, or a run's report that its dra
 closed or was reverted, refreshes its pull requests at once, the way the refresh button does. Other
 changes, such as reviews and checks on a repository no team links, still wait for the timer.
 
-### R-124: Settings, with appearance options
-
-Status: Running.
-
-Why: the only preferences are a theme radio in the account menu and Notifications in a dialog of
-its own. Students who work long hours want another accent, bigger text or a denser list, and
-nothing gathers these in one place.
-
-What: the account menu opens one Settings dialog with Appearance, Notifications and Account, and
-rows that open Agent settings and Pull request alerts. Appearance holds the theme, an accent, text
-size, density and reduce motion. They stay on the device, as the theme does today.
-
-Done when every option applies at once and survives a reload, the default look is unchanged, and
-the dialog works at desktop width and at 375 pixels, in light and dark mode.
-
 ## Ready
 
 ### R-014: Cards for pasted pull request links
