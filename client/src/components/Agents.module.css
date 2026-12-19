@@ -22,6 +22,52 @@
     cursor: pointer;
   }
 
+  .settleRow {
+    position: relative;
+  }
+
+  .settleRow > :last-child {
+    position: absolute;
+    inset-block: 0;
+    right: 4px;
+    margin-block: auto;
+  }
+
+  @media (hover: hover) {
+    .settleRow > :first-child {
+      padding-right: 40px;
+    }
+
+    .settleRow > :last-child {
+      z-index: 1;
+    }
+
+    .settleRow:not(:hover, :has(:focus-visible)) > :last-child {
+      opacity: 0;
+    }
+  }
+
+  @media (hover: none) {
+    .settleRow {
+      overflow: hidden;
+    }
+
+    .settleRow > :first-child {
+      position: relative;
+      z-index: 1;
+      touch-action: pan-y;
+      transition: transform 0.2s ease;
+    }
+
+    .settleRow > :first-child:not([aria-current]) {
+      background: var(--sidebar);
+    }
+
+    .settleRow[data-swiped] > :first-child {
+      transform: translateX(-44px);
+    }
+  }
+
   .settled > span {
     flex: 1;
   }

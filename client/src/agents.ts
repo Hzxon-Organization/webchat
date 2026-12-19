@@ -26,6 +26,7 @@ export interface Thread {
   steps?: Array<{ id: number; at: number; events: SessionEventDTO[] }>;
   about?: SessionAboutDTO;
   code?: string;
+  settle?: { on: boolean; at: number };
 }
 
 export const THREAD_STATE: Record<Thread['state'], { label: string; tone: Tone }> = {
@@ -44,10 +45,12 @@ export const THREAD_STATE: Record<Thread['state'], { label: string; tone: Tone }
   asking: { label: 'Asking you', tone: 'warn' },
 };
 
-export function threadGroup(thread: Pick<Thread, 'state'>, merged: boolean): 'waiting' | 'working' | 'done' | 'settled' {
+export function threadGroup(thread: Pick<Thread, 'state' | 'last' | 'settle'>, merged: boolean): 'waiting' | 'working' | 'done' | 'settled' {
   const { state } = thread;
+  const settled = thread.settle && thread.settle.at >= thread.last ? thread.settle.on : undefined;
+  if (settled) return 'settled';
   if (state === 'asking' || state === 'waiting' || state === 'planned') return 'waiting';
-  if (merged || state === 'ended' || state === 'done' || state === 'stale') return 'settled';
+  if (settled === undefined && (merged || state === 'ended' || state === 'done' || state === 'stale')) return 'settled';
   return state === 'working' ? 'working' : 'done';
 }
 
@@ -163,7 +166,8 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
     }
     if (message.dismissed && message.senderId === meId) {
       const thread = threads.get(message.dismissed.to);
-      if (thread?.kind === 'proposal' && thread.state === 'draft') thread.state = 'ended';
+      if (thread) thread.settle = { on: !message.dismissed.undo, at: message.createdAt };
+      if (thread?.kind === 'proposal' && thread.state === 'draft' && !message.dismissed.undo) thread.state = 'ended';
       continue;
     }
     if (message.board?.kind === 'proposal') {

@@ -320,7 +320,7 @@ export interface MessageContent {
   run?: RunDTO;
   prompt?: PromptDTO;
   added?: { to: string; draft: string; card: string };
-  dismissed?: { to: string };
+  dismissed?: { to: string; undo?: true };
   link?: { workspace: string; team: number; on: boolean };
   use?: { team: number; skill: string; on: boolean };
   forget?: { repo?: string; workspace?: string; sentAt: number };
@@ -874,7 +874,7 @@ function readContent(value: unknown): MessageContent {
   const [to, draft, card] = [short(raw.added?.to, 64), short(raw.added?.draft, 64), short(raw.added?.card, 16)];
   if (to && draft && card) content.added = { to, draft, card };
   const dismissed = short(raw.dismissed?.to, 64);
-  if (dismissed) content.dismissed = { to: dismissed };
+  if (dismissed) content.dismissed = { to: dismissed, ...(raw.dismissed?.undo === true && { undo: true }) };
   const link = raw.link;
   if (typeof link?.workspace === 'string' && WORKSPACE_ID.test(link.workspace) && isId(link.team) && typeof link.on === 'boolean') content.link = { workspace: link.workspace, team: link.team, on: link.on };
   const use = raw.use;
