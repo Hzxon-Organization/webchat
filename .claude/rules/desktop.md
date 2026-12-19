@@ -46,3 +46,4 @@ docs/decisions.md that explains it.
 - On macOS the app never updates through Squirrel.Mac and never loads `electron-updater`, which holds 4 MB: it reads the newest version from the release's `latest-mac.yml` (`feedVersion`), and Check for Updates… runs the release's `install-desktop.sh`, which installs only into ~/Applications (D-183, D-231, K-99).
 - Electron's Node reaches a Unix socket only by a path of at most 104 bytes, to listen or to connect, so with a longer one the app's own agent never starts and the repository's, on Node 26, is never heard: `socketProblem` in `policy.ts` says so at start, since the channel retries in silence.
 - On macOS the window has no title bar: the page draws it when the bridge says `titleBar`, and any page the window shows keeps a 40-pixel strip that drags it (D-186).
+- Every window opens on the primary display's work area, never a saved size; one built to show plays the splash over its page until the page loads (D-250).

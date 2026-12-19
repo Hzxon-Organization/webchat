@@ -3644,3 +3644,17 @@ and badge PNGs, and the desktop app takes `icon-512.png`. The W is the letter of
 agentic software work, and the chat bubble no longer said that. Cost: the red is the logo's own,
 not the interface accent, and below 32 px the reticle fades. A dev dependency renders the icons.
 Instead of: a flat redraw that the old hand-written rasterizer could fill, which lost the sketch.
+### D-250: The desktop window opens across the screen behind an ASCII warp jump
+
+Status: Accepted 2026-12-20 in #618.
+
+The window opens on the primary display's work area, every time, so it spans the screen's width
+without going full screen; the app no longer keeps the size it closed at. A window built to show
+lays `splashPage` from `desktop/splash.ts` over the page in a `WebContentsView`, while the page
+loads under it. ASCII stars stretch into streaks as the warp starts, the chat bubble's dots shoot
+in from the edges, and it turns orange by 1.05 s. The warp runs until the page has loaded; then
+`leave()` brakes it and fades the splash in 0.45 s. A hidden window gets none, and Reduce Motion
+shows the still logo. Why: the owner wants the start to feel fast; a slow gather and a storm with
+flashes were dropped. Cost: every visible start shows the page at least 1.5 s after it opens, and
+the splash draws in a second renderer while the page loads.
+Instead of: a splash window of its own, which would open and close a second window.
