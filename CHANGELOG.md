@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.35.9](https://github.com/Hzxon-Organization/webchat/compare/v0.35.8...v0.35.9) (2026-12-19)
+
+
+### Features
+
+* **agents:** Give each session a short code ([#610](https://github.com/Hzxon-Organization/webchat/issues/610)) ([0e9b114](https://github.com/Hzxon-Organization/webchat/commit/0e9b1143fd1f4acb779a71ab34f2a7433ba80a40))
+* **agents:** Show answers once in a calmer pane ([#603](https://github.com/Hzxon-Organization/webchat/issues/603)) ([b12fdd2](https://github.com/Hzxon-Organization/webchat/commit/b12fdd2805bc48fb88bcdb91a7ce4c3d44affa54))
+* **agents:** Stream steps in a calmer agents pane ([#611](https://github.com/Hzxon-Organization/webchat/issues/611)) ([2eda77d](https://github.com/Hzxon-Organization/webchat/commit/2eda77d687bb7b9f73e4247f4d2bd4867956741c))
+* **board:** Let a card name what it changes ([#595](https://github.com/Hzxon-Organization/webchat/issues/595)) ([f9fb2fd](https://github.com/Hzxon-Organization/webchat/commit/f9fb2fdabd91efd0f919e5618cc5a2cc17c76040))
+* **board:** Offer one step at a time in a card ([#605](https://github.com/Hzxon-Organization/webchat/issues/605)) ([ec5e004](https://github.com/Hzxon-Organization/webchat/commit/ec5e004b5ee8f4cb60e3be0d10931407cced7bd1))
+* **chat:** Show each place in the chat pane once ([#607](https://github.com/Hzxon-Organization/webchat/issues/607)) ([161f57f](https://github.com/Hzxon-Organization/webchat/commit/161f57f4f1b52bbea2f9d22a930a3ab6a8447874))
+* **desktop:** Drag, reopen and overflow tabs ([#602](https://github.com/Hzxon-Organization/webchat/issues/602)) ([251db1a](https://github.com/Hzxon-Organization/webchat/commit/251db1a1cdeaeb2286915ca56fa2ace0559226fd))
+* **desktop:** Open a tab from a launcher bar ([#601](https://github.com/Hzxon-Organization/webchat/issues/601)) ([918ea9b](https://github.com/Hzxon-Organization/webchat/commit/918ea9bfce92f963f2de2d33a06310f9873da765))
+* **desktop:** Open teams and sessions in tabs ([#598](https://github.com/Hzxon-Organization/webchat/issues/598)) ([b6c2c6c](https://github.com/Hzxon-Organization/webchat/commit/b6c2c6c0846295202c2f23d402eb0816c4414d3e))
+* **desktop:** Start a session from the launcher ([#609](https://github.com/Hzxon-Organization/webchat/issues/609)) ([f8b3ee3](https://github.com/Hzxon-Organization/webchat/commit/f8b3ee3aa933f96fa19335bd0c2c2df189e0491f))
+* **github:** Show pull requests as a transit map ([#599](https://github.com/Hzxon-Organization/webchat/issues/599)) ([8479339](https://github.com/Hzxon-Organization/webchat/commit/8479339c9aabdf1e118d582bae004e44dd84e7fb))
+* **projects:** Open board and pull requests by key ([#608](https://github.com/Hzxon-Organization/webchat/issues/608)) ([d460e3b](https://github.com/Hzxon-Organization/webchat/commit/d460e3bfd4486c004f591e784d2d352bea696bd8))
+
+
+### Bug Fixes
+
+* **board:** Hide a check summary the form outgrew ([#597](https://github.com/Hzxon-Organization/webchat/issues/597)) ([a47fdc4](https://github.com/Hzxon-Organization/webchat/commit/a47fdc474a254f411cef2a72b0cfd11de012ced4))
+* **desktop:** Override semver to 7.8.6 for ReDoS ([#604](https://github.com/Hzxon-Organization/webchat/issues/604)) ([20af3b8](https://github.com/Hzxon-Organization/webchat/commit/20af3b83add4c83d2bf0d18cfe68d2fccb1d7353))
+* **github:** Drop words the transit map repeats ([#606](https://github.com/Hzxon-Organization/webchat/issues/606)) ([5a214ba](https://github.com/Hzxon-Organization/webchat/commit/5a214baf08d4db12abb3deb2a956a97e770c3a64))
+
 ## [0.35.8](https://github.com/Hzxon-Organization/webchat/compare/v0.35.7...v0.35.8) (2026-12-18)
 
 
