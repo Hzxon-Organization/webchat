@@ -57,6 +57,7 @@ export interface State {
   agentsOpen: boolean;
   agentThread: string | null;
   agentBrief: { projectId: number; docId: string; section: string } | null;
+  agentStart: (Start & { send?: string; n: number }) | null;
   newCard: { projectId: number; kind: 'R' | 'K' | 'D'; session: string } | null;
   live: Record<string, { events: SessionEventDTO[]; text?: string; thinking?: boolean }>;
 }
@@ -92,6 +93,7 @@ const initialState: State = {
   agentsOpen: false,
   agentThread: null,
   agentBrief: null,
+  agentStart: null,
   newCard: null,
   live: {},
 };
@@ -186,6 +188,10 @@ function withoutChats(current: State, gone: Set<number>): State {
 
 let localEdits = 0;
 export const localEditCount = () => localEdits;
+
+export type Start = { project?: number; repo?: string; agent?: number };
+
+let starts = 0;
 
 const show = (s: State, pane: Partial<State>): State => ({ ...s, activeId: null, githubOpen: null, docOpen: null, boardOpen: null, agentsOpen: false, ...pane });
 
@@ -389,9 +395,12 @@ export const actions = {
   setGithubPull: (githubPull: PullRef | null) => store.set((s) => ({ ...s, githubPull })),
 
   setAgentsOpen: (open: boolean, agentThread: string | null = null) =>
-    store.set((s) => (open ? show(s, { agentsOpen: true, agentThread, agentBrief: null }) : { ...s, agentsOpen: false })),
+    store.set((s) => (open ? show(s, { agentsOpen: true, agentThread, agentBrief: null, agentStart: null }) : { ...s, agentsOpen: false })),
 
-  openBrief: (agentBrief: NonNullable<State['agentBrief']>) => store.set((s) => show(s, { agentsOpen: true, agentThread: null, agentBrief })),
+  openBrief: (agentBrief: NonNullable<State['agentBrief']>) => store.set((s) => show(s, { agentsOpen: true, agentThread: null, agentBrief, agentStart: null })),
+
+  startSession: (start: Start = {}, send?: string) =>
+    store.set((s) => show(s, { agentsOpen: true, agentThread: null, agentBrief: null, agentStart: { ...start, send, n: ++starts } })),
 
   openNewCard: (newCard: State['newCard']) =>
     store.set((s) => (newCard ? show(s, { boardOpen: newCard.projectId, boardCard: null, tab: 'projects', newCard }) : { ...s, newCard })),

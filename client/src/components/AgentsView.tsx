@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { asksAnywhere, listsSessions, takesFiles, TERMINAL, type UserDTO } from '../../../shared/types';
 import {
   asleep,
@@ -23,11 +23,11 @@ import {
   sessionCodes,
   type Thread,
 } from '../agents';
-import { askAgent, loadChat, loadOlder, noteLink } from '../chat';
+import { askAgent, loadChat, loadOlder, noteLink, saveDraft } from '../chat';
 import type { ChatConversation } from '../e2ee/keyring';
 import type { Attachment } from '../files';
 import { useLinkedRepos } from '../linkedRepos';
-import { actions, useAppState } from '../store';
+import { actions, useAppState, type Start } from '../store';
 import { Banner } from '../ui/Banner';
 import { IconButton } from '../ui/IconButton';
 import { BackIcon, BellIcon, CloseIcon, FolderIcon, NewChatIcon, PanelRightIcon, PlusIcon, SearchIcon, UsersIcon, DownIcon, BoardIcon, CardIcon } from './icons';
@@ -61,12 +61,7 @@ export function AgentsView() {
   const spaces = useWorkspaces(agents);
   const thread = threads.find((t) => t.root === open);
   const [dialog, setDialog] = useState<'connect' | 'settings' | null>(null);
-  const [composing, setComposing] = useState(false);
-  const [start, setStart] = useState<Start>({});
-  const [opened, setOpened] = useState(0);
-  useEffect(() => {
-    if (open || brief) setComposing(false);
-  }, [open, brief]);
+  const begun = useAppState((s) => s.agentStart);
   const agentOf = (t: Thread) => agents.find((a) => conversations[t.conversationId]?.members.some((m) => m.userId === a.id));
   const seatOf = (t: Thread) => {
     const agent = agentOf(t);
@@ -78,11 +73,8 @@ export function AgentsView() {
     for (const id of ids.split(',').filter(Boolean)) void loadChat(Number(id));
   }, [ids]);
 
-  const back = () => {
-    setComposing(false);
-    actions.setAgentsOpen(true);
-  };
-  const shown = thread ? 'thread' : brief ? 'brief' : composing ? 'new' : null;
+  const back = () => actions.setAgentsOpen(true);
+  const shown = thread ? 'thread' : brief ? 'brief' : begun ? 'new' : null;
   const [width, setWidth] = useState(300);
   const docs = useAppState((s) => s.docs);
   const narrow = useNarrow();
@@ -112,12 +104,7 @@ export function AgentsView() {
         chats={chats}
         agents={agents}
         selected={thread?.root ?? (brief ? '' : 'new')}
-        onNew={(at = {}) => {
-          setStart(at);
-          setOpened((n) => n + 1);
-          actions.setAgentsOpen(true);
-          setComposing(true);
-        }}
+        onNew={(at) => actions.startSession(at)}
         onConnect={() => setDialog('connect')}
         onSettings={() => setDialog('settings')}
       />
@@ -183,7 +170,7 @@ export function AgentsView() {
             </button>
           </div>
         ) : (
-          <NewChat key={opened} start={start} threads={threads} spaces={spaces} onClose={back} />
+          <NewChat key={begun?.n ?? 0} start={begun ?? {}} send={begun?.send} threads={threads} spaces={spaces} onClose={back} />
         )}
       </div>
       {dialog === 'connect' && <AgentDialog onClose={() => setDialog(null)} />}
@@ -499,14 +486,12 @@ function AgentsSidebar({
   );
 }
 
-type Start = { project?: number; repo?: string; agent?: number };
-
 function greeting() {
   const hour = new Date().getHours();
   return hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 }
 
-function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: Thread[]; spaces: Spaces; onClose: () => void }) {
+function NewChat({ start, send, threads, spaces, onClose }: { start: Start; send?: string; threads: Thread[]; spaces: Spaces; onClose: () => void }) {
   const users = useAppState((s) => s.users);
   const meId = useAppState((s) => s.me?.id);
   const myName = useAppState((s) => s.me?.displayName);
@@ -590,6 +575,14 @@ function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: T
     }
   }
 
+  const first = useRef(send);
+  useEffect(() => {
+    const text = first.current;
+    if (!text || loading || (!blocked && !harness)) return;
+    first.current = undefined;
+    if (!blocked) void ask(text, []).then(() => saveDraft('agents:ask', ''), () => undefined);
+  }, [harness, blocked, loading]);
+
   const modelButton = button && <ModelButton up {...button} />;
   const modeButton = <SetupButton own mode={mode} onMode={setMode} />;
 
@@ -622,6 +615,7 @@ function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: T
           <div className="agents-new-box">
             <Box
               name="agents:ask"
+              first={send}
               pill
               placeholder={target ? `Ask in ${target}…` : 'Ask anything'}
               canSend={!blocked && !loading}
