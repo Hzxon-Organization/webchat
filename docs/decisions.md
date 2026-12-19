@@ -3458,7 +3458,7 @@ Instead of: requiring branches up to date, an Update branch by hand before each 
 
 ### D-239: A card that says what it changes does not go against it
 
-Status: Accepted 2026-12-19. It changes D-194 and D-208.
+Status: Accepted 2026-12-19 in #595. It changes D-194 and D-208.
 
 A check calls a conflict only what a card goes against without saying so. A card whose text names
 it, as `Changes: D-12`, is clear of it, and the check's hash binds that line. Code that does
