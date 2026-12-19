@@ -3455,3 +3455,17 @@ the base together, and no fix round saw it. Cost: each land waits for a full CI 
 ahead, and a head with no checks waits 2 minutes in case they start late. The server keeps which
 pull requests wait, and merges on its timer. The update is a push to the branch, so D-200 changed.
 Instead of: requiring branches up to date, an Update branch by hand before each merge (D-204).
+
+### D-240: The Pull requests pane is a transit map, grouped by whose move it is
+
+Status: Accepted 2026-12-19.
+
+Each pull request rides one line of five stops: Draft, Checks, Review, Ready and Merged. Its
+author's face is the train, at the first stop it has not cleared, ringed red when held there and in
+the accent while checks run. Conflicts hold it wherever it is. Rows group by whose move it is: Your
+move (a review asks for the user, or their own pull request is held or clear to merge), Stopped, On
+the way and Merged. Four counts over the map filter to one group. Why: three lanes of Draft, Ready
+and Merged said where a pull request was, not what it waited for, so a failed check looked like a
+passing one. Cost: no Board and List switch, no sort, show or fold menus per lane. The grouping is
+the page's own, from the lists the server already sends.
+Instead of: keeping the lanes and adding a chip per blocker, which already showed and was missed.

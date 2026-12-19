@@ -1,0 +1,585 @@
+/* The Pull requests pane as a transit map: each pull request rides a line of five stops, its
+   author's face is the train, and the rows group by whose move it is. Rails and rings stay flat
+   (D-083): ridden track is --ok, a held train rings --danger, a moving one the accent. */
+@layer app {
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    min-height: 60px;
+    padding: 10px 12px 10px 16px;
+  }
+
+  .head h1 {
+    flex: 1;
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .loading {
+    padding: 16px;
+  }
+
+  /* Four signals that count the groups; one pressed shows only its group. */
+  .signals {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    padding: 0 12px 12px;
+  }
+
+  .signal {
+    display: grid;
+    gap: 2px;
+    justify-items: start;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--card);
+    color: var(--muted);
+    font: inherit;
+    font-size: 12.5px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  /* Each group's colour, for its count and its lamp. */
+  [data-group] {
+    --tone: var(--text);
+  }
+
+  [data-group='you'] {
+    --tone: var(--accent);
+  }
+
+  [data-group='stopped'] {
+    --tone: var(--danger);
+  }
+
+  [data-group='merged'] {
+    --tone: var(--ok);
+  }
+
+  .signal strong {
+    color: var(--tone);
+    font-size: 24px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+  }
+
+  .signal[aria-pressed='true'] {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--text);
+  }
+
+  .map {
+    --track-width: clamp(260px, 36%, 420px);
+    flex: 1;
+    min-height: 0;
+    padding: 0 12px 16px;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  /* The stop names once, over every line, where each ride's track sits. */
+  .stations,
+  .ride {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--track-width) 92px;
+    gap: 20px;
+    align-items: center;
+  }
+
+  .stations {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    padding: 6px 17px;
+    background: var(--panel);
+  }
+
+  .stations > span {
+    display: grid;
+    grid-column: 2;
+    grid-template-columns: repeat(5, 1fr);
+  }
+
+  .stations span span {
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    text-align: center;
+  }
+
+  .group {
+    margin-bottom: 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--card);
+    overflow: hidden;
+  }
+
+  .group h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 10px 16px;
+    background: var(--lane);
+    font-size: 13.5px;
+    font-weight: 600;
+  }
+
+  /* A group's lamp: the colour of the signal it counts. */
+  .group h3::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--tone);
+  }
+
+  .group h3 span {
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  /* A ride's signal colours its train's ring and its words. */
+  .ride {
+    --ring: var(--muted);
+    position: relative;
+    min-height: 64px;
+    padding: 10px 16px;
+    border-top: 1px solid var(--line);
+  }
+
+  .open {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+    color: var(--text);
+    text-decoration: none;
+  }
+
+  .open small {
+    display: flex;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .add {
+    margin-left: 4px;
+    color: var(--ok);
+  }
+
+  .del {
+    color: var(--danger);
+  }
+
+  .open strong {
+    overflow: hidden;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.3;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ride[data-signal='merged'] .open strong {
+    color: var(--muted);
+    font-weight: 500;
+  }
+
+  .says {
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+
+  .says b {
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .ride[data-signal='moving'] {
+    --ring: var(--accent);
+  }
+
+  .ride[data-signal='blocked'] {
+    --ring: var(--danger);
+  }
+
+  .ride[data-signal='clear'],
+  .ride[data-signal='merged'] {
+    --ring: var(--ok);
+  }
+
+  .ride:not([data-signal='waiting'], [data-signal='moving']) .says {
+    color: var(--ring);
+  }
+
+  /* The line: a dashed rail between the first and last stop, the ridden part drawn solid over it. */
+  .track {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    align-items: center;
+    justify-items: center;
+    height: 36px;
+  }
+
+  .track::before,
+  .track::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 10%;
+    height: 2px;
+    border-radius: 999px;
+    translate: 0 -50%;
+  }
+
+  .track::before {
+    right: 10%;
+    background: repeating-linear-gradient(90deg, var(--line) 0 6px, transparent 6px 10px);
+  }
+
+  .track::after {
+    width: calc(var(--at) * 20%);
+    height: 3px;
+    background: var(--ok);
+    transition: width 700ms var(--ease-standard);
+    animation: fill 900ms var(--ease-entrance) calc(min(var(--i, 0), 8) * 60ms) both;
+  }
+
+  .stop {
+    z-index: 1;
+    width: 10px;
+    height: 10px;
+    border: 2px solid var(--line);
+    border-radius: 50%;
+    background: var(--card);
+  }
+
+  .stop[data-stop='past'] {
+    border-color: var(--ok);
+    background: var(--ok);
+  }
+
+  .stop[data-stop='here'] {
+    visibility: hidden;
+  }
+
+  /* The train: the author's face, ringed in its signal's colour, departing from Draft on open. */
+  .train {
+    position: absolute;
+    top: 50%;
+    left: calc(var(--at) * 20% + 10%);
+    z-index: 2;
+    display: grid;
+    border-radius: 50%;
+    box-shadow:
+      0 0 0 2px var(--card),
+      0 0 0 4px var(--ring);
+    translate: -50% -50%;
+    transition: left 700ms var(--ease-standard);
+    animation: depart 900ms var(--ease-entrance) calc(min(var(--i, 0), 8) * 60ms) both;
+  }
+
+  .train .face {
+    width: 26px;
+    height: 26px;
+  }
+
+  /* A moving train sends out a ring, as a live signal does. */
+  .ride[data-signal='moving'] .train::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+    border: 2px solid var(--ring);
+    border-radius: 50%;
+    animation: ping 1.8s var(--ease-standard) infinite;
+  }
+
+  /* A held train waits at a red light just past it. */
+  .ride[data-signal='blocked'] .train::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: calc(100% + 8px);
+    width: 4px;
+    height: 14px;
+    border-radius: 999px;
+    background: var(--danger);
+    translate: 0 -50%;
+  }
+
+  @keyframes depart {
+    from {
+      left: 10%;
+    }
+  }
+
+  @keyframes fill {
+    from {
+      width: 0;
+    }
+  }
+
+  @keyframes ping {
+    from {
+      opacity: 0.9;
+      scale: 1;
+    }
+
+    to {
+      opacity: 0;
+      scale: 1.7;
+    }
+  }
+
+  .meta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    color: var(--muted);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  /* Sharing floats over the row's end and waits behind a hover on a pointer. */
+  .share {
+    position: absolute;
+    top: 50%;
+    right: 8px;
+    display: inline-flex;
+    border-radius: var(--radius);
+    background: var(--card);
+    translate: 0 -50%;
+  }
+
+  .face {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    font-size: 10px;
+    font-weight: 700;
+  }
+
+  .face + .face {
+    margin-left: -6px;
+    box-shadow: 0 0 0 2px var(--card);
+  }
+
+  /* A person's colour from the four the palette has; the user's own is the accent. */
+  .tint0 {
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+  }
+
+  .tint1 {
+    background: var(--warn-soft);
+    color: var(--warn);
+  }
+
+  .tint2 {
+    background: var(--ok-soft);
+    color: var(--ok);
+  }
+
+  .tint3 {
+    background: var(--panel-2);
+    color: var(--muted);
+  }
+
+  .more {
+    display: block;
+    width: 100%;
+    padding: 10px;
+    border: 0;
+    border-top: 1px solid var(--line);
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+
+  .clear {
+    margin: 0;
+    padding: 14px 16px;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .empty {
+    display: grid;
+    gap: 14px;
+    justify-items: center;
+    max-width: 420px;
+    margin: 48px auto;
+    color: var(--muted);
+    text-align: center;
+  }
+
+  .empty .track {
+    width: 100%;
+  }
+
+  .empty p {
+    margin: 0;
+  }
+
+  .foot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    /* The height of .side-foot beside it, so the two top rules form one line. */
+    min-height: 53px;
+    padding: 4px 12px calc(4px + env(safe-area-inset-bottom)) 16px;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+
+  .gap {
+    flex: 1;
+  }
+
+  .who,
+  .note {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .note {
+    color: var(--text);
+  }
+
+  @media (hover: hover) {
+    .signal:hover,
+    .more:hover {
+      background: var(--hover);
+      color: var(--text);
+    }
+
+    .signal[aria-pressed='true']:hover {
+      background: var(--accent-soft);
+    }
+
+    .ride:hover {
+      background: var(--hover);
+    }
+
+    .ride:hover .stop:not([data-stop='past']) {
+      background: var(--hover);
+    }
+
+    .share {
+      visibility: hidden;
+    }
+
+    .ride:hover .share,
+    .share:focus-within {
+      visibility: visible;
+    }
+
+    .ride:hover .share {
+      background: var(--hover);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .track::after,
+    .train,
+    .train::after {
+      transition: none;
+      animation: none;
+    }
+  }
+
+  /* A phone stacks each ride: its words and time, then its line at full width under the stop names. */
+  @media (max-width: 760px) {
+    .head {
+      gap: 6px;
+      padding: 8px 10px;
+    }
+
+    .head h1 {
+      font-size: 20px;
+      white-space: nowrap;
+    }
+
+    .signals {
+      gap: 6px;
+      padding: 0 10px 10px;
+    }
+
+    .signal {
+      padding: 8px;
+      font-size: 11.5px;
+    }
+
+    .signal strong {
+      font-size: 20px;
+    }
+
+    .map {
+      padding: 0 10px 10px;
+    }
+
+    .stations {
+      display: block;
+      padding: 6px 15px;
+      background: var(--sidebar);
+    }
+
+    .ride {
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 4px 12px;
+      padding: 10px 14px;
+    }
+
+    .open {
+      grid-column: 1;
+    }
+
+    .meta {
+      grid-column: 2;
+      grid-row: 1;
+      align-self: start;
+    }
+
+    .track {
+      grid-column: 1 / -1;
+    }
+
+    .open strong {
+      white-space: normal;
+    }
+
+    .share {
+      position: static;
+      translate: none;
+    }
+  }
+
+  /* The narrowest phones keep the header on one line: New shows only its +, named by its title. */
+  @media (max-width: 400px) {
+    .newLabel {
+      display: none;
+    }
+  }
+}
