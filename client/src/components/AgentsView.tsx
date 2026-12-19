@@ -16,6 +16,11 @@ import {
   useAgentThreads,
   useWorkspaces,
   projectsOf,
+  agentTeams,
+  codeTitle,
+  folderOf,
+  homeOf,
+  sessionCodes,
   type Thread,
 } from '../agents';
 import { askAgent, loadChat, loadOlder, noteLink } from '../chat';
@@ -134,7 +139,7 @@ export function AgentsView() {
             <ThreadHead
               thread={thread}
               agent={agentOf(thread)}
-              space={projectsOf(spaces).find((p) => p.id === thread.workspace || p.also?.includes(thread.workspace!))?.title}
+              space={folderOf(projectsOf(spaces), thread.workspace)?.title}
               onBack={back}
               card={card}
               rail={rail}
@@ -206,6 +211,7 @@ function ThreadHead({
   const projects = useAppState((s) => s.projects);
   const project = projects[card?.projectId ?? thread.project ?? -1];
   const title = threadTitle(thread);
+  const code = useAppState(sessionCodes)?.codes.get(thread.root);
   const where =
     thread.kind === 'proposal'
       ? `Proposed in ${short(thread.repo)}`
@@ -217,6 +223,7 @@ function ThreadHead({
         {project ? <Avatar name={project.name} seed={project.id + 5} size={22} square /> : <FolderIcon width={18} height={18} />}
         <span>{project?.name ?? space ?? (thread.repo ? short(thread.repo) : 'No team')}</span>
         <span aria-hidden="true">/</span>
+        {code && <span className={styles.code}>{code}</span>}
         <span className="agents-head-title">{title.length > 50 ? `${title.slice(0, 49)}…` : title}</span>
       </div>
       <IconButton variant="ghost" size="sm" className={`agents-rail-toggle${rail ? ' is-on' : ''}`} label={card ? 'Show or hide the card and details' : 'Show or hide details'} aria-pressed={rail} icon={<PanelRightIcon width={16} height={16} />} onClick={onRail} />
@@ -292,29 +299,16 @@ function AgentsSidebar({
   const pullOf = usePullOf();
   const [query, setQuery] = useState<string | null>(null);
   const q = query?.trim().toLowerCase();
-  const shown = useMemo(() => (q ? all.filter((t) => threadTitle(t).toLowerCase().includes(q)) : all), [all, q]);
+  const codes = useAppState(sessionCodes)?.codes;
+  const shown = useMemo(() => (q ? all.filter((t) => codeTitle(codes?.get(t.root), t).toLowerCase().includes(q)) : all), [all, q, codes]);
   const [menu, setMenu] = useState<'gear' | 'project' | null>(null);
   const [pending, setPending] = useState<string[]>([]);
   const folderProjects = useMemo(() => projectsOf(spaces.filter((w) => !pending.includes(w.id))), [spaces, pending]);
   const toggle = (m: NonNullable<typeof menu>) => setMenu(menu === m ? null : m);
-  const mine = useMemo(
-    () =>
-      Object.values(projects)
-        .filter((p) => meId !== undefined && p.memberIds.includes(meId) && agents.some((a) => p.memberIds.includes(a.id)))
-        .sort((a, b) => a.name.localeCompare(b.name)),
-    [projects, meId, agents],
-  );
   const homes = useMemo(() => {
-    const space = new Map(folderProjects.flatMap((p) => [p.id, ...(p.also ?? [])].map((id) => [id, p.id] as const)));
-    return new Map(
-      all.map((t) => {
-        const id = threadProject(t, docs, conversations);
-        if (id != null && mine.some((p) => p.id === id)) return [t.root, `t:${id}`];
-        const folder = t.workspace && space.get(t.workspace);
-        return [t.root, folder ? `f:${folder}` : 'none'];
-      }),
-    );
-  }, [all, docs, conversations, mine, folderProjects]);
+    const teams = agentTeams(projects, meId, agents.map((a) => a.id)).map((p) => p.id);
+    return new Map(all.map((t) => [t.root, homeOf(threadProject(t, docs, conversations), t.workspace, teams, folderProjects)]));
+  }, [all, docs, conversations, projects, meId, agents, folderProjects]);
   const groups: Record<ReturnType<typeof threadGroup>, Thread[]> = { waiting: [], working: [], done: [], settled: [] };
   for (const t of shown) {
     const group = threadGroup(t, pullOf(t)?.state === 'merged');
@@ -346,7 +340,10 @@ function AgentsSidebar({
         onClick={(event) => pickInTabs({ kind: 'agents', thread: t.root }, event) || actions.setAgentsOpen(true, t.root)}
       >
         {start ?? (team ? <ProjectTile project={team} size={18} /> : folder && <FolderIcon width={18} height={18} />)}
-        <span className="agents-row-title" title={team?.name ?? folder?.title}>{threadTitle(t)}</span>
+        <span className="agents-row-title" title={team?.name ?? folder?.title}>
+          {codes?.get(t.root) && <span className={styles.code}>{codes.get(t.root)} </span>}
+          {threadTitle(t)}
+        </span>
         {end ?? (pull && <PullMark pull={pull} />)}
       </button>
     );
@@ -517,7 +514,7 @@ function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: T
     ...spaceList.map((w) => ({ key: `${w.agent.id} ${w.id}`, agent: w.agent, name: w.title, path: w.folder, workspace: w.id, teams: w.teams })),
   ];
   const last = threads[0];
-  const lastSpace = last?.workspace ? spaceList.find((p) => p.id === last.workspace || p.also?.includes(last.workspace!)) : undefined;
+  const lastSpace = folderOf(spaceList, last?.workspace);
   const lastFolder = lastSpace ? `${lastSpace.agent.id} ${lastSpace.id}` : folders.find((f) => last?.repo && f.repo === last.repo)?.key;
   const at = picked.project === undefined && last && !threadProject(last, docs, conversations) && lastFolder ? { project: 0, repo: lastFolder } : picked;
   const outside = at.project === 0 || !askable.length;

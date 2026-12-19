@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { ASK_WAIT_MS, harnessRow, type HarnessState } from '../shared/types.ts';
+import { readPrompt, readRun } from '../shared/e2ee.ts';
 
 const clientAgents = '../client/src/agents.ts';
-const { agentOf, answerDrafts, draftsAhead, mentioned, proposalsWaiting, seatFor, threadCard, threadGroup, threadsOf, threadTitle, THREAD_TTL_MS, waitingProposals } = await import(clientAgents);
+const { agentOf, answerDrafts, draftsAhead, freePrefix, mentioned, sessionCodes, proposalsWaiting, seatFor, threadCard, threadGroup, threadsOf, threadTitle, THREAD_TTL_MS, waitingProposals } = await import(clientAgents);
 
 const ME = 1;
 const AGENT = 2;
@@ -315,4 +316,37 @@ test('a mention is found without Array.prototype.toSorted, which iOS before 16 l
   delete (Array.prototype as { toSorted?: unknown }).toSorted;
   t.after(() => Object.defineProperty(Array.prototype, 'toSorted', toSorted));
   assert.equal(mentioned('Ask @claude code about it', [{ id: 2, displayName: 'Claude' }, { id: 3, displayName: 'Claude Code' }])?.id, 3);
+});
+
+describe('Session codes in client/src/agents.ts (R-121)', () => {
+  test("a project's prefix is its initials or first three letters, then more letters or a digit, until no other project has it", () => {
+    assert.equal(freePrefix('WebChat', new Set()), 'WEB');
+    assert.equal(freePrefix('Mobile App Design', new Set()), 'MAD');
+    assert.equal(freePrefix('Café', new Set()), 'CAF', 'accents drop');
+    assert.equal(freePrefix('Webinar', new Set(['WEB'])), 'WEBI');
+    assert.equal(freePrefix('日本', new Set()), 'P', 'a name with no Latin letter');
+    assert.equal(freePrefix('S', new Set(['S'])), 'S2');
+  });
+
+  test('sessions count per project in the order they started, a sealed code holds, and a taken one moves to the next', () => {
+    const users = { 2: { id: 2, agentOwner: ME, deleted: false } };
+    const conversations = { 9: { id: 9, type: 'direct', members: [{ userId: ME }, { userId: AGENT }] } };
+    const projects = { 4: { id: 4, name: 'WebChat', memberIds: [ME, AGENT] }, 6: { id: 6, name: 'Webinar', memberIds: [ME, AGENT] } };
+    const ask = (clientId: string, project?: number, code?: string) => say(ME, { kind: 'prompt', sentAt: 1, ...(project && { project }), ...(code && { code }) }, clientId);
+    const messages = [ask('old', 4), ask('other', 6), ask('sealed', 4, 'WEB-2'), ask('loose'), ask('twin', 4, 'WEB-2')];
+    const state = (list: object[], complete = true) => ({ users, me: { id: ME }, conversations, projects, docs: {}, pending: {}, messages: { 9: list }, historyComplete: { 9: complete } });
+    const { codes, next } = sessionCodes(state(messages));
+    assert.deepEqual(Object.fromEntries(codes), { old: 'WEB-1', other: 'WEBI-1', sealed: 'WEB-2', loose: 'S-1', twin: 'WEB-3' });
+    assert.deepEqual([next(4), next(6), next(undefined)], ['WEB-4', 'WEBI-2', 'S-2']);
+    assert.equal(sessionCodes(state(messages.slice(1))).codes.get('sealed'), 'WEB-2', 'a sealed code stays when an older session goes');
+    assert.equal(sessionCodes(state(messages, false)), undefined, 'not before the whole history is in');
+  });
+
+  test('a question and a card run keep a well-formed code, and drop any other', () => {
+    const code = (dto: unknown) => (dto as { code?: string } | undefined)?.code;
+    assert.equal(code(readPrompt({ kind: 'prompt', sentAt: 1, code: 'WEB-7' })), 'WEB-7');
+    for (const bad of ['web-7', 'WEB-0', 'TOOLONGXX-1', 'WEB 7', 7]) assert.equal(code(readPrompt({ kind: 'prompt', sentAt: 1, code: bad })), undefined, String(bad));
+    const run = { kind: 'request', card: 'R-1', title: 't', docId: 'd', section: 's', runtime: 2 };
+    assert.equal(code(readRun({ ...run, code: 'MAD-12' })), 'MAD-12');
+  });
 });

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { THREAD_STATE, threadTitle, useAgentThreads } from '../agents';
+import { codeTitle, sessionCodes, THREAD_STATE, useAgentThreads } from '../agents';
 import { openConversation } from '../chat';
 import { formatRoute, parseRoute, routeOf, type Route } from '../route';
 import { desktopApp } from '../push';
@@ -169,6 +169,7 @@ export function TabStrip() {
   const conversations = useAppState((s) => s.conversations);
   const docs = useAppState((s) => s.docs);
   const { threads } = useAgentThreads();
+  const codes = useAppState(sessionCodes)?.codes;
   const [launching, setLaunching] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const [overflows, setOverflows] = useState(false);
@@ -212,7 +213,7 @@ export function TabStrip() {
     if (route.kind === 'agents') {
       const thread = threads.find((t) => t.root === route.thread);
       const tone = thread && THREAD_STATE[thread.state].tone;
-      return { name: thread ? threadTitle(thread) : 'Session', working: tone === 'info', dot: tone && DOTS[tone], state: thread && THREAD_STATE[thread.state].label };
+      return { name: thread ? codeTitle(codes?.get(thread.root), thread) : 'Session', working: tone === 'info', dot: tone && DOTS[tone], state: thread && THREAD_STATE[thread.state].label };
     }
     const project = projects[Number(key.slice('team:'.length))]!;
     const view =
