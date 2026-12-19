@@ -2211,10 +2211,11 @@ and sort and show reset when the page reloads.
 
 ### D-159: The chat composer and bubbles are rounded
 
-Status: Accepted 2026-11-22 in #295.
+Status: Accepted 2026-11-22 in #295. Changed in #607: Mark as urgent is in the + menu (D-245).
 
-The chat pane follows the new design. The message box is a pill with a round attach button and a
-round Send, and "Mark as urgent" is a pill above it that turns soft red when on. Message bubbles
+The chat pane follows the new design. The message box is a pill with a round + button and a
+round Send. The + opens Attach and Mark as urgent, and a soft red Urgent pill above the box shows
+while it is on. Message bubbles
 have 12px corners, with a 4px corner where a run of messages starts, and the time floats at the
 end of the last line. These are the only corners in the chat pane that skip the 6px `--radius` of
 D-083. A round box reads as the one place to type, as in the phone chat apps students know.
@@ -2223,11 +2224,11 @@ Cost: an exception to "every corner uses `--radius`", which `.claude/rules/clien
 
 ### D-160: A verified mark stays on the device
 
-Status: Accepted 2026-11-22 in #295.
+Status: Accepted 2026-11-22 in #295. Changed in #607: a green Verified follows the chat's name (D-245).
 
 "Mark as verified" in the security code dialog keeps the person's key fingerprint under
-`verified` on this device, and pins their keys as "I checked the code" did (D-018). The chat
-header's shield turns green, and the dialog says Verified, while every other member's keys still
+`verified` on this device, and pins their keys as "I checked the code" did (D-018). A green
+Verified follows the name in the chat's header, and the dialog says Verified, while every other member's keys still
 match their mark. New keys drop the mark, so the user compares the code again. The server never
 learns whom the user verified, and the button shows only while a person is unverified, so the
 user's agents hear "I checked the code" once per key.
@@ -3517,18 +3518,6 @@ log already hold the reasons. Cost: code no longer points at the decision behind
 greps the area's rules file for the symbol instead.
 Instead of: comments on why our code is the way it is, which AGENTS.md asked for until now.
 
-### D-244: A card's peek offers one step at a time
-
-Status: Accepted 2026-12-19 in #605, for R-117.
-
-The peek shows the card's next step as its one button, with its hint. A move that is open but not
-next sits under a More menu beside it, and a closed move shows no button. When no step is open, one
-line says what each closed move waits for. Reviews and a clear check are rows of the card's facts.
-The check keeps its panel only while it asks for something: no check yet, a card changed since its
-check, or a finding. A card's face shows its owner only when the board's cards have two owners or
-more. Why: greyed buttons stood beside the one a person could press, and a clear check took a
-panel. Cost: a side move, such as Mark ready from In review, takes two clicks.
-Instead of: renaming `Idea` and `Open` to Inbox in a card's text, which is the board's format.
 ### D-243: Cmd+T opens a launcher bar
 
 Status: Accepted 2026-12-19 in #601.
@@ -3542,3 +3531,28 @@ and the Right arrow lists a team's #general, board and pull requests.
 Why: R-113's menu was small grey text in a corner, had no search and hid most sessions.
 Cost: a modal over the window; while it is open, Cmd+1 to Cmd+9 pick a row, not a tab.
 Instead of: a centered palette with sections, a new tab page or a wider menu, sketched and turned down.
+
+### D-244: A card's peek offers one step at a time
+
+Status: Accepted 2026-12-19 in #605, for R-117.
+
+The peek shows the card's next step as its one button, with its hint. A move that is open but not
+next sits under a More menu beside it, and a closed move shows no button. When no step is open, one
+line says what each closed move waits for. Reviews and a clear check are rows of the card's facts.
+The check keeps its panel only while it asks for something: no check yet, a card changed since its
+check, or a finding. A card's face shows its owner only when the board's cards have two owners or
+more. Why: greyed buttons stood beside the one a person could press, and a clear check took a
+panel. Cost: a side move, such as Mark ready from In review, takes two clicks.
+Instead of: renaming `Idea` and `Open` to Inbox in a card's text, which is the board's format.
+
+### D-245: Each place in the chat pane shows once
+
+Status: Accepted 2026-12-19 in #607, for R-118.
+
+A chat's header holds Search and a More menu: Members and Add people for a group, Mute, and the
+security codes. A team's members open only from the sidebar's Members row. Context sits in the team
+menu beside GitHub repositories, and that menu no longer opens the members as the team's settings.
+The notifications warning is one line that opens the bell's dialog and closes with its ×; the
+account's dot stays. Why: members opened from three places, the header showed five icons of equal
+weight, and the warning filled the top of the sidebar. Cost: Mute and the security codes take two
+clicks, and Context is out of sight until the team menu opens.
