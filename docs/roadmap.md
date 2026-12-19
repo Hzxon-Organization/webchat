@@ -6,16 +6,6 @@ step 3 of "How to work here" in AGENTS.md says (D-163). Finished items are rows 
 
 ## Running
 
-### R-119: Keys for a team's Board and Pull requests
-
-Status: Running. Asked for on 2026-12-19 by the owner.
-
-A team's board and its pull requests open only with a click in the team pane. People who move
-between them often want a key for each.
-
-Done when, while the team pane shows, Cmd+B, or Ctrl+B off macOS, opens the team's board, and Cmd+G
-opens its pull requests when GitHub is set up. Each row names its key on hover.
-
 ### K-131: The PR board lags behind a pull request's card
 
 Status: Running. Found on 2026-12-08 by the owner.
