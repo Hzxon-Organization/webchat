@@ -3526,3 +3526,16 @@ The notifications warning is one line that opens the bell's dialog and closes wi
 account's dot stays. Why: members opened from three places, the header showed five icons of equal
 weight, and the warning filled the top of the sidebar. Cost: Mute and the security codes take two
 clicks, and Context is out of sight until the team menu opens.
+### D-243: Cmd+T opens a launcher bar
+
+Status: Accepted 2026-12-19 in #601.
+
+In the desktop app, Cmd+T and the + button open a bar over the window, after Alfred on macOS, with
+no dimmed backdrop. It opens on the six teams and sessions most recently active. Typing searches
+all of them, up to nine: a title that starts with the text, then a word that does, then the text
+anywhere, then a session's team. A row shows a team's unread count or a session's state, and its
+tab. Return opens it in a new tab or its own, Option+Return in the open tab, Cmd+1 to Cmd+9 a row,
+and the Right arrow lists a team's #general, board and pull requests.
+Why: R-113's menu was small grey text in a corner, had no search and hid most sessions.
+Cost: a modal over the window; while it is open, Cmd+1 to Cmd+9 pick a row, not a tab.
+Instead of: a centered palette with sections, a new tab page or a wider menu, sketched and turned down.

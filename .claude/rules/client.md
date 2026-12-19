@@ -45,6 +45,7 @@ paths:
   - "client/src/components/Dialog.tsx"
   - "client/src/components/GithubView.tsx"
   - "client/src/components/HarnessPicker.tsx"
+  - "client/src/components/Launcher.tsx"
   - "client/src/components/Markdown.tsx"
   - "client/src/components/NewProject.tsx"
   - "client/src/components/NotificationDialog.tsx"
@@ -154,3 +155,4 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - A box for a message never has `maxLength` and never slices what was typed: it keeps the text, shows `tooLong` and sends nothing until it fits (D-223).
 - Markdown reads the characters U+0001 to U+0003 as a card change's marks; only `changeMarks` writes them, and it drops any the texts hold first (R-108).
 - Tabs live only in the desktop app. A tab holds what `tabKey` in `tabs.ts` names, a team or a session, never a chat; every move between panes goes through `showRoute` in `Tabs.tsx`, which the tabs and the address share (D-241).
+- Cmd+T and the + button open `Launcher`, never a menu; while it is open it takes Cmd+1 to Cmd+9 and Cmd+T, and prevents their default, which the tab keys skip (D-243).
