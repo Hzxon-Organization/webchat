@@ -148,6 +148,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - `ui/Dialog`'s Escape and close button close it even after typing: a form that would lose typed text asks with `confirmAction` in its `onClose` (K-63).
 - React's `autoFocus` does nothing inside `ui/Dialog`, which opens after render: mark the field `data-autofocus` (D-181).
 - A session's steps are never thread messages: page them apart with `loadSteps` and show them only through `SessionSteps`. Its text and reasoning render as Markdown, like an answer; commands, edits and tool calls stay plain text, and a line names a command by its label, never its raw text (R-072). Each action is one line with its result under it; a finished turn folds into its "Worked for" line, and only the running turn stays open (D-222).
+- An edit's step shows only through `codeRows`, which reads unified hunks, an older agent's `- ` and `+ ` lines, and a new file's text; Settings' code font, size and word wrap apply to it (D-251, D-249).
 - A team's question offers only the workspaces the owner linked to it by a `link` note, and teammates never see one (D-196).
 - The box offers attachments only to an agent with `AGENT_LEVEL.attaches`; they upload before the sealed prompt names them in `files` (D-197).
 - The box asks for a folder's files only when `@` or `/` opens an offer, once a minute per folder, and only an agent with `AGENT_LEVEL.lists`; paths show as plain text (D-195).

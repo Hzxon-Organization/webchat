@@ -20,22 +20,6 @@ Done when a page that receives a new GitHub card, or a run's report that its dra
 closed or was reverted, refreshes its pull requests at once, the way the refresh button does. Other
 changes, such as reviews and checks on a repository no team links, still wait for the timer.
 
-### R-125: An edit's step shows its diff the way Claude Code's terminal does
-
-Status: Running. Asked for on 2026-12-20 by the owner.
-
-Why: an edit's step lists every line of the old text in red and every line of the new in green,
-with no line numbers and no lines around them, cut to its first three lines. A one-word change in a
-ten-line edit shows ten red lines, and the cut hides the change itself.
-
-Scope: a Claude Code edit sends the hunks Claude Code reports after the edit, with their line
-numbers and three lines around each change. The pane shows any edit's diff as Claude Code's terminal
-does: a line number, a sign, a red or green row, and the changed words marked. It shows the first
-ten rows. An edit from an older agent or another harness still shows, with the lines both texts
-share as unchanged rows.
-
-Done when a Claude Code edit shows its line numbers, the lines around it and its changed words, at
-desktop width and at 375 pixels, in light and dark mode.
 
 ## Ready
 

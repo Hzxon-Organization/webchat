@@ -337,6 +337,7 @@ export default function runTests(w: World) {
     const line = (type: string, content: unknown[]) => JSON.stringify({ type, message: { content } });
     const steps = [
       line('assistant', [{ type: 'text', text: 'Let me look.\nThen test.' }, { type: 'tool_use', id: 't1', name: 'Edit', input: { file_path: '/w/sum.js', old_string: 'a - b', new_string: 'a + b' } }]),
+      JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: 'ok' }] }, tool_use_result: { structuredPatch: [{ oldStart: 3, oldLines: 2, newStart: 3, newLines: 2, lines: [' sum(a, b) {', '-  return a - b;', '+  return a + b;'] }] } }),
       line('assistant', [{ type: 'tool_use', id: 't2', name: 'Bash', input: { command: 'npm test', description: 'Run the tests' } }]),
       line('user', [{ type: 'tool_result', tool_use_id: 't2', content: [{ type: 'text', text: 'ok' }] }]),
       line('user', [{ type: 'tool_result', tool_use_id: 'unknown', content: 'ignored' }]),
@@ -345,10 +346,10 @@ export default function runTests(w: World) {
     ].flatMap((l) => claudeEvents(l, '/w', open, 1));
     assert.deepEqual(steps, [
       { kind: 'text', title: 'Let me look.', detail: 'Let me look.\nThen test.', at: 1 },
-      { kind: 'edit', title: 'sum.js', detail: '- a - b\n+ a + b', at: 1 },
+      { kind: 'edit', title: 'sum.js', detail: '@@ -3,2 +3,2 @@\n sum(a, b) {\n-  return a - b;\n+  return a + b;', at: 1 },
       { kind: 'command', title: 'npm test', label: 'Run the tests', detail: 'ok', at: 1 },
     ]);
-    assert.equal(open.size, 0, 'the command left the open list with its output');
+    assert.equal(open.size, 0, 'the edit and the command left the open list with their results');
     const answered = [
       line('assistant', [{ type: 'text', text: 'Let me look.' }]),
       line('assistant', [{ type: 'tool_use', id: 't5', name: 'Read', input: { file_path: '/w/sum.js' } }]),
@@ -370,7 +371,9 @@ export default function runTests(w: World) {
     const skill = line('assistant', [{ type: 'tool_use', id: 't7', name: 'Skill', input: { skill: 'hzxon-prompting' } }]);
     assert.deepEqual(claudeEvents(skill, '/w', open, 1), [{ kind: 'tool', title: 'Skill hzxon-prompting', at: 1 }]);
     const edit = line('assistant', [{ type: 'tool_use', id: 't8', name: 'Edit', input: { file_path: '/w/sum.js', old_string: 'a\nb', new_string: 'c' } }]);
-    assert.deepEqual(claudeEvents(edit, '/w', open, 1), [{ kind: 'edit', title: 'sum.js', detail: '- a\n- b\n+ c', at: 1 }]);
+    assert.deepEqual(claudeEvents(edit, '/w', open, 1), [], 'an edit waits for the hunks Claude Code reports after it');
+    const refused = JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't8', is_error: true, content: 'String not found' }] }, tool_use_result: 'Error: String not found' });
+    assert.deepEqual(claudeEvents(refused, '/w', open, 1), [{ kind: 'edit', title: 'sum.js', detail: '- a\n- b\n+ c', at: 1 }], 'with no hunks it shows the texts it was given');
     const mcp = line('assistant', [{ type: 'tool_use', id: 't9', name: 'mcp__browser__click', input: { ref: 'ref_3', keys: ['shift'] } }]);
     assert.deepEqual(claudeEvents(mcp, '/w', open, 1), [{ kind: 'tool', title: 'click (browser)', detail: 'ref: ref_3\nkeys: ["shift"]', at: 1 }]);
     const todo = line('assistant', [{ type: 'tool_use', id: 't3', name: 'TodoWrite', input: { todos: [{ content: 'Read', status: 'completed' }, { content: 'Fix', status: 'in_progress' }, { content: 'Test', status: 'pending' }] } }]);

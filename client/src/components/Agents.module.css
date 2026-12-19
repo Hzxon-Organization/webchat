@@ -172,14 +172,53 @@
     color: var(--danger);
   }
 
-  .output > .added {
+  .diffs {
+    overflow-x: auto;
+    font-size: var(--code-size, inherit);
+  }
+
+  .diff {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .diff td {
+    padding: 0;
+    vertical-align: top;
+    white-space: var(--code-wrap, pre);
+  }
+
+  .diff td:first-child,
+  .diff td:nth-child(2) {
+    width: 1%;
+    padding-right: 6px;
+    color: var(--muted);
+    text-align: right;
+    white-space: nowrap;
+    user-select: none;
+  }
+
+  .diff td:first-child {
+    padding-left: 4px;
+  }
+
+  .diff .added {
     background: var(--ok-soft);
     color: var(--text);
   }
 
-  .output > .removed {
+  .diff .removed {
     background: var(--danger-soft);
     color: var(--text);
+  }
+
+  .diff mark {
+    background: var(--ok-mark);
+    color: inherit;
+  }
+
+  .diff .removed mark {
+    background: var(--danger-mark);
   }
 
   .more {

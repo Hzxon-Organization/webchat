@@ -153,3 +153,78 @@ export function changeMarks(before: string, after: string) {
   copyTo(after.length);
   return out;
 }
+
+export interface CodeRow extends DiffItem {
+  line?: number;
+  words?: DiffItem[];
+}
+
+const HUNK = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
+const SIGNS: Record<string, DiffItem['kind'] | undefined> = { ' ': 'same', '+': 'added', '-': 'removed' };
+
+function hunkRows(lines: string[]) {
+  const rows: (CodeRow | null)[] = [];
+  let old = 0;
+  let next = 0;
+  for (const line of lines) {
+    const hunk = HUNK.exec(line);
+    if (hunk) {
+      if (rows.length) rows.push(null);
+      [old, next] = [Number(hunk[1]), Number(hunk[2])];
+      continue;
+    }
+    const kind = SIGNS[line[0] ?? ''];
+    if (!kind) continue;
+    rows.push({ kind, text: line.slice(1), line: kind === 'removed' ? old : next });
+    if (kind !== 'added') old++;
+    if (kind !== 'removed') next++;
+  }
+  return rows;
+}
+
+function beforeAfterRows(lines: string[]): CodeRow[] {
+  const pick = (sign: string) => lines.filter((l) => l.startsWith(sign)).map((l) => l.slice(2));
+  const rows: CodeRow[] = [];
+  let removed: CodeRow[] = [];
+  let added: CodeRow[] = [];
+  for (const item of diff(pick('- '), pick('+ '))) {
+    if (item.kind === 'removed') removed.push(item);
+    else if (item.kind === 'added') added.push(item);
+    else {
+      rows.push(...removed, ...added, item);
+      [removed, added] = [[], []];
+    }
+  }
+  return rows.concat(removed, added);
+}
+
+const tokens = (text: string) => text.match(/\w+|\s+|[^\w\s]/g) ?? [];
+const LONG_LINE = 500;
+
+function markWords(rows: (CodeRow | null)[]) {
+  for (let i = 0; i < rows.length; ) {
+    let removed = i;
+    while (rows[removed]?.kind === 'removed') removed++;
+    let added = removed;
+    while (rows[added]?.kind === 'added') added++;
+    for (let k = 0; k < Math.min(removed - i, added - removed); k++) {
+      const [was, now] = [rows[i + k]!, rows[removed + k]!];
+      if (Math.max(was.text.length, now.text.length) > LONG_LINE) continue;
+      const items = diff(tokens(was.text), tokens(now.text));
+      const kept = items.reduce((n, w) => n + (w.kind === 'same' ? w.text.trim().length : 0), 0);
+      if (kept * 2 < Math.max(was.text.trim().length, now.text.trim().length)) continue;
+      was.words = items.filter((w) => w.kind !== 'added');
+      now.words = items.filter((w) => w.kind !== 'removed');
+    }
+    i = Math.max(added, i + 1);
+  }
+  return rows;
+}
+
+export function codeRows(detail: string): (CodeRow | null)[] {
+  const lines = detail.replace(/\n$/, '').split('\n');
+  const hunk = lines.findIndex((l) => HUNK.test(l));
+  if (hunk >= 0) return markWords(hunkRows(lines.slice(hunk)));
+  if (lines.every((l) => l.startsWith('+ ') || l.startsWith('- '))) return markWords(beforeAfterRows(lines));
+  return lines.map((text, i) => ({ kind: 'same', text, line: i + 1 }));
+}
