@@ -1109,8 +1109,8 @@ and 20px in the agents' box), since the shape follows its height (#295). Message
 variables live in `client/src/styles/base.css`. Why: the old look said consumer messenger, and cool
 gray and indigo read as a generic dashboard.
 
-Cost: people and projects share one avatar shape. The favicon, installed app icons and `theme-color`
-take the light accent, in dark mode too.
+Cost: people and projects share one avatar shape. `theme-color` takes the light accent, in dark
+mode too. The app's icons follow D-251 instead.
 
 ### D-084: Messages are one feed, not bubbles
 
@@ -3646,3 +3646,16 @@ shows the still logo. Why: the owner wants the start to feel fast; a slow gather
 flashes were dropped. Cost: every visible start shows the page at least 1.5 s after it opens, and
 the splash draws in a second renderer while the page loads.
 Instead of: a splash window of its own, which would open and close a second window.
+
+### D-251: The logo is a brush W behind a shield visor
+
+Status: Accepted 2026-12-20, from the owner's pick among sketches.
+
+The mark is a red `#e3261b` brush W in a thin reticle, with a chrome-rimmed shield visor across
+it, on `#0d0c0a`. `client/public/favicon.svg` is its only source, drawn in the sketch's own 560 px
+coordinates. `npm run icons` renders it with resvg into the installed-app, maskable, Apple touch
+and badge PNGs, and the desktop app takes `icon-512.png`. The W is the letter of Permanent Marker
+(Apache 2.0), turned to outlines, so no page loads the font. Why: WebChat moved from a chat app to
+agentic software work, and the chat bubble no longer said that. Cost: the red is the logo's own,
+not the interface accent, and below 32 px the reticle fades. A dev dependency renders the icons.
+Instead of: a flat redraw that the old hand-written rasterizer could fill, which lost the sketch.
