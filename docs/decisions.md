@@ -3207,7 +3207,7 @@ Instead of: "Checked against the code and the board", true of every check, so it
 
 Status: Accepted 2026-12-09 in #555. It changes R-072's open edits and tool calls. Changed in #611
 (R-122): the steps stream one line per action, and a finished turn folds. Changed in #620 (R-125):
-an edit shows its diff, ten rows long (D-251).
+an edit shows its diff, ten rows long (D-252).
 
 A check that asks and a conversation's answer may carry two to four `options`, sealed beside the
 words, each at most 200 characters. The pane shows the newest one's as a numbered form above the
@@ -3633,21 +3633,6 @@ Instead of: keeping them on the account, which needs a migration and a change to
 fingerprint; CSS `zoom` for text, which scales every box and the positions menus measure; and
 custom themes, which need a color editor and contrast checks.
 
-### D-251: An edit's step carries its hunks, and diffs show as Claude Code shows them
-
-Status: Accepted 2026-12-20 in #620, for R-125. It changes D-222's three-line cut for an edit.
-
-A Claude Code edit's step waits for its result, as a command's does, and its `detail` becomes the
-`structuredPatch` Claude Code reports: unified hunks with line numbers and three lines around each
-change. `cutStep` keeps an edit's head, so the first hunk keeps its header. `codeRows` reads hunks,
-Codex's unified diff, an older agent's `- ` and `+ ` lines, which it diffs by line, and a new
-file's text. `ui/DiffTable` shows a line number, a sign, a red or green row and the changed words,
-in D-249's code font, size and wrap: ten rows of a step, then "… +N lines", and the whole of a
-`diff` or `patch` fence in Markdown, read by `patchRows`. Words are marked until a diff has spent
-a million cells of LCS. Why: a one-word change in a ten-line edit showed ten red and ten green
-lines with no place in the file, and the cut hid the change. Cost: an edit shows once it lands, a
-failed one shows its texts as before, and an edit cut at 4,000 characters counts only its rows.
-Instead of: finding the line in the file at the tool call, which races the edit itself.
 ### D-250: The desktop window opens across the screen behind an ASCII warp jump
 
 Status: Accepted 2026-12-20 in #618.
@@ -3675,3 +3660,19 @@ and badge PNGs, and the desktop app takes `icon-512.png`. The W is the letter of
 agentic software work, and the chat bubble no longer said that. Cost: the red is the logo's own,
 not the interface accent, and below 32 px the reticle fades. A dev dependency renders the icons.
 Instead of: a flat redraw that the old hand-written rasterizer could fill, which lost the sketch.
+
+### D-252: An edit's step carries its hunks, and diffs show as Claude Code shows them
+
+Status: Accepted 2026-12-20 in #620, for R-125. It changes D-222's three-line cut for an edit.
+
+A Claude Code edit's step waits for its result, as a command's does, and its `detail` becomes the
+`structuredPatch` Claude Code reports: unified hunks with line numbers and three lines around each
+change. `cutStep` keeps an edit's head, so the first hunk keeps its header. `codeRows` reads hunks,
+Codex's unified diff, an older agent's `- ` and `+ ` lines, which it diffs by line, and a new
+file's text. `ui/DiffTable` shows a line number, a sign, a red or green row and the changed words,
+in D-249's code font, size and wrap: ten rows of a step, then "… +N lines", and the whole of a
+`diff` or `patch` fence in Markdown, read by `patchRows`. Words are marked until a diff has spent
+a million cells of LCS. Why: a one-word change in a ten-line edit showed ten red and ten green
+lines with no place in the file, and the cut hid the change. Cost: an edit shows once it lands, a
+failed one shows its texts as before, and an edit cut at 4,000 characters counts only its rows.
+Instead of: finding the line in the file at the tool call, which races the edit itself.
