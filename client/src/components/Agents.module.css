@@ -24,6 +24,7 @@
 
   .settleRow {
     position: relative;
+    flex-shrink: 0;
   }
 
   .settleRow > :last-child {
