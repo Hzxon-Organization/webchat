@@ -2339,13 +2339,14 @@ that has the agent must install it again.
 
 ### D-167: The agent uses its owner's own GitHub login
 
-Status: Accepted 2026-12-01 in #352, proposed 2026-11-30 in #332. It changes D-092, D-105 and D-151. With one login, every review on the agent's pull request waits for the owner's go (D-105).
+Status: Accepted 2026-12-01 in #352, proposed 2026-11-30 in #332. It changes D-092, D-105 and D-151. With one login, every review on the agent's pull request waits for the owner's go (D-105). Changed in #633: the agent marks ready or merges on its owner's words (D-256).
 
 The agent fetches, pushes and opens pull requests with the `git` and `gh` its owner already has,
 signed in as them. Setup installs no `gh` and offers no device sign-in for a second account. A
 pull request from a card run is its owner's. The agent still pushes only the run's `agent/*`
-branch, never forced, and never merges. Why: one sign-in fewer at setup, and the agent reaches
-exactly what its owner reaches, as their own harness does.
+branch, never forced, and marks ready or merges only on its owner's words (D-256). Why: one
+sign-in fewer at setup, and the agent reaches exactly what its owner reaches, as their own harness
+does.
 
 Cost: GitHub lets nobody approve their own pull request, so the owner cannot approve their agent's
 work there; a teammate must, or the owner merges without an approval. D-105 told the owner's
@@ -2915,7 +2916,7 @@ a check-in, one round trip more than sending content.
 
 ### D-202: The server merges a pull request on its viewer's click
 
-Status: Accepted 2026-12-05 in #460, for R-097. It changes D-033. D-167 stands: the agent never merges. #587 (D-238) adds Land, which merges later.
+Status: Accepted 2026-12-05 in #460, for R-097. It changes D-033. The agent merges only on its owner's words (D-256). #587 (D-238) adds Land, which merges later.
 
 A pull request's details (R-096) hold GitHub's merge box: Ready for review for a draft, Merge with
 the methods the repository allows, Merge when ready, GitHub's auto-merge, while checks or reviews
@@ -3722,3 +3723,17 @@ two-minute card for hours. Cost: a stacked draft shows its parent's work and mer
 Until a restack runs by itself, or when the parent closes unmerged, its owner rebases it by hand.
 Fold comes up only for a contract, and a path the list misses lets a contract change stack.
 Instead of: removing the gate, which lets two runs rewrite one contract at once.
+
+### D-256: An agent marks its draft ready or merges it on its owner's words
+
+Status: Accepted 2026-12-20 in #633. It changes D-167 and D-202.
+
+When the owner's words in a card's thread ask the agent to mark its draft ready or to merge it, the
+fix round's brief has the harness run `gh pr ready` or `gh pr merge` on that pull request. The
+harness uses the owner's own `gh` login (D-167), so GitHub's permissions are the only gate: a login
+that may merge in the repository merges, and one that may not gets GitHub's refusal in the round's
+note. WebChat adds no check of its own, as the merge box adds none (D-202). A merge moves the card
+through the agent's `merged` report, as a merge on GitHub does. Without those words the agent never
+marks ready or merges. Why: one click sent the owner to GitHub or the details pane. Cost: a model
+reads the words, so a misread could merge. Where ready queues a merge (D-205), asking is the go.
+Instead of: an answer field the keyholder acts on, which every harness's answer schema would need.
