@@ -302,7 +302,7 @@ export function AgentThread({
   useEffect(() => {
     const el = list.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [thread.messages.length, steps.length, liveSteps, liveText]);
+  }, [thread.messages.length, steps.length, liveSteps.length, liveText]);
   const since = thread.kind === 'question' || thread.kind === 'card' ? thread.messages[0]!.id : 0;
   useEffect(() => {
     if (since > 0) void loadSteps(thread.conversationId, since).catch(() => undefined);
