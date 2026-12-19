@@ -58,3 +58,22 @@ export function step(tab: Tab, by: -1 | 1): Tab | undefined {
     ? { route: to, back: tab.back.slice(0, -1), forward: [...tab.forward, tab.route] }
     : { route: to, back: [...tab.back, tab.route], forward: tab.forward.slice(0, -1) };
 }
+
+export function offered<T extends { title: string; team?: string; at: number }>(offers: T[], query: string): T[] {
+  const q = query.trim().toLowerCase();
+  const recent = [...offers].sort((a, b) => b.at - a.at);
+  if (!q) return recent.slice(0, 6);
+  const rank = (offer: T) => {
+    const title = offer.title.toLowerCase();
+    if (title.startsWith(q)) return 0;
+    if (title.split(/[^\p{L}\p{N}#]+/u).some((word) => word.startsWith(q))) return 1;
+    if (title.includes(q)) return 2;
+    return offer.team?.toLowerCase().includes(q) ? 3 : -1;
+  };
+  return recent
+    .map((offer) => ({ offer, rank: rank(offer) }))
+    .filter((o) => o.rank >= 0)
+    .sort((a, b) => a.rank - b.rank)
+    .slice(0, 9)
+    .map((o) => o.offer);
+}

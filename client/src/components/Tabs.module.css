@@ -168,9 +168,4 @@
   .unneeded {
     visibility: hidden;
   }
-
-  .has {
-    color: var(--muted);
-    font-size: 12px;
-  }
 }

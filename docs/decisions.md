@@ -3515,3 +3515,16 @@ Why: a comment on our own choices drifts from the code it explains, and the rule
 log already hold the reasons. Cost: code no longer points at the decision behind it, so a reader
 greps the area's rules file for the symbol instead.
 Instead of: comments on why our code is the way it is, which AGENTS.md asked for until now.
+### D-243: Cmd+T opens a launcher bar
+
+Status: Accepted 2026-12-19 in #601.
+
+In the desktop app, Cmd+T and the + button open a bar over the window, after Alfred on macOS, with
+no dimmed backdrop. It opens on the six teams and sessions most recently active. Typing searches
+all of them, up to nine: a title that starts with the text, then a word that does, then the text
+anywhere, then a session's team. A row shows a team's unread count or a session's state, and its
+tab. Return opens it in a new tab or its own, Option+Return in the open tab, Cmd+1 to Cmd+9 a row,
+and the Right arrow lists a team's #general, board and pull requests.
+Why: R-113's menu was small grey text in a corner, had no search and hid most sessions.
+Cost: a modal over the window; while it is open, Cmd+1 to Cmd+9 pick a row, not a tab.
+Instead of: a centered palette with sections, a new tab page or a wider menu, sketched and turned down.
