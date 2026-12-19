@@ -20,6 +20,17 @@ Done when a page that receives a new GitHub card, or a run's report that its dra
 closed or was reverted, refreshes its pull requests at once, the way the refresh button does. Other
 changes, such as reviews and checks on a repository no team links, still wait for the timer.
 
+### R-115: Drag, reopen and overflow for the desktop's tabs
+
+Status: Running. Asked for by the owner on 2026-12-19.
+
+Why: D-241 left three things out of the desktop app's tabs. A tab cannot move, a tab closed by
+mistake is gone, and a tab that does not fit in the title bar cannot be reached with the mouse.
+
+Done when a tab can be dragged to another place in the bar, Shift+Cmd+T reopens the tabs closed
+last, one per press, until the app quits, and the tabs that do not fit are listed in a menu at the
+end of the bar.
+
 ## Ready
 
 ### R-014: Cards for pasted pull request links
