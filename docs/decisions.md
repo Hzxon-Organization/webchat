@@ -2258,7 +2258,7 @@ so Sessions from your terminal finds none for it.
 
 Status: Accepted 2026-11-23 in #312. Changed in #346 (D-165): the shield picks only the permission mode, since no
 restricted setup is offered. The hand over between setups stays in the code for `SANDBOX.on`.
-Changed in #611 (R-122): in a session, the permission mode is the model picker's last column.
+Changed in #611 (R-122): in a session, the permission mode is in the model picker, under Effort.
 
 The shield under the ask box opens a menu. It picks where a session runs, restricted by WebChat or
 in the owner's own setup, and the permission mode in their own setup. A running session switches
@@ -2266,7 +2266,7 @@ setup by a hand over to the same harness (D-156). The reply's signed `handover.o
 setup. The session writes a summary, the owner reads it and may edit it, and a new session starts
 from it in the other setup. This replaces D-157's rule that a session's setup is fixed when it
 starts. On the new-session screen the permission mode is the shield's; in a session it is the
-model picker's Permissions column, and the model button names it. Auto, Claude Code's
+model picker's Permissions list, under Effort, and the model button names it. Auto, Claude Code's
 `--permission-mode auto`, is the new default; Codex leaves it to the owner's config. Why: a
 restricted session sits in a scratch copy and an own one in the folder, so neither can resume the
 other's session. Cost: a switch loses what the summary leaves out.
