@@ -11,6 +11,7 @@ import type { ChatConversation, ChatMessage } from '../e2ee/keyring';
 import { actions, chatTitle, otherMemberId, senderName, store, useAppState, type MessageReactions, type State } from '../store';
 import { Banner } from '../ui/Banner';
 import { IconButton } from '../ui/IconButton';
+import { Menu, MenuItem } from '../ui/Menu';
 import { Avatar, nameColor } from './Avatar';
 import { chatText, dayLabel, formatTime, presenceText } from './format';
 import styles from './ChatView.module.css';
@@ -27,6 +28,7 @@ import {
   FileIcon,
   LockIcon,
   LockOpenIcon,
+  MoreIcon,
   PlusIcon,
   PullRequestIcon,
   ReplyIcon,
@@ -102,12 +104,7 @@ export function ChatView({ conversation, onAddPeople, onMembers }: ChatViewProps
   const changed = conversation.members
     .filter((m) => warnings[m.userId])
     .map((m) => users[m.userId]?.displayName ?? 'Someone');
-  const membersOf: MembersTarget | null =
-    isChannel && project
-      ? { kind: 'project', projectId: project.id }
-      : conversation.type === 'group'
-        ? { kind: 'group', conversationId: conversation.id }
-        : null;
+  const group: MembersTarget | null = conversation.type === 'group' ? { kind: 'group', conversationId: conversation.id } : null;
 
   return (
     <section
@@ -134,28 +131,18 @@ export function ChatView({ conversation, onAddPeople, onMembers }: ChatViewProps
           <Avatar name={title} seed={otherId ?? conversation.id + 3} size={36} online={otherId ? users[otherId]?.online : false} />
         )}
         <div className="chat-header-text">
-          <strong>{title}</strong>
+          <strong>
+            {title}
+            {allVerified && (
+              <small className={styles.verified}>
+                <ShieldIcon width={12} height={12} />
+                Verified
+              </small>
+            )}
+          </strong>
           <span>{subtitle}</span>
         </div>
         <div className={styles.tools}>
-          {membersOf && (
-            <>
-              <IconButton variant="ghost" label="Members" onClick={() => onMembers(membersOf)} icon={<UsersIcon />} />
-              <IconButton
-                variant="ghost"
-                label="Add people"
-               
-                onClick={() => onAddPeople(membersOf)}
-                icon={<UserPlusIcon />}
-              />
-            </>
-          )}
-          <IconButton
-            variant="ghost"
-            label={conversation.muted ? 'Unmute' : 'Mute'}
-            onClick={() => void setMuted(conversation.id, !conversation.muted)}
-            icon={conversation.muted ? <BellOffIcon /> : <BellIcon />}
-          />
           <span className="chat-search-toggle">
             <IconButton
               variant="ghost"
@@ -165,12 +152,20 @@ export function ChatView({ conversation, onAddPeople, onMembers }: ChatViewProps
               icon={<SearchIcon />}
             />
           </span>
-          <IconButton
-            variant="ghost"
-            label={allVerified ? 'Verified. Encryption and security codes' : 'Encryption and security codes'}
-            onClick={() => setShowCodes(true)}
-            icon={<ShieldIcon className={allVerified ? 'shield-verified' : undefined} />}
-          />
+          <Menu placement="below-end" renderTrigger={(trigger) => <IconButton {...trigger} variant="ghost" label="More" icon={<MoreIcon />} />}>
+            {group && (
+              <>
+                <MenuItem label="Members" icon={<UsersIcon />} onClick={() => onMembers(group)} />
+                <MenuItem label="Add people" icon={<UserPlusIcon />} onClick={() => onAddPeople(group)} />
+              </>
+            )}
+            <MenuItem
+              label={conversation.muted ? 'Unmute' : 'Mute'}
+              icon={conversation.muted ? <BellIcon /> : <BellOffIcon />}
+              onClick={() => void setMuted(conversation.id, !conversation.muted)}
+            />
+            <MenuItem label="Encryption and security codes" icon={<ShieldIcon />} onClick={() => setShowCodes(true)} />
+          </Menu>
         </div>
       </header>
       {changed.length > 0 && (
@@ -915,29 +910,33 @@ function Composer({ conversationId, addressee, blockedReason, replyTo, onCancelR
       )}
       {notMember && <Banner status="warning" title={notMember} />}
       {attachment && <AttachmentChip attachment={attachment} onRemove={() => setAttachment(null)} />}
-      <button
-        type="button"
-        className="urgent-toggle"
-        aria-pressed={urgent}
-        title="Send as urgent: their device keeps ringing until they see it, even in a muted chat"
-        onClick={() => setUrgent((u) => !u)}
-      >
-        <BellIcon width={16} height={16} />
-        {urgent ? 'Urgent' : 'Mark as urgent'}
-      </button>
+      {urgent && (
+        <button type="button" className="urgent-toggle" aria-pressed title="Send as usual" onClick={() => setUrgent(false)}>
+          <BellIcon width={16} height={16} />
+          Urgent
+          <CloseIcon width={14} height={14} />
+        </button>
+      )}
       <div className="composer-row">
-        {filesOn && (
-          <>
-            <button
-              type="button"
-              className="composer-attach"
-              aria-label="Attach a photo or file"
-              title="Attach a photo or file"
-              disabled={blockedReason !== null}
-              onClick={() => picker.current?.click()}
-            >
+        <Menu
+          placement="above"
+          renderTrigger={(trigger) => (
+            <button {...trigger} type="button" className="composer-attach" aria-label="More" title="More" disabled={blockedReason !== null}>
               <PlusIcon width={18} height={18} />
             </button>
+          )}
+        >
+          {filesOn && <MenuItem label="Attach a photo or file" icon={<FileIcon />} onClick={() => picker.current?.click()} />}
+          <MenuItem
+            label="Mark as urgent"
+            description="Their device keeps ringing until they see it, even in a muted chat"
+            icon={<BellIcon />}
+            checked={urgent}
+            onClick={() => setUrgent((u) => !u)}
+          />
+        </Menu>
+        {filesOn && (
+          <>
             <input
               ref={picker}
               type="file"
