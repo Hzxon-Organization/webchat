@@ -5,6 +5,7 @@ export interface Final {
   error: boolean;
   session?: string;
   answer?: unknown;
+  unprompted?: true;
 }
 
 export const IDLE_MS = 2 * 60 * 60_000;

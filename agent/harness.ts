@@ -51,6 +51,8 @@ export const diffOf = (removed: string, added: string) => [...(removed ? removed
 
 export const cutStep = (s: SessionEventDTO): SessionEventDTO => ({ ...s, title: s.title.slice(0, LIMITS.eventTitleLength), ...(s.label && { label: s.label.slice(0, LIMITS.eventTitleLength) }), ...(s.detail && { detail: s.detail.slice(-LIMITS.eventDetailLength) }) });
 
+export type Later = { kind: 'event'; event: SessionEventDTO } | { kind: 'about'; about: SessionAboutDTO } | { kind: 'answer'; answer: unknown } | { kind: 'failed'; why: string };
+
 export interface Turn {
   cwd: string;
   also?: string[];
@@ -72,6 +74,7 @@ export interface Turn {
   about?: (about: SessionAboutDTO) => void;
   compacted?: () => void;
   text?: (text: string, thinking?: boolean) => void;
+  later?: (note: Later) => void;
   ask?: (ask: Ask) => Promise<Reply>;
   quiet?: Quiet;
   lab?: Lab;
