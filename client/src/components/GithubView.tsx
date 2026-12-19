@@ -258,6 +258,7 @@ function Pulls({
     return by;
   }, [rides]);
   const peeks = usePeeks(pulls, projectId, linked?.repos ?? []);
+  const oneRepo = new Set(pulls.map((p) => p.repo.toLowerCase())).size === 1;
   const githubPull = useAppState((s) => s.githubPull);
 
   async function refresh() {
@@ -335,7 +336,7 @@ function Pulls({
                         <span>{group.length}</span>
                       </h3>
                       {shown.map((ride, i) => (
-                        <RideRow key={ride.pull.id} ride={ride} index={i} />
+                        <RideRow key={ride.pull.id} ride={ride} index={i} oneRepo={oneRepo} />
                       ))}
                       {shown.length < group.length && (
                         <button type="button" className={css.more} onClick={() => setAllMerged(true)}>
@@ -396,7 +397,7 @@ function Pulls({
  * A pull request as a train on its line: the author's face rides to the stop it has reached, and
  * departs from Draft each time the pane opens.
  */
-function RideRow({ ride: { pull, at, signal, says, yours }, index }: { ride: Ride; index: number }) {
+function RideRow({ ride: { pull, at, signal, says, yours }, index, oneRepo }: { ride: Ride; index: number; oneRepo: boolean }) {
   const [sharing, setSharing] = useState(false);
   return (
     <article className={css.ride} data-signal={signal}>
@@ -412,7 +413,8 @@ function RideRow({ ride: { pull, at, signal, says, yours }, index }: { ride: Rid
         }}
       >
         <small>
-          #{pull.number} · {pull.repo.split('/')[1]}
+          #{pull.number}
+          {!oneRepo && ` · ${pull.repo.split('/')[1]}`}
           <span className={css.add}>+{pull.additions}</span>
           <span className={css.del}>−{pull.deletions}</span>
         </small>
