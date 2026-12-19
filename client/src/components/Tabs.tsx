@@ -9,7 +9,7 @@ import { IconButton } from '../ui/IconButton';
 import { Menu, MenuItem } from '../ui/Menu';
 import { BotIcon, CloseIcon, DownIcon, PlusIcon } from './icons';
 import { ProjectTile } from './Avatar';
-import { Launcher, type Open } from './Launcher';
+import { Launcher, type Open, type Picked } from './Launcher';
 import styles from './Tabs.module.css';
 
 /** Opens the view a route names, or the landing pane when it names nothing this user can see. */
@@ -132,7 +132,11 @@ function move(key: string, to: number) {
   setTabs(next);
 }
 
-const openFrom = (route: Route, open: Open) => (open === 'here' ? showRoute(route) : toTab(route, true, open === 'view'));
+function openFrom({ route, start, send }: Picked, open: Open) {
+  if (open === 'here') showRoute(route);
+  else toTab(route, true, open === 'view');
+  if (start) actions.startSession(start, send);
+}
 
 /** Back and Forward walk the open tab's own history, and the page's when no tab is open. */
 export function goInTab(by: -1 | 1) {
@@ -210,6 +214,7 @@ export function TabStrip() {
   const keys = list.map((t) => tabKey(state, t.route));
   const label = (route: Route, key: string) => {
     if (route.kind === 'agents') {
+      if (!route.thread) return { name: 'New session', fresh: true };
       const thread = threads.find((t) => t.root === route.thread);
       const tone = thread && THREAD_STATE[thread.state].tone;
       return { name: thread ? threadTitle(thread) : 'Session', working: tone === 'info', dot: tone && DOTS[tone], state: thread && THREAD_STATE[thread.state].label };
@@ -227,7 +232,7 @@ export function TabStrip() {
         {list.map((tab, at) => {
           const key = keys[at];
           if (!key) return null;
-          const { name, view, project, working, dot, state: said } = label(tab.route, key);
+          const { name, view, project, working, fresh, dot, state: said } = label(tab.route, key);
           return (
             <div
               key={key}
@@ -251,7 +256,7 @@ export function TabStrip() {
                 onAuxClick={(event) => event.button === 1 && close(at)}
               >
                 <span className={styles.icon}>
-                  {project ? <ProjectTile project={project} size={16} /> : working ? <span className={styles.spinner} /> : <BotIcon width={15} height={15} />}
+                  {project ? <ProjectTile project={project} size={16} /> : working ? <span className={styles.spinner} /> : fresh ? <PlusIcon width={15} height={15} /> : <BotIcon width={15} height={15} />}
                   {dot && <span className={`${styles.dot} ${dot}`} role="img" aria-label={said} />}
                 </span>
                 <span className={styles.name}>

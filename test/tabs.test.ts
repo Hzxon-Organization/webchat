@@ -21,12 +21,14 @@ const general = { kind: 'chat', id: 10 };
 const board = { kind: 'board', id: 1 };
 const other = { kind: 'chat', id: 20 };
 const session = { kind: 'agents', thread: 's1' };
+const ask = { kind: 'agents', thread: null };
 
 describe('Tabs of the desktop app in client/src/tabs.ts (R-113)', () => {
-  test('a team holds its channels, docs, board and pull requests; a session holds itself; chats and the agents list are no tab', () => {
+  test('a team holds its channels, docs, board and pull requests; a session holds itself, and the Ask your agent form a new one; chats are no tab', () => {
     for (const route of [general, board, { kind: 'doc', id: 'd' }, { kind: 'github', id: 1 }]) assert.equal(keyOf(route), 'team:1');
     assert.equal(keyOf(session), 'session:s1');
-    for (const route of [null, { kind: 'chat', id: 30 }, { kind: 'agents', thread: null }, { kind: 'chat', id: 99 }, { kind: 'board', id: 9 }, { kind: 'doc', id: 'gone' }]) {
+    assert.equal(keyOf(ask), 'session:');
+    for (const route of [null, { kind: 'chat', id: 30 }, { kind: 'chat', id: 99 }, { kind: 'board', id: 9 }, { kind: 'doc', id: 'gone' }]) {
       assert.equal(keyOf(route), null, JSON.stringify(route));
     }
   });
@@ -62,6 +64,11 @@ describe('Tabs of the desktop app in client/src/tabs.ts (R-113)', () => {
     const tabs = [tab(general), tab(session)];
     assert.equal(follow(tabs, 0, session, keyOf), tabs);
   });
+
+  test('the New session tab becomes the session its form starts (R-120)', () => {
+    assert.deepEqual(routes(follow([tab(general), tab(ask)], 1, session, keyOf)), [general, session]);
+    assert.deepEqual(routes(follow([tab(general)], 0, ask, keyOf)), [general, ask]);
+  });
 });
 
 describe('What the launcher offers, in client/src/tabs.ts (R-114)', () => {
@@ -86,8 +93,8 @@ describe('What the launcher offers, in client/src/tabs.ts (R-114)', () => {
     assert.deepEqual(titles('zz'), []);
   });
 
-  test('at most nine, one for each of Cmd+1 to Cmd+9', () => {
+  test('at most eight, so they and New session fit Cmd+1 to Cmd+9 (R-120)', () => {
     const many = Array.from({ length: 12 }, (_, i) => ({ title: `Team ${i}`, at: i }));
-    assert.equal(offered(many, 'team').length, 9);
+    assert.equal(offered(many, 'team').length, 8);
   });
 });

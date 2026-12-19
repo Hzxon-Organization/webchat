@@ -15,11 +15,11 @@ const HISTORY = 50;
 
 /**
  * The tab a view belongs to: its team's for a channel, a doc, the board or the pull requests, its own
- * for a coding-agent session, and none for a chat or the Coding agents list, which never open in tabs.
+ * for a coding-agent session, the New session tab for the Ask your agent form, and none for a chat.
  */
 export function tabKey(s: Pick<State, 'conversations' | 'docs' | 'projects'>, route: Route | null): string | null {
   if (!route) return null;
-  if (route.kind === 'agents') return route.thread && `session:${route.thread}`;
+  if (route.kind === 'agents') return `session:${route.thread ?? ''}`;
   const project =
     route.kind === 'board' || route.kind === 'github'
       ? route.id
@@ -74,6 +74,6 @@ export function offered<T extends { title: string; team?: string; at: number }>(
     .map((offer) => ({ offer, rank: rank(offer) }))
     .filter((o) => o.rank >= 0)
     .sort((a, b) => a.rank - b.rank)
-    .slice(0, 9)
+    .slice(0, 8)
     .map((o) => o.offer);
 }
