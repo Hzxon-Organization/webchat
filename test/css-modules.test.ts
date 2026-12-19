@@ -22,3 +22,8 @@ test('CSS Modules name no raw colors', () => {
 test('CSS Modules keep their rules in the page layer', () => {
   for (const { name, css } of modules) assert.match(css, /^@layer app \{[\s\S]*\}$/, `${name} must wrap its rules in @layer app`);
 });
+
+test('A settle row keeps its height in the scrolling sidebar', () => {
+  const css = modules.find((m) => m.name.endsWith('Agents.module.css'))!.css;
+  assert.match(css, /\.settleRow \{[^}]*flex-shrink: 0;/, 'a row that clips its swipe may otherwise shrink to nothing on a phone');
+});
