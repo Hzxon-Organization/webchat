@@ -5,7 +5,6 @@ import { api } from '../api';
 import { refreshPushState } from '../chat';
 import { desktopApp, disablePushHere, enableNotifications } from '../push';
 import { actions, useAppState } from '../store';
-import { Dialog } from './Dialog';
 import { Banner } from '../ui/Banner';
 import { CodeBlock } from '../ui/CodeBlock';
 import { List, ListItem } from '../ui/List';
@@ -35,7 +34,7 @@ function State({ ok, children }: { ok?: boolean; children: ReactNode }) {
   );
 }
 
-export function NotificationDialog({ onClose }: { onClose: () => void }) {
+export function NotificationSettings() {
   const push = useAppState((s) => s.push);
   const soundOn = useSyncExternalStore(sound.subscribe, sound.enabled);
   const [busy, setBusy] = useState(false);
@@ -84,7 +83,7 @@ export function NotificationDialog({ onClose }: { onClose: () => void }) {
   const canTest = Boolean(push?.subscribed) || phones > 0;
 
   return (
-    <Dialog title="Notifications" onClose={onClose}>
+    <>
       <p className={styles.note}>
         {desktopApp
           ? 'New messages show up as notifications while WebChat runs. On a Mac that includes when its window is closed, until you quit WebChat.'
@@ -236,6 +235,6 @@ export function NotificationDialog({ onClose }: { onClose: () => void }) {
         value={soundOn}
         onChange={(checked) => sound.setEnabled(checked)}
       />
-    </Dialog>
+    </>
   );
 }

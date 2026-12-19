@@ -5,11 +5,11 @@
     border: 1px solid var(--line);
     border-radius: var(--radius);
     background: var(--panel-2);
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
 
   .sm {
-    font-size: 12px;
+    font-size: 0.75rem;
   }
 
   .floating {
@@ -48,7 +48,10 @@
     padding: 10px 12px;
     overflow: auto;
     font-family: var(--mono);
+    font-size: var(--code-size, inherit);
     line-height: 1.5;
+    white-space: var(--code-wrap, pre);
+    overflow-wrap: anywhere;
   }
 
   .wrapped {

@@ -1094,9 +1094,9 @@ Docs. Status is wording, not a field, so an unknown status sorts with the open i
 
 ### D-083: A work tool's palette and type
 
-Status: Accepted 2026-11-04 in #77 (R-022), the first step of the rebrand. Changed in #252 for Astryx (D-129), which left in #388 (D-181). Changed in #254 to warm neutrals. Changed in #310: the icons follow the accent, and the chat's composer and bubbles have rounder corners (#295). Changed in #403: the frame's panes split by tone, not lines. Changed in #509 (K-94): a second corner token. Changed in #615: a warmer success green.
+Status: Accepted 2026-11-04 in #77 (R-022), the first step of the rebrand. Changed in #252 for Astryx (D-129), which left in #388 (D-181). Changed in #254 to warm neutrals. Changed in #310: the icons follow the accent, and the chat's composer and bubbles have rounder corners (#295). Changed in #403: the frame's panes split by tone, not lines. Changed in #509 (K-94): a second corner token. Changed in #615: a warmer success green. Changed in #617 (D-249): other accents on the device.
 
-One orange accent, `#c2410c` light and `#f97a3d` dark, on warm neutrals: off-white with a hint of
+One accent, orange unless Settings picks another (D-249), `#c2410c` light and `#f97a3d` dark, on warm neutrals: off-white with a hint of
 yellow, and a warm near black. Success has its own green, `--ok`: a true green at the accent's
 lightness, `#1d7d3e` light and `#5bbd74` dark, since a teal sat cold on the yellow neutrals. The sidebar sets `--panel`,
 `--panel-2` and `--hover`. Panels are flat, a 1px line with no shadow; only dialogs, toasts and the
@@ -1105,7 +1105,7 @@ sidebars are a shade darker than the pane, and in dark mode the frame is a step 
 window. Every corner is `--radius` (6px) for controls and small surfaces, or `--radius-lg` (12px) for large
 ones: lanes, cards, groups, menus, sheets and bubbles. Smaller steps use `calc` on the token. A
 circle or a pill is `50%` or `999px`. Only the chat composer's own radii stay raw (28px, and 23px
-and 20px in the agents' box), since the shape follows its height (#295). Messages and composer keep an 860px column. Fonts are the system's. The
+and 20px in the agents' box), since the shape follows its height (#295). Messages and composer keep an 860px column unless Chat width widens it (D-249). Fonts are the system's. The
 variables live in `client/src/styles/base.css`. Why: the old look said consumer messenger, and cool
 gray and indigo read as a generic dashboard.
 
@@ -3615,3 +3615,19 @@ review as `about.watch` on the card's `events`, once for each change. Why: a wat
 after 10 minutes, and an answer it never read, broke what the owner asked for. Cost: a session with
 a long task keeps its process, and `Conversation.tasks` resets the pane's list after a restart.
 Instead of: a new run report kind for the watch, which boards, alerts and chats would have to skip.
+
+### D-249: Appearance is set per device, in one Settings dialog
+
+Status: Accepted 2026-12-20 in #617, for R-124. It changes D-083's one accent and 860px column.
+
+The account menu opens Settings: Appearance, Notifications and Account, and rows that open Agent
+settings and Pull request alerts. Appearance holds the color scheme, five accent themes, contrast,
+chat width, density, reduce motion, the interface font and size, the code font and size, and word
+wrap. `appearance.ts` keeps each choice in localStorage and sets it on `<html>`. A palette or accent
+in `base.css` applies to any element that names it, so a card previews its own scheme. Font sizes
+are in `rem`, so the interface size scales the root. Contrast mixes `--text` into `--line` and
+`--muted`. Fonts stay the system's. Why: the theme sat alone in a menu, and one place keeps
+settings findable as they grow. Cost: a choice does not follow the account to another device.
+Instead of: keeping them on the account, which needs a migration and a change to the sync
+fingerprint; CSS `zoom` for text, which scales every box and the positions menus measure; and
+custom themes, which need a color editor and contrast checks.

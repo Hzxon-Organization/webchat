@@ -27,13 +27,13 @@
     border-radius: var(--radius);
     background: var(--panel);
     color: var(--text);
-    font-size: 14px;
+    font-size: 0.875rem;
     text-overflow: ellipsis;
   }
 
   .sm {
     height: 32px;
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
 
   .select:focus-visible {
@@ -54,7 +54,7 @@
   /* Safari on iPhone zooms into a select whose text is smaller than 16px. */
   @media (pointer: coarse) {
     .select {
-      font-size: 16px;
+      font-size: 1rem;
     }
   }
 }

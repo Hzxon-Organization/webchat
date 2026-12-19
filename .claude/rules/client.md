@@ -13,7 +13,7 @@ paths:
   - "client/src/build.ts"
   - "client/src/chat.ts"
   - "client/src/chatText.ts"
-  - "client/src/colorMode.ts"
+  - "client/src/appearance.ts"
   - "client/src/context.ts"
   - "client/src/diff.ts"
   - "client/src/es2023.d.ts"
@@ -48,7 +48,7 @@ paths:
   - "client/src/components/Launcher.tsx"
   - "client/src/components/Markdown.tsx"
   - "client/src/components/NewProject.tsx"
-  - "client/src/components/NotificationDialog.tsx"
+  - "client/src/components/NotificationSettings.tsx"
   - "client/src/components/PullDetails.tsx"
   - "client/src/components/PullTags.tsx"
   - "client/src/components/RunPanel.tsx"
@@ -56,6 +56,7 @@ paths:
   - "client/src/components/SessionCard.tsx"
   - "client/src/components/SessionControls.tsx"
   - "client/src/components/SessionDetails.tsx"
+  - "client/src/components/SettingsDialog.tsx"
   - "client/src/components/SessionSteps.tsx"
   - "client/src/components/SharePullDialog.tsx"
   - "client/src/components/Sidebar.tsx"
@@ -110,8 +111,9 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - `holdReloadWhile(check, true)` names a hold for what the device keeps too, such as a chat's draft. It holds off a reload, but not the desktop app giving up a closed window's page, which asks `pageHolds` (D-234).
 - `client/src/viewport.ts` sets `--visible-height`; it runs only while the chat layout shows and leaves a pinch-zoomed page alone (D-053).
 - Every hover style sits behind `@media (hover: hover)`; opening a chat on a touch screen does not focus the message box (D-053).
-- Warm neutrals plus one orange accent; success uses `--ok`, never the accent; corners use `--radius`, `--radius-lg` for large surfaces, `50%` or `999px` for circles and pills, or a `calc` on a token; only the chat composer's raw radii stay (D-083, D-159); no font host (D-083).
+- Warm neutrals plus one accent, orange unless the device picked another; success uses `--ok`, never the accent; corners use `--radius`, `--radius-lg` for large surfaces, `50%` or `999px` for circles and pills, or a `calc` on a token; only the chat composer's raw radii stay (D-083, D-159); no font host (D-083).
 - Colors and shapes change only in `styles/base.css`'s variables (D-083).
+- Appearance stays on the device: `appearance.ts` keeps each choice in localStorage and sets it on `<html>`. A palette or accent in `base.css` applies to any element with `data-theme` or `data-accent`, which the Settings previews use. Contrast derives `--line` and `--muted` from `--line-0` and `--muted-0`, so a palette sets those. A font size is in `rem`, so the interface size scales it (D-249).
 - Panels are flat with a 1px line; only dialogs, toasts and the reaction tray cast a shadow; inside the frame, sidebars and pane split by tone, not a line (D-083).
 - A message alerts only when encrypted and above both the loaded cursor and the read pointer; urgent counts only with a valid signature (D-049, D-023, D-078).
 - In the desktop app a page starts from what the page before it left (`handOver`): its cursor, and the ids it handled above it, with no fingerprint, so its first check-in brings what came since and it alerts. Only the first start takes it, and only for the same account (D-234).

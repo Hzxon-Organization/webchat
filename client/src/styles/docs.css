@@ -25,7 +25,7 @@
 
 .doc-title {
   margin: 0 0 12px;
-  font-size: 28px;
+  font-size: 1.75rem;
   line-height: 1.2;
   overflow-wrap: anywhere;
 }
@@ -61,14 +61,14 @@
 .doc-lock {
   margin: 0 6px 0 0;
   color: var(--warn);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 
 .doc-note {
   margin: 8px 0;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .doc-add {
@@ -88,7 +88,7 @@
 
 .doc-textarea {
   resize: vertical;
-  font: 14px/1.5 var(--mono);
+  font: 0.875rem/1.5 var(--mono);
 }
 
 .doc-editor-actions {
@@ -122,15 +122,15 @@
 }
 
 .markdown h1 {
-  font-size: 24px;
+  font-size: 1.5rem;
 }
 
 .markdown h2 {
-  font-size: 20px;
+  font-size: 1.25rem;
 }
 
 .markdown h3 {
-  font-size: 17px;
+  font-size: 1.0625rem;
 }
 
 .markdown p,
@@ -180,6 +180,8 @@
 .markdown pre {
   padding: 10px 12px;
   overflow-x: auto;
+  white-space: var(--code-wrap, pre);
+  overflow-wrap: anywhere;
   border-radius: var(--radius);
   background: var(--quote-bg);
 }
@@ -187,6 +189,7 @@
 .markdown pre code {
   padding: 0;
   background: none;
+  font-size: var(--code-size, 0.9em);
 }
 
 .markdown-code {
@@ -203,14 +206,14 @@
   padding: 2px 2px 2px 12px;
   border-bottom: 1px solid var(--line);
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .markdown-code pre {
   margin: 0;
   border-radius: 0 0 var(--radius) var(--radius);
   background: none;
-  font-size: 12px;
+  font-size: var(--code-size, 0.75rem);
   line-height: 1.5;
 }
 
@@ -230,7 +233,7 @@
 
 .markdown table {
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .markdown th,
@@ -252,7 +255,7 @@
   }
 
   .doc-title {
-    font-size: 24px;
+    font-size: 1.5rem;
   }
 
   .doc-section {

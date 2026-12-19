@@ -42,7 +42,7 @@
 .github-card h2 {
   margin: 4px 0 0;
   color: var(--text);
-  font-size: 21px;
+  font-size: 1.3125rem;
   font-weight: 600;
 }
 
@@ -69,7 +69,7 @@
 }
 
 .github-fineprint {
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.45;
 }
 
@@ -82,7 +82,7 @@
   align-items: center;
   gap: 8px;
   margin: 0 0 8px 2px;
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 600;
 }
 
@@ -137,7 +137,7 @@
 
 .pulls-branch small {
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 
 .pulls-dialog-foot {
