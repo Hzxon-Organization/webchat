@@ -181,12 +181,12 @@ export function Launcher({ tabKeys, onOpen, onClose }: { tabKeys: Array<string |
         <input
           className={styles.query}
           role="combobox"
-          aria-label="Open a team or session, or start one"
+          aria-label="Open a team or session"
           aria-expanded={count > 0}
           aria-controls={`${id}-list`}
           aria-activedescendant={count ? `${id}-${selected}` : undefined}
           aria-autocomplete="list"
-          placeholder="Open a team or session, or start one"
+          placeholder="Open a team or session"
           autoComplete="off"
           spellCheck={false}
           value={query}
