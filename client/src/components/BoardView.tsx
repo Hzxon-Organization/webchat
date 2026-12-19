@@ -1650,7 +1650,8 @@ function NewCardForm({
             />
           </>
         )}
-        {draft && <CheckSummary verdict={draft.verdict} read={draft.checked} />}
+        {/* What the check found holds only for the fields as the agent drafted them. */}
+        {draft && fields(draft.title, draft.body) === fields(title, body) && <CheckSummary verdict={draft.verdict} read={draft.checked} />}
         {block && (
           <Banner
             status="info"
