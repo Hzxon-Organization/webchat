@@ -79,6 +79,25 @@ describe('Conversations with an agent in client/src/agents.ts (D-102, D-103)', (
     assert.deepEqual([after.harness, after.about], ['Codex', undefined]);
   });
 
+  test('steps after an answer are a turn the agent started on its own, which works until its answer; a fix round drops the watch (R-123)', () => {
+    const prompt = say(ME, { kind: 'prompt', repo: 'team/app', sentAt: 1 }, 'p9', 1);
+    const answer = say(AGENT, { kind: 'answer', to: 'p9' }, 'a9', 2);
+    const tasks = say(AGENT, { kind: 'events', to: 'p9', events: [], about: { tasks: ['Run the tests'] } }, 'e9', 3);
+    const step = say(AGENT, { kind: 'events', to: 'p9', events: [{ kind: 'task', title: 'Background command "Run the tests" completed (exit code 0)', at: 4 }], about: { tasks: [] } }, 'e10', 4);
+    const later = say(AGENT, { kind: 'answer', to: 'p9' }, 'a10', 5);
+    const state = (...rest: object[]) => threadsOf([prompt, answer, ...rest], ME, AGENT, {}, 100)[0];
+    assert.deepEqual([state(tasks).state, state(tasks).about], ['answered', { tasks: ['Run the tests'] }], 'a task alone moves nothing');
+    assert.equal(state(tasks, step).state, 'working');
+    assert.deepEqual([state(tasks, step, later).state, state(tasks, step, later).about, state(tasks, step, later).messages.length], ['answered', { tasks: [] }, 3], 'its answer is a message of its own, not a part of the first');
+    const sayRun = (senderId: number, run: object) => ({ ...say(senderId, {}, `w${++id}`), prompt: null, run });
+    const request = sayRun(ME, { kind: 'request', card: 'K-7', title: 'Sums', docId: 'd', section: 's', runtime: AGENT, repo: 'team/app', sentAt: 1, hash: 'h' });
+    const done = sayRun(AGENT, { kind: 'done', request: request.id, pull: { repo: 'team/app', number: 4 } });
+    const watch = say(AGENT, { kind: 'events', to: request.clientId, events: [], about: { watch: 'Draft · Checks: 1 failed' } });
+    const card = (...rest: object[]) => threadsOf([request, done, watch, ...rest], ME, AGENT, {}, 100)[0];
+    assert.deepEqual([card().state, card().about], ['draft', { watch: 'Draft · Checks: 1 failed' }]);
+    assert.deepEqual(card(sayRun(AGENT, { kind: 'fixing', request: request.id })).about, {});
+  });
+
   test("a long answer's parts show as one message, which keeps the first part's id", () => {
     const prompt = say(ME, { kind: 'prompt', repo: 'team/app', sentAt: 1 }, 'p1');
     const one = { ...say(AGENT, { kind: 'answer', to: 'p1' }), text: 'Line one\n' };

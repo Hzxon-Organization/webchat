@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { claudeHarness, claudeText } from '../agent/claude.ts';
 import { codexHarness } from '../agent/codex.ts';
-import { partialReply, type Ask, type Harness, type Reply, type Turn } from '../agent/harness.ts';
+import { partialReply, type Ask, type Harness, type Later, type Reply, type Turn } from '../agent/harness.ts';
 import { LIMITS, type SessionAboutDTO, type SessionEventDTO } from '../shared/types.ts';
 import { clip, draftOf, parts } from '../agent/drafts.ts';
 import { worktreeGit } from '../agent/bench.ts';
@@ -251,6 +251,44 @@ test('asks through Claude Code\'s permission prompt tool, one process for a sess
     await assert.rejects(turn({ resume: true, ask: async () => Promise.reject(new Error('No answer came within 7 days.')) }), /^Error: No answer came within 7 days\.$/);
     await harness.end?.();
     assert.deepEqual(await fs.readdir(path.join(dir, 'laptop', 'approve')), [], 'no token file outlives its process');
+  } finally {
+    restore();
+    await harness.end?.();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('a turn Claude Code starts on its own after the answer reaches the session, and ends with its process (R-123)', async () => {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-claude-later-')));
+  const program = path.join(dir, 'claude');
+  await fs.writeFile(program, FAKE_CLAUDE, { mode: 0o755 });
+  const log = path.join(dir, 'claude.log');
+  const restore = setEnv({ FAKE_CLAUDE_LOG: log, FAKE_CLAUDE_COMMIT: '0' });
+  const harness = claudeHarness(program, dir);
+  const schema = { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] };
+  const notes: Later[] = [];
+  const turn = (over: Partial<Turn> = {}) => harness.turn({ cwd: dir, session: 's-later', resume: false, message: 'Run the tests in the background', schema, setup: {}, signal: new AbortController().signal, events: () => undefined, later: (note) => notes.push(note), ...over });
+  const shown = () => notes.map((n) => (n.kind === 'event' ? ['event', n.event.label ?? n.event.title] : n.kind === 'about' ? ['about', n.about.tasks] : n.kind === 'answer' ? ['answer', n.answer] : ['failed', n.why]));
+  try {
+    await fs.mkdir(path.join(dir, 'laptop'), { recursive: true });
+    assert.deepEqual(await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Started."}', FAKE_CLAUDE_LATER: '{"reply":"The tests pass."}' }, () => turn()), { reply: 'Started.' }, "the owner's turn ends at its own answer");
+    await waitFor('the turn Claude Code started on its own', () => notes.some((n) => n.kind === 'answer'));
+    assert.deepEqual(shown(), [
+      ['about', ['Run the tests']],
+      ['event', 'Background command "Run the tests" completed (exit code 0)'],
+      ['about', []],
+      ['event', 'test.log'],
+      ['answer', { reply: 'The tests pass.' }],
+    ]);
+    assert.deepEqual(await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Again."}' }, () => turn({ resume: true })), { reply: 'Again.' });
+    const pids = (await fs.readFile(log, 'utf8')).trim().split('\n').map((l) => (JSON.parse(l) as { pid: number }).pid);
+    assert.equal(pids[1], pids[0], 'the next turn goes on in the same process');
+
+    notes.length = 0;
+    await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Watching."}', FAKE_CLAUDE_LATER: 'hold' }, () => turn({ session: 's-hold' }));
+    await waitFor('the turn of its own starts', () => notes.some((n) => n.kind === 'event'));
+    await harness.end?.('s-hold');
+    assert.deepEqual(shown(), [['about', ['Run the tests']], ['event', 'test.log'], ['failed', 'I stopped, as you asked.'], ['about', []]], 'a stop ends the turn and says no task runs');
   } finally {
     restore();
     await harness.end?.();

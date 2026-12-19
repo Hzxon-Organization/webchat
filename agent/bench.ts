@@ -8,7 +8,7 @@ import { promisify } from 'node:util';
 import { isRepoName, LIMITS, SKILL_NAME, type PermissionMode, type SessionAboutDTO, type SessionEventDTO, type SetupChoice, type TerminalSessionDTO } from '../shared/types.ts';
 import { Lab } from './browser.ts';
 import { skillDescription } from '../shared/context.ts';
-import { secretDirs, type Ask, type Harness, type Reply, type Turn } from './harness.ts';
+import { secretDirs, type Ask, type Harness, type Later, type Reply, type Turn } from './harness.ts';
 import { sha256 } from './keep.ts';
 import { SHOT } from './permits.ts';
 import { judge } from './rulebook.ts';
@@ -68,7 +68,7 @@ export interface Bench {
   bundle(job: { worktree: string; branch: string; since: string; file: string }): Promise<{ head: string; bytes: number; sha256: string } | undefined>;
   scratch(job: { scratch?: string; dir?: string; base?: string; tip?: string; fetched?: string }): Promise<{ scratch: string; fetched?: string }>;
   drop(scratch: string): Promise<void>;
-  turn(turn: TurnJob, options: { signal: AbortSignal; progress?: (sentence: string) => void; events?: (event: SessionEventDTO) => void; about?: (about: SessionAboutDTO) => void; compacted?: () => void; text?: (text: string, thinking?: boolean) => void; permit?: () => Permit | undefined }): Promise<{ answer: unknown; applied: { claudeMd: boolean; skills: string[]; noAttribution: boolean; own?: string[] } }>;
+  turn(turn: TurnJob, options: { signal: AbortSignal; progress?: (sentence: string) => void; events?: (event: SessionEventDTO) => void; about?: (about: SessionAboutDTO) => void; compacted?: () => void; text?: (text: string, thinking?: boolean) => void; later?: (note: Later) => void; permit?: () => Permit | undefined }): Promise<{ answer: unknown; applied: { claudeMd: boolean; skills: string[]; noAttribution: boolean; own?: string[] } }>;
   end(session?: string): Promise<void>;
   sessions(harness: string, dir: string): Promise<TerminalSessionDTO[]>;
   changes(dir: string): Promise<{ branch: string; files: string[] }>;
@@ -300,11 +300,11 @@ export class LocalBench implements Bench {
     return { instructions, skills: skills.length ? folder : undefined, applied: { claudeMd: !!instructions, skills, noAttribution: choice.noAttribution } };
   }
 
-  async turn({ harness: name, cwd, also, context, session, resume, message, schema, schemas, setup: choice, own, talk, model: picked, effort: wanted, mode }: TurnJob, { signal, progress, events, about, compacted, text, permit }: Parameters<Bench['turn']>[1]) {
+  async turn({ harness: name, cwd, also, context, session, resume, message, schema, schemas, setup: choice, own, talk, model: picked, effort: wanted, mode }: TurnJob, { signal, progress, events, about, compacted, text, later, permit }: Parameters<Bench['turn']>[1]) {
     const harness = this.harness(name);
     const model = picked && harness.offers().models?.includes(picked) ? picked : undefined;
     const effort = wanted && harness.offers().efforts?.[model ?? '']?.includes(wanted) ? wanted : undefined;
-    const common = { cwd, also, session, resume, message, schema, schemas, model, effort, signal, progress, events, about, compacted, text };
+    const common = { cwd, also, session, resume, message, schema, schemas, model, effort, signal, progress, events, about, compacted, text, later };
     if (talk) {
       if (!harness.offers().knobs.includes('talk')) throw new Error(`${name} cannot run a talk-only turn.`);
       const answer = await harness.turn({ cwd, session, resume: false, message, schema, schemas, signal, setup: {}, talk });

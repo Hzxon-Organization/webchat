@@ -38,6 +38,7 @@ export interface Conversation {
   pulls?: string;
   read?: number;
   attachments?: string;
+  tasks?: true;
 }
 
 export type Answerer = (job: { conversation: Conversation; input: string; resume: boolean; signal: AbortSignal; card?: CardAskDTO; talk?: true }) => Promise<{ reply: string; drafts?: CardDraftDTO[]; options?: string[] }>;
@@ -91,6 +92,10 @@ export class Conversations {
       }
       await this.say(conversation, 'failed', 'I stopped, because Claude Code closed on your machine. Send it again.').catch(() => undefined);
     }
+    for (const conversation of this.list.filter((c) => c.tasks)) {
+      delete conversation.tasks;
+      if (conversation.events) await this.client.send(conversation.chat, { text: 'What the session runs with', prompt: { kind: 'events', to: conversation.root, events: [], about: { tasks: [] } } }, { kind: 'events' }).catch(() => undefined);
+    }
     await this.save();
   }
 
@@ -126,7 +131,9 @@ export class Conversations {
     }
     if (conversation.ended) return this.say(conversation, 'failed', 'This conversation ended after a day with no reply. Start a new one.');
     if (prompt.kind === 'cancel') {
-      for (const stop of this.turns.get(conversation.root)?.stops ?? []) stop.abort();
+      const stops = this.turns.get(conversation.root)?.stops;
+      if (stops?.size) for (const stop of stops) stop.abort();
+      else this.onEnd(conversation);
       return;
     }
     if (fresh) this.list.push(conversation);
@@ -166,8 +173,7 @@ export class Conversations {
           await this.client.send(conversation.chat, { text: clip(reply, LIMITS.messageLength), prompt: { kind: 'summary', to: conversation.root, harness: handover.harness, ...(handover.own !== undefined && { own: handover.own }) } });
           return;
         }
-        const answered = parts(reply);
-        for (const [i, part] of answered.entries()) await this.say(conversation, 'answer', part, i === answered.length - 1 && !mention ? options : undefined);
+        await this.answerWith(conversation, reply, mention ? undefined : options);
         for (const card of mention ? [] : drafts) {
           await this.client.send(conversation.chat, { text: `${card.kind === 'D' ? 'Decision' : 'Card'} draft: ${card.title}`, prompt: { kind: 'answer', to: conversation.root, card } });
         }
@@ -239,6 +245,26 @@ export class Conversations {
     const opened = await Promise.all(page.filter((m) => m.kind === 'message' && (own || m.senderId !== this.client.id) && m.id > (conversation.read ?? 0)).map((m) => this.client.open(m)));
     const said = opened.flatMap(({ content, security, senderId }) => (security === 'encrypted' && content?.text ? [`${this.client.users.get(senderId!)?.displayName ?? 'Someone'}: ${content.text}`] : []));
     return [...(said.length ? [fence('What the chat said before', said), ''] : []), header, '', words].join('\n');
+  }
+
+  async later(root: string, said: { reply: string; options?: string[] } | { failed: string }) {
+    const conversation = this.list.find((c) => c.root === root);
+    if (!conversation || conversation.ended) return;
+    conversation.last = Date.now();
+    await ('failed' in said ? this.say(conversation, 'failed', said.failed) : this.answerWith(conversation, said.reply, said.options));
+    await this.save();
+  }
+
+  async running(root: string, on: boolean) {
+    const conversation = this.list.find((c) => c.root === root);
+    if (!conversation || !!conversation.tasks === on) return;
+    conversation.tasks = on || undefined;
+    await this.save();
+  }
+
+  private async answerWith(conversation: Conversation, reply: string, options?: string[]) {
+    const answered = parts(reply);
+    for (const [i, part] of answered.entries()) await this.say(conversation, 'answer', part, i === answered.length - 1 ? options : undefined);
   }
 
   private say(conversation: Conversation, kind: 'answer' | 'failed', text: string, options?: string[]) {

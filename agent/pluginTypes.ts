@@ -43,6 +43,7 @@ export interface Watched extends Place {
   seenHead: string;
   seenNote: string;
   seenUpdate?: string;
+  told?: string;
   session?: string;
   harness?: string;
   waiting?: Array<{ report: number; line: string; details: string }>;
@@ -98,6 +99,7 @@ export interface PullView {
   mergeable: string;
   statusCheckRollup: Array<{ name?: string; context?: string; conclusion?: string; state?: string; detailsUrl?: string }>;
   reviews: Array<{ author: { login: string }; body: string; submittedAt: string }>;
+  reviewDecision?: string;
   comments: Array<{ author: { login: string }; body: string; createdAt: string }>;
   updatedAt: string;
   mergeCommit?: { oid: string } | null;

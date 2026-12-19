@@ -111,6 +111,16 @@ function Step({ event }: { event: SessionEventDTO }) {
         </Line>
       );
     }
+    case 'task':
+      return (
+        <Line head={event.label ?? (event.detail ? 'Ran a command' : event.title)}>
+          {event.detail?.split('\n').map((line, i) => (
+            <p key={i} className={styles.muted}>
+              {line}
+            </p>
+          ))}
+        </Line>
+      );
     case 'tool':
       return (
         <Line head={`Used ${event.title}`}>
