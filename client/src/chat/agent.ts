@@ -3,7 +3,7 @@ import { LIMITS, type CardNoteDTO, type PullCardDTO, type PullRequestDTO, type A
 import { api } from '../api';
 import { keyring, type ChatMessage } from '../e2ee/keyring';
 import type { Card } from '../../../shared/board';
-import { ownAgents, tickedSkills } from '../agents';
+import { ownAgents, sessionCodes, tickedSkills } from '../agents';
 import { actions, senderName, store } from '../store';
 import type { Attachment } from '../files';
 import { checkKeys, currentLookup, meId, newClientId, reloadAll, sendContent, startDirectChat, syncNow, uploadAll } from './core';
@@ -12,7 +12,9 @@ import { addProjectMembers } from './members';
 export async function requestRun(docId: string, card: Card, runtime: UserDTO, repo: string, hash: string, harness?: string, controls: Pick<RunRequest, 'model' | 'effort' | 'mode'> = {}) {
   const conversationId = await startDirectChat(runtime.id);
   const id = `${card.kind}-${card.number}`;
-  const run: RunRequest = { kind: 'request', card: id, title: card.title.slice(0, LIMITS.runNoteLength), docId, section: card.id, runtime: runtime.id, sentAt: Date.now(), repo, hash, was: card.status, asks: true, events: true, ...(harness && { harness }), ...controls };
+  const state = store.get();
+  const code = sessionCodes(state)?.next(state.conversations[state.docs[docId]?.conversationId ?? -1]?.projectId);
+  const run: RunRequest = { kind: 'request', card: id, title: card.title.slice(0, LIMITS.runNoteLength), docId, section: card.id, runtime: runtime.id, sentAt: Date.now(), repo, hash, was: card.status, asks: true, events: true, ...(harness && { harness }), ...controls, ...(code && { code }) };
   const clientId = newClientId();
   void sendContent(conversationId, { text: `Run ${id}: ${card.title}`, run }, false, clientId);
   return clientId;
@@ -37,7 +39,8 @@ export async function askAgent(agentId: number, project: number | undefined, rep
   const clientId = newClientId();
   const files = await uploadAll(conversationId, attachments);
   const skills = project ? tickedSkills(store.get(), project) : [];
-  void sendContent(conversationId, { text: question.trim(), prompt: { kind: 'prompt', sentAt: Date.now(), asks: true, events: true, ...(project && { project }), ...(skills.length && { skills }), ...(repo && { repo }), ...(workspace && { workspace }), ...(harness && { harness }), ...(own && { own }), ...(card && { card }), ...(resume && { resume }), ...(model && { model }), ...(effort && { effort }), ...(mode && { mode }), ...(files.length > 0 && { files }) } }, false, clientId);
+  const code = sessionCodes(store.get())?.next(project, workspace);
+  void sendContent(conversationId, { text: question.trim(), prompt: { kind: 'prompt', sentAt: Date.now(), asks: true, events: true, ...(code && { code }), ...(project && { project }), ...(skills.length && { skills }), ...(repo && { repo }), ...(workspace && { workspace }), ...(harness && { harness }), ...(own && { own }), ...(card && { card }), ...(resume && { resume }), ...(model && { model }), ...(effort && { effort }), ...(mode && { mode }), ...(files.length > 0 && { files }) } }, false, clientId);
   return clientId;
 }
 

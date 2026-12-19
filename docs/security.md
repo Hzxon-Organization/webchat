@@ -58,6 +58,8 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   neither is signed. It could show messages in another order, change the time a message shows, or
   serve a member's older edit as their newest, which can make a review verdict look current. Holding
   back the newer one does the same, so signing them would not stop it (D-172).
+  Reordering an owner's messages to their agent could also change which of two sessions keeps a
+  code they both took, or the codes of sessions from before codes were sealed (D-246).
 - **Which GitHub repositories a project links, and the cards from GitHub in its channels.** The
   server writes those cards, so they are not end-to-end encrypted, and a changed server could fake
   them. Their links lead only to github.com. A card someone shares by hand is encrypted.

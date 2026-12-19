@@ -3529,3 +3529,17 @@ and the Right arrow lists a team's #general, board and pull requests.
 Why: R-113's menu was small grey text in a corner, had no search and hid most sessions.
 Cost: a modal over the window; while it is open, Cmd+1 to Cmd+9 pick a row, not a tab.
 Instead of: a centered palette with sections, a new tab page or a wider menu, sketched and turned down.
+
+### D-246: A session's code counts per project and is sealed in its first message
+
+Status: Accepted 2026-12-19 in #610, for R-121.
+
+Each of the owner's sessions shows a code such as `WEB-7`: its project's prefix and a number that
+counts per team or folder project, or `S` with neither. `sessionCodes` in `client/src/agents.ts`
+counts once every agent chat's whole history is in (D-133), in the order of the first messages'
+ids. A new question or card run seals the next code in its prompt or request. Sealed prefixes are
+kept first; a sealed number holds unless an earlier session took it, and then takes the next one. A
+prefix is the name's initials or first three letters, then more letters or a digit, so no two of
+the owner's projects share one. Why: the owner remembers a session, and finds it, by its code.
+Cost: no code shows until the history is in, and older sessions count by order, so theirs move when
+an older one goes. Instead of: a counter on the server, which would see when each session starts.

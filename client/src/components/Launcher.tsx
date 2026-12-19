@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import type { ProjectDTO } from '../../../shared/types';
-import { THREAD_STATE, threadProject, threadTitle, useAgentThreads } from '../agents';
+import { codeTitle, sessionCodes, THREAD_STATE, threadProject, useAgentThreads } from '../agents';
 import type { Route } from '../route';
 import { activeAtOf, generalOf, store, unreadOf, useAppState } from '../store';
 import { offered } from '../tabs';
@@ -42,6 +42,7 @@ export function Launcher({ tabKeys, onOpen, onClose }: { tabKeys: Array<string |
   const conversations = useAppState((s) => s.conversations);
   const docs = useAppState((s) => s.docs);
   const { threads } = useAgentThreads();
+  const codes = useAppState(sessionCodes)?.codes;
   const [query, setQuery] = useState('');
   const [at, setAt] = useState(0);
   const [moreOf, setMoreOf] = useState<string | null>(null);
@@ -82,7 +83,7 @@ export function Launcher({ tabKeys, onOpen, onClose }: { tabKeys: Array<string |
       const team = projects[threadProject(t, docs, conversations) ?? -1]?.name;
       return {
         key,
-        title: threadTitle(t),
+        title: codeTitle(codes?.get(t.root), t),
         team,
         at: t.last,
         route: { kind: 'agents', thread: t.root },

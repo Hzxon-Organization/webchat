@@ -6,22 +6,6 @@ step 3 of "How to work here" in AGENTS.md says (D-163). Finished items are rows 
 
 ## Running
 
-### R-121: Give each session a short code per project
-
-Status: Running. Asked on 2026-12-19 by the owner.
-
-A session is named only by its first prompt, so two that start alike look the same, and the owner
-cannot point to one or find it again quickly. Each session gets a code that is easy to remember:
-its project's prefix and a number that counts up per project, such as `WEB-7`. A session with no
-team or folder project uses `S`.
-
-The first session of a project fixes the prefix, unique among the owner's projects, and each new
-session seals its prefix and number in its first message, so neither changes later. Older sessions
-count by the order they started. The server sees nothing new.
-
-Done when tabs, the agents sidebar and the launcher show the code, typing it in the launcher finds
-the session, and two projects never share a prefix.
-
 ### K-131: The PR board lags behind a pull request's card
 
 Status: Running. Found on 2026-12-08 by the owner.
