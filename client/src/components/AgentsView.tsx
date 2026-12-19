@@ -25,7 +25,7 @@ import { useLinkedRepos } from '../linkedRepos';
 import { actions, useAppState } from '../store';
 import { Banner } from '../ui/Banner';
 import { IconButton } from '../ui/IconButton';
-import { BackIcon, BellIcon, CloseIcon, FolderIcon, NewChatIcon, PanelRightIcon, PlusIcon, SearchIcon, UsersIcon, DownIcon, BoardIcon, CardIcon } from './icons';
+import { BackIcon, CloseIcon, FolderIcon, NewChatIcon, PanelRightIcon, PlusIcon, SearchIcon, UsersIcon, DownIcon, BoardIcon } from './icons';
 import styles from './Agents.module.css';
 import { AgentBrief } from './AgentBrief';
 import { Avatar, ProjectTile } from './Avatar';
@@ -34,16 +34,12 @@ import { AgentDialog } from './AgentDialog';
 import { AgentAsks } from './AgentAsks';
 import { AgentSetup } from './AgentSetup';
 import { AgentThread, Box, BranchIcon, useFileList } from './AgentThread';
-import { useNarrow } from './BoardParts';
 import { SessionCard } from './SessionCard';
 import { SessionDetails } from './SessionDetails';
 import { TerminalSessions } from './TerminalSessions';
 import { NewProject } from './NewProject';
 import { MachinePick, ModelButton, useStartPick } from './HarnessPicker';
 import { Popover, SetupButton } from './SessionControls';
-
-
-type Rail = 'details' | 'card';
 
 export function AgentsView() {
   const conversations = useAppState((s) => s.conversations);
@@ -80,11 +76,9 @@ export function AgentsView() {
   const shown = thread ? 'thread' : brief ? 'brief' : composing ? 'new' : null;
   const [width, setWidth] = useState(300);
   const docs = useAppState((s) => s.docs);
-  const narrow = useNarrow();
   const card = thread?.kind === 'card' ? threadCard(thread, docs, conversations) : undefined;
-  const hasDetails = !!thread && (!!thread.about || !!thread.steps?.length);
-  const [picked, setPicked] = useState<{ root: string; rail: Rail | null }>();
-  const rail = picked && picked.root === thread?.root ? picked.rail : narrow ? null : card ? 'card' : null;
+  const [railFor, setRailFor] = useState<string>();
+  const rail = !!thread && railFor === thread.root;
   const resize = (w: number) => setWidth(Math.max(220, Math.min(480, w)));
   const drag = (e: React.PointerEvent) => {
     e.preventDefault();
@@ -143,16 +137,21 @@ export function AgentsView() {
               space={projectsOf(spaces).find((p) => p.id === thread.workspace || p.also?.includes(thread.workspace!))?.title}
               onBack={back}
               card={card}
-              hasDetails={hasDetails}
               rail={rail}
-              onRail={(to) => setPicked({ root: thread.root, rail: rail === to ? null : to })}
+              onRail={() => setRailFor(rail ? undefined : thread.root)}
             />
             <AgentThread
               key={thread.root}
               thread={thread}
-              rail={rail === 'card' && card ? <SessionCard docId={card.docId} section={card.section} /> : rail === 'details' && <SessionDetails thread={thread} />}
+              rail={
+                rail && (
+                  <>
+                    {card && <SessionCard docId={card.docId} section={card.section} onOpen={() => actions.setBoardOpen(card.projectId, card.section)} />}
+                    <SessionDetails thread={thread} folder={spaces.find((s) => s.id === thread.workspace)?.folder} machine={agentOf(thread)?.displayName} />
+                  </>
+                )
+              }
               seat={seatOf(thread)}
-              folder={spaces.find((s) => s.id === thread.workspace)?.folder}
               agentId={conversations[thread.conversationId]?.members.find((m) => m.userId !== meId)?.userId ?? 0}
             />
           </>
@@ -193,7 +192,6 @@ function ThreadHead({
   space,
   onBack,
   card,
-  hasDetails,
   rail,
   onRail,
 }: {
@@ -202,9 +200,8 @@ function ThreadHead({
   space: string | undefined;
   onBack: () => void;
   card: ReturnType<typeof threadCard>;
-  hasDetails: boolean;
-  rail: Rail | null;
-  onRail: (to: Rail) => void;
+  rail: boolean;
+  onRail: () => void;
 }) {
   const projects = useAppState((s) => s.projects);
   const project = projects[card?.projectId ?? thread.project ?? -1];
@@ -222,13 +219,7 @@ function ThreadHead({
         <span aria-hidden="true">/</span>
         <span className="agents-head-title">{title.length > 50 ? `${title.slice(0, 49)}…` : title}</span>
       </div>
-      {card && (
-        <button type="button" className="btn btn-secondary" onClick={() => actions.setBoardOpen(card.projectId, card.section)}>
-          Open card
-        </button>
-      )}
-      {hasDetails && <IconButton variant="ghost" size="sm" className={`agents-rail-toggle${rail === 'details' ? ' is-on' : ''}`} label="Show or hide details" aria-pressed={rail === 'details'} icon={<PanelRightIcon width={16} height={16} />} onClick={() => onRail('details')} />}
-      {card && <IconButton variant="ghost" size="sm" className={`agents-rail-toggle${rail === 'card' ? ' is-on' : ''}`} label="Show or hide the card" aria-pressed={rail === 'card'} icon={<CardIcon width={16} height={16} />} onClick={() => onRail('card')} />}
+      <IconButton variant="ghost" size="sm" className={`agents-rail-toggle${rail ? ' is-on' : ''}`} label={card ? 'Show or hide the card and details' : 'Show or hide details'} aria-pressed={rail} icon={<PanelRightIcon width={16} height={16} />} onClick={onRail} />
     </header>
   );
 }
@@ -329,16 +320,14 @@ function AgentsSidebar({
     const group = threadGroup(t, pullOf(t)?.state === 'merged');
     groups[group].push(t);
   }
-  const waitingAll = all.filter((t) => threadGroup(t, false) === 'waiting');
   const [settledOpen, setSettledOpen] = useState(false);
 
   const awake = agents.some((a) => a.online);
-  const running = all.filter((t) => t.kind === 'card' && t.state === 'working').length;
   const status =
     agents.length === 0
       ? 'No agent connected'
       : awake
-        ? `Online${running ? ` · ${running} ${running === 1 ? 'card' : 'cards'} running` : ''}`
+        ? undefined
         : agents.some((a) => a.lastSeen === null)
           ? STARTING
           : asleep(Math.max(0, ...agents.map((a) => a.lastSeen ?? 0)) || null);
@@ -362,48 +351,19 @@ function AgentsSidebar({
       </button>
     );
   };
-  const own = (role?: 'menuitem') => (
-    <>
-      <button type="button" role={role} className="agents-row" onClick={() => (setMenu(null), onConnect())}>
-        <PlusIcon width={18} height={18} />
-        Connect agent
-      </button>
-      {agents.length > 0 && (
-        <button type="button" role={role} className="agents-row" onClick={() => (setMenu(null), onSettings())}>
-          <BotIcon />
-          Agent settings
-        </button>
-      )}
-      {agents.length > 0 && (
-        <button type="button" role={role} className="agents-row" onClick={() => setMenu('project')}>
-          <FolderIcon width={18} height={18} />
-          New project
-        </button>
-      )}
-    </>
-  );
 
   return (
     <aside className="agents-side" aria-label="Coding agents">
       <header className="agents-side-head">
         <div className="agents-side-title">
           <strong>Coding agents</strong>
-          <span>
-            <span className={`agents-dot${awake ? ' is-on' : ''}`} aria-hidden="true" />
-            {status}
-          </span>
+          {status && (
+            <span>
+              <span className="agents-dot" aria-hidden="true" />
+              {status}
+            </span>
+          )}
         </div>
-        {/* The bell opens the oldest chat that waits for the user. */}
-        <span className="agents-bell">
-          <IconButton
-            variant="ghost"
-            label={`What waits for you, ${waitingAll.length}`}
-            icon={<BellIcon width={18} height={18} />}
-            disabled={waitingAll.length === 0}
-            onClick={() => actions.setAgentsOpen(true, waitingAll.at(-1)!.root)}
-          />
-          {waitingAll.length > 0 && <span className="agents-bell-dot" aria-hidden="true" />}
-        </span>
         <IconButton
           variant="ghost"
           label="Search chats"
@@ -422,7 +382,22 @@ function AgentsSidebar({
           />
           {menu === 'gear' && (
             <Popover className="agents-gear-menu" role="menu" label="Agent options" onClose={() => setMenu(null)}>
-              {own('menuitem')}
+              <button type="button" role="menuitem" className="agents-row" onClick={() => (setMenu(null), onConnect())}>
+                <PlusIcon width={18} height={18} />
+                Connect agent
+              </button>
+              {agents.length > 0 && (
+                <button type="button" role="menuitem" className="agents-row" onClick={() => (setMenu(null), onSettings())}>
+                  <BotIcon />
+                  Agent settings
+                </button>
+              )}
+              {agents.length > 0 && (
+                <button type="button" role="menuitem" className="agents-row" onClick={() => setMenu('project')}>
+                  <FolderIcon width={18} height={18} />
+                  New project
+                </button>
+              )}
             </Popover>
           )}
         </span>
@@ -487,7 +462,6 @@ function AgentsSidebar({
           </div>
         )}
       </div>
-      <footer className="agents-side-foot">{own()}</footer>
       {/* Outside the list, whose scrolling would cut them. */}
       {menu === 'project' && <NewProject
           agents={agents}
@@ -564,7 +538,7 @@ function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: T
   const { harness, model, effort, mode, setMode, button } = useStartPick(agent, true);
   const fileList = useFileList(agent, where?.workspace ? { workspace: where.workspace } : { repo });
   const blocked = !agent
-    ? 'Connect your agent first: Connect agent, below the list.'
+    ? 'Connect your agent first: Connect agent, in the gear menu above the list.'
     : agent.lastSeen === null
       ? STARTING
       : outside && !repo && !folder?.workspace && !asksAnywhere(agent.protocol)

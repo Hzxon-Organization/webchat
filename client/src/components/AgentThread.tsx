@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { FILE_EXTENSIONS, FILE_TYPE_LIST, LIMITS, listsFiles, switchesSetup, takesControls, takesFiles, type RunRequest, type SessionEventDTO, type UserDTO } from '../../../shared/types';
-import { answerDrafts, blockedBy, folderName, THREAD_STATE, threadProject, useAgentChat, useAgentChats, WAKE, type Seat, type Thread } from '../agents';
+import { answerDrafts, blockedBy, THREAD_STATE, threadProject, useAgentChat, WAKE, type Seat, type Thread } from '../agents';
 import { KIND_NAMES } from '../board';
 import { answerPermit, askClone, askFiles, askFix, cancelRun, discardMessage, loadSteps, retryMessage, saveDraft, tellAgent, tooLong } from '../chat';
 import type { ChatMessage } from '../e2ee/keyring';
@@ -12,14 +12,14 @@ import { Menu, MenuGroup, MenuItem } from '../ui/Menu';
 import styles from './Agents.module.css';
 import { AttachmentChip, FileBubble, useAutoGrow, useDraft } from './ChatView';
 import { formatAgo, formatTime } from './format';
-import { AlertIcon, BotIcon, FileIcon, FolderIcon, PlusIcon, SendIcon, StopIcon } from './icons';
+import { AlertIcon, FileIcon, PlusIcon, SendIcon, StopIcon } from './icons';
 import { prepareFile, type Attachment } from '../files';
 import { AddDrafts, AgentDraft } from './AgentDraft';
 import { Markdown } from './Markdown';
 import { DECISIONS, QuestionCard } from './AgentAsks';
 import { RunAsk, RunPanel, RunStep } from './RunPanel';
-import { Controls, MODE_WORDS, ShieldIcon, Summary, ThreadSetup, type Choice } from './SessionControls';
-import { SessionSteps, stepLine } from './SessionSteps';
+import { Controls, Summary, type Choice } from './SessionControls';
+import { SessionSteps, WorkedFor } from './SessionSteps';
 
 const fileAsks = new Map<string, { at: number; to: string[] }>();
 
@@ -225,11 +225,9 @@ export function AgentThread({
   filling,
   rail,
   panel,
-  folder,
 }: {
   thread: Thread;
   seat: Seat | undefined;
-  folder?: string;
   agentId: number;
   inForm?: (text: string, choice: Choice) => Promise<unknown>;
   filling?: string | null;
@@ -315,7 +313,11 @@ export function AgentThread({
     }
     return out;
   }, [thread.messages, steps]);
-  const stepsBefore = (i: number) => buckets[i]!.length > 0 && <SessionSteps events={buckets[i]!} />;
+  const stepsBefore = (i: number) => {
+    const events = buckets[i]!;
+    if (working && i === thread.messages.length) return events.length + liveSteps.length > 0 && <SessionSteps events={[...events, ...liveSteps]} running />;
+    return events.length > 0 && <WorkedFor events={events} until={thread.messages[i]?.createdAt ?? events.at(-1)!.at} />;
+  };
   const newest = steps.at(-1);
 
   const blocked = blockedBy(seat);
@@ -327,9 +329,8 @@ export function AgentThread({
     const minutes = Math.floor(
       (now - (thread.messages.findLast((m) => m.senderId === meId && !isCancel(m))?.createdAt ?? thread.last)) / 60_000,
     );
-    const step = newest?.events.at(-1);
-    const doing = step ? `${stepLine(step)} · ${formatAgo(newest!.at)}` : thread.progress;
-    waiting = `${minutes > 0 ? `Working… ${minutes} min` : 'Working…'}${doing ? ` · ${doing}` : ''}`;
+    const doing = newest ? undefined : thread.progress;
+    waiting = `${live?.thinking ? 'Thinking…' : 'Working…'}${minutes > 0 ? ` ${minutes} min` : ''}${doing ? ` · ${doing}` : ''}`;
   }
 
   const rows = (
@@ -490,14 +491,12 @@ export function AgentThread({
           );
         })}
         {stepsBefore(thread.messages.length)}
-        {liveSteps.length > 0 && <SessionSteps events={liveSteps} />}
-        {/* Reasoning is labelled, so it never reads as the answer being written. */}
-        {liveText && live!.thinking && (
-          <span className={styles.label}>Thinking</span>
-        )}
-        {liveText && <SessionSteps events={[{ kind: 'text', title: '', detail: liveText, at: 0 }]} />}
+        {liveText && !live!.thinking && <SessionSteps events={[{ kind: 'text', title: '', detail: liveText, at: 0 }]} />}
         {working && (
-          <p className={styles.muted}>{waiting}</p>
+          <p className={styles.muted}>
+            <span className={styles.working} aria-hidden="true">✻ </span>
+            {waiting}
+          </p>
         )}
     </>
   );
@@ -624,29 +623,21 @@ export function AgentThread({
                 )
               }
               model={
-                controls && (
-                  <Controls
-                    thread={thread}
-                    agent={seat!.agent}
-                    choice={choice}
-                    onChoice={setChoice}
-                    isDisabled={!!blocked || working || asking}
-                  />
-                )
+                <>
+                  {!panel && <Usage thread={thread} />}
+                  {controls && (
+                    <Controls
+                      thread={thread}
+                      agent={seat!.agent}
+                      choice={choice}
+                      onChoice={setChoice}
+                      modes={switchesSetup(seat!.protocol)}
+                      isDisabled={!!blocked || working || asking}
+                    />
+                  )}
+                </>
               }
             />
-            {!panel && (
-              <WhereItRuns
-                thread={thread}
-                seat={seat}
-                folder={folder}
-                setup={
-                  controls &&
-                  switchesSetup(seat!.protocol) &&
-                  thread.harness && <ThreadSetup thread={thread} choice={choice} onChoice={setChoice} isDisabled={!!blocked || working || asking} />
-                }
-              />
-            )}
           </>
         )}
     </>
@@ -689,63 +680,19 @@ const CardPlusIcon = () => (
   </svg>
 );
 
-function WhereItRuns({ thread, seat, folder, setup }: { thread: Thread; seat: Seat | undefined; folder?: string; setup?: ReactNode }) {
-  const about = thread.about ?? {};
-  const done = thread.messages.findLast((m) => m.run && 'branch' in m.run && m.run.branch)?.run;
-  const name = about.branch ?? (done && 'branch' in done ? done.branch : undefined);
-  const own = about.own !== false;
-  const asked = thread.messages.findLast((m) => (m.prompt?.kind === 'prompt' || m.prompt?.kind === 'reply') && m.prompt.mode)?.prompt;
-  const mode = about.mode ?? (asked && 'mode' in asked && asked.mode ? MODE_WORDS[asked.mode][0] : undefined);
-  const { session, week } = about.limits ?? {};
-  const used = session ?? week;
+function Usage({ thread }: { thread: Thread }) {
+  const { session, week } = thread.about?.limits ?? {};
+  const used = Math.max(session ?? 0, week ?? 0);
+  if (used <= 80) return null;
   const limits = [session !== undefined && `${session}% of the 5-hour limit used`, week !== undefined && `${week}% of the weekly limit used`].filter(Boolean).join(', ');
-  const several = useAgentChats().length > 1;
   return (
-    <div className="agents-where">
-      {folder && (
-        <span title={folder}>
-          <FolderIcon />
-          {folderName(folder)}
-        </span>
-      )}
-      {name && (
-        <span title="Its branch">
-          <BranchIcon />
-          {name}
-        </span>
-      )}
-      {seat && several && (
-        <span title="Its agent: one per machine, with its own account">
-          <BotIcon />
-          {seat.agent.displayName}
-        </span>
-      )}
-      {/* Only what the agent says it ran in, or what the page asked until it says: a card run from an older page sends nothing, and since D-165 it runs in own setup. */}
-      {setup ||
-        ((!own || mode) && (
-        <span
-          className={own ? 'is-own' : undefined}
-          title={
-            own
-              ? 'Runs in your folder with your own settings, hooks, plugins, MCP servers and permission rules, and no sandbox of WebChat’s.'
-              : 'Runs in WebChat’s sandbox: it changes only its own branch, and never reads your settings or secrets.'
-          }
-        >
-          <ShieldIcon own={own} />
-          {own ? mode : 'Restricted by WebChat'}
-        </span>
-      ))}
-      <span className="agents-where-gap" />
-      {used !== undefined && (
-        <span className="agents-ring" role="img" aria-label={limits} title={limits}>
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <circle cx="12" cy="12" r="8" stroke="var(--line)" strokeWidth="3" />
-            <circle cx="12" cy="12" r="8" stroke={used > 80 ? 'var(--warn)' : 'var(--muted)'} strokeWidth="3" strokeLinecap="round" pathLength={100} strokeDasharray={`${used} 100`} transform="rotate(-90 12 12)" />
-          </svg>
-          {used}%
-        </span>
-      )}
-    </div>
+    <span className="agents-ring" role="img" aria-label={limits} title={limits}>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="12" cy="12" r="8" stroke="var(--line)" strokeWidth="3" />
+        <circle cx="12" cy="12" r="8" stroke="var(--warn)" strokeWidth="3" strokeLinecap="round" pathLength={100} strokeDasharray={`${used} 100`} transform="rotate(-90 12 12)" />
+      </svg>
+      {used}%
+    </span>
   );
 }
 

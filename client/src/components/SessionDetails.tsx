@@ -1,6 +1,7 @@
 import { Fragment, useMemo } from 'react';
-import type { Thread } from '../agents';
+import { folderName, useAgentChats, type Thread } from '../agents';
 import { BranchIcon } from './AgentThread';
+import { BotIcon, FolderIcon } from './icons';
 import { List, ListItem } from '../ui/List';
 import styles from './Agents.module.css';
 
@@ -24,7 +25,7 @@ const Bar = ({ used, ran }: { used: number; ran?: number }) => (
 
 const counted = (n: number | undefined, one: string) => (n === undefined ? undefined : `${n} ${one}${n === 1 ? '' : 's'}`);
 
-export function SessionDetails({ thread }: { thread: Thread }) {
+export function SessionDetails({ thread, folder, machine }: { thread: Thread; folder?: string; machine?: string }) {
   const { plan, changed } = useMemo(() => {
     const events = (thread.steps ?? []).flatMap((s) => s.events);
     return {
@@ -33,6 +34,9 @@ export function SessionDetails({ thread }: { thread: Thread }) {
     };
   }, [thread.steps]);
   const about = thread.about ?? {};
+  const ran = thread.messages.findLast((m) => m.run && 'branch' in m.run && m.run.branch)?.run;
+  const branch = about.branch ?? (ran && 'branch' in ran ? ran.branch : undefined);
+  const several = useAgentChats().length > 1;
   const now = Date.now();
   const limits = LIMIT_ROWS.flatMap(({ key, label, span }) => {
     const used = about.limits?.[key];
@@ -62,11 +66,27 @@ export function SessionDetails({ thread }: { thread: Thread }) {
         {about.own === false ? <p className={styles.muted}>Restricted by WebChat</p> : about.mode && <p className={styles.muted}>Mode: {about.mode}</p>}
         {counts.length > 0 && <p className={styles.muted}>{counts.join(', ')}</p>}
       </div>
-      {about.branch && (
-        <p className={styles.fact} title="Its branch">
-          <BranchIcon />
-          {about.branch}
-        </p>
+      {(folder || branch || (several && machine)) && (
+        <div className={styles.stack1}>
+          {folder && (
+            <p className={styles.fact} title={folder}>
+              <FolderIcon width={16} height={16} />
+              {folderName(folder)}
+            </p>
+          )}
+          {branch && (
+            <p className={styles.fact} title="Its branch">
+              <BranchIcon />
+              {branch}
+            </p>
+          )}
+          {several && machine && (
+            <p className={styles.fact} title="Its agent: one per machine, with its own account">
+              <BotIcon width={16} height={16} />
+              {machine}
+            </p>
+          )}
+        </div>
       )}
       {limits.length > 0 && (
         <div className={styles.meters}>

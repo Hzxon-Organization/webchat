@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react';
 import styles from './Collapsible.module.css';
 
-type Props = { trigger: ReactNode; defaultIsOpen?: boolean; children: ReactNode };
+type Props = { trigger: ReactNode; defaultIsOpen?: boolean; onOpen?: () => void; children: ReactNode };
 
-export function Collapsible({ trigger, defaultIsOpen = false, children }: Props) {
+export function Collapsible({ trigger, defaultIsOpen = false, onOpen, children }: Props) {
   return (
-    <details className={styles.fold} open={defaultIsOpen}>
+    <details className={styles.fold} open={defaultIsOpen} onToggle={(e) => e.currentTarget.open && onOpen?.()}>
       <summary className={styles.summary}>{trigger}</summary>
       <div className={styles.body}>{children}</div>
     </details>

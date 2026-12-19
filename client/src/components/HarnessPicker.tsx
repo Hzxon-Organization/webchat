@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import type { PermissionMode, UserDTO } from '../../../shared/types';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { PERMISSION_MODES, type PermissionMode, type UserDTO } from '../../../shared/types';
 import { BotIcon, DownIcon, SearchIcon } from './icons';
 import { blockedBy, useAgentChat } from '../agents';
 import { askSetup } from '../chat';
@@ -7,6 +7,13 @@ import { useAppState } from '../store';
 import { Select } from '../ui/Select';
 
 const PICK_KEY = 'webchat.harness';
+
+export const MODE_WORDS: Record<PermissionMode, [string, string]> = {
+  auto: ['Auto', 'It acts without asking, and its own check stops a risky action.'],
+  default: ['Asks before it acts', 'It asks you before an edit or a command.'],
+  acceptEdits: ['Accepts edits', 'It edits files without asking, and asks before a command.'],
+  plan: ['Plan first', 'It reads and plans, and changes nothing until you say go.'],
+};
 const asked = new Set<number>();
 
 export interface HarnessChoice {
@@ -159,11 +166,14 @@ export const modelName = (model: string) =>
 
 export const effortWord = (effort: string) => (effort === 'xhigh' ? 'Extra high' : effort.charAt(0).toUpperCase() + effort.slice(1));
 
+type Modes = { mode: PermissionMode; word: string; onMode: (mode: PermissionMode) => void };
+
 export function ModelPicker({
   list,
   value,
   effort,
   locked,
+  modes,
   onPick,
   onEffort,
   onClose,
@@ -172,6 +182,7 @@ export function ModelPicker({
   value: Pick;
   effort?: string;
   locked?: boolean;
+  modes?: Modes;
   onPick: (pick: Pick) => void;
   onEffort: (effort: string | undefined) => void;
   onClose: () => void;
@@ -208,7 +219,7 @@ export function ModelPicker({
     }
   };
   return (
-    <div className="model-picker" role="dialog" aria-label="Harness, model and effort" ref={box} onKeyDown={onKeyDown}>
+    <div className={`model-picker${modes ? ' has-modes' : ''}`} role="dialog" aria-label={modes ? 'Harness, model, effort and permissions' : 'Harness, model and effort'} ref={box} onKeyDown={onKeyDown}>
       <div className="model-picker-tabs" role="tablist" aria-label="Harness" aria-orientation="vertical">
         {['', ...list.map((h) => h.name)].map((name) => [
           <button
@@ -245,18 +256,27 @@ export function ModelPicker({
           {shown.length === 0 && <p>{tab === '' && !q ? 'Models you pick show here.' : 'No model matches.'}</p>}
         </div>
       </div>
-      <div className="model-picker-efforts" role="radiogroup" aria-label="Effort">
-        <span className="model-picker-head">Effort</span>
-        {efforts.length ? (
-          efforts.map((e) => (
-            <button key={e} type="button" role="radio" aria-checked={e === effort} onClick={() => onEffort(e)}>
-              {effortWord(e)}
+      <div className="model-picker-side">
+        <Radios label="Effort" items={efforts.map((e) => [e, effortWord(e)])} value={effort} onPick={onEffort}>
+          <p>{value.harness} sets its own effort.</p>
+        </Radios>
+        {modes && <Radios label="Permissions" items={PERMISSION_MODES.map((m) => [m, ...MODE_WORDS[m]])} value={modes.mode} onPick={modes.onMode} />}
+      </div>
+    </div>
+  );
+}
+
+function Radios<T extends string>({ label, items, value, onPick, children }: { label: string; items: [T, string, string?][]; value?: T; onPick: (value: T) => void; children?: ReactNode }) {
+  return (
+    <div className="model-picker-efforts" role="radiogroup" aria-label={label}>
+      <span className="model-picker-head">{label}</span>
+      {items.length
+        ? items.map(([item, word, title]) => (
+            <button key={item} type="button" role="radio" aria-checked={item === value} title={title} onClick={() => onPick(item)}>
+              {word}
             </button>
           ))
-        ) : (
-          <p>{value.harness} sets its own effort.</p>
-        )}
-      </div>
+        : children}
     </div>
   );
 }
@@ -269,19 +289,20 @@ const StarIcon = () => (
 
 export function ModelButton(props: Omit<Parameters<typeof ModelPicker>[0], 'onClose'> & { up?: boolean }) {
   const [open, setOpen] = useState(false);
-  const { value, effort, up } = props;
+  const { value, effort, modes, up } = props;
   if (!props.list.length) return null;
+  const words = [effort && effortWord(effort), modes?.word].filter(Boolean).join(' · ');
   return (
     <span className={`model-button${up ? ' is-up' : ''}`}>
       <button
         type="button"
         aria-expanded={open}
-        aria-label={`Harness and model: ${value.harness}${value.model ? `, ${modelName(value.model)}` : ''}`}
+        aria-label={`Harness and model: ${value.harness}${value.model ? `, ${modelName(value.model)}` : ''}${modes ? `, ${modes.word}` : ''}`}
         onClick={() => setOpen(!open)}
       >
         <HarnessLogo name={value.harness} />
         <span>{value.model ? modelName(value.model) : value.harness}</span>
-        {effort && <span className="model-button-mode">{effortWord(effort)}</span>}
+        {words && <span className="model-button-mode">{words}</span>}
       </button>
       {open && (
         <ModelPicker
