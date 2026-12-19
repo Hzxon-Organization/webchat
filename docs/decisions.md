@@ -3503,7 +3503,7 @@ dragging tabs, reopening a closed one and a list of those that do not fit, left 
 
 ### D-242: Code comments only for behavior we cannot change
 
-Status: Accepted 2026-12-19 in #PR.
+Status: Accepted 2026-12-19 in #600.
 
 A code comment states only what the code cannot say and we cannot change: how a browser, vendor,
 platform or protocol behaves, such as Safari's 16px zoom or GitHub's API limits. Our own reasons
