@@ -329,7 +329,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  max-width: min(75%, 640px);
+  max-width: min(75%, var(--bubble-max));
   margin-top: -5px;
   padding: 0 8px;
 }
