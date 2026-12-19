@@ -96,6 +96,7 @@ export class Keep {
     return this.locked(repo, async () => {
       const create = (...exclude: string[]) => this.git(repo, ['bundle', 'create', '-q', file, `refs/remotes/${ref}`, ...exclude]);
       await (since ? create(`^${since}`).catch(() => create()) : create());
+      return this.git(repo, ['rev-parse', `refs/remotes/${ref}`]);
     });
   }
 

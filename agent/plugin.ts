@@ -1259,8 +1259,9 @@ export class Plugin {
 
   private takeBranch(folder: Folder, branch: string, from?: string) {
     return this.bundled(async (file) => {
-      await this.keep.baseBundle(folder.repo, file, `origin/${branch}`, from);
+      const tip = await this.keep.baseBundle(folder.repo, file, `origin/${branch}`, from);
       await this.bench.take(folder.dir, file, `origin/${branch}`, true);
+      return tip;
     });
   }
 
@@ -1609,7 +1610,7 @@ export class Plugin {
     if (!folder) throw new Error(noCopy(pull.pull.repo));
     await this.fetchBase(folder);
     const stacked = pull.stacked === wait.number ? wait.branch : undefined;
-    if (stacked) await this.takeBranch(folder, stacked);
+    if (stacked) pull.stackedTip = await this.takeBranch(folder, stacked);
     await this.bench.reopen({ dir: folder.dir, worktree: pull.worktree, branch: pull.branch });
     pull.unfinished = {};
     await this.saveWatched();
