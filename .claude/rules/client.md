@@ -132,7 +132,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - Chats with the user's own agents show only through the one `AgentThread`: in the Coding agents pane, and a card's run also in the board's peek; any new chat list leaves them out (D-103, D-127).
 - A proposal draft waits until the owner's signed `added` or `dismissed` note names it; only the newest copy per card, or per kind and title, waits (D-132).
 - Each chat with the user's own agent loads its whole history, or drafts past the first page stop waiting (D-133).
-- While a conversation's turn runs, the pane offers Stop instead of Send, so each answer follows what it answers (D-103).
+- While a conversation's turn runs, the pane offers Stop instead of Send, so each answer follows what it answers (D-103). While its background tasks run, the box offers Stop when it is empty (D-248).
 - A question signs its project and one of its repositories, or with No project one of the agent's folders or a `workspace` id from its sealed list; No folder goes only to an agent whose level has `anywhere` (D-103, D-104, D-185).
 - A photo shows only from bytes decrypted and checked with `fileTypeOf`; any other file is only downloaded, never opened; uploads skip `request`, whose timer would cut them (D-123, D-077).
 - The client's TypeScript lib is `es2022`, so typecheck rejects `toSorted`, `toReversed`, `toSpliced` and `with`, which iOS before 16 lacks and the build does not polyfill. `client/src/es2023.d.ts` types only the ES2023 methods Safari 15.4 has; add one there only after checking that (D-052, K-114).

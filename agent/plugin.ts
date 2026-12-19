@@ -992,7 +992,10 @@ export class Plugin {
     const progress = taken && !steps ? this.progress(taken) : undefined;
     const about = (more: SessionAboutDTO) => {
       if (more.commands) this.setup.commands = { ...this.setup.commands, [harness.name]: more.commands };
-      if (more.tasks && talk) void this.conversations!.running(talk.to, more.tasks.length > 0).catch(log);
+      if (more.tasks) {
+        if (!talk) return;
+        void this.conversations!.running(talk.to, more.tasks.length > 0).catch(log);
+      }
       steps?.about(more);
     };
     const later = talk && this.later(talk.chat, talk.to, own, !!talk.events);
