@@ -2,6 +2,7 @@ import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from
 import type { SessionEventDTO } from '../../../shared/types';
 import { codeRows, type CodeRow, type DiffItem } from '../diff';
 import { Collapsible } from '../ui/Collapsible';
+import { DiffTable } from '../ui/DiffTable';
 import { Markdown } from './Markdown';
 import styles from './Agents.module.css';
 
@@ -74,32 +75,12 @@ function Output({ text }: { text: string }) {
   );
 }
 
-const SIGN = { same: ' ', added: '+', removed: '-' };
-
 function Code({ rows }: { rows: (CodeRow | null)[] }) {
   const [open, setOpen] = useState(false);
   const more = rows.length - ROWS;
   return (
     <>
-      <div className={`${styles.output} ${styles.diffs}${open ? ` ${styles.open}` : ''}`}>
-        <table className={styles.diff}>
-          <tbody>
-            {(open ? rows : rows.slice(0, ROWS)).map((row, i) =>
-              row ? (
-                <tr key={i} className={styles[row.kind]}>
-                  <td>{row.line}</td>
-                  <td>{SIGN[row.kind]}</td>
-                  <td>{row.words ? row.words.map((w, j) => (w.kind === 'same' ? w.text : <mark key={j}>{w.text}</mark>)) : row.text}</td>
-                </tr>
-              ) : (
-                <tr key={i}>
-                  <td>…</td>
-                </tr>
-              ),
-            )}
-          </tbody>
-        </table>
-      </div>
+      <DiffTable rows={open ? rows : rows.slice(0, ROWS)} className={`${styles.diffs}${open ? ` ${styles.open}` : ''}`} />
       {more > 0 && <More open={open} more={more} toggle={() => setOpen(!open)} />}
     </>
   );

@@ -209,6 +209,12 @@
   font-size: 0.75rem;
 }
 
+.markdown-diff {
+  padding: 6px 0;
+  font-size: var(--code-size, 0.75rem);
+  line-height: 1.5;
+}
+
 .markdown-code pre {
   margin: 0;
   border-radius: 0 0 var(--radius) var(--radius);

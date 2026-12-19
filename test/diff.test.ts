@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { changeMarks, codeRows } from '../client/src/diff.ts';
+import { changeMarks, codeRows, patchRows } from '../client/src/diff.ts';
 
 const marks = (before: string, after: string) => {
   let open = '';
@@ -52,5 +52,13 @@ describe('codeRows in client/src/diff.ts (R-125)', () => {
 
   test("a new file's text shows numbered from its first line", () => {
     assert.deepEqual(shown('hi\nthere\n'), ['1 hi', '2 there']);
+  });
+
+  test("a git diff's file lines show unsigned, a bare @@ only parts hunks, and a missing newline's note is dropped", () => {
+    const rows = patchRows(['diff --git a/x b/x', '--- a/x', '+++ b/x', '@@ -1 +1 @@', '-a', '\\ No newline at end of file', '+b', '@@', ' c']);
+    assert.deepEqual(
+      rows.map((r) => r && `${r.line ?? ''}${r.kind[0]}${r.text}`),
+      ['sdiff --git a/x b/x', 's--- a/x', 's+++ b/x', '1ra', '1ab', null, 'sc'],
+    );
   });
 });
