@@ -1,5 +1,6 @@
 import { Component, createContext, Fragment, memo, useContext, type ReactNode } from 'react';
-import { ADDED, END, REMOVED } from '../diff';
+import { ADDED, END, REMOVED, patchRows } from '../diff';
+import { DiffTable } from '../ui/DiffTable';
 import { linkify } from './format';
 import { CopyIcon } from './icons';
 
@@ -85,17 +86,22 @@ function blocks(lines: string[], level = 0): ReactNode[] {
       let end = i + 1;
       while (end < lines.length && !lines[end]!.trim().startsWith(fence[1]!)) end++;
       const code = lines.slice(i + 1, end).join('\n');
+      const lang = line.trim().slice(fence[1]!.length).trim().split(/\s/)[0]!;
       out.push(
         <div key={key} className="markdown-code">
           <div className="markdown-code-bar">
-            <span>{line.trim().slice(fence[1]!.length).trim().split(/\s/)[0] || 'Code'}</span>
+            <span>{lang || 'Code'}</span>
             <button type="button" className="btn btn-icon sm" aria-label="Copy code" title="Copy code" onClick={() => navigator.clipboard.writeText(code).catch(() => alert('Copying failed. Select the code and copy it.'))}>
               <CopyIcon width={16} height={16} />
             </button>
           </div>
-          <pre>
-            <code>{code}</code>
-          </pre>
+          {/^(diff|patch)$/i.test(lang) ? (
+            <DiffTable rows={patchRows(lines.slice(i + 1, end))} className="markdown-diff" />
+          ) : (
+            <pre>
+              <code>{code}</code>
+            </pre>
+          )}
         </div>,
       );
       i = end + 1;

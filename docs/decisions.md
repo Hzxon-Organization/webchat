@@ -692,17 +692,18 @@ line moves with it.
 
 ### D-053: The chat fits the part of a touch screen still visible
 
-Status: Accepted 2026-11-02 in #21.
+Status: Accepted 2026-11-02 in #21. Changed 2026-12-20 in #624: a phone hides its bottom bar while the keyboard is open.
 
 Safari on iPhone keeps the page at full height when the on-screen keyboard opens, and scrolls the
 page up until the focused field shows, pushing the chat's header off the top. `viewport.ts` sets
 `--visible-height` from the visual viewport, the layout takes that height, and the page stays at the
-top. Dialogs centre in the same area and scroll inside. This runs only while the chat layout shows,
-and it leaves a pinch-zoomed page alone. Resetting Safari's animated scroll midway makes the page
-drop (K-25). So on a touch screen with the keyboard closed, a field taking the focus moves far above
-the screen, and Safari finds nothing to scroll to. It comes back when the visual viewport resizes,
-or after 400ms. Opening a chat does not focus the message box. Every hover style sits behind `@media
-(hover: hover)`, since a touch screen keeps `:hover` on the last thing tapped.
+top. Dialogs centre in the same area and scroll inside. While the keyboard is open, a phone hides
+the bottom bar of places, so the message box keeps that room. This runs only while the chat layout
+shows, and it leaves a pinch-zoomed page alone. Resetting Safari's animated scroll midway makes the
+page drop (K-25). So on a touch screen with the keyboard closed, a field taking the focus moves far
+above the screen, and Safari finds nothing to scroll to. It comes back when the visual viewport
+resizes, or after 400ms. Opening a chat does not focus the message box. Every hover style sits
+behind `@media (hover: hover)`, since a touch screen keeps `:hover` on the last thing tapped.
 
 Cost: the field disappears for a moment as the keyboard opens. Whether Safari skips its scroll
 depends on when it reads the field's position. Checked in Chromium, not yet on an iPhone.
@@ -3205,7 +3206,8 @@ Instead of: "Checked against the code and the board", true of every check, so it
 ### D-222: An agent offers its choices as options, and its steps stream
 
 Status: Accepted 2026-12-09 in #555. It changes R-072's open edits and tool calls. Changed in #611
-(R-122): the steps stream one line per action, and a finished turn folds.
+(R-122): the steps stream one line per action, and a finished turn folds. Changed in #620 (R-125):
+an edit shows its diff, ten rows long (D-252).
 
 A check that asks and a conversation's answer may carry two to four `options`, sealed beside the
 words, each at most 200 characters. The pane shows the newest one's as a numbered form above the
@@ -3674,3 +3676,18 @@ finished sessions piled up in Done for a day, and an early settle needs a way ba
 button is hidden until a swipe, which nothing on screen tells.
 Instead of: a new content field, which would need its own reader when `dismissed` says the same;
 the button always shown on a touch screen, which crowds every row.
+### D-252: An edit's step carries its hunks, and diffs show as Claude Code shows them
+
+Status: Accepted 2026-12-20 in #620, for R-125. It changes D-222's three-line cut for an edit.
+
+A Claude Code edit's step waits for its result, as a command's does, and its `detail` becomes the
+`structuredPatch` Claude Code reports: unified hunks with line numbers and three lines around each
+change. `cutStep` keeps an edit's head, so the first hunk keeps its header. `codeRows` reads hunks,
+Codex's unified diff, an older agent's `- ` and `+ ` lines, which it diffs by line, and a new
+file's text. `ui/DiffTable` shows a line number, a sign, a red or green row and the changed words,
+in D-249's code font, size and wrap: ten rows of a step, then "… +N lines", and the whole of a
+`diff` or `patch` fence in Markdown, read by `patchRows`. Words are marked until a diff has spent
+a million cells of LCS. Why: a one-word change in a ten-line edit showed ten red and ten green
+lines with no place in the file, and the cut hid the change. Cost: an edit shows once it lands, a
+failed one shows its texts as before, and an edit cut at 4,000 characters counts only its rows.
+Instead of: finding the line in the file at the tool call, which races the edit itself.

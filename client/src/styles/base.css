@@ -14,9 +14,11 @@
   --read-soft: #eef3fe;
   --ok: #1d7d3e;
   --ok-soft: #dcf2df;
+  --ok-mark: #b4e3bd;
   --danger: #b91c1c;
   --danger-fill: #b91c1c;
   --danger-soft: #fdeaea;
+  --danger-mark: #f7c6c6;
   --warn: #b54708;
   --warn-soft: #fbf0dc;
   --sidebar: #f2f1ed;
@@ -54,9 +56,11 @@
   --read-soft: #15213a;
   --ok: #5bbd74;
   --ok-soft: #172c1c;
+  --ok-mark: #24502f;
   --danger: #f87171;
   --danger-fill: #dc2626;
   --danger-soft: #3a1616;
+  --danger-mark: #6b2626;
   --warn: #fdb022;
   --warn-soft: #33260c;
   --sidebar: #15130d;

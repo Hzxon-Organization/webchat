@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import './fakeBrowser.ts';
 
 Object.assign(globalThis, { React });
 const markdownModule = '../client/src/components/Markdown.tsx';
@@ -22,6 +23,13 @@ describe('Markdown in client/src/components/Markdown.tsx (D-009)', () => {
     assert.match(html, /<div class="markdown-code"><div class="markdown-code-bar"><span>ts<\/span><button [^>]*aria-label="Copy code"/);
     assert.ok(html.includes('<pre><code>const a = 1 &lt; 2;</code></pre>'));
     assert.ok(html.includes('<span>Code</span>'), 'a fence with no language');
+  });
+
+  test('a diff fence shows its rows as a diff, with its changed words marked (R-125)', () => {
+    const html = render('```diff\n@@ -3,2 +3,2 @@\n-  return a - b;\n+  return a + b;\n```');
+    assert.ok(!html.includes('<pre>'));
+    assert.match(html, /<tr class="removed"><td>3<\/td><td>-<\/td><td>  return a <mark>-<\/mark> b;<\/td><\/tr>/);
+    assert.match(html, /<tr class="added"><td>3<\/td><td>\+<\/td><td>  return a <mark>\+<\/mark> b;<\/td><\/tr>/);
   });
 
   test('a heading with a long run of spaces or #s renders at once, without its closing #s', () => {

@@ -721,7 +721,8 @@
     margin-left: 4px;
   }
 
-  .layout.has-active:not(.agents-open) .rail {
+  .layout.has-active:not(.agents-open) .rail,
+  .keyboard-open .rail {
     display: none;
   }
 

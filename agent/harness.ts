@@ -49,7 +49,7 @@ export function partialReply(json: string) {
 
 export const diffOf = (removed: string, added: string) => [...(removed ? removed.split('\n').map((l) => `- ${l}`) : []), ...added.split('\n').map((l) => `+ ${l}`)].join('\n');
 
-export const cutStep = (s: SessionEventDTO): SessionEventDTO => ({ ...s, title: s.title.slice(0, LIMITS.eventTitleLength), ...(s.label && { label: s.label.slice(0, LIMITS.eventTitleLength) }), ...(s.detail && { detail: s.detail.slice(-LIMITS.eventDetailLength) }) });
+export const cutStep = (s: SessionEventDTO): SessionEventDTO => ({ ...s, title: s.title.slice(0, LIMITS.eventTitleLength), ...(s.label && { label: s.label.slice(0, LIMITS.eventTitleLength) }), ...(s.detail && { detail: s.kind === 'edit' ? s.detail.slice(0, LIMITS.eventDetailLength) : s.detail.slice(-LIMITS.eventDetailLength) }) });
 
 export type Later = { kind: 'event'; event: SessionEventDTO } | { kind: 'about'; about: SessionAboutDTO } | { kind: 'answer'; answer: unknown } | { kind: 'failed'; why: string };
 

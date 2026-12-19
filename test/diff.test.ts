@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { changeMarks } from '../client/src/diff.ts';
+import { changeMarks, codeRows, patchRows } from '../client/src/diff.ts';
 
 const marks = (before: string, after: string) => {
   let open = '';
@@ -32,5 +32,33 @@ describe('changeMarks in client/src/diff.ts (R-108)', () => {
   test('a new text with nothing before it is all marked, and the marks it holds are dropped', () => {
     assert.equal(marks('', 'New.'), '[+New.+]');
     assert.equal(marks('Same.', 'Same.\u0001'), 'Same.');
+  });
+});
+
+describe('codeRows in client/src/diff.ts (R-125)', () => {
+  const shown = (detail: string) => codeRows(detail).map((r) => r && `${r.line ?? ''}${{ same: ' ', added: '+', removed: '-' }[r.kind]}${r.words ? r.words.map((w) => (w.kind === 'same' ? w.text : `[${w.text}]`)).join('') : r.text}`);
+
+  test("Claude Code's hunks number each row in its own file, and a second hunk starts after a gap", () => {
+    assert.deepEqual(shown('@@ -4,3 +4,3 @@\n four\n-five\n+FIVE\n six\n@@ -20,1 +20,2 @@\n x\n+y'), ['4 four', '5-five', '5+FIVE', '6 six', null, '20 x', '21+y']);
+  });
+
+  test('a changed line marks its changed words, and a rewritten one marks none', () => {
+    assert.deepEqual(shown('@@ -1,2 +1,2 @@\n-const total = a - b;\n-old\n+const total = a + b;\n+brand new words'), ['1-const total = a [-] b;', '2-old', '1+const total = a [+] b;', '2+brand new words']);
+  });
+
+  test("an older agent's texts show the lines both share as unchanged rows, each change's removed rows first", () => {
+    assert.deepEqual(shown('- a\n- b\n- c\n+ a\n+ B\n+ c'), [' a', '-b', '+B', ' c']);
+  });
+
+  test("a new file's text shows numbered from its first line", () => {
+    assert.deepEqual(shown('hi\nthere\n'), ['1 hi', '2 there']);
+  });
+
+  test("a git diff's file lines show unsigned, a bare @@ only parts hunks, and a missing newline's note is dropped", () => {
+    const rows = patchRows(['diff --git a/x b/x', '--- a/x', '+++ b/x', '@@ -1 +1 @@', '-a', '\\ No newline at end of file', '+b', '@@', ' c']);
+    assert.deepEqual(
+      rows.map((r) => r && `${r.line ?? ''}${r.kind[0]}${r.text}`),
+      ['sdiff --git a/x b/x', 's--- a/x', 's+++ b/x', '1ra', '1ab', null, 'sc'],
+    );
   });
 });

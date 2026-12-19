@@ -1,11 +1,14 @@
-import { memo, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { SessionEventDTO } from '../../../shared/types';
+import { codeRows, type CodeRow, type DiffItem } from '../diff';
 import { Collapsible } from '../ui/Collapsible';
+import { DiffTable } from '../ui/DiffTable';
 import { Markdown } from './Markdown';
 import styles from './Agents.module.css';
 
 const LOOKS: ReadonlySet<SessionEventDTO['kind']> = new Set(['read', 'search']);
 const SHOWN = 3;
+const ROWS = 10;
 
 function foldLine(events: SessionEventDTO[]) {
   const count = (kind: SessionEventDTO['kind']) => events.filter((e) => e.kind === kind).length;
@@ -39,7 +42,15 @@ function Line({ said, head, children }: { said?: boolean; head: ReactNode; child
   );
 }
 
-function Output({ text, diff }: { text: string; diff?: boolean }) {
+function More({ open, more, toggle }: { open: boolean; more: number; toggle: () => void }) {
+  return (
+    <button type="button" className={styles.more} aria-expanded={open} onClick={toggle}>
+      {open ? 'Show less' : more > 0 ? `… +${more} lines` : 'Show all'}
+    </button>
+  );
+}
+
+function Output({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
   const [cut, setCut] = useState(false);
   const box = useRef<HTMLPreElement>(null);
@@ -49,23 +60,50 @@ function Output({ text, diff }: { text: string; diff?: boolean }) {
   useLayoutEffect(() => {
     if (!open) setCut([...box.current!.children].some((line) => line.scrollWidth > line.clientWidth));
   }, [open, text]);
-  const mark = (line: string) => (!diff ? undefined : line.startsWith('+ ') ? styles.added : line.startsWith('- ') ? styles.removed : undefined);
   return (
     <>
       <pre ref={box} className={`${styles.output}${open ? ` ${styles.open}` : ''}`}>
         {shown.map((line, i) => (
-          <span key={i} className={mark(line)}>
+          <span key={i}>
             {line}
             {'\n'}
           </span>
         ))}
       </pre>
-      {(more > 0 || cut || open) && (
-        <button type="button" className={styles.more} aria-expanded={open} onClick={() => setOpen(!open)}>
-          {open ? 'Show less' : more > 0 ? `… +${more} lines` : 'Show all'}
-        </button>
-      )}
+      {(more > 0 || cut || open) && <More open={open} more={more} toggle={() => setOpen(!open)} />}
     </>
+  );
+}
+
+function Code({ rows }: { rows: (CodeRow | null)[] }) {
+  const [open, setOpen] = useState(false);
+  const more = rows.length - ROWS;
+  return (
+    <>
+      <DiffTable rows={open ? rows : rows.slice(0, ROWS)} className={`${styles.diffs}${open ? ` ${styles.open}` : ''}`} />
+      {more > 0 && <More open={open} more={more} toggle={() => setOpen(!open)} />}
+    </>
+  );
+}
+
+function Edit({ event }: { event: SessionEventDTO }) {
+  const rows = useMemo(() => (event.detail ? codeRows(event.detail) : []), [event.detail]);
+  const count = (kind: DiffItem['kind']) => rows.filter((row) => row?.kind === kind).length;
+  const wrote = rows.length > 0 && count('same') === rows.length;
+  const added = wrote ? rows.length : count('added');
+  const removed = count('removed');
+  return (
+    <Line
+      head={
+        <>
+          {wrote ? 'Wrote' : 'Edited'} {event.title}
+          {added > 0 && <span className={styles.added}> +{added}</span>}
+          {removed > 0 && <span className={styles.removed}> −{removed}</span>}
+        </>
+      }
+    >
+      {rows.length > 0 && <Code rows={rows} />}
+    </Line>
   );
 }
 
@@ -93,24 +131,8 @@ function Step({ event }: { event: SessionEventDTO }) {
           <Output text={`$ ${event.title}${event.detail ? `\n${event.detail}` : ''}`} />
         </Line>
       );
-    case 'edit': {
-      const lines = event.detail?.split('\n') ?? [];
-      const diff = lines.length > 0 && lines.every((l) => l.startsWith('+ ') || l.startsWith('- '));
-      const count = (sign: string) => lines.filter((l) => l.startsWith(sign)).length;
-      return (
-        <Line
-          head={
-            <>
-              Edited {event.title}
-              {diff && <span className={styles.added}> +{count('+ ')}</span>}
-              {diff && count('- ') > 0 && <span className={styles.removed}> −{count('- ')}</span>}
-            </>
-          }
-        >
-          {event.detail && <Output text={event.detail} diff={diff} />}
-        </Line>
-      );
-    }
+    case 'edit':
+      return <Edit event={event} />;
     case 'task':
       return (
         <Line head={event.label ?? (event.detail ? 'Ran a command' : event.title)}>
