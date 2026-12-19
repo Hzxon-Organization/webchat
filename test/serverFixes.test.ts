@@ -40,17 +40,15 @@ describe('the self-hosted file store (server/files.ts)', () => {
   test('a dropped download closes its file', async () => {
     const id = newId();
     const file = path.join(dir, id);
-    // Far more than the sockets buffer, so the server is still reading the file when a download drops.
     fs.writeFileSync(file, crypto.randomBytes(16 * 1024 * 1024));
     const { dev, ino } = fs.statSync(file);
-    /** The descriptors this process holds open on the file. */
     const openOnFile = () =>
       fs.readdirSync('/dev/fd').filter((fd) => {
         try {
           const stat = fs.fstatSync(Number(fd));
           return stat.dev === dev && stat.ino === ino;
         } catch {
-          return false; // the one readdirSync listed with, closed by now
+          return false;
         }
       }).length;
     const url = await downloadUrl(id);
@@ -66,13 +64,11 @@ describe('the self-hosted file store (server/files.ts)', () => {
 
   test('a file that cannot be read drops only its download', { timeout: 5000 }, async () => {
     const id = newId();
-    // It exists, so the route reads it, and the read fails, as for a file swept after the check.
     fs.mkdirSync(path.join(dir, id));
     await assert.rejects(fetch(await downloadUrl(id)));
   });
 
   test('an upload address is checked before the body is read', { timeout: 5000 }, async () => {
-    // A forged address that announces 10 MB and sends one byte is refused at once, not after the rest.
     const forged = new URL(`/api/files/${newId()}/data?size=${LIMITS.fileBytes}&until=${Date.now() + 60_000}&sig=forged`, base);
     const req = http.request(forged, { method: 'PUT', headers: { 'content-length': LIMITS.fileBytes } });
     const answered = once(req, 'response');
@@ -96,7 +92,6 @@ describe('the self-hosted file store (server/files.ts)', () => {
 });
 
 describe('push (server/push.ts)', () => {
-  // node:test fails a test during which a promise rejects with no handler.
   test('a Bark failure while the web pushes run is no unhandled rejection', async () => {
     const { publicKey, privateKey } = webpush.generateVAPIDKeys();
     const config: Partial<Config> = {
@@ -105,7 +100,6 @@ describe('push (server/push.ts)', () => {
       vapidSubject: 'mailto:test@example.com',
       logger: { info() {}, warn() {}, error() {} },
     };
-    // Bark fails at once, while the web push still deletes a subscription whose keys it cannot use.
     const db: Partial<Db> = {
       pushSubscriptionsFor: async () => [{ endpoint: 'https://fcm.googleapis.com/fcm/send/x', user_id: 1, p256dh: 'bad', auth: 'bad' }],
       deletePushSubscription: () => sleep(50),
@@ -118,7 +112,6 @@ describe('push (server/push.ts)', () => {
 
 describe('message ids on Postgres (server/db/messages.ts)', () => {
   // PGlite runs one transaction at a time, so only a real Postgres can commit two sends out of order.
-  // CI starts one, so on GitHub's runners a missing address fails the test instead of skipping it (D-235).
   const url = process.env.WEBCHAT_TEST_DATABASE_URL;
 
   test('a send that commits after a newer one in its chat still changes the fingerprint', { skip: !url && !process.env.GITHUB_ACTIONS && 'set WEBCHAT_TEST_DATABASE_URL to a throwaway Postgres database' }, async () => {
@@ -129,7 +122,6 @@ describe('message ids on Postgres (server/db/messages.ts)', () => {
     const paused = new Promise<void>((resolve) => (inserted = resolve));
     const released = new Promise<void>((resolve) => (resume = resolve));
     let held = false;
-    // The first send waits right after its insert until the test lets it go on.
     const sql: Sql = {
       ...pg,
       transaction: (work) =>
@@ -165,7 +157,6 @@ describe('message ids on Postgres (server/db/messages.ts)', () => {
       const older = db.insertMessage(chat, ann, 'reaction', envelope, false, 'older');
       await paused;
       const newer = db.insertMessage(chat, bo, 'reaction', envelope, false, 'newer');
-      // Without the chat's lock the newer send commits now; with it, it waits for the older one.
       await Promise.race([newer, sleep(300)]);
       const seen = await db.stamp(bo);
       resume();
@@ -224,13 +215,11 @@ describe('the chat key under its lock (K-97)', () => {
       assert.equal(await db.createDoc('doc-k97', chat, ann, [{ section: 'title', envelope: sealed('k1') }]), null);
       assert.equal(await db.lockSection('doc-k97', 'title', ann), ann);
 
-      // Each write below passed the route's check with k1; then the owner removed someone and keyed k2.
       await sql.query("UPDATE webchat.conversations SET key_id = 'k2' WHERE id = $1", [chat]);
       assert.equal(await db.insertMessage(chat, ann, 'message', sealed('k1'), false, 'after'), 'stale_key');
       assert.equal(await db.createDoc('doc-k97-2', chat, ann, [{ section: 'title', envelope: sealed('k1') }]), 'stale_key');
       assert.equal(await db.saveSection('doc-k97', chat, 'title', ann, sealed('k1')), 'stale_key');
 
-      // Bo left, so the chat waits for a new key, and Bo can no longer post.
       await sql.query('DELETE FROM webchat.members WHERE conversation_id = $1 AND user_id = $2', [chat, bo]);
       await sql.query('UPDATE webchat.conversations SET needs_new_key = true WHERE id = $1', [chat]);
       assert.equal(await db.insertMessage(chat, ann, 'message', sealed('k2'), false, 'waits'), 'needs_new_key');

@@ -5,9 +5,7 @@ import styles from './CodeBlock.module.css';
 type Props = {
   code: string;
   title?: string;
-  /** Colors lines that start with `+` or `-`. */
   isDiff?: boolean;
-  /** Wraps long lines instead of scrolling sideways. */
   isWrapped?: boolean;
   maxHeight?: number;
   size?: 'sm' | 'md';
@@ -16,7 +14,6 @@ type Props = {
   onCopyError?: () => void;
 };
 
-/** Text to read or copy as it is: a command, a key, a diff. */
 export function CodeBlock({ code, title, isDiff, isWrapped, maxHeight, size = 'md', hasCopyButton = true, onCopy, onCopyError }: Props) {
   const copy = hasCopyButton && (
     <IconButton
@@ -30,7 +27,6 @@ export function CodeBlock({ code, title, isDiff, isWrapped, maxHeight, size = 'm
   );
   return (
     <div className={`${styles.block} ${size === 'sm' ? styles.sm : ''}`}>
-      {/* With no title, the copy button floats over the code instead of adding a bar. */}
       {title ? (
         <div className={styles.bar}>
           <span className={styles.title}>{title}</span>
@@ -39,7 +35,6 @@ export function CodeBlock({ code, title, isDiff, isWrapped, maxHeight, size = 'm
       ) : (
         copy
       )}
-      {/* A scrolling region takes focus, so keyboard users can scroll it too. */}
       <pre className={`${styles.pre} ${isWrapped ? styles.wrapped : ''}`} style={{ maxHeight }} tabIndex={0}>
         <code>
           {isDiff

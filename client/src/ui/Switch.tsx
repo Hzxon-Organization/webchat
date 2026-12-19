@@ -11,7 +11,6 @@ type Props = {
   disabled?: boolean;
 };
 
-/** An on/off setting: the label at the start, the switch at the end, and a tap anywhere on the row flips it. */
 export function Switch({ label, isLabelHidden, description, value, onChange, disabled }: Props) {
   const id = useId();
   return (
@@ -32,7 +31,6 @@ export function Switch({ label, isLabelHidden, description, value, onChange, dis
         className={a11y.hidden}
         checked={value}
         disabled={disabled}
-        // The row's label wraps the description too, so the name comes from the label alone.
         aria-labelledby={`${id}-l`}
         aria-describedby={description ? `${id}-d` : undefined}
         onChange={(event) => onChange(event.target.checked)}

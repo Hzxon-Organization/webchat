@@ -3,7 +3,6 @@ import { HistoryIcon, IconButton, PencilIcon, PlayIcon, StopIcon, TrashIcon } fr
 const row = { display: 'flex', gap: 4, alignItems: 'center' } as const;
 const act = () => undefined;
 
-// A card's buttons in its peek's header: ghost, small, each named for a screen reader.
 export const CardTools = () => (
   <div style={row}>
     <IconButton variant="ghost" size="sm" label="Edit card" icon={<PencilIcon width={18} height={18} />} onClick={act} />
@@ -13,7 +12,6 @@ export const CardTools = () => (
   </div>
 );
 
-// While a run goes, Stop takes the place of Run; a button with nothing to do is disabled.
 export const States = () => (
   <div style={row}>
     <IconButton variant="ghost" size="sm" label="Stop the run" icon={<StopIcon width={18} height={18} />} onClick={act} />

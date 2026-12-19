@@ -1,7 +1,3 @@
-// What the agent's keys are for in git (D-151): the keyholder's own full bare
-// clone of each repository, which fetches and pushes with `gh`'s login and nothing else, and takes a
-// run's work only as a bundle it checks. It never runs git in a folder the owner owns and never
-// checks anything out, so a link in a repository cannot lead a write to its own files.
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream, existsSync } from 'node:fs';
@@ -11,21 +7,17 @@ import { promisify } from 'node:util';
 
 const exec = promisify(execFile);
 
-/** The largest bundle the keyholder takes: a run's commits, never a repository. */
 export const MAX_BUNDLE = 512 * 1024 * 1024;
 const ZERO = '0'.repeat(40);
 
-/** A repository's folder in the agent's own, such as `repos/acme__app` (D-094). */
 export const repoHome = (dataDir: string, repo: string) => path.join(dataDir, 'repos', repo.replace('/', '__'));
 
-/** A file's SHA-256, which the one that made a bundle reports and the one that takes it checks. */
 export const sha256 = (file: string) =>
   new Promise<string>((resolve, reject) => {
     const hash = createHash('sha256');
     createReadStream(file).on('data', (chunk) => hash.update(chunk)).on('error', reject).on('end', () => resolve(hash.digest('hex')));
   });
 
-/** Where a bundle's pack starts: after its header, which ends at its first empty line. */
 async function packStart(file: string) {
   const handle = await fs.open(file);
   try {
@@ -43,16 +35,12 @@ async function packStart(file: string) {
 }
 
 export interface KeepOptions {
-  /** The agent's own folder. */
   dataDir: string;
-  /** The program that holds GitHub's login, which git asks for credentials. */
   gh?: string;
-  /** The largest bundle it takes. */
   maxBundle?: number;
 }
 
 export class Keep {
-  /** The last operation on each repository, which the next one waits for. */
   private readonly queues = new Map<string, Promise<unknown>>();
 
   constructor(private readonly options: KeepOptions) {}
@@ -61,10 +49,6 @@ export class Keep {
     return path.join(repoHome(this.options.dataDir, repo), 'git');
   }
 
-  /**
-   * One git operation per repository at a time, so two fetches never fail one on a ref lock and a
-   * push never meets a half-taken bundle.
-   */
   private locked<T>(repo: string, work: () => Promise<T>) {
     const key = repo.toLowerCase();
     const next = (this.queues.get(key) ?? Promise.resolve()).then(work, work);
@@ -72,10 +56,6 @@ export class Keep {
     return next;
   }
 
-  /**
-   * Git in the clone, with hooks off and the credentials only from `gh`: no other helper, and no
-   * prompt. A repository's own files never run anything here, as nothing is checked out.
-   */
   private async git(repo: string, args: string[], { input, env }: { input?: string | NodeJS.ReadableStream; env?: NodeJS.ProcessEnv } = {}) {
     const helper = `!${this.options.gh ?? 'gh'} auth git-credential`;
     const run = exec('git', ['--git-dir', this.dir(repo), '-c', 'core.hooksPath=/dev/null', '-c', 'credential.helper=', '-c', `credential.https://github.com.helper=${helper}`, ...args], {
@@ -83,7 +63,6 @@ export class Keep {
       maxBuffer: 32 * 1024 * 1024,
     });
     if (typeof input === 'string') run.child.stdin!.end(input);
-    // A git that stops reading fails with its own exit code, which the broken pipe would only hide.
     else if (input) input.pipe(run.child.stdin!).on('error', () => {});
     return (await run).stdout.trim();
   }
@@ -92,12 +71,10 @@ export class Keep {
     return this.git(repo, args).then(() => true, () => false);
   }
 
-  /** Fetches origin into the clone, which it makes first when it has none; returns the default branch as `origin/main` and its commit. */
   fetch(repo: string) {
     return this.locked(repo, async () => {
       if (!existsSync(path.join(this.dir(repo), 'HEAD'))) {
         await fs.mkdir(this.dir(repo), { recursive: true, mode: 0o700 });
-        // No template, which would bring hooks.
         await exec('git', ['init', '-q', '--bare', '--template=', this.dir(repo)]);
         await this.git(repo, ['remote', 'add', 'origin', `https://github.com/${repo}.git`]);
       }
@@ -108,7 +85,6 @@ export class Keep {
     });
   }
 
-  /** The names of the `agent/*` branches the clone knows, its own and origin's, which a new run must not take. */
   branches(repo: string) {
     return this.locked(repo, async () => {
       const refs = (await this.git(repo, ['for-each-ref', '--format=%(refname)', 'refs/heads/agent', 'refs/remotes/origin/agent'])).split('\n').filter(Boolean);
@@ -116,10 +92,6 @@ export class Keep {
     });
   }
 
-  /**
-   * Writes `ref`, a default branch such as `origin/main`, as a bundle of one ref: only what comes
-   * after `since`, when the clone has that commit and it makes a bundle, otherwise all of it.
-   */
   baseBundle(repo: string, file: string, ref: string, since?: string) {
     return this.locked(repo, async () => {
       const create = (...exclude: string[]) => this.git(repo, ['bundle', 'create', '-q', file, `refs/remotes/${ref}`, ...exclude]);
@@ -127,12 +99,6 @@ export class Keep {
     });
   }
 
-  /**
-   * Takes the bundle a run made, only if it holds one ref, `refs/heads/<branch>`, the run's own
-   * `agent/` branch; it passes git's own checks, fsck included; and its commits are the run's own,
-   * on top of `since` and of what the clone has of the branch. Nothing moves otherwise. Returns the
-   * branch's new head. `reported` is the size and SHA-256 the one that made it gave.
-   */
   acceptBundle(repo: string, file: string, { branch, since, reported }: { branch: string; since: string; reported?: { bytes: number; sha256: string } }) {
     return this.locked(repo, async () => {
       const ref = `refs/heads/${branch}`;
@@ -146,23 +112,15 @@ export class Keep {
       await this.git(repo, ['bundle', 'verify', '-q', file]);
       // The bundle's pack is indexed here, not fetched: git before 2.46 ignores transfer.fsckObjects
       // for a fetch from a bundle, while `--strict` fscks its objects and their links on every git.
-      // Only objects land, which no ref names, so a bundle that fails a check below moves nothing.
       await this.git(repo, ['index-pack', '--stdin', '--fix-thin', '--strict'], { input: createReadStream(file, { start: await packStart(file) }) });
       const old = await this.git(repo, ['rev-parse', '--verify', '-q', ref]).catch(() => '');
       if (!(await this.can(repo, ['merge-base', '--is-ancestor', since, head]))) throw new Error(`The work does not start from ${since}.`);
-      // Never a rewind: what the branch had stays in it.
       if (old && !(await this.can(repo, ['merge-base', '--is-ancestor', old, head]))) throw new Error(`The work would drop commits of ${branch}.`);
       await this.git(repo, ['update-ref', ref, head, old || ZERO]);
       return head;
     });
   }
 
-  /**
-   * Whether `next`, which the clone fetched, only merges `base`, such as `origin/main`, into `head`,
-   * as the landing line's update and GitHub's Update branch do: two parents, `head` first and a
-   * commit of `base` second, and the tree a clean merge of the two gives, so it holds nobody's own
-   * change (R-112). A git before 2.38 has no `merge-tree --write-tree`, and says no.
-   */
   updates(repo: string, head: string, next: string, base: string) {
     return this.locked(repo, async () => {
       const [, first, second, ...more] = (await this.git(repo, ['rev-list', '--parents', '-n', '1', next])).split(' ');
@@ -172,7 +130,6 @@ export class Keep {
     });
   }
 
-  /** The files `head` changes since it left `base`, such as `origin/main`, as its pull request lists them: a renamed file by both paths (R-049, K-90). */
   changed(repo: string, base: string, head: string) {
     return this.locked(repo, async () => {
       const out = await this.git(repo, ['diff', '--name-status', '-M', `refs/remotes/${base}...${head}`]);
@@ -181,7 +138,6 @@ export class Keep {
     });
   }
 
-  /** Which of `paths` the commit `tip` holds, file or folder, so a check names only code that exists (D-208). */
   holds(repo: string, tip: string, paths: string[]) {
     if (!paths.length) return Promise.resolve([]);
     return this.locked(repo, async () => {
@@ -190,18 +146,10 @@ export class Keep {
     });
   }
 
-  /** Pushes a branch the clone holds, never forced. */
   push(repo: string, branch: string) {
     return this.locked(repo, () => this.git(repo, ['push', '-q', 'origin', `refs/heads/${branch}:refs/heads/${branch}`]));
   }
 
-  /**
-   * Takes the claim on a card before its draft opens, as `scripts/claim.sh` does: pushes
-   * `refs/tags/claim/<card>`, which the remote creates only once, so a second claim seconds later
-   * fails naming the first. The tag names a commit of its own, since pushing the commit that a tag
-   * already names succeeds; its subject names the branch. The `claim-tag` workflow deletes it when
-   * the pull request merges or closes, and `release` when the claim fails before the draft.
-   */
   claim(repo: string, card: string, branch: string, tip: string) {
     return this.locked(repo, async () => {
       if (!/^[RKQ]-\d+$/.test(card)) throw new Error(`${card} is no card an agent may claim.`);
@@ -215,7 +163,6 @@ export class Keep {
     });
   }
 
-  /** Gives a claim up, when it fails after `claim` and before its draft opens. */
   release(repo: string, card: string) {
     return this.locked(repo, () => this.git(repo, ['push', '-q', 'origin', `:refs/tags/claim/${card}`]));
   }

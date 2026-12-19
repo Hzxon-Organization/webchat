@@ -45,10 +45,8 @@ import { SecurityCodeDialog } from './SecurityCodeDialog';
 
 const EMPTY: ChatMessage[] = [];
 const NO_REACTIONS: Record<number, MessageReactions> = {};
-/** The six quick reactions WhatsApp offers. */
 const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 
-/** Phones and tablets: no hover, so tapping a message opens its reactions and reply. */
 const touchOnly = () => window.matchMedia('(hover: none)').matches;
 
 const copyText = (text: string) =>
@@ -57,14 +55,9 @@ const copyText = (text: string) =>
     () => actions.addToast({ conversationId: null, title: 'Not copied', body: 'This browser did not allow copying.' }),
   );
 
-/** Messages one time and one name stand for: the same sender in the same minute, so no day divider between them. */
 const sameRun = (a: ChatMessage | undefined, b: ChatMessage | undefined) =>
   !!a && !!b && a.senderId === b.senderId && Math.floor(a.createdAt / 60_000) === Math.floor(b.createdAt / 60_000);
 
-/**
- * Why messages cannot be sent here yet, if so. A chat from before encryption gets its key on the
- * first send, which needs every member's public keys.
- */
 function sendBlockedReason(conversation: ChatConversation, state: Pick<State, 'me' | 'users'>): string | null {
   if (conversation.keyId) return null;
   const missing = conversation.members
@@ -88,7 +81,6 @@ export function ChatView({ conversation, onAddPeople, onMembers }: ChatViewProps
   const verified = useAppState((s) => s.verified);
   const project = useAppState((s) => (conversation.projectId === null ? undefined : s.projects[conversation.projectId]));
   const [showCodes, setShowCodes] = useState(false);
-  /** The words searched for in this chat's loaded messages; null while search is closed. */
   const [query, setQuery] = useState<string | null>(null);
   useEffect(() => setQuery(null), [conversation.id]);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
@@ -106,7 +98,6 @@ export function ChatView({ conversation, onAddPeople, onMembers }: ChatViewProps
           .map((m) => (m.userId === meId ? 'You' : (users[m.userId]?.displayName ?? 'Unknown')))
           .join(', ');
   const others = conversation.members.filter((m) => m.userId !== meId);
-  // The shield turns green once the user has compared the code with everyone else here.
   const allVerified = others.length > 0 && others.every((m) => verified[m.userId]);
   const changed = conversation.members
     .filter((m) => warnings[m.userId])
@@ -121,7 +112,6 @@ export function ChatView({ conversation, onAddPeople, onMembers }: ChatViewProps
   return (
     <section
       className="chat"
-      // Without this the browser opens a dropped file itself, outside the checks the paperclip makes.
       onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
       onDrop={(e) => {
         const file = e.dataTransfer.files[0];
@@ -228,7 +218,6 @@ export function ChatView({ conversation, onAddPeople, onMembers }: ChatViewProps
 
 interface MessageListProps {
   conversation: ChatConversation;
-  /** Lowercase words a loaded message's text must hold to show; empty shows them all. */
   filter: string;
   onShowCodes: () => void;
   onReply: (message: ChatMessage) => void;
@@ -242,24 +231,18 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
   const messages = useAppState((s) => s.messages[conversation.id] ?? EMPTY);
   const reactions = useAppState((s) => s.reactions[conversation.id] ?? NO_REACTIONS);
   const complete = useAppState((s) => s.historyComplete[conversation.id] ?? false);
-  // No list yet means the first page is still loading.
   const loaded = useAppState((s) => s.messages[conversation.id] !== undefined);
   const pending = useAppState((s) => s.pending);
   const scroller = useRef<HTMLDivElement>(null);
   const restoreFrom = useRef<number | null>(null);
   const stickToBottom = useRef(true);
   const [loadingOlder, setLoadingOlder] = useState(false);
-  /** The message whose reaction tray is open. */
   const [trayFor, setTrayFor] = useState<number | null>(null);
-  /** The message just jumped to from a quote, highlighted for a moment. */
   const [flashId, setFlashId] = useState<number | null>(null);
   const flashTimer = useRef<number>(undefined);
   const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
-  // An agent's reports fold into the card of the request they name, when that request is here.
-  // Only the agent the request names reports on it, so nobody else can mark it done.
   const { reports, shown } = useMemo(() => {
     const reports = new Map<number, RunReport>();
-    // The start of a report too long for one message, which came ahead of it (D-223).
     const ahead = new Map<number, string>();
     const shown: ChatMessage[] = [];
     for (const m of messages) {
@@ -275,7 +258,6 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
         continue;
       }
       ahead.delete(report.request);
-      // The card shows a report's words whole, which only its text holds: its note may be cut.
       reports.set(report.request, report.note ? { ...report, note: words } : report);
     }
     return { reports, shown: filter ? shown.filter((m) => m.text.toLowerCase().includes(filter)) : shown };
@@ -295,7 +277,6 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
     if (!el) return;
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
     el.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
-    // A second jump to the same message keeps its class, so restart the running flash instead.
     for (const flash of el.querySelector('.bubble')?.getAnimations() ?? []) flash.currentTime = 0;
     clearTimeout(flashTimer.current);
     setFlashId(id);
@@ -303,12 +284,10 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
   }
 
   function onBubbleClick(event: MouseEvent, id: number) {
-    // Leave links, quotes and text selection alone.
     if ((event.target as Element).closest('a, button') || !window.getSelection()?.isCollapsed) return;
     setTrayFor((current) => (touchOnly() && current !== id ? id : null));
   }
 
-  // Keep the view pinned to the newest message unless the user scrolled up to read history.
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!el) return;
@@ -324,7 +303,6 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
     stickToBottom.current = true;
   }, [conversation.id]);
 
-  // The list gets shorter when the keyboard opens or the composer grows. Keep the newest message in view.
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
@@ -434,8 +412,6 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
                   ) : message.pull ? (
                     <PullCard pull={message.pull} />
                   ) : message.prompt?.kind === 'answer' && message.senderId !== null && users[message.senderId]?.agentOwner != null ? (
-                    // An agent's answer to a mention is Markdown, as in the Coding agents pane (R-078). Only an
-                    // agent's: a member's own message marked so would hide where its links go.
                     <Markdown text={message.text} />
                   ) : (
                     <span className="bubble-text">{chatText(message.text)}</span>
@@ -547,7 +523,6 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
   );
 }
 
-/** A request about a board card (the card-notes decision): one line whose click opens the card, for a member of its project. */
 function CardNote({ note, text }: { note: CardNoteDTO; text: string }) {
   const projectId = useAppState((s) => {
     const doc = s.docs[note.docId];
@@ -568,12 +543,6 @@ function CardNote({ note, text }: { note: CardNoteDTO; text: string }) {
   );
 }
 
-/**
- * A photo shows inline from the bytes this page decrypted and checked; any other file only offers a
- * download, and never opens inside the page. After 7 days the server has dropped it, which the
- * page tells from the message's time (R-005, D-123).
- */
-/** A file picked for sending, which the composer shows until it goes. */
 export function AttachmentChip({ attachment: { file }, onRemove }: { attachment: Attachment; onRemove: () => void }) {
   return (
     <div className="composer-attachment">
@@ -594,7 +563,6 @@ export function FileBubble({ file, sentAt }: { file: FileDTO; sentAt: number }) 
   const [problem, setProblem] = useState<string | null>(null);
   const fail = (error: unknown) => setProblem(error instanceof RefusedFileError ? error.message : 'The file could not be opened. Try again.');
   useEffect(() => {
-    // A photo still sending has no id yet; its preview stands in.
     if (!photo || gone || !file.id) return;
     let current = true;
     openFile(file).then((opened) => current && setUrl(opened), (error: unknown) => current && fail(error));
@@ -639,10 +607,6 @@ export function FileBubble({ file, sentAt }: { file: FileDTO; sentAt: number }) 
   );
 }
 
-/**
- * A shared pull request, as it stood when it was shared. A click opens it on GitHub. A card that
- * reports a later event names only the pull request, with a tag for what happened.
- */
 function PullCard({ pull, event }: { pull: PullCardDTO; event?: [Tone, string] }) {
   const login = useAppState((s) => s.github?.account?.login);
   return (
@@ -661,7 +625,6 @@ function PullCard({ pull, event }: { pull: PullCardDTO; event?: [Tone, string] }
   );
 }
 
-/** The same tones as the pane's activity list. */
 const EVENT_TAGS: Record<Exclude<PullEvent, 'opened'>, [Tone, string]> = {
   ready: ['ok', 'Ready for review'],
   reopened: ['muted', 'Reopened'],
@@ -669,17 +632,10 @@ const EVENT_TAGS: Record<Exclude<PullEvent, 'opened'>, [Tone, string]> = {
   closed: ['muted', 'Closed'],
 };
 
-/**
- * A card handed to a coding agent (R-027), with the agent's latest report on it folded in. Its
- * sender can cancel it while it runs (R-030); the agent's report then says so.
- */
 function RunCard({ run, state, users, onCancel }: { run: RunRequest; state: RunReport | null; users: State['users']; onCancel?: () => void }) {
-  // A request nobody took in time waits no more, as on the board (D-100).
   const unanswered = !state && Date.now() - (run.sentAt ?? 0) > RUN_PICKUP_MS;
   const [tone, label] = state ? RUN_TAGS[state.kind] : ((['muted', unanswered ? 'No answer' : 'Waiting for the agent']) as [Tone, string]);
   const going = (!state && !unanswered) || state?.kind === 'claimed' || state?.kind === 'fixing' || state?.kind === 'progress';
-  // Nothing runs while the agent, or its session in the request's repository, checks in nowhere.
-  // A daemon that starts again reports the run (K-46).
   const agent = users[run.runtime];
   const seat = run.repo && agent ? seatFor(agent, run.repo) : agent;
   const offline = going && !seat?.online;
@@ -717,10 +673,6 @@ function RunCard({ run, state, users, onCancel }: { run: RunRequest; state: RunR
   );
 }
 
-/**
- * A pull request event in a linked repository. The server wrote it from GitHub's webhook (D-050),
- * so nobody signed it; its link still leads only to the pull request on github.com.
- */
 function GithubCard({ card }: { card: GithubCardDTO }) {
   return (
     <>
@@ -730,7 +682,6 @@ function GithubCard({ card }: { card: GithubCardDTO }) {
   );
 }
 
-/** Who a card names. The viewer's own GitHub login reads "you", so a reviewer spots their turn. */
 function PullPeople({ label, names, login }: { label: string; names: string[]; login?: string }) {
   const mine = login?.toLowerCase();
   return (
@@ -750,19 +701,12 @@ function PullPeople({ label, names, login }: { label: string; names: string[]; l
   );
 }
 
-/**
- * The message a reply answers. A loaded original passed its sender's signature check, so it wins
- * over the copy inside the reply, which only the person replying wrote.
- */
 function Quote({ quote, original, onJump }: { quote: QuotedMessage; original?: ChatMessage; onJump?: () => void }) {
   const users = useAppState((s) => s.users);
   const meId = useAppState((s) => s.me?.id);
-  // The server picks message ids and no signature covers them, so the message that now has the
-  // quoted id stands in for the quote only when its sender and text match what the reply signed (K-44).
   const readable = original && original.security !== 'failed' ? original : undefined;
   const trusted =
     readable && (readable.senderId ?? 0) === quote.senderId && readable.text.slice(0, LIMITS.quoteLength) === quote.text ? readable : undefined;
-  // A reply to a card from GitHub quotes sender 0.
   const senderId = quote.senderId || null;
   const text = trusted?.text ?? quote.text;
   const name = senderId === meId ? 'You' : senderName(users, senderId);
@@ -786,7 +730,6 @@ function Quote({ quote, original, onJump }: { quote: QuotedMessage; original?: C
   );
 }
 
-/** One chip per emoji, with how many people chose it. Tapping a chip adds or takes back yours. */
 function ReactionChips({ marks, target, onToggle }: { marks: MessageReactions; target: ChatMessage; onToggle: (emoji: string) => void }) {
   const users = useAppState((s) => s.users);
   const meId = useAppState((s) => s.me?.id);
@@ -794,8 +737,6 @@ function ReactionChips({ marks, target, onToggle }: { marks: MessageReactions; t
     const byEmoji = new Map<string, { emoji: string; userIds: number[]; first: number }>();
     for (const [id, mark] of Object.entries(marks)) {
       if (!mark.emoji) continue;
-      // Reactions are filed under the message id, which the server picks and no signature covers.
-      // Skip one signed for another message than the one that now has the id (K-44).
       if (mark.senderId !== undefined && (mark.senderId !== (target.senderId ?? 0) || mark.clientId !== (target.clientId ?? undefined))) continue;
       const group = byEmoji.get(mark.emoji) ?? { emoji: mark.emoji, userIds: [], first: mark.eventId };
       group.userIds.push(Number(id));
@@ -830,30 +771,24 @@ function ReactionChips({ marks, target, onToggle }: { marks: MessageReactions; t
 
 interface ComposerProps {
   conversationId: number;
-  /** Who the box's placeholder addresses: a first name, a group or a channel. */
   addressee: string;
   blockedReason: string | null;
   replyTo: ChatMessage | null;
   onCancelReply: () => void;
-  /** A file dropped on the chat, attached as if picked with the paperclip. */
   dropped: File | null;
 }
 
-/** Grows a message box with its text up to about six lines. */
 export function useAutoGrow(input: RefObject<HTMLTextAreaElement | null>, text: string) {
   useLayoutEffect(() => {
     const el = input.current;
     if (!el) return;
     const grow = () => {
       el.style.height = 'auto';
-      // scrollHeight leaves out the border, and box-sizing is border-box, so add it back.
       const height = el.scrollHeight + el.offsetHeight - el.clientHeight;
       el.style.height = `${Math.min(height, 150)}px`;
       el.style.overflowY = height > 150 ? 'auto' : 'hidden';
     };
     grow();
-    // The same text takes more lines when the box narrows, such as when a button beside it appears
-    // or a dialog finishes opening, so a change of width measures again.
     let width = el.clientWidth;
     const observer = new ResizeObserver(() => {
       if (el.clientWidth === width) return;
@@ -865,17 +800,12 @@ export function useAutoGrow(input: RefObject<HTMLTextAreaElement | null>, text: 
   }, [input, text]);
 }
 
-/**
- * A message box's text. The draft stays on this device, so it comes back after a close, a reload or
- * another chat (D-051), and a reload after a deploy waits until it is sent or cleared (D-040).
- */
 export function useDraft(name: number | string) {
   const [text, setText] = useState('');
   const draft = useRef('');
   useEffect(() => {
     draft.current = text;
   }, [text]);
-  // The device keeps the draft (D-051), so the desktop app may still give up a closed window's page (D-234).
   useEffect(() => holdReloadWhile(() => draft.current.trim() !== '', true), []);
   useEffect(() => {
     let current = true;
@@ -901,7 +831,6 @@ function Composer({ conversationId, addressee, blockedReason, replyTo, onCancelR
   const filesOn = useAppState((s) => s.files);
   const [attachment, setAttachment] = useState<Attachment | null>(null);
   const [fileProblem, setFileProblem] = useState<string | null>(null);
-  /** Why a mention of the user's agent was not sent: the agent is not in this chat (R-078). */
   const [notMember, setNotMember] = useState<string | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -911,7 +840,6 @@ function Composer({ conversationId, addressee, blockedReason, replyTo, onCancelR
     setAttachment(null);
     setFileProblem(null);
     setNotMember(null);
-    // On a phone the keyboard would cover half of a chat just opened, so it waits for a tap.
     if (!touchOnly()) input.current?.focus();
   }, [conversationId]);
 
@@ -938,11 +866,7 @@ function Composer({ conversationId, addressee, blockedReason, replyTo, onCancelR
 
   function submit() {
     if ((!text.trim() && !attachment) || blockedReason || long) return;
-    // The file goes as a message of its own, before the text that comes with it. The urgency and the
-    // quote go with the text, or with the file when it comes alone.
     const alone = !text.trim();
-    // The user's own agent answers their mention in a chat it is in (R-078, D-169); a teammate's agent
-    // in the chat gives a talk-only answer (R-079). Both wait for a later version behind `GROUPS`.
     const { conversations, users, me } = store.get();
     const chat = conversations[conversationId]!;
     const own = ownAgents(users, me?.id);

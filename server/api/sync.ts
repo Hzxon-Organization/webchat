@@ -7,8 +7,6 @@ import type { Context } from './context.js';
 export function syncRoutes(router: Router, { db, requireAuth, markDeliveredFrom }: Context) {
   router.get('/bootstrap', requireAuth, async (_req, res) => {
     const me = currentUser(res);
-    // The fingerprint first: a change that lands while the rest loads then makes the first
-    // check-in answer "changed" instead of being counted as seen without being sent.
     const stamp = await db.stamp(me.id);
     const [users, projects, conversations, cursor, urgent, docs] = await Promise.all([
       db.listUsers(),
@@ -32,10 +30,6 @@ export function syncRoutes(router: Router, { db, requireAuth, markDeliveredFrom 
     res.json(body);
   });
 
-  /**
-   * The client's check-in. It reports whether the user is looking at the app and gets back what
-   * changed. A cheap fingerprint check answers most calls without loading anything else.
-   */
   router.post('/sync', requireAuth, async (req, res) => {
     const me = currentUser(res);
     const input = (req.body ?? {}) as Partial<SyncRequest>;
@@ -58,9 +52,6 @@ export function syncRoutes(router: Router, { db, requireAuth, markDeliveredFrom 
 
     const messages = await db.messagesSince(me.id, cursor);
     await markDeliveredFrom(me.id, messages);
-    // Marking messages delivered changes the fingerprint, so read it again, and before the rest, as
-    // the bootstrap does: a change that lands while they load, such as an agent's folder, then makes
-    // the next check-in answer "changed" instead of leaving the page on the older list (K-70).
     const newStamp = await db.stamp(me.id);
     const [users, projects, conversations, docs] = await Promise.all([
       db.listUsers(),
@@ -69,9 +60,6 @@ export function syncRoutes(router: Router, { db, requireAuth, markDeliveredFrom 
       db.docsFor(me.id),
     ]);
     const newCursor = messages.reduce((max, m) => Math.max(max, m.id), cursor);
-    // Each read above sees its own moment. A message that committed after messagesSince, or past
-    // its page limit, is already counted in newStamp. Returning that stamp would make every later
-    // check-in answer "unchanged" without the message, so send no stamp and ask for another round.
     const more = (await db.latestMessageId(me.id)) > newCursor;
     const now = Date.now();
     const body: SyncResponse = {
@@ -88,7 +76,6 @@ export function syncRoutes(router: Router, { db, requireAuth, markDeliveredFrom 
     res.json(body);
   });
 
-  /** Sent with navigator.sendBeacon when a tab closes, so pushes go to the phone right away. */
   router.post('/away', requireAuth, async (req, res) => {
     const tabId = typeof req.body?.tabId === 'string' ? req.body.tabId.slice(0, 64) : '';
     await db.checkIn(currentUser(res).id, false, tabId, null);

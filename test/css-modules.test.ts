@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 
-/** Each CSS Module under client/src, without its comments. */
 const modules = fs
   .readdirSync('client/src', { recursive: true, encoding: 'utf8' })
   .filter((file) => file.endsWith('.module.css'))
@@ -12,7 +11,6 @@ const modules = fs
     return { name, css: fs.readFileSync(name, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').trim() };
   });
 
-// A module's colors come from D-083's variables, so a theme or dark mode changes them in one place (D-181).
 test('CSS Modules name no raw colors', () => {
   assert.ok(modules.length > 0);
   for (const { name, css } of modules) {
@@ -21,7 +19,6 @@ test('CSS Modules name no raw colors', () => {
   }
 });
 
-// Global styles sit in the `app` layer (layers.css); a module outside it would beat every one of them.
 test('CSS Modules keep their rules in the page layer', () => {
   for (const { name, css } of modules) assert.match(css, /^@layer app \{[\s\S]*\}$/, `${name} must wrap its rules in @layer app`);
 });

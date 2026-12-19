@@ -12,7 +12,6 @@ import { loadConfig } from '../server/config.ts';
 
 describe('the built client is sent compressed (D-180)', () => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'webchat-compress-'));
-  // A dot folder above the app, as in a worktree under `.claude`, once hid every copy.
   const root = path.join(temp, '.checkout');
   const assets = path.join(root, 'dist', 'client', 'assets');
   const script = 'console.log("a bundle that compresses well");\n'.repeat(500);
@@ -35,7 +34,6 @@ describe('the built client is sent compressed (D-180)', () => {
     fs.mkdirSync(assets, { recursive: true });
     fs.writeFileSync(path.join(root, 'dist', 'client', 'index.html'), '<head></head>');
     fs.writeFileSync(path.join(assets, 'index-abc123.js'), script);
-    // The build step itself, run where `npm run build` runs it.
     execFileSync(process.execPath, [path.resolve('scripts', 'compress.ts')], { cwd: root });
     const config = loadConfig({ PGLITE_DIR: ':memory:', CLIENT_DIR: path.join(root, 'dist', 'client') });
     instance = await createApp({ ...config, logger: { info() {}, warn() {}, error() {} } });
@@ -51,7 +49,6 @@ describe('the built client is sent compressed (D-180)', () => {
   });
 
   test('a browser that accepts brotli gets the smaller brotli copy, cached for a year', async () => {
-    // Chrome's own header lists gzip first, and still gets brotli.
     const { headers, body } = await get('/assets/index-abc123.js', 'gzip, deflate, br, zstd');
     assert.equal(headers['content-encoding'], 'br');
     assert.match(headers['content-type'] ?? '', /^text\/javascript/);

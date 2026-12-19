@@ -1,6 +1,3 @@
-/* Project board (R-021): tinted lanes of white cards on the pane, one accent, and on a phone one lane
-   at a time behind tabs. A card opens in its peek: the card on the left, the agent's run on the right. */
-
 :root {
   --card: #ffffff;
   --lane: #efeee9;
@@ -28,13 +25,11 @@
   min-height: 0;
 }
 
-/* Both columns stay mounted, so a card being edited in one keeps its editor and its lock. */
 .board-columns.shows-decisions .board-roadmap,
 .board-columns.shows-roadmap .board-decisions {
   display: none;
 }
 
-/* The header: the title and the Roadmap and Decisions switch, then the folded lanes, the finished lane's button, the members and the layout. */
 .board-head {
   display: flex;
   align-items: center;
@@ -103,7 +98,6 @@
   padding: 0 8px;
 }
 
-/* The finished lane's button stays pressed while its lane shows. */
 .board-quiet-button[aria-pressed='true'] {
   background: var(--hover);
   color: var(--text);
@@ -116,7 +110,6 @@
   color: var(--text);
 }
 
-/* A folded lane is a dashed chip in the header, so it takes no lane width. */
 .board-fold-chip {
   height: 32px;
   padding: 0 10px;
@@ -137,7 +130,6 @@
   box-shadow: 0 0 0 2px var(--panel);
 }
 
-/* The lanes: tinted columns, each scrolling on its own; the row scrolls sideways only when they do not fit. */
 .board-lanes {
   flex: 1;
   min-height: 0;
@@ -205,7 +197,6 @@
   align-self: center;
 }
 
-/* A card: white on its lane, with its id, a bold title, three lines of text and a foot. */
 .board-card {
   display: grid;
   gap: 10px;
@@ -238,7 +229,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* A long title stops at three lines on the face; the peek and the button's name keep all of it. */
 .board-card-open strong {
   display: -webkit-box;
   overflow: hidden;
@@ -298,7 +288,6 @@
   color: inherit;
 }
 
-/* The pull request number and Pick take a touch at least 24px square (WCAG 2.2), without looking bigger. */
 .board-card-foot a,
 .board-card-foot button {
   position: relative;
@@ -331,7 +320,6 @@
   color: var(--ok);
 }
 
-/* A person's face: initials on a soft tint, round. */
 .board-face {
   flex: none;
   display: inline-grid;
@@ -370,7 +358,6 @@
   border-radius: 50%;
 }
 
-/* A state chip: muted, but for the agent's question and a failure. */
 .board-chip {
   display: inline-flex;
   align-items: center;
@@ -399,7 +386,6 @@
   font-weight: 600;
 }
 
-/* A card whose agent waits for the user is tinted, so it stands out in its lane. */
 .board-card.is-waiting {
   border-color: var(--warn);
   background: var(--warn-soft);
@@ -415,14 +401,12 @@
   box-shadow: inset 3px 0 0 var(--warn);
 }
 
-/* A proposal's draft, which is not a card until its owner adds it (R-047). */
 .board-card.is-proposal {
   border-style: dashed;
   border-color: var(--muted);
   background: transparent;
 }
 
-/* The List view: each lane as a group of one-line rows. */
 .board-list {
   flex: 1;
   min-height: 0;
@@ -431,7 +415,6 @@
   overflow-y: auto;
 }
 
-/* No overflow clip, so the head's new-card menu can hang below it. */
 .board-group {
   margin-bottom: 12px;
   border: 1px solid var(--line);
@@ -508,7 +491,6 @@
   flex-wrap: nowrap;
 }
 
-/* A row's warnings take a line of their own under it. */
 .board-row {
   flex-wrap: wrap;
 }
@@ -520,13 +502,11 @@
   font-size: 12px;
 }
 
-/* The pull request keeps its column in a row, so the owners line up. */
 .board-row .board-pull {
   justify-content: flex-end;
   min-width: 56px;
 }
 
-/* The Decisions list: each decision's id, its title and a line of its text, and where it stands. */
 .board-decisions {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
@@ -586,7 +566,6 @@
   font-size: 12.5px;
 }
 
-/* A menu floats under its button; on a phone it is a sheet from the bottom. */
 .board-menu-anchor {
   display: inline-flex;
 }
@@ -600,7 +579,6 @@
   cursor: default;
 }
 
-/* Flat like every panel: only dialogs, toasts and the reaction tray cast a shadow (D-083). */
 .board-menu {
   position: fixed;
   z-index: 21;
@@ -654,7 +632,6 @@
   display: none;
 }
 
-/* The card peek: the card and its run, each scrolling on its own. */
 .peek-sep {
   width: 1px;
   height: 20px;
@@ -700,7 +677,6 @@
   border-top: 1px solid var(--line);
 }
 
-/* What a card says about itself in its peek: a name and its value on each line. */
 .card-facts {
   display: grid;
   grid-template-columns: 120px minmax(0, 1fr);
@@ -724,8 +700,6 @@
   overflow-wrap: anywhere;
 }
 
-/* Where the user's latest run of the card stands (R-027), and the card's moves and reviews. */
-/* Why a control beside it is off: a disabled control's title reaches no touch or keyboard user. */
 .board-why {
   color: var(--muted);
   font-size: 13px;
@@ -759,7 +733,6 @@
   background: var(--lane);
 }
 
-/* The run: whose agent and when it started, its steps, and its question pinned under them. */
 .peek-run .run-head {
   padding: 12px 16px;
   font-size: 13px;
@@ -816,8 +789,6 @@
   background: var(--card);
 }
 
-/* Only the panel's own foot: the new card form's session keeps its floating box inside its timeline.
-   The pill box draws its own frame, as in the Coding agents pane, so the foot draws none. */
 .peek-run > footer.composer {
   display: grid;
   gap: 12px;
@@ -877,7 +848,6 @@
 }
 
 @media (max-width: 760px) {
-  /* Nothing shows a scroll bar on a phone, and nothing moves sideways; lists still move with a finger. */
   .board-view *,
   .peek-body,
   .peek-body * {
@@ -900,7 +870,6 @@
     font-size: 20px;
   }
 
-  /* The shown lane's + matches the header's other buttons. */
   .board-head .board-icon-button {
     width: 44px;
     height: 44px;
@@ -1018,7 +987,6 @@
     background: var(--line);
   }
 
-  /* The peek fills the screen; the run goes under the card and the whole peek scrolls, but the question stays pinned at the foot. */
   .peek-body {
     flex: 1 1 auto;
     flex-direction: column;
@@ -1041,7 +1009,6 @@
     grid-template-columns: 96px minmax(0, 1fr);
   }
 
-  /* Its parts join the peek's own scroll, so the question can stick to the peek's foot. */
   .peek-run {
     display: contents;
   }

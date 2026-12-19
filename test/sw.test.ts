@@ -2,8 +2,6 @@ import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
 import type { PushPayload, WorkerToPageMessage } from '../shared/types.ts';
 
-// The service worker runs in the browser. This stands in for the little of its global scope that
-// its handlers use: the registration and its notifications, the open pages and fetch.
 type Listener = (event: unknown) => void;
 const listeners = new Map<string, Listener>();
 const NEW_ENDPOINT = 'https://updates.push.services.mozilla.com/wpush/v2/new';
@@ -37,8 +35,6 @@ Object.assign(globalThis, {
   },
 });
 
-// The path lives in a variable so the tools tsconfig, which has no service worker types, does not
-// typecheck the worker. tsx still loads it.
 const worker = '../client/src/sw.ts';
 
 describe('The service worker in client/src/sw.ts', () => {
@@ -98,7 +94,6 @@ describe('The service worker in client/src/sw.ts', () => {
   });
 
   test('an urgent push whose envelope does not open here shows as an ordinary encrypted message (D-016, D-017)', async () => {
-    // No chat key or public key is on this device, so the sender's signature cannot check out.
     const payload: PushPayload = {
       kind: 'message',
       title: 'Alice',

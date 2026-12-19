@@ -10,12 +10,10 @@ type Props = Omit<SelectHTMLAttributes<HTMLSelectElement>, 'onChange' | 'value' 
   options: Option[];
   value?: string;
   onChange: (value: string) => void;
-  /** Shown while nothing is picked; it cannot be picked back. */
   placeholder?: string;
   size?: 'sm' | 'md';
 };
 
-/** A native select: the phone's own picker, and keyboard use for free. */
 export function Select({ label, isLabelHidden, options, value, onChange, placeholder, size = 'md', ...select }: Props) {
   const id = useId();
   return (
@@ -40,7 +38,6 @@ export function Select({ label, isLabelHidden, options, value, onChange, placeho
             </option>
           )}
           {options.map((o) => (
-            // A native option shows text only, so a description, such as why it is off, follows the label.
             <option key={o.value} value={o.value} disabled={o.disabled}>
               {o.description ? `${o.label} (${o.description})` : o.label}
             </option>

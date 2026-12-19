@@ -1,10 +1,4 @@
 #!/bin/sh
-# Installs the WebChat desktop app from the release this script came with (R-081). The release job
-# writes the release's address, which ends in its tag, over @BASE@.
-#
-#   curl -fsSL https://github.com/Hzxon-Organization/webchat/releases/latest/download/install-desktop.sh | sh
-#
-# The app goes into ~/Applications, so it installs as you, with no password, like the agent (D-166).
 set -eu
 base=@BASE@
 version=${base##*/v}
@@ -20,9 +14,6 @@ case "$(uname -s)-$(uname -m)" in
     /usr/bin/tar -xf "$tmp/WebChat.tar.xz" -C "$tmp"
     # A copy over an older app would merge the two bundles.
     rm -rf "$dir/WebChat.app"
-    # Copied, not moved: the files as tar wrote them hold 12 MB of room they do not use. The system's aa
-    # stores the copy compressed, at half the room and no cost to a launch (D-229); a macOS whose aa
-    # cannot gets a plain copy.
     { /usr/bin/aa archive -a raw -d "$tmp" -subdir WebChat.app | /usr/bin/aa extract -afsc lzbitmap -afsc-all -d "$dir"; } 2>/dev/null || {
       rm -rf "$dir/WebChat.app"
       cp -R "$tmp/WebChat.app" "$dir/"

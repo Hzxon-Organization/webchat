@@ -245,14 +245,12 @@ export const FileIcon = (p: IconProps) => (
   </Icon>
 );
 
-
 export const DownloadIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
   </Icon>
 );
 
-/** New chat, as the design draws it: a pencil writing on a page. */
 export const NewChatIcon = (p: IconProps) => (
   <Icon strokeWidth="1.8" {...p}>
     <path d="M12 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7" />
@@ -335,7 +333,6 @@ export const TrashIcon = (p: IconProps) => (
   </Icon>
 );
 
-/** One tick: sent. Two ticks: delivered. Two blue ticks: read. */
 export function Ticks({ state }: { state: 'sent' | 'delivered' | 'read' }) {
   return (
     <svg viewBox="0 0 18 12" width="17" height="11" className={`ticks ticks-${state}`} aria-label={state}>

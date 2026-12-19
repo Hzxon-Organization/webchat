@@ -21,7 +21,6 @@
     height: 32px;
     min-width: 32px;
     padding: 0 10px;
-    /* Inside the track's 2px, so the two corners stay parallel. */
     border-radius: calc(var(--radius) - 2px);
     color: var(--muted);
     font-size: 13px;

@@ -20,8 +20,6 @@ const owner = (
   </>
 );
 
-// The card on the left, under its Preview and Edit switch; on the right, the agent's run with its
-// question pinned at the foot. At phone width the run goes under the card and the tools behind ⋯.
 export const WithRun = () => (
   <CardPeek
     id="K-12"
@@ -51,7 +49,6 @@ export const WithRun = () => (
   </CardPeek>
 );
 
-// A card with no run: the right pane says so, and offers to start one where the user may.
 export const NoRun = () => (
   <CardPeek
     id="R-40"
@@ -71,8 +68,6 @@ export const NoRun = () => (
   </CardPeek>
 );
 
-// With no id the title stays in the header, as for a draft that is not a card yet. Its switch is
-// off, with the reason as its tooltip.
 export const Draft = () => (
   <CardPeek title="Bark banner for iOS 15" onClose={act} isEditing={false} editOff="Add it to the board to edit it">
     <Markdown text={`A new idea for the board.\n\n**Why:** an iPhone on iOS 15 gets no alert for an urgent message.\n\n**Done when:** the phone rings through Bark.`} />

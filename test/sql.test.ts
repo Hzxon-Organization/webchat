@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { connectPostgres } from '../server/sql.ts';
 
-// Only the pool's options are read: no connection is opened, so no database is needed.
 async function sslFor(connectionString: string) {
   const sql = connectPostgres({ connectionString });
   await sql.close();

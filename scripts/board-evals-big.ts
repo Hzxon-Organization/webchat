@@ -1,10 +1,3 @@
-// A board of 124 items, 37 KB, for the board check's test set (R-102): just under `BOARD.budget` in
-// full, so a check meets each mode near where it switches (D-206). It holds every item of the small
-// board, which the cases name, among items of the same app. Some come close to a case without
-// settling it, such as a pickup code beside the profile photo, and none of them changes a case's
-// answer. Cards go in the board's groups, each small-board card after the new ones of its group, so
-// the cases' items do not sit at the top of the index.
-
 import { cardText, groupOf, readCard } from '../shared/board.ts';
 import * as small from './board-evals-cases.ts';
 

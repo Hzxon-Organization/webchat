@@ -42,7 +42,6 @@ export default function runTests(w: World) {
     await w.bot.editSection(w.roadmap, card, () => ({ text: edited, pos: 1 }));
     await w.alice.sync();
     assert.deepEqual((await w.alice.sections(w.roadmap)).map((s) => s.text), [edited]);
-    // The lock is free again: Alice can edit the card in turn.
     await w.alice.editSection(w.roadmap, card, () => ({ text, pos: 1 }));
     assert.deepEqual((await w.bot.sections(w.roadmap)).map((s) => s.text), [text]);
   });
@@ -59,17 +58,14 @@ export default function runTests(w: World) {
       const heard = await w.alice.sync();
       return heard.filter((m) => m.content?.run?.kind !== 'request' && m.content?.run?.request === id).map((m) => [m.content?.run?.kind, m.content?.text]);
     };
-    // Carol saved the card last. Alice still runs it: she chose to.
     const written = `${w.cardText}\n\nAlso on a tablet.`;
     await w.carol.sync();
     await w.carol.editSection(w.roadmap, w.cardId, () => ({ text: written, pos: 1 }));
 
     assert.deepEqual(await ask(w.carol, await w.runOf()), [['failed', 'I could not run K-1: Only Alice hands cards to me.']]);
     const stale = [['failed', 'I could not run K-1: I got this more than 10 minutes after you sent it. Open the card again and press Start.']];
-    // Without the time the page signed, as from a page before D-089, or with an old one.
     assert.deepEqual(await ask(w.alice, await w.runOf({ sentAt: 0 })), stale);
     assert.deepEqual(await ask(w.alice, await w.runOf({ sentAt: Date.now() - REQUEST_TTL_MS - 1000 })), stale);
-    // The brief Alice opened before Carol's edit no longer matches the card (D-105).
     const before = await textHash(briefText(w.cardText, []));
     assert.deepEqual(await ask(w.alice, await w.runOf({ hash: before })), [['failed', 'I could not run K-1: The card or a decision changed since you opened it. Open the card again and press Start.']]);
     assert.equal(jobs.length, 0);
@@ -80,7 +76,6 @@ export default function runTests(w: World) {
     ]);
     assert.deepEqual(jobs.map((j) => [j.request.card, j.card, j.projectId]), [['K-1', written, w.projectId]]);
     assert.deepEqual(runs.running, []);
-    // The run leaves the card as it was: the reports in #general are its status (D-089).
     assert.deepEqual((await w.alice.sections(w.roadmap)).map((s) => s.text), [written]);
     await w.alice.editSection(w.roadmap, w.cardId, () => ({ text: w.cardText, pos: 1 }));
   });
@@ -92,7 +87,6 @@ export default function runTests(w: World) {
       jobs++;
       return { branch: 'agent/k1' };
     });
-    // Two requests in one check-in.
     await w.alice.send(w.generalId, { text: 'Run K-1 with Bot', run: await w.runOf() });
     await w.alice.send(w.generalId, { text: 'Run K-1 with Bot again', run: await w.runOf() });
     await Promise.all((await w.bot.sync()).map((m) => runs.handle(m)));
@@ -136,7 +130,6 @@ export default function runTests(w: World) {
     const first = await ask(await w.runOf());
     const handled = Promise.all((await w.bot.sync()).map((m) => runs.handle(m)));
     while (!jobs.length) await sleep(10);
-    // Another tab or device sent these before it saw the first request's reports, a check-in later.
     const twice = await ask(await w.runOf());
     const elsewhere = await ask(await w.runOfK2());
     const beside = Promise.all((await w.bot.sync()).map((m) => runs.handle(m)));
@@ -144,7 +137,6 @@ export default function runTests(w: World) {
     assert.deepEqual(runs.running.map((r) => r.card), ['K-1', 'K-2'], 'both cards run at once');
     end();
     await Promise.all([handled, beside]);
-    // The run failed, so the owner runs the card again.
     const again = await ask(await w.runOf());
     await handle();
 
@@ -163,9 +155,7 @@ export default function runTests(w: World) {
     await w.alice.send(w.generalId, { text: 'Run K-1 with Bot', run: await w.runOf() });
     const [request] = await w.bot.sync();
     await runs.handle(request!);
-    // The same signed message under a new id, as a server that keeps no promises could post it.
     await runs.handle({ ...request!, id: request!.id + 1000 });
-    // A daemon started again remembers it too.
     await new Runs(await AgentClient.load(w.botFile), async () => (jobs++, { branch: 'agent/k1' })).handle({ ...request!, id: request!.id + 2000 });
     assert.equal(jobs, 1);
     const reports = (await w.alice.sync()).filter((m) => m.content?.run?.kind !== 'request').map((m) => m.content?.text);
@@ -173,14 +163,12 @@ export default function runTests(w: World) {
   });
 
   test('pins the keys its owner checked, so a card a teammate with new keys wrote runs (K-57, D-110)', async () => {
-    // The bot pinned other keys for Carol than the server shows, as when her keys changed.
     await fs.writeFile(w.botFile, JSON.stringify({ ...JSON.parse(await fs.readFile(w.botFile, 'utf8')), pins: { [w.alice.id]: await keyFingerprint(w.alice.identity.publicKeys), [w.carol.id]: 'old' } }));
     w.bot = await AgentClient.load(w.botFile);
     await w.bot.sync();
     assert.equal(w.bot.keysOf(w.carol.id), null);
     const written = `${w.cardText}\n\nCarol saw it too.`;
     await w.carol.editSection(w.roadmap, w.cardId, () => ({ text: written, pos: 1 }));
-    // Alice's page opens Carol's text, since Alice checked her code, and hashes it into the brief.
     const runs = new Runs(w.bot, async () => ({ branch: 'agent/k1' }));
     const start = async () => {
       const id = (await w.alice.send(w.generalId, { text: 'Run K-1 with Bot', run: await w.runOf() })).id;
@@ -193,7 +181,6 @@ export default function runTests(w: World) {
     const fingerprint = await keyFingerprint(w.carol.identity.publicKeys);
     const trust = (from: AgentClient, chat: number, trusted: { fingerprint?: string; sentAt?: number } = {}) =>
       from.send(chat, { text: 'I checked Carol’s security code.', trust: { user: w.carol.id, fingerprint, sentAt: Date.now(), ...trusted } });
-    // Nobody but the owner, in their direct chat, and only for the keys the server shows now.
     await w.alice.sync();
     await w.carol.sync();
     await trust(w.carol, w.generalId);
@@ -202,7 +189,6 @@ export default function runTests(w: World) {
     await w.bot.sync();
     assert.equal(w.bot.keysOf(w.carol.id), null);
 
-    // However late it comes: Claude Code may have been closed when Alice checked the code.
     const sentAt = Date.now() - REQUEST_TTL_MS - 1000;
     const checked = await trust(w.alice, direct, { sentAt });
     await w.bot.sync();
@@ -210,7 +196,6 @@ export default function runTests(w: World) {
     assert.equal(JSON.parse(await fs.readFile(w.botFile, 'utf8')).pins[w.carol.id], fingerprint);
     assert.deepEqual(await start(), ['I am on K-1: Pushes with bad keys', 'I finished K-1 on agent/k1.']);
 
-    // A check older than the one it pinned, played again, pins nothing.
     await fs.writeFile(w.botFile, JSON.stringify({ ...JSON.parse(await fs.readFile(w.botFile, 'utf8')), pins: { [w.alice.id]: await keyFingerprint(w.alice.identity.publicKeys), [w.carol.id]: 'old' } }));
     const older = await trust(w.alice, direct, { sentAt: sentAt - 1 });
     w.bot = await AgentClient.load(w.botFile);
@@ -226,7 +211,6 @@ export default function runTests(w: World) {
     const root = await fs.realpath(await fs.mkdtemp(path.join(w.home, 'shots-')));
     const work = path.join(root, 'work');
     await fs.mkdir(work);
-    // A PNG as a browser writes one, 1 by 1 pixel.
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
     const wide = Buffer.from(png);
     wide.writeUInt32BE(LIMITS.photoPixels + 1, 16);
@@ -259,7 +243,6 @@ export default function runTests(w: World) {
       const { answer } = await room.bench.turn(job, { signal: new AbortController().signal, permit: () => permits.forTurn({ session: 'shots', chat: direct, thread: { request: 4242 } }) });
       assert.deepEqual((answer as { replies: string[] }).replies, [SHOT.sent, SHOT.type, SHOT.size, SHOT.size, 'That path is outside the working folder.']);
 
-      // Alice's page gets one sealed photo in the run's thread, and it opens to the same bytes.
       const photos = (await w.alice.sync()).filter((m) => m.senderId === w.bot.id && m.content?.file);
       assert.equal(photos.length, 1);
       const { file: sent, run, text } = photos[0]!.content!;
@@ -267,7 +250,6 @@ export default function runTests(w: World) {
       const { url } = await w.alice.request<{ url: string }>('GET', `/files/${sent!.id}`);
       const sealed = new Uint8Array(await (await fetch(new URL(url, w.baseUrl))).arrayBuffer());
       assert.deepEqual(Buffer.from(await decryptFile(sent!.key, sealed)), png);
-      // The store and the server hold neither the bytes nor the name, the key or the caption.
       const stored = Buffer.concat(await Promise.all((await fs.readdir(path.join(w.home, 'files'))).map((f) => fs.readFile(path.join(w.home, 'files', f)))));
       assert.ok(!stored.includes(png.subarray(8, 24)), 'the store holds ciphertext');
       const rows = JSON.stringify([await w.instance.sql.query('SELECT * FROM webchat.files'), await w.instance.sql.query('SELECT * FROM webchat.messages WHERE id = $1', [photos[0]!.id])]);
@@ -294,7 +276,6 @@ export default function runTests(w: World) {
     await w.alice.send(w.generalId, { text: 'Cancel K-1 with Bot', run: { kind: 'cancel', request: id } });
     for (const m of await w.bot.sync()) await runs.handle(m);
     await handled;
-    // Its next check-in says it is idle again.
     await w.bot.sync();
     const reports = (await w.alice.sync()).filter((m) => m.senderId === w.bot.id).map((m) => m.content?.text);
     assert.deepEqual(reports, ['I am on K-1: Pushes with bad keys', 'I could not run K-1: the owner cancelled the run.']);
@@ -306,7 +287,6 @@ export default function runTests(w: World) {
       await w.alice.send(w.generalId, { text: 'Run K-2 with Bot', run: await w.runOfK2() }),
     ];
     const ids = sent.map((m) => m.id);
-    // The daemon stops mid-run: its runners never return.
     let started = 0;
     const runs = new Runs(w.bot, () => (started++, new Promise(() => {})));
     for (const m of await w.bot.sync()) void runs.handle(m);
@@ -317,7 +297,6 @@ export default function runTests(w: World) {
       { message: ids[1], conversation: w.generalId, card: 'K-2', clientId: sent[1]!.clientId },
     ]);
 
-    // Started again from its file, it no longer sees the requests: the cursor is past them.
     w.bot = await AgentClient.load(w.botFile);
     assert.deepEqual(await w.bot.sync(), []);
     const restarted = new Runs(w.bot, async () => ({ branch: 'agent/k1' }));
@@ -361,7 +340,6 @@ export default function runTests(w: World) {
       line('assistant', [{ type: 'tool_use', id: 't2', name: 'Bash', input: { command: 'npm test', description: 'Run the tests' } }]),
       line('user', [{ type: 'tool_result', tool_use_id: 't2', content: [{ type: 'text', text: 'ok' }] }]),
       line('user', [{ type: 'tool_result', tool_use_id: 'unknown', content: 'ignored' }]),
-      // The structured answer is the reply itself, which the timeline already shows.
       line('assistant', [{ type: 'tool_use', id: 't4', name: 'StructuredOutput', input: { reply: 'Done.' } }]),
       'not json',
     ].flatMap((l) => claudeEvents(l, '/w', open, 1));
@@ -371,7 +349,6 @@ export default function runTests(w: World) {
       { kind: 'command', title: 'npm test', label: 'Run the tests', detail: 'ok', at: 1 },
     ]);
     assert.equal(open.size, 0, 'the command left the open list with its output');
-    // Words the structured answer follows are that answer's draft, which the reply bubble shows.
     const answered = [
       line('assistant', [{ type: 'text', text: 'Let me look.' }]),
       line('assistant', [{ type: 'tool_use', id: 't5', name: 'Read', input: { file_path: '/w/sum.js' } }]),
@@ -383,10 +360,8 @@ export default function runTests(w: World) {
       { kind: 'read', title: 'sum.js', at: 1 },
     ]);
     assert.equal(open.size, 0, 'the answer dropped the words it follows');
-    // A skill by its name, not the tool's arguments as JSON.
     const skill = line('assistant', [{ type: 'tool_use', id: 't7', name: 'Skill', input: { skill: 'hzxon-prompting' } }]);
     assert.deepEqual(claudeEvents(skill, '/w', open, 1), [{ kind: 'tool', title: 'Skill hzxon-prompting', at: 1 }]);
-    // An edit marks each line it changes, and another tool names its arguments one per line, never as JSON (R-106).
     const edit = line('assistant', [{ type: 'tool_use', id: 't8', name: 'Edit', input: { file_path: '/w/sum.js', old_string: 'a\nb', new_string: 'c' } }]);
     assert.deepEqual(claudeEvents(edit, '/w', open, 1), [{ kind: 'edit', title: 'sum.js', detail: '- a\n- b\n+ c', at: 1 }]);
     const mcp = line('assistant', [{ type: 'tool_use', id: 't9', name: 'mcp__browser__click', input: { ref: 'ref_3', keys: ['shift'] } }]);
@@ -435,7 +410,6 @@ export default function runTests(w: World) {
     assert.equal(noted.length, 2, 'a line with no usable window is logged once for each shape of its windows');
     assert.match(noted[0]!, /K-101/);
     assert.match(noted[1]!, /windows: five\b/);
-    // The model's context window, from the line that ends a turn: the largest of the models it used.
     const result = JSON.stringify({ type: 'result', modelUsage: { 'claude-haiku-5-5': { contextWindow: 200000 }, 'claude-opus-5-5': { contextWindow: 1000000 } } });
     assert.deepEqual(claudeAbout(result), { window: 1000000 });
     assert.equal(claudeAbout(JSON.stringify({ type: 'result', result: 'Done.' })), undefined);

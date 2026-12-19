@@ -15,7 +15,6 @@ export function conversationsQueries(sql: Sql, { conversations, insertWrappedKey
         )
       )?.id,
 
-    /** Takes the next chat id for a chat this user is about to create, so the copies of its first key can name it (D-111). */
     async reserveConversationId(userId: number): Promise<number> {
       const row = await one(
         sql.query<{ id: number }>(
@@ -27,16 +26,11 @@ export function conversationsQueries(sql: Sql, { conversations, insertWrappedKey
       return row!.id;
     },
 
-    /** Uses up an id reserveConversationId gave this user. False when it gave none, or it was used. */
     takeConversationId: async (conversationId: number, userId: number) =>
       (await one(
         sql.query('DELETE FROM webchat.conversation_ids WHERE id = $1 AND user_id = $2 RETURNING id', [conversationId, userId]),
       )) !== undefined,
 
-    /**
-     * Creates a chat with its members and its key, wrapped for each member. For a direct chat that
-     * already exists, returns the existing id and ignores the new key.
-     */
     createConversation(type: ConversationType, title: string | null, memberIds: number[], key: FirstKey): Promise<number> {
       const now = Date.now();
       const directKey = type === 'direct' ? `${Math.min(...memberIds)}:${Math.max(...memberIds)}` : null;
@@ -45,7 +39,6 @@ export function conversationsQueries(sql: Sql, { conversations, insertWrappedKey
           tx.query<{ id: number }>(
             `INSERT INTO webchat.conversations (id, type, title, direct_key, created_at, updated_at, key_id, created_by)
              OVERRIDING SYSTEM VALUE VALUES ($1, $2, $3, $4, $5, $5, $6, $7) ON CONFLICT (direct_key) DO NOTHING RETURNING id`,
-            // Only a group has an owner: the person who made it, who also wraps its key.
             [key.conversationId, type, title, directKey, now, key.keyId, type === 'group' ? key.wrappedBy : null],
           ),
         );
@@ -67,12 +60,6 @@ export function conversationsQueries(sql: Sql, { conversations, insertWrappedKey
       });
     },
 
-    /**
-     * Gives a chat from before encryption its key. Only the first caller wins. 'stale' when the
-     * caller left, or the copies do not cover exactly the members. A group without an owner becomes
-     * the caller's, as migration 4 did for the groups keyed before it, unless the caller is an agent,
-     * which owns nothing (D-114).
-     */
     setConversationKey(
       conversationId: number,
       keyId: string,
@@ -80,7 +67,6 @@ export function conversationsQueries(sql: Sql, { conversations, insertWrappedKey
       wrappedKeys: WrappedKeyInput[],
     ): Promise<true | 'has_key' | 'stale'> {
       return sql.transaction(async (tx) => {
-        // Adding, removing and leaving lock this row too, so the members stay as checked until the key is stored.
         const chat = await one(
           tx.query<{ key_id: string | null }>('SELECT key_id FROM webchat.conversations WHERE id = $1 FOR UPDATE', [
             conversationId,
@@ -100,7 +86,6 @@ export function conversationsQueries(sql: Sql, { conversations, insertWrappedKey
         return true;
       });
     },
-    /** A chat's current key id, and whether someone who holds that key left. */
     conversationKey: async (conversationId: number) =>
       (await one(
         sql.query<{ key_id: string | null; needs_new_key: boolean }>(
@@ -121,12 +106,6 @@ export function conversationsQueries(sql: Sql, { conversations, insertWrappedKey
         ),
       ),
 
-    /**
-     * Adds people to a group. Its key, if it has one, must come wrapped for them by the member
-     * adding them, so they can read its history. Their read pointers start at the newest message,
-     * so that history does not count as unread. Stale when the key changed since the client looked,
-     * or the member adding them was removed meanwhile.
-     */
     addGroupMembers(
       conversationId: number,
       addedBy: number,
@@ -161,11 +140,6 @@ export function conversationsQueries(sql: Sql, { conversations, insertWrappedKey
       });
     },
 
-    /**
-     * Removes someone from a group. A group with a key gets a new one from the member removing
-     * them, wrapped for exactly the people who stay. Returns false when the group changed since the
-     * client looked, such as that person being gone already.
-     */
     removeGroupMember(
       conversationId: number,
       removedBy: number,
@@ -182,10 +156,7 @@ export function conversationsQueries(sql: Sql, { conversations, insertWrappedKey
         const memberIds = await chatMembers(tx, conversationId);
         const staying = memberIds.filter((id) => id !== userId);
         if (!chat || staying.length === memberIds.length) return false;
-        // The route checked the owner, or in a group without one a member, before this lock: a handover
-        // or removal since would leave the group owned by someone outside it (D-045), or keyed by them.
         if (!staying.includes(removedBy) || (chat.created_by !== null && chat.created_by !== removedBy)) return false;
-        // A group from before encryption has no key to replace.
         if (chat.key_id === null ? key !== null : !(await canReplace(tx, chat, key ?? undefined, staying))) return false;
 
         await tx.query('DELETE FROM webchat.members WHERE conversation_id = $1 AND user_id = $2', [conversationId, userId]);
@@ -194,7 +165,6 @@ export function conversationsQueries(sql: Sql, { conversations, insertWrappedKey
       });
     },
 
-    /** Takes someone out of a group at their own request. The owner must hand it over first. */
     leaveGroup(conversationId: number, userId: number): Promise<true | LeaveRefusal> {
       return sql.transaction(async (tx) => {
         const chat = await one(
@@ -212,10 +182,6 @@ export function conversationsQueries(sql: Sql, { conversations, insertWrappedKey
       });
     },
 
-    /**
-     * Makes another member the group's owner. False unless the caller still owns it, or it has no
-     * owner yet, and the other person is in it.
-     */
     handOverGroup(conversationId: number, ownerId: number, newOwnerId: number): Promise<boolean> {
       return sql.transaction(async (tx) => {
         const chat = await one(
@@ -231,11 +197,6 @@ export function conversationsQueries(sql: Sql, { conversations, insertWrappedKey
       });
     },
 
-    /**
-     * Replaces a chat's key with a new key from a member: after someone left, or when the member's
-     * copy is from before copies named their chat, which the server cannot tell (K-65). False when
-     * its members or key changed since the client looked.
-     */
     replaceConversationKey(conversationId: number, replacedBy: number, key: RotatedKeyInput): Promise<boolean> {
       return sql.transaction(async (tx) => {
         const projectId =
@@ -246,7 +207,6 @@ export function conversationsQueries(sql: Sql, { conversations, insertWrappedKey
               ]),
             )
           )?.project_id ?? null;
-        // A channel's members are its project's, so lock the project first, as every change to them does.
         if (projectId !== null) await lockProject(tx, projectId);
         const chat = await one(
           tx.query<{ id: number; key_id: string | null; needs_new_key: boolean }>(
@@ -255,14 +215,12 @@ export function conversationsQueries(sql: Sql, { conversations, insertWrappedKey
           ),
         );
         const memberIds = await chatMembers(tx, conversationId);
-        // Left since the route checked: pages refuse copies made outside the chat, and the flag that asks them for a new key would be gone.
         if (!chat || !memberIds.includes(replacedBy) || !(await canReplace(tx, chat, key, memberIds))) return false;
         await replaceKey(tx, conversationId, replacedBy, key);
         return true;
       });
     },
 
-    /** Deletes a chat for everyone, with its messages and keys. */
     deleteConversation: async (conversationId: number) => {
       await sql.query('DELETE FROM webchat.conversations WHERE id = $1', [conversationId]);
     },

@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { keyedQueue } from '../client/src/queue.ts';
 
-// A job that finishes after `ms` and logs when it starts and ends, so overlap shows in the log.
 function job(log: string[], name: string, ms: number, fail = false) {
   return async () => {
     log.push(`start ${name}`);

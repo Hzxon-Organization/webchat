@@ -9,7 +9,6 @@ export const Tag = ({ tone, children }: { tone: Tone; children: string }) => (
   <Badge variant={VARIANT[tone]} label={children} />
 );
 
-/** An agent's latest report on a run, in the chat and on the board (R-027), in the pane's words (D-105). */
 export const RUN_TAGS: Record<RunReport['kind'], [Tone, string]> = {
   claimed: ['info', 'Working…'],
   done: ['ok', 'Draft ready'],
@@ -43,7 +42,6 @@ export const REVIEWS: Record<NonNullable<PullReview>, [Tone, string]> = {
   review_required: ['muted', 'Review required'],
 };
 
-/** The state tags of a pull request: draft, checks, review decision and conflicts. */
 export function PullTags({ pull }: { pull: Pick<PullCardDTO, 'draft' | 'checks' | 'review' | 'conflicts'> }) {
   const checks = pull.checks && CHECKS[pull.checks];
   const review = pull.review && REVIEWS[pull.review];
@@ -57,10 +55,8 @@ export function PullTags({ pull }: { pull: Pick<PullCardDTO, 'draft' | 'checks' 
   );
 }
 
-/** The look of the pane's small stroked icons. */
 export const svg = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true } as const;
 
-/** A pull request's mark: Draft dashed, Ready solid, Merged as the merge icon. */
 export function PullMark({ state }: { state: 'draft' | 'ready' | 'merged' }) {
   if (state === 'merged')
     return (
@@ -87,7 +83,6 @@ export function PullMark({ state }: { state: 'draft' | 'ready' | 'merged' }) {
   );
 }
 
-/** A grey chip whose small icon carries the colour, so a lane of cards stays quiet. */
 export function StateChip({ tone, children }: { tone: Tone; children: string }) {
   return (
     <span className="pull-chip">
@@ -108,7 +103,6 @@ export function StateChip({ tone, children }: { tone: Tone; children: string }) 
   );
 }
 
-/** The chips of a pull request on the Pull requests pane: its checks, its review decision and conflicts. */
 export function PullChips({ pull }: { pull: Pick<PullCardDTO, 'checks' | 'review' | 'conflicts'> }) {
   const checks = pull.checks && CHECKS[pull.checks];
   return (

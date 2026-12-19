@@ -30,8 +30,6 @@ describe('Chat text styles in client/src/chatText.ts', () => {
     }
   });
 
-  // The server takes any text whose ciphertext fits, about 32K characters, and every reader's page
-  // styles each message again as it renders.
   test('styles 32K characters of stars in a few milliseconds', () => {
     for (const text of ['**a'.repeat(10_900), ' **a'.repeat(8_175), `${'x**a'.repeat(8_175)}a** `]) {
       const start = performance.now();

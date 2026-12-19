@@ -1,41 +1,27 @@
-// The locked room of an earlier release (D-151): a role account that held
-// the agent's keys, its folders, its root-owned program and the system service that ran it. Setup
-// builds none since D-166: what stays here finds a room, removes it, and moves the updater's program.
-// Every command that runs as root is a `Cmd` made by a pure function here, and runs through one
-// `Root`, which tests replace with a recorder. Root writes generated content through its stdin, into a
-// folder only root can write, never through a file the owner could swap.
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-/** What marks an account or group as setup's own, in its full name or comment: uninstall deletes only these. */
 export const MARK = 'WebChat agent (made by webchat-agent setup)';
 
 export interface Layout {
   platform: 'darwin' | 'linux';
-  /** The role account, and the group only its owner is in, which may open the socket. */
   user: string;
   ipcGroup: string;
-  /** The account's folder, mode 700, and the socket's, 2750. */
   data: string;
   ipc: string;
-  /** The root-owned folder with the program and `bin/gh`. */
   programDir: string;
-  /** The keyholder's LaunchDaemon file or systemd unit, and the service's name. */
   unit: string;
   label: string;
   /** The keyholder's log, which launchd needs made for it; Linux logs to the journal. */
   log: string;
-  /** The updater's LaunchDaemon, or its systemd service and timer; its log on macOS, where Linux uses the journal. */
   updaterLabel: string;
   updaterUnit: string;
   updaterTimer: string;
   updaterLog: string;
-  /** The only git the keyholder runs. */
   git: string;
 }
 
-/** The names and places for a system; a `suffix` such as `test` makes a layout that touches none of the real ones. */
 export const layoutFor = (platform: 'darwin' | 'linux', suffix = ''): Layout =>
   platform === 'darwin'
     ? {
@@ -74,29 +60,21 @@ export const layoutFor = (platform: 'darwin' | 'linux', suffix = ''): Layout =>
 export const programOf = (l: Layout) => path.join(l.programDir, 'webchat-agent');
 export const ghOf = (l: Layout) => path.join(l.programDir, 'bin', 'gh');
 export const socketOf = (l: Layout) => path.join(l.ipc, 'keyholder.sock');
-/** What the updater's last check found, in the program's folder. */
 export const stateOf = (l: Layout) => path.join(l.programDir, 'update-state.json');
 export const stagedOf = (l: Layout, release: string) => path.join(l.programDir, '.staged', `webchat-agent-${release}`);
-/** A release as the server and the release files name it: three numbers, nothing else, so no plan can carry more. */
 export const RELEASE = /^\d+\.\d+\.\d+$/;
 
-/** One command for root, or for the role account with `as`. `stdin` is how content reaches it; a code never goes in `argv`. */
 export interface Cmd {
   argv: string[];
   as?: string;
-  /** With `as`, the group it runs in, so the owner's session need not have joined it yet. */
   group?: string;
   stdin?: string | Buffer;
-  /** Shows its output on the terminal, or with `tty` also reads the terminal. */
   stdio?: 'show' | 'tty';
-  /** A failure is fine: the thing may not be there. */
   soft?: true;
-  /** A failure is tried again, up to 10 times half a second apart. */
   again?: true;
 }
 export type Root = (cmd: Cmd) => Promise<string>;
 
-/** Runs each command, and stops at the first that fails unless it is soft. */
 export async function runAll(root: Root, cmds: Cmd[]) {
   for (const cmd of cmds) {
     for (let tries = 1; ; tries++) {
@@ -115,7 +93,6 @@ export async function runAll(root: Root, cmds: Cmd[]) {
 /** `launchctl bootout` returns before launchd lets go of a running service, and a `bootstrap` right after fails with error 5, so it is tried again. */
 export const bootstrap = (domain: string, file: string): Cmd => ({ argv: ['launchctl', 'bootstrap', domain, file], again: true });
 
-/** Runs commands as the process that owns them, with `wrap` saying what to execute. Output is captured unless the command shows it. */
 const rootVia =
   (wrap: (cmd: Cmd) => string[]): Root =>
   (cmd) =>
@@ -132,19 +109,15 @@ const rootVia =
       child.on('error', reject).on('close', (code) => (code === 0 ? resolve(Buffer.concat(out).toString()) : reject(new Error(`${cmd.argv[0]} failed with code ${code}. ${Buffer.concat(err).toString().trim()}`))));
     });
 
-/** `sudo -n`: setup opened the password's cache before it. */
 export const realRoot = rootVia((cmd) => ['sudo', '-n', ...(cmd.as ? ['-u', cmd.as] : []), ...(cmd.group ? ['-g', cmd.group] : []), '--', ...cmd.argv]);
 
-/** The updater is root already, so it runs its commands itself: no sudo, and nothing as another account. */
 export const selfRoot = rootVia((cmd) => {
   if (cmd.as) throw new Error('The updater runs nothing as another account.');
   return cmd.argv;
 });
 
-/** Writes `stdin` to `dst` by way of a sibling and a rename, so a running program is never written to. */
 export const put = (dst: string, mode: '644' | '755', stdin: string | Buffer): Cmd => ({ argv: ['sh', '-c', `set -e; umask 022; cat > "$1.new"; chmod ${mode} "$1.new"; mv -f "$1.new" "$1"`, 'sh', dst], stdin });
 
-/** The program's PATH: only folders that root owns, so nothing the owner can write runs as the keyholder. */
 export const keyholderPath = (l: Layout) => [...new Set([path.join(l.programDir, 'bin'), path.dirname(l.git), '/usr/bin', '/bin', '/usr/sbin', '/sbin'])].join(':');
 
 export const keyholderEnv = (l: Layout): Record<string, string> => ({
@@ -158,12 +131,10 @@ export const keyholderEnv = (l: Layout): Record<string, string> => ({
   GIT_TERMINAL_PROMPT: '0',
 });
 
-/** `env -i` with these variables, so a command as the role account gets nothing of the owner's. */
 const cleanEnv = (env: Record<string, string>) => ['env', '-i', ...Object.entries(env).map(([name, value]) => `${name}=${value}`)];
 
 export const xml = (text: string) => text.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!);
 
-/** A value in double quotes for a unit file: `\`, `"` and the specifier `%` escaped, and `$` too on a line that expands variables. */
 export const quoted = (value: string, variables = false) => {
   const escaped = value.replace(/[\\"]/g, '\\$&').replaceAll('%', '%%');
   return `"${variables ? escaped.replaceAll('$', () => '$$') : escaped}"`;
@@ -177,10 +148,8 @@ export interface Found {
   ipc: Own;
   members: string[];
 }
-/** Runs a read-only command and returns its output, or undefined when it fails. */
 export type Read = (argv: string[]) => Promise<string | undefined>;
 
-/** Which of the account and the groups exist, whether setup made them, and who is in the ipc group. */
 export async function inspectRoom(l: Layout, read: Read): Promise<Found> {
   if (l.platform === 'darwin') {
     const own = async (kind: string, name: string): Promise<Own> => {
@@ -197,10 +166,8 @@ export async function inspectRoom(l: Layout, read: Read): Promise<Found> {
   return { user, group: of(group), ipc: of(ipc), members: ipc?.trim().split(':')[3]?.split(',').filter(Boolean) ?? [] };
 }
 
-/** Minutes between checks. A check is one small request, and a release is rare. */
 const CHECK_MINUTES = 15;
 
-/** The timer: wall-clock quarter hours, which `Persistent` catches up after a suspend, a little apart across laptops. */
 export const updaterTimerUnit = () => `[Unit]
 Description=WebChat agent updater timer
 
@@ -214,15 +181,8 @@ Persistent=true
 WantedBy=timers.target
 `;
 
-/** Stops the updater, so it cannot swap the program under setup or restart the keyholder under uninstall. */
 export const stopUpdaterPlan = (l: Layout): Cmd[] => [l.platform === 'darwin' ? { argv: ['launchctl', 'bootout', `system/${l.updaterLabel}`], soft: true } : { argv: ['systemctl', 'stop', `${l.updaterLabel}.timer`, `${l.updaterLabel}.service`], soft: true }];
 
-/**
- * Stages a release's file, from the gzip bytes the updater already checked against the release's
- * checksum. It unzips into a folder of root's own and runs `--version` on the result before anything
- * moves, so a file that does not start never reaches the program's place. The release is an argument,
- * never part of the script.
- */
 export function stagePlan(l: Layout, release: string, gz: Buffer): Cmd {
   assertRelease(release);
   return {
@@ -238,37 +198,29 @@ export function stagePlan(l: Layout, release: string, gz: Buffer): Cmd {
   };
 }
 
-/** The swap: the old program is kept under another name, and the new one takes its place by a rename, so no one ever sees half a file and a signed binary is never written over. */
 export function swapPlan(l: Layout, release: string): Cmd[] {
   assertRelease(release);
   return [{ argv: ['sh', '-c', 'set -e; rm -f "$1/webchat-agent.previous"; ln "$1/webchat-agent" "$1/webchat-agent.previous"; mv -f "$1/.staged/webchat-agent-$2" "$1/webchat-agent"; rm -rf "$1/.staged"', 'sh', l.programDir, release] }];
 }
 
-/** The keyholder, started again from whatever the program's file is now. */
 export const restartPlan = (l: Layout): Cmd[] => [l.platform === 'darwin' ? { argv: ['launchctl', 'kickstart', '-k', `system/${l.label}`] } : { argv: ['systemctl', 'restart', l.label] }];
 
-/** Puts the kept program back, if the swap got as far as replacing it, drops the staged file of the release it skips, and restarts the keyholder. */
 export const rollbackPlan = (l: Layout, restart = restartPlan(l)): Cmd[] => [{ argv: ['sh', '-c', 'p="$1/webchat-agent.previous"; [ ! -e "$p" ] || [ "$p" -ef "$1/webchat-agent" ] || mv -f "$p" "$1/webchat-agent"; rm -rf "$1/.staged"', 'sh', l.programDir] }, ...restart];
 
-/** What a finished swap leaves: the kept program and any staged file. */
 export const cleanupPlan = (l: Layout): Cmd[] => [{ argv: ['rm', '-rf', path.join(l.programDir, '.staged'), path.join(l.programDir, 'webchat-agent.previous')] }];
 
 function assertRelease(release: string) {
   if (!RELEASE.test(release)) throw new Error(`${release} is not a release number.`);
 }
 
-/** What the account's own `gh` runs with: the keyholder's variables, so uninstall signs it out. */
 const ghAs = (l: Layout, args: string[], env: Record<string, string> = keyholderEnv(l)): Cmd => ({ argv: [...cleanEnv(env), ghOf(l), ...args], as: l.user });
 
-/** The paths uninstall removes with `rm -rf` must be a folder of their own, never a system one. */
 function assertOwn(l: Layout) {
   for (const p of [l.data, l.ipc, l.programDir, l.unit, l.updaterUnit, l.updaterTimer, ...(l.log ? [path.dirname(l.log)] : [])].filter(Boolean)) if (!path.isAbsolute(p) || p.split('/').filter(Boolean).length < 2 || p !== path.normalize(p)) throw new Error(`Refusing to remove ${p}.`);
 }
 
-/** Uninstall, in order. The account and groups go only when setup made them (`ours`). */
 export function uninstallPlan(l: Layout, ours: boolean): Cmd[] {
   assertOwn(l);
-  // The updater first, so it cannot kick the keyholder awake while it goes.
   const stop: Cmd[] =
     l.platform === 'darwin'
       ? [...stopUpdaterPlan(l), { argv: ['launchctl', 'bootout', `system/${l.label}`], soft: true }]
@@ -276,7 +228,6 @@ export function uninstallPlan(l: Layout, ours: boolean): Cmd[] {
   const files: Cmd[] = [
     { argv: ['rm', '-f', l.unit, l.updaterUnit, ...(l.updaterTimer ? [l.updaterTimer] : [])] },
     ...(l.platform === 'linux' ? [{ argv: ['systemctl', 'daemon-reload'], soft: true } satisfies Cmd] : []),
-    // Logs the account out of GitHub here only: the token stays valid there until the owner revokes it.
     { ...ghAs(l, ['auth', 'logout', '--hostname', 'github.com']), soft: true },
     { argv: ['pkill', '-KILL', '-u', l.user], soft: true },
     { argv: ['rm', '-rf', l.data, l.ipc, l.programDir, ...(l.log ? [path.dirname(l.log)] : [])] },

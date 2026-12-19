@@ -1,5 +1,3 @@
-// A shared doc in a project: its sections as Markdown, who is editing which, and each section's
-// history (R-020). Editing a section locks it, so two people never write over each other.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { DocSection } from '../../../shared/board';
 import { LIMITS } from '../../../shared/types';
@@ -36,7 +34,6 @@ import { BackIcon, FileIcon, HistoryIcon, PencilIcon, PlusIcon, PrinterIcon } fr
 import { Markdown } from './Markdown';
 import { confirmAction } from './ConfirmHost';
 
-// A section's saves go out one at a time, so an older one never lands after a newer one.
 const saveInOrder = keyedQueue();
 
 export function DocView({ doc }: { doc: ChatDoc }) {
@@ -48,7 +45,6 @@ export function DocView({ doc }: { doc: ChatDoc }) {
   const [editing, setEditingSection] = useState<Editing | null>(null);
   const [historyOf, setHistoryOf] = useState<DocSection | null>(null);
 
-  // Every save grows the version, so the sections load again whenever anyone saves.
   useEffect(() => {
     let live = true;
     loadSections(doc).then(
@@ -76,14 +72,12 @@ export function DocView({ doc }: { doc: ChatDoc }) {
     }
   }
 
-  /** A new section after the one at `index`, or at the end. */
   function addAfter(index: number) {
     const before = list[index]?.pos ?? 0;
     const after = list[index + 1]?.pos;
     void edit(newSectionId(), '', after === undefined ? before + 1 : (before + after) / 2, true);
   }
 
-  // A new section shows in its place while it is written, before its first save.
   const shown =
     editing && !list.some((s) => s.id === editing.id)
       ? [...list, { id: editing.id, text: '', pos: editing.pos, failed: false }].sort((a, b) => a.pos - b.pos)
@@ -181,10 +175,6 @@ export function DocView({ doc }: { doc: ChatDoc }) {
   );
 }
 
-/**
- * Edits one section, for a doc or a board card. Done shows it rendered, so there is no preview. A
- * card with an owner offers Delete only to its owner (the card-owner decision).
- */
 export function SectionEditor({
   doc,
   editing,
@@ -196,7 +186,6 @@ export function SectionEditor({
   editing: Editing;
   onClose: (message?: string) => void;
   canDelete?: boolean;
-  /** What a save writes for the text typed, as a board card keeps the review lines that stand. */
   toSave?: (text: string) => string;
 }) {
   const [text, setText] = useState(editing.text);
@@ -204,14 +193,11 @@ export function SectionEditor({
   const latest = useRef(text);
   latest.current = text;
   const saved = useRef(editing.saved);
-  // A new section reaches the server on its first save, which a cancel takes back. Once cancelled,
-  // nothing saves, not even the save on leaving.
   const stored = useRef(!editing.isNew);
   const dropped = useRef(false);
   const mounted = useRef(true);
   const draft = draftName(doc.id, editing.id);
 
-  /** Saves what the editor holds, unless the server has it already. */
   const flush = () =>
     saveInOrder(editing.id, async () => {
       const content = latest.current;
@@ -235,10 +221,8 @@ export function SectionEditor({
     }
   }
 
-  // A reload address cannot name the section, so a reload would close the editor (K-63).
   useEffect(() => holdReloadWhile(() => true), []);
 
-  // Each change goes to the device at once, and to the server after a pause in typing.
   useEffect(() => {
     if (text === saved.current) return;
     saveDraft(draft, text);
@@ -295,7 +279,6 @@ export function SectionEditor({
     }
   }
 
-  /** Drops a new section, or puts an old one back as it was when the editor opened: a pause in typing saved over it. */
   async function cancel() {
     dropped.current = true;
     try {
@@ -323,7 +306,6 @@ export function SectionEditor({
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || e.nativeEvent.isComposing) return;
         if (text === editing.saved) return void cancel();
-        // Kept from a dialog around the editor, such as a card's peek, which would close and leave the question behind.
         e.preventDefault();
         e.stopPropagation();
         void confirmAction({ title: 'Discard your changes?', body: 'What you wrote since you opened the editor is lost.', confirmLabel: 'Discard' }).then(
@@ -358,7 +340,6 @@ export function SectionEditor({
   );
 }
 
-/** Opened by the pencil next to the doc's name in the sidebar. */
 export function RenameDialog({ doc, onClose }: { doc: ChatDoc; onClose: () => void }) {
   const [name, setName] = useState(doc.name);
   const [error, setError] = useState('');
@@ -397,7 +378,6 @@ export function RenameDialog({ doc, onClose }: { doc: ChatDoc; onClose: () => vo
 
 type History = Awaited<ReturnType<typeof sectionHistory>>;
 
-/** A section's editing sessions, newest first. Each shows what it changed, and an older one can come back. */
 export function HistoryDialog(props: HistoryProps) {
   return (
     <Dialog title="Section history" onClose={props.onClose}>
@@ -408,7 +388,6 @@ export function HistoryDialog(props: HistoryProps) {
 
 type HistoryProps = { doc: ChatDoc; section: DocSection; nameOf: (id: number) => string; onClose: () => void };
 
-/** The history alone, for a board card's peek, which shows it in place of the card rather than in a second dialog. */
 export function SectionHistory(props: HistoryProps) {
   const { doc, section, nameOf, onClose } = props;
   const [entries, setEntries] = useState<History | null>(null);

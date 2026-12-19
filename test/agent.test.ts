@@ -17,23 +17,11 @@ import { BOARD } from '../agent/briefs.ts';
 import { TERMINAL } from '../shared/types.ts';
 import { GROUPS } from '../shared/types.ts';
 
-// These tests hold the restricted path: the sandbox, the rulebook and the restricted arguments, which
-// stay in the code behind one switch (D-165). The own-setup checks in agentServe.ts turn it off.
 SANDBOX.on = true;
-// They hold going on with a terminal's session too, which waits for a later version (R-072).
 TERMINAL.on = true;
-// They hold an agent's answers in groups and channels too, which wait for a later version (D-169).
 GROUPS.on = true;
-// Their boards are tiny, so they would go in full; these tests hold the index and its reads (D-176).
-// test/board.test.ts holds the full board (D-206).
 BOARD.budget = 0;
 
-// Each test/agent*.ts with a default export registers the tests of one feature, in a suite of its own,
-// loaded here sorted by name so a new file edits no list (K-106). They share one server and the accounts set
-// up below, so any one runs alone: node --test --import tsx --test-name-pattern='R-027\) Runs\b'
-// test/agent.test.ts. With a name pattern, --test-force-exit ends the setup hook early, so leave it
-// out and stop the run once its tests report: without it, the process stays open.
-// The standalone tests that need no server are in agentHarness.ts.
 const modules = (await fs.readdir(import.meta.dirname)).filter((file) => /^agent\w+\.ts$/.test(file)).sort();
 const features = (await Promise.all(modules.map(async (file) => [file.slice(5, -3), (await import(`./${file}`)).default as ((w: World) => void) | undefined] as const))).filter(
   (feature): feature is readonly [string, (w: World) => void] => !!feature[1],
@@ -45,7 +33,6 @@ describe('agent client (R-027)', () => {
     k2: '',
     k2Text: '### K-2: Sums are off\n\nStatus: Open.',
   } as World;
-  // The hash of the brief the owner saw: the card as it is now, and this board has no decisions (D-105).
   w.runOf = async (extra: Partial<RunRequest> = {}): Promise<RunDTO> => ({
     kind: 'request',
     card: 'K-1',
@@ -70,7 +57,6 @@ describe('agent client (R-027)', () => {
     w.baseUrl = `http://127.0.0.1:${(w.server.address() as AddressInfo).port}`;
     w.botFile = path.join(w.home, 'bot', 'account.json');
 
-    // Alice, her bot, and Carol, a teammate the bot takes no cards from, share a project.
     w.alice = await AgentClient.signUp(path.join(w.home, 'alice.json'), { server: w.baseUrl, username: 'alice', password: PASSWORD, kdfIterations: KDF_ROUNDS }, 'Alice', 'friends-only');
     const code = newPairingCode();
     const pairing = AgentClient.pair(w.botFile, w.baseUrl, code, 10);

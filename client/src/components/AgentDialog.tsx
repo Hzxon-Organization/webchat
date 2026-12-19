@@ -1,9 +1,3 @@
-// Pairs a coding agent with this account (R-030, D-093), in three steps: Install (Pair in the desktop
-// app, which installs nothing), Approve, Done. The page makes a one-time code, which the owner's
-// install line hands the agent, or in the desktop app a button, through the app's bridge (R-077). The
-// page then waits for the agent's keys, which the code proves, and the owner names the agent, picks
-// its projects and approves. No invite code or password. Install also lists the owner's agents, so
-// one can be removed (R-033).
 import { useEffect, useMemo, useState } from 'react';
 import { newPairingCode } from '../../../shared/e2ee';
 import {
@@ -32,23 +26,15 @@ import styles from './Agents.module.css';
 
 declare global {
   interface Window {
-    /** The desktop app's bridge, offered only to this page's origin (desktop/preload.cts). */
     webchatDesktop?: {
       pair(text: string): Promise<{ ok: boolean; text: string }>;
-      /** The local channel (R-077), in an app from before it missing. */
       deliver?(message: MessageDTO): Promise<void>;
       onAgent?(listener: (method: string, params: unknown) => void): void;
-      /** New project's Choose… in the app's own folder window (R-082), in an app from before it missing. */
       pickFolder?(): Promise<{ ok: boolean; text: string; folder?: string }>;
-      /** Whether the app's window shows (D-179), in an app from before it missing. */
       onShown?(listener: (shown: boolean) => void): void;
-      /** Whether the window has no title bar of its own, so the page draws one (D-186). */
       titleBar?: boolean;
-      /** Whether the window showed as this page started; false for a page the app built at a ring (D-234). */
       shown?: boolean;
-      /** What the page before this one left with `keep`, when the app gave it up (D-234). */
       kept?: string;
-      /** The app asks a closed window's page to go; the page calls `mayGo` when it may. */
       onLeave?(listener: () => void): void;
       mayGo?(): void;
       keep?(state: string): void;
@@ -58,7 +44,6 @@ declare global {
 const desktop = window.webchatDesktop;
 const STEPS = [desktop ? 'Pair' : 'Install', 'Approve', 'Done'];
 
-/** The release's own installer, which checks the agent file against the release's checksum before it installs it (D-155). */
 const installLine = (release: string, pasted: string) =>
   `curl -fsSL ${AGENT_RELEASES}/v${release}/install.sh | sh -s -- '${pasted}'`;
 
@@ -70,20 +55,15 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
   const mine = useMemo(() => ownAgents(users, meId), [users, meId]);
   const [code] = useState(newPairingCode);
   const [keys, setKeys] = useState<PublicKeysDTO | null>(null);
-  // The harnesses the agent asks to link, which its code opens: shown before the owner approves.
   const [picks, setPicks] = useState<PairingPick[]>([]);
-  // The agent this machine had before (D-236): it goes once the new one checks in, so one machine stays one agent.
   const [replaces, setReplaces] = useState<UserDTO>();
-  // The owner's name, since teammates see it; never a harness's, as an agent may link several.
   const [name, setName] = useState(() => (meName ? `${meName}’s agent` : 'My agent').slice(0, LIMITS.displayNameLength));
   const [picked, setPicked] = useState<Set<number>>(() => new Set());
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ id: number; name: string; projects: string }>();
   const [note, setNote] = useState('');
-  // The server's release names the files the line fetches. Without it, the line is left out.
   const [release, setRelease] = useState('');
-  // In the desktop app, what its agent said to the code; refused, the page shows the install line.
   const [handed, setHanded] = useState<{ ok: boolean; text: string }>();
   const sorted = useMemo(() => Object.values(projects).sort((a, b) => a.name.localeCompare(b.name)), [projects]);
 
@@ -94,12 +74,8 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
     );
   }, []);
 
-  // The code lives only in this page. A reload after a deploy would lose it while the agent waits
-  // on it, and the owner leaves the tab for Claude Code, so it would go hidden or idle (D-040).
   useEffect(() => holdReloadWhile(() => true), []);
 
-  // Looks for the agent's half every 2 seconds, for as long as the code works. A failed request, in
-  // a deploy or a network blip, shows its error and the look goes on (K-61).
   useEffect(() => {
     const until = Date.now() + PAIRING_TTL_MS;
     let live = true;
@@ -124,7 +100,6 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
         }
       } catch (err) {
         if (!live) return;
-        // Keys that did not come with the code are no blip: they stay an error for good (D-093).
         if (!(err instanceof ApiError)) {
           setError((err as Error).message);
           return;
@@ -188,7 +163,6 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
     setError('');
     try {
       const agent = await connectAgent(code, keys!, name.trim(), [...picked]);
-      // Not awaited: the pairing is done, and the old agent goes when this one checks in.
       if (replaces) {
         void replaceAgent(replaces, agent.id).catch((err: Error) =>
           setError(`Couldn’t remove ${replaces.displayName}: ${err.message} If it still shows under Your agents, remove it there.`),
@@ -204,7 +178,6 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
   }
 
   const step = done ? 2 : keys ? 1 : 0;
-  // The agent's first check-in sets lastSeen, the same state the sidebar reads (K-128).
   const starting = done !== undefined && users[done.id]?.lastSeen == null;
   return (
     <Dialog

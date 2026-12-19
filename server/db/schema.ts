@@ -1,6 +1,5 @@
 import { readFileSync, readdirSync } from 'node:fs';
 
-// Everything lives in its own schema, apart from anything else in the database.
 export const SCHEMA = `
 CREATE SCHEMA IF NOT EXISTS webchat;
 
@@ -78,10 +77,6 @@ CREATE TABLE IF NOT EXISTS webchat.rate_limits (
 );
 `;
 
-// Changes to tables that already exist, one file each under server/migrations/, named by their
-// number and run in that order; webchat.meta's schema_version row records how many have run. Files
-// rather than one array, so two branches that each add a migration never append at the same spot
-// (D-106). A gap or a repeated number fails here, before any statement runs.
 export const migrationsDir = new URL('../migrations/', import.meta.url);
 export const MIGRATIONS = readdirSync(migrationsDir)
   .filter((name) => name.endsWith('.sql'))

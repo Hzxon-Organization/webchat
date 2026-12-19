@@ -1,6 +1,3 @@
-// The pure parts of the locked room that remain (D-151, D-166): the command
-// lists uninstall and the updater run, and the updater's timer. They run on any machine, and nothing
-// here runs as root. The whole of setup against a server is in test/agent.test.ts.
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -98,7 +95,6 @@ test('uninstall goes in order, deletes the account and groups only when setup ma
     'groupdel _webchat',
     'rm -rf /var/lib/webchat',
   ]);
-  // An account that is not setup's stays, and so do the groups; the files setup put in its own folders go.
   assert.ok(!words(uninstallPlan(mac, false)).some((line) => /deleteUser|dscl|dseditgroup|userdel|groupdel/.test(line)));
   assert.throws(() => uninstallPlan({ ...linux, programDir: '/opt' }, true), /Refusing to remove \/opt/);
   assert.throws(() => uninstallPlan({ ...linux, data: '/' }, true), /Refusing to remove/);

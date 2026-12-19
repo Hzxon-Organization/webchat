@@ -2,7 +2,6 @@ import { Banner } from '@webchat/board-kit';
 
 const column = { display: 'grid', gap: 8, width: 520 } as const;
 
-// The four statuses, with lines the board says.
 export const Statuses = () => (
   <div style={column}>
     <Banner status="info" title="Go on with this plan, or tell it what to change." />
@@ -12,7 +11,6 @@ export const Statuses = () => (
   </div>
 );
 
-// A title with a line under it.
 export const WithDescription = () => (
   <div style={column}>
     <Banner status="warning" title="Bo set “Done”." description="Only Ann, who opened it, can do that." />

@@ -1,10 +1,7 @@
-// JSON-RPC 2.0 over lines, which the MCP servers (answer.ts, approve.ts) and the ACP client
-// (acp.ts) all speak: each message is one line, and either side may ask.
 import type { Readable, Writable } from 'node:stream';
 import readline from 'node:readline';
 import { messageOf } from './runs.ts';
 
-/** An error the other side answered with. */
 export class RpcError extends Error {
   code: number;
   constructor(code: number, message: string) {
@@ -18,15 +15,11 @@ type Message = { id?: number | string; method?: string; params?: unknown; result
 export interface PeerOptions {
   input: Readable;
   output: Writable;
-  /** Answers a request from the other side; what it throws goes back as an error, `-32601` unless it is an `RpcError`. */
   handle?: (method: string, params: any) => Promise<unknown>;
-  /** Takes a message that asks nothing, such as notifications/initialized. */
   notified?: (method: string, params: any) => void;
-  /** Runs when the input ends. */
   closed?: () => void;
 }
 
-/** One end of a connection. */
 export class Peer {
   private next = 1;
   private waiting = new Map<number | string, { resolve: (result: any) => void; reject: (error: Error) => void }>();
@@ -37,7 +30,6 @@ export class Peer {
     readline.createInterface({ input }).on('line', (line) => {
       let message: Message;
       try {
-        // A line of `null` would throw below, which ends the process.
         message = (JSON.parse(line) ?? {}) as Message;
       } catch {
         return;
@@ -60,11 +52,9 @@ export class Peer {
       // On Linux a child's pipes are socket pairs, so one that exits with output unread resets them,
       // and readline passes the failed read on; the exit says why.
       .on('error', () => undefined);
-    // A peer that exits before it reads closes the pipe; its exit says why.
     this.output.on('error', () => undefined);
   }
 
-  /** Fails every request still waiting, with the reason the other side is gone. */
   fail(error: Error) {
     for (const call of this.waiting.values()) call.reject(error);
     this.waiting.clear();
@@ -87,7 +77,6 @@ export class Peer {
   }
 }
 
-/** What an MCP server answers `initialize` with. */
 export const mcpInit = (params: { protocolVersion?: string } = {}, listChanged = false) => ({
   protocolVersion: params.protocolVersion ?? '2025-06-18',
   capabilities: { tools: listChanged ? { listChanged } : {} },

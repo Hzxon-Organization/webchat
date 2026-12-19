@@ -1,13 +1,11 @@
 import { createContext, useContext, useId, type ReactNode } from 'react';
 import styles from './RadioList.module.css';
 
-/** What a group hands its radios: their shared name, the picked value and the change. SegmentedControl uses it too. */
 export type RadioGroup = { name: string; value: string; onChange: (value: string) => void; disabled?: boolean };
 export const RadioGroupContext = createContext<RadioGroup>(null!);
 
 type Props = Omit<RadioGroup, 'name'> & { label: string; children: ReactNode };
 
-/** A choice of one among a few options that each need a line of explanation. */
 export function RadioList({ label, children, ...group }: Props) {
   const name = useId();
   return (
@@ -30,7 +28,6 @@ export function RadioListItem({ value, label, description, disabled }: { value: 
         value={value}
         checked={group.value === value}
         disabled={disabled}
-        // The row's label wraps the description too, so the name comes from the label alone.
         aria-labelledby={`${id}-l`}
         aria-describedby={description ? id : undefined}
         onChange={() => group.onChange(value)}

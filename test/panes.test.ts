@@ -6,17 +6,11 @@ import { beforeEach, describe, test } from 'node:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import './fakeBrowser.ts';
 
-// react-dom/server runs useSyncExternalStore, which useAppState reads the store with, only with a
-// server snapshot, so the page's snapshot stands in for a missing one. The client modules below are
-// imported after this, so their `import { useSyncExternalStore } from 'react'` gets this one. tsx
-// compiles their JSX to calls of a global React.
 const React = createRequire(import.meta.url)('react');
 const { useSyncExternalStore } = React;
 React.useSyncExternalStore = (subscribe: unknown, snapshot: unknown, server = snapshot) => useSyncExternalStore(subscribe, snapshot, server);
 Object.assign(globalThis, { React });
 
-// The paths live in variables so the tools tsconfig, which has no DOM types, does not typecheck
-// the client modules. tsx still loads them.
 const clientStore = '../client/src/store.ts';
 const agentAsks = '../client/src/components/AgentAsks.tsx';
 const sidebar = '../client/src/components/Sidebar.tsx';
@@ -73,7 +67,6 @@ describe("An agent's link or connect request in client/src/components/AgentAsks.
 
 describe("The places' dots in client/src/components/Sidebar.tsx", () => {
   test("an agent's unread answer dots Agents, not Chats, whose list leaves its chat out", () => {
-    // Each place with a dot, and the dot's kind.
     const dots = () =>
       [...renderToStaticMarkup(React.createElement(Rail, { onNotifications: () => {} })).matchAll(/rail-dot (\w+)".*?rail-label">(\w+)</g)].map(
         ([, dot, place]) => `${place} ${dot}`,
@@ -113,7 +106,6 @@ describe('The model and effort New chat signs, in client/src/components/HarnessP
 
 describe("Where a card's brief runs, in client/src/components/AgentBrief.tsx (R-036)", () => {
   test('a linked repository the laptop has a folder of shows once, whatever the case of its name', () => {
-    // An agent that takes cards, with a folder of each repository named.
     const laptop = (online: boolean, ...repos: string[]) => ({ id: AGENT, online, lastSeen: 0, protocol: 3, agentRepos: repos.map((repo) => ({ repo, online, lastSeen: 0, protocol: 3 })) });
     const where = (agent: object, linked: string[]) => seatsOf(agent, linked).map((s: { repo: string; noFolder?: boolean }) => `${s.repo}${s.noFolder ? ' (clones first)' : ''}`);
     assert.deepEqual(where(laptop(true, 'Hzxon/webChat'), ['Hzxon/webChat']), ['Hzxon/webChat']);
@@ -128,8 +120,6 @@ describe("Where a card's brief runs, in client/src/components/AgentBrief.tsx (R-
   });
 });
 
-// React shows a Suspense fallback first, then holds back what replaces it for 300 ms, which the
-// chats and each pane's first opening waited out (D-225).
 describe('Code that loads at first use, in client/src/lazily.tsx', () => {
   test('a pane shows its fallback until its code has loaded, and from then on at once', async () => {
     const Pane = lazily(async () => () => React.createElement('p', null, 'the pane'), React.createElement('i', null, 'empty'));

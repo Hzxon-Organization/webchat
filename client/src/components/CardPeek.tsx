@@ -7,18 +7,8 @@ import { SegmentedControl, SegmentedControlItem } from '../ui/SegmentedControl';
 import { DotsIcon, useNarrow } from './BoardParts';
 import styles from './CardPeek.module.css';
 
-/** One of the card's own buttons in the peek's header, such as History. */
 export type PeekTool = { label: string; icon: ReactNode; onClick: () => void };
 
-/**
- * A board card opened over the board: the card, and beside it the user's own run of the card
- * while there is one (the card-run-in-peek decision, proposed in #259). At phone width the peek
- * fills the screen, the run goes under the card and the agent's question stays pinned at the foot.
- * Once a field was used, a backdrop click no longer closes it.
- *
- * A card that names its `id` reads as a page: the id, which copies it, and the tools in the header,
- * then its title, its facts as a list of names and values, and its text.
- */
 export function CardPeek({
   title,
   id,
@@ -33,20 +23,14 @@ export function CardPeek({
   children,
 }: {
   title: string;
-  /** The card's id, such as R-12, which moves the title into the page. */
   id?: string;
-  /** The card's own buttons, before Close. */
   tools?: PeekTool[];
-  /** Deletes the card, behind ⋯; with none, the card cannot be deleted now. */
   onDelete?: () => void;
-  /** What the card says about itself, each a name and its value; an empty value is left out. */
   facts?: Array<[string, ReactNode]>;
   onClose: () => void;
-  /** The run's panel; with none, the card takes the peek's whole width. */
   run?: ReactNode;
   isEditing: boolean;
   onEditing?: (on: boolean) => void;
-  /** Why the card cannot switch to its editor now, which disables the switch. */
   editOff?: string;
   children: ReactNode;
 }) {

@@ -21,7 +21,6 @@ describe("the build check in scripts/ignore-build.sh (D-058)", () => {
     git('commit', '-q', '--no-verify', '-m', `Change ${file}`);
     return git('rev-parse', 'HEAD');
   };
-  /** Exit 0 skips the build, and exit 1 runs it. */
   const skips = (previous: string) =>
     spawnSync('sh', [script], {
       cwd: repo,

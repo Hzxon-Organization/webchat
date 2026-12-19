@@ -1,9 +1,6 @@
-/* Board and doc editor: Delete on the left, the status and Cancel and Done on the right. */
 .doc-editor-actions .doc-editor-status {
   margin-left: auto;
 }
-
-/* Chat messages: code in a message, the reaction tray's any-emoji field, and a tray that wraps on a phone. */
 
 .chat-code,
 .chat-code-block {
@@ -48,6 +45,5 @@
 
 .reaction-tray {
   flex-wrap: wrap;
-  /* The phone's list pads 10px on each side; the tray stays inside it. */
   max-width: calc(100vw - 20px);
 }

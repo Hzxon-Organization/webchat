@@ -1,5 +1,3 @@
-# Cancels a release run whose job never left the queue, then reruns the jobs that did not finish.
-# The run's watchdog job starts it, because a run cannot rerun itself (D-220).
 name: unstick
 
 on:
@@ -22,7 +20,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RUN: ${{ inputs.run }}
         run: |
-          # The run may have ended already: GitHub cancels a job that waited 15 minutes by itself.
           gh run cancel "$RUN" || true
           until [ "$(gh run view "$RUN" --json status --jq .status)" = completed ]; do sleep 10; done
           gh run rerun "$RUN" --failed

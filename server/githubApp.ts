@@ -1,11 +1,3 @@
-// GitHub App: how a project links repositories, and how GitHub tells WebChat about their pull
-// requests (D-050).
-//
-// A project's owner installs the app on a repository on GitHub, then signs in to the app once, so
-// the server sees which repositories they reach through it. Only those can they link. GitHub then
-// sends a webhook for every pull request event in the repositories the app is installed on, and the
-// server writes a card into each channel that links one. The app can only read pull requests, and
-// the server keeps none of its tokens: it uses the sign-in once to list repositories, then revokes it.
 import crypto from 'node:crypto';
 import { LIMITS, type GithubCardDTO, type MessageDTO, type PullCardDTO, type PullEvent } from '../shared/types.js';
 import { safeEqual } from './auth.js';
@@ -13,12 +5,9 @@ import type { Config } from './config.js';
 import type { Db, GithubRepoGrant } from './db.js';
 import { GithubError, REST_API_VERSION } from './github.js';
 
-/** Installations read when someone signs in to link a repository. A student has a few. */
 const MAX_INSTALLATIONS = 20;
-/** Repositories read from each installation. */
 const REPOS_PER_INSTALLATION = 100;
 
-/** The parts of GitHub's pull_request webhook that a card needs. */
 export interface PullRequestWebhook {
   action?: string;
   pull_request?: {
@@ -41,7 +30,6 @@ interface InstallationWebhook {
   repositories_removed?: Array<{ id?: number }>;
 }
 
-/** The pull request actions a card is posted for. Others, such as new commits or edits, stay quiet. */
 const CARD_EVENTS: Record<string, PullEvent> = {
   opened: 'opened',
   ready_for_review: 'ready',
@@ -52,10 +40,6 @@ const CARD_EVENTS: Record<string, PullEvent> = {
 const loginsOf = (list: Array<{ login?: string } | null> | null | undefined) =>
   (list ?? []).flatMap((p) => (typeof p?.login === 'string' ? [p.login] : [])).slice(0, LIMITS.pullPeople);
 
-/**
- * The card for a pull_request webhook, and the repository it belongs to. Null for an action no card
- * is posted for. A team asked to review is left out, as in the Pull requests pane.
- */
 export function cardFromWebhook(payload: PullRequestWebhook): { repoId: number; card: GithubCardDTO } | null {
   const { pull_request: pr, repository: repo, action = '' } = payload;
   if (!pr || !Object.hasOwn(CARD_EVENTS, action) || typeof pr.number !== 'number') return null;
@@ -79,7 +63,6 @@ export function cardFromWebhook(payload: PullRequestWebhook): { repoId: number; 
   return { repoId: repo.id, card: { event, pull, author: pr.user?.login ?? null, actor } };
 }
 
-/** What the browser keeps in a cookie while the owner is on GitHub: the project, and the sign-in's state. */
 function readLinkCookie(cookie: string | undefined) {
   const [userId, projectId, state, verifier] = (cookie ?? '').split('.');
   return { userId: Number(userId), projectId: Number(projectId), state, verifier };
@@ -110,7 +93,6 @@ export function createGithubApp(db: Db, config: Config) {
     return (await res.json()) as T;
   }
 
-  /** Every repository the token's user reaches through the app, with the installation that covers it. */
   async function reachableRepos(token: string): Promise<GithubRepoGrant[]> {
     const { installations } = await rest<{ installations: Array<{ id: number }> }>(
       token,
@@ -127,7 +109,6 @@ export function createGithubApp(db: Db, config: Config) {
     return grants;
   }
 
-  /** Revokes the sign-in's token once the repositories are listed, so no token of the app is left anywhere. */
   async function revoke(token: string) {
     const res = await fetch(`${config.githubApiUrl}/applications/${encodeURIComponent(clientId!)}/token`, {
       method: 'DELETE',
@@ -147,7 +128,6 @@ export function createGithubApp(db: Db, config: Config) {
     if (res && !res.ok && res.status !== 404) config.logger.warn(`Could not revoke a GitHub App token (${res.status}).`);
   }
 
-  /** Writes a card into every channel that links the repository. Returns the cards, to push. */
   async function postCard(payload: PullRequestWebhook): Promise<MessageDTO[]> {
     const found = cardFromWebhook(payload);
     if (!found) return [];
@@ -162,7 +142,6 @@ export function createGithubApp(db: Db, config: Config) {
     if (event === 'pull_request') return postCard(payload as PullRequestWebhook);
     const { action, installation, repositories_removed: removed } = payload as InstallationWebhook;
     if (typeof installation?.id !== 'number') return [];
-    // Uninstalled, or taken off some repositories: GitHub sends nothing more for them, so their links go.
     if (event === 'installation' && (action === 'deleted' || action === 'suspend')) await db.dropGithubInstallation(installation.id);
     if (event === 'installation_repositories' && action === 'removed') {
       await db.dropGithubInstallation(
@@ -176,23 +155,15 @@ export function createGithubApp(db: Db, config: Config) {
   return {
     configured,
 
-    /** The app's page on GitHub, where its owner installs it on repositories. */
     installUrl: configured ? new URL(`/apps/${encodeURIComponent(slug!)}/installations/new`, config.githubOauthUrl).toString() : null,
 
-    /** The project a link cookie names, if it belongs to this user. */
     projectOf(cookie: string | undefined, userId: number): number | null {
       const link = readLinkCookie(cookie);
       return link.userId === userId && Number.isInteger(link.projectId) && link.projectId > 0 ? link.projectId : null;
     },
 
-    /** The cookie that remembers the project while its owner installs the app on GitHub. */
     installCookie: (userId: number, projectId: number) => `${userId}.${projectId}`,
 
-    /**
-     * Starts the sign-in to the app: returns GitHub's sign-in URL, and the value to keep in a
-     * short-lived cookie until GitHub sends the owner back. The state stops another site from
-     * planting its own sign-in; PKCE makes a stolen code useless.
-     */
     beginLink(userId: number, projectId: number, redirectUri: string): { url: string; cookie: string } {
       const state = crypto.randomBytes(24).toString('base64url');
       const verifier = crypto.randomBytes(32).toString('base64url');
@@ -208,10 +179,6 @@ export function createGithubApp(db: Db, config: Config) {
       return { url: url.toString(), cookie: [userId, projectId, state, verifier].join('.') };
     },
 
-    /**
-     * Finishes the sign-in: records which repositories the owner reaches through the app, for half
-     * an hour, so they can link one of them. Returns how many there are.
-     */
     async completeLink(userId: number, cookie: string | undefined, state: string, code: string, redirectUri: string) {
       const link = readLinkCookie(cookie);
       if (link.userId !== userId || !link.state || !link.verifier || !state || !safeEqual(link.state, state)) {
@@ -241,10 +208,6 @@ export function createGithubApp(db: Db, config: Config) {
       }
     },
 
-    /**
-     * Handles one webhook delivery and returns the cards it wrote, or null when its signature does
-     * not match, so it did not come from GitHub. A delivery GitHub sends again is handled once.
-     */
     async receive(
       headers: { signature: string | undefined; event: string | undefined; delivery: string | undefined },
       body: Buffer,
@@ -262,7 +225,6 @@ export function createGithubApp(db: Db, config: Config) {
       try {
         return await handle(headers.event, payload);
       } catch (error) {
-        // Let GitHub's redelivery, or a manual one from the app's settings, try again.
         if (delivery) await db.releaseGithubDelivery(delivery);
         throw error;
       }

@@ -39,7 +39,6 @@ import { List, ListItem } from '../ui/List';
 import { Switch } from '../ui/Switch';
 import styles from './Dialogs.module.css';
 
-/** A team's pull requests pane: takes the place of a chat, with a back button on phones. */
 export function GithubView({ projectId }: { projectId: number }) {
   const github = useAppState((s) => s.github);
   const account = github?.account ?? null;
@@ -126,7 +125,6 @@ const BackButton = () => (
 
 type LaneKey = 'draft' | 'ready' | 'merged';
 type Lane = (typeof LANES)[number];
-/** The Merged lane shows the newest few; Show all opens them in the List view. */
 const MERGED_CARDS = 3;
 type Sort = 'newest' | 'oldest' | 'owner' | 'id';
 type Show = 'all' | 'mine' | 'waiting';
@@ -157,10 +155,8 @@ const ORDER: Record<Sort, (a: PullRequestDTO, b: PullRequestDTO) => number> = {
 const laneOf = (pull: PullRequestDTO): LaneKey =>
   pull.mergedAt ? 'merged' : pull.draft ? 'draft' : 'ready';
 
-/** The same pull request can come in several lists; the first copy wins. */
 const unique = (pulls: PullRequestDTO[]) => [...new Map(pulls.map((p) => [p.id, p] as const)).values()];
 
-/** "2 min", "1 h", "3 d", "2 w": short enough for a card's corner. */
 function shortAgo(ts: number) {
   const minutes = Math.floor((Date.now() - ts) / 60_000);
   if (minutes < 60) return `${Math.max(minutes, 1)} min`;
@@ -170,10 +166,6 @@ function shortAgo(ts: number) {
   return days < 7 ? `${days} d` : `${Math.floor(days / 7)} w`;
 }
 
-/**
- * A GitHub login has no WebChat account behind it. The user's own face takes the accent tint, as
- * in the design; anyone else's takes one of the other three, from its letters.
- */
 function Face({ login, label = login ?? 'Unknown' }: { login: string | null; label?: string }) {
   const me = useAppState((s) => s.github?.account?.login.toLowerCase());
   const tint = login?.toLowerCase() === me ? 0 : 1 + ([...(login ?? '')].reduce((sum, c) => sum + c.charCodeAt(0), 0) % 3);
@@ -184,12 +176,6 @@ function Face({ login, label = login ?? 'Unknown' }: { login: string | null; lab
   );
 }
 
-/**
- * The team's board cards the pull requests belong to, found once each time the board changes: a
- * card whose status names the pull request, or whose id the title starts with, for a repository the
- * team links (D-050, D-191). Each maps its `pullKey` to a function that opens the card's peek.
- */
-/** A card's status may spell the repository in other case than GitHub does. */
 const pullKey = (pull: PullRef) => `${pull.repo}#${pull.number}`.toLowerCase();
 
 function usePeeks(pulls: PullRequestDTO[], projectId: number, repos: string[]) {
@@ -199,7 +185,6 @@ function usePeeks(pulls: PullRequestDTO[], projectId: number, repos: string[]) {
   const [cards, setCards] = useState<Card[]>([]);
   useEffect(() => {
     let live = true;
-    // A board that does not load leaves its pull requests as links to GitHub.
     void (board ? boardCards(board).catch(() => []) : Promise.resolve([])).then((found) => live && setCards(found));
     return () => {
       live = false;
@@ -246,7 +231,6 @@ function Pulls({
   const me = account.login.toLowerCase();
   const pulls = useMemo(() => {
     if (!lists) return [];
-    // For you also holds the teammates' pull requests the user approved.
     const approved = (p: PullRequestDTO) => p.approvedBy?.some((login) => login.toLowerCase() === me);
     const team = scope === 'all' ? (lists.team ?? []) : (lists.team ?? []).filter(approved);
     return linkedPulls(unique([...lists.authored, ...lists.reviewRequested, ...(lists.merged ?? []), ...team]), linked).filter(
@@ -324,7 +308,6 @@ function Pulls({
     );
   };
 
-  /** The List view's group heads carry only +, as the design's do. */
   const laneButtons = ({ key, title }: Lane, list = false) =>
     key === 'merged' ? (
       !list && (
@@ -592,7 +575,6 @@ const ListIcon = () => (
   </svg>
 );
 
-/** A pull request as a card in a lane, or as a one-line row in the List view. */
 function PullCard({
   pull,
   waiting,
@@ -652,7 +634,6 @@ function PullCard({
   );
 }
 
-/** Picks a branch with no pull request yet and opens a draft from it on GitHub, through the server (D-033). */
 function OpenPullDialog({ onClose }: { onClose: (done?: string) => void }) {
   const [branches, setBranches] = useState<BranchChoiceDTO[] | null>(null);
   const [picked, setPicked] = useState(0);
@@ -674,7 +655,6 @@ function OpenPullDialog({ onClose }: { onClose: (done?: string) => void }) {
     setError('');
     try {
       await api.openPull({ repo: choice.repo, base: choice.base, branch: choice.branch, title: choice.title });
-      // The server polled after opening it, so this only fetches what it found.
       await refreshGithub();
       onClose(`Opened a draft pull request from ${choice.branch}.`);
     } catch (err) {
@@ -719,14 +699,9 @@ function OpenPullDialog({ onClose }: { onClose: (done?: string) => void }) {
   );
 }
 
-/** A member can ask the owners of an organization to approve the app from their own GitHub settings. */
 const REQUEST_APPROVAL_URL =
   'https://docs.github.com/en/account-and-profile/setting-up-and-managing-your-personal-account-on-github/managing-your-membership-in-organizations/requesting-organization-approval-for-oauth-apps';
 
-/**
- * Names the organizations whose pull requests GitHub leaves out because they restrict OAuth Apps
- * (K-6). Without this the lists look complete, and a student cannot tell that an owner has to act.
- */
 function HiddenOrganizations({ names }: { names: string[] }) {
   const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
   const phrase =
@@ -764,7 +739,6 @@ function NotConfigured() {
   );
 }
 
-/** Promises alerts with every tab closed only while a timer or a scheduler is polling (K-5). */
 function ConnectCard({ alertsWhileClosed }: { alertsWhileClosed: boolean }) {
   return (
     <div className="github-card">

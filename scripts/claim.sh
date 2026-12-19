@@ -1,30 +1,4 @@
 #!/bin/sh
-# Claims a roadmap item before any code is written, so two sessions never fix
-# the same one. See D-062 and "How to work here" in AGENTS.md.
-#
-# Usage, on a new branch cut from main whose name carries the item:
-#   scripts/claim.sh -c "<what you checked>" K-12 "fix(push): Drop a subscription with bad keys"
-#   scripts/claim.sh -c "<what you checked>" -t "server/push.ts, client/src/push/" K-12 "fix(push): ..."
-#
-# -t lists the files and folders (ending in /) you expect to change. They go into the draft as a
-# "Touches:" line, which CI's overlap check reads while the draft has no diff, to fail a pull request
-# that changes a file an earlier open one also changes (D-128).
-# -c says, in a line, why the item still holds: what was read on main and in
-# decisions.md, and what overlap was looked for (D-107). It goes into the draft.
-# The script refuses an item with no entry, one whose status says Done, Fixed
-# or Dropped, or one in the Done table, and prints the decisions and entries
-# that name the item, for the check. It refuses when an open pull request names
-# the item, warns about a remote branch that names the item, then pushes an
-# empty commit and opens a draft pull request. Later commits go to the same
-# branch. See D-062 and D-107.
-#
-# Before the draft it also takes the tag claim/K-12, with the number unpadded, which the remote
-# creates only once, so two claims seconds apart cannot both get the item: the second fails and
-# names the first. The claim-tag workflow deletes the tag when the pull request merges or closes.
-# The script deletes it itself if the claim fails after taking it.
-#
-# The entry is read from docs/roadmap.md. A claim reserves no decision number:
-# the pull request adds its decision with the next free one (D-163).
 set -eu
 
 usage='usage: scripts/claim.sh -c "<what you checked>" [-t "<files you expect to change>"] <K-12|R-005|Q-1> "<pull request title>"'
@@ -70,7 +44,6 @@ echo "$item: $status"
 echo "Named by these decisions and entries; make sure none settles or covers it (D-107):"
 grep -n "\b$item\b" docs/decisions.md docs/roadmap.md docs/roadmap-done.md | grep -v "^$entry:[0-9]*:### $item:" || echo "  none"
 branch=$(git rev-parse --abbrev-ref HEAD)
-# K-12 matches branch names such as claude/k12-bad-push-keys and claude/k-12-keys.
 slug=$(printf '%s' "$item" | tr 'A-Z' 'a-z' | sed 's/-/-\\{0,1\\}/')
 
 case "$branch" in
@@ -85,8 +58,7 @@ if [ -z "$touches" ]; then
   echo "Warning: no -t, so CI's overlap check cannot see this draft's files until it has a diff." >&2
 fi
 git fetch -q origin
-# Open pull requests whose title or body names the id, as a whole word. gh lists only the newest 30
-# unless asked for more, so it asks for as many as the overlap check reads.
+# gh lists only the newest 30 pull requests unless asked for more.
 named_by_open_pr() {
   gh pr list --state open --limit 200 --json number,title,body \
     --jq ".[] | select((.title + \" \" + (.body // \"\")) | test(\"\\\\b$1\\\\b\"; \"i\")) | \"#\\(.number) \\(.title)\""
@@ -98,9 +70,7 @@ if [ -n "$taken" ]; then
   echo "Pick another item, or ask its owner." >&2
   exit 1
 fi
-# The check above races a claim made seconds earlier, whose pull request it cannot see yet. The remote
-# refuses to create a tag that exists. The tag names a commit of this claim's own, since pushing the
-# commit that a tag already names succeeds, and its subject names the branch, for the second claim.
+# Pushing a tag that already names the commit succeeds, so the tag names a commit of this claim's own.
 key=$(printf '%s' "$item" | sed 's/-0*\([0-9]\)/-\1/')
 mark=$(git commit-tree "HEAD^{tree}" -p HEAD -m "Claim $key for $branch")
 if ! git push -q origin "$mark:refs/tags/claim/$key"; then
@@ -108,7 +78,6 @@ if ! git push -q origin "$mark:refs/tags/claim/$key"; then
   echo "$item is already claimed: ${first:-the tag claim/$key exists}. Pick another item, or ask its owner." >&2
   exit 1
 fi
-# From here a claim that fails frees the item again.
 trap 'git push -q origin ":refs/tags/claim/$key" || true' EXIT
 others=$(git ls-remote --heads origin | awk '{print $2}' | sed 's#^refs/heads/##' | grep -i -- "$slug" | grep -vx -- "$branch" || true)
 if [ -n "$others" ]; then
@@ -116,10 +85,8 @@ if [ -n "$others" ]; then
   echo "$others" >&2
 fi
 
-# Other claims and WebChat's agent read open pull requests for this start, "Claims K-12" (R-040).
 body="Claims $item. Checked $(date +%Y-%m-%d): $checked"
 body="$body Work in progress: the diff comes with later commits."
-# Its own line, after the one the agent reads, which stays as it is.
 [ -n "$touches" ] && body="$body
 
 Touches: $touches"

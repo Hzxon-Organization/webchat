@@ -1,12 +1,3 @@
-// The socket between the keyholder, which holds the agent's keys, and the runner, which works in the
-// owner's folders (D-151). Lines of JSON-RPC over a Unix socket, through
-// `Peer`: the keyholder serves it and asks the one runner that connected, and the runner asks back
-// for the owner's answer to a question. Bundles, which can be large, go over a side connection each.
-//
-// Nothing secret crosses this socket, and nothing on it carries authority. Whoever the owner runs
-// can connect, so every reply is checked as data, never obeyed: harness names against the supported
-// list, branches and worktrees against the request, answers against their schema, bundles by `Keep`.
-// Pairing never crosses it: a code from another account would make that account the agent's owner.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import fs from 'node:fs/promises';
@@ -27,9 +18,7 @@ import { Quiet } from './runner.ts';
 import { Peer, RpcError } from './rpc.ts';
 import { keyOf, proofOf, proves } from './socket.ts';
 
-/** The longest line either side reads, so a peer cannot fill memory with one that never ends. */
 export const LINE_MAX = 4 * 1024 * 1024;
-/** The most a bundle may weigh, as `Keep` allows. */
 const BUNDLE_MAX = 512 * 1024 * 1024;
 const TRANSFER_MS = 10 * 60_000;
 const RETRY_MS = 5_000;
@@ -40,21 +29,17 @@ const FIRST = -32003;
 const PREREQUISITES = -32010;
 const KINDS = ['read', 'edit', 'delete', 'move', 'search', 'execute', 'think', 'fetch', 'switch_mode', 'other'];
 
-/** What the keyholder does for the commands. The `Plugin` is one. */
 export interface Handlers {
   goToSleep(): Promise<string>;
   wake(): Promise<string>;
   status(): Promise<AgentStatus>;
-  /** The cards and questions that a restart would cut short. */
   working(): Promise<string[]>;
   requestLink(harness: string): Promise<string>;
   requestConnect(dir: string, repo?: string): Promise<string>;
   requestCard(repo: string, file: string, text: string): Promise<{ text: string; card?: string }>;
-  /** Takes a message the desktop app's page handed over, which counts only as the server's copy would (R-077). */
   deliver(message: MessageDTO): Promise<void>;
 }
 
-/** What `status` answers: the agent's own, and whether a runner is connected. */
 export type RoomStatus = AgentStatus & { runner: boolean };
 
 type Hello = { role: 'runner' | 'cli' | 'updater' | 'page'; version: string; uid: number; user: string; home: string; nonce?: string };
@@ -64,7 +49,6 @@ const record = (value: unknown): Record<string, unknown> => (value && typeof val
 const strings = (value: unknown, max: number) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string').slice(0, max) : []);
 const text = (value: unknown, max = 500) => (typeof value === 'string' ? value.slice(0, max) : undefined);
 
-/** Ends the stream, with an error, once a line passes the cap. */
 class Cap extends Transform {
   private run = 0;
   _transform(chunk: Buffer, _encoding: string, done: (error?: Error | null, data?: Buffer) => void) {
@@ -79,14 +63,12 @@ class Cap extends Transform {
   }
 }
 
-/** A socket's lines, which end the socket when one is too long; every stream here gets an error handler, as Linux resets one that ends with output unread. */
 function linesOf(socket: net.Socket) {
   const capped = socket.pipe(new Cap());
   capped.on('error', () => socket.destroy());
   return capped;
 }
 
-/** Reads a socket up to its first line, which says whether it is a side connection; the bytes go back for the `Peer`. */
 function head(socket: net.Socket) {
   return new Promise<{ line: string; rest: Buffer; all: Buffer } | null>((resolve) => {
     let all = Buffer.alloc(0);
@@ -117,7 +99,6 @@ function connect(file: string) {
   });
 }
 
-/** Opens a connection and says hello. */
 async function dial(file: string, role: Hello['role'], version: string, handle?: ConstructorParameters<typeof Peer>[0]['handle'], notified?: ConstructorParameters<typeof Peer>[0]['notified']) {
   const socket = await connect(file);
   const peer = new Peer({ input: linesOf(socket), output: socket, handle, notified });
@@ -125,12 +106,10 @@ async function dial(file: string, role: Hello['role'], version: string, handle?:
   const { username } = os.userInfo();
   const nonce = randomBytes(16).toString('hex');
   const { version: keyholder, proof } = await peer.request<{ version: string; proof?: unknown }>('hello', { role, version, uid: process.getuid?.() ?? -1, user: username, home: os.homedir(), nonce } satisfies Hello).catch((error: unknown) => (socket.destroy(), Promise.reject(error)));
-  // Another account's pipe under the agent's last name on Windows, which could hear what this sends (K-98).
   if (!proves(file, nonce, proof)) throw (socket.destroy(), new Error(`What answers on ${file} is not your agent.`));
   return { peer, socket, gone, version: keyholder };
 }
 
-/** What a command asks of the keyholder, in one connection. */
 export async function callRoom<T = { text: string }>(file: string, method: string, params: object, version: string) {
   const { peer, socket } = await dial(file, 'cli', version);
   try {
@@ -140,11 +119,6 @@ export async function callRoom<T = { text: string }>(file: string, method: strin
   }
 }
 
-/**
- * What the root-owned updater asks: the keyholder's version and what runs, or undefined when nothing
- * answers. Its hello skips the version check, since the updater meets a keyholder of another version
- * by design, and may ask only `busy` (D-154).
- */
 export async function askUpdater(file: string) {
   try {
     const { peer, socket, version } = await dial(file, 'updater', '');
@@ -165,32 +139,24 @@ interface Turn {
   compacted?: () => void;
   text?: (text: string, thinking?: boolean) => void;
   permit?: Permit;
-  /** The screenshots the runner was let put, by transfer id: the file each lands in (R-046). */
   uploads: Map<string, string>;
 }
 
-/** The keyholder's end: the socket, and the one runner that holds it. */
 export class Room {
   private server?: net.Server;
-  /** The runner that said hello first: a second is refused while this one is open. */
   runner?: { peer: Peer; gone: AbortController; hello: Hello };
   private readonly waiting: Array<(signal: AbortSignal) => void> = [];
   private readonly transfers = new Map<string, { file: string; op: 'get' | 'put'; at: number; max: number }>();
   readonly turns = new Map<string, Turn>();
   readonly bench = new SocketBench(this);
   private handlers?: Handlers;
-  /** The Windows pipe's key, which each hello's nonce is answered with (K-98). */
   private key?: string;
   private readonly sockets = new Set<net.Socket>();
-  /** The desktop app's connections for its page (R-077), which get the agent's messages and live sessions as they happen. */
   private readonly pages = new Set<Peer>();
-  /** The agent's account, once it is paired, which a page hears so it knows the app's own agent (D-177). */
   private self?: number;
 
-  /** `worktrees` is where the runner must put a run's worktree (K-113). */
   constructor(readonly options: { version: string; transferMs?: number; worktrees?: string }) {}
 
-  /** Resolves with a signal that aborts when the runner goes, once one is connected. */
   up() {
     return this.runner ? Promise.resolve(this.runner.gone.signal) : new Promise<AbortSignal>((resolve) => this.waiting.push(resolve));
   }
@@ -201,31 +167,25 @@ export class Room {
     // On Windows it is a named pipe, which has no folder, no file to remove and no mode (R-077).
     const pipe = process.platform === 'win32';
     if (!pipe) await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
-    // A socket nobody answers is stale; one that answers is another keyholder, which this must not unseat.
     if (await connect(file).then((s) => (s.destroy(), true), () => false)) throw new Error(`Another keyholder already listens on ${file}.`);
     if (!pipe) await fs.rm(file, { force: true });
     this.server = net.createServer((socket) => void this.accept(socket));
     await new Promise<void>((resolve, reject) => this.server!.once('error', reject).listen(file, resolve));
-    // The folder's mode and group decide who may connect; the owner's own processes can, which is why nothing here is trusted.
     if (!pipe) await fs.chmod(file, 0o770);
   }
 
-  /** Whether a desktop app's page listens now (R-080). */
   get paged() {
     return this.pages.size > 0;
   }
 
-  /** Tells the desktop app's pages of a message the agent sent, as the server stored it (R-077). */
   message(message: MessageDTO) {
     for (const page of this.pages) page.notify('message', { message });
   }
 
-  /** Tells the desktop app's pages what a session shows now; it goes nowhere else (R-080). */
   live(live: LiveDTO) {
     for (const page of this.pages) page.notify('live', live);
   }
 
-  /** Tells the desktop app's pages which account the agent is, now and on each connection. */
   account(id: number) {
     this.self = id;
     for (const page of this.pages) page.notify('self', { id });
@@ -236,7 +196,6 @@ export class Room {
     this.sockets.forEach((socket) => socket.destroy());
   }
 
-  /** Lets one side connection fetch or put `file`, once, soon, and put at most `max` bytes. */
   transfer(file: string, op: 'get' | 'put', max = BUNDLE_MAX) {
     const now = Date.now();
     for (const [id, t] of this.transfers) if (now - t.at > (this.options.transferMs ?? TRANSFER_MS)) this.transfers.delete(id);
@@ -258,12 +217,10 @@ export class Room {
       }
     })();
     if (typeof header.transfer === 'string') return this.side(socket, header, first.rest);
-    // Back into the stream, whole, for the `Peer`.
     socket.unshift(first.all);
     this.serve(socket);
   }
 
-  /** A side connection: the bytes of one bundle, either way. An id is good once, for 10 minutes. */
   private side(socket: net.Socket, header: Record<string, unknown>, rest: Buffer) {
     const id = String(header.transfer);
     const t = this.transfers.get(id);
@@ -272,14 +229,12 @@ export class Room {
     if (t.op === 'get') return void pipeline(createReadStream(t.file), socket).catch(() => socket.destroy());
     const size = Number(header.size);
     if (!Number.isInteger(size) || size < 1 || size > t.max) return void socket.destroy();
-    // Mode 600, and a file of its own: a bundle is the owner's work, not for other accounts.
     const out = createWriteStream(t.file, { mode: 0o600 }).on('error', () => socket.destroy());
     let got = 0;
     const fail = () => (socket.destroy(), out.once('close', () => void fs.rm(t.file, { force: true })), out.destroy());
     const take = (chunk: Buffer) => {
       got += chunk.length;
       if (got > size) return fail();
-      // Waits for the disk, so a bundle of up to 512 MiB never sits whole in memory.
       if (!out.write(chunk)) {
         socket.pause();
         out.once('drain', () => socket.resume());
@@ -289,7 +244,6 @@ export class Room {
         out.end(() => socket.end('ok\n'));
       }
     };
-    // `head` paused it.
     socket.on('data', take).once('close', () => got < size && fail()).resume();
     if (rest.length) take(rest);
   }
@@ -301,12 +255,10 @@ export class Room {
       input: linesOf(socket),
       output: socket,
       handle: async (method, params) => {
-        // Once: a runner that said hello again as a command would keep its place after it closed.
         if (method === 'hello' && !role) return this.hello(peer, record(params), (r, m) => ((role = r), (mine = m)));
         if (role === 'runner') return this.fromRunner(method, record(params));
         if (role === 'cli') return this.fromCli(method, record(params));
         if (role === 'updater') return this.fromUpdater(method);
-        // The page may only hand over a stored message, checked as data here and as a message by the client (R-077).
         if (role === 'page') {
           if (method !== 'deliver') throw new RpcError(-32601, `The page may not ask ${method}.`);
           const message = readMessage(record(params).message);
@@ -318,12 +270,10 @@ export class Room {
       notified: (method, params) => {
         const { id, sentence } = record(params);
         if (role === 'runner' && method === 'progress') this.turns.get(String(id))?.progress?.(text(sentence, 500) ?? '');
-        // Checked as data: each step of the right shape, cut to its limits (R-072).
         if (role === 'runner' && method === 'events') for (const event of readEvents(record(params).events)) this.turns.get(String(id))?.events?.(event);
         const about = role === 'runner' && method === 'about' ? readAbout(record(params).about) : undefined;
         if (about) this.turns.get(String(id))?.about?.(about);
         if (role === 'runner' && method === 'compacted') this.turns.get(String(id))?.compacted?.();
-        // Display only, cut as the page cuts it (R-080).
         const said = record(params).text;
         if (role === 'runner' && method === 'text' && typeof said === 'string') this.turns.get(String(id))?.text?.(said.slice(-LIMITS.messageLength), record(params).thinking === true);
       },
@@ -332,7 +282,6 @@ export class Room {
       this.pages.delete(peer);
       if (!mine || this.runner !== mine) return;
       this.runner = undefined;
-      // Fails the turns and requests waiting on it, which settles what they left open.
       peer.fail(new Error('The runner went away.'));
       mine.gone.abort();
     });
@@ -341,7 +290,6 @@ export class Room {
   private hello(peer: Peer, params: Record<string, unknown>, set: (role: Hello['role'], runner?: NonNullable<Room['runner']>) => void) {
     const { role, version, uid, user, home, nonce } = params;
     if (role !== 'runner' && role !== 'cli' && role !== 'updater' && role !== 'page') throw new RpcError(FIRST, 'Say who you are.');
-    // The page's messages are WebChat's own, which an agent of any version reads by their kinds, so the app meets a login service's agent of another version (R-077).
     if (role === 'page') {
       this.pages.add(peer);
       if (this.self) peer.notify('self', { id: this.self });
@@ -360,7 +308,6 @@ export class Room {
 
   private async fromRunner(method: string, params: Record<string, unknown>) {
     const turn = this.turns.get(String(params.id));
-    // A screenshot comes as bytes on a side connection, then as a `shot` that names it, for a live turn only (R-046).
     if (method === 'upload' && turn?.permit?.shot) {
       const file = path.join(os.tmpdir(), `webchat-shot-${randomUUID()}`);
       const transfer = this.transfer(file, 'put', LIMITS.fileBytes);
@@ -399,8 +346,6 @@ export class Room {
           if (!named) throw new Error('That is no harness WebChat supports.');
           return { text: await handlers.requestLink(named.name) };
         }
-        // Only the names are taken; the keyholder asks the runner about the folder again before it asks the owner.
-        // A folder with no GitHub origin names no repository (R-085).
         if (kind !== 'connect' || (repo !== undefined && (typeof repo !== 'string' || !isRepoName(repo))) || typeof dir !== 'string' || !path.isAbsolute(dir)) throw new Error('Name the folder, and its repository if it has one.');
         return { text: await handlers.requestConnect(dir, repo) };
       }
@@ -416,7 +361,6 @@ export class Room {
   }
 }
 
-/** The keyholder's view of the owner's folders: what `LocalBench` does, asked of the runner and checked on the way back. */
 export class SocketBench implements Bench {
   constructor(private readonly room: Room) {}
 
@@ -429,7 +373,6 @@ export class SocketBench implements Bench {
   async harnesses() {
     const list = await this.call<unknown>('harnesses', {});
     if (!Array.isArray(list)) throw mismatch();
-    // A name that is not on the supported list is not one.
     return list.flatMap((value): HarnessInfo[] => {
       const h = record(value);
       const offers = record(h.offers);
@@ -462,7 +405,6 @@ export class SocketBench implements Bench {
   async folders(marks: Array<{ repo: string; dir: string }>) {
     const found = await this.call<unknown>('folders', { marks });
     if (!Array.isArray(found)) throw mismatch();
-    // Only a folder that was asked about, under the repository it was marked with.
     return found.flatMap((value): Folder[] => {
       const { repo, dir, origin } = record(value);
       const asked = marks.some((m) => m.dir === dir && m.repo.toLowerCase() === String(repo).toLowerCase());
@@ -482,7 +424,6 @@ export class SocketBench implements Bench {
     return dir;
   }
 
-  /** Sends a bundle of the keyholder's, which the runner fetches by the id it is given. */
   private async sent(file: string, send: (transfer: string) => Promise<unknown>) {
     await send(this.room.transfer(file, 'get')).catch((error: unknown) => {
       throw error instanceof RpcError && error.code === PREREQUISITES ? new PrerequisitesMissing() : error;
@@ -519,7 +460,6 @@ export class SocketBench implements Bench {
   async bundle({ file, ...job }: { worktree: string; branch: string; since: string; file: string }) {
     const made = record(await this.call('bundle', { ...job, transfer: this.room.transfer(file, 'put') }));
     if (made.empty === true) return;
-    // The bytes are checked against these, and the bundle by `Keep`, before anything is pushed.
     const { head, bytes, sha256 } = made;
     if (typeof head !== 'string' || !SHA.test(head) || !Number.isInteger(bytes) || typeof sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(sha256)) throw mismatch();
     return { head, bytes: bytes as number, sha256 };
@@ -536,11 +476,9 @@ export class SocketBench implements Bench {
   }
 
   async turn(job: TurnJob, { signal, progress, events, about, compacted, text, permit }: Parameters<Bench['turn']>[1]) {
-    // A cancel sent ahead of the turn would name a turn the runner does not have yet.
     if (signal.aborted) throw new Error(CANCELLED);
     const id = randomUUID();
     const asked = permit?.();
-    // Before the request goes, so no line the runner sends for it comes first.
     this.room.turns.set(id, { progress, events, about, compacted, text, permit: asked, uploads: new Map() });
     const cancel = () => this.room.runner?.peer.notify('cancel', { id });
     signal.addEventListener('abort', cancel, { once: true });
@@ -549,7 +487,6 @@ export class SocketBench implements Bench {
       const misfit = fits(job.schema, answer);
       const { claudeMd, skills, noAttribution, own } = record(applied);
       if (misfit || typeof claudeMd !== 'boolean' || typeof noAttribution !== 'boolean') throw new Error(`The runner's answer does not fit: ${misfit ?? 'what it loaded'}.`);
-      // Only the harness this turn asked to run in the owner's own setup (D-157).
       return { answer, applied: { claudeMd, skills: strings(skills, LIMITS.setupSkills).filter((n) => SKILL_NAME.test(n)), noAttribution, ...(job.own && strings(own, 1)[0] === job.harness && { own: [job.harness] }) } };
     } finally {
       signal.removeEventListener('abort', cancel);
@@ -560,32 +497,26 @@ export class SocketBench implements Bench {
   }
 
   async sessions(harness: string, dir: string) {
-    // Checked as data: each of the right shape, ten at most (R-072).
     return readTerminalSessions(await this.call('sessions', { harness, dir }));
   }
 
   async changes(dir: string) {
     const { branch, files } = record(await this.call('changes', { dir }));
-    // Checked as data: a branch name and paths, no more than a footprint compares.
     if (typeof branch !== 'string' || !Array.isArray(files) || !files.every((f) => typeof f === 'string' && f.length <= 1000)) throw mismatch();
     return { branch: branch.slice(0, 250), files: (files as string[]).slice(0, 1000) };
   }
 
   async files(dir: string) {
-    // Checked as data: paths, which the page shows as plain text, no more than one message holds.
     return strings(await this.call('files', { dir }), LIMITS.fileListBytes).filter((f) => f.length <= LIMITS.pathLength);
   }
 
   async end(session?: string) {
-    // Nothing runs when no runner does.
     if (this.room.runner) await this.call('end', { session });
   }
 }
 
-/** The runner's end: serves what the keyholder asks with a `LocalBench`, and asks it for the owner's answers. */
 export async function connectRunner({ file, bench, version }: { file: string; bench: LocalBench; version: string }) {
   const turns = new Map<string, AbortController>();
-  /** A bundle of the keyholder's, in a folder of its own that goes afterwards. */
   const fetched = async (transfer: string, use: (bundle: string) => Promise<unknown>) => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-transfer-'));
     try {
@@ -599,11 +530,9 @@ export async function connectRunner({ file, bench, version }: { file: string; be
       await fs.rm(dir, { recursive: true, force: true });
     }
   };
-  /** Puts bytes on a side connection, under a transfer id the keyholder gave, and waits for its `ok`. */
   const put = async (transfer: unknown, size: number, bytes: NodeJS.ReadableStream) => {
     const socket = await connect(file);
     socket.write(`${JSON.stringify({ transfer, op: 'put', size })}\n`);
-    // A keyholder that refuses the bytes closes the socket, mid-write too: a rejection then, which nothing awaits yet, would end the runner.
     const answered = new Promise<string>((resolve) => socket.once('data', (d: Buffer) => resolve(d.toString())).once('close', () => resolve('')));
     await pipeline(bytes, socket, { end: false }).catch(() => socket.destroy());
     if ((await answered).trim() !== 'ok') throw new Error('The keyholder did not take the bytes.');
@@ -669,7 +598,6 @@ export async function connectRunner({ file, bench, version }: { file: string; be
         case 'drop':
           return bench.drop(String(params.scratch));
         case 'turn': {
-          // Registered before anything awaits, so a cancel that arrives in the same read finds it.
           const id = String(params.id);
           const controller = new AbortController();
           turns.set(id, controller);
@@ -700,16 +628,10 @@ export async function connectRunner({ file, bench, version }: { file: string; be
       if (method === 'cancel') turns.get(String(record(p).id))?.abort();
     },
   );
-  // A keyholder that is gone ends its turns: nobody is left to push what they make.
   void gone.then(() => turns.forEach((c) => c.abort()));
   return { closed: gone, close: () => socket.destroy() };
 }
 
-/**
- * Connects, and again every 5 seconds after the keyholder goes or refuses, until `signal` aborts.
- * Returns `stale` when the keyholder refuses this version and `changed` says the program's own file
- * was replaced: the login service then starts the new file, which a loop here never would.
- */
 export async function runRunner(options: Parameters<typeof connectRunner>[0] & { signal?: AbortSignal; say?: (message: string) => void; changed?: () => boolean }) {
   while (!options.signal?.aborted) {
     try {

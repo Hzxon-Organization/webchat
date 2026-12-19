@@ -23,14 +23,9 @@ type TriggerProps = {
 };
 
 type Props = {
-  /** Spread the props on the button that opens the menu. */
   renderTrigger: (trigger: TriggerProps) => ReactNode;
   children: ReactNode;
-  /** `below` opens under the trigger, start edges aligned, and `below-end` with end edges aligned;
-   * `above` opens over it, or below when there is no room; `end` opens beside it, bottom edges
-   * aligned, or below when there is no room. */
   placement?: 'below' | 'below-end' | 'above' | 'end';
-  /** A CSS width; the menu is at least 220px wide by default. */
   width?: string;
   maxHeight?: number;
 };
@@ -42,10 +37,7 @@ const ITEMS = '[role^="menuitem"]';
 const GAP = 4;
 const EDGE = 8;
 
-/** A dropdown menu on the ARIA menu pattern: the arrow keys, Home and End move between items,
- * Escape closes it and returns focus to the trigger, and a click outside closes it. */
 export function Menu({ renderTrigger, children, placement = 'below', width, maxHeight = 400 }: Props) {
-  // Which item takes the focus on open: ArrowUp on the trigger starts from the last one.
   const [open, setOpen] = useState<'first' | 'last' | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -62,7 +54,6 @@ export function Menu({ renderTrigger, children, placement = 'below', width, maxH
     if (!open) return;
     const box = menu.current!;
     const at = trigger.current!.getBoundingClientRect();
-    // With no room beside the trigger, such as on a phone, it opens below instead.
     const beside = placement === 'end' && at.right + GAP + box.offsetWidth <= innerWidth - EDGE;
     const above = placement === 'above' && at.top - GAP - box.offsetHeight >= EDGE;
     const top = beside ? at.bottom - box.offsetHeight : above ? at.top - GAP - box.offsetHeight : at.bottom + GAP;
@@ -79,7 +70,6 @@ export function Menu({ renderTrigger, children, placement = 'below', width, maxH
       const target = event.target as Node;
       if (!menu.current?.contains(target) && !trigger.current?.contains(target)) close(false);
     };
-    // The coordinates hold only for the window they were measured in.
     const resize = () => close(false);
     document.addEventListener('pointerdown', outside);
     window.addEventListener('resize', resize);
@@ -98,7 +88,6 @@ export function Menu({ renderTrigger, children, placement = 'below', width, maxH
       items.at(go % items.length)?.focus();
     } else if (event.key === 'Escape') {
       event.preventDefault();
-      // A menu inside a dialog closes alone, not with the dialog.
       event.stopPropagation();
       close(true);
     } else if (event.key === 'Tab') {
@@ -132,14 +121,12 @@ export function Menu({ renderTrigger, children, placement = 'below', width, maxH
           >
             <Close.Provider value={() => close(true)}>{children}</Close.Provider>
           </div>,
-          // Inside a modal dialog only the top layer takes clicks, so the menu joins the dialog.
           trigger.current?.closest('dialog') ?? document.body,
         )}
     </>
   );
 }
 
-/** Items under a small heading. */
 export function MenuGroup({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div role="group" aria-label={title}>
@@ -155,17 +142,14 @@ export function MenuDivider() {
   return <div role="separator" className={styles.divider} />;
 }
 
-// The pointer moves the focus too, so one row is lit, not the hovered one and the focused one.
 const focusSelf = (event: { currentTarget: HTMLElement }) => event.currentTarget.focus();
 
 type ItemProps = {
   label: string;
   icon?: ReactNode;
   description?: string;
-  /** Shown at the end of the row, such as a check mark or an unread dot. */
   end?: ReactNode;
   destructive?: boolean;
-  /** Makes it a radio item; only MenuRadioItem sets it. */
   checked?: boolean;
   onClick: () => void;
 };
@@ -180,7 +164,6 @@ export function MenuItem({ label, icon, description, end, destructive, checked, 
       tabIndex={-1}
       className={`${styles.item} ${destructive ? styles.destructive : ''}`}
       onMouseMove={focusSelf}
-      // The trigger has the focus back before onClick runs, so a dialog it opens returns there.
       onClick={() => {
         close();
         onClick();
@@ -196,7 +179,6 @@ export function MenuItem({ label, icon, description, end, destructive, checked, 
   );
 }
 
-/** Radio items: one of them is checked. */
 export function MenuRadioGroup({ label, value, onChange, children }: { label: string; value: string; onChange: (value: string) => void; children: ReactNode }) {
   return (
     <div role="group" aria-label={label}>

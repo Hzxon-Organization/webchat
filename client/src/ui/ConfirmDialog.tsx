@@ -5,13 +5,11 @@ type Props = {
   title: string;
   body: string;
   confirmLabel: string;
-  /** A red confirm button, for what cannot be undone. */
   destructive?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 };
 
-/** Asks before an action. Cancel takes the focus, so Enter alone never confirms a deletion. */
 export function ConfirmDialog({ title, body, confirmLabel, destructive, onConfirm, onCancel }: Props) {
   return (
     <Dialog

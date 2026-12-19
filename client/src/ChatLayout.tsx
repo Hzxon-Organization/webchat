@@ -17,15 +17,12 @@ import { fitToVisualViewport } from './viewport';
 import { runSignature } from './agents';
 import { followRuns } from './runStatus';
 
-// The panes a chat list does not show at start load when first opened, so a cold signed-in load on a
-// phone downloads only the sidebar and the chat (D-181).
 const pane = <section className="chat chat-empty" />;
 const BoardView = lazily(() => import('./components/BoardView').then((m) => m.BoardView), pane);
 const DocView = lazily(() => import('./components/DocView').then((m) => m.DocView), pane);
 const RenameDialog = lazily(() => import('./components/DocView').then((m) => m.RenameDialog));
 const AgentsView = lazily(() => import('./components/AgentsView').then((m) => m.AgentsView), pane);
 const GithubView = lazily(() => import('./components/GithubView').then((m) => m.GithubView), pane);
-// Everything after sign-in loads only then, so a first visit downloads only the sign-in screen (D-181).
 export default function SignedIn() {
   return (
     <>
@@ -44,7 +41,6 @@ type OpenDialog =
   | { kind: 'add-people'; target: MembersTarget }
   | { kind: 'members'; target: MembersTarget };
 
-// The desktop app on macOS hides its own title bar, so the page draws one (D-186).
 const titleBar = window.webchatDesktop?.titleBar === true;
 
 const WIDTH_KEY = 'webchat.sidebarWidth';
@@ -57,11 +53,6 @@ function rememberedWidth() {
   }
 }
 
-/**
- * Keeps the address hash and the open view in step: opening a view adds a history entry, and a
- * reload, a pasted link, Back or Forward opens the view the hash names. Only mounted once the data
- * has loaded, so the hash can be checked against what this user can see.
- */
 function followHash() {
   let opening = false;
   const write = (change: typeof history.pushState) => {
@@ -69,7 +60,6 @@ function followHash() {
     if (hash !== location.hash) change.call(history, null, '', location.pathname + location.search + hash);
   };
   const open = () => {
-    // The store changes several times on the way; none of them is a new history entry.
     opening = true;
     const route = parseRoute(location.hash);
     const s = store.get();
@@ -82,11 +72,9 @@ function followHash() {
       actions.setAgentsOpen(true, route.thread);
     } else actions.closePanes();
     opening = false;
-    // A hash naming something this user cannot see gives way to the landing pane's.
     write(history.replaceState);
   };
   if (location.hash) open();
-  // A notification's /?chat= link may have opened a chat already.
   else write(history.replaceState);
   window.addEventListener('popstate', open);
   const unsubscribe = store.subscribe(() => {
@@ -116,13 +104,11 @@ function ChatLayout() {
     try {
       localStorage.setItem(WIDTH_KEY, String(width));
     } catch {
-      // A private window starts at the default width on the next load.
     }
   };
 
   useEffect(fitToVisualViewport, []);
   useEffect(followHash, []);
-  // A card's status line follows its run from any page of its owner's (D-105).
   const runs = useAppState(runSignature);
   useEffect(() => void followRuns().catch(() => undefined), [runs]);
 
@@ -134,7 +120,6 @@ function ChatLayout() {
       {titleBar && <TitleBar onToggleSide={() => setSideHidden(!sideHidden)} />}
       <Rail onNotifications={() => setDialog({ kind: 'notifications' })} />
       <div className="frame">
-        {/* Coding agents brings its own sidebar (D-103). */}
         {!agentsOpen && (
           <>
             <Sidebar

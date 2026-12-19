@@ -45,7 +45,6 @@ import {
 } from '../shared/e2ee.ts';
 import { fileTypeOf, LIMITS, previewOf, type PullCardDTO, type RunDTO } from '../shared/types.ts';
 
-// Fewer PBKDF2 rounds keep the suite fast; one test runs the real count.
 const FAST = 1000;
 
 describe('end-to-end encryption', () => {
@@ -133,7 +132,6 @@ describe('end-to-end encryption', () => {
   test('a chat key wrapped before wraps named their chat still opens', async () => {
     const raw = newChatKeyBytes();
     const keyId = newKeyId();
-    // What wrapChatKey made before K-43: the pair key's info named only the two people.
     const shared = await crypto.subtle.deriveBits(
       { name: 'ECDH', public: await crypto.subtle.importKey('raw', fromBase64Url(bob.identity.publicKeys.dh), { name: 'ECDH', namedCurve: 'P-256' }, false, []) },
       alice.identity.dhPrivate,
@@ -198,19 +196,15 @@ describe('end-to-end encryption', () => {
     assert.deepEqual(await decryptContent(key, alice.identity.publicKeys.sign, meta, envelope), content);
     await assert.rejects(decryptContent(key, alice.identity.publicKeys.sign, { ...meta, kind: 'message' }, envelope), /bad signature/);
 
-    // The owner's dismissal of a proposal draft is sealed content too (R-047).
     const dismissal = { text: 'Dismissed the proposal Bug.', dismissed: { to: 'p1' } };
     const plainMeta = { ...meta, kind: undefined };
     assert.deepEqual(await decryptContent(key, alice.identity.publicKeys.sign, plainMeta, await encryptMessage(key, keyId, alice.identity.signPrivate, plainMeta, dismissal)), dismissal);
-    // So is the owner's link of a folder to a team, which a bad workspace id drops.
     const link = { text: 'Connect notes to Techno', link: { workspace: '0123456789abcdef', team: 3, on: true } };
     assert.deepEqual(await decryptContent(key, alice.identity.publicKeys.sign, plainMeta, await encryptMessage(key, keyId, alice.identity.signPrivate, plainMeta, link)), link);
-    // And the owner's tick of a team's skill, whose id is a doc section's.
     const use = { text: 'Use the skill report of Techno', use: { team: 3, skill: 'abcdefghijk', on: true } };
     assert.deepEqual(await decryptContent(key, alice.identity.publicKeys.sign, plainMeta, await encryptMessage(key, keyId, alice.identity.signPrivate, plainMeta, use)), use);
     const bad = { ...link, link: { ...link.link, workspace: '../x' } };
     assert.equal((await decryptContent(key, alice.identity.publicKeys.sign, plainMeta, await encryptMessage(key, keyId, alice.identity.signPrivate, plainMeta, bad))).link, undefined);
-    // A prompt's files are sealed with it, and one of a type off the list is dropped (R-092).
     const png = { id: 'AAAAAAAAAAAAAAAAAAAAAA', key: 'A'.repeat(43), name: 'shot.png', type: 'image/png', size: 4 };
     const asked = { text: 'What is this?', prompt: { kind: 'prompt' as const, sentAt: 1, files: [png, { ...png, name: 'x.exe', type: 'application/x-msdownload' }] } };
     const openedAsk = await decryptContent(key, alice.identity.publicKeys.sign, plainMeta, await encryptMessage(key, keyId, alice.identity.signPrivate, plainMeta, asked));
@@ -227,11 +221,9 @@ describe('end-to-end encryption', () => {
     const keyId = newKeyId();
     const meta: MessageMeta = { conversationId: 4, senderId: alice.id, urgent: false, clientId: 'U', kind: 'events' };
     const envelope = await encryptMessage(key, keyId, alice.identity.signPrivate, meta, { text: 'Ran the tests.' });
-    // Both give the header "…|cid:U|kind:events".
     const relabeled: MessageMeta = { ...meta, clientId: 'U|kind:events', kind: 'message' };
     await assert.rejects(decryptContent(key, alice.identity.publicKeys.sign, relabeled, envelope), TamperedMessageError);
     await assert.rejects(async () => encryptMessage(key, keyId, alice.identity.signPrivate, relabeled, 'Hi'), TamperedMessageError);
-    // Client ids as pages and agents make them, and a message from before client ids, still open.
     for (const clientId of [crypto.randomUUID(), 'a-1_Z', '']) {
       const plain = { ...meta, clientId, kind: undefined };
       const sealed = await encryptMessage(key, keyId, alice.identity.signPrivate, plain, 'Hi');
@@ -280,7 +272,6 @@ describe('end-to-end encryption', () => {
     const content = { text: '📷 Photo', file };
     const envelope = await encryptMessage(key, keyId, alice.identity.signPrivate, meta, content);
     assert.deepEqual(await decryptContent(key, alice.identity.publicKeys.sign, meta, envelope), content);
-    // An older page, a push and the chat list read only the text; one that reads the field verifies it with the rest.
     assert.equal(await decryptMessage(key, alice.identity.publicKeys.sign, meta, envelope), '📷 Photo');
 
     const open = async (raw: object) =>
@@ -321,7 +312,6 @@ describe('end-to-end encryption', () => {
     assert.equal(fileTypeOf('notes.txt', bytes(0x4d, 0x5a, 0x90)), null, 'a program named as text');
     assert.equal(fileTypeOf('setup.pdf', bytes(0x4d, 0x5a, 0x90)), null, 'a program renamed to .pdf');
     assert.equal(fileTypeOf('notes.txt', new Uint8Array([0xc3, 0x28])), null, 'text that is not UTF-8');
-    // The last three name what every object has, not a type on the list.
     for (const name of ['page.html', 'logo.svg', 'setup.exe', 'run.sh', 'macro.docm', 'noextension', 'photo.constructor', 'x.__proto__', 'a.toString']) {
       assert.equal(fileTypeOf(name, text('anything')), null, name);
     }
@@ -330,7 +320,6 @@ describe('end-to-end encryption', () => {
   test('a request about a board card travels inside the envelope, and a malformed one is dropped (the card-notes decision)', async () => {
     const key = await importChatKey(newChatKeyBytes());
     const keyId = newKeyId();
-    // An ordinary message: the header has no field for the card, so the server learns nothing new.
     const meta: MessageMeta = { conversationId: 4, senderId: alice.id, urgent: false, clientId: 'n1' };
     const open = async (content: object) => decryptContent(key, alice.identity.publicKeys.sign, meta, await encryptMessage(key, keyId, alice.identity.signPrivate, meta, content as MessageContent));
     const content = { text: 'Asks you to mark K-4 ready: Fix it', card: { kind: 'ready' as const, card: 'K-4', docId: 'd1', section: 's1' } };
@@ -389,24 +378,18 @@ describe('end-to-end encryption', () => {
       { kind: 'settled', to: 'q1', outcome: 'maybe' },
       'question',
     ]) assert.deepEqual(await open({ text: 'x', permit }), { text: 'x' });
-    // What the owner saw is hashed into the answer, so it fits that action only.
     assert.notEqual(await permitHash(question), await permitHash({ ...question, detail: 'rm -rf /' }));
     assert.notEqual(await permitHash(question), await permitHash({ ...question, what: 'edit' }));
-    // The signature covers the content, and the answer names its question by the client id its sender signs.
     const sealed = await encryptMessage(key, newKeyId(), alice.identity.signPrivate, meta, { text: 'x', permit: { kind: 'answer', to: 'q1', decision: 'deny', seen: 'h', sentAt: 5 } });
     await assert.rejects(decryptContent(key, alice.identity.publicKeys.sign, { ...meta, clientId: 'q2' }, sealed), TamperedMessageError);
-    // The flag a page signs into its request, or its prompt, which only a page that can show a question sets.
     const run = { kind: 'request', card: 'K-1', title: 'T', docId: 'd', section: 's', runtime: 3, sentAt: 1, asks: true };
     assert.deepEqual((await open({ text: 'x', run })).run, run);
     assert.equal(((await open({ text: 'x', run: { ...run, asks: 'yes' } })).run as { asks?: true }).asks, undefined);
-    // A page that shows steps says so in its request; an older page's request still reads without it.
     assert.deepEqual((await open({ text: 'x', run: { ...run, events: true } })).run, { ...run, events: true });
     assert.equal(((await open({ text: 'x', run: { ...run, events: 'yes' } })).run as { events?: true }).events, undefined);
     const prompt = { kind: 'prompt', project: 2, sentAt: 1, asks: true };
     assert.deepEqual((await open({ text: 'x', prompt })).prompt, prompt);
-    // A prompt with neither a project nor a repository asks in an empty folder.
     assert.deepEqual((await open({ text: 'x', prompt: { kind: 'prompt', sentAt: 1 } })).prompt, { kind: 'prompt', sentAt: 1 });
-    // A lock screen shows no word of what the agent asks.
     assert.equal(previewOf({ text: 'Your agent asks your permission to run a command:\nnpm test', permit: question }), 'Your agent asks your permission');
   });
 
@@ -456,7 +439,6 @@ describe('end-to-end encryption', () => {
     const unsigned = { kind: 'request', card: 'K-12', title: 'Bad keys', docId: 'd'.repeat(22), section: 's'.repeat(11), runtime: 7 };
     const request = { ...unsigned, sentAt: 1_790_000_000_000 };
     assert.deepEqual(await open(request), request);
-    // A request without a good time still shows; the agent refuses to run it (D-089).
     assert.deepEqual(await open({ ...unsigned, sentAt: 'now' }), unsigned);
     const done = { kind: 'done', request: 42, branch: 'agent/k12-bad-keys', pull: { repo: 'acme/app', number: 9 }, note: 'Two files.' };
     assert.deepEqual(await open(done), done);
@@ -476,7 +458,6 @@ describe('end-to-end encryption', () => {
     const key = await importChatKey(newChatKeyBytes());
     const keyId = newKeyId();
     const meta: MessageMeta = { conversationId: 4, senderId: alice.id, urgent: false, clientId: 'p2' };
-    // Some cards here are malformed on purpose, as a page with a bug or a hostile member could send.
     const open = async (pull: object) => {
       const content = { text: 'Pull request', pull: pull as PullCardDTO };
       const envelope = await encryptMessage(key, keyId, alice.identity.signPrivate, meta, content);
@@ -551,7 +532,6 @@ describe('end-to-end encryption', () => {
       encryptMessage(key, keyId, sign, reaction('r1'), { text: '', reaction: { messageId: 12, emoji: '❤️' } }),
       encryptMessage(key, keyId, sign, reaction('r2'), { text: '', reaction: { messageId: 12, emoji: '👍' } }),
       encryptMessage(key, keyId, sign, reaction('r3'), { text: '', reaction: { messageId: 12, emoji: '' } }),
-      // A reaction that names its target (K-44), with a family emoji and the UUID a page sends.
       encryptMessage(key, keyId, sign, reaction('r4'), {
         text: '',
         reaction: { messageId: 2 ** 31 - 1, emoji: '👨‍👩‍👧‍👦', senderId: 2 ** 31 - 1, clientId: crypto.randomUUID() },
@@ -592,7 +572,6 @@ describe('end-to-end encryption', () => {
     assert.equal(await decryptMessage(chatKey, aliceSign, meta, envelope), text);
     assert.ok(!JSON.stringify(envelope).includes('urgent'), 'no plain text in the envelope');
 
-    // The first character always carries data; the last ones can hold padding bits, or be what they are set to.
     const flipped = { ...envelope, ct: (envelope.ct.startsWith('A') ? 'B' : 'A') + envelope.ct.slice(1) };
     await assert.rejects(decryptMessage(chatKey, aliceSign, meta, flipped), /bad signature/);
     for (const changed of [
@@ -605,7 +584,6 @@ describe('end-to-end encryption', () => {
     }
     await assert.rejects(decryptMessage(chatKey, aliceSign, meta, { ...envelope, kid: newKeyId() }), /bad signature/);
 
-    // A member who holds the chat key still cannot pass a message off as Alice's.
     const forged = await encryptMessage(chatKey, keyId, bob.identity.signPrivate, meta, 'I owe Bob money');
     await assert.rejects(decryptMessage(chatKey, aliceSign, meta, forged), /bad signature/);
 
@@ -628,10 +606,8 @@ describe('end-to-end encryption', () => {
     await assert.rejects(decryptContent(key, aliceSign, asMessage, envelope), /bad signature/);
     const forged = await encryptDoc(key, keyId, bob.identity.signPrivate, meta, { text: 'Bob wrote this' });
     await assert.rejects(decryptDoc(key, aliceSign, meta, forged), /bad signature/);
-    // A board doc's title carries which column it is (R-021), and nothing else slips through.
     const title = await encryptDoc(key, keyId, alice.identity.signPrivate, meta, { text: 'Decisions', board: 'decisions', extra: 1 } as DocContent);
     assert.deepEqual(await decryptDoc(key, aliceSign, meta, title), { text: 'Decisions', board: 'decisions' });
-    // A card's first revision says addCard opened it; only true counts, and a revision without it opens.
     const opened = await encryptDoc(key, keyId, alice.identity.signPrivate, meta, { text: '### K-1: Bug', pos: 1, opened: true });
     assert.deepEqual(await decryptDoc(key, aliceSign, meta, opened), { text: '### K-1: Bug', pos: 1, opened: true });
     const loose = await encryptDoc(key, keyId, alice.identity.signPrivate, meta, { text: '### K-1: Bug', opened: 'yes' } as unknown as DocContent);

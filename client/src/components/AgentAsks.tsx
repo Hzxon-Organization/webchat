@@ -1,7 +1,3 @@
-// An agent's request, which `webchat-agent link <name>` or `connect` sends in the owner's direct
-// chat, sealed (D-152, D-153). The owner
-// approves or declines it here; the answer is a signed message the agent checks, so only the
-// owner's page can link a harness or connect a folder.
 import { useEffect, useState } from 'react';
 import { HARNESS_WARNING, type AskDTO } from '../../../shared/types';
 import { useAgentChats } from '../agents';
@@ -10,7 +6,6 @@ import { useAppState } from '../store';
 import { Banner } from '../ui/Banner';
 import styles from './Agents.module.css';
 
-/** How long a request waits for its answer: the agent drops it after the same 10 minutes. */
 const FRESH_MS = 10 * 60_000;
 
 type Shown =
@@ -27,7 +22,6 @@ export function AgentAsks() {
   const now = Date.now();
   const asks = chats.flatMap((chat): Shown[] => {
     const list = messages[chat.id] ?? [];
-    // An answer that did not send is none, so the request shows again for another try.
     const answered = new Set(list.flatMap((m) => (m.senderId === meId && m.ask && 'to' in m.ask && pending[m.clientId ?? ''] !== 'failed' ? [m.ask.to] : [])));
     const agent = users[chat.members.find((member) => member.userId !== meId)?.userId ?? 0];
     return list.flatMap((m): Shown[] => {
@@ -123,19 +117,12 @@ export function AgentAsks() {
   );
 }
 
-/** A permit's three answers (D-120). */
 export const DECISIONS = [
   ['once', 'Allow it', 'Just this once. It asks again next time.'],
   ['run', 'Allow it for this run', 'It does not ask about this again until the run ends.'],
   ['deny', 'Deny it', 'It goes on without it, or stops if it cannot.'],
 ] as const;
 
-/**
- * The agent's question, docked above the box: before an action, what it asks to do, as plain text
- * since a command can hide in Markdown, and the three answers a permit takes (D-120); or the answers
- * it offers to the question its reply ends with, which the thread shows already (R-106). They are
- * numbered, and 1 to 4 picks too. Skip folds it for now. Once the answer is sent it folds to one line.
- */
 export function QuestionCard<T extends string>({
   text,
   options,

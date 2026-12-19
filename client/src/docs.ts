@@ -1,6 +1,3 @@
-// Shared Markdown docs in projects (R-020, D-081). A doc is a title and sections, each sealed with
-// the key of the project's #general channel and signed by its author. One person edits a section at
-// a time: editing locks it on the server, and every check-in of the editing tab keeps the lock.
 import { newKeyId, randomBytes, textHash, toBase64Url, type DocContent } from '../../shared/e2ee';
 import { cardsOf, cardSections, cardText, checkBlock, keepReviews, parseCard, sectionOf, usernamesOf, withReviews, type Card, type DocSection } from '../../shared/board';
 import { cardStatus, type CardDraftDTO, type DocRevisionDTO } from '../../shared/types';
@@ -14,17 +11,14 @@ import { actions, generalOf, store } from './store';
 
 export const newSectionId = () => toBase64Url(randomBytes(8));
 
-/** The device's draft of a section someone is editing. */
 export const draftName = (docId: string, section: string) => `doc:${docId}:${section}`;
 
-/** Each revision with what it holds, or null when it does not open. */
 export function openRevisions(doc: ChatDoc, revisions: DocRevisionDTO[]) {
   const chat = store.get().conversations[doc.conversationId]!;
   const keysOf = currentLookup();
   return Promise.all(revisions.map(async (revision) => ({ revision, content: await keyring.openDoc(revision, chat, keysOf) })));
 }
 
-/** Creates a doc in a project, with a title and the sections of a template, a column of the board or the context library. Returns its id. */
 export async function createDoc(projectId: number, title: string, sections: string[], mark?: Pick<DocContent, 'board' | 'context'>): Promise<string> {
   const general = generalOf(store.get(), projectId);
   if (!general) throw new Error('Team not found.');
@@ -43,10 +37,6 @@ export async function createDoc(projectId: number, title: string, sections: stri
   return id;
 }
 
-/**
- * Makes a doc its sealed title marks, empty, unless a teammate's page made it since this page last
- * checked in, which `pick` finds: the mark is sealed, so the server cannot refuse a second one (D-082).
- */
 export async function createMarked(projectId: number, title: string, mark: Pick<DocContent, 'board' | 'context'>, pick: (docs: Record<string, ChatDoc>) => ChatDoc | undefined): Promise<ChatDoc> {
   const { conversations } = store.get();
   const inProject = (await api.bootstrap()).docs.filter((d) => conversations[d.conversationId]?.projectId === projectId);
@@ -60,11 +50,9 @@ export async function createMarked(projectId: number, title: string, mark: Pick<
   return store.get().docs[id]!;
 }
 
-/** Makes the doc behind a board column; its first card is the section written right after. */
 export const createBoard = (projectId: number, column: BoardColumn) =>
   createMarked(projectId, COLUMN_TITLES[column], { board: column }, (docs) => boardDocs(docs, store.get().conversations, projectId)[column]);
 
-/** The doc's sections in order, without the ones deleted. */
 export async function loadSections(doc: ChatDoc): Promise<DocSection[]> {
   const opened = await openRevisions(doc, await api.docSections(doc.id));
   return opened
@@ -73,13 +61,8 @@ export async function loadSections(doc: ChatDoc): Promise<DocSection[]> {
     .sort((a, b) => a.pos - b.pos);
 }
 
-/** A board doc's cards, with who opened each and every member's word, which take more than the newest revisions. */
 export const loadCards = async (doc: ChatDoc) => cardSections(await openRevisions(doc, await api.docWords(doc.id)));
 
-/**
- * A board doc's cards, as every page reads them. The Roadmap's have owners, among the project's
- * members now, and the status that stands; every page writes them through `rewriteCard` or `takeCard`.
- */
 export async function boardCards(doc: ChatDoc): Promise<Card[]> {
   if (doc.board !== 'roadmap') return (await loadSections(doc)).map(parseCard);
   const { projects, conversations, users, me } = store.get();
@@ -87,17 +70,10 @@ export async function boardCards(doc: ChatDoc): Promise<Card[]> {
   return cardsOf(await loadCards(doc), members, usernamesOf(members, users, me));
 }
 
-/** A section's revisions, newest first, each with what it held. */
 export const sectionHistory = async (doc: ChatDoc, section: string) => openRevisions(doc, await api.sectionHistory(doc.id, section));
 
-/** This tab's newest editing session, the one its check-ins renew. */
 let newest: Editing['session'] | null = null;
 
-/**
- * Locks a section for this tab's editor, which every check-in keeps. Throws, naming the editor, when
- * someone else holds it. The session is the newest before the lock is asked for, so an older one
- * that ends meanwhile, such as a closed editor's last save, leaves the lock alone.
- */
 export async function startEditing(docId: string, section: string) {
   const session = { docId, section };
   newest = session;
@@ -109,26 +85,15 @@ export async function startEditing(docId: string, section: string) {
   return session;
 }
 
-/** The section a page edits: one in the doc, or a new one that goes in at `pos`. */
 export interface Editing {
   id: string;
   pos: number;
-  /** What the server holds. */
   saved: string;
-  /** What the editor starts with: the server's text, or a draft this device kept. */
   text: string;
-  /** Just added, so the server has it only once the editor saves, and Cancel takes it back. */
   isNew: boolean;
-  /** The editing session that holds the lock, which `stopEditing` ends. */
   session: { docId: string; section: string };
 }
 
-/**
- * Locks a section and reads it again under the lock, since a teammate may have saved it after the
- * page showed `shown`, and a save writes the whole section. A draft this device kept comes back,
- * unless it is only what the page showed. `card` is the section as the board reads it. When the
- * editor is no longer `open` by then, none shows to free the section, so this frees it instead.
- */
 export async function beginEditing(
   doc: ChatDoc,
   section: string,
@@ -153,7 +118,6 @@ export async function beginEditing(
   return { id: section, pos, saved, isNew, session, card, text: draft && draft !== shown ? draft : saved };
 }
 
-/** Ends an editing session and frees its section, unless a newer session of this tab edits that section. */
 export async function stopEditing(session: Editing['session']) {
   if (newest === session) {
     newest = null;
@@ -162,13 +126,11 @@ export async function stopEditing(session: Editing['session']) {
   await api.unlockSection(session.docId, session.section);
 }
 
-/** Saves a section this user holds the lock of. */
 export const saveSection = (doc: ChatDoc, section: string, content: DocContent) =>
   withChatKey(doc.conversationId, async (key, keyId) =>
     api.saveSection(doc.id, section, await keyring.sealDoc(key, keyId, { conversationId: doc.conversationId, docId: doc.id, section }, content)),
   );
 
-/** Saves a section in an editing session of its own, as for a new title or an earlier version brought back. */
 export async function replaceSection(doc: ChatDoc, section: string, content: DocContent) {
   await api.lockSection(doc.id, section);
   try {
@@ -178,12 +140,6 @@ export async function replaceSection(doc: ChatDoc, section: string, content: Doc
   }
 }
 
-/**
- * Rewrites a board card from the card as it stands under its lock, then syncs. `make` gives its new
- * text, or null to leave it. The card's `text` is the text that stands (the card-owner decision), so
- * a status or a removal its author could not make goes with the next write, which also brings back a
- * section whose newest revision is a removal that does not stand.
- */
 export async function rewriteCard(doc: ChatDoc, section: string, make: (card: Card) => string | null | Promise<string | null>) {
   await api.lockSection(doc.id, section);
   let text: string | null = null;
@@ -198,21 +154,11 @@ export async function rewriteCard(doc: ChatDoc, section: string, make: (card: Ca
   return text !== null;
 }
 
-/**
- * Brings back an earlier version of a section. A Roadmap card keeps the review lines that stand
- * under its lock, as a hand edit does, since only the buttons change a review (the card-review
- * decision).
- */
 export async function restoreSection(doc: ChatDoc, section: DocSection, text: string) {
   if (doc.board === 'roadmap') await rewriteCard(doc, section.id, (card) => keepReviews(text, card.reviews.map((r) => r.line)));
   else await replaceSection(doc, section.id, { text, pos: section.pos });
 }
 
-/**
- * Makes the user the owner of a card that has none (the card-owner decision): its text goes into a
- * new section that says `opened`, so the user wrote its oldest revision, and the old section is
- * removed, all under the old one's lock. It is the only way a card changes owner.
- */
 export async function takeCard(doc: ChatDoc, section: string) {
   await api.lockSection(doc.id, section);
   try {
@@ -226,13 +172,6 @@ export async function takeCard(doc: ChatDoc, section: string) {
   void syncNow();
 }
 
-/**
- * Saves a new card with the next free number of its kind, under the lock of its column doc's title
- * (D-116): it takes the lock, reads the numbers, saves the card, then lets the lock go, so two pages
- * never give one number. Nobody edits a board's title, so the lock blocks nothing else, and a tab
- * that dies holding it loses it after 2 minutes. A page that finds it held tries again for 5 seconds.
- * Only a card a check cleared goes on (R-089).
- */
 export async function addCard(doc: ChatDoc, section: string, kind: CardKind, text: (id: string) => string) {
   for (let tries = 1; ; tries++) {
     try {
@@ -245,7 +184,6 @@ export async function addCard(doc: ChatDoc, section: string, kind: CardKind, tex
     }
   }
   try {
-    // A card whose removal does not stand keeps its number.
     const cards = await boardCards(doc);
     const id = idOf(cards.map((c) => c.cardId), kind);
     const content = { text: text(id), pos: Math.max(0, ...cards.map((c) => c.pos)) + 1 };
@@ -258,29 +196,16 @@ export async function addCard(doc: ChatDoc, section: string, kind: CardKind, tex
   }
 }
 
-/**
- * Writes an agent's card draft to its column as this user (D-104): a new card through `addCard`
- * (D-116), or the change to the card it replaces, but only while that card says what the agent saw.
- * A split's second card goes on only after its contract card, whose number its After line names.
- * Returns the card's id, or null when the draft cannot go on now.
- */
 export async function addDraft(doc: ChatDoc, draft: CardDraftDTO) {
   const contract = draft.after ? contractOf(await boardCards(doc), draft.after) : undefined;
   if (draft.after && !contract) return null;
-  // The check's line goes on top, so the board shows the card checked (R-041).
   const typed = contract ? `After: ${contract.cardId}\n\n${draft.body.trim()}` : draft.body.trim();
   const body = withChecked(draft.title, typed, draft);
   const change = draft.replaces;
-  // A new card the check did not clear keeps waiting: only a new check lifts it (R-089).
   if (!change && draft.verdict !== 'clear') return null;
   if (!change) return (await addCard(doc, newSectionId(), draft.kind, (id) => cardText(id, draft.title, NEW_STATUS[draft.kind], body))).id;
-  // Read and written under the card's lock, so nobody's save lands in between.
-  // The agent saw the text as written; the change starts from the text that stands.
   const written = await rewriteCard(doc, change.section, async (card) => {
     if ((await textHash(card.written.trim())) !== change.seen) return null;
-    // A proposal's file may set a new status, as one that finishes its card does (R-040). Without one
-    // the status stays as written: `card.status` reads an older word as the new one.
-    // Reviews keep the lines that stand, so the owner's page never signs one a draft copied (the card-review decision).
     return cardText(
       card.cardId,
       draft.title,
@@ -294,12 +219,6 @@ export async function addDraft(doc: ChatDoc, draft: CardDraftDTO) {
   return written ? change.card : null;
 }
 
-/**
- * Adds a column's waiting drafts in one go, in the order given, each through `addDraft`: so each new
- * card takes its number under the column's lock from the cards saved before it (D-116), and a split's
- * first card goes on before the one that waits for it. `added` hears each as it goes on. A draft that
- * cannot go on now keeps waiting.
- */
 export async function addDrafts<T extends { draft: CardDraftDTO }>(doc: ChatDoc, items: T[], added: (item: T, id: string) => Promise<unknown>) {
   for (const item of items) {
     const id = await addDraft(doc, item.draft);
@@ -313,7 +232,6 @@ export async function deleteDoc(docId: string) {
   actions.dropDoc(docId);
 }
 
-/** Notes that this device showed a doc at its current version, which clears its "Updated" dot. */
 export function markSeen(doc: ChatDoc) {
   const seen = store.get().docsSeen;
   if (seen[doc.id] === doc.version) return;
@@ -322,8 +240,6 @@ export function markSeen(doc: ChatDoc) {
   keystore.setDocsSeen(next).catch(() => undefined);
 }
 
-/** Words as a word processor counts them: runs of letters and digits, with apostrophes inside. */
 export const wordCount = (texts: string[]) => texts.reduce((n, t) => n + (t.match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu)?.length ?? 0), 0);
 
-/** The lines one text adds to and removes from another. */
 export const lineDiff = (before: string, after: string) => diff(before ? before.split('\n') : [], after ? after.split('\n') : []);

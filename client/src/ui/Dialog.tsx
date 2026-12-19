@@ -6,25 +6,17 @@ type Props = {
   title: ReactNode;
   onClose: () => void;
   children: ReactNode;
-  /** Actions under a line, aligned to the end. */
   footer?: ReactNode;
-  /** Shown before the title and before the close button, such as a back or a more button. */
   headerStart?: ReactNode;
   headerEnd?: ReactNode;
-  /** While true, Escape, the backdrop and the close button leave the dialog open. */
   busy?: boolean;
-  /** Drops the body's padding and gap, for content that lays itself out edge to edge. */
   flush?: boolean;
-  /** On a phone, fills the whole screen instead of rising from the bottom. */
   phoneFullscreen?: boolean;
   width?: number;
   maxHeight?: string;
   className?: string;
 };
 
-/** A modal on the native `<dialog>`, which keeps focus inside and stacks over other dialogs. Mount
- * it to open it. A backdrop click closes it only until someone types, so no typing is lost. React's
- * `autoFocus` runs before the dialog opens and so does nothing here: mark the field `data-autofocus`. */
 export function Dialog(props: Props) {
   const { title, onClose, children, footer, headerStart, headerEnd, busy, flush, phoneFullscreen, className } = props;
   const ref = useRef<HTMLDialogElement>(null);
@@ -54,7 +46,6 @@ export function Dialog(props: Props) {
       className={`${styles.dialog} ${phoneFullscreen ? styles.phoneFullscreen : ''} ${className ?? ''}`}
       style={style}
       onCancel={(event) => {
-        // The page decides when the dialog goes: it unmounts it.
         event.preventDefault();
         close();
       }}
@@ -67,8 +58,6 @@ export function Dialog(props: Props) {
         close();
       }}
       onInput={() => (typed.current = true)}
-      // The dialog element is the backdrop: the panel covers the rest of it. A drag that starts in
-      // the panel, such as selecting text, and ends outside does not close it.
       onMouseDown={(event) => (downOnBackdrop.current = event.target === event.currentTarget)}
       onClick={(event) => {
         if (downOnBackdrop.current && event.target === event.currentTarget && !typed.current) close();

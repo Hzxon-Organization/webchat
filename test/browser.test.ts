@@ -1,5 +1,3 @@
-// The browser a run checks its work in (R-046): the proxy that lets Chrome reach only the run's own
-// dev server, the sandbox that dev server runs in, and the rules for the browser's tools.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
@@ -18,21 +16,18 @@ import { Quiet } from '../agent/runner.ts';
 
 const darwin = { skip: process.platform !== 'darwin' && 'the lab runs on macOS only' };
 
-/** What a server on 127.0.0.1 answers, outside any sandbox: the test's stand-in for another project's server. */
 async function serve(port = 0) {
   const server = http.createServer((req, res) => res.end(`served ${req.headers.host}`));
   await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve));
   return server;
 }
 
-/** Sends one request line to the proxy, and returns its status line and body. */
 function viaProxy(proxy: number, head: string) {
   return new Promise<string>((resolve, reject) => {
     const socket = net.connect(proxy, '127.0.0.1', () => socket.write(head));
     let text = '';
     socket.on('data', (chunk) => {
       text += chunk;
-      // A tunnel stays open: its status line is the answer.
       if (/^HTTP\/1\.1 200 Connection/.test(text)) socket.destroy();
     });
     socket.on('close', () => resolve(text));
@@ -77,7 +72,6 @@ describe('the lab of a run that browses (R-046)', darwin, () => {
     }
   });
 
-  // Its probe is this test's own program. On Electron's Node (K-149) that is the repository's Electron, which the lab's sandbox does not let it load.
   test('its dev server binds and reaches only the run ports, writes only the folder, and reads no secret', { skip: !!process.versions.electron && 'the probe cannot run on the repository’s Electron' }, async () => {
     own.close();
     const probe = path.join(work, 'probe.mjs');
@@ -105,7 +99,6 @@ net.createServer((c) => c.on('error', () => undefined).end('dev')).listen(proces
     assert.match(said, /write here ok/);
     assert.match(said, /write outside EPERM/);
     assert.match(said, /read secret EPERM/);
-    // Reads stop at the working folders, as the shell's do, or the tool's output would carry the owner's files.
     assert.match(said, /read here ok/);
     assert.match(said, /read outside EPERM/);
     assert.match(said, /list home EPERM/);
@@ -134,7 +127,6 @@ process.exit(0);
     try {
       process.kill(-pid, 'SIGKILL');
     } catch {
-      // It ended with the runner.
     }
     assert.equal(answered, false);
   });
@@ -198,7 +190,6 @@ describe('the rules for the browser (R-046)', () => {
     await bench.end();
     const replies = answer as Array<{ allow: boolean }>;
     if (process.platform !== 'darwin') {
-      // No lab off macOS: the browser is refused, and WebChat has no rule for its own tool without one, so the owner decides.
       assert.deepEqual(replies.map((r) => r.allow), [false, true, false]);
       return assert.deepEqual(asked, [`mcp__webchat__dev_server ${JSON.stringify({ command: 'npm run dev' })}`]);
     }

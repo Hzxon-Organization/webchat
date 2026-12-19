@@ -1,7 +1,3 @@
-// How an ACP agent hands WebChat a turn's answer (D-135). The agent starts
-// `<this program> answer` as an MCP server with one tool, `submit_answer`, whose input is the turn's
-// JSON schema. That server runs apart from the adapter, so it passes each call to the adapter over a
-// local socket, where `fits` checks it against the schema: nothing else does for an ACP agent.
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs/promises';
 import net from 'node:net';
@@ -12,10 +8,6 @@ import { mcpInit, Peer } from './rpc.ts';
 
 type Schema = { type?: string; properties?: Record<string, Schema>; required?: string[]; items?: Schema; enum?: unknown[] };
 
-/**
- * Why `value` does not fit `schema`, or undefined when it does. It knows the keywords the plugin's
- * schemas use, and ignores the others.
- */
 export function fits(schema: Schema, value: unknown, at = 'the answer'): string | undefined {
   if (schema.enum && !schema.enum.includes(value)) return `${at}: expected one of ${schema.enum.map((v) => JSON.stringify(v)).join(', ')}`;
   const is = (type: string) => typeof value === type;
@@ -50,21 +42,14 @@ export function fits(schema: Schema, value: unknown, at = 'the answer'): string 
 /** A model fills a nullable optional with null, as Codex's does; the plugin's schemas leave it out. */
 const withoutNulls = (value: unknown) => JSON.parse(JSON.stringify(value), (_key, v: unknown) => (v === null ? undefined : v)) as unknown;
 
-/** The calls with an answer that does not fit that a turn takes before it fails. */
 const MISFITS = 3;
 
-/**
- * The adapter's end, for one agent process, which takes many turns: a socket in a folder only the
- * owner reads, and a token, which keeps two processes' servers apart. Neither is a boundary against
- * the model, which writes the answer whichever way it comes.
- */
 export async function listenForAnswers() {
   const id = randomBytes(8).toString('hex');
   const token = randomBytes(16).toString('hex');
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-answer-'));
   const address = process.platform === 'win32' ? `\\\\.\\pipe\\webchat-answer-${id}` : path.join(dir, 's');
   const connections = new Set<net.Socket>();
-  /** The turn waiting for its answer, and the schema the servers last served. */
   let turn: { schema: Schema; resolve: (answer: unknown) => void; reject: (error: Error) => void; misfits: number } | undefined;
   // An agent lists the tool when its session opens, before any turn: MCP requires an object schema, and Hermes drops a server that serves `{}`.
   let schema: Schema = { type: 'object' };
@@ -73,7 +58,6 @@ export async function listenForAnswers() {
   const server = net.createServer((socket) => {
     connections.add(socket.on('close', () => connections.delete(socket)).on('error', () => undefined));
     readline.createInterface({ input: socket }).on('line', (line) => {
-      // Read before the token: a throw here, from a line that is no call, would end the runner.
       let call: { token?: string; id: number; op?: string; arguments?: unknown };
       try {
         call = JSON.parse(line) ?? {};
@@ -109,13 +93,11 @@ export async function listenForAnswers() {
       // In the desktop app this program is the app's Electron run as Node, which only this variable makes of it (D-224).
       ...(process.versions.electron ? [{ name: 'ELECTRON_RUN_AS_NODE', value: '1' }] : []),
     ],
-    /** Waits for the answer to one turn. A turn may differ in schema from the last, so the servers are told to list their tool again. */
     ask(next: object) {
       schema = next;
       if (served !== undefined && served !== JSON.stringify(next)) for (const socket of connections) socket.write(`${JSON.stringify({ changed: true })}\n`);
       return new Promise<unknown>((resolve, reject) => (turn = { schema: next, resolve, reject, misfits: 0 }));
     },
-    /** Stops waiting, when the turn ended without an answer. */
     rest() {
       turn = undefined;
     },
@@ -129,7 +111,6 @@ export async function listenForAnswers() {
 
 const DESCRIPTION = 'Ends your turn with your answer. Call it once, with the answer as the arguments, and write no answer as text.';
 
-/** The MCP server an agent starts as `<this program> answer`, which passes its one tool to the adapter. */
 export function runAnswerServer() {
   const socket = net.connect(process.env.WEBCHAT_ANSWER_SOCKET ?? '');
   const token = process.env.WEBCHAT_ANSWER_TOKEN;

@@ -32,7 +32,6 @@ export default function accountTests(w: World) {
     await w.alice.request('DELETE', `/agents/${spare.id}`);
     await w.alice.sync();
     assert.deepEqual([w.alice.users.get(spare.id)?.deleted, w.alice.users.get(spare.id)?.agentOwner], [true, null], 'no menu offers it');
-    // Its session ends, and it cannot sign in again.
     await assert.rejects(agent.sync(), { status: 401 });
     await assert.rejects(w.alice.request('DELETE', `/agents/${spare.id}`), { status: 404 });
   });
@@ -53,7 +52,6 @@ export default function accountTests(w: World) {
   test('counts an agent online for 2 minutes after its check-in, a person for 1, on the page and in the sync fingerprint (R-066)', async () => {
     const db = await openDb(w.instance.sql);
     const seen = (id: number, ms: number) => w.instance.sql.query('UPDATE webchat.users SET last_active_at = $2 WHERE id = $1', [id, Date.now() - ms]);
-    // The fingerprint's online part names the ids, and its repositories part hashes who is online by folder.
     const parts = async () => (await db.stamp(w.alice.id)).split('.');
     const onlineIds = async () => ((await parts())[9] ?? '').split(',');
     const dto = async (id: number) => toUserDTO((await db.listUsers()).find((row) => row.id === id)!);
@@ -78,7 +76,6 @@ export default function accountTests(w: World) {
   test('a folder the agent names while a page loads the people reaches the page at its next check-in (K-70)', async () => {
     await w.alice.sync();
     const query = w.instance.sql.query;
-    // The agent's check-in lands just after the check-in's answer read the people, before it reads the fingerprint.
     w.instance.sql.query = async function <T>(this: unknown, text: string, params?: unknown[]) {
       const rows = await query.call(w.instance.sql, text, params);
       if (text.includes('FROM webchat.agent_repos r WHERE r.user_id = u.id')) {

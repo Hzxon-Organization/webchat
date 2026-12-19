@@ -5,7 +5,6 @@ import { IconButton } from '../ui/IconButton';
 import { BackIcon, PanelLeftIcon } from './icons';
 import styles from './TitleBar.module.css';
 
-/** The open view's name, as its own header shows it. */
 const viewTitle = (s: State, session?: string) => {
   const active = s.activeId === null ? undefined : s.conversations[s.activeId];
   if (s.githubOpen !== null) return `${s.projects[s.githubOpen]?.name ?? 'Team'} · Pull requests`;
@@ -16,16 +15,11 @@ const viewTitle = (s: State, session?: string) => {
   return 'WebChat';
 };
 
-// Back and Forward walk the hash history that ChatLayout's followHash writes.
 const onHistory = (change: () => void) => {
   navigation.addEventListener('currententrychange', change);
   return () => navigation.removeEventListener('currententrychange', change);
 };
 
-/**
- * The desktop app's title bar on macOS, where the window has none of its own and its traffic lights
- * sit over this bar's left end. The bar drags the window; its buttons do not.
- */
 export function TitleBar({ onToggleSide }: { onToggleSide: () => void }) {
   const { threads } = useAgentThreads();
   const root = useAppState((s) => s.agentThread);

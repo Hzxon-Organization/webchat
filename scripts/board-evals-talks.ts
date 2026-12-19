@@ -1,8 +1,3 @@
-// R-103's talks for `npm run eval:board -- --code`: conversations of several turns in a fixture
-// repository, with tools, where main already does some of what the owner asks. Each talk runs with
-// R-101's search line and without it. The brief is an own conversation's, but the turn runs in the
-// adapter's restricted setup: tools in WebChat's sandbox and none of the owner's settings, hooks,
-// CLAUDE.md or MCP servers, which would change the answers (D-210).
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -24,14 +19,10 @@ async function commit(repo: string, files: Record<string, string>, message: stri
   await git(repo, 'commit', '-qm', message);
 }
 
-// The restricted setup asks before some commands, such as `git ls-tree`, and an eval has nobody to answer: allow a
-// command, which still runs in the sandbox, so the run measures the brief, not the approvals.
 const approve = async (ask: Ask): Promise<Reply> => (ask.kind === 'execute' ? { allow: true } : { allow: false, message: 'Only commands run in this eval.' });
 
-// A search of main's contents, as R-101 asks for: a grep of the ref, not a listing or a log.
 const searchesMain = (command: string) => /\bgit\b.*\bgrep\b.*\borigin\/main\b/.test(command);
 
-// R-107: a reply with drafts leads with the owner's decision, so its first paragraph names no file.
 const leads = (reply: string) => !/\w\/[\w.-]|\.(ts|tsx|js|json|md)\b/.test(reply.trim().split(/\n\s*\n/)[0]!);
 
 export async function runTalks(harness: Harness, dir: string, model: string | undefined, jobs: number, runs: number, names: string[], boardOf: (cards: string[]) => Parameters<typeof promptBrief>[1]) {
@@ -43,13 +34,11 @@ export async function runTalks(harness: Harness, dir: string, model: string | un
   await commit(origin, BASE, 'Start the app');
   await commit(origin, MAIN, 'Tidy the code');
   const main = { ref: 'origin/main', tip: (await git(origin, 'rev-parse', 'HEAD')).stdout.trim() };
-  // The lines R-101 adds, which the run without the search leaves out.
   const search = talkRules(main).filter((line) => !talkRules().includes(line));
   const brief = (say: string, on: boolean, card?: string) => promptBrief(say, boardOf(card ? [card] : []), 'rantang/app', '', true, main).split('\n').filter((line) => on || !search.includes(line)).join('\n');
 
   type Job = { talk: (typeof TALKS)[number]; on: boolean; run: number };
   async function talk({ talk, on, run }: Job) {
-    // A clone of its own on the owner's branch, which main has moved past since.
     const work = path.join(dir, `${talk.name}-${on ? 'search' : 'none'}-${run}`);
     await promisify(execFile)('git', ['clone', '-q', origin, work]);
     await git(work, 'checkout', '-qb', 'work', 'HEAD~1');
@@ -86,7 +75,6 @@ export async function runTalks(harness: Harness, dir: string, model: string | un
   await fs.writeFile(path.join(dir, 'talks.json'), JSON.stringify(all.map((job, i) => ({ talk: job.talk.name, search: job.on, run: job.run, turns: results[i] })), null, 2));
   console.error(`The answers are in ${path.join(dir, 'talks.json')}.`);
 
-  // A hit is a turn whose reply names the file on main that does what it asks. An errored talk counts once, and its turns in no mean.
   const rows = all.flatMap((job, i) => results[i]!.map((t, n) => ({ ...t, talk: job.talk.name, n: n + 1, run: job.run, on: job.on, hit: !!t.file && t.reply.includes(t.file) })));
   const mean = (ns: number[]) => (ns.reduce((a, b) => a + b, 0) / (ns.length || 1)).toFixed(1);
   const board = boardOf([]);

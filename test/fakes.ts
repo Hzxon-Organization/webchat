@@ -1,14 +1,3 @@
-// Programs that stand in for the harnesses on a laptop. A harness is a process the plugin keeps for
-// a session, so what a test sets in the environment per turn reaches it through a file, which each
-// turn reads again (`FAKE_ENV_FILE`, written by setEnv in agent.test.ts).
-
-/**
- * Stands in for the background Claude, a `claude -p` that reads one stream-json line for each turn:
- * logs how it was run, waits at a gate when told to, commits a file like the work of a turn, and
- * prints the lines a turn ends with. A run's first turn only checks that its card holds, and commits
- * nothing (R-042). With FAKE_CLAUDE_ASK, a list of tool calls, it asks its permission prompt tool
- * before it acts, as Claude Code does, and acts only when the answer is allow.
- */
 export const FAKE_CLAUDE = `#!/bin/sh
 ":" //; case "$*" in --version*) echo "\${FAKE_CLAUDE_VERSION:-2.1.300} (Claude Code)"; exit 0;; "auth status") echo "{\\"loggedIn\\":true,\\"authMethod\\":\\"\${FAKE_CLAUDE_AUTH:-claude.ai}\\"}"; exit 0;; esac; exec node "$0" "$@"
 import { execFileSync } from 'node:child_process';
@@ -94,11 +83,6 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
 }
 `;
 
-/**
- * Stands in for \`codex app-server\`: JSON-RPC over lines, without the "jsonrpc" field, as Codex
- * speaks it. It logs each turn, and with FAKE_CODEX_ASK, a list of approval requests, it asks them
- * of its client before it answers, and logs what it was told.
- */
 export const FAKE_CODEX = `#!/bin/sh
 ":" //; case "$*" in --version*) echo "codex-cli 0.58.0"; exit 0;; "login status") echo "Logged in using ChatGPT"; [ -z "$FAKE_CODEX_SIGNED_OUT" ]; exit;; esac; exec node "$0" "$@"
 import fs from 'node:fs';

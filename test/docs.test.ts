@@ -4,8 +4,6 @@ import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import './fakeBrowser.ts';
 
-// The paths live in variables so the tools tsconfig, which has no DOM types, does not typecheck
-// the client modules. tsx still loads them.
 const clientDocs = '../client/src/docs.ts';
 const clientBoard = '../client/src/board.ts';
 const clientApi = '../client/src/api.ts';
@@ -21,7 +19,6 @@ const { store } = await import(clientStore);
 
 const doc = { id: 'doc1', conversationId: 1, locks: [] };
 const open = () => true;
-// What the server holds for each section, the device's draft, and the requests the page made.
 let server: Map<string, string>;
 let draft: string | undefined;
 let calls: string[];
@@ -35,9 +32,7 @@ beforeEach(() => {
     unlockSection: async (docId: string, section: string) => void calls.push(`unlock ${docId} ${section}`),
     docSections: async () => [...server.keys()].map((section, i) => ({ id: i + 1, section, authorId: 2, createdAt: 1, updatedAt: 1, envelope: section })),
   });
-  // Each revision's envelope names its section, which opens to the text the server holds now.
   keyring.openDoc = async (revision: { envelope: string }) => ({ text: server.get(revision.envelope)!, pos: 1 });
-  // meId is 0 until the page starts.
   keystore.getDraft = async () => (draft === undefined ? undefined : { userId: 0, text: draft });
 });
 
@@ -76,7 +71,6 @@ describe('Editing a doc section in client/src/docs.ts (R-020, D-081)', () => {
 describe('Editing sessions in client/src/docs.ts, of which a tab renews one (R-020)', () => {
   test('a closed editor that ends after a newer one took its section leaves that one the lock', async () => {
     const closed = await startEditing('doc1', 's1');
-    // The closed editor's last save lands while the newer editor still asks for the lock.
     let locked = () => {};
     api.lockSection = (docId: string, section: string) =>
       new Promise<void>((resolve) => {
@@ -102,7 +96,6 @@ describe('Editing sessions in client/src/docs.ts, of which a tab renews one (R-0
 
 describe('The docs behind a board in client/src/docs.ts (D-082)', () => {
   test('a column doc a teammate made since the last check-in takes the first card, and no second one is made', async () => {
-    // The page has not heard of the teammate's doc, whose sealed title marks it as the Roadmap.
     const listed = (id: string, createdAt: number) => ({
       id,
       conversationId: 1,
@@ -135,7 +128,6 @@ describe('The docs behind a board in client/src/docs.ts (D-082)', () => {
 
 describe('Proposals added in one go in client/src/docs.ts (D-116)', () => {
   test('each new card takes the next free number under the column lock, and one that cannot go on keeps waiting', async () => {
-    // The Decisions column holds D-3. The owner adds three waiting drafts with one press.
     const held = new Map<string, { text: string; pos: number }>([['s1', { text: '### D-3: Old\n\nStatus: Accepted.', pos: 1 }]]);
     store.set((s: object) => ({ ...s, conversations: { 1: { id: 1, type: 'channel', projectId: 10, keyId: 'k1', members: [] } } }));
     Object.assign(api, {
@@ -150,7 +142,6 @@ describe('Proposals added in one go in client/src/docs.ts (D-116)', () => {
     const draft = (title: string, after?: string, verdict = 'clear') => ({ draft: { kind: 'D', title, body: `Why ${title}.`, verdict, checked: 'Read.', ...(after && { after }) } });
     const added: string[] = [];
 
-    // A draft the check did not clear keeps waiting too, and takes no number (R-089).
     await addDrafts({ ...doc, board: 'decisions' }, [draft('First'), draft('Waits', 'A card nobody added'), draft('Clashes', undefined, 'conflict'), draft('Second')], async (item: { draft: { title: string } }, id: string) => {
       added.push(`${id} ${item.draft.title}`);
     });
@@ -160,7 +151,6 @@ describe('Proposals added in one go in client/src/docs.ts (D-116)', () => {
       [...held.values()].map((c) => c.text.split('\n')[0]),
       ['### D-3: Old', '### D-4: First', '### D-5: Second'],
     );
-    // Each number is taken under the column doc's title lock, which every add lets go.
     assert.equal(calls.filter((c) => c === 'lock doc1 title').length, 2);
     assert.equal(calls.filter((c) => c === 'unlock doc1 title').length, 2);
   });
@@ -172,7 +162,6 @@ describe('Only a card a check cleared goes on the board, in client/src/docs.ts (
     store.set((s: object) => ({ ...s, conversations: { 1: { id: 1, type: 'channel', projectId: 10, keyId: 'k1', members: [] } } }));
     Object.assign(api, { docSections: async () => [], saveSection: async (_doc: string, section: string) => void saved.push(section) });
     Object.assign(keyring, { sealingKey: async () => ({}), sealDoc: async (_key: object, _keyId: string, _head: object, content: object) => content });
-    // A Decisions column reads its sections alone; a Roadmap one would read every revision for its owners.
     const decisions = { ...doc, board: 'decisions' };
     const { cardText } = await import('../shared/board.ts');
     const { withChecked } = await import(clientBoard);
@@ -193,7 +182,6 @@ describe('Only a card a check cleared goes on the board, in client/src/docs.ts (
 
 describe('An earlier version brought back in client/src/docs.ts (the card-review decision)', () => {
   test('a Roadmap card keeps the review lines that stand, as a hand edit does', async () => {
-    // Ann owns R-5, and Dan's change request on it stands. Ann brings back versions from before it.
     const card = (status: string, review?: string) => `### R-5: Search\n\nStatus: ${status}.\n\n${review ? `${review}\n\n` : ''}Find messages.`;
     const asked = 'Review: @dan Changes requested 2026-11-13: Fix the tests.';
     const words: Array<[number, object]> = [
@@ -213,7 +201,6 @@ describe('An earlier version brought back in client/src/docs.ts (the card-review
       docWords: async () => words.map(([authorId, content], i) => ({ id: i + 1, section: 's1', authorId, createdAt: 1, updatedAt: 1, envelope: content })),
       saveSection: async (_doc: string, _section: string, envelope: { text: string }) => void saved.push(envelope.text),
     });
-    // Each revision's envelope is what it holds, and a save's envelope is what it seals.
     Object.assign(keyring, {
       openDoc: async (revision: { envelope: object }) => revision.envelope,
       sealingKey: async () => ({}),
@@ -232,8 +219,6 @@ describe('An earlier version brought back in client/src/docs.ts (the card-review
 
 describe('The section editor in client/src/components/DocView.tsx', () => {
   test('Escape while an input method composes text leaves the editor open, and Escape after it cancels', async () => {
-    // tsx compiles JSX to calls of a global React. This one keeps the editor's key handler, since
-    // nothing renders it in a page.
     const { createElement } = React;
     let keyDown = (_event: object) => {};
     Object.assign(globalThis, {

@@ -3,7 +3,6 @@ import type { Querier, Sql } from '../sql.js';
 import { type FileRow, one } from './rows.js';
 import type { Helpers } from './helpers.js';
 
-/** Counts an upload under a key of `meta`, or answers false once that count reached the limit. */
 const countUpload = async (tx: Querier, key: string, limit: number) =>
   (
     await tx.query(
@@ -17,12 +16,6 @@ const countUpload = async (tx: Querier, key: string, limit: number) =>
 export function filesQueries(sql: Sql, _helpers: Helpers) {
   return {
 
-    // Photos and files (R-005, D-123). A row stands for ciphertext in the store.
-    /**
-     * Adds an upload's row, or names the first limit it would pass. The limits are checked under a
-     * lock, so parallel uploads cannot all pass one before any of their rows exists. The person's
-     * come first, so someone over theirs takes nothing from everyone's count.
-     */
     insertFile(id: string, conversationId: number, uploaderId: number, size: number, kept = false): Promise<'context_full' | 'own_storage_full' | 'storage_full' | 'own_upload_limit' | 'upload_limit' | null> {
       return sql.transaction(async (tx) => {
         await tx.query('SELECT pg_advisory_xact_lock(7349203)');
@@ -33,7 +26,6 @@ export function filesQueries(sql: Sql, _helpers: Helpers) {
           ),
         ))!;
         if (kept) {
-          // A team's library holds at most this much, across its channels (R-091).
           const library = (await one(
             tx.query<{ total: string }>(
               `SELECT COALESCE(SUM(f.size), 0) AS total FROM webchat.files f JOIN webchat.conversations c ON c.id = f.conversation_id
@@ -60,7 +52,6 @@ export function filesQueries(sql: Sql, _helpers: Helpers) {
       });
     },
     getFile: (id: string) => one(sql.query<FileRow>('SELECT * FROM webchat.files WHERE id = $1', [id])),
-    /** Ties an upload to the message that names it. False when it is not this sender's in this chat, or is gone. */
     markFileSent: async (id: string, conversationId: number, uploaderId: number) =>
       (
         await sql.query('UPDATE webchat.files SET sent = true WHERE id = $1 AND conversation_id = $2 AND uploader_id = $3 RETURNING id', [
@@ -69,7 +60,6 @@ export function filesQueries(sql: Sql, _helpers: Helpers) {
           uploaderId,
         ])
       ).length > 0,
-    /** Files whose ciphertext goes: past their days, an upload no message followed for an hour, or of a deleted chat or account. A kept file goes only with its chat. */
     sweepableFiles: async (now: number) =>
       (
         await sql.query<{ id: string }>(

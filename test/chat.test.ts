@@ -61,7 +61,6 @@ import type {
 } from '../shared/types.ts';
 import { LIMITS, toChannelName } from '../shared/types.ts';
 
-// The server never sees how the login key was derived, so fewer PBKDF2 rounds keep tests fast.
 const KDF_ROUNDS = 1000;
 
 interface ReceivedPush {
@@ -70,10 +69,8 @@ interface ReceivedPush {
   body: Buffer;
 }
 
-/** Stands in for a browser push service such as FCM, and records what the server sends to it. */
 async function startFakePushService() {
   const received: ReceivedPush[] = [];
-  /** Paths answered 410 Gone, as for a subscription the browser ended. */
   const gone = new Set<string>();
   const server = http.createServer((req, res) => {
     const chunks: Buffer[] = [];
@@ -98,12 +95,9 @@ interface ReceivedApns {
   body: Record<string, unknown>;
 }
 
-/** Stands in for Apple's push service, which only speaks HTTP/2, and records what the server sends to it. */
 async function startFakeApns() {
   const received: ReceivedApns[] = [];
-  /** Every provider token seen, to check that one serves many pushes. */
   const authorizations: string[] = [];
-  /** An answer to give for a device token instead of 200, once or every time. */
   const failing = new Map<string, { status: number; reason: string; once: boolean }>();
   const sessions = new Set<http2.ServerHttp2Session>();
   const server = http2.createServer();
@@ -140,7 +134,6 @@ async function startFakeApns() {
   };
 }
 
-/** A browser-side push subscription: an endpoint plus the keys the payload is encrypted for. */
 function makeSubscription(endpoint: string) {
   const ecdh = crypto.createECDH('prime256v1');
   ecdh.generateKeys();
@@ -152,7 +145,6 @@ function makeSubscription(endpoint: string) {
   };
 }
 
-/** One person's browser: its cookies, account keys, and the chat keys it has opened. */
 class Client {
   cookie = '';
   cursor = 0;
@@ -173,7 +165,6 @@ class Client {
       headers: { 'content-type': 'application/json', cookie: this.cookie },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    // Like a browser, a new cookie replaces the one of the same name and leaves the others.
     for (const line of res.headers.getSetCookie()) {
       const pair = line.split(';')[0]!;
       const name = pair.slice(0, pair.indexOf('=') + 1);
@@ -234,10 +225,6 @@ class Client {
     return data;
   }
 
-  /**
-   * A fresh chat key, wrapped for each member using the public keys the server lists, for the
-   * given chat, or for a new one whose id it reserves.
-   */
   async newChatKey(
     members: Array<{ id: number; keys: PublicKeysDTO }>,
     conversationId?: number,
@@ -252,7 +239,6 @@ class Client {
     return { conversationId, keyId, wrappedKeys, raw };
   }
 
-  /** Opens this user's copy of a chat key, checking it was wrapped by the named member. */
   async openChatKey(conversation: ConversationDTO, wrapperKeys: PublicKeysDTO) {
     const key = await unwrapChatKey(
       conversation.myKey!,
@@ -275,7 +261,6 @@ class Client {
     const { keyId, key } = this.chatKeys.get(conversationId)!;
     const meta = { conversationId, senderId: this.id, urgent, clientId, kind };
     const envelope = await encryptMessage(key, keyId, this.identity!.signPrivate, meta, content);
-    // As a page does: the server ties the upload to the message, never seeing what the file is.
     const fileId = typeof content === 'object' ? content.file?.id : undefined;
     return this.request<MessageDTO & { error?: string; code?: string }>('POST', `/conversations/${conversationId}/messages`, {
       envelope,
@@ -286,7 +271,6 @@ class Client {
     });
   }
 
-  /** Reads a message with this user's current key, or, given the chat, an earlier key it links to. */
   async read(message: MessageDTO, senderKeys: PublicKeysDTO, chat?: ConversationDTO) {
     return (await this.readContent(message, senderKeys, chat)).text;
   }
@@ -299,7 +283,6 @@ class Client {
     return decryptContent(key, senderKeys.sign, { conversationId, senderId: senderId!, urgent, clientId: clientId!, kind }, message.envelope!);
   }
 
-  /** Opens an earlier key of a chat through its links, starting from this user's current key. */
   async earlierKey(chat: ConversationDTO, keyId: string) {
     let { key, keyId: newer } = this.chatKeys.get(chat.id)!;
     while (newer !== keyId) {
@@ -311,10 +294,6 @@ class Client {
     return key;
   }
 
-  /**
-   * A new key to replace a chat's current one, wrapped for the given people, with the current key
-   * inside it, made from this user's own copy as a browser makes it.
-   */
   async rotateChatKey(chat: ConversationDTO, wrapperKeys: PublicKeysDTO, members: Client[]) {
     const me = { id: this.id, identity: this.identity! };
     const previousKeyId = chat.keyId!;
@@ -327,7 +306,6 @@ class Client {
     return { ...key, link: { previousKeyId, ...link } };
   }
 
-  /** Wraps this user's copy of a channel's key for people joining its project. */
   async shareChatKey(conversation: ConversationDTO, wrapperKeys: PublicKeysDTO, recipients: Client[]) {
     const me = { id: this.id, identity: this.identity! };
     const keyId = conversation.keyId!;
@@ -342,13 +320,11 @@ class Client {
   }
 }
 
-/** Pushes go out after the send request returns, so wait until the server has sent them all (D-005). */
 async function waitForPushes<T>(received: T[], count: number): Promise<T[]> {
   await backgroundDone();
   return received.slice(0, count);
 }
 
-/** Work after a response, such as deleting files, finishes a moment later. */
 async function waitFor(done: () => boolean, timeoutMs = 3000) {
   const deadline = Date.now() + timeoutMs;
   while (!done()) {
@@ -359,7 +335,6 @@ async function waitFor(done: () => boolean, timeoutMs = 3000) {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** The member ids of a chat, in order, to compare with assert.deepEqual. */
 const memberIdsOf = (chat: ConversationDTO) => chat.members.map((m) => m.userId).sort((a, b) => a - b);
 
 describe('chat server', () => {
@@ -375,10 +350,8 @@ describe('chat server', () => {
   let weekend: ConversationDTO;
   let lab: ConversationDTO;
   let config: Config;
-  /** The self-hosted file store's folder, where the tests look at everything the storage holds. */
   const filesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'webchat-files-'));
   const keysOf = (c: Client) => c.identity!.publicKeys;
-  /** A chat as this person's next bootstrap lists it, without moving their sync cursor. */
   const viewOf = async (client: Client, conversationId: number) =>
     (await client.request<BootstrapDTO>('GET', '/bootstrap')).data.conversations.find((c) => c.id === conversationId)!;
   const viewDocs = async (client: Client) => (await client.request<BootstrapDTO>('GET', '/bootstrap')).data.docs;
@@ -386,7 +359,6 @@ describe('chat server', () => {
   before(async () => {
     pushService = await startFakePushService();
     apns = await startFakeApns();
-    // Stands in for the key Bark publishes. The fake APNs never checks the signature.
     const apnsKey = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).privateKey.export({ type: 'pkcs8', format: 'pem' });
     const silent = { info() {}, warn() {}, error() {} };
     config = {
@@ -432,17 +404,13 @@ describe('chat server', () => {
     carol = new Client(baseUrl, 'carol');
   });
 
-  // Rule 4: whatever a page loads changes the fingerprint its check-ins compare, or the page never
-  // learns of it (D-021). After each test, a change in anyone's bootstrap needs a new stamp.
   const seen = new Map<Client, { stamp: string; view: string }>();
   afterEach(async () => {
-    // A push still on its way would count in the next test.
     await backgroundDone();
     for (const client of [alice, bob, carol].filter((c) => c.cookie)) {
       const { status, data } = await client.request<BootstrapDTO>('GET', '/bootstrap');
       if (status !== 200) continue;
       const { stamp, ...rest } = data;
-      // Every check-in moves lastSeen; the stamp follows only whether someone is online.
       const view = JSON.stringify(rest, (key, value) => (key === 'lastSeen' ? undefined : value));
       const before = seen.get(client);
       if (before && before.view !== view) assert.notEqual(stamp, before.stamp, `${client.username} sees a change the stamp misses`);
@@ -536,7 +504,6 @@ describe('chat server', () => {
     assert.equal((await laptop.login()).status, 200);
     assert.equal((await erinWith(laptop.cookie).register()).status, 403, 'signing in marks the device too');
 
-    // A browser signed in from before this rule has only the session cookie. Signing out marks it.
     const oldSession = erinWith(laptop.cookie.split('; ').find((c) => c.startsWith('webchat_sid='))!);
     assert.equal((await oldSession.request('POST', '/auth/logout')).status, 204);
     assert.equal((await oldSession.register()).status, 403);
@@ -578,7 +545,6 @@ describe('chat server', () => {
 
   test('a subscription web-push cannot encrypt for is deleted, and pushes go on', async () => {
     const good = makeSubscription(`http://${pushService.host}/bob-good`);
-    // 65 bytes, so the size check passes, but not a point on the curve, so web-push throws.
     const broken = {
       endpoint: `http://${pushService.host}/bob-broken`,
       keys: { p256dh: Buffer.alloc(65, 4).toString('base64url'), auth: crypto.randomBytes(16).toString('base64url') },
@@ -601,11 +567,9 @@ describe('chat server', () => {
       (await instance.sql.query<{ user_id: number }>('SELECT user_id FROM webchat.push_subscriptions WHERE endpoint = $1', [browser.json.endpoint]))[0]?.user_id;
     assert.equal((await bob.request('POST', '/push/subscribe', browser.json)).status, 204);
     const forged = makeSubscription(browser.json.endpoint);
-    // Refused, so the page makes a new subscription instead of believing it has one.
     const refused = await carol.request<{ code?: string }>('POST', '/push/subscribe', forged.json);
     assert.deepEqual([refused.status, refused.data.code], [409, 'endpoint_taken']);
     assert.equal(await ownerOf(), bob.id, 'knowing the endpoint is not enough');
-    // The same browser signed in to another account sends the same subscription.
     assert.equal((await carol.request('POST', '/push/subscribe', browser.json)).status, 204);
     assert.equal(await ownerOf(), carol.id);
     await carol.request('POST', '/push/unsubscribe', { endpoint: browser.json.endpoint });
@@ -613,7 +577,6 @@ describe('chat server', () => {
 
   test('a sync with nothing new answers "unchanged"', async () => {
     await bob.bootstrap();
-    // The first check-in brings Bob online, which is itself a change.
     assert.equal((await bob.sync(true)).changed, true);
     assert.equal((await bob.sync(true)).changed, false);
   });
@@ -764,8 +727,6 @@ describe('chat server', () => {
     assert.equal(reaction.kind, 'reaction', 'the service worker shows no notification for this kind');
     assert.equal(reaction.messageId, null);
     assert.equal(reaction.envelope, null);
-    // The server can think Bob is looking after his laptop slept, so the push can reach a browser
-    // nobody looks at. It must not replace the chat's message notification there.
     assert.notEqual(reaction.tag, message.tag);
   });
 
@@ -786,7 +747,6 @@ describe('chat server', () => {
     const payload = phone.decrypt(phonePush.body);
     assert.equal(payload.title, 'URGENT from Alice');
     assert.equal(payload.body, '');
-    // "urgent" is left out: the field name and the tag carry it.
     const serialized = JSON.stringify(payload);
     for (const part of [text, 'Call', 'back']) assert.ok(!serialized.includes(part), `no "${part}" in the push`);
     const { key } = bob.chatKeys.get(directChat.id)!;
@@ -825,7 +785,6 @@ describe('chat server', () => {
     const pushes = await waitForPushes(pushService.received, 3);
     assert.deepEqual(pushes.map((p) => p.path).sort(), ['/bob-laptop', '/bob-phone', '/bob-phone-2']);
 
-    // While Bob looks, a muted message only wakes his tab, as a reaction does.
     const tab = makeSubscription(`http://${pushService.host}/bob-muted-tab`);
     assert.equal((await bob.request('POST', '/push/subscribe', tab.json)).status, 204);
     await bob.sync(true, tab.json.endpoint);
@@ -851,7 +810,6 @@ describe('chat server', () => {
     pushService.received.length = 0;
     const text = 'Plain text that must never leave the device. '.repeat(LIMITS.messageLength).slice(0, LIMITS.messageLength);
     await alice.send(directChat.id, text);
-    // The suite spends nearly all of Alice's 30 sends per 10 seconds; give this one back.
     await instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
     const pushes = await waitForPushes(pushService.received, 4);
     const payload = watch.decrypt(pushes.find((p) => p.path === '/bob-watch')!.body);
@@ -882,7 +840,6 @@ describe('chat server', () => {
     const payload = asked.decrypt(pushes.find((p) => p.path === '/bob-note')!.body);
     const serialized = JSON.stringify(payload);
     assert.ok(Buffer.byteLength(serialized) <= 3000);
-    // The envelope is base64url, so a part as short as the card's id could show up in it by chance.
     for (const part of [title, 'doc-secret', 'section-secret', 'ready']) assert.ok(!serialized.includes(part), `no "${part}" in the push`);
     await bob.request('POST', '/push/unsubscribe', { endpoint: asked.json.endpoint });
     await carol.request('POST', '/push/unsubscribe', { endpoint: elsewhere.json.endpoint });
@@ -912,7 +869,6 @@ describe('chat server', () => {
     const event = res.messages.find((m) => m.id === sent.data.id)!;
     assert.deepEqual((await bob.readContent(event, keysOf(alice))).board, claims.board);
     await bob.request('POST', '/push/unsubscribe', { endpoint: phone.json.endpoint });
-    // The migration tests below run migration 8 again, whose kind check knows no sync.
     await instance.sql.query('DELETE FROM webchat.messages WHERE id = $1', [sent.data.id]);
   });
 
@@ -956,7 +912,6 @@ describe('chat server', () => {
   });
 
   test('a subscription the push service reports gone is deleted at the next push', async () => {
-    // A browser whose session expired ends its subscription without telling the server (K-18).
     const expired = makeSubscription(`http://${pushService.host}/bob-expired`);
     assert.equal((await bob.request('POST', '/push/subscribe', expired.json)).status, 204);
     pushService.gone.add('/bob-expired');
@@ -1093,8 +1048,6 @@ describe('chat server', () => {
     assert.ok(carolView.changed);
     assert.ok(!carolView.conversations.some((c) => c.id === weekend.id));
 
-    // Carol keeps the key she had. It does not open what is sent next, and the database holds no
-    // copy of the new key for her.
     const after = await alice.send(weekend.id, 'Carol is out, so: dinner at 8');
     assert.equal(after.status, 201);
     assert.equal(after.data.envelope!.kid, key.keyId);
@@ -1163,7 +1116,6 @@ describe('chat server', () => {
     assert.equal(chat.myKey!.wrappedBy, bob.id);
     await carol.openChatKey(chat, keysOf(bob));
     const history = await carol.request<MessageDTO[]>('GET', `/conversations/${weekend.id}/messages`);
-    // Sent before the new key that came with her removal, so it opens through the link.
     assert.equal(await carol.read(history.data[0]!, keysOf(alice), chat), 'Dinner at 7?');
   });
 
@@ -1199,13 +1151,11 @@ describe('chat server', () => {
     assert.equal((await carol.request('POST', `/conversations/${lab.id}/leave`)).status, 204);
     assert.equal((await carol.request('GET', `/conversations/${lab.id}/messages`)).status, 404);
 
-    // Carol holds the current key, so nothing new is sent with it.
     const [aliceWaiting, bobWaiting] = [await viewOf(alice, lab.id), await viewOf(bob, lab.id)];
     assert.equal(bobWaiting.needsNewKey, true);
     assert.deepEqual(memberIdsOf(bobWaiting), [alice.id, bob.id]);
     assert.equal((await alice.send(lab.id, 'Are we still three?')).data.code, 'needs_new_key');
 
-    // Bob's browser replaces it. A key for the wrong people, or one that skips the current key, is refused.
     const path = `/conversations/${lab.id}/key`;
     const withCarol = await bob.request<{ code?: string }>('PUT', path, await bob.rotateChatKey(bobWaiting, keysOf(alice), [alice, bob, carol]));
     assert.equal(withCarol.data.code, 'stale_key');
@@ -1322,7 +1272,6 @@ describe('chat server', () => {
     });
 
     test('someone removed after the membership check cannot add a channel', async () => {
-      // The route checked Carol while she was a member; the lock is where the removal shows.
       const key = await carol.newChatKey([alice, bob].map((c) => ({ id: c.id, keys: keysOf(c) })));
       assert.equal(await (await openDb(instance.sql)).createChannel(project.id, 'late', carol.id, key), 'stale');
     });
@@ -1415,7 +1364,6 @@ describe('chat server', () => {
       const received = bobView.messages.find((m) => m.id === reply.data.id)!;
       assert.deepEqual(await bob.readContent(received, keysOf(carol)), { text: 'I can take the slides', replyTo });
 
-      // Turning a reaction into a message would show its sender saying something they never said.
       await instance.sql.query("UPDATE webchat.messages SET kind = 'message' WHERE id = $1", [reaction.data.id]);
       const page = await carol.request<MessageDTO[]>('GET', `/conversations/${general.id}/messages`);
       await assert.rejects(carol.readContent(page.data.find((m) => m.id === reaction.data.id)!, keysOf(alice)), /bad signature/);
@@ -1449,7 +1397,6 @@ describe('chat server', () => {
       assert.deepEqual((await bob.readContent(received, keysOf(carol))).pull, pull);
     });
 
-    /** A new key for each channel, made from Alice's copies, wrapped for the given people. */
     const rotateChannelKeys = async (members: Client[]) =>
       Promise.all([general, design].map(async (channel) => alice.rotateChatKey(await viewOf(alice, channel.id), keysOf(alice), members)));
 
@@ -1478,13 +1425,11 @@ describe('chat server', () => {
       assert.ok(!bobView.projects.some((p) => p.id === project.id));
       assert.ok(!bobView.conversations.some((c) => c.projectId === project.id));
 
-      // Bob keeps every key he was given. None of them opens what Alice sends next.
       await alice.openChatKey(await viewOf(alice, general.id), keysOf(alice));
       const next = await alice.send(general.id, 'Bob moved to another team');
       assert.equal(next.status, 201);
       await assert.rejects(bob.read(next.data, keysOf(alice)), /decryption failed/);
 
-      // Carol gets the new keys from Alice, and the history from before comes inside them.
       const res = await carol.sync(true);
       assert.ok(res.changed);
       for (const channel of [general, design]) {
@@ -1613,7 +1558,6 @@ describe('chat server', () => {
     const goals = crypto.randomBytes(8).toString('base64url');
     const plan = 'Requirement: the export works offline';
 
-    /** A revision as this person's browser seals it for the doc's chat. */
     const seal = (client: Client, section: string, content: DocContent) => {
       const { keyId, key } = client.chatKeys.get(general.id)!;
       const meta = { conversationId: general.id, authorId: client.id, docId: id, section };
@@ -1757,9 +1701,6 @@ describe('chat server', () => {
     });
   });
 
-  // Its own group, sent by carol, so that other tests' sends to the direct chat do not have to be
-  // listed here, and alice's send limit (30 per 10 seconds) is left to them (D-076). Deleted at the
-  // end, so later tests see the groups they expect.
   test('message history pages backwards', async () => {
     const key = await carol.newChatKey([alice, bob, carol].map((c) => ({ id: c.id, keys: keysOf(c) })));
     const paging = await carol.request<ConversationDTO>('POST', '/conversations/group', { title: 'Paging', memberIds: [alice.id, bob.id], key });
@@ -1775,7 +1716,6 @@ describe('chat server', () => {
     assert.equal((await carol.request('DELETE', `/conversations/${paging.data.id}`)).status, 204);
   });
 
-  // Alerts for iPhones without Web Push, through the Bark app (R-018).
   let bobServerUrl = '';
   let bobPhoneToken = '';
   let bobBarkKey = '';
@@ -1799,7 +1739,6 @@ describe('chat server', () => {
     assert.equal(registered.data.device_token, bobPhoneToken);
     assert.equal(registered.data.key, registered.data.device_key);
     bobBarkKey = registered.data.key;
-    // The app registers again on every launch, with the key it was given: same phone, same key.
     const again = (await (await fetch(`${bobServerUrl}/register?devicetoken=${bobPhoneToken}&key=${bobBarkKey}`)).json()) as Registered;
     assert.equal(again.data.key, bobBarkKey);
     assert.deepEqual(
@@ -1888,7 +1827,6 @@ describe('chat server', () => {
     assert.equal((push!.body.aps as { alert: { body: string } }).alert.body, 'New message');
     const iv = push!.body.iv as string;
     assert.equal(iv.length, 12);
-    // Decrypt as Bark does: AES-256-GCM, the key and IV as text, the tag after the ciphertext.
     const data = Buffer.from(push!.body.ciphertext as string, 'base64');
     const decipher = crypto.createDecipheriv('aes-256-gcm', Buffer.from(key, 'utf8'), Buffer.from(iv, 'utf8'));
     decipher.setAuthTag(data.subarray(data.length - 16));
@@ -1929,7 +1867,6 @@ describe('chat server', () => {
     const older = ((await (await register('cd'.repeat(32))).json()) as Registered).data.key;
     await sleep(5);
     await register('ef'.repeat(32));
-    // Such as a backup of the older install restored on the phone that made the newer one.
     const restored = await register('ef'.repeat(32), older);
     assert.equal(restored.status, 200);
     assert.equal(((await restored.json()) as Registered).data.key, older);
@@ -1953,7 +1890,6 @@ describe('chat server', () => {
   });
 
   test('an account from before encryption upgrades once, then signs in with a login key', async () => {
-    // Simulate an old account: its hash covers the raw password and it has no keys.
     const dave = new Client(baseUrl, 'dave', 'old password 123');
     await instance.sql.query(
       `INSERT INTO webchat.users (username, display_name, password_hash, created_at, auth_version)
@@ -1966,7 +1902,6 @@ describe('chat server', () => {
     assert.equal(first.status, 409);
     assert.equal(first.data.code, 'upgrade_required');
 
-    // Before Dave has keys, nobody can start an encrypted chat with him.
     const blocked = await alice.request<{ code?: string }>('POST', '/conversations/direct', {
       userId: daveId,
       key: await alice.newChatKey([{ id: alice.id, keys: keysOf(alice) }]),
@@ -2069,7 +2004,6 @@ describe('chat server', () => {
         await instance.sql.query('INSERT INTO webchat.members (conversation_id, user_id, joined_at) VALUES ($1, $2, $3)', [id, user.id, now]);
       }
       const members = [alice, bob, carol].map((c) => ({ id: c.id, keys: keysOf(c) }));
-      // Alice removes Carol right after the key route has read the members, before it stores the key.
       const query = instance.sql.query;
       let removal: Promise<{ status: number }> | undefined;
       instance.sql.query = async <T,>(text: string, params?: unknown[]) => {
@@ -2140,7 +2074,6 @@ describe('chat server', () => {
 
   test('a check-in stops before its messages pass 4.5 MB, and the next ones bring the rest (D-123)', async () => {
     await bob.bootstrap();
-    // As big as an agent's messages may be, and older than the overlap, so later check-ins leave them out.
     const envelope = JSON.stringify({ ct: 'x'.repeat(LIMITS.docCiphertextLength) });
     const ids = (
       await instance.sql.query<{ id: number }>(
@@ -2174,7 +2107,6 @@ describe('chat server', () => {
       alice.id,
       now,
     ]);
-    // Carol passed the route's membership check before the owner removed her; the lock catches it.
     assert.equal(await db.addProjectMembers(projectId, carol.id, [bob.id], []), 'stale');
   });
 
@@ -2191,7 +2123,6 @@ describe('chat server', () => {
     }
     assert.equal(await db.leaveGroup(id, carol.id), true);
     const next = () => ({ keyId: newKeyId(), wrappedKeys: [alice, bob].map((c) => ({ userId: c.id, iv: 'iv', data: 'copy' })), link: { previousKeyId: keyId, iv: 'iv', data: 'link' } });
-    // Carol's key passed the route's membership check before her leave committed; the lock catches it.
     assert.equal(await db.replaceConversationKey(id, carol.id, next()), false);
     assert.equal((await db.conversationKey(id)).needs_new_key, true, 'the chat waits for a member who stays');
     assert.equal(await db.replaceConversationKey(id, bob.id, next()), true);
@@ -2218,13 +2149,11 @@ describe('chat server', () => {
       }
       return id;
     };
-    // Alice hands each to Bob while her removal of Bob, past the route's owner check, waits for the lock.
     assert.equal(await db.handOverProject(projectId, alice.id, bob.id), true);
     assert.equal(await db.removeProjectMember(projectId, alice.id, bob.id, []), 'stale');
     const owned = await group(alice.id);
     assert.equal(await db.handOverGroup(owned, alice.id, bob.id), true);
     assert.equal(await db.removeGroupMember(owned, alice.id, bob.id, null), false);
-    // In a group with no owner, anyone in it removes people, but only while they are in it.
     const open = await group(null);
     assert.equal(await db.removeGroupMember(open, alice.id, carol.id, null), true);
     assert.equal(await db.removeGroupMember(open, carol.id, bob.id, null), false);
@@ -2239,7 +2168,6 @@ describe('chat server', () => {
     for (const user of [alice, carol]) {
       await instance.sql.query('INSERT INTO webchat.members (conversation_id, user_id, joined_at) VALUES ($1, $2, $3)', [id, user.id, now]);
     }
-    // The owner removes Carol right after her add commits, before the route reads the group back for her.
     const transaction = instance.sql.transaction;
     instance.sql.transaction = async <T,>(work: (tx: Querier) => Promise<T>) => {
       instance.sql.transaction = transaction;
@@ -2295,7 +2223,6 @@ describe('chat server', () => {
     assert.equal((await frank.login()).status, 401, 'nobody signs in to a deleted account');
     assert.equal((await frank.register()).status, 201, 'the name is free again, and so is the device');
 
-    // Bob stays in the group and the project, which need new keys. Alice's direct chat is gone.
     const bobView = (await bob.request<BootstrapDTO>('GET', '/bootstrap')).data;
     const studyLeft = bobView.conversations.find((c) => c.id === study.data.id)!;
     assert.deepEqual(memberIdsOf(studyLeft), [bob.id]);
@@ -2322,7 +2249,6 @@ describe('chat server', () => {
     assert.equal((await hana.request('DELETE', '/auth/account')).status, 204);
     assert.notEqual(await db.stamp(alice.id), before, 'a page that shares no chat with the account still learns it is gone');
 
-    // Hana wrapped every copy of the group's key and signed her message: opening either needs her public keys.
     const bobView = (await bob.request<BootstrapDTO>('GET', '/bootstrap')).data;
     const listed = bobView.users.find((u) => u.id === hana.id)!.keys;
     assert.deepEqual(listed, keysOf(hana));
@@ -2337,14 +2263,12 @@ describe('chat server', () => {
   test('an agent owns no project or group, so its owner can always remove it (D-114)', async () => {
     const otto = new Client(baseUrl, 'otto');
     assert.equal((await otto.register()).status, 201);
-    // To the server an agent is an account with an owner, which pairing makes.
     await instance.sql.query('UPDATE webchat.users SET agent_owner = $2 WHERE id = $1', [otto.id, alice.id]);
     const keyFor = (conversationId?: number) => otto.newChatKey([otto, alice].map((c) => ({ id: c.id, keys: keysOf(c) })), conversationId);
     const project = await otto.request<{ code?: string }>('POST', '/projects', { name: 'Robots', memberIds: [alice.id], key: await keyFor() });
     assert.deepEqual([project.status, project.data.code], [403, 'agent_owner']);
     const group = await otto.request<{ code?: string }>('POST', '/conversations/group', { title: 'Robots', memberIds: [alice.id], key: await keyFor() });
     assert.deepEqual([group.status, group.data.code], [403, 'agent_owner']);
-    // A group from before encryption and owners is owned by whoever sets its first key, unless that is an agent.
     const now = Date.now();
     const [{ id }] = (await instance.sql.query<{ id: number }>(
       `INSERT INTO webchat.conversations (type, title, created_at, updated_at) VALUES ('group', 'Old robots', $1, $1) RETURNING id`,
@@ -2360,7 +2284,6 @@ describe('chat server', () => {
     await instance.sql.query('DELETE FROM webchat.conversations WHERE id = $1', [id]);
   });
 
-  /** Encrypts a file as a page does and uploads the ciphertext to the address the server gives. */
   async function upload(client: Client, conversationId: number, plain: Uint8Array<ArrayBuffer>, keep?: true) {
     const sealed = await encryptFile(plain);
     const target = await client.request<UploadDTO & { error?: string }>('POST', `/conversations/${conversationId}/files`, {
@@ -2372,7 +2295,6 @@ describe('chat server', () => {
     assert.equal(put.status, 204);
     return { id: target.data.id, key: sealed.key, data: sealed.data };
   }
-  /** Everything the file store holds, as one buffer to search. */
   const stored = () => Buffer.concat(fs.readdirSync(filesDir).map((f) => fs.readFileSync(path.join(filesDir, f))));
   const isStored = (id: string) => fs.existsSync(path.join(filesDir, id));
   const daysAgo = (days: number) => Date.now() - days * 24 * 3_600_000;
@@ -2448,7 +2370,6 @@ describe('chat server', () => {
     assert.ok(history.data.some((m) => m.id === sent.data.id), 'the message stays');
   });
 
-  /** Charges stored bytes to someone, as a file of theirs would, and returns a function that takes it back. */
   async function charge(uploader: Client, size: number) {
     const id = crypto.randomBytes(16).toString('base64url');
     await instance.sql.query('INSERT INTO webchat.files (id, conversation_id, uploader_id, size, created_at, sent) VALUES ($1, $2, $3, $4, $5, true)', [
@@ -2474,7 +2395,6 @@ describe('chat server', () => {
     assert.deepEqual([monthly.status, monthly.data.code], [429, 'upload_limit']);
     await setCount(month(), before);
 
-    // Bob's share is full too, but Alice asks: the server's pool is what stops her.
     const takeBack = await charge(bob, LIMITS.storedBytes - 99);
     const full = await askUpload(alice);
     assert.deepEqual([full.status, full.data.code], [507, 'storage_full']);
@@ -2506,9 +2426,7 @@ describe('chat server', () => {
 
   test('parallel uploads cannot pass a storage limit together (D-123)', async () => {
     const [{ total }] = await instance.sql.query<{ total: string }>('SELECT COALESCE(SUM(size), 0) AS total FROM webchat.files WHERE uploader_id = $1', [alice.id]);
-    // Room for one more 100-byte upload, not two.
     const takeBack = await charge(alice, LIMITS.storedBytesPerPerson - Number(total) - 150);
-    // Each query waits a turn of the event loop, as over the network to Postgres, so the requests interleave.
     const query = instance.sql.query;
     instance.sql.query = async <T>(text: string, params?: unknown[]) => {
       await new Promise((resolve) => setImmediate(resolve));
@@ -2556,7 +2474,6 @@ describe('chat server', () => {
     assert.ok(isStored(kept.id), 'no message names it, and it is a month old, yet the sweep keeps it');
     assert.equal((await bob.request('GET', `/files/${kept.id}`)).status, 200, 'and it never expires');
 
-    // The team's space counts every kept file of its channels; others' files and other teams' do not.
     await instance.sql.query('UPDATE webchat.files SET size = $1 WHERE id = $2', [LIMITS.contextBytes - 50, kept.id]);
     const full = await bob.request<{ code?: string }>('POST', `/conversations/${team.id}/files`, { size: 100, keep: true });
     assert.deepEqual([full.status, full.data.code], [507, 'context_full']);

@@ -54,7 +54,6 @@
     margin-top: 8px;
   }
 
-  /* An opened card's next step: one primary button and what it does. */
   .next {
     display: flex;
     flex-wrap: wrap;
@@ -69,7 +68,6 @@
     font-size: 13px;
   }
 
-  /* The agent's check, apart from the card's own text. */
   .check {
     margin: 16px 0 0;
     padding: 12px 14px;

@@ -1,5 +1,3 @@
-/* base.css sets `.btn-icon` after `.btn-primary`, so its muted color and grey hover would win on a
-   primary icon button. The doubled class outranks both. */
 @layer app {
   .primary.primary {
     color: var(--on-accent);

@@ -20,11 +20,6 @@ import {
 } from '../shared/e2ee.ts';
 import type { EnvelopeDTO } from '../shared/types.ts';
 
-// One SHA-256 per file under server/migrations/, in order, over the SQL without its comments and
-// spacing, so a comment can change and the SQL cannot. A migration that has reached main never changes (D-010):
-// each ran once on every database, so an edit, a reorder or a removal fails here. To accept a new
-// migration, run the test and append the line it prints. Replace a line only for a migration that
-// has not reached main yet.
 const FROZEN_MIGRATIONS = [
   'd2372ecfb052c955a548a4885b3fc376c6d42eb156acf23de7545f7d0d8db304',
   'ea10acb5ed675abaa57915eaf12ee33b5150729dbebaa1e2062de045833f28b4',
@@ -57,13 +52,9 @@ const FROZEN_MIGRATIONS = [
   '66cd731ef4903264160a34482564c4c7eba426ff222da935590c61dd15b86c1c',
 ];
 
-/** The same field with another value of its kind, as a server could put it. */
 const changed = (value: unknown) =>
   typeof value === 'number' ? value + 1 : typeof value === 'boolean' ? !value : value === 'reaction' ? 'sync' : `${value}x`;
 
-// The rules in AGENTS.md "Rules that must hold" that a test can state (D-091). The chat tests
-// check rule 4's fingerprint, rule 5 and rule 7, the push payload, the rings tests rule 4's
-// stream, and the GitHub tests rule 8, the token.
 describe('The rules that must hold', () => {
   test('rule 3: migrations only grow at the end (D-010)', () => {
     const sqlOf = (migration: string) => migration.replace(/--.*$/gm, '').replace(/\s+/g, ' ').trim();
@@ -88,7 +79,6 @@ describe('The rules that must hold', () => {
     const author = await importIdentity(await createIdentity());
     const key = await importChatKey(newChatKeyBytes());
     const keyId = newKeyId();
-    // Required, so a new header field fails typecheck until it is listed here and so checked.
     const message: Required<MessageMeta> = { conversationId: 4, senderId: 7, urgent: true, clientId: 'c1', kind: 'reaction' };
     const doc: Required<DocMeta> = { conversationId: 4, authorId: 7, docId: 'd1', section: 's1' };
     const sign = author.publicKeys.sign;
@@ -115,7 +105,6 @@ describe('The rules that must hold', () => {
       for (const name of (await readdir(root, { recursive: true })).filter((n) => n.endsWith('.ts'))) {
         const lines = (await readFile(new URL(name, root), 'utf8')).split('\n');
         lines.forEach((line, i) => {
-          // Comments may say "req.query" to explain why it is not used.
           if (/\breq\.query\b/.test(line) && !/^\s*(\/\/|\/?\*)/.test(line)) hits.push(`${dir}/${name}:${i + 1}`);
         });
       }

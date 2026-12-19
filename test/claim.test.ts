@@ -1,4 +1,3 @@
-// Two claims of one item seconds apart: the remote's tag refuses the second (K-75).
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
@@ -13,7 +12,6 @@ const SCRIPT = path.resolve('scripts/claim.sh');
 const GIT = ['-c', 'user.name=Alice', '-c', 'user.email=alice@example.com'];
 const ALICE = { GIT_AUTHOR_NAME: 'Alice', GIT_AUTHOR_EMAIL: 'alice@example.com', GIT_COMMITTER_NAME: 'Alice', GIT_COMMITTER_EMAIL: 'alice@example.com' };
 
-/** A `gh` that lists no pull request until both claims have asked, as when GitHub has not indexed either draft yet. */
 const FAKE_GH = `#!/bin/sh
 if [ "$1 $2" = "pr list" ]; then
   : > "$FAKE_GH_DIR/listed-$$"
@@ -25,7 +23,6 @@ elif [ "$1 $2" = "pr create" ]; then
 fi
 `;
 
-/** A `gh` with 31 open pull requests, the oldest naming K-14, which lists the newest 30 unless `--limit` asks for more, as GitHub's does. */
 const OLD_CLAIM_GH = `#!/bin/sh
 [ "$1 $2" = "pr list" ] || exit 0
 limit=30
@@ -89,14 +86,12 @@ describe('claiming an item that another claim takes at the same time', () => {
   test("of two agents' claims of one card, exactly one gets it, and the other names the first", async () => {
     const tip = await sh('git', ['--git-dir', origin, 'rev-parse', 'main']).then((r) => r.stdout.trim());
     const claim = (name: string) => new Keep({ dataDir: path.join(root, `data-${name}`) }).claim('acme/app', 'K-7', `agent/k-7-${name}`, tip);
-    // Each laptop has its own clone, so each needs the commit first.
     await Promise.all(['a', 'b'].map((name) => new Keep({ dataDir: path.join(root, `data-${name}`) }).fetch('acme/app')));
     const results = await Promise.allSettled([claim('a'), claim('b')]);
     assert.deepEqual(results.map((r) => r.status).sort(), ['fulfilled', 'rejected']);
     const lost = results.find((r): r is PromiseRejectedResult => r.status === 'rejected')!;
     const winner = results[0]!.status === 'fulfilled' ? 'a' : 'b';
     assert.match(String(lost.reason), new RegExp(`K-7 is already claimed: Claim K-7 for agent/k-7-${winner}`));
-    // The tag goes when the claim does, which frees the card.
     await new Keep({ dataDir: path.join(root, `data-${winner}`) }).release('acme/app', 'K-7');
     assert.equal(await sh('git', ['--git-dir', origin, 'tag', '-l', 'claim/K-7']).then((r) => r.stdout.trim()), '');
     await claim('b');
@@ -116,7 +111,6 @@ describe('claiming an item that another claim takes at the same time', () => {
   });
 
   test('an item with a row in docs/roadmap-done.md is refused, though its entry is still in docs/roadmap.md (K-158)', async () => {
-    // On main, so a claim that missed the table stops at the branch check, before GitHub.
     const dir = path.join(root, 'done');
     await sh('git', ['clone', '-q', origin, dir]);
     await fs.appendFile(path.join(dir, 'docs/roadmap.md'), '\n### K-3: Sums add up\n\nStatus: In review.\n');

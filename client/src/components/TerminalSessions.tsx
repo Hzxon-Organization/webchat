@@ -1,6 +1,3 @@
-// The sessions the user's terminal started in a connected folder, which they go on with here (R-072).
-// The agent lists them only for a harness that runs in the user's own setup, where it can resume
-// one in that folder. Titles are the harness's own text, shown as plain text.
 import { useState } from 'react';
 import type { ProjectDTO, UserDTO } from '../../../shared/types';
 import { useAgentChat } from '../agents';
@@ -13,7 +10,6 @@ import styles from './Agents.module.css';
 export function TerminalSessions({ agent, project, repo }: { agent: UserDTO; project?: ProjectDTO; repo: string }) {
   const chat = useAgentChat(agent);
   const [asked, setAsked] = useState<string>();
-  // Only the answer to this pane's ask, for the repository it named.
   const answer = useAppState((s) =>
     asked && chat ? s.messages[chat.id]?.findLast((m) => m.senderId === agent.id && m.sessionList?.to === asked)?.sessionList : undefined,
   );

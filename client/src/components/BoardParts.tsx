@@ -1,23 +1,15 @@
-// The board's parts: tinted lanes of white cards, the same lanes as groups of rows, a lane's menu,
-// and a proposal's face. Each takes plain values; BoardView fills them from the board's docs.
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type SVGProps } from 'react';
 import { createPortal } from 'react-dom';
 import { initials } from './Avatar';
 import { CloseIcon, FileIcon, PlusIcon, PullRequestIcon } from './icons';
 import type { Tone } from './PullTags';
 
-/** A person as a card shows them: their name, and the number their avatar's color follows. */
 export type Person = { name: string; seed: number };
-/** Where a card stands, which picks its lane's icon. */
 export type LaneKind = 'idea' | 'ready' | 'running' | 'review' | 'done' | 'dropped';
-/** A state chip: only the agent's question and a failure are colored, the rest are muted. */
 export type Chip = { tone: Tone; label: string };
-/** A card's pull request: a draft while it runs, ready for review, or merged. */
 export type PullMark = { number: number; state: 'draft' | 'review' | 'merged'; href?: string; repo?: string };
-/** A menu's entry: a heading over a group, a choice, or null for a line between groups. */
 export type MenuEntry = { heading: string } | { label: string; isChecked?: boolean; onSelect: () => void } | null;
 
-// The width of the narrow layout in styles.css, where the board shows one lane and the peek fills the screen.
 const narrow = matchMedia('(max-width: 760px)');
 const onNarrow = (changed: () => void) => {
   narrow.addEventListener('change', changed);
@@ -60,7 +52,6 @@ const LANE_ICONS: Record<LaneKind, ReactNode> = {
   ),
 };
 
-/** A lane's state as a small circle: dashed for an idea, filling as the work goes, a check when done. */
 export const LaneIcon = ({ kind }: { kind: LaneKind }) => (
   <span className={`lane-icon is-${kind}`}>
     <Svg>{LANE_ICONS[kind]}</Svg>
@@ -93,8 +84,6 @@ const CheckIcon = () => (
 );
 
 const PULL_TITLES = { draft: 'Draft', review: 'Ready for review', merged: 'Merged' };
-/** A pull request's mark and number: dashed while a draft, solid in review, in the success color once merged. */
-/** `title` follows the number, as the peek's facts name it. */
 export function PullNumber({ pull, title }: { pull: PullMark; title?: string }) {
   const icon = (
     <span className={`pull-mark is-${pull.state}`} title={PULL_TITLES[pull.state]}>
@@ -124,13 +113,10 @@ export function PullNumber({ pull, title }: { pull: PullMark; title?: string }) 
   );
 }
 
-/** A state chip, such as "Asking you". */
 export const StateChip = ({ chip }: { chip: Chip }) => <span className={`board-chip is-${chip.tone}`}>{chip.label}</span>;
 
-// A person's face on the board: their initials in a soft tint, in the order of Avatar's tones, so a person wears one tint everywhere.
 const TINTS = ['accent', 'ok', 'warn', 'muted'];
 
-/** A person as a round face with their initials, as the board, its header and the peek's facts show them. */
 export const Face = ({ person, size = 22 }: { person: Person; size?: number }) => (
   <span
     className={`board-face is-${TINTS[person.seed % TINTS.length]}`}
@@ -143,7 +129,6 @@ export const Face = ({ person, size = 22 }: { person: Person; size?: number }) =
   </span>
 );
 
-/** A card's owner, or a dashed circle for a card nobody owns yet. */
 const Owner = ({ owner }: { owner: Person | null }) =>
   owner ? (
     <Face person={owner} />
@@ -151,21 +136,17 @@ const Owner = ({ owner }: { owner: Person | null }) =>
     <span className="board-no-owner" role="img" title="No owner" aria-label="No owner" />
   );
 
-/** A menu that floats under its button, the anchor; at phone width it is a sheet from the bottom.
- * Without an anchor it shows in place, which only the phone's sheets do. */
 export function BoardMenu({ label, entries, anchor, onClose }: { label: string; entries: MenuEntry[]; anchor?: HTMLElement | null; onClose: () => void }) {
   const first = entries.findIndex((e) => e && !('heading' in e));
   const menu = useRef<HTMLDivElement>(null);
   const phone = useNarrow();
   // Safari does not focus a clicked button, so the anchor, when there is one, is the opener.
   const [opener] = useState(() => anchor ?? (document.activeElement as HTMLElement | null));
-  // The trigger has the focus back before a choice runs, so a dialog it opens returns there.
   const close = () => {
     opener?.focus();
     onClose();
   };
 
-  // Fixed coordinates in a portal, so the lanes' sideways scroll does not clip it (D-052, D-181).
   useLayoutEffect(() => {
     if (!anchor || phone) return;
     const box = menu.current!;
@@ -185,7 +166,6 @@ export function BoardMenu({ label, entries, anchor, onClose }: { label: string; 
         aria-label={label}
         onKeyDown={(e) => {
           if (e.key !== 'Escape') return;
-          // A menu inside the card's peek closes alone, not with the peek.
           e.preventDefault();
           e.stopPropagation();
           close();
@@ -222,7 +202,6 @@ export function BoardMenu({ label, entries, anchor, onClose }: { label: string; 
   return anchor ? createPortal(content, document.body) : content;
 }
 
-/** A button that opens a menu under it. With one choice it makes it at once. */
 export function MenuButton({ label, icon, entries }: { label: string; icon: ReactNode; entries: MenuEntry[] }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -246,10 +225,8 @@ export function MenuButton({ label, icon, entries }: { label: string; icon: Reac
   );
 }
 
-/** The lanes side by side; the row scrolls sideways when they do not fit. */
 export const BoardLanes = ({ children }: { children: ReactNode }) => <div className="board-lanes">{children}</div>;
 
-/** One lane, such as Ready or Running: a tinted column with its icon, name and count, its new-card button and its menu. */
 export function BoardLane({
   name,
   kind,
@@ -262,10 +239,8 @@ export function BoardLane({
   name: string;
   kind: LaneKind;
   count: number;
-  /** The new cards it can start: a kind, or a choice of kinds. */
   add?: MenuEntry[];
   menu?: MenuEntry[];
-  /** Marks the finished lane, which this button in its head takes away. */
   onHide?: () => void;
   children?: ReactNode;
 }) {
@@ -291,7 +266,6 @@ export function BoardLane({
   );
 }
 
-/** A folded lane as a dashed chip in the board's header, which takes no lane's width; a click unfolds it. */
 export const FoldChip = ({ name, kind, count, onUnfold }: { name: string; kind: LaneKind; count: number; onUnfold: () => void }) => (
   <button type="button" className="board-fold-chip" aria-label={`Unfold ${name}`} title={`Unfold ${name}`} onClick={onUnfold}>
     <LaneIcon kind={kind} />
@@ -300,7 +274,6 @@ export const FoldChip = ({ name, kind, count, onUnfold }: { name: string; kind: 
   </button>
 );
 
-/** One lane as a group of one-line rows, for the List view. */
 export const BoardGroup = ({ name, kind, count, add, children }: { name: string; kind: LaneKind; count: number; add?: MenuEntry[]; children?: ReactNode }) => (
   <section className="board-group" aria-label={name}>
     <div className="board-group-head">
@@ -317,25 +290,17 @@ export const BoardGroup = ({ name, kind, count, add, children }: { name: string;
 
 type FaceProps = {
   title: string;
-  /** Its id, such as R-12. */
   id?: string;
-  /** The Roadmap card's owner, or null for one with none; a decision leaves it out. */
   owner?: Person | null;
-  /** Where its run stands, or why it waits for the user. */
   chips?: Chip[];
   pull?: PullMark;
-  /** A button beside the card's open button, such as Pick. */
   action?: ReactNode;
-  /** Its agent waits for the user's answer, which tints it amber. */
   isWaiting?: boolean;
-  /** Someone edits it. */
   isLocked?: boolean;
   onOpen: () => void;
-  /** Warnings under the face. */
   children?: ReactNode;
 };
 
-/** What a face and a row show under the title: the owner, the state chips, the pull request and the action. */
 const Foot = ({ owner, chips, pull, action }: Pick<FaceProps, 'owner' | 'chips' | 'pull' | 'action'>) =>
   owner !== undefined || chips?.length || pull || action ? (
     <span className="board-card-foot">
@@ -346,11 +311,6 @@ const Foot = ({ owner, chips, pull, action }: Pick<FaceProps, 'owner' | 'chips' 
     </span>
   ) : null;
 
-/**
- * A card in its lane: white, with its id, a bold title, three lines of its text, and under them its
- * owner, its state chips and its pull request. Its button opens the card's peek; an action such as
- * Pick sits outside that button.
- */
 export function CardFace({ title, id, text, isWaiting, isLocked, onOpen, children, ...foot }: FaceProps & { text?: string }) {
   return (
     <article className={`board-card${isWaiting ? ' is-waiting' : ''}${isLocked ? ' is-locked' : ''}`}>
@@ -365,7 +325,6 @@ export function CardFace({ title, id, text, isWaiting, isLocked, onOpen, childre
   );
 }
 
-/** A card as one row of the List view: its id and title, then the same owner, chips and pull request as its face. */
 export function CardRow({ title, id, isWaiting, isLocked, onOpen, children, ...foot }: FaceProps) {
   return (
     <div className={`board-row${isWaiting ? ' is-waiting' : ''}${isLocked ? ' is-locked' : ''}`}>
@@ -379,7 +338,6 @@ export function CardRow({ title, id, isWaiting, isLocked, onOpen, children, ...f
   );
 }
 
-/** A proposal's dashed face: a draft that is not a card until its owner adds it, which its peek does (R-047, D-104). */
 export function ProposalFace({ title, tag, repo, onOpen }: { title: string; tag: string; repo: string; onOpen: () => void }) {
   return (
     <article className="board-card is-proposal">

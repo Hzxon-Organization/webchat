@@ -105,7 +105,6 @@ describe('the overlap check in scripts/overlap.ts (D-128)', () => {
     const many = Array.from({ length: 100 }, (_, i) => `f${i}.ts`);
     const renamed = { ...pull(15, []), files: [{ path: 'server/api/index.ts', changeType: 'RENAMED' }] };
     const open = [pull(12, ['server/api.ts']), renamed, pull(16, many), pull(17, many)];
-    // REST lists both paths of a rename, and every file past the 100th.
     const rest: Record<number, string> = { 15: 'server/api/index.ts\nserver/api.ts\n', 16: `${many.join('\n')}\nserver/api.ts\n`, 17: 'unread.ts\n' };
     const read: number[] = [];
     const all = await withAllFiles(open, async (n) => (read.push(n), rest[n]!), 16);
@@ -129,7 +128,6 @@ describe('the overlap check in scripts/overlap.ts (D-128)', () => {
   test("the command counts a renamed file's old path and the files after GraphQL's first 100", () => {
     const many = Array.from({ length: 100 }, (_, i) => `f${i}.ts`);
     const bin = mkdtempSync(path.join(os.tmpdir(), 'webchat-overlap-'));
-    // REST's lists, as `gh api … --jq` prints them: every file, and a renamed one's old path too.
     writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\ncase "$*" in\n  *pulls/15/*) printf '%s\\n' server/api/index.ts server/api.ts ;;\n  *pulls/16/*) printf '%s\\n' ${many.join(' ')} server/api.ts ;;\nesac\n`, { mode: 0o755 });
     const renamed = { ...pull(15, []), files: [{ path: 'server/api/index.ts', changeType: 'RENAMED' }] };
     const open = JSON.stringify([pull(12, ['server/api.ts']), renamed, pull(16, many)]);

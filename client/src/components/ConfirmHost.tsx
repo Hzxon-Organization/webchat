@@ -10,12 +10,10 @@ type Ask = {
 
 let show: ((ask: Ask, done: (yes: boolean) => void) => void) | null = null;
 
-/** Replaces window.confirm: resolves true on the confirm button, false on Cancel or Escape. */
 export function confirmAction(ask: Ask): Promise<boolean> {
   return new Promise((done) => show!(ask, done));
 }
 
-/** Mounted once, inside the theme. Native modal dialogs stack, so it opens over any other dialog. */
 export function ConfirmHost() {
   const [open, setOpen] = useState<{
     ask: Ask;

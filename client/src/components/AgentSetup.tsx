@@ -1,9 +1,3 @@
-// The agent's settings (R-039, D-115): each harness on its laptop in a list beside the one picked,
-// and what its runs and answers load from the owner's setup there. On a phone the list is a row of
-// chips above it. Opening them asks the agent, which answers in the owner's
-// direct chat with the harnesses it found, what the laptop offers, the choice it keeps and what its
-// last run loaded. Save sends a new choice, and the agent's answer to it confirms it. Nothing of it
-// reaches the server unsealed.
 import { useEffect, useMemo, useState } from 'react';
 import {
   GROUPS,
@@ -29,7 +23,6 @@ import { AgentAsks } from './AgentAsks';
 import { HarnessLogo } from './HarnessPicker';
 import styles from './Agents.module.css';
 
-/** How long the dialog waits for the agent's answer before it says none came. */
 const ANSWER_MS = 60_000;
 
 const sorted = (list: string[] = []) => [...list].sort().join();
@@ -44,7 +37,6 @@ const same = (a: SetupChoice, b: SetupChoice) =>
   sorted(a.own) === sorted(b.own) &&
   (a.linked ?? []).join() === (b.linked ?? []).join();
 
-/** What a plugin from before the harness list runs: Claude Code alone, with no toggle, since it ignores `off`. */
 const OLD_PLUGIN: HarnessState = {
   name: 'Claude Code',
   instructions: '~/.claude/CLAUDE.md',
@@ -79,17 +71,14 @@ export function AgentSetup({ onClose }: { onClose: () => void }) {
 function SetupForm({ agent }: { agent: UserDTO }) {
   const chat = useAgentChat(agent);
   const messages = useAppState((s) => (chat ? s.messages[chat.id] : undefined));
-  // This dialog's asks, by client id. Only their answers count: another device may change the choice.
   const [asks, setAsks] = useState<string[]>([]);
   const answer =
     messages?.findLast((m) => m.senderId === agent.id && asks.includes(m.setupState?.to ?? ''))?.setupState ??
     undefined;
   const waiting = asks.length > 0 && answer?.to !== asks.at(-1);
-  // Whether the last ask was a save, and the owner's changes since the last answer.
   const [saving, setSaving] = useState(false);
   const [edit, setEdit] = useState<SetupChoice>();
   const [late, setLate] = useState(false);
-  // An older plugin ignores `setup`, and a sleeping one hears nothing (D-103, D-113).
   const blocked = blockedBy(agent, true);
 
   async function ask(choice?: SetupChoice) {
@@ -107,7 +96,6 @@ function SetupForm({ agent }: { agent: UserDTO }) {
     return () => clearTimeout(timer);
   }, [asks.length, waiting]);
 
-  // The harness picked in the list.
   const [sel, setSel] = useState('');
   if (blocked)
     return (
@@ -121,20 +109,17 @@ function SetupForm({ agent }: { agent: UserDTO }) {
         <p className={styles.muted}>{late ? `Your agent did not answer. ${WAKE}` : 'Asking your agent what it can load…'}</p>
       </div>
     );
-  // An agent that knows linking keeps the list and the off list itself: Link and Unlink send them at once, so an unsaved edit never carries stale ones.
   const links = answer.harnesses?.some((h) => h.linked !== undefined);
   const choice = edit
     ? { ...edit, ...(links && { linked: answer.choice.linked, off: answer.choice.off }) }
     : answer.choice;
   const offered = new Set(answer.skills.map((s) => s.name));
-  // A chosen skill that left the laptop stays listed, so it can be turned off.
   const skills = [
     ...answer.skills,
     ...choice.skills.filter((name) => !offered.has(name)).map((name) => ({ name, description: 'Not on the machine' })),
   ];
   const off = choice.off ?? [];
   const busy = saving && waiting && !late;
-  // Link and Unlink are signed setup choices of their own, sent from the answer's choice, not from unsaved edits.
   const relink = (h: HarnessState) => {
     const linked = (answer.choice.linked ?? []).filter((n) => n !== h.name);
     void ask({
@@ -146,12 +131,9 @@ function SetupForm({ agent }: { agent: UserDTO }) {
 
   const harnesses = answer.harnesses ?? [OLD_PLUGIN];
   const h = harnesses.find((x) => x.name === sel) ?? harnesses[0]!;
-  // A plugin from before linking keeps its on and off switch; one from before the list has neither.
   const row: HarnessRow = h.linked === undefined ? 'linked' : harnessRow(h);
   const help = row === 'linked' ? undefined : helpFor(h, row);
   const loads = row === 'linked' || row === 'attention';
-  // Only what its adapter honors shows; an agent from before `claudeMd` was a knob shows every one, as it did. One
-  // that offers `own` and not `claudeMd` runs every turn in the owner's own setup, which their own files decide (D-165).
   const honors = (knob: string) => h.knobs.includes(knob) || !harnesses.some((x) => x.knobs.includes('claudeMd') || x.knobs.includes('own'));
   const knob = (label: string, text: string, value: boolean, onChange: () => void, isDisabled?: boolean) => (
     <div className="setup-knob" key={label}>
@@ -333,7 +315,6 @@ function SetupForm({ agent }: { agent: UserDTO }) {
 
 type Steps = Array<[string, string?]>;
 
-/** What a harness that takes no runs yet needs, and the steps to connect it. */
 function helpFor(h: HarnessState, row: Exclude<HarnessRow, 'linked'>): { problem: string; steps: Steps } {
   if (row === 'found')
     return {
@@ -356,7 +337,6 @@ function helpFor(h: HarnessState, row: Exclude<HarnessRow, 'linked'>): { problem
   };
 }
 
-/** Help that fits on one line shows under its option; longer help waits behind a ? that opens on click. */
 function Help({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
   if (text.length <= 80) return <span className={styles.muted}>{text}</span>;
@@ -367,7 +347,6 @@ function Help({ text }: { text: string }) {
         className="setup-help-mark"
         aria-label="What this does"
         aria-expanded={open}
-        // The row toggles its box on a click; the ? only opens its help.
         onClick={(e) => {
           e.stopPropagation();
           setOpen(!open);

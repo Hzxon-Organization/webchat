@@ -17,7 +17,6 @@ import { RadioList, RadioListItem } from '../ui/RadioList';
 import { Select } from '../ui/Select';
 import styles from './Dialogs.module.css';
 
-/** A project or group from the store, with its members' ids in the order they joined. */
 function useTarget(target: MembersTarget) {
   const project = useAppState((s) => (target.kind === 'project' ? s.projects[target.projectId] : undefined));
   const group = useAppState((s) => (target.kind === 'group' ? s.conversations[target.conversationId] : undefined));
@@ -28,7 +27,6 @@ function useTarget(target: MembersTarget) {
   }, [project, group]);
 }
 
-/** Names of the people in a project or group, with "You" first. */
 function useMemberNames(memberIds: number[]) {
   const users = useAppState((s) => s.users);
   const meId = useAppState((s) => s.me?.id);
@@ -97,7 +95,6 @@ export function NewChannelDialog({ projectId, onClose }: { projectId: number; on
   );
 }
 
-/** A new doc in a project, from a template. Everyone in the project can read and edit it (R-020). */
 export function NewDocDialog({ projectId, onClose }: { projectId: number; onClose: () => void }) {
   const project = useAppState((s) => s.projects[projectId]);
   const [title, setTitle] = useState('');
@@ -150,15 +147,9 @@ export function NewDocDialog({ projectId, onClose }: { projectId: number; onClos
   );
 }
 
-/** The repositories dialog leaves the app for these, and GitHub sends the browser back to it. */
 const installOnGithub = (projectId: number) => location.assign(`/api/github/app/install?project=${projectId}`);
 const chooseOnGithub = (projectId: number) => location.assign(`/api/github/app/link?project=${projectId}`);
 
-/**
- * The GitHub repositories a project links. GitHub tells WebChat about the pull requests in them,
- * and the server posts each one into the linked channel as a card (D-050). Everyone sees the list.
- * The owner links a repository by installing the WebChat GitHub App on it, then picking it here.
- */
 export function ProjectReposDialog({ projectId, onClose }: { projectId: number; onClose: () => void }) {
   const project = useAppState((s) => s.projects[projectId]);
   const conversations = useAppState((s) => s.conversations);
@@ -170,7 +161,6 @@ export function ProjectReposDialog({ projectId, onClose }: { projectId: number; 
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  // Oldest first, so #general, the project's first channel, is the default.
   const channels = useMemo(
     () =>
       Object.values(conversations)
@@ -304,22 +294,16 @@ export function ProjectReposDialog({ projectId, onClose }: { projectId: number; 
 
 const NO_KEYS = 'Must sign in again to turn on encryption';
 
-/**
- * Adds people to a project or a group, one Add at a time. Any member can, and the people added read
- * the history. With no search it offers the people from the user's chats.
- */
 export function AddPeopleDialog({ target, onClose }: { target: MembersTarget; onClose: () => void }) {
   const chat = useTarget(target);
   const users = useAppState((s) => s.users);
   const conversations = useAppState((s) => s.conversations);
   const meId = useAppState((s) => s.me?.id);
   const [query, setQuery] = useState('');
-  // Those added here stay listed, marked Added, rather than vanish as they become members.
   const [added, setAdded] = useState<Set<number>>(new Set());
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  /** Where the user and each person share a chat: a group's name, or their direct chat. */
   const sharedChat = useMemo(() => {
     const where = new Map<number, string>();
     for (const c of Object.values(conversations)) {

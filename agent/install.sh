@@ -1,12 +1,4 @@
 #!/bin/sh
-# Installs the WebChat agent from the release this script came with, then hands over to its setup
-# (D-155). The release job writes the release's address over @BASE@.
-#
-#   curl -fsSL <release address>/install.sh | sh -s -- <pairing code>
-#
-# The file is checked against its checksum in the release before anything is installed. All of it
-# runs as you, with no password: setup copies the file into the agent's own folder and links it
-# here (D-166).
 set -eu
 base=@BASE@
 
@@ -20,14 +12,12 @@ case "$(uname -m)" in
   x86_64 | amd64) cpu=x64 ;;
   *) echo "The WebChat agent has no build for $(uname -m) processors." >&2; exit 1 ;;
 esac
-# Releases build only on the owner's runners, an Apple silicon Mac and an x64 Linux server (D-137).
 case $os-$cpu in
   darwin-arm64 | linux-x64) ;;
   *) echo "The WebChat agent has no build for $os on $cpu processors yet." >&2; exit 1 ;;
 esac
 file=webchat-agent-$os-$cpu.gz
 
-# The download lands next to the program, so a small /tmp never fills and the last step is a rename.
 dir=$HOME/.local/bin
 mkdir -p "$dir"
 tmp=$(mktemp -d "$dir/.webchat-agent.XXXXXX")
@@ -47,6 +37,5 @@ case ":$PATH:" in
   *":$dir:"*) ;;
   *) echo "Add $dir to your PATH to type webchat-agent in a new terminal." ;;
 esac
-# exec, so this shell's arguments, which hold the pairing code, leave the process list; exec skips the trap.
 rm -rf "$tmp"
 exec "$dir/webchat-agent" setup "$@"

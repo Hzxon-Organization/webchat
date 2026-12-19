@@ -1,6 +1,3 @@
-// The root-owned updater (D-154) against a fake server and a fake
-// release folder on this machine, a real keyholder `Room` on a temporary socket, and a root that runs
-// the `sh` plans for real in a temporary folder. Nothing here needs root.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -22,7 +19,6 @@ import { scriptRoot, testLayout } from './fakeRoom.ts';
 const sh = promisify(execFile);
 const ARCH = 'x64';
 const sha = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex');
-/** A program that prints its version, as the real one does for `--version`. */
 const program = (version: string) => `#!/bin/sh\ntest "$1" = --version && echo ${version}\n`;
 
 describe('the updater', () => {
@@ -30,7 +26,6 @@ describe('the updater', () => {
   const layout = () => testLayout(dir);
   let release: string;
   let busy: string[];
-  /** Whether the keyholder started again after its restart. */
   let starts: boolean;
   let room: Room | undefined;
   let server: http.Server;
@@ -41,7 +36,6 @@ describe('the updater', () => {
   let root: ReturnType<typeof scriptRoot>['root'];
 
   const installed = async () => (await sh(programOf(layout()), ['--version'])).stdout.trim();
-  /** The keyholder, at the version of the program file, as launchd would start it. */
   const keyholder = async () => {
     room?.close();
     room = undefined;
@@ -56,7 +50,6 @@ describe('the updater', () => {
     files.set(base, status ?? gz);
     files.set(`${base}.sha256`, `${sum ?? sha(gz)}  ${asset}\n`);
   };
-  /** One check, as the program that is installed now: the updater runs from the file it may replace. */
   const run = async (options: Partial<Parameters<typeof tick>[0]> = {}) => tick({ layout: layout(), root, version: await installed(), arch: ARCH, healthMs: 400, pollMs: 20, config, ...options });
   const askVersion = async () => (await askUpdater(socketOf(layout())))?.version;
   const words = () => log.map((cmd) => cmd.argv.join(' '));
@@ -107,7 +100,6 @@ describe('the updater', () => {
     assert.equal(await askVersion(), '0.11.0');
     const left = await Promise.all(['.staged', 'webchat-agent.previous'].map((name) => fs.stat(path.join(layout().programDir, name)).then(() => true, () => false)));
     assert.deepEqual(left, [false, false], 'the kept program and the staged file are gone');
-    // No password, no terminal, no other account: a check runs as itself.
     assert.ok(log.every((cmd) => !cmd.as && cmd.stdio !== 'tty' && cmd.argv[0] !== 'sudo'));
     assert.deepEqual((await readState(layout()))?.outcome, 'updated');
     assert.equal((await run()).outcome, 'current', 'the next check finds nothing to do');
@@ -126,7 +118,6 @@ describe('the updater', () => {
     assert.equal((await run()).outcome, 'updated');
     assert.deepEqual([await installed(), downloads().length], ['0.11.0', 1], 'the staged file was used, not fetched again');
 
-    // A card that never ends cannot hold a release back for ever.
     publish('0.12.0');
     release = '0.12.0';
     busy = ['K-2'];
@@ -154,7 +145,6 @@ describe('the updater', () => {
       publish('0.11.0', { sum });
       assert.equal((await run()).outcome, 'bad-checksum', name);
     }
-    // The right hash for another file's name.
     const asset = `webchat-agent-${layout().platform}-${ARCH}.gz`;
     publish('0.11.0');
     files.set(`/releases/download/v0.11.0/${asset}.sha256`, `${sha(gzipSync(program('0.11.0')))}  webchat-agent-other.gz\n`);
@@ -243,8 +233,6 @@ describe('the updater', () => {
   });
 });
 
-// The same check as the owner (D-166): the program in the agent's own folder, the owner's login
-// service restarted, the pinned release address, and nothing that runs as root or as anyone else.
 describe('the owner’s updater', () => {
   let home: string;
   let release: string;
@@ -257,7 +245,6 @@ describe('the owner’s updater', () => {
   const asset = `webchat-agent-${process.platform === 'darwin' ? 'darwin' : 'linux'}-${ARCH}.gz`;
   const programFile = () => programOf(ownLayout(home));
   const installed = async () => (await sh(programFile(), ['--version'])).stdout.trim();
-  /** The agent, at the version of its program file, as its login service would start it. */
   const agent = async () => {
     room?.close();
     room = new Room({ version: await installed() });
@@ -329,7 +316,6 @@ describe('the owner’s updater', () => {
     assert.deepEqual([await installed(), restarts().length], ['0.9.0', 0]);
     let starts = 0;
     ({ root, log } = scriptRoot(async () => {
-      // The first start after the swap never answers, as a broken release would not.
       if (++starts === 1) return void room?.close();
       await agent();
     }));

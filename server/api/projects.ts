@@ -6,7 +6,6 @@ import { HttpError, channelName, chatKey, currentUser, githubId, inBackground, p
 import type { Context } from './context.js';
 
 export function projectsRoutes(router: Router, { db, push, githubApp, config, sweepFiles, requireAuth, requireProjectMember, requireProjectOwner, newOwnerOf, requireKeys, firstKey }: Context) {
-  /** Creates a project with its #general channel. Starting alone is fine; members can add people later. */
   router.post('/projects', requireAuth, async (req, res) => {
     const me = currentUser(res);
     if (me.agent_owner !== null) throw new HttpError(403, 'An agent cannot own a team or group.', 'agent_owner');
@@ -28,14 +27,12 @@ export function projectsRoutes(router: Router, { db, push, githubApp, config, sw
     const projectId = positiveInt(req.params.id, 'Project id');
     await requireProjectMember(projectId, me.id);
     const name = channelName(req.body?.name);
-    // Whether the key covers exactly the project's members is checked while the project is locked.
     const key = await firstKey(req.body?.key, me.id);
     const created = await db.createChannel(projectId, name, me.id, key);
     if (typeof created !== 'number') throw projectRefusal(created);
     res.status(201).json(await db.conversationFor(me.id, created));
   });
 
-  /** Deletes a channel for everyone, with its messages. Only the owner can, and never #general (R-034). */
   router.delete('/projects/:id/channels/:channelId', requireAuth, async (req, res) => {
     const me = currentUser(res);
     const projectId = positiveInt(req.params.id, 'Project id');
@@ -48,7 +45,6 @@ export function projectsRoutes(router: Router, { db, push, githubApp, config, sw
     res.status(204).end();
   });
 
-  /** Adds people to a project. The member adding them shares every channel key, so they can read the history. */
   router.post('/projects/:id/members', requireAuth, async (req, res) => {
     const me = currentUser(res);
     const projectId = positiveInt(req.params.id, 'Project id');
@@ -64,32 +60,24 @@ export function projectsRoutes(router: Router, { db, push, githubApp, config, sw
     });
     const result = await db.addProjectMembers(projectId, me.id, added, channelKeys);
     if (result !== true) throw projectRefusal(result);
-    // The adder can be removed again the moment the change commits.
     const project = await db.projectFor(me.id, projectId);
     if (!project) throw new HttpError(403, 'You are no longer in this team.', 'not_member');
-    // #general is the project's first channel.
     const general = channelKeys.length > 0 ? Math.min(...channelKeys.map((k) => k.conversationId)) : null;
     inBackground(notifyAddedToProject(push, config, project, general, me, added), config.logger);
     res.json(project);
   });
 
-  /**
-   * Removes someone from a project and every channel in it. The owner's browser sends a new key for
-   * each channel, wrapped for the people who stay, so the person removed cannot read what comes next.
-   */
   router.delete('/projects/:id/members/:userId', requireAuth, async (req, res) => {
     const me = currentUser(res);
     const projectId = positiveInt(req.params.id, 'Project id');
     const userId = positiveInt(req.params.userId, 'userId');
     await requireProjectOwner(projectId, me.id);
     if (userId === me.id) throw new HttpError(400, 'You cannot remove yourself.');
-    // Whether the keys cover exactly the people who stay is checked while the project is locked.
     const result = await db.removeProjectMember(projectId, me.id, userId, rotatedChannelKeys(req.body?.channelKeys));
     if (result !== true) throw projectRefusal(result);
     res.json(await db.projectFor(me.id, projectId));
   });
 
-  /** The repositories a project links, and for its owner, the ones they can link now. */
   async function reposView(projectId: number, userId: number): Promise<ProjectReposDTO> {
     const owner = (await db.getProject(projectId))?.created_by === userId;
     return {
@@ -99,7 +87,6 @@ export function projectsRoutes(router: Router, { db, push, githubApp, config, sw
     };
   }
 
-  /** Every member sees the links; only the owner changes them. */
   router.get('/projects/:id/repos', requireAuth, async (req, res) => {
     const me = currentUser(res);
     const projectId = positiveInt(req.params.id, 'Project id');
@@ -107,11 +94,6 @@ export function projectsRoutes(router: Router, { db, push, githubApp, config, sw
     res.json(await reposView(projectId, me.id));
   });
 
-  /**
-   * Links a repository to a project, or moves its link to another channel. Only a repository the
-   * owner just showed GitHub they reach through the GitHub App, so nobody links one they cannot
-   * see. Its pull requests then come in as cards from GitHub's webhook (D-050).
-   */
   router.post('/projects/:id/repos', requireAuth, async (req, res) => {
     const me = currentUser(res);
     const projectId = positiveInt(req.params.id, 'Project id');
@@ -136,10 +118,6 @@ export function projectsRoutes(router: Router, { db, push, githubApp, config, sw
     res.json(await reposView(projectId, me.id));
   });
 
-  /**
-   * Leaves a project. The person leaving cannot make new keys for the others, so a member who stays
-   * replaces each channel's key (PUT /conversations/:id/key) before anyone sends there again.
-   */
   router.post('/projects/:id/leave', requireAuth, async (req, res) => {
     const me = currentUser(res);
     const projectId = positiveInt(req.params.id, 'Project id');
@@ -149,7 +127,6 @@ export function projectsRoutes(router: Router, { db, push, githubApp, config, sw
     res.status(204).end();
   });
 
-  /** Hands a project to another member. Its owner does this before leaving. */
   router.put('/projects/:id/owner', requireAuth, async (req, res) => {
     const me = currentUser(res);
     const projectId = positiveInt(req.params.id, 'Project id');
@@ -160,7 +137,6 @@ export function projectsRoutes(router: Router, { db, push, githubApp, config, sw
     res.json(await db.projectFor(me.id, projectId));
   });
 
-  /** Deletes a project for everyone, with its channels and their messages. */
   router.delete('/projects/:id', requireAuth, async (req, res) => {
     const me = currentUser(res);
     const projectId = positiveInt(req.params.id, 'Project id');

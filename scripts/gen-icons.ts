@@ -1,5 +1,3 @@
-// Draws the app icons as PNG files with no image library: an accent tile with a white chat bubble.
-// Run with `npm run icons`; the output goes to client/public/icons.
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -7,7 +5,6 @@ import zlib from 'node:zlib';
 type Rgba = [number, number, number, number];
 type Shape = (x: number, y: number) => boolean;
 
-// The light-mode --accent in styles.css (D-083), as in favicon.svg.
 const ACCENT: Rgba = [194, 65, 12, 255];
 const WHITE: Rgba = [255, 255, 255, 255];
 
@@ -36,7 +33,6 @@ function triangle(ax: number, ay: number, bx: number, by: number, cx: number, cy
 
 const union = (...shapes: Shape[]): Shape => (x, y) => shapes.some((s) => s(x, y));
 
-/** Layers are painted in order on a 0..1 canvas. Each pixel is supersampled 4x4 for smooth edges. */
 function render(size: number, layers: Array<[Shape, Rgba]>): Buffer {
   const pixels = Buffer.alloc(size * size * 4);
   const samples = 4;

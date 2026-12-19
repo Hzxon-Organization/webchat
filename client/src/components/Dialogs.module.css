@@ -1,4 +1,3 @@
-/* The text and layout of the project, notification and pull request dialogs and the GitHub pane (D-181). */
 @layer app {
   .note,
   .strong {
@@ -49,7 +48,6 @@
     gap: 8px;
   }
 
-  /* A channel name field with a # inside, where the name will go. */
   .hash {
     position: relative;
   }
@@ -66,18 +64,14 @@
     padding-left: 34px;
   }
 
-  /* layout.css spaces the sidebar's search from the list's edges; a dialog's body already does. */
   label.search {
     margin: 0;
   }
 
-  /* reset.css takes the underline away, and color alone does not mark a link inside text. */
   .link {
     text-decoration: underline;
   }
 
-  /* `.github-settings` in chat-cards.css leaves no space above the switch row; the element in the
-     selector lets this win over it whatever order the files load in. */
   section.settings {
     padding-top: 12px;
   }

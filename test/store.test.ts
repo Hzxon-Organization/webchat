@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, test } from 'node:test';
 
-// The path lives in a variable so the tools tsconfig, which has no DOM types, does not typecheck
-// the client module. tsx still loads it.
 const clientStore = '../client/src/store.ts';
 
 const { actions, localEditCount, reloadPath, store } = await import(clientStore);

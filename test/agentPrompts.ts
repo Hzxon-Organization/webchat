@@ -16,7 +16,6 @@ import type { World } from './agentHelpers.ts';
 
 export default function promptTests(w: World) {
   test('answers its owner\'s prompts in their direct chat, and resumes the conversation for each reply (R-035)', async () => {
-    // A fresh owner, since Alice's sends in the tests before count against the rate limit.
     const owner = await AgentClient.signUp(path.join(w.home, 'erin.json'), { server: w.baseUrl, username: 'erin', password: PASSWORD, kdfIterations: KDF_ROUNDS }, 'Erin', 'friends-only');
     const code = newPairingCode();
     const pairing = AgentClient.pair(path.join(w.home, 'talker.json'), w.baseUrl, code, 10);
@@ -34,7 +33,6 @@ export default function promptTests(w: World) {
     await agent.sync();
 
     const calls: { input: string; resume: boolean; session: string }[] = [];
-    // What the next call does; it gets the call's signal.
     let next: (signal: AbortSignal) => Promise<string> | string = () => 'It adds.';
     const answer: Answerer = ({ conversation, input, resume, signal }) => {
       calls.push({ input, resume, session: conversation.session });
@@ -59,7 +57,6 @@ export default function promptTests(w: World) {
     assert.deepEqual(calls[1], { input: 'And the test?', resume: true, session: calls[0]!.session });
     await said();
 
-    // None of these starts a conversation: nothing runs, and nothing is said.
     await w.carol.send(carols, { text: 'Hi', prompt: asks() });
     await owner.send(group, { text: 'In a channel', prompt: asks() });
     const signed = await owner.send(direct, { text: 'Once', prompt: asks() });
@@ -71,16 +68,13 @@ export default function promptTests(w: World) {
     await conversations.handle(once);
     assert.equal(calls.length, 3, 'the real one runs');
     assert.equal((await said()).length, 1);
-    // The same signed message under a new id, as a server could post it again, runs nothing (K-47).
     await conversations.handle({ ...once, id: once.id + 1000 });
     assert.equal(calls.length, 3);
-    // One laptop answers every conversation, so a reply it cannot place hears so (R-036).
     await owner.send(direct, { text: 'Remember me?', prompt: { kind: 'reply', to: 'gone', sentAt: Date.now() } });
     await hear();
     assert.deepEqual(await said(), [[{ kind: 'failed', to: 'gone' }, 'I no longer know this conversation. Start a new one.']]);
     assert.deepEqual(await said(), []);
 
-    // A prompt signed 11 minutes ago is refused, and a reply asks it again, afresh.
     const skipped = (await owner.send(direct, { text: 'Old', prompt: asks({ sentAt: Date.now() - 11 * 60_000 }) })).clientId!;
     await hear();
     assert.equal(calls.length, 3);
@@ -91,7 +85,6 @@ export default function promptTests(w: World) {
     assert.deepEqual((await said()).map((m) => m[1]), ['It adds.']);
     calls.length = 3;
 
-    // A long answer comes as several messages, in order, each within the limit.
     const long = Array.from({ length: 9 }, (_, i) => `${i}`.repeat(1000)).join('\n');
     next = () => long;
     await owner.send(direct, { text: 'Tell me everything', prompt: asks() });
@@ -100,7 +93,6 @@ export default function promptTests(w: World) {
     assert.ok(pieces.length > 1 && pieces.every((text) => text.length <= 4000), 'each message is short enough');
     assert.equal(pieces.join(''), long, 'in order, with nothing lost');
 
-    // A cancel stops the turn that waits.
     next = (signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('Aborted.'))));
     const slow = await owner.send(direct, { text: 'Think hard', prompt: asks() });
     const waiting = hear();
@@ -111,7 +103,6 @@ export default function promptTests(w: World) {
     await waiting;
     assert.deepEqual(await said(), [[{ kind: 'failed', to: slow.clientId! }, 'I stopped, as you asked.']]);
 
-    // A turn that throws says why.
     next = () => {
       throw new Error('No luck.');
     };
@@ -119,7 +110,6 @@ export default function promptTests(w: World) {
     await hear();
     assert.deepEqual(await said(), [[{ kind: 'failed', to: broken.clientId! }, 'I could not answer. No luck.']]);
 
-    // A first turn that throws, then a reply: it starts afresh with the prompt and the reply.
     next = () => {
       throw new Error('No luck.');
     };
@@ -133,7 +123,6 @@ export default function promptTests(w: World) {
     assert.equal(calls.at(-1)!.input, 'Try again\n\nPlease?');
     assert.deepEqual(await said(), [[{ kind: 'answer', to: retried.clientId! }, 'Now it works.']]);
 
-    // A prompt and its reply from one check-in give two turns, in order.
     next = () => 'One.';
     const together = await owner.send(direct, { text: 'First?', prompt: asks() });
     await owner.send(direct, { text: 'Second?', prompt: { kind: 'reply', to: together.clientId!, sentAt: Date.now() } });
@@ -143,14 +132,12 @@ export default function promptTests(w: World) {
     assert.deepEqual(calls.slice(started).map((c) => [c.input, c.resume]), [['First?', false], ['Second?', true]]);
     await said();
 
-    // A prompt and its cancel from one check-in stop the turn.
     next = (signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('Aborted.'))));
     const doomed = await owner.send(direct, { text: 'Think hard again', prompt: asks() });
     await owner.send(direct, { text: 'Stop', prompt: { kind: 'cancel', to: doomed.clientId!, sentAt: Date.now() } });
     await Promise.all((await agent.sync()).map((m) => conversations.handle(m)));
     assert.deepEqual(await said(), [[{ kind: 'failed', to: doomed.clientId! }, 'I stopped, as you asked.']]);
 
-    // A conversation its owner left for a day ends, and a late reply hears so.
     next = () => 'Fine.';
     const old = await owner.send(direct, { text: 'Hello', prompt: asks() });
     await hear();
@@ -167,7 +154,6 @@ export default function promptTests(w: World) {
     assert.equal(calls.length, turns);
     assert.deepEqual(await said(), [[{ kind: 'failed', to: old.clientId! }, 'This conversation ended after a day with no reply. Start a new one.']]);
 
-    // A restart that cut a turn short says so, and the next turn starts afresh.
     const file = path.join(w.home, 'talker-recover.json');
     const cut = { root: randomUUID(), chat: direct, session: randomUUID(), answered: false, prompt: 'Cut short', working: true, last: Date.now() };
     await fs.writeFile(file, JSON.stringify([cut]));
@@ -191,7 +177,6 @@ export default function promptTests(w: World) {
       (await owner.request<{ id: number }>('POST', '/conversations/group', { title: 'Team', memberIds, key: await newChatKey(owner, [owner.id, ...memberIds]) })).id;
     const team = await group([w.carol.id, agent.id]);
     const without = await group([w.carol.id]);
-    // The owner's direct chat with the agent, where it says why a mention failed.
     await owner.request('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(owner, [owner.id, agent.id]) });
     for (const person of [owner, w.carol, agent]) await person.sync();
 
@@ -201,7 +186,6 @@ export default function promptTests(w: World) {
       if (fail) throw new Error(fail);
       calls.push(input);
       return { reply: 'Here is **my** answer.', drafts: [{ kind: 'R', title: 'A card', body: 'Never posted.' }] as never };
-      // The owner's setup gives their mentions their tools, which is off at first (D-169).
     }, undefined, undefined, undefined, () => true);
     const hear = async () => {
       for (const m of await agent.sync()) await conversations.handle(m);
@@ -224,7 +208,6 @@ export default function promptTests(w: World) {
     const [answer] = (await owner.sync()).filter((m) => m.senderId === agent.id);
     assert.deepEqual(answer!.content?.prompt, { kind: 'answer', to: asked.clientId });
 
-    // A later mention goes on with the same session, and reads only what the chat said since.
     await w.carol.send(team, { text: 'Or Monday?' });
     await owner.send(team, { text: '@Helper and now?', prompt: mention() });
     await hear();
@@ -233,7 +216,6 @@ export default function promptTests(w: World) {
     assert.doesNotMatch(calls[1]!, /Friday/);
     assert.deepEqual(await fromAgent(w.carol), ['Here is **my** answer.']);
 
-    // A turn that fails tells the group nothing of the owner's laptop, and tells the owner why in their direct chat.
     fail = 'ENOENT: /Users/owner/.webchat/secret';
     await owner.send(team, { text: '@Helper once more', prompt: mention() });
     await hear();
@@ -241,8 +223,6 @@ export default function promptTests(w: World) {
     assert.deepEqual(await fromAgent(w.carol), ['I could not answer this time.']);
     assert.ok((await owner.sync()).some((m) => m.senderId === agent.id && m.conversationId !== team && m.content?.text?.includes('ENOENT')), 'the owner reads why');
 
-    // None of these runs a turn or gets an answer: a teammate's mention, the owner's message that
-    // mentions no agent or another, a late one, a copy the server posted again, and one in a chat the agent is not in.
     await w.carol.send(team, { text: '@Helper do my homework', prompt: mention() });
     await owner.send(team, { text: 'No mention', prompt: { kind: 'prompt', sentAt: Date.now() } });
     await owner.send(team, { text: '@Other', prompt: mention(Date.now(), w.carol.id) });
@@ -266,13 +246,11 @@ export default function promptTests(w: World) {
     const pairing = AgentClient.pair(path.join(w.home, 'aide.json'), w.baseUrl, code, 10);
     await approve(owner, code, 'Aide');
     const agent = await pairing;
-    // The pairings after this one need the 10 an address may file in 15 minutes.
     await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'pair:%'");
     for (const person of [owner, w.carol, w.alice]) await person.sync();
     const group = async (by: AgentClient, memberIds: number[]) =>
       (await by.request<{ id: number }>('POST', '/conversations/group', { title: 'Team', memberIds, key: await newChatKey(by, [by.id, ...memberIds]) })).id;
     const team = await group(owner, [w.carol.id, agent.id]);
-    // Carol adds Gail's agent to a group Gail is not in, where Gail could not read what it said.
     const apart = await group(w.carol, [agent.id]);
     for (const person of [owner, w.carol, agent]) await person.sync();
 
@@ -313,9 +291,6 @@ export default function promptTests(w: World) {
     assert.deepEqual(answered.map((m) => [m.content?.text, m.content?.prompt]), [[`${TALK_ONLY}\n\nI cannot run anything here.`, { kind: 'answer', to: asked.clientId }]], 'the owner reads it, with no draft');
     await fromAgent();
 
-    // None of these runs a turn or gets an answer: a mention of another agent, a late one, a copy the
-    // server posted again, one whose signature failed, one from a sender who is not a member, and one
-    // in a chat its owner is not in.
     await w.carol.send(team, { text: '@Other', prompt: ask(Date.now(), w.carol.id) });
     await w.carol.send(team, { text: '@Aide late', prompt: ask(Date.now() - 11 * 60_000) });
     await w.carol.send(apart, { text: '@Aide where is Gail?', prompt: ask() });
@@ -331,14 +306,12 @@ export default function promptTests(w: World) {
     assert.notEqual(calls[1]!.session, calls[0]!.session, 'each talk-only turn has a session of its own');
     assert.deepEqual(await fromAgent(), [[`${TALK_ONLY}\n\nI cannot run anything here.`, 'answer']]);
 
-    // With the owner's switch off, or no harness that can, a mention runs nothing.
     talks = false;
     await w.carol.send(team, { text: '@Aide switched off', prompt: ask() });
     await hear();
     assert.equal(calls.length, 2);
     talks = true;
 
-    // A teammate may ask LIMITS.teammateAsksPerHour times an hour; past it, they hear so once.
     for (let i = 2; i < LIMITS.teammateAsksPerHour + 2; i++) {
       await clear();
       await w.carol.send(team, { text: `@Aide ${i}`, prompt: ask() });
@@ -352,7 +325,6 @@ export default function promptTests(w: World) {
     assert.equal(calls.length, LIMITS.teammateAsksPerHour);
     assert.deepEqual(await fromAgent(), [], 'heard once');
 
-    // The owner's own mention is talk-only too, since its turn reads what teammates wrote, outside the limit (D-169).
     await owner.send(team, { text: '@Aide and you?', prompt: { ...ask(), own: true } });
     await hear();
     assert.equal(calls.length, LIMITS.teammateAsksPerHour + 1);
@@ -360,7 +332,6 @@ export default function promptTests(w: World) {
     assert.match(calls.at(-1)!.input, /Your owner mentions you in a group[^]*talk-only turn: you have no tools[^]*OWNER'S WORDS START =+\n@Aide and you\?\n/);
     assert.equal((await fromAgent()).at(-1)?.[0], `${TALK_ONLY}\n\nI cannot run anything here.`);
 
-    // With no harness that runs without tools, the owner hears what to change, and no turn runs.
     talks = false;
     await owner.send(team, { text: '@Aide now?', prompt: ask() });
     await hear();
@@ -368,7 +339,6 @@ export default function promptTests(w: World) {
     assert.equal(calls.length, LIMITS.teammateAsksPerHour + 1);
     assert.match((await fromAgent()).at(-1)![0]!, /In a group I answer without tools/);
 
-    // Their setup can give their own mentions their tools, which runs as R-078 has it.
     full = true;
     await owner.send(team, { text: '@Aide with tools?', prompt: { ...ask(), own: true } });
     await hear();
@@ -376,7 +346,6 @@ export default function promptTests(w: World) {
     assert.equal(calls.at(-1)!.talk, undefined);
     assert.match(calls.at(-1)!.input, /Your owner mentions you in a group/);
 
-    // While answers in groups wait for a later version, no mention there runs, the owner's included.
     await fromAgent();
     GROUPS.on = false;
     try {
@@ -393,7 +362,6 @@ export default function promptTests(w: World) {
 
   test("asks its owner before an action its harness asks about, and goes on with the owner's signed answer from another device (D-120)", { timeout: 60_000 }, async () => {
     const dataDir = path.join(w.home, 'asker', 'laptop');
-    // A harness that asks before it runs a command, and runs it only when told to.
     const turns: Array<{ cwd: string; asked: boolean; reply?: Reply }> = [];
     const fake = {
       name: 'Fake',
@@ -420,7 +388,6 @@ export default function promptTests(w: World) {
     await w.alice.sync();
     const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(w.alice, [w.alice.id, agent.id]) })).id;
     const project = (await w.alice.request<CreateProjectResponse>('POST', '/projects', { name: 'Asks', memberIds: [agent.id], key: await newChatKey(w.alice, [w.alice.id, agent.id]) })).project.id;
-    // Alice's second device: the same account, signed in again.
     await fs.copyFile(path.join(w.home, 'alice.json'), path.join(w.home, 'alice-phone.json'));
     const phone = await AgentClient.load(path.join(w.home, 'alice-phone.json'));
     await w.alice.sync();
@@ -428,10 +395,8 @@ export default function promptTests(w: World) {
 
     const prompt = async (asks: boolean) => {
       await w.alice.send(direct, { text: 'Run the tests', prompt: { kind: 'prompt', sentAt: Date.now(), project, ...(asks && { asks: true as const }) } });
-      // Not awaited: the turn waits for the owner.
       for (const m of await plugin.client!.sync()) void plugin.handle(m);
     };
-    // Everything each reader heard from the agent, since a sync returns a message once.
     const heard = new Map<AgentClient, OpenedMessage[]>();
     const fromAgent = async (reader: AgentClient) => {
       const list = heard.get(reader) ?? [];
@@ -439,7 +404,6 @@ export default function promptTests(w: World) {
       list.push(...(await reader.sync()).filter((m) => m.senderId === agent.id));
       return list;
     };
-    /** The nth question the agent asked, once it reaches the reader. */
     const question = async (reader: AgentClient, n: number) => {
       let found: OpenedMessage | undefined;
       await waitFor('the question reaches the owner', async () => !!(found = (await fromAgent(reader)).filter((m) => m.content?.permit?.kind === 'question')[n]));
@@ -452,7 +416,6 @@ export default function promptTests(w: World) {
     };
     const replies = async () => (await fromAgent(w.alice)).filter((m) => m.content?.prompt?.kind === 'answer' || m.content?.prompt?.kind === 'failed').map((m) => m.content!.text);
 
-    // The owner's page can show a question: it asks, sealed, and Alice's second device answers.
     await prompt(true);
     const asked = await question(phone, 0);
     const permit = asked.content!.permit as Extract<PermitDTO, { kind: 'question' }>;
@@ -464,18 +427,15 @@ export default function promptTests(w: World) {
     await waitFor('the turn goes on', async () => (await replies()).includes('It ran.'));
     await fs.access(path.join(turns.at(-1)!.cwd, 'ran.txt'));
     assert.deepEqual((await fromAgent(phone)).map((m) => m.content?.permit?.kind).filter(Boolean), ['question', 'settled'], 'the second device learns it was answered');
-    // The answer counts once: sent again, it changes nothing.
     await answer(asked, 'deny');
     assert.equal((await replies()).filter((r) => r === 'It did not run.').length, 0);
 
-    // Deny stops that action, and the turn still ends with its answer.
     await prompt(true);
     await answer(await question(phone, 1), 'deny');
     await waitFor('the turn ends', async () => (await replies()).includes('It did not run.'));
     assert.equal(existsSync(path.join(turns.at(-1)!.cwd, 'ran.txt')), false, 'the action did not run');
     assert.deepEqual(turns.at(-1)!.reply, { allow: false, message: 'Your owner said no. Do not try it again: do something else, or stop.' });
 
-    // A page from before questions sets no flag: nothing is asked, and the harness gets no way to ask.
     const quiet = turns.length;
     const permitted = async () => (await fromAgent(w.alice)).filter((m) => m.content?.permit).length;
     const before = await permitted();
@@ -484,7 +444,6 @@ export default function promptTests(w: World) {
     assert.equal(turns.at(-1)!.asked, false);
     assert.equal(await permitted(), before, 'no question was posted');
 
-    // A question that waits 7 days ends the turn, and says so.
     await prompt(true);
     await question(w.alice, 2);
     await plugin.pollPulls(Date.now() + 8 * 24 * 60 * 60_000);

@@ -25,14 +25,9 @@ const VERDICTS: Record<PullDetailsDTO['reviews'][number]['state'], string> = {
   dismissed: 'review dismissed',
 };
 
-/**
- * A pull request as its page on GitHub shows it, loaded each time it opens with the viewer's token,
- * which stays on the server (R-096). The line-by-line diff stays on GitHub.
- */
 export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: () => void; peek?: () => void }) {
   const [details, setDetails] = useState<PullDetailsDTO | null>(null);
   const [error, setError] = useState('');
-  // A merge box's answer loads the pull request again.
   const [loads, setLoads] = useState(0);
   useEffect(() => {
     let live = true;
@@ -45,7 +40,6 @@ export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: (
       live = false;
     };
   }, [pull.repo, pull.number, loads]);
-  // The landing line moves on the server, so the details load again while it waits in one (R-112).
   useEffect(() => {
     if (details?.line == null) return;
     const timer = setTimeout(() => setLoads((n) => n + 1), 20_000);
@@ -182,12 +176,6 @@ const METHODS: Record<MergeMethod, string> = {
   rebase: 'Rebase and merge',
 };
 
-/**
- * GitHub's merge box, acting as the viewer with their own token, so GitHub's branch rules decide
- * and its refusal shows as it is (R-097). Land sends it to the server's landing line instead, where
- * it merges once its checks pass on the newest base (R-112). The card moves to Done on the agent's
- * merged report.
- */
 function MergeBox({ details, onDone }: { details: PullDetailsDTO; onDone: () => void }) {
   const [method, setMethod] = useState(details.methods[0] ?? 'merge');
   const [busy, setBusy] = useState(false);

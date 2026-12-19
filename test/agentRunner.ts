@@ -21,8 +21,6 @@ export default function runnerTests(w: World) {
     const code = newPairingCode();
     const first = new Plugin({ ...options, code: `${w.baseUrl}#${code}` });
     const second = new Plugin({ ...options, code: '' });
-    // Caught, as agent/index.ts does: a process whose check-in outlasts the test starts again after
-    // the file's server closed and its folder went, and pairs again with nobody to answer.
     const serve = (window: Plugin) => void window.serve().catch(() => undefined);
     serve(first);
     try {
@@ -31,7 +29,6 @@ export default function runnerTests(w: World) {
       serve(second);
       await waitFor('the second window waits', () => /Another process on this machine/.test(second.problem));
 
-      // Nothing runs, so the agent sleeps at once on Alice's word in the pane, and says so.
       await w.alice.sync();
       const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(w.alice, [w.alice.id, agent.id]) })).id;
       await w.alice.sync();
@@ -40,18 +37,15 @@ export default function runnerTests(w: World) {
       await waitFor('the first window sleeps', () => /asleep/.test(first.problem));
       const said = (await w.alice.sync()).filter((m) => m.senderId === agent.id).map((m) => m.content?.text);
       assert.deepEqual(said, ['I go to sleep now. To wake me, run webchat-agent wake in a terminal on your machine.']);
-      // The watch is free, and no window takes it while the agent sleeps.
       assert.equal(existsSync(path.join(dataDir, 'watch.lock')), false);
       assert.match((await second.status()).text, /Your agent is asleep/);
 
-      // A wake in the waiting window serves there at once, and a sleep there stops it again.
       assert.match(await second.wake(), /waking up/);
       await waitFor('the second window serves', () => second.problem === '');
       assert.match(await second.goToSleep(), /goes to sleep within 15 seconds/);
       await waitFor('the second window sleeps', () => /asleep/.test(second.problem));
       assert.equal(existsSync(path.join(dataDir, 'watch.lock')), false);
     } finally {
-      // A window that still serves would keep checking in after the test.
       await first.goToSleep();
       await second.goToSleep();
     }
@@ -73,7 +67,6 @@ export default function runnerTests(w: World) {
       runners.push(await connectRunner({ file, bench, version: '1' }));
       await approve(w.alice, code, 'Roomy');
       await waitFor('it serves', () => plugin.problem === '');
-      // `status` answers fields, which doctor and setup read (D-151).
       const said = await callRoom<RoomStatus>(file, 'status', {}, '1');
       assert.deepEqual([said.runner, said.paired, said.asleep, said.linked, said.folders], [true, true, false, [], []]);
       runners[0]!.close();
@@ -103,7 +96,6 @@ export default function runnerTests(w: World) {
     await fs.writeFile(path.join(bin, 'codex'), FAKE_CODEX, { mode: 0o755 });
     const ghState = path.join(w.home, 'codex-gh.json');
     await fs.writeFile(ghState, JSON.stringify({ origin, pulls: [] }));
-    // The keyholder's own clone fetches and pushes GitHub's address, which the test points at its bare repository.
     const gitConfig = path.join(w.home, 'codex-gitconfig');
     await fs.writeFile(gitConfig, `[user]\n\tname = Alice\n\temail = alice@example.com\n[url "${origin}"]\n\tinsteadOf = https://github.com/acme/app.git\n`);
     const restore = setEnv({
@@ -114,7 +106,6 @@ export default function runnerTests(w: World) {
       CODEX_HOME: path.join(w.home, 'codex-home'),
       GH_CONFIG_DIR: path.join(w.home, 'codex-gh'),
     });
-    // Codex is the only harness linked.
     const dataDir = path.join(w.home, 'codex-keyholder');
     await fs.mkdir(path.join(dataDir, 'laptop'), { recursive: true });
     await fs.writeFile(path.join(dataDir, 'laptop', 'setup.json'), JSON.stringify({ choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Codex'] } }));
@@ -127,7 +118,6 @@ export default function runnerTests(w: World) {
     const harness = codexHarness(path.join(bin, 'codex'), runnerDir);
     await fs.mkdir(runnerDir);
     let runner: { close: () => void } | undefined;
-    // The tests before have used up this address's pairings and sends.
     await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'pair:%' OR key LIKE 'send:%'");
     try {
       const starting = plugin.start();
@@ -155,13 +145,10 @@ export default function runnerTests(w: World) {
       });
       const hash = await textHash(briefText(card, []));
       const checkIn = async () => Promise.all((await plugin.client!.sync()).map((m) => plugin.handle(m)));
-      // Each call reads what came since the last.
       const reports = async (request: number) =>
         (await w.alice.sync()).filter((m) => m.senderId === agent.id && m.content?.run?.kind !== 'request' && m.content?.run?.request === request).map((m) => [m.content!.run!.kind, m.content!.text]);
       const branches = async () => (await sh('git', ['--git-dir', origin, 'branch', '--format=%(refname:short)'])).stdout.trim();
 
-      // The check turn holds, so the plan is only news: the claim, the draft and the work follow with
-      // no go, and Codex's work turn leaves sum.js uncommitted, since its sandbox cannot commit (D-138).
       const plan = 'Fix the off-by-one in sum.js.';
       const check = JSON.stringify({ outcome: 'holds', note: '', sources: { files: ['sum.js'], decisions: [], cards: ['K-7'], pulls: [] }, plan });
       const done = JSON.stringify({ outcome: 'done', note: 'Sums add up now.', title: 'Fix sums', body: 'Sums were off by one.' });
@@ -176,7 +163,6 @@ export default function runnerTests(w: World) {
         ['note', `K-7 holds. My plan:\n\n${plan}\n\nI start now. Stop me to change it.`],
         ['done', `I finished K-7 on ${branch} (acme/app#1). Sums add up now.`],
       ]);
-      // The runner committed what Codex left, titled with the answer's title, and the keyholder pushed it from a bundle.
       assert.equal(await branches(), `${branch}\nmain`);
       assert.deepEqual((await sh('git', ['--git-dir', origin, 'log', '--format=%s', `main..${branch}`])).stdout.trim().split('\n'), ['Fix sums', 'chore: Claim K-7']);
       assert.equal((await sh('git', ['--git-dir', origin, 'show', `${branch}:sum.js`])).stdout, 'done\n');

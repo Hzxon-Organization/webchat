@@ -3,8 +3,6 @@ import { describe, test } from 'node:test';
 import { createIdentity, encryptMessage, importChatKey, importIdentity, newChatKeyBytes } from '../shared/e2ee.ts';
 import { LIMITS, type CardAskDTO, type PromptDTO } from '../shared/types.ts';
 
-// The paths live in variables so the tools tsconfig, which has no DOM types, does not typecheck
-// the client module, nor the partial rows these tests pass to the shared one. tsx still loads them.
 const clientBoard = '../client/src/board.ts';
 const sharedBoard = '../shared/board.ts';
 
@@ -12,7 +10,6 @@ const { afterWarnings, cardRuns, cardTemplate, statusMove, standsAt, waitsFor, w
 const { cardOf, cardsOf, cardSections, cardText, checkBlock, groupOf, keepReviews, parseCard, standing, usernamesOf, withReviews, withStatus } = await import(sharedBoard);
 
 const section = (id: string, text: string) => ({ id, text, pos: 1, failed: false });
-/** A body with a check that cleared it, which a card needs before anyone picks, takes or runs it (R-089). */
 const cleared = (title: string, body: string) => withChecked(title, body, { verdict: 'clear', checked: 'Read.' });
 
 describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
@@ -64,7 +61,6 @@ describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
   });
 
   test("a card's opener and words come from its oldest revision and each author's newest (the board-lanes decision)", () => {
-    // Rows as GET /docs/:id/words gives them, in id order, each with what it opened to or null.
     const row = (id: number, section: string, authorId: number, content: object | null) => ({ revision: { id, section, authorId, createdAt: id }, content });
     const cards = cardSections([
       row(1, 'title', 1, { text: 'Roadmap', board: 'roadmap' }),
@@ -118,7 +114,6 @@ describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
     assert.deepEqual(move('merged')[1], 'Fixed in o/r#3');
     assert.deepEqual(move('closed'), [['In review: o/r#3'], 'Open'], 'a draft closed unmerged gives the card its old status back');
     assert.deepEqual(move('ended'), [[], ''], 'watching that stops on an open draft leaves the card in review');
-    // A run claimed before Running was the word still moves its card, which reads in the new words (the board-lanes decision).
     const old = parseCard(section('a', '### K-1: Bug\n\nStatus: In progress: Ann’s agent.')).status;
     for (const state of ['decision', 'done', 'failed', 'stale', 'merged']) assert.ok(move(state)[0].includes(old), state);
     assert.ok(!move('done')[0].includes(parseCard(section('a', '### K-1: Bug\n\nStatus: In progress: Bob’s agent.')).status), 'not a teammate’s run');
@@ -133,7 +128,6 @@ describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
     assert.equal(waitsFor(to, ['Ann']), 'Waiting for K-12: Ann chooses', 'one person owns both cards');
     assert.equal(groupOf('roadmap', waiting), groupOf('roadmap', 'Running: Ann’s agent'));
     assert.ok(otherRun(waiting, 'Bo'), 'nobody else starts it meanwhile');
-    // Each choice goes on through a report the run already has: fixing when it goes on, failed for a fold.
     for (const state of ['fixing', 'failed', 'done']) {
       const [moveFrom, moveTo] = statusMove({ request: 1, runtime: 9, state }, 'K-7', 'Ready', workingStatus('Ann'));
       assert.ok(standsAt(moveFrom, waiting, moveTo), state);
@@ -149,7 +143,6 @@ describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
     assert.match(newCardBlock('K', 'Bug', 'Seen: there', draft) ?? '', /No agent’s check read/, 'an edit after the check waits again');
     assert.match(newCardBlock('K', 'Bug', 'Seen: here', { ...draft, verdict: 'conflict', related: [{ id: 'D-5' }] }) ?? '', /goes against D-5/, 'a conflict stays blocked');
     assert.match(newCardBlock('K', 'Bug', 'Seen: here', { ...draft, verdict: undefined }) ?? '', /No agent’s check read/, 'a draft with no verdict is no check');
-    // A check that finds an overlap drafts nothing and names it in its reply, so the form says so, not that no check ran.
     assert.match(newCardBlock('K', 'Bug', 'Seen: here', undefined, true) ?? '', /has not cleared this card yet/, 'a reply with no draft points at the reply');
     assert.match(newCardBlock('K', 'Bug', 'Seen: here', { ...draft, verdict: undefined }, true) ?? '', /has not cleared this card yet/, 'so does a draft whose verdict was dropped');
   });
@@ -157,7 +150,6 @@ describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
   test('a check names its verdict and cards, and holds only for the text it read (the check-binding decision)', () => {
     const read = (text: string) => parseCard(section('a', text)).check;
     const draft = { verdict: 'conflict', checked: 'Read 3 cards.', related: [{ id: 'D-5', kind: 'conflict', why: 'x' }, { id: '#12', kind: 'duplicate', why: 'y' }] };
-    // Built from local parts, since withChecked writes the day in the local time zone.
     const body = withChecked('Bug', 'Seen: here\n\nChecked: 2026-01-01. Old.', draft, new Date(2026, 11, 2));
     assert.match(body, /^Checked: 2026-12-02, conflict D-5 #12, text [0-9a-f]{8}\. Read 3 cards\.\n\nSeen: here$/);
     const text = cardText('K-1', 'Bug', 'Open', body);
@@ -249,14 +241,11 @@ describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
     assert.deepEqual(state([ask(1, 'a'), report(1, 'failed'), ask(2, 'a')]), ['waiting', true], 'a new request replaces the old');
     assert.deepEqual(state([ask(1, 'a'), ask(2, 'a'), report(1, 'done')]), ['waiting', true], 'an old run reports into nothing');
     assert.equal(runs([{ ...ask(1, 'a'), senderId: 3 }, ask(2, 'b', { docId: 'other' })]).size, 0, 'only my requests on this doc');
-    // A run that waits for a decision still goes; a draft after the work changes nothing; a merge
-    // names the decisions the work made true, and each state names its report (R-042).
     assert.deepEqual(state([ask(1, 'a'), report(1, 'claimed'), report(1, 'decision')]), ['decision', true]);
     assert.deepEqual(state([ask(1, 'a'), report(1, 'stale')]), ['stale', false]);
     assert.deepEqual(state([ask(1, 'a'), report(1, 'done'), { ...report(1, 'draft'), id: 300 }]), ['done', false]);
     const merged = runs([ask(1, 'a'), { id: 400, senderId: 9, run: { kind: 'merged', request: 1, decisions: ['D-2'] } }]).get('a');
     assert.deepEqual([merged?.state, merged?.at, merged?.decisions], ['merged', 400, ['D-2']]);
-    // The user's go on a draft that is done, as Run again sends, starts the next round at once (the card-review decision).
     const fix = (id: number, senderId = 1) => ({ id, senderId, run: { kind: 'fix', request: 1, sentAt: now } });
     const fixing = runs([ask(1, 'a'), report(1, 'done'), fix(500)]).get('a');
     assert.deepEqual([fixing?.state, fixing?.at], ['fixing', 500]);
@@ -269,7 +258,6 @@ describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
 
   test('the cards that wait for the user, questions first, then plans, decisions, stops and requests (R-047)', () => {
     const now = 1_000_000_000;
-    // Ann (1) runs cards with her agent (9); Bo (2) is a teammate.
     const ask = (id: number, section: string, senderId = 1) => ({ id, senderId, clientId: `c${id}`, run: { kind: 'request', docId: 'doc', section, runtime: 9, sentAt: now } });
     const report = (request: number, kind: string) => ({ id: request + 100, senderId: 9, run: { kind, request } });
     const card = (id: string, status: string, extra = {}) => ({ id, cardId: id, status, owner: 2, body: '', reviews: [], ...extra });
@@ -307,7 +295,6 @@ describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
       ['review', 'review'],
       ['ready', 'ready'],
     ], 'a finished run and a teammate’s run do not count');
-    // The thread turns to working as the user answers, gives the go or redirects, before the agent reports.
     const answered = threads.map((t) => (t.request === 4 ? { ...t, ask: { answered: true } } : t.request === 3 ? { ...t, state: 'working' } : t));
     assert.deepEqual(needs(cards, answered).map(([id]) => id), ['decision', 'paused', 'review', 'ready']);
     assert.deepEqual(needs(cards, [{ request: 2, state: 'working' }]).map(([id]) => id), ['review', 'ready'], 'a decision added and gone on with, and runs with no thread, count for nothing');
@@ -396,7 +383,6 @@ describe('A check may name a file of the code (D-208)', async () => {
     assert.deepEqual(codePaths([raw, { related: [{ id: 'K-2' }] }]), ['src/push.ts']);
     assert.deepEqual(draftOf(raw, {}, new Set(['src/push.ts']))?.related, [{ id: 'src/push.ts', kind: 'duplicate', why: 'It sends.' }]);
     assert.equal(draftOf(raw, {}, new Set())?.verdict, undefined, 'a path it did not find leaves no verdict');
-    // A decision only the repository's docs hold survives as their path, where its bare id would drop the verdict (D-239).
     const against = (id: string) => draftOf({ ...raw, verdict: 'conflict', related: [{ id, kind: 'conflict', why: 'D-219 sets the order.' }] }, {}, new Set(['docs/decisions.md']))?.verdict;
     assert.equal(against('docs/decisions.md'), 'conflict');
     assert.equal(against('D-219'), undefined);
@@ -440,7 +426,6 @@ describe('A card waits for the cards its After line names (R-048)', async () => 
     for (const id of ['K-1', 'K-2', 'K-3']) assert.equal(startable(byId(cards, id), 'Ann'), false, id);
     assert.deepEqual(byId(cards, 'K-4').waits, { on: ['K-1'], dropped: [], loop: [] }, 'a card that waits on a loop is not in it');
     assert.deepEqual(afterWarnings(byId(board('### K-5: Self\n\nStatus: Ready.\n\nAfter: K-5'), 'K-5').waits!), ['K-5 waits for K-5. None of them can run until one After line goes.']);
-    // A loop through a card that is done blocks nothing.
     assert.equal(byId(board('### K-1: One\n\nStatus: Ready.\n\nAfter: K-2', '### K-2: Two\n\nStatus: Done on 2026-11-18.\n\nAfter: K-1'), 'K-1').waits, undefined);
   });
 
@@ -460,9 +445,7 @@ describe('A card waits for the cards its After line names (R-048)', async () => 
 describe("A card owner's gates in client/src/board.ts (the card-owner decision)", async () => {
   const { copyOf } = await import('../shared/board.ts');
   const { cardStatus } = await import('../shared/types.ts');
-  // As a board link renumbered a card before D-191, from its text.
   const renumbered = (written: string) => `${written.replace(/^###\s+[A-Z]-\d+:/, '### K-5:')}\n\nThis card was K-4.`;
-  // Ann (1) opened the card; Bo (2) and Cy (3) are members.
   const [ann, bo, cy] = [
     { id: 1, username: 'ann', displayName: 'Ann' },
     { id: 2, username: 'bo', displayName: 'Bo' },
@@ -472,7 +455,6 @@ describe("A card owner's gates in client/src/board.ts (the card-owner decision)"
   const text = (status: string, body = cleared('Fix it', 'Seen: on a phone.')) => `### K-4: Fix it\n\nStatus: ${status}.\n\n${body}`;
   const word = (id: number, authorId: number, status: string, body?: string) => ({ id, authorId, text: text(status, body) });
   type Word = ReturnType<typeof word>;
-  /** The card as a page shows it from these words, newest first, the newest being the section's text. */
   const card = (words: Word[], openedBy: number | null = 1, members = [1, 2, 3]) =>
     cardOf({ id: 's', text: words[0]!.text, pos: 1, failed: false, authorId: words[0]!.authorId, openedBy: openedBy ?? undefined, words }, members, { 1: 'ann', 2: 'bo', 3: 'cy' });
   const statusOf = (written: string) => parseCard(section('s', written)).status;
@@ -516,7 +498,6 @@ describe("A card owner's gates in client/src/board.ts (the card-owner decision)"
     const open = card([word(1, 1, 'Open')]);
     assert.equal(moved(open, 'ready', bo, today), null);
     assert.equal(statusOf(moved(open, 'ready', ann, today)), 'Ready');
-    // Closing also takes an approval (the card-review decision).
     const approved = 'Review: @cy Approved 2026-11-12.';
     const review = card([word(4, 3, 'In review: o/r#3', approved), word(3, 2, 'In review: o/r#3'), word(2, 1, 'Ready')]);
     assert.equal(moved(review, 'close', bo, today), null);
@@ -574,7 +555,6 @@ describe("A card owner's gates in client/src/board.ts (the card-owner decision)"
     assert.equal(otherRun('Running: Bo', 'Bo'), false);
     assert.equal(otherRun('Running: Bo', 'Cy'), true);
     for (const status of ['Running: Bo’s agent', 'Running: o/r#3', 'In review', 'Done on 2026-11-12']) assert.equal(startable(card([word(3, 1, status)]), 'Bo'), false, status);
-    // The request signs the status it started from, which its claim replaces and its failure puts back.
     const run = (state: string) => statusMove({ request: 1, runtime: 9, state }, 'K-4', 'Running: Bo', workingStatus('Bo'));
     assert.deepEqual(run('claimed'), [['Running: Bo'], 'Running: Bo’s agent']);
     assert.deepEqual(run('failed'), [['Running: Bo’s agent', 'Waiting for a decision'], 'Running: Bo']);
@@ -618,7 +598,6 @@ describe("A card owner's gates in client/src/board.ts (the card-owner decision)"
 });
 
 describe('Reviews on a card in client/src/board.ts (the card-review decision)', () => {
-  // Ann (1) opened the card; Bo (2), Cy (3) and Dan (4) are members.
   const [ann, bo, cy, dan] = [
     { id: 1, username: 'ann', displayName: 'Ann' },
     { id: 2, username: 'bo', displayName: 'Bo' },
@@ -641,14 +620,11 @@ describe('Reviews on a card in client/src/board.ts (the card-review decision)', 
     const typo = stood.replace('on a phone', 'on a tablet');
     assert.equal(keepReviews(typo, [asked]), typo, 'the rest of the text is as typed');
   });
-  /** The card after these saves, oldest first, as every page reads it: the newest text and each member's newest save. */
   const after = (saves: Save[], members = [1, 2, 3, 4], openedBy = 1) => {
     const words = new Map(saves.map(([authorId, written], i) => [authorId, { id: i + 1, authorId, text: written }]));
     const [authorId, newest] = saves.at(-1)!;
-    // As `usernamesOf` names them: the members now.
     return cardOf({ id: 's', text: newest, pos: 1, failed: false, authorId, openedBy, words: [...words.values()].sort((a, b) => b.id - a.id) }, members, Object.fromEntries(members.map((id) => [id, names[id as 1]])));
   };
-  /** The saves with a member's move, made by an honest page from the card as it stands. */
   const play = (saves: Save[], user: typeof ann, move: unknown): Save[] => {
     const next = moved(after(saves), move, user, today);
     assert.ok(next, `${user.username} may ${JSON.stringify(move)}`);
@@ -656,7 +632,6 @@ describe('Reviews on a card in client/src/board.ts (the card-review decision)', 
   };
   const linesOf = (written: string) => written.split('\n').filter((l) => l.startsWith('Review: '));
   const verdicts = (saves: Save[], members?: number[]) => after(saves, members).reviews.map((r: { name: string; verdict: string; answer?: string }) => [r.name, r.verdict, r.answer]);
-  // The card a member picked and sent to review, once its owner marked it ready.
   const inReview = play(play([[1, text('Ready')]], bo, 'pick'), bo, 'review');
   const changed = play(play(inReview, bo, { request: dan }), dan, { changes: 'The empty\nstate is missing.' });
 
@@ -691,7 +666,6 @@ describe('Reviews on a card in client/src/board.ts (the card-review decision)', 
   });
 
   test('a verdict in someone else’s name does not count, and the owner’s next write drops it', () => {
-    // Bo's changed client writes Dan's approval and Ann's answer.
     const forged = [...changed, [2, text('In review', ['Review: @dan Approved 2026-11-13.', 'Review: @cy Approved 2026-11-13.'])] as Save];
     assert.deepEqual(verdicts(forged), [['dan', 'changes_requested', undefined]], 'Dan’s own change still stands');
     assert.equal(moved(after(forged), 'close', ann, today), null);
@@ -707,7 +681,6 @@ describe('Reviews on a card in client/src/board.ts (the card-review decision)', 
     const deleted = [...approved, [2, text('In review', ['Review: @cy Approved 2026-11-13.'])] as Save];
     assert.deepEqual(verdicts(deleted), [['cy', 'approved', undefined], ['dan', 'changes_requested', undefined]]);
     assert.equal(moved(after(deleted), 'close', ann, today), null);
-    // Once the owner repeats it, it stands from their word even when Dan's word is older.
     const accepted = play(deleted, ann, { accept: 4 });
     assert.deepEqual(verdicts([...accepted, [2, text('In review')] as Save]), [['cy', 'approved', undefined], ['dan', 'changes_requested', 'accepted']]);
   });
@@ -732,7 +705,6 @@ describe('Reviews on a card in client/src/board.ts (the card-review decision)', 
     const approved = play(play(inReview, bo, { request: cy }), cy, 'approve');
     assert.equal(after([...approved, [2, text('Running: Bo')] as Save]).status, 'In review', 'an approval stands');
     assert.equal(after([...inReview, [2, text('Running: Bo')] as Save]).status, 'Running: Bo', 'with no verdict, as before');
-    // Back in Open, which any member may set, its owner's Mark ready starts over without the reviews.
     const readied = play([...approved, [2, text('Open', ['Review: @cy Approved 2026-11-13.'])]], ann, 'ready');
     assert.deepEqual([linesOf(readied.at(-1)![1]), verdicts(readied)], [[], []]);
     assert.equal(after(play(readied, bo, 'pick')).status, 'Running: Bo');
@@ -747,7 +719,6 @@ describe('Reviews on a card in client/src/board.ts (the card-review decision)', 
 
   test('a card with no owner reads its reviews from the newest text, and nobody closes it by button', () => {
     const saves: Save[] = [[2, text('In review', ['Review: @dan Approved 2026-11-13.', 'Review: @eve Approved 2026-11-13.'])]];
-    // An opener who is no member, as when they left.
     const ownerless = after(saves, [1, 2, 3, 4], 5);
     assert.deepEqual(ownerless.reviews.map((r: { name: string }) => r.name), ['dan'], 'only members review');
     assert.equal(moved(ownerless, 'close', bo, today), null);
@@ -755,14 +726,12 @@ describe('Reviews on a card in client/src/board.ts (the card-review decision)', 
 
   test('while a verdict stands, nobody but the owner moves the card off the status its reviewers saw', () => {
     const approved = play(play(inReview, bo, { request: dan }), dan, 'approve');
-    // Mallory (Cy here) is no owner: she signs Ready, starts her own run, and its done writes In review.
     const ready = [...approved, [3, text('Ready', ['Review: @dan Approved 2026-11-13.'])] as Save];
     assert.deepEqual([after(ready).status, after(ready).refused], ['In review', { status: 'Ready', by: 3 }]);
     const ran = [...approved, [3, text('In review: o/r#9', ['Review: @dan Approved 2026-11-13.'])] as Save];
     assert.deepEqual([after(ran).status, after(ran).refused], ['In review', { status: 'In review: o/r#9', by: 3 }]);
     assert.equal(after([...approved, [3, text('Open')] as Save]).status, 'Open', 'Open stands from anyone');
     assert.equal(after([...approved, [3, text('Fixed in o/r#3')] as Save]).status, 'Fixed in o/r#3', 'and a merge');
-    // A requester's page puts the card back where the run started when its draft closes unmerged (D-118).
     const draft = play([[1, text('Ready')]], bo, 'pick');
     const inPull = [...draft, [2, text('In review: o/r#3')] as Save];
     const reviewed = play(play(inPull, bo, { request: dan }), dan, 'approve');
@@ -771,7 +740,6 @@ describe('Reviews on a card in client/src/board.ts (the card-review decision)', 
     assert.ok(from.includes(card.status));
     const closed = [...reviewed, [2, withStatus(card.text, to)] as Save];
     assert.deepEqual([after(closed).status, after(closed).refused], ['In review: o/r#3', { status: 'Ready', by: 2 }], 'it stays in review, refused');
-    // The owner's way out: Mark ready from In review, which drops the reviews.
     const readied = play(closed, ann, 'ready');
     assert.deepEqual([after(readied).status, linesOf(readied.at(-1)![1]), verdicts(readied)], ['Ready', [], []]);
     assert.equal(moved(after(closed), 'ready', bo, today), null, 'only the owner');
@@ -812,21 +780,17 @@ describe("The new card form's prompt in client/src/board.ts (R-071)", () => {
   test('a prompt the form sends fits a person’s message, and the form holds back one that does not', async () => {
     const { signPrivate } = await importIdentity(await createIdentity());
     const key = await importChatKey(newChatKeyBytes());
-    // Sealed as askAgent seals it, with the longest repository name GitHub allows.
     const sealed = async (text: string, card: CardAskDTO) => {
       const prompt: PromptDTO = { kind: 'prompt', sentAt: Date.now(), asks: true, events: true, project: 123_456, repo: `${'o'.repeat(39)}/${'r'.repeat(100)}`, own: true, card };
       return (await encryptMessage(key, 'k1', signPrivate, { conversationId: 1, senderId: 1, urgent: false, clientId: 'c1' }, { text, prompt })).ct.length;
     };
     const card = (body: string): CardAskDTO => ({ kind: 'R', title: 'Search', body });
-    // What the server refused: details of 10,000 CJK characters, at 3 bytes each, and a long question.
     const details = card('漢'.repeat(LIMITS.docSectionLength));
     assert.ok((await sealed('問'.repeat(1_200), details)) > LIMITS.ciphertextLength);
     assert.equal(fitsPrompt('問'.repeat(1_200), details), false);
-    // The longest question the form sends with those details seals within the limit.
     let length = 0;
     while (fitsPrompt('問'.repeat(length + 1), details)) length++;
     assert.ok(length > 0 && (await sealed('問'.repeat(length), details)) <= LIMITS.ciphertextLength);
-    // Details and a question at their limits in ASCII go as before.
     assert.equal(fitsPrompt('a'.repeat(LIMITS.messageLength), card('a'.repeat(LIMITS.docSectionLength))), true);
   });
 });
@@ -848,7 +812,6 @@ describe('The board index a brief holds, in agent/briefs.ts (D-176)', async () =
     const asked = promptBrief('Draft a card.', { project: 'App', decisions: [{ text: texts[0]!, doc: 'd', section: 's' }], cards: [] }, undefined, '');
     assert.ok(asked.includes('### D-1: Sums stay exact') && !asked.includes('The board below is an index'));
     assert.ok(asked.includes('say so in reply at once') && asked.includes('saying nothing clears nothing'), 'and asks to name an overlap while it talks, as advice');
-    // A card that names what it changes goes against nothing there, and code that does otherwise is the work (D-239).
     assert.ok(asked.includes('a card goes against nothing it says it changes') && asked.includes('is the work, never a conflict'));
     assert.ok(full.includes('the card has no Changes:'), 'a run keeps a card that says it changes the decision');
     assert.match(cardAsk({ kind: 'R', title: 'T', body: 'B' }), /asking whether the card is meant to change it,\nwith options/, 'the form asks once instead of blocking');
@@ -896,8 +859,6 @@ describe('The board index a brief holds, in agent/briefs.ts (D-176)', async () =
     assert.doesNotMatch(boardRead(texts, ['R-5'], ['sums'], false), /only the first/i, 'nothing cut, nothing said');
   });
 
-  // The bytes each brief may hold on the test set's board, as `npm run eval:board` builds it. Raise one
-  // only on purpose, after running that eval, since it is the only check of what the model does with it.
   const BRIEF_BYTES = { checkFull: 6907, checkIndex: 5866, draftFull: 8934, draftIndex: 7893 };
 
   test('each brief stays within its byte budget on the test set board (R-100)', async () => {

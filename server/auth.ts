@@ -1,7 +1,6 @@
 import crypto from 'node:crypto';
 
 export const SESSION_COOKIE = 'webchat_sid';
-/** Set on a browser that has had an account, so it cannot sign up for another (D-080). */
 export const DEVICE_COOKIE = 'webchat_device';
 
 const SCRYPT = { N: 16384, r: 8, p: 1, keyLength: 64 };
@@ -12,7 +11,6 @@ function scrypt(password: string, salt: Buffer, keyLength: number, options: cryp
   });
 }
 
-/** Returns "scrypt$N$r$p$salt$hash" so the cost can change later without breaking old hashes. */
 export async function hashPassword(password: string): Promise<string> {
   const salt = crypto.randomBytes(16);
   const { N, r, p, keyLength } = SCRYPT;
@@ -32,11 +30,9 @@ export async function verifyPassword(password: string, stored: string): Promise<
   return crypto.timingSafeEqual(key, expected);
 }
 
-/** Hash of a password nobody has, used to keep login timing the same for unknown usernames. */
 let dummyHash: Promise<string> | undefined;
 export const dummyPasswordHash = () => (dummyHash ??= hashPassword(crypto.randomBytes(16).toString('hex')));
 
-/** The cookie holds the token; the database stores only its hash, so a leaked database cannot log anyone in. */
 export function newSessionToken(): { token: string; tokenHash: string } {
   const token = crypto.randomBytes(32).toString('base64url');
   return { token, tokenHash: hashToken(token) };

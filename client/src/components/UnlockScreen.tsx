@@ -5,7 +5,6 @@ import { Field } from '../ui/Field';
 import styles from './Auth.module.css';
 import { LockIcon } from './icons';
 
-/** Shown when the session is valid but this device does not hold the account's keys yet. */
 export function UnlockScreen({
   me,
   onUnlocked,

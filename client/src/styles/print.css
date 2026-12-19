@@ -1,4 +1,3 @@
-/* Export to PDF: the browser's print dialog saves the open doc alone, in black on white. */
 @media print {
   :root {
     color-scheme: light;

@@ -1,10 +1,3 @@
-// A card a coding agent drafted in its answer (R-035, D-104). It stays in the conversation until
-// its owner adds it. Their page then writes it to the board as them: a new card with the next free
-// number of its kind, taken under its column's lock when they press the button (D-116), or the
-// change to the card it replaces, but only while that card says what the agent saw. Above the
-// button stand the cards, decisions and pull requests the agent's check found it repeats or goes
-// against, and the card it writes carries the check's line (R-041). A proposal's draft can be
-// dismissed instead, by a note in the same chat, so it waits on none of the owner's devices.
 import { useEffect, useMemo, useState } from 'react';
 import type { Card } from '../../../shared/board';
 import { textHash } from '../../../shared/e2ee';
@@ -23,21 +16,17 @@ import { formatSince } from './format';
 import { CheckSummary } from './CheckSummary';
 import { Markdown } from './Markdown';
 
-/** Why a change cannot go on: its card changed or went since the agent drafted it. */
 type Stale = { by: string; at: number } | 'deleted';
 
-/** The teams the user and the agent are both in: a new card goes on one of their boards. */
 const sharedTeams = (projects: State['projects'], meId: number | undefined, agentId: number) =>
   Object.values(projects).filter((p) => meId !== undefined && p.memberIds.includes(meId) && p.memberIds.includes(agentId));
 
-/** The team whose board a draft goes on with no pick: its card's for a change, else the one the question was about, else the only one shared. */
 function boardOf(draft: CardDraftDTO, thread: Thread, shared: Array<{ id: number }>, docs: State['docs'], conversations: State['conversations']) {
   if (draft.replaces) return conversations[docs[draft.replaces.doc]?.conversationId ?? 0]?.projectId ?? null;
   const named = threadProject(thread, docs, conversations);
   return named !== undefined && shared.some((p) => p.id === named) ? named : shared.length === 1 ? shared[0]!.id : null;
 }
 
-/** Puts a draft on its team's board as the user, and notes it in the conversation. One that cannot go on now keeps waiting. */
 async function putOn(thread: Thread, message: ChatMessage, draft: CardDraftDTO, projectId: number) {
   const { docs, conversations } = store.get();
   const column = columnOf(draft.kind);
@@ -45,11 +34,6 @@ async function putOn(thread: Thread, message: ChatMessage, draft: CardDraftDTO, 
   if (id !== null) await noteAdded(thread.conversationId, thread.root, message.clientId!, id);
 }
 
-/**
- * One press for an answer's waiting drafts, in the agent's order, so a split's contract card goes on
- * before the card that waits for it (R-111). One that cannot go on now keeps waiting, and its own
- * draft says why.
- */
 export function AddDrafts({ thread, agentId, items }: { thread: Thread; agentId: number; items: Array<{ message: ChatMessage; draft: CardDraftDTO }> }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -93,9 +77,7 @@ export function AgentDraft({
   draft: CardDraftDTO;
   thread: Thread;
   agentId: number;
-  /** In the new card form, whose Done is the one way the draft goes on, or both would add it (R-071). */
   inForm?: boolean;
-  /** One button under the answer puts this draft on with the others, so its own steps back (R-111). */
   grouped?: boolean;
 }) {
   const projects = useAppState((s) => s.projects);
@@ -103,12 +85,9 @@ export function AgentDraft({
   const conversations = useAppState((s) => s.conversations);
   const users = useAppState((s) => s.users);
   const meId = useAppState((s) => s.me?.id);
-  // On the board's peek the board is open already (R-047).
   const boardOpen = useAppState((s) => s.boardOpen);
   const change = draft.replaces;
   const added = thread.added[message.clientId ?? ''];
-  // A new card goes to the board the question was about, else one the agent shares with the user;
-  // a change, to its card's board.
   const shared = useMemo(() => sharedTeams(projects, meId, agentId), [projects, meId, agentId]);
   const [picked, setPicked] = useState<number | null>(null);
   const board = boardOf(draft, thread, shared, docs, conversations);
@@ -122,15 +101,12 @@ export function AgentDraft({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  // The draft's column, and the other one only when a related id is there, so most drafts load one doc.
   const needed = COLUMNS.filter(
     (c) =>
       c === column ||
       draft.related?.some((r) => (r.id.startsWith('D-') ? 'decisions' : 'roadmap') === c && !r.id.startsWith('#') && !isCodePath(r.id)),
   );
 
-  // The board as it is now, again whenever a column it reads changes, and whether a change's card
-  // still says what the agent saw. A draft already added needs neither.
   useEffect(() => {
     if (added) return;
     let live = true;
@@ -157,11 +133,8 @@ export function AgentDraft({
   }, [...needed.flatMap((c) => [columns[c]?.id, columns[c]?.version]), added]);
 
   const current = change ? cards?.find((c) => c.id === change.section) : undefined;
-  // The new text once, with what the change adds, rewrites and removes marked sentence by sentence (R-108).
   const body = useMemo(() => (current ? changeMarks(current.body, draft.body) : draft.body), [current?.body, draft.body]);
-  // A card or decision the board no longer has is left out; a pull request or a file the page cannot look up stays (R-041, D-208).
   const related = (draft.related ?? []).filter((r) => r.id.startsWith('#') || isCodePath(r.id) || cards?.some((c) => c.cardId === r.id));
-  // A split's second card goes on only after its contract card, the newest of that title, whose number its After line names (R-048).
   const contract = draft.after && cards ? contractOf(cards, draft.after) : undefined;
 
   async function add() {
@@ -170,7 +143,6 @@ export function AgentDraft({
     setError('');
     try {
       await putOn(thread, message, draft, projectId);
-      // Added, or changed since the page last looked: the next load says how.
       void syncNow();
     } catch (err) {
       setError((err as Error).message);
@@ -193,7 +165,6 @@ export function AgentDraft({
   }
 
   const kind = KIND_NAMES[draft.kind];
-  // A number only once the board is known; drafts before it in the answer, for the same board, take the ones before it (K-1).
   const label = change
     ? `Update ${change.card}`
     : projectId === null || cards === null

@@ -2,7 +2,6 @@ import { Avatar } from '@webchat/board-kit';
 
 const row = { display: 'flex', gap: 12, alignItems: 'center' } as const;
 
-// A person's initials on the color their number picks; the same person keeps the same color.
 export const People = () => (
   <div style={row}>
     <Avatar name="Ann Lee" seed={1} />
@@ -12,7 +11,6 @@ export const People = () => (
   </div>
 );
 
-// The sizes the board uses: 20 for a reviewer or a fact, 24 on a card's face, 44 in a list.
 export const Sizes = () => (
   <div style={row}>
     <Avatar name="Ann Lee" seed={1} size={20} />
@@ -21,7 +19,6 @@ export const Sizes = () => (
   </div>
 );
 
-// Online, and square for a project.
 export const OnlineAndSquare = () => (
   <div style={row}>
     <Avatar name="Ann Lee" seed={1} online />

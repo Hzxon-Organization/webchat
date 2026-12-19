@@ -6,7 +6,6 @@ import { HttpError, MAX_ID, base64url, chatKey, currentUser, envelope, inBackgro
 import type { Context } from './context.js';
 
 export function messagesRoutes(router: Router, { db, push, files, config, sweepFiles, requireAuth, requireMember, keyError, requireCurrentKey, requireKeys }: Context) {
-  /** Sets the key of a chat from before encryption. The first member to send a message does this. */
   router.post('/conversations/:id/key', requireAuth, async (req, res) => {
     const me = currentUser(res);
     const conversationId = positiveInt(req.params.id, 'Chat id');
@@ -14,7 +13,6 @@ export function messagesRoutes(router: Router, { db, push, files, config, sweepF
     const memberIds = await db.memberIds(conversationId);
     await requireKeys(memberIds);
     const key = chatKey(req.body, memberIds);
-    // The members can change before the key is stored, so they are checked again under the lock.
     const result = await db.setConversationKey(conversationId, key.keyId, me.id, key.wrappedKeys);
     if (result === 'has_key') throw new HttpError(409, 'This chat already has a key.', 'has_key');
     if (result === 'stale') throw new HttpError(409, 'The group changed while you were editing. Try again.', 'stale_group');
@@ -25,54 +23,36 @@ export function messagesRoutes(router: Router, { db, push, files, config, sweepF
     const me = currentUser(res);
     const conversationId = positiveInt(req.params.id, 'Chat id');
     await requireMember(conversationId, me.id);
-    // Read with the WHATWG URL API: reading req.query logs Node's url.parse() deprecation warning
-    // (DEP0169).
     const params = new URL(req.originalUrl, 'http://localhost').searchParams;
     const beforeParam = params.get('before');
     const before = beforeParam === null ? MAX_ID : positiveInt(beforeParam, 'before');
-    // A session's steps page apart, so a chat's history does not grow with them (R-072).
     res.json(await db.messagesBefore(conversationId, before, LIMITS.pageSize, params.get('events') === '1'));
   });
 
   router.post('/conversations/:id/messages', requireAuth, async (req, res) => {
     const me = currentUser(res);
     const conversationId = positiveInt(req.params.id, 'Chat id');
-    // The server only ever receives ciphertext; it checks the shape, not the content.
-    // An agent's card draft is a message of its own that holds a full card, so an agent's message
-    // may be as long as a doc section.
     const sealed = envelope(req.body?.envelope, me.agent_owner === null ? LIMITS.ciphertextLength : LIMITS.docCiphertextLength);
-    // Signed into the envelope, so it must stay exactly as the client sent it.
     const clientId = base64url(req.body?.clientId, 'clientId', 1, 64);
     const kinds = ['reaction', 'sync', ...(me.agent_owner === null ? [] : ['events'])];
     const kind: Exclude<MessageKind, 'github'> = kinds.includes(req.body?.kind) ? req.body.kind : 'message';
-    // Only an agent sends a session's steps (R-072).
     if (req.body?.kind !== undefined && req.body.kind !== kind) throw new HttpError(400, 'Unknown message kind.');
     await requireCurrentKey(conversationId, me.id, [sealed.kid]);
     if (!(await db.takeRateLimit(`send:${me.id}`, 30, 10_000))) throw new HttpError(429, 'Slow down a little.');
-    // A message with a photo or file names its upload, which the server keeps from then on (R-005).
-    // What the file is stays sealed in the envelope.
-    // A message to a coding agent names several, in `fileIds` (R-092).
     const named = [...(req.body?.fileId !== undefined ? [req.body.fileId] : []), ...(Array.isArray(req.body?.fileIds) ? req.body.fileIds : [])];
     if (named.length > LIMITS.promptFiles) throw new HttpError(400, `A message names at most ${LIMITS.promptFiles} files.`);
     const marked = await Promise.all(named.map((id) => db.markFileSent(base64url(id, 'File id', 22), conversationId, me.id)));
     if (marked.includes(false)) throw new HttpError(409, 'The file is no longer on the server. Attach it again.', 'file_gone');
 
     const urgent = req.body?.urgent === true;
-    // The urgent flag is signed into the envelope, so it is refused rather than quietly dropped.
     if (urgent && kind !== 'message') throw new HttpError(400, 'Only a message can be urgent.');
     const stored = await db.insertMessage(conversationId, me.id, kind, sealed, urgent, clientId);
     if (typeof stored === 'string') throw keyError(stored);
     const { message, repeated } = stored;
-    // Answer the sender first; pushes go out after, while the function stays alive.
     if (!repeated) inBackground(notifyNewMessage(db, push, config, message, me), config.logger);
     res.status(repeated ? 200 : 201).json(message);
   });
 
-  /**
-   * An address to upload one file's ciphertext to, for a member of the chat (R-005, D-123). Any
-   * member client can use it, a page or an agent. The limits keep one looping client from filling
-   * the disk: a month's uploads and the bytes stored, for the server and for each person.
-   */
   router.post('/conversations/:id/files', requireAuth, async (req, res) => {
     if (!files) throw new HttpError(404, 'This server keeps no files.', 'files_off');
     const me = currentUser(res);
@@ -81,7 +61,6 @@ export function messagesRoutes(router: Router, { db, push, files, config, sweepF
     if (!Number.isInteger(size) || size <= FILE_OVERHEAD || size > LIMITS.fileBytes + FILE_OVERHEAD) {
       throw new HttpError(400, 'A file is at most 10 MB.');
     }
-    // `keep` asks to keep it for the team's context library, which lives in a team's channel, as docs do (R-091).
     const kept = req.body?.keep === true;
     await requireMember(conversationId, me.id);
     if (kept && (await db.getConversation(conversationId))?.type !== 'channel') throw new HttpError(400, 'Only a team keeps files.');
@@ -109,7 +88,6 @@ export function messagesRoutes(router: Router, { db, push, files, config, sweepF
     res.status(201).json(body);
   });
 
-  /** An address to download a file's ciphertext, for a member of its chat, until it is 7 days old. */
   router.get('/files/:id', requireAuth, async (req, res) => {
     if (!files) throw new HttpError(404, 'This server keeps no files.', 'files_off');
     const file = await db.getFile(base64url(req.params.id, 'File id', 22));
@@ -120,7 +98,6 @@ export function messagesRoutes(router: Router, { db, push, files, config, sweepF
     res.json({ url: await files.downloadUrl(file.id, Math.min(expires, Date.now() + 3_600_000)) });
   });
 
-  /** Deletes a file a team's context library kept, for any member of its chat (R-091). */
   router.delete('/files/:id', requireAuth, async (req, res) => {
     if (!files) throw new HttpError(404, 'This server keeps no files.', 'files_off');
     const file = await db.getFile(base64url(req.params.id, 'File id', 22));
@@ -139,7 +116,6 @@ export function messagesRoutes(router: Router, { db, push, files, config, sweepF
     res.status(204).end();
   });
 
-  /** Mutes a chat for the signed-in member only; urgent messages still push (the mute decision, proposed). */
   router.put('/conversations/:id/mute', requireAuth, async (req, res) => {
     const me = currentUser(res);
     const conversationId = positiveInt(req.params.id, 'Chat id');
@@ -150,7 +126,6 @@ export function messagesRoutes(router: Router, { db, push, files, config, sweepF
     res.status(204).end();
   });
 
-  /** Called by the service worker when a push arrives, so the sender sees "delivered" even with the app closed. */
   router.post('/delivered', requireAuth, async (req, res) => {
     const me = currentUser(res);
     const conversationId = positiveInt(req.body?.conversationId, 'conversationId');

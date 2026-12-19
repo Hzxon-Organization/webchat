@@ -1,6 +1,4 @@
-/* The screens a page shows before the chats load: sign-in, unlock, loading and a failed start (D-181). */
 @layer app {
-  /* The unlock screen's card, centered. */
   .page {
     display: grid;
     place-items: center;
@@ -75,8 +73,6 @@
     color: var(--danger);
   }
 
-  /* Sign-in: a pane that shows what WebChat does beside the form. Each form is its own view, so
-     switching between them has nothing to keep still. */
   .split {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -158,10 +154,6 @@
     cursor: pointer;
   }
 
-  /* The scene: a coding agent runs a card. It plays once and holds its last frame. Each element's
-     own style is that frame, and each keyframe's start is where it begins, filled backwards, so
-     reduced motion only drops the animations. Times: 300ms the ask, 900ms the card goes to Running,
-     two replies after "Thinking", 4900ms the card goes to In review. */
   .scene {
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -201,8 +193,6 @@
     container-type: inline-size;
   }
 
-  /* R-14 shares Ready's cell, so the lanes grow with its title and foot at any width. Every cell is
-     placed by hand, since an auto-placed lane would step around R-14. */
   .lanes > * {
     grid-row: 1;
   }
@@ -225,7 +215,6 @@
     max-width: none;
   }
 
-  /* R-15 rises from under the lane's edge; a scrolling lane would flash a scrollbar. */
   .lanes :global(.board-lane-cards) {
     overflow: hidden;
   }
@@ -244,7 +233,6 @@
     font-size: 13px;
   }
 
-  /* Narrow lanes, beside a narrow window's form, give the cards' words the room. */
   @container (max-width: 420px) {
     .lanes :global(.board-lane-head),
     .lanes .sceneCard strong {
@@ -256,14 +244,11 @@
     }
   }
 
-  /* R-15 stretches to R-14's height and closes the gap R-14 leaves. */
   .other {
     flex: 1;
     animation: close 420ms var(--ease-out) 1000ms backwards;
   }
 
-  /* Placed as Ready's own card. One lane is a third of the lanes' content box less the two gaps,
-     plus one gap. */
   .mover {
     --step: calc((100cqw - 16px) / 3 + 8px);
     align-self: start;
@@ -311,7 +296,6 @@
     animation: enter 260ms var(--ease-out) 300ms backwards;
   }
 
-  /* A reply's place: "Thinking" holds it for --d from --t, then the reply takes it. */
   .slot {
     display: grid;
   }
@@ -383,7 +367,6 @@
     }
   }
 
-  /* R-15 starts past its lane's 10px bottom padding, which is inside the clip, so no edge shows. */
   @keyframes close {
     from {
       transform: translateY(calc(100% + 12px));
@@ -445,7 +428,6 @@
     }
   }
 
-  /* Phones: the pane becomes a header over the form. */
   @media (max-width: 760px) {
     .split {
       grid-template-columns: 1fr;

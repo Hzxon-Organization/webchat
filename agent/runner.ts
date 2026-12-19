@@ -1,8 +1,5 @@
-// What the harness adapters share (R-035, D-097): the silence timer of a background agent's turn,
-// and the processes kept for a session.
 import type { ChildProcess } from 'node:child_process';
 
-/** An agent's final word: its text, its session, and the answer its schema asked for. */
 export interface Final {
   text: string;
   error: boolean;
@@ -10,16 +7,10 @@ export interface Final {
   answer?: unknown;
 }
 
-/** An agent that prints nothing for this long is stuck, and its run fails. */
 export const IDLE_MS = 2 * 60 * 60_000;
 
-/**
- * Holds a turn's silence timer while the owner is asked: an agent that waits for an answer prints
- * nothing, and is not stuck. The timer starts again, whole, when the last question is answered.
- */
 export class Quiet {
   private holds = 0;
-  /** Set by the turn's watchdog. */
   release?: () => void;
 
   get held() {
@@ -36,23 +27,16 @@ export class Quiet {
   }
 }
 
-/** Every agent process kept for a session, so none outlives the daemon. */
 const kept = new Set<ChildProcess>();
 process.on('exit', () => kept.forEach((child) => child.kill()));
 
-/** Notes a process kept for a session, which is dropped when it ends. */
 export function keep(child: ChildProcess) {
   kept.add(child);
   child.on('close', () => kept.delete(child));
 }
 
-/** An idle process must not keep the daemon, or a test, from ending; one in a turn must. */
 export const hold = (child: ChildProcess, on: boolean) => ([child, child.stdin, child.stdout] as unknown as Array<{ ref(): void; unref(): void }>).forEach((h) => (on ? h.ref() : h.unref()));
 
-/**
- * The silence timer of one turn: `arm` on every sign of life, `stop` when the turn ends. While
- * `quiet` holds it, it does not run.
- */
 export function watchdog(ms: number, quiet: Quiet, stalled: () => void) {
   let timer: NodeJS.Timeout | undefined;
   const arm = () => {

@@ -1,8 +1,3 @@
-// Warns when a pull request changes a file which an open pull request with a lower number also
-// changes (D-128). It never fails for an overlap: it names the files so the authors agree the order. The workflow overlap.yml runs it:
-//   gh pr list --state open --json number,headRefName,body,files --limit 200 | node scripts/overlap.ts 12
-// The list is read from stdin, so a test runs it on fixture data. The comparison is in
-// shared/overlap.ts, which the owner's agent runs too.
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { FILE_PATHS, overlaps, withAllFiles, type Pull } from '../shared/overlap.ts';

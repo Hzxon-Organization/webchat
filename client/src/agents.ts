@@ -1,6 +1,3 @@
-// The user's conversations with their coding agents, as the Coding agents pane shows them (R-035,
-// D-102, D-103). A conversation is a prompt and the messages whose `prompt` field names the
-// prompt's client id, all in the user's direct chat with the agent.
 import { useMemo } from 'react';
 import { AGENT_LEVEL, ASK_WAIT_MS, takesSetup, type AgentRepoDTO, type PermitDTO, type RunDTO, type SessionAboutDTO, type SessionEventDTO, type UserDTO } from '../../shared/types';
 import { formatSince } from './components/format';
@@ -9,43 +6,27 @@ import type { CardKind } from '../../shared/board';
 import type { ChatConversation, ChatMessage } from './e2ee/keyring';
 import { otherMemberId, useAppState, type State } from './store';
 
-/** The agent ends a conversation left this long, and a turn never runs this long (D-102). */
 export const THREAD_TTL_MS = 24 * 60 * 60_000;
 
 export interface Thread {
-  /** A question, a card the owner handed the agent from its brief (D-105), or a proposal merged in a linked repository (R-040). */
   kind: 'question' | 'card' | 'proposal';
-  /** The prompt's or the run request's client id. */
   root: string;
-  /** For a card: its request's message id, which the agent's reports name. */
   request?: number;
   conversationId: number;
-  /** The repository it is about, or '' for a question about its project's board alone (R-038). */
   repo: string;
-  /** For a question: the workspace its prompt names, in place of a repository (R-085). */
   workspace?: string;
-  /** The harness its request named, or none for the laptop's host. */
   harness?: string;
-  /** For a question: the project its prompt names, whose board the agent reads (D-104, R-038); for a proposal, its board's. */
   project?: number;
-  /** The prompt first, then the messages that name it, in the chat's order, one per answer. */
   messages: ChatMessage[];
   state: 'working' | 'answered' | 'failed' | 'unsent' | 'ended' | 'draft' | 'waiting' | 'unfinished' | 'done' | 'stale' | 'paused' | 'planned' | 'asking';
-  /** When its newest message was sent. */
   last: number;
-  /** For a card that is being worked on: what the run does now, from its newest progress report (D-136). */
   progress?: string;
-  /** While `asking`: the agent's question, and whether the owner's answer is sent, which waits for the agent's word (D-120). */
   ask?: { message: ChatMessage & { permit: Extract<PermitDTO, { kind: 'question' }> }; answered: boolean };
-  /** The cards its drafts became on the board, by the draft's client id (D-104). */
   added: Record<string, string>;
-  /** Its session's steps, in batches by the message that carried them, which order them among its messages (R-072). */
   steps?: Array<{ id: number; at: number; events: SessionEventDTO[] }>;
-  /** What its session runs with, the newest of each part (R-072). */
   about?: SessionAboutDTO;
 }
 
-/** A conversation's state, in words, wherever the page names it. */
 export const THREAD_STATE: Record<Thread['state'], { label: string; tone: Tone }> = {
   working: { label: 'Working…', tone: 'info' },
   answered: { label: 'Answered', tone: 'ok' },
@@ -62,10 +43,6 @@ export const THREAD_STATE: Record<Thread['state'], { label: string; tone: Tone }
   asking: { label: 'Asking you', tone: 'warn' },
 };
 
-/**
- * A conversation's group in the sidebar (R-105, D-219). What waits for the owner shows in every
- * scope, so a merged pull request never settles it.
- */
 export function threadGroup(thread: Pick<Thread, 'state'>, merged: boolean): 'waiting' | 'working' | 'done' | 'settled' {
   const { state } = thread;
   if (state === 'asking' || state === 'waiting' || state === 'planned') return 'waiting';
@@ -73,7 +50,6 @@ export function threadGroup(thread: Pick<Thread, 'state'>, merged: boolean): 'wa
   return state === 'working' ? 'working' : 'done';
 }
 
-/** What each run message makes of its card's conversation; a cancel changes nothing until the agent says it stopped. */
 const RUN_STATE: Partial<Record<RunDTO['kind'], Thread['state']>> = {
   claimed: 'working',
   fixing: 'working',
@@ -92,18 +68,11 @@ const RUN_STATE: Partial<Record<RunDTO['kind'], Thread['state']>> = {
   planned: 'planned',
 };
 
-/** Where the user's agent works on a repository: its folder on the laptop (D-094), or none there yet (R-036). */
 export interface Seat extends AgentRepoDTO {
   agent: UserDTO;
-  /** The laptop has no folder of it, and the agent asks to clone it first. */
   noFolder?: boolean;
 }
 
-/**
- * Where an agent would work on a repository: the folder its check-ins name, or on a laptop that
- * serves every folder, the laptop itself, which offers a clone (R-036). None on an older plugin
- * with no session in it. GitHub ignores case in names.
- */
 export function seatFor(agent: UserDTO, repo: string): Seat | undefined {
   const seat = agent.agentRepos.find((s) => s.repo.toLowerCase() === repo.toLowerCase());
   if (seat?.online || !agent.protocol) return seat && { ...seat, agent };
@@ -112,52 +81,34 @@ export function seatFor(agent: UserDTO, repo: string): Seat | undefined {
 
 const UPDATE = 'Your agent is too old for this. Run webchat-agent setup in a terminal on your machine to update it.';
 
-/** What wakes the agent: one service serves every folder on the laptop (R-036). */
 export const WAKE = 'Your machine must be awake and logged in, with the webchat-agent services running. If you put your agent to sleep, run webchat-agent wake in a terminal there.';
 
 export const asleep = (lastSeen: number | null) => `Your agent is asleep${lastSeen ? ` since ${formatSince(lastSeen)}` : ''}`;
 
-/** An agent approved a moment ago has not checked in yet, so it is neither asleep nor old, only starting. */
 export const STARTING = 'Your agent is starting…';
 
 const APP_AGENT_KEY = 'webchat.appAgent';
 
-/**
- * The agent the desktop app runs, which names its account over the local channel (D-177), however
- * it was paired. The app passes the name on only from the agent it runs itself.
- */
 export const appAgentId = () => Number(localStorage.getItem(APP_AGENT_KEY)) || undefined;
 export const rememberAppAgent = (id: number) => localStorage.setItem(APP_AGENT_KEY, String(id));
 
-/** Why a question or reply, or with `setup` a change of settings, cannot go to the agent now, in plain words, or '' when it can. */
 export function blockedBy(seat: { protocol: number; online: boolean; lastSeen: number | null } | undefined, setup = false) {
-  // An older plugin checks in per repository and answers nothing else, nor heeds `setup` (D-103, R-036, D-115).
   if (!seat || seat.protocol < AGENT_LEVEL.answers || (setup && !takesSetup(seat.protocol))) return UPDATE;
   if (!seat.online) return `${asleep(seat.lastSeen)}. ${WAKE}`;
   return '';
 }
 
-/** A repository by its name alone, as students know it: "capstone-app" for "team/capstone-app". */
 export const short = (repo: string) => repo.slice(repo.indexOf('/') + 1);
 
-/** The user's own coding agents (D-089). */
 export const ownAgents = (users: State['users'], meId: number | undefined) => Object.values(users).filter((u) => u.agentOwner === meId && !u.deleted);
 
-/**
- * The agent of `agents` that a message names as `@Name`, the form that mentions it in a group or a
- * channel (R-078, R-079). The longest name wins, so "@Claude Code" never counts as "@Claude".
- */
 export function mentioned(text: string, agents: UserDTO[]) {
-  // A whole name after an @ that starts a word: "@Alice" is not "@Al", and an address is no mention.
   const named = (name: string) => new RegExp(`(^|[^\\w@])@${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\w)`, 'i').test(text);
-  // A copy and sort, not toSorted, which iOS before 16 lacks (D-052).
   return [...agents].sort((a, b) => b.displayName.length - a.displayName.length).find((a) => named(a.displayName));
 }
 
-/** A session that takes a question now: online, on an agent that answers questions (D-103). */
 export const ready = (seat: AgentRepoDTO) => seat.online && seat.protocol >= AGENT_LEVEL.answers;
 
-/** The agent a chat is the user's direct chat with, when the agent is theirs (D-089). */
 export function agentOf(state: Pick<State, 'users' | 'me'>, conversation: ChatConversation): UserDTO | undefined {
   const otherId = otherMemberId(conversation, state.me?.id);
   const other = otherId === undefined ? undefined : state.users[otherId];
@@ -166,10 +117,6 @@ export function agentOf(state: Pick<State, 'users' | 'me'>, conversation: ChatCo
 
 export const agentChats = (state: Pick<State, 'users' | 'me' | 'conversations'>) => Object.values(state.conversations).filter((c) => agentOf(state, c));
 
-/**
- * The skills of a team's context library the user ticked for their agents (R-091): the newest `use`
- * note per skill, across their chats with every agent of theirs, wins.
- */
 export function tickedSkills(state: Pick<State, 'users' | 'me' | 'conversations' | 'messages'>, team: number) {
   const ticks = new Map<string, boolean>();
   const notes = agentChats(state).flatMap((c) => state.messages[c.id] ?? []);
@@ -177,18 +124,10 @@ export function tickedSkills(state: Pick<State, 'users' | 'me' | 'conversations'
   return [...ticks].filter(([, on]) => on).map(([skill]) => skill);
 }
 
-/**
- * A chat's conversations, newest first. Only the user's prompts start one, and only the user's and
- * the agent's signed messages count, as the agent heeds only its owner (D-089). An answer longer
- * than a message comes as several, which this joins into one (D-102). A prompt or reply that did not
- * send is no turn the agent works on: the conversation is Not sent until it is sent again.
- */
 export function threadsOf(messages: ChatMessage[], meId: number, agentId: number, pending: State['pending'] = {}, now = Date.now()): Thread[] {
   const threads = new Map<string, Thread>();
-  // A card's thread by its request's message id, which the reports name, and those with a draft.
   const requests = new Map<number, Thread>();
   const drafted = new Set<Thread>();
-  // The threads that asked, by the question's client id, which the owner's answer and the agent's `settled` name.
   const asked = new Map<string, Thread>();
   for (const message of messages) {
     const prompt = message.prompt;
@@ -197,7 +136,6 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
     if (permit) {
       if (permit.kind === 'question') {
         const thread = permit.request !== undefined ? requests.get(permit.request) : threads.get(permit.to ?? '');
-        // Only the thread's own agent asks, and the id is what the answer names.
         if (!thread || message.senderId !== agentId || !message.clientId) continue;
         asked.set(message.clientId, thread);
         thread.messages.push(message);
@@ -210,7 +148,6 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
       const thread = asked.get(permit.to);
       if (!thread?.ask || thread.ask.message.clientId !== permit.to) continue;
       if (permit.kind === 'answer' && message.senderId === meId) thread.ask.answered = pending[message.clientId ?? ''] !== 'failed';
-      // A stale answer leaves the question open, and the buttons show again.
       else if (permit.kind === 'settled' && message.senderId === agentId) {
         if (permit.outcome === 'stale') thread.ask.answered = false;
         else if (thread.state === 'asking') thread.state = 'working';
@@ -228,7 +165,6 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
       if (thread?.kind === 'proposal' && thread.state === 'draft') thread.state = 'ended';
       continue;
     }
-    // A proposal file the default branch of a linked repository gained, which the agent hands its owner as a draft (R-040).
     if (message.board?.kind === 'proposal') {
       const { project, repo } = message.board;
       if (message.senderId === agentId && message.clientId) {
@@ -251,19 +187,16 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
       const fromMe = run.kind === 'cancel' || run.kind === 'fix' || run.kind === 'clone';
       if (!thread || message.senderId !== (fromMe ? meId : agentId)) continue;
       thread.last = Math.max(thread.last, message.createdAt);
-      // A progress line is a note on the state, shown under Working…, not a message of its own; the next message ends it.
       if (run.kind === 'progress') {
         thread.progress = run.note;
         continue;
       }
       delete thread.progress;
-      // The start of a report too long for one message came ahead of it, and shows as one with it (D-223).
       const ahead = thread.messages.at(-1)!;
       if (ahead.run?.kind === 'note' && ahead.run.more) thread.messages[thread.messages.length - 1] = { ...message, text: ahead.text + message.text };
       else thread.messages.push(message);
       if (run.kind === 'done') drafted.add(thread);
       let state = RUN_STATE[run.kind];
-      // A round that failed leaves the draft it worked on; a go that did not send is no round.
       if (run.kind === 'failed' && drafted.has(thread)) state = 'draft';
       if (fromMe && pending[message.clientId ?? ''] === 'failed') state = 'unsent';
       thread.state = state ?? thread.state;
@@ -277,7 +210,6 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
       }
       continue;
     }
-    // A batch of the session's steps is no message of the thread, and moves nothing (R-072).
     if (prompt.kind === 'events') {
       const thread = threads.get(prompt.to);
       if (thread && message.senderId === agentId) {
@@ -290,41 +222,30 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
     const fromMe = prompt.kind === 'reply' || prompt.kind === 'cancel' || prompt.kind === 'clone';
     if (!thread || message.senderId !== (fromMe ? meId : agentId)) continue;
     const previous = thread.messages.at(-1)!;
-    // A card draft stays a message of its own (D-104).
     const part = (m: ChatMessage) => m.prompt?.kind === 'answer' && !m.prompt.card;
-    // The newest part's prompt carries the answers the agent offers to its question (R-106).
     if (part(message) && part(previous)) thread.messages[thread.messages.length - 1] = { ...previous, text: previous.text + message.text, prompt: message.prompt };
     else thread.messages.push(message);
     thread.last = Math.max(thread.last, message.createdAt);
-    // A hand over moves the session to the other harness, which says anew what it runs with (D-156).
     if (prompt.kind === 'reply' && prompt.handover?.summary !== undefined) {
       thread.harness = prompt.handover.harness;
-      // Until the new session says what it runs with, the setup the switch asked for (D-162).
       thread.about = prompt.handover.own === undefined ? undefined : { own: prompt.handover.own };
     }
-    // A cancel changes nothing until the agent says it stopped.
     if (prompt.kind === 'reply' || prompt.kind === 'clone') thread.state = pending[message.clientId ?? ''] === 'failed' ? 'unsent' : 'working';
     else if (prompt.kind === 'answer') thread.state = 'answered';
     else if (prompt.kind === 'failed') thread.state = 'failed';
-    // The laptop has no copy of the repository, and the turn waits for the owner (R-036).
     else if (prompt.kind === 'nocopy') thread.state = 'waiting';
-    // A summary waits for its owner to hand the session over, or to go on as it is (D-156).
     else if (prompt.kind === 'summary') thread.state = 'answered';
   }
-  // A card's conversation lasts as long as its draft is watched, so only a question ends, and one that asks waits as long as the agent does.
   for (const t of threads.values()) if (t.state !== 'asking') delete t.ask;
   return [...threads.values()].map((t) => (t.kind === 'question' && now - t.last > (t.state === 'asking' ? ASK_WAIT_MS : THREAD_TTL_MS) ? { ...t, state: 'ended' as const } : t)).sort((a, b) => b.last - a.last);
 }
 
-/** Where a conversation belongs: the project its prompt names, a proposal's board's, or a card's board's. */
 export function threadProject(thread: Thread, docs: State['docs'], conversations: State['conversations']) {
   const run = thread.messages[0]!.run;
   if (thread.kind !== 'card') return thread.project;
   return run?.kind === 'request' ? conversations[docs[run.docId]?.conversationId ?? 0]?.projectId : undefined;
 }
 
-/** A card's run, as the board names the card, which shows the run in its peek (the card-run-in-peek decision, proposed in #259). */
-/** A conversation's line in the sidebar: a card by its id and title, without its request's "Run", anything else by its first words. */
 export const threadTitle = (t: Thread) => (t.kind === 'card' ? t.messages[0]!.text.replace(/^Run /, '') : t.messages[0]!.text);
 
 export function threadCard(thread: Thread, docs: State['docs'], conversations: State['conversations']) {
@@ -333,10 +254,6 @@ export function threadCard(thread: Thread, docs: State['docs'], conversations: S
   return run?.kind === 'request' && projectId ? { projectId, docId: run.docId, section: run.section } : undefined;
 }
 
-/**
- * The newest answer's drafts that still wait, in the agent's order, which one press puts on the
- * board: a split's contract card first (R-111). An older answer's drafts are not among them.
- */
 export function answerDrafts(thread: Thread) {
   const drafted = (m: ChatMessage) => (m.prompt?.kind === 'answer' ? m.prompt.card : undefined);
   const last = thread.messages.findLastIndex(drafted);
@@ -344,10 +261,6 @@ export function answerDrafts(thread: Thread) {
   return thread.messages.slice(from, last + 1).flatMap((message) => (thread.added[message.clientId ?? ''] ? [] : [{ message, draft: drafted(message)! }]));
 }
 
-/**
- * How many new cards of a kind wait before a draft in its answer, whose drafts the agent sends as
- * messages in a row (D-104), so the draft's label counts past them (K-1).
- */
 export function draftsAhead(thread: Thread, message: ChatMessage, kind: CardKind) {
   let ahead = 0;
   for (let i = thread.messages.findIndex((m) => m.clientId === message.clientId) - 1; i >= 0; i--) {
@@ -359,12 +272,6 @@ export function draftsAhead(thread: Thread, message: ChatMessage, kind: CardKind
   return ahead;
 }
 
-/**
- * The proposals whose draft the owner has neither added nor dismissed, each with its message and
- * draft, newest first (D-132, R-047). Only the newest copy of a change to a card, or of a new card
- * by kind and title, counts: the agent sends a file again when it changes, and may send one twice
- * (K-71), so an older copy waits no longer once a newer one came, whatever became of it.
- */
 function openProposals(threads: Thread[]) {
   const seen = new Set<string>();
   return [...threads]
@@ -380,11 +287,8 @@ function openProposals(threads: Thread[]) {
     });
 }
 
-/** The waiting proposals for a board, from any repository its team links (D-191). */
 export const waitingProposals = (threads: Thread[], projectId: number) => openProposals(threads).filter(({ thread }) => thread.project === projectId);
 
-/** The user's chats with their agents. */
-/** The user's direct chat with one of their agents, where its sealed setup answers come (R-039). */
 export function useAgentChat(agent: UserDTO | undefined) {
   return useAgentChats().find((c) => agent && c.members.some((m) => m.userId === agent.id));
 }
@@ -396,10 +300,8 @@ export function useAgentChats() {
   return useMemo(() => agentChats({ users, me, conversations }), [users, me, conversations]);
 }
 
-/** The waiting proposals in every project, for the Coding agents row (D-132, R-045). */
 export const proposalsWaiting = (threads: Thread[]) => openProposals(threads).length;
 
-/** The user's chats with their agents, and every conversation in them, newest first. */
 export function useAgentThreads() {
   const chats = useAgentChats();
   const users = useAppState((s) => s.users);
@@ -412,16 +314,13 @@ export function useAgentThreads() {
   }, [chats, users, me, messages, pending]);
 }
 
-/** Every run message in the user's chats with their agents, as one string that changes when one moves. */
 export const runSignature = (state: State) =>
   agentChats(state)
     .flatMap((c) => (state.messages[c.id] ?? []).filter((m) => m.run).map((m) => `${m.id}:${m.run!.kind}`))
     .join();
 
-/** A folder's last name, as the sidebar names a workspace: "notes" for "~/code/notes". */
 export const folderName = (folder: string) => folder.split(/[\\/]/).filter(Boolean).pop() ?? folder;
 
-/** Each of the given agents' workspaces, from the newest list each sent its owner, sealed (R-085, D-185). */
 export function useWorkspaces(agents: UserDTO[]) {
   const chats = useAgentChats();
   const messages = useAppState((s) => s.messages);
@@ -431,7 +330,6 @@ export function useWorkspaces(agents: UserDTO[]) {
       agents.flatMap((agent) => {
         const chat = chats.find((c) => c.members.some((m) => m.userId === agent.id));
         const list = chat && messages[chat.id]?.findLast((m) => m.senderId === agent.id && m.workspaces)?.workspaces;
-        // The teams the owner connected each workspace to, for them alone: the newest note per pair wins.
         const links = new Map<string, boolean>();
         for (const m of (chat && messages[chat.id]) ?? []) if (m.link && m.senderId === meId) links.set(`${m.link.workspace} ${m.link.team}`, m.link.on);
         const teamsOf = (id: string) => [...links].filter(([key, on]) => on && key.startsWith(`${id} `)).map(([key]) => Number(key.split(' ')[1]));
@@ -441,10 +339,6 @@ export function useWorkspaces(agents: UserDTO[]) {
   );
 }
 
-/**
- * The projects among the workspaces: each one no other names in its `also`, titled by its name or
- * its folder's, with its folders, the main one first (R-088).
- */
 export function projectsOf(spaces: Workspace[]) {
   const byKey = new Map(spaces.map((s) => [`${s.agent.id} ${s.id}`, s]));
   const inner = new Set(spaces.flatMap((w) => (w.also ?? []).map((id) => byKey.get(`${w.agent.id} ${id}`))));
@@ -455,5 +349,4 @@ export type Workspace = ReturnType<typeof useWorkspaces>[number];
 
 export const seatKey = (seat: Seat) => `${seat.agent.id}:${seat.repo}`;
 
-/** Messages of several chats in the order they were sent: by id, then those still sending, as the store keeps them. */
 export const inOrder = (messages: ChatMessage[]) => [...messages.filter((m) => m.id > 0).sort((a, b) => a.id - b.id), ...messages.filter((m) => m.id < 0)];

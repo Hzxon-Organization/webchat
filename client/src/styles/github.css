@@ -1,5 +1,3 @@
-/* GitHub pull requests */
-
 .github-mark {
   display: inline-grid;
   place-items: center;
@@ -100,9 +98,6 @@
   color: var(--muted);
 }
 
-/* The pane as lanes of pull requests, in the board's look: tinted lanes, light cards, one accent. */
-
-/* Lanes and cards take the board's --lane and --card (board.css), so both screens look alike. */
 .github-pane {
   position: relative;
   background: var(--panel);
@@ -194,7 +189,6 @@
   color: var(--text);
 }
 
-/* A folded lane is a dashed chip in the header, so it takes no lane width; a click unfolds it. */
 .pulls-fold-chip {
   border: 1px dashed var(--line);
   border-radius: 999px;
@@ -244,7 +238,6 @@
   font-weight: 700;
 }
 
-/* Soft tints as the design's faces: a person's colour from the four the palette has. */
 .tint-0 {
   background: var(--accent-soft);
   color: var(--accent-strong);
@@ -265,7 +258,6 @@
   color: var(--muted);
 }
 
-/* The lanes' + and ⋯: quiet icons that darken on hover. */
 .pulls-icon {
   display: inline-grid;
   flex: none;
@@ -399,7 +391,6 @@
   font-size: 12px;
 }
 
-/* Sharing floats in the card's corner and waits behind a hover on a pointer, so the card reads as the design. */
 .pulls-share {
   position: absolute;
   top: 6px;
@@ -422,7 +413,6 @@
   font-weight: 500;
 }
 
-/* A grey chip; only its icon carries a colour. "Your review" is the one chip with a colour of its own. */
 .pull-chip {
   display: inline-flex;
   align-items: center;
@@ -442,7 +432,6 @@
   font-weight: 600;
 }
 
-/* The List view: the same lanes as groups of one-line rows. */
 .pulls-list {
   flex: 1;
   min-height: 0;
@@ -509,7 +498,6 @@
   min-width: 56px;
 }
 
-/* A lane's menu: how the lane is sorted and whose pull requests it shows, and folding it. */
 .pulls-menu-back {
   position: fixed;
   inset: 0;
@@ -591,7 +579,6 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  /* The height of .side-foot beside it, so the two top rules form one line. */
   min-height: 53px;
   padding: 4px 12px calc(4px + env(safe-area-inset-bottom)) 16px;
   border-top: 1px solid var(--line);
@@ -700,7 +687,6 @@
   }
 }
 
-/* A phone shows one lane at a time behind tabs; the lane menu opens as a sheet from the bottom. */
 @media (max-width: 760px) {
   .github-pane,
   .github-pane * {
@@ -731,7 +717,6 @@
     order: 2;
   }
 
-  /* For you, All and Merged move to a row of their own under the title. */
   .pulls-header::after {
     content: '';
     flex-basis: 100%;

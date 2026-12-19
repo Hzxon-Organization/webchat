@@ -6,9 +6,7 @@ import { BASE64URL, HttpError, currentUser } from './helpers.js';
 import type { Context } from './context.js';
 
 export function barkRoutes(router: Router, { db, bark, requireAuth }: Context) {
-  // Alerts for iPhones without Web Push, through the Bark app (R-018).
 
-  /** The user's Bark setup as the bell dialog shows it. */
   async function barkView(userId: number): Promise<BarkDTO> {
     const link = bark.configured ? await db.barkLinkFor(userId) : undefined;
     if (!link) return { configured: bark.configured, link: null };
@@ -23,10 +21,6 @@ export function barkRoutes(router: Router, { db, bark, requireAuth }: Context) {
     };
   }
 
-  /**
-   * Where the browser reached this server, which the phone has to reach too: the page's Origin
-   * header, since a development proxy rewrites the host; else the host the request asked for.
-   */
   const requestOrigin = (req: Request) => {
     const origin = req.get('origin');
     return origin && /^https?:\/\/[^/]+$/.test(origin) ? origin : `${req.protocol}://${req.get('host')}`;
@@ -49,7 +43,6 @@ export function barkRoutes(router: Router, { db, bark, requireAuth }: Context) {
     res.json(await barkView(me.id));
   });
 
-  /** Turning encryption on makes a fresh key; the person types it into Bark. Off sends alerts plain again. */
   router.put('/bark/encryption', requireAuth, async (req, res) => {
     const me = currentUser(res);
     if (!(await db.barkLinkFor(me.id))) throw new HttpError(404, 'Link Bark first.');
@@ -57,10 +50,6 @@ export function barkRoutes(router: Router, { db, bark, requireAuth }: Context) {
     res.json(await barkView(me.id));
   });
 
-  /**
-   * The routes the Bark app itself calls, with the link's URL as its server. The app cannot sign
-   * in, so the token in the URL is the credential. They answer in the JSON shape Bark expects.
-   */
   async function barkLinkOf(req: Request) {
     if (!(await db.takeRateLimit(`bark:${req.ip ?? 'unknown'}`, 120, 15 * 60_000))) {
       throw new HttpError(429, 'Too many requests. Try again in 15 minutes.');
@@ -80,7 +69,6 @@ export function barkRoutes(router: Router, { db, bark, requireAuth }: Context) {
     barkAnswer(res, 'pong');
   });
 
-  /** Bark sends its APNs token, and the key it was given before, if any, in the query or the body. */
   async function registerBark(req: Request, res: Response) {
     const link = await barkLinkOf(req);
     const query = new URL(req.originalUrl, 'http://localhost').searchParams;

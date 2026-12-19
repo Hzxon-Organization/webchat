@@ -21,20 +21,13 @@ export interface ApiDeps {
   github: Github;
   githubApp: GithubApp;
   land: Land;
-  /** Null when the server has no file store: then it offers no photos or files (R-005). */
   files: FileStore | null;
   config: Config;
   inviteCode: string;
   kdfSalt: string;
 }
 
-/** What the routes share: the services, and the guards and checks every resource uses. */
 export function createContext({ db, rings, push, bark, github, githubApp, land, files, config, inviteCode, kdfSalt }: ApiDeps) {
-  /**
-   * Deletes the ciphertext of files past their days, of uploads no message followed, and of deleted
-   * chats and accounts, then their rows. With no scheduler, it runs when someone asks for an upload
-   * address or deletes something (D-123).
-   */
   async function sweepFiles() {
     if (!files) return;
     const ids = await db.sweepableFiles(Date.now());
@@ -51,10 +44,6 @@ export function createContext({ db, rings, push, bark, github, githubApp, land, 
     return db.createSession(tokenHash, user.id, Date.now() + maxAge);
   }
 
-  /**
-   * The cookie holds no id, so the server learns nothing about the device. It lasts 400 days, the
-   * most browsers keep a cookie, and every sign-in starts that again.
-   */
   function markDevice(req: Request, res: Response) {
     const maxAge = 400 * 24 * 3600_000;
     res.cookie(DEVICE_COOKIE, '1', { httpOnly: true, sameSite: 'lax', secure: req.secure, maxAge, path: '/' });
@@ -62,10 +51,6 @@ export function createContext({ db, rings, push, bark, github, githubApp, land, 
 
   const authLimitKey = (req: Request) => `auth:${req.ip ?? 'unknown'}`;
 
-  /**
-   * Every attempt counts before it runs, so parallel guesses cannot all pass the check. A route
-   * gives the hit back once the attempt succeeds, so only failures use up the limit (D-068).
-   */
   async function limitAuth(req: Request, _res: Response, next: NextFunction) {
     if (!(await db.takeRateLimit(authLimitKey(req), 20, 15 * 60_000))) {
       throw new HttpError(429, 'Too many attempts. Try again in 15 minutes.');
@@ -83,8 +68,6 @@ export function createContext({ db, rings, push, bark, github, githubApp, land, 
   async function requireAuth(req: Request, res: Response, next: NextFunction) {
     const { user, sessionHash } = await sessionOf(req);
     if (!user) throw new HttpError(401, 'Sign in first.');
-    // All tabs of a browser share one session cookie. A tab still showing an account that another
-    // tab signed out of names its account here, so it is stopped instead of acting as the new one.
     const expected = req.get('x-webchat-user');
     if (expected !== undefined && Number(expected) !== user.id) {
       throw new HttpError(409, 'This browser signed in to another account in a different tab.', 'account_changed');
@@ -102,7 +85,6 @@ export function createContext({ db, rings, push, bark, github, githubApp, land, 
     if (!(await db.isProjectMember(projectId, userId))) throw new HttpError(404, 'Team not found.');
   }
 
-  /** Only a project's owner can remove people from it, delete it or its channels, or hand it over. */
   async function requireProjectOwner(projectId: number, userId: number) {
     await requireProjectMember(projectId, userId);
     if ((await db.getProject(projectId))?.created_by !== userId) {
@@ -110,7 +92,6 @@ export function createContext({ db, rings, push, bark, github, githubApp, land, 
     }
   }
 
-  /** The same for a group. A group without an owner (see ConversationDTO.ownerId) is up to any member. */
   async function requireGroupOwner(conversationId: number, userId: number) {
     await requireMember(conversationId, userId);
     const chat = await db.getConversation(conversationId);
@@ -120,17 +101,12 @@ export function createContext({ db, rings, push, bark, github, githubApp, land, 
     }
   }
 
-  /**
-   * Whom a project or group is handed to: a person, never an agent, which can neither remove people
-   * nor hand it back (D-114). No account becomes an agent later, so this needs no lock.
-   */
   async function newOwnerOf(body: { userId?: unknown } | undefined) {
     const userId = positiveInt(body?.userId, 'userId');
     if ((await db.getUser(userId))?.agent_owner) throw new HttpError(400, 'An agent cannot own a team or group.', 'agent_owner');
     return userId;
   }
 
-  /** True when the user owns the project. For page loads, which answer with redirects instead of errors. */
   const ownsProject = async (projectId: number, userId: number) =>
     Number.isInteger(projectId) &&
     projectId > 0 &&
@@ -138,7 +114,6 @@ export function createContext({ db, rings, push, bark, github, githubApp, land, 
     (await db.isProjectMember(projectId, userId)) &&
     (await db.getProject(projectId))?.created_by === userId;
 
-  /** The error for content the chat refuses, from the route's check or the one under the chat's lock (K-97). */
   const keyError = (refused: KeyRefusal) =>
     ({
       not_member: new HttpError(404, 'Chat not found.'),
@@ -147,20 +122,17 @@ export function createContext({ db, rings, push, bark, github, githubApp, land, 
       stale_key: new HttpError(409, 'This chat uses a different key. Reload and try again.', 'stale_key'),
     })[refused];
 
-  /** Content is sealed with the chat's current key, never with one that someone who left holds. */
   async function requireCurrentKey(conversationId: number, userId: number, keyIds: string[]) {
     const refused = await db.keyRefusal(conversationId, userId, keyIds);
     if (refused) throw keyError(refused);
   }
 
-  /** A doc in a chat the user is in. Anyone else learns nothing, not even that it exists. */
   async function requireDoc(id: string, userId: number) {
     const doc = await db.getDoc(id);
     if (!doc || !(await db.isMember(doc.conversation_id, userId))) throw new HttpError(404, 'Doc not found.');
     return doc;
   }
 
-  /** A chat key can only be wrapped for people who have set up encryption. */
   async function requireKeys(userIds: number[]) {
     for (const id of userIds) {
       const user = await db.getUser(id);
@@ -171,10 +143,6 @@ export function createContext({ db, rings, push, bark, github, githubApp, land, 
     }
   }
 
-  /**
-   * A new chat's first key, for an id reserved for this user and not used yet, which its copies
-   * name (D-111). Wrapped exactly once for each of `memberIds` when given.
-   */
   async function firstKey(value: unknown, userId: number, memberIds?: number[]): Promise<FirstChatKeyInput> {
     const key = memberIds ? chatKey(value, memberIds) : wrappedChatKey(value);
     const conversationId = positiveInt((value as { conversationId?: unknown } | undefined)?.conversationId, 'Chat id');
@@ -182,7 +150,6 @@ export function createContext({ db, rings, push, bark, github, githubApp, land, 
     return { ...key, conversationId };
   }
 
-  /** Marks the newest message from others in each chat as delivered to this user. */
   function markDeliveredFrom(userId: number, messages: MessageDTO[]) {
     const upTo = new Map<number, number>();
     for (const m of messages) {

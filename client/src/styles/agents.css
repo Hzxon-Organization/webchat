@@ -1,5 +1,3 @@
-/* The Coding agents window (D-103) */
-
 .agents-repo {
   display: flex;
   flex-wrap: wrap;
@@ -10,13 +8,11 @@
   font-size: 13px;
 }
 
-/* The harness picker beside the repository, on the same line. */
 .agents-repo .agents-repo {
   max-width: 100%;
   margin: 0;
 }
 
-/* A long reason on a greyed option would widen the select past its card. */
 .agents-repo select {
   max-width: 100%;
 }
@@ -67,7 +63,6 @@
   margin-top: 6px;
 }
 
-/* What the agent's check found the draft repeats or goes against; a conflict warns (R-041). */
 .agents-related {
   display: grid;
   gap: 4px;
@@ -81,7 +76,6 @@
   color: var(--warn);
 }
 
-/* A title or status the change rewrites. */
 .agents-changed {
   margin: 0 -6px;
   padding: 0 6px;
@@ -89,7 +83,6 @@
   background: var(--accent-soft);
 }
 
-/* What the change adds or rewrites, and what it removes, sentence by sentence (R-108). */
 .agents-draft .markdown ins {
   background: var(--accent-soft);
   text-decoration: none;
@@ -99,7 +92,6 @@
   color: var(--muted);
 }
 
-/* A code block's mark holds the whole block. */
 .agents-draft .markdown > ins,
 .agents-draft .markdown > del {
   display: block;
@@ -122,7 +114,6 @@
   background: var(--panel);
 }
 
-/* The brief's Source: the text exactly as the agent gets it, whose hash Start signs (D-105). */
 .agents-brief-text {
   margin: 0;
   padding: 8px 10px;
@@ -140,7 +131,6 @@
   font-weight: 600;
 }
 
-/* Answers hold code, so they take more of the width, and a long line scrolls inside its block. */
 .card-peek-run .bubble-line {
   max-width: min(92%, 760px);
 }
@@ -149,19 +139,16 @@
   max-width: min(96%, 1000px);
 }
 
-/* A session reads as one centered column of 768 pixels, as a coding agent's app lays out a thread. */
 @media (min-width: 761px) {
   .agents-window .messages {
     padding-inline: 0;
   }
 
-  /* The column's padding goes on the rows, so the reply box can measure the timeline's own width. */
   .agents-window .messages > div,
   .agents-window .composer {
     padding-inline: max(6%, calc((100% - 768px) / 2));
   }
 
-  /* The reply box takes the message column's edges, so the two read as one column. */
   .agents-window .messages > .composer {
     margin-inline: max(6%, calc((100% - 768px) / 2));
     padding-inline: 0;
@@ -172,8 +159,6 @@
   font-size: 13px;
 }
 
-/* A card's run beside its card reads as a panel (R-047): a heading with where the run stands, then
-   each message as a step on a line of its own, marked at its side, where the pane shows bubbles. */
 .run-head {
   display: flex;
   align-items: center;
@@ -201,7 +186,6 @@
   overflow-wrap: anywhere;
 }
 
-/* The owner's own words, such as the start and a redirect, carry the accent. */
 .run-step.is-mine {
   border-color: var(--accent);
 }
@@ -225,7 +209,6 @@
   overflow-x: auto;
 }
 
-/* A session and what it runs with, side by side; on a phone the details take the timeline's place, on demand (R-072). */
 .agents-session {
   display: flex;
   flex: 1 1 auto;
@@ -244,8 +227,6 @@
   background: var(--sidebar);
 }
 
-/* On a wide screen the details sit beside the timeline, as a card as tall as what it holds, and the
-   timeline's one column stays centered in the room they leave. */
 @media (min-width: 761px) {
   .agents-rail {
     align-self: flex-start;
@@ -256,7 +237,6 @@
   }
 }
 
-/* A header button reads as pressed while its part shows in the rail. */
 .agents-rail-toggle.is-on {
   background: var(--hover);
   color: var(--text);
@@ -267,19 +247,16 @@
     flex-direction: column;
   }
 
-  /* Open, the rail takes the timeline's place. */
   .agents-rail {
     flex: 1 1 auto;
     width: auto;
   }
 
-  /* As specific as the timeline's own display rule below, which it must beat. */
   .agents-session:has(.agents-rail) > .messages:not(.is-panel) {
     display: none;
   }
 }
 
-/* A question of the agent's, docked above the box until it is answered (R-072). */
 .agents-dock {
   margin: 0 0 8px;
   padding: 10px 12px;
@@ -288,7 +265,6 @@
   background: var(--panel);
 }
 
-/* The window: its own sidebar beside the open conversation or a new question. */
 .agents-window {
   flex-direction: row;
   position: relative;
@@ -343,7 +319,6 @@
   background: var(--ok);
 }
 
-/* Drag, or focus and press the arrow keys, to resize the sidebar. */
 .agents-resizer {
   position: relative;
   z-index: 2;
@@ -382,7 +357,6 @@
   background: var(--panel);
 }
 
-/* The gear holds the foot's actions on a phone only. */
 .agents-gear-wrap {
   position: relative;
   display: none;
@@ -454,7 +428,6 @@
   font-weight: 500;
 }
 
-/* A run's pull request: dashed while a draft, solid once ready, the merge mark once merged. */
 .agents-pr {
   flex: none;
   display: inline-flex;
@@ -612,7 +585,6 @@
   text-align: center;
 }
 
-/* The greeting that names the owner, above the question. */
 .agents-new-hello {
   display: block;
   margin-bottom: 6px;
@@ -643,12 +615,10 @@
   gap: 8px;
 }
 
-/* The model and setup chips that stand above the box on a phone. */
 .agents-new-chips {
   display: none;
 }
 
-/* The pill box's round button, in the text color. */
 .agents-send {
   flex: none;
   width: 34px;
@@ -667,8 +637,6 @@
   cursor: default;
 }
 
-/* The agent's answers read as the page's own text, across the column, with no box; the user's words
-   keep a bubble on the accent's soft tint. */
 .agents-window .bubble-row.theirs .bubble-line {
   max-width: 100%;
 }
@@ -695,7 +663,6 @@
   background: var(--accent-soft);
 }
 
-/* Each of the user's turns starts a new block, well apart from the answer above it. */
 .agents-window .bubble-row.mine.first:not(:first-child) {
   margin-top: 28px;
 }
@@ -704,7 +671,6 @@
   margin-top: 16px;
 }
 
-/* The pill box: the text, the model button and the round button on one line. */
 .composer-row.agents-pill {
   align-items: center;
   gap: 10px;
@@ -715,16 +681,13 @@
   background: var(--panel);
 }
 
-/* The box floats at the foot of the timeline: the answers scroll under it and show around it. */
 .agents-session > .messages:not(.is-panel) {
   display: flex;
   flex-direction: column;
-  /* The first row's own margin is the gap under the header, level with the rail's. */
   padding-top: 0;
   padding-bottom: 0;
 }
 
-/* A short thread leaves the box at the pane's foot too, not under its last answer. */
 .messages > .composer {
   position: sticky;
   bottom: 0;
@@ -734,7 +697,6 @@
   background: none;
 }
 
-/* Under the floating box, each item of the row is a chip of its own, so the answers show between them. */
 .messages > .composer .agents-where {
   gap: 6px;
   padding: 0;
@@ -752,7 +714,6 @@
   display: none;
 }
 
-/* A long prompt takes the box's whole width, and the model and send buttons move under it. */
 .composer-row.agents-pill.is-tall {
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -766,7 +727,6 @@
   order: -1;
 }
 
-/* The attach button comes first in the markup, so it moves under the text with the others, at the left. */
 .composer-row.agents-pill.is-tall > :first-child {
   margin-right: auto;
 }
@@ -786,8 +746,6 @@
   line-height: 22px;
 }
 
-/* Beside the model button on a phone, the placeholder stays one line and ends in an ellipsis. Chromium
-   draws the ellipsis only when the empty box and its placeholder both clip. */
 .composer-row.agents-pill textarea:placeholder-shown,
 .composer-row.agents-pill textarea::placeholder {
   overflow: hidden;
@@ -800,7 +758,6 @@
   font-size: 14px;
 }
 
-/* With a pointer, no zoom threatens, so typed text matches the placeholder. */
 @media (hover: hover) {
   .composer-row.agents-pill textarea {
     font-size: 14px;
@@ -828,7 +785,6 @@
   cursor: pointer;
 }
 
-/* Where a session runs, under its box. */
 .agents-where {
   position: relative;
   display: flex;
@@ -873,7 +829,6 @@
   flex: 1;
 }
 
-/* Block, not flex, so a long path ends in an ellipsis. */
 .agents-where > .agents-where-path {
   display: block;
   max-width: 280px;
@@ -883,8 +838,6 @@
   white-space: nowrap;
 }
 
-/* A picker under a box reads as one: an arrow, and an outline under a pointer. :where keeps
-   the phone's chip padding and radius. */
 .agents-where :where(.agents-pick) {
   position: relative;
   padding-inline: 6px;
@@ -933,7 +886,6 @@
   place-items: center;
 }
 
-/* The model button in the box, and the picker it opens. */
 .model-button {
   position: relative;
   flex: none;
@@ -984,8 +936,6 @@
   bottom: calc(100% + 16px);
 }
 
-/* A card's brief puts the button at the start of its line, where a picker that opens leftward
-   runs under the sidebar. */
 .agents-repo .model-picker {
   right: auto;
   left: 0;
@@ -1118,7 +1068,6 @@
   font-size: 13px;
 }
 
-/* The shield's menu: where a session runs and its permission mode, opening above the shield. */
 .setup-menu {
   bottom: calc(100% + 8px);
   left: 0;
@@ -1138,7 +1087,6 @@
   cursor: default;
 }
 
-/* The picker's third column: the efforts the picked model takes. */
 .model-picker-efforts {
   flex: 0 0 150px;
   display: flex;
@@ -1176,7 +1124,6 @@
   font-weight: 600;
 }
 
-/* The agent's question, numbered like Claude's own question card. */
 .qcard {
   display: grid;
   gap: 12px;
@@ -1288,7 +1235,6 @@
   font-size: 12.5px;
 }
 
-/* The number keys need a keyboard. */
 @media (hover: none) {
   .qhint {
     display: none;
@@ -1315,8 +1261,6 @@
   }
 }
 
-/* A phone: the list, a conversation and a new question each take the whole screen, with no scroll
-   bar and nothing that moves sideways. */
 @media (max-width: 760px) {
   .agents-window * {
     scrollbar-width: none;
@@ -1390,7 +1334,6 @@
     max-width: 120px;
   }
 
-  /* On a phone, where a new question runs reads as chips. */
   .agents-new-where > span,
   .agents-new-where > .agents-mode {
     min-height: 32px;
@@ -1401,8 +1344,6 @@
     font-size: 13px;
   }
 
-  /* New chat: the question, where it runs as chips under it, then the model and setup chips over
-     the box. */
   .agents-new-form {
     display: contents;
   }
@@ -1459,13 +1400,11 @@
     display: none;
   }
 
-  /* The list shows no pick while it has the screen. */
   .agents-window:not(.is-main) .agents-row[aria-current] {
     background: transparent;
   }
 }
 
-/* Agent settings: long help behind a ?. */
 .setup-help {
   display: grid;
   justify-items: start;
@@ -1492,8 +1431,6 @@
   color: var(--accent-strong);
 }
 
-/* Agent settings: the harnesses in a list beside the one picked, and Apply in a foot. The dialogs
-   run edge to edge, and their head has no space below it. */
 .setup-agent {
   padding: 12px 20px 0;
 }
@@ -1548,7 +1485,6 @@
   background: var(--sidebar-hover);
 }
 
-/* A harness that takes no runs shows by its fade alone. */
 .setup-nav-row.is-found,
 .setup-nav-row.is-missing {
   opacity: 0.45;
@@ -1732,7 +1668,6 @@
   min-width: 0;
 }
 
-/* Connect agent: its three steps, then the step itself. */
 .connect-steps {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1870,7 +1805,6 @@
   }
 }
 
-/* A phone: the harnesses become a row of chips above the one picked. */
 @media (max-width: 760px) {
   .setup {
     height: auto;

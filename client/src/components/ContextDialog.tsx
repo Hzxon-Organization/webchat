@@ -15,11 +15,6 @@ import { confirmAction } from './ConfirmHost';
 import { TrashIcon } from './icons';
 import styles from './ContextDialog.module.css';
 
-/**
- * A team's context library (R-091): files, folders and skills its members give their agents. Any
- * member adds or removes; a skill loads only in the version the owner approved, and only for those
- * who tick it for their own agents.
- */
 export function ContextDialog({ projectId, onClose }: { projectId: number; onClose: () => void }) {
   const me = useAppState((s) => s.me);
   const users = useAppState((s) => s.users);
@@ -35,7 +30,6 @@ export function ContextDialog({ projectId, onClose }: { projectId: number; onClo
   const agents = ownAgents(users, me?.id);
   const ticked = useMemo(() => tickedSkills({ users, me, conversations, messages }, projectId), [users, me, conversations, messages, projectId]);
 
-  // Loads again whenever a save anywhere bumps the doc's version, which the sync carries.
   useEffect(() => {
     if (!doc) return setItems([]);
     let live = true;
@@ -62,7 +56,6 @@ export function ContextDialog({ projectId, onClose }: { projectId: number; onClo
     }
   }
 
-  // An entry of the same name takes the new version in its place, so changing a skill is uploading it again.
   const byName = (name: string) => items?.find((i) => i.newest.name === name);
 
   function picked(event: ChangeEvent<HTMLInputElement>, folder: boolean) {
@@ -132,7 +125,6 @@ export function ContextDialog({ projectId, onClose }: { projectId: number; onClo
           {skills.length > 0 && (
             <List header="Skills" hasDividers isFlush>
               {skills.map((item) => {
-                // `approved` is `newest` itself unless a change waits (libraryOf).
                 const waiting = item.approved !== item.newest;
                 return (
                   <ListItem

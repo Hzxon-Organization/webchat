@@ -9,7 +9,6 @@ type Props = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'onChange'> & {
   onChange: (value: string) => void;
 };
 
-/** A labelled box for several lines of text; Field's sibling, on its styles. */
 export function TextArea({ label, isLabelHidden, description, onChange, ...textarea }: Props) {
   const id = useId();
   return (

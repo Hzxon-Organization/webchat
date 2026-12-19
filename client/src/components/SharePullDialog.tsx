@@ -9,14 +9,12 @@ import { Avatar } from './Avatar';
 import { List, ListItem } from '../ui/List';
 import styles from './Dialogs.module.css';
 
-/** Picks the chat a pull request goes to. The card lands there and the chat opens. */
 export function SharePullDialog({ pull, onClose }: { pull: PullRequestDTO; onClose: () => void }) {
   const conversations = useAppState((s) => s.conversations);
   const users = useAppState((s) => s.users);
   const projects = useAppState((s) => s.projects);
   const me = useAppState((s) => s.me);
   const meId = me?.id;
-  // A chat with the user's own agent is the Coding agents pane's, where a card would show nowhere (D-103).
   const sorted = useMemo(
     () =>
       Object.values(conversations)

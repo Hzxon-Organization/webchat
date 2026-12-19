@@ -1,7 +1,3 @@
-// The project board (R-021, D-082): two docs, Decisions and Roadmap, whose sections are cards in
-// the format of this repository's docs/decisions.md and docs/roadmap.md. A card is Markdown that
-// starts with "### D-3: Title" and a "Status:" line. This module only reads and writes that text,
-// so the tests run it without a browser.
 import { ASKED, cardText, CHECKED, checkBlock, checkHash, groupOf, parseCard, SESSION, laneOf, WAITING, WAITS, withReviews, type Card, type CardKind, type Lane, type Review, type Waits } from '../../shared/board';
 import type { DocContent } from '../../shared/e2ee';
 import { isCodePath, relatedWords, RUN_PICKUP_MS, type CardAskDTO, type CardDraftDTO, type RunReport, type UserDTO } from '../../shared/types';
@@ -11,7 +7,6 @@ import type { ChatConversation, ChatDoc, ChatMessage } from './e2ee/keyring';
 import type { PendingStatus } from './store';
 
 export type BoardColumn = NonNullable<DocContent['board']>;
-/** Decisions are D-n. Ideas, R-n, issues, K-n, and questions, Q-n, share the Roadmap column. */
 export type { CardKind };
 
 export const COLUMNS: BoardColumn[] = ['decisions', 'roadmap'];
@@ -19,7 +14,6 @@ export const COLUMN_TITLES: Record<BoardColumn, string> = {
   decisions: 'Decisions',
   roadmap: 'Roadmap',
 };
-/** What the page calls each kind, in a student's words; the letters stay in the card's text. */
 export const KIND_NAMES: Record<CardKind, string> = {
   D: 'decision',
   R: 'task',
@@ -27,15 +21,9 @@ export const KIND_NAMES: Record<CardKind, string> = {
   Q: 'question',
 };
 
-/** A requested change its owner did not decline, which keeps the card from closing. */
 export const openChange = (reviews: Review[]) => reviews.some((r) => r.verdict === 'changes_requested' && r.answer !== 'declined');
 
-/**
- * A card's moves by button, which write its status line or a review line, and the lane each starts
- * from (the card-owner and card-review decisions). A move on a review starts in review.
- */
 export type Move = keyof typeof MOVE_FROM | { request: Pick<UserDTO, 'id' | 'username'> } | { changes: string } | { accept: number } | { decline: number };
-// The owner marks a card in review ready too, which drops its reviews, as their way out of a review.
 export const MOVE_FROM: Record<'ask' | 'ready' | 'pick' | 'review' | 'close' | 'approve' | 'again', Lane[]> = {
   ask: ['open'],
   ready: ['open', 'review'],
@@ -46,30 +34,16 @@ export const MOVE_FROM: Record<'ask' | 'ready' | 'pick' | 'review' | 'close' | '
   again: ['review'],
 };
 
-
-/** Who picked a running card by hand, or '' when an agent runs it (`workingStatus`) or a pull request claims it (`Running: repo#N`). */
 const pickedBy = (status: string) => (status.startsWith('Running:') && !/['’]s agent$|#\d+$/.test(status) ? runnerOf(status) : '');
 
-/**
- * The card's text after a member's move, or null when the move is not theirs or the card is not
- * where it starts. Any member asks its owner to mark it ready, picks it, sends it to review or asks
- * anyone who has no line on it for a review; a reviewer approves or asks for changes; only its owner
- * marks it ready, which drops its asks and reviews, answers a requested change, runs it again once
- * every change is answered and one accepted, which asks those reviewers again and drops every other
- * verdict, and closes it, after an approval and with no change open. The text starts from the
- * status and reviews that stand, so what someone could not write goes with the next move.
- */
 export function moved(card: Card, move: Move, me: Pick<UserDTO, 'id' | 'username' | 'displayName'>, today = new Date()): string | null {
-  // A card that does not open has no kind.
   if (!card.kind || !(typeof move === 'string' ? MOVE_FROM[move] : ['review']).includes(laneOf(card.status))) return null;
-  // A card waits for the cards its After line names (R-048), and for a check that clears it (R-089).
   if (move === 'pick' && (card.waits || checkBlock(card))) return null;
   const mine = card.owner === me.id;
   const asks = `@${me.username} asks its owner to mark it ready.`;
   const write = (status: string, body = card.body) => cardText(card.cardId, card.title, status, body);
   const date = dateOf(today);
   const asked = (name: string) => `Review: @${name} Review required. Asked by @${me.username} ${date}.`;
-  /** The card with one reviewer's line set, in place of the one they had. */
   const review = (who: number, line: string) => write(card.status, withReviews(card.body, [...card.reviews.filter((r) => r.who !== who).map((r) => r.line), line]));
   const reviewer = card.reviews.find((r) => r.who === me.id);
   if (typeof move === 'object') {
@@ -89,7 +63,6 @@ export function moved(card: Card, move: Move, me: Pick<UserDTO, 'id' | 'username
       return mine ? write('Ready', withReviews(card.body.replace(ASKED, '').trim(), [])) : null;
     case 'pick':
       return write(`Running: ${me.displayName}`);
-    // Only a member's pick: a run moves its own card to review, and would no longer find it (D-100).
     case 'review':
       return pickedBy(card.status) ? write('In review') : null;
     case 'close': {
@@ -99,7 +72,6 @@ export function moved(card: Card, move: Move, me: Pick<UserDTO, 'id' | 'username
     }
     case 'approve':
       return reviewer ? review(me.id, `Review: @${me.username} Approved ${date}.`) : null;
-    // Only once every requested change is answered and one was accepted.
     case 'again':
       if (!mine || !card.reviews.some((r) => r.answer === 'accepted') || card.reviews.some((r) => r.verdict === 'changes_requested' && !r.answer)) return null;
       return write(
@@ -109,24 +81,15 @@ export function moved(card: Card, move: Move, me: Pick<UserDTO, 'id' | 'username
   }
 }
 
-/**
- * Whether a run may start from the card as it stands, as the user's agent, a claim or a take starts
- * one (the card-owner decision): a Ready card, an Open one with no owner, or one the user picked by
- * hand (`Running: <name>`), which their agent then runs and a failure puts back. Never a card that
- * waits for the cards its After line names (R-048), nor one no check cleared (R-089).
- */
 export function startable(card: Card, name: string) {
   const lane = laneOf(card.status);
   return !!card.kind && !card.waits && !checkBlock(card) && (lane === 'ready' || (lane === 'open' && card.owner === undefined) || card.status === `Running: ${name}`);
 }
 
-/** Whether an opened card offers a run: not an owned card still open, which runs only once its owner marks it ready. */
 export const offersRun = (card: Pick<Card, 'status' | 'owner'>) => !(laneOf(card.status) === 'open' && card.owner !== undefined);
 
-/** What a waiting card's face says: the cards its After line names that are not Done or Fixed (R-048). */
 export const waitingFace = (waits: Waits) => `${WAITS}${waits.on.join(', ')}`;
 
-/** The warnings on a waiting card: a loop of After lines, which no card in it leaves alone, and each dropped card it names. */
 export function afterWarnings({ loop, dropped }: Waits) {
   const [first, ...rest] = loop;
   return [
@@ -135,14 +98,8 @@ export function afterWarnings({ loop, dropped }: Waits) {
   ];
 }
 
-/** Whether the user may take the card, which has no owner: only where a run may start, since a run names its section (D-100). */
 export const takeable = (card: Card, name: string) => card.owner === undefined && startable(card, name);
 
-/**
- * A card body with this check's line on top, in place of any it had: "Checked: 2026-12-02, conflict
- * D-5, text 1a2b3c4d. Read the cards, …" (R-041, D-116). The hash is of the title and this body, so
- * an edit leaves the line but clears the check. A draft with no verdict leaves the body as it is.
- */
 export function withChecked(title: string, body: string, draft: Pick<CardDraftDTO, 'verdict' | 'checked' | 'related'>, today = new Date()) {
   if (!draft.verdict || !draft.checked) return body;
   const rest = body.replace(new RegExp(CHECKED.source, 'gm'), '').trim();
@@ -150,12 +107,6 @@ export function withChecked(title: string, body: string, draft: Pick<CardDraftDT
   return [`Checked: ${dateOf(today)}, ${draft.verdict}${ids}, text ${checkHash(title, rest)}. ${draft.checked}`, rest].filter(Boolean).join('\n\n');
 }
 
-/**
- * Why a new card's Done must wait, or undefined once a clear check holds: `checkBlock` of the card as
- * the form would save it, with the draft's check only while the fields still read as the agent drafted them (D-194).
- * `replied` says the session has answered. A check that finds an overlap drafts nothing (#546), and a draft
- * whose verdict named only ids the brief did not hold loses it in `draftOf`, so either way only its reply says why.
- */
 export function newCardBlock(kind: CardKind, title: string, body: string, draft?: CardDraftDTO, replied = false) {
   const [t, b] = [title.trim(), body.trim()];
   const read = draft && draft.title.trim() === t && draft.body.trim() === b;
@@ -165,25 +116,17 @@ export function newCardBlock(kind: CardKind, title: string, body: string, draft?
     : block;
 }
 
-/** A card body with a line naming the session it was drafted in, by its prompt's client id, which only its owner's pane opens (R-071). */
 export const withSession = (body: string, session: string) => `${body}\n\nSession: ${session}`;
 
-/** The session a card was drafted in, from its `Session:` line (R-071). */
 export const sessionOf = (body: string) => SESSION.exec(body)?.[1];
 
-/** A day as the cards write it, 2026-11-07, in the user's time zone. */
 export const dateOf = (day: Date) => `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
 
-/**
- * Whether a card shows as Unchecked: an idea or issue still open, or a Proposed decision, whose text
- * no agent's check read as it is now (R-041, the check-binding decision).
- */
 export function unchecked(card: Card) {
   const open = card.kind === 'D' ? groupOf('decisions', card.status) === 0 : (card.kind === 'R' || card.kind === 'K') && laneOf(card.status) !== 'done';
   return open && !card.check?.holds;
 }
 
-/** The chip a card's check shows: Unchecked, or the cards a check that holds found it repeats or goes against. */
 export function checkChip(card: Card): Chip | undefined {
   if (unchecked(card)) return { tone: 'muted', label: 'Not checked by an agent yet' };
   const check = card.check;
@@ -191,54 +134,37 @@ export function checkChip(card: Card): Chip | undefined {
   const words = check.related.length && check.related.every(isCodePath) ? relatedWords(check.verdict, check.related[0]!) : check.verdict === 'conflict' ? 'Conflicts with' : 'Repeats';
   return { tone: 'warn', label: `${words} ${check.related.join(', ')}` };
 }
-/** The status a user's page sets on a card once their agent takes it (D-100). */
 export const workingStatus = (name: string) => `Running: ${name}’s agent`;
 
-/** Who runs a running card, such as "Ann’s agent" or "o/r#3", or the pull request a card in review waits in, or ''. */
 export const runnerOf = (status: string) => /^(?:Running|In review):\s*(.*)$/.exec(status)?.[1] ?? '';
 
-/**
- * Whether a card's status shows a run other than the user's own that still goes: a teammate's
- * agent, or a draft in review. Teammates see no run messages, only this line (D-100), and a second
- * agent would open a second draft (K-59). The user's own pick is theirs to hand to their agent.
- */
 export const otherRun = (status: string, name: string) =>
   status.startsWith('In review') ||
   status.startsWith(WAITS) ||
   (status.startsWith('Running:') && status !== workingStatus(name) && status !== `Running: ${name}`);
 
-/**
- * A new card's id: the next free number of its kind, as wide as the widest id of that kind, so R-043 follows R-005 (R-040).
- * `ahead` skips that many more, for a draft's label after drafts of its kind still waiting before it (K-1).
- */
 export function idOf(ids: string[], kind: CardKind, ahead = 0) {
   const own = ids.filter((id) => id.startsWith(`${kind}-`));
   const next = Math.max(0, ...own.map((id) => Number(id.slice(2)))) + 1 + ahead;
   return `${kind}-${String(next).padStart(Math.max(1, ...own.map((id) => id.length - 2)), '0')}`;
 }
 
-/** The ids of cards that share a number with another, as two tabs that added a card at once do. */
 export function duplicates(cards: Card[]): Set<string> {
   const count = new Map<string, number>();
   for (const c of cards) if (c.kind) count.set(`${c.kind}-${c.number}`, (count.get(`${c.kind}-${c.number}`) ?? 0) + 1);
   return new Set(cards.filter((c) => c.kind && count.get(`${c.kind}-${c.number}`)! > 1).map((c) => c.id));
 }
 
-/** The status a new card of each kind starts with. */
 export const NEW_STATUS: Record<CardKind, string> = { D: 'Proposed', R: 'Idea', K: 'Open', Q: 'Open' };
 
-/** The column a card of this kind goes in: a decision in Decisions, an idea, issue or question in the Roadmap. */
 export const columnOf = (kind: CardKind): BoardColumn => (kind === 'D' ? 'decisions' : 'roadmap');
 
-/** The group of its column a draft shows in (R-047): beside the card it changes, or else where the card it adds lands. */
 export const draftGroup = (draft: CardDraftDTO, cards: Card[]) =>
   groupOf(columnOf(draft.kind), cards.find((c) => c.id === draft.replaces?.section)?.status ?? NEW_STATUS[draft.kind]);
 
-/** The card a split's second card waits for: the newest of the title its draft's `after` names (R-048). */
 export const contractOf = (cards: Card[], after: string) =>
   cards.filter((c) => c.kind !== 'D' && c.title === after).sort((a, b) => (b.number ?? 0) - (a.number ?? 0))[0];
 
-/** What a new card starts with: the heading with its id, the status, and the fields of its kind. */
 export function cardTemplate(kind: CardKind, id: string): string {
   const body = {
     D: 'What was decided, in one or two sentences.\n\nWhy: the reason, and what else was considered.\n\nCost: what this makes harder or rules out.',
@@ -249,14 +175,8 @@ export function cardTemplate(kind: CardKind, id: string): string {
   return cardText(id, 'Title', NEW_STATUS[kind], body);
 }
 
-/**
- * Whether a prompt from the new card form fits a person's message, whose JSON pads to at most 32 KB
- * (LIMITS.ciphertextLength): 10,000 characters of details at 3 bytes each nearly fill it, and the
- * prompt's other fields take under 1 KB (R-071).
- */
 export const fitsPrompt = (text: string, card: CardAskDTO) => new TextEncoder().encode(JSON.stringify({ text, card })).length <= 31 * 1024;
 
-/** The project's board docs, one per column. Where two tabs made one at the same moment, the oldest counts. */
 export function boardDocs(docs: Record<string, ChatDoc>, conversations: Record<number, ChatConversation>, projectId: number) {
   const found: Partial<Record<BoardColumn, ChatDoc>> = {};
   for (const d of Object.values(docs)) {
@@ -267,34 +187,21 @@ export function boardDocs(docs: Record<string, ChatDoc>, conversations: Record<n
   return found;
 }
 
-/** Where the user's latest run of a card stands, as the run messages in #general tell it (R-027, R-030). */
 export interface CardRun {
-  /** The request's message id, negative while it is being sent. */
   request: number;
   runtime: number;
   repo?: string;
-  /** The harness the request named, or none for the laptop's host. */
   harness?: string;
   state: 'sending' | 'waiting' | 'unanswered' | 'cancelled' | RunReport['kind'];
   note?: string;
-  /** The pull request a run that is done opened. */
   pull?: RunReport['pull'];
-  /** The message id of the report that set the state, so the page acts on each report once. */
   at?: number;
-  /** For a merged run: the Proposed decisions its work made true (R-042). */
   decisions?: string[];
-  /** For a reverted run: the number of the pull request that reverted `pull` (K-80). */
   by?: number;
-  /** For a run that waits for another card: that card, such as K-12, or its draft, such as #12. */
   waits?: string;
-  /** The user asked to stop a run the agent took, and the agent has not reported since. */
   stopping?: boolean;
 }
 
-/**
- * Where a card must stand for its run's report to move it, and where it goes, or no move: so a
- * status a teammate set since stays (D-100, D-118). `was` is the status before the run.
- */
 export function statusMove(run: CardRun, card: string, was: string, working: string): [string[], string] {
   const pull = run.pull ? `${run.pull.repo}#${run.pull.number}` : '';
   const review = pull ? `In review: ${pull}` : 'In review';
@@ -302,41 +209,24 @@ export function statusMove(run: CardRun, card: string, was: string, working: str
   const moves: Partial<Record<CardRun['state'], [string[], string]>> = {
     claimed: [[was], working],
     decision: [[was, working], WAITING],
-    // `waitsFor` adds who chooses (R-049).
     overlap: [[was, working, WAITING], `${WAITS}${run.waits}`],
     fixing: [[WAITING], working],
     done: [[was, working, WAITING], review],
     failed: [[working, WAITING], was],
     stale: [[working], was],
-    // A merge moves it only with its pull request.
     merged: [[was, working, WAITING, review], pull && done],
     closed: [[review], was],
-    // A page that never saw the merge move the card moves it straight to Open (K-80).
     reverted: [[was, working, WAITING, review, done], pull && run.by ? `Open: reverted by ${run.pull!.repo}#${run.by}` : ''],
   };
   return moves[run.state] ?? [[], ''];
 }
 
-/**
- * Whether a card stands where a move to `to` starts; a move from WAITING also starts from a wait for
- * another card, but not from the wait it makes, or each tab would make it again and push again.
- */
 export const standsAt = (from: string[], status: string, to: string) => status !== to && (from.includes(status) || (from.includes(WAITING) && status.startsWith(WAITS)));
 
-/** The status of a card that waits for another, naming who chooses, as `Waiting for K-12: Ann and Bob choose`. */
 export const waitsFor = (to: string, names: string[]) => `${to}: ${names.join(' and ')} ${names.length > 1 ? 'choose' : 'chooses'}`;
 
-/**
- * The states in which a run may still go, so the page asks for no second one. A paused run goes on
- * with the owner's words, or ends on a second stop; a planned one, which asks first, with their go or words.
- */
 export const GOING = new Set<CardRun['state']>(['sending', 'waiting', 'claimed', 'fixing', 'nocopy', 'decision', 'paused', 'planned']);
 
-/**
- * The user's latest run of each card of a board doc, by section id. A request that failed to send
- * asked nothing, and a cancel ends a request no agent took. Only the agent a request names reports
- * on it, as in the chat.
- */
 export function cardRuns(messages: ChatMessage[], meId: number, docId: string, pending: Record<string, PendingStatus>, now: number) {
   const runs = new Map<string, CardRun>();
   const sections = new Map<number, string>();
@@ -358,12 +248,9 @@ export function cardRuns(messages: ChatMessage[], meId: number, docId: string, p
       if (target?.state === 'waiting') target.state = 'cancelled';
       else if (target) target.stopping = true;
     } else if (run.kind === 'progress') {
-      // A note on the state, not a state: the card keeps claimed or fixing, and its status line stays.
       const target = latest(run.request);
       if (target && m.senderId === target.runtime) target.note = run.note;
     } else if (run.kind === 'fix') {
-      // The user's go for another round on a draft that is done, as Run again sends: the run fixes from
-      // here, so a page that reloads before the agent says so does not move the card back to review.
       const target = m.senderId === meId ? latest(run.request) : undefined;
       if (target?.state === 'done') Object.assign(target, { state: 'fixing', at: m.id });
     } else if (run.kind !== 'clone' && run.kind !== 'draft' && run.kind !== 'note') {
@@ -374,10 +261,8 @@ export function cardRuns(messages: ChatMessage[], meId: number, docId: string, p
   return runs;
 }
 
-/** The thread of the user's run of a card, which holds what the run's reports alone cannot say, such as a waiting question. */
 export const threadOf = (run: CardRun | undefined, threads: Thread[]) => run && threads.find((t) => t.request === run.request);
 
-/** Why a card waits for the user, in the order the board lists them, with the words its face and the Needs you row show (R-047). */
 export const NEEDS = {
   asking: 'Asking you',
   planned: 'Waiting for your word',
@@ -385,26 +270,17 @@ export const NEEDS = {
   paused: 'Stopped',
   review: 'Asks for your review',
   ready: 'Asks you to mark it ready',
-  // A proposal's draft, which only its owner adds; BoardView lists those after the cards.
   proposal: 'Proposal to add',
 } as const;
 export type Need = keyof typeof NEEDS;
 const ORDER = Object.keys(NEEDS);
 
-/**
- * The Roadmap's cards that wait for the user, and why, questions first (R-047). A run counts from its
- * thread, which turns to working the moment the user answers, gives the go or redirects it, while
- * the run's state waits for the agent's next report. A request counts while the card holds it: a
- * review line of theirs with no verdict, on a card in review, or an ask on their own open card,
- * which marking it ready drops.
- */
 export function needsYou(cards: Card[], meId: number, runs: Map<string, CardRun>, threads: Thread[]) {
   const needOf = (card: Card): Need | undefined => {
     const run = runs.get(card.id);
     const thread = run && !run.stopping ? threadOf(run, threads) : undefined;
     if (thread?.state === 'asking' && !thread.ask?.answered) return 'asking';
     if (thread?.state === 'planned' || thread?.state === 'paused') return thread.state;
-    // A waiting thread can wait for a review or a clone too, which the run's state tells apart.
     if (thread?.state === 'waiting' && run!.state === 'decision') return 'decision';
     const lane = laneOf(card.status);
     if (lane === 'review' && card.reviews.some((r) => r.who === meId && r.verdict === 'review_required')) return 'review';

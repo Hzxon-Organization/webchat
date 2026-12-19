@@ -1,5 +1,3 @@
-// In-page alerts: sounds made with Web Audio (no audio files), the tab title, the favicon dot,
-// and the app badge of an installed app.
 import { desktopApp } from './push';
 
 const SOUND_KEY = 'webchat.sound';
@@ -31,10 +29,6 @@ function unlock() {
   const ctx = audio();
   if (ctx && ctx.state !== 'running') void ctx.resume();
 }
-// The desktop app's audio is never locked. There the context runs only around a sound: left running,
-// it keeps its audio thread and the system's output going, a second of processor time a minute for
-// as long as the page lives (D-226). A browser's stays as it was: whether Safari starts a context
-// again without a click is not tried (K-150).
 let rest: ReturnType<typeof setTimeout> | undefined;
 if (!desktopApp) {
   for (const event of ['pointerdown', 'keydown', 'touchstart'] as const) {
@@ -68,7 +62,6 @@ function tone(frequency: number, start: number, duration: number, volume: number
 let ringTimer: ReturnType<typeof setInterval> | undefined;
 
 function ringOnce() {
-  // A phone-like double burst, louder and longer than the message sound.
   for (const offset of [0, 0.45]) {
     for (let i = 0; i < 6; i++) {
       tone(i % 2 ? 960 : 760, offset + i * 0.06, 0.07, 0.35);
@@ -83,7 +76,6 @@ export const sound = {
     try {
       localStorage.setItem(SOUND_KEY, enabled ? 'on' : 'off');
     } catch {
-      // Private mode: the choice lasts until reload.
     }
     notifySound();
   },
@@ -98,7 +90,6 @@ export const sound = {
   },
   startRinging() {
     if (ringTimer) return;
-    // Urgent messages ring even with message sounds off: missing them is the problem this app solves.
     ringOnce();
     ringTimer = setInterval(ringOnce, 2500);
   },
@@ -111,7 +102,6 @@ export const sound = {
 const BASE_TITLE = 'WebChat';
 let titleTimer: ReturnType<typeof setInterval> | undefined;
 
-/** Puts the unread count in the tab title and favicon. An urgent message makes the title flash. */
 export function showUnreadInTab(unread: number, urgentFrom: string | null) {
   const plain = unread > 0 ? `(${unread}) ${BASE_TITLE}` : BASE_TITLE;
   clearInterval(titleTimer);
