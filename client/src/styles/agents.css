@@ -315,10 +315,6 @@
   background: var(--line);
 }
 
-.agents-dot.is-on {
-  background: var(--ok);
-}
-
 .agents-resizer {
   position: relative;
   z-index: 2;
@@ -333,22 +329,6 @@
   background: linear-gradient(var(--accent), var(--accent)) center / 2px 100% no-repeat;
 }
 
-.agents-bell {
-  position: relative;
-  display: inline-flex;
-}
-
-.agents-bell-dot {
-  position: absolute;
-  top: 7px;
-  right: 8px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--warn);
-  pointer-events: none;
-}
-
 .agents-folder-search.agents-side-search {
   margin: 0 10px 6px;
   padding: 6px 10px;
@@ -359,7 +339,7 @@
 
 .agents-gear-wrap {
   position: relative;
-  display: none;
+  display: inline-flex;
 }
 
 .agents-side-list {
@@ -436,13 +416,6 @@
   color: var(--muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-}
-
-.agents-side-foot {
-  display: flex;
-  flex-direction: column;
-  padding: 8px;
-  border-top: 1px solid var(--line);
 }
 
 .agents-popover {
@@ -697,23 +670,6 @@
   background: linear-gradient(transparent, var(--chat-bg) 16px);
 }
 
-.messages > .composer .agents-where {
-  gap: 6px;
-  padding: 0;
-}
-
-.messages > .composer .agents-where > :not(.agents-where-gap) {
-  min-height: 26px;
-  padding: 0 9px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--panel);
-}
-
-.messages > .composer .agents-where-gap {
-  display: none;
-}
-
 .composer-row.agents-pill.is-tall {
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -788,7 +744,6 @@
   height: 14px;
 }
 
-.agents-where > .is-own,
 .agents-mode.is-own {
   color: var(--warn);
 }
@@ -802,10 +757,6 @@
   background: transparent;
   color: var(--muted);
   font: inherit;
-}
-
-.agents-where-gap {
-  flex: 1;
 }
 
 .agents-where > .agents-where-path {
@@ -861,8 +812,12 @@
 }
 
 .agents-ring {
-  display: inline-grid;
-  place-items: center;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  color: var(--warn);
+  font-size: 13px;
 }
 
 .model-button {
@@ -908,6 +863,10 @@
   background: var(--panel);
   box-shadow: var(--shadow);
   overflow: hidden;
+}
+
+.model-picker.has-modes {
+  height: 460px;
 }
 
 .model-button.is-up .model-picker {
@@ -1066,8 +1025,12 @@
   cursor: default;
 }
 
-.model-picker-efforts {
+.model-picker-side {
   flex: 0 0 150px;
+  overflow-y: auto;
+}
+
+.model-picker-efforts {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -1257,11 +1220,6 @@
     display: none;
   }
 
-  .agents-side-foot {
-    display: none;
-  }
-
-  .agents-gear-wrap,
   .agents-back {
     display: inline-flex;
   }
@@ -1304,8 +1262,16 @@
     height: min(320px, 70dvh);
   }
 
-  .model-picker-efforts {
+  .model-picker.has-modes {
+    height: min(460px, 80dvh);
+  }
+
+  .model-picker-side {
     flex-basis: 128px;
+  }
+
+  .messages > .composer .model-button-mode {
+    display: none;
   }
 
   .agents-where select {

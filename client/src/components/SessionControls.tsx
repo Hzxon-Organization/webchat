@@ -5,7 +5,7 @@ import { tellAgent, tooLong } from '../chat';
 import type { ChatMessage } from '../e2ee/keyring';
 import { TextArea } from '../ui/TextArea';
 import styles from './Agents.module.css';
-import { effortsOf, ModelButton, useHarnessPick } from './HarnessPicker';
+import { effortsOf, MODE_WORDS, ModelButton, useHarnessPick } from './HarnessPicker';
 
 export type Choice = { model?: string; effort?: string; mode?: PermissionMode };
 
@@ -14,17 +14,23 @@ export function Controls({
   agent,
   choice,
   onChoice,
+  modes,
   isDisabled,
 }: {
   thread: Thread;
   agent: UserDTO;
   choice: Choice;
   onChoice: (choice: Choice) => void;
+  modes: boolean;
   isDisabled: boolean;
 }) {
   const { list } = useHarnessPick(agent, true);
   if (!list?.length || !thread.harness) return null;
   const sent = thread.messages.findLast((m) => (m.prompt?.kind === 'prompt' || m.prompt?.kind === 'reply') && m.prompt.effort)?.prompt;
+  const asked = thread.messages.findLast((m) => (m.prompt?.kind === 'prompt' || m.prompt?.kind === 'reply') && m.prompt.mode)?.prompt;
+  const first = thread.messages[0]?.prompt;
+  const own = thread.about?.own ?? (first?.kind === 'prompt' && !!first.own);
+  const mode = choice.mode ?? (asked && 'mode' in asked ? asked.mode : undefined) ?? 'default';
   return (
     <ModelButton
       up
@@ -37,31 +43,15 @@ export function Controls({
         if (harness === thread.harness) return onChoice({ ...choice, model, ...(!effortsOf(list, { harness, model }).includes(choice.effort ?? '') && { effort: undefined }) });
         void tellAgent(thread.conversationId, thread.root, 'reply', `Hand over to ${harness}`, { handover: { harness } });
       }}
+      {...(modes && own && { modes: { mode, word: (!choice.mode && thread.about?.mode) || MODE_WORDS[mode][0], onMode: (m: PermissionMode) => onChoice({ ...choice, mode: m }) } })}
     />
   );
 }
 
-export function ThreadSetup({ thread, choice, onChoice, isDisabled }: { thread: Thread; choice: Choice; onChoice: (choice: Choice) => void; isDisabled: boolean }) {
-  const first = thread.messages[0]?.prompt;
-  const own = thread.about?.own ?? (first?.kind === 'prompt' && !!first.own);
-  const sent = thread.messages.findLast((m) => (m.prompt?.kind === 'prompt' || m.prompt?.kind === 'reply') && m.prompt.mode)?.prompt;
-  const mode = choice.mode ?? (sent && 'mode' in sent ? sent.mode : undefined) ?? 'default';
-  return (
-    <SetupButton own={own} mode={mode} label={choice.mode ? undefined : thread.about?.mode} isDisabled={isDisabled} onMode={(m) => onChoice({ ...choice, mode: m })} />
-  );
-}
-
-export const MODE_WORDS: Record<PermissionMode, [string, string]> = {
-  auto: ['Auto', 'It acts without asking, and its own check stops a risky action.'],
-  default: ['Asks before it acts', 'It asks you before an edit or a command.'],
-  acceptEdits: ['Accepts edits', 'It edits files without asking, and asks before a command.'],
-  plan: ['Plan first', 'It reads and plans, and changes nothing until you say go.'],
-};
-
 const OWN_TITLE = 'Runs in your folder with your own settings, hooks, plugins, MCP servers and permission rules, and no sandbox of WebChat’s.';
 const RESTRICTED_TITLE = 'Runs in WebChat’s sandbox and never reads your settings or secrets.';
 
-export function SetupButton({ own, mode, label, isDisabled, onMode }: { own: boolean; mode: PermissionMode; label?: string; isDisabled?: boolean; onMode: (mode: PermissionMode) => void }) {
+export function SetupButton({ own, mode, onMode }: { own: boolean; mode: PermissionMode; onMode: (mode: PermissionMode) => void }) {
   const [open, setOpen] = useState(false);
   const pick = (act: () => void) => {
     setOpen(false);
@@ -73,12 +63,11 @@ export function SetupButton({ own, mode, label, isDisabled, onMode }: { own: boo
         type="button"
         className={`agents-mode${own ? ' is-own' : ''}`}
         aria-expanded={open}
-        disabled={isDisabled}
         title={own ? OWN_TITLE : RESTRICTED_TITLE}
         onClick={() => setOpen(!open)}
       >
         <ShieldIcon own={own} />
-        {own ? (label ?? MODE_WORDS[mode][0]) : 'Restricted by WebChat'}
+        {own ? MODE_WORDS[mode][0] : 'Restricted by WebChat'}
       </button>
       {open && (
         <Popover className="setup-menu" label="Permissions" onClose={() => setOpen(false)}>

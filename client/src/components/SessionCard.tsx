@@ -5,7 +5,7 @@ import { useAppState } from '../store';
 import { Markdown } from './Markdown';
 import styles from './Agents.module.css';
 
-export function SessionCard({ docId, section }: { docId: string; section: string }) {
+export function SessionCard({ docId, section, onOpen }: { docId: string; section: string; onOpen: () => void }) {
   const doc = useAppState((s) => s.docs[docId]);
   const [card, setCard] = useState<Card | null>();
   useEffect(() => {
@@ -27,7 +27,12 @@ export function SessionCard({ docId, section }: { docId: string; section: string
   const body = withReviews(card.body, []).replace(CHECKED, '').trim();
   return (
     <div className={styles.details}>
-      <CardView card={card} body={body} />
+      <div className={styles.stack2}>
+        <CardView card={card} body={body} />
+        <button type="button" className="btn btn-secondary" onClick={onOpen}>
+          Open on the board
+        </button>
+      </div>
     </div>
   );
 }

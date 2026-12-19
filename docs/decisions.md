@@ -1748,6 +1748,7 @@ server can keep one quiet. Cost: the server sees which chats each person muted (
 ### D-127: A card's run also shows on its card, to the user who started it
 
 Status: Accepted 2026-11-17 in #259 (R-047). Changed in #535 (R-104): the pane shows the card too.
+Changed in #611 (R-122): the card no longer opens by itself.
 
 The peek of a card with a run of the user's own shows that run beside the card's text: its
 messages, a waiting question with its answers, a run that asks first (D-138), pause, and the box for the words that
@@ -1757,7 +1758,8 @@ still lists the conversation. A notification for a card's run opens the board on
 a conversation with no card still opens the pane. This changes D-103, where such a chat showed only
 in the pane. Start stays in the pane's brief (D-105). Why: the owner of a running card went back
 and forth between the board, which says a card runs, and the pane, which holds what the run asks.
-The pane mirrors it: a card run's session shows its card, read-only, in its right sidebar (R-104).
+The pane mirrors it: a card run's session shows its card, read-only, above the details in the one
+panel its header's button opens, with Open on the board (R-104, R-122).
 
 Cost: a run can be answered from two places, so both must show the same state. A teammate sees the
 same card with no run column, since run messages reach only their owner (D-100).
@@ -2256,13 +2258,15 @@ so Sessions from your terminal finds none for it.
 
 Status: Accepted 2026-11-23 in #312. Changed in #346 (D-165): the shield picks only the permission mode, since no
 restricted setup is offered. The hand over between setups stays in the code for `SANDBOX.on`.
+Changed in #611 (R-122): in a session, the permission mode is in the model picker, under Effort.
 
 The shield under the ask box opens a menu. It picks where a session runs, restricted by WebChat or
 in the owner's own setup, and the permission mode in their own setup. A running session switches
 setup by a hand over to the same harness (D-156). The reply's signed `handover.own` names the
 setup. The session writes a summary, the owner reads it and may edit it, and a new session starts
 from it in the other setup. This replaces D-157's rule that a session's setup is fixed when it
-starts. The permission mode moved out of the model picker to the shield. Auto, Claude Code's
+starts. On the new-session screen the permission mode is the shield's; in a session it is the
+model picker's Permissions list, under Effort, and the model button names it. Auto, Claude Code's
 `--permission-mode auto`, is the new default; Codex leaves it to the owner's config. Why: a
 restricted session sits in a scratch copy and an own one in the folder, so neither can resume the
 other's session. Cost: a switch loses what the summary leaves out.
@@ -3155,14 +3159,15 @@ Instead of: the rules on every reply, which crowd the context and prompt a searc
 ### D-219: The agents sidebar lists every team's sessions, by state
 
 Status: Accepted 2026-12-08 in #536, for R-105. It changes R-038's list. Changed in #603: no menu
-picks a team or project.
+picks a team or project. Changed in #611 (R-122): a gear menu replaces the foot and the bell.
 
 The Coding agents sidebar shows every session of every team and folder project, each with its
 team's tile or a folder. `threadGroup` in `client/src/agents.ts` sorts them: Waiting for you,
 Working, Done (an answer, a draft, a failure, a stop) and Settled (ended, done, no longer holds, or
 a merged pull request), which folds into one line with its count. A search looks everywhere. The
-box picks the team. New project is in the sidebar's foot, and a folder's Disconnect in the box's
-folder picker. Why: the folding tree grew without end and mixed finished sessions with live ones,
+box picks the team. Connect agent, Agent settings and New project are in the gear menu of the
+sidebar's head, which has no bell, since Waiting for you lists those sessions. Its status line shows
+only while the agent is not online. A folder's Disconnect is in the box's folder picker. Why: the folding tree grew without end and mixed finished sessions with live ones,
 and a scope menu as the title looked like the team switcher but only filtered. Cost: with many
 teams, the Working and Done groups mix them, told apart only by the tile. Nobody can settle a
 session early.
@@ -3196,17 +3201,21 @@ Why: the agent's own line, with commit, line numbers and ranges, was a log nobod
 people skipped the check. Cost: line numbers are gone, and a long check shows "N more".
 Instead of: "Checked against the code and the board", true of every check, so it tells nothing.
 
-### D-222: An agent offers its choices as options, and its steps fold
+### D-222: An agent offers its choices as options, and its steps stream
 
-Status: Accepted 2026-12-09 in #555. It changes R-072's open edits and tool calls.
+Status: Accepted 2026-12-09 in #555. It changes R-072's open edits and tool calls. Changed in #611
+(R-122): the steps stream one line per action, and a finished turn folds.
 
 A check that asks and a conversation's answer may carry two to four `options`, sealed beside the
 words, each at most 200 characters. The pane shows the newest one's as a numbered form above the
 box while the thread waits, and a pick sends that option's text as the owner's reply. Fenced code
-shows in a code box with its language and a copy button. Edits and tool calls fold with reads,
-searches and commands, a tool call lists its arguments one per line, and a plan reads as a
-checklist. Why: owners typed back choices the agent had just written, and output hid the agent's
-own words. Cost: an edit takes a click to see, and an older agent sends no options.
+shows in a code box with its language and a copy button. A session's steps show the way Claude
+Code's terminal does: one line per action, its result on a ⎿ line under it, cut to three lines and
+"… +N lines". Reads and searches in a row share one line, the agent's words stay open, thinking sits
+behind "Thought", and a plan reads as a checklist. A finished turn folds into one "✻ Worked for"
+line above its answer; the running turn stays open, with a "✻ Working…" line under it. Why: owners
+typed back choices the agent had just written, and a long run alternated open narration with fold
+lines. Cost: an older turn's steps take a click to see, and an older agent sends no options.
 Instead of: reading choices out of the reply's prose, which breaks on any wording the page did
 not expect.
 

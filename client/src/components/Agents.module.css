@@ -36,17 +36,12 @@
     margin: 0;
   }
 
-  .muted,
-  .label {
+  .muted {
     color: var(--muted);
   }
 
   .strong {
     font-weight: 600;
-  }
-
-  .label {
-    font-weight: 500;
   }
 
   .stack1,
@@ -106,27 +101,114 @@
     overflow-wrap: anywhere;
   }
 
-  .folded {
-    display: flex;
-    flex-direction: column;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
+  .line {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr);
+    align-items: start;
   }
 
-  .folded > * {
+  .dot {
+    width: 7px;
+    height: 7px;
+    margin: 7px 0 0 3px;
+    border-radius: 50%;
+    background: var(--ok);
+  }
+
+  .dot.said {
+    background: var(--text);
+  }
+
+  .running > :last-child > .dot:not(.said) {
+    background: var(--muted);
+  }
+
+  .head {
+    font-size: 14px;
+  }
+
+  .result {
+    grid-column: 2;
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.6;
+  }
+
+  .result p {
     margin: 0;
-    padding: 6px 10px;
+    overflow-wrap: anywhere;
   }
 
-  .folded > * + * {
-    border-top: 1px solid var(--line);
+  .output {
+    margin: 0;
+    font: inherit;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
 
-  .foldedLine {
-    min-width: 0;
+  .output.open {
+    max-height: 320px;
+    overflow-y: auto;
+  }
+
+  .output > span {
+    display: block;
+  }
+
+  .output:not(.open) > span {
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: pre;
+  }
+
+  .added {
+    color: var(--ok);
+  }
+
+  .removed {
+    color: var(--danger);
+  }
+
+  .output > .added {
+    background: var(--ok-soft);
+    color: var(--text);
+  }
+
+  .output > .removed {
+    background: var(--danger-soft);
+    color: var(--text);
+  }
+
+  .more {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .planDone {
+    text-decoration: line-through;
+  }
+
+  .planNow {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .worked > span,
+  .working {
+    color: var(--accent);
+  }
+
+  @media (hover: hover) {
+    .more:hover {
+      color: var(--text);
+    }
   }
 
   .row {
