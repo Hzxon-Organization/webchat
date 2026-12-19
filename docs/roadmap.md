@@ -20,6 +20,7 @@ Done when a page that receives a new GitHub card, or a run's report that its dra
 closed or was reverted, refreshes its pull requests at once, the way the refresh button does. Other
 changes, such as reviews and checks on a repository no team links, still wait for the timer.
 
+
 ## Ready
 
 ### R-014: Cards for pasted pull request links

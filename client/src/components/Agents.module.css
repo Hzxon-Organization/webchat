@@ -149,7 +149,8 @@
     overflow-wrap: anywhere;
   }
 
-  .output.open {
+  .output.open,
+  .diffs.open {
     max-height: 320px;
     overflow-y: auto;
   }
@@ -172,14 +173,8 @@
     color: var(--danger);
   }
 
-  .output > .added {
-    background: var(--ok-soft);
-    color: var(--text);
-  }
-
-  .output > .removed {
-    background: var(--danger-soft);
-    color: var(--text);
+  .diffs {
+    font-size: var(--code-size, inherit);
   }
 
   .more {

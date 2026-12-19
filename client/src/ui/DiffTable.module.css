@@ -1,0 +1,53 @@
+@layer app {
+  .box {
+    overflow-x: auto;
+    font-family: var(--mono);
+  }
+
+  .box .diff {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: inherit;
+  }
+
+  .box .diff td {
+    padding: 0;
+    border: 0;
+    vertical-align: top;
+    white-space: var(--code-wrap, pre);
+    overflow-wrap: anywhere;
+  }
+
+  .box .diff td:first-child,
+  .box .diff td:nth-child(2) {
+    width: 1%;
+    padding-right: 6px;
+    color: var(--muted);
+    text-align: right;
+    white-space: nowrap;
+    user-select: none;
+  }
+
+  .box .diff td:first-child {
+    padding-left: 4px;
+  }
+
+  .added {
+    background: var(--ok-soft);
+    color: var(--text);
+  }
+
+  .removed {
+    background: var(--danger-soft);
+    color: var(--text);
+  }
+
+  .box mark {
+    background: var(--ok-mark);
+    color: inherit;
+  }
+
+  .removed mark {
+    background: var(--danger-mark);
+  }
+}

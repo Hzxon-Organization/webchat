@@ -176,11 +176,16 @@ const resultText = (content: unknown) =>
 
 const WORDS = '';
 
+type Hunk = { oldStart: number; oldLines: number; newStart: number; newLines: number; lines: string[] };
+
+const hunks = (patch?: Hunk[]) =>
+  Array.isArray(patch) && patch.length ? patch.map((h) => `@@ -${h.oldStart},${h.oldLines} +${h.newStart},${h.newLines} @@\n${h.lines.join('\n')}`).join('\n') : undefined;
+
 export function claudeEvents(output: string, cwd: string, open: Map<string, SessionEventDTO>, at = Date.now()): SessionEventDTO[] {
   const assistant = output.includes('"type":"assistant"');
   const notice = output.includes('"subtype":"task_notification"');
   if (!assistant && !notice && !(open.size && output.includes('"type":"user"'))) return [];
-  let event: { type?: string; subtype?: string; summary?: unknown; skip_transcript?: unknown; message?: { content?: unknown } } | null;
+  let event: { type?: string; subtype?: string; summary?: unknown; skip_transcript?: unknown; message?: { content?: unknown }; tool_use_result?: { structuredPatch?: Hunk[] } } | null;
   try {
     event = JSON.parse(output) as typeof event;
   } catch {
@@ -203,10 +208,12 @@ export function claudeEvents(output: string, cwd: string, open: Map<string, Sess
       else steps.push(step);
     } else if (said && block.type === 'tool_use' && typeof block.id === 'string' && block.name !== 'StructuredOutput') {
       const step = toolStep(String(block.name), (block.input ?? {}) as Record<string, unknown>, cwd, at);
-      if (step.kind === 'command') open.set(block.id, step);
+      if (step.kind === 'command' || step.kind === 'edit') open.set(block.id, step);
       else steps.push(step);
     } else if (!said && block.type === 'tool_result' && open.has(String(block.tool_use_id))) {
-      steps.push({ ...open.get(String(block.tool_use_id))!, detail: resultText(block.content) });
+      const step = open.get(String(block.tool_use_id))!;
+      const detail = step.kind === 'edit' ? (hunks(event?.tool_use_result?.structuredPatch) ?? step.detail) : resultText(block.content);
+      steps.push({ ...step, detail });
       open.delete(String(block.tool_use_id));
     }
   }
