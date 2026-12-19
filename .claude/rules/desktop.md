@@ -41,7 +41,7 @@ docs/decisions.md that explains it.
 - `window-all-closed` quits only off macOS, and `activate` and `second-instance` build the window again through `show` (D-234).
 - A page asks `webchat:start` in the preload with `sendSync`, ahead of its code: whether its window shows, and what the page before it left, which is handed out once. `webchat:keep` is `sendSync` too: a message sent in an unload and not awaited may never leave (D-234).
 - A hidden window whose page does not load is destroyed, since nobody presses Retry there; the next ring or connection builds one again (D-234).
-- The menu is `menu` in `policy.ts`. Keep its `fileMenu`: on macOS that is Close Window, which Cmd+W presses.
+- The menu is `menu` in `policy.ts`. No item takes Cmd+W or Ctrl+W, which the page reads to close a tab; on macOS Shift+Cmd+W closes the window. Quit asks first, since it stops the agent, so no item keeps Electron's `quit` role (D-241).
 - The menu offers Reload and DevTools only in an unpackaged app; a packaged one holds the owner's keys (D-178).
 - On macOS the app never updates through Squirrel.Mac and never loads `electron-updater`, which holds 4 MB: it reads the newest version from the release's `latest-mac.yml` (`feedVersion`), and Check for Updates… runs the release's `install-desktop.sh`, which installs only into ~/Applications (D-183, D-231, K-99).
 - Electron's Node reaches a Unix socket only by a path of at most 104 bytes, to listen or to connect, so with a longer one the app's own agent never starts and the repository's, on Node 26, is never heard: `socketProblem` in `policy.ts` says so at start, since the channel retries in silence.

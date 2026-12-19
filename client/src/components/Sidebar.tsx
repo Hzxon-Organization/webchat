@@ -18,13 +18,15 @@ import {
   rememberedProject,
   senderName,
   store,
+  unreadOf,
   useAppState,
   type SidebarTab,
   type State,
 } from '../store';
 import { Banner } from '../ui/Banner';
 import { Menu, MenuDivider, MenuGroup, MenuItem, MenuRadioGroup, MenuRadioItem } from '../ui/Menu';
-import { Avatar } from './Avatar';
+import { Avatar, ProjectTile } from './Avatar';
+import { pickInTabs, teamRoute } from './Tabs';
 import { ContextDialog } from './ContextDialog';
 import { formatListTime } from './format';
 import {
@@ -91,10 +93,6 @@ const GearIcon = () => (
     <circle cx="12" cy="12" r="3" />
     <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
   </svg>
-);
-
-const ProjectTile = ({ project, size }: { project: ProjectDTO; size: number }) => (
-  <Avatar name={project.name} seed={project.id + 5} size={size} square />
 );
 
 const CheckMark = () => (
@@ -420,7 +418,6 @@ function ProjectSide(props: SideProps) {
   };
 
   const sortedProjects = useMemo(() => Object.values(projects).sort((a, b) => a.name.localeCompare(b.name)), [projects]);
-  const unreadOf = (id: number) => Object.values(conversations).reduce((n, c) => (c.projectId === id ? n + loudUnread(c) : n), 0);
 
   if (!project) {
     return (
@@ -461,11 +458,11 @@ function ProjectSide(props: SideProps) {
                 key={p.id}
                 icon={<ProjectTile project={p} size={26} />}
                 label={p.name}
-                description={`${p.memberIds.length} ${p.memberIds.length === 1 ? 'member' : 'members'}${unreadOf(p.id) ? ` · ${unreadOf(p.id)} new` : ''}`}
+                description={`${p.memberIds.length} ${p.memberIds.length === 1 ? 'member' : 'members'}${unreadOf(conversations, p.id) ? ` · ${unreadOf(conversations, p.id)} new` : ''}`}
                 end={
-                  p.id === project.id ? <CheckMark /> : unreadOf(p.id) > 0 && <span className="side-dot" aria-label="Unread" role="img" />
+                  p.id === project.id ? <CheckMark /> : unreadOf(conversations, p.id) > 0 && <span className="side-dot" aria-label="Unread" role="img" />
                 }
-                onClick={() => pick(p.id)}
+                onClick={(event) => pickInTabs(teamRoute(p.id), event) || pick(p.id)}
               />
             ))}
           </MenuGroup>

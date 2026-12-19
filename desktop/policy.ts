@@ -75,18 +75,19 @@ a { display: inline-block; padding: 8px 20px; border-radius: 6px; background: va
 <p>Check your connection. WebChat runs over Tailscale, so if Tailscale is off, turn it on, then retry.</p>
 <a href="${origin}/">Retry</a>`)}`;
 
-export const menu = (packaged: boolean, mac: boolean, checkForUpdates: () => void) => {
+export const menu = (packaged: boolean, mac: boolean, checkForUpdates: () => void, quit: () => void) => {
   const update = packaged ? [{ label: 'Check for Updates…', click: checkForUpdates }] : [];
+  const quitItem = { label: mac ? 'Quit WebChat' : 'Quit', accelerator: 'CommandOrControl+Q', click: quit };
   return [
     ...(mac
       ? [
           {
             role: 'appMenu' as const,
-            submenu: [{ role: 'about' as const }, ...update, { type: 'separator' as const }, { role: 'services' as const }, { type: 'separator' as const }, { role: 'hide' as const }, { role: 'hideOthers' as const }, { role: 'unhide' as const }, { type: 'separator' as const }, { role: 'quit' as const }],
+            submenu: [{ role: 'about' as const }, ...update, { type: 'separator' as const }, { role: 'services' as const }, { type: 'separator' as const }, { role: 'hide' as const }, { role: 'hideOthers' as const }, { role: 'unhide' as const }, { type: 'separator' as const }, quitItem],
           },
         ]
       : []),
-    { role: 'fileMenu' as const },
+    { label: 'File', submenu: [mac ? { role: 'close' as const, accelerator: 'Shift+Command+W' } : quitItem] },
     { role: 'editMenu' as const },
     {
       label: 'View',
@@ -99,7 +100,7 @@ export const menu = (packaged: boolean, mac: boolean, checkForUpdates: () => voi
         { role: 'togglefullscreen' as const },
       ],
     },
-    { role: 'windowMenu' as const },
+    mac ? { role: 'windowMenu' as const } : { label: 'Window', submenu: [{ role: 'minimize' as const }, { role: 'zoom' as const }] },
     ...(!mac && packaged ? [{ role: 'help' as const, submenu: update }] : []),
   ];
 };

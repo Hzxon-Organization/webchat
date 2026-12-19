@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type MouseEvent,
   type ReactNode,
   type Ref,
 } from 'react';
@@ -151,7 +152,7 @@ type ItemProps = {
   end?: ReactNode;
   destructive?: boolean;
   checked?: boolean;
-  onClick: () => void;
+  onClick: (event: MouseEvent) => void;
 };
 
 export function MenuItem({ label, icon, description, end, destructive, checked, onClick }: ItemProps) {
@@ -164,9 +165,9 @@ export function MenuItem({ label, icon, description, end, destructive, checked, 
       tabIndex={-1}
       className={`${styles.item} ${destructive ? styles.destructive : ''}`}
       onMouseMove={focusSelf}
-      onClick={() => {
+      onClick={(event) => {
         close();
-        onClick();
+        onClick(event);
       }}
     >
       {icon && <span className={styles.icon}>{icon}</span>}

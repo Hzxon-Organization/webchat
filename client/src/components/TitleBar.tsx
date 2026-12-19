@@ -1,38 +1,21 @@
-import { useSyncExternalStore } from 'react';
-import { threadTitle, useAgentThreads } from '../agents';
-import { chatTitle, useAppState, type State } from '../store';
 import { IconButton } from '../ui/IconButton';
 import { BackIcon, PanelLeftIcon } from './icons';
+import { goInTab, TabStrip, useCanGo } from './Tabs';
 import styles from './TitleBar.module.css';
 
-const viewTitle = (s: State, session?: string) => {
-  const active = s.activeId === null ? undefined : s.conversations[s.activeId];
-  if (s.githubOpen !== null) return `${s.projects[s.githubOpen]?.name ?? 'Team'} · Pull requests`;
-  if (s.agentsOpen) return session ?? 'Coding agents';
-  if (s.docOpen !== null) return s.docs[s.docOpen]?.name ?? 'WebChat';
-  if (s.boardOpen !== null) return `${s.projects[s.boardOpen]?.name ?? 'Team'} · Board`;
-  if (active) return active.type === 'channel' ? `#${active.title ?? 'channel'}` : chatTitle(active);
-  return 'WebChat';
-};
-
-const onHistory = (change: () => void) => {
-  navigation.addEventListener('currententrychange', change);
-  return () => navigation.removeEventListener('currententrychange', change);
-};
-
-export function TitleBar({ onToggleSide }: { onToggleSide: () => void }) {
-  const { threads } = useAgentThreads();
-  const root = useAppState((s) => s.agentThread);
-  const open = threads.find((t) => t.root === root);
-  const title = useAppState((s) => viewTitle(s, open && threadTitle(open)));
-  const canBack = useSyncExternalStore(onHistory, () => navigation.canGoBack);
-  const canForward = useSyncExternalStore(onHistory, () => navigation.canGoForward);
+/**
+ * The desktop app's bar of tabs (R-113). On macOS it is the window's title bar, whose traffic lights
+ * sit over its left end, and it drags the window; its buttons do not. Elsewhere it is the page's first
+ * row, under the system's bar.
+ */
+export function TitleBar({ mac, onToggleSide }: { mac: boolean; onToggleSide: () => void }) {
+  const can = useCanGo();
   return (
-    <header className={styles.bar}>
+    <header className={`${styles.bar} ${mac ? styles.mac : ''}`}>
       <IconButton variant="ghost" size="sm" icon={<PanelLeftIcon width={16} height={16} />} label="Toggle sidebar" onClick={onToggleSide} />
-      <IconButton variant="ghost" size="sm" icon={<BackIcon />} label="Back" disabled={!canBack} onClick={() => history.back()} />
-      <IconButton variant="ghost" size="sm" icon={<BackIcon className={styles.forward} />} label="Forward" disabled={!canForward} onClick={() => history.forward()} />
-      <span className={styles.title}>{title}</span>
+      <IconButton variant="ghost" size="sm" icon={<BackIcon />} label="Back" disabled={!can.back} onClick={() => goInTab(-1)} />
+      <IconButton variant="ghost" size="sm" icon={<BackIcon className={styles.forward} />} label="Forward" disabled={!can.forward} onClick={() => goInTab(1)} />
+      <TabStrip />
     </header>
   );
 }

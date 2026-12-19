@@ -3471,3 +3471,32 @@ called it clear anyway. Cost: the yes is one click, and the model writes the lin
 edit a card, a teammate too, can type the line and lift a conflict D-194 blocked, seen only on the
 card. A path names a file, not its entry. The check's briefs changed without a board eval run.
 Instead of: an override, which D-194 rules out; a form that adds a card with its decision.
+
+### D-240: The Pull requests pane is a transit map, grouped by whose move it is
+
+Status: Accepted 2026-12-19.
+
+Each pull request rides one line of five stops: Draft, Checks, Review, Ready and Merged. Its
+author's face is the train, at the first stop it has not cleared, ringed red when held there and in
+the accent while checks run. Conflicts hold it wherever it is. Rows group by whose move it is: Your
+move (a review asks for the user, or their own pull request is held or clear to merge), Stopped, On
+the way and Merged. Four counts over the map filter to one group. Why: three lanes of Draft, Ready
+and Merged said where a pull request was, not what it waited for, so a failed check looked like a
+passing one. Cost: no Board and List switch, no sort, show or fold menus per lane. The grouping is
+the page's own, from the lists the server already sends.
+Instead of: keeping the lanes and adding a chip per blocker, which already showed and was missed.
+
+### D-241: The desktop app holds teams and sessions in tabs
+
+Status: Accepted 2026-12-19 in #598.
+
+In the desktop app the title bar holds tabs. A tab holds one team, with its channels, docs, board
+and pull requests, or one coding-agent session; a chat never opens one. A move to another team or
+session changes the open tab, unless that one has a tab, which it jumps to; a move to the other
+kind opens a tab. Each tab keeps its own Back and Forward, which start over when it changes team.
+The tabs come back after a restart, per account, from local storage. Cmd+W closes the tab and
+Shift+Cmd+W the window; Cmd+Q asks before it quits, since a quit stops the agent and the alerts.
+Why: a student runs several teams and sessions at once, and each switch took the rail, a sidebar
+and a search. Cost: a quit takes one more click, and a tab's history is lost at a restart.
+Instead of: one Back and Forward for the window, which would walk a tab into another team's;
+dragging tabs, reopening a closed one and a list of those that do not fit, left for later.

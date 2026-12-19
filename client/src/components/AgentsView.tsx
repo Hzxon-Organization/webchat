@@ -30,6 +30,7 @@ import { BackIcon, BellIcon, CloseIcon, FolderIcon, NewChatIcon, PanelRightIcon,
 import styles from './Agents.module.css';
 import { AgentBrief } from './AgentBrief';
 import { Avatar } from './Avatar';
+import { pickInTabs } from './Tabs';
 import { AgentDialog } from './AgentDialog';
 import { AgentAsks } from './AgentAsks';
 import { AgentSetup } from './AgentSetup';
@@ -379,7 +380,7 @@ function AgentsSidebar({
         type="button"
         className="agents-row"
         aria-current={selected === t.root || undefined}
-        onClick={() => actions.setAgentsOpen(true, t.root)}
+        onClick={(event) => pickInTabs({ kind: 'agents', thread: t.root }, event) || actions.setAgentsOpen(true, t.root)}
       >
         {start}
         <span className="agents-row-title">{threadTitle(t)}</span>

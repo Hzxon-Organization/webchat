@@ -5,9 +5,15 @@
     align-items: center;
     gap: 2px;
     height: 40px;
-    padding: 0 8px 0 84px;
-    -webkit-app-region: drag;
+    padding: 0 8px;
     user-select: none;
+  }
+
+  /* On macOS the bar is the window's title bar: its left padding clears the traffic lights, which
+     desktop/main.ts places at x 16 (D-186). */
+  .mac {
+    padding-left: 84px;
+    -webkit-app-region: drag;
   }
 
   .bar button {
@@ -16,15 +22,5 @@
 
   .forward {
     transform: scaleX(-1);
-  }
-
-  .title {
-    margin-left: 12px;
-    overflow: hidden;
-    color: var(--muted);
-    font-size: 13px;
-    font-weight: 600;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 }

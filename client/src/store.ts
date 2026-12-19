@@ -455,6 +455,10 @@ export function senderName(users: State['users'], senderId: number | null, fallb
 
 export const loudUnread = (c: Pick<ChatConversation, 'muted' | 'unread'>) => (c.muted ? 0 : c.unread);
 
+/** The loud unread messages in a team's channels. */
+export const unreadOf = (conversations: State['conversations'], projectId: number) =>
+  Object.values(conversations).reduce((n, c) => (c.projectId === projectId ? n + loudUnread(c) : n), 0);
+
 export function chatTitle(
   conversation: Pick<ChatConversation, 'type' | 'title' | 'members' | 'projectId'>,
   current: State = state,
