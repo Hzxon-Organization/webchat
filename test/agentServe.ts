@@ -14,7 +14,7 @@ import { REQUEST_TTL_MS } from '../agent/runs.ts';
 import { TALK_ONLY } from '../agent/conversations.ts';
 import { sourcesLine } from '../shared/board.ts';
 import { newKeyId, newPairingCode, pairingId, openPicks, textHash, permitHash, type MessageContent } from '../shared/e2ee.ts';
-import { briefText, harnessRow, LIMITS, TERMINAL, type CardDraftDTO, type RunReport, type CreateProjectResponse, type PermitDTO, type PromptDTO, type RunRequest, type SetupChoice } from '../shared/types.ts';
+import { briefText, harnessRow, LIMITS, TERMINAL, type CardDraftDTO, type RunReport, type CreateProjectResponse, type PermitDTO, type PromptDTO, type RunRequest, type SetupChoice, WATCH_HANDED } from '../shared/types.ts';
 import { FAKE_CLAUDE, FAKE_CODEX } from './fakes.ts';
 import { sh, git, connect, disconnect, FAKE_GH, newChatKey, withEnv, setEnv, waitFor, approve, clearLine, K7 } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
@@ -1125,6 +1125,13 @@ export default function serveTests(w: World) {
         await plugin.pollPulls();
         const watches = (await w.alice.sync()).filter((m) => m.senderId === agent.id && m.kind === 'events').map((m) => m.content!.prompt as Extract<PromptDTO, { kind: 'events' }>);
         assert.deepEqual(watches.map((p) => [p.to, p.about?.watch]), [[stepsRequest.clientId, 'Draft · Checks: 1 passed, 1 running · No conflicts · Waiting for a review']], "what the agent sees on the draft goes to the card's thread once, until it changes (R-123)");
+        const watchedBranch = watchedPulls.at(-1)!.head;
+        const byHand = (await git(origin, 'commit-tree', `${watchedBranch}^{tree}`, '-p', watchedBranch, '-m', 'By hand')).stdout.trim();
+        await git(origin, 'update-ref', `refs/heads/${watchedBranch}`, byHand);
+        await plugin.pollPulls();
+        await plugin.pollPulls();
+        const handedWatches = (await w.alice.sync()).filter((m) => m.senderId === agent.id && m.kind === 'events').map((m) => (m.content!.prompt as Extract<PromptDTO, { kind: 'events' }>).about?.watch);
+        assert.deepEqual(handedWatches, [WATCH_HANDED], 'a draft someone else pushed to says, once, that the agent only waits for its merge or close (R-126)');
 
         await unthrottle();
         const [pullsBeforePlan, branchesBeforePlan, turnsBeforePlan] = [(await pullsNow()).length, await branches(), (await turns()).length];

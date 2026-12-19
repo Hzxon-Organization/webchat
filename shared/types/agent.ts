@@ -23,6 +23,8 @@ export interface TerminalSessionDTO {
 
 export const TERMINAL = { on: false };
 
+export const WATCH_HANDED = 'Someone else pushed to it · I only wait for its merge or close';
+
 export const ASK_WAIT_MS = 7 * 24 * 60 * 60_000;
 
 export const setupWords = (c: SetupChoice) => [c.claudeMd && 'your CLAUDE.md', ...c.skills, c.noAttribution && 'no AI attribution', c.own?.length && `your own setup in your ${c.own.join(' and ')} sessions`].filter(Boolean).join(', ') || 'nothing of your Claude setup';
