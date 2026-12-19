@@ -2211,7 +2211,7 @@ and sort and show reset when the page reloads.
 
 ### D-159: The chat composer and bubbles are rounded
 
-Status: Accepted 2026-11-22 in #295. Changed in #606: Mark as urgent is in the + menu (D-245).
+Status: Accepted 2026-11-22 in #295. Changed in #607: Mark as urgent is in the + menu (D-245).
 
 The chat pane follows the new design. The message box is a pill with a round + button and a
 round Send. The + opens Attach and Mark as urgent, and a soft red Urgent pill above the box shows
@@ -2224,7 +2224,7 @@ Cost: an exception to "every corner uses `--radius`", which `.claude/rules/clien
 
 ### D-160: A verified mark stays on the device
 
-Status: Accepted 2026-11-22 in #295. Changed in #606: a green Verified follows the chat's name (D-245).
+Status: Accepted 2026-11-22 in #295. Changed in #607: a green Verified follows the chat's name (D-245).
 
 "Mark as verified" in the security code dialog keeps the person's key fingerprint under
 `verified` on this device, and pins their keys as "I checked the code" did (D-018). A green
@@ -3517,7 +3517,7 @@ Instead of: comments on why our code is the way it is, which AGENTS.md asked for
 
 ### D-245: Each place in the chat pane shows once
 
-Status: Accepted 2026-12-19 in #606, for R-118.
+Status: Accepted 2026-12-19 in #607, for R-118.
 
 A chat's header holds Search and a More menu: Members and Add people for a group, Mute, and the
 security codes. A team's members open only from the sidebar's Members row. Context sits in the team
