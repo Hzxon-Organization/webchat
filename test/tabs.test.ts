@@ -5,7 +5,7 @@ import { describe, test } from 'node:test';
 // the client module. tsx still loads it.
 const clientTabs = '../client/src/tabs.ts';
 
-const { follow, step, tabKey } = await import(clientTabs);
+const { follow, offered, step, tabKey } = await import(clientTabs);
 
 // Team 1 has channel 10 and its doc; team 2 has channel 20; chat 30 is a direct chat.
 const state = {
@@ -61,5 +61,33 @@ describe('Tabs of the desktop app in client/src/tabs.ts (R-113)', () => {
     assert.deepEqual(routes(follow([tab(general)], -1, session, keyOf)), [general, session], 'from no tab, at the end');
     const tabs = [tab(general), tab(session)];
     assert.equal(follow(tabs, 0, session, keyOf), tabs);
+  });
+});
+
+describe('What the launcher offers, in client/src/tabs.ts (R-114)', () => {
+  const offers = [
+    { title: 'Thesis Circle', at: 1 },
+    { title: 'Capstone: Smart Parking', at: 5 },
+    { title: 'Add due dates to board cards', team: 'HCI Studio', at: 4 },
+    { title: 'Fix push keys on Safari', team: 'Capstone: Smart Parking', at: 6 },
+    { title: 'Data Mining', at: 3 },
+    { title: 'Write tests', team: 'Capstone: Smart Parking', at: 2 },
+    { title: 'Mobile Dev Lab', at: 7 },
+  ];
+  const titles = (query: string) => offered(offers, query).map((o: { title: string }) => o.title);
+
+  test('with no query, the six most recently active', () => {
+    assert.deepEqual(titles('  '), ['Mobile Dev Lab', 'Fix push keys on Safari', 'Capstone: Smart Parking', 'Add due dates to board cards', 'Data Mining', 'Write tests']);
+  });
+
+  test("a title's start, then a word's start, then anywhere in it, then the team's name, the most recent first in each", () => {
+    assert.deepEqual(titles('CA'), ['Capstone: Smart Parking', 'Add due dates to board cards', 'Fix push keys on Safari', 'Write tests']);
+    assert.deepEqual(titles('ir'), ['Thesis Circle']);
+    assert.deepEqual(titles('zz'), []);
+  });
+
+  test('at most nine, one for each of Cmd+1 to Cmd+9', () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({ title: `Team ${i}`, at: i }));
+    assert.equal(offered(many, 'team').length, 9);
   });
 });
