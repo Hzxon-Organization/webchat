@@ -6,6 +6,23 @@ step 3 of "How to work here" in AGENTS.md says (D-163). Finished items are rows 
 
 ## Running
 
+### R-123: A session shows its background tasks and its draft's watch
+
+Status: Running. Asked for on 2026-12-20 by the owner.
+
+When Claude Code runs a command in the background, or watches something with Monitor, the pane
+shows Claude Code's raw note with a temporary path, or a dump of the tool's input. When the task
+ends, Claude Code says so and starts a turn of its own. The agent stops reading at the answer, so
+that turn's steps and answer are lost, and it ends Claude Code 10 minutes later, which stops the
+watch. A card run's draft is watched for checks, conflicts and reviews, but the pane shows none of
+it until something needs a fix.
+
+Done when a background command or a Monitor shows as one line that says it runs in the background,
+and its end as a line with Claude Code's summary. The pane lists the tasks still running. A turn
+Claude Code starts on its own after an answer streams its steps and posts its answer in the thread.
+A watched draft shows its checks, conflicts and review in a line under the run, which changes when
+they do.
+
 ### K-131: The PR board lags behind a pull request's card
 
 Status: Running. Found on 2026-12-08 by the owner.
