@@ -131,6 +131,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-149: `checks` runs every test that loads the agent's code a second time on Electron as Node, the Node a packaged desktop app gives its agent (D-224) | #568 |
 | K-155: A page that refuses the unload clears the desktop app's `quitting` flag, so a window closed after a quit that a sending message held back only hides (D-234) | #569 |
 | K-158: The Done table is its own file, `docs/roadmap-done.md`, with its rows in id order and the union merge driver, so two pull requests that finish different items rarely conflict there on GitHub, and never in a merge of main (D-237) | #579 |
+| K-160: An agent's answer shows once: a thinking block before the StructuredOutput call that Claude Code asks for no longer turns the answer's text into a step | #603 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |
@@ -226,4 +227,6 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | R-112: Land in the merge box sends a pull request to the server's line for its repository and base, which merges it once its checks pass on the newest base, one at a time. A failure takes it out and tells whoever pressed Land why, and the run's agent gets its fix round from the update (D-238, D-200) | #587 |
 | R-113: The desktop app holds teams and sessions in tabs in its title bar. A move to another team or session changes the open tab unless that one has a tab; the other kind opens one. Each tab keeps its own Back and Forward, and the tabs come back after a restart. Cmd+W closes the tab, Cmd+T opens the list of teams and sessions, Shift+Cmd+W closes the window and Cmd+Q asks before it quits (D-241) | #598 |
 | R-117: A card's peek shows its next step as one button, puts other moves under More, and says what a closed move waits for. Reviews and a clear check are rows of its facts, and a card shows its owner only when the board has two owners or more (D-244) | #605 |
+| R-116: The coding-agents pane opens its details only on request, names the agent only when there are two, keeps Make a card in the box's + menu, and lists every team's sessions under a plain title (D-219) | #603 |
 | R-114: In the desktop app, Cmd+T and the + button open a launcher bar of the teams and sessions most recently active, which typing searches. A row shows unread counts, states and tabs, and the keys open it in a new tab or the open one (D-243) | #601 |
+| R-115: A desktop tab drags to another place, Shift+Cmd+T reopens the tab closed last, and a menu lists the tabs once they do not fit (D-241) | #602 |

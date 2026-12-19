@@ -298,23 +298,18 @@ export function ModelButton(props: Omit<Parameters<typeof ModelPicker>[0], 'onCl
 }
 
 export function MachinePick({ agents, agent, onPick }: { agents: UserDTO[]; agent: UserDTO; onPick: (id: number) => void }) {
+  if (agents.length < 2) return null;
   return (
-    <span className={agents.length > 1 ? 'agents-pick' : undefined} title="Its agent: one per machine, with its own account">
+    <span className="agents-pick" title="Its agent: one per machine, with its own account">
       <BotIcon />
-      {agents.length > 1 ? (
-        <>
-          <select aria-label="Machine" value={agent.id} onChange={(e) => onPick(Number(e.target.value))}>
-            {agents.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.displayName}
-              </option>
-            ))}
-          </select>
-          <DownIcon className="agents-pick-arrow" />
-        </>
-      ) : (
-        agent.displayName
-      )}
+      <select aria-label="Machine" value={agent.id} onChange={(e) => onPick(Number(e.target.value))}>
+        {agents.map((a) => (
+          <option key={a.id} value={a.id}>
+            {a.displayName}
+          </option>
+        ))}
+      </select>
+      <DownIcon className="agents-pick-arrow" />
     </span>
   );
 }

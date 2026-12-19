@@ -25,11 +25,10 @@ import { useLinkedRepos } from '../linkedRepos';
 import { actions, useAppState } from '../store';
 import { Banner } from '../ui/Banner';
 import { IconButton } from '../ui/IconButton';
-import { Menu, MenuDivider, MenuGroup, MenuItem, MenuRadioGroup, MenuRadioItem } from '../ui/Menu';
 import { BackIcon, BellIcon, CloseIcon, FolderIcon, NewChatIcon, PanelRightIcon, PlusIcon, SearchIcon, UsersIcon, DownIcon, BoardIcon, CardIcon } from './icons';
 import styles from './Agents.module.css';
 import { AgentBrief } from './AgentBrief';
-import { Avatar } from './Avatar';
+import { Avatar, ProjectTile } from './Avatar';
 import { pickInTabs } from './Tabs';
 import { AgentDialog } from './AgentDialog';
 import { AgentAsks } from './AgentAsks';
@@ -43,7 +42,6 @@ import { NewProject } from './NewProject';
 import { MachinePick, ModelButton, useStartPick } from './HarnessPicker';
 import { Popover, SetupButton } from './SessionControls';
 
-const SCOPE_KEY = 'webchat.agentsScope';
 
 type Rail = 'details' | 'card';
 
@@ -86,7 +84,7 @@ export function AgentsView() {
   const card = thread?.kind === 'card' ? threadCard(thread, docs, conversations) : undefined;
   const hasDetails = !!thread && (!!thread.about || !!thread.steps?.length);
   const [picked, setPicked] = useState<{ root: string; rail: Rail | null }>();
-  const rail = picked && picked.root === thread?.root ? picked.rail : narrow ? null : card ? 'card' : hasDetails ? 'details' : null;
+  const rail = picked && picked.root === thread?.root ? picked.rail : narrow ? null : card ? 'card' : null;
   const resize = (w: number) => setWidth(Math.max(220, Math.min(480, w)));
   const drag = (e: React.PointerEvent) => {
     e.preventDefault();
@@ -326,40 +324,13 @@ function AgentsSidebar({
       }),
     );
   }, [all, docs, conversations, mine, folderProjects]);
-  const hasLoose = [...homes.values()].includes('none');
-  const [picked, setPicked] = useState(() => {
-    try {
-      return localStorage.getItem(SCOPE_KEY);
-    } catch {
-      return null;
-    }
-  });
-  const known = picked === 'all' || mine.some((p) => `t:${p.id}` === picked) || folderProjects.some((w) => `f:${w.id}` === picked) || (picked === 'none' && hasLoose);
-  const scope = (known ? picked : all[0] && homes.get(all[0].root)) ?? 'all';
-  const pick = (to: string) => {
-    setPicked(to);
-    try {
-      localStorage.setItem(SCOPE_KEY, to);
-    } catch {
-      // Private browsing: the choice lasts for this visit.
-    }
-  };
-  const home = homes.get(selected);
-  useEffect(() => {
-    if (home && home !== scope && scope !== 'all') pick(home);
-  }, [selected, home]);
-  const team = mine.find((p) => `t:${p.id}` === scope);
-  const folder = folderProjects.find((w) => `f:${w.id}` === scope);
   const groups: Record<ReturnType<typeof threadGroup>, Thread[]> = { waiting: [], working: [], done: [], settled: [] };
   for (const t of shown) {
     const group = threadGroup(t, pullOf(t)?.state === 'merged');
-    if (group === 'waiting' || q || scope === 'all' || homes.get(t.root) === scope) groups[group].push(t);
+    groups[group].push(t);
   }
   const waitingAll = all.filter((t) => threadGroup(t, false) === 'waiting');
   const [settledOpen, setSettledOpen] = useState(false);
-  const busy = new Map<string, number>();
-  for (const t of all) if (t.state === 'working') busy.set(homes.get(t.root)!, (busy.get(homes.get(t.root)!) ?? 0) + 1);
-  const working = (at: string) => (busy.has(at) ? `${busy.get(at)} working` : undefined);
 
   const awake = agents.some((a) => a.online);
   const running = all.filter((t) => t.kind === 'card' && t.state === 'working').length;
@@ -374,6 +345,9 @@ function AgentsSidebar({
 
   const row = (t: Thread, start?: ReactNode, end?: ReactNode) => {
     const pull = pullOf(t);
+    const home = homes.get(t.root)!;
+    const team = home.startsWith('t:') ? projects[Number(home.slice(2))] : undefined;
+    const folder = home.startsWith('f:') ? folderProjects.find((w) => `f:${w.id}` === home) : undefined;
     return (
       <button
         key={t.root}
@@ -382,8 +356,8 @@ function AgentsSidebar({
         aria-current={selected === t.root || undefined}
         onClick={(event) => pickInTabs({ kind: 'agents', thread: t.root }, event) || actions.setAgentsOpen(true, t.root)}
       >
-        {start}
-        <span className="agents-row-title">{threadTitle(t)}</span>
+        {start ?? (team ? <ProjectTile project={team} size={18} /> : folder && <FolderIcon width={18} height={18} />)}
+        <span className="agents-row-title" title={team?.name ?? folder?.title}>{threadTitle(t)}</span>
         {end ?? (pull && <PullMark pull={pull} />)}
       </button>
     );
@@ -400,6 +374,12 @@ function AgentsSidebar({
           Agent settings
         </button>
       )}
+      {agents.length > 0 && (
+        <button type="button" role={role} className="agents-row" onClick={() => setMenu('project')}>
+          <FolderIcon width={18} height={18} />
+          New project
+        </button>
+      )}
     </>
   );
 
@@ -407,44 +387,7 @@ function AgentsSidebar({
     <aside className="agents-side" aria-label="Coding agents">
       <header className="agents-side-head">
         <div className="agents-side-title">
-          <Menu
-            width="260px"
-            renderTrigger={(trigger) => (
-              <button type="button" {...trigger} className={styles.scope} title={folder && `${folder.folders.join(' · ')} · ${folder.agent.displayName}`}>
-                <strong>{team?.name ?? folder?.title ?? (scope === 'none' ? 'No team' : 'Coding agents')}</strong>
-                <DownIcon width={16} height={16} />
-              </button>
-            )}
-          >
-            <MenuRadioGroup label="Team or project" value={scope} onChange={pick}>
-              <MenuRadioItem value="all" label="All teams and projects" />
-              {mine.length > 0 && (
-                <MenuGroup title="Teams">
-                  {mine.map((p) => (
-                    <MenuRadioItem key={p.id} value={`t:${p.id}`} label={p.name} icon={<UsersIcon />} description={working(`t:${p.id}`)} />
-                  ))}
-                </MenuGroup>
-              )}
-              {/* A local folder joins only through New project, as a workspace, which screens call a project, never under teams (D-188, R-088). */}
-              <MenuGroup title="Projects">
-                {folderProjects.map((w) => (
-                  <MenuRadioItem
-                    key={w.id}
-                    value={`f:${w.id}`}
-                    label={w.title}
-                    icon={<FolderIcon />}
-                    description={[working(`f:${w.id}`), w.folders.length > 1 && w.folders.map(folderName).join(' · ')].filter(Boolean).join(' · ') || undefined}
-                  />
-                ))}
-                <MenuItem label="New project" icon={<PlusIcon />} onClick={() => setMenu('project')} />
-              </MenuGroup>
-              {hasLoose && <MenuRadioItem value="none" label="No team" description={working('none')} />}
-            </MenuRadioGroup>
-            {!!folder?.teams.length && <MenuDivider />}
-            {folder?.teams.map((id) => (
-              <MenuItem key={id} label={`Disconnect from ${projects[id]?.name ?? 'a team you left'}`} onClick={() => void noteLink(folder.agent.id, folder.id, id, false, `Disconnect ${folder.title} from ${projects[id]?.name ?? 'a team'}`)} />
-            ))}
-          </Menu>
+          <strong>Coding agents</strong>
           <span>
             <span className={`agents-dot${awake ? ' is-on' : ''}`} aria-hidden="true" />
             {status}
@@ -503,7 +446,7 @@ function AgentsSidebar({
           type="button"
           className="agents-row"
           aria-current={selected === 'new' || undefined}
-          onClick={() => onNew(team ? { project: team.id } : folder ? { project: 0, repo: `${folder.agent.id} ${folder.id}` } : undefined)}
+          onClick={() => onNew()}
         >
           <NewChatIcon width={18} height={18} />
           Ask your agent
@@ -734,6 +677,8 @@ function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: T
                     value={inFolder?.key ?? repo ?? ''}
                     onChange={(e) => {
                       const v = e.target.value;
+                      const drop = v.startsWith('-') && local.find((f) => f.key === v.slice(1));
+                      if (drop) return void noteLink(drop.agent.id, drop.workspace!, project.id, false, `Disconnect ${drop.name} from ${project.name}`);
                       const add = v.startsWith('+') && spacesHere.find((f) => f.key === v.slice(1));
                       if (add) void noteLink(add.agent.id, add.workspace!, project.id, true, `Connect ${add.name} to ${project.name}`);
                       setPicked({ project: project.id, repo: add ? add.key : v, agent: agent?.id });
@@ -765,6 +710,15 @@ function NewChat({ start, threads, spaces, onClose }: { start: Start; threads: T
                       </optgroup>
                     )}
                     {repos.includes('') && <option value="">Board only</option>}
+                    {local.length > 0 && (
+                      <optgroup label="Disconnect from this team">
+                        {local.map((f) => (
+                          <option key={f.key} value={`-${f.key}`}>
+                            {f.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
                   </select>
                   <DownIcon className="agents-pick-arrow" />
                 </span>
