@@ -3151,20 +3151,21 @@ board, in full or as its index, once per compaction. Codex and ACP agents give n
 their talks still lose the rules.
 Instead of: the rules on every reply, which crowd the context and prompt a search each turn (R-101).
 
-### D-219: The agents sidebar lists one team or project, by state
+### D-219: The agents sidebar lists every team's sessions, by state
 
-Status: Accepted 2026-12-08 in #536, for R-105. It changes R-038's list.
+Status: Accepted 2026-12-08 in #536, for R-105. It changes R-038's list. Changed in #603: no menu
+picks a team or project.
 
-The Coding agents sidebar shows the sessions of one team or folder project, which a menu in its
-head picks and the browser remembers. `threadGroup` in `client/src/agents.ts` sorts them: Working,
-Done (an answer, a draft, a failure, a stop) and Settled (ended, done, no longer holds, or a merged
-pull request), which folds into one line with its count. Waiting for you lists every team's, and
-opening a session brings its team's list. A search looks everywhere. Why: the folding tree of every
-team and project grew without end and mixed finished sessions with live ones. Cost: a session in
-another team shows only when it waits or its team is picked, or under All teams and projects; a
-session cannot be settled early by hand. New project and a folder's Disconnect moved into the menu.
-Instead of: a Settle button, which needs a signed note that every page would have to read, as the
-groups must come out the same on each of the owner's devices.
+The Coding agents sidebar shows every session of every team and folder project, each with its
+team's tile or a folder. `threadGroup` in `client/src/agents.ts` sorts them: Waiting for you,
+Working, Done (an answer, a draft, a failure, a stop) and Settled (ended, done, no longer holds, or
+a merged pull request), which folds into one line with its count. A search looks everywhere. The
+box picks the team. New project is in the sidebar's foot, and a folder's Disconnect in the box's
+folder picker. Why: the folding tree grew without end and mixed finished sessions with live ones,
+and a scope menu as the title looked like the team switcher but only filtered. Cost: with many
+teams, the Working and Done groups mix them, told apart only by the tile. Nobody can settle a
+session early.
+Instead of: a Settle button, which needs a signed note that every page would have to read.
 
 ### D-220: A release job stuck in the queue gets its run cancelled and rerun
 
