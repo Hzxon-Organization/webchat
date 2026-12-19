@@ -20,6 +20,18 @@ Done when a page that receives a new GitHub card, or a run's report that its dra
 closed or was reverted, refreshes its pull requests at once, the way the refresh button does. Other
 changes, such as reviews and checks on a repository no team links, still wait for the timer.
 
+### R-120: Start a session from the launcher
+
+Status: Running.
+
+The launcher bar (D-243) only opens teams and sessions that exist. Starting a session means going to
+the Coding agents pane and its Ask your agent form, though Cmd+T reads as "new".
+
+Done when the bar opens on a New session row, which opens the Ask your agent form in a new tab. A
+team's more list offers New session in that team. Text that no team or session matches offers New
+session too, and Return sends it as the first question, with the form's own picks. When the agent
+cannot take it, the form opens with the text in its box.
+
 ## Ready
 
 ### R-014: Cards for pasted pull request links
