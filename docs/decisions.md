@@ -3677,3 +3677,16 @@ a million cells of LCS. Why: a one-word change in a ten-line edit showed ten red
 lines with no place in the file, and the cut hid the change. Cost: an edit shows once it lands, a
 failed one shows its texts as before, and an edit cut at 4,000 characters counts only its rows.
 Instead of: finding the line in the file at the tool call, which races the edit itself.
+
+### D-253: The watch row tells freshness from the agent's presence
+
+Status: Accepted 2026-12-20 in #626, for R-126. It adds to D-248's watch line.
+
+A card's "Watching the draft" row says the agent checks every minute while its seat is online, and
+"Not watching the draft" with the last line it sent while it is not. The row names what the agent
+does on its own, failed checks and conflicts in three rounds at most, and that a review waits for
+the owner's go. Once someone else pushes, the agent sends `WATCH_HANDED` once, and the row drops
+the rules it no longer follows. Why: the line changes only with the draft, so a quiet watch looked
+the same as an agent that went offline days ago. Cost: the row trusts the 2-minute presence of
+R-066, so it says nothing of a watch that fails while the agent still checks in.
+Instead of: a line on each poll with its time, which would send a message a minute per draft.

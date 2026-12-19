@@ -6,20 +6,6 @@ step 3 of "How to work here" in AGENTS.md says (D-163). Finished items are rows 
 
 ## Running
 
-### R-126: Show that the agent watches a card's draft
-
-Status: Running. Found on 2026-12-20 by the owner.
-
-A card's thread shows "Watching the draft" with the draft's checks, conflicts and review (D-248).
-The line changes only when the draft does, so a quiet watch looks the same as an agent that went
-offline days ago. Nothing says what the agent does on its own: it fixes failed checks and conflicts,
-three rounds at most, and a review waits for the owner's go. Once someone else pushes, the agent
-stops sending the line, and its last state stays on screen.
-
-Done when the row says the agent checks every minute while it is online, and says nothing watches
-while it is not. The row names what the agent does on its own and what waits for the owner. A
-draft someone else pushed to says the agent only waits for its merge or close.
-
 ### K-131: The PR board lags behind a pull request's card
 
 Status: Running. Found on 2026-12-08 by the owner.

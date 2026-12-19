@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { FILE_EXTENSIONS, FILE_TYPE_LIST, LIMITS, listsFiles, switchesSetup, takesControls, takesFiles, type RunRequest, type SessionEventDTO, type UserDTO } from '../../../shared/types';
-import { answerDrafts, blockedBy, THREAD_STATE, threadProject, useAgentChat, WAKE, type Seat, type Thread } from '../agents';
+import { FILE_EXTENSIONS, FILE_TYPE_LIST, LIMITS, listsFiles, switchesSetup, takesControls, takesFiles, WATCH_HANDED, type RunRequest, type SessionEventDTO, type UserDTO } from '../../../shared/types';
+import { answerDrafts, asleep, blockedBy, THREAD_STATE, threadProject, useAgentChat, WAKE, type Seat, type Thread } from '../agents';
 import { KIND_NAMES } from '../board';
 import { answerPermit, askClone, askFiles, askFix, cancelRun, discardMessage, loadSteps, retryMessage, saveDraft, tellAgent, tooLong } from '../chat';
 import type { ChatMessage } from '../e2ee/keyring';
@@ -323,6 +323,9 @@ export function AgentThread({
   };
   const newest = steps.at(-1);
   const watch = thread.state === 'draft' || thread.state === 'waiting' ? thread.about?.watch : undefined;
+  const watchDetail = seat?.online
+    ? `${watch}\nI check it every minute.${watch === WATCH_HANDED ? '' : ' I fix failed checks and conflicts myself, three rounds at most. A review waits for your go.'}`
+    : `${asleep(seat?.lastSeen ?? null)}, so nothing checks the draft.\nLast seen: ${watch}`;
 
   const blocked = blockedBy(seat);
   let waiting: string;
@@ -503,7 +506,7 @@ export function AgentThread({
           </p>
         )}
         {!!tasks?.length && <SessionSteps events={[{ kind: 'task', title: '', label: stopping ? 'Stopping…' : 'Running in the background', detail: tasks.join('\n'), at: 0 }]} />}
-        {watch && <SessionSteps events={[{ kind: 'task', title: '', label: 'Watching the draft', detail: watch, at: 0 }]} />}
+        {watch && <SessionSteps events={[{ kind: 'task', title: '', label: seat?.online ? 'Watching the draft' : 'Not watching the draft', detail: watchDetail, at: 0 }]} />}
     </>
   );
   const foot = (

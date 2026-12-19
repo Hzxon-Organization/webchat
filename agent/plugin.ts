@@ -7,7 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { pairingId, readOptions, textHash } from '../shared/e2ee.ts';
 import { cardsOf, checkBlock, proposalOf, readCard, usernamesOf, type DocSection } from '../shared/board.ts';
-import { AGENT_LEVEL, isHeld, isRepoName, LIMITS, projectRefused, TERMINAL, WORKSPACE_ID, setupWords, type DocDTO, type HarnessState, type AskDTO, type PairingPick, type ProjectDTO, type ProjectReposDTO, type RunFix, type MessageDTO, type RunRequest, type SessionAboutDTO, type SessionEventDTO, type SetupChoice, type WorkspaceDTO } from '../shared/types.ts';
+import { AGENT_LEVEL, isHeld, isRepoName, LIMITS, projectRefused, TERMINAL, WATCH_HANDED, WORKSPACE_ID, setupWords, type DocDTO, type HarnessState, type AskDTO, type PairingPick, type ProjectDTO, type ProjectReposDTO, type RunFix, type MessageDTO, type RunRequest, type SessionAboutDTO, type SessionEventDTO, type SetupChoice, type WorkspaceDTO } from '../shared/types.ts';
 import { ApiError } from './api.ts';
 import { AgentClient, checkInEvery, readPairing, SYNC_INTERVAL_MS, type OpenedMessage, type TakenRequest } from './client.ts';
 import { Conversations, type Answerer, type Conversation } from './conversations.ts';
@@ -42,6 +42,12 @@ const FAILED = new Set(['FAILURE', 'TIMED_OUT', 'STARTUP_FAILURE', 'ERROR']);
 const checkState = ({ conclusion, state }: PullView['statusCheckRollup'][number]) => {
   const said = conclusion || state || '';
   return FAILED.has(said) ? 'failed' : ['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(said) ? 'passed' : !conclusion && (!state || state === 'PENDING' || state === 'EXPECTED') ? 'running' : 'stopped';
+};
+const watchLine = (view: PullView, base: string) => {
+  const states = view.statusCheckRollup.map(checkState);
+  const counts = ['passed', 'failed', 'running', 'stopped'].map((word) => [states.filter((s) => s === word).length, word] as const).filter(([n]) => n).map(([n, word]) => `${n} ${word}`);
+  const review = { APPROVED: 'Approved', CHANGES_REQUESTED: 'Changes requested', REVIEW_REQUIRED: 'Waiting for a review' }[view.reviewDecision ?? ''];
+  return [view.isDraft ? 'Draft' : 'Ready for review', counts.length ? `Checks: ${counts.join(', ')}` : 'No checks', { CONFLICTING: `Conflicts with ${base}`, MERGEABLE: 'No conflicts' }[view.mergeable], review].filter(Boolean).join(' · ');
 };
 const PULL_FIELDS = 'state,isDraft,headRefOid,mergeable,statusCheckRollup,reviews,reviewDecision,comments,updatedAt,mergeCommit';
 
@@ -1333,7 +1339,10 @@ export class Plugin {
             await this.end(pull, ended, view.state, view.mergeCommit?.oid);
             continue;
           }
-          if (pull.handed) continue;
+          if (pull.handed) {
+            await this.tellWatch(pull, view);
+            continue;
+          }
           if (view.headRefOid !== pull.head) {
             await this.keep.fetch(pull.pull.repo);
             if (await this.keep.updates(pull.pull.repo, pull.head, view.headRefOid, pull.base)) {
@@ -1437,10 +1446,7 @@ export class Plugin {
 
   private async tellWatch(pull: Watched, view: PullView) {
     if (!pull.request.events || !pull.taken.clientId) return;
-    const states = view.statusCheckRollup.map(checkState);
-    const counts = ['passed', 'failed', 'running', 'stopped'].map((word) => [states.filter((s) => s === word).length, word] as const).filter(([n]) => n).map(([n, word]) => `${n} ${word}`);
-    const review = { APPROVED: 'Approved', CHANGES_REQUESTED: 'Changes requested', REVIEW_REQUIRED: 'Waiting for a review' }[view.reviewDecision ?? ''];
-    const watch = [view.isDraft ? 'Draft' : 'Ready for review', counts.length ? `Checks: ${counts.join(', ')}` : 'No checks', { CONFLICTING: `Conflicts with ${pull.base}`, MERGEABLE: 'No conflicts' }[view.mergeable], review].filter(Boolean).join(' · ');
+    const watch = pull.handed ? WATCH_HANDED : watchLine(view, pull.base);
     if (watch === pull.told) return;
     pull.told = watch;
     await this.saveWatched();
