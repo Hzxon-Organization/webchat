@@ -3518,29 +3518,6 @@ log already hold the reasons. Cost: code no longer points at the decision behind
 greps the area's rules file for the symbol instead.
 Instead of: comments on why our code is the way it is, which AGENTS.md asked for until now.
 
-### D-245: Each place in the chat pane shows once
-
-Status: Accepted 2026-12-19 in #607, for R-118.
-
-A chat's header holds Search and a More menu: Members and Add people for a group, Mute, and the
-security codes. A team's members open only from the sidebar's Members row. Context sits in the team
-menu beside GitHub repositories, and that menu no longer opens the members as the team's settings.
-The notifications warning is one line that opens the bell's dialog and closes with its ×; the
-account's dot stays. Why: members opened from three places, the header showed five icons of equal
-weight, and the warning filled the top of the sidebar. Cost: Mute and the security codes take two
-clicks, and Context is out of sight until the team menu opens.
-### D-244: A card's peek offers one step at a time
-
-Status: Accepted 2026-12-19 in #605, for R-117.
-
-The peek shows the card's next step as its one button, with its hint. A move that is open but not
-next sits under a More menu beside it, and a closed move shows no button. When no step is open, one
-line says what each closed move waits for. Reviews and a clear check are rows of the card's facts.
-The check keeps its panel only while it asks for something: no check yet, a card changed since its
-check, or a finding. A card's face shows its owner only when the board's cards have two owners or
-more. Why: greyed buttons stood beside the one a person could press, and a clear check took a
-panel. Cost: a side move, such as Mark ready from In review, takes two clicks.
-Instead of: renaming `Idea` and `Open` to Inbox in a card's text, which is the board's format.
 ### D-243: Cmd+T opens a launcher bar
 
 Status: Accepted 2026-12-19 in #601.
@@ -3554,3 +3531,28 @@ and the Right arrow lists a team's #general, board and pull requests.
 Why: R-113's menu was small grey text in a corner, had no search and hid most sessions.
 Cost: a modal over the window; while it is open, Cmd+1 to Cmd+9 pick a row, not a tab.
 Instead of: a centered palette with sections, a new tab page or a wider menu, sketched and turned down.
+
+### D-244: A card's peek offers one step at a time
+
+Status: Accepted 2026-12-19 in #605, for R-117.
+
+The peek shows the card's next step as its one button, with its hint. A move that is open but not
+next sits under a More menu beside it, and a closed move shows no button. When no step is open, one
+line says what each closed move waits for. Reviews and a clear check are rows of the card's facts.
+The check keeps its panel only while it asks for something: no check yet, a card changed since its
+check, or a finding. A card's face shows its owner only when the board's cards have two owners or
+more. Why: greyed buttons stood beside the one a person could press, and a clear check took a
+panel. Cost: a side move, such as Mark ready from In review, takes two clicks.
+Instead of: renaming `Idea` and `Open` to Inbox in a card's text, which is the board's format.
+
+### D-245: Each place in the chat pane shows once
+
+Status: Accepted 2026-12-19 in #607, for R-118.
+
+A chat's header holds Search and a More menu: Members and Add people for a group, Mute, and the
+security codes. A team's members open only from the sidebar's Members row. Context sits in the team
+menu beside GitHub repositories, and that menu no longer opens the members as the team's settings.
+The notifications warning is one line that opens the bell's dialog and closes with its ×; the
+account's dot stays. Why: members opened from three places, the header showed five icons of equal
+weight, and the warning filled the top of the sidebar. Cost: Mute and the security codes take two
+clicks, and Context is out of sight until the team menu opens.
