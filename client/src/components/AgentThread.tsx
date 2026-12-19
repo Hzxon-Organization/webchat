@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { FILE_EXTENSIONS, FILE_TYPE_LIST, LIMITS, listsFiles, switchesSetup, takesControls, takesFiles, type RunRequest, type SessionEventDTO, type UserDTO } from '../../../shared/types';
-import { answerDrafts, blockedBy, folderName, THREAD_STATE, threadProject, useAgentChat, WAKE, type Seat, type Thread } from '../agents';
+import { answerDrafts, blockedBy, folderName, THREAD_STATE, threadProject, useAgentChat, useAgentChats, WAKE, type Seat, type Thread } from '../agents';
 import { KIND_NAMES } from '../board';
 import { answerPermit, askClone, askFiles, askFix, cancelRun, discardMessage, loadSteps, retryMessage, saveDraft, tellAgent, tooLong } from '../chat';
 import type { ChatMessage } from '../e2ee/keyring';
@@ -8,10 +8,11 @@ import { actions, useAppState } from '../store';
 import { Banner } from '../ui/Banner';
 import { IconButton } from '../ui/IconButton';
 import { List, ListItem } from '../ui/List';
+import { Menu, MenuGroup, MenuItem } from '../ui/Menu';
 import styles from './Agents.module.css';
 import { AttachmentChip, FileBubble, useAutoGrow, useDraft } from './ChatView';
 import { formatAgo, formatTime } from './format';
-import { AlertIcon, BotIcon, FolderIcon, PlusIcon, SendIcon, StopIcon } from './icons';
+import { AlertIcon, BotIcon, FileIcon, FolderIcon, PlusIcon, SendIcon, StopIcon } from './icons';
 import { prepareFile, type Attachment } from '../files';
 import { AddDrafts, AgentDraft } from './AgentDraft';
 import { Markdown } from './Markdown';
@@ -59,8 +60,9 @@ export function Box(props: {
   onWant?: () => void;
   model?: ReactNode;
   pill?: boolean;
+  menu?: ReactNode;
 }) {
-  const { name, placeholder, onSend, stop, commands, files, onWant, model, pill, attach } = props;
+  const { name, placeholder, onSend, stop, commands, files, onWant, model, pill, attach, menu } = props;
   const [text, edit] = useDraft(name);
   const long = tooLong(text);
   const canSend = props.canSend && !long;
@@ -140,9 +142,16 @@ export function Box(props: {
       <AttachmentChip key={i} attachment={a} onRemove={() => setAttached(attached.filter((x) => x !== a))} />
     ))}
     <div className={pill ? `composer-row agents-pill${tall ? ' is-tall' : ''}` : 'composer-row'}>
+      {menu ? (
+        <Menu placement="above" renderTrigger={(trigger) => <IconButton {...trigger} variant="ghost" size="sm" label="More" icon={<PlusIcon />} />}>
+          {attach && <MenuItem label="Attach photos or files" icon={<FileIcon />} onClick={() => picker.current?.click()} />}
+          {menu}
+        </Menu>
+      ) : (
+        attach && <IconButton variant="ghost" size="sm" label="Attach photos or files" icon={<PlusIcon />} onClick={() => picker.current?.click()} />
+      )}
       {attach && (
         <>
-          <IconButton variant="ghost" size="sm" label="Attach photos or files" icon={<PlusIcon />} onClick={() => picker.current?.click()} />
           <input
             ref={picker}
             type="file"
@@ -255,9 +264,7 @@ export function AgentThread({
   const group = waitingDrafts.length > 1 ? waitingDrafts : undefined;
   const controls = thread.kind === 'question' && !!seat && takesControls(seat.protocol);
   const [choice, setChoice] = useState<Choice>({});
-  const [kinds, setKinds] = useState(false);
   const makeCard = (cardKind: 'R' | 'K' | 'D') => {
-    setKinds(false);
     const projectId = thread.project;
     if (projectId === undefined) return;
     actions.openNewCard({ projectId, kind: cardKind, session: thread.root });
@@ -584,21 +591,6 @@ export function AgentThread({
                   onAnswer={(decision) => void answerPermit(thread.conversationId, thread.ask!.message, decision)}
                 />
               ))}
-            {/* A session with no card yet can become one, of the kind picked (R-071); in the new card form it already drafts one. */}
-            {thread.kind === 'question' && thread.project !== undefined && !inForm && !working && !asking && !blocked && (
-              <div className="agents-chip-row">
-                <button type="button" className="agents-chip" aria-expanded={kinds} onClick={() => setKinds(!kinds)}>
-                  <CardPlusIcon />
-                  Make a card
-                </button>
-                {kinds &&
-                  CARD_KINDS.map(([kind, label]) => (
-                    <button key={kind} type="button" className="agents-chip" onClick={() => makeCard(kind)}>
-                      {label}
-                    </button>
-                  ))}
-              </div>
-            )}
             <Box
               name={`agents:${thread.root}`}
               placeholder={
@@ -622,6 +614,15 @@ export function AgentThread({
               files={fileList.files}
               onWant={fileList.want}
               pill
+              menu={
+                thread.kind === 'question' && thread.project !== undefined && !inForm && !working && !asking && !blocked && (
+                  <MenuGroup title="Make a card">
+                    {CARD_KINDS.map(([kind, label]) => (
+                      <MenuItem key={kind} label={label} icon={<CardPlusIcon />} onClick={() => makeCard(kind)} />
+                    ))}
+                  </MenuGroup>
+                )
+              }
               model={
                 controls && (
                   <Controls
@@ -698,6 +699,7 @@ function WhereItRuns({ thread, seat, folder, setup }: { thread: Thread; seat: Se
   const { session, week } = about.limits ?? {};
   const used = session ?? week;
   const limits = [session !== undefined && `${session}% of the 5-hour limit used`, week !== undefined && `${week}% of the weekly limit used`].filter(Boolean).join(', ');
+  const several = useAgentChats().length > 1;
   return (
     <div className="agents-where">
       {folder && (
@@ -712,7 +714,7 @@ function WhereItRuns({ thread, seat, folder, setup }: { thread: Thread; seat: Se
           {name}
         </span>
       )}
-      {seat && (
+      {seat && several && (
         <span title="Its agent: one per machine, with its own account">
           <BotIcon />
           {seat.agent.displayName}

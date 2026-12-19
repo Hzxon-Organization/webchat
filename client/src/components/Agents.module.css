@@ -1,29 +1,4 @@
 @layer app {
-  .scope {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    min-width: 0;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--text);
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .scope > strong {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .scope > svg {
-    flex: none;
-    color: var(--muted);
-  }
-
   .settledGroup {
     display: flex;
     flex-direction: column;
