@@ -692,7 +692,7 @@ line moves with it.
 
 ### D-053: The chat fits the part of a touch screen still visible
 
-Status: Accepted 2026-11-02 in #21.
+Status: Accepted 2026-11-02 in #21. Changed 2026-12-20 in #624: a phone hides its bottom bar while the keyboard is open.
 
 Safari on iPhone keeps the page at full height when the on-screen keyboard opens, and scrolls the
 page up until the focused field shows, pushing the chat's header off the top. `viewport.ts` sets
