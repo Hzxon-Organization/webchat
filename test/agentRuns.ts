@@ -360,6 +360,13 @@ export default function runTests(w: World) {
       { kind: 'read', title: 'sum.js', at: 1 },
     ]);
     assert.equal(open.size, 0, 'the answer dropped the words it follows');
+    const enforced = [
+      line('assistant', [{ type: 'text', text: 'It adds `a` and `b`.' }]),
+      JSON.stringify({ type: 'user', message: { content: '[structured-output-enforce] You MUST call the StructuredOutput tool.' } }),
+      line('assistant', [{ type: 'thinking', thinking: 'Call the tool.' }]),
+      line('assistant', [{ type: 'tool_use', id: 't10', name: 'StructuredOutput', input: { reply: 'It adds `a` and `b`.' } }]),
+    ].flatMap((l) => claudeEvents(l, '/w', open, 1));
+    assert.deepEqual(enforced, [{ kind: 'thinking', title: 'Call the tool.', detail: 'Call the tool.', at: 1 }], 'words Claude Code made into the answer show once (K-160)');
     const skill = line('assistant', [{ type: 'tool_use', id: 't7', name: 'Skill', input: { skill: 'hzxon-prompting' } }]);
     assert.deepEqual(claudeEvents(skill, '/w', open, 1), [{ kind: 'tool', title: 'Skill hzxon-prompting', at: 1 }]);
     const edit = line('assistant', [{ type: 'tool_use', id: 't8', name: 'Edit', input: { file_path: '/w/sum.js', old_string: 'a\nb', new_string: 'c' } }]);
