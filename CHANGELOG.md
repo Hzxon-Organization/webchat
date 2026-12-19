@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.35.10](https://github.com/Hzxon-Organization/webchat/compare/v0.35.9...v0.35.10) (2026-12-19)
+
+
+### Features
+
+* **agents:** List Done first with waiting sessions ([#613](https://github.com/Hzxon-Organization/webchat/issues/613)) ([7995952](https://github.com/Hzxon-Organization/webchat/commit/7995952d920603c70d56ad1bad9a6703a783622e))
+* **agents:** Offer Stop while background tasks run ([#619](https://github.com/Hzxon-Organization/webchat/issues/619)) ([a5d2ec1](https://github.com/Hzxon-Organization/webchat/commit/a5d2ec144ec81595358dc341383309c5a00e43b0))
+* **agents:** Settle sessions from the sidebar ([#625](https://github.com/Hzxon-Organization/webchat/issues/625)) ([c1c148b](https://github.com/Hzxon-Organization/webchat/commit/c1c148b39cf4938186f4d05caf6695f3f9b7b129))
+* **agents:** Show background tasks and the draft's watch ([#616](https://github.com/Hzxon-Organization/webchat/issues/616)) ([24b6149](https://github.com/Hzxon-Organization/webchat/commit/24b6149a8ce75ea2a3a1ed21e7e14acf74be6dc6))
+* **agents:** Show edits and diff blocks as diffs ([#620](https://github.com/Hzxon-Organization/webchat/issues/620)) ([4625726](https://github.com/Hzxon-Organization/webchat/commit/46257262fbd1830cdf262fc0981eb479732fabd0))
+* **agents:** Show that the agent watches a draft ([#626](https://github.com/Hzxon-Organization/webchat/issues/626)) ([5b8a757](https://github.com/Hzxon-Organization/webchat/commit/5b8a757f4c0e6efaafafc20531eb07029fee2c61))
+* **desktop:** Open full width behind an ASCII splash ([#618](https://github.com/Hzxon-Organization/webchat/issues/618)) ([ac32270](https://github.com/Hzxon-Organization/webchat/commit/ac322708e74e1604657a89d1e7c1725a253aeabc))
+* **ui:** Add Settings with appearance options ([#617](https://github.com/Hzxon-Organization/webchat/issues/617)) ([49100d4](https://github.com/Hzxon-Organization/webchat/commit/49100d4c341fbf785af7baf3b6414dac3c1db931))
+* **ui:** Replace the logo with the brush W visor ([#621](https://github.com/Hzxon-Organization/webchat/issues/621)) ([e2c510d](https://github.com/Hzxon-Organization/webchat/commit/e2c510d81ae2c70d44fda0721ae4d28fc084d2c0))
+
+
+### Bug Fixes
+
+* **agents:** Ask only when a choice blocks the reply ([#623](https://github.com/Hzxon-Organization/webchat/issues/623)) ([b623e24](https://github.com/Hzxon-Organization/webchat/commit/b623e24b1032e3c34cdaeb23ed6dc37f1748ee12))
+* **agents:** Keep model picker above keyboard ([#612](https://github.com/Hzxon-Organization/webchat/issues/612)) ([8c0c51b](https://github.com/Hzxon-Organization/webchat/commit/8c0c51b412e56395e6277f079899a9d0644c1e13))
+* **agents:** Stop alerts scrolling the thread ([#622](https://github.com/Hzxon-Organization/webchat/issues/622)) ([20d3707](https://github.com/Hzxon-Organization/webchat/commit/20d370779dbf47db4193d623868e0049cd35fff4))
+* **ui:** Hide the phone tab bar while typing ([#624](https://github.com/Hzxon-Organization/webchat/issues/624)) ([8c74e65](https://github.com/Hzxon-Organization/webchat/commit/8c74e65b0cd4e164e9aebcda0894993a5b0b82af))
+* **ui:** Warm the success green to fit the palette ([#615](https://github.com/Hzxon-Organization/webchat/issues/615)) ([c76faef](https://github.com/Hzxon-Organization/webchat/commit/c76faef2560ff0b966b99366b1b903b9981d54d9))
+
 ## [0.35.9](https://github.com/Hzxon-Organization/webchat/compare/v0.35.8...v0.35.9) (2026-12-19)
 
 
