@@ -3599,3 +3599,18 @@ holds Connect agent, Agent settings and New project, and there is no bell. Why: 
 owner and what just finished are the sessions they open first. Cost: Done has no heading of its own
 for waiting sessions, so only the icon and label tell them apart.
 Instead of: merging the groups in `threadGroup`, which tests and other callers read apart.
+
+### D-249: The desktop window opens across the screen behind an ASCII splash
+
+Status: Accepted 2026-12-20.
+
+The window opens on the primary display's work area, every time, so it spans the screen's width
+without going full screen; the app no longer keeps the size it closed at. A window built to show
+lays `splashPage` from `desktop/splash.ts` over the page in a `WebContentsView`, while the page
+loads under it. Grey ASCII dots fly in from every edge, gather into the chat bubble, sharpen into
+`@` and turn orange over 2.5 s. Once the page has loaded, `leave()` fades the splash and the view
+goes. A hidden window gets none, and Reduce Motion shows the last frame. Why: the owner chose this
+from three mockups, and dropped a stormy version with lightning flashes as too harsh on the eyes.
+Cost: every visible start waits at least 2.95 s before the page shows, and the splash draws in a
+second renderer while the page loads. Instead of: a splash window of its own, which would open and
+close a second window.
