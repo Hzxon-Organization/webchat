@@ -32,7 +32,6 @@ type Props = {
 };
 
 const Close = createContext<() => void>(() => {});
-const Radio = createContext<{ value: string; onChange: (value: string) => void } | null>(null);
 
 const ITEMS = '[role^="menuitem"]';
 const GAP = 4;
@@ -178,23 +177,4 @@ export function MenuItem({ label, icon, description, end, destructive, checked, 
       {end}
     </button>
   );
-}
-
-export function MenuRadioGroup({ label, value, onChange, children }: { label: string; value: string; onChange: (value: string) => void; children: ReactNode }) {
-  return (
-    <div role="group" aria-label={label}>
-      <Radio.Provider value={{ value, onChange }}>{children}</Radio.Provider>
-    </div>
-  );
-}
-
-export function MenuRadioItem({ value, label, icon, description }: { value: string; label: string; icon?: ReactNode; description?: string }) {
-  const radio = useContext(Radio)!;
-  const checked = radio.value === value;
-  const check = (
-    <svg className={styles.check} viewBox="0 0 24 24" width="16" height="16" aria-hidden>
-      <path d="M20 6 9 17l-5-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-  return <MenuItem label={label} icon={icon} description={description} checked={checked} end={checked && check} onClick={() => radio.onChange(value)} />;
 }

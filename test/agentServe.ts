@@ -576,6 +576,22 @@ export default function serveTests(w: World) {
         assert.deepEqual(laterSteps.about, { own: false, tasks: [] }, 'and no task runs any more');
 
         await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
+        const backgroundOnly = await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Watching."}', FAKE_CLAUDE_COMMIT: '0', FAKE_CLAUDE_LATER: '{"reply":"Never."}', FAKE_CLAUDE_LATER_MS: '60000' }, () => tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, events: true }, 'Watch the build.'));
+        const stored = () => (plugin as unknown as { conversations: { list: Array<{ root: string; tasks?: true }> } }).conversations.list.find((c) => c.root === backgroundOnly)!;
+        await waitFor('the agent keeps that a task runs', () => stored().tasks === true);
+        const { pid } = (await turns()).at(-1)!;
+        const alive = () => {
+          try {
+            return process.kill(pid, 0);
+          } catch {
+            return false;
+          }
+        };
+        assert.ok(alive(), 'Claude Code stays while its task runs');
+        await tell({ kind: 'cancel', to: backgroundOnly, sentAt: Date.now() }, 'Stop');
+        await waitFor('Stop with no turn running ends Claude Code and its task', () => !alive() && stored().tasks === undefined);
+
+        await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
         const two = JSON.stringify({ reply: 'Checked.', drafts: [{ kind: 'idea', title: 'Sums add cents', body: 'Why: totals.', sources: { files: ['sum.js'], decisions: [], cards: [], pulls: [] }, verdict: 'clear' }, { kind: 'decision', title: 'Cents stay exact', body: 'Why.', sources: { files: ['sum.js'], decisions: [], cards: [], pulls: [] }, verdict: 'clear' }] });
         const form = { kind: 'R' as const, title: 'Sums add cents', body: 'My edit: keep two places.' };
         const carded = await withEnv({ FAKE_CLAUDE_ANSWER: two, FAKE_CLAUDE_COMMIT: '0' }, () => tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, card: form }, 'Turn this into an idea.'));
@@ -1091,7 +1107,7 @@ export default function serveTests(w: World) {
         ]);
 
         await unthrottle();
-        const stepsRequest = await withEnv({ FAKE_CLAUDE_STEPS: '1' }, async () => {
+        const stepsRequest = await withEnv({ FAKE_CLAUDE_STEPS: '1', FAKE_CLAUDE_LATER: '{"note":"Later."}' }, async () => {
           const sent = await ask(w.alice, { hash: await briefNow(), events: true });
           await (await checkIn()).handled;
           return sent;
@@ -1099,7 +1115,8 @@ export default function serveTests(w: World) {
         const heardRun = (await w.alice.sync()).filter((m) => m.senderId === agent.id);
         const runSteps = heardRun.filter((m) => m.kind === 'events').map((m) => m.content!.prompt as Extract<PromptDTO, { kind: 'events' }>);
         assert.deepEqual(runSteps.map((p) => p.to), [stepsRequest.clientId, stepsRequest.clientId], "the check's batch and the work's, to the card thread");
-        assert.deepEqual(runSteps.flatMap((p) => p.events.map((e) => e.title)), ['Where is the sum?', 'sum.js', 'npm test']);
+        assert.deepEqual(runSteps.flatMap((p) => p.events.map((e) => e.title)), ['Where is the sum?', 'sum.js', 'npm test', 'npm test']);
+        assert.ok(runSteps.every((p) => !p.about?.tasks), 'a card run lists no background tasks, since no turn of its own would clear them (R-123)');
         assert.deepEqual(heardRun.filter((m) => m.content?.run?.kind !== 'request' && m.content?.run?.request === stepsRequest.id).map((m) => m.content!.run!.kind), ['claimed', 'done'], 'no progress line');
         const watchedPulls = await pullsNow();
         watchedPulls[watchedPulls.length - 1]!.view = { statusCheckRollup: [{ name: 'test', conclusion: 'SUCCESS' }, { name: 'lint', state: 'PENDING' }], reviewDecision: 'REVIEW_REQUIRED' };

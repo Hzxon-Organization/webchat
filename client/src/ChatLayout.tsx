@@ -9,10 +9,10 @@ import { ChatView } from './components/ChatView';
 import { ConfirmHost } from './components/ConfirmHost';
 import { MembersDialog, type MembersTarget } from './components/MembersDialog';
 import { NewChatDialog, type NewChatMode } from './components/NewChatDialog';
-import { NotificationDialog } from './components/NotificationDialog';
 import { AddPeopleDialog, NewChannelDialog, NewDocDialog, ProjectReposDialog } from './components/ProjectDialogs';
 import { clampSide, Rail, Sidebar, SidebarResizer } from './components/Sidebar';
 import { followTabs, showRoute } from './components/Tabs';
+import type { SettingsSection } from './components/SettingsDialog';
 import { TitleBar } from './components/TitleBar';
 import { fitToVisualViewport } from './viewport';
 import { runSignature } from './agents';
@@ -24,6 +24,7 @@ const DocView = lazily(() => import('./components/DocView').then((m) => m.DocVie
 const RenameDialog = lazily(() => import('./components/DocView').then((m) => m.RenameDialog));
 const AgentsView = lazily(() => import('./components/AgentsView').then((m) => m.AgentsView), pane);
 const GithubView = lazily(() => import('./components/GithubView').then((m) => m.GithubView), pane);
+const SettingsDialog = lazily(() => import('./components/SettingsDialog').then((m) => m.SettingsDialog));
 export default function SignedIn() {
   return (
     <>
@@ -35,7 +36,7 @@ export default function SignedIn() {
 
 type OpenDialog =
   | { kind: 'new-chat'; mode: NewChatMode }
-  | { kind: 'notifications' }
+  | { kind: 'settings'; section: SettingsSection }
   | { kind: 'new-channel'; projectId: number }
   | { kind: 'new-doc'; projectId: number }
   | { kind: 'rename-doc'; doc: ChatDoc }
@@ -91,6 +92,7 @@ function ChatLayout() {
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const addPeople = (target: MembersTarget) => setDialog({ kind: 'add-people', target });
   const showMembers = (target: MembersTarget) => setDialog({ kind: 'members', target });
+  const showSettings = (section: SettingsSection) => setDialog({ kind: 'settings', section });
   const [sideWidth, setSideWidth] = useState(rememberedWidth);
   const [sideHidden, setSideHidden] = useState(false);
   const resize = (width: number) => {
@@ -113,7 +115,7 @@ function ChatLayout() {
       style={{ '--side-width': `${sideWidth}px` } as React.CSSProperties}
     >
       {desktopApp && <TitleBar mac={titleBar} onToggleSide={() => setSideHidden(!sideHidden)} />}
-      <Rail onNotifications={() => setDialog({ kind: 'notifications' })} />
+      <Rail onSettings={showSettings} />
       <div className="frame">
         {!agentsOpen && (
           <>
@@ -126,7 +128,7 @@ function ChatLayout() {
               onRepos={(projectId) => actions.setReposFor(projectId)}
               onNewDoc={(projectId) => setDialog({ kind: 'new-doc', projectId })}
               onRenameDoc={(doc) => setDialog({ kind: 'rename-doc', doc })}
-              onNotifications={() => setDialog({ kind: 'notifications' })}
+              onSettings={showSettings}
             />
             <SidebarResizer width={sideWidth} onChange={resize} />
           </>
@@ -150,7 +152,7 @@ function ChatLayout() {
         )}
       </div>
       {dialog?.kind === 'new-chat' && <NewChatDialog initialMode={dialog.mode} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'notifications' && <NotificationDialog onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'settings' && <SettingsDialog section={dialog.section} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'new-channel' && <NewChannelDialog projectId={dialog.projectId} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'new-doc' && <NewDocDialog projectId={dialog.projectId} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'rename-doc' && <RenameDialog doc={dialog.doc} onClose={() => setDialog(null)} />}

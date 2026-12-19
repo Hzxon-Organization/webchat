@@ -96,7 +96,7 @@
 }
 
 .rail-label {
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 500;
 }
 
@@ -239,7 +239,7 @@
 .side-title {
   flex: 1;
   margin: 0;
-  font-size: 17px;
+  font-size: 1.0625rem;
 }
 
 .switcher {
@@ -260,7 +260,7 @@
 .switcher-name {
   overflow: hidden;
   color: var(--text);
-  font-size: 17px;
+  font-size: 1.0625rem;
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -388,13 +388,13 @@
   flex: 1;
   margin: 0;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
 }
 
 .side-note {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .side-dot {
@@ -415,7 +415,7 @@
   border-radius: 999px;
   background: var(--accent);
   color: var(--on-accent);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
 }
 
@@ -455,6 +455,15 @@
   min-height: 56px;
 }
 
+:root[data-density='compact'] .side-row {
+  min-height: 30px;
+  padding-block: 3px;
+}
+
+:root[data-density='compact'] .chat-row {
+  min-height: 44px;
+}
+
 .chat-row-main {
   display: grid;
   flex: 1;
@@ -484,13 +493,13 @@
   align-items: center;
   gap: 4px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .chat-row time {
   flex: none;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .chat-row.is-unread .chat-row-preview {
@@ -523,7 +532,7 @@
   margin: 0;
   padding: 2px 4px 4px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
 }
 
@@ -533,12 +542,12 @@
   gap: 10px;
   min-height: 36px;
   padding: 4px;
-  font-size: 13.5px;
+  font-size: 0.84375rem;
 }
 
 .member-peek-row > small {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .member-peek-name {
@@ -549,7 +558,7 @@
 
 .member-peek-name small {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .mlbl,
@@ -559,7 +568,7 @@
 
 .mlbl {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 
@@ -610,20 +619,20 @@
 .mrow-who small {
   overflow: hidden;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 400;
   text-overflow: ellipsis;
 }
 
 .mrow-role {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .mnote {
   margin: 0;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .mfoot-done {
@@ -728,7 +737,7 @@
 
   .side-title,
   .switcher-name {
-    font-size: 20px;
+    font-size: 1.25rem;
   }
 
   .side-foot {
@@ -747,7 +756,7 @@
     gap: 12px;
     min-height: 44px;
     padding: 8px 10px;
-    font-size: 15px;
+    font-size: 0.9375rem;
   }
 
   .chat-row {
@@ -824,7 +833,7 @@
 .chat-item time {
   flex: none;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .chat-item-preview {
@@ -837,7 +846,7 @@
   white-space: nowrap;
   text-overflow: ellipsis;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .urgent-chip {
@@ -846,7 +855,7 @@
   border-radius: calc(var(--radius) - 2px);
   background: var(--danger);
   color: var(--panel);
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 700;
   letter-spacing: 0.02em;
 }

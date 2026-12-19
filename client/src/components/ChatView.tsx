@@ -7,6 +7,7 @@ import { firstEmoji } from '../chatText';
 import { holdReloadWhile } from '../build';
 import { cancelRun, discardMessage, loadDraft, loadOlder, quoteOf, react, retryMessage, saveDraft, sendFile, sendMessage, setMuted, tooLong } from '../chat';
 import { downloadFile, formatSize, isExpired, openFile, prepareFile, RefusedFileError, type Attachment } from '../files';
+import { reducedMotion } from '../appearance';
 import type { ChatConversation, ChatMessage } from '../e2ee/keyring';
 import { actions, chatTitle, otherMemberId, senderName, store, useAppState, type MessageReactions, type State } from '../store';
 import { Banner } from '../ui/Banner';
@@ -270,8 +271,7 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
   function jumpTo(id: number) {
     const el = document.getElementById(`message-${id}`);
     if (!el) return;
-    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    el.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+    el.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
     for (const flash of el.querySelector('.bubble')?.getAnimations() ?? []) flash.currentTime = 0;
     clearTimeout(flashTimer.current);
     setFlashId(id);

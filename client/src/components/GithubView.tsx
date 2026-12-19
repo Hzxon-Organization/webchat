@@ -383,12 +383,7 @@ function Pulls({
         />
       )}
       {githubPull && <PullDetails pull={githubPull} onClose={() => actions.setGithubPull(null)} peek={peeks.get(pullKey(githubPull))} />}
-      {settings && (
-        <Dialog title="Pull request alerts" onClose={() => setSettings(false)}>
-          <Settings account={account} />
-          <Activity events={github.events} />
-        </Dialog>
-      )}
+      {settings && <PullAlertsDialog onClose={() => setSettings(false)} />}
     </>
   );
 }
@@ -637,6 +632,16 @@ function Activity({ events }: { events: GithubEventDTO[] }) {
         </List>
       )}
     </section>
+  );
+}
+
+export function PullAlertsDialog({ onClose }: { onClose: () => void }) {
+  const github = useAppState((s) => s.github);
+  return (
+    <Dialog title="Pull request alerts" onClose={onClose}>
+      {github?.account && <Settings account={github.account} />}
+      {github && <Activity events={github.events} />}
+    </Dialog>
   );
 }
 

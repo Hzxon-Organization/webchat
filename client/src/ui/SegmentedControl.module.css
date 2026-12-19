@@ -23,7 +23,7 @@
     padding: 0 10px;
     border-radius: calc(var(--radius) - 2px);
     color: var(--muted);
-    font-size: 13px;
+    font-size: 0.8125rem;
     font-weight: 500;
     white-space: nowrap;
     cursor: pointer;
