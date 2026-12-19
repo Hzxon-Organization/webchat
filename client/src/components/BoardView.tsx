@@ -78,6 +78,7 @@ import { actions, senderName, store, useAppState } from '../store';
 import { Banner } from '../ui/Banner';
 import { Field } from '../ui/Field';
 import { IconButton } from '../ui/IconButton';
+import { Menu, MenuItem } from '../ui/Menu';
 import { SegmentedControl, SegmentedControlItem } from '../ui/SegmentedControl';
 import { Select } from '../ui/Select';
 import styles from './BoardView.module.css';
@@ -281,6 +282,8 @@ function pullOf(column: BoardColumn, card: Card, cardRun?: CardRun): PullMark | 
     href: repo ? `https://github.com/${repo}/pull/${number}` : undefined,
   };
 }
+const clearCheck = (card: Card) => !!card.kind && !card.failed && !!card.check?.holds && card.check.verdict === 'clear';
+const checkedAgo = (day: string) => (day === dateOf(new Date()) ? 'today' : formatAgo(new Date(`${day}T00:00`).getTime()));
 const MOVES: Array<[keyof typeof MOVE_FROM, string]> = [
   ['ask', 'Ask owner to mark ready'],
   ['ready', 'Mark ready'],
@@ -356,6 +359,7 @@ function BoardColumnView({
   const [sections, setSections] = useState<DocSection[]>([]);
   const usernames = useMemo(() => usernamesOf(memberIds, users, me), [memberIds, users, me]);
   const cards = useMemo(() => cardsOf(sections, memberIds, usernames), [sections, memberIds, usernames]);
+  const oneOwner = new Set(cards.map((c) => c.owner)).size < 2;
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
   const boardCard = useAppState((s) => s.boardCard);
@@ -626,6 +630,13 @@ function BoardColumnView({
         {avatarOf(id, 20)} {nameOf(id)}
       </>
     );
+    const inReview = column === 'roadmap' && laneOf(card.status) === 'review';
+    const askable =
+      inReview && me && !lock
+        ? Object.keys(usernames)
+            .map(Number)
+            .filter((id) => !card.reviews.some((r) => r.who === id))
+        : [];
     return [
       [
         'Status',
@@ -657,6 +668,53 @@ function BoardColumnView({
                 Open pull request
               </button>
             )}
+          </>
+        ),
+      ],
+      [
+        'Reviews',
+        inReview && (askable.length > 0 || !card.reviews.length) && (
+          <>
+            {!card.reviews.length && 'None yet'}
+            {askable.length > 0 && (
+              <Select
+                label="Reviewer"
+                isLabelHidden
+                size="sm"
+                placeholder="Ask for a review…"
+                options={askable.map((id) => ({ value: String(id), label: nameOf(id) }))}
+                value={asking}
+                onChange={setAsking}
+              />
+            )}
+            {asking && (
+              <button
+                type="button"
+                className="btn btn-secondary sm"
+                onClick={() => {
+                  const id = Number(asking);
+                  setAsking('');
+                  run(ask(card, id, { request: { id, username: usernames[id]! } }, 'review', `Asks you to review ${card.cardId}: ${card.title}`));
+                }}
+              >
+                Ask
+              </button>
+            )}
+          </>
+        ),
+      ],
+      [
+        'Check',
+        clearCheck(card) && (
+          <>
+            <span className={styles.ok}>No overlap found</span>
+            <span className={styles.muted}>· {checkedAgo(card.check!.day)}</span>
+            {check && (
+              <button type="button" className="board-small-button" onClick={() => run(check(card.cardId))}>
+                Check again
+              </button>
+            )}
+            {card.check!.detail && <CheckSummary read={card.check!.detail} />}
           </>
         ),
       ],
@@ -703,12 +761,6 @@ function BoardColumnView({
       const why = offWhy(kind);
       if (why) off.set(why, [...(off.get(why) ?? []), label]);
     }
-    const askable =
-      canMove && inReview
-        ? Object.keys(usernames)
-            .map(Number)
-            .filter((id) => !card.reviews.some((r) => r.who === id))
-        : [];
     const waits = face ? waitsOn(card.status) : undefined;
     const chooses =
       !!waits &&
@@ -727,7 +779,7 @@ function BoardColumnView({
       const props = {
         title: titleOf(card),
         id: card.kind ? card.cardId : undefined,
-        owner: !face ? undefined : card.owner !== undefined ? personOf(card.owner) : null,
+        owner: !face || oneOwner ? undefined : card.owner !== undefined ? personOf(card.owner) : null,
         chips,
         pull: pullOf(column, card, cardRun),
         action: pick && (
@@ -774,38 +826,22 @@ function BoardColumnView({
         {canRun ? 'Run with your agent' : 'Connect agent'}
       </button>
     );
-    const moveButton = ([kind, label]: (typeof MOVES)[number]) => {
-      const ok = !offWhy(kind);
-      const act = () =>
-        kind === 'ask'
-          ? ask(card, card.owner!, 'ask', 'ready', `Asks you to mark ${card.cardId} ready: ${card.title}`)
-          : kind === 'again'
-            ? again(
-                card,
-                cardRun?.state === 'done' && cardRun.pull && runnerOf(card.status) === `${cardRun.pull.repo}#${cardRun.pull.number}` ? request : undefined,
-              )
-            : move(card, kind);
-      return (
-        <button
-          key={kind}
-          type="button"
-          className={`btn ${kind === next ? 'btn-primary' : 'btn-secondary'} sm`}
-          disabled={!ok}
-          title={ok && kind === 'ask' ? 'Sends the card’s owner a message asking them to mark it ready' : undefined}
-          onClick={() => run(act())}
-        >
-          {label}
-        </button>
-      );
-    };
+    const act = (kind: (typeof MOVES)[number][0]) =>
+      kind === 'ask'
+        ? ask(card, card.owner!, 'ask', 'ready', `Asks you to mark ${card.cardId} ready: ${card.title}`)
+        : kind === 'again'
+          ? again(
+              card,
+              cardRun?.state === 'done' && cardRun.pull && runnerOf(card.status) === `${cardRun.pull.repo}#${cardRun.pull.number}` ? request : undefined,
+            )
+          : move(card, kind);
     const verdict = !card.check
       ? 'Not checked yet'
       : !card.check.holds
         ? 'Changed since its check'
-        : card.check.verdict === 'clear'
-          ? 'No overlap found'
-          : checkChip(card)!.label;
-    const ago = card.check && (card.check.day === dateOf(new Date()) ? 'today' : formatAgo(new Date(`${card.check.day}T00:00`).getTime()));
+        : checkChip(card)?.label;
+    const ago = card.check && checkedAgo(card.check.day);
+    const others = moves.filter(([kind]) => kind !== next && !offWhy(kind));
     const shown = (face ? withReviews(card.body, []) : card.body).replace(card.check ? CHECKED : '', '').trim();
     return (
       <div className="board-card-body">
@@ -819,7 +855,13 @@ function BoardColumnView({
           <div className={styles.next}>
             {next && (
               <>
-                {next === 'run' ? runButton : moveButton(MOVES.find(([kind]) => kind === next)!)}
+                {next === 'run' ? (
+                  runButton
+                ) : (
+                  <button type="button" className="btn btn-primary sm" onClick={() => run(act(next))}>
+                    {MOVES.find(([kind]) => kind === next)![1]}
+                  </button>
+                )}
                 <span className={styles.hint}>{next === 'run' && !canRun ? 'Connect a coding agent to run cards.' : HINTS[next]}</span>
               </>
             )}
@@ -833,12 +875,18 @@ function BoardColumnView({
                 Take
               </button>
             )}
-            {moves.filter(([kind]) => kind !== next).map(moveButton)}
             {next !== 'run' && offersRun(card) && runButton}
-            {off.size > 0 && (
+            {!next && off.size > 0 && (
               <span className="board-why">
                 {[...off].map(([why, labels]) => `${labels.join(', ')}: ${why}.`).join(' ')}
               </span>
+            )}
+            {others.length > 0 && (
+              <Menu placement="below" renderTrigger={(trigger) => <IconButton {...trigger} variant="ghost" size="sm" label="More moves" icon={<DotsIcon />} />}>
+                {others.map(([kind, label]) => (
+                  <MenuItem key={kind} label={label} onClick={() => run(act(kind))} />
+                ))}
+              </Menu>
             )}
           </div>
         )}
@@ -877,9 +925,8 @@ function BoardColumnView({
             )}
           </p>
         ))}
-        {/* A div, as the Select inside renders a div, which a p cannot hold. */}
-        {(reviewer || askable.length > 0) && (
-          <div className="board-card-run">
+        {reviewer && (
+          <p className="board-card-run">
             {reviewer && changes === null && (
               <>
                 <button type="button" className="btn btn-secondary sm" onClick={() => run(move(card, 'approve'))}>
@@ -915,40 +962,7 @@ function BoardColumnView({
                 </button>
               </>
             )}
-            {askable.length > 0 && changes === null && (
-              <>
-                <Select
-                  label="Reviewer"
-                  isLabelHidden
-                  size="sm"
-                  placeholder="Ask for a review…"
-                  options={askable.map((id) => ({ value: String(id), label: nameOf(id) }))}
-                  value={asking}
-                  onChange={setAsking}
-                />
-                <button
-                  type="button"
-                  className="btn btn-secondary sm"
-                  disabled={!asking}
-                  onClick={() => {
-                    const id = Number(asking);
-                    setAsking('');
-                    run(
-                      ask(
-                        card,
-                        id,
-                        { request: { id, username: usernames[id]! } },
-                        'review',
-                        `Asks you to review ${card.cardId}: ${card.title}`,
-                      ),
-                    );
-                  }}
-                >
-                  Ask
-                </button>
-              </>
-            )}
-          </div>
+          </p>
         )}
         {/* A card drafted in a session names it; only its owner has the session, in their pane (R-071). */}
         {threads.some((t) => t.root === sessionOf(card.body)) && (
@@ -959,10 +973,10 @@ function BoardColumnView({
             </button>
           </p>
         )}
-        {!!card.kind && !card.failed && (check || card.check) && (
+        {!!card.kind && !card.failed && (check || card.check) && !clearCheck(card) && (
           <section className={styles.check} aria-label="The agent’s check">
             <p className={styles.verdict}>
-              <strong className={card.check?.holds ? (card.check.verdict === 'clear' ? styles.ok : styles.warn) : undefined}>{verdict}</strong>
+              <strong className={card.check?.holds ? styles.warn : undefined}>{verdict}</strong>
               {ago && <span className={styles.muted}>Checked {ago}</span>}
               {check && (
                 <button type="button" className="btn btn-secondary sm" onClick={() => run(check(card.cardId))}>
