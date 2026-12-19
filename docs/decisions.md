@@ -3616,20 +3616,6 @@ after 10 minutes, and an answer it never read, broke what the owner asked for. C
 a long task keeps its process, and `Conversation.tasks` resets the pane's list after a restart.
 Instead of: a new run report kind for the watch, which boards, alerts and chats would have to skip.
 
-### D-249: The desktop window opens across the screen behind an ASCII warp jump
-
-Status: Accepted 2026-12-20 in #618.
-
-The window opens on the primary display's work area, every time, so it spans the screen's width
-without going full screen; the app no longer keeps the size it closed at. A window built to show
-lays `splashPage` from `desktop/splash.ts` over the page in a `WebContentsView`, while the page
-loads under it. ASCII stars stretch into streaks as the warp starts, the chat bubble's dots shoot
-in from the edges, and it turns orange by 1.05 s. The warp runs until the page has loaded; then
-`leave()` brakes it and fades the splash in 0.45 s. A hidden window gets none, and Reduce Motion
-shows the still logo. Why: the owner wants the start to feel fast; a slow gather and a storm with
-flashes were dropped. Cost: every visible start shows the page at least 1.5 s after it opens, and
-the splash draws in a second renderer while the page loads.
-Instead of: a splash window of its own, which would open and close a second window.
 ### D-249: Appearance is set per device, in one Settings dialog
 
 Status: Accepted 2026-12-20 in #617, for R-124. It changes D-083's one accent and 860px column.
@@ -3645,3 +3631,18 @@ settings findable as they grow. Cost: a choice does not follow the account to an
 Instead of: keeping them on the account, which needs a migration and a change to the sync
 fingerprint; CSS `zoom` for text, which scales every box and the positions menus measure; and
 custom themes, which need a color editor and contrast checks.
+
+### D-250: The desktop window opens across the screen behind an ASCII warp jump
+
+Status: Accepted 2026-12-20 in #618.
+
+The window opens on the primary display's work area, every time, so it spans the screen's width
+without going full screen; the app no longer keeps the size it closed at. A window built to show
+lays `splashPage` from `desktop/splash.ts` over the page in a `WebContentsView`, while the page
+loads under it. ASCII stars stretch into streaks as the warp starts, the chat bubble's dots shoot
+in from the edges, and it turns orange by 1.05 s. The warp runs until the page has loaded; then
+`leave()` brakes it and fades the splash in 0.45 s. A hidden window gets none, and Reduce Motion
+shows the still logo. Why: the owner wants the start to feel fast; a slow gather and a storm with
+flashes were dropped. Cost: every visible start shows the page at least 1.5 s after it opens, and
+the splash draws in a second renderer while the page loads.
+Instead of: a splash window of its own, which would open and close a second window.
