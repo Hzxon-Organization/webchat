@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { THREAD_STATE, threadTitle, useAgentThreads } from '../agents';
 import { openConversation } from '../chat';
 import { formatRoute, parseRoute, routeOf, type Route } from '../route';
@@ -6,7 +6,8 @@ import { desktopApp } from '../push';
 import { actions, generalOf, store, unreadOf, useAppState } from '../store';
 import { follow, newTab, step, tabKey, type Tab } from '../tabs';
 import { IconButton } from '../ui/IconButton';
-import { BotIcon, CloseIcon, PlusIcon } from './icons';
+import { Menu, MenuItem } from '../ui/Menu';
+import { BotIcon, CloseIcon, DownIcon, PlusIcon } from './icons';
 import { ProjectTile } from './Avatar';
 import { Launcher, type Open } from './Launcher';
 import styles from './Tabs.module.css';
@@ -104,11 +105,31 @@ export const teamRoute = (projectId: number): Route | null => {
 export const pickInTabs = (route: Route | null, event: { metaKey: boolean; ctrlKey: boolean }) =>
   desktopApp && toTab(route, event.metaKey || event.ctrlKey);
 
+const closed: Array<{ tab: Tab; at: number }> = [];
+
 function close(at: number) {
+  closed.push({ tab: tabs[at]!, at });
   const open = openIndex() === at;
   const next = tabs.filter((_, i) => i !== at);
   setTabs(next);
   if (open) showRoute((next[at] ?? next[at - 1])?.route ?? null);
+}
+
+function reopen() {
+  for (let last = closed.pop(); last; last = closed.pop()) {
+    const key = keyOf(last.tab.route);
+    if (!key || tabs.some((t) => keyOf(t.route) === key)) continue;
+    setTabs([...tabs.slice(0, last.at), last.tab, ...tabs.slice(last.at)]);
+    return showRoute(last.tab.route);
+  }
+}
+
+function move(key: string, to: number) {
+  const from = tabs.findIndex((t) => keyOf(t.route) === key);
+  if (from < 0 || from === to) return;
+  const next = tabs.filter((_, i) => i !== from);
+  next.splice(to, 0, tabs[from]!);
+  setTabs(next);
 }
 
 const openFrom = (route: Route, open: Open) => (open === 'here' ? showRoute(route) : toTab(route, true, open === 'view'));
@@ -140,7 +161,7 @@ export function useCanGo() {
 
 const DOTS = { warn: styles.warn, danger: styles.danger, ok: styles.ok } as Record<string, string | undefined>;
 
-/** The desktop app's tabs and their keys: Cmd+T, Cmd+W, Cmd+1 to Cmd+9 and Ctrl+Tab (R-113). */
+/** The desktop app's tabs and their keys: Cmd+T, Cmd+W, Shift+Cmd+T, Cmd+1 to Cmd+9 and Ctrl+Tab (R-113, R-115). */
 export function TabStrip() {
   const list = useSyncExternalStore(subscribe, () => tabs);
   const open = useAppState((s) => tabKey(s, routeOf(s)));
@@ -149,6 +170,19 @@ export function TabStrip() {
   const docs = useAppState((s) => s.docs);
   const { threads } = useAgentThreads();
   const [launching, setLaunching] = useState(false);
+  const scroller = useRef<HTMLDivElement>(null);
+  const [overflows, setOverflows] = useState(false);
+  const dragging = useRef<string | null>(null);
+
+  useLayoutEffect(() => {
+    const box = scroller.current!;
+    const observer = new ResizeObserver(() => {
+      setOverflows(box.scrollWidth > box.clientWidth);
+      box.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [list, open]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -162,6 +196,7 @@ export function TabStrip() {
       if (event.ctrlKey && key === 'tab') to = tabs.at(at < 0 ? Math.min(by, 0) : (at + by) % tabs.length);
       else if (command && /^[1-9]$/.test(key)) to = key === '9' ? tabs.at(-1) : tabs[Number(key) - 1];
       else if (command && key === 't') setLaunching(true);
+      else if ((event.metaKey || event.ctrlKey) && event.shiftKey && key === 't') reopen();
       else if (command && key === 'w' && at >= 0) close(at);
       else return;
       if (to) showRoute(to.route);
@@ -188,36 +223,79 @@ export function TabStrip() {
 
   return (
     <nav className={styles.strip} aria-label="Tabs">
-      {list.map((tab, at) => {
-        const key = keys[at];
-        if (!key) return null;
-        const { name, view, project, working, dot, state: said } = label(tab.route, key);
-        return (
-          <div key={key} className={styles.tab} aria-current={key === open ? 'page' : undefined}>
-            <button
-              type="button"
-              className={styles.pick}
-              title={[name, view, said].filter(Boolean).join(' · ')}
-              onClick={() => showRoute(tab.route)}
-              // The middle button closes a tab, as in a browser.
-              onAuxClick={(event) => event.button === 1 && close(at)}
+      <div ref={scroller} className={styles.tabs}>
+        {list.map((tab, at) => {
+          const key = keys[at];
+          if (!key) return null;
+          const { name, view, project, working, dot, state: said } = label(tab.route, key);
+          return (
+            <div
+              key={key}
+              className={styles.tab}
+              aria-current={key === open ? 'page' : undefined}
+              draggable
+              onDragStart={(event) => {
+                dragging.current = key;
+                event.dataTransfer.effectAllowed = 'move';
+              }}
+              onDragEnter={() => dragging.current && move(dragging.current, at)}
+              onDragOver={(event) => dragging.current && event.preventDefault()}
+              onDragEnd={() => (dragging.current = null)}
             >
-              <span className={styles.icon}>
-                {project ? <ProjectTile project={project} size={16} /> : working ? <span className={styles.spinner} /> : <BotIcon width={15} height={15} />}
-                {dot && <span className={`${styles.dot} ${dot}`} role="img" aria-label={said} />}
-              </span>
-              <span className={styles.name}>
-                {name}
-                {view && <span className={styles.view}> · {view}</span>}
-              </span>
-            </button>
-            <button type="button" className={styles.close} aria-label={`Close ${name}`} title="Close tab" onClick={() => close(at)}>
-              <CloseIcon width={12} height={12} />
-            </button>
-          </div>
-        );
-      })}
+              <button
+                type="button"
+                className={styles.pick}
+                title={[name, view, said].filter(Boolean).join(' · ')}
+                onClick={() => showRoute(tab.route)}
+                // The middle button closes a tab, as in a browser.
+                onAuxClick={(event) => event.button === 1 && close(at)}
+              >
+                <span className={styles.icon}>
+                  {project ? <ProjectTile project={project} size={16} /> : working ? <span className={styles.spinner} /> : <BotIcon width={15} height={15} />}
+                  {dot && <span className={`${styles.dot} ${dot}`} role="img" aria-label={said} />}
+                </span>
+                <span className={styles.name}>
+                  {name}
+                  {view && <span className={styles.view}> · {view}</span>}
+                </span>
+              </button>
+              <button type="button" className={styles.close} aria-label={`Close ${name}`} title="Close tab" onClick={() => close(at)}>
+                <CloseIcon width={12} height={12} />
+              </button>
+            </div>
+          );
+        })}
+      </div>
       <IconButton variant="ghost" size="sm" label="New tab" aria-haspopup="dialog" icon={<PlusIcon width={16} height={16} />} onClick={() => setLaunching(true)} />
+      <Menu
+        placement="below-end"
+        width="300px"
+        renderTrigger={(trigger) => (
+          <IconButton
+            {...trigger}
+            className={overflows ? undefined : styles.unneeded}
+            variant="ghost"
+            size="sm"
+            label="All tabs"
+            icon={<DownIcon width={16} height={16} />}
+          />
+        )}
+      >
+        {list.map((tab, at) => {
+          const key = keys[at];
+          if (!key) return null;
+          const { name, view, project, state: said } = label(tab.route, key);
+          return (
+            <MenuItem
+              key={key}
+              icon={project ? <ProjectTile project={project} size={20} /> : <BotIcon width={16} height={16} />}
+              label={name}
+              description={view ?? said}
+              onClick={() => showRoute(tab.route)}
+            />
+          );
+        })}
+      </Menu>
       {launching && <Launcher tabKeys={keys} onOpen={openFrom} onClose={() => setLaunching(false)} />}
     </nav>
   );

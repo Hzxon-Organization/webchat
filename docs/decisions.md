@@ -3488,18 +3488,20 @@ Instead of: keeping the lanes and adding a chip per blocker, which already showe
 
 ### D-241: The desktop app holds teams and sessions in tabs
 
-Status: Accepted 2026-12-19 in #598.
+Status: Accepted 2026-12-19 in #598. Changed in #602 (R-115): tabs drag, reopen and list.
 
 In the desktop app the title bar holds tabs. A tab holds one team, with its channels, docs, board
 and pull requests, or one coding-agent session; a chat never opens one. A move to another team or
 session changes the open tab, unless that one has a tab, which it jumps to; a move to the other
 kind opens a tab. Each tab keeps its own Back and Forward, which start over when it changes team.
-The tabs come back after a restart, per account, from local storage. Cmd+W closes the tab and
-Shift+Cmd+W the window; Cmd+Q asks before it quits, since a quit stops the agent and the alerts.
+A tab drags to another place. The tabs come back after a restart, per account, from local storage.
+Cmd+W closes the tab and Shift+Cmd+W the window; Cmd+Q asks before it quits, since a quit stops the
+agent and the alerts. Shift+Cmd+T reopens the tab closed last, at its place and with its history,
+until the page goes. Once the tabs do not fit, a menu at the end of the bar lists them all.
 Why: a student runs several teams and sessions at once, and each switch took the rail, a sidebar
-and a search. Cost: a quit takes one more click, and a tab's history is lost at a restart.
-Instead of: one Back and Forward for the window, which would walk a tab into another team's;
-dragging tabs, reopening a closed one and a list of those that do not fit, left for later.
+and a search. Cost: a quit takes one more click, and a restart loses each tab's history and the
+closed tabs. Instead of: one Back and Forward for the window, which would walk a tab into another
+team's; a menu of only the hidden tabs, which would measure each tab.
 
 ### D-242: Code comments only for behavior we cannot change
 
