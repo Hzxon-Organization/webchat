@@ -190,7 +190,9 @@ export function checkBlock({ check }: Pick<Card, 'check'>) {
   if (check.verdict === 'duplicate' && check.related.length && check.related.every(isCodePath))
     return `The check found the code already does it, in ${check.related.join(', ')}. Mark it Done, or change it to say what is missing and check it again.`;
   if (check.verdict !== 'clear')
-    return `The check found it ${check.verdict === 'conflict' ? 'goes against' : 'repeats'} ${check.related.join(', ')}. Change it or ${check.related.every(isCodePath) ? 'the code' : 'the card it names'}, then check it again.`;
+    return check.verdict === 'conflict'
+      ? `The check found it goes against ${check.related.join(', ')}. Change it, or have your agent write into it what it changes, then check it again.`
+      : `The check found it repeats ${check.related.join(', ')}. Change it or the card it names, then check it again.`;
 }
 
 /**

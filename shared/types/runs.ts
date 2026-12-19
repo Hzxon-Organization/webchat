@@ -273,7 +273,7 @@ export const isCodePath = (id: string) =>
 
 /** The words before a related id: what the check found of a card or pull request, or of the code (D-208). */
 export const relatedWords = (kind: 'duplicate' | 'conflict', id: string) =>
-  isCodePath(id) ? (kind === 'conflict' ? 'The code goes against it:' : 'Already in the code:') : kind === 'conflict' ? 'Goes against' : 'Repeats';
+  isCodePath(id) ? (kind === 'conflict' ? 'A rule in the repository goes against it:' : 'Already in the code:') : kind === 'conflict' ? 'Goes against' : 'Repeats';
 
 export interface CardDraftDTO {
   kind: 'D' | 'R' | 'K' | 'Q';

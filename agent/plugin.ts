@@ -707,7 +707,7 @@ export class Plugin {
     const input = [
       `Your owner wrote this card in a terminal session and wants it on the board. Check it, then put it in drafts as one new ${kind},`,
       'with its title and body as written: change them only where the check finds something wrong, and say what in reply. When it should',
-      'not go on the board, as it repeats an open card, goes against a decision or asks for what the code does, draft nothing and say why in reply.',
+      'not go on the board, as it repeats an open card, goes against a decision it has no Changes: line for or asks for what the code does, draft nothing and say why in reply.',
       'When the check splits it, as for a change to a contract, draft the contract card first and the card after it second.',
       '',
       fence('The card', [text.trim()], [OWNER, "OWNER'S WORDS"]),

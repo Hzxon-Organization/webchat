@@ -1493,11 +1493,15 @@ function NewCardForm({
   );
   const draft = message?.prompt?.kind === 'answer' ? message.prompt.card : undefined;
   const [filled, setFilled] = useState<string>();
+  // The fields as the agent last read them: asked again unchanged, a check answers the same, so Check card waits for an edit.
+  const fields = (t: string, b: string) => `${t.trim()}\n${b.trim()}`;
+  const [asked, setAsked] = useState<string>();
   useEffect(() => {
     if (!draft || !message?.clientId || message.clientId === filled) return;
     setTitle(draft.title);
     setBody(draft.body);
     setFilled(message.clientId);
+    setAsked(fields(draft.title, draft.body));
   }, [message?.clientId]);
   // The machine, harness, model, effort and mode the session starts with, as the pane's Ask picks them.
   const [pickedAgent, setPickedAgent] = useState<number>();
@@ -1515,17 +1519,19 @@ function NewCardForm({
       throw new Error(tooLong);
     }
     setError('');
-    if (thread) return tellAgent(thread.conversationId, thread.root, 'reply', text, { ...choice, card });
-    onSession(
-      await askAgent(asker!.seat.agent.id, projectId, asker!.repo, text, {
-        own: true,
-        card,
-        harness: start.harness,
-        ...(controls && start.model && { model: start.model }),
-        ...(controls && start.effort && { effort: start.effort }),
-        ...(modes && { mode: start.mode }),
-      }),
-    );
+    if (thread) await tellAgent(thread.conversationId, thread.root, 'reply', text, { ...choice, card });
+    else
+      onSession(
+        await askAgent(asker!.seat.agent.id, projectId, asker!.repo, text, {
+          own: true,
+          card,
+          harness: start.harness,
+          ...(controls && start.model && { model: start.model }),
+          ...(controls && start.effort && { effort: start.effort }),
+          ...(modes && { mode: start.mode }),
+        }),
+      );
+    setAsked(fields(title, body));
   }
   const working = thread?.state === 'working' || thread?.state === 'asking';
   // Preview reads the fields as the card would; nothing is saved until Done (D-116).
@@ -1550,7 +1556,7 @@ function NewCardForm({
   }
 
   // A new card goes on only once a check cleared it as written, so Done waits and one press asks for the check (D-194).
-  const block = newCardBlock(kind, title, body, draft);
+  const block = newCardBlock(kind, title, body, draft, !!message);
   const checking = () =>
     ask(
       `Check this card as written, against the other cards, the decisions, the code and the open pull requests. Keep its text unless the check calls for a change.`,
@@ -1648,7 +1654,7 @@ function NewCardForm({
         {block && (
           <Banner
             status="info"
-            title={`A check comes first. ${draft?.verdict && block.startsWith('The check') ? block : 'Done is available once your agent has checked this card as written and found it clear.'}`}
+            title={`A check comes first. ${block.startsWith('No agent’s check') ? 'Done is available once your agent has checked this card as written and found it clear.' : block}`}
           />
         )}
         {/* Nothing is blocked: the user weighs what the check found, a conflict as a warning (R-041). */}
@@ -1665,7 +1671,7 @@ function NewCardForm({
             Cancel
           </button>
           {block && asker && (
-            <button type="button" className="btn btn-primary" disabled={!title.trim() || working} onClick={() => void checking()}>
+            <button type="button" className="btn btn-primary" disabled={!title.trim() || working || asked === fields(title, body)} onClick={() => void checking()}>
               Check card
             </button>
           )}

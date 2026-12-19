@@ -149,6 +149,9 @@ describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
     assert.match(newCardBlock('K', 'Bug', 'Seen: there', draft) ?? '', /No agent’s check read/, 'an edit after the check waits again');
     assert.match(newCardBlock('K', 'Bug', 'Seen: here', { ...draft, verdict: 'conflict', related: [{ id: 'D-5' }] }) ?? '', /goes against D-5/, 'a conflict stays blocked');
     assert.match(newCardBlock('K', 'Bug', 'Seen: here', { ...draft, verdict: undefined }) ?? '', /No agent’s check read/, 'a draft with no verdict is no check');
+    // A check that finds an overlap drafts nothing and names it in its reply, so the form says so, not that no check ran.
+    assert.match(newCardBlock('K', 'Bug', 'Seen: here', undefined, true) ?? '', /has not cleared this card yet/, 'a reply with no draft points at the reply');
+    assert.match(newCardBlock('K', 'Bug', 'Seen: here', { ...draft, verdict: undefined }, true) ?? '', /has not cleared this card yet/, 'so does a draft whose verdict was dropped');
   });
 
   test('a check names its verdict and cards, and holds only for the text it read (the check-binding decision)', () => {
@@ -377,14 +380,14 @@ describe('A check may name a file of the code (D-208)', async () => {
     for (const id of ['D-5', '#12', '../etc/passwd', 'src/../x', 'a b', 'x'.repeat(121)]) assert.equal(isCodePath(id), false, id);
   });
 
-  test('the code already doing it blocks the card and says to mark it Done; the code going against it blocks as a conflict', () => {
+  test('the code already doing it blocks the card and says to mark it Done; a rule file going against it blocks as a conflict (D-239)', () => {
     const done = checked('duplicate', ['src/push.ts']);
     assert.deepEqual(done.check?.related, ['src/push.ts']);
     assert.match(checkBlock(done)!, /code already does it, in src\/push\.ts\. Mark it Done/);
     assert.equal(checkChip(done)?.label, 'Already in the code: src/push.ts');
     const against = checked('conflict', ['src/x.ts']);
-    assert.match(checkBlock(against)!, /goes against src\/x\.ts\. Change it or the code,/);
-    assert.equal(checkChip(against)?.label, 'The code goes against it: src/x.ts');
+    assert.match(checkBlock(against)!, /goes against src\/x\.ts\. Change it, or have your agent write into it what it changes,/);
+    assert.equal(checkChip(against)?.label, 'A rule in the repository goes against it: src/x.ts');
     assert.equal(checkChip(checked('duplicate', ['K-2', 'src/push.ts']))?.label, 'Repeats K-2, src/push.ts', 'a card among them keeps the card words');
   });
 
@@ -393,6 +396,10 @@ describe('A check may name a file of the code (D-208)', async () => {
     assert.deepEqual(codePaths([raw, { related: [{ id: 'K-2' }] }]), ['src/push.ts']);
     assert.deepEqual(draftOf(raw, {}, new Set(['src/push.ts']))?.related, [{ id: 'src/push.ts', kind: 'duplicate', why: 'It sends.' }]);
     assert.equal(draftOf(raw, {}, new Set())?.verdict, undefined, 'a path it did not find leaves no verdict');
+    // A decision only the repository's docs hold survives as their path, where its bare id would drop the verdict (D-239).
+    const against = (id: string) => draftOf({ ...raw, verdict: 'conflict', related: [{ id, kind: 'conflict', why: 'D-219 sets the order.' }] }, {}, new Set(['docs/decisions.md']))?.verdict;
+    assert.equal(against('docs/decisions.md'), 'conflict');
+    assert.equal(against('D-219'), undefined);
   });
 });
 
@@ -825,7 +832,7 @@ describe("The new card form's prompt in client/src/board.ts (R-071)", () => {
 });
 
 describe('The board index a brief holds, in agent/briefs.ts (D-176)', async () => {
-  const { BOARD, boardIndex, boardRead, checkBrief, namedIn, promptBrief } = await import('../agent/briefs.ts');
+  const { BOARD, boardIndex, boardRead, cardAsk, checkBrief, namedIn, promptBrief } = await import('../agent/briefs.ts');
   const texts = ['### D-1: Sums stay exact\n\nStatus: Accepted 2026-11-04.\n\nWhy: money.', '### R-005: Photos\n\nStatus: Ready.\n\nSend sums of photos.', 'A note with no heading.'];
 
   test('an index is one line per item, its id, status and title, the start of its body, and leaves out text with no heading', () => {
@@ -841,6 +848,10 @@ describe('The board index a brief holds, in agent/briefs.ts (D-176)', async () =
     const asked = promptBrief('Draft a card.', { project: 'App', decisions: [{ text: texts[0]!, doc: 'd', section: 's' }], cards: [] }, undefined, '');
     assert.ok(asked.includes('### D-1: Sums stay exact') && !asked.includes('The board below is an index'));
     assert.ok(asked.includes('say so in reply at once') && asked.includes('saying nothing clears nothing'), 'and asks to name an overlap while it talks, as advice');
+    // A card that names what it changes goes against nothing there, and code that does otherwise is the work (D-239).
+    assert.ok(asked.includes('a card goes against nothing it says it changes') && asked.includes('is the work, never a conflict'));
+    assert.ok(full.includes('the card has no Changes:'), 'a run keeps a card that says it changes the decision');
+    assert.match(cardAsk({ kind: 'R', title: 'T', body: 'B' }), /asking whether the card is meant to change it,\nwith options/, 'the form asks once instead of blocking');
     const was = BOARD.budget;
     BOARD.budget = 10;
     try {
@@ -887,7 +898,7 @@ describe('The board index a brief holds, in agent/briefs.ts (D-176)', async () =
 
   // The bytes each brief may hold on the test set's board, as `npm run eval:board` builds it. Raise one
   // only on purpose, after running that eval, since it is the only check of what the model does with it.
-  const BRIEF_BYTES = { checkFull: 6868, checkIndex: 5827, draftFull: 8425, draftIndex: 7384 };
+  const BRIEF_BYTES = { checkFull: 6907, checkIndex: 5866, draftFull: 8934, draftIndex: 7893 };
 
   test('each brief stays within its byte budget on the test set board (R-100)', async () => {
     const { cardAsk } = await import('../agent/briefs.ts');

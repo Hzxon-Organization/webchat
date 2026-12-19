@@ -2795,7 +2795,7 @@ older than its `--add-dir` fails to start in one, and the pane cannot forget a f
 
 ### D-194: Only a card a check cleared goes on the board, is taken or runs
 
-Status: Accepted 2026-12-03 in #424, for R-089. It changes D-116 and D-175.
+Status: Accepted 2026-12-03 in #424, for R-089. It changes D-116 and D-175. Changed by D-239: a card that names what it changes is clear of it.
 
 `addCard` saves a new card, a pick or a take moves one, and a run starts only while its Checked line
 holds and says `clear` (`checkBlock`). `duplicate`, `conflict`, an edit since the check or no check
@@ -3003,7 +3003,7 @@ read the working tree, since the brief only names the ref.
 
 ### D-208: A check may name a file of the code as related
 
-Status: Accepted 2026-12-05 in #476. It changes D-116 and D-175.
+Status: Accepted 2026-12-05 in #476. It changes D-116 and D-175. Changed by D-239: code that does otherwise today is the work, not a conflict.
 
 A draft's `related` may name a file or folder by its path from the repository root, such as
 `src/push.ts`. The agent keeps a path only when the default branch fetched for the turn holds it,
@@ -3455,6 +3455,22 @@ the base together, and no fix round saw it. Cost: each land waits for a full CI 
 ahead, and a head with no checks waits 2 minutes in case they start late. The server keeps which
 pull requests wait, and merges on its timer. The update is a push to the branch, so D-200 changed.
 Instead of: requiring branches up to date, an Update branch by hand before each merge (D-204).
+
+### D-239: A card that says what it changes does not go against it
+
+Status: Accepted 2026-12-19 in #595. It changes D-194 and D-208.
+
+A check calls a conflict only what a card goes against without saying so. A card whose text names
+it, as `Changes: D-12`, is clear of it, and the check's hash binds that line. Code that does
+otherwise today is the work, never a conflict. In the new card form an unstated conflict drafts
+nothing and asks once, with options; the owner's yes puts the line in the card. A decision or rule
+only a repository file holds is named by that file's path. The form holds one card: the run drafts
+the decision's change. Check card waits until the fields change after the agent read them. Why:
+every card that changes behavior was blocked on what it changes, and got on only when the agent
+called it clear anyway. Cost: the yes is one click, and the model writes the line; anyone who can
+edit a card, a teammate too, can type the line and lift a conflict D-194 blocked, seen only on the
+card. A path names a file, not its entry. The check's briefs changed without a board eval run.
+Instead of: an override, which D-194 rules out; a form that adds a card with its decision.
 
 ### D-240: The Pull requests pane is a transit map, grouped by whose move it is
 
