@@ -3158,8 +3158,9 @@ Instead of: the rules on every reply, which crowd the context and prompt a searc
 
 ### D-219: The agents sidebar lists every team's sessions, by state
 
-Status: Accepted 2026-12-08 in #536, for R-105. It changes R-038's list. Changed in #603: no menu
-picks a team or project. Changed in #611 (R-122): a gear menu replaces the foot and the bell.
+Status: Superseded by D-247 (#613). Accepted 2026-12-08 in #536, for R-105. It changes R-038's
+list. Changed in #603: no menu picks a team or project. Changed in #611 (R-122): a gear menu
+replaces the foot and the bell.
 
 The Coding agents sidebar shows every session of every team and folder project, each with its
 team's tile or a folder. `threadGroup` in `client/src/agents.ts` sorts them: Waiting for you,
@@ -3583,3 +3584,17 @@ prefix is the name's initials or first three letters, then more letters or a dig
 the owner's projects share one. Why: the owner remembers a session, and finds it, by its code.
 Cost: no code shows until the history is in, and older sessions count by order, so theirs move when
 an older one goes. Instead of: a counter on the server, which would see when each session starts.
+
+### D-247: The agents sidebar lists Done first, with waiting sessions at its top
+
+Status: Accepted 2026-12-20 in #613, for R-6. It supersedes D-219's order.
+
+The Coding agents sidebar shows every session of every team and folder project, in Done, Working,
+then Settled. Done opens with the sessions that wait for the owner, with the warning icon and their
+state label, then answers, drafts, failures and stops. `threadGroup` in `client/src/agents.ts` still
+returns `waiting` apart; only `AgentsView` joins it to Done. Settled folds into one line with its
+count, and a search looks everywhere. The rest of D-219 holds: the box picks the team, the gear menu
+holds Connect agent, Agent settings and New project, and there is no bell. Why: what waits for the
+owner and what just finished are the sessions they open first. Cost: Done has no heading of its own
+for waiting sessions, so only the icon and label tell them apart.
+Instead of: merging the groups in `threadGroup`, which tests and other callers read apart.
