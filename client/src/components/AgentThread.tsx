@@ -249,8 +249,9 @@ export function AgentThread({
   const paused = thread.state === 'paused';
   const planned = thread.state === 'planned';
   const last = thread.messages.at(-1)!;
+  const tasks = thread.state === 'ended' ? undefined : thread.about?.tasks;
   const stopping =
-    (working || asking || paused || planned) && isCancel(last) && pending[last.clientId ?? ''] !== 'failed';
+    (working || asking || paused || planned || !!tasks?.length) && isCancel(last) && pending[last.clientId ?? ''] !== 'failed';
   const request = thread.kind === 'card' ? (thread.messages[0] as ChatMessage & { run: RunRequest }) : undefined;
   const review = thread.state === 'waiting' ? thread.messages.findLast((m) => m.run?.kind === 'review') : undefined;
   const nocopy =
@@ -321,7 +322,6 @@ export function AgentThread({
     return events.length > 0 && <WorkedFor events={events} until={thread.messages[i]?.createdAt ?? events.at(-1)!.at} />;
   };
   const newest = steps.at(-1);
-  const tasks = thread.state === 'ended' ? undefined : thread.about?.tasks;
   const watch = thread.state === 'draft' || thread.state === 'waiting' ? thread.about?.watch : undefined;
 
   const blocked = blockedBy(seat);
@@ -502,7 +502,7 @@ export function AgentThread({
             {waiting}
           </p>
         )}
-        {!!tasks?.length && <SessionSteps events={[{ kind: 'task', title: '', label: 'Running in the background', detail: tasks.join('\n'), at: 0 }]} />}
+        {!!tasks?.length && <SessionSteps events={[{ kind: 'task', title: '', label: stopping ? 'Stopping…' : 'Running in the background', detail: tasks.join('\n'), at: 0 }]} />}
         {watch && <SessionSteps events={[{ kind: 'task', title: '', label: 'Watching the draft', detail: watch, at: 0 }]} />}
     </>
   );
@@ -614,7 +614,7 @@ export function AgentThread({
               canSend={!blocked && !working && !asking}
               onSend={send}
               attach={!request && !inForm && takesFiles(agent?.protocol ?? 0)}
-              stop={working || asking ? { stopping, onStop: stop } : undefined}
+              stop={working || asking || tasks?.length ? { stopping, onStop: stop } : undefined}
               commands={thread.about?.commands ?? (thread.harness ? fileList.commands?.[thread.harness] : undefined)}
               files={fileList.files}
               onWant={fileList.want}

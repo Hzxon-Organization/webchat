@@ -274,7 +274,6 @@ test('a turn Claude Code starts on its own after the answer reaches the session,
     assert.deepEqual(await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Started."}', FAKE_CLAUDE_LATER: '{"reply":"The tests pass."}' }, () => turn()), { reply: 'Started.' }, "the owner's turn ends at its own answer");
     await waitFor('the turn Claude Code started on its own', () => notes.some((n) => n.kind === 'answer'));
     assert.deepEqual(shown(), [
-      ['about', ['Run the tests']],
       ['event', 'Background command "Run the tests" completed (exit code 0)'],
       ['about', []],
       ['event', 'test.log'],
@@ -288,7 +287,7 @@ test('a turn Claude Code starts on its own after the answer reaches the session,
     await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Watching."}', FAKE_CLAUDE_LATER: 'hold' }, () => turn({ session: 's-hold' }));
     await waitFor('the turn of its own starts', () => notes.some((n) => n.kind === 'event'));
     await harness.end?.('s-hold');
-    assert.deepEqual(shown(), [['about', ['Run the tests']], ['event', 'test.log'], ['failed', 'I stopped, as you asked.'], ['about', []]], 'a stop ends the turn and says no task runs');
+    assert.deepEqual(shown(), [['event', 'test.log'], ['failed', 'I stopped, as you asked.'], ['about', []]], 'a stop ends the turn and says no task runs');
   } finally {
     restore();
     await harness.end?.();

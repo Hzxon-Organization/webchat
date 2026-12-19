@@ -68,6 +68,7 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
   if (env('FAKE_CLAUDE_LATER') && !check) {
     console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'bg1', name: 'Bash', input: { command: 'npm test', description: 'Run the tests', run_in_background: true } }] } }));
     console.log(JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'bg1', content: 'Command running in background with ID: b1. Output is being written to: /tmp/b1.output' }] } }));
+    console.log(JSON.stringify({ type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'b1', task_type: 'local_bash', description: 'Run the tests' }] }));
   }
   // A first round that asks to read board items, answered by the round that gets them (D-176).
   const reading = env('FAKE_CLAUDE_READ') && !input.includes('The board items you asked for');
@@ -89,7 +90,6 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
   const later = env('FAKE_CLAUDE_LATER');
   if (later && !check) {
     const say = (line) => console.log(JSON.stringify(line));
-    say({ type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'b1', task_type: 'local_bash', description: 'Run the tests' }] });
     setTimeout(() => {
       if (later !== 'hold') say({ type: 'system', subtype: 'task_notification', task_id: 'b1', status: 'completed', output_file: '/tmp/b1.output', summary: 'Background command "Run the tests" completed (exit code 0)' });
       if (later !== 'hold') say({ type: 'system', subtype: 'background_tasks_changed', tasks: [] });
