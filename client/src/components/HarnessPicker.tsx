@@ -205,7 +205,9 @@ export function ModelPicker({
     onPick(p);
   };
   useEffect(() => {
-    box.current?.querySelector<HTMLInputElement>('input')?.focus();
+    if (!window.matchMedia('(hover: none)').matches) {
+      box.current?.querySelector<HTMLInputElement>('input')?.focus();
+    }
     const away = (e: PointerEvent) => !box.current?.parentElement?.contains(e.target as Node) && onClose();
     document.addEventListener('pointerdown', away);
     return () => document.removeEventListener('pointerdown', away);
