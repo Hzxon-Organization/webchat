@@ -530,6 +530,10 @@ export function senderName(users: State['users'], senderId: number | null, fallb
 /** The unread messages that alert: a muted chat keeps its count but adds to no total. */
 export const loudUnread = (c: Pick<ChatConversation, 'muted' | 'unread'>) => (c.muted ? 0 : c.unread);
 
+/** The loud unread messages in a team's channels. */
+export const unreadOf = (conversations: State['conversations'], projectId: number) =>
+  Object.values(conversations).reduce((n, c) => (c.projectId === projectId ? n + loudUnread(c) : n), 0);
+
 /**
  * Name shown for a chat: the group name, "#channel · Project" for a channel, or the other person's
  * name in a direct chat.

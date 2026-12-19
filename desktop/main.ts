@@ -228,7 +228,14 @@ async function checkForUpdates(asked: boolean) {
   });
 }
 
-Menu.setApplicationMenu(Menu.buildFromTemplate(menu(app.isPackaged, process.platform === 'darwin', () => void checkForUpdates(true))));
+// Quitting stops the agent and the alerts until the app opens again, so Cmd+Q asks first (R-113).
+async function quit() {
+  const options = { type: 'question' as const, message: 'Quit WebChat?', detail: 'Your coding agent stops, and you get no alerts until you open WebChat again.', buttons: ['Quit', 'Cancel'], defaultId: 0, cancelId: 1 };
+  const shown = main?.isVisible() ? main : undefined;
+  if ((await (shown ? dialog.showMessageBox(shown, options) : dialog.showMessageBox(options))).response === 0) app.quit();
+}
+
+Menu.setApplicationMenu(Menu.buildFromTemplate(menu(app.isPackaged, process.platform === 'darwin', () => void checkForUpdates(true), () => void quit())));
 
 // A second copy would show a second window over the same agent.
 const first = app.requestSingleInstanceLock();

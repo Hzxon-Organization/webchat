@@ -26,6 +26,7 @@ paths:
   - "client/src/route.ts"
   - "client/src/runStatus.ts"
   - "client/src/store.ts"
+  - "client/src/tabs.ts"
   - "client/src/viewport.ts"
   - "client/src/chat/agent.ts"
   - "client/src/chat/core.ts"
@@ -57,6 +58,7 @@ paths:
   - "client/src/components/SessionSteps.tsx"
   - "client/src/components/SharePullDialog.tsx"
   - "client/src/components/Sidebar.tsx"
+  - "client/src/components/Tabs.tsx"
   - "client/src/components/TerminalSessions.tsx"
   - "client/src/components/TitleBar.tsx"
   - "client/src/components/UnlockScreen.tsx"
@@ -64,6 +66,7 @@ paths:
   - "client/src/components/icons.tsx"
   - "client/src/components/receipts.ts"
   - "test/store.test.ts"
+  - "test/tabs.test.ts"
   - "test/queue.test.ts"
   - "test/build.test.ts"
   - "test/ios.test.ts"
@@ -150,3 +153,4 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - A pairing's `replaces` counts only when it names one of the owner's own agents, and `replaceAgent` removes that agent only after the new one checked in; the approval says its conversations are deleted (D-236).
 - A box for a message never has `maxLength` and never slices what was typed: it keeps the text, shows `tooLong` and sends nothing until it fits (D-223).
 - Markdown reads the characters U+0001 to U+0003 as a card change's marks; only `changeMarks` writes them, and it drops any the texts hold first (R-108).
+- Tabs live only in the desktop app. A tab holds what `tabKey` in `tabs.ts` names, a team or a session, never a chat; every move between panes goes through `showRoute` in `Tabs.tsx`, which the tabs and the address share (D-241).

@@ -3485,3 +3485,18 @@ and Merged said where a pull request was, not what it waited for, so a failed ch
 passing one. Cost: no Board and List switch, no sort, show or fold menus per lane. The grouping is
 the page's own, from the lists the server already sends.
 Instead of: keeping the lanes and adding a chip per blocker, which already showed and was missed.
+
+### D-241: The desktop app holds teams and sessions in tabs
+
+Status: Accepted 2026-12-19 in #598.
+
+In the desktop app the title bar holds tabs. A tab holds one team, with its channels, docs, board
+and pull requests, or one coding-agent session; a chat never opens one. A move to another team or
+session changes the open tab, unless that one has a tab, which it jumps to; a move to the other
+kind opens a tab. Each tab keeps its own Back and Forward, which start over when it changes team.
+The tabs come back after a restart, per account, from local storage. Cmd+W closes the tab and
+Shift+Cmd+W the window; Cmd+Q asks before it quits, since a quit stops the agent and the alerts.
+Why: a student runs several teams and sessions at once, and each switch took the rail, a sidebar
+and a search. Cost: a quit takes one more click, and a tab's history is lost at a restart.
+Instead of: one Back and Forward for the window, which would walk a tab into another team's;
+dragging tabs, reopening a closed one and a list of those that do not fit, left for later.

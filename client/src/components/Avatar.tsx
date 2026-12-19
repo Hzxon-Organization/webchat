@@ -1,3 +1,5 @@
+import type { ProjectDTO } from '../../../shared/types';
+
 // Muted, warm tones that sit with the palette in styles.css, for a sender's name in a chat.
 const COLORS = ['#b4532a', '#3d6e8c', '#5d7a45', '#a0662a', '#2f7a6b', '#9b4848', '#5a6474', '#86702f', '#8a5468'];
 
@@ -30,3 +32,8 @@ export function Avatar({ name, seed, size = 44, online, square }: AvatarProps) {
 }
 
 export const nameColor = (seed: number) => COLORS[seed % COLORS.length];
+
+/** A project's tile, drawn as the channel header draws it (ChatView), so a project looks the same everywhere. */
+export const ProjectTile = ({ project, size }: { project: ProjectDTO; size: number }) => (
+  <Avatar name={project.name} seed={project.id + 5} size={size} square />
+);

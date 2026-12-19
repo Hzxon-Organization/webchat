@@ -1,0 +1,165 @@
+/* The desktop app's tabs (R-113) sit on the title bar's tone; the open one is raised, as the rail's current place is. */
+@layer app {
+  .strip {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+    margin-left: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .tab {
+    display: flex;
+    flex: 0 1 200px;
+    align-items: center;
+    min-width: 112px;
+    height: 28px;
+    border-radius: var(--radius);
+    color: var(--muted);
+  }
+
+  .tab[aria-current] {
+    background: var(--panel);
+    box-shadow: inset 0 0 0 1px var(--line);
+    color: var(--text);
+  }
+
+  .pick {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    height: 100%;
+    padding: 0 4px 0 8px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    text-align: left;
+  }
+
+  .tab[aria-current] .pick {
+    font-weight: 600;
+  }
+
+  .icon {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+  }
+
+  .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .view {
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  /* Only the open tab, and one under the pointer or the keyboard, shows its close button, so the others keep their room for a name. */
+  .close {
+    display: none;
+    flex: none;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    margin-right: 4px;
+    padding: 0;
+    border: 0;
+    border-radius: calc(var(--radius) - 2px);
+    background: none;
+    color: var(--muted);
+  }
+
+  .tab[aria-current] .close,
+  .tab:focus-within .close {
+    display: grid;
+  }
+
+  @media (hover: hover) {
+    .tab:hover {
+      color: var(--text);
+    }
+
+    .tab:hover:not([aria-current]) {
+      background: var(--line);
+    }
+
+    .tab:hover .close {
+      display: grid;
+    }
+
+    .close:hover {
+      background: var(--hover);
+      color: var(--text);
+    }
+  }
+
+  .dot {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px var(--bg);
+  }
+
+  .tab[aria-current] .dot {
+    box-shadow: 0 0 0 2px var(--panel);
+  }
+
+  .accent {
+    background: var(--accent);
+  }
+
+  .warn {
+    background: var(--warn);
+  }
+
+  .danger {
+    background: var(--danger);
+  }
+
+  .ok {
+    background: var(--ok);
+  }
+
+  .spinner {
+    width: 10px;
+    height: 10px;
+    border: 2px solid var(--line);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.9s linear infinite;
+  }
+
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .spinner {
+      animation: none;
+    }
+  }
+
+  .has {
+    color: var(--muted);
+    font-size: 12px;
+  }
+}
