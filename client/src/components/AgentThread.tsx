@@ -607,9 +607,9 @@ export function AgentThread({
                     ? 'Ask for changes to the draft'
                     : 'Reply'
                   : asking
-                    ? 'Answer your agent'
+                    ? 'Answer it'
                     : working
-                      ? 'Tell your agent something'
+                      ? 'Tell your agent'
                       : request
                         ? 'Ask for a change'
                         : 'Ask a follow-up'
