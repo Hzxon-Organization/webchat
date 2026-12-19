@@ -143,13 +143,13 @@ const GROUPS: Array<{ key: Group; title: string; hint: string }> = [
  * held there. Conflicts hold it wherever it is, since nothing merges past them.
  */
 function journey(pull: PullRequestDTO): { at: number; signal: Signal; says: string } {
-  if (pull.mergedAt) return { at: 4, signal: 'merged', says: 'Merged' };
+  if (pull.mergedAt) return { at: 4, signal: 'merged', says: '' };
   const trip = stage(pull);
-  return pull.conflicts ? { ...trip, signal: 'blocked', says: `${trip.says} · Conflicts` } : trip;
+  return pull.conflicts ? { ...trip, signal: 'blocked', says: [trip.says, 'Conflicts'].filter(Boolean).join(' · ') } : trip;
 }
 
 function stage({ draft, checks, review }: PullRequestDTO): { at: number; signal: Signal; says: string } {
-  if (draft) return { at: 0, signal: 'waiting', says: 'Draft' };
+  if (draft) return { at: 0, signal: 'waiting', says: '' };
   if (checks === 'failure' || checks === 'pending') return { at: 1, signal: checks === 'failure' ? 'blocked' : 'moving', says: CHECKS[checks][1] };
   if (review === 'changes_requested' || review === 'review_required')
     return { at: 2, signal: review === 'changes_requested' ? 'blocked' : 'waiting', says: REVIEWS[review][1] };
@@ -417,15 +417,17 @@ function RideRow({ ride: { pull, at, signal, says, yours }, index }: { ride: Rid
           <span className={css.del}>−{pull.deletions}</span>
         </small>
         <strong>{pull.title}</strong>
-        <span className={css.says}>
-          {yours && <b>Your review · </b>}
-          {says}
-        </span>
+        {(yours || says) && (
+          <span className={css.says}>
+            {yours && <b>Your review{says && ' · '}</b>}
+            {says}
+          </span>
+        )}
       </a>
       <span
         className={css.track}
         role="img"
-        aria-label={`Stop ${at + 1} of ${STOPS.length}, ${STOPS[at]}: ${says}`}
+        aria-label={`Stop ${at + 1} of ${STOPS.length}, ${STOPS[at]}${says && `: ${says}`}`}
         style={{ '--at': at, '--i': index } as CSSProperties}
       >
         {STOPS.map((name, i) => (
