@@ -38,6 +38,7 @@ import {
   type SetupChoice,
   type SetupState,
   SKILL_NAME,
+  SESSION_CODE,
 } from './types.js';
 import { readEntry, type ContextEntry } from './context.js';
 
@@ -465,6 +466,7 @@ export function readRun(raw: Record<string, unknown> | undefined): RunDTO | unde
       ...(raw.asks === true && { asks: true as const }),
       ...(raw.events === true && { events: true as const }),
       ...readControls(raw),
+      ...readCode(raw.code),
     };
   }
   if (raw.kind === 'cancel') return isId(raw.request) ? { kind: 'cancel', request: raw.request } : undefined;
@@ -500,6 +502,8 @@ export function readRun(raw: Record<string, unknown> | undefined): RunDTO | unde
 
 const SECTION_ID = /^[A-Za-z0-9_-]{11}$/;
 
+const readCode = (raw: unknown) => (typeof raw === 'string' && SESSION_CODE.test(raw) ? { code: raw } : {});
+
 function readSkills(raw: unknown): { skills?: string[] } {
   const skills = Array.isArray(raw) ? raw.filter((s): s is string => typeof s === 'string' && SECTION_ID.test(s)).slice(0, LIMITS.setupSkills) : [];
   return skills.length ? { skills } : {};
@@ -511,7 +515,7 @@ export function readPrompt(raw: Record<string, unknown> | undefined): PromptDTO 
     if ((raw.repo !== undefined && !repo) || !isId(raw.sentAt)) return;
     const workspace = typeof raw.workspace === 'string' && WORKSPACE_ID.test(raw.workspace) ? raw.workspace : undefined;
     const harness = short(raw.harness, LIMITS.harnessFieldLength);
-    return { kind: 'prompt', sentAt: raw.sentAt, ...(isId(raw.agent) && { agent: raw.agent }), ...(repo && { repo }), ...(workspace && { workspace }), ...(isId(raw.project) && { project: raw.project }), ...(harness && { harness }), ...(raw.asks === true && { asks: true as const }), ...(raw.own === true && { own: true as const }), ...(raw.events === true && { events: true as const }), ...readCardAsk(raw.card), ...readControls(raw), ...readFiles(raw.files), ...readSkills(raw.skills), ...(typeof raw.resume === 'string' && SESSION_ID.test(raw.resume) && { resume: raw.resume }) };
+    return { kind: 'prompt', sentAt: raw.sentAt, ...(isId(raw.agent) && { agent: raw.agent }), ...(repo && { repo }), ...(workspace && { workspace }), ...(isId(raw.project) && { project: raw.project }), ...(harness && { harness }), ...(raw.asks === true && { asks: true as const }), ...(raw.own === true && { own: true as const }), ...(raw.events === true && { events: true as const }), ...readCardAsk(raw.card), ...readControls(raw), ...readFiles(raw.files), ...readSkills(raw.skills), ...(typeof raw.resume === 'string' && SESSION_ID.test(raw.resume) && { resume: raw.resume }), ...readCode(raw.code) };
   }
   const to = short(raw?.to, 64);
   if (!raw || !to) return;

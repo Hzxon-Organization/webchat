@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { AGENT_LEVEL, ASK_WAIT_MS, takesSetup, type AgentRepoDTO, type PermitDTO, type RunDTO, type SessionAboutDTO, type SessionEventDTO, type UserDTO } from '../../shared/types';
+import { AGENT_LEVEL, ASK_WAIT_MS, SESSION_CODE, takesSetup, type AgentRepoDTO, type PermitDTO, type RunDTO, type SessionAboutDTO, type SessionEventDTO, type UserDTO } from '../../shared/types';
 import { formatSince } from './components/format';
 import type { Tone } from './components/PullTags';
 import type { CardKind } from '../../shared/board';
@@ -25,6 +25,7 @@ export interface Thread {
   added: Record<string, string>;
   steps?: Array<{ id: number; at: number; events: SessionEventDTO[] }>;
   about?: SessionAboutDTO;
+  code?: string;
 }
 
 export const THREAD_STATE: Record<Thread['state'], { label: string; tone: Tone }> = {
@@ -176,7 +177,7 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
     if (run?.kind === 'request') {
       if (message.senderId === meId && message.clientId) {
         const state = pending[message.clientId] === 'failed' ? 'unsent' : 'working';
-        const thread: Thread = { kind: 'card', root: message.clientId, request: message.id, conversationId: message.conversationId, repo: run.repo ?? '', harness: run.harness, messages: [message], state, last: message.createdAt, added: {} };
+        const thread: Thread = { kind: 'card', root: message.clientId, request: message.id, conversationId: message.conversationId, repo: run.repo ?? '', harness: run.harness, messages: [message], state, last: message.createdAt, added: {}, ...(run.code && { code: run.code }) };
         threads.set(message.clientId, thread);
         requests.set(message.id, thread);
       }
@@ -206,7 +207,7 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
     if (prompt.kind === 'prompt') {
       if (message.senderId === meId && message.clientId) {
         const state = pending[message.clientId] === 'failed' ? 'unsent' : 'working';
-        threads.set(message.clientId, { kind: 'question', root: message.clientId, conversationId: message.conversationId, repo: prompt.repo ?? '', ...(prompt.workspace && { workspace: prompt.workspace }), harness: prompt.harness, project: prompt.project, messages: [message], state, last: message.createdAt, added: {} });
+        threads.set(message.clientId, { kind: 'question', root: message.clientId, conversationId: message.conversationId, repo: prompt.repo ?? '', ...(prompt.workspace && { workspace: prompt.workspace }), harness: prompt.harness, project: prompt.project, messages: [message], state, last: message.createdAt, added: {}, ...(prompt.code && { code: prompt.code }) });
       }
       continue;
     }
@@ -245,6 +246,8 @@ export function threadProject(thread: Thread, docs: State['docs'], conversations
   if (thread.kind !== 'card') return thread.project;
   return run?.kind === 'request' ? conversations[docs[run.docId]?.conversationId ?? 0]?.projectId : undefined;
 }
+
+export const codeTitle = (code: string | undefined, t: Thread) => (code ? `${code} ` : '') + threadTitle(t);
 
 export const threadTitle = (t: Thread) => (t.kind === 'card' ? t.messages[0]!.text.replace(/^Run /, '') : t.messages[0]!.text);
 
@@ -321,22 +324,24 @@ export const runSignature = (state: State) =>
 
 export const folderName = (folder: string) => folder.split(/[\\/]/).filter(Boolean).pop() ?? folder;
 
+export function workspacesOf(s: Pick<State, 'users' | 'me' | 'conversations' | 'messages'>, agents: UserDTO[]) {
+  const chats = agentChats(s);
+  return agents.flatMap((agent) => {
+    const chat = chats.find((c) => c.members.some((m) => m.userId === agent.id));
+    const list = chat && s.messages[chat.id]?.findLast((m) => m.senderId === agent.id && m.workspaces)?.workspaces;
+    const links = new Map<string, boolean>();
+    for (const m of (chat && s.messages[chat.id]) ?? []) if (m.link && m.senderId === s.me?.id) links.set(`${m.link.workspace} ${m.link.team}`, m.link.on);
+    const teamsOf = (id: string) => [...links].filter(([key, on]) => on && key.startsWith(`${id} `)).map(([key]) => Number(key.split(' ')[1]));
+    return (list ?? []).map((w) => ({ agent, ...w, teams: teamsOf(w.id) }));
+  });
+}
+
 export function useWorkspaces(agents: UserDTO[]) {
-  const chats = useAgentChats();
+  const users = useAppState((s) => s.users);
+  const me = useAppState((s) => s.me);
+  const conversations = useAppState((s) => s.conversations);
   const messages = useAppState((s) => s.messages);
-  const meId = useAppState((s) => s.me?.id);
-  return useMemo(
-    () =>
-      agents.flatMap((agent) => {
-        const chat = chats.find((c) => c.members.some((m) => m.userId === agent.id));
-        const list = chat && messages[chat.id]?.findLast((m) => m.senderId === agent.id && m.workspaces)?.workspaces;
-        const links = new Map<string, boolean>();
-        for (const m of (chat && messages[chat.id]) ?? []) if (m.link && m.senderId === meId) links.set(`${m.link.workspace} ${m.link.team}`, m.link.on);
-        const teamsOf = (id: string) => [...links].filter(([key, on]) => on && key.startsWith(`${id} `)).map(([key]) => Number(key.split(' ')[1]));
-        return (list ?? []).map((w) => ({ agent, ...w, teams: teamsOf(w.id) }));
-      }),
-    [agents, chats, messages, meId],
-  );
+  return useMemo(() => workspacesOf({ users, me, conversations, messages }, agents), [agents, users, me, conversations, messages]);
 }
 
 export function projectsOf(spaces: Workspace[]) {
@@ -346,6 +351,84 @@ export function projectsOf(spaces: Workspace[]) {
 }
 
 export type Workspace = ReturnType<typeof useWorkspaces>[number];
+
+export const folderOf = <T extends { id: string; also?: string[] }>(folders: T[], workspace: string | undefined) =>
+  workspace ? folders.find((p) => p.id === workspace || p.also?.includes(workspace)) : undefined;
+
+export function homeOf(project: number | null | undefined, workspace: string | undefined, teams: number[], folders: Array<{ id: string; also?: string[] }>) {
+  if (project != null && teams.includes(project)) return `t:${project}`;
+  const folder = folderOf(folders, workspace);
+  return folder ? `f:${folder.id}` : 'none';
+}
+
+export const agentTeams = (projects: State['projects'], meId: number | undefined, agentIds: number[]) =>
+  Object.values(projects).filter((p) => meId !== undefined && p.memberIds.includes(meId) && agentIds.some((id) => p.memberIds.includes(id)));
+
+export function freePrefix(name: string, taken: Set<string>) {
+  const words = name.normalize('NFD').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
+  const letters = words.join('') || 'P';
+  const base = words.length > 1 ? words.map((w) => w[0]).join('').slice(0, 4) : letters.slice(0, 3);
+  for (let length = base.length; length <= 8; length++) {
+    const prefix = length === base.length ? base : letters.slice(0, length);
+    if (!taken.has(prefix)) return prefix;
+  }
+  for (let i = 2; ; i++) if (!taken.has(`${base}${i}`)) return `${base}${i}`;
+}
+
+type CodeState = Pick<State, 'users' | 'me' | 'conversations' | 'messages' | 'pending' | 'projects' | 'docs' | 'historyComplete'>;
+
+function codesOf(s: CodeState) {
+  const me = s.me;
+  const chats = agentChats(s);
+  if (!me || chats.some((c) => !s.historyComplete[c.id])) return undefined;
+  const agents = ownAgents(s.users, me.id);
+  const teams = agentTeams(s.projects, me.id, agents.map((a) => a.id)).map((p) => p.id);
+  const folders = projectsOf(workspacesOf(s, agents));
+  const nameOf = (home: string) => (home.startsWith('t:') ? s.projects[Number(home.slice(2))]!.name : folders.find((p) => `f:${p.id}` === home)!.title);
+  const prefixes = new Map([['none', 'S']]);
+  const used = new Map<string, Set<number>>();
+  const top = new Map<string, number>();
+  const prefixOf = (home: string) => {
+    if (!prefixes.has(home)) prefixes.set(home, freePrefix(nameOf(home), new Set(prefixes.values())));
+    return prefixes.get(home)!;
+  };
+  const rank = (t: Thread) => (t.messages[0]!.id > 0 ? t.messages[0]!.id : Infinity);
+  const threads = chats
+    .flatMap((c) => threadsOf(s.messages[c.id] ?? [], me.id, agentOf(s, c)!.id, s.pending))
+    .filter((t) => t.kind !== 'proposal')
+    .sort((a, b) => rank(a) - rank(b) || a.messages[0]!.createdAt - b.messages[0]!.createdAt);
+  const homes = threads.map((t) => homeOf(threadProject(t, s.docs, s.conversations), t.workspace, teams, folders));
+  const sealed = threads.map((t) => SESSION_CODE.exec(t.code ?? ''));
+  homes.forEach((home, i) => {
+    const prefix = sealed[i]?.[1];
+    if (prefix && !prefixes.has(home) && ![...prefixes.values()].includes(prefix)) prefixes.set(home, prefix);
+  });
+  const codes = new Map(
+    threads.map((t, i) => {
+      const home = homes[i]!;
+      const numbers = used.get(home) ?? new Set<number>();
+      const asked = Number(sealed[i]?.[2]);
+      const n = asked && !numbers.has(asked) ? asked : (top.get(home) ?? 0) + 1;
+      used.set(home, numbers.add(n));
+      top.set(home, Math.max(n, top.get(home) ?? 0));
+      return [t.root, `${prefixOf(home)}-${n}`];
+    }),
+  );
+  const next = (project: number | null | undefined, workspace?: string) => {
+    const home = homeOf(project, workspace, teams, folders);
+    return `${prefixOf(home)}-${(top.get(home) ?? 0) + 1}`;
+  };
+  return { codes, next };
+}
+
+let cached: { from: unknown[]; codes: ReturnType<typeof codesOf> } | undefined;
+
+// useSyncExternalStore loops when its snapshot is a new object on each call, so the answer is kept until an input changes.
+export function sessionCodes(s: CodeState) {
+  const from = [s.users, s.me, s.conversations, s.messages, s.pending, s.projects, s.docs, s.historyComplete];
+  if (!cached || from.some((v, i) => v !== cached!.from[i])) cached = { from, codes: codesOf(s) };
+  return cached.codes;
+}
 
 export const seatKey = (seat: Seat) => `${seat.agent.id}:${seat.repo}`;
 

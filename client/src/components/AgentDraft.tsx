@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Card } from '../../../shared/board';
 import { textHash } from '../../../shared/e2ee';
 import { isCodePath, relatedWords, type CardDraftDTO } from '../../../shared/types';
-import { draftsAhead, threadProject, type Thread } from '../agents';
+import { agentTeams, draftsAhead, threadProject, type Thread } from '../agents';
 import { boardDocs, columnOf, COLUMNS, contractOf, idOf, KIND_NAMES } from '../board';
 import { noteAdded, noteDismissed, syncNow, tellAgent } from '../chat';
 import { changeMarks } from '../diff';
@@ -17,9 +17,6 @@ import { CheckSummary } from './CheckSummary';
 import { Markdown } from './Markdown';
 
 type Stale = { by: string; at: number } | 'deleted';
-
-const sharedTeams = (projects: State['projects'], meId: number | undefined, agentId: number) =>
-  Object.values(projects).filter((p) => meId !== undefined && p.memberIds.includes(meId) && p.memberIds.includes(agentId));
 
 function boardOf(draft: CardDraftDTO, thread: Thread, shared: Array<{ id: number }>, docs: State['docs'], conversations: State['conversations']) {
   if (draft.replaces) return conversations[docs[draft.replaces.doc]?.conversationId ?? 0]?.projectId ?? null;
@@ -44,7 +41,7 @@ export function AddDrafts({ thread, agentId, items }: { thread: Thread; agentId:
     try {
       for (const { message, draft } of items) {
         const { projects, docs, conversations, me } = store.get();
-        const projectId = boardOf(draft, thread, sharedTeams(projects, me?.id, agentId), docs, conversations);
+        const projectId = boardOf(draft, thread, agentTeams(projects, me?.id, [agentId]), docs, conversations);
         if (projectId !== null) await putOn(thread, message, draft, projectId);
       }
     } catch (err) {
@@ -88,7 +85,7 @@ export function AgentDraft({
   const boardOpen = useAppState((s) => s.boardOpen);
   const change = draft.replaces;
   const added = thread.added[message.clientId ?? ''];
-  const shared = useMemo(() => sharedTeams(projects, meId, agentId), [projects, meId, agentId]);
+  const shared = useMemo(() => agentTeams(projects, meId, [agentId]), [projects, meId, agentId]);
   const [picked, setPicked] = useState<number | null>(null);
   const board = boardOf(draft, thread, shared, docs, conversations);
   const projectId = change ? board : (picked ?? board);
