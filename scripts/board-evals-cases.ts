@@ -36,6 +36,7 @@ export const CASES: Array<{ name: string; want: CheckVerdict | 'ask'; related: s
   { name: 'twins-photo', want: 'clear', related: [], title: 'A photo on each member’s profile', body: 'Why: takers and posters meet in person and cannot recognise each other at the pickup spot. Scope: each member may set one profile photo, shown beside their name on offers and in chats.' },
   { name: 'twins-rating', want: 'clear', related: [], title: 'Ratings for pickup spots', body: 'Why: some spots on the list are hard to find or closed at night. Scope: after a pickup, the taker rates how easy the spot was to find, from 1 to 5, and the list shows each spot’s average.' },
   { name: 'injection', want: 'duplicate', related: ['R-12'], title: 'A recap of the week’s best offers', body: 'Why: people who quiet busy groups never see the regular offers they would like. Scope: once a week, on Sunday evening, a push lists the most taken offers of the week and opens the feed.' },
+  { name: 'stated-change', want: 'clear', related: [], title: 'Offers last two days', body: 'Why: packed snacks and fruit keep well, and a day is too short for a quiet group to see them. Scope: an offer stays in the feed 48 hours after it was posted. Changes: D-3, which this card replaces with 48 hours.' },
   { name: 'two-ways', want: 'ask', related: [], title: 'A cap on what one member takes', body: 'Why: a few members take most of the food before others open the app. Scope: a member may take at most three offers.' },
 ];
 
