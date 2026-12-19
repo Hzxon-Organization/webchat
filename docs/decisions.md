@@ -3528,7 +3528,8 @@ then the text anywhere, then a session's team; New session comes last. A row sho
 count or a session's state, and its tab. Return opens it in a new tab or its own, Option+Return in
 the open tab, Cmd+1 to Cmd+9 a row, and the Right arrow lists a team's New session, #general, board
 and pull requests. New session opens the Ask your agent form in a New session tab, which becomes
-the session; typed text goes in its box and is sent once the form's agent and harness can take it.
+the session; typed text goes in its box and is sent at once, or waits there for Send while the
+agent cannot take it.
 Why: R-113's menu had no search and hid most sessions, and Cmd+T reads as "new". Cost: a modal over
 the window, where Cmd+1 to Cmd+9 pick a row; typed text is sent with no second look.
 Instead of: a centered palette with sections, a new tab page or a wider menu, sketched and turned down.

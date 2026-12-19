@@ -581,9 +581,9 @@ function NewChat({ start, send, threads, spaces, onClose }: { start: Start; send
   const first = useRef(send);
   useEffect(() => {
     const text = first.current;
-    if (!text || !harness || blocked || loading) return;
+    if (!text || loading || (!blocked && !harness)) return;
     first.current = undefined;
-    void ask(text, []).then(() => saveDraft('agents:ask', ''), () => undefined);
+    if (!blocked) void ask(text, []).then(() => saveDraft('agents:ask', ''), () => undefined);
   }, [harness, blocked, loading]);
 
   const modelButton = button && <ModelButton up {...button} />;
