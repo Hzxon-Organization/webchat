@@ -9,6 +9,7 @@ const exec = promisify(execFile);
 
 export const MAX_BUNDLE = 512 * 1024 * 1024;
 const ZERO = '0'.repeat(40);
+const AGENT = { GIT_AUTHOR_NAME: 'WebChat agent', GIT_AUTHOR_EMAIL: 'agent@webchat.invalid', GIT_COMMITTER_NAME: 'WebChat agent', GIT_COMMITTER_EMAIL: 'agent@webchat.invalid' };
 
 export const repoHome = (dataDir: string, repo: string) => path.join(dataDir, 'repos', repo.replace('/', '__'));
 
@@ -151,12 +152,24 @@ export class Keep {
     return this.locked(repo, () => this.git(repo, ['push', '-q', 'origin', `refs/heads/${branch}:refs/heads/${branch}`]));
   }
 
+  restack(repo: string, branch: string, head: string, tip: string, base: string) {
+    return this.locked(repo, async () => {
+      const onto = `refs/remotes/${base}`;
+      const since = await this.git(repo, ['merge-base', head, tip]);
+      const tree = (await this.git(repo, ['merge-tree', '--write-tree', `--merge-base=${since}`, onto, head]).catch(() => '')).split('\n')[0];
+      if (!tree) return;
+      const next = await this.git(repo, ['commit-tree', tree, '-p', head, '-p', onto, '-m', `Merge ${base} into ${branch} after its parent landed`], { env: AGENT });
+      await this.git(repo, ['push', '-q', 'origin', `${next}:refs/heads/${branch}`]);
+      await this.git(repo, ['update-ref', `refs/heads/${branch}`, next]);
+      return next;
+    });
+  }
+
   claim(repo: string, card: string, branch: string, tip: string) {
     return this.locked(repo, async () => {
       if (!/^[RKQ]-\d+$/.test(card)) throw new Error(`${card} is no card an agent may claim.`);
       const ref = `refs/tags/claim/${card}`;
-      const who = { GIT_AUTHOR_NAME: 'WebChat agent', GIT_AUTHOR_EMAIL: 'agent@webchat.invalid', GIT_COMMITTER_NAME: 'WebChat agent', GIT_COMMITTER_EMAIL: 'agent@webchat.invalid' };
-      const mark = await this.git(repo, ['commit-tree', `${tip}^{tree}`, '-p', tip, '-m', `Claim ${card} for ${branch}`], { env: who });
+      const mark = await this.git(repo, ['commit-tree', `${tip}^{tree}`, '-p', tip, '-m', `Claim ${card} for ${branch}`], { env: AGENT });
       await this.git(repo, ['push', '-q', 'origin', `${mark}:${ref}`]).catch(async (error: unknown) => {
         const first = await this.git(repo, ['fetch', '-q', 'origin', ref]).then(() => this.git(repo, ['log', '-1', '--format=%s', 'FETCH_HEAD']), () => '');
         throw first ? new Error(`${card} is already claimed: ${first}. Pick another card, or ask whoever opened it.`) : error;
