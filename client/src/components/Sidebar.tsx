@@ -26,7 +26,7 @@ import {
 import { Banner } from '../ui/Banner';
 import { Menu, MenuDivider, MenuGroup, MenuItem, MenuRadioGroup, MenuRadioItem } from '../ui/Menu';
 import { Avatar, ProjectTile } from './Avatar';
-import { pickInTabs, teamRoute } from './Tabs';
+import { pickInTabs, showRoute, teamRoute } from './Tabs';
 import { ContextDialog } from './ContextDialog';
 import { formatListTime } from './format';
 import {
@@ -77,6 +77,8 @@ const updatedSince = (d: ChatDoc, meId: number | undefined, docsSeen: State['doc
 
 const urgentIn = (urgent: State['urgent'], meId: number | undefined, c: ChatConversation) =>
   urgent.some((m) => m.conversationId === c.id) || (c.unread > 0 && !!c.lastMessage?.urgent && c.lastMessage.senderId !== meId);
+
+const COMMAND = /Mac/.test(navigator.userAgent) ? '⌘' : 'Ctrl+';
 
 const GearIcon = () => (
   <svg
@@ -511,6 +513,20 @@ function ProjectList(props: {
   const owner = project.ownerId === meId;
   const q = query.trim().toLowerCase();
   const [contextOpen, setContextOpen] = useState(false);
+  const configured = github?.configured ?? false;
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+      const key = event.key.toLowerCase();
+      if (key === 'b') showRoute({ kind: 'board', id: project.id });
+      else if (key === 'g' && configured) showRoute({ kind: 'github', id: project.id });
+      else return;
+      event.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [project.id, configured]);
 
   const { channels, docs, boards } = useMemo(() => {
     const channels = Object.values(conversations)
@@ -534,17 +550,21 @@ function ProjectList(props: {
             type="button"
             className={`side-row ${boardOpen ? 'is-active' : ''}`}
             aria-current={boardOpen || undefined}
+            aria-keyshortcuts="Meta+B Control+B"
+            title={`Board (${COMMAND}B)`}
             onClick={() => actions.setBoardOpen(project.id)}
           >
             <BoardIcon width={18} height={18} />
             <span className="side-label">Board</span>
             {boards.some(updated) && <span className="side-dot" aria-label="Updated" role="img" />}
           </button>
-          {github?.configured && (
+          {configured && (
             <button
               type="button"
               className={`side-row ${githubOpen ? 'is-active' : ''}`}
               aria-current={githubOpen || undefined}
+              aria-keyshortcuts="Meta+G Control+G"
+              title={`Pull requests (${COMMAND}G)`}
               onClick={() => actions.setGithubOpen(project.id)}
             >
               <PullRequestIcon width={18} height={18} />

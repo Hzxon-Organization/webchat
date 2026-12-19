@@ -229,3 +229,4 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | R-116: The coding-agents pane opens its details only on request, names the agent only when there are two, keeps Make a card in the box's + menu, and lists every team's sessions under a plain title (D-219) | #603 |
 | R-114: In the desktop app, Cmd+T and the + button open a launcher bar of the teams and sessions most recently active, which typing searches. A row shows unread counts, states and tabs, and the keys open it in a new tab or the open one (D-243) | #601 |
 | R-115: A desktop tab drags to another place, Shift+Cmd+T reopens the tab closed last, and a menu lists the tabs once they do not fit (D-241) | #602 |
+| R-119: While the team pane shows, Cmd+B, or Ctrl+B off macOS, opens the team's board, and Cmd+G its pull requests when GitHub is set up. Each row names its key on hover | #608 |
