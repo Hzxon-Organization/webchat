@@ -3171,7 +3171,7 @@ box picks the team. Connect agent, Agent settings and New project are in the gea
 sidebar's head, which has no bell, since Waiting for you lists those sessions. Its status line shows
 only while the agent is not online. A folder's Disconnect is in the box's folder picker. Why: the folding tree grew without end and mixed finished sessions with live ones,
 and a scope menu as the title looked like the team switcher but only filtered. Cost: with many
-teams, the Working and Done groups mix them, told apart only by the tile. D-250 adds a Settle
+teams, the Working and Done groups mix them, told apart only by the tile. D-252 adds a Settle
 button.
 
 ### D-220: A release job stuck in the queue gets its run cancelled and rerun
@@ -3631,21 +3631,6 @@ Instead of: keeping them on the account, which needs a migration and a change to
 fingerprint; CSS `zoom` for text, which scales every box and the positions menus measure; and
 custom themes, which need a color editor and contrast checks.
 
-### D-250: The owner settles or unsettles a session from its sidebar row
-
-Status: Accepted 2026-12-20. It changes D-219, which ruled a Settle button out.
-
-A row in the Coding agents sidebar ends in Settle, or in Unsettle in the Settled group; Working rows
-have neither. With a pointer it shows only while the pointer is over the row, or a key focuses it. A
-touch screen has no hover, so the button sits under the row, and a swipe left slides the row off it;
-a swipe right puts it back. It sends the owner's signed `dismissed` note, which a proposal's Dismiss
-also sends; Unsettle adds `undo`. `threadsOf` keeps the newest note as `settle`, and `threadGroup`
-lets it decide Settled until a newer turn, such as a reply, comes after it. An unsettled session
-stays out of Settled after its day ends or its pull request merges. The agent ignores the note. Why:
-finished sessions piled up in Done for a day, and an early settle needs a way back. Cost: a phone's
-button is hidden until a swipe, which nothing on screen tells.
-Instead of: a new content field, which would need its own reader when `dismissed` says the same;
-the button always shown on a touch screen, which crowds every row.
 ### D-250: The desktop window opens across the screen behind an ASCII warp jump
 
 Status: Accepted 2026-12-20 in #618.
@@ -3673,3 +3658,19 @@ and badge PNGs, and the desktop app takes `icon-512.png`. The W is the letter of
 agentic software work, and the chat bubble no longer said that. Cost: the red is the logo's own,
 not the interface accent, and below 32 px the reticle fades. A dev dependency renders the icons.
 Instead of: a flat redraw that the old hand-written rasterizer could fill, which lost the sketch.
+
+### D-252: The owner settles or unsettles a session from its sidebar row
+
+Status: Accepted 2026-12-20. It changes D-219, which ruled a Settle button out.
+
+A row in the Coding agents sidebar ends in Settle, or in Unsettle in the Settled group; Working rows
+have neither. With a pointer it shows only while the pointer is over the row, or a key focuses it. A
+touch screen has no hover, so the button sits under the row, and a swipe left slides the row off it;
+a swipe right puts it back. It sends the owner's signed `dismissed` note, which a proposal's Dismiss
+also sends; Unsettle adds `undo`. `threadsOf` keeps the newest note as `settle`, and `threadGroup`
+lets it decide Settled until a newer turn, such as a reply, comes after it. An unsettled session
+stays out of Settled after its day ends or its pull request merges. The agent ignores the note. Why:
+finished sessions piled up in Done for a day, and an early settle needs a way back. Cost: a phone's
+button is hidden until a swipe, which nothing on screen tells.
+Instead of: a new content field, which would need its own reader when `dismissed` says the same;
+the button always shown on a touch screen, which crowds every row.
