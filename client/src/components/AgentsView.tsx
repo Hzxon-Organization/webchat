@@ -410,23 +410,18 @@ function AgentsSidebar({
           <NewChatIcon width={18} height={18} />
           Ask your agent
         </button>
-        {groups.waiting.length > 0 && (
+        {groups.waiting.length + groups.done.length > 0 && (
           <>
-            <h3 className="agents-side-h">Waiting for you</h3>
+            <h3 className="agents-side-h">Done</h3>
             {groups.waiting.map((t) => row(t, <AskIcon />, <span className="agents-row-end is-warn">{THREAD_STATE[t.state].label}</span>))}
+            {/* An answer needs no word; a draft or a failure says which it is, unless its pull request's mark does. */}
+            {groups.done.map((t) => row(t, undefined, t.state !== 'answered' && !pullOf(t) ? <span className="agents-row-end">{THREAD_STATE[t.state].label}</span> : undefined))}
           </>
         )}
         {groups.working.length > 0 && (
           <>
             <h3 className="agents-side-h">Working</h3>
             {groups.working.map((t) => row(t))}
-          </>
-        )}
-        {groups.done.length > 0 && (
-          <>
-            <h3 className="agents-side-h">Done</h3>
-            {/* An answer needs no word; a draft or a failure says which it is, unless its pull request's mark does. */}
-            {groups.done.map((t) => row(t, undefined, t.state !== 'answered' && !pullOf(t) ? <span className="agents-row-end">{THREAD_STATE[t.state].label}</span> : undefined))}
           </>
         )}
         {/* A chat loads its newest page first, so older conversations wait for a tap. */}
