@@ -3467,6 +3467,7 @@ nothing and asks once, with options; the owner's yes puts the line in the card. 
 only a repository file holds is named by that file's path. The form holds one card: the run drafts
 the decision's change. Check card waits until the fields change after the agent read them. Why:
 every card that changes behavior was blocked on what it changes, and got on only when the agent
-called it clear anyway. Cost: the yes is one click, and the model writes the line; a path names a
-file, not its entry. The check's briefs changed without a board eval run.
+called it clear anyway. Cost: the yes is one click, and the model writes the line; anyone who can
+edit a card, a teammate too, can type the line and lift a conflict D-194 blocked, seen only on the
+card. A path names a file, not its entry. The check's briefs changed without a board eval run.
 Instead of: an override, which D-194 rules out; a form that adds a card with its decision.
