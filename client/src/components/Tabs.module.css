@@ -157,9 +157,4 @@
       animation: none;
     }
   }
-
-  .has {
-    color: var(--muted);
-    font-size: 12px;
-  }
 }
