@@ -1275,7 +1275,7 @@ export default function serveTests(w: World) {
         const fakeGh = async () => JSON.parse(await fs.readFile(ghState, 'utf8'));
         const setGh = async (change: object) => fs.writeFile(ghState, JSON.stringify({ ...(await fakeGh()), ...change }));
         const settle = async () => setGh({ pulls: (await fakeGh()).pulls.map((p: FakePull) => ({ ...p, gone: true })) });
-        const k12Pull = { number: 2, title: 'K-12: Totals', headRefName: 'claude/k12-totals', body: 'Claims K-12.\n\nTouches: sum.test.js', files: [] };
+        const k12Pull = { number: 2, title: 'K-12: Totals', headRefName: 'claude/k12-totals', body: 'Claims K-12.\n\nTouches: sum.test.js shared/types/', files: [] };
         await sh('git', ['--git-dir', origin, 'branch', 'claude/k12-totals', 'main']);
         await settle();
         await setGh({ files: true, open: [k12Pull] });
@@ -1292,14 +1292,14 @@ export default function serveTests(w: World) {
           await who.sync();
           await who.editSection(roadmapDoc, section, (now) => ({ text: `${now!.text}\n\nOverlap with K-12: ${choice}`, pos: now!.pos }));
         };
-        const overlapSaid = 'K-7 waits for K-12, which changes sum.test.js too. The owners of the two cards choose on K-7: wait for K-12, stack on it, or fold into it.';
+        const overlapSaid = 'K-7 waits for K-12: both change the contract file shared/types/run.ts. The owners of the two cards choose on K-7: wait for K-12, stack on it, or fold into it.';
         const bodyOf = (pull: FakePull) => (pull.edited as { body?: string } | undefined)?.body ?? pull.body;
 
         const turnsAtWait = (await turns()).length;
-        const waited = await runTouching('sum.test.js');
+        const waited = await runTouching('shared/types/run.ts');
         assert.deepEqual(waited.said.map((r) => [r.run.kind, r.run.waits, r.text]), [['claimed', undefined, 'I am on K-7: Sums are off by one'], ['overlap', 'K-12', overlapSaid]]);
         assert.equal((await turns()).length, turnsAtWait + 1, 'only the check ran: the work did not start');
-        assert.match(waited.pull.body, /^Claims K-7\. Checked .*\n\nTouches: sum\.test\.js$/, 'the draft says what it will touch');
+        assert.match(waited.pull.body, /^Claims K-7\. Checked .*\n\nTouches: shared\/types\/run\.ts$/, 'the draft says what it will touch');
         assert.deepEqual(await log(waited.pull.head), ['chore: Claim K-7'], 'only the claim is pushed');
         await choose(w.alice, 'wait');
         await plugin.pollPulls();
@@ -1313,19 +1313,19 @@ export default function serveTests(w: World) {
 
         await settle();
         await setGh({ open: [k12Pull] });
-        const stacked = await runTouching('sum.test.js');
+        const stacked = await runTouching('shared/types/run.ts');
         assert.equal(stacked.said.at(-1)!.text, overlapSaid);
         await choose(w.carol, 'stack');
         await plugin.pollPulls();
         const stackTurn = (await turns()).at(-1)!;
-        assert.ok(stackTurn.input.startsWith('Your card\'s owners stacked it on K-12: `origin/claude/k12-totals` is fetched.'), 'the brief says to merge the branch under it');
+        assert.ok(stackTurn.input.startsWith('Your card is stacked on K-12: `origin/claude/k12-totals` is fetched.'), 'the brief says to merge the branch under it');
         assert.equal((await git(project, 'rev-parse', 'refs/remotes/origin/claude/k12-totals')).stdout.trim(), (await sh('git', ['--git-dir', origin, 'rev-parse', 'claude/k12-totals'])).stdout.trim(), 'which is in the folder');
         assert.equal((await git(project, 'symbolic-ref', 'refs/remotes/origin/HEAD')).stdout.trim(), 'refs/remotes/origin/main', 'and the default branch stays main');
         assert.deepEqual((await reports(stacked.id)).map((r) => r.text), ['I am back on K-7: its owners stacked it on K-12', `I finished K-7 on ${stacked.pull.head} (acme/app#${stacked.number}). Sums add up now.`]);
         assert.equal(bodyOf((await pullsNow()).at(-1)!), 'Sums were off by one.\n\nStacked on #2', 'the work\'s body keeps naming the draft under it');
 
         await settle();
-        const folded = await runTouching('sum.test.js');
+        const folded = await runTouching('shared/types/run.ts');
         assert.equal(folded.said.at(-1)!.run.kind, 'overlap');
         await plugin.pollPulls();
         assert.deepEqual(await reports(folded.id), [], 'a choice from before the wait chooses nothing');
@@ -1335,13 +1335,29 @@ export default function serveTests(w: World) {
         assert.equal((await pullsNow()).at(-1)!.closed, 'The agent stopped: Its owners folded K-7 into K-12. The branch stays.');
 
         await settle();
+        const stackedSaid = ({ pull, number }: { pull: FakePull; number: number }) => ['I am on K-7: Sums are off by one', 'K-7 overlaps K-12 in sum.test.js, so I stacked it on K-12 and went on.', `I finished K-7 on ${pull.head} (acme/app#${number}). Sums add up now.`];
+        const plain = await runTouching('sum.test.js');
+        assert.deepEqual(plain.said.map((r) => r.text), stackedSaid(plain), 'a plain overlap stacks with no owner\'s word');
+        assert.ok((await turns()).at(-1)!.input.startsWith('Your card is stacked on K-12: `origin/claude/k12-totals` is fetched.'), 'and the work merges the branch under it');
+        assert.equal(bodyOf(plain.pull), 'Sums were off by one.\n\nStacked on #2');
+
+        await settle();
         const grown = await runTouching('README.md');
-        assert.deepEqual(grown.said.map((r) => [r.run.kind, r.run.waits, r.text]), [['claimed', undefined, 'I am on K-7: Sums are off by one'], ['overlap', 'K-12', overlapSaid]]);
-        assert.deepEqual(await log(grown.pull.head), ['chore: Claim K-7'], 'its work is not pushed');
-        await setGh({ open: [] });
-        await plugin.pollPulls();
+        assert.deepEqual(grown.said.map((r) => r.text), stackedSaid(grown), 'work that grows into a held file stacks too');
         assert.ok((await turns()).at(-1)!.input.includes('Your work is committed but not pushed.'));
         assert.deepEqual(await log(grown.pull.head), ['Change sum.test.js', 'Change sum.test.js', 'chore: Claim K-7'], 'both turns of work are pushed');
+        assert.equal(bodyOf(grown.pull), 'Sums were off by one.\n\nStacked on #2');
+
+        await settle();
+        await sh('git', ['--git-dir', origin, 'branch', 'claude/k13-sums', 'main']);
+        const k13Pull = { number: 3, title: 'K-13: Sums', headRefName: 'claude/k13-sums', body: 'Claims K-13.\n\nStacked on #2\n\nTouches: sum.test.js', files: [] };
+        await setGh({ open: [k13Pull, k12Pull] });
+        const chained = await runTouching('sum.test.js');
+        assert.deepEqual(chained.said.map((r) => r.run.kind), ['claimed', 'note', 'done'], "stacked on K-13, it goes after K-13's own parent too");
+        await settle();
+        await setGh({ open: [k12Pull, k13Pull] });
+        const twice = await runTouching('sum.test.js');
+        assert.equal(twice.said.at(-1)!.text, 'K-7 waits for K-13: both change sum.test.js, and K-7 is stacked on #2 already. The owners of the two cards choose on K-7: wait for K-13, stack on it, or fold into it.', 'a branch stacks on one parent at a time');
 
         await settle();
         await setGh({ open: [{ ...k12Pull, body: 'Claims K-12.\n\nTouches: lib/' }] });

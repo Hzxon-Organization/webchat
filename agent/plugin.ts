@@ -20,7 +20,7 @@ import { reverts } from './reverts.ts';
 import { Permits } from './permits.ts';
 import { messageOf, REQUEST_TTL_MS, Runs, type Runner, type RunResult } from './runs.ts';
 import { type AgentStatus, type Answer, type Asked, type Filed, type Merged, type Overlap, type Place, type Planned, type PluginOptions, type Pull, type PullView, type Watched, type Who } from './pluginTypes.ts';
-import { cardKey, choiceOf, choosers, overlaps, stackedLine, withAllFiles, FILE_PATHS, type Pull as Footprint } from '../shared/overlap.ts';
+import { cardKey, choiceOf, choosers, contracts, named, overlaps, stackedLine, withAllFiles, FILE_PATHS, type Pull as Footprint } from '../shared/overlap.ts';
 import { ANSWER, CHECK, REPLY, TALK } from './pluginSchemas.ts';
 import { OWNER, TEAMMATES, afterReads, boardBrief, cardAsk, checkBrief, fence, fitsInFull, fixBrief, goBrief, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, talkRules, workBrief } from './briefs.ts';
 import { checkedOf, clip, codePaths, draftsOf, formDrafts, line, strings } from './drafts.ts';
@@ -78,6 +78,8 @@ const NONE_LINKED = 'You have linked no coding agent on this machine, so I start
 const CARD_WAIT_MS = 30 * 60_000;
 
 const log = (error: unknown) => console.error(`webchat: ${messageOf(error)}`);
+
+type Holder = NonNullable<Awaited<ReturnType<Plugin['heldBy']>>>;
 
 export class Plugin {
   client: AgentClient | null = null;
@@ -856,7 +858,7 @@ export class Plugin {
     this.watched.push(watched);
     await this.saveWatched();
     const holder = await this.heldBy(watched);
-    if (holder) return this.wait(watched, holder, { start: brief(pull) });
+    if (holder) return this.held(watched, holder, { start: brief(pull) }, signal);
     return this.finish(watched, brief(pull), true, signal);
   }
 
@@ -884,7 +886,7 @@ export class Plugin {
     if (!head) return { branch: pull.branch, pull: pull.pull, note: answer.note || undefined, drafts };
     const files = await this.keep.changed(pull.pull.repo, pull.base, head);
     const holder = await this.heldBy(pull, files);
-    if (holder) return this.wait(pull, holder, { files });
+    if (holder) return this.held(pull, holder, { files }, signal);
     await this.keep.push(pull.pull.repo, pull.branch);
     pull.head = head;
     delete pull.unfinished;
@@ -1537,16 +1539,42 @@ export class Plugin {
     // GraphQL lists 100 files at most and a rename by its new path, so such a draft is read again from REST (K-90).
     const open = (await withAllFiles(listed, (n) => gh(['api', '--paginate', `repos/${pull.pull.repo}/pulls/${n}/files`, '--jq', FILE_PATHS]), pull.pull.number)) as Array<Pull & Footprint>;
     const mine = open.find((p) => p.number === pull.pull.number);
-    const [first] = mine ? overlaps(files ? { ...mine, files: files.map((path) => ({ path })) } : mine, open) : [];
+    const under = named(open.find((p) => p.number === pull.stacked)?.body ?? '');
+    const [first] = mine ? overlaps(files ? { ...mine, files: files.map((path) => ({ path })) } : mine, open.filter((p) => !under.includes(p.number))) : [];
     const other = first && open.find((p) => p.number === first.number)!;
     return other && { number: other.number, waits: cardOfPull(other) ?? `#${other.number}`, branch: other.headRefName, files: first.files };
   }
 
-  private async wait(pull: Watched, holder: NonNullable<Awaited<ReturnType<Plugin['heldBy']>>>, { start, files }: Pick<Overlap, 'start' | 'files'>): Promise<RunResult> {
+  private async held(pull: Watched, holder: Holder, wait: Pick<Overlap, 'start' | 'files'>, signal: AbortSignal): Promise<RunResult> {
+    const stacked = await this.stackBy(pull, holder, wait);
+    if (!stacked) return this.wait(pull, holder, wait);
+    await this.runs!.report(pull.taken, { kind: 'note', pull: pull.pull }, `${stacked.why} and went on.`);
+    return this.goOn(pull, stacked.on, signal);
+  }
+
+  private async stackBy(pull: Watched, holder: Holder, wait: Pick<Overlap, 'start' | 'files'>) {
+    if (pull.stacked !== undefined || contracts(holder.files).length) return;
+    const on = { number: holder.number, waits: holder.waits, branch: holder.branch, since: 0, start: wait.start, files: wait.files };
+    pull.unfinished = { overlap: on };
+    await this.stackOn(pull, holder.number);
+    return { on, why: `${pull.request.card} overlaps ${holder.waits} in ${holder.files.join(', ')}, so I stacked it on ${holder.waits}` };
+  }
+
+  private async stackOn(pull: Watched, number: number) {
+    const where = ['--repo', pull.pull.repo];
+    const body = await gh(['pr', 'view', String(pull.pull.number), ...where, '--json', 'body', '--jq', '.body']);
+    await gh(['pr', 'edit', String(pull.pull.number), ...where, '--body', `${body}\n\n${stackedLine(number)}`]);
+    pull.stacked = number;
+    await this.saveWatched();
+  }
+
+  private async wait(pull: Watched, holder: Holder, { start, files }: Pick<Overlap, 'start' | 'files'>): Promise<RunResult> {
     const words = (await this.overlapCards(pull, holder.waits))?.card.words ?? [];
     pull.unfinished = { overlap: { number: holder.number, waits: holder.waits, branch: holder.branch, since: Math.max(0, ...words.map((w) => w.id)), start, files } };
     await this.saveWatched();
-    return { kind: 'overlap', branch: pull.branch, pull: pull.pull, waits: holder.waits, note: holder.files.join(', ') };
+    const contract = contracts(holder.files);
+    const note = contract.length ? `both change the contract file${contract.length > 1 ? 's' : ''} ${contract.join(', ')}` : `both change ${holder.files.join(', ')}, and ${pull.request.card} is stacked on #${pull.stacked} already`;
+    return { kind: 'overlap', branch: pull.branch, pull: pull.pull, waits: holder.waits, note };
   }
 
   private async overlapCards(pull: Watched, waits: string) {
@@ -1568,18 +1596,12 @@ export class Plugin {
     const found = await this.overlapCards(pull, wait.waits);
     const choice = found && choiceOf(found.card.words ?? [], found.owners, wait.waits, wait.since);
     if (choice === 'fold') return this.runs!.fail(pull.taken, `Its owners folded ${pull.request.card} into ${wait.waits}.`);
-    const where = ['--repo', pull.pull.repo];
-    if (choice === 'stack' && pull.stacked !== wait.number) {
-      const body = await gh(['pr', 'view', String(pull.pull.number), ...where, '--json', 'body', '--jq', '.body']);
-      await gh(['pr', 'edit', String(pull.pull.number), ...where, '--body', `${body}\n\n${stackedLine(wait.number)}`]);
-      pull.stacked = wait.number;
-      await this.saveWatched();
-    }
+    if (choice === 'stack' && pull.stacked !== wait.number) await this.stackOn(pull, wait.number);
     const holder = await this.heldBy(pull, wait.files);
-    if (holder && holder.number !== wait.number) return this.runs!.done(pull.taken, await this.wait(pull, holder, wait));
-    if (holder) return;
-    const why = pull.stacked === wait.number ? `its owners stacked it on ${wait.waits}` : `${wait.waits} no longer holds its files`;
-    rounds.push(this.runs!.follow(pull.taken, pull.request, why, { branch: pull.branch, pull: pull.pull }, (signal) => this.goOn(pull, wait, signal)).catch(log));
+    const stacked = holder && (await this.stackBy(pull, holder, wait));
+    if (holder && !stacked) return holder.number === wait.number ? undefined : this.runs!.done(pull.taken, await this.wait(pull, holder, wait));
+    const why = stacked ? stacked.why : pull.stacked === wait.number ? `its owners stacked it on ${wait.waits}` : `${wait.waits} no longer holds its files`;
+    rounds.push(this.runs!.follow(pull.taken, pull.request, why, { branch: pull.branch, pull: pull.pull }, (signal) => this.goOn(pull, stacked ? stacked.on : wait, signal)).catch(log));
   }
 
   private async goOn(pull: Watched, wait: Overlap, signal: AbortSignal): Promise<RunResult> {

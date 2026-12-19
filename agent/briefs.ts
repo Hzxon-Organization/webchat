@@ -282,7 +282,7 @@ export function goBrief(pull: Watched, why: { details: string }) {
 export function overlapBrief(pull: Watched, waits: string, stackedOn: string | undefined, start: string | undefined) {
   return [
     stackedOn
-      ? `Your card's owners stacked it on ${waits}: \`origin/${stackedOn}\` is fetched. Merge it into this branch first and resolve what conflicts. When ${waits} lands, \`scripts/restack.sh ${stackedOn}\` brings this branch onto ${pull.base}, if the repository has it.`
+      ? `Your card is stacked on ${waits}: \`origin/${stackedOn}\` is fetched. Merge it into this branch first and resolve what conflicts. When ${waits} lands, \`scripts/restack.sh ${stackedOn}\` brings this branch onto ${pull.base}, if the repository has it.`
       : `${waits} no longer holds the files you need. origin is fetched, so \`git log HEAD..${pull.base}\` shows what moved on the default branch: merge it into this branch first and resolve what conflicts.`,
     '',
     start ?? 'Your work is committed but not pushed. Check that it still holds after the merge, then end as the brief before said.',

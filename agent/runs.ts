@@ -115,7 +115,7 @@ export class Runs {
       decision: `${taken.card} needs a decision first: ${card?.title}. Add it on the board, then tell me to go on.`,
       paused: `I stopped ${taken.card} as you asked. What I committed is on ${branch}${pull ? ` (${pull.repo}#${pull.number})` : ''}, and I keep where I was. Tell me what to change, or start the card over.`,
       planned: `Before I start ${taken.card}, I ask you: ${note}\n\nAnswer, or say go.`,
-      overlap: `${taken.card} waits for ${waits}, which changes ${note} too. The owners of the two cards choose on ${taken.card}: wait for ${waits}, stack on it, or fold into it.`,
+      overlap: `${taken.card} waits for ${waits}: ${note}. The owners of the two cards choose on ${taken.card}: wait for ${waits}, stack on it, or fold into it.`,
     }[kind];
     await this.report(taken, { kind, branch, pull, card, waits, options, ...(note && { note }) }, text);
     for (const draft of drafts) await this.report(taken, { kind: 'draft', card: draft }, `${draft.kind === 'D' ? 'Decision' : 'Card'} draft: ${draft.title}`);
