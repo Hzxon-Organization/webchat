@@ -377,6 +377,29 @@ export default function runTests(w: World) {
     assert.deepEqual(claudeEvents(todo, '/w', open, 1), [{ kind: 'plan', title: 'Plan', detail: '[x] Read\n[~] Fix\n[ ] Test', at: 1 }]);
   });
 
+  test('reads background commands, Monitors, their ends and the tasks still running from Claude Code 2.1.353 (R-123)', () => {
+    const open = new Map();
+    const line = (type: string, content: unknown[]) => JSON.stringify({ type, message: { content } });
+    const steps = [
+      line('assistant', [{ type: 'tool_use', id: 'b1', name: 'Bash', input: { command: 'npm test', description: 'Run the tests', run_in_background: true } }]),
+      line('user', [{ type: 'tool_result', tool_use_id: 'b1', content: 'Command running in background with ID: bu87m3f3m. Output is being written to: /private/tmp/x/tasks/bu87m3f3m.output.' }]),
+      line('assistant', [{ type: 'tool_use', id: 'm1', name: 'Monitor', input: { description: 'PR #12 checks', timeout_ms: 60000, command: 'gh pr checks 12 --watch' } }]),
+      JSON.stringify({ type: 'system', subtype: 'task_notification', task_id: 'bu87m3f3m', status: 'completed', output_file: '/private/tmp/x', summary: 'Background command "Run the tests" completed (exit code 0)', duration_ms: 8033 }),
+      JSON.stringify({ type: 'system', subtype: 'task_notification', task_id: 'h1', status: 'completed', output_file: '/private/tmp/y', summary: 'Housekeeping', skip_transcript: true }),
+    ].flatMap((l) => claudeEvents(l, '/w', open, 1));
+    assert.deepEqual(steps, [
+      { kind: 'task', title: 'npm test', label: 'Run the tests', detail: 'Running in the background', at: 1 },
+      { kind: 'task', title: 'gh pr checks 12 --watch', label: 'PR #12 checks', detail: 'Watching in the background', at: 1 },
+      { kind: 'task', title: 'Background command "Run the tests" completed (exit code 0)', at: 1 },
+    ], 'one line each, with no temporary path, and no line for a task Claude Code keeps out of its transcript');
+    const tasks = (list: object[]) => claudeAbout(JSON.stringify({ type: 'system', subtype: 'background_tasks_changed', tasks: list }));
+    assert.deepEqual(tasks([{ task_id: 'b', task_type: 'local_bash', description: 'Run the tests' }, { task_id: 'w', task_type: 'local_bash', description: 'Watch the files', ambient: true }]), { tasks: ['Run the tests'] }, 'a task that is not activity is left out');
+    assert.deepEqual(tasks([]), { tasks: [] }, 'an empty list says none runs');
+    const result = { type: 'result', subtype: 'success', is_error: false, result: '', structured_output: { reply: 'Done.' } };
+    assert.equal(claudeResult(JSON.stringify(result))?.unprompted, undefined, "the owner's turn");
+    assert.equal(claudeResult(JSON.stringify({ ...result, origin: { kind: 'task-notification', producer: 'session-task' } }))?.unprompted, true, 'a turn Claude Code started on its own');
+  });
+
   test("lists a terminal's Claude Code sessions in a folder, newest first, by their first prompt (R-072)", async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'claude-sessions-'));
     const [older, newer] = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'];

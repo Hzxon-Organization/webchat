@@ -3598,3 +3598,18 @@ holds Connect agent, Agent settings and New project, and there is no bell. Why: 
 owner and what just finished are the sessions they open first. Cost: Done has no heading of its own
 for waiting sessions, so only the icon and label tell them apart.
 Instead of: merging the groups in `threadGroup`, which tests and other callers read apart.
+
+### D-248: A session's Claude Code outlives its answer while background tasks run
+
+Status: Accepted 2026-12-20 in #616, for R-123.
+
+Claude Code starts a turn of its own when a background command ends or a Monitor sees an event. Its
+`result` line says so with `origin.kind` `task-notification`. The harness hands that turn's steps,
+`about` and answer to the turn's `later` sink, which the runner relays over the room socket as data
+(`readLater`). The plugin posts them in the thread, as the owner's turns do. The process stays while
+a task runs or such a turn is open, and an owner's turn waits for that turn to end. Stop with no
+turn running ends the session. A watched card draft sends its checks, conflicts and review as
+`about.watch` on the card's `events`, once for each change. Why: a watch the agent ended after 10
+minutes, and an answer it never read, broke what the owner asked for. Cost: a session with a long
+task keeps its process, and `Conversation.tasks` resets the pane's list after a restart.
+Instead of: a new run report kind for the watch, which boards, alerts and chats would have to skip.

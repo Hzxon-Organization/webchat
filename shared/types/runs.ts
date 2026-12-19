@@ -106,10 +106,12 @@ export interface SessionAboutDTO {
   ends?: { session?: number; week?: number; fable?: number };
   window?: number;
   commands?: string[];
+  tasks?: string[];
+  watch?: string;
 }
 
 export interface SessionEventDTO {
-  kind: 'thinking' | 'read' | 'search' | 'command' | 'edit' | 'tool' | 'text' | 'plan';
+  kind: 'thinking' | 'read' | 'search' | 'command' | 'edit' | 'tool' | 'text' | 'plan' | 'task';
   title: string;
   label?: string;
   detail?: string;

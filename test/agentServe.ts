@@ -562,6 +562,20 @@ export default function serveTests(w: World) {
         assert.ok(!(await w.alice.sync()).some((m) => m.kind === 'events'), 'an older page hears no steps');
 
         await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
+        const backgrounded = await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Started."}', FAKE_CLAUDE_COMMIT: '0', FAKE_CLAUDE_LATER: '{"reply":"The tests pass."}' }, () => tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, events: true }, 'Run the tests in the background.'));
+        const heardLater: OpenedMessage[] = [];
+        await waitFor('the answer of the turn Claude Code started on its own', async () => {
+          heardLater.push(...(await w.alice.sync()).filter((m) => m.senderId === agent.id && (m.content?.prompt as { to?: string } | undefined)?.to === backgrounded));
+          return heardLater.some((m) => m.content?.text === 'The tests pass.');
+        });
+        assert.deepEqual(heardLater.map((m) => [m.kind, m.content!.prompt!.kind, m.content!.text]), [['events', 'events', 'One step of the session'], ['message', 'answer', 'Started.'], ['events', 'events', '2 steps of the session'], ['message', 'answer', 'The tests pass.']], 'its steps, then its answer, in the same thread (R-123)');
+        const started = (heardLater[0]!.content!.prompt as Extract<PromptDTO, { kind: 'events' }>).events;
+        assert.deepEqual(started.map((e) => [e.kind, e.title, e.label, e.detail]), [['task', 'npm test', 'Run the tests', 'Running in the background']], 'the command shows as running in the background, with no temporary path');
+        const laterSteps = heardLater[2]!.content!.prompt as Extract<PromptDTO, { kind: 'events' }>;
+        assert.deepEqual(laterSteps.events.map((e) => [e.kind, e.title]), [['task', 'Background command "Run the tests" completed (exit code 0)'], ['read', 'test.log']]);
+        assert.deepEqual(laterSteps.about, { own: false, tasks: [] }, 'and no task runs any more');
+
+        await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
         const two = JSON.stringify({ reply: 'Checked.', drafts: [{ kind: 'idea', title: 'Sums add cents', body: 'Why: totals.', sources: { files: ['sum.js'], decisions: [], cards: [], pulls: [] }, verdict: 'clear' }, { kind: 'decision', title: 'Cents stay exact', body: 'Why.', sources: { files: ['sum.js'], decisions: [], cards: [], pulls: [] }, verdict: 'clear' }] });
         const form = { kind: 'R' as const, title: 'Sums add cents', body: 'My edit: keep two places.' };
         const carded = await withEnv({ FAKE_CLAUDE_ANSWER: two, FAKE_CLAUDE_COMMIT: '0' }, () => tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, card: form }, 'Turn this into an idea.'));
@@ -1087,6 +1101,13 @@ export default function serveTests(w: World) {
         assert.deepEqual(runSteps.map((p) => p.to), [stepsRequest.clientId, stepsRequest.clientId], "the check's batch and the work's, to the card thread");
         assert.deepEqual(runSteps.flatMap((p) => p.events.map((e) => e.title)), ['Where is the sum?', 'sum.js', 'npm test']);
         assert.deepEqual(heardRun.filter((m) => m.content?.run?.kind !== 'request' && m.content?.run?.request === stepsRequest.id).map((m) => m.content!.run!.kind), ['claimed', 'done'], 'no progress line');
+        const watchedPulls = await pullsNow();
+        watchedPulls[watchedPulls.length - 1]!.view = { statusCheckRollup: [{ name: 'test', conclusion: 'SUCCESS' }, { name: 'lint', state: 'PENDING' }], reviewDecision: 'REVIEW_REQUIRED' };
+        await fs.writeFile(ghState, JSON.stringify({ ...JSON.parse(await fs.readFile(ghState, 'utf8')), pulls: watchedPulls }));
+        await plugin.pollPulls();
+        await plugin.pollPulls();
+        const watches = (await w.alice.sync()).filter((m) => m.senderId === agent.id && m.kind === 'events').map((m) => m.content!.prompt as Extract<PromptDTO, { kind: 'events' }>);
+        assert.deepEqual(watches.map((p) => [p.to, p.about?.watch]), [[stepsRequest.clientId, 'Draft · Checks: 1 passed, 1 running · No conflicts · Waiting for a review']], "what the agent sees on the draft goes to the card's thread once, until it changes (R-123)");
 
         await unthrottle();
         const [pullsBeforePlan, branchesBeforePlan, turnsBeforePlan] = [(await pullsNow()).length, await branches(), (await turns()).length];

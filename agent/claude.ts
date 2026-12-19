@@ -9,7 +9,7 @@ import { LIMITS, type PermissionMode, type SessionAboutDTO, type SessionEventDTO
 import { SESSION_ID } from '../shared/e2ee.ts';
 import { fits } from './answer.ts';
 import { APPROVE_TOOL, openApprover, TOOL_TIMEOUT_MS, type Call } from './approve.ts';
-import { CANCELLED, cutStep, diffOf, isCredential, partialReply, olderThan, planLine, SANDBOX, secretDirs, shownPath, type Ask, type Harness, type Turn } from './harness.ts';
+import { CANCELLED, cutStep, diffOf, isCredential, partialReply, olderThan, planLine, SANDBOX, secretDirs, shownPath, type Ask, type Harness, type Later, type Turn } from './harness.ts';
 import { line } from './plugin.ts';
 import { shellPaths, within } from './rulebook.ts';
 import { hold, IDLE_MS, keep, Quiet, watchdog, type Final } from './runner.ts';
@@ -75,14 +75,15 @@ export function claudeArgs({ settings, session, resume, schema, claudeMd, skills
 }
 
 export function claudeResult(line: string): Final | undefined {
-  let event: { type?: string; result?: string; is_error?: boolean; session_id?: string; structured_output?: unknown } | null;
+  if (!line.includes('"type":"result"')) return undefined;
+  let event: { type?: string; result?: string; is_error?: boolean; session_id?: string; structured_output?: unknown; origin?: { kind?: unknown } } | null;
   try {
     event = JSON.parse(line) as typeof event;
   } catch {
     return undefined;
   }
   if (event?.type !== 'result') return undefined;
-  return { text: String(event.result ?? ''), error: event.is_error === true, session: event.session_id, answer: event.structured_output };
+  return { text: String(event.result ?? ''), error: event.is_error === true, session: event.session_id, answer: event.structured_output, ...(event.origin?.kind === 'task-notification' && { unprompted: true as const }) };
 }
 
 export function claudeUsage(line: string) {
@@ -142,7 +143,10 @@ function toolStep(name: string, input: Record<string, unknown>, cwd: string, at:
   const file = field('file_path') && shownPath(cwd, field('file_path'));
   switch (name) {
     case 'Bash':
+      if (input.run_in_background === true) return { kind: 'task', title: field('command'), ...(field('description') && { label: field('description') }), detail: 'Running in the background', at };
       return { kind: 'command', title: field('command'), ...(field('description') && { label: field('description') }), at };
+    case 'Monitor':
+      return { kind: 'task', title: field('command'), ...(field('description') && { label: field('description') }), detail: 'Watching in the background', at };
     case 'Read':
       return { kind: 'read', title: file, at };
     case 'WebFetch':
@@ -174,13 +178,15 @@ const WORDS = '';
 
 export function claudeEvents(output: string, cwd: string, open: Map<string, SessionEventDTO>, at = Date.now()): SessionEventDTO[] {
   const assistant = output.includes('"type":"assistant"');
-  if (!assistant && !(open.size && output.includes('"type":"user"'))) return [];
-  let event: { type?: string; message?: { content?: unknown } } | null;
+  const notice = output.includes('"subtype":"task_notification"');
+  if (!assistant && !notice && !(open.size && output.includes('"type":"user"'))) return [];
+  let event: { type?: string; subtype?: string; summary?: unknown; skip_transcript?: unknown; message?: { content?: unknown } } | null;
   try {
     event = JSON.parse(output) as typeof event;
   } catch {
     return [];
   }
+  if (event?.type === 'system' && event.subtype === 'task_notification') return typeof event.summary === 'string' && event.skip_transcript !== true ? [cutStep({ kind: 'task', title: event.summary, at })] : [];
   const blocks = Array.isArray(event?.message?.content) ? (event.message.content as Array<Record<string, unknown>>) : [];
   const steps: SessionEventDTO[] = [];
   const said = event?.type === 'assistant';
@@ -242,8 +248,8 @@ function noteLimitsGone(windows: object | undefined) {
 }
 
 export function claudeAbout(output: string): SessionAboutDTO | undefined {
-  if (!output.includes('"subtype":"init"') && !output.includes('"rate_limit_event"') && !(output.includes('"type":"assistant"') && output.includes('"usage"')) && !(output.includes('"type":"result"') && output.includes('"contextWindow"'))) return undefined;
-  let event: { type?: string; subtype?: string; model?: unknown; permissionMode?: unknown; plugins?: unknown; skills?: unknown; mcp_servers?: unknown; slash_commands?: unknown; message?: { usage?: Record<string, unknown> }; modelUsage?: Record<string, { contextWindow?: unknown } | undefined>; rate_limit_info?: { unifiedWindows?: Record<string, { utilization?: unknown; resetsAt?: unknown } | undefined> } } | null;
+  if (!output.includes('"subtype":"init"') && !output.includes('"subtype":"background_tasks_changed"') && !output.includes('"rate_limit_event"') && !(output.includes('"type":"assistant"') && output.includes('"usage"')) && !(output.includes('"type":"result"') && output.includes('"contextWindow"'))) return undefined;
+  let event: { type?: string; subtype?: string; model?: unknown; permissionMode?: unknown; plugins?: unknown; skills?: unknown; mcp_servers?: unknown; slash_commands?: unknown; tasks?: Array<{ description?: unknown; ambient?: unknown }>; message?: { usage?: Record<string, unknown> }; modelUsage?: Record<string, { contextWindow?: unknown } | undefined>; rate_limit_info?: { unifiedWindows?: Record<string, { utilization?: unknown; resetsAt?: unknown } | undefined> } } | null;
   try {
     event = JSON.parse(output) as typeof event;
   } catch {
@@ -256,6 +262,9 @@ export function claudeAbout(output: string): SessionAboutDTO | undefined {
     const commands = [...(list(event.slash_commands) ?? []), ...(skills ?? [])].filter((c): c is string => typeof c === 'string');
     const mode = CLAUDE_MODES[String(event.permissionMode)];
     return { ...(typeof event.model === 'string' && { model: event.model }), ...(mode && { mode }), ...(plugins && { plugins: plugins.length }), ...(skills && { skills: skills.length }), ...(mcp && { mcp }), ...(commands.length && { commands: [...new Set(commands)] }) };
+  }
+  if (event?.type === 'system' && event.subtype === 'background_tasks_changed') {
+    return { tasks: (Array.isArray(event.tasks) ? event.tasks : []).flatMap((t) => (typeof t?.description === 'string' && t.ambient !== true ? [t.description.slice(0, LIMITS.eventTitleLength)] : [])) };
   }
   if (event?.type === 'rate_limit_event') {
     const windows = event.rate_limit_info?.unifiedWindows;
@@ -337,7 +346,14 @@ interface Live {
   turn?: { ask?: Turn['ask']; shot?: Turn['shot']; cwd: string; line: (line: string) => void; fail: (error: Error) => void };
   timer?: NodeJS.Timeout;
   approver?: Awaited<ReturnType<typeof openApprover>>;
+  later?: (note: Later) => void;
+  real: string;
+  tasks?: boolean;
+  unprompted?: { open: Map<string, SessionEventDTO>; over: Promise<void>; done: () => void };
 }
+
+const laterOf = (result: Final): Later =>
+  result.error || !result.answer ? { kind: 'failed', why: result.text.trim().slice(0, 500) || 'Claude stopped without an answer.' } : { kind: 'answer', answer: result.answer };
 
 const claudeHome = () => process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), '.claude');
 
@@ -368,17 +384,51 @@ export function claudeHarness(program: string, dataDir: string): Harness {
 
   const closing = new Set<Promise<void>>();
 
-  function close(live: Live) {
+  function close(live: Live, why = 'I stopped, as you asked.') {
     clearTimeout(live.timer);
     if (lives.get(live.session) === live) lives.delete(live.session);
+    if (live.unprompted) live.later?.({ kind: 'failed', why });
+    live.unprompted?.done();
+    if (live.tasks) live.later?.({ kind: 'about', about: { tasks: [] } });
+    Object.assign(live, { later: undefined, unprompted: undefined, tasks: false });
     live.child.kill();
     const done = Promise.resolve(live.approver?.close()).finally(() => closing.delete(done));
     closing.add(done);
     return done;
   }
 
+  // Claude Code starts a turn of its own when a background task ends or a Monitor sees an event.
+  function heard(live: Live, output: string) {
+    if (output.includes('"subtype":"background_tasks_changed"')) live.tasks = !!claudeAbout(output)?.tasks?.length;
+    const result = claudeResult(output);
+    if (result) console.error(`webchat-usage ${JSON.stringify({ session: live.session, ...claudeUsage(output) })}`);
+    if (live.turn && !result?.unprompted) return live.turn.line(output);
+    if (!live.later) return idle(live);
+    if (!live.unprompted && (output.startsWith('{"type":"stream_event"') || output.startsWith('{"type":"assistant"'))) {
+      let done!: () => void;
+      const over = new Promise<void>((resolve) => (done = resolve));
+      live.unprompted = { open: new Map(), over, done };
+    }
+    for (const event of claudeEvents(output, live.real, live.unprompted?.open ?? new Map())) live.later({ kind: 'event', event });
+    const about = claudeAbout(output);
+    if (about) live.later({ kind: 'about', about });
+    if (result) {
+      live.later(laterOf(result));
+      live.unprompted?.done();
+      live.unprompted = undefined;
+    }
+    idle(live);
+  }
+
+  function idle(live: Live) {
+    clearTimeout(live.timer);
+    const waits = !!live.turn || !!live.unprompted || (!!live.later && !!live.tasks);
+    hold(live.child, waits);
+    if (!waits) live.timer = setTimeout(() => void close(live), CLAUDE_KEEP_MS).unref();
+  }
+
   async function open(t: Turn, schema: Schema, key: string): Promise<Live> {
-    const live = { key, session: t.session } as Live;
+    const live = { key, session: t.session, real: realpathSync(t.cwd) } as Live;
     live.approver = t.ask
       ? await openApprover(approveDir, async (call) => {
           const turn = live.turn;
@@ -397,11 +447,11 @@ export function claudeHarness(program: string, dataDir: string): Harness {
     const child = (live.child = spawn(program, args, { cwd: t.cwd, stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, ...(live.approver && { MCP_TOOL_TIMEOUT: String(TOOL_TIMEOUT_MS) }) } }));
     keep(child);
     child.stdin.on('error', () => undefined);
-    readline.createInterface({ input: child.stdout }).on('line', (output) => live.turn?.line(output)).on('error', () => undefined);
+    readline.createInterface({ input: child.stdout }).on('line', (output) => heard(live, output)).on('error', () => undefined);
     child.on('error', (error) => live.turn?.fail(error));
     child.on('close', (code) => {
       live.turn?.fail(new Error(`the agent exited with code ${code} and no result.`));
-      void close(live);
+      void close(live, 'Claude Code closed on your machine before it answered.');
     });
     return live;
   }
@@ -411,7 +461,6 @@ export function claudeHarness(program: string, dataDir: string): Harness {
       let done = false;
       let talking = !t.talk;
       const open = new Map<string, SessionEventDTO>();
-      const real = t.events ? realpathSync(t.cwd) : t.cwd;
       const block: Parameters<typeof claudeText>[1] = { json: '' };
       let shown = '';
       const dog = watchdog(IDLE_MS, t.quiet ?? new Quiet(), () => finish(new Error(`the agent printed nothing for ${IDLE_MS / 60_000} minutes.`)));
@@ -424,10 +473,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
         t.signal.removeEventListener('abort', onAbort);
         live.turn = undefined;
         if (error) void close(live);
-        else {
-          hold(live.child, false);
-          live.timer = setTimeout(() => void close(live), CLAUDE_KEEP_MS).unref();
-        }
+        else idle(live);
         if (error) reject(error);
         else resolve(answer);
       }
@@ -445,7 +491,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
             if (typeof checked === 'string') return finish(new Error(checked));
             talking = checked === true;
           }
-          if (t.events) for (const step of claudeEvents(output, real, open)) t.events(step);
+          if (t.events) for (const step of claudeEvents(output, live.real, open)) t.events(step);
           const text = t.text && claudeText(output, block);
           if (text !== undefined && text !== shown) t.text!((shown = text));
           if (claudeCompacted(output)) t.compacted?.();
@@ -458,7 +504,6 @@ export function claudeHarness(program: string, dataDir: string): Harness {
             if (said) t.progress!(said);
             return;
           }
-          console.error(`webchat-usage ${JSON.stringify({ session: t.session, ...claudeUsage(output) })}`);
           const problem = result.error || !result.answer ? undefined : fits(t.schema, result.answer);
           if (result.error || !result.answer) finish(new Error(result.text.trim().slice(0, 500) || 'Claude stopped without an answer.'));
           else if (problem) finish(new Error(`Claude’s answer did not fit: ${problem}.`));
@@ -498,6 +543,8 @@ export function claudeHarness(program: string, dataDir: string): Harness {
       await writeSettings();
     },
     async turn(t) {
+      const busy = lives.get(t.session)?.unprompted;
+      if (busy) await Promise.race([busy.over, new Promise((resolve) => t.signal.addEventListener('abort', resolve, { once: true }))]);
       if (t.signal.aborted) throw new Error(CANCELLED);
       t.about?.({ hooks: t.own ? await hookCount(t.cwd) : 0 });
       const schema = mergeSchemas((t.schemas ?? [t.schema]) as Schema[]);
@@ -513,6 +560,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
         await writeSettings();
         lives.set(t.session, (live = await open(t, schema, key)));
       }
+      live.later = t.later;
       return converse(live, t);
     },
     async sessions(cwd) {

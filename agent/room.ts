@@ -11,7 +11,7 @@ import { isRepoName, LIMITS, SKILL_NAME, type LiveDTO, type MessageDTO, type Ses
 import { MODEL_NAME, readAbout, readEfforts, readEvents, readMessage, readTerminalSessions } from '../shared/e2ee.ts';
 import { fits } from './answer.ts';
 import { NO_RUNNER, PrerequisitesMissing, SHA, type Bench, type Folder, type HarnessInfo, type LocalBench, type Permit, type TurnJob } from './bench.ts';
-import { CANCELLED, type Ask, type Reply } from './harness.ts';
+import { CANCELLED, type Ask, type Later, type Reply } from './harness.ts';
 import { SUPPORTED } from './harnesses.ts';
 import type { AgentStatus } from './plugin.ts';
 import { Quiet } from './runner.ts';
@@ -48,6 +48,19 @@ const mismatch = () => new Error('The runner sent something that does not fit, s
 const record = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 const strings = (value: unknown, max: number) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string').slice(0, max) : []);
 const text = (value: unknown, max = 500) => (typeof value === 'string' ? value.slice(0, max) : undefined);
+
+// A closure keeps every variable its scope's closures share alive, so this one is made apart from the turn's.
+const relay = (peer: Peer, session: string) => (note: Later) => peer.notify('later', { session, note });
+
+function readLater(raw: unknown): Later | undefined {
+  const note = record(raw);
+  const [event] = note.kind === 'event' ? readEvents([note.event]) : [];
+  if (event) return { kind: 'event', event };
+  const about = note.kind === 'about' ? readAbout(note.about) : undefined;
+  if (about) return { kind: 'about', about };
+  if (note.kind === 'answer') return { kind: 'answer', answer: note.answer };
+  if (note.kind === 'failed') return { kind: 'failed', why: text(note.why) ?? '' };
+}
 
 class Cap extends Transform {
   private run = 0;
@@ -148,6 +161,7 @@ export class Room {
   private readonly waiting: Array<(signal: AbortSignal) => void> = [];
   private readonly transfers = new Map<string, { file: string; op: 'get' | 'put'; at: number; max: number }>();
   readonly turns = new Map<string, Turn>();
+  readonly laters = new Map<string, (note: Later) => void>();
   readonly bench = new SocketBench(this);
   private handlers?: Handlers;
   private key?: string;
@@ -276,6 +290,8 @@ export class Room {
         if (role === 'runner' && method === 'compacted') this.turns.get(String(id))?.compacted?.();
         const said = record(params).text;
         if (role === 'runner' && method === 'text' && typeof said === 'string') this.turns.get(String(id))?.text?.(said.slice(-LIMITS.messageLength), record(params).thinking === true);
+        const note = role === 'runner' && method === 'later' ? readLater(record(params).note) : undefined;
+        if (note) this.laters.get(String(record(params).session))?.(note);
       },
     });
     socket.once('close', () => {
@@ -475,15 +491,16 @@ export class SocketBench implements Bench {
     await this.call('drop', { scratch });
   }
 
-  async turn(job: TurnJob, { signal, progress, events, about, compacted, text, permit }: Parameters<Bench['turn']>[1]) {
+  async turn(job: TurnJob, { signal, progress, events, about, compacted, text, later, permit }: Parameters<Bench['turn']>[1]) {
     if (signal.aborted) throw new Error(CANCELLED);
     const id = randomUUID();
     const asked = permit?.();
     this.room.turns.set(id, { progress, events, about, compacted, text, permit: asked, uploads: new Map() });
+    if (later) this.room.laters.set(job.session, later);
     const cancel = () => this.room.runner?.peer.notify('cancel', { id });
     signal.addEventListener('abort', cancel, { once: true });
     try {
-      const { answer, applied } = record(await this.call('turn', { ...job, id, asks: !!asked, texts: !!text }));
+      const { answer, applied } = record(await this.call('turn', { ...job, id, asks: !!asked, texts: !!text, later: !!later }));
       const misfit = fits(job.schema, answer);
       const { claudeMd, skills, noAttribution, own } = record(applied);
       if (misfit || typeof claudeMd !== 'boolean' || typeof noAttribution !== 'boolean') throw new Error(`The runner's answer does not fit: ${misfit ?? 'what it loaded'}.`);
@@ -512,6 +529,8 @@ export class SocketBench implements Bench {
 
   async end(session?: string) {
     if (this.room.runner) await this.call('end', { session });
+    if (session) this.room.laters.delete(session);
+    else this.room.laters.clear();
   }
 }
 
@@ -613,7 +632,7 @@ export async function connectRunner({ file, bench, version }: { file: string; be
               }
             : undefined;
           try {
-            return await bench.turn(params as unknown as TurnJob, { signal: controller.signal, progress: (sentence) => peer.notify('progress', { id, sentence }), events: (event) => peer.notify('events', { id, events: [event] }), about: (about) => peer.notify('about', { id, about }), compacted: () => peer.notify('compacted', { id }), ...(params.texts === true && { text: (text: string, thinking?: boolean) => peer.notify('text', { id, text, ...(thinking && { thinking }) }) }), permit });
+            return await bench.turn(params as unknown as TurnJob, { signal: controller.signal, progress: (sentence) => peer.notify('progress', { id, sentence }), events: (event) => peer.notify('events', { id, events: [event] }), about: (about) => peer.notify('about', { id, about }), compacted: () => peer.notify('compacted', { id }), ...(params.texts === true && { text: (text: string, thinking?: boolean) => peer.notify('text', { id, text, ...(thinking && { thinking }) }) }), ...(params.later === true && { later: relay(peer, String(params.session)) }), permit });
           } finally {
             turns.delete(id);
           }
