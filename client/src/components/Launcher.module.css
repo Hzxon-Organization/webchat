@@ -116,6 +116,10 @@
     background: var(--hover);
   }
 
+  .fresh {
+    color: var(--accent);
+  }
+
   .text {
     display: flex;
     flex: 1;
@@ -176,13 +180,5 @@
     font-size: 14px;
     font-variant-numeric: tabular-nums;
     text-align: end;
-  }
-
-  .none {
-    margin: 0;
-    padding: 18px 22px;
-    border-top: 1px solid var(--line);
-    color: var(--muted);
-    font-size: 15px;
   }
 }

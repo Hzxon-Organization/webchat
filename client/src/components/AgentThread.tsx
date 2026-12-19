@@ -61,9 +61,11 @@ export function Box(props: {
   model?: ReactNode;
   pill?: boolean;
   menu?: ReactNode;
+  first?: string;
 }) {
-  const { name, placeholder, onSend, stop, commands, files, onWant, model, pill, attach, menu } = props;
+  const { name, placeholder, onSend, stop, commands, files, onWant, model, pill, attach, menu, first } = props;
   const [text, edit] = useDraft(name);
+  useEffect(() => void (first && edit(first)), []);
   const long = tooLong(text);
   const canSend = props.canSend && !long;
   const input = useRef<HTMLTextAreaElement>(null);
