@@ -44,6 +44,10 @@ function shared(a: string, b: string): string | undefined {
   return undefined;
 }
 
+const CONTRACTS = ['shared/types/', 'server/migrations/', 'shared/e2ee.ts'];
+
+export const contracts = (files: string[]) => files.filter((file) => CONTRACTS.some((path) => shared(path, file)));
+
 export function overlaps(pull: Pull, open: Pull[]): { number: number; files: string[] }[] {
   if (exemptBranch(pull.headRefName)) return [];
   const agreed = named(pull.body ?? '');

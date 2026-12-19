@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, test } from 'node:test';
-import { choiceOf, choosers, overlaps, touches, waitsOn, withAllFiles, withChoice, type Pull } from '../shared/overlap.ts';
+import { choiceOf, choosers, contracts, overlaps, touches, waitsOn, withAllFiles, withChoice, type Pull } from '../shared/overlap.ts';
 
 const pull = (number: number, files: string[], body = '', headRefName = `claude/pr-${number}`): Pull => ({
   number,
@@ -88,6 +88,11 @@ describe('the overlap check in scripts/overlap.ts (D-128)', () => {
     assert.equal(choiceOf([word(4, 1, 'Overlap with K-12: fold')], owners, 'K-12', 5), undefined, 'a line from before the wait does not count');
     assert.equal(choiceOf([word(9, 1, 'Overlap with K-9: fold')], owners, 'K-12', 5), undefined, 'a line for another card does not count');
     assert.equal(choiceOf([word(9, 1, 'Overlap with K-12: wait\nOverlap with K-12: fold')], owners, 'K-12', 5), 'fold', 'the last line of a word, which an edit adds under the ones before');
+  });
+
+  test('only a type, a migration or the signed fields count as a contract (D-255)', () => {
+    assert.deepEqual(contracts(['shared/types/runs.ts', 'server/migrations/042_x.sql', 'shared/e2ee.ts', 'shared/overlap.ts', 'server/db.ts']), ['shared/types/runs.ts', 'server/migrations/042_x.sql', 'shared/e2ee.ts']);
+    assert.deepEqual(contracts(['shared/']), ['shared/'], 'a Touches folder that holds a contract counts');
   });
 
   test("a card owner's button writes one choice line, which the agent reads (R-049)", () => {
