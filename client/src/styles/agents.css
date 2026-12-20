@@ -1228,8 +1228,23 @@
 }
 
 @media (hover: none) {
-  .qhint {
+  .qkeys {
     display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .qcard {
+    gap: 8px;
+    padding: 10px;
+  }
+
+  .qopts {
+    gap: 4px;
+  }
+
+  .qopt {
+    padding: 7px 10px;
   }
 }
 

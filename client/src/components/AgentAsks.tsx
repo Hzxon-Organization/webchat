@@ -174,7 +174,7 @@ export function QuestionCard<T extends string>({
         <b>Question</b>
         <span>Your agent waits for your answer</span>
         <span className="qgap" />
-        <span>{days === undefined ? 'Or write your own below' : `Ends in ${days} ${days === 1 ? 'day' : 'days'}`}</span>
+        <span className="qkeys">Press {keys.slice(0, -1).join(', ')} or {keys.at(-1)} to choose</span>
       </div>
       {text && <p className="qtext">{text}</p>}
       <div className="qopts" role="radiogroup" aria-label="Your answer">
@@ -197,7 +197,7 @@ export function QuestionCard<T extends string>({
         ))}
       </div>
       <div className="qfoot">
-        <span className="qhint">Press {keys.slice(0, -1).join(', ')} or {keys.at(-1)} to choose</span>
+        <span className="qhint">{days === undefined ? 'Or write your own below' : `Ends in ${days} ${days === 1 ? 'day' : 'days'}`}</span>
         <span className="qgap" />
         <button type="button" className="btn btn-ghost" onClick={() => setSkipped(true)}>
           Skip
