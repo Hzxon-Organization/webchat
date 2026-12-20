@@ -162,6 +162,8 @@ export function AgentDraft({
   }
 
   const kind = KIND_NAMES[draft.kind];
+  const request = thread.messages[0]!.run;
+  const foundIn = message.run?.kind === 'draft' && request?.kind === 'request' ? request.card : undefined;
   const label = change
     ? `Update ${change.card}`
     : projectId === null || cards === null
@@ -176,7 +178,9 @@ export function AgentDraft({
 
   return (
     <div className="agents-draft">
-      <p className="agents-draft-head">{change ? `A change to ${change.card}` : `A new ${kind} for the board`}</p>
+      <p className="agents-draft-head">
+        {change ? `A change to ${change.card}` : foundIn ? `Found during ${foundIn}: a new ${kind} for the board` : `A new ${kind} for the board`}
+      </p>
       <strong className={marked(current?.title !== draft.title)}>
         {change ? `${change.card}: ${draft.title}` : draft.title}
       </strong>
