@@ -300,6 +300,33 @@ function PullMark({ pull }: { pull: { number: number; state: 'draft' | 'ready' |
 
 type Spaces = ReturnType<typeof useWorkspaces>;
 
+const FOLDS = { done: true, working: true, settled: false };
+type FoldGroup = keyof typeof FOLDS;
+const foldKey = (group: FoldGroup) => `webchat.agentsFold.${group}`;
+
+function savedFolds() {
+  const folds = { ...FOLDS };
+  try {
+    for (const group of Object.keys(FOLDS) as FoldGroup[]) {
+      const saved = localStorage.getItem(foldKey(group));
+      if (saved) folds[group] = saved === 'open';
+    }
+  } catch {
+    // A private window keeps no folds.
+  }
+  return folds;
+}
+
+function FoldHeader({ name, count, open, onClick }: { name: string; count: number; open: boolean; onClick: () => void }) {
+  return (
+    <button type="button" className={`agents-side-h ${styles.fold}`} aria-expanded={open} onClick={onClick}>
+      <span>{name}</span>
+      {count}
+      <DownIcon width={14} height={14} />
+    </button>
+  );
+}
+
 function AgentsSidebar({
   threads: all,
   spaces,
@@ -346,7 +373,16 @@ function AgentsSidebar({
     const group = threadGroup(t, pullOf(t)?.state === 'merged');
     groups[group].push(t);
   }
-  const [settledOpen, setSettledOpen] = useState(false);
+  const [folds, setFolds] = useState(savedFolds);
+  const fold = (group: FoldGroup) => {
+    const open = !folds[group];
+    setFolds({ ...folds, [group]: open });
+    try {
+      localStorage.setItem(foldKey(group), open ? 'open' : 'closed');
+    } catch {
+      // A private window keeps no folds.
+    }
+  };
   const [swiped, setSwiped] = useState<string | null>(null);
   const touch = useRef({ x: 0, y: 0 });
 
@@ -497,16 +533,20 @@ function AgentsSidebar({
         </button>
         {groups.waiting.length + groups.done.length > 0 && (
           <>
-            <h3 className="agents-side-h">Done</h3>
-            {groups.waiting.map((t) => row(t, <AskIcon />, <span className="agents-row-end is-warn">{THREAD_STATE[t.state].label}</span>, true))}
-            {/* An answer needs no word; a draft or a failure says which it is, unless its pull request's mark does. */}
-            {groups.done.map((t) => row(t, undefined, t.state !== 'answered' && !pullOf(t) ? <span className="agents-row-end">{THREAD_STATE[t.state].label}</span> : undefined, true))}
+            <FoldHeader name="Done" count={groups.waiting.length + groups.done.length} open={folds.done || !!q} onClick={() => fold('done')} />
+            {(folds.done || q) && (
+              <>
+                {groups.waiting.map((t) => row(t, <AskIcon />, <span className="agents-row-end is-warn">{THREAD_STATE[t.state].label}</span>, true))}
+                {/* An answer needs no word; a draft or a failure says which it is, unless its pull request's mark does. */}
+                {groups.done.map((t) => row(t, undefined, t.state !== 'answered' && !pullOf(t) ? <span className="agents-row-end">{THREAD_STATE[t.state].label}</span> : undefined, true))}
+              </>
+            )}
           </>
         )}
         {groups.working.length > 0 && (
           <>
-            <h3 className="agents-side-h">Working</h3>
-            {groups.working.map((t) => row(t))}
+            <FoldHeader name="Working" count={groups.working.length} open={folds.working || !!q} onClick={() => fold('working')} />
+            {(folds.working || q) && groups.working.map((t) => row(t))}
           </>
         )}
         {/* A chat loads its newest page first, so older conversations wait for a tap. */}
@@ -517,12 +557,8 @@ function AgentsSidebar({
         )}
         {groups.settled.length > 0 && (
           <div className={styles.settledGroup}>
-            <button type="button" className={`agents-side-h ${styles.settled}`} aria-expanded={settledOpen || !!q} onClick={() => setSettledOpen(!settledOpen)}>
-              <span>Settled</span>
-              {groups.settled.length}
-              <DownIcon width={14} height={14} />
-            </button>
-            {(settledOpen || q) && groups.settled.map((t) => row(t, undefined, undefined, false))}
+            <FoldHeader name="Settled" count={groups.settled.length} open={folds.settled || !!q} onClick={() => fold('settled')} />
+            {(folds.settled || q) && groups.settled.map((t) => row(t, undefined, undefined, false))}
           </div>
         )}
       </div>
