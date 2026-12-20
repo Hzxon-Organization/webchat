@@ -36,7 +36,7 @@ export function useFollow(scroller: RefObject<HTMLElement | null>, resetKey: unk
   return { stick, away, jump };
 }
 
-/** A round button at the scroller's bottom right. `above` puts it over a sticky footer inside the scroller. */
+/** A round button at the scroller's bottom center. `above` puts it over a sticky footer inside the scroller. */
 export function JumpToNewest({ shown, onJump, above }: { shown: boolean; onJump: () => void; above?: boolean }) {
   if (!shown) return null;
   return (

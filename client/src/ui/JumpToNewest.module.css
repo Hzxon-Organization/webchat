@@ -14,13 +14,14 @@
   .above {
     --gap: 4px;
     position: absolute;
-    inset-inline-end: 0;
+    inset-inline: 0;
     bottom: 100%;
   }
 
   .button.button {
     position: absolute;
-    inset-inline-end: 0;
+    left: 50%;
+    translate: -50% 0;
     bottom: var(--gap);
     border-radius: 50%;
     background: var(--panel);
