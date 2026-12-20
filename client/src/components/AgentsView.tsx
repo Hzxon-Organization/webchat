@@ -108,7 +108,7 @@ export function AgentsView() {
         chats={chats}
         agents={agents}
         selected={thread?.root ?? (brief ? '' : 'new')}
-        panes={grid?.panes}
+        panes={wide ? grid?.panes : undefined}
         wide={wide}
         onNew={(at) => actions.startSession(at)}
         onConnect={() => setDialog('connect')}
@@ -426,7 +426,7 @@ function AgentsSidebar({
             </span>
           )}
         </div>
-        {wide && (
+        {wide && agents.length > 0 && (
           <Menu placement="below-end" renderTrigger={(trigger) => <IconButton {...trigger} variant="ghost" label="Panes" icon={<GridIcon width={18} height={18} />} />}>
             {([1, 2, 4] as const).map((count) => (
               <MenuItem key={count} label={PANES[count]} checked={(panes?.length ?? 1) === count} onClick={() => actions.setPanes(count)} />
