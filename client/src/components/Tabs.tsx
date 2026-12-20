@@ -7,7 +7,7 @@ import { actions, generalOf, store, unreadOf, useAppState } from '../store';
 import { follow, newTab, step, tabKey, type Tab } from '../tabs';
 import { IconButton } from '../ui/IconButton';
 import { Menu, MenuItem } from '../ui/Menu';
-import { BotIcon, CloseIcon, DownIcon, PlusIcon } from './icons';
+import { BotIcon, CloseIcon, DownIcon, GridIcon, PlusIcon } from './icons';
 import { ProjectTile } from './Avatar';
 import { Launcher, type Open, type Picked } from './Launcher';
 import styles from './Tabs.module.css';
@@ -21,7 +21,8 @@ export function showRoute(route: Route | null) {
   else if (route?.kind === 'github' && s.projects[route.id]) actions.setGithubOpen(route.id);
   else if (route?.kind === 'agents') {
     actions.setTab('chats');
-    actions.setAgentsOpen(true, route.thread);
+    if (route.grid) actions.showGrid(route.grid);
+    else actions.setAgentsOpen(true, route.thread);
   } else actions.closePanes();
 }
 
@@ -215,6 +216,7 @@ export function TabStrip() {
   const keys = list.map((t) => tabKey(state, t.route));
   const label = (route: Route, key: string) => {
     if (route.kind === 'agents') {
+      if (route.grid) return { name: route.grid.panes.filter(Boolean).map((root) => codes?.get(root) ?? 'Session').join(' · ') || 'Sessions', grid: true };
       if (!route.thread) return { name: 'New session', fresh: true };
       const thread = threads.find((t) => t.root === route.thread);
       const tone = thread && THREAD_STATE[thread.state].tone;
@@ -233,7 +235,7 @@ export function TabStrip() {
         {list.map((tab, at) => {
           const key = keys[at];
           if (!key) return null;
-          const { name, view, project, working, fresh, dot, state: said } = label(tab.route, key);
+          const { name, view, project, working, fresh, grid, dot, state: said } = label(tab.route, key);
           return (
             <div
               key={key}
@@ -257,7 +259,7 @@ export function TabStrip() {
                 onAuxClick={(event) => event.button === 1 && close(at)}
               >
                 <span className={styles.icon}>
-                  {project ? <ProjectTile project={project} size={16} /> : working ? <span className={styles.spinner} /> : fresh ? <PlusIcon width={15} height={15} /> : <BotIcon width={15} height={15} />}
+                  {project ? <ProjectTile project={project} size={16} /> : working ? <span className={styles.spinner} /> : fresh ? <PlusIcon width={15} height={15} /> : grid ? <GridIcon width={15} height={15} /> : <BotIcon width={15} height={15} />}
                   {dot && <span className={`${styles.dot} ${dot}`} role="img" aria-label={said} />}
                 </span>
                 <span className={styles.name}>

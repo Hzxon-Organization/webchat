@@ -3757,3 +3757,18 @@ through the agent's `merged` report, as a merge on GitHub does. Without those wo
 marks ready or merges. Why: one click sent the owner to GitHub or the details pane. Cost: a model
 reads the words, so a misread could merge. Where ready queues a merge (D-205), asking is the go.
 Instead of: an answer field the keyholder acts on, which every harness's answer schema would need.
+
+### D-258: The Coding agents pane shows up to four sessions in a grid
+
+Status: Accepted 2026-12-20 in #635, for R-127. It changes D-241.
+
+On a window at least 1100 px wide, the Panes menu in the agents sidebar shows one session, two side
+by side or four in a grid. Each pane is the one `AgentThread` with its own head. A click or focus in
+a pane focuses it, and `agentThread` is the focused pane's session, so everything that reads it
+follows the focus. A click on a session in the sidebar opens it in the focused pane, or focuses the
+pane that shows it; Cmd-click still takes it to a tab. A numbered question takes keys only in the
+focused pane. The grid's hash is `#/grid/<id>/<focus>/<panes>`. Its tab key is `session:grid:<id>`,
+so a session's tab becomes the grid it starts, and Back walks the grid's own changes. A narrower
+window shows the focused pane alone. Why: the owner watches several sessions at once. Cost: four
+threads render on every check-in, and a pane of about 575 × 427 px shows only a session's end.
+Instead of: each pane in a tab of its own, which would make a focus change jump between tabs.

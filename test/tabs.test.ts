@@ -69,6 +69,16 @@ describe('Tabs of the desktop app in client/src/tabs.ts (R-113)', () => {
     assert.deepEqual(routes(follow([tab(general), tab(ask)], 1, session, keyOf)), [general, session]);
     assert.deepEqual(routes(follow([tab(general)], 0, ask, keyOf)), [general, ask]);
   });
+
+  test("a session's tab becomes the grid it starts, and the grid keeps its tab while its panes change (R-127)", () => {
+    const grid = (panes: string[], focus = 0) => ({ kind: 'agents', thread: panes[focus] || null, grid: { id: 'g', panes, focus } });
+    assert.equal(keyOf(grid(['s1', ''])), 'session:grid:g');
+    const started = follow([tab(general), tab(session)], 1, grid(['s1', '']), keyOf);
+    assert.deepEqual(routes(started), [general, grid(['s1', ''])]);
+    const filled = follow(started, 1, grid(['s1', 's2'], 1), keyOf);
+    assert.deepEqual(routes(filled), [general, grid(['s1', 's2'], 1)]);
+    assert.deepEqual(filled[1].back, [grid(['s1', ''])]);
+  });
 });
 
 describe('What the launcher offers, in client/src/tabs.ts (R-114)', () => {
