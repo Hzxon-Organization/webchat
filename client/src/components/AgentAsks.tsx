@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { HARNESS_WARNING, type AskDTO } from '../../../shared/types';
 import { useAgentChats } from '../agents';
 import { answerAsk } from '../chat';
@@ -7,6 +7,9 @@ import { Banner } from '../ui/Banner';
 import styles from './Agents.module.css';
 
 const FRESH_MS = 10 * 60_000;
+
+/** False in a pane of the grid that lacks focus, whose question then leaves the number keys to the focused one (R-127). */
+export const PaneFocus = createContext(true);
 
 type Shown =
   | { key: string; chat: number; note: string }
@@ -140,8 +143,9 @@ export function QuestionCard<T extends string>({
 }) {
   const [picked, setPicked] = useState<T>();
   const [skipped, setSkipped] = useState(false);
+  const focused = useContext(PaneFocus);
   useEffect(() => {
-    if (answered || skipped || isDisabled) return;
+    if (answered || skipped || isDisabled || !focused) return;
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
       if (target.closest('textarea, input') || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -150,7 +154,7 @@ export function QuestionCard<T extends string>({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [answered, skipped, isDisabled, options]);
+  }, [answered, skipped, isDisabled, options, focused]);
   if (skipped) return null;
   if (answered)
     return (

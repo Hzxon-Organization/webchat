@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import type { BarkDTO, GithubDTO, LiveDTO, ProjectDTO, SessionEventDTO, UserDTO } from '../../shared/types';
 import type { ChatConversation, ChatDoc, ChatMessage } from './e2ee/keyring';
 import type { PushState } from './push';
+import { formatRoute, routeOf, type Grid } from './route';
 
 export interface Toast {
   id: number;
@@ -56,6 +57,7 @@ export interface State {
   docsSeen: Record<string, number>;
   agentsOpen: boolean;
   agentThread: string | null;
+  agentGrid: Grid | null;
   agentBrief: { projectId: number; docId: string; section: string } | null;
   agentStart: (Start & { send?: string; n: number }) | null;
   newCard: { projectId: number; kind: 'R' | 'K' | 'D'; session: string } | null;
@@ -92,6 +94,7 @@ const initialState: State = {
   docsSeen: {},
   agentsOpen: false,
   agentThread: null,
+  agentGrid: null,
   agentBrief: null,
   agentStart: null,
   newCard: null,
@@ -193,7 +196,7 @@ export type Start = { project?: number; repo?: string; agent?: number };
 
 let starts = 0;
 
-const show = (s: State, pane: Partial<State>): State => ({ ...s, activeId: null, githubOpen: null, docOpen: null, boardOpen: null, agentsOpen: false, ...pane });
+const show = (s: State, pane: Partial<State>): State => ({ ...s, activeId: null, githubOpen: null, docOpen: null, boardOpen: null, agentsOpen: false, agentGrid: null, ...pane });
 
 function editChats(update: (current: State) => State) {
   localEdits++;
@@ -397,6 +400,35 @@ export const actions = {
   setAgentsOpen: (open: boolean, agentThread: string | null = null) =>
     store.set((s) => (open ? show(s, { agentsOpen: true, agentThread, agentBrief: null, agentStart: null }) : { ...s, agentsOpen: false })),
 
+  /** The focused pane's session is the open one, so everything that reads `agentThread` follows the focus (R-127). */
+  showGrid: (grid: Grid) =>
+    store.set((s) => show(s, { agentsOpen: true, agentGrid: grid, agentThread: grid.panes[grid.focus] || null, agentBrief: null, agentStart: null })),
+
+  /** The open session takes the first pane and the grid's other sessions the next ones. */
+  setPanes: (count: 1 | 2 | 4) => {
+    const { agentGrid: grid, agentThread: open } = store.get();
+    if (count === 1) {
+      actions.setAgentsOpen(true, open);
+      return;
+    }
+    const panes = [open ?? '', ...(grid?.panes.filter((p) => p && p !== open) ?? []), ...Array<string>(count).fill('')].slice(0, count);
+    actions.showGrid({ id: grid?.id ?? Date.now().toString(36), panes, focus: 0 });
+  },
+
+  /** Opens a session alone, or in a grid focuses the pane that shows it or opens it in the focused pane. */
+  openSession: (root: string) => {
+    const grid = store.get().agentGrid;
+    const at = grid?.panes.indexOf(root) ?? -1;
+    if (!grid) actions.setAgentsOpen(true, root);
+    else if (at >= 0) actions.focusPane(at);
+    else actions.showGrid({ ...grid, panes: grid.panes.map((p, i) => (i === grid.focus ? root : p)) });
+  },
+
+  focusPane: (focus: number) => {
+    const grid = store.get().agentGrid!;
+    if (grid.focus !== focus) actions.showGrid({ ...grid, focus });
+  },
+
   openBrief: (agentBrief: NonNullable<State['agentBrief']>) => store.set((s) => show(s, { agentsOpen: true, agentThread: null, agentBrief, agentStart: null })),
 
   startSession: (start: Start = {}, send?: string) =>
@@ -454,6 +486,7 @@ export function reloadPath(state: State): string {
   if (state.docOpen) return `/?doc=${state.docOpen}`;
   if (state.boardOpen !== null)
     return `/?board=${state.boardOpen}${state.boardCard ? `&card=${encodeURIComponent(state.boardCard)}` : ''}`;
+  if (state.agentsOpen && state.agentGrid) return `/${formatRoute(routeOf(state))}`;
   if (state.agentsOpen) return `/?agents=${encodeURIComponent(state.agentThread ?? '')}`;
   return state.activeId === null ? '/' : `/?chat=${state.activeId}`;
 }

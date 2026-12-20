@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { asksAnywhere, listsSessions, takesFiles, TERMINAL, type UserDTO } from '../../../shared/types';
 import {
   asleep,
@@ -30,13 +30,14 @@ import { useLinkedRepos } from '../linkedRepos';
 import { actions, useAppState, type Start } from '../store';
 import { Banner } from '../ui/Banner';
 import { IconButton } from '../ui/IconButton';
-import { BackIcon, CheckIcon, CloseIcon, ResetIcon, FolderIcon, NewChatIcon, PanelRightIcon, PlusIcon, SearchIcon, UsersIcon, DownIcon, BoardIcon } from './icons';
+import { Menu, MenuItem } from '../ui/Menu';
+import { BackIcon, CheckIcon, CloseIcon, ResetIcon, FolderIcon, NewChatIcon, PanelRightIcon, PlusIcon, SearchIcon, UsersIcon, DownIcon, BoardIcon, GridIcon } from './icons';
 import styles from './Agents.module.css';
 import { AgentBrief } from './AgentBrief';
 import { Avatar, ProjectTile } from './Avatar';
 import { pickInTabs } from './Tabs';
 import { AgentDialog } from './AgentDialog';
-import { AgentAsks } from './AgentAsks';
+import { AgentAsks, PaneFocus } from './AgentAsks';
 import { AgentSetup } from './AgentSetup';
 import { AgentThread, Box, BranchIcon, useFileList } from './AgentThread';
 import { SessionCard } from './SessionCard';
@@ -46,11 +47,27 @@ import { NewProject } from './NewProject';
 import { MachinePick, ModelButton, useStartPick } from './HarnessPicker';
 import { Popover, SetupButton } from './SessionControls';
 
+const PANES = { 1: 'One session', 2: 'Two side by side', 4: 'Four in a grid' };
+
+const wideQuery = matchMedia('(min-width: 1100px)');
+const useWide = () =>
+  useSyncExternalStore(
+    (change) => {
+      wideQuery.addEventListener('change', change);
+      return () => wideQuery.removeEventListener('change', change);
+    },
+    () => wideQuery.matches,
+  );
+
+const back = () => actions.setAgentsOpen(true);
+
 export function AgentsView() {
   const conversations = useAppState((s) => s.conversations);
   const users = useAppState((s) => s.users);
   const meId = useAppState((s) => s.me?.id);
   const open = useAppState((s) => s.agentThread);
+  const grid = useAppState((s) => s.agentGrid);
+  const wide = useWide();
   const brief = useAppState((s) => s.agentBrief);
   const { chats, threads } = useAgentThreads();
   const agents = useMemo(() => ownAgents(users, meId), [users, meId]);
@@ -59,23 +76,16 @@ export function AgentsView() {
   const [dialog, setDialog] = useState<'connect' | 'settings' | null>(null);
   const begun = useAppState((s) => s.agentStart);
   const agentOf = (t: Thread) => agents.find((a) => conversations[t.conversationId]?.members.some((m) => m.userId === a.id));
-  const seatOf = (t: Thread) => {
-    const agent = agentOf(t);
-    return agent && seatFor(agent, t.repo);
-  };
 
   const ids = chats.map((c) => c.id).join();
   useEffect(() => {
     for (const id of ids.split(',').filter(Boolean)) void loadChat(Number(id));
   }, [ids]);
 
-  const back = () => actions.setAgentsOpen(true);
-  const shown = thread ? 'thread' : brief ? 'brief' : begun ? 'new' : null;
+  const gridded = grid && wide;
+  const shown = thread || gridded ? 'thread' : brief ? 'brief' : begun ? 'new' : null;
   const [width, setWidth] = useState(300);
-  const docs = useAppState((s) => s.docs);
-  const card = thread?.kind === 'card' ? threadCard(thread, docs, conversations) : undefined;
-  const [railFor, setRailFor] = useState<string>();
-  const rail = !!thread && railFor === thread.root;
+  const pane = (t: Thread) => <SessionPane key={t.root} thread={t} agent={agentOf(t)} spaces={spaces} />;
   const resize = (w: number) => setWidth(Math.max(220, Math.min(480, w)));
   const drag = (e: React.PointerEvent) => {
     e.preventDefault();
@@ -98,6 +108,8 @@ export function AgentsView() {
         chats={chats}
         agents={agents}
         selected={thread?.root ?? (brief ? '' : 'new')}
+        panes={grid?.panes}
+        wide={wide}
         onNew={(at) => actions.startSession(at)}
         onConnect={() => setDialog('connect')}
         onSettings={() => setDialog('settings')}
@@ -121,32 +133,27 @@ export function AgentsView() {
         }}
       />
       <div className="agents-main">
-        {thread ? (
-          <>
-            <ThreadHead
-              thread={thread}
-              agent={agentOf(thread)}
-              space={folderOf(projectsOf(spaces), thread.workspace)?.title}
-              onBack={back}
-              card={card}
-              rail={rail}
-              onRail={() => setRailFor(rail ? undefined : thread.root)}
-            />
-            <AgentThread
-              key={thread.root}
-              thread={thread}
-              rail={
-                rail && (
-                  <>
-                    {card && <SessionCard docId={card.docId} section={card.section} onOpen={() => actions.setBoardOpen(card.projectId, card.section)} />}
-                    <SessionDetails thread={thread} folder={spaces.find((s) => s.id === thread.workspace)?.folder} machine={agentOf(thread)?.displayName} />
-                  </>
-                )
-              }
-              seat={seatOf(thread)}
-              agentId={conversations[thread.conversationId]?.members.find((m) => m.userId !== meId)?.userId ?? 0}
-            />
-          </>
+        {gridded ? (
+          <div className={styles.grid}>
+            {grid.panes.map((root, at) => {
+              const t = threads.find((x) => x.root === root);
+              return (
+                <PaneFocus.Provider key={at} value={at === grid.focus}>
+                  <section
+                    className={styles.pane}
+                    aria-label={`Pane ${at + 1}`}
+                    data-focused={at === grid.focus || undefined}
+                    onPointerDown={() => actions.focusPane(at)}
+                    onFocus={() => actions.focusPane(at)}
+                  >
+                    {t ? pane(t) : <p className="agents-empty">Pick a session from the list.</p>}
+                  </section>
+                </PaneFocus.Provider>
+              );
+            })}
+          </div>
+        ) : thread ? (
+          pane(thread)
         ) : brief ? (
           <>
             <header className="agents-head">
@@ -177,6 +184,40 @@ export function AgentsView() {
     </section>
   );
 }
+
+const SessionPane = memo(function SessionPane({ thread, agent, spaces }: { thread: Thread; agent: UserDTO | undefined; spaces: Spaces }) {
+  const meId = useAppState((s) => s.me?.id);
+  const docs = useAppState((s) => s.docs);
+  const conversations = useAppState((s) => s.conversations);
+  const [rail, setRail] = useState(false);
+  const card = thread.kind === 'card' ? threadCard(thread, docs, conversations) : undefined;
+  return (
+    <>
+      <ThreadHead
+        thread={thread}
+        agent={agent}
+        space={folderOf(projectsOf(spaces), thread.workspace)?.title}
+        onBack={back}
+        card={card}
+        rail={rail}
+        onRail={() => setRail(!rail)}
+      />
+      <AgentThread
+        thread={thread}
+        rail={
+          rail && (
+            <>
+              {card && <SessionCard docId={card.docId} section={card.section} onOpen={() => actions.setBoardOpen(card.projectId, card.section)} />}
+              <SessionDetails thread={thread} folder={spaces.find((s) => s.id === thread.workspace)?.folder} machine={agent?.displayName} />
+            </>
+          )
+        }
+        seat={agent && seatFor(agent, thread.repo)}
+        agentId={conversations[thread.conversationId]?.members.find((m) => m.userId !== meId)?.userId ?? 0}
+      />
+    </>
+  );
+});
 
 function ThreadHead({
   thread,
@@ -265,6 +306,8 @@ function AgentsSidebar({
   chats,
   agents,
   selected,
+  panes,
+  wide,
   onNew,
   onConnect,
   onSettings,
@@ -274,6 +317,8 @@ function AgentsSidebar({
   chats: ChatConversation[];
   agents: UserDTO[];
   selected: string;
+  panes: string[] | undefined;
+  wide: boolean;
   onNew: (at?: Start) => void;
   onConnect: () => void;
   onSettings: () => void;
@@ -317,6 +362,7 @@ function AgentsSidebar({
 
   const row = (t: Thread, start?: ReactNode, end?: ReactNode, settle?: boolean) => {
     const pull = pullOf(t);
+    const pane = panes?.indexOf(t.root) ?? -1;
     const home = homes.get(t.root)!;
     const team = home.startsWith('t:') ? projects[Number(home.slice(2))] : undefined;
     const folder = home.startsWith('f:') ? folderProjects.find((w) => `f:${w.id}` === home) : undefined;
@@ -326,7 +372,7 @@ function AgentsSidebar({
         type="button"
         className="agents-row"
         aria-current={selected === t.root || undefined}
-        onClick={(event) => pickInTabs({ kind: 'agents', thread: t.root }, event) || actions.setAgentsOpen(true, t.root)}
+        onClick={(event) => ((!panes || event.metaKey || event.ctrlKey) && pickInTabs({ kind: 'agents', thread: t.root }, event)) || actions.openSession(t.root)}
       >
         {start ?? (team ? <ProjectTile project={team} size={18} /> : folder && <FolderIcon width={18} height={18} />)}
         <span className="agents-row-title" title={team?.name ?? folder?.title}>
@@ -334,6 +380,11 @@ function AgentsSidebar({
           {threadTitle(t)}
         </span>
         {end ?? (pull && <PullMark pull={pull} />)}
+        {pane >= 0 && (
+          <span className={styles.paneMark} title={`In pane ${pane + 1}`}>
+            {pane + 1}
+          </span>
+        )}
       </button>
     );
     if (settle === undefined) return button;
@@ -375,6 +426,13 @@ function AgentsSidebar({
             </span>
           )}
         </div>
+        {wide && (
+          <Menu placement="below-end" renderTrigger={(trigger) => <IconButton {...trigger} variant="ghost" label="Panes" icon={<GridIcon width={18} height={18} />} />}>
+            {([1, 2, 4] as const).map((count) => (
+              <MenuItem key={count} label={PANES[count]} checked={(panes?.length ?? 1) === count} onClick={() => actions.setPanes(count)} />
+            ))}
+          </Menu>
+        )}
         <IconButton
           variant="ghost"
           label="Search chats"

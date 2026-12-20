@@ -78,6 +78,13 @@ export const PanelLeftIcon = (p: IconProps) => (
   </Icon>
 );
 
+export const GridIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <rect x="3" y="3" width="18" height="18" rx="2" />
+    <path d="M12 3v18M3 12h18" />
+  </Icon>
+);
+
 export const PanelRightIcon = (p: IconProps) => (
   <Icon {...p}>
     <rect x="3" y="3" width="18" height="18" rx="2" />

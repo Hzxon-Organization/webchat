@@ -54,6 +54,43 @@ describe('The address a reload after a deploy opens, in client/src/store.ts (D-0
   });
 });
 
+describe('The grid of sessions, in client/src/store.ts (R-127)', () => {
+  beforeEach(() => actions.reset());
+  const grid = () => store.get().agentGrid;
+
+  test('the open session takes the first pane, a click fills the focused pane, and one already shown takes focus', () => {
+    actions.setAgentsOpen(true, 'a');
+    actions.setPanes(2);
+    assert.deepEqual(grid().panes, ['a', '']);
+    actions.focusPane(1);
+    assert.equal(store.get().agentThread, null);
+    actions.openSession('b');
+    assert.deepEqual([grid().panes, grid().focus, store.get().agentThread], [['a', 'b'], 1, 'b']);
+    actions.openSession('a');
+    assert.deepEqual([grid().panes, grid().focus, store.get().agentThread], [['a', 'b'], 0, 'a']);
+  });
+
+  test('a new layout keeps the focused session first and the grid its id; one pane leaves the grid', () => {
+    actions.setAgentsOpen(true, 'a');
+    actions.setPanes(4);
+    const id = grid().id;
+    actions.focusPane(2);
+    actions.openSession('c');
+    actions.setPanes(2);
+    assert.deepEqual([grid().id, grid().panes, grid().focus], [id, ['c', 'a'], 0]);
+    actions.setPanes(1);
+    assert.deepEqual([grid(), store.get().agentThread], [null, 'c']);
+  });
+
+  test('another view leaves the grid, and a reload brings it back by its hash', () => {
+    actions.setAgentsOpen(true, 'a');
+    actions.setPanes(2);
+    assert.equal(reloadPath(store.get()), `/#/grid/${grid().id}/0/a/`);
+    actions.setBoardOpen(3);
+    assert.equal(grid(), null);
+  });
+});
+
 describe('The sidebar tab, in client/src/store.ts (K-62)', () => {
   beforeEach(() => actions.reset());
 
