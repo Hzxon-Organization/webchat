@@ -3593,18 +3593,19 @@ the owner's projects share one. Why: the owner remembers a session, and finds it
 Cost: no code shows until the history is in, and older sessions count by order, so theirs move when
 an older one goes. Instead of: a counter on the server, which would see when each session starts.
 
-### D-247: The agents sidebar lists Done first, with waiting sessions at its top
+### D-247: The agents sidebar lists Done first, with waiting sessions at its top, and folds each group
 
-Status: Accepted 2026-12-20 in #613, for R-6. It supersedes D-219's order.
+Status: Accepted 2026-12-20 in #613, for R-6, and changed in #638, for R-10. It supersedes D-219's order.
 
 The Coding agents sidebar shows every session of every team and folder project, in Done, Working,
 then Settled. Done opens with the sessions that wait for the owner, with the warning icon and their
 state label, then answers, drafts, failures and stops. `threadGroup` in `client/src/agents.ts` still
-returns `waiting` apart; only `AgentsView` joins it to Done. Settled folds into one line with its
-count, and a search looks everywhere. The rest of D-219 holds: the box picks the team, the gear menu
-holds Connect agent, Agent settings and New project, and there is no bell. Why: what waits for the
-owner and what just finished are the sessions they open first. Cost: Done has no heading of its own
-for waiting sessions, so only the icon and label tell them apart.
+returns `waiting` apart; only `AgentsView` joins it to Done. Each group folds into one line with its
+name and count: Done counts every session in it. Done and Working start open, Settled closed, and
+the browser keeps each choice in `localStorage` as `webchat.agentsFold.<group>`. A search shows every
+group's rows and leaves what was saved alone. The rest of D-219 holds: the box picks the team, the
+gear menu holds Connect agent, Agent settings and New project, and there is no bell. Why: a long
+group should not push the rest away. Cost: a folded Done hides the waiting sessions behind its count.
 Instead of: merging the groups in `threadGroup`, which tests and other callers read apart.
 
 ### D-248: A session's Claude Code outlives its answer while background tasks run

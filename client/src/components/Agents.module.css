@@ -52,7 +52,7 @@
     margin-top: auto;
   }
 
-  .settled {
+  .fold {
     display: flex;
     align-items: center;
     gap: 6px;
@@ -111,11 +111,11 @@
     }
   }
 
-  .settled > span {
+  .fold > span {
     flex: 1;
   }
 
-  .settled[aria-expanded='false'] > svg {
+  .fold[aria-expanded='false'] > svg {
     transform: rotate(-90deg);
   }
 
