@@ -1,0 +1,35 @@
+@layer app {
+  .anchor,
+  .above {
+    --gap: 12px;
+    z-index: 2;
+    height: 0;
+  }
+
+  .anchor {
+    position: sticky;
+    bottom: 0;
+  }
+
+  .above {
+    --gap: 4px;
+    position: absolute;
+    inset-inline-end: 0;
+    bottom: 100%;
+  }
+
+  .button.button {
+    position: absolute;
+    inset-inline-end: 0;
+    bottom: var(--gap);
+    border-radius: 50%;
+    background: var(--panel);
+    color: var(--text);
+  }
+
+  @media (hover: hover) {
+    .button.button:hover {
+      background: var(--hover);
+    }
+  }
+}
