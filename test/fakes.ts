@@ -34,6 +34,9 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
     if (decision.behavior !== 'allow') allowed = false;
   }
   if (allowed && env('FAKE_CLAUDE_FILE') && !check) fs.writeFileSync(env('FAKE_CLAUDE_FILE'), 'done\\n');
+  // As the stacked brief asks: merge the draft's branch under this one first.
+  const under = /\`(origin\\/[^\`]+)\` is fetched/.exec(input)?.[1];
+  if (under && allowed) execFileSync('git', ['-c', 'user.name=Fake', '-c', 'user.email=fake@example.com', 'merge', '-q', '--no-edit', under]);
   if (env('FAKE_CLAUDE_COMMIT') !== '0' && !check && allowed) {
     const file = resume || turns > 0 ? 'sum.test.js' : 'sum.js';
     // A change of its own each turn, so a later round has something to commit.

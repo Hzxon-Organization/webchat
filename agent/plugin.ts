@@ -1259,8 +1259,9 @@ export class Plugin {
 
   private takeBranch(folder: Folder, branch: string, from?: string) {
     return this.bundled(async (file) => {
-      await this.keep.baseBundle(folder.repo, file, `origin/${branch}`, from);
+      const tip = await this.keep.baseBundle(folder.repo, file, `origin/${branch}`, from);
       await this.bench.take(folder.dir, file, `origin/${branch}`, true);
+      return tip;
     });
   }
 
@@ -1374,6 +1375,7 @@ export class Plugin {
             }
             continue;
           }
+          if (pull.stacked !== undefined && (await this.restack(pull))) continue;
           await this.tellWatch(pull, view);
           if (pull.go) {
             const asked = pull.go.review === undefined ? undefined : pull.waiting?.find((w) => w.report === pull.go!.review);
@@ -1560,6 +1562,25 @@ export class Plugin {
     return { on, why: `${pull.request.card} overlaps ${holder.waits} in ${holder.files.join(', ')}, so I stacked it on ${holder.waits}` };
   }
 
+  private async restack(pull: Watched) {
+    const under = pull.stacked!;
+    const { repo } = pull.pull;
+    const { state } = JSON.parse(await gh(['pr', 'view', String(under), '--repo', repo, '--json', 'state'])) as { state: string };
+    if (state === 'OPEN') return false;
+    const head = state === 'MERGED' && pull.stackedTip ? await this.keep.fetch(repo).then(() => this.keep.restack(repo, pull.branch, pull.head, pull.stackedTip!, pull.base)) : undefined;
+    if (head) [pull.head, pull.moved] = [head, true];
+    delete pull.stacked;
+    delete pull.stackedTip;
+    await this.saveWatched();
+    const [card, main] = [pull.request.card, pull.base.replace(/^origin\//, '')];
+    const text =
+      state !== 'MERGED' ? `#${under} was closed without merging, so the draft of ${card} still carries its work. I left it as it is.`
+      : head ? `#${under} landed, so I brought ${card} onto ${main} without the commits of #${under}.`
+      : `#${under} landed, but I could not bring ${card} onto ${main} by itself, so its draft still carries the commits of #${under}.`;
+    await this.runs!.report(pull.taken, { kind: 'note', pull: pull.pull }, text);
+    return !!head;
+  }
+
   private async stackOn(pull: Watched, number: number) {
     const where = ['--repo', pull.pull.repo];
     const body = await gh(['pr', 'view', String(pull.pull.number), ...where, '--json', 'body', '--jq', '.body']);
@@ -1609,7 +1630,7 @@ export class Plugin {
     if (!folder) throw new Error(noCopy(pull.pull.repo));
     await this.fetchBase(folder);
     const stacked = pull.stacked === wait.number ? wait.branch : undefined;
-    if (stacked) await this.takeBranch(folder, stacked);
+    if (stacked) pull.stackedTip = await this.takeBranch(folder, stacked);
     await this.bench.reopen({ dir: folder.dir, worktree: pull.worktree, branch: pull.branch });
     pull.unfinished = {};
     await this.saveWatched();

@@ -62,6 +62,7 @@ docs/decisions.md that explains it.
 - An agent never writes the board. The owner's page writes its card drafts, and a change only while the card's text still has the hash the draft names (D-104).
 - A conversation's brief holds only the board named in the signed prompt, never every project the agent is in: anyone can add an agent to their project (D-104).
 - Only the keyholder pushes, only the run's `agent/*` branch, never forced, never merging (D-092).
+- The only commit the keyholder pushes that no bundle carried is `Keep.restack`'s merge, once a stacked draft's parent lands: a fast-forward built from the draft's head and the default branch (D-256).
 - A card run's turns take its request's signed `model`, `effort` and `mode`; the runner rechecks the first two against `offers()`. Pages offer them only with `AGENT_LEVEL.runControls` (D-199).
 - A card run's harness runs in its owner's own setup and could push with their login, so the work brief tells it never to push or edit the draft (D-165).
 - The runner's git in a worktree runs through `worktreeGit` with hooks off, never via the worktree's `.git` file, since the worktree's files are the model's (D-092).
