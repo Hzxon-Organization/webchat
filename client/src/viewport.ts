@@ -1,3 +1,5 @@
+import type { KeyboardEvent } from 'react';
+
 // Safari on iPhone keeps the page at full height when the keyboard opens, and scrolls the page up
 // until the focused field shows. The chat fills the screen, so that pushed its header off the top.
 // The visual viewport is the part of the page still visible: the layout takes its height from it,
@@ -60,3 +62,10 @@ export function fitToVisualViewport(): () => void {
     root.classList.remove('keyboard-open');
   };
 }
+
+const onComputer = () => !window.matchMedia('(pointer: coarse)').matches;
+
+export const sendsOnKey = (event: KeyboardEvent) =>
+  event.key === 'Enter' && event.shiftKey && !event.nativeEvent.isComposing && onComputer();
+
+export const withSendHint = (placeholder: string) => (onComputer() ? `${placeholder} · Shift+Enter to send` : placeholder);
