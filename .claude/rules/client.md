@@ -162,6 +162,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - A box for a message never has `maxLength` and never slices what was typed: it keeps the text, shows `tooLong` and sends nothing until it fits (D-223).
 - Markdown reads the characters U+0001 to U+0003 as a card change's marks; only `changeMarks` writes them, and it drops any the texts hold first (R-108).
 - A grid of sessions changes only through `showGrid` and the actions that call it, and `agentThread` is always its focused pane's session; a question's number keys go only to the focused pane, through `PaneFocus` (D-258).
+- A message or prompt box takes "/" from the page only through `useSlashFocus` in `viewport.ts`: on a computer, with focus outside a field or dialog, and in an agent box only for the focused pane (D-8, D-258).
 - Tabs live only in the desktop app. A tab holds what `tabKey` in `tabs.ts` names, a team, a session or the Ask your agent form, never a chat; every move between panes goes through `showRoute` in `Tabs.tsx`, which the tabs and the address share (D-241).
 - Cmd+T and the + button open `Launcher`, never a menu; while it is open it takes Cmd+1 to Cmd+9 and Cmd+T, and prevents their default, which the tab keys skip (D-243).
 - The Ask your agent form starts with a team or text only through `actions.startSession`. Every other way into the Coding agents pane clears `agentStart`, so the launcher's text is sent at most once (D-243).
