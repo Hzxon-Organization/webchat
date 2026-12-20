@@ -65,6 +65,13 @@ export const ArrowUpIcon = (p: IconProps) => (
     <path d="m5 12 7-7 7 7" />
   </Icon>
 );
+export const ArrowDownIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M12 5v14" />
+    <path d="m19 12-7 7-7-7" />
+  </Icon>
+);
+
 export const BackIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="m15 18-6-6 6-6" />

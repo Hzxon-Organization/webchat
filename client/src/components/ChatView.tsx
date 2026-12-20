@@ -12,6 +12,7 @@ import type { ChatConversation, ChatMessage } from '../e2ee/keyring';
 import { actions, chatTitle, otherMemberId, senderName, store, useAppState, type MessageReactions, type State } from '../store';
 import { Banner } from '../ui/Banner';
 import { IconButton } from '../ui/IconButton';
+import { JumpToNewest, useFollow } from '../ui/JumpToNewest';
 import { Menu, MenuItem } from '../ui/Menu';
 import { Avatar, nameColor } from './Avatar';
 import { chatText, dayLabel, formatTime, presenceText } from './format';
@@ -231,7 +232,7 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
   const pending = useAppState((s) => s.pending);
   const scroller = useRef<HTMLDivElement>(null);
   const restoreFrom = useRef<number | null>(null);
-  const stickToBottom = useRef(true);
+  const { stick, away, jump } = useFollow(scroller, conversation.id);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [trayFor, setTrayFor] = useState<number | null>(null);
   const [flashId, setFlashId] = useState<number | null>(null);
@@ -289,20 +290,16 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
     if (restoreFrom.current !== null) {
       el.scrollTop = el.scrollHeight - restoreFrom.current;
       restoreFrom.current = null;
-    } else if (stickToBottom.current || messages.at(-1)?.senderId === meId) {
+    } else if (stick.current || messages.at(-1)?.senderId === meId) {
       el.scrollTop = el.scrollHeight;
     }
   }, [messages, reactions, meId]);
 
   useEffect(() => {
-    stickToBottom.current = true;
-  }, [conversation.id]);
-
-  useEffect(() => {
     const el = scroller.current;
     if (!el) return;
     const observer = new ResizeObserver(() => {
-      if (stickToBottom.current) el.scrollTop = el.scrollHeight;
+      if (stick.current) el.scrollTop = el.scrollHeight;
     });
     observer.observe(el);
     return () => observer.disconnect();
@@ -324,10 +321,6 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
     <div
       className="messages"
       ref={scroller}
-      onScroll={(e) => {
-        const el = e.currentTarget;
-        stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-      }}
       onClick={(e) => {
         if (trayFor !== null && !(e.target as Element).closest('.reaction-tray, .message-tools, .bubble')) setTrayFor(null);
       }}
@@ -514,6 +507,7 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
           </Fragment>
         );
       })}
+      <JumpToNewest shown={away} onJump={jump} />
     </div>
   );
 }

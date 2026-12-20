@@ -7,6 +7,7 @@ import type { ChatMessage } from '../e2ee/keyring';
 import { actions, useAppState } from '../store';
 import { Banner } from '../ui/Banner';
 import { IconButton } from '../ui/IconButton';
+import { JumpToNewest, useFollow } from '../ui/JumpToNewest';
 import { List, ListItem } from '../ui/List';
 import { Menu, MenuGroup, MenuItem } from '../ui/Menu';
 import styles from './Agents.module.css';
@@ -243,6 +244,7 @@ export function AgentThread({
   const agent = useAppState((s) => s.users[agentId]);
   const fileList = useFileList(agent, { repo: thread.repo || undefined, workspace: thread.workspace });
   const list = useRef<HTMLDivElement>(null);
+  const { stick, away, jump } = useFollow(list, `${thread.conversationId}:${thread.root}`);
   const [notNow, setNotNow] = useState(false);
   const working = thread.state === 'working';
   const asking = thread.state === 'asking';
@@ -300,10 +302,16 @@ export function AgentThread({
   const batched = useMemo(() => new Set(steps.flatMap((s) => s.events.map((e) => JSON.stringify(e)))), [steps]);
   const liveSteps = useMemo(() => (working && live ? live.events.filter((e) => !batched.has(JSON.stringify(e))) : []), [working, live, batched]);
   const liveText = working && live?.text ? withoutOpenMarks(live.text) : '';
-  useEffect(() => {
+  const pin = () => {
     const el = list.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [thread.messages.length, steps.length, liveSteps.length, liveText]);
+  };
+  useEffect(() => {
+    if (stick.current || last.senderId === meId) pin();
+  }, [thread.messages.length]);
+  useEffect(() => {
+    if (stick.current) pin();
+  }, [steps.length, liveSteps.length, liveText]);
   const since = thread.kind === 'question' || thread.kind === 'card' ? thread.messages[0]!.id : 0;
   useEffect(() => {
     if (since > 0) void loadSteps(thread.conversationId, since).catch(() => undefined);
@@ -657,6 +665,7 @@ export function AgentThread({
     return (
       <RunPanel started={formatAgo(thread.messages[0]!.createdAt)} state={THREAD_STATE[thread.state]} listRef={list} footer={foot}>
         {rows}
+        <JumpToNewest shown={away} onJump={jump} />
       </RunPanel>
     );
   return (
@@ -665,7 +674,10 @@ export function AgentThread({
         {/* One block, so the rows keep their own flow while the box below takes the column's foot. */}
         <div>{rows}</div>
         {/* The box floats at the foot of the timeline, which scrolls under it. */}
-        <footer className="composer">{foot}</footer>
+        <footer className="composer">
+          <JumpToNewest shown={away} onJump={jump} above />
+          {foot}
+        </footer>
       </div>
       {rail && (
         <aside className="agents-rail">{rail}</aside>
