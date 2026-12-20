@@ -61,6 +61,13 @@ describe('Markdown in client/src/components/Markdown.tsx (D-009)', () => {
     assert.ok(render('A.\n\u0001\n```\nx\n```\n\u0003').startsWith('<div class="markdown"><p>A.</p><ins><div class="markdown-code">'));
   });
 
+  test('a paragraph of only bold words is marked as a heading, as an agent writes one (D-222)', () => {
+    assert.equal(render('**Still to do:**\n- Deploy.'), '<div class="markdown"><p class="markdown-heading"><strong>Still to do:</strong></p><ul><li>Deploy.</li></ul></div>');
+    assert.equal(render('**Next**:'), '<div class="markdown"><p class="markdown-heading"><strong>Next</strong>:</p></div>');
+    assert.equal(render('**Coordinator:** runs it.'), '<div class="markdown"><p><strong>Coordinator:</strong> runs it.</p></div>');
+    assert.equal(render('**A** and **B**'), '<div class="markdown"><p><strong>A</strong> and <strong>B</strong></p></div>');
+  });
+
   test("a link shows its address after its label only when asked, as a run's brief does (D-105)", () => {
     const link = '<a href="https://x.test/a" target="_blank" rel="noopener noreferrer">the spec</a>';
     assert.equal(render('See [the spec](https://x.test/a).'), `<div class="markdown"><p>See ${link}.</p></div>`);
