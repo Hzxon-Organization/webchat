@@ -218,7 +218,7 @@
 }
 
 .agents-session .markdown > * {
-  margin: 1em 0 0;
+  margin: 1.25em 0 0;
 }
 
 .agents-session .markdown h1,
@@ -228,22 +228,15 @@
 .agents-session .markdown h5,
 .agents-session .markdown h6,
 .agents-session .markdown .markdown-heading {
-  margin: 1.5em 0 0;
+  margin: 1.75em 0 0;
   font-size: 1em;
   font-weight: 600;
   line-height: 1.35;
 }
 
-.agents-session .markdown h1 {
-  font-size: 1.375em;
-}
-
+.agents-session .markdown h1,
 .agents-session .markdown h2 {
   font-size: 1.2em;
-}
-
-.agents-session .markdown h3 {
-  font-size: 1.0625em;
 }
 
 .agents-session .markdown > :first-child {
@@ -251,7 +244,7 @@
 }
 
 .agents-session .markdown :is(h1, h2, h3, h4, h5, h6, .markdown-heading) + * {
-  margin-top: 0.5em;
+  margin-top: 1em;
 }
 
 .agents-session .markdown li + li {

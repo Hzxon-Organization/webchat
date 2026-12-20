@@ -3216,10 +3216,11 @@ words, each at most 200 characters. The pane shows the newest one's as a numbere
 box while the thread waits, and a pick sends that option's text as the owner's reply. Fenced code
 shows in a code box with its language and a copy button. A session's steps show the way Claude
 Code's terminal does: one line per action, its result on a ⎿ line under it, cut to three lines and
-"… +N lines". Steps stand a line apart. An answer shows at the size of the steps above it, with a
-line between its blocks, more space above a heading than below it, and a line of only bold words set
-as a heading. Reads and searches in a row share one line, the agent's words stay open, thinking sits
-behind "Thought", and a plan reads as a checklist. A finished turn folds into one "✻ Worked for"
+"… +N lines". Steps stand a line apart. An answer shows at the size of the steps above it, with its
+blocks well apart and more space above a heading than below it. It has two heading styles, so a
+skim needs no more: `#` and `##` are headings, and `###` and deeper, or a line of only bold words,
+are sub-headings at the text's size. Reads and searches in a row share one line, the agent's words
+stay open, thinking sits behind "Thought", and a plan reads as a checklist. A finished turn folds into one "✻ Worked for"
 line above its answer; the running turn stays open, with a "✻ Working…" line under it. Why: owners
 typed back choices the agent had just written, a long run alternated open narration with fold
 lines, and an answer's paragraphs, lists and bold lines ran together 8px apart. Cost: an older

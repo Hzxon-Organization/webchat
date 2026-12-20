@@ -10,7 +10,6 @@ const FENCE = /^\s*(```|~~~)/;
 const HEADING = /^(#{1,6})\s+(.*)/s;
 const RULE = /^\s*([-*_])(\s*\1){2,}\s*$/;
 const QUOTE = /^\s*>/;
-const BOLD_LINE = /^\*\*[^*\n]+\*\*:?$/;
 const MAX_DEPTH = 20;
 const BLOCK_MARK = /^[\u0001\u0002]$/;
 const MARKS = /([\u0001-\u0003])/;
@@ -154,12 +153,7 @@ function blocks(lines: string[], level = 0): ReactNode[] {
       const paragraph = [line];
       i++;
       while (i < lines.length && lines[i]!.trim() && !startsBlock(lines[i]!)) paragraph.push(lines[i++]!);
-      const text = paragraph.join('\n');
-      out.push(
-        <p key={key} className={BOLD_LINE.test(text.trim()) ? 'markdown-heading' : undefined}>
-          {inline(text)}
-        </p>,
-      );
+      out.push(<p key={key}>{inline(paragraph.join('\n'))}</p>);
     }
   }
   return out;
