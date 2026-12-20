@@ -225,6 +225,9 @@ export const standsAt = (from: string[], status: string, to: string) => status !
 
 export const waitsFor = (to: string, names: string[]) => `${to}: ${names.join(' and ')} ${names.length > 1 ? 'choose' : 'chooses'}`;
 
+export const chooserNames = (owners: number[], me: UserDTO, users: Record<number, UserDTO>) =>
+  owners.map((id) => (id === me.id ? me.displayName : (users[id]?.displayName ?? 'someone')));
+
 export const GOING = new Set<CardRun['state']>(['sending', 'waiting', 'claimed', 'fixing', 'nocopy', 'decision', 'paused', 'planned']);
 
 export function cardRuns(messages: ChatMessage[], meId: number, docId: string, pending: Record<string, PendingStatus>, now: number) {

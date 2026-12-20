@@ -11,6 +11,7 @@ paths:
   - "client/src/components/CheckSummary.tsx"
   - "client/src/components/ContextDialog.tsx"
   - "client/src/components/DocView.tsx"
+  - "client/src/components/OverlapChoices.tsx"
   - "shared/board.ts"
   - "agent/plugin.ts"
   - "agent/briefs.ts"

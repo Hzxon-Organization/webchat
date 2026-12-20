@@ -49,6 +49,7 @@ paths:
   - "client/src/components/Markdown.tsx"
   - "client/src/components/NewProject.tsx"
   - "client/src/components/NotificationSettings.tsx"
+  - "client/src/components/OverlapChoices.tsx"
   - "client/src/components/PullDetails.tsx"
   - "client/src/components/PullTags.tsx"
   - "client/src/components/RunPanel.tsx"

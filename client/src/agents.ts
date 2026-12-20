@@ -66,6 +66,7 @@ const RUN_STATE: Partial<Record<RunDTO['kind'], Thread['state']>> = {
   clone: 'working',
   stale: 'stale',
   decision: 'waiting',
+  overlap: 'waiting',
   merged: 'done',
   closed: 'done',
   paused: 'paused',

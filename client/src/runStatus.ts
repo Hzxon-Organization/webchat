@@ -2,7 +2,7 @@ import { newStatus, WAITING, withStatus, type Card } from '../../shared/board';
 import { cardKey, choosers } from '../../shared/overlap';
 import type { RunRequest } from '../../shared/types';
 import { agentChats, inOrder } from './agents';
-import { boardDocs, cardRuns, dateOf, standsAt, statusMove, waitsFor, workingStatus } from './board';
+import { boardDocs, cardRuns, chooserNames, dateOf, standsAt, statusMove, waitsFor, workingStatus } from './board';
 import { sendCardNote, startDirectChat } from './chat';
 import { boardCards, rewriteCard } from './docs';
 import type { ChatDoc } from './e2ee/keyring';
@@ -36,7 +36,7 @@ export async function followRuns() {
       const card = cards.find((c) => c.id === section);
       if (!card) continue;
       const owners = run.state === 'overlap' ? choosers(card.owner, cards.find((c) => cardKey(c.cardId) === run.waits)?.owner, me.id) : [];
-      const to = owners.length ? waitsFor(target, owners.map((id) => (id === me.id ? me.displayName : (state.users[id]?.displayName ?? 'someone')))) : target;
+      const to = owners.length ? waitsFor(target, chooserNames(owners, me, state.users)) : target;
       if (!standsAt(from, card.status, to) || !(await move(doc, section, (status) => standsAt(from, status, to), to))) continue;
       for (const owner of owners.filter((id) => id !== me.id))
         await startDirectChat(owner)

@@ -159,6 +159,12 @@ describe('Conversations with an agent in client/src/agents.ts (D-102, D-103)', (
     assert.deepEqual([state(claimed, progress).state, state(claimed, progress).progress, state(claimed, progress).messages.length], ['working', 'Run the tests', 2]);
     assert.equal(state(claimed, progress, sayRun(AGENT, { kind: 'paused', request: request.id })).progress, undefined);
     assert.equal(state(claimed, sayRun(AGENT, { kind: 'paused', request: request.id })).state, 'paused');
+    const overlap = sayRun(AGENT, { kind: 'overlap', request: request.id, waits: 'R-11' });
+    assert.deepEqual(
+      [state(claimed, overlap).state, state(claimed, overlap, sayRun(AGENT, { kind: 'fixing', request: request.id })).state, state(claimed, overlap, sayRun(AGENT, { kind: 'failed', request: request.id })).state],
+      ['waiting', 'working', 'unfinished'],
+      'a run waiting on an overlap waits for its choosers, not works (K-15)',
+    );
     const shot = sayRun(AGENT, { kind: 'note', request: request.id });
     assert.deepEqual([state(claimed, shot).state, state(claimed, done, shot).state, state(claimed, done, shot).messages.at(-1)], ['working', 'draft', shot]);
     assert.equal(state(claimed, sayRun(AGENT, { kind: 'planned', request: request.id, note: 'Fix sum.js.' })).state, 'planned');
