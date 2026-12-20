@@ -239,6 +239,10 @@
   font-size: 1.2em;
 }
 
+.agents-session .markdown .markdown-heading strong {
+  font-weight: inherit;
+}
+
 .agents-session .markdown > :first-child {
   margin-top: 0;
 }
