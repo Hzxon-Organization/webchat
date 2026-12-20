@@ -1,4 +1,4 @@
-import type { KeyboardEvent } from 'react';
+import { useEffect, type KeyboardEvent, type RefObject } from 'react';
 
 // Safari on iPhone keeps the page at full height when the keyboard opens, and scrolls the page up
 // until the focused field shows. The chat fills the screen, so that pushed its header off the top.
@@ -63,9 +63,24 @@ export function fitToVisualViewport(): () => void {
   };
 }
 
-const onComputer = () => !window.matchMedia('(pointer: coarse)').matches;
+export const onComputer = () => !window.matchMedia('(pointer: coarse)').matches;
 
 export const sendsOnKey = (event: KeyboardEvent) =>
   event.key === 'Enter' && event.shiftKey && !event.nativeEvent.isComposing && onComputer();
 
 export const withSendHint = (placeholder: string) => (onComputer() ? `${placeholder} · Shift+Enter to send` : placeholder);
+
+export function useSlashFocus(box: RefObject<HTMLTextAreaElement | null>, active = true) {
+  useEffect(() => {
+    if (!active) return;
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey || event.isComposing || !onComputer()) return;
+      if ((event.target as HTMLElement).closest('textarea, input, [contenteditable]') || document.querySelector('dialog[open]')) return;
+      if (!box.current) return;
+      event.preventDefault();
+      box.current.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [box, active]);
+}
