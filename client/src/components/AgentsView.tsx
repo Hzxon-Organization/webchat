@@ -249,8 +249,8 @@ function ThreadHead({
       <span className="agents-back"><IconButton variant="ghost" label="Back to the list" icon={<BackIcon />} onClick={onBack} /></span>
       <div className="agents-head-text" title={where}>
         {project ? <Avatar name={project.name} seed={project.id + 5} size={22} square /> : <FolderIcon width={18} height={18} />}
-        <span>{project?.name ?? space ?? (thread.repo ? short(thread.repo) : 'No team')}</span>
-        <span aria-hidden="true">/</span>
+        <span className="agents-head-team">{project?.name ?? space ?? (thread.repo ? short(thread.repo) : 'No team')}</span>
+        <span className="agents-head-team" aria-hidden="true">/</span>
         {code && <span className={styles.code}>{code}</span>}
         <span className="agents-head-title">{title.length > 50 ? `${title.slice(0, 49)}…` : title}</span>
       </div>
