@@ -16,7 +16,7 @@ import {
   type DocSection,
   type Lane,
 } from '../../../shared/board';
-import { cardKey, lineChoice, waitsOn, withChoice, type Choice } from '../../../shared/overlap';
+import { cardKey, waitsOn } from '../../../shared/overlap';
 import { LIMITS, relatedWords, switchesSetup, takesControls, type CardDraftDTO, type CardNoteDTO, type ProjectDTO, type UserDTO } from '../../../shared/types';
 import {
   afterWarnings,
@@ -118,6 +118,7 @@ import { CheckSummary } from './CheckSummary';
 import { Markdown } from './Markdown';
 import { REVIEWS, RUN_TAGS, Tag, type Tone } from './PullTags';
 import { confirmAction } from './ConfirmHost';
+import { OverlapChoices } from './OverlapChoices';
 import { formatAgo } from './format';
 
 type Proposal = ReturnType<typeof waitingProposals>[number];
@@ -300,11 +301,6 @@ const HINTS: Partial<Record<keyof typeof MOVE_FROM | 'run', string>> = {
   close: 'Marks it done.',
   run: 'Shows you the brief, then your agent works on the card and opens a pull request.',
 };
-const CHOICES: Array<[Choice, (waits: string) => string, (waits: string) => string]> = [
-  ['wait', (w) => `Wait for ${w}`, (w) => `The run goes on once ${w}'s draft no longer holds the files`],
-  ['stack', (w) => `Stack on ${w}`, (w) => `The run goes on now, on ${w}'s branch`],
-  ['fold', (w) => `Fold into ${w}`, (w) => `The run ends and its draft closes; its work goes into ${w}`],
-];
 
 function BoardColumnView({
   column,
@@ -542,20 +538,6 @@ function BoardColumnView({
     void syncNow();
   }
 
-  async function choose(card: Card, waits: string, choice: Choice) {
-    if (
-      choice === 'fold' &&
-      !(await confirmAction({
-        title: `Fold ${card.cardId} into ${waits}?`,
-        body: `The run of ${card.cardId} ends and its draft closes. Its branch stays, and its work goes into ${waits}.`,
-        confirmLabel: 'Fold',
-      }))
-    )
-      return;
-    await rewriteCard(doc!, card.id, (now) => withChoice(now.text, waits, choice));
-    void syncNow();
-  }
-
   async function move(card: Card, kind: Move) {
     await rewriteCard(doc!, card.id, (now) => moved(now, kind, me!));
   }
@@ -766,7 +748,6 @@ function BoardColumnView({
       !!waits &&
       canMove &&
       (card.owner === me.id || cards.find((c) => cardKey(c.cardId) === waits)?.owner === me.id || (card.owner === undefined && !!cardRun));
-    const chosen = waits ? lineChoice(card.text, waits) : undefined;
     const reviewer = canMove && inReview && !!card.kind && card.reviews.some((r) => r.who === me.id);
     if (part !== 'body') {
       const verdict = inReview && (['changes_requested', 'approved', 'review_required'] as const).find((v) => card.reviews.some((r) => r.verdict === v));
@@ -892,18 +873,7 @@ function BoardColumnView({
         )}
         {chooses && waits && (
           <p className="board-card-run">
-            {CHOICES.map(([choice, label, tip]) => (
-              <button
-                key={choice}
-                type="button"
-                className="btn btn-secondary sm"
-                disabled={chosen === choice}
-                title={chosen === choice ? 'Chosen' : tip(waits)}
-                onClick={() => run(choose(card, waits, choice))}
-              >
-                {label(waits)}
-              </button>
-            ))}
+            <OverlapChoices doc={doc!} card={card} waits={waits} run={run} />
           </p>
         )}
         {card.reviews.map((r) => (

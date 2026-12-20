@@ -17,6 +17,7 @@ import { AlertIcon, FileIcon, PlusIcon, SendIcon, StopIcon } from './icons';
 import { prepareFile, type Attachment } from '../files';
 import { AddDrafts, AgentDraft } from './AgentDraft';
 import { Markdown } from './Markdown';
+import { OverlapWait } from './OverlapChoices';
 import { DECISIONS, QuestionCard } from './AgentAsks';
 import { RunAsk, RunPanel, RunStep } from './RunPanel';
 import { Controls, Summary, type Choice } from './SessionControls';
@@ -263,6 +264,8 @@ export function AgentThread({
   const decision =
     thread.state === 'waiting' ? thread.messages.findLast((m) => m.run?.kind === 'decision' && m.run.card) : undefined;
   const decided = decision && thread.added[decision.clientId ?? ''];
+  const overlap = thread.state === 'waiting' && last.run?.kind === 'overlap' ? last.run : undefined;
+  const overlapDoc = request && docs[request.run.docId];
   const waitingDrafts = inForm ? [] : answerDrafts(thread);
   const group = waitingDrafts.length > 1 ? waitingDrafts : undefined;
   const controls = thread.kind === 'question' && !!seat && takesControls(seat.protocol);
@@ -450,6 +453,9 @@ export function AgentThread({
                     Go on with {decided}
                   </button>
                 </div>
+              )}
+              {!panel && overlap?.waits && overlapDoc && message === last && (
+                <OverlapWait doc={overlapDoc} section={request!.run.section} waits={overlap.waits} projectId={threadProject(thread, docs, conversations)} />
               )}
               {message === nocopy && (
                 <div className="agents-draft-actions">
