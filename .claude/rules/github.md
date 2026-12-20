@@ -32,5 +32,5 @@ docs/decisions.md that explains it.
 - A repository link is accepted only from the owner's app sign-in listing, within half an hour, and that token is revoked at once (D-050).
 - Do not query a team's review request without `read:org`; GitHub refuses the whole poll (D-050).
 - `hiddenOrganizations` reads GitHub's FORBIDDEN error text, so a reworded message breaks the banner (D-060).
-- A merge from a pull request's details uses the clicker's own token and adds no gate of its own: GitHub's rules decide. The agent still never merges (D-202, D-167).
+- A merge from a pull request's details uses the clicker's own token and adds no gate of its own: GitHub's rules decide. The agent merges or marks ready only when its owner's words ask, with their own `gh` (D-202, D-257).
 - Land merges only the front of its line, and exactly the head whose checks passed (`expectedHeadOid`), with the presser's token. A base with GitHub's merge queue gets no Land. A pull request leaves the line with a `left_line` event that says why; a request that failed in transit (`retry`) keeps its place (D-238).

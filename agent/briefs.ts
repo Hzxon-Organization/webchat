@@ -257,7 +257,12 @@ export function fixBrief(pull: Watched, why: { line: string; details: string; ow
     'with the outcome "done" and a note; the plugin pushes it. If you cannot fix it, end with the outcome "failed".',
     ...(why.round ? [`This is round ${why.round[0]} of the ${why.round[1]} the plugin runs for failed checks and conflicts; if a fix is still needed after the last, it stops the run.`] : []),
     ...(why.owner
-      ? ['When your owner\'s words need no code, such as a question, commit nothing and answer them in the note. Never mark', 'the pull request ready: your owner does that (D-205), so tell them how when they ask.']
+      ? [
+          "When your owner's words need no code, such as a question, commit nothing and answer them in the note. When they",
+          `ask you to mark the pull request ready or to merge it, run \`gh pr ready ${pull.pull.number} --repo ${pull.pull.repo}\` or`,
+          `\`gh pr merge ${pull.pull.number} --repo ${pull.pull.repo}\` with the method they name, or one the repository allows. Their`,
+          'GitHub access decides: if GitHub refuses, say what it answered in the note. Never do either unless they ask.',
+        ]
       : []),
     '',
     ...RULES,

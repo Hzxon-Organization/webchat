@@ -65,6 +65,7 @@ docs/decisions.md that explains it.
 - The only commit the keyholder pushes that no bundle carried is `Keep.restack`'s merge, once a stacked draft's parent lands: a fast-forward built from the draft's head and the default branch (D-256).
 - A card run's turns take its request's signed `model`, `effort` and `mode`; the runner rechecks the first two against `offers()`. Pages offer them only with `AGENT_LEVEL.runControls` (D-199).
 - A card run's harness runs in its owner's own setup and could push with their login, so the work brief tells it never to push or edit the draft (D-165).
+- A fix round's harness marks its draft ready or merges it only when the owner's words in that round ask. Their GitHub access is the only gate; WebChat adds none (D-257).
 - The runner's git in a worktree runs through `worktreeGit` with hooks off, never via the worktree's `.git` file, since the worktree's files are the model's (D-092).
 - The keyholder (`agent/keep.ts`) never runs git in the owner's folders: only in its own bare clone, hooks off, credentials only from the owner's `gh`, and owner's work only as bundles (D-151, D-167).
 - Push a run's work only after `Keep.acceptBundle`. It takes the pack with `index-pack --strict`, never fetch: git before 2.46 ignores `transfer.fsckObjects` for a bundle (D-151).

@@ -203,9 +203,11 @@ export default function serveTests(w: World) {
 
         const pushed = (await sh('git', ['--git-dir', origin, 'rev-parse', branch])).stdout;
         await w.alice.send(general, { text: 'Mark it ready', run: { kind: 'fix', request: asked, note: 'Looks good. Mark it ready?', sentAt: Date.now() } });
-        await withEnv({ FAKE_CLAUDE_ANSWER: JSON.stringify({ outcome: 'done', note: 'Press Ready for review on GitHub.' }), FAKE_CLAUDE_COMMIT: '0' }, async () => (await checkIn()).handled);
-        assert.ok((await turns()).at(-1)!.input.includes('commit nothing and answer them in the note'), "the brief allows an answer alone to its owner's words");
-        assert.deepEqual(await reportsOn(asked), ['I am back on K-7: you asked for changes', `I finished K-7 on ${branch} (acme/app#1). Press Ready for review on GitHub.`]);
+        await withEnv({ FAKE_CLAUDE_ANSWER: JSON.stringify({ outcome: 'done', note: 'Marked it ready.' }), FAKE_CLAUDE_COMMIT: '0' }, async () => (await checkIn()).handled);
+        const owned = (await turns()).at(-1)!.input;
+        assert.ok(owned.includes('commit nothing and answer them in the note'), "the brief allows an answer alone to its owner's words");
+        assert.ok(owned.includes('`gh pr ready 1 --repo acme/app`') && owned.includes('`gh pr merge 1 --repo acme/app`'), 'the owner may have the agent mark ready or merge (D-257)');
+        assert.deepEqual(await reportsOn(asked), ['I am back on K-7: you asked for changes', `I finished K-7 on ${branch} (acme/app#1). Marked it ready.`]);
         assert.equal((await sh('git', ['--git-dir', origin, 'rev-parse', branch])).stdout, pushed, 'nothing was pushed');
         await fs.writeFile(ghState, JSON.stringify({ ...JSON.parse(await fs.readFile(ghState, 'utf8')), pulls: [{ ...gh.pulls[0], view: { ...failing, updatedAt: new Date().toISOString() } }] }));
         await withEnv({ FAKE_CLAUDE_ANSWER: JSON.stringify({ outcome: 'done', note: 'Nothing to do.' }), FAKE_CLAUDE_COMMIT: '0' }, () => plugin.pollPulls());
