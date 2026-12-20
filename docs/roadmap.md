@@ -20,21 +20,6 @@ Done when a page that receives a new GitHub card, or a run's report that its dra
 closed or was reverted, refreshes its pull requests at once, the way the refresh button does. Other
 changes, such as reviews and checks on a repository no team links, still wait for the timer.
 
-### R-127: The Coding agents pane shows up to four sessions at once
-
-Status: Running. Proposed on 2026-12-20 by the owner.
-
-Why: the owner runs several sessions at once and wants to watch them side by side, without a switch
-for each one. Tabs (D-241) show one session at a time.
-
-Scope: a switch for one, two or four panes, on a window at least 1100 px wide, in the desktop app
-and the page. A click on a pane focuses it, and a click on a session in the sidebar opens it in the
-focused pane, or focuses the pane that already shows it. In the desktop app one tab holds the grid.
-A narrower window shows the focused pane alone.
-
-Done when four sessions show and take answers at once, a numbered question's keys reach only the
-focused pane, and a grid's tab comes back after a restart.
-
 
 ## Ready
 
