@@ -1158,7 +1158,7 @@ export class Plugin {
         const card = cardOfPull(others.find((p) => p.number === number)!);
         return `Your folder changes ${shared.map((f) => `\`${f}\``).join(', ')}, which #${number}${card ? ` (${card})` : ''} changes too. Agree with its owner before you push.`;
       })
-      .join('\n');
+      .join('\n\n');
   }
 
   private async board(projectId: number | undefined) {

@@ -147,6 +147,7 @@
   }
 
   .steps {
+    gap: 1.25em;
     margin-block: 16px;
   }
 
