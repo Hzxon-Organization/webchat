@@ -50,6 +50,7 @@ export interface Watched extends Place {
   go?: { review?: number; note: string };
   unfinished?: { paused?: number; reminded?: boolean; stopped?: true; overlap?: Overlap };
   stacked?: number;
+  stackedTip?: string;
   decisions?: string[];
   handed?: true;
   moved?: true;

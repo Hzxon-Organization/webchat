@@ -206,7 +206,7 @@ export default function serveTests(w: World) {
         await withEnv({ FAKE_CLAUDE_ANSWER: JSON.stringify({ outcome: 'done', note: 'Marked it ready.' }), FAKE_CLAUDE_COMMIT: '0' }, async () => (await checkIn()).handled);
         const owned = (await turns()).at(-1)!.input;
         assert.ok(owned.includes('commit nothing and answer them in the note'), "the brief allows an answer alone to its owner's words");
-        assert.ok(owned.includes('`gh pr ready 1 --repo acme/app`') && owned.includes('`gh pr merge 1 --repo acme/app`'), 'the owner may have the agent mark ready or merge (D-256)');
+        assert.ok(owned.includes('`gh pr ready 1 --repo acme/app`') && owned.includes('`gh pr merge 1 --repo acme/app`'), 'the owner may have the agent mark ready or merge (D-257)');
         assert.deepEqual(await reportsOn(asked), ['I am back on K-7: you asked for changes', `I finished K-7 on ${branch} (acme/app#1). Marked it ready.`]);
         assert.equal((await sh('git', ['--git-dir', origin, 'rev-parse', branch])).stdout, pushed, 'nothing was pushed');
         await fs.writeFile(ghState, JSON.stringify({ ...JSON.parse(await fs.readFile(ghState, 'utf8')), pulls: [{ ...gh.pulls[0], view: { ...failing, updatedAt: new Date().toISOString() } }] }));
@@ -1365,6 +1365,33 @@ export default function serveTests(w: World) {
         await setGh({ open: [{ ...k12Pull, body: 'Claims K-12.\n\nTouches: lib/' }] });
         const apart = await runTouching('sum.test.js');
         assert.deepEqual(apart.said.map((r) => r.run.kind), ['claimed', 'done']);
+
+        await settle();
+        const side = path.join(w.home, 'side');
+        const originGit = async (...args: string[]) => (await sh('git', ['--git-dir', origin, ...args])).stdout.trim();
+        await sh('git', ['clone', '-q', origin, side]);
+        await fs.writeFile(path.join(side, 'totals.js'), 'totals\n');
+        await git(side, 'add', 'totals.js');
+        await git(side, 'commit', '-q', '-m', 'Add totals');
+        await git(side, 'push', '-q', 'origin', 'HEAD:refs/heads/claude/k12-landing');
+        await setGh({ open: [{ ...k12Pull, headRefName: 'claude/k12-landing' }] });
+        const landing = await runTouching('sum.test.js');
+        assert.deepEqual(landing.said.map((r) => r.run.kind), ['claimed', 'note', 'done']);
+        assert.ok((await log(landing.pull.head)).includes('Add totals'), 'the stacked draft carries the commits under it');
+        const stackedHead = await originGit('rev-parse', landing.pull.head);
+        await git(side, 'reset', '-q', '--soft', 'origin/main');
+        await git(side, 'commit', '-q', '-m', 'K-12: Totals (#2)');
+        await git(side, 'push', '-q', 'origin', 'HEAD:main', ':claude/k12-landing');
+        await setGh({ open: [], landed: { 2: 'MERGED' } });
+        // The first look also runs a round of the run that waited for #3, which holds K-7's other drafts until it ends.
+        await plugin.pollPulls();
+        await plugin.pollPulls();
+        assert.equal((await reports(landing.id)).at(-1)!.text, '#2 landed, so I brought K-7 onto main without the commits of #2.');
+        assert.deepEqual((await originGit('diff', '--name-only', `main...${landing.pull.head}`)).split('\n'), ['sum.test.js'], "once #2 lands with a squash, the draft's diff holds only its own files, with no owner's word");
+        assert.equal(await originGit('rev-list', '--parents', '-n', '1', landing.pull.head), `${await originGit('rev-parse', landing.pull.head)} ${stackedHead} ${await originGit('rev-parse', 'main')}`, 'a merge on top of what was pushed, never a forced push');
+        await setGh({ landed: { 2: 'MERGED', 3: 'CLOSED' } });
+        await plugin.pollPulls();
+        assert.equal((await reports(chained.id)).at(-1)!.text, '#3 was closed without merging, so the draft of K-7 still carries its work. I left it as it is.');
 
         await Promise.all(options.harnesses.map((h) => h.end?.()));
         assert.deepEqual(await fs.readdir(path.join(dataDir, 'laptop', 'approve')), []);

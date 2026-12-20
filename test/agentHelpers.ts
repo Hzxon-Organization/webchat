@@ -66,6 +66,9 @@ if (args[0] === 'pr' && args[1] === 'create') {
   if (args[1] === 'close') pull.closed = flag('--comment');
   else pull.edited = { title: flag('--title'), body: flag('--body') };
   fs.writeFileSync(process.env.FAKE_GH_STATE, JSON.stringify(state));
+} else if (args[0] === 'pr' && args[1] === 'view' && flag('--json') === 'state') {
+  // The draft a run is stacked on, which the test opened, as \`landed\` says it stands.
+  console.log(JSON.stringify({ state: state.landed?.[args[2]] ?? 'OPEN' }));
 } else if (args[0] === 'pr' && args[1] === 'view') {
   const pull = state.pulls[Number(args[2]) - 1];
   if (flag('--jq') === '.body') {

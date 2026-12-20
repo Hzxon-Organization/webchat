@@ -1095,7 +1095,7 @@ Docs. Status is wording, not a field, so an unknown status sorts with the open i
 
 ### D-083: A work tool's palette and type
 
-Status: Accepted 2026-11-04 in #77 (R-022), the first step of the rebrand. Changed in #252 for Astryx (D-129), which left in #388 (D-181). Changed in #254 to warm neutrals. Changed in #310: the icons follow the accent, and the chat's composer and bubbles have rounder corners (#295). Changed in #403: the frame's panes split by tone, not lines. Changed in #509 (K-94): a second corner token. Changed in #615: a warmer success green. Changed in #617 (D-249): other accents on the device.
+Status: Accepted 2026-11-04 in #77 (R-022), the first step of the rebrand. Changed in #252 for Astryx (D-129), which left in #388 (D-181). Changed in #254 to warm neutrals. Changed in #310: the icons follow the accent, and the chat's composer and bubbles have rounder corners (#295). Changed in #403: the frame's panes split by tone, not lines. Changed in #509 (K-94): a second corner token. Changed in #615: a warmer success green. Changed in #617 (D-249): other accents on the device. Changed to drop `theme-color`, so the device's own status bar shows.
 
 One accent, orange unless Settings picks another (D-249), `#c2410c` light and `#f97a3d` dark, on warm neutrals: off-white with a hint of
 yellow, and a warm near black. Success has its own green, `--ok`: a true green at the accent's
@@ -1110,8 +1110,8 @@ and 20px in the agents' box), since the shape follows its height (#295). Message
 variables live in `client/src/styles/base.css`. Why: the old look said consumer messenger, and cool
 gray and indigo read as a generic dashboard.
 
-Cost: people and projects share one avatar shape. `theme-color` takes the light accent, in dark
-mode too. The app's icons follow D-251 instead.
+Cost: people and projects share one avatar shape. The page sets no `theme-color`, so the
+device draws its own status bar. The app's icons follow D-251 instead.
 
 ### D-084: Messages are one feed, not bubbles
 
@@ -1225,13 +1225,13 @@ r.query` passes the text check. The token check sees only the routes the tests c
 
 ### D-092: The agent pushes each run's branch and opens its draft
 
-Status: Accepted 2026-11-05 in #100, proposed in #99, as an agent that runs inside Claude Code. Its runs moved to a background harness in #117, one process serves every folder since #131 (D-094), and the plugin stopped hosting in #209. Changed in #168 (R-042), #177 and #209 (R-058). Changed in #352: with its owner's own GitHub login (D-167). Changed in #478: its worktrees moved out of the owner's folder (K-113).
+Status: Accepted 2026-11-05 in #100, proposed in #99, as an agent that runs inside Claude Code. Its runs moved to a background harness in #117, one process serves every folder since #131 (D-094), and the plugin stopped hosting in #209. Changed in #168 (R-042), #177 and #209 (R-058). Changed in #352: with its owner's own GitHub login (D-167). Changed in #478: its worktrees moved out of the owner's folder (K-113). Changed in #632: a restack pushes a merge commit no bundle carried (D-256).
 
 The agent's `agent/plugin.ts` is the part that pushes: it keeps the agent's keys, works with its
 owner's own `gh` login (D-167), checks requests as D-089 says, has the runner add a worktree under
 `worktrees` in the agent's home, never inside the owner's folder, where Claude Code would load that
 folder's `CLAUDE.md` too, from whatever branch it is on (K-113), and pushes only that run's `agent/*` branch, from a
-bundle it accepted, never forced and with git hooks off. Its draft opens on an empty claim commit
+bundle it accepted or as a restack's merge (D-256), never forced and with git hooks off. Its draft opens on an empty claim commit
 before any code, and closes, keeping the branch, when the run fails (D-118). The model works in a
 harness the runner starts, in the owner's own setup (D-165). A draft gets three rounds of fixes for
 failed CI and conflicts, each a turn of the run's session, and a round for each review its owner
@@ -2339,12 +2339,12 @@ that has the agent must install it again.
 
 ### D-167: The agent uses its owner's own GitHub login
 
-Status: Accepted 2026-12-01 in #352, proposed 2026-11-30 in #332. It changes D-092, D-105 and D-151. With one login, every review on the agent's pull request waits for the owner's go (D-105). Changed in #633: the agent marks ready or merges on its owner's words (D-256).
+Status: Accepted 2026-12-01 in #352, proposed 2026-11-30 in #332. It changes D-092, D-105 and D-151. With one login, every review on the agent's pull request waits for the owner's go (D-105). Changed in #633: the agent marks ready or merges on its owner's words (D-257).
 
 The agent fetches, pushes and opens pull requests with the `git` and `gh` its owner already has,
 signed in as them. Setup installs no `gh` and offers no device sign-in for a second account. A
 pull request from a card run is its owner's. The agent still pushes only the run's `agent/*`
-branch, never forced, and marks ready or merges only on its owner's words (D-256). Why: one
+branch, never forced, and marks ready or merges only on its owner's words (D-257). Why: one
 sign-in fewer at setup, and the agent reaches exactly what its owner reaches, as their own harness
 does.
 
@@ -2916,7 +2916,7 @@ a check-in, one round trip more than sending content.
 
 ### D-202: The server merges a pull request on its viewer's click
 
-Status: Accepted 2026-12-05 in #460, for R-097. It changes D-033. The agent merges only on its owner's words (D-256). #587 (D-238) adds Land, which merges later.
+Status: Accepted 2026-12-05 in #460, for R-097. It changes D-033. The agent merges only on its owner's words (D-257). #587 (D-238) adds Land, which merges later.
 
 A pull request's details (R-096) hold GitHub's merge box: Ready for review for a draft, Merge with
 the methods the repository allows, Merge when ready, GitHub's auto-merge, while checks or reviews
@@ -3710,7 +3710,7 @@ Instead of: a line on each poll with its time, which would send a message a minu
 
 ### D-255: An overlapping run stacks by itself unless the overlap is a shared contract
 
-Status: Accepted 2026-12-20 in #628, for R-8. It changes D-128.
+Status: Accepted 2026-12-20 in #628, for R-8. It changes D-128. Since #632 a landed parent restacks the draft (D-256).
 
 A card run whose files overlap a lower-numbered draft's stacks on it at once when no shared file is
 a contract: its body gains `Stacked on #N`, it merges that draft's branch and goes on. Its owner
@@ -3720,11 +3720,27 @@ the signed fields. A contract overlap keeps D-128's wait for the owners' wait, s
 stacks on one draft: it also goes after the drafts its parent names, and any other overlap waits.
 Why: most overlaps are small edits git merges cleanly, and a wait for a teammate's word held a
 two-minute card for hours. Cost: a stacked draft shows its parent's work and merges only after it.
-Until a restack runs by itself, or when the parent closes unmerged, its owner rebases it by hand.
+When the parent closes unmerged, or a restack conflicts, its owner rebases it by hand.
 Fold comes up only for a contract, and a path the list misses lets a contract change stack.
 Instead of: removing the gate, which lets two runs rewrite one contract at once.
 
-### D-256: An agent marks its draft ready or merges it on its owner's words
+### D-256: A stacked draft restacks by a merge commit when its parent lands
+
+Status: Accepted 2026-12-20 in #632, for R-9. It changes D-092.
+
+When a finished card run's draft says `Stacked on #N` and #N merges, the agent restacks it with no
+owner's word. `goOn` keeps the parent's tip it took. `Keep.restack` builds, with `git merge-tree
+--merge-base` at the last parent commit the draft holds, the default branch plus the run's own
+changes, commits it on the draft's head and the default branch, and pushes a fast-forward, never
+forced. The diff then holds only the run's files. A conflict, or a parent closed unmerged, pushes
+nothing and tells the owner in a run note. Why: a rebase needs a forced push, which could drop a
+teammate's commits; a merge only adds a commit built from the accepted head and the default
+branch, as Land's update does (D-238). Cost: the keyholder pushes one commit no bundle carried, and
+the branch keeps the parent's commits under a merge, which the squash hides. It needs git 2.40, and
+a draft stacked before #632 kept no tip: either restacks nothing.
+Instead of: a forced push after `scripts/restack.sh`, which changes D-092.
+
+### D-257: An agent marks its draft ready or merges it on its owner's words
 
 Status: Accepted 2026-12-20 in #633. It changes D-167 and D-202.
 
