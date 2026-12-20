@@ -105,6 +105,7 @@
   }
 
   .steps {
+    gap: 1em;
     margin-block: 16px;
   }
 
