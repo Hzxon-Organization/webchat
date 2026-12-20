@@ -283,6 +283,7 @@ export function AgentThread({
   const offered = asked?.run && 'options' in asked.run ? asked.run.options : asked?.prompt?.kind === 'answer' ? asked.prompt.options : undefined;
   const options = useMemo(() => offered?.map((o) => [o, o] as const), [offered]);
   const offers = (planned || thread.state === 'answered') && (!thread.ask || thread.ask.answered) ? options : undefined;
+  const question = asked?.text.trim().split(/\n\s*\n/).at(-1);
   const again = () => {
     const projectId = threadProject(thread, docs, conversations);
     if (projectId) actions.openBrief({ projectId, docId: request!.run.docId, section: request!.run.section });
@@ -514,6 +515,7 @@ export function AgentThread({
         {offers && (
           <QuestionCard
             key={asked!.clientId ?? asked!.id}
+            text={question?.endsWith('?') ? question : undefined}
             options={offers}
             isDisabled={!!blocked || stopping}
             onAnswer={(o) => void send(o)}
