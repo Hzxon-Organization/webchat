@@ -4,6 +4,7 @@ import { githubCardEvent } from '../../../shared/github';
 import { FILE_EXTENSIONS, FILE_TYPE_LIST, GROUPS, isPhotoType, LIMITS, RUN_PICKUP_MS, type CardNoteDTO, type FileDTO, type GithubCardDTO, type PullCardDTO, type PullEvent, type RunReport, type RunRequest, type UserDTO } from '../../../shared/types';
 import { mentioned, ownAgents, seatFor } from '../agents';
 import { firstEmoji } from '../chatText';
+import { sendsOnKey, withSendHint } from '../viewport';
 import { holdReloadWhile } from '../build';
 import { cancelRun, discardMessage, loadDraft, loadOlder, quoteOf, react, retryMessage, saveDraft, sendFile, sendMessage, setMuted, tooLong } from '../chat';
 import { downloadFile, formatSize, isExpired, openFile, prepareFile, RefusedFileError, type Attachment } from '../files';
@@ -889,7 +890,7 @@ function Composer({ conversationId, addressee, blockedReason, replyTo, onCancelR
       onCancelReply();
       return;
     }
-    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+    if (sendsOnKey(event)) {
       event.preventDefault();
       submit();
     }
@@ -954,7 +955,8 @@ function Composer({ conversationId, addressee, blockedReason, replyTo, onCancelR
           rows={1}
           value={text}
           aria-label="Message"
-          placeholder={`Message ${addressee}`}
+          placeholder={withSendHint(`Message ${addressee}`)}
+          enterKeyHint="enter"
           onChange={(e) => edit(e.target.value)}
           onKeyDown={onKeyDown}
           onPaste={(e) => {

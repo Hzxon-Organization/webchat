@@ -5,6 +5,7 @@ import { KIND_NAMES } from '../board';
 import { answerPermit, askClone, askFiles, askFix, cancelRun, discardMessage, loadSteps, retryMessage, saveDraft, tellAgent, tooLong } from '../chat';
 import type { ChatMessage } from '../e2ee/keyring';
 import { actions, useAppState } from '../store';
+import { sendsOnKey, withSendHint } from '../viewport';
 import { Banner } from '../ui/Banner';
 import { IconButton } from '../ui/IconButton';
 import { List, ListItem } from '../ui/List';
@@ -124,7 +125,7 @@ export function Box(props: {
       else return;
       return event.preventDefault();
     }
-    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+    if (sendsOnKey(event)) {
       event.preventDefault();
       send();
     }
@@ -171,7 +172,8 @@ export function Box(props: {
         ref={input}
         rows={1}
         value={text}
-        placeholder={placeholder}
+        placeholder={withSendHint(placeholder)}
+        enterKeyHint="enter"
         onChange={(e) => {
           edit(e.target.value);
           setCaret(e.target.selectionStart);
