@@ -119,7 +119,7 @@ export function Box(props: {
   }
   const current = Math.min(active, offered.length - 1);
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (offered.length && !event.nativeEvent.isComposing && !sendsOnKey(event)) {
+    if (offered.length && !event.nativeEvent.isComposing) {
       const move = { ArrowDown: 1, ArrowUp: -1 }[event.key];
       if (move) setActive((current + move + offered.length) % offered.length);
       else if (event.key === 'Escape') setClosed(text);

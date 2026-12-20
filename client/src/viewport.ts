@@ -66,6 +66,6 @@ export function fitToVisualViewport(): () => void {
 const onComputer = () => !window.matchMedia('(pointer: coarse)').matches;
 
 export const sendsOnKey = (event: KeyboardEvent) =>
-  event.key === 'Enter' && event.shiftKey && !event.nativeEvent.isComposing && onComputer();
+  event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && onComputer();
 
-export const withSendHint = (placeholder: string) => (onComputer() ? `${placeholder} · Shift+Enter to send` : placeholder);
+export const withSendHint = (placeholder: string) => (onComputer() ? `${placeholder} · Enter to send` : placeholder);
