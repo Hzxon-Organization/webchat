@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.35.11](https://github.com/Hzxon-Organization/webchat/compare/v0.35.10...v0.35.11) (2026-12-20)
+
+
+### Features
+
+* **agents:** Mark ready or merge on the owner's words ([#633](https://github.com/Hzxon-Organization/webchat/issues/633)) ([8da9be8](https://github.com/Hzxon-Organization/webchat/commit/8da9be8c9ec25f583cabbab7855c0d7e68f3d896))
+* **agents:** Restack a stacked draft when its parent lands ([#632](https://github.com/Hzxon-Organization/webchat/issues/632)) ([f276814](https://github.com/Hzxon-Organization/webchat/commit/f2768140b0f89f82f1831747dc3edb470e03edc8))
+* **agents:** Stack a plain overlap by itself ([#628](https://github.com/Hzxon-Organization/webchat/issues/628)) ([7653d19](https://github.com/Hzxon-Organization/webchat/commit/7653d19241e5a4d54985cc66857267d04e14699c))
+
+
+### Bug Fixes
+
+* **agents:** Keep Done rows tall on a phone ([#629](https://github.com/Hzxon-Organization/webchat/issues/629)) ([917f560](https://github.com/Hzxon-Organization/webchat/commit/917f560360cf31d1cad008c1920447c1730795c0))
+* **agents:** Set a run's card drafts apart ([#631](https://github.com/Hzxon-Organization/webchat/issues/631)) ([d93334c](https://github.com/Hzxon-Organization/webchat/commit/d93334c21a538d745487c51645816690a3c47a19))
+* **agents:** Shorten the box's words for a phone ([#627](https://github.com/Hzxon-Organization/webchat/issues/627)) ([5d3d6b0](https://github.com/Hzxon-Organization/webchat/commit/5d3d6b02530702aeb0740f63e7832f44d84e64af))
+* **client:** Let the device draw its status bar ([#634](https://github.com/Hzxon-Organization/webchat/issues/634)) ([f9ef031](https://github.com/Hzxon-Organization/webchat/commit/f9ef031e86d15408ddcde2102ccf6fe6af3e8d41))
+
 ## [0.35.10](https://github.com/Hzxon-Organization/webchat/compare/v0.35.9...v0.35.10) (2026-12-19)
 
 
