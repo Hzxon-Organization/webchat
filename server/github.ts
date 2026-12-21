@@ -304,7 +304,8 @@ function checksOf(state: string | undefined): PullChecks {
 const reviewersOf = (node: Pick<PullNode, 'reviewRequests'>) =>
   (node.reviewRequests?.nodes ?? []).flatMap((request) => (request?.requestedReviewer?.login ? [request.requestedReviewer.login] : []));
 
-function toPulls(list: { nodes: Array<PullNode | null> | null } | null): PullRequestDTO[] {
+function toPulls(list: { nodes: Array<PullNode | null> | null } | null, before: PullRequestDTO[] = []): PullRequestDTO[] {
+  const conflicted = new Set(before.filter((p) => p.conflicts).map((p) => p.id));
   return (list?.nodes ?? []).flatMap((node) => {
     if (!node?.id) return [];
     return [
@@ -318,7 +319,8 @@ function toPulls(list: { nodes: Array<PullNode | null> | null } | null): PullReq
         draft: node.isDraft,
         review: node.reviewDecision ? REVIEW[node.reviewDecision] : null,
         checks: checksOf(node.commits.nodes?.[0]?.commit.statusCheckRollup?.state),
-        conflicts: node.mergeable === 'CONFLICTING',
+        // GitHub answers UNKNOWN while it works out again whether the pull request merges.
+        conflicts: node.mergeable === 'UNKNOWN' ? conflicted.has(node.id) : node.mergeable === 'CONFLICTING',
         comments: node.comments.totalCount,
         lastCommenter: node.comments.nodes?.[0]?.author?.login ?? null,
         additions: node.additions,
@@ -463,7 +465,7 @@ export function createGithub(db: Db, push: Push, config: Config) {
     return { repos: Object.values(data).flatMap((repo) => (repo ? [repo.nameWithOwner] : [])), errors };
   }
 
-  async function fetchPulls(token: string, login: string, teamRepos: string[], lastTeam: PullRequestDTO[] | undefined) {
+  async function fetchPulls(token: string, login: string, teamRepos: string[], before: PullListsDTO | null) {
     const scope = 'is:pr is:open archived:false sort:updated-desc';
     const team = await visibleRepos(token, teamRepos.slice(0, TEAM_REPOS));
     const search = (query: string) => graphql<PullsResult>(token, PULLS_QUERY, { query, first: PULLS_PER_LIST });
@@ -478,10 +480,10 @@ export function createGithub(db: Db, push: Push, config: Config) {
     ]);
     const answers = [reviewRequested, authored, merged, teamPulls].flatMap((answer) => (answer ? [answer] : []));
     const pulls: PullListsDTO = {
-      reviewRequested: toPulls(reviewRequested.data.search),
-      authored: toPulls(authored.data.search),
+      reviewRequested: toPulls(reviewRequested.data.search, before?.reviewRequested),
+      authored: toPulls(authored.data.search, before?.authored),
       merged: toPulls(merged.data.search),
-      team: teamPulls === null ? (lastTeam ?? []) : toPulls(teamPulls?.data.search ?? null),
+      team: teamPulls === null ? (before?.team ?? []) : toPulls(teamPulls?.data.search ?? null, before?.team),
       hiddenOrganizations: hiddenOrganizations([...team.errors, ...answers.flatMap((answer) => answer.errors)]),
     };
     return { login: reviewRequested.data.viewer.login, pulls };
@@ -541,7 +543,7 @@ export function createGithub(db: Db, push: Push, config: Config) {
       const before = account.pulls ? (JSON.parse(account.pulls) as PullListsDTO) : null;
       const ownRepos = [...(before?.authored ?? []), ...(before?.reviewRequested ?? [])].map((p) => p.repo);
       const teamRepos = [...new Set([...(await db.githubTeamRepos(userId)), ...ownRepos])];
-      const { login, pulls } = await fetchPulls(token, account.login, teamRepos, before?.team);
+      const { login, pulls } = await fetchPulls(token, account.login, teamRepos, before);
       const events: NewGithubEvent[] = [];
       if (before) {
         const changes = comparePulls(before, pulls, login);
