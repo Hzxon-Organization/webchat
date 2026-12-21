@@ -1,14 +1,30 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { UserDTO } from '../../shared/types';
-import { ApiError } from './api';
-import { sessionExpired, signOut, startChat } from './chat';
+import { api, ApiError, loadChatCode } from './api';
 import { AuthScreen } from './components/AuthScreen';
 import { UnlockScreen } from './components/UnlockScreen';
 import styles from './components/Auth.module.css';
+import { keystore } from './e2ee/keystore';
 import { lazily } from './lazily';
+import { disablePushHere } from './push';
 
 const loading = <p className={styles.centered}>Loading…</p>;
 const SignedIn = lazily(() => import('./ChatLayout').then((m) => m.default), loading);
+
+async function begin(signedOut: () => void) {
+  if (!(await keystore.getIdentity().catch(() => undefined)) && (await api.signedOut())) {
+    void disablePushHere();
+    signedOut();
+    return;
+  }
+  const { sessionExpired, startChat } = await loadChatCode();
+  try {
+    return await startChat(signedOut, () => void SignedIn.load());
+  } catch (err) {
+    if (!(err instanceof ApiError && err.status === 401)) throw err;
+    await sessionExpired();
+  }
+}
 
 type Phase = 'loading' | 'signed-out' | 'locked' | 'signed-in' | 'error';
 
@@ -19,23 +35,19 @@ export function App() {
 
   const start = useCallback(() => {
     setPhase('loading');
-    startChat(() => setPhase('signed-out'), () => void SignedIn.load())
+    begin(() => setPhase('signed-out'))
       .then((result) => {
-        if (result.status === 'locked') {
+        if (result?.status === 'locked') {
           setLockedUser(result.me);
           setPhase('locked');
-        } else if (result.status === 'ready') {
+        } else if (result?.status === 'ready') {
           setPhase('signed-in');
         }
       })
       .catch((err: unknown) => {
-        if (err instanceof ApiError && err.status === 401) {
-          void sessionExpired();
-        } else {
-          const unreachable = err instanceof ApiError && (err.status === 0 || err.status >= 500);
-          setError(unreachable ? 'WebChat cannot reach the server. Check your connection and try again.' : (err as Error).message);
-          setPhase('error');
-        }
+        const unreachable = err instanceof ApiError && (err.status === 0 || err.status >= 500);
+        setError(unreachable ? 'WebChat cannot reach the server. Check your connection and try again.' : (err as Error).message);
+        setPhase('error');
       });
   }, []);
 
@@ -44,7 +56,8 @@ export function App() {
   if (phase === 'loading') return loading;
   if (phase === 'signed-out') return <AuthScreen onSignedIn={start} />;
   if (phase === 'locked' && lockedUser) {
-    return <UnlockScreen me={lockedUser} onUnlocked={start} onSignOut={() => void signOut().then(() => setPhase('signed-out'))} />;
+    const leave = () => void loadChatCode().then((chat) => chat.signOut()).then(() => setPhase('signed-out'));
+    return <UnlockScreen me={lockedUser} onUnlocked={start} onSignOut={leave} />;
   }
   if (phase === 'error') {
     return (

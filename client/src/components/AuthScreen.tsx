@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { register, signIn } from '../e2ee/account';
+import { loadChatCode } from '../api';
 import { Field } from '../ui/Field';
 import styles from './Auth.module.css';
 import { Face, LaneIcon, PullNumber } from './BoardParts';
@@ -28,6 +28,7 @@ export function AuthScreen({ onSignedIn }: { onSignedIn: () => void }) {
     }
     setBusy(true);
     try {
+      const { register, signIn } = await loadChatCode();
       if (mode === 'login') await signIn(username, password);
       else await register({ username, displayName, password, inviteCode });
       onSignedIn();
@@ -62,7 +63,7 @@ export function AuthScreen({ onSignedIn }: { onSignedIn: () => void }) {
       </aside>
       <main className={styles.side}>
         {/* Keyed by mode, so the Username field takes the focus again after a switch. */}
-        <form key={mode} className={styles.form} onSubmit={submit}>
+        <form key={mode} className={styles.form} onSubmit={submit} onChange={() => void loadChatCode().catch(() => undefined)}>
           <h1>{mode === 'login' ? 'Sign in' : 'Create account'}</h1>
           <Field autoFocus label="Username" value={username} onChange={setUsername} autoComplete="username" autoCapitalize="none" />
           {mode === 'register' && <Field label="Your name" value={displayName} onChange={setDisplayName} />}
