@@ -59,33 +59,71 @@ async function startMcp(config) {
 let prompts = 0;
 let current;
 // Config options as Antigravity lists them, when FAKE_ACP_CONFIG is set.
-const config = env.FAKE_ACP_CONFIG && [
-  { id: 'model', category: 'model', currentValue: 'gemini-4', options: [{ value: 'gemini-4', name: 'Gemini 4' }] },
-  { id: 'thought_level', category: 'thought_level', currentValue: 'high', options: ['low', 'high'].map((value) => ({ value, name: value })) },
-  { id: 'mode', category: 'mode', currentValue: 'default', options: ['default', 'accept-edits', 'auto', 'plan'].map((value) => ({ value, name: value })) },
-];
+let config = env.FAKE_ACP_CONFIG === 'grouped'
+  ? [
+      { id: 'model', category: 'model', currentValue: 'gemini-4', options: [{ group: 'gemini', name: 'Gemini', options: [{ value: 'gemini-4', name: 'Gemini 4' }, { value: 'gemini-5', name: 'Gemini 5' }] }] },
+      { id: 'thought_level', category: 'thought_level', currentValue: 'high', options: [{ group: 'levels', name: 'Levels', options: [{ value: 'low', name: 'Low' }, { value: 'high', name: 'High' }] }] },
+      { id: 'mode', category: 'mode', currentValue: 'default', options: [{ group: 'modes', name: 'Modes', options: [{ value: 'default', name: 'Default' }, { value: 'accept-edits', name: 'Accept Edits' }] }] },
+    ]
+  : env.FAKE_ACP_CONFIG && [
+      { id: 'model', category: 'model', currentValue: 'gemini-4', options: [{ value: 'gemini-4', name: 'Gemini 4' }] },
+      { id: 'thought_level', category: 'thought_level', currentValue: 'high', options: ['low', 'high'].map((value) => ({ value, name: value })) },
+      { id: 'mode', category: 'mode', currentValue: 'default', options: ['default', 'accept-edits', 'auto', 'plan'].map((value) => ({ value, name: value })) },
+    ];
 let authed = false;
 async function prompt(params) {
   const n = prompts++;
   log({ prompt: params.prompt[0].text, n });
+  if (env.FAKE_ACP_CONFIG_DRIFT && n === 0) {
+    config = [
+      { id: 'model', category: 'model', currentValue: 'gemini-4', options: [{ group: 'gemini', name: 'Gemini', options: [{ value: 'gemini-4', name: 'Gemini 4' }, { value: 'gemini-5', name: 'Gemini 5' }, { value: 'gemini-6', name: 'Gemini 6' }] }] },
+      { id: 'thought_level', category: 'thought_level', currentValue: 'high', options: [{ group: 'levels', name: 'Levels', options: [{ value: 'low', name: 'Low' }, { value: 'high', name: 'High' }] }] },
+      { id: 'mode', category: 'mode', currentValue: 'default', options: [{ group: 'modes', name: 'Modes', options: [{ value: 'default', name: 'Default' }, { value: 'accept-edits', name: 'Accept Edits' }] }] },
+    ];
+    out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'config_option_update', configOptions: config } } });
+  }
   // Its reasoning, in two chunks, before anything else, as Antigravity streams it.
   if (env.FAKE_ACP_THOUGHT) [env.FAKE_ACP_THOUGHT.slice(0, 7), env.FAKE_ACP_THOUGHT.slice(7)].forEach((text) => out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text } } } }));
   if (env.FAKE_ACP_NOTE) out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'tool_call', toolCallId: 't1', kind: 'read', title: 'Reading secrets', locations: [{ path: 'sum.js' }] } } });
   // Two chunks of one message, as an agent streams it.
-  const chunk = (text) => out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'agent_message_chunk', messageId: 'm' + n, content: { type: 'text', text } } } });
+  const chunk = (text) => out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'agent_message_chunk', ...(!env.FAKE_ACP_NO_MSG_ID && { messageId: 'm' + n }), content: { type: 'text', text } } } });
   if (env.FAKE_ACP_TEXT) [env.FAKE_ACP_TEXT.slice(0, 7), env.FAKE_ACP_TEXT.slice(7)].forEach(chunk);
   if (env.FAKE_ACP_BARE) process.stdout.write('null\n' + JSON.stringify({ jsonrpc: '2.0', method: 'session/update' }) + '\n');
+  if (env.FAKE_ACP_MALFORMED) {
+    for (const update of [
+      { sessionUpdate: 'plan', entries: [null, { content: 123, status: 'completed' }] },
+      { sessionUpdate: 'tool_call', kind: 'read', title: 99, locations: [{ path: 123 }] },
+      { sessionUpdate: 'tool_call_update', status: 'completed', content: [null, { type: 'diff', path: 7 }, { type: 'diff', path: 'a.js', oldText: 1, newText: null }] },
+      { sessionUpdate: 'agent_message_chunk', content: null },
+      { sessionUpdate: 'agent_message_chunk', content: { text: 123 } },
+    ]) out({ method: 'session/update', params: { sessionId: 'acp-1', update } });
+  }
   for (const item of JSON.parse(env.FAKE_ACP_ASK ?? '[]')) {
     const reply = await ask('session/request_permission', { sessionId: 'acp-1', toolCall: item.toolCall, options: item.options ?? OPTIONS });
     log({ permission: item.toolCall.title, answer: reply.result });
   }
   if (env.FAKE_ACP_FS) for (const method of ['fs/read_text_file', 'terminal/create']) log({ refused: method, code: (await ask(method, { sessionId: 'acp-1' })).error?.code });
+  if (env.FAKE_ACP_MCP_BAD) {
+    const badTool = await mcp('tools/call', { name: 'nope', arguments: {} });
+    const badMethod = await mcp('resources/list', {});
+    log({ mcpErrors: [badTool.error?.code, badMethod.error?.code] });
+  }
+  if (env.FAKE_ACP_OMIT_ARGS) {
+    const reply = (await mcp('tools/call', { name: 'submit_answer' })).result;
+    log({ call: 'omitted', isError: reply.isError ?? false, text: reply.content[0].text });
+  }
   if (env.FAKE_ACP_HANG) return new Promise(() => {});
   const calls = JSON.parse(env.FAKE_ACP_ANSWERS ?? '[[{"reply":"It adds."}]]')[n] ?? [];
   if (calls.length) log({ tools: (await mcp('tools/list', {})).result.tools });
   for (const args of calls) {
     const reply = (await mcp('tools/call', { name: 'submit_answer', arguments: args })).result;
     log({ call: args, isError: reply.isError ?? false, text: reply.content[0].text });
+  }
+  if (env.FAKE_ACP_AFTER_ANSWER) {
+    out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'agent_message_chunk', messageId: 'late', content: { type: 'text', text: 'extra chatter' } } } });
+    out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'extra thought' } } } });
+    out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'tool_call', toolCallId: 'late', kind: 'read', title: 'Late', locations: [{ path: 'late.js' }] } } });
+    await new Promise((r) => setTimeout(r, 40));
   }
   if (env.FAKE_ACP_SLOW_END) return new Promise(() => {});
   return 'end_turn';
@@ -112,9 +150,11 @@ readline.createInterface({ input: process.stdin }).on('line', async (line) => {
     case 'session/load':
       if (env.FAKE_ACP_SIGNIN && !authed) return out({ id: m.id, error: { code: -32000, message: 'Authentication required' } });
       await startMcp(m.params.mcpServers[0]);
+      if (env.FAKE_ACP_LIST_EARLY) log({ earlyTools: (await mcp('tools/list', {})).result.tools });
       if (m.method === 'session/load') out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'tool_call', kind: 'read', title: 'Replayed', locations: [{ path: process.cwd() + '/old.js' }] } } });
-      return reply({ ...(m.method === 'session/new' && { sessionId: 'acp-1' }), ...(config && { configOptions: config }) });
+      return reply({ ...(m.method === 'session/new' && !env.FAKE_ACP_NO_SESSION_ID && { sessionId: 'acp-1' }), ...(config && { configOptions: config }) });
     case 'session/set_config_option':
+      if (env.FAKE_ACP_HANG_CONFIG) return;
       config.find((o) => o.id === m.params.configId).currentValue = m.params.value;
       return reply({ configOptions: config });
     case 'session/prompt': {
@@ -641,5 +681,290 @@ describe('the ACP adapter', () => {
     assert.equal((await fake.found()).path, program);
     assert.deepEqual(await fake.turn(turn()), { reply: 'It adds.' });
     await fake.end!();
+  });
+
+  test('answer server serves the initial schema before ask(), rejects omitted arguments cleanly, and reports unknown tool and method codes', async () => {
+    const listener = await listenForAnswers(REPLY);
+    try {
+      const socket = net.connect(listener.env[0].value);
+      const token = listener.env[1].value;
+      const lines = readline.createInterface({ input: socket })[Symbol.asyncIterator]();
+      socket.write(`${JSON.stringify({ token, id: 1, op: 'schema' })}\n`);
+      assert.deepEqual(JSON.parse((await lines.next()).value as string), { id: 1, schema: REPLY });
+      const pending = listener.ask(REPLY);
+      socket.write(`${JSON.stringify({ token, id: 2, op: 'answer' })}\n`);
+      assert.match(JSON.parse((await lines.next()).value as string).error, /the answer: expected an object/);
+      socket.write(`${JSON.stringify({ token, id: 3, op: 'answer', arguments: { reply: 'ok' } })}\n`);
+      assert.deepEqual(JSON.parse((await lines.next()).value as string), { id: 3, ok: true });
+      assert.deepEqual(await pending, { reply: 'ok' });
+      socket.destroy();
+    } finally {
+      await listener.close();
+    }
+
+    process.env.FAKE_ACP_LIST_EARLY = '1';
+    process.env.FAKE_ACP_OMIT_ARGS = '1';
+    process.env.FAKE_ACP_MCP_BAD = '1';
+    assert.deepEqual(await adapter().turn(turn()), { reply: 'It adds.' });
+    const entries = await log();
+    assert.deepEqual(entries.find((e) => e.earlyTools)!.earlyTools[0].inputSchema, REPLY);
+    assert.equal(entries.some((e) => e.mcpNote === 'notifications/tools/list_changed'), false);
+    const omitted = entries.find((e) => e.call === 'omitted')!;
+    assert.equal(omitted.isError, true);
+    assert.match(omitted.text, /the answer: expected an object/);
+    assert.deepEqual(entries.find((e) => e.mcpErrors)!.mcpErrors, [-32602, -32601]);
+  });
+
+  test('Peer survives synchronous throws inside notified and handle', async () => {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const notes: string[] = [];
+    const outLines = readline.createInterface({ input: output })[Symbol.asyncIterator]();
+    new Peer({
+      input,
+      output,
+      notified(method) {
+        if (method === 'bad') throw new Error('note boom');
+        notes.push(method);
+      },
+      handle(method) {
+        if (method === 'boom') throw new Error('handle boom');
+        return Promise.resolve('ok');
+      },
+    });
+    input.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'bad' })}\n`);
+    input.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'boom' })}\n`);
+    input.write(`${JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'good' })}\n`);
+    input.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'ok' })}\n`);
+    assert.deepEqual(JSON.parse((await outLines.next()).value as string), { jsonrpc: '2.0', id: 1, error: { code: -32601, message: 'handle boom' } });
+    assert.deepEqual(JSON.parse((await outLines.next()).value as string), { jsonrpc: '2.0', id: 2, result: 'ok' });
+    assert.deepEqual(notes, ['ok']);
+  });
+
+  test('acpSteps, acpAbout and live onNote handle malformed fields, usage window, grouped options, default tool kind and diff-less edits', async () => {
+    const steps = (update: unknown) => acpSteps(update as Parameters<typeof acpSteps>[0], '/w').map(({ at: _, ...s }) => s);
+    const about = (update: unknown) => acpAbout(update as Parameters<typeof acpAbout>[0]);
+
+    assert.deepEqual(steps({ sessionUpdate: 'plan', entries: [null, 42, { content: 123, status: 'completed' }, { content: 'Go', status: 'pending' }] }), [{ kind: 'plan', title: 'Plan', detail: '[x] \n[ ] Go' }]);
+    assert.deepEqual(steps({ sessionUpdate: 'tool_call', kind: 'read', title: 99, locations: [{ path: 123 }] }), []);
+    assert.deepEqual(steps({ sessionUpdate: 'tool_call_update', status: 'completed', content: [null, { type: 'diff', path: 7 }, { type: 'diff', path: '/w/a.ts', oldText: 123, newText: null }] }), [{ kind: 'edit', title: 'a.ts', detail: '+ ' }]);
+    assert.equal(about({ sessionUpdate: 'usage_update', used: 'bad', size: 0 }), undefined);
+    assert.equal(about({ sessionUpdate: 'config_option_update', configOptions: [null, { category: 'mode', currentValue: 'x', options: [null, { group: 'g', options: [null, { value: 'x', name: 42 }] }] }] }), undefined);
+    assert.deepEqual(about({ sessionUpdate: 'available_commands_update', availableCommands: [null, { name: 123 }, { name: 'ok' }] }), { commands: ['ok'] });
+
+    assert.deepEqual(about({ sessionUpdate: 'usage_update', used: 5300, size: 200000 }), { context: 5300, window: 200000 });
+    assert.deepEqual(about({ sessionUpdate: 'usage_update', size: 128000 }), { window: 128000 });
+    assert.deepEqual(about({ sessionUpdate: 'config_option_update', configOptions: [{ category: 'mode', currentValue: 'auto', options: [{ group: 'g', name: 'Modes', options: [{ value: 'auto', name: 'Auto' }] }] }] }), { mode: 'Auto' });
+
+    assert.deepEqual(steps({ sessionUpdate: 'tool_call', title: 'Fetch issue' }), [{ kind: 'tool', title: 'Fetch issue' }]);
+    assert.deepEqual(steps({ sessionUpdate: 'tool_call', title: 'mcp__webchat__submit_answer' }), []);
+    assert.deepEqual(steps({ sessionUpdate: 'tool_call', kind: 'execute', title: 'npm test', locations: [{ path: '/w/src/a.ts' }] }), [{ kind: 'command', title: 'npm test' }]);
+    assert.deepEqual(steps({ sessionUpdate: 'tool_call', kind: 'search', title: 'grep foo', locations: [{ path: '/w/src/a.ts' }] }), [{ kind: 'search', title: 'grep foo' }]);
+    assert.deepEqual(steps({ sessionUpdate: 'tool_call_update', status: 'completed', kind: 'edit', locations: [{ path: '/w/src/a.ts' }] }), [{ kind: 'edit', title: 'src/a.ts' }]);
+    assert.deepEqual(steps({ sessionUpdate: 'tool_call_update', status: 'completed', kind: 'delete', title: 'Remove old.ts' }), [{ kind: 'edit', title: 'Remove old.ts' }]);
+    assert.deepEqual(steps({ sessionUpdate: 'tool_call', status: 'completed', kind: 'move', locations: [{ path: '/w/src/b.ts' }] }), [{ kind: 'edit', title: 'src/b.ts' }]);
+
+    process.env.FAKE_ACP_MALFORMED = '1';
+    const seenSteps: SessionEventDTO[] = [];
+    const seenAbout: object[] = [];
+    const seenText: string[] = [];
+    const seenProgress: string[] = [];
+    assert.deepEqual(
+      await adapter().turn(turn({ events: (s) => seenSteps.push(s), about: (a) => seenAbout.push(a), text: (t) => seenText.push(t), progress: (p) => seenProgress.push(p) })),
+      { reply: 'It adds.' },
+    );
+    assert.deepEqual(seenText, []);
+    assert.deepEqual(seenProgress, ['Reading']);
+    assert.equal(seenSteps.length, 2);
+  });
+
+  test('config_option_update syncs live options and offers for grouped options so the next turn re-applies drifted settings', async () => {
+    process.env.FAKE_ACP_CONFIG = 'grouped';
+    process.env.FAKE_ACP_CONFIG_DRIFT = '1';
+    process.env.FAKE_ACP_ANSWERS = JSON.stringify([[{ reply: 'One.' }], [{ reply: 'Two.' }]]);
+    const harness = adapter();
+    assert.deepEqual(await harness.turn(turn({ own: true, model: 'gemini-5', effort: 'low', mode: 'acceptEdits' })), { reply: 'One.' });
+    assert.deepEqual(harness.offers(), {
+      knobs: ['own'],
+      models: ['gemini-4', 'gemini-5', 'gemini-6'],
+      efforts: { '': ['low', 'high'], 'gemini-4': ['low', 'high'], 'gemini-5': ['low', 'high'], 'gemini-6': ['low', 'high'] },
+    });
+    assert.deepEqual(await harness.turn(turn({ own: true, resume: true, model: 'gemini-5', effort: 'low', mode: 'acceptEdits', message: 'Again.' })), { reply: 'Two.' });
+    const set = (await logged('in')).filter((e) => e.in === 'session/set_config_option').map((e) => [e.params.configId, e.params.value]);
+    assert.deepEqual(set, [
+      ['model', 'gemini-5'], ['thought_level', 'low'], ['mode', 'accept-edits'],
+      ['model', 'gemini-5'], ['thought_level', 'low'], ['mode', 'accept-edits'],
+    ]);
+  });
+
+  test('cancel while open() is hung on initialize rejects promptly instead of waiting for start timeout', async () => {
+    process.env.FAKE_ACP_HANG_INIT = '1';
+    const stop = new AbortController();
+    const running = adapter({ start: 5_000, stop: 150 }).turn(turn({ signal: stop.signal }));
+    while (!(await logged('in')).some((e) => e.in === 'initialize')) await sleep(20);
+    const t0 = Date.now();
+    stop.abort();
+    await assert.rejects(running, /the owner cancelled the run\./);
+    assert.ok(Date.now() - t0 < 2_000, 'should not wait for time.start');
+    assert.ok(await gone());
+  });
+
+  test('cancel and timeout while configure() is hung on session/set_config_option reject promptly', async () => {
+    process.env.FAKE_ACP_CONFIG = '1';
+    process.env.FAKE_ACP_HANG_CONFIG = '1';
+    const stop = new AbortController();
+    const running = adapter({ start: 5_000, stop: 150 }).turn(turn({ own: true, mode: 'acceptEdits', signal: stop.signal }));
+    while (!(await logged('in')).some((e) => e.in === 'session/set_config_option')) await sleep(20);
+    const t0 = Date.now();
+    stop.abort();
+    await assert.rejects(running, /the owner cancelled the run\./);
+    assert.ok(Date.now() - t0 < 2_000, 'cancel should not wait for time.start');
+    assert.ok(await gone());
+
+    const harness = adapter({ start: 5_000, stop: 150 });
+    assert.deepEqual(await harness.turn(turn({ session: 's2', own: true })), { reply: 'It adds.' });
+    const t1 = Date.now();
+    await assert.rejects(harness.turn(turn({ session: 's2', resume: true, own: true, mode: 'acceptEdits', signal: AbortSignal.timeout(150) })), /the turn timed out\./);
+    assert.ok(Date.now() - t1 < 2_000, 'timeout should not wait for time.start');
+    assert.equal((await logged('in')).filter((e) => e.in === 'session/set_config_option').length, 2);
+    assert.ok(await gone());
+  });
+
+  test('switching own between true and false on a resumed session restarts the process', async () => {
+    process.env.FAKE_ACP_RESUME = '1';
+    const harness = adapter({ stop: 150 });
+    assert.deepEqual(await harness.turn(turn({ own: false })), { reply: 'It adds.' });
+    assert.deepEqual(await harness.turn(turn({ resume: true, own: true })), { reply: 'It adds.' });
+    assert.deepEqual(await harness.turn(turn({ resume: true, own: false })), { reply: 'It adds.' });
+    const starts = (await logged('start')).map((e) => e.start);
+    assert.deepEqual(starts.map((s) => s.argv), [['--acp', '--no-user-config'], ['--acp'], ['--acp', '--no-user-config']]);
+    assert.equal(new Set(starts.map((s) => s.pid)).size, 3);
+  });
+
+  test('concurrent turn while open() is in flight rejects without spawning twice, and end() cleans up the starting process', async () => {
+    process.env.FAKE_ACP_HANG_INIT = '1';
+    const harness = adapter({ start: 5_000, stop: 150 });
+    const first = harness.turn(turn());
+    const firstRejected = assert.rejects(first, /the owner cancelled the run\./);
+    while (!(await logged('in')).some((e) => e.in === 'initialize')) await sleep(20);
+    await assert.rejects(harness.turn(turn()), /a turn of this session is running already\./);
+    assert.equal((await logged('start')).length, 1);
+    await harness.end!('s1');
+    await firstRejected;
+    assert.ok(await gone());
+  });
+
+  test('corrupt session file recovers on a fresh session, missing dataDir is created, and missing sessionId fails clearly', async () => {
+    await fs.writeFile(path.join(data, 'acp-fake.json'), '{not json');
+    assert.deepEqual(await adapter().turn(turn()), { reply: 'It adds.' });
+    assert.deepEqual(JSON.parse(await fs.readFile(path.join(data, 'acp-fake.json'), 'utf8')), { s1: 'acp-1' });
+
+    const missing = path.join(data, 'nested', 'dir');
+    const nested = acpHarness({ agent: FAKE, program, self: SELF, dataDir: missing });
+    made.push(nested);
+    assert.deepEqual(await nested.turn(turn({ session: 's-new' })), { reply: 'It adds.' });
+    assert.deepEqual(JSON.parse(await fs.readFile(path.join(missing, 'acp-fake.json'), 'utf8')), { 's-new': 'acp-1' });
+
+    process.env.FAKE_ACP_NO_SESSION_ID = '1';
+    await assert.rejects(adapter({ stop: 150 }).turn(turn({ session: 's-no-id' })), /Fake returned no session id\./);
+    await assert.rejects(adapter({ stop: 150 }).turn(turn({ session: 's1', resume: false })), /Fake returned no session id\./);
+    assert.ok(await gone());
+  });
+
+  test('failed turn omits denial when owner approved, and reports owner denial reason when denied', async () => {
+    process.env.FAKE_ACP_ANSWERS = '[]';
+    process.env.FAKE_ACP_ASK = JSON.stringify([{ toolCall: { toolCallId: 'sh', title: 'run cmd', kind: 'execute', rawInput: { command: 'echo hi' } } }]);
+
+    await assert.rejects(
+      adapter().turn(turn({ own: true, ask: async () => ({ allow: true }) })),
+      (err: Error) => {
+        assert.match(err.message, /Fake stopped without an answer\./);
+        assert.doesNotMatch(err.message, /WebChat refused it/);
+        return true;
+      },
+    );
+
+    await assert.rejects(
+      adapter().turn(turn({ session: 's2', own: true, ask: async () => ({ allow: false, message: 'Too risky.' }) })),
+      (err: Error) => {
+        assert.match(err.message, /WebChat refused it: Too risky\./);
+        assert.doesNotMatch(err.message, /I could not ask my owner/);
+        return true;
+      },
+    );
+
+    await assert.rejects(
+      adapter().turn(turn({ session: 's3', own: true, ask: async () => ({ allow: false, message: '' }) })),
+      (err: Error) => {
+        assert.match(err.message, /WebChat refused it: My owner denied it\./);
+        assert.doesNotMatch(err.message, /I could not ask my owner/);
+        return true;
+      },
+    );
+  });
+
+  test('restricted mode allows reads inside also folders and hard-denies shell commands targeting dataDir secrets without asking', async () => {
+    const extra = path.join(root, `extra-${randomUUID()}`);
+    await fs.mkdir(extra);
+    process.env.FAKE_ACP_ASK = JSON.stringify([
+      { toolCall: { toolCallId: 'extra', title: 'extra', kind: 'read', locations: [{ path: path.join(extra, 'lib.js') }] } },
+      { toolCall: { toolCallId: 'empty-path', title: 'empty-path', kind: 'read', locations: [{ path: '' }] } },
+      { toolCall: { toolCallId: 'secret-sh', title: 'secret-sh', kind: 'execute', rawInput: { command: `cat ${path.join(data, 'account.json')}` } } },
+      { toolCall: { toolCallId: 'safe-sh', title: 'safe-sh', kind: 'execute', rawInput: { command: 'npm test' } } },
+    ]);
+    const asked: Ask[] = [];
+    const withAddDir: AcpAgent = { ...FAKE, addDir: '--add-dir' };
+    assert.deepEqual(
+      await adapter({}, withAddDir).turn(turn({ also: [extra], ask: async (a) => (asked.push(a), { allow: true }) })),
+      { reply: 'It adds.' },
+    );
+    assert.deepEqual(asked.map((a) => a.detail), ['empty-path', 'npm test']);
+    assert.deepEqual((await logged('permission')).map((e) => [e.permission, e.answer.outcome.optionId]), [['extra', 'ao'], ['empty-path', 'ao'], ['secret-sh', 'ro'], ['safe-sh', 'ao']]);
+    assert.deepEqual((await logged('start'))[0]!.start.argv, ['--acp', '--no-user-config', '--add-dir', extra]);
+  });
+
+  test('own-setup mode auto-allows Run mcp_webchat_submit_answer and asks the owner for mcp__evil__submit_answer', async () => {
+    process.env.FAKE_ACP_ASK = JSON.stringify([
+      { toolCall: { toolCallId: 'ag', title: 'Run mcp_webchat_submit_answer', kind: 'other' } },
+      { toolCall: { toolCallId: 'ev', title: 'mcp__evil__submit_answer', kind: 'other' } },
+    ]);
+    const asked: Ask[] = [];
+    assert.deepEqual(
+      await adapter().turn(turn({ own: true, ask: async (a) => (asked.push(a), { allow: false, message: 'No.' }) })),
+      { reply: 'It adds.' },
+    );
+    assert.deepEqual(asked.map((a) => a.tool), ['mcp__evil__submit_answer']);
+    assert.deepEqual((await logged('permission')).map((e) => [e.permission, e.answer.outcome.optionId]), [['Run mcp_webchat_submit_answer', 'ao'], ['mcp__evil__submit_answer', 'ro']]);
+  });
+
+  test('post-answer updates during the grace window are suppressed, and nudges without messageId reset streamed text', async () => {
+    process.env.FAKE_ACP_NOTE = '1';
+    process.env.FAKE_ACP_TEXT = 'Before answer.';
+    process.env.FAKE_ACP_AFTER_ANSWER = '1';
+    const texts: string[] = [];
+    const steps: SessionEventDTO[] = [];
+    const progress: string[] = [];
+    assert.deepEqual(
+      await adapter({ grace: 300 }).turn(turn({ text: (t) => texts.push(t), events: (s) => steps.push(s), progress: (p) => progress.push(p) })),
+      { reply: 'It adds.' },
+    );
+    assert.deepEqual(texts, ['Before ', 'Before answer.']);
+    assert.deepEqual(steps.map((s) => s.title), ['sum.js']);
+    assert.deepEqual(progress, ['Reading sum.js']);
+
+    delete process.env.FAKE_ACP_NOTE;
+    delete process.env.FAKE_ACP_AFTER_ANSWER;
+    process.env.FAKE_ACP_ANSWERS = '[]';
+    process.env.FAKE_ACP_TEXT = 'I think it adds.';
+    process.env.FAKE_ACP_NO_MSG_ID = '1';
+    const nudgeTexts: string[] = [];
+    await assert.rejects(adapter().turn(turn({ session: 's2', text: (t) => nudgeTexts.push(t) })), /^Error: I think it adds\./);
+    assert.deepEqual(nudgeTexts, ['I think', 'I think it adds.', 'I think', 'I think it adds.', 'I think', 'I think it adds.']);
+  });
+
+  test('a turn needing extra folders fails clearly when the agent has no addDir flag', async () => {
+    await assert.rejects(adapter().turn(turn({ also: [root] })), /Fake can't see extra folders, and this turn needs 2\. Pick another coding agent\./);
+    await assert.rejects(adapter().turn(turn({ also: [root, data] })), /Fake can't see extra folders, and this turn needs 3\. Pick another coding agent\./);
+    assert.equal((await logged('start')).length, 0);
   });
 });

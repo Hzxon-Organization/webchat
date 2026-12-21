@@ -62,7 +62,7 @@ export function onRunPort(address: string, ports: number[]) {
   return /^(https?|wss?):$/.test(protocol) && loopback && ports.includes(Number(port));
 }
 
-export const toolName = (tool?: string) => (tool ? /^(?:mcp__[\w-]+__|mcp_webchat_|[\w-]+: )?(\w+)$/.exec(tool)?.[1] : undefined);
+export const toolName = (tool?: string) => (tool ? /^(?:mcp__webchat__|(?:Run )?mcp_webchat_|webchat: )?(\w+)$/.exec(tool)?.[1] : undefined);
 
 export function judge({ tool, kind, paths, urls = [] }: Action, { folders, secrets, tools, ports }: Rules): Verdict {
   const deny = (why: string): Verdict => ({ allow: false, why });

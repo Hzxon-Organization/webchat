@@ -35,12 +35,20 @@ export class Peer {
         return;
       }
       if (message.method !== undefined) {
-        if (message.id === undefined) return notified?.(message.method, message.params);
+        if (message.id === undefined) {
+          try {
+            notified?.(message.method, message.params);
+          } catch {}
+          return;
+        }
         const id = message.id;
-        (handle?.(message.method, message.params) ?? Promise.reject(new Error(`Unknown method ${message.method}.`))).then(
-          (result) => this.send({ id, result: result ?? null }),
-          (error: unknown) => this.send({ id, error: { code: error instanceof RpcError ? error.code : -32601, message: messageOf(error) } }),
-        );
+        const method = message.method;
+        Promise.resolve()
+          .then(() => handle?.(method, message.params) ?? Promise.reject(new Error(`Unknown method ${method}.`)))
+          .then(
+            (result) => this.send({ id, result: result ?? null }),
+            (error: unknown) => this.send({ id, error: { code: error instanceof RpcError ? error.code : -32601, message: messageOf(error) } }),
+          );
       } else if (message.id !== undefined) {
         const call = this.waiting.get(message.id);
         this.waiting.delete(message.id);

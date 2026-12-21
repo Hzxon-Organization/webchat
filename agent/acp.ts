@@ -8,8 +8,8 @@ import type { AcpAgent } from './acp-agents.ts';
 import { listenForAnswers } from './answer.ts';
 import { CANCELLED, cutStep, diffOf, isCredential, olderThan, planLine, SANDBOX, secretDirs, shownPath, type Harness, type Turn } from './harness.ts';
 import { Peer, RpcError } from './rpc.ts';
-import { IDLE_MS, Quiet, watchdog } from './runner.ts';
-import { judge, toolName, type Action } from './rulebook.ts';
+import { hold, IDLE_MS, Quiet, watchdog } from './runner.ts';
+import { judge, shellPaths, toolName, type Action } from './rulebook.ts';
 
 const exec = promisify(execFile);
 
@@ -25,6 +25,9 @@ const NUDGES = 2;
 
 const running = new Set<ChildProcess>();
 process.on('exit', () => running.forEach((child) => child.kill()));
+
+const stopped = (signal: AbortSignal) =>
+  new Error(signal.reason instanceof DOMException && signal.reason.name === 'TimeoutError' ? 'the turn timed out.' : CANCELLED);
 
 const ended = (promise: Promise<unknown>, ms: number) =>
   new Promise<boolean>((resolve) => {
@@ -42,13 +45,26 @@ interface ToolCall {
 }
 
 function actionOf(call: ToolCall, cwd: string): Action {
-  const input = call.rawInput ?? {};
+  const input = call.rawInput && typeof call.rawInput === 'object' && !Array.isArray(call.rawInput) ? call.rawInput : {};
+  const locations = Array.isArray(call.locations) ? call.locations : [];
+  const content = Array.isArray(call.content) ? call.content : [];
   const named = [input.path, input.file_path, input.filePath, ...(Array.isArray(input.paths) ? input.paths : [])];
-  const paths = [...(call.locations ?? []).map((l) => l.path), ...(call.content ?? []).map((c) => c.path), ...named].filter((p): p is string => typeof p === 'string');
-  return { tool: call.name ?? call.title, kind: call.kind ?? 'other', paths: paths.map((p) => path.resolve(cwd, p)) };
+  const raw = [
+    ...locations.map((l) => (l && typeof l === 'object' ? l.path : undefined)),
+    ...content.map((c) => (c && typeof c === 'object' ? c.path : undefined)),
+    ...named,
+  ].filter((p): p is string => typeof p === 'string' && p.length > 0);
+  const fromShell = typeof input.command === 'string' ? shellPaths(input.command, cwd) : [];
+  return {
+    tool: typeof call.name === 'string' ? call.name : typeof call.title === 'string' ? call.title : undefined,
+    kind: call.kind ?? 'other',
+    paths: [...raw.map((p) => path.resolve(cwd, p)), ...fromShell],
+  };
 }
 
-type ConfigOption = { id?: string; category?: string; currentValue?: unknown; options?: { value?: unknown; name?: string }[] };
+type OptionValue = { value?: unknown; name?: string };
+type OptionGroup = { group?: string; name?: string; options?: OptionValue[] };
+type ConfigOption = { id?: string; category?: string; currentValue?: unknown; options?: (OptionValue | OptionGroup)[] };
 type Update = {
   sessionUpdate?: string;
   messageId?: string;
@@ -59,23 +75,35 @@ type Update = {
   content?: { text?: string } | { type?: string; path?: string; oldText?: string | null; newText?: string }[];
   entries?: { content?: string; status?: string }[];
   used?: number;
+  size?: number;
   configOptions?: ConfigOption[];
   availableCommands?: { name?: string }[];
 };
 
+const flatOptions = (option?: ConfigOption): OptionValue[] =>
+  (Array.isArray(option?.options) ? option.options : []).flatMap((entry) =>
+    entry && typeof entry === 'object' && Array.isArray((entry as OptionGroup).options)
+      ? (entry as OptionGroup).options!.filter((o): o is OptionValue => !!o && typeof o === 'object')
+      : entry && typeof entry === 'object'
+        ? [entry as OptionValue]
+        : [],
+  );
+
 const modelOf = (options?: ConfigOption[]) => {
-  const value = options?.find((o) => o.category === 'model')?.currentValue;
+  const value = Array.isArray(options) ? options.find((o) => o?.category === 'model')?.currentValue : undefined;
   return typeof value === 'string' ? value : undefined;
 };
 
 const modeOf = (options?: ConfigOption[]) => {
-  const option = options?.find((o) => o.category === 'mode');
-  const name = option?.options?.find((o) => o.value === option.currentValue)?.name;
+  const option = Array.isArray(options) ? options.find((o) => o?.category === 'mode') : undefined;
+  const name = flatOptions(option).find((o) => o.value === option?.currentValue)?.name;
   return typeof name === 'string' ? name : undefined;
 };
 
 const valuesOf = (options: ConfigOption[] | undefined, category: string) =>
-  (options?.find((o) => o.category === category)?.options ?? []).map((o) => o.value).filter((v): v is string => typeof v === 'string');
+  flatOptions(Array.isArray(options) ? options.find((o) => o?.category === category) : undefined)
+    .map((o) => o.value)
+    .filter((v): v is string => typeof v === 'string');
 
 const modeValue = (mode: PermissionMode) => mode.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 
@@ -85,24 +113,57 @@ const configAbout = (options?: ConfigOption[]): SessionAboutDTO => {
 };
 
 export function acpAbout(update: Update): SessionAboutDTO | undefined {
-  if (update.sessionUpdate === 'usage_update' && Number.isInteger(update.used)) return { context: update.used! };
+  if (update.sessionUpdate === 'usage_update') {
+    const context = Number.isInteger(update.used) ? update.used : undefined;
+    const window = Number.isInteger(update.size) && update.size! > 0 ? update.size : undefined;
+    const usage: SessionAboutDTO = { ...(context !== undefined && { context }), ...(window !== undefined && { window }) };
+    return Object.keys(usage).length ? usage : undefined;
+  }
   const config = update.sessionUpdate === 'config_option_update' ? configAbout(update.configOptions) : {};
   if (Object.keys(config).length) return config;
-  if (update.sessionUpdate === 'available_commands_update' && Array.isArray(update.availableCommands)) return { commands: update.availableCommands.map((c) => c.name).filter((n): n is string => typeof n === 'string') };
+  if (update.sessionUpdate === 'available_commands_update' && Array.isArray(update.availableCommands)) return { commands: update.availableCommands.map((c) => c?.name).filter((n): n is string => typeof n === 'string') };
 }
 
 const STEPS: Partial<Record<Action['kind'], SessionEventDTO['kind']>> = { read: 'read', search: 'search', execute: 'command', fetch: 'tool', other: 'tool' };
+const EDITS: ReadonlySet<string> = new Set(['edit', 'delete', 'move']);
 
 export function acpSteps(update: Update, cwd: string): SessionEventDTO[] {
   const at = Date.now();
-  if (update.sessionUpdate === 'plan' && Array.isArray(update.entries)) return [cutStep({ kind: 'plan', title: 'Plan', detail: update.entries.map((e) => planLine(e.status, e.content ?? '')).join('\n'), at })];
-  const kind = update.sessionUpdate === 'tool_call' && update.kind && STEPS[update.kind];
-  if (kind && !update.title?.endsWith('submit_answer')) {
-    const where = update.locations?.[0]?.path;
-    return [cutStep({ kind, title: where ? shownPath(cwd, path.resolve(cwd, where)) : (update.title ?? ''), at })];
+  if (update.sessionUpdate === 'plan' && Array.isArray(update.entries)) {
+    return [
+      cutStep({
+        kind: 'plan',
+        title: 'Plan',
+        detail: update.entries
+          .filter((e): e is { content?: string; status?: string } => !!e && typeof e === 'object')
+          .map((e) => planLine(e.status, typeof e.content === 'string' ? e.content : ''))
+          .join('\n'),
+        at,
+      }),
+    ];
   }
-  if ((update.sessionUpdate !== 'tool_call' && update.sessionUpdate !== 'tool_call_update') || update.status !== 'completed' || !Array.isArray(update.content)) return [];
-  return update.content.filter((c) => c.type === 'diff' && c.path).map((c) => cutStep({ kind: 'edit', title: shownPath(cwd, c.path!), detail: diffOf(c.oldText ?? '', c.newText ?? ''), at }));
+  const where = Array.isArray(update.locations) && update.locations[0] && typeof update.locations[0] === 'object' && typeof update.locations[0].path === 'string' ? update.locations[0].path : undefined;
+  const titleText = typeof update.title === 'string' ? update.title : '';
+  const completed = (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') && update.status === 'completed';
+  if (completed && Array.isArray(update.content)) {
+    const diffs = update.content
+      .filter((c): c is { type: 'diff'; path: string; oldText?: string | null; newText?: string } => !!c && typeof c === 'object' && c.type === 'diff' && typeof c.path === 'string')
+      .map((c) => cutStep({ kind: 'edit', title: shownPath(cwd, c.path), detail: diffOf(typeof c.oldText === 'string' ? c.oldText : '', typeof c.newText === 'string' ? c.newText : ''), at }));
+    if (diffs.length) return diffs;
+  }
+  if (update.sessionUpdate === 'tool_call') {
+    const rawKind = update.kind ?? 'other';
+    const kind = STEPS[rawKind];
+    if (kind && !titleText.endsWith('submit_answer')) {
+      const title = where && (kind === 'read' || !titleText) ? shownPath(cwd, where) : titleText;
+      if (title) return [cutStep({ kind, title, at })];
+    }
+  }
+  if (completed && typeof update.kind === 'string' && EDITS.has(update.kind)) {
+    const title = where ? shownPath(cwd, where) : titleText;
+    if (title) return [cutStep({ kind: 'edit', title, at })];
+  }
+  return [];
 }
 
 const WORDS: Partial<Record<Action['kind'], string>> = { read: 'Reading', edit: 'Editing', delete: 'Deleting', move: 'Moving', search: 'Searching', fetch: 'Reading the web', execute: 'Running a command' };
@@ -116,12 +177,22 @@ interface Live {
   acp: string;
   cwd: string;
   also: string;
+  own: boolean;
   timer?: NodeJS.Timeout;
+  closing?: Promise<void>;
   touch?: () => void;
-  turn?: { progress?: (sentence: string) => void; events?: Turn['events']; about?: Turn['about']; text?: Turn['text']; ask?: Turn['ask']; cwd: string; own?: boolean; done: boolean; last: string; writing?: { message?: string; thinking: boolean; text: string }; denied?: string; fail?: (error: Error) => void };
+  turn?: { progress?: (sentence: string) => void; events?: Turn['events']; about?: Turn['about']; text?: Turn['text']; ask?: Turn['ask']; cwd: string; also: string[]; own?: boolean; done: boolean; last: string; writing?: { message?: string; thinking: boolean; text: string }; denied?: string; fail?: (error: Error) => void };
   about: SessionAboutDTO;
   options?: ConfigOption[];
 }
+
+const holdLive = (live: Live, on: boolean) => {
+  hold(live.child, on);
+  const stderr = live.child.stderr as unknown as { ref?(): void; unref?(): void } | null;
+  if (on) stderr?.ref?.();
+  else stderr?.unref?.();
+  live.listener.hold(on);
+};
 
 export interface AcpOptions {
   agent: AcpAgent;
@@ -136,8 +207,18 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
   const { name } = agent;
   const file = path.join(dataDir, `acp-${agent.id}.json`);
   const lives = new Map<string, Live>();
+  const busy = new Set<string>();
+  const opening = new Map<string, { promise: Promise<Live>; stop: () => void }>();
   let seen: ConfigOption[] | undefined;
-  const sessions = () => (existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Record<string, string>) : {});
+  const sessions = (): Record<string, string> => {
+    if (!existsSync(file)) return {};
+    try {
+      const parsed = JSON.parse(readFileSync(file, 'utf8')) as unknown;
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, string>) : {};
+    } catch {
+      return {};
+    }
+  };
   let version: Promise<string | undefined> | undefined;
   const versionOf = () => (version ??= exec(program, agent.version ?? ['--version'], { timeout: 10_000 }).then((r) => /\d+(\.\d+)+[\w.-]*/.exec(r.stdout)?.[0], () => undefined));
 
@@ -149,57 +230,81 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
           ...agent.isolation?.env,
         };
 
-  async function close(live: Live) {
-    clearTimeout(live.timer);
-    for (const [session, other] of lives) if (other === live) lives.delete(session);
-    live.child.stdin?.end();
-    if (!(await ended(live.exited, time.stop))) live.child.kill();
-    await live.listener.close();
+  function close(live: Live) {
+    return (live.closing ??= (async () => {
+      clearTimeout(live.timer);
+      live.timer = undefined;
+      try {
+        live.child.stdin?.end();
+        if (!(await ended(live.exited, time.stop))) {
+          live.child.kill('SIGTERM');
+          if (!(await ended(live.exited, Math.min(time.stop, 1000)))) live.child.kill('SIGKILL');
+        }
+      } finally {
+        for (const [session, other] of lives) if (other === live) lives.delete(session);
+        await live.listener.close().catch(() => undefined);
+      }
+    })());
   }
 
-  async function permission(live: Live, params: { toolCall: ToolCall; options?: { optionId: string; kind: string }[] }) {
+  async function permission(live: Live, params?: { toolCall?: ToolCall; options?: { optionId: string; kind: string }[] }) {
     const cancelled = { outcome: { outcome: 'cancelled' } };
     const { turn } = live;
-    if (!turn || turn.done) return cancelled;
-    const action = actionOf(params.toolCall, turn.cwd);
-    const verdict = turn.own
-      ? { allow: toolName(action.tool) === 'submit_answer' && (action.kind === 'other' || action.kind === 'think'), ask: true, why: 'I could not ask my owner about it in this run.' }
-      : judge(action, { folders: [turn.cwd], secrets: secretDirs(dataDir), tools: ['submit_answer'] });
-    let allow = verdict.allow;
-    if (!verdict.allow) {
-      turn.denied = verdict.why;
-      if (verdict.ask && turn.ask) {
-        const call = params.toolCall;
-        const detail = String(call.rawInput?.command ?? call.title ?? action.paths.join('\n'));
-        const reply = await turn.ask({ ...action, detail }).catch((error: unknown) => {
-          turn.fail?.(error as Error);
-          return { allow: false as const, message: '' };
-        });
-        allow = reply.allow;
+    const call = params?.toolCall;
+    if (!turn || turn.done || !call || typeof call !== 'object') return cancelled;
+    try {
+      const action = actionOf(call, turn.cwd);
+      const verdict = turn.own
+        ? { allow: toolName(action.tool) === 'submit_answer' && (action.kind === 'other' || action.kind === 'think'), ask: true, why: 'I could not ask my owner about it in this run.' }
+        : judge(action, { folders: [turn.cwd, ...turn.also], secrets: secretDirs(dataDir), tools: ['submit_answer'] });
+      let allow = verdict.allow;
+      if (!verdict.allow) {
+        let askedOwner = false;
+        let denyMessage = '';
+        if (verdict.ask && turn.ask) {
+          askedOwner = true;
+          const cmd = call.rawInput && typeof call.rawInput === 'object' && typeof call.rawInput.command === 'string' && call.rawInput.command ? call.rawInput.command : undefined;
+          const title = typeof call.title === 'string' && call.title ? call.title : undefined;
+          const detail = cmd ?? title ?? action.paths.join('\n');
+          const reply = await turn.ask({ ...action, detail }).catch((error: unknown) => {
+            turn.fail?.(error as Error);
+            return { allow: false as const, message: '' };
+          });
+          allow = reply.allow;
+          if (!reply.allow) denyMessage = reply.message;
+        }
+        if (!allow) turn.denied = askedOwner ? denyMessage || 'My owner denied it.' : verdict.why;
       }
+      const options = Array.isArray(params.options) ? params.options : [];
+      const option = options.find((o) => o && o.kind === (allow ? 'allow_once' : 'reject_once'));
+      return option ? { outcome: { outcome: 'selected', optionId: option.optionId } } : cancelled;
+    } catch {
+      return cancelled;
     }
-    const option = params.options?.find((o) => o.kind === (allow ? 'allow_once' : 'reject_once'));
-    return option ? { outcome: { outcome: 'selected', optionId: option.optionId } } : cancelled;
   }
 
   function onRequest(live: Live, method: string, params: any) {
     if (method === 'session/request_permission') return permission(live, params);
-    return Promise.reject(new Error(`${method} is not offered.`));
+    return Promise.reject(new RpcError(-32601, `${method} is not offered.`));
   }
 
   function onNote(live: Live, method: string, params?: { update?: Update }) {
     const { turn } = live;
     const update = params?.update;
-    if (method !== 'session/update' || !update) return;
+    if (method !== 'session/update' || !update || typeof update !== 'object') return;
+    if (update.sessionUpdate === 'config_option_update' && Array.isArray(update.configOptions)) {
+      live.options = update.configOptions;
+      seen = update.configOptions;
+    }
     const more = acpAbout(update);
     if (more) {
       live.about = { ...live.about, ...more };
       turn?.about?.(more);
     }
-    if (!turn) return;
+    if (!turn || turn.done) return;
     if (turn.events) for (const step of acpSteps(update, turn.cwd)) turn.events(step);
     const thinking = update.sessionUpdate === 'agent_thought_chunk';
-    const chunk = ((update.sessionUpdate === 'agent_message_chunk' || thinking) && !Array.isArray(update.content) && update.content?.text) || '';
+    const chunk = ((update.sessionUpdate === 'agent_message_chunk' || thinking) && !Array.isArray(update.content) && typeof update.content?.text === 'string' && update.content.text) || '';
     if (update.sessionUpdate === 'agent_message_chunk') turn.last = (turn.last + chunk).slice(-2000);
     if (update.sessionUpdate === 'tool_call') turn.writing = undefined;
     if (chunk && turn.text) {
@@ -208,28 +313,47 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
       turn.text(turn.writing.text, thinking);
     }
     const word = update.kind && WORDS[update.kind];
-    if (update.sessionUpdate === 'tool_call' && word && !turn.done) {
+    if (update.sessionUpdate === 'tool_call' && word) {
       // Hermes reports the path its tool was given, which may be relative to the working folder.
-      const where = update.locations?.[0]?.path && path.relative(turn.cwd, path.resolve(turn.cwd, update.locations[0].path));
+      const loc = Array.isArray(update.locations) && update.locations[0] && typeof update.locations[0] === 'object' ? update.locations[0].path : undefined;
+      const where = typeof loc === 'string' ? path.relative(turn.cwd, path.resolve(turn.cwd, loc)) : undefined;
       turn.progress?.(where ? `${word} ${where}` : word);
     }
   }
 
-  async function open(t: Turn): Promise<Live> {
-    const listener = await listenForAnswers();
-    const home = path.join(dataDir, agent.id);
-    const isolation = t.own ? [] : (agent.isolation?.args ?? []).map((arg) => arg.replaceAll('{data}', home));
-    if (isolation.some((arg) => arg.includes(home))) mkdirSync(home, { recursive: true });
-    const folders = (t.also ?? []).flatMap((dir) => [agent.addDir!, dir]);
-    const child = spawn(program, [...agent.args, ...isolation, ...folders], { cwd: t.cwd, env: environment(t.own), stdio: ['pipe', 'pipe', 'pipe'] });
+  async function open(t: Turn, signal: AbortSignal): Promise<Live> {
+    if (signal.aborted) throw stopped(signal);
+    const listener = await listenForAnswers(t.schema);
+    if (signal.aborted) {
+      await listener.close();
+      throw stopped(signal);
+    }
+    const startChild = () => {
+      const home = path.join(dataDir, agent.id);
+      const isolation = t.own ? [] : (agent.isolation?.args ?? []).map((arg) => arg.replaceAll('{data}', home));
+      if (isolation.some((arg) => arg.includes(home))) mkdirSync(home, { recursive: true });
+      const folders = (t.also ?? []).flatMap((dir) => [agent.addDir!, dir]);
+      return spawn(program, [...agent.args, ...isolation, ...folders], { cwd: t.cwd, env: environment(t.own), stdio: ['pipe', 'pipe', 'pipe'] });
+    };
+    let child: ReturnType<typeof startChild>;
+    try {
+      child = startChild();
+    } catch (error) {
+      await listener.close().catch(() => undefined);
+      throw error;
+    }
     running.add(child);
     let stderr = '';
     child.stderr.on('data', (data: Buffer) => (stderr = (stderr + data).slice(-2000))).on('error', () => undefined);
     const exited = new Promise<string>((resolve) => {
-      child.on('error', (error) => resolve(`${name} did not start: ${error.message}`));
-      child.on('close', (code) => {
+      child.on('error', (error) => {
         running.delete(child);
-        resolve(`${name} exited with code ${code}${stderr.trim() ? `: ${stderr.trim().slice(-300)}` : ''}.`);
+        resolve(`${name} did not start: ${error.message}`);
+      });
+      child.on('close', (code, sig) => {
+        running.delete(child);
+        const how = code !== null ? `code ${code}` : `signal ${sig ?? 'unknown'}`;
+        resolve(`${name} exited with ${how}${stderr.trim() ? `: ${stderr.trim().slice(-300)}` : ''}.`);
       });
     });
     const gone = exited.then((why) => {
@@ -241,15 +365,25 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
       peer.fail(new Error(why));
       void close(live);
     });
-    const live: Live = { child, peer, listener, exited, gone, acp: '', cwd: t.cwd, also: JSON.stringify(t.also ?? []), about: {} };
+    const live: Live = { child, peer, listener, exited, gone, acp: '', cwd: t.cwd, also: JSON.stringify(t.also ?? []), own: !!t.own, about: {} };
     child.stdout.on('data', () => live.touch?.());
-    const start = new Promise<never>((_, reject) => setTimeout(reject, time.start, new Error(`${name} did not start in ACP mode. Check that "${path.basename(program)} ${agent.args.join(' ')}" runs on its own.`)).unref());
+    let startTimer: NodeJS.Timeout | undefined;
+    const start = new Promise<never>((_, reject) => {
+      startTimer = setTimeout(reject, time.start, new Error(`${name} did not start in ACP mode. Check that "${path.basename(program)} ${agent.args.join(' ')}" runs on its own.`)).unref();
+    });
     start.catch(() => undefined);
+    let onAbort!: () => void;
+    const aborted = new Promise<never>((_, reject) => signal.addEventListener('abort', (onAbort = () => reject(stopped(signal))), { once: true }));
+    aborted.catch(() => undefined);
     try {
-      await Promise.race([setup(live, t), gone, start]);
+      if (signal.aborted) throw stopped(signal);
+      await Promise.race([setup(live, t), gone, start, aborted]);
     } catch (error) {
       await close(live);
       throw error;
+    } finally {
+      clearTimeout(startTimer);
+      signal.removeEventListener('abort', onAbort);
     }
     return live;
   }
@@ -283,23 +417,50 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
       await live.peer.request('authenticate', { methodId });
       result = await live.peer.request(method, params);
     }
-    live.acp = result?.sessionId ?? stored;
-    live.options = result?.configOptions;
-    seen = live.options ?? seen;
-    live.about = { ...live.about, ...configAbout(result?.configOptions) };
-    if (!resume) writeFileSync(file, JSON.stringify({ ...sessions(), [session]: live.acp }));
+    live.acp = resume ? (result?.sessionId ?? stored) : (result?.sessionId ?? '');
+    if (typeof live.acp !== 'string' || !live.acp) throw new Error(`${name} returned no session id.`);
+    const options = Array.isArray(result?.configOptions) ? result.configOptions : undefined;
+    live.options = options;
+    seen = options ?? seen;
+    live.about = { ...live.about, ...configAbout(options) };
+    if (!resume) {
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, JSON.stringify({ ...sessions(), [session]: live.acp }));
+    }
   }
 
   async function configure(live: Live, t: Turn) {
     if (!t.own) return;
+    if (t.signal.aborted) throw stopped(t.signal);
     const wanted: [string, string | undefined][] = [['model', t.model], ['thought_level', t.effort], ['mode', t.mode && modeValue(t.mode)]];
-    for (const [category, value] of wanted) {
-      const option = live.options?.find((o) => o.category === category);
-      if (!value || !option?.id || option.currentValue === value || !valuesOf(live.options, category).includes(value)) continue;
-      const result = await live.peer.request<{ configOptions?: ConfigOption[] }>('session/set_config_option', { sessionId: live.acp, configId: option.id, value });
-      live.options = result?.configOptions ?? live.options;
+    let timer: NodeJS.Timeout | undefined;
+    const timed = new Promise<never>((_, reject) => {
+      timer = setTimeout(reject, time.start, new Error(`${name} did not answer a configuration request.`)).unref();
+    });
+    timed.catch(() => undefined);
+    let onAbort!: () => void;
+    const aborted = new Promise<never>((_, reject) => t.signal.addEventListener('abort', (onAbort = () => reject(stopped(t.signal))), { once: true }));
+    aborted.catch(() => undefined);
+    try {
+      for (const [category, value] of wanted) {
+        if (t.signal.aborted) throw stopped(t.signal);
+        const option = live.options?.find((o) => o?.category === category);
+        if (!value || !option?.id || option.currentValue === value || !valuesOf(live.options, category).includes(value)) continue;
+        const result = await Promise.race([
+          live.peer.request<{ configOptions?: ConfigOption[] }>('session/set_config_option', { sessionId: live.acp, configId: option.id, value }),
+          live.gone,
+          aborted,
+          timed,
+        ]);
+        const next = Array.isArray(result?.configOptions) ? result.configOptions : undefined;
+        live.options = next ?? live.options;
+        seen = live.options ?? seen;
+      }
+      live.about = { ...live.about, ...configAbout(live.options) };
+    } finally {
+      clearTimeout(timer);
+      t.signal.removeEventListener('abort', onAbort);
     }
-    live.about = { ...live.about, ...configAbout(live.options) };
   }
 
   const brief = (schema: object, own?: boolean) =>
@@ -317,13 +478,14 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     const broken = new Promise<never>((_, reject) => (turn.fail = reject));
     broken.catch(() => undefined);
     let onAbort!: () => void;
-    const aborted = new Promise<never>((_, reject) => t.signal.addEventListener('abort', (onAbort = () => reject(new Error(CANCELLED))), { once: true }));
+    const aborted = new Promise<never>((_, reject) => t.signal.addEventListener('abort', (onAbort = () => reject(stopped(t.signal))), { once: true }));
     stalled.catch(() => undefined);
     aborted.catch(() => undefined);
     try {
-      if (t.signal.aborted) throw new Error(CANCELLED);
       let text = brief(t.schema, t.own) + t.message;
       for (let nudges = 0; ; nudges++) {
+        if (t.signal.aborted) throw stopped(t.signal);
+        if (nudges > 0) turn.writing = undefined;
         const prompt = live.peer.request<{ stopReason?: string }>('session/prompt', { sessionId: live.acp, prompt: [{ type: 'text', text }] });
         prompt.catch(() => undefined);
         const result = await Promise.race([prompt, answered, live.gone, aborted, stalled, broken]);
@@ -334,7 +496,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
           }
           return got.value;
         }
-        const stop = (result as { stopReason?: string }).stopReason;
+        const stop = (result as { stopReason?: string })?.stopReason;
         if (stop === 'end_turn' && nudges < NUDGES) {
           text = 'You ended your turn without calling submit_answer. Call it now with your answer.';
           continue;
@@ -371,34 +533,70 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     },
     async apply() {},
     async turn(t) {
-      if (t.signal.aborted) throw new Error(CANCELLED);
+      if (t.signal.aborted) throw stopped(t.signal);
       const unsafe = !t.own && agent.refuseFiles?.find((file) => existsSync(path.join(t.cwd, file)));
       if (unsafe) throw new Error(`${name} would run the commands in ${unsafe} outside its sandbox, so I do not run it in a folder that has one. Remove it, or pick another coding agent.`);
-      if (t.also?.length && !agent.addDir) throw new Error(`${name} can't see more than one folder, and this project has ${t.also.length + 1}. Pick another coding agent.`);
-      let live = lives.get(t.session);
-      if (live?.turn) throw new Error('a turn of this session is running already.');
-      if (live && (!t.resume || live.cwd !== t.cwd || live.also !== JSON.stringify(t.also ?? []))) {
-        await close(live);
-        live = undefined;
-      }
-      if (live) clearTimeout(live.timer);
-      else lives.set(t.session, (live = await open(t)));
-      const turn = (live.turn = { progress: t.progress, events: t.events, about: t.about, text: t.text, ask: t.ask, cwd: t.cwd, own: t.own, done: false, last: '' });
+      if (t.also?.length && !agent.addDir) throw new Error(`${name} can't see extra folders, and this turn needs ${t.also.length + 1}. Pick another coding agent.`);
+      if (busy.has(t.session) || lives.get(t.session)?.turn) throw new Error('a turn of this session is running already.');
+      busy.add(t.session);
+      let existing = lives.get(t.session);
       try {
-        await configure(live, t);
-        t.about?.(live.about);
-        return await converse(live, t, turn);
-      } catch (error) {
-        live.peer.notify('session/cancel', { sessionId: live.acp });
-        await close(live);
-        throw error;
+        const replace = existing && (existing.closing || !t.resume || existing.cwd !== t.cwd || existing.also !== JSON.stringify(t.also ?? []) || existing.own !== !!t.own);
+        let live: Live;
+        if (existing && !replace) {
+          clearTimeout(existing.timer);
+          existing.timer = undefined;
+          live = existing;
+        } else {
+          const controller = new AbortController();
+          const signal = AbortSignal.any([t.signal, controller.signal]);
+          const pending = (async () => {
+            if (existing) await close(existing);
+            return open(t, signal);
+          })();
+          opening.set(t.session, { promise: pending, stop: () => controller.abort() });
+          try {
+            live = await pending;
+          } finally {
+            if (opening.get(t.session)?.promise === pending) opening.delete(t.session);
+          }
+          if (controller.signal.aborted) {
+            await close(live);
+            throw new Error(CANCELLED);
+          }
+          lives.set(t.session, live);
+        }
+        holdLive(live, true);
+        const turn = (live.turn = { progress: t.progress, events: t.events, about: t.about, text: t.text, ask: t.ask, cwd: t.cwd, also: t.also ?? [], own: t.own, done: false, last: '' });
+        try {
+          await configure(live, t);
+          t.about?.(live.about);
+          return await converse(live, t, turn);
+        } catch (error) {
+          live.peer.notify('session/cancel', { sessionId: live.acp });
+          await close(live);
+          throw error;
+        } finally {
+          live.turn = undefined;
+          if (lives.get(t.session) === live && !live.closing) {
+            holdLive(live, false);
+            live.timer = setTimeout(() => void close(live), time.keep).unref();
+          }
+        }
       } finally {
-        live.turn = undefined;
-        if (lives.get(t.session) === live) live.timer = setTimeout(() => void close(live), time.keep).unref();
+        busy.delete(t.session);
       }
     },
     async end(session) {
-      await Promise.all([...lives].filter(([id]) => !session || id === session).map(([, live]) => close(live)));
+      const match = (id: string) => !session || id === session;
+      const closing = [...lives].filter(([id]) => match(id)).map(([, live]) => close(live));
+      const starting = [...opening]
+        .filter(([id]) => match(id))
+        .map(([, entry]) => {
+          entry.stop();
+          return entry.promise.then((live) => close(live), () => undefined);
+        });
+      await Promise.all([...closing, ...starting]);
     },
   };
 }
