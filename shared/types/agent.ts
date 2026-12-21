@@ -39,6 +39,7 @@ export interface SetupChoice {
   own?: string[];
   noTalk?: boolean;
   groupOwn?: boolean;
+  hiddenModels?: Record<string, string[]>;
 }
 
 export const GROUPS = { on: false };
