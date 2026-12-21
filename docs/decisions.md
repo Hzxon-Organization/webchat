@@ -1834,11 +1834,11 @@ Status: Accepted 2026-11-18 in #283. Changed in #412: a proposal comes only from
 
 A chat with one of the user's own agents loads its first page as before, and once the page's
 other first loads are done, the rest of its history, page by page, until the server has no
-older rows. A proposal draft waits on the board until its owner adds or dismisses it, however
+older rows, 200 to a page (D-259). A proposal draft waits on the board until its owner adds or dismisses it, however
 many runs and reports came after it (R-047).
 Other chats keep loading one page at a time, on the user's scroll.
 
-Cost: each page load makes one request per 50 messages of an agent chat, and decrypts them all.
+Cost: each page load makes one request per 200 messages of an agent chat, and decrypts them all.
 An agent chat that grows for months makes the first minute of each load slower. A request that
 fails stops the paging until the next load.
 
@@ -3773,3 +3773,17 @@ so a session's tab becomes the grid it starts, and Back walks the grid's own cha
 window shows the focused pane alone. Why: the owner watches several sessions at once. Cost: four
 threads render on every check-in, and a pane of about 575 × 427 px shows only a session's end.
 Instead of: each pane in a tab of its own, which would make a focus change jump between tabs.
+
+### D-259: A page of messages opens in a worker, and an unchanged row is not drawn again
+
+Status: Accepted 2026-12-22 in #651. It changes D-133.
+
+More than 25 messages at once are checked and decrypted in `unseal.worker.ts`, which ends after 10
+idle seconds; fewer, or all when it fails, open on the page. A check-in keeps the objects it repeats,
+and a chat's rows are `memo`. A chat opened again draws its newest 50 messages, with the rest behind
+"Show earlier messages". Once the agents' history is in, the page loads the first page of the 8
+newest chats, and 1.5 s after the layout shows, the other panes' code. Why: Chromium checks a
+signature on the page's thread, 0.15 ms each, and each message drew every row. At a quarter of an M1's
+speed, @@.
+Cost: up to 8 more requests at each load, and about 60 kB of code a visit may not use.
+Instead of: `content-visibility` on rows, which guesses their heights and moves the scroll.

@@ -231,6 +231,8 @@ export async function reloadAll() {
   }
 }
 
+const RECENT_CHATS = 8;
+
 export type StartResult = { status: 'ready' } | { status: 'locked'; me: UserDTO } | { status: 'stale' };
 
 export async function startChat(signedOut: () => void, hasAccount?: () => void): Promise<StartResult> {
@@ -329,9 +331,13 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
     await Promise.all(chats.map((chat) => (store.get().messages[chat.id] ? undefined : loadOlder(chat.id).catch(() => undefined))));
     await restoreUnsent(run);
     const rest = async (id: number) => {
-      while (store.get().conversations[id] && !store.get().historyComplete[id]) await loadOlder(id);
+      while (store.get().conversations[id] && !store.get().historyComplete[id]) await loadOlder(id, true);
     };
     await Promise.all(chats.map((chat) => rest(chat.id).catch(() => undefined)));
+    const people = Object.values(store.get().conversations).filter((c) => !agentOf(store.get(), c));
+    for (const { id } of people.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, RECENT_CHATS)) {
+      if (run === generation && !store.get().messages[id]) await loadOlder(id).catch(() => undefined);
+    }
   });
   return { status: 'ready' };
 }
@@ -530,17 +536,19 @@ export async function loadChat(conversationId: number) {
   if (attention.isAttentive()) markRead(conversationId);
 }
 
-export async function loadOlder(conversationId: number) {
+export async function loadOlder(conversationId: number, long = false) {
   const conversation = store.get().conversations[conversationId];
   if (!conversation || store.get().historyComplete[conversationId]) return;
   if (!store.get().messages[conversationId]) pagedTo.delete(conversationId);
   for (let pages = 0; pages < MAX_REACTION_PAGES; pages++) {
     const before = pagedTo.get(conversationId) ?? store.get().messages[conversationId]?.find((m) => m.id > 0)?.id;
-    const raw: MessageDTO[] = await api.messages(conversationId, before);
+    let raw: MessageDTO[] = await api.messages(conversationId, before, { long });
+    const arrived = store.get().conversations[conversationId]?.lastMessage?.id ?? 0;
+    if (before === undefined && arrived > (raw.at(-1)?.id ?? 0)) raw = await api.messages(conversationId, before, { long });
     if (raw.length > 0) pagedTo.set(conversationId, raw[0]!.id);
     const keysOf = currentLookup();
     const page = await Promise.all(raw.map((m) => keyring.open(m, conversation, keysOf)));
-    const complete = raw.length < LIMITS.pageSize;
+    const complete = raw.length < (long ? LIMITS.longPageSize : LIMITS.pageSize);
     actions.setHistory(conversationId, page, complete);
     if (complete || page.some((m) => m.kind !== 'reaction')) return;
   }
@@ -560,7 +568,7 @@ export async function loadSteps(conversationId: number, since: number): Promise<
 async function pageSteps(conversationId: number, since: number) {
   const conversation = store.get().conversations[conversationId];
   while (conversation && (stepsPagedTo.get(conversationId) ?? Infinity) > since) {
-    const raw: MessageDTO[] = await api.messages(conversationId, stepsPagedTo.get(conversationId), true);
+    const raw: MessageDTO[] = await api.messages(conversationId, stepsPagedTo.get(conversationId), { events: true });
     const keysOf = currentLookup();
     actions.addMessages(conversationId, await Promise.all(raw.map((m) => keyring.open(m, conversation, keysOf))));
     stepsPagedTo.set(conversationId, raw.length < LIMITS.pageSize ? 0 : raw[0]!.id);

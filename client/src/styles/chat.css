@@ -60,6 +60,11 @@
   overscroll-behavior: contain;
 }
 
+/* Browsers lay out every message again when the box below changes its height, unless the list is contained. */
+.chat > .messages {
+  contain: strict;
+}
+
 .bubble-row {
   display: flex;
   flex-direction: column;

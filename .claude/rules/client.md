@@ -129,6 +129,8 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - A reply quotes the id, sender and at most 160 characters; show the loaded original over the copy (D-029).
 - A reaction is a `reaction` message; the newest per person and message wins, empty emoji removes it; it never counts as unread, reorders chats or sets the preview (D-030).
 - A quote stands for the message at its id only when sender and text match; a reaction signs its target's sender and client id and shows only on a match (D-109).
+- A row of a chat is the memoized `MessageRow`: pass it plain values or objects the store keeps, never one built in the render, or every message draws again. A check-in keeps equal objects through `keepEqual` (D-259).
+- `.chat > .messages` keeps `contain: strict`, or each key typed lays out every message (D-259).
 - History paging goes from the oldest row fetched, not the oldest message shown, and continues while pages hold only reactions (D-030).
 - Alerts on iPhones without Web Push go through the Bark app; `client/src/ios.ts` spots iOS before 16.4 (D-054).
 - Bark link state is not in the sync fingerprint: fetch it once at load on iOS before 16.4, and have the bell dialog write each answer to the store (D-054, D-004).

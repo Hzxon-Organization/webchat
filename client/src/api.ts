@@ -164,8 +164,8 @@ export const api = {
   unlockSection: (docId: string, section: string) => request<void>('DELETE', `/docs/${docId}/sections/${section}/lock`),
   saveSection: (docId: string, section: string, envelope: EnvelopeDTO) =>
     request<DocRevisionDTO>('PUT', `/docs/${docId}/sections/${section}`, { envelope }),
-  messages: (conversationId: number, before?: number, events = false) =>
-    request<MessageDTO[]>('GET', `/conversations/${conversationId}/messages?${new URLSearchParams({ ...(before && { before: String(before) }), ...(events && { events: '1' }) })}`),
+  messages: (conversationId: number, before?: number, { events = false, long = false } = {}) =>
+    request<MessageDTO[]>('GET', `/conversations/${conversationId}/messages?${new URLSearchParams({ ...(before && { before: String(before) }), ...(events && { events: '1' }), ...(long && { long: '1' }) })}`),
   sendMessage: (conversationId: number, input: SendMessageInput) =>
     request<MessageDTO>('POST', `/conversations/${conversationId}/messages`, input),
   uploadAddress: (conversationId: number, size: number, keep?: true) => request<UploadDTO>('POST', `/conversations/${conversationId}/files`, { size, ...(keep && { keep }) }),

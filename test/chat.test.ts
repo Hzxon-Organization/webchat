@@ -1713,6 +1713,9 @@ describe('chat server', () => {
     assert.deepEqual(await Promise.all(page.data.map((m) => carol.read(m, keysOf(carol)))), texts);
     const older = await carol.request<MessageDTO[]>('GET', `/conversations/${paging.data.id}/messages?before=${page.data[2]!.id}`);
     assert.deepEqual(await Promise.all(older.data.map((m) => carol.read(m, keysOf(carol)))), ['one', 'two']);
+    await instance.sql.query("INSERT INTO webchat.messages (conversation_id, sender_id, kind, body, urgent, created_at) SELECT $1, $2, 'message', 'x', false, 1 FROM generate_series(1, 210)", [paging.data.id, carol.id]);
+    const count = async (query: string) => (await carol.request<MessageDTO[]>('GET', `/conversations/${paging.data.id}/messages${query}`)).data.length;
+    assert.deepEqual([await count(''), await count('?long=1')], [LIMITS.pageSize, LIMITS.longPageSize]);
     assert.equal((await carol.request('DELETE', `/conversations/${paging.data.id}`)).status, 204);
   });
 
