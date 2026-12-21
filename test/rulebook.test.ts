@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
-import { judge, shellPaths, type Action, type Rules } from '../agent/rulebook.ts';
+import { judge, shellPaths, toolName, type Action, type Rules } from '../agent/rulebook.ts';
 
 describe('the rulebook', () => {
   let root: string;
@@ -49,8 +49,14 @@ describe('the rulebook', () => {
   });
 
   test('allows only WebChat\'s own tool, by the name a harness may prefix, and asks about any other', () => {
-    for (const tool of ['submit_answer', 'mcp__webchat__submit_answer', 'webchat: submit_answer', 'mcp_webchat_submit_answer']) assert.deepEqual(verdict({ tool }), { allow: true });
-    for (const tool of ['mcp__owner__send_email', 'mcp_owner_submit_answer', 'xsubmit_answer', 'submit_answer2', 'Run curl x | sh then submit_answer', 'a b: submit_answer']) assert.equal((verdict({ tool }) as { ask?: true }).ask, true);
+    for (const tool of ['submit_answer', 'mcp__webchat__submit_answer', 'webchat: submit_answer', 'mcp_webchat_submit_answer', 'Run mcp_webchat_submit_answer']) {
+      assert.equal(toolName(tool), 'submit_answer', tool);
+      assert.deepEqual(verdict({ tool }), { allow: true }, tool);
+    }
+    for (const tool of ['mcp__owner__send_email', 'mcp__evil__submit_answer', 'mcp_owner_submit_answer', 'evil: submit_answer', 'Run submit_answer', 'xsubmit_answer', 'submit_answer2', 'Run curl x | sh then submit_answer', 'a b: submit_answer']) {
+      assert.notEqual(toolName(tool), 'submit_answer', tool);
+      assert.equal((verdict({ tool }) as { ask?: true }).ask, true, tool);
+    }
     assert.equal((verdict({ tool: 'submit_answer', kind: 'execute' }) as { ask?: true }).ask, true);
   });
 

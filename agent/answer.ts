@@ -1,10 +1,11 @@
 import { randomBytes } from 'node:crypto';
+import { rmSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
-import { mcpInit, Peer } from './rpc.ts';
+import { mcpInit, Peer, RpcError } from './rpc.ts';
 
 type Schema = { type?: string; properties?: Record<string, Schema>; required?: string[]; items?: Schema; enum?: unknown[] };
 
@@ -40,23 +41,39 @@ export function fits(schema: Schema, value: unknown, at = 'the answer'): string 
 }
 
 /** A model fills a nullable optional with null, as Codex's does; the plugin's schemas leave it out. */
-const withoutNulls = (value: unknown) => JSON.parse(JSON.stringify(value), (_key, v: unknown) => (v === null ? undefined : v)) as unknown;
+const withoutNulls = (value: unknown) =>
+  value === undefined || value === null
+    ? undefined
+    : (JSON.parse(JSON.stringify(value), (_key, v: unknown) => (v === null ? undefined : v)) as unknown);
 
 const MISFITS = 3;
 
-export async function listenForAnswers() {
+const dirs = new Set<string>();
+process.on('exit', () => {
+  for (const dir of dirs) {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch {}
+  }
+  dirs.clear();
+});
+
+export async function listenForAnswers(initial: Schema = { type: 'object' }) {
   const id = randomBytes(8).toString('hex');
   const token = randomBytes(16).toString('hex');
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-answer-'));
+  dirs.add(dir);
   const address = process.platform === 'win32' ? `\\\\.\\pipe\\webchat-answer-${id}` : path.join(dir, 's');
   const connections = new Set<net.Socket>();
+  let held = true;
   let turn: { schema: Schema; resolve: (answer: unknown) => void; reject: (error: Error) => void; misfits: number } | undefined;
   // An agent lists the tool when its session opens, before any turn: MCP requires an object schema, and Hermes drops a server that serves `{}`.
-  let schema: Schema = { type: 'object' };
+  let schema: Schema = initial;
   let served: string | undefined;
 
   const server = net.createServer((socket) => {
     connections.add(socket.on('close', () => connections.delete(socket)).on('error', () => undefined));
+    if (!held) socket.unref();
     readline.createInterface({ input: socket }).on('line', (line) => {
       let call: { token?: string; id: number; op?: string; arguments?: unknown };
       try {
@@ -78,13 +95,29 @@ export async function listenForAnswers() {
         turn = undefined;
         return reply({ ok: true });
       }
-      if (++turn.misfits >= MISFITS) turn.reject(new Error(`the agent's answers did not fit: ${problem}.`));
+      if (++turn.misfits >= MISFITS) {
+        turn.reject(new Error(`the agent's answers did not fit: ${problem}.`));
+        turn = undefined;
+        return reply({ error: `${problem}.` });
+      }
       reply({ error: `${problem}. Call submit_answer again with an answer that fits.` });
     })
       // readline passes a failed read on, and on Linux an answer server that exits with a reply unread resets the socket.
       .on('error', () => undefined);
   });
-  await new Promise<void>((resolve) => server.listen(address, resolve));
+  try {
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(address, () => {
+        server.off('error', reject);
+        resolve();
+      });
+    });
+  } catch (error) {
+    server.close();
+    await fs.rm(dir, { recursive: true, force: true }).finally(() => dirs.delete(dir));
+    throw error;
+  }
 
   return {
     env: [
@@ -101,10 +134,14 @@ export async function listenForAnswers() {
     rest() {
       turn = undefined;
     },
+    hold(on: boolean) {
+      held = on;
+      for (const h of [server, ...connections]) on ? h.ref() : h.unref();
+    },
     close() {
       for (const socket of connections) socket.destroy();
       server.close();
-      return fs.rm(dir, { recursive: true, force: true });
+      return fs.rm(dir, { recursive: true, force: true }).finally(() => dirs.delete(dir));
     },
   };
 }
@@ -118,11 +155,23 @@ export function runAnswerServer() {
   const waiting = new Map<number, (message: { schema?: object; ok?: true; error?: string }) => void>();
   const quit = () => process.exit(0);
   socket.on('error', quit).on('close', quit);
-  readline.createInterface({ input: socket }).on('line', (line) => {
-    const message = JSON.parse(line) as { id?: number; changed?: true; schema?: object; ok?: true; error?: string };
-    if (message.changed) peer.notify('notifications/tools/list_changed');
-    else if (message.id !== undefined) waiting.get(message.id)?.(message);
-  });
+  readline
+    .createInterface({ input: socket })
+    .on('line', (line) => {
+      let message: { id?: number; changed?: true; schema?: object; ok?: true; error?: string };
+      try {
+        message = JSON.parse(line) ?? {};
+      } catch {
+        return;
+      }
+      if (message.changed) peer.notify('notifications/tools/list_changed');
+      else if (message.id !== undefined) {
+        const done = waiting.get(message.id);
+        waiting.delete(message.id);
+        done?.(message);
+      }
+    })
+    .on('error', quit);
   const call = (op: string, args?: unknown) =>
     new Promise<{ schema?: object; ok?: true; error?: string }>((resolve) => {
       waiting.set(next, resolve);
@@ -141,12 +190,12 @@ export function runAnswerServer() {
         case 'tools/list':
           return { tools: [{ name: 'submit_answer', description: DESCRIPTION, inputSchema: (await call('schema')).schema }] };
         case 'tools/call': {
-          if (params.name !== 'submit_answer') throw new Error(`Unknown tool ${params.name}.`);
+          if (params.name !== 'submit_answer') throw new RpcError(-32602, `Unknown tool ${params.name}.`);
           const { error } = await call('answer', params.arguments);
           return { content: [{ type: 'text', text: error ?? 'Received. Write nothing more.' }], ...(error && { isError: true }) };
         }
         default:
-          throw new Error(`Unknown method ${method}.`);
+          throw new RpcError(-32601, `Unknown method ${method}.`);
       }
     },
   });
