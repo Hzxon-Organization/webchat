@@ -48,7 +48,7 @@ interface FakePull {
   author: string;
   review?: 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED' | null;
   checks?: 'SUCCESS' | 'FAILURE' | 'PENDING' | null;
-  conflicting?: boolean;
+  conflicting?: boolean | null;
   comments?: number;
   lastCommenter?: string;
   repo?: string;
@@ -99,7 +99,7 @@ async function startFakeGithub() {
     additions: 10,
     deletions: 2,
     reviewDecision: p.review ?? null,
-    mergeable: p.conflicting ? 'CONFLICTING' : 'MERGEABLE',
+    mergeable: p.conflicting === null ? 'UNKNOWN' : p.conflicting ? 'CONFLICTING' : 'MERGEABLE',
     repository: { nameWithOwner: p.repo ?? 'acme/app' },
     author: { login: p.author },
     comments: { totalCount: p.comments ?? 0, nodes: p.lastCommenter ? [{ author: { login: p.lastCommenter } }] : [] },
@@ -612,6 +612,20 @@ describe('GitHub connector', () => {
     const { data } = await request<GithubDTO>('GET', '/github');
     assert.deepEqual([data.events[0]!.kind, data.events[0]!.actor], ['commented', 'bob']);
     assert.equal(pushService.received.length, 0);
+  });
+
+  test('a conflict GitHub is checking again still stands, and is reported once', async () => {
+    const conflicts: boolean[] = [];
+    let events: GithubDTO['events'] = [];
+    for (const conflicting of [false, true, null, true, false, null]) {
+      github.state.authored = [{ id: 'PR_mine_40', number: 40, title: 'Move files', author: 'octo', conflicting }];
+      await pollDue();
+      const { data } = await request<GithubDTO>('GET', '/github');
+      conflicts.push(data.pulls!.authored[0]!.conflicts);
+      events = data.events;
+    }
+    assert.deepEqual(conflicts, [false, true, true, true, false, false]);
+    assert.equal(events.filter((e) => e.kind === 'conflicts' && e.number === 40).length, 1);
   });
 
   test('the poll never asks for teams, which need read:org, and leaves a team asked to review out', async () => {

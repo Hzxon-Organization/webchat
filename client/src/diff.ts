@@ -176,7 +176,7 @@ function signedRows(lines: string[]) {
     }
     if (line.startsWith('\\')) return;
     const header = (line.startsWith('--- ') && lines[i + 1]?.startsWith('+++ ')) || (line.startsWith('+++ ') && lines[i - 1]?.startsWith('--- '));
-    const kind = header ? undefined : SIGNS[line[0] ?? ''];
+    const kind = header ? undefined : SIGNS[line[0] ?? (inHunk ? ' ' : '')];
     if (!kind) {
       rows.push({ kind: 'same', text: line });
       inHunk = false;

@@ -157,12 +157,12 @@ export class Conversations {
     const stop = new AbortController();
     turns.stops.add(stop);
     turns.chain = turns.chain.then(async () => {
+      let words = conversation.answered || input === conversation.prompt ? input : `${conversation.prompt}\n\n${input}`;
       try {
         if (stop.signal.aborted) throw new Error('Cancelled.');
         conversation.working = true;
         await this.save();
-        const said = conversation.answered || input === conversation.prompt ? input : `${conversation.prompt}\n\n${input}`;
-        const words = files?.length ? `${said}\n\n${await this.attach(conversation, files)}` : said;
+        if (files?.length) words += `\n\n${await this.attach(conversation, files)}`;
         const where = this.client.conversations.get(conversation.chat)?.type === 'channel' ? 'a channel' : 'a group';
         const asked = handover ? summaryAsk(handover) : mention ? await this.inChat(conversation, mention, `Your owner mentions you in ${where} of their team, where every member reads your answer. Draft no cards there. Their words:`, words) : words;
         const { reply, drafts = [], options } = await this.answer({ conversation, input: asked, resume: conversation.answered, signal: stop.signal, card });
@@ -182,7 +182,7 @@ export class Conversations {
           this.onEnd(conversation);
           conversation.session = randomUUID();
         }
-        if (!conversation.answered && input !== conversation.prompt) conversation.prompt = `${conversation.prompt}\n\n${input}`;
+        if (!conversation.answered) conversation.prompt = words;
         const direct = mention ? [...this.client.conversations.values()].find((c) => c.type === 'direct' && c.members.some((m) => m.userId === this.client.owner))?.id : undefined;
         if (direct !== undefined && !stop.signal.aborted) await this.client.send(direct, { text: `I could not answer your mention. ${messageOf(error)}` }).catch(() => undefined);
         await this.say(conversation, 'failed', stop.signal.aborted ? 'I stopped, as you asked.' : mention ? 'I could not answer this time.' : `I could not answer. ${messageOf(error)}`).catch(() => undefined);
