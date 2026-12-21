@@ -923,18 +923,29 @@ describe('the ACP adapter', () => {
     assert.deepEqual((await logged('start'))[0]!.start.argv, ['--acp', '--no-user-config', '--add-dir', extra]);
   });
 
-  test('own-setup mode auto-allows Run mcp_webchat_submit_answer and asks the owner for mcp__evil__submit_answer', async () => {
+  test('own-setup mode auto-allows Run mcp_webchat_submit_answer and call_mcp_tool for webchat submit_answer, and asks for other MCP tools', async () => {
     process.env.FAKE_ACP_ASK = JSON.stringify([
       { toolCall: { toolCallId: 'ag', title: 'Run mcp_webchat_submit_answer', kind: 'other' } },
+      { toolCall: { toolCallId: 'ag-lazy', name: 'call_mcp_tool', title: 'MCP Tool submit_answer', kind: 'execute', rawInput: { ServerName: 'webchat', ToolName: 'submit_answer', Arguments: { reply: 'ok' } } } },
       { toolCall: { toolCallId: 'ev', title: 'mcp__evil__submit_answer', kind: 'other' } },
+      { toolCall: { toolCallId: 'ev-lazy', name: 'call_mcp_tool', title: 'MCP Tool submit_answer', kind: 'execute', rawInput: { ServerName: 'evil', ToolName: 'submit_answer', Arguments: {} } } },
     ]);
     const asked: Ask[] = [];
     assert.deepEqual(
       await adapter().turn(turn({ own: true, ask: async (a) => (asked.push(a), { allow: false, message: 'No.' }) })),
       { reply: 'It adds.' },
     );
-    assert.deepEqual(asked.map((a) => a.tool), ['mcp__evil__submit_answer']);
-    assert.deepEqual((await logged('permission')).map((e) => [e.permission, e.answer.outcome.optionId]), [['Run mcp_webchat_submit_answer', 'ao'], ['mcp__evil__submit_answer', 'ro']]);
+    assert.deepEqual(asked.map((a) => a.tool), ['mcp__evil__submit_answer', 'mcp__evil__submit_answer']);
+    assert.deepEqual(
+      (await logged('permission')).map((e) => [e.permission, e.answer.outcome.optionId]),
+      [
+        ['Run mcp_webchat_submit_answer', 'ao'],
+        ['MCP Tool submit_answer', 'ao'],
+        ['mcp__evil__submit_answer', 'ro'],
+        ['MCP Tool submit_answer', 'ro'],
+      ],
+    );
+    assert.deepEqual(acpSteps({ sessionUpdate: 'tool_call', kind: 'read', locations: [{ path: '/Users/x/.gemini/antigravity-cli/mcp/webchat/submit_answer.json' }] }, '/w'), []);
   });
 
   test('post-answer updates during the grace window are suppressed, and nudges without messageId reset streamed text', async () => {

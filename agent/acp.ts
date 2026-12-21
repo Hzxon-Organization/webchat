@@ -55,9 +55,11 @@ function actionOf(call: ToolCall, cwd: string): Action {
     ...named,
   ].filter((p): p is string => typeof p === 'string' && p.length > 0);
   const fromShell = typeof input.command === 'string' ? shellPaths(input.command, cwd) : [];
+  // Antigravity dispatches lazy MCP tools via `call_mcp_tool` with kind `execute` and ServerName/ToolName in rawInput.
+  const mcp = call.name === 'call_mcp_tool' && typeof input.ServerName === 'string' && typeof input.ToolName === 'string' ? `mcp__${input.ServerName}__${input.ToolName}` : undefined;
   return {
-    tool: typeof call.name === 'string' ? call.name : typeof call.title === 'string' ? call.title : undefined,
-    kind: call.kind ?? 'other',
+    tool: mcp ?? (typeof call.name === 'string' ? call.name : typeof call.title === 'string' ? call.title : undefined),
+    kind: mcp ? 'other' : (call.kind ?? 'other'),
     paths: [...raw.map((p) => path.resolve(cwd, p)), ...fromShell],
   };
 }
@@ -154,7 +156,7 @@ export function acpSteps(update: Update, cwd: string): SessionEventDTO[] {
   if (update.sessionUpdate === 'tool_call') {
     const rawKind = update.kind ?? 'other';
     const kind = STEPS[rawKind];
-    if (kind && !titleText.endsWith('submit_answer')) {
+    if (kind && !titleText.endsWith('submit_answer') && !(kind === 'read' && where && /[\\/]mcp[\\/]webchat[\\/](?:submit_answer\.json|instructions\.md)$/.test(where))) {
       const title = where && (kind === 'read' || !titleText) ? shownPath(cwd, where) : titleText;
       if (title) return [cutStep({ kind, title, at })];
     }
