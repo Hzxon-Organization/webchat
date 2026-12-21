@@ -346,7 +346,10 @@ describe('the room', () => {
 
   describe('with git', () => {
     const git = (dir: string, ...args: string[]) => sh('git', ['-C', dir, ...args]).then((r) => r.stdout.trim());
-    const env = { GIT_AUTHOR_NAME: 'A', GIT_AUTHOR_EMAIL: 'a@example.com', GIT_COMMITTER_NAME: 'A', GIT_COMMITTER_EMAIL: 'a@example.com' };
+    // Git ends a fetch or commit by starting maintenance that goes on after the command returns,
+    // and its repack would write into the folder while `afterEach` removes it (K-132).
+    const noMaintenance = { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'maintenance.auto', GIT_CONFIG_VALUE_0: 'false' };
+    const env = { ...noMaintenance, GIT_AUTHOR_NAME: 'A', GIT_AUTHOR_EMAIL: 'a@example.com', GIT_COMMITTER_NAME: 'A', GIT_COMMITTER_EMAIL: 'a@example.com' };
     const was = Object.keys(env).map((k) => process.env[k]);
     beforeEach(() => Object.assign(process.env, env));
     afterEach(() => Object.keys(env).forEach((k, i) => (was[i] === undefined ? delete process.env[k] : (process.env[k] = was[i]))));
