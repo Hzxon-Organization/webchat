@@ -3778,13 +3778,13 @@ Instead of: each pane in a tab of its own, which would make a focus change jump 
 
 Status: Accepted 2026-12-22 in #652. It changes D-181 and D-230.
 
-`loadChatCode` in `client/src/api.ts` loads encryption, the store and the check-ins. `main.tsx` calls
+`loadChatCode` in `client/src/api.ts` loads the store, the key ring and the check-ins. `main.tsx` calls
 it at once on a device that holds an account's keys. Without keys, `App.tsx` first waits for the
 first check-in, and a visitor with no session gets the sign-in form, which loads it as they type.
 The build preloads the entry and its style sheet, and `main.tsx` draws once the sheet is on. The page
 asks `GET /api/bootstrap?page`, which answers 204 without a session cookie; without `page` it stays a
-401, on which an agent signs in again. Why: PageSpeed marked 32 KiB of unused code, the style sheet
-and the 401 red. A first visit loads 93.4 kB brotli, down from 111.9 kB, and a signed-in launch takes
+401, on which an agent signs in again. Why: PageSpeed marked the entry's unused code, the style
+sheet and the 401 red. A first visit loads 93.4 kB brotli, down from 111.9 kB, and a signed-in launch takes
 as long as before. Cost: a sign-in form left open over a deploy asks for a reload, and React's own
 unused 30 KiB stays red on a phone. Instead of: a sign-in page drawn on the server, which needs a
 second build and flashes light in dark mode.
