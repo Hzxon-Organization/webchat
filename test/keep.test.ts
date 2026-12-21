@@ -83,6 +83,17 @@ describe("the keyholder's clone", () => {
     assert.deepEqual(files.sort(), ['GUIDE.md', 'README.md', 'new.txt']);
   });
 
+  test("names a file with an accent, a tab or quotes as GitHub does, so it matches another draft's", async () => {
+    const odd = ['résumé.md', 'a\tb "c".txt'];
+    await git(work, 'switch', '-q', '-C', 'agent/odd-names', base.tip);
+    for (const file of odd) await fs.writeFile(path.join(work, file), 'x\n');
+    await git(work, 'add', '-A');
+    await git(work, 'commit', '-q', '-m', 'Add odd names');
+    await git(work, 'push', '-q', 'origin', 'agent/odd-names');
+    await keep.fetch(REPO);
+    assert.deepEqual((await keep.changed(REPO, 'origin/main', 'refs/remotes/origin/agent/odd-names')).sort(), odd.sort());
+  });
+
   test("takes a bundle of exactly the run's agent branch, and pushes it without force", async () => {
     const head = await commit('agent/k-1-good', 'a.txt', base.tip);
     assert.equal(await keep.acceptBundle(REPO, await bundle('good', 'agent/k-1-good', base.tip), { branch: 'agent/k-1-good', since: base.tip }), head);

@@ -1473,7 +1473,7 @@ export class Plugin {
       }
       if (why.length) pull.seenHead = view.headRefOid;
     }
-    const notes = await this.reviewNotes(pull, view);
+    const notes = await this.reviewNotes(pull, view).catch((error) => (log(error), []));
     if (notes.length) pull.seenNote = notes.map((n) => n.at).sort().at(-1)!;
     if (notes.length) {
       const names = [...new Set(notes.map((n) => n.author))].join(', ');
@@ -1487,8 +1487,7 @@ export class Plugin {
 
   private async reviewNotes(pull: Watched, view: PullView) {
     if (view.updatedAt === pull.seenUpdate) return [];
-    pull.seenUpdate = view.updatedAt;
-    const inline = JSON.parse(await gh(['api', `repos/${pull.pull.repo}/pulls/${pull.pull.number}/comments`])) as Array<{
+    const inline = JSON.parse(await gh(['api', `repos/${pull.pull.repo}/pulls/${pull.pull.number}/comments`, '--paginate'])) as Array<{
       user: { login: string };
       body: string;
       path: string;
@@ -1502,14 +1501,18 @@ export class Plugin {
     ].filter((n) => n.at > pull.seenNote);
     const notes = [];
     for (const note of all) if (await this.mayPush(pull.pull.repo, note.author)) notes.push(note);
+    pull.seenUpdate = view.updatedAt;
     return notes;
   }
 
   private async mayPush(repo: string, login: string) {
     const key = `${repo} ${login}`;
     if (!this.writers.has(key)) {
-      const answer = await gh(['api', `repos/${repo}/collaborators/${login}/permission`]).catch(() => undefined);
-      if (!answer) return false;
+      const answer = await gh(['api', `repos/${repo}/collaborators/${login}/permission`]).catch((error) => {
+        // GitHub answers 404 for a bot with no account, such as Copilot.
+        if (/HTTP 404/.test(messageOf(error))) return '{}';
+        throw error;
+      });
       this.writers.set(key, ['admin', 'maintain', 'write'].includes((JSON.parse(answer) as { permission?: string }).permission ?? ''));
     }
     return this.writers.get(key)!;

@@ -134,9 +134,8 @@ export class Keep {
 
   changed(repo: string, base: string, head: string) {
     return this.locked(repo, async () => {
-      const out = await this.git(repo, ['diff', '--name-status', '-M', `refs/remotes/${base}...${head}`]);
-      // `M\tpath`, or `R100\told\tnew`: every column after the status is a path.
-      return out.split('\n').flatMap((line) => line.split('\t').slice(1)).filter(Boolean);
+      const out = await this.git(repo, ['diff', '--name-only', '--no-renames', '-z', `refs/remotes/${base}...${head}`]);
+      return out.split('\0').filter(Boolean);
     });
   }
 

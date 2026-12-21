@@ -42,6 +42,10 @@ describe('codeRows in client/src/diff.ts (R-125)', () => {
     assert.deepEqual(shown('@@ -4,3 +4,3 @@\n four\n-five\n+FIVE\n six\n@@ -20,1 +20,2 @@\n x\n+y'), ['4 four', '5-five', '5+FIVE', '6 six', null, '20 x', '21+y']);
   });
 
+  test('a blank line that lost its leading space still counts as a line of its hunk', () => {
+    assert.deepEqual(shown('@@ -1,4 +1,4 @@\n a\n\n-b\n+B\n c'), ['1 a', '2 ', '3-b', '3+B', '4 c']);
+  });
+
   test('a changed line marks its changed words, and a rewritten one marks none', () => {
     assert.deepEqual(shown('@@ -1,2 +1,2 @@\n-const total = a - b;\n-old\n+const total = a + b;\n+brand new words'), ['1-const total = a [-] b;', '2-old', '1+const total = a [+] b;', '2+brand new words']);
   });

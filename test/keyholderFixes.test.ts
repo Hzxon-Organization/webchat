@@ -17,6 +17,7 @@ const OWNER = 1;
 const BOT = 2;
 const CHAT = 5;
 const FAKE_GH = `#!/bin/sh
+case "$2" in *"\${FAKE_GH_DOWN:-none}"*) echo 'HTTP 502: Server Error' >&2; exit 1 ;; esac
 case "$1 $2" in
   "pr list")
     case " $* " in
@@ -26,10 +27,16 @@ case "$1 $2" in
   "pr view")
     case " $* " in
       *" acme/gone "*) echo 'Could not resolve to a Repository' >&2; exit 1 ;;
+      *" acme/reviewed "*) echo '{"state":"OPEN","headRefOid":"h","mergeable":"CONFLICTING","statusCheckRollup":[],"updatedAt":"T1","reviews":[],"comments":[{"author":{"login":"bo"},"createdAt":"2026-01-01","body":"Rename it."},{"author":{"login":"Copilot"},"createdAt":"2026-01-02","body":"A bot."},{"author":{"login":"cy"},"createdAt":"2026-01-03","body":"Add a test."}]}' ;;
       *" acme/open "*|*" acme/flaky "*) echo '{"state":"OPEN","headRefOid":"h"}' ;;
       *) echo '{"state":"MERGED","headRefOid":"h"}' ;;
     esac ;;
-  "api repos/"*/permission) [ -z "$FAKE_GH_DOWN" ] || { echo 'HTTP 502: Server Error' >&2; exit 1; }; echo '{"permission":"write"}' ;;
+  "api repos/"*/Copilot/permission) echo 'gh: Copilot is not a user (HTTP 404)' >&2; exit 1 ;;
+  "api repos/"*/permission) echo '{"permission":"write"}' ;;
+  "api repos/"*/comments)
+    one='{"user":{"login":"cy"},"path":"a.js","line":1,"created_at":"2026-01-03","body":"On page one."}'
+    two='{"user":{"login":"cy"},"path":"a.js","line":2,"created_at":"2026-01-04","body":"On page two."}'
+    case " $* " in *" --paginate "*) echo "[$one,$two]" ;; *) echo "[$one]" ;; esac ;;
 esac
 `;
 
@@ -205,16 +212,30 @@ test('a run that waits for an earlier draft goes on waiting while GitHub does no
   assert.deepEqual(waiting.unfinished, { overlap }, 'it still waits for draft 1');
 });
 
-test('a permission lookup that fails is tried again, so the notes of someone who may push are left out only for now (S-agent-3)', async () => {
-  const { plugin } = await stubPlugin(['acme/app']);
-  const inside = plugin as unknown as { mayPush(repo: string, login: string): Promise<boolean> };
-  process.env.FAKE_GH_DOWN = '1';
-  try {
-    assert.equal(await inside.mayPush('acme/app', 'bo'), false);
-  } finally {
-    delete process.env.FAKE_GH_DOWN;
+test('a review waits for the next poll while GitHub does not answer for it, and a bot GitHub knows no account for holds up nothing (S-agent-3)', async () => {
+  for (const down of ['/collaborators/bo/', '/comments']) {
+    const { plugin, inside } = await stubPlugin(['acme/reviewed']);
+    const reports: string[] = [];
+    const rounds: string[] = [];
+    inside.runs = {
+      cancelled: new Set(),
+      running: [],
+      report: async (_: unknown, reply: { kind: string }, text: string) => (reply.kind === 'review' && reports.push(text), { id: 1 }),
+      follow: async (_: unknown, __: unknown, line: string) => rounds.push(line),
+    };
+    inside.watched = [{ ...draft(1, 'acme/reviewed'), base: 'main' }];
+    process.env.FAKE_GH_DOWN = down;
+    try {
+      await plugin.pollPulls();
+    } finally {
+      delete process.env.FAKE_GH_DOWN;
+    }
+    assert.deepEqual(reports, [], `nothing is told in part while ${down} fails`);
+    assert.deepEqual(rounds, ['it conflicts with main'], 'the conflict is still fixed');
+    await plugin.pollPulls();
+    await plugin.pollPulls();
+    assert.deepEqual(reports, ['bo, cy asked for changes on acme/reviewed#1:\n\n- bo: Rename it.\n- cy: Add a test.\n- cy: on a.js line 1: On page one.\n- cy: on a.js line 2: On page two.']);
   }
-  assert.equal(await inside.mayPush('acme/app', 'bo'), true, 'the next lookup asks GitHub again');
 });
 
 test('a check-in answer that breaks off is tried again, as an outage is, and the check-ins go on (C1)', async () => {

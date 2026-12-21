@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.35.12](https://github.com/Hzxon-Organization/webchat/compare/v0.35.11...v0.35.12) (2026-12-21)
+
+
+### Features
+
+* **agents:** Fold Done and Working and keep each fold ([#638](https://github.com/Hzxon-Organization/webchat/issues/638)) ([62ca9d5](https://github.com/Hzxon-Organization/webchat/commit/62ca9d51c457e9229d813072edd876e89ddd2adf))
+* **agents:** Show up to four sessions at once ([#635](https://github.com/Hzxon-Organization/webchat/issues/635)) ([b8ca250](https://github.com/Hzxon-Organization/webchat/commit/b8ca2506d31f61dee25f68f500ba310adb1cf37a))
+* **client:** Add a jump-to-newest button to chat and agent threads ([#643](https://github.com/Hzxon-Organization/webchat/issues/643)) ([6c464ca](https://github.com/Hzxon-Organization/webchat/commit/6c464ca43d2a8a6a0385379a4dc5faccf46675e7))
+* **client:** Focus the message box on "/" ([#646](https://github.com/Hzxon-Organization/webchat/issues/646)) ([0ee22b2](https://github.com/Hzxon-Organization/webchat/commit/0ee22b2a0830b5f454494dd76f5d2383a0c88a97))
+* **composer:** Send on Enter, not on a phone ([#645](https://github.com/Hzxon-Organization/webchat/issues/645)) ([a700581](https://github.com/Hzxon-Organization/webchat/commit/a700581f492d32259ad8ce0bda04e48686753387))
+* **composer:** Send on Shift+Enter, not on a phone ([#639](https://github.com/Hzxon-Organization/webchat/issues/639)) ([97be746](https://github.com/Hzxon-Organization/webchat/commit/97be746536225fae7a60adace3c9e79670ee631d))
+
+
+### Bug Fixes
+
+* **agent:** Harden ACP adapter lifecycle and IPC ([#648](https://github.com/Hzxon-Organization/webchat/issues/648)) ([5562f63](https://github.com/Hzxon-Organization/webchat/commit/5562f63e74a6853082a1c534d01bc7929b267608))
+* **agents:** Hide the team name in a phone's header ([#640](https://github.com/Hzxon-Organization/webchat/issues/640)) ([98d6282](https://github.com/Hzxon-Organization/webchat/commit/98d6282485bddac574d98f632d2dcc74e7700e26))
+* **agents:** Send on Shift+Enter with a list open ([#642](https://github.com/Hzxon-Organization/webchat/issues/642)) ([77b183a](https://github.com/Hzxon-Organization/webchat/commit/77b183a96de03df5b35b7b27cd8b491a192c00bf))
+* **agents:** Show an overlap wait and its choice ([#644](https://github.com/Hzxon-Organization/webchat/issues/644)) ([20b4d38](https://github.com/Hzxon-Organization/webchat/commit/20b4d385207aea4ec5f25921b92f12a734c103b5))
+* **agents:** Space out answers and their headings ([#636](https://github.com/Hzxon-Organization/webchat/issues/636)) ([54efcaa](https://github.com/Hzxon-Organization/webchat/commit/54efcaab2ce7fb07c98f344c703ee4f1370ddc5b))
+* **client:** Center the jump-to-newest button ([#647](https://github.com/Hzxon-Organization/webchat/issues/647)) ([247dedb](https://github.com/Hzxon-Organization/webchat/commit/247dedb4b77d6a5ab9c15989b710d9c49b65469b))
+* **client:** Tighten the question card on a phone ([#641](https://github.com/Hzxon-Organization/webchat/issues/641)) ([0d5662c](https://github.com/Hzxon-Organization/webchat/commit/0d5662ca129313123b7fa1f7fa1d03f8a9fc0d7d))
+* Stop missed reviews and five other bugs ([#650](https://github.com/Hzxon-Organization/webchat/issues/650)) ([fba4142](https://github.com/Hzxon-Organization/webchat/commit/fba414239a5b698ade1820b24eb512ccdce273f8))
+
 ## [0.35.11](https://github.com/Hzxon-Organization/webchat/compare/v0.35.10...v0.35.11) (2026-12-20)
 
 

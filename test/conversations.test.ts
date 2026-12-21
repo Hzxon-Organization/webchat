@@ -58,3 +58,25 @@ test('a prompt’s files are saved apart from the owner’s folders, named to th
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+test('a reply after a failed first turn still names the files its prompt came with', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-conversations-'));
+  const png = { id: 'AAAAAAAAAAAAAAAAAAAAAA', key: 'k', name: 'shot.png', type: 'image/png', size: 4 };
+  const attached = { ...client, downloadFile: async () => new Uint8Array([1, 2, 3, 4]) } as unknown as AgentClient;
+  const inputs: string[] = [];
+  const say = (id: number, text: string, prompt: object) => ({ id, conversationId: CHAT, senderId: OWNER, clientId: `p-${id}`, security: 'encrypted', content: { text, prompt: { sentAt: Date.now(), ...prompt } } }) as unknown as OpenedMessage;
+  try {
+    const conversations = new Conversations(attached, path.join(dir, 'conversations.json'), async (job) => {
+      inputs.push(job.input);
+      if (inputs.length < 3) throw new Error('Claude Code closed.');
+      return { reply: 'A chart.' };
+    });
+    await conversations.handle(say(1, 'What is this?', { kind: 'prompt', files: [png] }));
+    await conversations.handle(say(2, 'Try again', { kind: 'reply', to: 'p-1' }));
+    await conversations.handle(say(3, 'Once more', { kind: 'reply', to: 'p-1' }));
+    assert.match(inputs[0]!, /^What is this\?\n\nYour owner attached these files.*\n- .*shot\.png$/);
+    assert.deepEqual(inputs.slice(1), [`${inputs[0]}\n\nTry again`, `${inputs[0]}\n\nTry again\n\nOnce more`]);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
