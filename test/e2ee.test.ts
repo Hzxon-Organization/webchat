@@ -81,7 +81,7 @@ describe('end-to-end encryption', () => {
   test('the real PBKDF2 round count runs', async () => {
     const started = performance.now();
     const secrets = await deriveAccountSecrets('correct horse', 'alice', 'salt-1');
-    assert.match(secrets.authKey, /^[A-Za-z0-9_-]{43}$/);
+    assert.equal(secrets.authKey, 'Ryc2-FdgTubxwhimpqOfhvJ7Z9EB_SfuOl93wScBzBE', 'a changed login key locks out every account');
     console.log(`600k PBKDF2 rounds took ${(performance.now() - started).toFixed(0)} ms`);
   });
 
