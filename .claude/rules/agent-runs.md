@@ -61,7 +61,7 @@ docs/decisions.md that explains it.
 - Rerun `npm run eval:board` before and after changing a check's brief, `BOARD` or the draft filters, and put both reports in the pull request; its board's cases keep their known answers (D-210).
 - Rerun `npm run eval:board -- --code` before and after changing `talkRules`; its talks run in the restricted setup, never the owner's, and `MAIN`'s work stays in files and a commit whose names do not give it away (D-214).
 - An agent never writes the board. The owner's page writes its card drafts, and a change only while the card's text still has the hash the draft names (D-104).
-- A conversation's brief holds only the board named in the signed prompt, never every project the agent is in: anyone can add an agent to their project (D-104).
+- A conversation's brief holds only the board named in the signed prompt, never every project the agent is in: anyone in a project with its owner can add an agent to it (D-104, D-044).
 - Only the keyholder pushes, only the run's `agent/*` branch, never forced, never merging (D-092).
 - The only commit the keyholder pushes that no bundle carried is `Keep.restack`'s merge, once a stacked draft's parent lands: a fast-forward built from the draft's head and the default branch (D-256).
 - A card run's turns take its request's signed `model`, `effort` and `mode`; the runner rechecks the first two against `offers()`. Pages offer them only with `AGENT_LEVEL.runControls` (D-199).

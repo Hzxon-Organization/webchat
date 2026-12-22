@@ -33,6 +33,7 @@ docs/decisions.md that explains it.
 - Only the owner removes people, deletes or hands over; `created_by` names the owner (`ownerId` in the API); a group with no owner is open to any member (D-039, D-045).
 - Only the owner deletes a channel, under the project's lock, and never #general: pages take the project's oldest channel for it, and its key opens the docs (D-081, D-096).
 - Removal rekeys every chat of the project or group in the same request (D-039, D-044).
+- A person's agents leave or are removed with them, in the same transaction; the page's `leavesWith` and the server's `withTheirAgents` must pick the same members. An agent joins only where its owner is (D-044).
 - A project or group always has an owner among its members: the owner hands over before leaving, and the last member of a group deletes it (D-045).
 - Only a person owns a project or group, never an agent; the dialog and the server both refuse it (D-114).
 - Of being added, removed, leaving and handing over, only being added sends a notification (D-031, D-039, D-045).
