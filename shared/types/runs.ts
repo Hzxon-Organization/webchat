@@ -108,6 +108,7 @@ export interface SessionAboutDTO {
   commands?: string[];
   tasks?: string[];
   watch?: string;
+  doing?: string;
 }
 
 export interface SessionEventDTO {
@@ -124,6 +125,7 @@ export interface LiveDTO {
   events?: SessionEventDTO[];
   text?: string;
   thinking?: true;
+  doing?: string;
 }
 
 export const VERDICTS = ['clear', 'duplicate', 'conflict'] as const;

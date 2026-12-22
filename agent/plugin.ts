@@ -970,6 +970,7 @@ export class Plugin {
         timer ??= setTimeout(flush, EVENTS_MS);
       },
       about: (more: SessionAboutDTO) => {
+        if (more.doing !== undefined) this.options.pages?.live({ chat, to, doing: more.doing });
         about = { ...about, ...more };
         timer ??= setTimeout(flush, EVENTS_MS);
       },

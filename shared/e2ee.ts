@@ -612,7 +612,7 @@ export function readAbout(raw: unknown): SessionAboutDTO | undefined {
   const limits = windows(a.limits, (n) => n >= 0 && n <= 100);
   const ends = windows(a.ends, (n) => n > 0 && n < 1e11);
   const tasks = Array.isArray(a.tasks) ? a.tasks.filter((t): t is string => short(t, LIMITS.eventTitleLength) !== undefined).slice(0, 20) : undefined;
-  const about: SessionAboutDTO = { model: text(a.model), mode: text(a.mode), branch: text(a.branch), own: typeof a.own === 'boolean' ? a.own : undefined, plugins: count(a.plugins), skills: count(a.skills), hooks: count(a.hooks), mcp, context: count(a.context), window: count(a.window), limits, ends, commands, tasks, watch: short(a.watch, LIMITS.eventTitleLength) };
+  const about: SessionAboutDTO = { model: text(a.model), mode: text(a.mode), branch: text(a.branch), own: typeof a.own === 'boolean' ? a.own : undefined, plugins: count(a.plugins), skills: count(a.skills), hooks: count(a.hooks), mcp, context: count(a.context), window: count(a.window), limits, ends, commands, tasks, watch: short(a.watch, LIMITS.eventTitleLength), doing: short(a.doing, LIMITS.eventTitleLength) };
   return Object.fromEntries(Object.entries(about).filter(([, v]) => v !== undefined)) as SessionAboutDTO;
 }
 
@@ -631,7 +631,8 @@ export function readLive(raw: unknown): LiveDTO | undefined {
   if (!l || !isId(l.chat) || typeof l.to !== 'string' || !l.to || l.to.length > 100) return;
   const events = readEvents(l.events);
   const text = typeof l.text === 'string' ? l.text.slice(-LIMITS.messageLength) : undefined;
-  return { chat: l.chat, to: l.to, ...(events.length > 0 && { events }), ...(text !== undefined && { text, ...(l.thinking === true && { thinking: true as const }) }) };
+  const doing = short(l.doing, LIMITS.eventTitleLength);
+  return { chat: l.chat, to: l.to, ...(events.length > 0 && { events }), ...(text !== undefined && { text, ...(l.thinking === true && { thinking: true as const }) }), ...(doing !== undefined && { doing }) };
 }
 
 export function readEvents(raw: unknown): SessionEventDTO[] {

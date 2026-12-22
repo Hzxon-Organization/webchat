@@ -63,7 +63,7 @@ export interface State {
   botsOpen: boolean;
   botView: string | null;
   newCard: { projectId: number; kind: 'R' | 'K' | 'D'; session: string } | null;
-  live: Record<string, { events: SessionEventDTO[]; text?: string; thinking?: boolean }>;
+  live: Record<string, { events: SessionEventDTO[]; text?: string; thinking?: boolean; doing?: string }>;
 }
 
 const initialState: State = {
@@ -373,8 +373,9 @@ export const actions = {
       const key = `${live.chat}:${live.to}`;
       const { [key]: was = { events: [] }, ...rest } = s.live;
       if (end) return { ...s, live: rest };
-      const text = live.text === undefined ? { text: was.text, thinking: was.thinking } : { text: live.text, thinking: !!live.thinking };
-      return { ...s, live: { ...rest, [key]: { events: [...was.events, ...(live.events ?? [])], ...text } } };
+      const text = live.text !== undefined && { text: live.text, thinking: !!live.thinking };
+      const doing = live.doing !== undefined && { doing: live.doing };
+      return { ...s, live: { ...rest, [key]: { ...was, events: [...was.events, ...(live.events ?? [])], ...text, ...doing } } };
     }),
 
   clearHistory: () => store.set((s) => ({ ...s, messages: {}, reactions: {}, historyComplete: {} })),

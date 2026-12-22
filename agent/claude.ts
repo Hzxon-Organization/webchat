@@ -6,6 +6,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { promisify } from 'node:util';
 import { LIMITS, type PermissionMode, type SessionAboutDTO, type SessionEventDTO, type TerminalSessionDTO } from '../shared/types.ts';
+import { commandName } from '../shared/command.ts';
 import { EFFORT_NAME, MODEL_NAME, SESSION_ID } from '../shared/e2ee.ts';
 import { fits } from './answer.ts';
 import { APPROVE_TOOL, openApprover, TOOL_TIMEOUT_MS, type Call } from './approve.ts';
@@ -220,7 +221,12 @@ export function claudeEvents(output: string, cwd: string, open: Map<string, Sess
   return steps.map(cutStep);
 }
 
-export function claudeText(output: string, block: { kind?: 'text' | 'answer'; json: string }): string | undefined {
+export function claudeDoing(open: Map<string, SessionEventDTO>) {
+  const step = [...open].findLast(([id]) => id !== WORDS)?.[1];
+  return step ? line(step.label ?? (step.kind === 'edit' ? `Editing ${step.title}` : `Running ${commandName(step.title)}`), LIMITS.eventTitleLength) : '';
+}
+
+export function claudeText(output: string, block: { kind?: 'thinking' | 'text' | 'answer'; json: string }): string | undefined {
   if (!output.startsWith('{"type":"stream_event"')) return undefined;
   let line: { parent_tool_use_id?: unknown; event?: { type?: string; content_block?: { type?: string; name?: string }; delta?: { text?: unknown; partial_json?: unknown } } } | null;
   try {
@@ -232,11 +238,11 @@ export function claudeText(output: string, block: { kind?: 'text' | 'answer'; js
   if (!event || line?.parent_tool_use_id) return undefined;
   if (event.type === 'content_block_start') {
     const started = event.content_block;
-    block.kind = started?.type === 'text' ? 'text' : started?.type === 'tool_use' && started.name === 'StructuredOutput' ? 'answer' : undefined;
+    block.kind = started?.type === 'text' || started?.type === 'thinking' ? started.type : started?.type === 'tool_use' && started.name === 'StructuredOutput' ? 'answer' : undefined;
     block.json = '';
-    return undefined;
+    return block.kind === 'thinking' ? '' : undefined;
   }
-  if (event.type === 'content_block_stop') return block.kind === 'text' ? ((block.kind = undefined), '') : undefined;
+  if (event.type === 'content_block_stop') return block.kind === 'text' || block.kind === 'thinking' ? ((block.kind = undefined), '') : undefined;
   const delta = block.kind === 'text' ? event.delta?.text : event.delta?.partial_json;
   if (event.type !== 'content_block_delta' || typeof delta !== 'string') return undefined;
   block.json += delta;
@@ -535,6 +541,9 @@ export function claudeHarness(program: string, dataDir: string): Harness {
       const open = new Map<string, SessionEventDTO>();
       const block: Parameters<typeof claudeText>[1] = { json: '' };
       let shown = '';
+      let thinking = false;
+      let doing: string | undefined;
+      const tell = (now: string) => now !== doing && t.about?.({ doing: (doing = now) });
       const dog = watchdog(IDLE_MS, t.quiet ?? new Quiet(), () => finish(new Error(`the agent printed nothing for ${IDLE_MS / 60_000} minutes.`)));
       const stopped = () => new Error(t.signal.reason instanceof DOMException && t.signal.reason.name === 'TimeoutError' ? 'the turn timed out.' : CANCELLED);
       const onAbort = () => finish(stopped());
@@ -542,6 +551,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
         if (done) return;
         done = true;
         dog.stop();
+        if (doing) tell('');
         t.signal.removeEventListener('abort', onAbort);
         live.turn = undefined;
         if (error) void close(live);
@@ -563,9 +573,13 @@ export function claudeHarness(program: string, dataDir: string): Harness {
             if (typeof checked === 'string') return finish(new Error(checked));
             talking = checked === true;
           }
-          if (t.events) for (const step of claudeEvents(output, live.real, open)) t.events(step);
+          if (t.events) {
+            for (const step of claudeEvents(output, live.real, open)) t.events(step);
+            tell(claudeDoing(open));
+          }
           const text = t.text && claudeText(output, block);
-          if (text !== undefined && text !== shown) t.text!((shown = text));
+          const now = block.kind === 'thinking';
+          if (text !== undefined && (text !== shown || thinking !== now)) t.text!((shown = text), (thinking = now));
           if (claudeCompacted(output)) t.compacted?.();
           const about = t.about && claudeAbout(output);
           if (about) t.about!(about);
