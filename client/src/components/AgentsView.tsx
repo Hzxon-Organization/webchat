@@ -546,7 +546,7 @@ function AgentsSidebar({
         {groups.working.length > 0 && (
           <>
             <FoldHeader name="Working" count={groups.working.length} open={folds.working || !!q} onClick={() => fold('working')} />
-            {(folds.working || q) && groups.working.map((t) => row(t))}
+            {(folds.working || q) && groups.working.map((t) => row(t, undefined, undefined, t.kind === 'card' || undefined))}
           </>
         )}
         {/* A chat loads its newest page first, so older conversations wait for a tap. */}

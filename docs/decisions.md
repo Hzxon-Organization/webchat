@@ -3695,12 +3695,14 @@ Instead of: finding the line in the file at the tool call, which races the edit 
 
 ### D-253: The owner settles or unsettles a session from its sidebar row
 
-Status: Accepted 2026-12-20. It changes D-219, which ruled a Settle button out.
+Status: Accepted 2026-12-20. It changes D-219, which ruled a Settle button out. Changed in #673: a card run settles while it says Working (K-162).
 
-A row in the Coding agents sidebar ends in Settle, or in Unsettle in the Settled group; Working rows
-have neither. With a pointer it shows only while the pointer is over the row, or a key focuses it. A
-touch screen has no hover, so the button sits under the row, and a swipe left slides the row off it;
-a swipe right puts it back. It sends the owner's signed `dismissed` note, which a proposal's Dismiss
+A row in the Coding agents sidebar ends in Settle, or in Unsettle in the Settled group; a question
+that is Working has neither. A Working card run has Settle, since it may wait for a report that
+never comes, and a question ends after a day. Settling stops no run, and its next report brings it
+back. With a pointer it shows only while the pointer is over the row, or a key focuses it. A touch
+screen has no hover, so the button sits under the row, and a swipe left slides the row off it; a
+swipe right puts it back. It sends the owner's signed `dismissed` note, which a proposal's Dismiss
 also sends; Unsettle adds `undo`. `threadsOf` keeps the newest note as `settle`, and `threadGroup`
 lets it decide Settled until a newer turn, such as a reply, comes after it. An unsettled session
 stays out of Settled after its day ends or its pull request merges. The agent ignores the note. Why:
