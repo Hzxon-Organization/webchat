@@ -169,7 +169,7 @@ async function applyChanges(result: Extract<SyncResponse, { changed: true }>, si
   for (const m of fresh) seen.add(m.id);
   for (const message of fresh) if (shouldAlert(message, byId.get(message.conversationId)!)) onIncoming(message);
   const pullRuns = ['done', 'merged', 'closed', 'reverted'];
-  if (fresh.some((m) => m.id > alertFloor && (m.security === 'github' || pullRuns.includes(m.run?.kind ?? '')))) void refreshGithub(true);
+  if (fresh.some((m) => m.id > alertFloor && pullRuns.includes(m.run?.kind ?? ''))) void refreshGithub(true);
   for (const message of messages) if (message.senderId === meId && message.clientId) forgetUnsent(message.clientId);
 
   const open = before.activeId === null ? undefined : before.conversations[before.activeId];

@@ -642,21 +642,18 @@ without an alert.
 
 D-078 makes an exception: an unread urgent message from the last 3 days alerts when a page opens.
 
-### D-050: Projects link repositories through a GitHub App, and the server writes their cards
+### D-050: Projects link repositories through a GitHub App
 
-Status: Accepted 2026-11-01 in #17. Supersedes D-046.
+Status: Accepted 2026-11-01 in #17. Supersedes D-046. D-264 ended the cards the server wrote.
 
 A project's owner links a repository by installing the WebChat GitHub App and signing in once. The
 server lists what the owner reaches, revokes that token at once, and lets the owner link only those,
-for half an hour. On GitHub's signed webhook that a pull request opened, is ready, reopened, merged
-or closed, the server writes a card into each channel that links it and pushes it: kind "github", no
-sender, plain JSON body. Pages mark it "Not encrypted" and rebuild its link (D-042). The OAuth App
-serves only the pane (D-032 to D-034). Why: a team wants pull requests in its channel with every tab
-closed; the App only gets webhooks and reads pull requests; the server holds no chat key (D-015).
+for half an hour. GitHub's signed webhook keeps a renamed repository's link, and removes a link when
+the app is uninstalled, suspended or taken off the repository. The OAuth App serves only the pane
+(D-032 to D-034). Why: a link has to prove access to the repository, and the server keeps no token.
 
-Cost: the cards are messages the server writes, not end-to-end encrypted, and a changed server could
-fake them. The owner registers a GitHub App with a public webhook. Cards do not update. Only someone
-who can install the app can link. Cards and pane name no requested team (needs `read:org`).
+Cost: the owner registers a GitHub App with a public webhook. Only someone who can install the app
+can link. The pane names no requested team (needs `read:org`).
 
 ### D-051: Drafts and unsent messages stay on the device
 
@@ -1282,15 +1279,15 @@ unused. A repository unseen for 30 days leaves the menu.
 Status: Accepted 2026-11-05 in #110 (R-034).
 
 A project's owner deletes a channel for everyone from the "⋮" at the end of its row, as with a doc.
-Its messages, keys and repository links go with it, as when a group is deleted (D-039). #general
+Its messages and keys go with it, as when a group is deleted (D-039). #general
 stays: its key opens the docs and the board (D-081), and pages take the project's oldest channel
 for it. The server deletes under the project's lock, so a change that must bring every channel's
 key (D-025, D-044) sees the channel or answers `409 stale_project`. Other pages drop it at their
 next check-in, with a note if it was open, and nobody gets a push (D-039). Why: teams make channels
 for short tasks, and only deleting the whole project took one away.
 
-Cost: a deleted channel cannot come back. A repository linked to it stops posting cards until the
-owner links it again. Whoever made a channel cannot delete it unless they own the project.
+Cost: a deleted channel cannot come back. Whoever made a channel cannot delete it unless they own
+the project.
 
 ### D-097: An agent works in conversations with its owner, each run by a harness the runner starts
 
@@ -3844,3 +3841,16 @@ is 1.25 s, down from 1.41 s. Signed in, on a CPU slowed four times, the chat lis
 not 158. Cost: an edit in development reloads the page, since Preact's hot-reload plugins need
 Babel; `StrictMode` does nothing; and React's types allow what Preact does differently, which
 `client.md` lists. Instead of: Vite aliases, which leave the tests on React.
+
+### D-264: GitHub posts nothing into a channel
+
+Status: Accepted 2026-12-22. Ends the cards of D-050.
+
+The server writes no pull request cards into channels and pushes none. A repository link names no
+channel, so deleting a channel no longer unlinks one. Cards posted before stay in the history and
+show as they did. Someone can still share a pull request by hand (D-042). Why: each card rang every
+member of the team, whether or not the pull request was theirs, so the alerts disturbed people.
+People follow their own pull requests through the pane's alerts, which they can turn off (D-034).
+Cost: a member who has not connected GitHub hears of no pull request, and the Pull requests page
+shows a teammate's change only at its next poll. Instead of: cards without a push, which still
+count as unread and fill the channel.

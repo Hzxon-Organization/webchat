@@ -2,7 +2,7 @@ import type { Router } from 'express';
 import { type Request, type Response } from 'express';
 import { parseCookies, safeEqual } from '../auth.js';
 import { GithubError } from '../github.js';
-import { notifyNewMessage, ringUrgent } from '../notify.js';
+import { ringUrgent } from '../notify.js';
 import { MERGE_METHODS, isRepoName, type GithubDTO, type MergeMethod, type OpenPullInput } from '../../shared/types.js';
 
 async function asGithubError<T>(work: () => Promise<T>): Promise<T> {
@@ -13,7 +13,7 @@ async function asGithubError<T>(work: () => Promise<T>): Promise<T> {
     throw error;
   }
 }
-import { GITHUB_APP_COOKIE, GITHUB_STATE_COOKIE, HttpError, currentUser, inBackground, positiveInt, queryOf } from './helpers.js';
+import { GITHUB_APP_COOKIE, GITHUB_STATE_COOKIE, HttpError, currentUser, positiveInt, queryOf } from './helpers.js';
 import type { Context } from './context.js';
 
 export function githubRoutes(router: Router, { db, push, github, githubApp, land, config, sessionOf, requireAuth, ownsProject }: Context) {
@@ -234,12 +234,11 @@ export function githubRoutes(router: Router, { db, push, github, githubApp, land
   router.post('/github/webhook', async (req, res) => {
     if (!githubApp.configured) throw new HttpError(404, 'Not found.');
     const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-    const cards = await githubApp.receive(
+    const signed = await githubApp.receive(
       { signature: req.get('x-hub-signature-256'), event: req.get('x-github-event'), delivery: req.get('x-github-delivery') },
       body,
     );
-    if (!cards) throw new HttpError(401, 'The signature does not match.');
-    for (const card of cards) inBackground(notifyNewMessage(db, push, config, card, null), config.logger);
+    if (!signed) throw new HttpError(401, 'The signature does not match.');
     res.status(202).end();
   });
 }

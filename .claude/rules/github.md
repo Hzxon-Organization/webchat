@@ -29,7 +29,7 @@ docs/decisions.md that explains it.
 - `GET /api/github/poll` requires `CRON_SECRET` (D-034).
 - "Alerts with every tab closed" holds only while `pollAll`'s last recorded start is under 10 minutes old (D-057).
 - A shared pull request card rides in the encrypted `pull` field of a normal message; the page rebuilds its link and drops the card if it differs (D-042).
-- Server-written cards are kind "github", senderless plain JSON shown "Not encrypted"; pages rebuild their link from repository and number (D-050).
+- GitHub posts nothing into a channel. Cards from before are kind "github", senderless plain JSON shown "Not encrypted"; pages rebuild their link from repository and number (D-264).
 - A repository link is accepted only from the owner's app sign-in listing, within half an hour, and that token is revoked at once (D-050).
 - Do not query a team's review request without `read:org`; GitHub refuses the whole poll (D-050).
 - `hiddenOrganizations` reads GitHub's FORBIDDEN error text, so a reworded message breaks the banner (D-060).
