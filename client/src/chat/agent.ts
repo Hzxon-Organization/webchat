@@ -1,5 +1,5 @@
 import { keyFingerprint, openPicks, openReplaces, pairingId, pairingProof, permitHash } from '../../../shared/e2ee';
-import { LIMITS, type CardNoteDTO, type PullCardDTO, type PullRequestDTO, type AskDTO, type CardAskDTO, type ClonePick, type PromptDTO, type PermitDTO, type PairingPick, type PermissionMode, type PublicKeysDTO, type RunDTO, type RunRequest, type SetupChoice, type UserDTO } from '../../../shared/types';
+import { LIMITS, type BotCommand, type CardNoteDTO, type PullCardDTO, type PullRequestDTO, type AskDTO, type CardAskDTO, type ClonePick, type PromptDTO, type PermitDTO, type PairingPick, type PermissionMode, type PublicKeysDTO, type RunDTO, type RunRequest, type SetupChoice, type UserDTO } from '../../../shared/types';
 import { api } from '../api';
 import { keyring, type ChatMessage } from '../e2ee/keyring';
 import type { Card } from '../../../shared/board';
@@ -112,6 +112,10 @@ export async function noteLink(agentId: number, workspace: string, team: number,
 
 export async function noteUse(agentId: number, team: number, skill: string, on: boolean, text: string) {
   await sendContent(await startDirectChat(agentId), { text, use: { team, skill, on } }, false);
+}
+
+export async function tellBots(agentId: number, order: BotCommand, text: string) {
+  await sendContent(await startDirectChat(agentId), { text, bot: { ...order, sentAt: Date.now() } }, false);
 }
 
 export function sendCardNote(conversationId: number, card: CardNoteDTO, text: string) {

@@ -10,6 +10,7 @@ import { cardsOf, checkBlock, proposalOf, readCard, usernamesOf, type DocSection
 import { AGENT_LEVEL, isHeld, isRepoName, LIMITS, projectRefused, TERMINAL, WATCH_HANDED, WORKSPACE_ID, setupWords, type DocDTO, type HarnessState, type AskDTO, type PairingPick, type ProjectDTO, type ProjectReposDTO, type RunFix, type MessageDTO, type RunRequest, type SessionAboutDTO, type SessionEventDTO, type SetupChoice, type WorkspaceDTO } from '../shared/types.ts';
 import { ApiError } from './api.ts';
 import { AgentClient, checkInEvery, readPairing, SYNC_INTERVAL_MS, type OpenedMessage, type TakenRequest } from './client.ts';
+import { Bots } from './bots.ts';
 import { Conversations, type Answerer, type Conversation } from './conversations.ts';
 import { LocalBench, NO_RUNNER, PrerequisitesMissing, type Bench, type Folder, type HarnessInfo } from './bench.ts';
 import { fits } from './answer.ts';
@@ -87,6 +88,7 @@ export class Plugin {
   private runs: Runs | null = null;
   private conversations: Conversations | null = null;
   private permits: Permits | null = null;
+  private bots: Bots | null = null;
   private recovering = false;
   private readonly home: string;
   private folders = new Map<string, Folder>();
@@ -188,8 +190,10 @@ export class Plugin {
     this.runs = new Runs(client, (job) => this.run(job), (run) => this.cardRefusal(run), (taken, why) => this.abandon(taken, why));
     this.conversations = new Conversations(client, this.file('conversations.json'), (job) => this.converse(job), (conversation) => this.endSession(conversation.session), (scratch) => this.bench.drop(scratch), async (owner) => !!(await this.talker(!owner)), () => !!this.setup.choice.groupOwn);
     this.permits = new Permits(client, (message) => this.ownersOwn(message));
+    this.bots = new Bots(client, this.file('bots.json'), (job) => this.talkTurn(job), () => this.talkers(true).length > 0, () => this.ownerChat(), (message, sentAt) => this.fromOwner(message, sentAt));
     this.recovering = true;
     await this.conversations.load();
+    await this.bots.load();
     this.watched = await readState<Watched[]>(this.file('pulls.json'), []);
     this.merged = await readState<Merged[]>(this.file('merged.json'), []);
     this.plans = await readState<Planned[]>(this.file('plans.json'), []);
@@ -360,6 +364,7 @@ export class Plugin {
       this.recovering = false;
       await this.runs!.recover().catch(log);
       await this.conversations!.recover().catch(log);
+      await this.bots!.recover().catch(log);
     }
     missed.forEach((m) => this.handle(m));
     await this.updateLevel();
@@ -368,6 +373,7 @@ export class Plugin {
         this.drowse();
         void this.scan().catch(log);
         void this.sendAsks().catch(log);
+        void this.bots!.tick().catch(log);
       }, SYNC_INTERVAL_MS),
       setInterval(() => {
         void this.updateLevel().then(() => this.pollPulls()).catch(log);
@@ -392,11 +398,11 @@ export class Plugin {
     const asks = this.linkedHarnesses().some((h) => h.asks) ? AGENT_LEVEL.asks : 0;
     const own = this.linkedHarnesses().some((h) => h.offers.knobs.includes('own')) ? AGENT_LEVEL.own : 0;
     const sessions = own ? AGENT_LEVEL.sessions | AGENT_LEVEL.switches : 0;
-    this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | AGENT_LEVEL.attaches | AGENT_LEVEL.runControls | asks | own | sessions | ((await signedIn()) && !(await this.noHarness()) ? AGENT_LEVEL.cards : 0);
+    this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | AGENT_LEVEL.attaches | AGENT_LEVEL.runControls | asks | own | sessions | ((await this.talker()) ? AGENT_LEVEL.bots : 0) | ((await signedIn()) && !(await this.noHarness()) ? AGENT_LEVEL.cards : 0);
   }
 
   private busy() {
-    return [...this.runs!.running.map((r) => r.card), ...(this.conversations!.busy ? ['your question'] : [])];
+    return [...this.runs!.running.map((r) => r.card), ...(this.conversations!.busy ? ['your question'] : []), ...(this.bots!.busy ? ['your bots'] : [])];
   }
 
   private drowse() {
@@ -603,6 +609,8 @@ export class Plugin {
     if (message.content?.ask) return this.askOnWord(message).catch(log);
     if (message.content?.permit) return this.permits!.answer(message).catch(log);
     if (message.content?.added) return this.proposalAdded(message).catch(log);
+    if (message.content?.bot) return this.bots!.handle(message).catch(log);
+    this.bots!.heard(message);
     return (prompt ? this.conversations! : this.runs!).handle(message).catch(log);
   }
 
@@ -1048,9 +1056,9 @@ export class Plugin {
   }
 
   private async converse({ conversation, input, resume, signal, card, talk }: Parameters<Answerer>[0]) {
+    if (talk) return { reply: String((await this.talkTurn({ input, project: conversation.project, signal })).reply ?? ''), drafts: [] };
     const refused = await this.refusal();
     if (refused) throw new Error(refused);
-    if (talk) return this.talkTurn(conversation, input, signal);
     const harness = await this.harnessFor(conversation.harness);
     conversation.harness = harness.name;
     const { own, mode } = turnSetup(harness.offers.knobs, { own: !!conversation.own && !!this.setup.choice.own?.includes(harness.name), mode: conversation.mode });
@@ -1119,17 +1127,23 @@ export class Plugin {
     return { reply: [String(answer.reply ?? ''), note].filter(Boolean).join('\n\n'), drafts: card ? formDrafts(drafts, card.kind) : drafts.slice(0, 2), ...readOptions(answer.options) };
   }
 
+  private talkers(teammate: boolean) {
+    if (teammate && this.setup.choice.noTalk) return [];
+    return this.linkedHarnesses().filter((h) => h.offers.knobs.includes('talk') && !(teammate && h.subscription !== false));
+  }
+
   private async talker(teammate = false) {
     if (teammate && this.setup.choice.noTalk) return undefined;
     if (teammate) await this.refreshHarnesses();
-    for (const harness of this.linkedHarnesses()) {
-      if (harness.offers.knobs.includes('talk') && !(teammate && harness.subscription !== false) && !(await this.harnessRefusal(harness))) return harness;
-    }
+    for (const harness of this.talkers(teammate)) if (!(await this.harnessRefusal(harness))) return harness;
   }
 
-  private async talkTurn({ session, project }: Conversation, input: string, signal: AbortSignal) {
-    const harness = await this.talker();
+  private async talkTurn({ input, project, signal = new AbortController().signal, schema = TALK, teammate }: { input: string; project: number | undefined; signal?: AbortSignal; schema?: object; teammate?: boolean }) {
+    const refused = await this.refusal();
+    if (refused) throw new Error(refused);
+    const harness = await this.talker(teammate);
     if (!harness) throw new Error('No linked harness runs a talk-only turn.');
+    const session = randomUUID();
     const board = await this.board(project);
     const decisions = (board?.decisions ?? []).map((d) => d.text);
     const message = [
@@ -1141,8 +1155,8 @@ export class Plugin {
     ].join('\n');
     const { scratch } = await this.bench.scratch({});
     try {
-      const { answer } = await this.bench.turn({ harness: harness.name, cwd: scratch, session, resume: false, message, schema: TALK, schemas: [TALK], setup: this.setup.choice, talk: true }, { signal });
-      return { reply: String((answer as { reply?: unknown }).reply ?? ''), drafts: [] };
+      const { answer } = await this.bench.turn({ harness: harness.name, cwd: scratch, session, resume: false, message, schema, schemas: [schema], setup: this.setup.choice, talk: true }, { signal });
+      return answer as Record<string, unknown>;
     } finally {
       this.endSession(session);
       await this.bench.drop(scratch);

@@ -409,6 +409,18 @@ new folder by cloning: the owner clones a project's repository on a laptop from 
 
 Done when: cloning works from the window, signed, and the rules files name the new fields.
 
+### R-128: Bots work with cards, docs and pull requests
+
+Status: Idea. Set aside on 2026-12-23 while building the Bots page (#670).
+
+Why: a bot reads its team's board but changes nothing on it, and wakes only on messages and at a set
+time. A bot that reviews or plans wants to know when a pull request opens or a card moves.
+
+Scope: wake a bot when a card changes, or when a pull request of its team opens. Let it draft a card
+or a doc edit for its owner's yes, as a post waits now. A turn still gets no tools (D-265).
+
+Done when a bot wakes on a changed card, and a card it drafts reaches the board with one click.
+
 ## Known issues
 
 ### K-99: The Mac desktop app may not update itself
@@ -626,6 +638,20 @@ GitHub's rules still decide.
 Done when a pull request with a failed check, in a repository that requires no checks, shows a line
 that says a check failed and GitHub would still merge it, and one whose checks all passed keeps
 today's line.
+
+### K-161: A busy bot makes its agent's chat long, and the page loads all of it
+
+Status: Idea. Found on 2026-12-23 while building the Bots page (#670). Not measured.
+
+Why: every word of a bot, its notes and its talks are messages in the one chat of the owner and
+their agent, which the page loads whole (D-133). A bot may take 100 turns a day, so a few bots add
+thousands of messages a month, and the Coding agents pane waits for them too.
+
+Scope: measure the Bots page and the Coding agents pane with 10,000 bot messages first. Then load the
+last days, and older ones when someone scrolls, with a `saved` note per bot repeated often enough to
+find.
+
+Done when both panes open in under a second with 10,000 bot messages in the chat.
 
 ## Open questions
 

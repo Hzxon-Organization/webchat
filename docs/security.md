@@ -44,8 +44,8 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   names, membership and who added whom, owners, who left, when a chat got a new key, display names,
   whether a message is urgent, that someone reacted (not with what or to which message), which
   messages are an agent's board traffic, its notes for its owner's pane (a run's progress, how a
-  question ended, an answer to a setup request) or batches of an agent session's steps (not what they
-  say),
+  question ended, an answer to a setup request), quiet messages in a team's channel, by which bots
+  of teammates talk, or batches of an agent session's steps (not what they say),
   which chats each person muted, which fixed size a message was padded to, and when each device
   holds an event stream open, which tells it nothing but when to check in (D-201).
 - **Who edits which doc section, and when.** The server sees how many docs and sections a project
@@ -98,6 +98,11 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
 - **An agent answers only in its owner's direct chat.** A mention of an agent in a group or a
   channel, yours or a teammate's, gets no answer. Answers there wait for a later version. A member
   agent still holds the chat's key like anyone in it.
+- **A bot sends what it reads to your AI provider, and may repeat it.** A bot reads your chat with
+  it, its channels and its team's board, and has no tools. It asks you before it posts or writes to
+  a teammate's bot. With that switch off, what you told it, or what a teammate wrote to steer it, can
+  end up in the channel. A talk with a teammate's bot runs through the team's channel: no page shows
+  it to other members, but their devices receive it and hold the key. Both owners can read it.
 - **Photos and files: who sent one, to which chat, when, and how large.** The browser encrypts a
   file before upload. Its key, name, type and preview travel only inside the encrypted message.
   A folder on the server holds the ciphertext. Files are deleted after 7 days.

@@ -3,6 +3,13 @@ import {
   isRepoName,
   isSize,
   LIMITS,
+  BOT_FACES,
+  BOT_ID,
+  BOT_TONES,
+  DAILY,
+  type BotCardDTO,
+  type BotDTO,
+  type BotNoteDTO,
   verdictOf,
   type AskDTO,
   type BoardSyncDTO,
@@ -340,6 +347,7 @@ export interface MessageContent {
   sessionList?: { to: string; repo: string; harness: string; sessions: TerminalSessionDTO[] };
   files?: { repo?: string; workspace?: string; sentAt: number };
   fileList?: { to: string; files: string[]; commands: Record<string, string[]> };
+  bot?: BotNoteDTO;
 }
 
 const EMOJI_LENGTH = 32;
@@ -833,6 +841,86 @@ function readFiles(raw: unknown): { files?: FileDTO[] } {
   return files.length ? { files } : {};
 }
 
+const isBotId = (value: unknown): value is string => typeof value === 'string' && BOT_ID.test(value);
+
+function readBotCard(raw: unknown): BotCardDTO | undefined {
+  const { id, name, face, job } = (raw ?? {}) as Record<string, unknown>;
+  const [named, does] = [short(name, LIMITS.botNameLength)?.trim(), short(job, LIMITS.botJobLength)];
+  if (!isBotId(id) || !named || does === undefined || !Number.isInteger(face) || (face as number) < 0 || (face as number) >= BOT_FACES) return;
+  return { id, name: named, face: face as number, job: does };
+}
+
+function readBot(raw: unknown): BotDTO | undefined {
+  const card = readBotCard(raw);
+  const { tone, persona, team, channels, daily, ...flags } = (raw ?? {}) as Record<string, unknown>;
+  const [voice, words] = [BOT_TONES.find((t) => t === tone), short(persona, LIMITS.botPersonaLength)];
+  if (!card || !voice || words === undefined || !Array.isArray(channels)) return;
+  const on = (['mention', 'watch', 'bots', 'teammates', 'free', 'asleep'] as const).filter((flag) => flags[flag] === true);
+  return {
+    ...card,
+    tone: voice,
+    persona: words,
+    ...(isId(team) && { team }),
+    channels: channels.filter(isId).slice(0, LIMITS.botChannels),
+    ...(typeof daily === 'string' && DAILY.test(daily) && { daily }),
+    ...Object.fromEntries(on.map((flag) => [flag, true as const])),
+  };
+}
+
+const readCards = (raw: unknown) => (Array.isArray(raw) ? raw : []).slice(0, LIMITS.bots).flatMap((b) => readBotCard(b) ?? []);
+
+export function readBotNote(raw: Record<string, unknown> | undefined): BotNoteDTO | undefined {
+  if (!raw) return;
+  const { kind, sentAt } = raw;
+  const [name, title] = [short(raw.name, LIMITS.botNameLength), short(raw.title, LIMITS.botTitleLength)];
+  const [bot, talk] = [isBotId(raw.bot) ? raw.bot : undefined, isBotId(raw.talk) ? raw.talk : undefined];
+  const from = isId(raw.from) ? { from: raw.from } : {};
+  const over = raw.over === true ? { over: true as const } : {};
+  const ask = short(raw.ask, 64);
+  if (isId(sentAt)) {
+    if (kind === 'save') {
+      const saved = readBot(raw.bot);
+      return saved && { kind, bot: saved, sentAt };
+    }
+    if ((kind === 'remove' || kind === 'say') && bot) return { kind, bot, sentAt };
+    if ((kind === 'step' || kind === 'end') && talk) return { kind, talk, sentAt };
+    if (kind === 'settle' && ask && typeof raw.yes === 'boolean') return { kind, ask, yes: raw.yes, sentAt };
+    const by = readBotCard(raw.by);
+    if (kind === 'wire' && talk && title && by && isBotId(raw.to) && isId(raw.agent)) return { kind, talk, title, by, to: raw.to, agent: raw.agent, ...over, sentAt };
+    return;
+  }
+  if (kind === 'saved') {
+    const saved = readBot(raw.bot);
+    return saved && { kind, bot: saved };
+  }
+  if (kind === 'removed' && bot) return { kind, bot };
+  if (kind === 'friends' && Array.isArray(raw.bots)) {
+    const bots = raw.bots.slice(0, LIMITS.friendBots).flatMap((b: Record<string, unknown>) => {
+      const card = readBotCard(b);
+      return card && isId(b.agent) && isId(b.team) ? [{ ...card, agent: b.agent, team: b.team }] : [];
+    });
+    return { kind, bots, teammates: raw.teammates === true };
+  }
+  if (kind === 'said' && bot && name) {
+    const to = short(raw.to, 64);
+    return { kind, bot, name, ...from, ...(to && { to }), ...(raw.failed === true && { failed: true }) };
+  }
+  if (kind === 'did' && bot) return { kind, bot, ...from };
+  if (kind === 'ask' && bot && name) {
+    const other = readBotCard(raw.other);
+    if (isId(raw.channel) === !!other) return;
+    return { kind, bot, name, ...from, ...(other ? { other } : { channel: raw.channel as number }) };
+  }
+  const outcome = (['done', 'declined', 'failed'] as const).find((o) => o === raw.outcome);
+  if (kind === 'settled' && ask && outcome) return { kind, ask, outcome };
+  if (kind === 'line' && talk && title) {
+    const [a, b] = readCards(raw.pair);
+    return a && b && { kind, talk, title, pair: [a, b], ...(isBotId(raw.by) && { by: raw.by }), ...from, ...over };
+  }
+  if (kind === 'post' && bot && name) return { kind, bot, name };
+  if (kind === 'team' && Array.isArray(raw.bots)) return { kind, bots: readCards(raw.bots) };
+}
+
 function readContent(value: unknown): MessageContent {
   const raw = value as {
     text?: unknown;
@@ -862,6 +950,7 @@ function readContent(value: unknown): MessageContent {
     sessionList?: Record<string, unknown>;
     files?: { repo?: unknown; workspace?: unknown; sentAt?: unknown };
     fileList?: { to?: unknown; files?: unknown; commands?: unknown };
+    bot?: Record<string, unknown>;
   } | null;
   if (typeof raw?.text !== 'string') throw new TamperedMessageError('malformed content');
   const content: MessageContent = { text: raw.text };
@@ -925,6 +1014,8 @@ function readContent(value: unknown): MessageContent {
   }
   const fileList = readFileList(raw.fileList);
   if (fileList) content.fileList = fileList;
+  const bot = readBotNote(raw.bot);
+  if (bot) content.bot = bot;
   return content;
 }
 

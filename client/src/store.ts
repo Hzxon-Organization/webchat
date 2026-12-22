@@ -60,6 +60,8 @@ export interface State {
   agentGrid: Grid | null;
   agentBrief: { projectId: number; docId: string; section: string } | null;
   agentStart: (Start & { send?: string; n: number }) | null;
+  botsOpen: boolean;
+  botView: string | null;
   newCard: { projectId: number; kind: 'R' | 'K' | 'D'; session: string } | null;
   live: Record<string, { events: SessionEventDTO[]; text?: string; thinking?: boolean; doing?: string }>;
 }
@@ -97,6 +99,8 @@ const initialState: State = {
   agentGrid: null,
   agentBrief: null,
   agentStart: null,
+  botsOpen: false,
+  botView: null,
   newCard: null,
   live: {},
 };
@@ -203,7 +207,7 @@ export type Start = { project?: number; repo?: string; agent?: number };
 
 let starts = 0;
 
-const show = (s: State, pane: Partial<State>): State => ({ ...s, activeId: null, githubOpen: null, docOpen: null, boardOpen: null, agentsOpen: false, agentGrid: null, ...pane });
+const show = (s: State, pane: Partial<State>): State => ({ ...s, activeId: null, githubOpen: null, docOpen: null, boardOpen: null, agentsOpen: false, agentGrid: null, botsOpen: false, botView: null, ...pane });
 
 function editChats(update: (current: State) => State) {
   localEdits++;
@@ -448,6 +452,8 @@ export const actions = {
   startSession: (start: Start = {}, send?: string) =>
     store.set((s) => show(s, { agentsOpen: true, agentThread: null, agentBrief: null, agentStart: { ...start, send, n: ++starts } })),
 
+  openBots: (botView: string | null) => store.set((s) => show(s, { botsOpen: true, botView, tab: 'chats' })),
+
   openNewCard: (newCard: State['newCard']) =>
     store.set((s) => (newCard ? show(s, { boardOpen: newCard.projectId, boardCard: null, tab: 'projects', newCard }) : { ...s, newCard })),
 
@@ -500,7 +506,7 @@ export function reloadPath(state: State): string {
   if (state.docOpen) return `/?doc=${state.docOpen}`;
   if (state.boardOpen !== null)
     return `/?board=${state.boardOpen}${state.boardCard ? `&card=${encodeURIComponent(state.boardCard)}` : ''}`;
-  if (state.agentsOpen && state.agentGrid) return `/${formatRoute(routeOf(state))}`;
+  if (state.botsOpen || (state.agentsOpen && state.agentGrid)) return `/${formatRoute(routeOf(state))}`;
   if (state.agentsOpen) return `/?agents=${encodeURIComponent(state.agentThread ?? '')}`;
   return state.activeId === null ? '/' : `/?chat=${state.activeId}`;
 }
