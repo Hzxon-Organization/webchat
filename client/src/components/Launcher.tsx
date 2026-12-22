@@ -189,7 +189,7 @@ export function Launcher({ tabKeys, onOpen, onClose }: { tabKeys: Array<string |
           aria-autocomplete="list"
           placeholder="Open a team or session"
           autoComplete="off"
-          spellCheck={false}
+          spellCheck="false"
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);

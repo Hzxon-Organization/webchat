@@ -1,14 +1,11 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { createRequire } from 'node:module';
 import path from 'node:path';
 import { beforeEach, describe, test } from 'node:test';
+import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import './fakeBrowser.ts';
 
-const React = createRequire(import.meta.url)('react');
-const { useSyncExternalStore } = React;
-React.useSyncExternalStore = (subscribe: unknown, snapshot: unknown, server = snapshot) => useSyncExternalStore(subscribe, snapshot, server);
 Object.assign(globalThis, { React });
 
 const clientStore = '../client/src/store.ts';
@@ -17,6 +14,7 @@ const sidebar = '../client/src/components/Sidebar.tsx';
 const harnessPicker = '../client/src/components/HarnessPicker.tsx';
 const agentBrief = '../client/src/components/AgentBrief.tsx';
 const lazilyModule = '../client/src/lazily.tsx';
+const preactModule = '../client/src/preact.ts';
 const { store } = await import(clientStore);
 const { AgentAsks } = await import(agentAsks);
 const { Rail } = await import(sidebar);
@@ -24,6 +22,7 @@ import { readEfforts } from '../shared/e2ee.ts';
 const { modelName, offered, effortsOf, ModelPicker, visibleModels } = await import(harnessPicker);
 const { noSeat, seatsOf } = await import(agentBrief);
 const { lazily } = await import(lazilyModule);
+await import(preactModule);
 
 const ME = 1;
 const AGENT = 2;
@@ -182,6 +181,32 @@ describe('Code that loads at first use, in client/src/lazily.tsx', () => {
   test('the page loads code only through it, never under Suspense', () => {
     for (const file of fs.readdirSync('client/src', { recursive: true, encoding: 'utf8' }).filter((name) => /\.tsx?$/.test(name))) {
       assert.doesNotMatch(fs.readFileSync(path.join('client/src', file), 'utf8'), /<Suspense|\blazy\(/, `${file} must load its code through lazily`);
+    }
+  });
+});
+
+describe('Preact in place of React (D-261)', () => {
+  test('a field with autoFocus takes the focus each time it appears, a filled textarea with the caret at its start', () => {
+    const calls: string[] = [];
+    class HTMLTextAreaElement {
+      setSelectionRange = (start: number, end: number) => calls.push(`caret ${start}-${end}`);
+      focus = () => calls.push('focus');
+    }
+    Object.assign(globalThis, { HTMLTextAreaElement });
+    const refOf = (type: string, props: object) => (React.createElement(type, props) as unknown as { ref?: (field: object | null) => void }).ref;
+    refOf('textarea', { autoFocus: true })!(new HTMLTextAreaElement());
+    refOf('input', { autoFocus: true })!({ focus: () => calls.push('focus') });
+    refOf('input', { autoFocus: true })!(null);
+    assert.deepEqual(calls, ['caret 0-0', 'focus', 'focus']);
+    assert.ok(!refOf('input', {}), 'a field without it is left alone');
+  });
+
+  test('no screen uses what Preact does differently', () => {
+    for (const file of fs.readdirSync('client/src', { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.tsx'))) {
+      const code = fs.readFileSync(path.join('client/src', file), 'utf8');
+      assert.doesNotMatch(code, /\bonSelect=/, `${file}: select fires for a selection only, so a moved caret needs selectionchange`);
+      assert.doesNotMatch(code, /spellCheck=\{false\}/, `${file}: false removes the attribute, so write spellCheck="false"`);
+      assert.doesNotMatch(code, /onChange=\{\((\w+)\) => \w+\(\1\.slice\(/, `${file}: a field keeps what its handler cut, so limit it with maxLength`);
     }
   });
 });

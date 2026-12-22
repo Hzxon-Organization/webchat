@@ -325,7 +325,8 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
               label="Name"
               description="Your team sees this name in teams and on cards it runs."
               value={name}
-              onChange={(v) => setName(v.slice(0, LIMITS.displayNameLength))}
+              maxLength={LIMITS.displayNameLength}
+              onChange={setName}
             />
             <List header="Teams it joins" isFlush>
               {sorted.map((project) => (

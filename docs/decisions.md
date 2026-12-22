@@ -3793,7 +3793,7 @@ one per chat the pointer crosses, and 60 kB of code a visit may not use. Instead
 
 ### D-260: The sign-in page loads no chat code, and nothing blocks its first draw
 
-Status: Accepted 2026-12-22 in #652. It changes D-181 and D-230.
+Status: Accepted 2026-12-22 in #652. It changes D-181 and D-230. Changed in #PRNUM: React is gone (D-261).
 
 `loadChatCode` in `client/src/api.ts` loads the store, the key ring and the check-ins. `main.tsx` calls
 it at once on a device that holds an account's keys. Without keys, `App.tsx` first waits for the
@@ -3802,6 +3802,18 @@ The build preloads the entry and its style sheet, and `main.tsx` draws once the 
 asks `GET /api/bootstrap?page`, which answers 204 without a session cookie; without `page` it stays a
 401, on which an agent signs in again. Why: PageSpeed marked the entry's unused code, the style
 sheet and the 401 red. A first visit loads 93.4 kB brotli, down from 111.9 kB, and a signed-in launch takes
-as long as before. Cost: a sign-in form left open over a deploy asks for a reload, and React's own
-unused 30 KiB stays red on a phone. Instead of: a sign-in page drawn on the server, which needs a
-second build and flashes light in dark mode.
+as long as before. Cost: a sign-in form left open over a deploy asks for a reload. Instead of: a
+sign-in page drawn on the server, which needs a second build and flashes light in dark mode.
+
+### D-261: The page runs on Preact under React's names
+
+Status: Accepted 2026-12-22 in #PRNUM.
+
+`package.json` installs `@preact/compat` as `react` and `react-dom`, so the code, its types and the
+tests keep React's names. `client/src/preact.ts` focuses an `autoFocus` field whenever it appears
+and runs effects before the next frame, as React does after a tap. Why: PageSpeed marked React's own
+unused 30 KiB red. A first visit loads 44.4 kB brotli, down from 94.3 kB, and Lighthouse's phone LCP
+is 1.25 s, down from 1.41 s. Signed in, on a CPU slowed four times, the chat list draws in 128 ms,
+not 158. Cost: an edit in development reloads the page, since Preact's hot-reload plugins need
+Babel; `StrictMode` does nothing; and React's types allow what Preact does differently, which
+`client.md` lists. Instead of: Vite aliases, which leave the tests on React.

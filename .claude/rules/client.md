@@ -20,6 +20,7 @@ paths:
   - "client/src/files.ts"
   - "client/src/ios.ts"
   - "client/src/linkedRepos.ts"
+  - "client/src/preact.ts"
   - "client/src/push.ts"
   - "client/src/queue.ts"
   - "client/src/rings.ts"
@@ -148,11 +149,12 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - `main.tsx` sends the first check-in and opens the key database as the page's code starts, and `api.bootstrap` hands that answer to its first ask only. That ask stays where the page mounts, in `startChat`: asked later, it would read an old answer (D-230).
 - `App.tsx`, `main.tsx` and the sign-in and unlock forms reach `./chat` and what it imports only through `loadChatCode`: one static import puts 19 kB back in every first visit (D-260).
 - The build turns the entry's style sheet into a preload, and `main.tsx` turns it on before it draws; it stays a `<link>`, which later chunks look for before they load it again (D-260).
+- The page runs on Preact under React's names; `preact.ts` gives it React's `autoFocus` and effect timing. An event does not bubble out of a portal. For a moved caret listen to `selectionchange`, not `onSelect`; limit a field with `maxLength`, not by cutting its text in `onChange`; write `spellCheck="false"`. `test/panes.test.ts` checks these three (D-261).
 - Code that loads at first use goes through `lazily`, never React's `lazy` or `Suspense`: React holds back what replaces a fallback for 300 ms, loaded or not. `test/panes.test.ts` checks it (D-225).
 - In the desktop app `tone` in `alerts.ts` resumes the audio context for a sound and suspends it five seconds after the last: left running, it costs a second of processor time a minute. A browser's still runs from the first click on, until Safari and an iPhone are tried (D-226, K-150).
 - Load global stylesheets only through `layers.css`: `styles/reset.css` in the `reset` layer under everything, `styles.css` in the `app` layer with every module. `index.html` names the layer order, ahead of every stylesheet, since the build may link a module first (D-181).
 - `ui/Dialog`'s Escape and close button close it even after typing: a form that would lose typed text asks with `confirmAction` in its `onClose` (K-63).
-- React's `autoFocus` does nothing inside `ui/Dialog`, which opens after render: mark the field `data-autofocus` (D-181).
+- `autoFocus` does nothing inside `ui/Dialog`, which opens after render: mark the field `data-autofocus` (D-181).
 - A chat and an agent thread follow new output only within 80 px of the bottom, or after the user's own message, through `useFollow` in `ui/JumpToNewest`; its button brings the user back. Never set `scrollTop` unconditionally on new content (R-13).
 - A session's steps are never thread messages: page them apart with `loadSteps` and show them only through `SessionSteps`. Its text and reasoning render as Markdown, like an answer; commands, edits and tool calls stay plain text, and a line names a command by its label, never its raw text (R-072). Each action is one line with its result under it; a finished turn folds into its "Worked for" line, and only the running turn stays open (D-222).
 - Markdown in an agent's thread takes its spacing and heading sizes from `.agents-session .markdown` in `agents.css`; `.markdown` in `docs.css` stays the look of docs, chats and pull requests (D-222).

@@ -7,6 +7,7 @@ import { keystore } from './e2ee/keystore';
 import { registerServiceWorker } from './push';
 import './layers.css';
 import './appearance';
+import './preact';
 
 api.bootstrapEarly();
 keystore

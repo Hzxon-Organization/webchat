@@ -1,5 +1,4 @@
 import { resolve } from 'node:path';
-import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 
 const root = resolve(import.meta.dirname, 'client');
@@ -49,7 +48,7 @@ function preloadEntry(): Plugin {
 
 export default defineConfig({
   root,
-  plugins: [react(), serviceWorkerInDev(), preloadEntry()],
+  plugins: [serviceWorkerInDev(), preloadEntry()],
   build: {
     outDir: resolve(import.meta.dirname, 'dist', 'client'),
     emptyOutDir: true,
@@ -57,7 +56,7 @@ export default defineConfig({
     rolldownOptions: {
       output: {
         codeSplitting: {
-          groups: [{ name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ }],
+          groups: [{ name: 'react', test: /node_modules[\\/](react|react-dom|preact)[\\/]/ }],
         },
       },
     },

@@ -63,7 +63,7 @@ export function AuthScreen({ onSignedIn }: { onSignedIn: () => void }) {
       </aside>
       <main className={styles.side}>
         {/* Keyed by mode, so the Username field takes the focus again after a switch. */}
-        <form key={mode} className={styles.form} onSubmit={submit} onChange={() => void loadChatCode().catch(() => undefined)}>
+        <form key={mode} className={styles.form} onSubmit={submit} onInput={() => void loadChatCode().catch(() => undefined)}>
           <h1>{mode === 'login' ? 'Sign in' : 'Create account'}</h1>
           <Field autoFocus label="Username" value={username} onChange={setUsername} autoComplete="username" autoCapitalize="none" />
           {mode === 'register' && <Field label="Your name" value={displayName} onChange={setDisplayName} />}
