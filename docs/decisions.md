@@ -3214,7 +3214,7 @@ Instead of: "Checked against the code and the board", true of every check, so it
 Status: Accepted 2026-12-09 in #555. It changes R-072's open edits and tool calls. Changed in #611
 (R-122): the steps stream one line per action, and a finished turn folds. Changed in #620 (R-125):
 an edit shows its diff, ten rows long (D-252). Changed in #636: an answer reads in parts. Changed in
-#PRNUM: the working line names what runs now.
+#671: the working line names what runs now.
 
 A check that asks and a conversation's answer may carry two to four `options`, sealed beside the
 words, each at most 200 characters. The pane shows the newest one's as a numbered form above the

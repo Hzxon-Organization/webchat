@@ -164,6 +164,11 @@ describe('What the desktop app brings from the agent, in client/src/store.ts (R-
     actions.live({ chat: 7, to: 'p-1', text: 'It a' });
     actions.live({ chat: 7, to: 'p-1', text: 'It adds.' });
     assert.deepEqual(store.get().live['7:p-1'], { events: [step], text: 'It adds.', thinking: false }, 'the answer it writes replaces its reasoning');
+    actions.live({ chat: 7, to: 'p-1', doing: 'Run the tests' });
+    actions.live({ chat: 7, to: 'p-1', events: [step] });
+    assert.equal(store.get().live['7:p-1'].doing, 'Run the tests', 'what runs now stays until the agent names something else');
+    actions.live({ chat: 7, to: 'p-1', doing: '' });
+    assert.equal(store.get().live['7:p-1'].doing, '');
     actions.live({ chat: 7, to: 'p-1' }, true);
     assert.equal(store.get().live['7:p-1'], undefined);
     actions.live({ chat: 7, to: 'p-2', text: 'Hm' });

@@ -181,7 +181,7 @@ test('says what Claude Code runs from its start to its result, and when it think
   try {
     await fs.mkdir(path.join(dir, 'laptop'), { recursive: true });
     await harness.turn({ cwd: dir, session: 's-doing', resume: false, message: 'Hi', schema, setup: {}, signal: new AbortController().signal, events: () => undefined, about: (a) => a.doing !== undefined && said.push(a.doing), text: (text, thinking) => texts.push([text, thinking]) });
-    assert.deepEqual(said, ['Running npm test', '']);
+    assert.deepEqual(said, ['', 'Running npm test', ''], 'it starts empty, so nothing a killed turn left stays');
     assert.deepEqual(texts, [['', true], ['', false]], 'thinking starts and ends, with none of its words');
   } finally {
     restore();

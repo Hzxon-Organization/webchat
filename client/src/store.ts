@@ -369,8 +369,9 @@ export const actions = {
       const key = `${live.chat}:${live.to}`;
       const { [key]: was = { events: [] }, ...rest } = s.live;
       if (end) return { ...s, live: rest };
-      const text = live.text === undefined ? { text: was.text, thinking: was.thinking } : { text: live.text, thinking: !!live.thinking };
-      return { ...s, live: { ...rest, [key]: { events: [...was.events, ...(live.events ?? [])], ...text, doing: live.doing ?? was.doing } } };
+      const text = live.text !== undefined && { text: live.text, thinking: !!live.thinking };
+      const doing = live.doing !== undefined && { doing: live.doing };
+      return { ...s, live: { ...rest, [key]: { ...was, events: [...was.events, ...(live.events ?? [])], ...text, ...doing } } };
     }),
 
   clearHistory: () => store.set((s) => ({ ...s, messages: {}, reactions: {}, historyComplete: {} })),

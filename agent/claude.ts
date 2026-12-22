@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import { promisify } from 'node:util';
-import { commandName, LIMITS, type PermissionMode, type SessionAboutDTO, type SessionEventDTO, type TerminalSessionDTO } from '../shared/types.ts';
+import { LIMITS, type PermissionMode, type SessionAboutDTO, type SessionEventDTO, type TerminalSessionDTO } from '../shared/types.ts';
+import { commandName } from '../shared/command.ts';
 import { EFFORT_NAME, MODEL_NAME, SESSION_ID } from '../shared/e2ee.ts';
 import { fits } from './answer.ts';
 import { APPROVE_TOOL, openApprover, TOOL_TIMEOUT_MS, type Call } from './approve.ts';
@@ -222,8 +223,7 @@ export function claudeEvents(output: string, cwd: string, open: Map<string, Sess
 
 export function claudeDoing(open: Map<string, SessionEventDTO>) {
   const step = [...open].findLast(([id]) => id !== WORDS)?.[1];
-  if (!step) return '';
-  return (step.label ?? (step.kind === 'edit' ? `Editing ${step.title}` : `Running ${commandName(step.title)}`)).slice(0, LIMITS.eventTitleLength);
+  return step ? line(step.label ?? (step.kind === 'edit' ? `Editing ${step.title}` : `Running ${commandName(step.title)}`), LIMITS.eventTitleLength) : '';
 }
 
 export function claudeText(output: string, block: { kind?: 'thinking' | 'text' | 'answer'; json: string }): string | undefined {
@@ -542,7 +542,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
       const block: Parameters<typeof claudeText>[1] = { json: '' };
       let shown = '';
       let thinking = false;
-      let doing = '';
+      let doing: string | undefined;
       const tell = (now: string) => now !== doing && t.about?.({ doing: (doing = now) });
       const dog = watchdog(IDLE_MS, t.quiet ?? new Quiet(), () => finish(new Error(`the agent printed nothing for ${IDLE_MS / 60_000} minutes.`)));
       const stopped = () => new Error(t.signal.reason instanceof DOMException && t.signal.reason.name === 'TimeoutError' ? 'the turn timed out.' : CANCELLED);
@@ -551,7 +551,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
         if (done) return;
         done = true;
         dog.stop();
-        tell('');
+        if (doing) tell('');
         t.signal.removeEventListener('abort', onAbort);
         live.turn = undefined;
         if (error) void close(live);
@@ -578,7 +578,8 @@ export function claudeHarness(program: string, dataDir: string): Harness {
             tell(claudeDoing(open));
           }
           const text = t.text && claudeText(output, block);
-          if (text !== undefined && (text !== shown || thinking !== (block.kind === 'thinking'))) t.text!((shown = text), (thinking = block.kind === 'thinking'));
+          const now = block.kind === 'thinking';
+          if (text !== undefined && (text !== shown || thinking !== now)) t.text!((shown = text), (thinking = now));
           if (claudeCompacted(output)) t.compacted?.();
           const about = t.about && claudeAbout(output);
           if (about) t.about!(about);

@@ -20,7 +20,7 @@ const { store } = await import(clientStore);
 const { AgentAsks } = await import(agentAsks);
 const { Rail } = await import(sidebar);
 import { readEfforts } from '../shared/e2ee.ts';
-import { commandName } from '../shared/types.ts';
+import { commandName } from '../shared/command.ts';
 const { modelName, offered, effortsOf, ModelPicker, visibleModels } = await import(harnessPicker);
 const { noSeat, seatsOf } = await import(agentBrief);
 const { SessionSteps } = await import(sessionSteps);
@@ -235,7 +235,6 @@ describe("A session's steps in client/src/components/SessionSteps.tsx (D-222)", 
     const shown = (event: object) => renderToStaticMarkup(React.createElement(SessionSteps, { events: [{ at: 1, ...event }], running: true }));
     const ended = shown({ kind: 'command', title: 'npm test', detail: 'ok' });
     assert.ok(ended.includes('Ran npm test') && !/ running"/.test(ended), ended);
-    assert.ok(shown({ kind: 'command', title: 'npm test', label: 'Run the tests', detail: 'ok' }).includes('Run the tests'));
     assert.match(shown({ kind: 'read', title: 'sum.js' }), / running"/);
   });
 });

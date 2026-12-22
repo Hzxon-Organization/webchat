@@ -1,5 +1,6 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { commandName, listed, type SessionEventDTO } from '../../../shared/types';
+import { commandName, listed } from '../../../shared/command';
+import type { SessionEventDTO } from '../../../shared/types';
 import { codeRows, type CodeRow, type DiffItem } from '../diff';
 import { Collapsible } from '../ui/Collapsible';
 import { DiffTable } from '../ui/DiffTable';

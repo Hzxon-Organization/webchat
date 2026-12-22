@@ -88,6 +88,7 @@ paths:
   - "client/src/components/MembersDialog.tsx"
   - "client/src/components/NewChatDialog.tsx"
   - "client/src/components/ProjectDialogs.tsx"
+  - "shared/command.ts"
   - "shared/types/files.ts"
   - "scripts/size-budget.mjs"
   - "test/agents.test.ts"
