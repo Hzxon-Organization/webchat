@@ -432,8 +432,8 @@ become events; one poll pushes at most the three most important. Polls start fro
 timer on a self-hosted server (`GITHUB_POLL_SECONDS`, 120 by default), and from any scheduler that
 calls `GET /api/github/poll` with `CRON_SECRET`.
 
-Cost: alerts arrive up to a few minutes after the change. Each list shows at most 30 pull requests,
-and only from github.com.
+Cost: alerts arrive up to a few minutes after the change. Each list of the user's own pull requests
+holds at most 30, and only from github.com. A linked repository's list is complete (D-189).
 
 ### D-035: Pull requests, squash merges and plain commit messages
 
@@ -2738,16 +2738,17 @@ thing. Renaming the sealed fields would break agents and pages on older releases
 
 ### D-189: A team's pull requests are its linked repositories' own
 
-Status: Accepted 2026-12-03 in #401.
+Status: Accepted 2026-12-03 in #401. Changed in #666: the page shows all of them, not the last 30.
 
-A team's Pull requests page and its sidebar badge show only pull requests whose repository the team
-links (D-050). A team that links none shows none, with a banner, and its owner a button to link one.
-Without the GitHub App no team can link, so the page shows all of the user's pull requests. The
-open page names its team in the store and the address, `#/github/<id>`. Why: the page sits inside a
-team, and showing every repository the user touches mixed other teams' work into it. Cost: the
-lists stay the server's 30 per kind (D-034), filtered on the page, so a team may see fewer than 30.
-A pull request in a repository no team links shows nowhere. Old `#/github` links open the landing
-pane.
+A team's Pull requests page and badge show the pull requests of the repositories it links (D-050),
+and a team that links none shows a banner. Without the GitHub App no team can link, so the page
+shows all of the user's. Each poll reads every open one, up to 300 a repository, and the 30 finished
+ones that changed last, with GitHub's count. Show more reads the next 30 with the viewer's token,
+and the server keeps none of those. The page opens on All; For you leaves the user's own and those
+they approved or are asked to review. Why: other teams' work mixed in, and one search of 30 hid an
+open pull request once 30 others changed. Cost: a poll asks GitHub at least twice per repository, and
+reads at most 10 an account. A repository no team links shows nowhere. Instead of: a search, which
+ends at 1,000 results; keeping them all on the server, which each check of the page would then load.
 
 ### D-190: The box shows how much of the plan's limits is used
 
@@ -3497,13 +3498,14 @@ Instead of: an override, which D-194 rules out; a form that adds a card with its
 
 ### D-240: The Pull requests pane is a transit map, grouped by whose move it is
 
-Status: Accepted 2026-12-19.
+Status: Accepted 2026-12-19. Changed in #666: Done holds the merged and the closed ones.
 
 Each pull request rides one line of five stops: Draft, Checks, Review, Ready and Merged. Its
 author's face is the train, at the first stop it has not cleared, ringed red when held there and in
 the accent while checks run. Conflicts hold it wherever it is. Rows group by whose move it is: Your
 move (a review asks for the user, or their own pull request is held or clear to merge), Stopped, On
-the way and Merged. Four counts over the map filter to one group. Why: three lanes of Draft, Ready
+the way and Done, which counts what GitHub calls closed. A closed one stays at the stop it had
+reached and says so. Four counts over the map filter to one group. Why: three lanes of Draft, Ready
 and Merged said where a pull request was, not what it waited for, so a failed check looked like a
 passing one. Cost: no Board and List switch, no sort, show or fold menus per lane. The grouping is
 the page's own, from the lists the server already sends.

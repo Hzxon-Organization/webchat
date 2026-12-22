@@ -97,11 +97,18 @@ export function githubRoutes(router: Router, { db, push, github, githubApp, land
     res.json(await asGithubError(() => github.openPull(me.id, { repo, base, branch, title: title.trim() })));
   });
 
-  const pullOf = ({ params }: Request) => {
+  const repoOf = ({ params }: Request) => {
     const repo = `${params.owner}/${params.name}`;
     if (!isRepoName(repo)) throw new HttpError(400, 'Name the repository as owner/name.');
-    return { repo, number: positiveInt(params.number, 'Pull request number') };
+    return repo;
   };
+  const pullOf = (req: Request) => ({ repo: repoOf(req), number: positiveInt(req.params.number, 'Pull request number') });
+
+  router.get('/github/pulls/:owner/:name', requireAuth, async (req, res) => {
+    const me = currentUser(res);
+    const repo = repoOf(req);
+    res.json(await asGithubError(() => github.finishedPulls(me.id, repo, queryOf(req).get('after'))));
+  });
 
   router.get('/github/pulls/:owner/:name/:number', requireAuth, async (req, res) => {
     const me = currentUser(res);
