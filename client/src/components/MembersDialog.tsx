@@ -68,8 +68,8 @@ export function MembersDialog({
   async function remove(person: { id: number; name: string }) {
     const after =
       target.kind === 'project'
-        ? 'They leave every channel and cannot read anything sent after this. You can add them again later.'
-        : 'They cannot read anything sent after this. You can add them again later.';
+        ? 'They and their agents leave every channel and cannot read anything sent after this. You can add them again later.'
+        : 'They and their agents leave and cannot read anything sent after this. You can add them again later.';
     if (
       !(await confirmAction({
         title: `Remove ${person.name} from ${name}?`,
@@ -101,7 +101,7 @@ export function MembersDialog({
   }
 
   async function leave() {
-    const warning = 'You stop getting its messages and cannot read anything sent after you leave.';
+    const warning = 'You and your agents stop getting its messages and cannot read anything sent after you leave.';
     if (
       !(await confirmAction({
         title: `Leave ${name}?`,

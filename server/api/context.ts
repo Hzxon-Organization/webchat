@@ -133,12 +133,15 @@ export function createContext({ db, rings, push, bark, github, githubApp, land, 
     return doc;
   }
 
-  async function requireKeys(userIds: number[]) {
+  async function requireKeys(userIds: number[], ownerIsIn: (ownerId: number) => boolean | Promise<boolean> = () => true) {
     for (const id of userIds) {
       const user = await db.getUser(id);
       if (!user || user.deleted_at !== null) throw new HttpError(404, 'Person not found.');
       if (!user.dh_public) {
         throw new HttpError(409, `${user.display_name} has not set up encryption yet. They need to sign in again.`, 'no_keys');
+      }
+      if (user.agent_owner !== null && !userIds.includes(user.agent_owner) && !(await ownerIsIn(user.agent_owner))) {
+        throw new HttpError(409, `${user.display_name} is an agent. Add its owner first.`, 'owner_missing');
       }
     }
   }

@@ -2291,6 +2291,90 @@ describe('chat server', () => {
     await instance.sql.query('DELETE FROM webchat.conversations WHERE id = $1', [id]);
   });
 
+  test('whoever leaves or is removed takes their agents along, and an agent joins only where its owner is (D-044)', async () => {
+    const robo = new Client(baseUrl, 'robo');
+    assert.equal((await robo.register()).status, 201);
+    await instance.sql.query('UPDATE webchat.users SET agent_owner = $2 WHERE id = $1', [robo.id, bob.id]);
+    const memberIds = [bob.id, carol.id, robo.id];
+    const firstKey = () => alice.newChatKey([alice, bob, carol, robo].map((c) => ({ id: c.id, keys: keysOf(c) })));
+    const newTeam = async () => (await alice.request<CreateProjectResponse>('POST', '/projects', { name: 'Robotics', memberIds, key: await firstKey() })).data;
+    const newGroup = async () => (await alice.request<ConversationDTO>('POST', '/conversations/group', { title: 'Robotics', memberIds, key: await firstKey() })).data;
+    const stayed = async (chatId: number) => {
+      assert.equal(await viewOf(robo, chatId), undefined, "Bob's agent is out too");
+      return memberIdsOf(await viewOf(alice, chatId));
+    };
+
+    const { project, channel } = await newTeam();
+    const removeBob = async (staying: Client[]) =>
+      alice.request('DELETE', `/projects/${project.id}/members/${bob.id}`, { channelKeys: [{ ...(await alice.rotateChatKey(channel, keysOf(alice), staying)), conversationId: channel.id }] });
+    assert.equal((await removeBob([alice, carol, robo])).status, 409, "the new key is not for Bob's agent");
+    assert.equal((await removeBob([alice, carol])).status, 200);
+    assert.deepEqual(await stayed(channel.id), [alice.id, carol.id]);
+    const left = await newTeam();
+    assert.equal((await bob.request('POST', `/projects/${left.project.id}/leave`)).status, 204);
+    assert.deepEqual(await stayed(left.channel.id), [alice.id, carol.id]);
+
+    const group = await newGroup();
+    const key = await alice.rotateChatKey(group, keysOf(alice), [alice, carol]);
+    assert.equal((await alice.request('DELETE', `/conversations/${group.id}/members/${bob.id}`, { key })).status, 200);
+    assert.deepEqual(await stayed(group.id), [alice.id, carol.id]);
+    for (const [path, body] of [
+      [`/projects/${project.id}/members`, { userIds: [robo.id] }],
+      [`/conversations/${group.id}/members`, { userIds: [robo.id] }],
+      ['/projects', { name: 'Robotics', memberIds: [carol.id, robo.id] }],
+      ['/conversations/group', { title: 'Robotics', memberIds: [carol.id, robo.id] }],
+    ] as const) {
+      assert.equal((await alice.request<{ code?: string }>('POST', path, body)).data.code, 'owner_missing', path);
+    }
+    const leftGroup = await newGroup();
+    assert.equal((await bob.request('POST', `/conversations/${leftGroup.id}/leave`)).status, 204);
+    assert.deepEqual(await stayed(leftGroup.id), [alice.id, carol.id]);
+
+    const open = await newGroup();
+    await instance.sql.query('UPDATE webchat.conversations SET created_by = NULL WHERE id = $1', [open.id]);
+    for (const user of [alice, carol]) assert.equal((await user.request('POST', `/conversations/${open.id}/leave`)).status, 204);
+    assert.equal((await bob.request<{ code?: string }>('POST', `/conversations/${open.id}/leave`)).data.code, 'last_member', 'no group is left with nobody in it');
+    assert.equal((await alice.request('DELETE', `/projects/${project.id}`)).status, 204);
+    assert.equal((await alice.request('DELETE', `/projects/${left.project.id}`)).status, 204);
+  });
+
+  test('migration 31 takes out the agents that stayed after their owner left, and nobody else', async () => {
+    const [robo] = await instance.sql.query<{ id: number }>("SELECT id FROM webchat.users WHERE username = 'robo'");
+    const now = Date.now();
+    const chat = async (type: 'group' | 'direct', members: number[]) => {
+      const [{ id }] = (await instance.sql.query<{ id: number }>(
+        'INSERT INTO webchat.conversations (type, created_at, updated_at, key_id) VALUES ($1, $2, $2, $3) RETURNING id',
+        [type, now, newKeyId()],
+      )) as [{ id: number }];
+      for (const userId of members) {
+        await instance.sql.query('INSERT INTO webchat.members (conversation_id, user_id, joined_at) VALUES ($1, $2, $3)', [id, userId, now]);
+        await instance.sql.query("INSERT INTO webchat.conversation_keys (conversation_id, user_id, wrapped_by, iv, wrapped) VALUES ($1, $2, $2, 'iv', 'copy')", [id, userId]);
+      }
+      return id;
+    };
+    const without = await chat('group', [alice.id, robo!.id]);
+    const together = await chat('group', [alice.id, bob.id, robo!.id]);
+    const direct = await chat('direct', [carol.id, robo!.id]);
+    const teams = [];
+    for (const members of [[alice.id, robo!.id], [alice.id, bob.id, robo!.id]]) {
+      const [{ id }] = (await instance.sql.query<{ id: number }>("INSERT INTO webchat.projects (name, created_by, created_at) VALUES ('Old', $1, $2) RETURNING id", [alice.id, now])) as [{ id: number }];
+      for (const userId of members) await instance.sql.query('INSERT INTO webchat.project_members (project_id, user_id, joined_at) VALUES ($1, $2, $3)', [id, userId, now]);
+      teams.push(id);
+    }
+    await instance.sql.query("UPDATE webchat.meta SET value = '30' WHERE key = 'schema_version'");
+    const db = await openDb(instance.sql);
+
+    const membersOf = async (id: number) =>
+      (await instance.sql.query<{ user_id: number }>('SELECT user_id FROM webchat.conversation_keys JOIN webchat.members USING (conversation_id, user_id) WHERE conversation_id = $1 ORDER BY user_id', [id])).map((r) => r.user_id);
+    assert.deepEqual([await membersOf(without), (await db.conversationKey(without)).needs_new_key], [[alice.id], true]);
+    assert.deepEqual([await membersOf(together), (await db.conversationKey(together)).needs_new_key], [[alice.id, bob.id, robo!.id], false]);
+    assert.deepEqual([await membersOf(direct), (await db.conversationKey(direct)).needs_new_key], [[carol.id, robo!.id], false]);
+    const teamMembers = await Promise.all(teams.map(async (id) => (await db.projectFor(alice.id, id))!.memberIds.sort((a, b) => a - b)));
+    assert.deepEqual(teamMembers, [[alice.id], [alice.id, bob.id, robo!.id]]);
+    await instance.sql.query('DELETE FROM webchat.conversations WHERE id = ANY($1)', [[without, together, direct]]);
+    await instance.sql.query('DELETE FROM webchat.projects WHERE id = ANY($1)', [teams]);
+  });
+
   async function upload(client: Client, conversationId: number, plain: Uint8Array<ArrayBuffer>, keep?: true) {
     const sealed = await encryptFile(plain);
     const target = await client.request<UploadDTO & { error?: string }>('POST', `/conversations/${conversationId}/files`, {

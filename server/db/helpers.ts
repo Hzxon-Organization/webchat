@@ -166,6 +166,11 @@ export function createHelpers(sql: Sql) {
       await q.query<{ user_id: number }>('SELECT user_id FROM webchat.members WHERE conversation_id = $1', [conversationId])
     ).map((row) => row.user_id);
 
+  async function withTheirAgents(q: Querier, userId: number, memberIds: number[]) {
+    const theirs = await q.query<{ id: number }>('SELECT id FROM webchat.users WHERE id = $1 OR agent_owner = $1', [userId]);
+    return memberIds.filter((id) => theirs.some((user) => user.id === id));
+  }
+
   const projectChannels = (q: Querier, projectId: number) =>
     q.query<{ id: number; key_id: string | null }>('SELECT id, key_id FROM webchat.conversations WHERE project_id = $1', [
       projectId,
@@ -259,7 +264,7 @@ export function createHelpers(sql: Sql) {
       if (chat.type === 'direct' || (chat.type === 'group' && chat.members === 1)) {
         await tx.query('DELETE FROM webchat.conversations WHERE id = $1', [chat.id]);
       } else {
-        await leaveChat(tx, chat.id, userId);
+        await leaveChat(tx, chat.id, [userId]);
       }
     }
     for (const table of ['sessions', 'push_subscriptions', 'bark_devices', 'bark_links', 'github_events', 'land_line', 'github_accounts', 'github_app_grants', 'doc_locks', 'agent_repos']) {
@@ -290,15 +295,15 @@ export function createHelpers(sql: Sql) {
     return keyIds.every((id) => id === chat.key_id) ? null : 'stale_key';
   }
 
-  async function leaveChat(q: Querier, conversationId: number, userId: number) {
-    await q.query('DELETE FROM webchat.members WHERE conversation_id = $1 AND user_id = $2', [conversationId, userId]);
-    await q.query('DELETE FROM webchat.conversation_keys WHERE conversation_id = $1 AND user_id = $2', [conversationId, userId]);
+  async function leaveChat(q: Querier, conversationId: number, userIds: number[]) {
+    await q.query('DELETE FROM webchat.members WHERE conversation_id = $1 AND user_id = ANY($2)', [conversationId, userIds]);
+    await q.query('DELETE FROM webchat.conversation_keys WHERE conversation_id = $1 AND user_id = ANY($2)', [conversationId, userIds]);
     await q.query('UPDATE webchat.conversations SET needs_new_key = true WHERE id = $1 AND key_id IS NOT NULL', [
       conversationId,
     ]);
   }
 
-  return { conversations, markRead, insertWrappedKeys, projects, insertChannel, lockProject, chatMembers, projectChannels, canReplace, replaceKey, docs, removeAccount, keyRefusal, leaveChat };
+  return { conversations, markRead, insertWrappedKeys, projects, insertChannel, lockProject, chatMembers, projectChannels, withTheirAgents, canReplace, replaceKey, docs, removeAccount, keyRefusal, leaveChat };
 }
 
 export type Helpers = ReturnType<typeof createHelpers>;
