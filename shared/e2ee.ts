@@ -550,8 +550,7 @@ export function readEfforts(raw: unknown): Record<string, string[]> | undefined 
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
   const entries = Object.entries(raw as Record<string, unknown>)
     .slice(0, 21)
-    .flatMap(([model, list]) => ((model === '' || MODEL_NAME.test(model)) && Array.isArray(list) ? [[model, list.filter((e): e is string => typeof e === 'string' && EFFORT_NAME.test(e)).slice(0, 10)] as const] : []))
-    .filter(([, list]) => list.length);
+    .flatMap(([model, list]) => ((model === '' || MODEL_NAME.test(model)) && Array.isArray(list) ? [[model, list.filter((e): e is string => typeof e === 'string' && EFFORT_NAME.test(e)).slice(0, 10)] as const] : []));
   return entries.length ? Object.fromEntries(entries) : undefined;
 }
 
