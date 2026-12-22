@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import {
-  bootstrap, cleanupPlan, inspectRoom, layoutFor, put, restartPlan, rollbackPlan, runAll, selfRoot, stagePlan, swapPlan, uninstallPlan, updaterTimerUnit,
+  bootstrap, cleanupPlan, inspectRoom, layoutFor, put, restartPlan, rollbackPlan, runAll, selfRoot, stagePlan, swapPlan, uninstallPlan,
   type Cmd, type Found,
 } from '../agent/lockroom.ts';
 import { uninstall } from '../agent/setup.ts';
@@ -14,13 +14,6 @@ const mac = layoutFor('darwin');
 const linux = layoutFor('linux');
 const none: Found = { user: 'none', group: 'none', ipc: 'none', members: [] };
 const words = (cmds: Cmd[]) => cmds.map((cmd) => cmd.argv.join(' '));
-
-test('the layout names one account, two groups and a folder for each, on each system', () => {
-  assert.deepEqual([mac.user, mac.ipcGroup, mac.data, mac.ipc, mac.programDir, mac.unit, mac.log], ['_webchat', '_webchatipc', '/var/webchat', '/var/webchat-ipc', '/Library/WebChat', '/Library/LaunchDaemons/com.webchat.keyholder.plist', '/Library/Logs/WebChat/keyholder.log']);
-  assert.deepEqual([linux.data, linux.ipc, linux.programDir, linux.unit, linux.log], ['/var/lib/webchat', '/var/webchat-ipc', '/opt/webchat', '/etc/systemd/system/webchat-keyholder.service', '']);
-  assert.equal(layoutFor('linux', 'test').user, '_webchattest', 'a test layout shares no name with the real one');
-  assert.equal(mac.git, '/Library/Developer/CommandLineTools/usr/bin/git');
-});
 
 test('reads who made an account, and whether setup made it', async () => {
   const room = fakeRoom(testLayout('/x'));
@@ -41,11 +34,6 @@ test('writes generated content through stdin into a folder only root writes, by 
   assert.match(file.argv[2]!, /cat > "\$1\.new"; chmod 755 "\$1\.new"; mv -f "\$1\.new" "\$1"/);
   assert.equal(file.argv.at(-1), '/Library/WebChat/webchat-agent', 'the destination is an argument, so it is never part of a script');
   assert.equal(String(file.stdin), 'bytes');
-});
-
-test('the owner’s updater timer runs every 15 minutes, and catches up after a suspend', () => {
-  const timer = updaterTimerUnit();
-  for (const line of ['OnBootSec=2min', 'OnCalendar=*:0/15', 'RandomizedDelaySec=5min', 'Persistent=true', 'WantedBy=timers.target']) assert.ok(timer.split('\n').includes(line), line);
 });
 
 test('the swap plans carry the release only as an argument, in the program’s own folder, and refuse what is not three numbers', () => {

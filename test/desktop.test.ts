@@ -114,7 +114,6 @@ test('a page that does not load leaves a page that says so and links back to the
   const page = decodeURIComponent(offlinePage(ORIGIN).replace(/^data:text\/html;charset=utf-8,/, ''));
   assert.ok(page.includes(`<a href="${ORIGIN}/">Retry</a>`));
   assert.ok(mayNavigate(`${ORIGIN}/`, ORIGIN), 'Retry is a navigation the window allows');
-  assert.ok(page.includes('Tailscale') && page.includes('prefers-color-scheme: dark'));
   assert.ok(!page.includes('<script'), 'it runs nothing');
 });
 

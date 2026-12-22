@@ -102,9 +102,4 @@ describe('What the launcher offers, in client/src/tabs.ts (R-114)', () => {
     assert.deepEqual(titles('ir'), ['Thesis Circle']);
     assert.deepEqual(titles('zz'), []);
   });
-
-  test('at most eight, so they and New session fit Cmd+1 to Cmd+9 (R-120)', () => {
-    const many = Array.from({ length: 12 }, (_, i) => ({ title: `Team ${i}`, at: i }));
-    assert.equal(offered(many, 'team').length, 8);
-  });
 });

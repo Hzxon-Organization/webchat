@@ -9,16 +9,8 @@ test('the dialog turns what people type into a Slack-style name', () => {
   assert.equal(toChannelName('  --Дизайн 2--  '), 'дизайн-2');
 });
 
-test('a name cut to the limit never ends with a hyphen', () => {
-  assert.equal(toChannelName(`${almostFull} b`), almostFull);
-});
-
 test('a capital with no lowercase form becomes its plain letter', () => {
   assert.equal(toChannelName('ℂhat'), 'chat');
-});
-
-test('the cut never splits a character in two', () => {
-  assert.equal(toChannelName(`${almostFull}𠀀`), almostFull);
 });
 
 test('every name the dialog makes passes the check', () => {

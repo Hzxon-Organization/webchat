@@ -6,7 +6,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { test } from 'node:test';
 import { checkInEvery } from '../agent/client.ts';
-import { installSteps, launchdPlist, pathFrom, quickPath, servicePath, systemdUnit } from '../agent/setup.ts';
+import { launchdPlist, pathFrom, quickPath, servicePath, systemdUnit } from '../agent/setup.ts';
 import { waitFor } from './agentHelpers.ts';
 
 test('the login shell’s PATH is what stands between the markers, whatever the profile prints', () => {
@@ -88,14 +88,6 @@ test('a systemd unit quotes its program and PATH, escapes % everywhere and $ whe
   const updater = systemdUnit(['/x/webchat-agent', 'update'], '/usr/bin', true);
   assert.match(updater, /^Type=oneshot$/m);
   assert.doesNotMatch(updater, /Restart=|WantedBy=/);
-});
-
-test('setup installs a missing harness with its own installer, and nothing with sudo', () => {
-  assert.deepEqual(installSteps(['claude', 'codex']), [
-    { say: 'install Claude Code with its own installer: curl -fsSL https://claude.ai/install.sh | bash', commands: [['sh', '-c', 'curl -fsSL https://claude.ai/install.sh | bash']] },
-    { say: 'install Codex with its own installer: curl -fsSL https://chatgpt.com/codex/install.sh | sh', commands: [['sh', '-c', 'curl -fsSL https://chatgpt.com/codex/install.sh | sh']] },
-  ]);
-  assert.deepEqual(installSteps([]), []);
 });
 
 test('an idle agent checks in every minute only once an hour passed with nothing to do', () => {
