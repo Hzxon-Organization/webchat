@@ -51,7 +51,8 @@ test('a project\'s other folders reach an own-setup Claude Code turn, one --add-
 test("the team's context reaches an own-setup Claude Code turn: its files to read and its ticked skills as the plugin team (R-091)", () => {
   const context = { files: '/c/files', team: '/c/team' };
   const own = claudeArgs({ settings: '/s.json', session: 's', resume: false, schema: {}, own: true, context });
-  assert.deepEqual(own.flatMap((arg, i) => (arg === '--add-dir' || arg === '--plugin-dir' ? [arg, own[i + 1]] : [])), ['--add-dir', '/c/files', '--plugin-dir', '/c/team', '--add-dir', '/c/team']);
+  assert.deepEqual(own.flatMap((arg, i) => (arg === '--add-dir' || arg === '--plugin-dir' ? [arg, own[i + 1]] : [])), ['--plugin-dir', '/c/team', '--add-dir', '/c/team'], 'nobody approved the files, and --add-dir would load a .claude folder in them');
+  assert.deepEqual(JSON.parse(own[own.indexOf('--settings') + 1]!), { permissions: { additionalDirectories: ['/c/files'] } });
   const talk = claudeArgs({ settings: '/s.json', session: 's', resume: false, schema: {}, own: true, talk: true, context });
   assert.ok(!talk.includes('/c/team') && !talk.includes('/c/files'), "a teammate's talk-only turn loads none of it");
 });
