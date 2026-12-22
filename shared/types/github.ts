@@ -74,11 +74,19 @@ export interface LinkRepoInput {
   conversationId: number;
 }
 
+export interface PullPageDTO {
+  repo: string;
+  total: number;
+  next: string | null;
+  pulls: PullRequestDTO[];
+}
+
 export interface PullListsDTO {
   reviewRequested: PullRequestDTO[];
   authored: PullRequestDTO[];
   merged?: PullRequestDTO[];
   team?: PullRequestDTO[];
+  finished?: Array<Omit<PullPageDTO, 'pulls'>>;
   hiddenOrganizations?: string[];
 }
 

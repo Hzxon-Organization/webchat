@@ -65,7 +65,8 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   them. Their links lead only to github.com. A card someone shares by hand is encrypted.
 - **A pull request's description, comments, checks and files, when you open its details.** The
   server loads them from GitHub with your token and passes them to your page. It keeps none of it,
-  but it sees it, and it learns which pull request you opened (R-096).
+  but it sees it, and it learns which pull request you opened (R-096). The same holds for the older
+  pull requests that Show more loads (D-189).
 - **A merge.** The server merges a pull request with your GitHub token when you click Merge in its
   details, or later on its own timer after you click Land, when it also updates the branch with its
   base as you. The token can write to your repositories, so a changed server could merge as you.

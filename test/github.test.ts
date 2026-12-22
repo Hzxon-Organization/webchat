@@ -18,6 +18,7 @@ import type {
   MessageDTO,
   ProjectReposDTO,
   PullListsDTO,
+  PullPageDTO,
   PullRequestDTO,
   PushPayload,
 } from '../shared/types.ts';
@@ -57,6 +58,7 @@ interface FakePull {
   teams?: string[];
   hiddenReviewer?: boolean;
   assignees?: string[];
+  state?: 'OPEN' | 'MERGED' | 'CLOSED';
 }
 
 async function startFakeGithub() {
@@ -96,6 +98,8 @@ async function startFakeGithub() {
     url: `https://github.com/${p.repo ?? 'acme/app'}/pull/${p.number}`,
     isDraft: p.draft ?? false,
     updatedAt: new Date().toISOString(),
+    mergedAt: p.state === 'MERGED' ? '2026-12-20T10:00:00Z' : null,
+    closed: (p.state ?? 'OPEN') !== 'OPEN',
     additions: 10,
     deletions: 2,
     reviewDecision: p.review ?? null,
@@ -168,14 +172,6 @@ async function startFakeGithub() {
         if (query.includes('query Pulls')) {
           const search = String(body.variables.query);
           state.searches.push(search);
-          const teamRepos = [...search.matchAll(/repo:(\S+)/g)].map((m) => m[1]!.toLowerCase());
-          if (teamRepos.some((repo) => state.slow.includes(repo))) return json(502, { message: 'Server Error' });
-          if (teamRepos.some((repo) => state.unseen.includes(repo))) {
-            return json(200, {
-              data: null,
-              errors: [{ path: ['team'], message: 'The listed users and repositories cannot be searched either because the resources do not exist or you do not have permission to view them.' }],
-            });
-          }
           const errors: unknown[] = [];
           const nodes = (list: FakePull[]) =>
             list.map((p, index) => {
@@ -194,9 +190,7 @@ async function startFakeGithub() {
             ? state.reviewRequested
             : search.includes('is:merged')
               ? []
-              : search.includes('author:')
-                ? state.authored
-                : state.team.filter((p) => teamRepos.includes((p.repo ?? 'acme/app').toLowerCase()));
+              : state.authored;
           const data = { viewer: { login: 'octo' }, search: { nodes: nodes(list) } };
           return json(200, errors.length > 0 ? { data, errors } : { data });
         }
@@ -289,19 +283,24 @@ async function startFakeGithub() {
             },
           });
         }
-        if (query.includes('query Repos')) {
-          const errors: unknown[] = [];
-          const data: Record<string, { nameWithOwner: string } | null> = {};
-          for (let i = 0; `o${i}` in body.variables; i++) {
-            const owner = String(body.variables[`o${i}`]);
-            const repo = `${owner}/${body.variables[`n${i}`]}`;
-            data[`r${i}`] = null;
-            if (state.restricted.includes(owner)) errors.push({ type: 'FORBIDDEN', path: [`r${i}`], message: restriction(owner) });
-            else if (state.unseen.includes(repo.toLowerCase())) {
-              errors.push({ type: 'NOT_FOUND', path: [`r${i}`], message: `Could not resolve to a Repository with the name '${repo}'.` });
-            } else data[`r${i}`] = { nameWithOwner: repo };
+        if (query.includes('query RepoPulls')) {
+          const { owner, name, states, first, after } = body.variables;
+          const repo = `${owner}/${name}`;
+          if (state.slow.includes(repo)) return json(502, { message: 'Server Error' });
+          if (state.restricted.includes(owner)) return json(200, { data: { repository: null }, errors: [{ type: 'FORBIDDEN', path: ['repository'], message: restriction(owner) }] });
+          if (state.unseen.includes(repo)) {
+            return json(200, { data: { repository: null }, errors: [{ type: 'NOT_FOUND', path: ['repository'], message: `Could not resolve to a Repository with the name '${repo}'.` }] });
           }
-          return json(200, errors.length > 0 ? { data, errors } : { data });
+          const list = state.team.filter((p) => (p.repo ?? 'acme/app') === repo && states.includes(p.state ?? 'OPEN'));
+          const end = Number(after ?? 0) + first;
+          return json(200, {
+            data: {
+              repository: {
+                nameWithOwner: repo,
+                pullRequests: { totalCount: list.length, pageInfo: { hasNextPage: end < list.length, endCursor: String(end) }, nodes: list.slice(end - first, end).map(toNode) },
+              },
+            },
+          });
         }
         if (query.includes('query Branches')) {
           const ref = (name: string, pulls: number, date: string) => ({
@@ -670,7 +669,7 @@ describe('GitHub connector', () => {
 
   test('a project’s repository the token cannot see is left out of the All view, not the whole poll', async () => {
     const { projectId, generalId } = await addProject('Thesis', [userId]);
-    for (const [repoId, repo] of [[9101, 'acme/secret'], [9102, 'classroom/hw2']] as const) {
+    for (const [repoId, repo] of [[9101, 'acme/secret'], [9102, 'classroom/hw2'], [9105, 'acme/app']] as const) {
       await instance.sql.query(
         `INSERT INTO webchat.project_repos (project_id, repo, conversation_id, added_at, repo_id, installation_id)
          VALUES ($1, $2, $3, $4, $5, 77)`,
@@ -692,7 +691,7 @@ describe('GitHub connector', () => {
     github.state.team = [];
   });
 
-  test('an All search that times out keeps the last All list, and the other lists still update', async () => {
+  test('a repository that times out keeps its last list, and the other lists still update', async () => {
     const { projectId, generalId } = await addProject('Agents', [userId]);
     await instance.sql.query(
       `INSERT INTO webchat.project_repos (project_id, repo, conversation_id, added_at, repo_id, installation_id)
@@ -716,6 +715,39 @@ describe('GitHub connector', () => {
     github.state.slow = [];
     github.state.team = [];
     github.state.reviewRequested = [];
+  });
+
+  test('the board shows every open pull request of a linked repository, and pages back through the finished ones', async () => {
+    const { projectId, generalId } = await addProject('Big', [userId]);
+    await instance.sql.query(
+      `INSERT INTO webchat.project_repos (project_id, repo, conversation_id, added_at, repo_id, installation_id)
+       VALUES ($1, 'acme/big', $2, $3, 9104, 77)`,
+      [projectId, generalId, Date.now()],
+    );
+    const pull = (number: number, state: FakePull['state']): FakePull => ({ id: `PR_big_${number}`, number, title: `Change ${number}`, author: 'alice', repo: 'acme/big', state });
+    github.state.team = [
+      ...Array.from({ length: 34 }, (_, i) => pull(100 - i, 'MERGED')),
+      pull(50, 'CLOSED'),
+      ...Array.from({ length: 32 }, (_, i) => pull(32 - i, 'OPEN')),
+    ];
+    await pollDue();
+    const { pulls } = (await request<GithubDTO>('GET', '/github')).data;
+    const open = pulls!.team!.filter((p) => !p.closed);
+    assert.deepEqual(open.map((p) => p.number), Array.from({ length: 32 }, (_, i) => 32 - i), 'however many others changed since');
+    assert.deepEqual(pulls!.finished!.map(({ repo, total }) => [repo, total]), [['acme/big', 35]]);
+
+    const older = await request<PullPageDTO>('GET', `/github/pulls/acme/big?after=${pulls!.finished![0]!.next}`);
+    assert.equal(older.data.next, null, 'the last page says so');
+    const finished = [...pulls!.team!.filter((p) => p.closed), ...older.data.pulls];
+    assert.deepEqual(finished.map((p) => p.id), github.state.team.slice(0, 35).map((p) => p.id), 'merged and closed, each once');
+
+    github.state.unseen = ['acme/big'];
+    assert.equal((await request('GET', '/github/pulls/acme/big')).status, 502, 'GitHub decides what the account may see');
+    assert.equal((await request('GET', '/github/pulls/acme/a%20b')).status, 400);
+
+    await instance.sql.query('DELETE FROM webchat.projects WHERE id = $1', [projectId]);
+    github.state.unseen = [];
+    github.state.team = [];
   });
 
   let eve: Awaited<ReturnType<typeof addUser>>;

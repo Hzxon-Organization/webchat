@@ -126,16 +126,16 @@ const BackButton = () => (
 
 /** The stops on a pull request's line, in the order it rides them. */
 const STOPS = ['Draft', 'Checks', 'Review', 'Ready', 'Merged'];
-type Signal = 'moving' | 'waiting' | 'blocked' | 'clear' | 'merged';
-type Group = 'you' | 'stopped' | 'moving' | 'merged';
-/** Merged shows the newest few until Show all. */
-const MERGED_ROWS = 4;
+type Signal = 'moving' | 'waiting' | 'blocked' | 'clear' | 'merged' | 'closed';
+type Group = 'you' | 'stopped' | 'moving' | 'done';
+/** Done shows the newest few until Show more. */
+const DONE_ROWS = 4;
 
 const GROUPS: Array<{ key: Group; title: string; hint: string }> = [
   { key: 'you', title: 'Your move', hint: 'Waiting for your review, or yours to fix or merge' },
   { key: 'stopped', title: 'Stopped', hint: 'Failed checks, changes requested or conflicts' },
   { key: 'moving', title: 'On the way', hint: 'Drafts, running checks and reviews under way' },
-  { key: 'merged', title: 'Merged', hint: 'Merged into the base branch' },
+  { key: 'done', title: 'Done', hint: 'Merged or closed' },
 ];
 
 /**
@@ -145,6 +145,7 @@ const GROUPS: Array<{ key: Group; title: string; hint: string }> = [
 function journey(pull: PullRequestDTO): { at: number; signal: Signal; says: string } {
   if (pull.mergedAt) return { at: 4, signal: 'merged', says: '' };
   const trip = stage(pull);
+  if (pull.closed) return { ...trip, signal: 'closed', says: 'Closed' };
   return pull.conflicts ? { ...trip, signal: 'blocked', says: [trip.says, 'Conflicts'].filter(Boolean).join(' · ') } : trip;
 }
 
@@ -158,7 +159,7 @@ function stage({ draft, checks, review }: PullRequestDTO): { at: number; signal:
 
 /** Whose move it is: the user's when a review waits on them, or their own pull request is held or clear to merge. */
 function whoseMove(signal: Signal, mine: boolean, yours: boolean): Group {
-  if (signal === 'merged') return 'merged';
+  if (signal === 'merged' || signal === 'closed') return 'done';
   if (yours || (mine && (signal === 'blocked' || signal === 'clear'))) return 'you';
   return signal === 'blocked' ? 'stopped' : 'moving';
 }
@@ -224,9 +225,11 @@ function Pulls({
   linked: Parameters<typeof linkedPulls>[1];
   projectId: number;
 }) {
-  const [scope, setScope] = useState<'mine' | 'all'>('mine');
+  const [scope, setScope] = useState<'mine' | 'all'>('all');
   const [only, setOnly] = useState<Group | null>(null);
-  const [allMerged, setAllMerged] = useState(false);
+  const [allDone, setAllDone] = useState(false);
+  const [older, setOlder] = useState<{ pulls: PullRequestDTO[]; next: Record<string, string | null> }>({ pulls: [], next: {} });
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const [opening, setOpening] = useState(false);
   const [settings, setSettings] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -234,14 +237,17 @@ function Pulls({
 
   const lists = github.pulls;
   const me = account.login.toLowerCase();
+  useEffect(() => {
+    setOlder((was) => ({ ...was, pulls: unique([...was.pulls, ...(lists?.team ?? []).filter((p) => p.closed)]) }));
+  }, [lists]);
   const pulls = useMemo(() => {
     if (!lists) return [];
-    const approved = (p: PullRequestDTO) => p.approvedBy?.some((login) => login.toLowerCase() === me);
-    const team = scope === 'all' ? (lists.team ?? []) : (lists.team ?? []).filter(approved);
-    return linkedPulls(unique([...lists.authored, ...lists.reviewRequested, ...(lists.merged ?? []), ...team]), linked).filter(
-      (p) => p.mergedAt || !p.closed,
-    );
-  }, [lists, scope, me, linked]);
+    const mine = (p: PullRequestDTO) => [p.author, ...(p.approvedBy ?? [])].some((login) => login?.toLowerCase() === me);
+    const team = [...older.pulls, ...(lists.team ?? [])];
+    return linkedPulls(unique([...lists.authored, ...lists.reviewRequested, ...(lists.merged ?? []), ...(scope === 'all' ? team : team.filter(mine))]), linked);
+  }, [lists, older, scope, me, linked]);
+  const finished = linkedPulls(lists?.finished ?? [], linked).map((f) => ({ ...f, next: f.repo in older.next ? older.next[f.repo]! : f.next }));
+  const unread = finished.filter((f) => f.next);
   const rides = useMemo(() => {
     const waiting = new Set(lists?.reviewRequested.map((p) => p.id));
     return pulls
@@ -253,13 +259,35 @@ function Pulls({
       .sort((a, b) => (b.pull.mergedAt ?? b.pull.updatedAt) - (a.pull.mergedAt ?? a.pull.updatedAt));
   }, [pulls, lists, me]);
   const byGroup = useMemo(() => {
-    const by: Record<Group, Ride[]> = { you: [], stopped: [], moving: [], merged: [] };
+    const by: Record<Group, Ride[]> = { you: [], stopped: [], moving: [], done: [] };
     for (const ride of rides) by[ride.group].push(ride);
     return by;
   }, [rides]);
   const peeks = usePeeks(pulls, projectId, linked?.repos ?? []);
   const oneRepo = new Set(pulls.map((p) => p.repo.toLowerCase())).size === 1;
   const githubPull = useAppState((s) => s.githubPull);
+
+  function countOf(group: Group) {
+    const loaded = byGroup[group].length;
+    if (group !== 'done' || unread.length === 0) return loaded;
+    return scope === 'all' ? Math.max(loaded, finished.reduce((sum, f) => sum + f.total, 0)) : `${loaded}+`;
+  }
+
+  async function loadOlder() {
+    setAllDone(true);
+    setLoadingOlder(true);
+    try {
+      const pages = await Promise.all(unread.map((f) => api.finishedPulls(f.repo, f.next!)));
+      setOlder((was) => ({
+        pulls: [...was.pulls, ...pages.flatMap((page) => page.pulls)],
+        next: { ...was.next, ...Object.fromEntries(unread.map((f, i) => [f.repo, pages[i]!.next])) },
+      }));
+    } catch (err) {
+      setNote((err as Error).message);
+    } finally {
+      setLoadingOlder(false);
+    }
+  }
 
   async function refresh() {
     setRefreshing(true);
@@ -299,7 +327,7 @@ function Pulls({
                 title={g.hint}
                 onClick={() => setOnly(only === g.key ? null : g.key)}
               >
-                <strong>{byGroup[g.key].length}</strong>
+                <strong>{countOf(g.key)}</strong>
                 {g.title}
               </button>
             ))}
@@ -328,19 +356,19 @@ function Pulls({
                 </div>
                 {GROUPS.filter((g) => (only ? only === g.key : byGroup[g.key].length)).map((g) => {
                   const group = byGroup[g.key];
-                  const shown = g.key === 'merged' && !allMerged ? group.slice(0, MERGED_ROWS) : group;
+                  const shown = g.key === 'done' && !allDone ? group.slice(0, DONE_ROWS) : group;
                   return (
                     <section key={g.key} className={css.group} data-group={g.key} aria-label={g.title}>
                       <h3>
                         {g.title}
-                        <span>{group.length}</span>
+                        <span>{countOf(g.key)}</span>
                       </h3>
                       {shown.map((ride, i) => (
                         <RideRow key={ride.pull.id} ride={ride} index={i} oneRepo={oneRepo} />
                       ))}
-                      {shown.length < group.length && (
-                        <button type="button" className={css.more} onClick={() => setAllMerged(true)}>
-                          Show all {group.length}
+                      {(shown.length < group.length || (g.key === 'done' && unread.length > 0)) && (
+                        <button type="button" className={css.more} disabled={loadingOlder} onClick={() => (shown.length < group.length ? setAllDone(true) : void loadOlder())}>
+                          {loadingOlder ? 'Loading…' : 'Show more'}
                         </button>
                       )}
                       {group.length === 0 && <p className={css.clear}>Nothing here. The line is clear.</p>}

@@ -58,7 +58,7 @@
     --tone: var(--danger);
   }
 
-  [data-group='merged'] {
+  [data-group='done'] {
     --tone: var(--ok);
   }
 
@@ -191,7 +191,8 @@
     white-space: nowrap;
   }
 
-  .ride[data-signal='merged'] .open strong {
+  .ride[data-signal='merged'] .open strong,
+  .ride[data-signal='closed'] .open strong {
     color: var(--muted);
     font-weight: 500;
   }

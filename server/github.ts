@@ -15,6 +15,7 @@ import {
   type MergePullInput,
   type PullDetailsDTO,
   type PullListsDTO,
+  type PullPageDTO,
   type PullRequestDTO,
   type PullReview,
   type PushPayload,
@@ -31,6 +32,7 @@ const MANUAL_POLL_INTERVAL_MS = 10_000;
 const SCHEDULED_POLL_INTERVAL_MS = POLL_INTERVAL_MS - 5_000;
 const PULLS_PER_LIST = 30;
 const TEAM_REPOS = 10;
+const OPEN_PAGES = 10;
 const BRANCH_REPOS = 6;
 const BRANCHES_PER_REPO = 20;
 const MAX_PUSHES_PER_POLL = 3;
@@ -105,10 +107,19 @@ const repoVariables = (repos: string[]) =>
     }),
   );
 
-const reposQuery = (count: number) => `
-query Repos(${repoParams(count)}) {
-${Array.from({ length: count }, (_, i) => `  r${i}: repository(owner: $o${i}, name: $n${i}) { nameWithOwner }`).join('\n')}
-}`;
+/** A repository's own list has no end. A search stops at 1,000 results. */
+const REPO_PULLS_QUERY = `
+query RepoPulls($owner: String!, $name: String!, $states: [PullRequestState!], $first: Int!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    nameWithOwner
+    pullRequests(states: $states, first: $first, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) {
+      totalCount
+      pageInfo { hasNextPage endCursor }
+      nodes { ...Pull }
+    }
+  }
+}
+${PULL_FIELDS}`;
 
 const branchesQuery = (count: number) => `
 query Branches(${repoParams(count)}) {
@@ -263,6 +274,13 @@ interface PullNode {
 interface PullsResult {
   viewer: { login: string };
   search: { nodes: Array<PullNode | null> | null } | null;
+}
+
+interface RepoPullsResult {
+  repository: {
+    nameWithOwner: string;
+    pullRequests: { totalCount: number; pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: Array<PullNode | null> | null };
+  } | null;
 }
 
 interface StatesResult {
@@ -454,37 +472,58 @@ export function createGithub(db: Db, push: Push, config: Config) {
     return { data: body.data, errors: body.errors ?? [] };
   }
 
-  /**
-   * The repositories of these the token can see, by the names GitHub gives them now, and GitHub's
-   * errors for the others. A search that names one it cannot see, such as one deleted or private
-   * to a project's owner, fails whole.
-   */
-  async function visibleRepos(token: string, repos: string[]) {
-    if (repos.length === 0) return { repos, errors: [] };
-    const { data, errors } = await graphql<Record<string, { nameWithOwner: string } | null>>(token, reposQuery(repos.length), repoVariables(repos));
-    return { repos: Object.values(data).flatMap((repo) => (repo ? [repo.nameWithOwner] : [])), errors };
+  /** GitHub answers with no repository when the token cannot see it. */
+  async function pullPage(token: string, repo: string, open: boolean, after: string | null, before?: PullRequestDTO[]) {
+    const [owner, name] = repo.split('/');
+    const states = open ? ['OPEN'] : ['MERGED', 'CLOSED'];
+    const { data, errors } = await graphql<RepoPullsResult>(token, REPO_PULLS_QUERY, { owner, name, states, first: PULLS_PER_LIST, after });
+    const list = data.repository?.pullRequests;
+    const page: PullPageDTO | null = list
+      ? { repo: data.repository!.nameWithOwner, total: list.totalCount, next: list.pageInfo.hasNextPage ? list.pageInfo.endCursor : null, pulls: toPulls(list, before) }
+      : null;
+    return { page, errors };
+  }
+
+  async function repoPulls(token: string, repo: string, before: PullRequestDTO[] | undefined) {
+    const open: PullRequestDTO[] = [];
+    let after: string | null = null;
+    for (let i = 0; i < OPEN_PAGES; i++) {
+      const { page, errors } = await pullPage(token, repo, true, after, before);
+      if (!page) return { pulls: [], finished: [], errors };
+      open.push(...page.pulls);
+      after = page.next;
+      if (!after) break;
+    }
+    const { page, errors } = await pullPage(token, repo, false, null);
+    if (!page) return { pulls: open, finished: [], errors };
+    const { pulls, ...finished } = page;
+    return { pulls: [...open, ...pulls], finished: [finished], errors };
   }
 
   async function fetchPulls(token: string, login: string, teamRepos: string[], before: PullListsDTO | null) {
     const scope = 'is:pr is:open archived:false sort:updated-desc';
-    const team = await visibleRepos(token, teamRepos.slice(0, TEAM_REPOS));
     const search = (query: string) => graphql<PullsResult>(token, PULLS_QUERY, { query, first: PULLS_PER_LIST });
-    const [reviewRequested, authored, merged, teamPulls] = await Promise.all([
+    const [team, reviewRequested, authored, merged] = await Promise.all([
+      Promise.all(
+        teamRepos.slice(0, TEAM_REPOS).map((repo) =>
+          // A busy repository can run past GitHub's time limit and answer 502.
+          repoPulls(token, repo, before?.team).catch(() => {
+            const ofRepo = (p: { repo: string }) => p.repo.toLowerCase() === repo.toLowerCase();
+            return { pulls: (before?.team ?? []).filter(ofRepo), finished: (before?.finished ?? []).filter(ofRepo), errors: [] };
+          }),
+        ),
+      ),
       search(`${scope} review-requested:${login}`),
       search(`${scope} author:${login}`),
       search(`is:pr is:merged sort:updated-desc author:${login}`),
-      // In a busy repository this search alone can run past GitHub's time limit and answer 502.
-      team.repos.length > 0
-        ? search(`is:pr archived:false sort:updated-desc ${team.repos.map((r) => `repo:${r}`).join(' ')}`).catch(() => null)
-        : undefined,
     ]);
-    const answers = [reviewRequested, authored, merged, teamPulls].flatMap((answer) => (answer ? [answer] : []));
     const pulls: PullListsDTO = {
       reviewRequested: toPulls(reviewRequested.data.search, before?.reviewRequested),
       authored: toPulls(authored.data.search, before?.authored),
       merged: toPulls(merged.data.search),
-      team: teamPulls === null ? (before?.team ?? []) : toPulls(teamPulls?.data.search ?? null, before?.team),
-      hiddenOrganizations: hiddenOrganizations([...team.errors, ...answers.flatMap((answer) => answer.errors)]),
+      team: team.flatMap((repo) => repo.pulls),
+      finished: team.flatMap((repo) => repo.finished),
+      hiddenOrganizations: hiddenOrganizations([...team, reviewRequested, authored, merged].flatMap((answer) => answer.errors)),
     };
     return { login: reviewRequested.data.viewer.login, pulls };
   }
@@ -541,8 +580,9 @@ export function createGithub(db: Db, push: Push, config: Config) {
     }
     try {
       const before = account.pulls ? (JSON.parse(account.pulls) as PullListsDTO) : null;
-      const ownRepos = [...(before?.authored ?? []), ...(before?.reviewRequested ?? [])].map((p) => p.repo);
-      const teamRepos = [...new Set([...(await db.githubTeamRepos(userId)), ...ownRepos])];
+      const teamRepos = config.githubAppSlug
+        ? await db.githubTeamRepos(userId)
+        : [...new Set([...(before?.authored ?? []), ...(before?.reviewRequested ?? [])].map((p) => p.repo))];
       const { login, pulls } = await fetchPulls(token, account.login, teamRepos, before);
       const events: NewGithubEvent[] = [];
       if (before) {
@@ -711,6 +751,13 @@ export function createGithub(db: Db, push: Push, config: Config) {
       });
       await poll(userId, MANUAL_POLL_INTERVAL_MS);
       return { url: pull.html_url };
+    },
+
+    async finishedPulls(userId: number, repo: string, after: string | null): Promise<PullPageDTO> {
+      const { token } = await tokenOf(userId);
+      const { page } = await pullPage(token, repo, false, after);
+      if (!page) throw new GithubError('GitHub has no such repository, or this account cannot see it.');
+      return page;
     },
 
     async pull(userId: number, repo: string, number: number): Promise<PullDetailsDTO> {
