@@ -61,6 +61,17 @@ const copyText = (text: string) =>
     () => actions.addToast({ conversationId: null, title: 'Not copied', body: 'This browser did not allow copying.' }),
   );
 
+function keepTrayInView(tray: HTMLDivElement | null) {
+  if (!tray) return;
+  const box = tray.getBoundingClientRect();
+  const list = tray.closest('.messages')!.getBoundingClientRect();
+  if (box.top >= list.top) return;
+  const line = tray.parentElement!.getBoundingClientRect();
+  const gap = line.top - box.bottom;
+  tray.style.bottom = 'auto';
+  tray.style.top = `${Math.min(line.bottom + gap, list.bottom - gap - box.height) - line.top}px`;
+}
+
 const sameRun = (a: ChatMessage | undefined, b: ChatMessage | undefined) =>
   !!a && !!b && a.senderId === b.senderId && Math.floor(a.createdAt / 60_000) === Math.floor(b.createdAt / 60_000);
 
@@ -494,7 +505,7 @@ const MessageRow = memo(function MessageRow({ message, meId, firstOfRun, lastOfR
           </span>
         )}
         {tray && (
-          <div className="reaction-tray" role="menu" aria-label="React or reply">
+          <div ref={keepTrayInView} className="reaction-tray" role="menu" aria-label="React or reply">
             {QUICK_REACTIONS.map((emoji) => (
               <button
                 key={emoji}
