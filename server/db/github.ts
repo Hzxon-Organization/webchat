@@ -49,14 +49,8 @@ export function githubQueries(sql: Sql, _helpers: Helpers) {
       return row && { repoId: row.repo_id, repo: row.repo, installationId: row.installation_id };
     },
 
-    async githubChannelsFor(repoId: number, repo: string): Promise<number[]> {
+    renameGithubRepo: async (repoId: number, repo: string) => {
       await sql.query('UPDATE webchat.project_repos SET repo = $2 WHERE repo_id = $1 AND repo <> $2', [repoId, repo]);
-      return (
-        await sql.query<{ conversation_id: number }>(
-          'SELECT DISTINCT conversation_id FROM webchat.project_repos WHERE repo_id = $1',
-          [repoId],
-        )
-      ).map((row) => row.conversation_id);
     },
     async dropGithubInstallation(installationId: number, repoIds: number[] | null = null) {
       for (const table of ['project_repos', 'github_app_grants']) {

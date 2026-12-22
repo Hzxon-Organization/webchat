@@ -53,26 +53,6 @@ export function messagesQueries(sql: Sql, { markRead, keyRefusal }: Helpers) {
         return { message: toMessageDTO(row), repeated: false };
       });
     },
-    insertGithubCard(conversationId: number, card: string) {
-      return sql.transaction(async (tx) => {
-        await tx.query('SELECT 1 FROM webchat.conversations WHERE id = $1 FOR NO KEY UPDATE', [conversationId]);
-        const now = Date.now();
-        const row = (await one(
-          tx.query<MessageRow>(
-            `INSERT INTO webchat.messages (conversation_id, sender_id, kind, body, envelope, urgent, client_id, created_at)
-             VALUES ($1, NULL, 'github', $2, NULL, false, NULL, $3) RETURNING *`,
-            [conversationId, card, now],
-          ),
-        ))!;
-        await tx.query(
-          `UPDATE webchat.conversations
-           SET last_message_id = GREATEST(last_message_id, $1), last_event_id = GREATEST(last_event_id, $1), updated_at = $2
-           WHERE id = $3`,
-          [row.id, now, conversationId],
-        );
-        return toMessageDTO(row);
-      });
-    },
     messagesBefore: async (conversationId: number, beforeId: number, limit: number, events = false) =>
       (
         await sql.query<MessageRow>(

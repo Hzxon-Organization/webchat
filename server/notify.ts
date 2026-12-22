@@ -1,4 +1,3 @@
-import { describeGithubCard, readGithubCard } from '../shared/github.js';
 import { showsEveryPush, type ConversationDTO, type MessageDTO, type ProjectDTO, type PushPayload } from '../shared/types.js';
 import type { Config } from './config.js';
 import { isAttentive, type Db, type UserRow } from './db.js';
@@ -17,12 +16,6 @@ async function chatName(db: Db, conversation: ConversationDTO, sender: UserRow |
   if (conversation.type === 'group') return conversation.title ?? 'Group';
   const project = conversation.projectId === null ? undefined : await db.getProject(conversation.projectId);
   return `#${conversation.title ?? 'channel'}${project ? ` · ${project.name}` : ''}`;
-}
-
-function plainText(message: MessageDTO): string {
-  if (message.kind !== 'github') return preview(message.body);
-  const card = readGithubCard(message.body);
-  return card ? preview(`GitHub: ${describeGithubCard(card)}`) : 'GitHub';
 }
 
 async function payloadFor(
@@ -57,7 +50,7 @@ async function payloadFor(
   const payload: PushPayload = {
     kind: 'message',
     title: message.urgent ? `URGENT from ${name}` : name,
-    body: message.envelope ? '' : plainText(message),
+    body: message.envelope ? '' : preview(message.body),
     bodyPrefix: isGroup && sender ? `${sender.display_name}: ` : '',
     urgent: message.urgent,
     tag: message.urgent ? `urgent-${message.id}` : `chat-${conversation.id}`,

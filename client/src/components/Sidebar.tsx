@@ -571,7 +571,7 @@ function ProjectList(props: {
                 name={`#${c.title}`}
                 question={{
                   title: `Delete #${c.title} for everyone?`,
-                  body: `Every message in it will be deleted for all members.${github?.appConfigured ? ' A repository linked to it will be unlinked.' : ''} This cannot be undone.`,
+                  body: 'Every message in it will be deleted for all members. This cannot be undone.',
                 }}
                 onDelete={() => deleteChannel(project.id, c.id)}
               />

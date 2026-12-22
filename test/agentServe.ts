@@ -786,8 +786,8 @@ export default function serveTests(w: World) {
         await sh('git', ['init', '-q', '--bare', '-b', 'main', webOrigin]);
         await git(project, 'push', '-q', webOrigin, 'refs/remotes/origin/main:refs/heads/main');
         await w.instance.sql.query(
-          'INSERT INTO webchat.project_repos (project_id, repo, repo_id, installation_id, conversation_id, added_by, added_at) VALUES ($1, $2, 7, 8, $3, $4, $5)',
-          [app.project.id, 'acme/web', general, w.alice.id, Date.now()],
+          'INSERT INTO webchat.project_repos (project_id, repo, repo_id, installation_id, added_by, added_at) VALUES ($1, $2, 7, 8, $3, $4)',
+          [app.project.id, 'acme/web', w.alice.id, Date.now()],
         );
         await fs.appendFile(gitConfig, `[url "${webOrigin}"]\n\tinsteadOf = https://github.com/acme/web.git\n`);
         const inDirect = async (repo: string) => (await w.alice.send(direct, { text: 'Run K-7 with Claude Code', run: { ...request, repo, sentAt: Date.now() } })).id;
@@ -897,8 +897,8 @@ export default function serveTests(w: World) {
         const fromAgent = async () => (await w.alice.sync()).filter((m) => m.senderId === agent.id && m.content?.board).map((m) => ({ ...m.content!.board!, clientId: m.clientId!, sentAs: m.kind }));
         await assert.rejects(plugin.requestCard('acme/app', 'docs/roadmap/new-x.md', '### R: Unlinked\n\nWhy: x.'), /No team of yours links acme\/app/);
         await w.instance.sql.query(
-          'INSERT INTO webchat.project_repos (project_id, repo, repo_id, installation_id, conversation_id, added_by, added_at) VALUES ($1, $2, 9, 8, $3, $4, $5)',
-          [app.project.id, 'acme/app', general, w.alice.id, Date.now()],
+          'INSERT INTO webchat.project_repos (project_id, repo, repo_id, installation_id, added_by, added_at) VALUES ($1, $2, 9, 8, $3, $4)',
+          [app.project.id, 'acme/app', w.alice.id, Date.now()],
         );
         const roadmapDoc = (await w.alice.boardDocs(app.project.id)).roadmap!;
         await fs.writeFile(ghState, JSON.stringify({ ...JSON.parse(await fs.readFile(ghState, 'utf8')), open: [{ number: 8, title: 'Fix totals', body: 'Claims K-7. Checked it.', headRefName: 'claude/k7-totals' }] }));
