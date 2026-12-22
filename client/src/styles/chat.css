@@ -66,6 +66,7 @@
 }
 
 .bubble-row {
+  position: relative;
   display: flex;
   flex-direction: column;
   margin-top: 2px;
