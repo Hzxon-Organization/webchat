@@ -4,7 +4,6 @@ import {
   AGENT_RELEASES,
   LIMITS,
   PAIRING_TTL_MS,
-  type MessageDTO,
   type PairingPick,
   type PublicKeysDTO,
   type UserDTO,
@@ -24,23 +23,6 @@ import { presenceText } from './format';
 import { confirmAction } from './ConfirmHost';
 import styles from './Agents.module.css';
 
-declare global {
-  interface Window {
-    webchatDesktop?: {
-      pair(text: string): Promise<{ ok: boolean; text: string }>;
-      deliver?(message: MessageDTO): Promise<void>;
-      onAgent?(listener: (method: string, params: unknown) => void): void;
-      pickFolder?(): Promise<{ ok: boolean; text: string; folder?: string }>;
-      onShown?(listener: (shown: boolean) => void): void;
-      titleBar?: boolean;
-      shown?: boolean;
-      kept?: string;
-      onLeave?(listener: () => void): void;
-      mayGo?(): void;
-      keep?(state: string): void;
-    };
-  }
-}
 const desktop = window.webchatDesktop;
 const STEPS = [desktop ? 'Pair' : 'Install', 'Approve', 'Done'];
 

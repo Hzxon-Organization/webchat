@@ -7,8 +7,8 @@ built as a small library in `design/board-kit/`. Read this before a re-sync.
 
 - The Claude Design project is "WebChat Board", `https://claude.ai/design/p/6a3de211-0e03-4904-9467-24da6c9a40e0`.
   Its id is `projectId` in `config.json`. The first upload was on 2026-11-22: 18 components, 98 files.
-  A re-sync on the same day followed #293, which changed `CardPeek`. #299 redesigned the board's
-  parts and the peek from the design canvas; the project needs a re-sync after it lands.
+  A re-sync on the same day followed #293, which changed `CardPeek`. #299 then redesigned the
+  board's parts and the peek from the design canvas. No re-sync is recorded since.
 
 ## How to build
 
@@ -32,7 +32,8 @@ built as a small library in `design/board-kit/`. Read this before a re-sync.
 
 ## Previews
 
-- All 19 components have authored previews in `.design-sync/previews/`. The ones #299 rewrote
+- 17 of the 21 components have their own preview in `.design-sync/previews/`. `CardRow`, `Face`,
+  `PullNumber` and `StateChip` have none. The ones #299 rewrote
   (`BoardGroup`, `BoardLane`, `BoardLanes`, `BoardMenu`, `CardFace`, `CardPeek`, `FoldChip`, the
   run parts) are not graded yet.
 - `cfg.provider` is `BoardTheme`, so every preview renders in the light palette.
