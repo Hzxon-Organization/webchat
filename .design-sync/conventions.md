@@ -6,8 +6,8 @@ shows a coding agent's run of a card. Everything is on `window.WebchatBoard`.
 
 ## Wrap everything in `BoardTheme`
 
-Put one `BoardTheme` at the root of the page. It carries WebChat's palette and corners. Without
-it the parts render with the component library's own blue accent and round corners.
+Put one `BoardTheme` at the root of the page. Its `mode` picks WebChat's light or dark palette.
+Without it the parts render light.
 
 ```jsx
 const { BoardTheme, BoardLanes, BoardLane, CardFace } = window.WebchatBoard;
