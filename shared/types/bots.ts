@@ -32,14 +32,15 @@ export interface FriendBotDTO extends BotCardDTO {
 }
 
 /** What the owner signs to their agent. */
-export type BotOrder = { sentAt: number } & (
+export type BotOrder = { sentAt: number } & BotCommand;
+
+export type BotCommand =
   | { kind: 'save'; bot: BotDTO }
   | { kind: 'remove'; bot: string }
   | { kind: 'say'; bot: string }
   | { kind: 'step'; talk: string }
   | { kind: 'end'; talk: string }
-  | { kind: 'settle'; ask: string; yes: boolean }
-);
+  | { kind: 'settle'; ask: string; yes: boolean };
 
 /** What an agent tells its owner. `from` is when the turn behind it started. */
 export type BotReport =

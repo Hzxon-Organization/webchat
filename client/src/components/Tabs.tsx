@@ -23,7 +23,8 @@ export function showRoute(route: Route | null) {
     actions.setTab('chats');
     if (route.grid) actions.showGrid(route.grid);
     else actions.setAgentsOpen(true, route.thread);
-  } else actions.closePanes();
+  } else if (route?.kind === 'bots') actions.openBots(route.view);
+  else actions.closePanes();
 }
 
 let tabs: Tab[] = [];

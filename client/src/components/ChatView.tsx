@@ -72,8 +72,10 @@ function keepTrayInView(tray: HTMLDivElement | null) {
   tray.style.top = `${Math.min(row.bottom + gap, list.bottom - gap - box.height) - row.top}px`;
 }
 
+const postOf = (m: ChatMessage) => (m.bot?.kind === 'post' ? m.bot : undefined);
+
 const sameRun = (a: ChatMessage | undefined, b: ChatMessage | undefined) =>
-  !!a && !!b && a.senderId === b.senderId && Math.floor(a.createdAt / 60_000) === Math.floor(b.createdAt / 60_000);
+  !!a && !!b && a.senderId === b.senderId && postOf(a)?.bot === postOf(b)?.bot && Math.floor(a.createdAt / 60_000) === Math.floor(b.createdAt / 60_000);
 
 function sendBlockedReason(conversation: ChatConversation, state: Pick<State, 'me' | 'users'>): string | null {
   if (conversation.keyId) return null;
@@ -259,7 +261,7 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
       const report = m.run?.kind === 'request' || m.run?.kind === 'cancel' || m.run?.kind === 'fix' || m.run?.kind === 'clone' ? null : m.run;
       const request = report ? byId.get(report.request)?.run : null;
       if (!report || request?.kind !== 'request' || request.runtime !== m.senderId) {
-        shown.push(m);
+        if (m.kind !== 'sync') shown.push(m);
         continue;
       }
       const words = (ahead.get(report.request) ?? '') + m.text;
@@ -358,7 +360,7 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
       {filter && shown.length === 0 && (
         <p className={styles.empty}>No loaded message matches.</p>
       )}
-      {messages.length === 0 && complete && (
+      {!filter && shown.length === 0 && complete && (
         <p className={styles.empty}>No messages yet. Say hello.</p>
       )}
       {drawn.map((message, i) => {
@@ -367,6 +369,9 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
         const mine = message.senderId === meId;
         const firstOfRun = !sameRun(previous, message);
         const lastOfRun = !sameRun(message, drawn[i + 1]);
+        const name = senderName(users, message.senderId, 'Unknown');
+        const fromAgent = message.senderId !== null && users[message.senderId]?.agentOwner != null;
+        const bot = fromAgent && postOf(message)?.name;
         return (
           <Fragment key={message.clientId ?? message.id}>
             {newDay && <div className="day-pill">{dayLabel(message.createdAt)}</div>}
@@ -375,8 +380,8 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
               meId={meId}
               firstOfRun={firstOfRun}
               lastOfRun={lastOfRun}
-              sender={conversation.type !== 'direct' && !mine && firstOfRun ? senderName(users, message.senderId, 'Unknown') : undefined}
-              fromAgent={message.senderId !== null && users[message.senderId]?.agentOwner != null}
+              sender={conversation.type === 'direct' || mine || !firstOfRun ? undefined : bot ? `${bot} (${name})` : name}
+              fromAgent={fromAgent}
               original={message.replyTo ? byId.get(message.replyTo.id) : undefined}
               report={reports.get(message.id)}
               marks={reactions[message.id]}

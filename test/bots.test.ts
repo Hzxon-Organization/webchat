@@ -10,10 +10,9 @@ import { AgentClient, type OpenedMessage } from '../agent/client.ts';
 import { createApp, type WebChatApp } from '../server/app.ts';
 import { loadConfig } from '../server/config.ts';
 import { newPairingCode, readBotNote } from '../shared/e2ee.ts';
-import { LIMITS, type BotDTO, type BotOrder, type CreateProjectResponse } from '../shared/types.ts';
+import { LIMITS, type BotCommand, type BotDTO, type CreateProjectResponse } from '../shared/types.ts';
 import { approve, KDF_ROUNDS, newChatKey, PASSWORD, waitFor } from './agentHelpers.ts';
 
-type Order = BotOrder extends infer O ? (O extends BotOrder ? Omit<O, 'sentAt'> : never) : never;
 type Turn = Parameters<BotTurn>[0];
 
 interface Side {
@@ -81,8 +80,8 @@ async function until(s: Side, what: string, done: (m: OpenedMessage) => boolean)
 
 const kinds = (messages: OpenedMessage[]) => messages.map((m) => m.content?.bot?.kind);
 
-async function order(s: Side, note: Order, text = 'x', sentAt = Date.now()) {
-  const sent = await s.owner.send(s.chat, { text, bot: { ...note, sentAt } as BotOrder });
+async function order(s: Side, note: BotCommand, text = 'x', sentAt = Date.now()) {
+  const sent = await s.owner.send(s.chat, { text, bot: { ...note, sentAt } });
   await pump(s);
   return sent.clientId!;
 }
