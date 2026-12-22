@@ -242,6 +242,11 @@ describe('Conversations with an agent in client/src/agents.ts (D-102, D-103)', (
     const request = { ...say(ME, {}, 'r1'), prompt: null, run: { kind: 'request', card: 'K-7', title: 'Sums', docId: 'd', section: 's', runtime: AGENT, repo: 'team/app', sentAt: 1, hash: 'h' } };
     const failed = { ...say(AGENT, {}), prompt: null, run: { kind: 'failed', request: request.id } };
     assert.equal(group(request, failed, note(ME, 'r1')), 'settled');
+    const run = (senderId: number, kind: string) => ({ ...say(senderId, {}), prompt: null, run: { kind, request: request.id, sentAt: 1 } });
+    const unanswered = [request, run(AGENT, 'done'), run(AGENT, 'failed'), run(ME, 'fix'), run(ME, 'cancel')];
+    assert.equal(group(...unanswered), 'working');
+    assert.equal(group(...unanswered, note(ME, 'r1')), 'settled', 'a run whose agent never answers');
+    assert.equal(group(...unanswered, run(AGENT, 'ended')), 'settled', 'the agent says it holds the run no more (K-162)');
   });
 
   test('a laptop that serves every folder takes a repository it has no folder of, and offers to clone it (R-036)', () => {

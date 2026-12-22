@@ -94,6 +94,30 @@ test('a draft GitHub does not answer for leaves the drafts after it watched (AG3
   assert.deepEqual(inside.watched, [gone], 'only the draft GitHub does not answer for is still watched');
 });
 
+test('a stop or a word for a run the agent no longer holds gets an ended report (K-162)', async () => {
+  const { plugin, inside } = await stubPlugin(['acme/open']);
+  const client = { ...boardClient(['acme/open']), running: [{ message: 3, conversation: CHAT, card: 'K-3' }], remember: () => true };
+  client.conversations.set(6, { id: 6, type: 'project', members: [{ userId: OWNER }, { userId: BOT }] });
+  inside.client = client;
+  const reports: Array<[number, string]> = [];
+  const runs = new Runs(client as unknown as AgentClient, async () => ({ branch: '' }));
+  runs.report = async (taken, reply) => (reports.push([taken.message, reply.kind]), { id: 1, clientId: 'sent' }) as never;
+  inside.runs = runs;
+  inside.watched = [draft(2, 'acme/open')];
+  const say = (kind: 'cancel' | 'fix', request: number, more = {}) =>
+    plugin.handle({ id: 9, conversationId: CHAT, senderId: OWNER, clientId: 'c', security: 'encrypted', content: { text: '', run: { kind, request, sentAt: Date.now() } }, ...more } as unknown as OpenedMessage);
+  await say('cancel', 2);
+  await say('cancel', 3);
+  assert.deepEqual(reports, [], 'a watched draft and a running card are still held');
+  await say('cancel', 1, { senderId: 7 });
+  await say('fix', 1, { senderId: 7 });
+  await say('cancel', 1, { conversationId: 6 });
+  assert.deepEqual(reports, [], 'only its owner, and never in a channel, where the run may be another agent\'s');
+  await say('cancel', 1);
+  await say('fix', 1);
+  assert.deepEqual(reports, [[1, 'ended'], [1, 'ended']]);
+});
+
 test('saves of one state file at once leave it whole, holding the last save (AG4)', async () => {
   const { inside, dataDir } = await stubPlugin([]);
   for (let trial = 0; trial < 50; trial++) {

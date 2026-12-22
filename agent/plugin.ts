@@ -592,6 +592,7 @@ export class Plugin {
     this.lastWork = Date.now();
     const { run, prompt } = message.content ?? {};
     if (run?.kind === 'fix') return this.go(message, run).catch(log);
+    if (run?.kind === 'cancel') return this.cancel(message, run.request).catch(log);
     if (run?.kind === 'clone' || prompt?.kind === 'clone') return this.clone(message).catch(log);
     if (message.content?.forget) return this.forget(message).catch(log);
     if (message.content?.project) return this.makeProject(message).catch(log);
@@ -780,12 +781,24 @@ export class Plugin {
     return views.some((view) => view.repos.some((r) => r.repo.toLowerCase() === repo));
   }
 
+  private async cancel(message: OpenedMessage, request: number) {
+    await this.runs!.handle(message);
+    if (message.security === 'encrypted' && message.senderId === this.client!.owner) await this.endUnheld(message, request);
+  }
+
+  private async endUnheld({ conversationId }: OpenedMessage, request: number) {
+    const held = [...this.client!.running, ...[...this.watched, ...this.plans].map((w) => w.taken)].some((t) => t.message === request);
+    if (held || this.client!.conversations.get(conversationId)?.type !== 'direct') return;
+    const text = 'I no longer hold this run, so it has ended. Start its card again if you want more.';
+    await this.runs!.report({ message: request, conversation: conversationId, card: '' }, { kind: 'ended', note: text }, text);
+  }
+
   private async go(message: OpenedMessage, fix: RunFix) {
     if (message.security !== 'encrypted' || message.senderId !== this.client!.owner || !this.client!.remember(message.clientId ?? '', fix.sentAt)) return;
     const plan = this.plans.find((p) => p.taken.message === fix.request);
     const pull = this.watched.find((w) => w.taken.message === fix.request);
     const taken = (plan ?? pull)?.taken;
-    if (!taken) return;
+    if (!taken) return this.endUnheld(message, fix.request);
     if (Math.abs(Date.now() - fix.sentAt) > REQUEST_TTL_MS) {
       const text = 'I got this more than 10 minutes after you sent it. Ask again.';
       return void (await this.runs!.report(taken, { kind: 'failed', note: text }, text));
