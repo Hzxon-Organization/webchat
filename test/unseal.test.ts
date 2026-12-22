@@ -14,7 +14,11 @@ const texts = page.map((_, i) => `Text ${i}`);
 const open = async (sealed: typeof page) => (await Promise.all(sealed.map((s) => unseal(...s)))).map((c) => c.text);
 
 let posted = 0;
+let started = 0;
 class FakeWorker {
+  constructor() {
+    started++;
+  }
   onmessage?: (event: { data: unknown }) => void;
   onerror?: () => void;
   async postMessage(jobs: Parameters<typeof decryptContent>[]) {
@@ -28,7 +32,7 @@ const use = (worker: unknown) => Object.assign(globalThis, { Worker: worker });
 
 describe('Opening messages in client/src/e2ee/unseal.ts (D-259)', () => {
   afterEach(() => {
-    posted = 0;
+    posted = started = 0;
     use(undefined);
   });
 
@@ -49,10 +53,11 @@ describe('Opening messages in client/src/e2ee/unseal.ts (D-259)', () => {
     assert.deepEqual(await open(page), texts);
   });
 
-  test('a page opens in one trip to the worker, and a message with another signature is refused', async () => {
+  test('workers share a page, and a message with another signature is refused', async () => {
     use(FakeWorker);
     assert.deepEqual(await open(page), texts);
     assert.equal(posted, 50);
+    assert.equal(started, Math.min(2, navigator.hardwareConcurrency));
     const altered = page.map((s, i) => (i === 7 ? ([s[0], s[1], { ...s[2], urgent: true }, s[3]] as const) : s));
     const results = await Promise.allSettled(altered.map((s) => unseal(...s)));
     assert.deepEqual(results.flatMap((r, i) => (r.status === 'rejected' ? [i] : [])), [7]);
