@@ -1084,9 +1084,7 @@ A project's board (R-021) is two docs, Decisions and Roadmap, whose sections are
 its lock and history (D-081). A `board` field in the sealed title marks them, so the server cannot
 tell a board from a doc, and the sidebar leaves them out of Docs. The first card added makes them.
 A card's number, title and status come from its first two lines, `### D-3: Title` and `Status:
-Accepted 2026-11-04.`, as in `docs/decisions.md`. The Roadmap shows the lanes Inbox, Ready, Running
-and In review, with Done on request; the Decisions show Proposed and Accepted, with Superseded on
-request (D-150). `addCard` marks a card's first revision `opened`, so its author owns it. "Copy as
+Accepted 2026-11-04.`, as in `docs/decisions.md`. D-158 says how the board groups them. `addCard` marks a card's first revision `opened`, so its author owns it. "Copy as
 Markdown" gives a column in the layout of `docs/roadmap.md` or `docs/decisions.md`. Why: no migration or key code.
 
 Cost: a page from before the title lock (D-116) could take a number twice, which the board warns
@@ -2066,12 +2064,11 @@ Cost: the server can guess that a direct message sent right after a card save is
 These messages sit in a chat between people, so a member asks at most once while their line stays.
 Usernames go into card text.
 
-### D-150: The roadmap shows lanes, and Ready and Running are its words
+### D-150: A card has an owner, and Ready and Running are the roadmap's words
 
 Status: Accepted 2026-11-12 in #188 (R-065). Changed in #310: the four lanes of #299 (D-158).
 
-The Roadmap shows Inbox, Ready, Running and In review as lanes, and Done only on request, newest
-three first. Inbox holds the open cards and shows unfolded (#461). Decisions are a tab
+The Roadmap groups its cards as D-158 says; Inbox holds the open ones (#461). Decisions are a tab
 beside it. Pages write `Ready`, `Running: Ann's agent` and `Running: repo#N`, and still read `Next`
 and `Planned` as Ready and `In progress` as Running. A card's owner is the author of its oldest
 revision, when its sealed content says `opened`, which only `addCard` writes, and while they are a
@@ -2200,19 +2197,19 @@ files, uses their own `gh` login and changes their working tree. The server sees
 is, which D-020's list gains. Every step is a message in the owner's chat with the agent, and D-133
 loads that chat's whole history at each page load.
 
-### D-158: The board shows four lanes and a finished lane on demand
+### D-158: The board is one list, and what waits for the user comes first
 
-Status: Accepted 2026-11-22 in #299. Changed in #461: Idea is Inbox, and a card starts only there.
+Status: Accepted 2026-11-22 in #299. Changed in #461: Idea is Inbox, and a card starts only there. Changed in #PULL: one list replaces the lanes.
 
-The Roadmap shows Inbox, Ready, Running and In review as tinted lanes of cards; Done shows only when
-asked for, newest three first. Each lane sorts by newest, oldest, owner or id, shows all cards,
-the user's or those with no owner, and folds into a chip in the header. A new card starts only in
-Inbox, with status `Idea`, so only its owner's Mark ready puts it in Ready. A card that waits for the user is tinted amber in its lane,
-which replaces the row of what waits above the lanes; the Ideas and Issues filter goes too. The
-peek's header holds History and Delete only: a run starts from the empty run pane and stops from
-the run's own box. It changes D-082 and D-150, where the Roadmap shows Ready, Running and
-In review, with Open cards in a drawer and Done folded. Cost: what waits in a folded lane or in Done shows nowhere until it is opened,
-and sort and show reset when the page reloads.
+Your move leads the Roadmap: a review asked of the user, their agent's questions, stops and
+proposals, and their own card that is approved, sent back or asked to be ready. Running, In review,
+Ready and Inbox follow, and Done starts folded. A card shows in one group, newest first, as one
+line: id, title, at most one state, pull request and owner. Its text shows only in its peek. The
+Decisions use the same list: Proposed, Accepted, and Superseded folded. A new card starts only in
+Inbox, so only its owner's Mark ready puts it in Ready. Why: three lines of text on every card hid
+the one that waited for the user, on a phone behind a tab, as D-240 found for pull requests.
+Cost: no lanes, no sort and no Mine filter, and a failed run stays in its group, marked red.
+Instead of: lanes without the text, which still leave what waits in the third or fourth lane.
 
 ### D-159: The chat composer and bubbles are rounded
 

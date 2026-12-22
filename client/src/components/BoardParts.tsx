@@ -1,14 +1,12 @@
-import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type SVGProps } from 'react';
-import { createPortal } from 'react-dom';
+import { useState, useSyncExternalStore, type ReactNode, type SVGProps } from 'react';
 import { initials } from './Avatar';
-import { CloseIcon, FileIcon, PlusIcon, PullRequestIcon } from './icons';
+import { PullRequestIcon } from './icons';
 import type { Tone } from './PullTags';
 
-export type Person = { name: string; seed: number };
-export type LaneKind = 'idea' | 'ready' | 'running' | 'review' | 'done' | 'dropped';
+type Person = { name: string; seed: number };
+export type LaneKind = 'you' | 'idea' | 'ready' | 'running' | 'review' | 'done' | 'dropped';
 export type Chip = { tone: Tone; label: string };
 export type PullMark = { number: number; state: 'draft' | 'review' | 'merged'; href?: string; repo?: string };
-export type MenuEntry = { heading: string } | { label: string; isChecked?: boolean; onSelect: () => void } | null;
 
 const narrow = matchMedia('(max-width: 760px)');
 const onNarrow = (changed: () => void) => {
@@ -24,6 +22,7 @@ const Svg = ({ children, ...p }: SVGProps<SVGSVGElement>) => (
 );
 
 const LANE_ICONS: Record<LaneKind, ReactNode> = {
+  you: <circle cx="12" cy="12" r="6" fill="currentColor" />,
   idea: <circle cx="12" cy="12" r="9" strokeDasharray="2.4 3" />,
   ready: <circle cx="12" cy="12" r="9" />,
   running: (
@@ -65,24 +64,6 @@ export const DotsIcon = () => (
     <circle cx="19" cy="12" r="1" />
   </Svg>
 );
-export const ListIcon = () => (
-  <Svg>
-    <path d="M8 6h12M8 12h12M8 18h12M4 6h0M4 12h0M4 18h0" />
-  </Svg>
-);
-export const LanesIcon = () => (
-  <Svg>
-    <rect x="3" y="4" width="5" height="16" rx="1" />
-    <rect x="10" y="4" width="5" height="11" rx="1" />
-    <rect x="17" y="4" width="4" height="7" rx="1" />
-  </Svg>
-);
-const CheckIcon = () => (
-  <Svg>
-    <polyline points="5 12.5 10 17 19 7" />
-  </Svg>
-);
-
 const PULL_TITLES = { draft: 'Draft', review: 'Ready for review', merged: 'Merged' };
 export function PullNumber({ pull, title }: { pull: PullMark; title?: string }) {
   const icon = (
@@ -136,225 +117,56 @@ const Owner = ({ owner }: { owner: Person | null }) =>
     <span className="board-no-owner" role="img" title="No owner" aria-label="No owner" />
   );
 
-export function BoardMenu({ label, entries, anchor, onClose }: { label: string; entries: MenuEntry[]; anchor?: HTMLElement | null; onClose: () => void }) {
-  const first = entries.findIndex((e) => e && !('heading' in e));
-  const menu = useRef<HTMLDivElement>(null);
-  const phone = useNarrow();
-  // Safari does not focus a clicked button, so the anchor, when there is one, is the opener.
-  const [opener] = useState(() => anchor ?? (document.activeElement as HTMLElement | null));
-  const close = () => {
-    opener?.focus();
-    onClose();
-  };
-
-  useLayoutEffect(() => {
-    if (!anchor || phone) return;
-    const box = menu.current!;
-    const at = anchor.getBoundingClientRect();
-    box.style.top = `${at.bottom + 4}px`;
-    box.style.left = `${Math.max(8, Math.min(at.right, innerWidth - 8) - box.offsetWidth)}px`;
-    return () => box.removeAttribute('style');
-  }, [anchor, phone]);
-
-  const content = (
-    <>
-      <button type="button" className="board-menu-back" aria-label="Close" onClick={close} />
-      <div
-        ref={menu}
-        className="board-menu"
-        role="menu"
-        aria-label={label}
-        onKeyDown={(e) => {
-          if (e.key !== 'Escape') return;
-          e.preventDefault();
-          e.stopPropagation();
-          close();
-        }}
-      >
-        <span className="board-menu-grab" aria-hidden="true" />
-        {entries.map((entry, i) =>
-          entry === null ? (
-            <hr key={i} />
-          ) : 'heading' in entry ? (
-            <span key={i} className="board-menu-heading">
-              {entry.heading}
-            </span>
-          ) : (
-            <button
-              key={i}
-              type="button"
-              role={entry.isChecked === undefined ? 'menuitem' : 'menuitemradio'}
-              aria-checked={entry.isChecked}
-              autoFocus={i === first}
-              onClick={() => {
-                close();
-                entry.onSelect();
-              }}
-            >
-              <span className="board-menu-check">{entry.isChecked && <CheckIcon />}</span>
-              {entry.label}
-            </button>
-          ),
-        )}
-      </div>
-    </>
-  );
-  return anchor ? createPortal(content, document.body) : content;
-}
-
-export function MenuButton({ label, icon, entries }: { label: string; icon: ReactNode; entries: MenuEntry[] }) {
-  const [open, setOpen] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
-  const only = entries.length === 1 && entries[0] && 'onSelect' in entries[0] ? entries[0] : undefined;
+export function BoardGroup({ name, kind, count, isFolded, children }: { name: string; kind: LaneKind; count: number; isFolded?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(!isFolded);
   return (
-    <span className="board-menu-anchor">
-      <button
-        ref={button}
-        type="button"
-        className="board-icon-button"
-        aria-label={only?.label ?? label}
-        title={only?.label ?? label}
-        aria-haspopup={only ? undefined : 'menu'}
-        aria-expanded={only ? undefined : open}
-        onClick={() => (only ? only.onSelect() : setOpen(true))}
-      >
-        {icon}
-      </button>
-      {open && <BoardMenu label={label} entries={entries} anchor={button.current} onClose={() => setOpen(false)} />}
-    </span>
-  );
-}
-
-export const BoardLanes = ({ children }: { children: ReactNode }) => <div className="board-lanes">{children}</div>;
-
-export function BoardLane({
-  name,
-  kind,
-  count,
-  add,
-  menu,
-  onHide,
-  children,
-}: {
-  name: string;
-  kind: LaneKind;
-  count: number;
-  add?: MenuEntry[];
-  menu?: MenuEntry[];
-  onHide?: () => void;
-  children?: ReactNode;
-}) {
-  return (
-    <section className={`board-lane${onHide ? ' is-finished' : ''}`} aria-label={name}>
-      {/* The buttons sit outside the heading, so it reads as the lane's name and count only. */}
-      <div className="board-lane-head">
-        <h3>
+    <details className={`board-group is-${kind}`} open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary className="board-group-head">
+        <h2>
           <LaneIcon kind={kind} />
           {name}
           <span className="board-count">{count}</span>
-        </h3>
-        {add && <MenuButton label={`New card in ${name}`} icon={<PlusIcon width={16} height={16} />} entries={add} />}
-        {menu && <MenuButton label={`More for ${name}`} icon={<DotsIcon />} entries={menu} />}
-        {onHide && (
-          <button type="button" className="board-icon-button" aria-label={`Hide ${name}`} title={`Hide ${name}`} onClick={onHide}>
-            <CloseIcon width={16} height={16} />
-          </button>
-        )}
-      </div>
-      <div className="board-lane-cards">{children}</div>
-    </section>
+        </h2>
+      </summary>
+      {open && children}
+    </details>
   );
 }
 
-export const FoldChip = ({ name, kind, count, onUnfold }: { name: string; kind: LaneKind; count: number; onUnfold: () => void }) => (
-  <button type="button" className="board-fold-chip" aria-label={`Unfold ${name}`} title={`Unfold ${name}`} onClick={onUnfold}>
-    <LaneIcon kind={kind} />
-    {name}
-    <span className="board-count">{count}</span>
-  </button>
-);
-
-export const BoardGroup = ({ name, kind, count, add, children }: { name: string; kind: LaneKind; count: number; add?: MenuEntry[]; children?: ReactNode }) => (
-  <section className="board-group" aria-label={name}>
-    <div className="board-group-head">
-      <h3>
-        <LaneIcon kind={kind} />
-        {name}
-        <span className="board-count">{count}</span>
-      </h3>
-      {add && <MenuButton label={`New card in ${name}`} icon={<PlusIcon width={16} height={16} />} entries={add} />}
-    </div>
-    {children}
-  </section>
-);
-
-type FaceProps = {
+export function CardRow({
+  title,
+  id,
+  owner,
+  chip,
+  pull,
+  action,
+  onOpen,
+  children,
+}: {
   title: string;
   id?: string;
   owner?: Person | null;
-  chips?: Chip[];
+  chip?: Chip;
   pull?: PullMark;
   action?: ReactNode;
-  isWaiting?: boolean;
-  isLocked?: boolean;
   onOpen: () => void;
   children?: ReactNode;
-};
-
-const Foot = ({ owner, chips, pull, action }: Pick<FaceProps, 'owner' | 'chips' | 'pull' | 'action'>) =>
-  owner !== undefined || chips?.length || pull || action ? (
-    <span className="board-card-foot">
-      {owner !== undefined && <Owner owner={owner} />}
-      {chips?.map((chip) => <StateChip key={chip.label} chip={chip} />)}
-      {pull && <PullNumber pull={pull} />}
-      {action && <span className="board-card-action">{action}</span>}
-    </span>
-  ) : null;
-
-export function CardFace({ title, id, text, isWaiting, isLocked, onOpen, children, ...foot }: FaceProps & { text?: string }) {
+}) {
   return (
-    <article className={`board-card${isWaiting ? ' is-waiting' : ''}${isLocked ? ' is-locked' : ''}`}>
-      <button type="button" className="board-card-open" onClick={onOpen} aria-haspopup="dialog">
-        {id && <small>{id}</small>}
-        <strong>{title}</strong>
-        {text && <span className="board-card-text">{text}</span>}
-      </button>
-      <Foot {...foot} />
-      {children}
-    </article>
-  );
-}
-
-export function CardRow({ title, id, isWaiting, isLocked, onOpen, children, ...foot }: FaceProps) {
-  return (
-    <div className={`board-row${isWaiting ? ' is-waiting' : ''}${isLocked ? ' is-locked' : ''}`}>
+    <div className="board-row">
       <button type="button" className="board-row-open" onClick={onOpen} aria-haspopup="dialog">
-        {id && <small>{id}</small>}
+        <small>{id}</small>
         <strong>{title}</strong>
       </button>
-      <Foot {...foot} />
+      {(chip || action || pull) && (
+        <span className="board-row-foot">
+          {chip && <StateChip chip={chip} />}
+          {action}
+          {pull && <PullNumber pull={pull} />}
+        </span>
+      )}
+      {owner !== undefined && <Owner owner={owner} />}
       {children}
     </div>
-  );
-}
-
-export function ProposalFace({ title, tag, repo, onOpen }: { title: string; tag: string; repo: string; onOpen: () => void }) {
-  return (
-    <article className="board-card is-proposal">
-      <button type="button" className="board-card-open" onClick={onOpen} aria-haspopup="dialog">
-        <small>
-          <FileIcon width={14} height={14} /> {repo}
-        </small>
-        <strong>{title}</strong>
-      </button>
-      <span className="board-card-foot">
-        <StateChip chip={{ tone: 'muted', label: tag }} />
-        <span className="board-card-action">
-          <button type="button" className="board-small-button" onClick={onOpen}>
-            Add to board
-          </button>
-        </span>
-      </span>
-    </article>
   );
 }

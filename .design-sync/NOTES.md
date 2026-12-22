@@ -8,7 +8,8 @@ built as a small library in `.design-sync/board-kit/`. Read this before a re-syn
 - The Claude Design project is "WebChat Board", `https://claude.ai/design/p/6a3de211-0e03-4904-9467-24da6c9a40e0`.
   Its id is `projectId` in `config.json`. The first upload was on 2026-11-22: 18 components, 98 files.
   A re-sync on the same day followed #293, which changed `CardPeek`. #299 then redesigned the
-  board's parts and the peek from the design canvas. No re-sync is recorded since.
+  board's parts and the peek from the design canvas, and #PULL made the board one list of groups. No
+  re-sync is recorded since, so the project in Claude Design still holds the lanes.
 
 ## How to build
 
@@ -32,16 +33,15 @@ built as a small library in `.design-sync/board-kit/`. Read this before a re-syn
 
 ## Previews
 
-- 17 of the 21 components have their own preview in `.design-sync/previews/`. `CardRow`, `Face`,
-  `PullNumber` and `StateChip` have none. The ones #299 rewrote
-  (`BoardGroup`, `BoardLane`, `BoardLanes`, `BoardMenu`, `CardFace`, `CardPeek`, `FoldChip`, the
-  run parts) are not graded yet.
+- Every component has its own preview in `.design-sync/previews/` but `CardRow`, `Face`,
+  `PullNumber` and `StateChip`. `BoardGroup`, `BoardTheme`, `CardPeek` and the run parts are not
+  graded yet.
 - `cfg.provider` is `BoardTheme`, so every preview renders in the light palette.
 - The dark palette is page-wide (`:root[data-theme='dark']`), and the preview's own wrapper sets
   light after any inner `BoardTheme`. So no preview shows dark. Do not add a "Dark" cell: it
   renders light.
 - `CardPeek` is a modal dialog: its card is `cardMode: single` with a 1280x760 viewport.
-- Eleven components use `cardMode: column`, because their previews are wider than a grid cell.
+- The components in `config.json` with `cardMode: column` have it, because their previews are wider than a grid cell.
 
 ## Known render warns
 
