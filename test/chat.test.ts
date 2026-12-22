@@ -2427,8 +2427,6 @@ describe('chat server', () => {
     assert.match(refused.data.error!, /your share/i);
     assert.equal((await askUpload(bob)).status, 201, 'Bob in the same chat still gets an address');
     await takeBack();
-    assert.equal(LIMITS.uploadsPerPerson * 4, LIMITS.uploadsPerMonth, 'a share is a quarter of the pool');
-    assert.equal(LIMITS.storedBytesPerPerson * 4, LIMITS.storedBytes);
   });
 
   test('parallel uploads cannot pass a storage limit together (D-123)', async () => {

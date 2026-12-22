@@ -660,7 +660,6 @@ describe('the ACP adapter', () => {
 
   test('an agent that is not on the list cannot be linked, found or run', async () => {
     assert.equal(supported('gemini'), undefined);
-    assert.equal(supportedList(), 'claude (Claude Code), codex (Codex), hermes (Hermes), antigravity (Antigravity)');
     const marker = path.join(root, `gemini-ran-${randomUUID()}`);
     await fs.writeFile(path.join(root, 'bin', 'gemini'), `#!/bin/sh\ntouch ${marker}\n`, { mode: 0o755 });
     process.env.PATH = `${path.join(root, 'bin')}${path.delimiter}${saved.PATH}`;

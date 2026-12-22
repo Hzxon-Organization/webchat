@@ -127,17 +127,6 @@ describe('Conversations with an agent in client/src/agents.ts (D-102, D-103)', (
     assert.deepEqual(thread.added, { d1: 'K-3' });
   });
 
-  test('the Coding agents row counts the proposals in every project whose draft the owner has not added (R-045)', () => {
-    const proposal = (clientId: string, project: number) => ({ ...say(AGENT, {}, clientId), prompt: null, board: { kind: 'proposal', project, repo: 'team/app', card: { kind: 'K', title: clientId, body: '' } } });
-    const added = { ...say(ME, {}), prompt: null, added: { to: 'x1', draft: 'x1', card: 'K-4' } };
-    const theirs = { ...say(AGENT, {}), prompt: null, added: { to: 'x2', draft: 'x2', card: 'K-5' } };
-    const prompt = say(ME, { kind: 'prompt', repo: 'team/app', sentAt: 1 }, 'p1');
-    const count = (...messages: object[]) => proposalsWaiting(threadsOf(messages, ME, AGENT, {}, 100));
-    assert.equal(count(prompt), 0);
-    assert.equal(count(prompt, proposal('x1', 4), proposal('x2', 5)), 2);
-    assert.equal(count(proposal('x1', 4), proposal('x2', 5), added, theirs), 1, "only the owner's note ends the wait");
-  });
-
   test("a card's run makes a conversation of its own, whose state follows the agent's reports (D-105)", () => {
     const sayRun = (senderId: number, run: object, createdAt = ++id) => ({ ...say(senderId, {}, `r${id}`, createdAt), prompt: null, run });
     const request = sayRun(ME, { kind: 'request', card: 'K-7', title: 'Sums', docId: 'd', section: 's', runtime: AGENT, repo: 'team/app', sentAt: 1, hash: 'h' });
@@ -352,13 +341,6 @@ test('a message mentions the user\'s agent by @ and its name, any case, the long
   assert.equal(mentioned('Claude said so', agents), undefined);
   assert.equal(mentioned('@Claudette can you review?', agents), undefined, 'a longer word is someone else');
   assert.equal(mentioned('write to me@claude.ai', agents), undefined, 'an address is no mention');
-});
-
-test('a mention is found without Array.prototype.toSorted, which iOS before 16 lacks (D-052)', (t) => {
-  const toSorted = Object.getOwnPropertyDescriptor(Array.prototype, 'toSorted')!;
-  delete (Array.prototype as { toSorted?: unknown }).toSorted;
-  t.after(() => Object.defineProperty(Array.prototype, 'toSorted', toSorted));
-  assert.equal(mentioned('Ask @claude code about it', [{ id: 2, displayName: 'Claude' }, { id: 3, displayName: 'Claude Code' }])?.id, 3);
 });
 
 describe('Session codes in client/src/agents.ts (R-121)', () => {

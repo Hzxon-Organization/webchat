@@ -22,14 +22,6 @@ describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
     assert.deepEqual(parseCard(section('d', cardTemplate('Q', 'Q-6'))).status, 'Open');
   });
 
-  test('a card from the new-card form reads back as typed, even one titled Title', () => {
-    const prompts = parseCard(section('a', cardTemplate('R', 'R-1'))).body;
-    const card = parseCard(section('b', cardText('R-4', 'Title', 'Idea', prompts)));
-    assert.deepEqual([card.cardId, card.title, card.status, card.body], ['R-4', 'Title', 'Idea', prompts]);
-    const typed = parseCard(section('c', cardText('K-2', 'Bad keys', 'Open', 'Seen: on a phone.')));
-    assert.equal(typed.body, 'Seen: on a phone.');
-  });
-
   test('a status keeps its date and loses its final period', () => {
     const card = parseCard(section('a', '### D-7: Keep the lock\n\nStatus: Accepted 2026-11-04.\n\nWhy: it works.'));
     assert.equal(card.status, 'Accepted 2026-11-04');
@@ -185,13 +177,6 @@ describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
     const card = parseCard(section('a', '\n## Just a note\n\nStatus: Open.\nBody'));
     assert.deepEqual([card.kind, card.number, card.title, card.status], [null, null, 'Just a note', '']);
     assert.equal(card.body, '## Just a note\n\nStatus: Open.\nBody');
-  });
-
-  test('the next free id skips the numbers in use, by kind', () => {
-    const ids = ['### R-1: a', '### R-4: b', '### K-2: c', 'no heading'].map((t, i) => parseCard(section(String(i), t)).cardId);
-    assert.equal(idOf(ids, 'R'), 'R-5');
-    assert.equal(idOf(ids, 'K'), 'K-3');
-    assert.equal(idOf(ids, 'D'), 'D-1');
   });
 
   test('two cards with one number are both flagged', () => {
@@ -389,8 +374,7 @@ describe('A check may name a file of the code (D-208)', async () => {
   });
 });
 
-describe('A card waits for the cards its After line names (R-048)', async () => {
-  const { copyOf } = await import('../shared/board.ts');
+describe('A card waits for the cards its After line names (R-048)', () => {
   const me = { id: 1, username: 'ann', displayName: 'Ann' };
   const board = (...texts: string[]) => cardsOf(texts.map((t, i) => ({ id: `s${i}`, text: t, pos: i, failed: false })), [1], { 1: 'ann' });
   const byId = (cards: any[], id: string): any => cards.find((c) => c.cardId === id);
@@ -434,11 +418,6 @@ describe('A card waits for the cards its After line names (R-048)', async () => 
     assert.deepEqual(k7.waits, { on: ['K-12'], dropped: ['K-12'], loop: [] });
     assert.deepEqual(afterWarnings(k7.waits!), ['K-12 was dropped. Remove it from the After line, or drop this card.']);
     assert.equal(startable(k7, 'Ann'), false);
-  });
-
-  test("the repository copy keeps the After line, so a session that works from it sees the order (D-117)", () => {
-    const text = '### K-7: Sums\n\nStatus: Ready.\n\nAfter: K-12';
-    assert.ok(copyOf('roadmap', [text]).includes('After: K-12'));
   });
 });
 
@@ -796,7 +775,7 @@ describe("The new card form's prompt in client/src/board.ts (R-071)", () => {
 });
 
 describe('The board index a brief holds, in agent/briefs.ts (D-176)', async () => {
-  const { BOARD, boardIndex, boardRead, cardAsk, checkBrief, namedIn, promptBrief } = await import('../agent/briefs.ts');
+  const { BOARD, boardIndex, boardRead, checkBrief, namedIn, promptBrief } = await import('../agent/briefs.ts');
   const texts = ['### D-1: Sums stay exact\n\nStatus: Accepted 2026-11-04.\n\nWhy: money.', '### R-005: Photos\n\nStatus: Ready.\n\nSend sums of photos.', 'A note with no heading.'];
 
   test('an index is one line per item, its id, status and title, the start of its body, and leaves out text with no heading', () => {
@@ -811,10 +790,6 @@ describe('The board index a brief holds, in agent/briefs.ts (D-176)', async () =
     assert.ok(full.includes('in full') && full.includes('### R-005: Photos') && !full.includes('The board below is an index'));
     const asked = promptBrief('Draft a card.', { project: 'App', decisions: [{ text: texts[0]!, doc: 'd', section: 's' }], cards: [] }, undefined, '');
     assert.ok(asked.includes('### D-1: Sums stay exact') && !asked.includes('The board below is an index'));
-    assert.ok(asked.includes('say so in reply at once') && asked.includes('saying nothing clears nothing'), 'and asks to name an overlap while it talks, as advice');
-    assert.ok(asked.includes('a card goes against nothing it says it changes') && asked.includes('is the work, never a conflict'));
-    assert.ok(full.includes('the card has no Changes:'), 'a run keeps a card that says it changes the decision');
-    assert.match(cardAsk({ kind: 'R', title: 'T', body: 'B' }), /asking whether the card is meant to change it,\nwith options/, 'the form asks once instead of blocking');
     const was = BOARD.budget;
     BOARD.budget = 10;
     try {

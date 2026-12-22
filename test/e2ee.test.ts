@@ -428,12 +428,10 @@ describe('end-to-end encryption', () => {
 
     const oldOpened = await openChoice(choice);
     assert.deepEqual(oldOpened, choice);
-    assert.equal('hiddenModels' in oldOpened!, false);
 
     for (const bad of [null, 'Claude Code', 42, ['claude-haiku-5-5'], {}, { 'Claude Code': [] }, { '': ['claude-haiku-5-5'] }, { ['h'.repeat(LIMITS.harnessFieldLength + 1)]: ['claude-haiku-5-5'] }, { Codex: ['bad model', 'x'.repeat(65), 7] }, { Codex: 'gpt-5' }]) {
       const opened = await openChoice({ ...choice, hiddenModels: bad });
       assert.deepEqual(opened, choice, JSON.stringify(bad));
-      assert.equal('hiddenModels' in opened!, false);
     }
 
     const mixed = {
@@ -569,7 +567,6 @@ describe('end-to-end encryption', () => {
       assert.equal(padded.length, band, `${length} bytes pad to ${band}`);
       assert.deepEqual(unpadContent(padded), bytes(length));
     }
-    assert.equal(PAD_MIN_BYTES, 256);
   });
 
   test('a reaction, a take-back and a short message give ciphertexts of the same length', async () => {

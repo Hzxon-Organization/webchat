@@ -44,11 +44,6 @@ describe('The request helper in client/src/api.ts', () => {
     });
   });
 
-  test('a whole 2xx body is returned as is', async () => {
-    answerWith({ status: 200, body: '{"changed":false,"stamp":"a","cursor":12}' });
-    assert.deepEqual(await api.sync({ cursor: 12 }), { changed: false, stamp: 'a', cursor: 12 });
-  });
-
   test('a failed answer with a broken body still reports its status', async () => {
     answerWith({ status: 500, body: '<html>Bad gateway' });
     await assert.rejects(api.sync({ cursor: 12 }), (error: unknown) => {

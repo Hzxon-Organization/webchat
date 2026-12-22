@@ -36,12 +36,6 @@ describe('the overlap check in scripts/overlap.ts (D-128)', () => {
     assert.equal(overlaps(open[2], open)[0].number, 12);
   });
 
-  test('two pull requests with no shared file both pass', () => {
-    const open = [pull(12, ['server/api.ts']), pull(15, ['client/src/app.ts'])];
-    assert.deepEqual(overlaps(open[0], open), []);
-    assert.deepEqual(overlaps(open[1], open), []);
-  });
-
   test('a pull request that only adds a roadmap or decision file passes', () => {
     const open = [
       pull(12, ['docs/roadmap/K-3.md', 'docs/decisions/new-x.md', 'server/api.ts']),

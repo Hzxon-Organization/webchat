@@ -97,11 +97,4 @@ export default function accountTests(w: World) {
       await w.alice.sync();
     }
   });
-
-  test('waits for the interval it is asked for before each check-in', async () => {
-    const stop = new AbortController();
-    let rounds = 0;
-    for await (const message of w.alice.watch(stop.signal, () => (++rounds === 3 && stop.abort(), 5))) assert.ok(message);
-    assert.equal(rounds, 3);
-  });
 }

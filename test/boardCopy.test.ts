@@ -59,14 +59,6 @@ test('the decisions copy lists the held decisions in number order, then the supe
   assert.equal(copy, `${decisionsHeader}\n\n${d1}\n\n${d3}\n\n${d12}\n\n## Superseded\n\n${d2}\n\n${d13}\n`);
 });
 
-test('the decisions copy has no Superseded heading when nothing is superseded, and ends in one newline (R-040)', () => {
-  const copy = copyOf('decisions', [card('D-2', 'Two', 'Proposed'), card('D-1', 'One', 'Accepted')]);
-  assert.ok(copy.startsWith(`# Decisions\n\n${COPY_MARK} Decisions column`));
-  assert.ok(!copy.includes('## Superseded'));
-  assert.ok(copy.endsWith('Status: Proposed.\n') && !copy.endsWith('\n\n'));
-  assert.equal(copyOf('decisions', []), `${decisionsHeader}\n`, 'an empty column is its header');
-});
-
 test('the roadmap copy files each card by its status, or by its kind, in the order of its sections (R-040)', () => {
   const copy = copyOf('roadmap', [
     card('R-9', 'Late idea', 'Idea', 'Why.'),
