@@ -54,7 +54,7 @@ Use this to run your coding agent without the desktop app. It installs for your 
   agents** within 10 minutes.
 - In a repository whose board is linked, `webchat-agent card docs/roadmap/new-idea.md` sends a new
   card or decision to you as a draft. It waits up to 30 minutes for you to add it, then prints the
-  number, which `scripts/claim.sh` can claim.
+  number the board gave it.
 
 The agent shows offline while it is stopped or you are logged out.
 

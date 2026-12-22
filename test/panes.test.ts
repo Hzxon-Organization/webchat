@@ -185,7 +185,7 @@ describe('Code that loads at first use, in client/src/lazily.tsx', () => {
   });
 });
 
-describe('Preact in place of React (D-261)', () => {
+describe('Preact in place of React (D-263)', () => {
   test('a field with autoFocus takes the focus each time it appears, a filled textarea with the caret at its start', () => {
     const calls: string[] = [];
     class HTMLTextAreaElement {

@@ -299,7 +299,7 @@ interface Step {
   commands: string[][];
 }
 
-export function installSteps(needs: Array<NonNullable<Row['needs']>>): Step[] {
+function installSteps(needs: Array<NonNullable<Row['needs']>>): Step[] {
   const steps: Step[] = [];
   if (needs.includes('claude')) steps.push({ say: `install Claude Code with its own installer: ${CLAUDE_INSTALL}`, commands: [['sh', '-c', CLAUDE_INSTALL]] });
   if (needs.includes('codex')) steps.push({ say: `install Codex with its own installer: ${CODEX_INSTALL}`, commands: [['sh', '-c', CODEX_INSTALL]] });

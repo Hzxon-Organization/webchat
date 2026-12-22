@@ -98,7 +98,7 @@ its own roadmap item. Nothing coordinates them except what is on GitHub (D-062).
    entry and adds one row that names the pull request to `docs/roadmap-done.md`, where its id
    sorts: by letter, then by number (D-237). A new entry takes the next number of its kind that
    neither file uses. A Running or Ready entry goes under that section, and any
-   other open entry under its kind, as the board's copy files them. It holds
+   other open entry under its kind. It holds
    `### K-12: Title`, the `Status:` line, then why it matters, what it covers and when it is done.
    A status is one of Ready, Idea, Blocked, Running, In review, Done, Fixed or Dropped. A dropped
    item keeps its number and says why. A new decision goes at the end of `docs/decisions.md`: its
