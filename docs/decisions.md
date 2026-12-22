@@ -3691,7 +3691,7 @@ Instead of: finding the line in the file at the tool call, which races the edit 
 
 ### D-253: The owner settles or unsettles a session from its sidebar row
 
-Status: Accepted 2026-12-20. It changes D-219, which ruled a Settle button out. Changed 2026-12-23: a card run settles while it says Working (K-162).
+Status: Accepted 2026-12-20. It changes D-219, which ruled a Settle button out. Changed in #673: a card run settles while it says Working (K-162).
 
 A row in the Coding agents sidebar ends in Settle, or in Unsettle in the Settled group; a question
 that is Working has neither. A Working card run has Settle, since it may wait for a report that
