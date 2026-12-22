@@ -100,6 +100,11 @@ describe('The model and effort New chat signs, in client/src/components/HarnessP
   test('a model shows by its name, never as Default', () => {
     assert.equal(modelName('claude-opus-5-5'), 'Opus 5.5');
     assert.equal(modelName('claude-fable-5-2'), 'Fable 5.2');
+    assert.equal(modelName('claude-opus-5'), 'Opus 5');
+    assert.equal(modelName('claude-sonnet-5'), 'Sonnet 5');
+    assert.equal(modelName('claude-fable-5'), 'Fable 5');
+    assert.equal(modelName('claude-haiku-4-5-20251001'), 'Haiku 4.5');
+    assert.equal(modelName('claude-opus-5-20251001'), 'Opus 5');
     assert.equal(modelName('gpt-5-codex'), 'gpt-5-codex');
   });
 });
