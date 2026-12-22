@@ -1,6 +1,5 @@
 import {
   createIdentity,
-  decryptContent,
   decryptDoc,
   encryptDoc,
   encryptMessage,
@@ -39,6 +38,7 @@ import type {
   WrappedKeyInput,
 } from '../../../shared/types';
 import { keystore } from './keystore';
+import { unseal } from './unseal';
 
 interface Opened {
   text: string;
@@ -325,5 +325,5 @@ async function decrypt(message: MessageDTO, envelope: EnvelopeDTO, conversation:
   const { conversationId, senderId, urgent, clientId, kind } = message;
   if (senderId === null) throw new Error('Missing keys.');
   const { key, signKey } = await signedWith(conversation, envelope.kid, senderId, keysOf);
-  return decryptContent(key, signKey, { conversationId, senderId, urgent, clientId: clientId ?? '', kind }, envelope);
+  return unseal(key, signKey, { conversationId, senderId, urgent, clientId: clientId ?? '', kind }, envelope);
 }

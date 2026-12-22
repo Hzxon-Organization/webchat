@@ -26,7 +26,7 @@ export function messagesRoutes(router: Router, { db, push, files, config, sweepF
     const params = new URL(req.originalUrl, 'http://localhost').searchParams;
     const beforeParam = params.get('before');
     const before = beforeParam === null ? MAX_ID : positiveInt(beforeParam, 'before');
-    res.json(await db.messagesBefore(conversationId, before, LIMITS.pageSize, params.get('events') === '1'));
+    res.json(await db.messagesBefore(conversationId, before, params.get('long') === '1' ? LIMITS.longPageSize : LIMITS.pageSize, params.get('events') === '1'));
   });
 
   router.post('/conversations/:id/messages', requireAuth, async (req, res) => {
