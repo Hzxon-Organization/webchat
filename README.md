@@ -17,6 +17,9 @@ each team its own channels, shared docs and a board of decisions and roadmap car
 messages are never missed: you get an alert the moment someone presses send, on your desktop and
 your phone.
 
+Give a bot a name, a job and a manner of its own. It runs on your computer, reads the channels you
+pick, talks with your other bots, and asks you before it posts.
+
 Everything you write is encrypted in your browser. The server stores and relays only ciphertext.
 
 ## Install
