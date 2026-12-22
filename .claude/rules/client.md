@@ -112,7 +112,8 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - A tab with no push subscription checks in every 3 seconds; a closing tab sends `POST /api/away` (D-007).
 - Reload a tab only when `/assets/` files changed, never while `holdReloadWhile` holds (K-63); a tab in use waits until hidden or idle 30 seconds (D-040).
 - `holdReloadWhile(check, true)` names a hold for what the device keeps too, such as a chat's draft. It holds off a reload, but not the desktop app giving up a closed window's page, which asks `pageHolds` (D-234).
-- `client/src/viewport.ts` sets `--visible-height`; it runs only while the chat layout shows and leaves a pinch-zoomed page alone (D-053).
+- `client/src/viewport.ts` sets `--visible-height`; it runs only while the chat layout shows and leaves a zoomed page alone (D-053).
+- `touch-action` on `html` keeps a touch screen from zooming the page; an element that needs a pinch cannot turn it back on below that (D-053).
 - Every hover style sits behind `@media (hover: hover)`; opening a chat on a touch screen does not focus the message box (D-053).
 - Warm neutrals plus one accent, orange unless the device picked another; success uses `--ok`, never the accent; corners use `--radius`, `--radius-lg` for large surfaces, `50%` or `999px` for circles and pills, or a `calc` on a token; only the chat composer's raw radii stay (D-083, D-159); no font host (D-083).
 - Colors and shapes change only in `styles/base.css`'s variables (D-083).
