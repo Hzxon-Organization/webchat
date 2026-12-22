@@ -3793,7 +3793,7 @@ one per chat the pointer crosses, and 60 kB of code a visit may not use. Instead
 
 ### D-260: The sign-in page loads no chat code, and nothing blocks its first draw
 
-Status: Accepted 2026-12-22 in #652. It changes D-181 and D-230. Changed in #PRNUM: React is gone (D-261).
+Status: Accepted 2026-12-22 in #652. It changes D-181 and D-230. Changed in #661: React is gone (D-261).
 
 `loadChatCode` in `client/src/api.ts` loads the store, the key ring and the check-ins. `main.tsx` calls
 it at once on a device that holds an account's keys. Without keys, `App.tsx` first waits for the
@@ -3807,7 +3807,7 @@ sign-in page drawn on the server, which needs a second build and flashes light i
 
 ### D-261: The page runs on Preact under React's names
 
-Status: Accepted 2026-12-22 in #PRNUM.
+Status: Accepted 2026-12-22 in #661.
 
 `package.json` installs `@preact/compat` as `react` and `react-dom`, so the code, its types and the
 tests keep React's names. `client/src/preact.ts` focuses an `autoFocus` field whenever it appears
