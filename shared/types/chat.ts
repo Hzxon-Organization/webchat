@@ -1,5 +1,6 @@
 import { type UserDTO } from './account.js';
 import { type DocDTO } from './docs.js';
+import { type BotNoteDTO } from './bots.js';
 import { type PermitDTO, type PromptDTO } from './runs.js';
 import { LIMITS } from './limits.js';
 
@@ -179,8 +180,10 @@ export interface NewOwnerInput {
   userId: number;
 }
 
-export function previewOf(content: { text: string; pull?: { title: string } | null; prompt?: PromptDTO | null; permit?: PermitDTO | null }) {
+export function previewOf(content: { text: string; pull?: { title: string } | null; prompt?: PromptDTO | null; permit?: PermitDTO | null; bot?: BotNoteDTO | null }) {
   if (content.permit?.kind === 'question') return 'Your agent asks your permission';
+  if (content.bot?.kind === 'ask') return `${content.bot.name} asks to ${content.bot.other ? `talk to ${content.bot.other.name}` : 'post in a channel'}: ${content.text}`;
+  if (content.bot && 'name' in content.bot) return `${content.bot.name}: ${content.text}`;
   if (content.pull) return `Pull request: ${content.pull.title}`;
   if (content.prompt?.kind === 'answer') return content.text.replace(/^\s*(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, '').replace(/```\w*|\*\*|__|`/g, '');
   return content.text;
