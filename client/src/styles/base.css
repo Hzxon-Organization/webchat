@@ -223,6 +223,8 @@ body,
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  /* Safari on iPhone ignores the viewport tag's user-scalable=no. */
+  touch-action: pan-x pan-y;
 }
 
 :root[data-motion='reduce'] *,
