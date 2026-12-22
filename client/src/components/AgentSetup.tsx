@@ -20,13 +20,28 @@ import { CheckItem, List } from '../ui/List';
 import { Select } from '../ui/Select';
 import { Switch } from '../ui/Switch';
 import { AgentAsks } from './AgentAsks';
-import { HarnessLogo } from './HarnessPicker';
+import { HarnessLogo, modelName } from './HarnessPicker';
 import styles from './Agents.module.css';
 
 const ANSWER_MS = 60_000;
 
 const sorted = (list: string[] = []) => [...list].sort().join();
 const flip = (list: string[], item: string) => (list.includes(item) ? list.filter((i) => i !== item) : [...list, item]);
+const hiddenKey = (hidden: SetupChoice['hiddenModels'] = {}) =>
+  JSON.stringify(
+    Object.entries(hidden)
+      .filter(([, list]) => list.length > 0)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([name, list]) => [name, [...list].sort()]),
+  );
+function toggleHidden(hidden: SetupChoice['hiddenModels'], harness: string, model: string, models: string[], show: boolean) {
+  const current = hidden?.[harness] ?? [];
+  const next = show ? current.filter((m) => m !== model) : [...new Set([...current, model])];
+  if (!show && models.every((m) => next.includes(m))) return hidden;
+  const rest = Object.fromEntries(Object.entries(hidden ?? {}).filter(([name]) => name !== harness));
+  const updated = next.length ? { ...rest, [harness]: next } : rest;
+  return Object.keys(updated).length ? updated : undefined;
+}
 const same = (a: SetupChoice, b: SetupChoice) =>
   a.claudeMd === b.claudeMd &&
   a.noAttribution === b.noAttribution &&
@@ -35,6 +50,7 @@ const same = (a: SetupChoice, b: SetupChoice) =>
   sorted(a.skills) === sorted(b.skills) &&
   sorted(a.off) === sorted(b.off) &&
   sorted(a.own) === sorted(b.own) &&
+  hiddenKey(a.hiddenModels) === hiddenKey(b.hiddenModels) &&
   (a.linked ?? []).join() === (b.linked ?? []).join();
 
 const OLD_PLUGIN: HarnessState = {
@@ -291,6 +307,40 @@ function SetupForm({ agent }: { agent: UserDTO }) {
               )}
             </section>
           )}
+          {h.models && h.models.length > 0 && loads && (() => {
+            const hiddenFor = choice.hiddenModels?.[h.name] ?? [];
+            const shownModels = h.models.filter((m) => !hiddenFor.includes(m));
+            return (
+              <section className="setup-section">
+                <span className="setup-help-h">
+                  Models in picker
+                  <span>
+                    {shownModels.length} of {h.models.length} shown
+                  </span>
+                </span>
+                <List isFlush>
+                  {h.models.map((m) => {
+                    const label = modelName(m);
+                    const checked = !hiddenFor.includes(m);
+                    return (
+                      <CheckItem
+                        key={m}
+                        label={label}
+                        description={label !== m ? <span className={styles.muted}>{m}</span> : undefined}
+                        checked={checked}
+                        disabled={checked && shownModels.length <= 1}
+                        onChange={(show) => {
+                          const nextHidden = toggleHidden(choice.hiddenModels, h.name, m, h.models!, show);
+                          const { hiddenModels: _old, ...rest } = choice;
+                          setEdit(nextHidden ? { ...rest, hiddenModels: nextHidden } : rest);
+                        }}
+                      />
+                    );
+                  })}
+                </List>
+              </section>
+            );
+          })()}
           {/* An older agent refuses what its harness would ask about, so the owner learns to update it. */}
           {!takesAsks(agent.protocol) && (
             <p className={styles.muted}>
