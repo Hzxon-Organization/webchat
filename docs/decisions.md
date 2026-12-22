@@ -2592,7 +2592,7 @@ so its button says to use that agent's. A page could open folder windows the own
 
 ### D-178: A coding agent drives a test copy of the desktop app over DevTools
 
-Status: Accepted 2026-12-02. It adds to D-168. Changed 2026-12-23: a test copy opens behind the other windows.
+Status: Accepted 2026-12-02. It adds to D-168. Changed 2026-12-23 in #669: a test copy opens behind the other windows.
 
 An unpackaged app opens Chromium's DevTools on 127.0.0.1 at `WEBCHAT_DESKTOP_DEBUG_PORT`, and
 chrome-devtools-mcp 1.13.0, the version package.json pins, connects with `--browserUrl`. A test
