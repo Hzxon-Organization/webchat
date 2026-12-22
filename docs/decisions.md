@@ -2744,9 +2744,9 @@ shows all of the user's. Each poll reads every open one, up to 300 a repository,
 ones that changed last, with GitHub's count. Show more reads the next 30 with the viewer's token,
 and the server keeps none of those. The page opens on All; For you leaves the user's own and those
 they approved or are asked to review. Why: other teams' work mixed in, and one search of 30 hid an
-open pull request once 30 others changed. Cost: a poll asks GitHub twice per repository, for at most
-10 an account. A repository no team links shows nowhere. Instead of: a search, which ends at 1,000
-results; keeping every pull request on the server, which each check of the page would then load.
+open pull request once 30 others changed. Cost: a poll asks GitHub at least twice per repository, and
+reads at most 10 an account. A repository no team links shows nowhere. Instead of: a search, which
+ends at 1,000 results; keeping them all on the server, which each check of the page would then load.
 
 ### D-190: The box shows how much of the plan's limits is used
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { memo, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { describeGithubEvent } from '../../../shared/github';
 import type { Card } from '../../../shared/board';
 import type {
@@ -274,7 +274,6 @@ function Pulls({
   }
 
   async function loadOlder() {
-    setAllDone(true);
     setLoadingOlder(true);
     try {
       const pages = await Promise.all(unread.map((f) => api.finishedPulls(f.repo, f.next!)));
@@ -367,7 +366,15 @@ function Pulls({
                         <RideRow key={ride.pull.id} ride={ride} index={i} oneRepo={oneRepo} />
                       ))}
                       {(shown.length < group.length || (g.key === 'done' && unread.length > 0)) && (
-                        <button type="button" className={css.more} disabled={loadingOlder} onClick={() => (shown.length < group.length ? setAllDone(true) : void loadOlder())}>
+                        <button
+                          type="button"
+                          className={css.more}
+                          disabled={loadingOlder}
+                          onClick={() => {
+                            setAllDone(true);
+                            if (shown.length === group.length) void loadOlder();
+                          }}
+                        >
                           {loadingOlder ? 'Loading…' : 'Show more'}
                         </button>
                       )}
@@ -420,7 +427,7 @@ function Pulls({
  * A pull request as a train on its line: the author's face rides to the stop it has reached, and
  * departs from Draft each time the pane opens.
  */
-function RideRow({ ride: { pull, at, signal, says, yours }, index, oneRepo }: { ride: Ride; index: number; oneRepo: boolean }) {
+const RideRow = memo(function RideRow({ ride: { pull, at, signal, says, yours }, index, oneRepo }: { ride: Ride; index: number; oneRepo: boolean }) {
   const [sharing, setSharing] = useState(false);
   return (
     <article className={css.ride} data-signal={signal}>
@@ -485,7 +492,7 @@ function RideRow({ ride: { pull, at, signal, says, yours }, index, oneRepo }: { 
       {sharing && <SharePullDialog pull={pull} onClose={() => setSharing(false)} />}
     </article>
   );
-}
+});
 
 function OpenPullDialog({ onClose }: { onClose: (done?: string) => void }) {
   const [branches, setBranches] = useState<BranchChoiceDTO[] | null>(null);
