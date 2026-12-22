@@ -230,7 +230,7 @@
     grid-template-columns: repeat(5, 1fr);
     align-items: center;
     justify-items: center;
-    height: 36px;
+    height: 26px;
   }
 
   .track::before,
@@ -251,7 +251,7 @@
 
   .track::after {
     width: calc(var(--at) * 20%);
-    height: 3px;
+    height: 2px;
     background: var(--ok);
     transition: width 700ms var(--ease-standard);
     animation: fill 900ms var(--ease-entrance) calc(min(var(--i, 0), 8) * 60ms) both;
@@ -259,8 +259,8 @@
 
   .stop {
     z-index: 1;
-    width: 10px;
-    height: 10px;
+    width: 8px;
+    height: 8px;
     border: 2px solid var(--line);
     border-radius: 50%;
     background: var(--card);
@@ -284,23 +284,24 @@
     display: grid;
     border-radius: 50%;
     box-shadow:
-      0 0 0 2px var(--card),
-      0 0 0 4px var(--ring);
+      0 0 0 1px var(--card),
+      0 0 0 3px var(--ring);
     translate: -50% -50%;
     transition: left 700ms var(--ease-standard);
     animation: depart 900ms var(--ease-entrance) calc(min(var(--i, 0), 8) * 60ms) both;
   }
 
   .train .face {
-    width: 26px;
-    height: 26px;
+    width: 20px;
+    height: 20px;
+    font-size: 0.5625rem;
   }
 
   /* A moving train sends out a ring, as a live signal does. */
   .ride[data-signal='moving'] .train::after {
     content: '';
     position: absolute;
-    inset: -4px;
+    inset: -3px;
     border: 2px solid var(--ring);
     border-radius: 50%;
     animation: ping 1.8s var(--ease-standard) infinite;
@@ -311,9 +312,9 @@
     content: '';
     position: absolute;
     top: 50%;
-    left: calc(100% + 8px);
-    width: 4px;
-    height: 14px;
+    left: calc(100% + 6px);
+    width: 3px;
+    height: 12px;
     border-radius: 999px;
     background: var(--danger);
     translate: 0 -50%;
@@ -339,7 +340,7 @@
 
     to {
       opacity: 0;
-      scale: 1.7;
+      scale: 1.6;
     }
   }
 
