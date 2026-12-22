@@ -54,6 +54,7 @@ docs/decisions.md that explains it.
 - An own-setup turn loads nothing of WebChat's but the approval endpoint, or an ACP turn's `submit_answer` server, and the rulebook does not judge its asks (D-157, D-161, D-165).
 - An own-setup answer's overlap note blocks nothing, since the session claims nothing (R-074).
 - Codex's models come only from its own `model/list`; with none read, offer none and run Codex's default (D-161).
+- Claude Code's models come from its `initialize` control response on each lookup, falling back to `CLAUDE_MODELS` and `CLAUDE_EFFORTS` when the probe fails or returns none (D-184).
 - An adapter declares `talk` only when its arguments run `Turn.talk` with no tool, none of the owner's setup, no MCP server and no session kept, and it can show so. Claude Code passes `--tools ""` and refuses the answer unless its `init` line lists no tool but `StructuredOutput`. Codex and ACP agents cannot, so they never declare it (D-169, R-079).
 - A talk-only turn runs in an empty folder the runner makes for it and removes after, never one of the owner's, and its process ends with it (D-169, R-079).
 - The usage chip's share and the limit bars come only from `claudeAbout` reading `unifiedWindows` of Claude Code's `rate_limit_event` (`utilization`, `resetsAt`, and `seven_day_overage_included` for the Fable row), which its docs leave out; check that line again after a Claude Code update. The context size comes from the `result` line's `modelUsage` `contextWindow` (D-190, K-101).
