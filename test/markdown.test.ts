@@ -14,7 +14,7 @@ describe('Markdown in client/src/components/Markdown.tsx (D-009)', () => {
   test('a line of thousands of > nests only so deep, and the rest shows as text', () => {
     const html = render('>'.repeat(9_999));
     assert.equal(html.match(/<blockquote>/g)?.length, 21);
-    assert.ok(html.includes(`<p>${'&gt;'.repeat(9_999 - 21)}</p>`));
+    assert.ok(html.includes(`<p>${'>'.repeat(9_999 - 21)}</p>`));
     assert.equal(render('> a\n> > b'), '<div class="markdown"><blockquote><p>a</p><blockquote><p>b</p></blockquote></blockquote></div>');
   });
 

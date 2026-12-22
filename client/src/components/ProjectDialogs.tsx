@@ -74,7 +74,8 @@ export function NewChannelDialog({ projectId, onClose }: { projectId: number; on
           <Field
             label="Channel name"
             value={name}
-            onChange={(v) => setName(v.slice(0, LIMITS.channelNameLength + 10))}
+            maxLength={LIMITS.channelNameLength + 10}
+            onChange={setName}
             placeholder="design, slides, research"
             data-autofocus
           />
@@ -128,7 +129,8 @@ export function NewDocDialog({ projectId, onClose }: { projectId: number; onClos
         <Field
           label="Title"
           value={title}
-          onChange={(v) => setTitle(v.slice(0, LIMITS.docTitleLength))}
+          maxLength={LIMITS.docTitleLength}
+          onChange={setTitle}
           placeholder="Capstone PRD"
           data-autofocus
         />

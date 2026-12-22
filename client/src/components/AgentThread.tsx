@@ -100,6 +100,11 @@ export function Box(props: {
     });
   }
   const [caret, setCaret] = useState(0);
+  useEffect(() => {
+    const onCaret = () => document.activeElement === input.current && setCaret(input.current!.selectionStart);
+    document.addEventListener('selectionchange', onCaret);
+    return () => document.removeEventListener('selectionchange', onCaret);
+  }, []);
   const [active, setActive] = useState(0);
   const [closed, setClosed] = useState<string>();
   const typed = /^\/([\w:.-]*)$/.exec(text)?.[1];
@@ -182,7 +187,6 @@ export function Box(props: {
           setCaret(e.target.selectionStart);
           setActive(0);
         }}
-        onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
         onKeyDown={onKeyDown}
         onPaste={(e) => {
           // Text copied from an office app comes with a picture of itself; the text is what was meant.

@@ -366,7 +366,7 @@ export function RenameDialog({ doc, onClose }: { doc: ChatDoc; onClose: () => vo
           if (name.trim()) void save();
         }}
       >
-        <Field label="Title" value={name} onChange={(v) => setName(v.slice(0, LIMITS.docTitleLength))} data-autofocus />
+        <Field label="Title" value={name} maxLength={LIMITS.docTitleLength} onChange={setName} data-autofocus />
         {error && <Banner status="error" title={error} />}
         <button type="submit" className="btn btn-primary" disabled={busy || !name.trim()} aria-busy={busy}>
           Save
