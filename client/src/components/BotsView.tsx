@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { randomBytes } from '../../../shared/e2ee';
 import { BOT_FACES, BOT_TONES, LIMITS, runsBots, withoutMarks, type BotCardDTO, type BotDTO, type FriendBotDTO } from '../../../shared/types';
 import { agentTeams, blockedBy, ownAgents, useAgentChats } from '../agents';
 import { attention } from '../attention';
@@ -151,9 +152,9 @@ function Head({ title, note, mark, children }: { title: string; note?: string; m
   );
 }
 
-const Empty = ({ title, text, children }: { title: string; text: string; children?: ReactNode }) => (
+const Empty = ({ face = 0, title, text, children }: { face?: number; title: string; text: string; children?: ReactNode }) => (
   <div className={styles.empty}>
-    <Face bot={{ face: 0 }} size={72} />
+    <Face bot={{ face }} size={72} />
     <h2>{title}</h2>
     <p>{text}</p>
     {children}
@@ -229,11 +230,11 @@ const Heading = ({ text }: { text: string }) => (
 const Lines = ({ title, aside, note, unread = 0 }: { title: string; aside?: ReactNode; note: string; unread?: number }) => (
   <span className={styles.lines}>
     <span>
-      <span>{title}</span>
+      <span className="side-label">{title}</span>
       <small>{aside}</small>
     </span>
     <span>
-      <small>{note}</small>
+      <small className="side-label">{note}</small>
       {unread > 0 && <span className="side-count" aria-label={`${unread} unread`}>{unread}</span>}
     </span>
   </span>
@@ -284,7 +285,7 @@ function Day({ bots, now }: { bots: Bots; now: number }) {
                 {open.map((ask) => (
                   <div key={ask.message.id} className={styles.wait}>
                     <Face bot={byId.get(ask.note.bot)!} />
-                    <AskCard ask={ask} agent={bots.bots.find((b) => b.id === ask.note.bot)!.agent} onReply={() => actions.openBots(ask.note.bot)} />
+                    <AskCard ask={ask} onReply={() => actions.openBots(ask.note.bot)} />
                   </div>
                 ))}
               </section>
@@ -310,7 +311,8 @@ function Day({ bots, now }: { bots: Bots; now: number }) {
   );
 }
 
-function AskCard({ ask, agent, onReply }: { ask: Ask; agent: number; onReply?: () => void }) {
+function AskCard({ ask, onReply }: { ask: Ask; onReply?: () => void }) {
+  const agent = ask.message.senderId!;
   const channel = useAppState((s) => s.conversations[ask.note.channel ?? 0]?.title);
   const blocked = useBlocked(agent);
   const { other, name } = ask.note;
@@ -356,7 +358,7 @@ function Lanes({ bots, byId, now }: { bots: Bots; byId: Map<string, BotCardDTO>;
           <div key={bot.id} className={styles.lane}>
             <button type="button" aria-label={bot.name} onClick={() => actions.openBots(bot.id)}>
               <Face bot={bot} size={28} asleep={bots.bots.find((b) => b.id === bot.id)?.asleep} />
-              <span>{bot.name}</span>
+              <span className="side-label">{bot.name}</span>
             </button>
           </div>
         ))}
@@ -391,7 +393,7 @@ function Thread({ id, messages, tail, row, children }: { id: string; messages: C
   }, [messages.length, tail]);
   const drawn = messages.slice(-shown);
   return (
-    <div className={`messages ${styles.messages}`} ref={scroller}>
+    <div className="messages" ref={scroller}>
       {drawn.length < messages.length && (
         <button type="button" className={`btn btn-ghost ${styles.older}`} onClick={() => setShown(shown + LIMITS.pageSize)}>Show earlier messages</button>
       )}
@@ -472,7 +474,7 @@ function BotChat({ bot, bots }: { bot: Bot; bots: Bots }) {
       <div className={styles.message}>
         <Face bot={bot} size={28} />
         <div className={styles.bubble}>
-          <AskCard ask={bots.asks.find((a) => a.message.clientId === message.clientId)!} agent={bot.agent} />
+          <AskCard ask={bots.asks.find((a) => a.message.clientId === message.clientId)!} />
         </div>
       </div>
     );
@@ -588,12 +590,9 @@ function FriendProfile({ friend }: { friend: FriendBotDTO }) {
   return (
     <>
       <Head title={friend.name} note={`${owner}’s bot`} mark={<Face bot={friend} />} />
-      <div className={styles.empty}>
-        <Face bot={friend} size={72} />
-        <h2>{friend.name}</h2>
-        <p>{[friend.job, team].filter(Boolean).join(' · ')}</p>
+      <Empty face={friend.face} title={friend.name} text={[friend.job, team].filter(Boolean).join(' · ')}>
         <p className={styles.note}>Only {owner} can write to {friend.name} here or change it. Your bots in this team can talk to it when you turn on “Your teammates’ bots” for them.</p>
-      </div>
+      </Empty>
     </>
   );
 }
@@ -640,7 +639,7 @@ function TalkView({ talk, bots }: { talk: Talk; bots: Bots }) {
 let kept: { key: string; agent: number; form: BotDTO } | undefined;
 holdReloadWhile(() => kept !== undefined);
 
-const newBotId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+const newBotId = () => Array.from(randomBytes(8), (byte) => byte.toString(16).padStart(2, '0')).join('');
 
 const on = (value: boolean) => (value ? true : undefined);
 
@@ -671,10 +670,6 @@ function BotForm({ bots, bot }: { bots: Bots; bot?: Bot }) {
   const name = form.name.trim();
   const taken = bots.bots.some((b) => b.id !== form.id && b.name.toLowerCase() === name.toLowerCase());
   const listens = form.channels.length > 0;
-  const submit = () => {
-    save(agent, { ...form, name, job: form.job.trim(), persona: form.persona.trim() });
-    leave(form.id);
-  };
   return (
     <>
       <Head title={bot ? `Edit ${bot.name}` : 'New bot'}>
@@ -687,7 +682,8 @@ function BotForm({ bots, bot }: { bots: Bots; bot?: Bot }) {
           className={styles.form}
           onSubmit={(event) => {
             event.preventDefault();
-            submit();
+            save(agent, { ...form, name, job: form.job.trim(), persona: form.persona.trim() });
+            leave(form.id);
           }}
         >
           <div className={styles.fields}>

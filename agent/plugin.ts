@@ -190,7 +190,7 @@ export class Plugin {
     this.runs = new Runs(client, (job) => this.run(job), (run) => this.cardRefusal(run), (taken, why) => this.abandon(taken, why));
     this.conversations = new Conversations(client, this.file('conversations.json'), (job) => this.converse(job), (conversation) => this.endSession(conversation.session), (scratch) => this.bench.drop(scratch), async (owner) => !!(await this.talker(!owner)), () => !!this.setup.choice.groupOwn);
     this.permits = new Permits(client, (message) => this.ownersOwn(message));
-    this.bots = new Bots(client, this.file('bots.json'), (job) => this.talkTurn(job), () => !this.setup.choice.noTalk && this.linkedHarnesses().some((h) => this.talks(h, true)), () => this.ownerChat(), (message, sentAt) => this.fromOwner(message, sentAt));
+    this.bots = new Bots(client, this.file('bots.json'), (job) => this.talkTurn(job), () => this.talkers(true).length > 0, () => this.ownerChat(), (message, sentAt) => this.fromOwner(message, sentAt));
     this.recovering = true;
     await this.conversations.load();
     await this.bots.load();
@@ -1126,16 +1126,15 @@ export class Plugin {
     return { reply: [String(answer.reply ?? ''), note].filter(Boolean).join('\n\n'), drafts: card ? formDrafts(drafts, card.kind) : drafts.slice(0, 2), ...readOptions(answer.options) };
   }
 
-  private talks(harness: HarnessInfo, teammate: boolean) {
-    return harness.offers.knobs.includes('talk') && !(teammate && harness.subscription !== false);
+  private talkers(teammate: boolean) {
+    if (teammate && this.setup.choice.noTalk) return [];
+    return this.linkedHarnesses().filter((h) => h.offers.knobs.includes('talk') && !(teammate && h.subscription !== false));
   }
 
   private async talker(teammate = false) {
     if (teammate && this.setup.choice.noTalk) return undefined;
     if (teammate) await this.refreshHarnesses();
-    for (const harness of this.linkedHarnesses()) {
-      if (this.talks(harness, teammate) && !(await this.harnessRefusal(harness))) return harness;
-    }
+    for (const harness of this.talkers(teammate)) if (!(await this.harnessRefusal(harness))) return harness;
   }
 
   private async talkTurn({ input, project, signal = new AbortController().signal, schema = TALK, teammate }: { input: string; project: number | undefined; signal?: AbortSignal; schema?: object; teammate?: boolean }) {

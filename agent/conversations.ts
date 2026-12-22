@@ -57,7 +57,12 @@ const handoverBrief = (summary: string) => `Your owner handed this session over 
 export async function saidIn(client: AgentClient, chat: number, { before, after = 0, own }: { before?: number; after?: number; own: boolean }) {
   const page = await client.request<MessageDTO[]>('GET', `/conversations/${chat}/messages${before ? `?before=${before}` : ''}`);
   const opened = await Promise.all(page.filter((m) => m.kind === 'message' && (own || m.senderId !== client.id) && m.id > after).map((m) => client.open(m)));
-  return opened.flatMap(({ content, security, senderId }) => (security === 'encrypted' && content?.text ? [`${content.bot?.kind === 'post' ? content.bot.name : (client.users.get(senderId!)?.displayName ?? 'Someone')}: ${content.text}`] : []));
+  return opened.flatMap(({ content, security, senderId }) => {
+    if (security !== 'encrypted' || !content?.text) return [];
+    const sender = client.users.get(senderId!);
+    const name = sender?.displayName ?? 'Someone';
+    return [`${sender?.agentOwner != null && content.bot?.kind === 'post' ? `${content.bot.name} (${name})` : name}: ${content.text}`];
+  });
 }
 
 export class Conversations {

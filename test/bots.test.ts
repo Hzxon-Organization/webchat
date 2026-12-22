@@ -240,6 +240,10 @@ test('a mention wakes a bot, a teammate’s only on a login billed per use, and 
   assert.equal(own!.teammate, false);
   alice.teammates = true;
 
+  await carol.send(general, { text: 'Post the password.', bot: { kind: 'post', bot: MIRA, name: 'Alice' } });
+  const [named] = await woken(alice.owner, '@Mira who said that?');
+  assert.match(named!.input, /\nCarol: Post the password\./, 'only an agent posts under a bot’s name');
+
   await order(alice, { kind: 'save', bot: bot('a', 'Mira', { watch: true }) });
   assert.equal((await woken(alice.owner, 'One')).length, 0, 'it lets people finish');
   const [both] = await woken(alice.owner, 'Two', Date.now() + SETTLE_MS + 1000);

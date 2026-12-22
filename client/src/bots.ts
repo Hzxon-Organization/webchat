@@ -136,7 +136,7 @@ export function useBots(now = 0) {
       const known = folds.get(list);
       const stale = known?.pending !== pending || known.now < now;
       const fold = stale ? foldBots(list, me!.id, agentOf({ users, me }, chat)!.id, pending) : known.fold;
-      if (stale) folds.set(list, { pending, now, fold });
+      if (stale) folds.set(list, { pending, now: Date.now(), fold });
       return { ...fold, bots: fold.bots.map((bot) => ({ ...bot, unread: unreadBots(bot.messages, me!.id, seen[bot.id] ?? 0) })) };
     });
     const join = <K extends keyof Fold>(key: K) => all.flatMap((fold) => fold[key] as unknown[]) as Fold[K];

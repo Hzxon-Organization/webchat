@@ -71,6 +71,7 @@ export class Bots {
   private readonly chains = new Map<string, Promise<void>>();
   private readonly due = new Map<string, { at: number; teammate: boolean; words: string[] }>();
   private readonly asking = new Map<number, number[]>();
+  private kept = '';
   private working = 0;
   private ticking = false;
 
@@ -251,7 +252,7 @@ export class Bots {
     const other = peers.find((b) => b.name.toLowerCase() === line(ask.bot, LIMITS.botNameLength).toLowerCase());
     const opening = clip(ask.text, LIMITS.messageLength);
     if (reply || to) {
-      this.note(bot.id, `You: ${reply}`);
+      if (reply) this.note(bot.id, `You: ${reply}`);
       for (const part of parts(reply)) await this.tell({ kind: 'said', bot: bot.id, name: bot.name, from, ...(to && { to }) }, part);
     }
     for (const post of posts) await this.offer(bot, post, from);
@@ -330,8 +331,7 @@ export class Bots {
 
   private async end(talk: Talk, why: string, { words, report }: { words?: string; report?: true } = {}) {
     this.state.talks = this.state.talks.filter((t) => t !== talk);
-    const mine = talk.pair.find((b) => this.bot(b.id));
-    if (words && talk.agent) await this.wire(talk, mine ?? talk.pair[talk.guest ? 1 : 0], words, true);
+    if (words && talk.agent) await this.wire(talk, talk.pair[talk.guest ? 1 : 0], words, true);
     await this.tell({ kind: 'line', talk: talk.id, title: talk.title, pair: talk.pair, over: true }, why);
     const [opener, other] = talk.pair;
     for (const [me, them] of [[opener, other], [other, opener]] as const) this.note(me.id, `You talked with ${them.name} about “${talk.title}”. ${why}`);
@@ -464,8 +464,8 @@ export class Bots {
     for (const { id, memberIds } of this.client.projects) {
       const bots = teammates ? this.state.bots.filter((b) => b.teammates && !b.asleep && b.team === id).map(cardOf) : [];
       const said = bots.length ? JSON.stringify([bots, memberIds]) : undefined;
-      const general = this.general(id);
-      if (said === shown[id] || !general) continue;
+      const general = said !== shown[id] && this.general(id);
+      if (!general) continue;
       await this.client.send(general.id, { text: `${bots.length} bots to talk to`, bot: { kind: 'team', bots } }, { kind: 'sync' });
       if (said) shown[id] = said;
       else delete shown[id];
@@ -487,7 +487,10 @@ export class Bots {
     return this.client.send(chat, { text, bot: note }, { kind: note.kind === 'said' || note.kind === 'ask' ? 'message' : 'sync' });
   }
 
-  private keep() {
-    return writeState(this.file, JSON.stringify(this.state));
+  private async keep() {
+    const text = JSON.stringify(this.state);
+    if (text === this.kept) return;
+    this.kept = text;
+    await writeState(this.file, text);
   }
 }

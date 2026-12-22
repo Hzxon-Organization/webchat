@@ -438,7 +438,7 @@ const viewedChats = (state: State) => {
   return state.agentsOpen ? agentChats(state).map((c) => c.id) : state.activeId === null ? [] : [state.activeId];
 };
 
-export const markViewed = () => {
+const markViewed = () => {
   if (attention.isAttentive()) viewedChats(store.get()).forEach(markRead);
 };
 
