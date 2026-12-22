@@ -1,7 +1,7 @@
 # Notes for the next design system sync
 
 WebChat is an app, not a component library. The design system holds the project board's parts,
-built as a small library in `design/board-kit/`. Read this before a re-sync.
+built as a small library in `.design-sync/board-kit/`. Read this before a re-sync.
 
 ## Where it syncs to
 
@@ -12,17 +12,17 @@ built as a small library in `design/board-kit/`. Read this before a re-sync.
 
 ## How to build
 
-- `npm ci`, then `npm run build:board-kit`. It writes `design/board-kit/dist/`: `index.js`,
+- `npm ci`, then `npm run build:board-kit`. It writes `.design-sync/board-kit/dist/`: `index.js`,
   `style.css` and the types under `dist/types/`.
 - The converter runs from the repository root:
-  `node .ds-sync/package-build.mjs --config .design-sync/config.json --node-modules ./node_modules --entry ./design/board-kit/dist/index.js --out ./ds-bundle`
+  `node .ds-sync/package-build.mjs --config .design-sync/config.json --node-modules ./node_modules --entry ./.design-sync/board-kit/dist/index.js --out ./ds-bundle`
 - The render check and the capture use the Chrome on the machine, not a downloaded Chromium:
   install `playwright` in `.ds-sync/` with `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`, and set
   `DS_CHROMIUM_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"`.
 
 ## What the library is
 
-- `design/board-kit/src/index.ts` re-exports the app's own components from `client/src/components/`.
+- `.design-sync/board-kit/src/index.ts` re-exports the app's own components from `client/src/components/`.
   Only `BoardTheme` is written in the kit: it sets `data-theme` on the page, as `colorMode.ts` does.
 - The stylesheet is the app's whole CSS (`client/src/layers.css`). So the bundle's CSS also holds chat and sidebar rules the board's parts do not use.
 - Six icons are exported for use inside the parts but left out of the component list
