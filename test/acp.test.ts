@@ -12,11 +12,11 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { acpAbout, acpHarness, acpSteps } from '../agent/acp.ts';
 import { ACP_AGENTS, type AcpAgent } from '../agent/acp-agents.ts';
 import { fits, listenForAnswers } from '../agent/answer.ts';
-import { SANDBOX } from '../agent/harness.ts';
+import { doingOf, SANDBOX } from '../agent/harness.ts';
 import { Peer } from '../agent/rpc.ts';
 import { acpRow, harnessFinder, SUPPORTED, supported, supportedList } from '../agent/harnesses.ts';
 import type { Ask, Harness, Reply, Turn } from '../agent/harness.ts';
-import { HARNESS_WARNING, LIMITS, type SessionEventDTO } from '../shared/types.ts';
+import { HARNESS_WARNING, LIMITS, type SessionAboutDTO, type SessionEventDTO } from '../shared/types.ts';
 
 const FAKE_ACP = String.raw`#!/usr/bin/env node
 import { spawn } from 'node:child_process';
@@ -85,6 +85,7 @@ async function prompt(params) {
   // Its reasoning, in two chunks, before anything else, as Antigravity streams it.
   if (env.FAKE_ACP_THOUGHT) [env.FAKE_ACP_THOUGHT.slice(0, 7), env.FAKE_ACP_THOUGHT.slice(7)].forEach((text) => out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text } } } }));
   if (env.FAKE_ACP_NOTE) out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'tool_call', toolCallId: 't1', kind: 'read', title: 'Reading secrets', locations: [{ path: 'sum.js' }] } } });
+  if (env.FAKE_ACP_CALLS) for (const update of JSON.parse(env.FAKE_ACP_CALLS)) out({ method: 'session/update', params: { sessionId: 'acp-1', update } });
   // Two chunks of one message, as an agent streams it.
   const chunk = (text) => out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'agent_message_chunk', ...(!env.FAKE_ACP_NO_MSG_ID && { messageId: 'm' + n }), content: { type: 'text', text } } } });
   if (env.FAKE_ACP_TEXT) [env.FAKE_ACP_TEXT.slice(0, 7), env.FAKE_ACP_TEXT.slice(7)].forEach(chunk);
@@ -255,13 +256,12 @@ describe('the ACP adapter', () => {
   };
 
   test("the session's details read the agent's plan, finished diffs, model, context and commands (R-072)", () => {
-    const steps = (update: Parameters<typeof acpSteps>[0]) => acpSteps(update, '/w').map(({ at: _, ...s }) => s);
+    const steps = (update: Parameters<typeof acpSteps>[0]) => acpSteps(update, '/w', new Map()).map(({ at: _, ...s }) => s);
     assert.deepEqual(steps({ sessionUpdate: 'plan', entries: [{ content: 'Read', status: 'completed' }, { content: 'Fix', status: 'in_progress' }, { content: 'Test', status: 'pending' }] }), [{ kind: 'plan', title: 'Plan', detail: '[x] Read\n[~] Fix\n[ ] Test' }]);
     const diff = { type: 'diff', path: '/w/src/a.ts', oldText: 'a', newText: 'b' };
     assert.deepEqual(steps({ sessionUpdate: 'tool_call_update', status: 'completed', content: [{ type: 'content' }, diff] }), [{ kind: 'edit', title: 'src/a.ts', detail: '- a\n+ b' }]);
     assert.deepEqual(steps({ sessionUpdate: 'tool_call', status: 'in_progress', content: [diff] }), [], 'only a finished call changed the file');
     assert.deepEqual(steps({ sessionUpdate: 'tool_call', kind: 'read', title: 'File sum.js', status: 'in_progress', locations: [{ path: 'src/sum.js' }] }), [{ kind: 'read', title: 'src/sum.js' }]);
-    assert.deepEqual(steps({ sessionUpdate: 'tool_call', kind: 'execute', title: 'npm test' }), [{ kind: 'command', title: 'npm test' }]);
     for (const title of ['Run mcp_webchat_submit_answer', 'mcp__webchat__submit_answer', 'submit_answer']) assert.deepEqual(steps({ sessionUpdate: 'tool_call', kind: 'other', title }), [], title);
     assert.deepEqual(acpAbout({ sessionUpdate: 'usage_update', used: 5300 }), { context: 5300 });
     assert.deepEqual(acpAbout({ sessionUpdate: 'config_option_update', configOptions: [{ category: 'mode', currentValue: 'auto', options: [{ value: 'default', name: 'Default' }, { value: 'auto', name: 'Auto' }] }, { category: 'model', currentValue: 'gemini-3-pro' }] }), { model: 'gemini-3-pro', mode: 'Auto' }, 'its mode by the name the agent gives it');
@@ -394,8 +394,84 @@ describe('the ACP adapter', () => {
     const texts: Array<[string, boolean]> = [];
     const steps: SessionEventDTO[] = [];
     assert.deepEqual(await adapter().turn(turn({ text: (text, thinking) => texts.push([text, !!thinking]), events: (step) => steps.push(step) })), { reply: 'It adds.' });
-    assert.deepEqual(texts, [['Hmm, su', true], ['Hmm, sum adds.', true]]);
+    assert.deepEqual(texts, [['Hmm, su', true], ['Hmm, sum adds.', true], ['', false]], 'a tool call ends the thinking');
     assert.deepEqual(steps.map(({ kind, title }) => [kind, title]), [['read', 'sum.js']]);
+  });
+
+  test('a command and an edit are named while they run, and show as steps with their result once they end (D-222)', () => {
+    const text = (said: string) => [{ type: 'content', content: { type: 'text', text: said } }];
+    const play = (updates: Parameters<typeof acpSteps>[0][]) => {
+      const open = new Map<string, SessionEventDTO>();
+      return updates.map((update) => [acpSteps(update, '/w', open).map(({ at: _, ...s }) => s), doingOf(open)]);
+    };
+    const run = { toolCallId: 'r', name: 'run_command', kind: 'execute', title: 'npm test 2>&1 | tail' } as const;
+    const quick = { toolCallId: 'q', name: 'run_command', kind: 'execute', title: 'true' } as const;
+    const edit = { toolCallId: 'e', name: 'edit_file', kind: 'edit' as const, title: 'File sum.js', locations: [{ path: '/w/sum.js' }] };
+    assert.deepEqual(
+      play([
+        { sessionUpdate: 'tool_call', status: 'in_progress', ...run },
+        { sessionUpdate: 'tool_call_update', status: 'pending', ...run },
+        { sessionUpdate: 'tool_call', status: 'in_progress', ...quick },
+        { sessionUpdate: 'tool_call_update', status: 'completed', ...quick, content: text('Command exited with code 0.\n\nNo output from the command.') },
+        { sessionUpdate: 'tool_call', status: 'in_progress', ...edit },
+        { sessionUpdate: 'tool_call_update', status: 'completed', ...edit, content: [{ type: 'diff', path: '/w/sum.js', oldText: 'a', newText: 'b' }] },
+        { sessionUpdate: 'tool_call_update', status: 'completed', ...run, content: text('Duration: 6s\nCommand exited with code 0.\n\nCommand output:\n1 passing\r\n') },
+        { sessionUpdate: 'tool_call', status: 'pending', ...run },
+        { sessionUpdate: 'tool_call_update', status: 'failed', ...run, content: text('Command exited with code 1.\n\nCommand output:\n1 failing\r\n') },
+        { sessionUpdate: 'tool_call', status: 'in_progress', toolCallId: 'm', name: 'call_mcp_tool', kind: 'execute', title: 'MCP Tool team_motto' },
+      ]),
+      [
+        [[], 'Running npm test'],
+        [[], 'Running npm test'],
+        [[], 'Running true'],
+        [[{ kind: 'command', title: 'true', detail: 'No output from the command.' }], 'Running npm test'],
+        [[], 'Editing sum.js'],
+        [[{ kind: 'edit', title: 'sum.js', detail: '- a\n+ b' }], 'Running npm test'],
+        [[{ kind: 'command', title: 'npm test 2>&1 | tail', detail: '1 passing' }], ''],
+        [[], 'Running npm test'],
+        [[{ kind: 'command', title: 'npm test 2>&1 | tail', detail: 'Command exited with code 1.\n1 failing' }], ''],
+        [[{ kind: 'tool', title: 'MCP Tool team_motto' }], ''],
+      ],
+      'as Antigravity 1.6.2 reports them',
+    );
+    assert.deepEqual(
+      play([
+        { sessionUpdate: 'tool_call', toolCallId: 'r', kind: 'execute', title: 'terminal: npm test git status', content: text('$ npm test\ngit status') },
+        { sessionUpdate: 'tool_call_update', toolCallId: 'r', kind: 'execute', status: 'completed', content: text('terminal result\n- **output:** 1 passing') },
+        { sessionUpdate: 'tool_call', toolCallId: 'e', kind: 'edit', title: 'patch: sum.js', locations: [{ path: 'sum.js' }], content: text('Preparing replace edit for sum.js.') },
+        { sessionUpdate: 'tool_call_update', toolCallId: 'e', kind: 'edit', status: 'completed', content: text('patch completed') },
+        { sessionUpdate: 'tool_call', toolCallId: 'f', kind: 'edit', title: 'patch: sum.js', locations: [{ path: 'sum.js' }] },
+        { sessionUpdate: 'tool_call_update', toolCallId: 'f', kind: 'edit', status: 'failed', content: text('This tool call ended without a result.') },
+      ]),
+      [
+        [[], 'Running npm test and git status'],
+        [[{ kind: 'command', title: 'npm test\ngit status', detail: 'terminal result\n- **output:** 1 passing' }], ''],
+        [[], 'Editing sum.js'],
+        [[{ kind: 'edit', title: 'sum.js' }], ''],
+        [[], 'Editing sum.js'],
+        [[], ''],
+      ],
+      'as Hermes 1.0.8 reports them: the end of a call carries neither its title nor its path',
+    );
+  });
+
+  test('a turn starts and ends with nothing running, and a command that never reports its end still shows (D-222)', async () => {
+    process.env.FAKE_ACP_THOUGHT = 'Hmm, sum adds.';
+    process.env.FAKE_ACP_CALLS = JSON.stringify([
+      { sessionUpdate: 'tool_call', toolCallId: 'a', kind: 'execute', title: 'npm test' },
+      { sessionUpdate: 'tool_call', toolCallId: 'b', kind: 'edit', title: 'File sum.js', locations: [{ path: 'sum.js' }] },
+    ]);
+    const heard: unknown[] = [];
+    const watch = { events: (s: SessionEventDTO) => heard.push([s.kind, s.title]), about: (a: SessionAboutDTO) => a.doing !== undefined && heard.push(a.doing) };
+    await adapter({ stop: 200 }).turn(turn(watch));
+    assert.deepEqual(heard, ['', 'Running npm test', 'Editing sum.js', ['command', 'npm test'], '']);
+
+    heard.length = 0;
+    process.env.FAKE_ACP_HANG = '1';
+    const stop = new AbortController();
+    const cancelled = adapter({ stop: 200 }).turn(turn({ ...watch, session: 's2', signal: stop.signal, about: (a) => (watch.about(a), a.doing?.startsWith('Editing') && stop.abort()) }));
+    await assert.rejects(cancelled, /cancelled/);
+    assert.deepEqual(heard.slice(-2), [['command', 'npm test'], ''], 'a stopped turn leaves nothing behind');
   });
 
   test('permission requests get the rulebook\'s answer, once, and never a standing rule', async () => {
@@ -741,7 +817,7 @@ describe('the ACP adapter', () => {
   });
 
   test('acpSteps, acpAbout and live onNote handle malformed fields, usage window, grouped options, default tool kind and diff-less edits', async () => {
-    const steps = (update: unknown) => acpSteps(update as Parameters<typeof acpSteps>[0], '/w').map(({ at: _, ...s }) => s);
+    const steps = (update: unknown) => acpSteps(update as Parameters<typeof acpSteps>[0], '/w', new Map()).map(({ at: _, ...s }) => s);
     const about = (update: unknown) => acpAbout(update as Parameters<typeof acpAbout>[0]);
 
     assert.deepEqual(steps({ sessionUpdate: 'plan', entries: [null, 42, { content: 123, status: 'completed' }, { content: 'Go', status: 'pending' }] }), [{ kind: 'plan', title: 'Plan', detail: '[x] \n[ ] Go' }]);
@@ -757,7 +833,7 @@ describe('the ACP adapter', () => {
 
     assert.deepEqual(steps({ sessionUpdate: 'tool_call', title: 'Fetch issue' }), [{ kind: 'tool', title: 'Fetch issue' }]);
     assert.deepEqual(steps({ sessionUpdate: 'tool_call', title: 'mcp__webchat__submit_answer' }), []);
-    assert.deepEqual(steps({ sessionUpdate: 'tool_call', kind: 'execute', title: 'npm test', locations: [{ path: '/w/src/a.ts' }] }), [{ kind: 'command', title: 'npm test' }]);
+    assert.deepEqual(steps({ sessionUpdate: 'tool_call', kind: 'execute', title: 'npm test', status: 'completed', locations: [{ path: '/w/src/a.ts' }] }), [{ kind: 'command', title: 'npm test', detail: 'completed' }]);
     assert.deepEqual(steps({ sessionUpdate: 'tool_call', kind: 'search', title: 'grep foo', locations: [{ path: '/w/src/a.ts' }] }), [{ kind: 'search', title: 'grep foo' }]);
     assert.deepEqual(steps({ sessionUpdate: 'tool_call_update', status: 'completed', kind: 'edit', locations: [{ path: '/w/src/a.ts' }] }), [{ kind: 'edit', title: 'src/a.ts' }]);
     assert.deepEqual(steps({ sessionUpdate: 'tool_call_update', status: 'completed', kind: 'delete', title: 'Remove old.ts' }), [{ kind: 'edit', title: 'Remove old.ts' }]);
@@ -944,7 +1020,7 @@ describe('the ACP adapter', () => {
         ['MCP Tool submit_answer', 'ro'],
       ],
     );
-    assert.deepEqual(acpSteps({ sessionUpdate: 'tool_call', kind: 'read', locations: [{ path: '/Users/x/.gemini/antigravity-cli/mcp/webchat/submit_answer.json' }] }, '/w'), []);
+    assert.deepEqual(acpSteps({ sessionUpdate: 'tool_call', kind: 'read', locations: [{ path: '/Users/x/.gemini/antigravity-cli/mcp/webchat/submit_answer.json' }] }, '/w', new Map()), []);
   });
 
   test('post-answer updates during the grace window are suppressed, and nudges without messageId reset streamed text', async () => {

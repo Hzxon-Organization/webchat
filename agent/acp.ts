@@ -6,7 +6,7 @@ import pkg from '../package.json' with { type: 'json' };
 import { HARNESS_WARNING, type PermissionMode, type SessionAboutDTO, type SessionEventDTO } from '../shared/types.ts';
 import type { AcpAgent } from './acp-agents.ts';
 import { listenForAnswers } from './answer.ts';
-import { CANCELLED, cutStep, diffOf, isCredential, olderThan, planLine, SANDBOX, secretDirs, shownPath, type Harness, type Turn } from './harness.ts';
+import { CANCELLED, cutStep, diffOf, doingOf, isCredential, olderThan, planLine, SANDBOX, secretDirs, shownPath, type Harness, type Turn } from './harness.ts';
 import { Peer, RpcError } from './rpc.ts';
 import { hold, IDLE_MS, Quiet, watchdog } from './runner.ts';
 import { judge, shellPaths, toolName, type Action } from './rulebook.ts';
@@ -70,11 +70,13 @@ type ConfigOption = { id?: string; category?: string; currentValue?: unknown; op
 type Update = {
   sessionUpdate?: string;
   messageId?: string;
+  toolCallId?: string;
+  name?: string;
   kind?: Action['kind'];
   title?: string;
   status?: string;
   locations?: { path: string }[];
-  content?: { text?: string } | { type?: string; path?: string; oldText?: string | null; newText?: string }[];
+  content?: { text?: string } | { type?: string; path?: string; oldText?: string | null; newText?: string; content?: { text?: string } }[];
   entries?: { content?: string; status?: string }[];
   used?: number;
   size?: number;
@@ -126,10 +128,17 @@ export function acpAbout(update: Update): SessionAboutDTO | undefined {
   if (update.sessionUpdate === 'available_commands_update' && Array.isArray(update.availableCommands)) return { commands: update.availableCommands.map((c) => c?.name).filter((n): n is string => typeof n === 'string') };
 }
 
-const STEPS: Partial<Record<Action['kind'], SessionEventDTO['kind']>> = { read: 'read', search: 'search', execute: 'command', fetch: 'tool', other: 'tool' };
-const EDITS: ReadonlySet<string> = new Set(['edit', 'delete', 'move']);
+const STEPS: Partial<Record<Action['kind'], SessionEventDTO['kind']>> = { read: 'read', search: 'search', execute: 'command', edit: 'edit', delete: 'edit', move: 'edit', fetch: 'tool', other: 'tool' };
+// Antigravity puts this before a command's output.
+const EXITED = /^(?:Duration: .+\n)?(?:Command exited with code 0\.\n|(Command exited with code \d+\.\n))\n(?:Command output:\n)?/;
 
-export function acpSteps(update: Update, cwd: string): SessionEventDTO[] {
+const textOf = (content: Update['content']) =>
+  (Array.isArray(content) ? content : [])
+    .map((c) => (typeof c?.content?.text === 'string' ? c.content.text : ''))
+    .join('\n')
+    .trim();
+
+export function acpSteps(update: Update, cwd: string, open: Map<string, SessionEventDTO>): SessionEventDTO[] {
   const at = Date.now();
   if (update.sessionUpdate === 'plan' && Array.isArray(update.entries)) {
     return [
@@ -144,28 +153,34 @@ export function acpSteps(update: Update, cwd: string): SessionEventDTO[] {
       }),
     ];
   }
+  if (update.sessionUpdate !== 'tool_call' && update.sessionUpdate !== 'tool_call_update') return [];
   const where = Array.isArray(update.locations) && update.locations[0] && typeof update.locations[0] === 'object' && typeof update.locations[0].path === 'string' ? update.locations[0].path : undefined;
   const titleText = typeof update.title === 'string' ? update.title : '';
-  const completed = (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') && update.status === 'completed';
-  if (completed && Array.isArray(update.content)) {
-    const diffs = update.content
-      .filter((c): c is { type: 'diff'; path: string; oldText?: string | null; newText?: string } => !!c && typeof c === 'object' && c.type === 'diff' && typeof c.path === 'string')
-      .map((c) => cutStep({ kind: 'edit', title: shownPath(cwd, c.path), detail: diffOf(typeof c.oldText === 'string' ? c.oldText : '', typeof c.newText === 'string' ? c.newText : ''), at }));
-    if (diffs.length) return diffs;
-  }
+  const id = update.toolCallId ?? '';
   if (update.sessionUpdate === 'tool_call') {
-    const rawKind = update.kind ?? 'other';
-    const kind = STEPS[rawKind];
+    const kind = STEPS[update.name === 'call_mcp_tool' ? 'other' : (update.kind ?? 'other')];
     if (kind && !titleText.endsWith('submit_answer') && !(kind === 'read' && where && /[\\/]mcp[\\/]webchat[\\/](?:submit_answer\.json|instructions\.md)$/.test(where))) {
-      const title = where && (kind === 'read' || !titleText) ? shownPath(cwd, where) : titleText;
-      if (title) return [cutStep({ kind, title, at })];
+      // Hermes cuts the command in its title and starts the call's text with the whole one.
+      const command = kind === 'command' && /^\$ ([^]+)/.exec(textOf(update.content))?.[1];
+      const title = command || (where && (kind === 'read' || kind === 'edit' || !titleText) ? shownPath(cwd, where) : titleText);
+      if (title) {
+        const step = cutStep({ kind, title, at });
+        if (kind !== 'command' && kind !== 'edit') return [step];
+        open.set(id, step);
+      }
     }
   }
-  if (completed && typeof update.kind === 'string' && EDITS.has(update.kind)) {
-    const title = where ? shownPath(cwd, where) : titleText;
-    if (title) return [cutStep({ kind: 'edit', title, at })];
-  }
-  return [];
+  if (update.status !== 'completed' && update.status !== 'failed') return [];
+  const held = open.get(id);
+  open.delete(id);
+  if (held?.kind === 'command') return [cutStep({ ...held, detail: textOf(update.content).replace(EXITED, '$1') || update.status })];
+  if (update.status === 'failed') return [];
+  const diffs = (Array.isArray(update.content) ? update.content : [])
+    .filter((c): c is { type: 'diff'; path: string; oldText?: string | null; newText?: string } => !!c && typeof c === 'object' && c.type === 'diff' && typeof c.path === 'string')
+    .map((c) => cutStep({ kind: 'edit', title: shownPath(cwd, c.path), detail: diffOf(typeof c.oldText === 'string' ? c.oldText : '', typeof c.newText === 'string' ? c.newText : ''), at }));
+  if (diffs.length) return diffs;
+  const title = where ? shownPath(cwd, where) : (held?.title ?? titleText);
+  return title && (held || STEPS[update.kind ?? 'other'] === 'edit') ? [cutStep({ kind: 'edit', title, at })] : [];
 }
 
 const WORDS: Partial<Record<Action['kind'], string>> = { read: 'Reading', edit: 'Editing', delete: 'Deleting', move: 'Moving', search: 'Searching', fetch: 'Reading the web', execute: 'Running a command' };
@@ -183,10 +198,15 @@ interface Live {
   timer?: NodeJS.Timeout;
   closing?: Promise<void>;
   touch?: () => void;
-  turn?: { progress?: (sentence: string) => void; events?: Turn['events']; about?: Turn['about']; text?: Turn['text']; ask?: Turn['ask']; cwd: string; also: string[]; own?: boolean; done: boolean; last: string; writing?: { message?: string; thinking: boolean; text: string }; denied?: string; fail?: (error: Error) => void };
+  turn?: { progress?: (sentence: string) => void; events?: Turn['events']; about?: Turn['about']; text?: Turn['text']; ask?: Turn['ask']; cwd: string; also: string[]; own?: boolean; done: boolean; last: string; writing?: { message?: string; thinking: boolean; text: string }; open: Map<string, SessionEventDTO>; doing?: string; denied?: string; fail?: (error: Error) => void };
   about: SessionAboutDTO;
   options?: ConfigOption[];
 }
+
+const tell = (turn: NonNullable<Live['turn']>) => {
+  const doing = doingOf(turn.open);
+  if (doing !== turn.doing) turn.about?.({ doing: (turn.doing = doing) });
+};
 
 const holdLive = (live: Live, on: boolean) => {
   hold(live.child, on);
@@ -304,11 +324,17 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
       turn?.about?.(more);
     }
     if (!turn || turn.done) return;
-    if (turn.events) for (const step of acpSteps(update, turn.cwd)) turn.events(step);
+    if (turn.events) {
+      for (const step of acpSteps(update, turn.cwd, turn.open)) turn.events(step);
+      tell(turn);
+    }
     const thinking = update.sessionUpdate === 'agent_thought_chunk';
     const chunk = ((update.sessionUpdate === 'agent_message_chunk' || thinking) && !Array.isArray(update.content) && typeof update.content?.text === 'string' && update.content.text) || '';
     if (update.sessionUpdate === 'agent_message_chunk') turn.last = (turn.last + chunk).slice(-2000);
-    if (update.sessionUpdate === 'tool_call') turn.writing = undefined;
+    if (update.sessionUpdate === 'tool_call') {
+      if (turn.writing?.thinking) turn.text?.('', false);
+      turn.writing = undefined;
+    }
     if (chunk && turn.text) {
       if (!turn.writing || turn.writing.message !== update.messageId || turn.writing.thinking !== thinking) turn.writing = { message: update.messageId, thinking, text: '' };
       turn.writing.text += chunk;
@@ -569,7 +595,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
           lives.set(t.session, live);
         }
         holdLive(live, true);
-        const turn = (live.turn = { progress: t.progress, events: t.events, about: t.about, text: t.text, ask: t.ask, cwd: t.cwd, also: t.also ?? [], own: t.own, done: false, last: '' });
+        const turn = (live.turn = { progress: t.progress, events: t.events, about: t.about, text: t.text, ask: t.ask, cwd: t.cwd, also: t.also ?? [], own: t.own, done: false, last: '', open: new Map() });
         try {
           await configure(live, t);
           t.about?.(live.about);
@@ -579,6 +605,11 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
           await close(live);
           throw error;
         } finally {
+          if (t.events) {
+            for (const step of turn.open.values()) if (step.kind === 'command') t.events(step);
+            turn.open.clear();
+            tell(turn);
+          }
           live.turn = undefined;
           if (lives.get(t.session) === live && !live.closing) {
             holdLive(live, false);

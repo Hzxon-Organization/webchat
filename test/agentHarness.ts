@@ -6,9 +6,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { claudeDoing, claudeEvents, claudeHarness, claudeText } from '../agent/claude.ts';
+import { claudeEvents, claudeHarness, claudeText } from '../agent/claude.ts';
 import { codexHarness } from '../agent/codex.ts';
-import { partialReply, type Ask, type Harness, type Later, type Reply, type Turn } from '../agent/harness.ts';
+import { doingOf, partialReply, type Ask, type Harness, type Later, type Reply, type Turn } from '../agent/harness.ts';
 import { LIMITS, type SessionAboutDTO, type SessionEventDTO } from '../shared/types.ts';
 import { clip, draftOf, parts } from '../agent/drafts.ts';
 import { worktreeGit } from '../agent/bench.ts';
@@ -158,7 +158,7 @@ test('reads the text Claude Code writes from its partial messages: its words, th
 test('says what Claude Code runs from its start to its result, and when it thinks (D-222)', async () => {
   const line = (type: string, content: object) => JSON.stringify({ type, message: { content: [content] } });
   const open = new Map<string, SessionEventDTO>();
-  const doing = (...lines: string[]) => lines.map((l) => (claudeEvents(l, '/w', open), claudeDoing(open)));
+  const doing = (...lines: string[]) => lines.map((l) => (claudeEvents(l, '/w', open), doingOf(open)));
   assert.deepEqual(
     doing(
       line('assistant', { type: 'text', text: 'Let me test.' }),

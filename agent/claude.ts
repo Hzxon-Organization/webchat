@@ -6,11 +6,10 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { promisify } from 'node:util';
 import { LIMITS, type PermissionMode, type SessionAboutDTO, type SessionEventDTO, type TerminalSessionDTO } from '../shared/types.ts';
-import { commandName } from '../shared/command.ts';
 import { EFFORT_NAME, MODEL_NAME, SESSION_ID } from '../shared/e2ee.ts';
 import { fits } from './answer.ts';
 import { APPROVE_TOOL, openApprover, TOOL_TIMEOUT_MS, type Call } from './approve.ts';
-import { CANCELLED, cutStep, diffOf, isCredential, partialReply, olderThan, planLine, SANDBOX, secretDirs, shownPath, type Ask, type Harness, type Later, type Turn } from './harness.ts';
+import { CANCELLED, cutStep, diffOf, doingOf, isCredential, partialReply, olderThan, planLine, SANDBOX, secretDirs, shownPath, type Ask, type Harness, type Later, type Turn } from './harness.ts';
 import { line } from './plugin.ts';
 import { shellPaths, within } from './rulebook.ts';
 import { hold, IDLE_MS, keep, Quiet, watchdog, type Final } from './runner.ts';
@@ -219,11 +218,6 @@ export function claudeEvents(output: string, cwd: string, open: Map<string, Sess
     }
   }
   return steps.map(cutStep);
-}
-
-export function claudeDoing(open: Map<string, SessionEventDTO>) {
-  const step = [...open].findLast(([id]) => id !== WORDS)?.[1];
-  return step ? line(step.label ?? (step.kind === 'edit' ? `Editing ${step.title}` : `Running ${commandName(step.title)}`), LIMITS.eventTitleLength) : '';
 }
 
 export function claudeText(output: string, block: { kind?: 'thinking' | 'text' | 'answer'; json: string }): string | undefined {
@@ -575,7 +569,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
           }
           if (t.events) {
             for (const step of claudeEvents(output, live.real, open)) t.events(step);
-            tell(claudeDoing(open));
+            tell(doingOf(open));
           }
           const text = t.text && claudeText(output, block);
           const now = block.kind === 'thinking';
