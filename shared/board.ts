@@ -407,17 +407,6 @@ export const cardText = (id: string, title: string, status: string, body: string
 
 export const COPY_MARK = 'This file is a copy of the';
 
-const COPIES = {
-  decisions: {
-    name: 'Decisions',
-    how: 'a new decision as a file under `docs/decisions/`, or a change to one as `docs/decisions/D-12.md`. Find an entry by its number, such as D-021.',
-  },
-  roadmap: {
-    name: 'Roadmap',
-    how: 'a new entry as a file under `docs/roadmap/`, named by a short name such as `new-bark-banner.md`, or a change to one as `docs/roadmap/K-12.md`.',
-  },
-};
-
 const SECTIONS = ['Running', 'Ready', 'Ideas', 'Known issues', 'Open questions', 'Dropped', 'Done'];
 const BY_STATUS: Array<[RegExp, string]> = [
   [/^(running|in review|waiting)/i, 'Running'],
@@ -452,8 +441,8 @@ export function copyOf(column: Column, texts: string[]): string {
     column === 'decisions'
       ? [['', cards.filter((c) => !superseded(c))], ['Superseded', cards.filter(superseded)]]
       : SECTIONS.map((name) => [name, cards.filter((c) => headingOf(c) === name)]);
-  const { name, how } = COPIES[column];
-  const blocks = [`# ${name}`, `${COPY_MARK} ${name} column of the project's board in WebChat. The board in WebChat is the real one: change an entry there, and the owner's agent rewrites this file to match. Nobody edits this file by hand. To suggest a change from the code, a pull request proposes ${how}`];
+  const name = column === 'decisions' ? 'Decisions' : 'Roadmap';
+  const blocks = [`# ${name}`, `${COPY_MARK} ${name} column of the project's board in WebChat. The board is the real one: change an entry there, since nothing updates this file.`];
   for (const [heading, list] of sections) {
     if (!list.length) continue;
     if (heading) blocks.push(`## ${heading}`);
