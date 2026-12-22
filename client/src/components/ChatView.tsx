@@ -66,10 +66,10 @@ function keepTrayInView(tray: HTMLDivElement | null) {
   const box = tray.getBoundingClientRect();
   const list = tray.closest('.messages')!.getBoundingClientRect();
   if (box.top >= list.top) return;
-  const line = tray.parentElement!.getBoundingClientRect();
-  const gap = line.top - box.bottom;
+  const row = tray.parentElement!.getBoundingClientRect();
+  const gap = row.top - box.bottom;
   tray.style.bottom = 'auto';
-  tray.style.top = `${Math.min(line.bottom + gap, list.bottom - gap - box.height) - line.top}px`;
+  tray.style.top = `${Math.min(row.bottom + gap, list.bottom - gap - box.height) - row.top}px`;
 }
 
 const sameRun = (a: ChatMessage | undefined, b: ChatMessage | undefined) =>
@@ -504,59 +504,59 @@ const MessageRow = memo(function MessageRow({ message, meId, firstOfRun, lastOfR
             )}
           </span>
         )}
-        {tray && (
-          <div ref={keepTrayInView} className="reaction-tray" role="menu" aria-label="React or reply">
-            {QUICK_REACTIONS.map((emoji) => (
-              <button
-                key={emoji}
-                role="menuitem"
-                className={`tray-emoji ${meId !== undefined && marks?.[meId]?.emoji === emoji ? 'is-mine' : ''}`}
-                onClick={() => {
-                  onTray(null);
-                  void react(message, emoji);
-                }}
-                aria-label={`React with ${emoji}`}
-              >
-                {emoji}
-              </button>
-            ))}
-            <input
-              className="tray-any"
-              aria-label="React with another emoji"
-              placeholder="+"
-              title="Type or pick any emoji"
-              onChange={(e) => {
-                const emoji = firstEmoji(e.target.value);
-                if (!emoji) return;
+      </div>
+      {tray && (
+        <div ref={keepTrayInView} className="reaction-tray" role="menu" aria-label="React or reply">
+          {QUICK_REACTIONS.map((emoji) => (
+            <button
+              key={emoji}
+              role="menuitem"
+              className={`tray-emoji ${meId !== undefined && marks?.[meId]?.emoji === emoji ? 'is-mine' : ''}`}
+              onClick={() => {
                 onTray(null);
                 void react(message, emoji);
               }}
-            />
+              aria-label={`React with ${emoji}`}
+            >
+              {emoji}
+            </button>
+          ))}
+          <input
+            className="tray-any"
+            aria-label="React with another emoji"
+            placeholder="+"
+            title="Type or pick any emoji"
+            onChange={(e) => {
+              const emoji = firstEmoji(e.target.value);
+              if (!emoji) return;
+              onTray(null);
+              void react(message, emoji);
+            }}
+          />
+          <button
+            role="menuitem"
+            className="tray-reply"
+            onClick={() => {
+              onTray(null);
+              onReply(message);
+            }}
+          >
+            <ReplyIcon width={16} height={16} /> Reply
+          </button>
+          {copyable && (
             <button
               role="menuitem"
               className="tray-reply"
               onClick={() => {
                 onTray(null);
-                onReply(message);
+                void copyText(message.text);
               }}
             >
-              <ReplyIcon width={16} height={16} /> Reply
+              <CopyIcon width={16} height={16} /> Copy
             </button>
-            {copyable && (
-              <button
-                role="menuitem"
-                className="tray-reply"
-                onClick={() => {
-                  onTray(null);
-                  void copyText(message.text);
-                }}
-              >
-                <CopyIcon width={16} height={16} /> Copy
-              </button>
-            )}
-          </div>
-        )}
-      </div>
+          )}
+        </div>
+      )}
       {marks && <ReactionChips marks={marks} target={message} onToggle={(emoji) => void react(message, emoji)} />}
       {status === 'failed' && (
         <div className={`${styles.failed} ${mine ? styles.mine : ''}`}>
