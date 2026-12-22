@@ -20,7 +20,8 @@ const lazilyModule = '../client/src/lazily.tsx';
 const { store } = await import(clientStore);
 const { AgentAsks } = await import(agentAsks);
 const { Rail } = await import(sidebar);
-const { modelName, offered, visibleModels } = await import(harnessPicker);
+import { readEfforts } from '../shared/e2ee.ts';
+const { modelName, offered, effortsOf, ModelPicker, visibleModels } = await import(harnessPicker);
 const { noSeat, seatsOf } = await import(agentBrief);
 const { lazily } = await import(lazilyModule);
 
@@ -111,6 +112,41 @@ describe('The model and effort New chat signs, in client/src/components/HarnessP
     assert.equal(visibleModels(undefined, ['claude-opus-5-5']), undefined);
     const filtered = [{ name: 'Claude Code', models: visibleModels(models, ['claude-opus-5-6']), efforts: { '': ['low', 'medium', 'high'] } }];
     assert.deepEqual(offered(filtered, 'Claude Code', 'claude-opus-5-6', 'high'), { model: 'claude-opus-5-5', effort: 'high' });
+  });
+
+  test('models without efforts show no effort choices instead of falling back to efforts[""]', () => {
+    const claude = [
+      {
+        name: 'Claude Code',
+        models: ['claude-opus-5-6', 'claude-sonnet-5-5', 'claude-haiku-4-5-20251001'],
+        efforts: { '': ['low', 'medium', 'high'], 'claude-opus-5-6': ['low', 'medium', 'high'], 'claude-sonnet-5-5': ['low', 'medium'] },
+      },
+    ];
+    assert.deepEqual(effortsOf(claude, { harness: 'Claude Code', model: 'claude-opus-5-6' }), ['low', 'medium', 'high']);
+    assert.deepEqual(effortsOf(claude, { harness: 'Claude Code', model: 'claude-haiku-4-5-20251001' }), []);
+    assert.deepEqual(offered(claude, 'Claude Code', 'claude-haiku-4-5-20251001', 'high'), { model: 'claude-haiku-4-5-20251001', effort: undefined });
+    assert.deepEqual(effortsOf(claude, { harness: 'Claude Code', model: undefined }), ['low', 'medium', 'high']);
+
+    const explicit = readEfforts({ '': ['low', 'medium'], 'claude-haiku-4-5-20251001': [] });
+    assert.deepEqual(explicit, { '': ['low', 'medium'], 'claude-haiku-4-5-20251001': [] }, 'readEfforts keeps explicit empty effort arrays');
+    const codex = [{ name: 'Codex', models: ['claude-haiku-4-5-20251001'], efforts: explicit }];
+    assert.deepEqual(effortsOf(codex, { harness: 'Codex', model: 'claude-haiku-4-5-20251001' }), []);
+
+    const defaultOnly = [{ name: 'Codex', models: ['gpt-5-codex'], efforts: { '': ['low', 'high'] } }];
+    assert.deepEqual(effortsOf(defaultOnly, { harness: 'Codex', model: 'gpt-5-codex' }), ['low', 'high']);
+
+    const html = renderToStaticMarkup(
+      React.createElement(ModelPicker, {
+        list: claude,
+        value: { harness: 'Claude Code', model: 'claude-haiku-4-5-20251001' },
+        effort: undefined,
+        onPick: () => {},
+        onEffort: () => {},
+        onClose: () => {},
+      }),
+    );
+    assert.doesNotMatch(html, /role="radio"/);
+    assert.match(html, /Claude Code sets its own effort\./);
   });
 });
 

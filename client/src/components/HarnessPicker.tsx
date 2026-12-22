@@ -137,7 +137,10 @@ function remember(favs: Pick[], p: Pick) {
 
 export function effortsOf(list: HarnessChoice[] | undefined, p: Pick) {
   const efforts = list?.find((h) => h.name === p.harness)?.efforts;
-  return efforts?.[p.model ?? ''] ?? efforts?.[''] ?? [];
+  if (!efforts) return [];
+  if (p.model && Object.hasOwn(efforts, p.model)) return efforts[p.model] ?? [];
+  if (p.model && Object.keys(efforts).some((key) => key !== '')) return [];
+  return efforts[''] ?? [];
 }
 
 export function offered(list: HarnessChoice[] | undefined, harness: string | undefined, model?: string, effort?: string) {
