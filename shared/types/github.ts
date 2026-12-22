@@ -175,6 +175,7 @@ export interface PullDetailsDTO {
   autoMergeBy: string | null;
   mergeable: boolean;
   head: string;
+  fork: boolean;
   behind: number | null;
   queue: boolean;
   line: number | null;
@@ -183,4 +184,4 @@ export interface PullDetailsDTO {
 export const MERGE_METHODS = ['squash', 'merge', 'rebase'] as const;
 export type MergeMethod = (typeof MERGE_METHODS)[number];
 
-export type MergePullInput = { action: 'ready' } | { action: 'merge' | 'auto'; method: MergeMethod };
+export type MergePullInput = { action: 'ready' } | { action: 'merge' | 'auto'; method: MergeMethod; head: string };

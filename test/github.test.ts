@@ -36,6 +36,7 @@ interface SitePull {
   changes: string[];
   checks: 'pending' | 'done' | 'none';
   state: 'OPEN' | 'MERGED';
+  fork?: boolean;
 }
 
 const oidOf = (changes: string[]) => crypto.createHash('sha1').update(changes.join()).digest('hex');
@@ -86,7 +87,7 @@ async function startFakeGithub() {
     opened: [] as unknown[],
     mutations: [] as Array<{ field: string; variables: unknown }>,
     refuseMerge: '',
-    site: { main: ['base'], pulls: new Map<number, SitePull>() },
+    site: { main: ['base'], pulls: new Map<number, SitePull>(), beforeMerge: () => {} },
   };
 
   const toNode = (p: FakePull) => ({
@@ -158,6 +159,14 @@ async function startFakeGithub() {
       if (req.method === 'GET' && req.url === '/user') {
         return authorized ? json(200, { id: 4242, login: 'octo', name: 'Octo Cat' }) : json(401, { message: 'Bad credentials' });
       }
+      if (req.method === 'POST' && path === '/repos/acme/site/merges' && authorized) {
+        state.mutations.push({ field: 'merges', variables: body });
+        state.site.beforeMerge();
+        const site = state.site.pulls.get(Number(String(body.base).replace('change-', '')))!;
+        const parents = [{ sha: oidOf(site.changes) }, { sha: oidOf(state.site.main) }];
+        site.changes = [...state.site.main, ...site.changes.filter((c) => !state.site.main.includes(c))];
+        return json(201, { sha: oidOf(site.changes), parents });
+      }
       if (req.method === 'POST' && req.url === '/graphql') {
         if (!authorized) return json(401, { message: 'Bad credentials' });
         const query = String(body.query);
@@ -199,8 +208,7 @@ async function startFakeGithub() {
           if (site) {
             if (body.variables.head !== oidOf(site.changes)) return json(200, { data: { [field]: null }, errors: [{ message: 'Head branch was modified.' }] });
             const own = site.changes.filter((c) => !state.site.main.includes(c));
-            if (field === 'updatePullRequestBranch') site.changes = [...state.site.main, ...own];
-            else if (field === 'mergePullRequest') (state.site.main.push(...own), (site.state = 'MERGED'));
+            if (field === 'mergePullRequest') (state.site.main.push(...own), (site.state = 'MERGED'));
             return json(200, { data: { [field]: { clientMutationId: null } } });
           }
           return json(200, state.refuseMerge ? { data: { [field]: null }, errors: [{ message: state.refuseMerge }] } : { data: { [field]: { clientMutationId: null } } });
@@ -216,7 +224,7 @@ async function startFakeGithub() {
               repository: {
                 pullRequest: {
                   ...{ id: pull.id, number: body.variables.number, title: `Change ${body.variables.number}`, url: `https://github.com/acme/site/pull/${body.variables.number}`, state: pull.state },
-                  ...{ isDraft: false, body: '', createdAt: '2026-12-13T10:00:00Z', baseRefName: 'main', headRefName: `change-${body.variables.number}`, headRefOid: head, additions: 1, deletions: 0 },
+                  ...{ isDraft: false, body: '', createdAt: '2026-12-13T10:00:00Z', baseRefName: 'main', headRefName: `change-${body.variables.number}`, headRefOid: head, isCrossRepository: pull.fork ?? false, additions: 1, deletions: 0 },
                   ...{ mergeable: 'MERGEABLE', reviewDecision: null, mergeStateStatus: 'CLEAN', isMergeQueueEnabled: false, autoMergeRequest: null, author: { login: 'octo' } },
                   baseRef: { compare: { behindBy: state.site.main.filter((c) => !pull.changes.includes(c)).length, headTarget: { oid: head } } },
                   repository: { nameWithOwner: 'acme/site', squashMergeAllowed: true, mergeCommitAllowed: false, rebaseMergeAllowed: false, autoMergeAllowed: false },
@@ -988,16 +996,18 @@ describe('GitHub connector', () => {
     assert.equal((await merge({ action: 'close', method: 'squash' })).res.status, 400);
     assert.equal((await merge({ action: 'merge', method: 'octopus' })).res.status, 400);
     assert.equal((await merge({ action: 'ready', method: 'squash' })).res.status, 204);
-    assert.equal((await merge({ action: 'auto', method: 'rebase' })).res.status, 204);
+    assert.equal((await merge({ action: 'merge', method: 'squash' })).res.status, 400, 'it names the commit its viewer saw');
+    const head = 'c'.repeat(40);
+    assert.equal((await merge({ action: 'auto', method: 'rebase', head })).res.status, 204);
     assert.deepEqual(
       github.state.mutations.map((m) => [m.field, m.variables]),
       [
         ['markPullRequestReadyForReview', { id: 'PR_21' }],
-        ['enablePullRequestAutoMerge', { id: 'PR_21', method: 'REBASE' }],
+        ['enablePullRequestAutoMerge', { id: 'PR_21', method: 'REBASE', head }],
       ],
     );
     github.state.refuseMerge = 'Required status check "test" is in progress.';
-    const refused = await request<{ error: string }>('POST', '/github/merge', { body: { id: 'PR_21', action: 'merge', method: 'squash' } });
+    const refused = await request<{ error: string }>('POST', '/github/merge', { body: { id: 'PR_21', action: 'merge', method: 'squash', head } });
     assert.equal(refused.res.status, 502);
     assert.equal(refused.data.error, 'GitHub refused it: Required status check "test" is in progress.');
     github.state.refuseMerge = '';
@@ -1007,7 +1017,7 @@ describe('GitHub connector', () => {
     const { main, pulls } = github.state.site;
     pulls.set(31, { id: 'PR_31', changes: ['base', 'a'], checks: 'pending', state: 'OPEN' });
     pulls.set(32, { id: 'PR_32', changes: ['base', 'b'], checks: 'done', state: 'OPEN' });
-    const land = (repo: string, number: number, method = 'squash') => request<{ error: string }>('POST', `/github/pulls/${repo}/${number}/land`, { body: { method } });
+    const land = (repo: string, number: number, method = 'squash', head = oidOf(pulls.get(number)?.changes ?? [])) => request<{ error: string }>('POST', `/github/pulls/${repo}/${number}/land`, { body: { method, head } });
     const line = async (number: number) => (await request<PullDetailsDTO>('GET', `/github/pulls/acme/site/${number}`)).data.line;
     const mutationsBefore = github.state.mutations.length;
     assert.equal((await land('acme/site', 31, 'octopus')).status, 400);
@@ -1034,7 +1044,7 @@ describe('GitHub connector', () => {
       github.state.mutations.slice(mutationsBefore).map((m) => [m.field, m.variables]),
       [
         ['mergePullRequest', { id: 'PR_31', method: 'SQUASH', head: oidOf(['base', 'a']) }],
-        ['updatePullRequestBranch', { id: 'PR_32', head: oidOf(['base', 'b']) }],
+        ['merges', { base: 'change-32', head: 'main' }],
       ],
       'it merges exactly the head whose checks passed, with the token of whoever pressed Land',
     );
@@ -1048,6 +1058,53 @@ describe('GitHub connector', () => {
     assert.equal((await land('acme/site', 32)).status, 204);
     assert.equal((await request('DELETE', '/github/pulls/acme/site/32/land')).status, 204);
     assert.equal(await line(32), null);
+  });
+
+  test('Land merges only the commit its presser saw, or its own merge of the base into it (D-238)', async () => {
+    const { site } = github.state;
+    const add = (number: number, changes: string[], fork = false) => {
+      site.pulls.set(number, { id: `PR_${number}`, changes, checks: 'done', state: 'OPEN', fork });
+      return site.pulls.get(number)!;
+    };
+    const land = async (number: number, head: string) => (await request<{ error?: string } | undefined>('POST', `/github/pulls/acme/site/${number}/land`, { body: { method: 'squash', head } })).data?.error;
+    const why = async (number: number) => (await request<GithubDTO>('GET', '/github')).data.events.find((e) => e.kind === 'left_line' && e.number === number)?.detail;
+    const pushed = 'Someone pushed to it after you pressed Land. Look at the new commits, then press Land again.';
+    const merged = [...site.main];
+
+    const late = add(41, [...site.main, 'd']);
+    const seen = oidOf(late.changes);
+    late.changes.push('evil');
+    assert.equal(await land(41, seen), 'Someone pushed to it since you opened it. Open it again to see the new commits.');
+    assert.match((await land(41, 'main'))!, /Reload/);
+    late.changes.pop();
+    assert.equal(await land(41, seen), undefined);
+    late.changes.push('evil');
+    await instance.landPulls();
+    assert.equal(await why(41), pushed);
+
+    const raced = add(42, ['base', 'e']);
+    assert.equal(await land(42, oidOf(raced.changes)), undefined);
+    site.beforeMerge = () => void raced.changes.push('evil');
+    await instance.landPulls();
+    site.beforeMerge = () => {};
+    assert.equal(await why(42), pushed, 'a push just before the update is not taken for its own');
+
+    const updated = add(43, ['base', 'f']);
+    assert.equal(await land(43, oidOf(updated.changes)), undefined);
+    await instance.landPulls();
+    const own = [...updated.changes];
+    updated.changes = ['base', 'f'];
+    await instance.landPulls();
+    assert.equal(await why(43), undefined, 'GitHub may show the head from before the update for a moment');
+    updated.changes = [...own, 'evil'];
+    await instance.landPulls(Date.now() + 3 * 60_000);
+    assert.equal(await why(43), pushed);
+
+    const fork = add(44, ['base', 'g'], true);
+    assert.equal(await land(44, oidOf(fork.changes)), undefined);
+    await instance.landPulls();
+    assert.equal(await why(44), 'It comes from a fork and is behind main. Update its branch, then press Land again.');
+    assert.deepEqual(site.main, merged);
   });
 
   test('disconnecting deletes the token and revokes the grant on GitHub', async () => {

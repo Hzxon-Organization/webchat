@@ -161,11 +161,11 @@ export function githubQueries(sql: Sql, _helpers: Helpers) {
         return added;
       });
     },
-    joinLand: async (row: Omit<LandRow, 'joined_at' | 'head' | 'head_at' | 'updated_at'>) => {
+    joinLand: async (row: Omit<LandRow, 'joined_at' | 'head_at' | 'updated_at'>) => {
       await sql.query(
-        `INSERT INTO webchat.land_line (pull_id, repo, base, number, title, url, user_id, method, joined_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (pull_id) DO NOTHING`,
-        [row.pull_id, row.repo, row.base, row.number, row.title, row.url, row.user_id, row.method, Date.now()],
+        `INSERT INTO webchat.land_line (pull_id, repo, base, number, title, url, user_id, method, head, joined_at, head_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10) ON CONFLICT (pull_id) DO NOTHING`,
+        [row.pull_id, row.repo, row.base, row.number, row.title, row.url, row.user_id, row.method, row.head, Date.now()],
       );
     },
     leaveLand: async (pullId: string) => {

@@ -243,11 +243,11 @@ function MergeBox({ details, onDone }: { details: PullDetailsDTO; onDone: () => 
           )}
           <div className={styles.actions}>
             {waits && (
-              <button type="button" className="btn btn-primary sm" disabled={busy} onClick={() => void act(() => api.mergePull(details.id, { action: 'auto', method }))}>
+              <button type="button" className="btn btn-primary sm" disabled={busy} onClick={() => void act(() => api.mergePull(details.id, { action: 'auto', method, head: details.head }))}>
                 Merge when ready
               </button>
             )}
-            <button type="button" className={`btn ${waits ? 'btn-secondary' : 'btn-primary'} sm`} disabled={busy || details.conflicts} onClick={() => void act(() => api.mergePull(details.id, { action: 'merge', method }))}>
+            <button type="button" className={`btn ${waits ? 'btn-secondary' : 'btn-primary'} sm`} disabled={busy || details.conflicts} onClick={() => void act(() => api.mergePull(details.id, { action: 'merge', method, head: details.head }))}>
               {many ? 'Merge' : METHODS[method]}
             </button>
             {/* A base with GitHub's merge queue tests each merge on it already. */}
@@ -257,7 +257,7 @@ function MergeBox({ details, onDone }: { details: PullDetailsDTO; onDone: () => 
                 className="btn btn-secondary sm"
                 disabled={busy || details.conflicts}
                 title={`Merges it once its checks pass on the newest ${details.base}, one pull request at a time`}
-                onClick={() => void act(() => api.landPull(details.repo, details.number, method))}
+                onClick={() => void act(() => api.landPull(details.repo, details.number, method, details.head))}
               >
                 Land
               </button>
