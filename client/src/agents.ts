@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { AGENT_LEVEL, ASK_WAIT_MS, SESSION_CODE, takesSetup, type AgentRepoDTO, type PermitDTO, type RunDTO, type SessionAboutDTO, type SessionEventDTO, type UserDTO } from '../../shared/types';
+import { AGENT_LEVEL, ASK_WAIT_MS, mentions, SESSION_CODE, takesSetup, type AgentRepoDTO, type PermitDTO, type RunDTO, type SessionAboutDTO, type SessionEventDTO, type UserDTO } from '../../shared/types';
 import { formatSince } from './components/format';
 import type { Tone } from './components/PullTags';
 import type { CardKind } from '../../shared/board';
@@ -108,8 +108,7 @@ export const short = (repo: string) => repo.slice(repo.indexOf('/') + 1);
 export const ownAgents = (users: State['users'], meId: number | undefined) => Object.values(users).filter((u) => u.agentOwner === meId && !u.deleted);
 
 export function mentioned(text: string, agents: UserDTO[]) {
-  const named = (name: string) => new RegExp(`(^|[^\\w@])@${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\w)`, 'i').test(text);
-  return [...agents].sort((a, b) => b.displayName.length - a.displayName.length).find((a) => named(a.displayName));
+  return [...agents].sort((a, b) => b.displayName.length - a.displayName.length).find((a) => mentions(text, a.displayName));
 }
 
 export const ready = (seat: AgentRepoDTO) => seat.online && seat.protocol >= AGENT_LEVEL.answers;

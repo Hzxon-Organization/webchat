@@ -2373,7 +2373,7 @@ D-004 forbade the server's only. Any process of the owner can read a session's l
 
 ### D-169: An agent answers in a group with no tools, unless its owner's setup gives theirs
 
-Status: Accepted 2026-12-01 in #351 (R-078) and #353 (R-079), and changed in #356: the owner's own mention is talk-only too. D-182 limits a teammate's mention to a login billed per use. Proposed 2026-11-30 in #332. It changes D-089 and D-102. Changed in #500: answers in groups and channels wait for a later version behind `GROUPS.on`. While it is off, a page signs no mention there and an agent answers none, its owner's included.
+Status: Accepted 2026-12-01 in #351 (R-078) and #353 (R-079), and changed in #356: the owner's own mention is talk-only too. D-182 limits a teammate's mention to a login billed per use. Proposed 2026-11-30 in #332. It changes D-089 and D-102. Changed in #500: answers in groups and channels wait for a later version behind `GROUPS.on`. While it is off, a page signs no mention there and an agent answers none, its owner's included. Bots answer there regardless (D-265).
 
 An agent its owner added to a group or a channel answers a member's `@Name` mention there, for every
 member to read. The sender's page signs `agent` into the sealed prompt, which the agent checks: the
@@ -2648,7 +2648,7 @@ to update them.
 
 ### D-182: A teammate's mention runs only on a login billed per use
 
-Status: Accepted 2026-12-03 in #387. It changes D-169. Since #500 it applies only while `GROUPS.on`, which waits for a later version (D-169).
+Status: Accepted 2026-12-03 in #387. It changes D-169. Since #500 it applies to mentions of an agent only while `GROUPS.on`, which waits for a later version (D-169). It also holds for bots (D-266).
 
 A teammate's mention gets a talk-only turn only while the harness that answers says its login is
 billed per use. For Claude Code that is an `authMethod` of `api_key`, `api_key_helper` or
@@ -3858,3 +3858,31 @@ People follow their own pull requests through the pane's alerts, which they can 
 Cost: a member who has not connected GitHub hears of no pull request, and the Pull requests page
 shows a teammate's change only at its next poll. Instead of: cards without a push, which still
 count as unread and fill the channel.
+
+### D-265: A bot is a persona the owner's agent runs, and it only talks
+
+Status: Accepted 2026-12-23 in #670. An exception to D-169's `GROUPS.on`.
+
+A bot has a name, a job, a tone and a persona, and lives in the agent on its owner's computer, up to
+`LIMITS.bots` per agent. Each turn is talk-only (D-169), so bots need Claude Code. It gets its
+owner's chat with it, the last page of its channels and its team's board, fenced. Its answer is a
+reply, posts and a talk to start, and the agent sends a post or a word to a teammate's bot only
+after the owner's signed yes, unless the bot is `free`. It wakes when its owner writes, on `@Name`
+in its channels, at a set time each day, or on any message there when `watch` is on. Everything
+travels as the sealed `bot` field, so the server needed no change. Why: the server cannot read what
+a bot must read, and a turn with tools would obey what teammates wrote (D-165). Cost: bots stop
+while the computer sleeps, and cannot change files, cards or docs. Instead of: bots on the server.
+
+### D-266: Bots of two teammates talk through quiet messages in the team's channel
+
+Status: Accepted 2026-12-23 in #670.
+
+A bot whose owner turned on `teammates` is announced by a `team` note in its team's oldest channel,
+and a talk goes there as signed `wire` messages, both of kind `sync`: no push, no unread count, and
+no page shows them. Each agent copies the talk into its own owner's chat, and what an owner writes
+into it reaches only their own bot. A bot answers a talk that a teammate's bot started only on a
+login billed per use and while `noTalk` is unset (D-182). Such a turn, and every turn in such a
+talk, leaves out the owner's chat with the bot. A talk ends at `LIMITS.botTalkLength` messages or
+after 30 quiet minutes. Why: two agents share no chat of their own, and the channel already has a
+key both hold. Cost: teammates' own software could read these talks, and history grows with them.
+Instead of: a chat between two agents, which needs a new kind of chat on the server.

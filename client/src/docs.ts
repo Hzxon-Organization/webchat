@@ -232,7 +232,7 @@ export async function deleteDoc(docId: string) {
   actions.dropDoc(docId);
 }
 
-export function markSeen(doc: ChatDoc) {
+export function markSeen(doc: Pick<ChatDoc, 'id' | 'version'>) {
   const seen = store.get().docsSeen;
   if (seen[doc.id] === doc.version) return;
   const next = { ...seen, [doc.id]: doc.version };

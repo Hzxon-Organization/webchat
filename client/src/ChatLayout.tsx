@@ -23,6 +23,7 @@ const BoardView = lazily(() => import('./components/BoardView').then((m) => m.Bo
 const DocView = lazily(() => import('./components/DocView').then((m) => m.DocView), pane);
 const RenameDialog = lazily(() => import('./components/DocView').then((m) => m.RenameDialog));
 const AgentsView = lazily(() => import('./components/AgentsView').then((m) => m.AgentsView), pane);
+const BotsView = lazily(() => import('./components/BotsView').then((m) => m.BotsView), pane);
 const GithubView = lazily(() => import('./components/GithubView').then((m) => m.GithubView), pane);
 const SettingsDialog = lazily(() => import('./components/SettingsDialog').then((m) => m.SettingsDialog));
 
@@ -89,6 +90,8 @@ function ChatLayout() {
   const active = useAppState((s) => (s.activeId === null ? undefined : s.conversations[s.activeId]));
   const githubOpen = useAppState((s) => s.githubOpen);
   const agentsOpen = useAppState((s) => s.agentsOpen);
+  const botsOpen = useAppState((s) => s.botsOpen);
+  const ownSide = agentsOpen || botsOpen;
   const doc = useAppState((s) => (s.docOpen === null ? undefined : s.docs[s.docOpen]));
   const board = useAppState((s) => (s.boardOpen === null ? undefined : s.projects[s.boardOpen]));
   const reposFor = useAppState((s) => s.reposFor);
@@ -109,7 +112,7 @@ function ChatLayout() {
   useEffect(fitToVisualViewport, []);
   useEffect(followHash, []);
   useEffect(() => {
-    const timer = setTimeout(() => [AgentsView, BoardView, DocView, GithubView].forEach((view) => view.load().catch(() => undefined)), PANES_AFTER_MS);
+    const timer = setTimeout(() => [AgentsView, BoardView, BotsView, DocView, GithubView].forEach((view) => view.load().catch(() => undefined)), PANES_AFTER_MS);
     return () => clearTimeout(timer);
   }, []);
   useEffect(() => (desktopApp ? followTabs() : undefined), []);
@@ -118,13 +121,13 @@ function ChatLayout() {
 
   return (
     <div
-      className={`layout ${activeId !== null || githubOpen !== null || agentsOpen || doc || board ? 'has-active' : ''} ${agentsOpen ? 'agents-open' : ''} ${sideHidden ? 'side-hidden' : ''} ${desktopApp ? 'has-title-bar' : ''}`}
+      className={`layout ${activeId !== null || githubOpen !== null || ownSide || doc || board ? 'has-active' : ''} ${ownSide ? 'agents-open' : ''} ${sideHidden ? 'side-hidden' : ''} ${desktopApp ? 'has-title-bar' : ''}`}
       style={{ '--side-width': `${sideWidth}px` } as React.CSSProperties}
     >
       {desktopApp && <TitleBar mac={titleBar} onToggleSide={() => setSideHidden(!sideHidden)} />}
       <Rail onSettings={showSettings} />
       <div className="frame">
-        {!agentsOpen && (
+        {!ownSide && (
           <>
             <Sidebar
               onNewChat={() => setDialog({ kind: 'new-chat', mode: 'person' })}
@@ -144,6 +147,8 @@ function ChatLayout() {
           <GithubView key={githubOpen} projectId={githubOpen} />
         ) : agentsOpen ? (
           <AgentsView />
+        ) : botsOpen ? (
+          <BotsView />
         ) : doc ? (
           <DocView key={doc.id} doc={doc} />
         ) : board ? (

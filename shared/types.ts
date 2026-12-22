@@ -1,5 +1,6 @@
 export * from './types/account.js';
 export * from './types/agent.js';
+export * from './types/bots.js';
 export * from './types/chat.js';
 export * from './types/docs.js';
 export * from './types/files.js';
