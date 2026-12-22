@@ -298,6 +298,13 @@ export const BotIcon = (p: IconProps) => (
   </Icon>
 );
 
+export const FaceIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <rect x="3" y="3" width="18" height="18" rx="6" />
+    <path d="M9 9v2M15 9v2M8.5 15a5 5 0 0 0 7 0" />
+  </Icon>
+);
+
 export const ResetIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />

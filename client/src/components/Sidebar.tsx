@@ -3,6 +3,7 @@ import type { ProjectDTO } from '../../../shared/types';
 import { agentOf, proposalsWaiting, useAgentThreads } from '../agents';
 import { notificationWarning, shownWarning } from '../banner';
 import { boardDocs } from '../board';
+import { sessionUnread, useBots, waiting } from '../bots';
 import { deleteChannel, loadFirst, openConversation, previewText, signOut } from '../chat';
 import { deleteDoc } from '../docs';
 import { linkedPulls, useLinkedRepos } from '../linkedRepos';
@@ -48,6 +49,7 @@ import {
   PullRequestIcon,
   SearchIcon,
   BotIcon,
+  FaceIcon,
   Ticks,
   TrashIcon,
   UsersIcon,
@@ -120,15 +122,19 @@ const CheckMark = () => (
 export function Rail({ onSettings }: { onSettings: (section: SettingsSection) => void }) {
   const tab = useAppState((s) => s.tab);
   const agentsOpen = useAppState((s) => s.agentsOpen);
+  const botsOpen = useAppState((s) => s.botsOpen);
+  const ownSide = agentsOpen || botsOpen;
   const chatsDot = useAppState(unreadIn('chats')) > 0;
   const projectsDot = useAppState(
     (s) => unreadIn('projects')(s) > 0 || Object.values(s.docs).some((d) => updatedSince(d, s.me?.id, s.docsSeen)),
   );
   const { chats, threads } = useAgentThreads();
-  const agentsDot = chats.some((c) => c.unread > 0) || proposalsWaiting(threads) > 0;
+  const agentsDot = useAppState((s) => chats.some((c) => sessionUnread(s, c) > 0)) || proposalsWaiting(threads) > 0;
+  const bots = useBots();
+  const botsDot = waiting(bots).length > 0 || bots.bots.some((b) => b.unread > 0);
 
   const go = (place: SidebarTab) => {
-    if (agentsOpen) actions.setAgentsOpen(false);
+    if (ownSide) actions.closePanes();
     actions.setTab(place);
   };
   return (
@@ -136,14 +142,14 @@ export function Rail({ onSettings }: { onSettings: (section: SettingsSection) =>
       <RailItem
         label="Chats"
         icon={<ChatIcon />}
-        current={!agentsOpen && tab === 'chats'}
+        current={!ownSide && tab === 'chats'}
         dot={chatsDot && 'accent'}
         onClick={() => go('chats')}
       />
       <RailItem
         label="Team"
         icon={<UsersIcon />}
-        current={!agentsOpen && tab === 'projects'}
+        current={!ownSide && tab === 'projects'}
         dot={projectsDot && 'accent'}
         onClick={() => go('projects')}
       />
@@ -153,6 +159,13 @@ export function Rail({ onSettings }: { onSettings: (section: SettingsSection) =>
         current={agentsOpen}
         dot={agentsDot && 'warn'}
         onClick={() => actions.setAgentsOpen(true)}
+      />
+      <RailItem
+        label="Bots"
+        icon={<FaceIcon />}
+        current={botsOpen}
+        dot={botsDot && 'warn'}
+        onClick={() => actions.openBots(null)}
       />
       <AccountMenu className="rail-account" onSettings={onSettings} />
     </nav>

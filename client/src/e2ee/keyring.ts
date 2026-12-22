@@ -60,6 +60,7 @@ interface Opened {
   ask: MessageContent['ask'] | null;
   permit: MessageContent['permit'] | null;
   card: MessageContent['card'] | null;
+  bot: MessageContent['bot'] | null;
   file: FileDTO | null;
   security: 'encrypted' | 'plain' | 'github' | 'failed';
 }
@@ -114,6 +115,7 @@ const openedFrom = (content: MessageContent): Opened => ({
   ask: content.ask ?? null,
   permit: content.permit ?? null,
   card: content.card ?? null,
+  bot: content.bot ?? null,
   file: content.file ?? null,
   security: 'encrypted',
 });
@@ -284,7 +286,7 @@ export const keyring = {
   },
 
   async open(message: MessageDTO, conversation: ChatConversation | ConversationDTO, keysOf: KeyLookup): Promise<ChatMessage> {
-    const none = { replyTo: null, reaction: null, pull: null, github: null, run: null, prompt: null, added: null, dismissed: null, link: null, use: null, setupState: null, sessionList: null, fileList: null, workspaces: null, board: null, ask: null, permit: null, card: null, file: null };
+    const none = { replyTo: null, reaction: null, pull: null, github: null, run: null, prompt: null, added: null, dismissed: null, link: null, use: null, setupState: null, sessionList: null, fileList: null, workspaces: null, board: null, ask: null, permit: null, card: null, bot: null, file: null };
     if (message.kind === 'github') {
       const card = readGithubCard(message.body);
       return card

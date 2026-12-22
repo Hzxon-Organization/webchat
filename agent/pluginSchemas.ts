@@ -95,6 +95,33 @@ export const REPLY = {
   required: ['reply'],
 };
 
+const text = { type: 'string' };
+
+export const BOT = {
+  type: 'object',
+  properties: {
+    reply: { type: 'string', description: 'What you write to your owner, in their chat with you. Leave it empty when nothing is worth telling them.' },
+    posts: {
+      type: 'array',
+      description: 'What you post in a channel, for the whole team to read. Usually none.',
+      items: { type: 'object', properties: { channel: { type: 'string', description: 'The name of the channel.' }, text }, required: ['channel', 'text'] },
+    },
+    ask: {
+      type: 'object',
+      description: 'A talk you start with another bot, only when you need something from it.',
+      properties: { bot: { type: 'string', description: 'Its name.' }, title: { type: 'string', description: 'What the talk is about, as one short question.' }, text: { type: 'string', description: 'Your first message to it.' } },
+      required: ['bot', 'title', 'text'],
+    },
+  },
+  required: ['reply'],
+};
+
+export const LINE = {
+  type: 'object',
+  properties: { reply: { type: 'string', description: 'Your next message to the other bot.' }, done: { type: 'boolean', description: 'True when the talk has its answer and this is its last message.' } },
+  required: ['reply', 'done'],
+};
+
 export const TALK = {
   type: 'object',
   properties: { reply: { type: 'string', description: 'Your answer to the teammate, in Markdown.' } },

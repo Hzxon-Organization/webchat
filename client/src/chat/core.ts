@@ -27,6 +27,7 @@ import {
 } from '../push';
 import { keyedQueue } from '../queue';
 import { agentChats, agentOf, rememberAppAgent, threadCard, threadsOf } from '../agents';
+import { sessionUnread } from '../bots';
 import { actions, chatTitle, localEditCount, loudUnread, reloadPath, senderName, store, type State } from '../store';
 
 export const newClientId = () =>
@@ -182,7 +183,7 @@ async function applyChanges(result: Extract<SyncResponse, { changed: true }>, si
 }
 
 export function shouldAlert(message: ChatMessage, conversation: ChatConversation): boolean {
-  if (message.senderId === meId || message.kind === 'reaction' || message.kind === 'events' || message.security === 'plain') return false;
+  if (message.senderId === meId || message.kind === 'reaction' || message.kind === 'events' || message.kind === 'sync' || message.security === 'plain') return false;
   if (message.board && message.board.kind !== 'proposal') return false;
   const readUpTo = conversation.members.find((m) => m.userId === meId)?.lastReadId ?? 0;
   return message.id > alertFloor && message.id > readUpTo;
@@ -279,10 +280,9 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
       return state.urgent.length > 0 || Object.keys(state.pending).length > 0 || editing !== null;
     }),
     setReloadTarget(() => reloadPath(store.get())),
-    attention.subscribe((attentive) => {
+    attention.subscribe(() => {
       void syncNow();
-      const state = store.get();
-      if (attentive) viewedChats(state).forEach(markRead);
+      markViewed();
     }),
   );
 
@@ -433,7 +433,14 @@ export function previewText(message: ChatMessage): string {
   return previewOf(message);
 }
 
-const viewedChats = (state: State) => (state.agentsOpen ? agentChats(state).map((c) => c.id) : state.activeId === null ? [] : [state.activeId]);
+const viewedChats = (state: State) => {
+  if (state.botsOpen) return agentChats(state).flatMap((c) => (sessionUnread(state, c) ? [] : [c.id]));
+  return state.agentsOpen ? agentChats(state).map((c) => c.id) : state.activeId === null ? [] : [state.activeId];
+};
+
+const markViewed = () => {
+  if (attention.isAttentive()) viewedChats(store.get()).forEach(markRead);
+};
 
 export function onIncoming(message: ChatMessage) {
   const state = store.get();
@@ -511,6 +518,8 @@ export async function openConversation(conversationId: number) {
   }
   actions.setTab(conversation.type === 'channel' ? 'projects' : 'chats');
   const agent = agentOf(store.get(), conversation);
+  const note = agent && conversation.lastMessage?.bot;
+  if (note) return actions.openBots('bot' in note && typeof note.bot === 'string' ? note.bot : 'day');
   if (!agent) actions.setActive(conversationId);
   else actions.setAgentsOpen(true);
   await loadChat(conversationId);
@@ -533,7 +542,7 @@ export async function loadChat(conversationId: number) {
       actions.addToast({ conversationId: null, title: chatTitle(conversation), body: 'Could not load the messages. Try again.' });
     }
   }
-  if (attention.isAttentive()) markRead(conversationId);
+  markViewed();
 }
 
 const firstPages = new Map<number, Promise<void>>();
@@ -558,7 +567,7 @@ export async function loadOlder(conversationId: number, long = false) {
     const page = await Promise.all(raw.map((m) => keyring.open(m, conversation, keysOf)));
     const complete = raw.length < (long ? LIMITS.longPageSize : LIMITS.pageSize);
     actions.setHistory(conversationId, page, complete);
-    if (complete || page.some((m) => m.kind !== 'reaction')) return;
+    if (complete || page.some((m) => m.kind !== 'reaction' && m.kind !== 'sync')) return;
   }
 }
 
@@ -780,6 +789,7 @@ function unsentMessage(entry: StoredUnsent): ChatMessage {
     ask: entry.content.ask ?? null,
     permit: entry.content.permit ?? null,
     card: entry.content.card ?? null,
+    bot: entry.content.bot ?? null,
     file: entry.content.file ?? null,
     security: 'encrypted',
   };

@@ -24,11 +24,11 @@ const session = { kind: 'agents', thread: 's1' };
 const ask = { kind: 'agents', thread: null };
 
 describe('Tabs of the desktop app in client/src/tabs.ts (R-113)', () => {
-  test('a team holds its channels, docs, board and pull requests; a session holds itself, and the Ask your agent form a new one; chats are no tab', () => {
+  test('a team holds its channels, docs, board and pull requests; a session holds itself, and the Ask your agent form a new one; chats and bots are no tab', () => {
     for (const route of [general, board, { kind: 'doc', id: 'd' }, { kind: 'github', id: 1 }]) assert.equal(keyOf(route), 'team:1');
     assert.equal(keyOf(session), 'session:s1');
     assert.equal(keyOf(ask), 'session:');
-    for (const route of [null, { kind: 'chat', id: 30 }, { kind: 'chat', id: 99 }, { kind: 'board', id: 9 }, { kind: 'doc', id: 'gone' }]) {
+    for (const route of [null, { kind: 'chat', id: 30 }, { kind: 'chat', id: 99 }, { kind: 'board', id: 9 }, { kind: 'doc', id: 'gone' }, { kind: 'bots', view: 'b1' }]) {
       assert.equal(keyOf(route), null, JSON.stringify(route));
     }
   });

@@ -73,6 +73,10 @@ describe("The places' dots in client/src/components/Sidebar.tsx", () => {
       );
     store.set((s: { conversations: Record<number, object> }) => ({ ...s, conversations: { 9: { ...s.conversations[9], unread: 2 } } }));
     assert.deepEqual(dots(), ['Agents warn']);
+    const bot = (id: number, kind: string, note: object) => ({ ...message(id, AGENT, `b${id}`, {}), ask: null, kind, bot: { bot: 'b1', ...note } });
+    store.set((s: object) => ({ ...s, messages: { 9: [bot(1, 'sync', { kind: 'saved', bot: { id: 'b1' } }), bot(2, 'message', { kind: 'said', name: 'Mira' }), bot(3, 'message', { kind: 'said', name: 'Mira' })] } }));
+    assert.deepEqual(dots(), ['Bots warn'], 'what a bot wrote dots Bots alone');
+    store.set((s: object) => ({ ...s, messages: {} }));
     store.set((s: { users: object; conversations: object }) => ({
       ...s,
       users: { ...s.users, 3: { id: 3, username: 'bo', displayName: 'Bo', agentOwner: null } },

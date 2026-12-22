@@ -16,10 +16,10 @@ const HISTORY = 50;
 /**
  * The tab a view belongs to: its team's for a channel, a doc, the board or the pull requests, its own
  * for a coding-agent session or a grid of them, the New session tab for the Ask your agent form, and
- * none for a chat. A grid is a session's kind, so a session's tab turns into the grid it starts.
+ * none for a chat or the Bots page. A grid is a session's kind, so a session's tab turns into the grid it starts.
  */
 export function tabKey(s: Pick<State, 'conversations' | 'docs' | 'projects'>, route: Route | null): string | null {
-  if (!route) return null;
+  if (!route || route.kind === 'bots') return null;
   if (route.kind === 'agents') return `session:${route.grid ? `grid:${route.grid.id}` : (route.thread ?? '')}`;
   const project =
     route.kind === 'board' || route.kind === 'github'

@@ -54,6 +54,17 @@ const summaryAsk = ({ harness, own }: Handover) =>
 
 const handoverBrief = (summary: string) => `Your owner handed this session over to you from another session, with this summary of it. Go on from it.\n\n${summary.trim()}`;
 
+export async function saidIn(client: AgentClient, chat: number, { before, after = 0, own }: { before?: number; after?: number; own: boolean }) {
+  const page = await client.request<MessageDTO[]>('GET', `/conversations/${chat}/messages${before ? `?before=${before}` : ''}`);
+  const opened = await Promise.all(page.filter((m) => m.kind === 'message' && (own || m.senderId !== client.id) && m.id > after).map((m) => client.open(m)));
+  return opened.flatMap(({ content, security, senderId }) => {
+    if (security !== 'encrypted' || !content?.text) return [];
+    const sender = client.users.get(senderId!);
+    const name = sender?.displayName ?? 'Someone';
+    return [`${sender?.agentOwner != null && content.bot?.kind === 'post' ? `${content.bot.name} (${name})` : name}: ${content.text}`];
+  });
+}
+
 export class Conversations {
   private list: Conversation[] = [];
   private readonly turns = new Map<string, { chain: Promise<void>; stops: Set<AbortController> }>();
@@ -241,9 +252,7 @@ export class Conversations {
   }
 
   private async inChat(conversation: Conversation, mention: number, header: string, words: string, own = false) {
-    const page = await this.client.request<MessageDTO[]>('GET', `/conversations/${conversation.chat}/messages?before=${mention}`);
-    const opened = await Promise.all(page.filter((m) => m.kind === 'message' && (own || m.senderId !== this.client.id) && m.id > (conversation.read ?? 0)).map((m) => this.client.open(m)));
-    const said = opened.flatMap(({ content, security, senderId }) => (security === 'encrypted' && content?.text ? [`${this.client.users.get(senderId!)?.displayName ?? 'Someone'}: ${content.text}`] : []));
+    const said = await saidIn(this.client, conversation.chat, { before: mention, after: conversation.read, own });
     return [...(said.length ? [fence('What the chat said before', said), ''] : []), header, '', words].join('\n');
   }
 
