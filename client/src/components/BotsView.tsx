@@ -265,7 +265,7 @@ function Day({ bots, now }: { bots: Bots; now: number }) {
   const blocked = useAppState((s) => bots.bots.map((b) => blockedBy(s.users[b.agent])).find(Boolean));
   return (
     <>
-      <Head title="Last 24 hours" note={bots.bots.length ? `${awake} awake, ${bots.bots.length - awake} asleep` : undefined} />
+      <Head title="Last 24 hours" note={bots.bots.length && !blocked ? `${awake} awake, ${bots.bots.length - awake} asleep` : undefined} />
       {bots.bots.length === 0 ? (
         bots.loading ? (
           <p className={styles.quiet} role="status">Loading your bots…</p>
