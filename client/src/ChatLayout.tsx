@@ -25,6 +25,9 @@ const RenameDialog = lazily(() => import('./components/DocView').then((m) => m.R
 const AgentsView = lazily(() => import('./components/AgentsView').then((m) => m.AgentsView), pane);
 const GithubView = lazily(() => import('./components/GithubView').then((m) => m.GithubView), pane);
 const SettingsDialog = lazily(() => import('./components/SettingsDialog').then((m) => m.SettingsDialog));
+
+const PANES_AFTER_MS = 1500;
+
 export default function SignedIn() {
   return (
     <>
@@ -105,6 +108,10 @@ function ChatLayout() {
 
   useEffect(fitToVisualViewport, []);
   useEffect(followHash, []);
+  useEffect(() => {
+    const timer = setTimeout(() => [AgentsView, BoardView, DocView, GithubView].forEach((view) => view.load().catch(() => undefined)), PANES_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, []);
   useEffect(() => (desktopApp ? followTabs() : undefined), []);
   const runs = useAppState(runSignature);
   useEffect(() => void followRuns().catch(() => undefined), [runs]);

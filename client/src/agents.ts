@@ -312,6 +312,25 @@ export function useAgentChats() {
 
 export const proposalsWaiting = (threads: Thread[]) => openProposals(threads).length;
 
+const THREADS_KEPT_MS = 60_000;
+const threadCache = new WeakMap<ChatMessage[], { from: unknown[]; at: number; threads: Thread[] }>();
+
+function chatThreads(s: Pick<State, 'users' | 'me' | 'messages' | 'pending'>, chats: ChatConversation[]) {
+  const me = s.me;
+  if (!me) return [];
+  return chats.flatMap((chat) => {
+    const agentId = agentOf(s, chat)!.id;
+    const messages = s.messages[chat.id];
+    if (!messages) return [];
+    const from = [me.id, agentId, s.pending];
+    const known = threadCache.get(messages);
+    if (known && Date.now() - known.at < THREADS_KEPT_MS && from.every((v, i) => v === known.from[i])) return known.threads;
+    const threads = threadsOf(messages, me.id, agentId, s.pending);
+    threadCache.set(messages, { from, at: Date.now(), threads });
+    return threads;
+  });
+}
+
 export function useAgentThreads() {
   const chats = useAgentChats();
   const users = useAppState((s) => s.users);
@@ -319,15 +338,23 @@ export function useAgentThreads() {
   const messages = useAppState((s) => s.messages);
   const pending = useAppState((s) => s.pending);
   return useMemo(() => {
-    const threads = me ? chats.flatMap((chat) => threadsOf(messages[chat.id] ?? [], me.id, agentOf({ users, me }, chat)!.id, pending)) : [];
+    const threads = chatThreads({ users, me, messages, pending }, chats);
     return { chats, threads: threads.sort((a, b) => b.last - a.last) };
   }, [chats, users, me, messages, pending]);
 }
 
-export const runSignature = (state: State) =>
-  agentChats(state)
-    .flatMap((c) => (state.messages[c.id] ?? []).filter((m) => m.run).map((m) => `${m.id}:${m.run!.kind}`))
-    .join();
+let runs: { from: unknown[]; signature: string } | undefined;
+
+export function runSignature(state: State) {
+  const from = [state.users, state.me, state.conversations, state.messages];
+  if (!runs || from.some((v, i) => v !== runs!.from[i])) {
+    const signature = agentChats(state)
+      .flatMap((c) => (state.messages[c.id] ?? []).filter((m) => m.run).map((m) => `${m.id}:${m.run!.kind}`))
+      .join();
+    runs = { from, signature };
+  }
+  return runs.signature;
+}
 
 export const folderName = (folder: string) => folder.split(/[\\/]/).filter(Boolean).pop() ?? folder;
 
@@ -400,8 +427,7 @@ function codesOf(s: CodeState) {
     return prefixes.get(home)!;
   };
   const rank = (t: Thread) => (t.messages[0]!.id > 0 ? t.messages[0]!.id : Infinity);
-  const threads = chats
-    .flatMap((c) => threadsOf(s.messages[c.id] ?? [], me.id, agentOf(s, c)!.id, s.pending))
+  const threads = chatThreads(s, chats)
     .filter((t) => t.kind !== 'proposal')
     .sort((a, b) => rank(a) - rank(b) || a.messages[0]!.createdAt - b.messages[0]!.createdAt);
   const homes = threads.map((t) => homeOf(threadProject(t, s.docs, s.conversations), t.workspace, teams, folders));

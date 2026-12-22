@@ -4,13 +4,20 @@ import { chatSpans } from '../chatText';
 
 const DAY = 24 * 3600_000;
 
-function startOfDay(ts: number): number {
+export function startOfDay(ts: number): number {
   const d = new Date(ts);
   d.setHours(0, 0, 0, 0);
   return d.getTime();
 }
 
-export const formatTime = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+let clock: { zone: number; format: Intl.DateTimeFormat } | undefined;
+
+// A formatter costs far more to make than to use, and keeps the time zone it was made in.
+export function formatTime(ts: number) {
+  const zone = new Date().getTimezoneOffset();
+  if (clock?.zone !== zone) clock = { zone, format: new Intl.DateTimeFormat([], { hour: '2-digit', minute: '2-digit' }) };
+  return clock.format.format(ts);
+}
 
 export const formatSince = (ts: number) => (startOfDay(ts) === startOfDay(Date.now()) ? formatTime(ts) : new Date(ts).toLocaleDateString());
 

@@ -36,6 +36,36 @@ describe('A check-in answer in client/src/store.ts, against changes this page ma
   });
 });
 
+describe('What a check-in leaves alone in client/src/store.ts (D-259)', () => {
+  beforeEach(() => actions.reset());
+  const message = (id: number, clientId = `c${id}`) => ({ id, conversationId: 7, senderId: 1, kind: 'message', clientId, text: `Text ${id}` });
+  const ids = () => store.get().messages[7].map((m: { id: number }) => m.id);
+
+  test('an answer that repeats what the page has keeps the same objects, and a changed chat alone is new', () => {
+    const answer = (title: string) => actions.applySync([{ id: 1 }], [project(3)], [chat(7), { ...chat(8), title }], [message(5)], [], localEditCount());
+    actions.bootstrap({ me: { id: 1 }, users: [], projects: [], conversations: [chat(7)], docs: [], docsSeen: {} });
+    actions.setHistory(7, [message(4)], true);
+    answer('Old');
+    const before = store.get();
+    answer('Old');
+    for (const field of ['users', 'projects', 'conversations', 'messages', 'docs', 'pending']) assert.equal(store.get()[field], before[field], field);
+    answer('New');
+    assert.equal(store.get().conversations[7], before.conversations[7]);
+    assert.equal(store.get().conversations[8].title, 'New');
+  });
+
+  test('messages stand by id with the unsent ones last, two of one moment included, and a sent one takes its place', () => {
+    actions.setHistory(7, [message(4), message(9)], false);
+    actions.addSending(message(-100, 'a'));
+    actions.addSending(message(-100, 'b'));
+    actions.setHistory(7, [message(2), message(3)], true);
+    assert.deepEqual(ids(), [2, 3, 4, 9, -100, -100]);
+    actions.addMessage(message(12, 'a'), false);
+    assert.deepEqual(ids(), [2, 3, 4, 9, 12, -100]);
+    assert.equal(store.get().messages[7].at(-1).clientId, 'b');
+  });
+});
+
 describe('The address a reload after a deploy opens, in client/src/store.ts (D-040, K-60)', () => {
   beforeEach(() => actions.reset());
 
