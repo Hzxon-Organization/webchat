@@ -50,6 +50,7 @@ const FROZEN_MIGRATIONS = [
   '2b0ce64120df0d3687ae664d929bd802bd6d7e20f977816a0e99e7a425fbd3f5',
   '04feb91c0e65a5ce71ddaaaf42c836f7e4b6ca3e024b5897e0f9c3ecba3a1aac',
   '66cd731ef4903264160a34482564c4c7eba426ff222da935590c61dd15b86c1c',
+  '988fc0f11f5420d70dabb9a3f1b9cc8c5d199278d9c381fae2c0456078d90276',
 ];
 
 const changed = (value: unknown) =>

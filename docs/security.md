@@ -60,9 +60,9 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   back the newer one does the same, so signing them would not stop it (D-172).
   Reordering an owner's messages to their agent could also change which of two sessions keeps a
   code they both took, or the codes of sessions from before codes were sealed (D-246).
-- **Which GitHub repositories a project links, and the cards from GitHub in its channels.** The
-  server writes those cards, so they are not end-to-end encrypted, and a changed server could fake
-  them. Their links lead only to github.com. A card someone shares by hand is encrypted.
+- **Which GitHub repositories a project links, and older cards from GitHub in its channels.** The
+  server wrote those cards until D-264, so they are not end-to-end encrypted, and a changed server
+  could fake them. Their links lead only to github.com. A card someone shares by hand is encrypted.
 - **A pull request's description, comments, checks and files, when you open its details.** The
   server loads them from GitHub with your token and passes them to your page. It keeps none of it,
   but it sees it, and it learns which pull request you opened (R-096).

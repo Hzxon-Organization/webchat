@@ -154,23 +154,13 @@ const chooseOnGithub = (projectId: number) => location.assign(`/api/github/app/l
 
 export function ProjectReposDialog({ projectId, onClose }: { projectId: number; onClose: () => void }) {
   const project = useAppState((s) => s.projects[projectId]);
-  const conversations = useAppState((s) => s.conversations);
   const users = useAppState((s) => s.users);
   const meId = useAppState((s) => s.me?.id);
   const [view, setView] = useState<ProjectReposDTO | null>(null);
   const [repoId, setRepoId] = useState(0);
-  const [picked, setPicked] = useState(0);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const channels = useMemo(
-    () =>
-      Object.values(conversations)
-        .filter((c) => c.projectId === projectId)
-        .sort((a, b) => a.id - b.id),
-    [conversations, projectId],
-  );
-  const channelId = picked || channels[0]?.id || 0;
   const choices = view?.choices ?? [];
   const choiceId = choices.some((c) => c.repoId === repoId) ? repoId : (choices[0]?.repoId ?? 0);
 
@@ -192,17 +182,11 @@ export function ProjectReposDialog({ projectId, onClose }: { projectId: number; 
 
   if (!project) return null;
   const isOwner = project.ownerId === meId;
-  const channelName = (id: number) => `#${conversations[id]?.title ?? 'channel'}`;
   return (
     <Dialog title={`Repositories in ${project.name}`} onClose={onClose}>
       <p className={styles.note}>
-        When someone opens a pull request in a linked repository, WebChat posts it into the channel as a card. It posts
-        again when the pull request is ready for review, merged or closed. GitHub sends these, so nobody has to connect
+        The team’s Pull requests page shows pull requests from the repositories linked here, to members who connected
         GitHub.
-      </p>
-      <p className={styles.note}>
-        Everyone in the team sees each card, even without access to the repository. The server writes the cards, so
-        they are not end-to-end encrypted.
       </p>
       <List isFlush>
         {view?.repos.map((linked) => (
@@ -214,7 +198,6 @@ export function ProjectReposDialog({ projectId, onClose }: { projectId: number; 
               </span>
             }
             label={linked.repo}
-            description={`Into ${channelName(linked.conversationId)}`}
             endContent={
               isOwner && (
                 <button
@@ -249,8 +232,7 @@ export function ProjectReposDialog({ projectId, onClose }: { projectId: number; 
           className={styles.form}
           onSubmit={(e) => {
             e.preventDefault();
-            if (choiceId && channelId)
-              void run(() => api.linkRepo(projectId, { repoId: choiceId, conversationId: channelId }));
+            if (choiceId) void run(() => api.linkRepo(projectId, { repoId: choiceId }));
           }}
         >
           <Select
@@ -259,14 +241,8 @@ export function ProjectReposDialog({ projectId, onClose }: { projectId: number; 
             onChange={(v) => setRepoId(Number(v))}
             options={choices.map((c) => ({ value: String(c.repoId), label: c.repo }))}
           />
-          <Select
-            label="Post into"
-            value={String(channelId)}
-            onChange={(v) => setPicked(Number(v))}
-            options={channels.map((c) => ({ value: String(c.id), label: `#${c.title}` }))}
-          />
           {error && <Banner status="error" title={error} />}
-          <button type="submit" className="btn btn-primary" disabled={busy || !choiceId || !channelId} aria-busy={busy}>
+          <button type="submit" className="btn btn-primary" disabled={busy || !choiceId} aria-busy={busy}>
             Link repository
           </button>
           <button type="button" className="btn btn-secondary" onClick={() => installOnGithub(projectId)}>

@@ -6,21 +6,6 @@ step 3 of "How to work here" in AGENTS.md says (D-163). Finished items are rows 
 
 ## Running
 
-### K-131: The PR board lags behind a pull request's card
-
-Status: Running. Found on 2026-12-08 by the owner.
-
-When a pull request opens, goes ready, merges or closes, the GitHub App's webhook puts a card in
-the channel at once (D-050), and a card's run tells its owner when it opens, merges or closes its
-draft. The Pull requests page still shows the old state until its own timer polls again, up to a
-minute in a visible tab and three in a hidden one (D-034). People who see the news and open the page
-get confused, or wait.
-
-Done when a page that receives a new GitHub card, or a run's report that its draft opened, merged,
-closed or was reverted, refreshes its pull requests at once, the way the refresh button does. Other
-changes, such as reviews and checks on a repository no team links, still wait for the timer.
-
-
 ## Ready
 
 ### R-014: Cards for pasted pull request links
@@ -216,9 +201,10 @@ Why: `reachableRepos` in `server/githubApp.ts` grants every repository that
 `GET /user/installations/{id}/repositories` lists. GitHub lists every repository there that the
 person can read, and the code ignores each one's `permissions`. D-050 says only someone who can
 install the app can link. So a read-only member of an organization that installed the app can link
-one of its private repositories to their own team, whose members are outside the organization. Each
-pull request then posts its title, author and reviewers into that channel. The link stays after its
-maker loses access on GitHub. Only uninstalling the app, or taking the repository off it, ends it.
+one of its private repositories to their own team, whose members are outside the organization. They
+then see the repository's name, but no pull request their own GitHub account cannot read (D-264).
+The link stays after its maker loses access on GitHub. Only uninstalling the app, or taking the
+repository off it, ends it.
 
 Scope: keep only listed repositories whose `permissions` say `admin` or `maintain`. Either check
 links again, or say in docs/security.md that a link outlives its maker's access.

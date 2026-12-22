@@ -102,8 +102,7 @@ export function projectsRoutes(router: Router, { db, push, githubApp, config, sw
     if (!grant) {
       throw new HttpError(409, 'Choose the repository on GitHub again, then link it within half an hour.', 'no_grant');
     }
-    const result = await db.linkProjectRepo(projectId, grant, positiveInt(req.body?.conversationId, 'conversationId'), me.id);
-    if (result === 'no_channel') throw new HttpError(400, 'Pick a channel of this team.');
+    const result = await db.linkProjectRepo(projectId, grant, me.id);
     if (result === 'too_many') {
       throw new HttpError(409, `A team links at most ${LIMITS.reposPerProject} repositories.`, 'too_many_repos');
     }

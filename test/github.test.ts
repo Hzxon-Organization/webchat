@@ -10,8 +10,6 @@ import { newSessionToken } from '../server/auth.ts';
 import type { Config } from '../server/config.ts';
 import { comparePulls } from '../server/github.ts';
 import type {
-  BootstrapDTO,
-  GithubCardDTO,
   BranchChoiceDTO,
   PullDetailsDTO,
   GithubDTO,
@@ -669,12 +667,12 @@ describe('GitHub connector', () => {
   });
 
   test('a project’s repository the token cannot see is left out of the All view, not the whole poll', async () => {
-    const { projectId, generalId } = await addProject('Thesis', [userId]);
+    const { projectId } = await addProject('Thesis', [userId]);
     for (const [repoId, repo] of [[9101, 'acme/secret'], [9102, 'classroom/hw2']] as const) {
       await instance.sql.query(
-        `INSERT INTO webchat.project_repos (project_id, repo, conversation_id, added_at, repo_id, installation_id)
-         VALUES ($1, $2, $3, $4, $5, 77)`,
-        [projectId, repo, generalId, Date.now(), repoId],
+        `INSERT INTO webchat.project_repos (project_id, repo, added_at, repo_id, installation_id)
+         VALUES ($1, $2, $3, $4, 77)`,
+        [projectId, repo, Date.now(), repoId],
       );
     }
     github.state.unseen = ['acme/secret'];
@@ -693,11 +691,11 @@ describe('GitHub connector', () => {
   });
 
   test('an All search that times out keeps the last All list, and the other lists still update', async () => {
-    const { projectId, generalId } = await addProject('Agents', [userId]);
+    const { projectId } = await addProject('Agents', [userId]);
     await instance.sql.query(
-      `INSERT INTO webchat.project_repos (project_id, repo, conversation_id, added_at, repo_id, installation_id)
-       VALUES ($1, 'acme/busy', $2, $3, 9103, 77)`,
-      [projectId, generalId, Date.now()],
+      `INSERT INTO webchat.project_repos (project_id, repo, added_at, repo_id, installation_id)
+       VALUES ($1, 'acme/busy', $2, 9103, 77)`,
+      [projectId, Date.now()],
     );
     github.state.team = [{ id: 'PR_busy_4', number: 4, title: 'Speed up CI', author: 'alice', repo: 'acme/busy' }];
     await pollDue();
@@ -749,31 +747,6 @@ describe('GitHub connector', () => {
     return res.status;
   }
 
-  const appRepo = { id: 9001, full_name: 'Acme/App' };
-  const pullEvent = (action: string, pull: Record<string, unknown> = {}, repository: object = appRepo) => ({
-    action,
-    pull_request: {
-      number: 12,
-      title: 'Add sign-up page',
-      draft: false,
-      merged: false,
-      user: { login: 'octo' },
-      merged_by: null,
-      requested_reviewers: [{ login: 'eve-gh' }],
-      requested_teams: [{ slug: 'designers' }],
-      assignees: [{ login: 'octo' }],
-      ...pull,
-    },
-    repository,
-    sender: { login: 'octo' },
-    installation: { id: 77 },
-  });
-
-  const githubCards = async () =>
-    (await instance.sql.query<{ body: string }>("SELECT body FROM webchat.messages WHERE kind = 'github' ORDER BY id")).map(
-      (row) => JSON.parse(row.body) as GithubCardDTO,
-    );
-
   test('only a project’s owner starts linking, through the GitHub App’s own sign-in', async () => {
     eve = await addUser('eve', 'Eve');
     finn = await addUser('finn', 'Finn');
@@ -822,120 +795,64 @@ describe('GitHub connector', () => {
     assert.deepEqual(eveView.data.choices, [], 'only the owner gets choices');
     assert.equal((await request('GET', reposPath(), { headers: { cookie: finn.cookie } })).status, 404, 'outsiders see nothing');
 
-    const general = capstone.generalId;
     const asEve = await request<{ code?: string }>('POST', reposPath(), {
       headers: { cookie: eve.cookie },
-      body: { repoId: 9001, conversationId: general },
+      body: { repoId: 9001 },
     });
     assert.deepEqual([asEve.status, asEve.data.code], [403, 'not_owner']);
-    const unseen = await request<{ code?: string }>('POST', reposPath(), { body: { repoId: 1234, conversationId: general } });
+    const unseen = await request<{ code?: string }>('POST', reposPath(), { body: { repoId: 1234 } });
     assert.deepEqual([unseen.status, unseen.data.code], [409, 'no_grant'], 'not one the owner did not show GitHub they reach');
-    assert.equal((await request('POST', reposPath(), { body: { repoId: 9001, conversationId: 999_999 } })).status, 400);
 
-    const linked = await request<ProjectReposDTO>('POST', reposPath(), { body: { repoId: 9001, conversationId: general } });
+    const linked = await request<ProjectReposDTO>('POST', reposPath(), { body: { repoId: 9001 } });
     assert.equal(linked.status, 200);
-    assert.deepEqual(linked.data.repos.map((r) => [r.repoId, r.repo, r.conversationId, r.addedBy]), [[9001, 'Acme/App', general, userId]]);
+    assert.deepEqual(linked.data.repos.map((r) => [r.repoId, r.repo, r.addedBy]), [[9001, 'Acme/App', userId]]);
     assert.deepEqual(linked.data.choices.map((c) => c.repoId), [9002]);
   });
 
-  test('a signed webhook posts a card into the linked channel, and pushes it to every member', async () => {
+  test('a pull request’s webhook posts nothing and pushes nothing, and a renamed repository keeps its link', async () => {
     const evePhone = makeSubscription(`http://${pushService.host}/eve-phone`);
     assert.equal((await request('POST', '/push/subscribe', { headers: { cookie: eve.cookie }, body: evePhone.json })).status, 204);
     pushService.received.length = 0;
-
-    assert.equal(await webhook('pull_request', pullEvent('opened')), 202);
-    const { data } = await request<MessageDTO[]>('GET', `/conversations/${capstone.generalId}/messages`, { headers: { cookie: eve.cookie } });
-    const card = data.at(-1)!;
-    assert.deepEqual([card.kind, card.senderId, card.envelope, card.clientId], ['github', null, null, null]);
-    assert.deepEqual(JSON.parse(card.body), {
-      event: 'opened',
-      pull: {
-        repo: 'Acme/App',
-        number: 12,
-        title: 'Add sign-up page',
-        url: 'https://github.com/Acme/App/pull/12',
-        draft: false,
-        review: null,
-        checks: null,
-        conflicts: false,
-        reviewers: ['eve-gh'],
-        assignees: ['octo'],
-      },
-      author: 'octo',
-      actor: null,
+    const opened = (full_name: string) => ({
+      action: 'opened',
+      pull_request: { number: 12, title: 'Add sign-up page', user: { login: 'octo' } },
+      repository: { id: 9001, full_name },
+      installation: { id: 77 },
     });
-    for (const member of [cookie, eve.cookie]) {
-      const boot = await request<BootstrapDTO>('GET', '/bootstrap', { headers: { cookie: member } });
-      const general = boot.data.conversations.find((c) => c.id === capstone.generalId)!;
-      assert.deepEqual([general.unread, general.lastMessage?.id], [1, card.id], 'it counts as unread for everyone, like a message');
-    }
+    const linked = async () => (await request<ProjectReposDTO>('GET', reposPath())).data.repos.map((r) => r.repo);
+
+    assert.equal(await webhook('pull_request', opened('acme/forged'), { secret: 'not-the-secret' }), 401);
+    assert.deepEqual(await linked(), ['Acme/App']);
+    const delivery = crypto.randomUUID();
+    assert.equal(await webhook('pull_request', opened('acme/webapp'), { delivery }), 202);
+    assert.equal(await webhook('pull_request', opened('acme/late'), { delivery }), 202);
+    assert.deepEqual(await linked(), ['acme/webapp'], 'a delivery sent again changes nothing');
 
     await backgroundDone();
-    const forEve = pushService.received.flatMap((body) => {
-      try {
-        return [evePhone.decrypt(body)];
-      } catch {
-        return [];
-      }
-    });
-    assert.equal(forEve.length, 1);
-    assert.deepEqual(
-      [forEve[0]!.kind, forEve[0]!.title, forEve[0]!.body, forEve[0]!.senderId, forEve[0]!.conversationId, forEve[0]!.messageId],
-      ['message', '#general · Capstone', 'GitHub: octo opened a pull request: Add sign-up page (Acme/App#12)', null, capstone.generalId, card.id],
-    );
-  });
-
-  test('a delivery sent again posts once; a bad signature, an unlinked repository or a quiet action posts nothing', async () => {
-    const before = (await githubCards()).length;
-    const delivery = crypto.randomUUID();
-    assert.equal(await webhook('pull_request', pullEvent('ready_for_review', { number: 13 }), { delivery }), 202);
-    assert.equal(await webhook('pull_request', pullEvent('ready_for_review', { number: 13 }), { delivery }), 202);
-    assert.equal(await webhook('pull_request', pullEvent('opened'), { secret: 'not-the-secret' }), 401);
-    assert.equal(await webhook('pull_request', pullEvent('opened', {}, { id: 5555, full_name: 'acme/other' })), 202);
-    for (const quiet of ['synchronize', 'edited', 'labeled', 'review_requested', 'converted_to_draft']) {
-      assert.equal(await webhook('pull_request', pullEvent(quiet)), 202);
-    }
-    const cards = await githubCards();
-    assert.equal(cards.length, before + 1);
-    assert.deepEqual([cards.at(-1)!.event, cards.at(-1)!.actor, cards.at(-1)!.pull.number], ['ready', 'octo', 13]);
-  });
-
-  test('a merge names who merged it, and a renamed repository keeps its link', async () => {
-    const renamed = { id: 9001, full_name: 'acme/webapp' };
-    await webhook('pull_request', {
-      ...pullEvent('closed', { merged: true, merged_by: { login: 'eve-gh' } }, renamed),
-      sender: { login: 'hubot' },
-    });
-    await webhook('pull_request', pullEvent('closed', { number: 13 }, renamed));
-    const [merged, closed] = (await githubCards()).slice(-2);
-    assert.deepEqual([merged!.event, merged!.actor, merged!.pull.repo], ['merged', 'eve-gh', 'acme/webapp']);
-    assert.deepEqual([closed!.event, closed!.actor], ['closed', 'octo']);
-    assert.deepEqual((await request<ProjectReposDTO>('GET', reposPath())).data.repos.map((r) => r.repo), ['acme/webapp']);
+    const { data } = await request<MessageDTO[]>('GET', `/conversations/${capstone.generalId}/messages`, { headers: { cookie: eve.cookie } });
+    assert.deepEqual(data, []);
+    assert.equal(pushService.received.length, 0);
   });
 
   test('the owner unlinks, and taking the app off a repository or uninstalling it unlinks too', async () => {
-    const general = capstone.generalId;
-    await request('POST', reposPath(), { body: { repoId: 9002, conversationId: general } });
+    await request('POST', reposPath(), { body: { repoId: 9002 } });
     assert.equal((await request('DELETE', `${reposPath()}/9002`, { headers: { cookie: eve.cookie } })).status, 403);
     const unlinked = await request<ProjectReposDTO>('DELETE', `${reposPath()}/9002`);
     assert.deepEqual(unlinked.data.repos.map((r) => r.repoId), [9001]);
 
-    await request('POST', reposPath(), { body: { repoId: 9002, conversationId: general } });
+    await request('POST', reposPath(), { body: { repoId: 9002 } });
     await webhook('installation_repositories', { action: 'removed', installation: { id: 77 }, repositories_removed: [{ id: 9002 }] });
     const afterRemoval = (await request<ProjectReposDTO>('GET', reposPath())).data;
     assert.deepEqual([afterRemoval.repos.map((r) => r.repoId), afterRemoval.choices.map((c) => c.repoId)], [[9001], []]);
 
     await webhook('installation', { action: 'deleted', installation: { id: 77 } });
     assert.deepEqual((await request<ProjectReposDTO>('GET', reposPath())).data.repos, []);
-    const before = (await githubCards()).length;
-    await webhook('pull_request', pullEvent('opened', { number: 14 }));
-    assert.equal((await githubCards()).length, before, 'nothing links the repository any more');
   });
 
   test('a choice expires, and linking needs a new sign-in to the app', async () => {
     await signInToApp();
     await instance.sql.query('UPDATE webchat.github_app_grants SET expires_at = 0');
-    const stale = await request<{ code?: string }>('POST', reposPath(), { body: { repoId: 9001, conversationId: capstone.generalId } });
+    const stale = await request<{ code?: string }>('POST', reposPath(), { body: { repoId: 9001 } });
     assert.deepEqual([stale.status, stale.data.code], [409, 'no_grant']);
     assert.deepEqual((await request<ProjectReposDTO>('GET', reposPath())).data.choices, []);
   });

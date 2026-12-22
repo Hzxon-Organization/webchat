@@ -1,5 +1,4 @@
 import crypto from 'node:crypto';
-import { LIMITS, type GithubCardDTO, type MessageDTO, type PullCardDTO, type PullEvent } from '../shared/types.js';
 import { safeEqual } from './auth.js';
 import type { Config } from './config.js';
 import type { Db, GithubRepoGrant } from './db.js';
@@ -8,59 +7,11 @@ import { GithubError, REST_API_VERSION } from './github.js';
 const MAX_INSTALLATIONS = 20;
 const REPOS_PER_INSTALLATION = 100;
 
-export interface PullRequestWebhook {
-  action?: string;
-  pull_request?: {
-    number?: number;
-    title?: string;
-    draft?: boolean;
-    merged?: boolean;
-    user?: { login?: string } | null;
-    merged_by?: { login?: string } | null;
-    requested_reviewers?: Array<{ login?: string } | null> | null;
-    assignees?: Array<{ login?: string } | null> | null;
-  };
-  repository?: { id?: number; full_name?: string };
-  sender?: { login?: string } | null;
-}
-
-interface InstallationWebhook {
+interface Webhook {
   action?: string;
   installation?: { id?: number };
+  repository?: { id?: number; full_name?: string };
   repositories_removed?: Array<{ id?: number }>;
-}
-
-const CARD_EVENTS: Record<string, PullEvent> = {
-  opened: 'opened',
-  ready_for_review: 'ready',
-  reopened: 'reopened',
-  closed: 'closed',
-};
-
-const loginsOf = (list: Array<{ login?: string } | null> | null | undefined) =>
-  (list ?? []).flatMap((p) => (typeof p?.login === 'string' ? [p.login] : [])).slice(0, LIMITS.pullPeople);
-
-export function cardFromWebhook(payload: PullRequestWebhook): { repoId: number; card: GithubCardDTO } | null {
-  const { pull_request: pr, repository: repo, action = '' } = payload;
-  if (!pr || !Object.hasOwn(CARD_EVENTS, action) || typeof pr.number !== 'number') return null;
-  if (typeof repo?.id !== 'number' || typeof repo.full_name !== 'string') return null;
-  const event: PullEvent = action === 'closed' && pr.merged ? 'merged' : CARD_EVENTS[action]!;
-  const pull: PullCardDTO = {
-    repo: repo.full_name,
-    number: pr.number,
-    title: String(pr.title ?? '').slice(0, LIMITS.pullTitleLength),
-    url: `https://github.com/${repo.full_name}/pull/${pr.number}`,
-    draft: pr.draft === true,
-    // The webhook says nothing of checks, reviews or conflicts.
-    review: null,
-    checks: null,
-    conflicts: false,
-    reviewers: loginsOf(pr.requested_reviewers),
-    assignees: loginsOf(pr.assignees),
-  };
-  const sender = payload.sender?.login ?? null;
-  const actor = event === 'opened' ? null : event === 'merged' ? (pr.merged_by?.login ?? sender) : sender;
-  return { repoId: repo.id, card: { event, pull, author: pr.user?.login ?? null, actor } };
 }
 
 function readLinkCookie(cookie: string | undefined) {
@@ -128,20 +79,13 @@ export function createGithubApp(db: Db, config: Config) {
     if (res && !res.ok && res.status !== 404) config.logger.warn(`Could not revoke a GitHub App token (${res.status}).`);
   }
 
-  async function postCard(payload: PullRequestWebhook): Promise<MessageDTO[]> {
-    const found = cardFromWebhook(payload);
-    if (!found) return [];
-    const channels = await db.githubChannelsFor(found.repoId, found.card.pull.repo);
-    const body = JSON.stringify(found.card);
-    const cards: MessageDTO[] = [];
-    for (const conversationId of channels) cards.push(await db.insertGithubCard(conversationId, body));
-    return cards;
-  }
-
-  async function handle(event: string | undefined, payload: unknown): Promise<MessageDTO[]> {
-    if (event === 'pull_request') return postCard(payload as PullRequestWebhook);
-    const { action, installation, repositories_removed: removed } = payload as InstallationWebhook;
-    if (typeof installation?.id !== 'number') return [];
+  async function handle(event: string | undefined, payload: unknown) {
+    const { action, installation, repository, repositories_removed: removed } = payload as Webhook;
+    // Every pull request event carries the repository's current name, so a renamed one keeps its link.
+    if (event === 'pull_request' && typeof repository?.id === 'number' && typeof repository.full_name === 'string') {
+      await db.renameGithubRepo(repository.id, repository.full_name);
+    }
+    if (typeof installation?.id !== 'number') return;
     if (event === 'installation' && (action === 'deleted' || action === 'suspend')) await db.dropGithubInstallation(installation.id);
     if (event === 'installation_repositories' && action === 'removed') {
       await db.dropGithubInstallation(
@@ -149,7 +93,6 @@ export function createGithubApp(db: Db, config: Config) {
         (removed ?? []).flatMap((r) => (typeof r.id === 'number' ? [r.id] : [])),
       );
     }
-    return [];
   }
 
   return {
@@ -211,19 +154,20 @@ export function createGithubApp(db: Db, config: Config) {
     async receive(
       headers: { signature: string | undefined; event: string | undefined; delivery: string | undefined },
       body: Buffer,
-    ): Promise<MessageDTO[] | null> {
+    ): Promise<boolean> {
       const expected = `sha256=${crypto.createHmac('sha256', webhookSecret!).update(body).digest('hex')}`;
-      if (!headers.signature || !safeEqual(headers.signature, expected)) return null;
+      if (!headers.signature || !safeEqual(headers.signature, expected)) return false;
       let payload: unknown;
       try {
         payload = JSON.parse(body.toString('utf8'));
       } catch {
-        return [];
+        return true;
       }
       const delivery = headers.delivery?.slice(0, 100);
-      if (delivery && !(await db.claimGithubDelivery(delivery))) return [];
+      if (delivery && !(await db.claimGithubDelivery(delivery))) return true;
       try {
-        return await handle(headers.event, payload);
+        await handle(headers.event, payload);
+        return true;
       } catch (error) {
         if (delivery) await db.releaseGithubDelivery(delivery);
         throw error;

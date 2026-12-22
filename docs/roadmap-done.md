@@ -126,6 +126,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-128: Pairing's last step says the agent is starting until its first check-in, then connected | #532 |
 | K-129: A disabled Send fades to the same 0.45 in a channel and in the agents' box, so an empty box never looks pressable (D-159) | #526 |
 | K-130: The desktop title bar names the open agent session, through the breadcrumb's `threadTitle` | #529 |
+| K-131: The Pull requests page refreshes at once when a run reports that its draft opened, merged, closed or was reverted. The refresh on a GitHub card ended with the cards (D-264) | #545 |
 | K-132: `test/keep.test.ts` turns git's auto maintenance off, so no detached repack writes into its folder while the test removes it | #553 |
 | K-133: A run's report reaches its owner whole, in the pane and on the chat's run card, in as many messages as it takes, and a message box keeps a text that is too long and says so instead of cutting it (D-223) | #554 |
 | K-149: `checks` runs every test that loads the agent's code a second time on Electron as Node, the Node a packaged desktop app gives its agent (D-224) | #568 |

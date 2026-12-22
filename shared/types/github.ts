@@ -53,7 +53,6 @@ export interface GithubCardDTO {
 export interface ProjectRepoDTO {
   repoId: number;
   repo: string;
-  conversationId: number;
   addedBy: number | null;
   addedAt: number;
 }
@@ -71,7 +70,6 @@ export interface ProjectReposDTO {
 
 export interface LinkRepoInput {
   repoId: number;
-  conversationId: number;
 }
 
 export interface PullListsDTO {
