@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import type { UserDTO } from '../../../shared/types';
-import { unlock } from '../e2ee/account';
+import { loadChatCode } from '../api';
 import { Field } from '../ui/Field';
 import styles from './Auth.module.css';
 import { LockIcon } from './icons';
@@ -27,6 +27,7 @@ export function UnlockScreen({
     }
     setBusy(true);
     try {
+      const { unlock } = await loadChatCode();
       await unlock(me, password);
       onUnlocked();
     } catch (err) {

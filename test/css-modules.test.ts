@@ -27,3 +27,24 @@ test('A settle row keeps its height in the scrolling sidebar', () => {
   const css = modules.find((m) => m.name.endsWith('Agents.module.css'))!.css;
   assert.match(css, /\.settleRow \{[^}]*flex-shrink: 0;/, 'a row that clips its swipe may otherwise shrink to nothing on a phone');
 });
+
+test('The link under the sign-in form reads at 4.5:1 on the page, in every theme and accent', () => {
+  const auth = modules.find((m) => m.name.endsWith('Auth.module.css'))!.css;
+  const link = /\.switch button \{[^}]*?\scolor: var\((--[\w-]+)\)/.exec(auth)![1]!;
+  const base = fs.readFileSync('client/src/styles/base.css', 'utf8');
+  const luminance = (hex: string) =>
+    [0.2126, 0.7152, 0.0722].reduce((sum, weight, i) => {
+      const c = parseInt(hex.slice(i * 2, i * 2 + 2), 16) / 255;
+      return sum + weight * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    }, 0);
+  const valuesOf = (name: string) =>
+    [...base.matchAll(new RegExp(`([^{}]+)\\{[^{}]*\\s${name}: #(\\w{6});`, 'g'))].map(([, selector, hex]) => ({ dark: selector!.includes("'dark'"), light: luminance(hex!) }));
+  const pages = valuesOf('--bg');
+  const links = valuesOf(link);
+  assert.deepEqual([pages.length, links.length], [2, 10]);
+  for (const { dark, light } of links) {
+    const page = pages.find((p) => p.dark === dark)!.light;
+    const ratio = (Math.max(light, page) + 0.05) / (Math.min(light, page) + 0.05);
+    assert.ok(ratio >= 4.5, `${link} has ${ratio.toFixed(2)}:1`);
+  }
+});

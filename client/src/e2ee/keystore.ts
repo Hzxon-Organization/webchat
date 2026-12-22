@@ -63,8 +63,6 @@ const set = (key: string, value: unknown) => run<IDBValidKey>('readwrite', (s) =
 const remove = (key: string) => run<undefined>('readwrite', (s) => s.delete(key));
 
 export const keystore = {
-  open: () => void database().catch(() => undefined),
-
   getIdentity: () => get<StoredIdentity>('identity'),
   setIdentity: (value: StoredIdentity) => set('identity', value),
 

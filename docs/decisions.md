@@ -2632,7 +2632,7 @@ bundle added outside `assets`, or after the server starts, goes out uncompressed
 
 ### D-181: Screens use CSS Modules on D-083's variables, with no component library
 
-Status: Accepted 2026-12-03 in #388 (R-083). Supersedes D-129.
+Status: Accepted 2026-12-03 in #388 (R-083). Supersedes D-129. Changed in #652: the chat code loads later too (D-260).
 
 A screen's styles live in a `.module.css` file next to it, inside `@layer app` with `styles.css`,
 and name colors only through D-083's variables. Shared controls live in `client/src/ui/`, and
@@ -3338,7 +3338,7 @@ the same size and 0.1 s slower at each launch in turns; LZFSE and zlib (`tar --h
 
 ### D-230: The page's first check-in and key database start with its code
 
-Status: Accepted 2026-12-11 in #568 (R-109). It adds to D-224.
+Status: Accepted 2026-12-11 in #568 (R-109). It adds to D-224. Changed in #652: the chat code starts loading here too (D-260).
 
 `client/src/main.tsx` sends the first check-in and opens the key database as the page's code starts,
 ahead of the first draw. `api.bootstrap` hands that answer to its first ask only, which stays at
@@ -3789,3 +3789,18 @@ from 138 to 34 ms and a message sent from 368 to 96 ms. Cost: up to 8 more reque
 one per chat the pointer crosses, and 60 kB of code a visit may not use. Instead of:
 `content-visibility` on rows, 56 ms a key; the newest rows drawn first, which made a session finish
 100 ms later.
+
+### D-260: The sign-in page loads no chat code, and nothing blocks its first draw
+
+Status: Accepted 2026-12-22 in #652. It changes D-181 and D-230.
+
+`loadChatCode` in `client/src/api.ts` loads the store, the key ring and the check-ins. `main.tsx` calls
+it at once on a device that holds an account's keys. Without keys, `App.tsx` first waits for the
+first check-in, and a visitor with no session gets the sign-in form, which loads it as they type.
+The build preloads the entry and its style sheet, and `main.tsx` draws once the sheet is on. The page
+asks `GET /api/bootstrap?page`, which answers 204 without a session cookie; without `page` it stays a
+401, on which an agent signs in again. Why: PageSpeed marked the entry's unused code, the style
+sheet and the 401 red. A first visit loads 93.4 kB brotli, down from 111.9 kB, and a signed-in launch takes
+as long as before. Cost: a sign-in form left open over a deploy asks for a reload, and React's own
+unused 30 KiB stays red on a phone. Instead of: a sign-in page drawn on the server, which needs a
+second build and flashes light in dark mode.

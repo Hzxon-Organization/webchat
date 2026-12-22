@@ -1,4 +1,5 @@
 export { openDocs, setEditing, syncNow, dismissUrgent, startChat, loadDraft, saveDraft, tooLong, refreshPushState, previewText, markRead, openConversation, loadChat, loadFirst, loadOlder, loadSteps, startDirectChat, startGroupChat, withChatKey, sendMessage, sendFile, uploadSealed, discardMessage, retryMessage, react, sessionExpired, deleteAccount, signOut, currentLookup, quoteOf } from './chat/core';
 export { requestRun, askFix, askClone, askAgent, answerPermit, askSetup, askSessions, askFiles, answerAsk, makeProject, pickFolder, tellAgent, noteAdded, noteDismissed, noteSettled, noteLink, noteUse, sendCardNote, cancelRun, removeAgent, pairingKeys, connectAgent, replaceAgent, sharePull, trustKeys, verifyKeys } from './chat/agent';
 export { createProject, createChannel, addProjectMembers, removeProjectMember, addGroupMembers, removeGroupMember, leaveProject, setMuted, leaveGroup, handOverProject, handOverGroup, deleteProject, deleteChannel, deleteGroup } from './chat/members';
+export { register, signIn, unlock } from './e2ee/account';
 export type { StartResult } from './chat/core';

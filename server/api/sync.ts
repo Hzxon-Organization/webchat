@@ -1,10 +1,16 @@
 import type { Router } from 'express';
 import { toUserDTO } from '../db.js';
 import { MAX_AGENT_LEVEL, type BootstrapDTO, type SyncRequest, type SyncResponse } from '../../shared/types.js';
-import { MAX_ID, checkedInRepos, currentUser } from './helpers.js';
+import { parseCookies, SESSION_COOKIE } from '../auth.js';
+import { MAX_ID, checkedInRepos, currentUser, queryOf } from './helpers.js';
 import type { Context } from './context.js';
 
 export function syncRoutes(router: Router, { db, requireAuth, markDeliveredFrom }: Context) {
+  router.get('/bootstrap', (req, res, next) => {
+    if (queryOf(req).has('page') && !parseCookies(req.headers.cookie)[SESSION_COOKIE]) return res.status(204).end();
+    next();
+  });
+
   router.get('/bootstrap', requireAuth, async (_req, res) => {
     const me = currentUser(res);
     const stamp = await db.stamp(me.id);
