@@ -2592,7 +2592,7 @@ so its button says to use that agent's. A page could open folder windows the own
 
 ### D-178: A coding agent drives a test copy of the desktop app over DevTools
 
-Status: Accepted 2026-12-02. It adds to D-168.
+Status: Accepted 2026-12-02. It adds to D-168. Changed 2026-12-23 in #669: a test copy opens behind the other windows.
 
 An unpackaged app opens Chromium's DevTools on 127.0.0.1 at `WEBCHAT_DESKTOP_DEBUG_PORT`, and
 chrome-devtools-mcp 1.13.0, the version package.json pins, connects with `--browserUrl`. A test
@@ -2601,6 +2601,8 @@ copy keeps its own data folder, `WebChat Dev`, or the one `--user-data-dir` name
 Why: a coding agent could not see or click the app, so Add folder went untested in Electron (R-082).
 Cost: DevTools has no password, so any program of the owner can read the test copy's chats while it
 runs. Only test accounts belong in it, with its own `WEBCHAT_AGENT_HOME`.
+With the port set, the window opens behind every other app's and skips the splash (D-250), which
+gets no frames there. The owner works on the same screen, and the app took their focus.
 
 ### D-179: On macOS, closing the desktop app's window hides it
 

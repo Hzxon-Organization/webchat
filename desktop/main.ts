@@ -13,6 +13,9 @@ const origin = appOrigin(process.env.WEBCHAT_DESKTOP_URL, app.isPackaged);
 if (!app.isPackaged && !app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', path.join(app.getPath('appData'), 'WebChat Dev'));
 const port = debugPort(process.env.WEBCHAT_DESKTOP_DEBUG_PORT, app.isPackaged);
 if (port) app.commandLine.appendSwitch('remote-debugging-port', port);
+// macOS activates a regular app at launch when the app that started it is in front.
+const quiet = port && process.platform === 'darwin';
+if (quiet) app.setActivationPolicy('accessory');
 const home = process.env.WEBCHAT_AGENT_HOME ?? path.join(os.homedir(), '.webchat');
 const repo = path.join(app.getAppPath(), '..');
 const socket = () => process.env.WEBCHAT_SOCKET ?? agentSocket(home);
@@ -61,7 +64,7 @@ function open(shown = true) {
   rung = false;
   const window = (main = new BrowserWindow({
     ...screen.getPrimaryDisplay().workArea,
-    show: shown,
+    show: shown && !port,
     minWidth: 800,
     minHeight: 560,
     ...(process.platform === 'darwin' && { titleBarStyle: 'hidden' as const, trafficLightPosition: { x: 16, y: 14 } }),
@@ -122,8 +125,15 @@ function open(shown = true) {
   void window.loadURL(placeFor(place, origin)).catch(() => undefined);
   if (shown) {
     stay();
-    splash(window);
+    if (port) showBehind(window);
+    else splash(window);
   } else wait();
+}
+
+function showBehind(window: BrowserWindow) {
+  window.showInactive();
+  // On macOS blur() also orders the window behind every other app's.
+  window.blur();
 }
 
 function splash(window: BrowserWindow) {
@@ -194,6 +204,7 @@ const first = app.requestSingleInstanceLock();
 if (!first) app.quit();
 const show = () => (main ? main.show() : open());
 app.on('second-instance', () => {
+  if (port && main) return showBehind(main);
   if (main?.isMinimized()) main.restore();
   show();
   main?.focus();
@@ -287,6 +298,8 @@ app.on('will-quit', () => {
 if (first) void app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_contents, permission, grant, details) => grant(mayUse(permission, details.requestingUrl, origin)));
   session.defaultSession.setPermissionCheckHandler((_contents, permission, requestingOrigin) => mayUse(permission, requestingOrigin, origin));
+  // An accessory app's window opens over another app's full screen.
+  if (quiet) app.setActivationPolicy('regular');
   open();
   await new Promise<void>((resolve) => main!.webContents.once('did-stop-loading', () => resolve()));
   channel.open();
