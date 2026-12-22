@@ -2276,7 +2276,7 @@ other's session. Cost: a switch loses what the summary leaves out.
 
 ### D-163: WebChat's own roadmap and decisions live in this repository
 
-Status: Accepted 2026-11-30. D-191 removes the board's copy for every project. Changed in #579 (K-158): the Done table has its own file (D-237). Changed in #PENDING: a board run writes its decisions here.
+Status: Accepted 2026-11-30. D-191 removes the board's copy for every project. Changed in #579 (K-158): the Done table has its own file (D-237). Changed in #660: a board run writes its decisions here.
 
 This changes D-117 for this repository only. The owner works on WebChat with one coding agent, so
 `docs/roadmap.md` and `docs/decisions.md` are the source of truth, edited by hand in the pull
