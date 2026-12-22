@@ -122,6 +122,10 @@ share the scratch directory.
 
 Rules that hold throughout:
 
+- Never take the owner's focus while you test: they work on the same screen. Open the web app in a
+  headless browser or in your own app's browser panel, never in a window that comes to the front.
+  Start the desktop app with `WEBCHAT_DESKTOP_DEBUG_PORT`, which keeps it behind the other windows
+  (D-178).
 - Write commit messages as Conventional Commits. The subject has at most 50 characters, capitalizes
   the first word after the type, uses the imperative and has no final period. The body explains what
   changed and why, wrapped at 72 characters. Never add AI attribution, such as a `Co-Authored-By`
