@@ -20,6 +20,7 @@ export const LIMITS = {
   pullPeople: 10,
   reposPerProject: 10,
   pageSize: 50,
+  longPageSize: 200,
   teammateAsksPerHour: 5,
   docTitleLength: 120,
   docSectionLength: 10_000,

@@ -669,13 +669,23 @@ function readDraft(raw: Record<string, unknown> | undefined): CardDraftDTO | und
   return card && doc && section && seen ? { ...draft, replaces: { card, doc, section, seen } } : undefined;
 }
 
+function readHiddenModels(raw: unknown): Record<string, string[]> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
+  const entries = Object.entries(raw as Record<string, unknown>)
+    .slice(0, LIMITS.harnesses)
+    .flatMap(([name, list]) => (short(name, LIMITS.harnessFieldLength) && Array.isArray(list) ? [[name, list.filter((m): m is string => typeof m === 'string' && MODEL_NAME.test(m)).slice(0, 20)] as const] : []))
+    .filter(([, list]) => list.length);
+  return entries.length ? Object.fromEntries(entries) : undefined;
+}
+
 function readChoice(raw: unknown): SetupChoice | undefined {
-  const choice = raw as { claudeMd?: unknown; skills?: unknown; noAttribution?: unknown; linked?: unknown; off?: unknown; noPlan?: unknown; own?: unknown; noTalk?: unknown; groupOwn?: unknown } | null | undefined;
+  const choice = raw as { claudeMd?: unknown; skills?: unknown; noAttribution?: unknown; linked?: unknown; off?: unknown; noPlan?: unknown; own?: unknown; noTalk?: unknown; groupOwn?: unknown; hiddenModels?: unknown } | null | undefined;
   if (typeof choice?.claudeMd !== 'boolean' || typeof choice.noAttribution !== 'boolean' || !Array.isArray(choice.skills)) return;
   const skills = choice.skills.filter((s): s is string => typeof s === 'string' && SKILL_NAME.test(s)).slice(0, LIMITS.setupSkills);
   const names = (list: unknown) => (Array.isArray(list) ? list.filter((n): n is string => !!short(n, LIMITS.harnessFieldLength)).slice(0, LIMITS.harnesses) : undefined);
   const [linked, off, own] = [names(choice.linked), names(choice.off), names(choice.own)];
-  return { claudeMd: choice.claudeMd, skills, noAttribution: choice.noAttribution, ...(linked && { linked }), ...(off && { off }), ...(typeof choice.noPlan === 'boolean' && { noPlan: choice.noPlan }), ...(own && { own }), ...(choice.noTalk === true && { noTalk: true }), ...(choice.groupOwn === true && { groupOwn: true }) };
+  const hiddenModels = readHiddenModels(choice.hiddenModels);
+  return { claudeMd: choice.claudeMd, skills, noAttribution: choice.noAttribution, ...(linked && { linked }), ...(off && { off }), ...(typeof choice.noPlan === 'boolean' && { noPlan: choice.noPlan }), ...(own && { own }), ...(choice.noTalk === true && { noTalk: true }), ...(choice.groupOwn === true && { groupOwn: true }), ...(hiddenModels && { hiddenModels }) };
 }
 
 function readHarnesses(raw: unknown): HarnessState[] | undefined {

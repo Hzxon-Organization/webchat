@@ -1833,12 +1833,12 @@ Cost: a dismissal has no undo; the owner runs `webchat-agent card` again for a n
 Status: Accepted 2026-11-18 in #283. Changed in #412: a proposal comes only from `webchat-agent card` (D-191).
 
 A chat with one of the user's own agents loads its first page as before, and once the page's
-other first loads are done, the rest of its history, page by page, until the server has no
-older rows. A proposal draft waits on the board until its owner adds or dismisses it, however
-many runs and reports came after it (R-047).
+other first loads are done, the rest of its history, 200 rows to a page (D-259), until the
+server has no older rows. A proposal draft waits on the board until its owner adds or dismisses
+it, however many runs and reports came after it (R-047).
 Other chats keep loading one page at a time, on the user's scroll.
 
-Cost: each page load makes one request per 50 messages of an agent chat, and decrypts them all.
+Cost: each page load makes one request per 200 messages of an agent chat, and decrypts them all.
 An agent chat that grows for months makes the first minute of each load slower. A request that
 fails stops the paging until the next load.
 
@@ -2632,7 +2632,7 @@ bundle added outside `assets`, or after the server starts, goes out uncompressed
 
 ### D-181: Screens use CSS Modules on D-083's variables, with no component library
 
-Status: Accepted 2026-12-03 in #388 (R-083). Supersedes D-129. Changed in #652: the chat code loads later too (D-259).
+Status: Accepted 2026-12-03 in #388 (R-083). Supersedes D-129. Changed in #652: the chat code loads later too (D-260).
 
 A screen's styles live in a `.module.css` file next to it, inside `@layer app` with `styles.css`,
 and name colors only through D-083's variables. Shared controls live in `client/src/ui/`, and
@@ -3338,7 +3338,7 @@ the same size and 0.1 s slower at each launch in turns; LZFSE and zlib (`tar --h
 
 ### D-230: The page's first check-in and key database start with its code
 
-Status: Accepted 2026-12-11 in #568 (R-109). It adds to D-224. Changed in #652: the chat code starts loading here too (D-259).
+Status: Accepted 2026-12-11 in #568 (R-109). It adds to D-224. Changed in #652: the chat code starts loading here too (D-260).
 
 `client/src/main.tsx` sends the first check-in and opens the key database as the page's code starts,
 ahead of the first draw. `api.bootstrap` hands that answer to its first ask only, which stays at
@@ -3774,7 +3774,23 @@ window shows the focused pane alone. Why: the owner watches several sessions at 
 threads render on every check-in, and a pane of about 575 × 427 px shows only a session's end.
 Instead of: each pane in a tab of its own, which would make a focus change jump between tabs.
 
-### D-259: The sign-in page loads no chat code, and nothing blocks its first draw
+### D-259: A page of messages opens in a worker, and an unchanged row is not drawn again
+
+Status: Accepted 2026-12-22 in #651. It changes D-133.
+
+More than 25 messages at once are checked and decrypted in up to four copies of `unseal.worker.ts`,
+25 or more each, which end after 10 idle seconds; fewer, or those of one that fails, open on the
+page. A check-in keeps the objects it repeats, and a chat's rows are `memo`. A chat opened again
+draws its newest 50 messages. Once the agents' history is in, the page loads the first page of the 8
+newest chats, or of a chat the pointer reaches, and 1.5 s after the layout shows, the other panes'
+code. Why: Chromium checks a signature on the page's thread, 0.15 ms each, and each message drew
+every row. In a chat of 1,000 messages, in Chrome at a quarter of an M1's speed, a key typed went
+from 138 to 34 ms and a message sent from 368 to 96 ms. Cost: up to 8 more requests at each load,
+one per chat the pointer crosses, and 60 kB of code a visit may not use. Instead of:
+`content-visibility` on rows, 56 ms a key; the newest rows drawn first, which made a session finish
+100 ms later.
+
+### D-260: The sign-in page loads no chat code, and nothing blocks its first draw
 
 Status: Accepted 2026-12-22 in #652. It changes D-181 and D-230.
 

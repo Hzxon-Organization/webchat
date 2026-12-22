@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from 'react';
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import type { QuotedMessage } from '../../../shared/e2ee';
 import { githubCardEvent } from '../../../shared/github';
 import { FILE_EXTENSIONS, FILE_TYPE_LIST, GROUPS, isPhotoType, LIMITS, RUN_PICKUP_MS, type CardNoteDTO, type FileDTO, type GithubCardDTO, type PullCardDTO, type PullEvent, type RunReport, type RunRequest, type UserDTO } from '../../../shared/types';
@@ -10,13 +11,13 @@ import { cancelRun, discardMessage, loadDraft, loadOlder, quoteOf, react, retryM
 import { downloadFile, formatSize, isExpired, openFile, prepareFile, RefusedFileError, type Attachment } from '../files';
 import { reducedMotion } from '../appearance';
 import type { ChatConversation, ChatMessage } from '../e2ee/keyring';
-import { actions, chatTitle, otherMemberId, senderName, store, useAppState, type MessageReactions, type State } from '../store';
+import { actions, chatTitle, otherMemberId, senderName, store, useAppState, type MessageReactions, type PendingStatus, type State } from '../store';
 import { Banner } from '../ui/Banner';
 import { IconButton } from '../ui/IconButton';
 import { JumpToNewest, useFollow } from '../ui/JumpToNewest';
 import { Menu, MenuItem } from '../ui/Menu';
 import { Avatar, nameColor } from './Avatar';
-import { chatText, dayLabel, formatTime, presenceText } from './format';
+import { chatText, dayLabel, formatTime, presenceText, startOfDay } from './format';
 import styles from './ChatView.module.css';
 import {
   AlertIcon,
@@ -260,6 +261,9 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
     }
     return { reports, shown: filter ? shown.filter((m) => m.text.toLowerCase().includes(filter)) : shown };
   }, [messages, byId, filter]);
+  const [hidden, setHidden] = useState(() => Math.max(0, shown.length - LIMITS.pageSize));
+  const drawn = filter ? shown : shown.slice(hidden);
+  const more = !complete || hidden > 0;
 
   useEffect(() => {
     if (trayFor === null) return;
@@ -270,7 +274,8 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
     return () => window.removeEventListener('keydown', onKey);
   }, [trayFor]);
 
-  function jumpTo(id: number) {
+  const jumpTo = useCallback((id: number) => {
+    if (!document.getElementById(`message-${id}`)) flushSync(() => setHidden(0));
     const el = document.getElementById(`message-${id}`);
     if (!el) return;
     el.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
@@ -278,12 +283,7 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
     clearTimeout(flashTimer.current);
     setFlashId(id);
     flashTimer.current = window.setTimeout(() => setFlashId(null), 1600);
-  }
-
-  function onBubbleClick(event: MouseEvent, id: number) {
-    if ((event.target as Element).closest('a, button') || !window.getSelection()?.isCollapsed) return;
-    setTrayFor((current) => (touchOnly() && current !== id ? id : null));
-  }
+  }, []);
 
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -294,7 +294,7 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
     } else if (stick.current || messages.at(-1)?.senderId === meId) {
       el.scrollTop = el.scrollHeight;
     }
-  }, [messages, reactions, meId]);
+  }, [messages, reactions, meId, hidden]);
 
   useEffect(() => {
     const el = scroller.current;
@@ -310,6 +310,10 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
     const el = scroller.current;
     if (!el) return;
     restoreFrom.current = el.scrollHeight - el.scrollTop;
+    if (hidden) {
+      setHidden(Math.max(0, hidden - LIMITS.pageSize));
+      return;
+    }
     setLoadingOlder(true);
     try {
       await loadOlder(conversation.id);
@@ -327,7 +331,7 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
       }}
     >
       {/* It heads every chat, as the design draws it, and opens the security codes. */}
-      {(complete || !conversation.keyId) && (
+      {(!more || !conversation.keyId) && (
         <button className={`encryption-notice ${conversation.keyId ? '' : 'is-unencrypted'}`} onClick={onShowCodes}>
           <LockIcon width={14} height={14} />
           {conversation.keyId
@@ -335,7 +339,7 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
             : 'Messages you send here will be end-to-end encrypted. Earlier ones were sent before encryption.'}
         </button>
       )}
-      {loaded && !complete && (
+      {loaded && more && (
         <button type="button" className={`btn btn-ghost ${styles.older}`} onClick={() => void showOlder()} disabled={loadingOlder}>
           Show earlier messages
         </button>
@@ -346,165 +350,33 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
       {messages.length === 0 && complete && (
         <p className={styles.empty}>No messages yet. Say hello.</p>
       )}
-      {shown.map((message, i) => {
-        const previous = shown[i - 1];
-        const newDay = !previous || dayLabel(previous.createdAt) !== dayLabel(message.createdAt);
+      {drawn.map((message, i) => {
+        const previous = drawn[i - 1];
+        const newDay = !previous || startOfDay(previous.createdAt) !== startOfDay(message.createdAt);
         const mine = message.senderId === meId;
         const firstOfRun = !sameRun(previous, message);
-        const lastOfRun = !sameRun(message, shown[i + 1]);
-        const status = message.clientId ? pending[message.clientId] : undefined;
-        const canAct = message.id > 0 && message.security !== 'failed';
-        const copyable = !message.file && message.text !== '';
-        const marks = reactions[message.id];
-        const rowClass = [
-          'bubble-row',
-          mine ? 'mine' : 'theirs',
-          firstOfRun ? 'first' : '',
-          trayFor === message.id ? 'is-selected' : '',
-          flashId === message.id ? 'is-flash' : '',
-        ].join(' ');
+        const lastOfRun = !sameRun(message, drawn[i + 1]);
         return (
           <Fragment key={message.clientId ?? message.id}>
             {newDay && <div className="day-pill">{dayLabel(message.createdAt)}</div>}
-            <div className={rowClass} id={message.id > 0 ? `message-${message.id}` : undefined}>
-              <div className="bubble-line">
-                <div
-                  className={`bubble ${message.urgent ? 'bubble-urgent' : ''}`}
-                  onClick={canAct ? (e) => onBubbleClick(e, message.id) : undefined}
-                >
-                  {conversation.type !== 'direct' && !mine && firstOfRun && (
-                    <span className="bubble-sender" style={{ color: nameColor(message.senderId ?? 0) }}>
-                      {senderName(users, message.senderId, 'Unknown')}
-                    </span>
-                  )}
-                  {message.urgent && <span className="bubble-urgent-label">Urgent</span>}
-                  {message.replyTo && (
-                    <Quote quote={message.replyTo} original={byId.get(message.replyTo.id)} onJump={() => jumpTo(message.replyTo!.id)} />
-                  )}
-                  {message.security === 'failed' ? (
-                    <span className="bubble-text bubble-failed">
-                      <LockIcon width={13} height={13} /> This message could not be decrypted. It may have been altered.
-                    </span>
-                  ) : message.github ? (
-                    <GithubCard card={message.github} />
-                  ) : message.run?.kind === 'request' ? (
-                    <RunCard
-                      run={message.run}
-                      state={reports.get(message.id) ?? null}
-                      users={users}
-                      onCancel={mine ? () => void cancelRun({ ...message, run: message.run as RunRequest }).catch(() => undefined) : undefined}
-                    />
-                  ) : message.card ? (
-                    <CardNote note={message.card} text={message.text} />
-                  ) : message.file ? (
-                    <FileBubble file={message.file} sentAt={message.createdAt} />
-                  ) : message.pull ? (
-                    <PullCard pull={message.pull} />
-                  ) : message.prompt?.kind === 'answer' && message.senderId !== null && users[message.senderId]?.agentOwner != null ? (
-                    <Markdown text={message.text} />
-                  ) : (
-                    <span className="bubble-text">{chatText(message.text)}</span>
-                  )}
-                  {(lastOfRun || message.security === 'plain' || message.security === 'github' || status === 'sending') && (
-                    <span className="bubble-meta">
-                      {message.security === 'plain' && (
-                        <span className="not-encrypted" title="Sent before end-to-end encryption was turned on">
-                          <LockOpenIcon width={11} height={11} /> Not encrypted
-                        </span>
-                      )}
-                      {message.security === 'github' && (
-                        <span className="not-encrypted" title="WebChat wrote this from what GitHub sent, so it is not end-to-end encrypted">
-                          <LockOpenIcon width={11} height={11} /> Not encrypted
-                        </span>
-                      )}
-                      {lastOfRun && formatTime(message.createdAt)}
-                      {mine && status === 'sending' && <ClockIcon width={13} height={13} aria-label="sending" />}
-                      {/* A read pointer covers every message before it, so the run's last ticks speak for the run. */}
-                      {mine && !status && message.id > 0 && lastOfRun && <Ticks state={receiptState(conversation, message.id, meId)} />}
-                    </span>
-                  )}
-                </div>
-                {canAct && (
-                  <span className="message-tools">
-                    <IconButton
-                      size="sm"
-                      label="React"
-                     
-                      onClick={() => setTrayFor((current) => (current === message.id ? null : message.id))}
-                      icon={<SmilePlusIcon width={17} height={17} />}
-                    />
-                    <IconButton size="sm" label="Reply" onClick={() => onReply(message)} icon={<ReplyIcon width={17} height={17} />} />
-                    {copyable && (
-                      <IconButton size="sm" label="Copy text" onClick={() => void copyText(message.text)} icon={<CopyIcon width={17} height={17} />} />
-                    )}
-                  </span>
-                )}
-                {trayFor === message.id && (
-                  <div className="reaction-tray" role="menu" aria-label="React or reply">
-                    {QUICK_REACTIONS.map((emoji) => (
-                      <button
-                        key={emoji}
-                        role="menuitem"
-                        className={`tray-emoji ${meId !== undefined && marks?.[meId]?.emoji === emoji ? 'is-mine' : ''}`}
-                        onClick={() => {
-                          setTrayFor(null);
-                          void react(message, emoji);
-                        }}
-                        aria-label={`React with ${emoji}`}
-                      >
-                        {emoji}
-                      </button>
-                    ))}
-                    <input
-                      className="tray-any"
-                      aria-label="React with another emoji"
-                      placeholder="+"
-                      title="Type or pick any emoji"
-                      onChange={(e) => {
-                        const emoji = firstEmoji(e.target.value);
-                        if (!emoji) return;
-                        setTrayFor(null);
-                        void react(message, emoji);
-                      }}
-                    />
-                    <button
-                      role="menuitem"
-                      className="tray-reply"
-                      onClick={() => {
-                        setTrayFor(null);
-                        onReply(message);
-                      }}
-                    >
-                      <ReplyIcon width={16} height={16} /> Reply
-                    </button>
-                    {copyable && (
-                      <button
-                        role="menuitem"
-                        className="tray-reply"
-                        onClick={() => {
-                          setTrayFor(null);
-                          void copyText(message.text);
-                        }}
-                      >
-                        <CopyIcon width={16} height={16} /> Copy
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-              {marks && <ReactionChips marks={marks} target={message} onToggle={(emoji) => void react(message, emoji)} />}
-              {status === 'failed' && (
-                <div className={`${styles.failed} ${mine ? styles.mine : ''}`}>
-                  <button type="button" className="btn btn-ghost" onClick={() => retryMessage(message)}>
-                    <AlertIcon width={14} height={14} />
-                    Not sent. Try again
-                  </button>
-                  <button type="button" className="btn btn-ghost" onClick={() => discardMessage(message)}>
-                    Remove
-                  </button>
-                </div>
-              )}
-            </div>
+            <MessageRow
+              message={message}
+              meId={meId}
+              firstOfRun={firstOfRun}
+              lastOfRun={lastOfRun}
+              sender={conversation.type !== 'direct' && !mine && firstOfRun ? senderName(users, message.senderId, 'Unknown') : undefined}
+              fromAgent={message.senderId !== null && users[message.senderId]?.agentOwner != null}
+              original={message.replyTo ? byId.get(message.replyTo.id) : undefined}
+              report={reports.get(message.id)}
+              marks={reactions[message.id]}
+              status={message.clientId ? pending[message.clientId] : undefined}
+              receipt={mine && lastOfRun && message.id > 0 ? receiptState(conversation, message.id, meId) : undefined}
+              tray={trayFor === message.id}
+              flash={flashId === message.id}
+              onTray={setTrayFor}
+              onJump={jumpTo}
+              onReply={onReply}
+            />
           </Fragment>
         );
       })}
@@ -512,6 +384,183 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
     </div>
   );
 }
+
+interface MessageRowProps {
+  message: ChatMessage;
+  meId: number | undefined;
+  firstOfRun: boolean;
+  lastOfRun: boolean;
+  sender: string | undefined;
+  fromAgent: boolean;
+  original: ChatMessage | undefined;
+  report: RunReport | undefined;
+  marks: MessageReactions | undefined;
+  status: PendingStatus | undefined;
+  receipt: ReturnType<typeof receiptState> | undefined;
+  tray: boolean;
+  flash: boolean;
+  onTray: (id: number | null) => void;
+  onJump: (id: number) => void;
+  onReply: (message: ChatMessage) => void;
+}
+
+const MessageRow = memo(function MessageRow({ message, meId, firstOfRun, lastOfRun, sender, fromAgent, original, report, marks, status, receipt, tray, flash, onTray, onJump, onReply }: MessageRowProps) {
+  const mine = message.senderId === meId;
+  const canAct = message.id > 0 && message.security !== 'failed';
+  const copyable = !message.file && message.text !== '';
+  const rowClass = [
+    'bubble-row',
+    mine ? 'mine' : 'theirs',
+    firstOfRun ? 'first' : '',
+    tray ? 'is-selected' : '',
+    flash ? 'is-flash' : '',
+  ].join(' ');
+
+  function onBubbleClick(event: MouseEvent) {
+    if ((event.target as Element).closest('a, button') || !window.getSelection()?.isCollapsed) return;
+    onTray(touchOnly() && !tray ? message.id : null);
+  }
+
+  return (
+    <div className={rowClass} id={message.id > 0 ? `message-${message.id}` : undefined}>
+      <div className="bubble-line">
+        <div
+          className={`bubble ${message.urgent ? 'bubble-urgent' : ''}`}
+          onClick={canAct ? onBubbleClick : undefined}
+        >
+          {sender !== undefined && (
+            <span className="bubble-sender" style={{ color: nameColor(message.senderId ?? 0) }}>
+              {sender}
+            </span>
+          )}
+          {message.urgent && <span className="bubble-urgent-label">Urgent</span>}
+          {message.replyTo && (
+            <Quote quote={message.replyTo} original={original} onJump={() => onJump(message.replyTo!.id)} />
+          )}
+          {message.security === 'failed' ? (
+            <span className="bubble-text bubble-failed">
+              <LockIcon width={13} height={13} /> This message could not be decrypted. It may have been altered.
+            </span>
+          ) : message.github ? (
+            <GithubCard card={message.github} />
+          ) : message.run?.kind === 'request' ? (
+            <RunCard
+              run={message.run}
+              state={report ?? null}
+              onCancel={mine ? () => void cancelRun({ ...message, run: message.run as RunRequest }).catch(() => undefined) : undefined}
+            />
+          ) : message.card ? (
+            <CardNote note={message.card} text={message.text} />
+          ) : message.file ? (
+            <FileBubble file={message.file} sentAt={message.createdAt} />
+          ) : message.pull ? (
+            <PullCard pull={message.pull} />
+          ) : message.prompt?.kind === 'answer' && fromAgent ? (
+            <Markdown text={message.text} />
+          ) : (
+            <span className="bubble-text">{chatText(message.text)}</span>
+          )}
+          {(lastOfRun || message.security === 'plain' || message.security === 'github' || status === 'sending') && (
+            <span className="bubble-meta">
+              {message.security === 'plain' && (
+                <span className="not-encrypted" title="Sent before end-to-end encryption was turned on">
+                  <LockOpenIcon width={11} height={11} /> Not encrypted
+                </span>
+              )}
+              {message.security === 'github' && (
+                <span className="not-encrypted" title="WebChat wrote this from what GitHub sent, so it is not end-to-end encrypted">
+                  <LockOpenIcon width={11} height={11} /> Not encrypted
+                </span>
+              )}
+              {lastOfRun && formatTime(message.createdAt)}
+              {mine && status === 'sending' && <ClockIcon width={13} height={13} aria-label="sending" />}
+              {/* A read pointer covers every message before it, so the run's last ticks speak for the run. */}
+              {receipt && !status && <Ticks state={receipt} />}
+            </span>
+          )}
+        </div>
+        {canAct && (
+          <span className="message-tools">
+            <IconButton
+              size="sm"
+              label="React"
+              onClick={() => onTray(tray ? null : message.id)}
+              icon={<SmilePlusIcon width={17} height={17} />}
+            />
+            <IconButton size="sm" label="Reply" onClick={() => onReply(message)} icon={<ReplyIcon width={17} height={17} />} />
+            {copyable && (
+              <IconButton size="sm" label="Copy text" onClick={() => void copyText(message.text)} icon={<CopyIcon width={17} height={17} />} />
+            )}
+          </span>
+        )}
+        {tray && (
+          <div className="reaction-tray" role="menu" aria-label="React or reply">
+            {QUICK_REACTIONS.map((emoji) => (
+              <button
+                key={emoji}
+                role="menuitem"
+                className={`tray-emoji ${meId !== undefined && marks?.[meId]?.emoji === emoji ? 'is-mine' : ''}`}
+                onClick={() => {
+                  onTray(null);
+                  void react(message, emoji);
+                }}
+                aria-label={`React with ${emoji}`}
+              >
+                {emoji}
+              </button>
+            ))}
+            <input
+              className="tray-any"
+              aria-label="React with another emoji"
+              placeholder="+"
+              title="Type or pick any emoji"
+              onChange={(e) => {
+                const emoji = firstEmoji(e.target.value);
+                if (!emoji) return;
+                onTray(null);
+                void react(message, emoji);
+              }}
+            />
+            <button
+              role="menuitem"
+              className="tray-reply"
+              onClick={() => {
+                onTray(null);
+                onReply(message);
+              }}
+            >
+              <ReplyIcon width={16} height={16} /> Reply
+            </button>
+            {copyable && (
+              <button
+                role="menuitem"
+                className="tray-reply"
+                onClick={() => {
+                  onTray(null);
+                  void copyText(message.text);
+                }}
+              >
+                <CopyIcon width={16} height={16} /> Copy
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+      {marks && <ReactionChips marks={marks} target={message} onToggle={(emoji) => void react(message, emoji)} />}
+      {status === 'failed' && (
+        <div className={`${styles.failed} ${mine ? styles.mine : ''}`}>
+          <button type="button" className="btn btn-ghost" onClick={() => retryMessage(message)}>
+            <AlertIcon width={14} height={14} />
+            Not sent. Try again
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={() => discardMessage(message)}>
+            Remove
+          </button>
+        </div>
+      )}
+    </div>
+  );
+});
 
 function CardNote({ note, text }: { note: CardNoteDTO; text: string }) {
   const projectId = useAppState((s) => {
@@ -622,7 +671,8 @@ const EVENT_TAGS: Record<Exclude<PullEvent, 'opened'>, [Tone, string]> = {
   closed: ['muted', 'Closed'],
 };
 
-function RunCard({ run, state, users, onCancel }: { run: RunRequest; state: RunReport | null; users: State['users']; onCancel?: () => void }) {
+function RunCard({ run, state, onCancel }: { run: RunRequest; state: RunReport | null; onCancel?: () => void }) {
+  const users = useAppState((s) => s.users);
   const unanswered = !state && Date.now() - (run.sentAt ?? 0) > RUN_PICKUP_MS;
   const [tone, label] = state ? RUN_TAGS[state.kind] : ((['muted', unanswered ? 'No answer' : 'Waiting for the agent']) as [Tone, string]);
   const going = (!state && !unanswered) || state?.kind === 'claimed' || state?.kind === 'fixing' || state?.kind === 'progress';
@@ -771,7 +821,7 @@ interface ComposerProps {
 export function useAutoGrow(input: RefObject<HTMLTextAreaElement | null>, text: string) {
   useLayoutEffect(() => {
     const el = input.current;
-    if (!el) return;
+    if (!el || CSS.supports('field-sizing', 'content')) return;
     const grow = () => {
       el.style.height = 'auto';
       const height = el.scrollHeight + el.offsetHeight - el.clientHeight;

@@ -121,14 +121,16 @@ export function useAppState<T>(selector: (current: State) => T): T {
   return useSyncExternalStore(store.subscribe, () => selector(state));
 }
 
-function insertMessage(list: ChatMessage[], message: ChatMessage): ChatMessage[] {
-  const settled = list.filter((m) => m.id > 0 && m.id !== message.id);
-  const sending = list.filter((m) => m.id < 0 && (message.clientId === null || m.clientId !== message.clientId));
-  if (message.id < 0) return [...settled, ...sending, message];
-  let index = settled.length;
-  while (index > 0 && settled[index - 1]!.id > message.id) index--;
-  settled.splice(index, 0, message);
-  return [...settled, ...sending];
+const same = (a: object | undefined, b: object) => a !== undefined && JSON.stringify(a) === JSON.stringify(b);
+
+function insertMessages(list: ChatMessage[], added: ChatMessage[]): ChatMessage[] {
+  const settled = new Map(list.flatMap((m) => (m.id > 0 ? [[m.id, m]] : [])));
+  const fresh = added.filter((m) => !same(settled.get(m.id), m));
+  if (fresh.length === 0) return list;
+  const sent = new Set(fresh.flatMap((m) => m.clientId ?? []));
+  const sending = list.filter((m) => m.id < 0 && !(m.clientId !== null && sent.has(m.clientId)));
+  for (const m of fresh) if (m.id > 0) settled.set(m.id, m);
+  return [...[...settled.values()].sort((a, b) => a.id - b.id), ...sending, ...fresh.filter((m) => m.id < 0)];
 }
 
 function withReaction(
@@ -148,7 +150,7 @@ function withReaction(
 }
 
 function withEvents(current: State, events: ChatMessage[]): Pick<State, 'messages' | 'reactions'> {
-  const messages = { ...current.messages };
+  const added = new Map<number, ChatMessage[]>();
   let reactions = current.reactions;
   for (const event of events) {
     if (event.kind === 'reaction') {
@@ -158,10 +160,15 @@ function withEvents(current: State, events: ChatMessage[]): Pick<State, 'message
       }
       continue;
     }
-    const list = messages[event.conversationId];
-    if (list) messages[event.conversationId] = insertMessage(list, event);
+    if (!added.has(event.conversationId)) added.set(event.conversationId, []);
+    added.get(event.conversationId)!.push(event);
   }
-  return { messages, reactions };
+  const changed = [...added].flatMap(([id, events]) => {
+    const list = current.messages[id];
+    const next = list && insertMessages(list, events);
+    return next && next !== list ? [[id, next]] : [];
+  });
+  return { messages: changed.length ? { ...current.messages, ...Object.fromEntries(changed) } : current.messages, reactions };
 }
 
 function withConversation(current: State, id: number, change: (c: ChatConversation) => ChatConversation): State {
@@ -205,9 +212,14 @@ function editChats(update: (current: State) => State) {
 
 let toastId = 0;
 
+function keepEqual<T extends { id: number | string }>(was: Record<string, T>, now: T[]): Record<string, T> {
+  const next = Object.fromEntries(now.map((item) => [item.id, same(was[item.id], item) ? was[item.id]! : item]));
+  return now.length === Object.keys(was).length && now.every((item) => next[item.id] === was[item.id]) ? was : next;
+}
+
 function withFlags(s: State, field: 'keyWarnings' | 'verified', ids: Set<number>): State {
-  const same = ids.size === Object.keys(s[field]).length && [...ids].every((id) => s[field][id]);
-  return same ? s : { ...s, [field]: Object.fromEntries([...ids].map((id) => [id, true as const])) };
+  const unchanged = ids.size === Object.keys(s[field]).length && [...ids].every((id) => s[field][id]);
+  return unchanged ? s : { ...s, [field]: Object.fromEntries([...ids].map((id) => [id, true as const])) };
 }
 
 export const actions = {
@@ -241,18 +253,19 @@ export const actions = {
   ) => {
     if (since !== localEdits) return false;
     store.set((s) => {
-      const pending = { ...s.pending };
-      for (const message of messages) if (message.clientId) delete pending[message.clientId];
+      const settled = messages.flatMap((m) => (m.clientId && s.pending[m.clientId] ? [m.clientId] : []));
+      const pending = settled.length ? { ...s.pending } : s.pending;
+      for (const clientId of settled) delete pending[clientId];
       const listed = new Set(conversations.map((c) => c.id));
       const current = withoutChats(s, new Set(Object.keys(s.conversations).map(Number).filter((id) => !listed.has(id))));
       return {
         ...current,
         ...withEvents(current, messages),
-        users: Object.fromEntries(users.map((u) => [u.id, u])),
-        projects: Object.fromEntries(projects.map((p) => [p.id, p])),
-        conversations: Object.fromEntries(conversations.map((c) => [c.id, c])),
+        users: keepEqual(s.users, users),
+        projects: keepEqual(s.projects, projects),
+        conversations: keepEqual(s.conversations, conversations),
         pending,
-        docs: Object.fromEntries(docs.map((d) => [d.id, d])),
+        docs: keepEqual(s.docs, docs),
         docOpen: docs.some((d) => d.id === s.docOpen) ? s.docOpen : null,
       };
     });
@@ -304,7 +317,7 @@ export const actions = {
     store.set((s) => {
       if (message.kind === 'reaction') return { ...s, ...withEvents(s, [message]) };
       const list = s.messages[message.conversationId];
-      const next = list ? { ...s, messages: { ...s.messages, [message.conversationId]: insertMessage(list, message) } } : s;
+      const next = list ? { ...s, messages: { ...s.messages, [message.conversationId]: insertMessages(list, [message]) } } : s;
       return withConversation(next, message.conversationId, (c) => ({
         ...c,
         lastMessage: !c.lastMessage || message.id >= c.lastMessage.id ? message : c.lastMessage,
@@ -317,7 +330,7 @@ export const actions = {
     store.set((s) => ({
       ...s,
       pending: { ...s.pending, [message.clientId!]: 'sending' },
-      messages: { ...s.messages, [message.conversationId]: insertMessage(s.messages[message.conversationId] ?? [], message) },
+      messages: { ...s.messages, [message.conversationId]: insertMessages(s.messages[message.conversationId] ?? [], [message]) },
     })),
 
   setPending: (clientId: string, status: PendingStatus | null) =>

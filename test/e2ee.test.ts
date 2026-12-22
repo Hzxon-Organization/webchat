@@ -404,6 +404,56 @@ describe('end-to-end encryption', () => {
     assert.deepEqual(await open({ sentAt: 5, choice }), { sentAt: 5, choice }, 'a page from before linking sends none');
   });
 
+  test('a setup choice validates hiddenModels, caps limits, and keeps old payloads unchanged', async () => {
+    const key = await importChatKey(newChatKeyBytes());
+    const meta: MessageMeta = { conversationId: 4, senderId: alice.id, urgent: false, clientId: 's2' };
+    const choice = { claudeMd: false, skills: [], noAttribution: false };
+    const openChoice = async (rawChoice: object) =>
+      (await decryptContent(key, alice.identity.publicKeys.sign, meta, await encryptMessage(key, newKeyId(), alice.identity.signPrivate, meta, { text: 'x', setup: { sentAt: 5, choice: rawChoice } } as MessageContent))).setup!.choice;
+
+    const valid = { 'Claude Code': ['claude-haiku-5-5', 'claude-fable-5-2'], Codex: ['gpt-5.4:mini'] };
+    assert.deepEqual(await openChoice({ ...choice, hiddenModels: valid }), { ...choice, hiddenModels: valid });
+
+    const openedState = await decryptContent(
+      key,
+      alice.identity.publicKeys.sign,
+      meta,
+      await encryptMessage(key, newKeyId(), alice.identity.signPrivate, meta, {
+        text: 'x',
+        setupState: { to: 's1', claudeMd: false, skills: [], choice: { ...choice, hiddenModels: valid }, applied: { ...choice, hiddenModels: valid, at: 9 } },
+      }),
+    );
+    assert.deepEqual(openedState.setupState?.choice.hiddenModels, valid);
+    assert.deepEqual(openedState.setupState?.applied?.hiddenModels, valid);
+
+    const oldOpened = await openChoice(choice);
+    assert.deepEqual(oldOpened, choice);
+    assert.equal('hiddenModels' in oldOpened!, false);
+
+    for (const bad of [null, 'Claude Code', 42, ['claude-haiku-5-5'], {}, { 'Claude Code': [] }, { '': ['claude-haiku-5-5'] }, { ['h'.repeat(LIMITS.harnessFieldLength + 1)]: ['claude-haiku-5-5'] }, { Codex: ['bad model', 'x'.repeat(65), 7] }, { Codex: 'gpt-5' }]) {
+      const opened = await openChoice({ ...choice, hiddenModels: bad });
+      assert.deepEqual(opened, choice, JSON.stringify(bad));
+      assert.equal('hiddenModels' in opened!, false);
+    }
+
+    const mixed = {
+      '': ['claude-haiku-5-5'],
+      ['h'.repeat(LIMITS.harnessFieldLength + 1)]: ['claude-haiku-5-5'],
+      Codex: 'gpt-5',
+      Empty: [],
+      'Only Invalid': ['not valid', 'y'.repeat(65), null],
+      'Claude Code': ['valid-1', 'bad model', 3, 'valid-2'],
+    };
+    assert.deepEqual(await openChoice({ ...choice, hiddenModels: mixed }), { ...choice, hiddenModels: { 'Claude Code': ['valid-1', 'valid-2'] } });
+
+    const manyModels = Array.from({ length: 25 }, (_, i) => `model-${i}`);
+    const manyHarnesses = Object.fromEntries(Array.from({ length: LIMITS.harnesses + 3 }, (_, i) => [`Harness ${i}`, manyModels]));
+    const capped = (await openChoice({ ...choice, hiddenModels: manyHarnesses }))!.hiddenModels!;
+    assert.equal(Object.keys(capped).length, LIMITS.harnesses);
+    assert.deepEqual(Object.keys(capped), Array.from({ length: LIMITS.harnesses }, (_, i) => `Harness ${i}`));
+    for (const list of Object.values(capped)) assert.deepEqual(list, manyModels.slice(0, 20));
+  });
+
   test('the harnesses a pairing asks to link open only with its code, for its agent, and whole', async () => {
     const code = newPairingCode();
     const { publicKeys } = alice.identity;

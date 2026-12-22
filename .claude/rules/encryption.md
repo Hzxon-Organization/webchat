@@ -14,6 +14,9 @@ paths:
   - "client/src/e2ee/account.ts"
   - "client/src/e2ee/keyring.ts"
   - "client/src/e2ee/keystore.ts"
+  - "client/src/e2ee/unseal.ts"
+  - "client/src/e2ee/unseal.worker.ts"
+  - "test/unseal.test.ts"
   - "shared/types/files.ts"
 ---
 # End-to-end encryption
@@ -22,6 +25,7 @@ Each line is a constraint the code cannot state on its own. The number names the
 docs/decisions.md that explains it.
 
 - All end-to-end encryption lives in `shared/e2ee.ts` on Web Crypto only; it runs in the page, the service worker and the tests (D-014).
+- The page opens messages only through `unseal`, which shares many among workers. When a worker fails, the page opens its messages itself, so they never show as altered (D-259).
 - The password never leaves the browser, except on the one-time upgrade sign-in of an `auth_version` 1 account (D-014, D-019).
 - The server stores the login key only as a scrypt hash and the private keys only sealed with the backup key (D-014).
 - Device keys are non-exportable IndexedDB keys (D-014).

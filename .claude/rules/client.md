@@ -129,6 +129,9 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - A reply quotes the id, sender and at most 160 characters; show the loaded original over the copy (D-029).
 - A reaction is a `reaction` message; the newest per person and message wins, empty emoji removes it; it never counts as unread, reorders chats or sets the preview (D-030).
 - A quote stands for the message at its id only when sender and text match; a reaction signs its target's sender and client id and shows only on a match (D-109).
+- A row of a chat is the memoized `MessageRow`: pass it plain values or objects the store keeps, never one built in the render, or every message draws again. A check-in keeps equal objects through `keepEqual` (D-259).
+- `.chat > .messages` keeps `contain: strict`, or each key typed lays out every message (D-259).
+- Load a chat's first page through `loadFirst`, never `loadOlder`, so a click joins the load the pointer already started (D-259).
 - History paging goes from the oldest row fetched, not the oldest message shown, and continues while pages hold only reactions (D-030).
 - Alerts on iPhones without Web Push go through the Bark app; `client/src/ios.ts` spots iOS before 16.4 (D-054).
 - Bark link state is not in the sync fingerprint: fetch it once at load on iOS before 16.4, and have the bell dialog write each answer to the store (D-054, D-004).
@@ -143,8 +146,8 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - A new or rebuilt screen styles itself with a `.module.css` file whose rules sit in `@layer app` and name colors only through D-083's variables; `test/css-modules.test.ts` checks both (D-181).
 - Everything after sign-in goes in `ChatLayout.tsx`, which loads lazily; `scripts/size-budget.mjs` fails CI past 120 kB brotli at start (D-181).
 - `main.tsx` sends the first check-in and opens the key database as the page's code starts, and `api.bootstrap` hands that answer to its first ask only. That ask stays where the page mounts, in `startChat`: asked later, it would read an old answer (D-230).
-- `App.tsx`, `main.tsx` and the sign-in and unlock forms reach `./chat` and what it imports only through `loadChatCode`: one static import puts 19 kB back in every first visit (D-259).
-- The build turns the entry's style sheet into a preload, and `main.tsx` turns it on before it draws; it stays a `<link>`, which later chunks look for before they load it again (D-259).
+- `App.tsx`, `main.tsx` and the sign-in and unlock forms reach `./chat` and what it imports only through `loadChatCode`: one static import puts 19 kB back in every first visit (D-260).
+- The build turns the entry's style sheet into a preload, and `main.tsx` turns it on before it draws; it stays a `<link>`, which later chunks look for before they load it again (D-260).
 - Code that loads at first use goes through `lazily`, never React's `lazy` or `Suspense`: React holds back what replaces a fallback for 300 ms, loaded or not. `test/panes.test.ts` checks it (D-225).
 - In the desktop app `tone` in `alerts.ts` resumes the audio context for a sound and suspends it five seconds after the last: left running, it costs a second of processor time a minute. A browser's still runs from the first click on, until Safari and an iPhone are tried (D-226, K-150).
 - Load global stylesheets only through `layers.css`: `styles/reset.css` in the `reset` layer under everything, `styles.css` in the `app` layer with every module. `index.html` names the layer order, ahead of every stylesheet, since the build may link a module first (D-181).
