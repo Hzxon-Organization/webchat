@@ -2686,15 +2686,16 @@ has no drag strip and the traffic lights sit over the rail, so the server ships 
 
 ### D-184: Every request names its model and effort
 
-Status: Accepted 2026-12-03 in #393.
+Status: Accepted 2026-12-03 in #393. Changed in #655: Claude Code discovers models dynamically.
 
-The ask box never shows "Default". With nothing picked, the page picks the harness's first model
-and medium effort, or its first effort, and the request names both, so the label is what runs.
-Claude Code offers full model ids, such as `claude-opus-5-5`, which the page shows as Opus 5.5.
-A harness that lists no models shows its own name. Why: "Default" did not say which model or
-effort would run, and the page cannot know the harness's own default. Cost: the owner's own
-default model or effort no longer applies to a new chat, and each new Claude model needs a line
-in `CLAUDE_MODELS` and an agent release. A saved favorite with an old alias stops showing.
+The ask box never shows "Default": it picks a harness's first visible model and medium effort, or
+its first effort, and signs both. Claude Code probes its CLI's `initialize` control request on
+each harness lookup for full model ids and effort levels, falling back to `CLAUDE_MODELS` and
+`CLAUDE_EFFORTS` if it fails or returns none; the page formats ids such as `claude-opus-5-5` as
+Opus 5.5. Agent settings hides unchecked models in `SetupChoice.hiddenModels`, keeping new releases
+shown and at least one model visible. A harness without models shows its name. Why: "Default" hid
+what would run and a static list lagged releases. Cost: each lookup starts a short-lived `claude`
+process, the owner's default is unused, and favorites with old aliases stop showing.
 
 ### D-185: Any folder joins as a workspace, listed to its owner sealed
 

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { claudeHarness } from '../agent/claude.ts';
+import { CLAUDE_EFFORTS, CLAUDE_MODELS, claudeHarness } from '../agent/claude.ts';
 import { AgentClient, type OpenedMessage } from '../agent/client.ts';
 import { codexHarness } from '../agent/codex.ts';
 import { SANDBOX } from '../agent/harness.ts';
@@ -300,6 +300,33 @@ export default function serveTests(w: World) {
         const claudeCode = { name: 'Claude Code', path: path.join(bin, 'claude'), linked: true, attention: undefined, version: '2.1.300', signedIn: true, answers: undefined, refusal: undefined, instructions: path.join(claudeDir, 'CLAUDE.md'), skills: path.join(claudeDir, 'skills'), knobs: ['claudeMd', 'skills', 'noAttribution', 'own', 'talk'], models: ['claude-opus-5-5', 'claude-fable-5-2', 'claude-sonnet-5-5', 'claude-haiku-5-5'], efforts: { '': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-opus-5-5': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-fable-5-2': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-sonnet-5-5': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-haiku-5-5': ['low', 'medium', 'high', 'xhigh', 'max'] } };
         const codexState = { name: 'Codex', path: path.join(bin, 'codex'), linked: true, attention: undefined, version: '0.58.0', signedIn: true, answers: undefined, refusal: undefined, instructions: '~/.codex/AGENTS.md', skills: '~/.agents/skills', knobs: ['own'], models: ['gpt-5.5-codex', 'gpt-5.5-mini'], efforts: { 'gpt-5.5-codex': ['low', 'medium', 'high', 'xhigh'], 'gpt-5.5-mini': ['low', 'medium', 'high'], '': ['low', 'medium', 'high', 'xhigh'] } };
         assert.deepEqual(harnesses, [claudeCode, codexState], 'the pane learns each harness the machine has, the knobs it honors');
+        const dynamicModels = [
+          { value: 'default', resolvedModel: 'claude-opus-5-6', supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'] },
+          { value: 'opus', resolvedModel: 'claude-opus-5-6', supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'] },
+          { value: 'sonnet', resolvedModel: 'claude-sonnet-5-5', overflow: true, supportedEffortLevels: ['low', 'medium'] },
+          { value: 'claude-haiku-4-5-20251001', resolvedModel: 'claude-haiku-4-5-20251001', overflow: true },
+          { value: 'bad', resolvedModel: 'not valid' },
+        ];
+        const [{ harnesses: probedHarnesses }] = await withEnv({ FAKE_CLAUDE_MODELS: JSON.stringify(dynamicModels) }, () => setup(w.alice, direct));
+        assert.deepEqual(
+          [probedHarnesses![0]!.models, probedHarnesses![0]!.efforts],
+          [
+            ['claude-opus-5-6', 'claude-sonnet-5-5', 'claude-haiku-4-5-20251001'],
+            { '': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-opus-5-6': ['low', 'medium', 'high', 'xhigh', 'max'], 'claude-sonnet-5-5': ['low', 'medium'] },
+          ],
+          'Claude Code discovers models and efforts dynamically, deduplicating default and skipping invalid ids',
+        );
+        for (const fallback of ['fail', '[]']) {
+          const [{ harnesses: fallbackHarnesses }] = await withEnv({ FAKE_CLAUDE_MODELS: fallback }, () => setup(w.alice, direct));
+          assert.deepEqual(
+            [fallbackHarnesses![0]!.models, fallbackHarnesses![0]!.efforts],
+            [CLAUDE_MODELS, CLAUDE_EFFORTS],
+            `falls back to CLAUDE_MODELS and CLAUDE_EFFORTS when probe returns ${fallback}`,
+          );
+        }
+        const [{ choice: hiddenChoice }] = await setup(w.alice, direct, { claudeMd: false, skills: [], noAttribution: false, hiddenModels: { 'Claude Code': ['claude-haiku-5-5'] } });
+        assert.deepEqual(hiddenChoice.hiddenModels, { 'Claude Code': ['claude-haiku-5-5'] }, 'hiddenModels persists in the signed setup choice');
+        await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
         const [{ harnesses: offHarnesses }] = await setup(w.alice, direct, { claudeMd: false, skills: [], noAttribution: false, off: ['Claude Code'] });
         assert.deepEqual(
           offHarnesses!.map((h) => [h.name, h.answers]),

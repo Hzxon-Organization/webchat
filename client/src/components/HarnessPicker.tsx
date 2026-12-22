@@ -23,6 +23,12 @@ export interface HarnessChoice {
   efforts?: Record<string, string[]>;
 }
 
+export function visibleModels(models: string[] | undefined, hidden: string[] | undefined) {
+  if (!models?.length || !hidden?.length) return models;
+  const shown = models.filter((m) => !hidden.includes(m));
+  return shown.length ? shown : models;
+}
+
 export function useHarnessPick(agent: UserDTO | undefined, questions = false) {
   const chat = useAgentChat(agent);
   const state = useAppState((s) =>
@@ -38,7 +44,7 @@ export function useHarnessPick(agent: UserDTO | undefined, questions = false) {
   }, [agent?.id, !!state, blocked]);
   const list = state?.harnesses?.map((h): HarnessChoice => ({
     name: h.name,
-    models: h.models,
+    models: visibleModels(h.models, state.choice.hiddenModels?.[h.name]),
     efforts: h.efforts,
     reason:
       questions && h.linked !== undefined
