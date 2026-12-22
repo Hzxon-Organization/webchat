@@ -8,7 +8,7 @@ built as a small library in `.design-sync/board-kit/`. Read this before a re-syn
 - The Claude Design project is "WebChat Board", `https://claude.ai/design/p/6a3de211-0e03-4904-9467-24da6c9a40e0`.
   Its id is `projectId` in `config.json`. The first upload was on 2026-11-22: 18 components, 98 files.
   A re-sync on the same day followed #293, which changed `CardPeek`. #299 then redesigned the
-  board's parts and the peek from the design canvas, and #PULL made the board one list of groups. No
+  board's parts and the peek from the design canvas, and #667 made the board one list of groups. No
   re-sync is recorded since, so the project in Claude Design still holds the lanes.
 
 ## How to build

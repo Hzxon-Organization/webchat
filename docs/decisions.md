@@ -2199,7 +2199,7 @@ loads that chat's whole history at each page load.
 
 ### D-158: The board is one list, and what waits for the user comes first
 
-Status: Accepted 2026-11-22 in #299. Changed in #461: Idea is Inbox, and a card starts only there. Changed in #PULL: one list replaces the lanes.
+Status: Accepted 2026-11-22 in #299. Changed in #461: Idea is Inbox, and a card starts only there. Changed in #667: one list replaces the lanes.
 
 Your move leads the Roadmap: a review asked of the user, their agent's questions, stops and
 proposals, and their own card that is approved, sent back or asked to be ready. Running, In review,
