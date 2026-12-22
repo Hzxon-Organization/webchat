@@ -285,7 +285,7 @@ test('bots of two teammates talk through #general, only when both owners allow i
 
   await order(rafi, { kind: 'save', bot: bot('c', 'Sage', { channels: [], teammates: true }) });
   rafi.say = () => ({ reply: 'Rafi told me a secret.' });
-  await order(rafi, { kind: 'say', bot: 'c'.repeat(16) }, 'The secret is 42');
+  await order(rafi, { kind: 'say', bot: 'c'.repeat(16) }, 'The secret is marmalade');
   await rafi.bots.tick();
   await pump(alice);
   await alice.bots.tick();
@@ -307,7 +307,7 @@ test('bots of two teammates talk through #general, only when both owners allow i
   const guest = rafi.turns.at(-1)!;
   assert.equal(guest.teammate, true);
   assert.match(guest.input, /You are in a talk with Mira \(Mira helps\), the bot of Alice[^]*Mira: Is the survey fair\?/);
-  assert.ok(!guest.input.includes('42') && !guest.input.includes('YOUR CHAT'), 'a teammate’s bot never reaches the owner’s chat');
+  assert.ok(!guest.input.includes('marmalade') && !guest.input.includes('YOUR CHAT'), 'a teammate’s bot never reaches the owner’s chat');
   await pump(alice);
   await until(alice, 'Mira reports', (m) => m.content!.text === 'Sage says yes.');
   await pump(rafi);
