@@ -156,20 +156,15 @@ export function projectsQueries(sql: Sql, { insertWrappedKeys, projects, insertC
     projectRepos: async (projectId: number) =>
       (
         await sql.query<ProjectRepoRow>(
-          `SELECT repo_id, repo, conversation_id, added_by, added_at FROM webchat.project_repos
+          `SELECT repo_id, repo, added_by, added_at FROM webchat.project_repos
            WHERE project_id = $1 ORDER BY lower(repo)`,
           [projectId],
         )
       ).map(toProjectRepoDTO),
 
-    linkProjectRepo(projectId: number, grant: GithubRepoGrant, conversationId: number, addedBy: number) {
-      return sql.transaction(async (tx): Promise<true | 'no_channel' | 'too_many'> => {
+    linkProjectRepo(projectId: number, grant: GithubRepoGrant, addedBy: number) {
+      return sql.transaction(async (tx): Promise<true | 'too_many'> => {
         await lockProject(tx, projectId);
-        const channel = await tx.query('SELECT 1 FROM webchat.conversations WHERE id = $1 AND project_id = $2', [
-          conversationId,
-          projectId,
-        ]);
-        if (channel.length === 0) return 'no_channel';
         const others = await one(
           tx.query<{ count: number }>(
             'SELECT COUNT(*)::int AS count FROM webchat.project_repos WHERE project_id = $1 AND repo_id <> $2',
@@ -178,11 +173,11 @@ export function projectsQueries(sql: Sql, { insertWrappedKeys, projects, insertC
         );
         if ((others?.count ?? 0) >= LIMITS.reposPerProject) return 'too_many';
         await tx.query(
-          `INSERT INTO webchat.project_repos (project_id, repo_id, repo, installation_id, conversation_id, added_by, added_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7)
+          `INSERT INTO webchat.project_repos (project_id, repo_id, repo, installation_id, added_by, added_at)
+           VALUES ($1, $2, $3, $4, $5, $6)
            ON CONFLICT (project_id, repo_id) DO UPDATE SET
-             repo = EXCLUDED.repo, installation_id = EXCLUDED.installation_id, conversation_id = EXCLUDED.conversation_id`,
-          [projectId, grant.repoId, grant.repo, grant.installationId, conversationId, addedBy, Date.now()],
+             repo = EXCLUDED.repo, installation_id = EXCLUDED.installation_id`,
+          [projectId, grant.repoId, grant.repo, grant.installationId, addedBy, Date.now()],
         );
         return true;
       });

@@ -173,7 +173,6 @@ export const GITHUB_SCHEDULED_AT = 'github_scheduled_at';
 export interface ProjectRepoRow {
   repo_id: number;
   repo: string;
-  conversation_id: number;
   added_by: number | null;
   added_at: number;
 }
@@ -290,7 +289,6 @@ export function toGithubEventDTO(row: GithubEventRow): GithubEventDTO {
 export const toProjectRepoDTO = (row: ProjectRepoRow): ProjectRepoDTO => ({
   repoId: row.repo_id,
   repo: row.repo,
-  conversationId: row.conversation_id,
   addedBy: row.added_by,
   addedAt: row.added_at,
 });
