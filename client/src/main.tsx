@@ -28,5 +28,6 @@ if (sheet) {
   sheet.onload = sheet.onerror = draw;
   sheet.rel = 'stylesheet';
 } else draw();
+
 // A browser's first date format takes longer than the chat list takes to draw, so it runs once "Loading…" shows.
 new PerformanceObserver(() => formatTime(0)).observe({ type: 'paint', buffered: true });
