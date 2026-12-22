@@ -3,7 +3,7 @@ import type { ProjectDTO } from '../../../shared/types';
 import { agentOf, proposalsWaiting, useAgentThreads } from '../agents';
 import { notificationWarning, shownWarning } from '../banner';
 import { boardDocs } from '../board';
-import { deleteChannel, openConversation, previewText, signOut } from '../chat';
+import { deleteChannel, loadFirst, openConversation, previewText, signOut } from '../chat';
 import { deleteDoc } from '../docs';
 import { linkedPulls, useLinkedRepos } from '../linkedRepos';
 import type { ChatConversation, ChatDoc } from '../e2ee/keyring';
@@ -338,6 +338,7 @@ function ChatRow({ conversation }: { conversation: ChatConversation }) {
       type="button"
       className={`side-row chat-row ${state}`}
       aria-current={active || undefined}
+      onPointerEnter={() => void loadFirst(conversation.id).catch(() => undefined)}
       onClick={() => void openConversation(conversation.id)}
     >
       <Avatar name={title} seed={otherId ?? conversation.id + 3} size={36} online={otherId !== undefined && users[otherId]?.online} />

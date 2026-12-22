@@ -492,6 +492,7 @@
   min-width: 0;
   min-height: 40px;
   max-height: 150px;
+  field-sizing: content;
   padding: 8px 0;
   border: 0;
   background: transparent;

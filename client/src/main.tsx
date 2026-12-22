@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { api } from './api';
 import { App } from './App';
+import { formatTime } from './components/format';
 import { keystore } from './e2ee/keystore';
 import { registerServiceWorker } from './push';
 import './layers.css';
@@ -17,3 +18,5 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 );
+// A browser's first date format takes longer than the chat list takes to draw.
+setTimeout(() => formatTime(0));

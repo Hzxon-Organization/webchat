@@ -328,7 +328,7 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
   }
   void opening.catch(() => undefined).then(async () => {
     const chats = agentChats(store.get());
-    await Promise.all(chats.map((chat) => (store.get().messages[chat.id] ? undefined : loadOlder(chat.id).catch(() => undefined))));
+    await Promise.all(chats.map((chat) => loadFirst(chat.id).catch(() => undefined)));
     await restoreUnsent(run);
     const rest = async (id: number) => {
       while (store.get().conversations[id] && !store.get().historyComplete[id]) await loadOlder(id, true);
@@ -336,7 +336,7 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
     await Promise.all(chats.map((chat) => rest(chat.id).catch(() => undefined)));
     const people = Object.values(store.get().conversations).filter((c) => !agentOf(store.get(), c));
     for (const { id } of people.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, RECENT_CHATS)) {
-      if (run === generation && !store.get().messages[id]) await loadOlder(id).catch(() => undefined);
+      if (run === generation) await loadFirst(id).catch(() => undefined);
     }
   });
   return { status: 'ready' };
@@ -525,15 +525,23 @@ export async function openConversation(conversationId: number) {
 
 export async function loadChat(conversationId: number) {
   const conversation = store.get().conversations[conversationId];
-  if (conversation && !store.get().messages[conversationId]) {
+  if (conversation) {
     try {
-      await loadOlder(conversationId);
+      await loadFirst(conversationId);
     } catch {
       actions.setHistory(conversationId, [], false);
       actions.addToast({ conversationId: null, title: chatTitle(conversation), body: 'Could not load the messages. Try again.' });
     }
   }
   if (attention.isAttentive()) markRead(conversationId);
+}
+
+const firstPages = new Map<number, Promise<void>>();
+
+export async function loadFirst(conversationId: number) {
+  if (store.get().messages[conversationId]) return;
+  if (!firstPages.has(conversationId)) firstPages.set(conversationId, loadOlder(conversationId).finally(() => firstPages.delete(conversationId)));
+  await firstPages.get(conversationId);
 }
 
 export async function loadOlder(conversationId: number, long = false) {

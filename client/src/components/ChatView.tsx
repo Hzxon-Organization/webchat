@@ -821,7 +821,7 @@ interface ComposerProps {
 export function useAutoGrow(input: RefObject<HTMLTextAreaElement | null>, text: string) {
   useLayoutEffect(() => {
     const el = input.current;
-    if (!el) return;
+    if (!el || CSS.supports('field-sizing', 'content')) return;
     const grow = () => {
       el.style.height = 'auto';
       const height = el.scrollHeight + el.offsetHeight - el.clientHeight;

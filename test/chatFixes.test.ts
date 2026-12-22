@@ -82,6 +82,18 @@ describe('Alerts in client/src/chat/core.ts', () => {
     assert.deepEqual(store.get().messages[CHAT].map((m: { id: number }) => m.id), [1, 2]);
   });
 
+  test('a click on a chat whose first page is already loading asks for that page once (D-259)', async () => {
+    const [ME, BO, CHAT] = [1, 3, 36];
+    const row = { id: 1, conversationId: CHAT, senderId: BO, kind: 'message', urgent: false, createdAt: 1, clientId: 'c1', body: 'Text', envelope: null };
+    actions.reset();
+    actions.bootstrap({ me: person(ME), users: [person(ME), person(BO)], projects: [], conversations: [chatWith(CHAT, [ME, BO], { lastMessage: row })], docs: [], docsSeen: {} });
+    let asks = 0;
+    globalThis.fetch = async (url) => (String(url).includes('/messages') && asks++, Response.json([row]));
+    await Promise.all([loadChat(CHAT), loadChat(CHAT)]);
+    assert.equal(asks, 1);
+    assert.equal(store.get().messages[CHAT].length, 1);
+  });
+
   test('a message whose signature does not check out never alerts, so the server cannot ring the urgent alarm, but in view it is read (D-016, D-078)', () => {
     const [ME, BO, CHAT] = [1, 3, 21];
     const forged = { id: 5, conversationId: CHAT, senderId: BO, kind: 'message', urgent: true, createdAt: 1, clientId: 'c5', text: '', security: 'failed' };
