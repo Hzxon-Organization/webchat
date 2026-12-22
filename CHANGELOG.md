@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.35.13](https://github.com/Hzxon-Organization/webchat/compare/v0.35.12...v0.35.13) (2026-12-22)
+
+
+### Features
+
+* Discover Claude Code models and filter picker ([#655](https://github.com/Hzxon-Organization/webchat/issues/655)) ([b5ac27c](https://github.com/Hzxon-Organization/webchat/commit/b5ac27c5656cd16bfd6f6c10692bf55422287492))
+* **github:** Stop posting channel cards ([#665](https://github.com/Hzxon-Organization/webchat/issues/665)) ([6324b89](https://github.com/Hzxon-Organization/webchat/commit/6324b8974664213edeaf22ac3b22aced515fae92))
+* **shared:** Add hiddenModels to SetupChoice ([#653](https://github.com/Hzxon-Organization/webchat/issues/653)) ([9f5df93](https://github.com/Hzxon-Organization/webchat/commit/9f5df93d651f1aa4c86327464588198c2826e827))
+
+
+### Bug Fixes
+
+* **agent:** Keep board decisions in the repo ([#660](https://github.com/Hzxon-Organization/webchat/issues/660)) ([8342174](https://github.com/Hzxon-Organization/webchat/commit/8342174ccd544d8c4a4327327f3dfb8f7b422b96))
+* **client:** Clear the sign-in page's red audits ([#652](https://github.com/Hzxon-Organization/webchat/issues/652)) ([01d9ae2](https://github.com/Hzxon-Organization/webchat/commit/01d9ae2a73ed9b987722274e279971c833211bf1))
+* **client:** Format short and dated Claude IDs ([#658](https://github.com/Hzxon-Organization/webchat/issues/658)) ([2bcab5c](https://github.com/Hzxon-Organization/webchat/commit/2bcab5c0587c8a8689f276bbde0a3616ff217aef))
+* **client:** Keep the reaction tray in view ([#662](https://github.com/Hzxon-Organization/webchat/issues/662)) ([2693aba](https://github.com/Hzxon-Organization/webchat/commit/2693abab5196c87a8803bbb6200a0117efae602d))
+* **client:** Slim the PR transit line ([#668](https://github.com/Hzxon-Organization/webchat/issues/668)) ([041bdb4](https://github.com/Hzxon-Organization/webchat/commit/041bdb4aace8110cb9cf85d79ff91bd5b93c18a1))
+* **client:** Widen the tray on short messages ([#664](https://github.com/Hzxon-Organization/webchat/issues/664)) ([5ecaae9](https://github.com/Hzxon-Organization/webchat/commit/5ecaae9a5098a081dce7b8f0c30980a50e77cc2f))
+* **github:** Show every pull request on the board ([#666](https://github.com/Hzxon-Organization/webchat/issues/666)) ([5185b48](https://github.com/Hzxon-Organization/webchat/commit/5185b482a67be642499fb4157431f63f5808569b))
+* Hide efforts for models without any ([#657](https://github.com/Hzxon-Organization/webchat/issues/657)) ([3cca5ec](https://github.com/Hzxon-Organization/webchat/commit/3cca5ec686627b48b7d1cab429725cefe9565066))
+
+
+### Performance Improvements
+
+* **client:** Cut the time chats and agents take ([#651](https://github.com/Hzxon-Organization/webchat/issues/651)) ([a1d7b52](https://github.com/Hzxon-Organization/webchat/commit/a1d7b52247eebd813c722eedb77a81ac39b802c1))
+* **client:** Run the page on Preact ([#661](https://github.com/Hzxon-Organization/webchat/issues/661)) ([18eaf68](https://github.com/Hzxon-Organization/webchat/commit/18eaf68995f0a8f6571736e96e0b2c2f1dbac4e2))
+
 ## [0.35.12](https://github.com/Hzxon-Organization/webchat/compare/v0.35.11...v0.35.12) (2026-12-21)
 
 
