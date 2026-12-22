@@ -355,7 +355,7 @@ export function AgentThread({
     const minutes = Math.floor(
       (now - (thread.messages.findLast((m) => m.senderId === meId && !isCancel(m))?.createdAt ?? thread.last)) / 60_000,
     );
-    const doing = newest ? undefined : thread.progress;
+    const doing = live?.doing ?? thread.about?.doing ?? (newest ? undefined : thread.progress);
     waiting = `${live?.thinking ? 'Thinking…' : 'Working…'}${minutes > 0 ? ` ${minutes} min` : ''}${doing ? ` · ${doing}` : ''}`;
   }
 

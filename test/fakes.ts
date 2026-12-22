@@ -63,6 +63,9 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
   // A turn that shows its steps (R-072): it thinks, reads a file, and runs a command with its output.
   if (env('FAKE_CLAUDE_STEPS') && !check) {
     const say = (type, content) => console.log(JSON.stringify({ type, message: { content } }));
+    const part = (event) => console.log(JSON.stringify({ type: 'stream_event', event }));
+    part({ type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } });
+    part({ type: 'content_block_stop', index: 0 });
     say('assistant', [{ type: 'thinking', thinking: 'Where is the sum?\\nIn sum.js.' }]);
     say('assistant', [{ type: 'tool_use', id: 'read1', name: 'Read', input: { file_path: process.cwd() + '/sum.js' } }]);
     say('assistant', [{ type: 'tool_use', id: 'bash1', name: 'Bash', input: { command: 'npm test' } }]);

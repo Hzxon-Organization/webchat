@@ -61,5 +61,6 @@ docs/decisions.md that explains it.
 - `--chrome` goes only on the own-setup path of `claudeArgs`, never on a restricted or talk-only turn (D-174).
 - A turn Claude Code starts on its own is told apart only by its `result` line's `origin.kind` `task-notification` (the Agent SDK's `SDKMessageOrigin`); check that line again after a Claude Code update. Its steps, `about` and answer go only to `Turn.later`, never to the owner's turn, and cross the socket as data through `readLater` (D-248).
 - A Claude Code edit's step waits for its `tool_result` and sends that line's `tool_use_result.structuredPatch` as unified hunks, or its own texts when there is none; `cutStep` keeps an edit's head, so its first hunk header stays (D-252).
+- A Claude Code command's or edit's step comes only with its result, so `about.doing` names the one running until then. The turn's end sends it empty, or the next turn shows the old one (D-222).
 - Codex and ACP are never told `acceptForSession`, an amendment or `allow_always` (D-120).
 - The usage chip reads `unifiedWindows` from Claude Code's `rate_limit_event`, which its docs leave out. Keep `noteLimitsGone` when you touch the reader, and prefer the SDK's `usage_report` once it is stable and arrives without a prompt (D-190, K-101).

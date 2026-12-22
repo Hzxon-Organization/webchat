@@ -1,5 +1,5 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { SessionEventDTO } from '../../../shared/types';
+import { commandName, listed, type SessionEventDTO } from '../../../shared/types';
 import { codeRows, type CodeRow, type DiffItem } from '../diff';
 import { Collapsible } from '../ui/Collapsible';
 import { DiffTable } from '../ui/DiffTable';
@@ -20,7 +20,7 @@ function foldLine(events: SessionEventDTO[]) {
     count('command') && times(count('command'), 'ran a command', 'ran # commands'),
     count('tool') && times(count('tool'), 'used a tool', 'used # tools'),
   ].filter((p): p is string => !!p);
-  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : (parts[0] ?? '');
+  return listed(parts);
 }
 
 const upper = (line: string) => line.charAt(0).toUpperCase() + line.slice(1);
@@ -127,7 +127,7 @@ function Step({ event }: { event: SessionEventDTO }) {
       );
     case 'command':
       return (
-        <Line head={event.label ?? 'Ran a command'}>
+        <Line head={event.label ?? `Ran ${commandName(event.title)}`}>
           <Output text={`$ ${event.title}${event.detail ? `\n${event.detail}` : ''}`} />
         </Line>
       );
@@ -135,7 +135,7 @@ function Step({ event }: { event: SessionEventDTO }) {
       return <Edit event={event} />;
     case 'task':
       return (
-        <Line head={event.label ?? (event.detail ? 'Ran a command' : event.title)}>
+        <Line head={event.label ?? (event.detail ? `Ran ${commandName(event.title)}` : event.title)}>
           {event.detail?.split('\n').map((line, i) => (
             <p key={i} className={styles.muted}>
               {line}
@@ -173,8 +173,10 @@ export function SessionSteps({ events, running }: { events: SessionEventDTO[]; r
     if (last && LOOKS.has(event.kind) && LOOKS.has(last[0]!.kind)) last.push(event);
     else groups.push([event]);
   }
+  const last = events.at(-1);
+  const ended = last?.kind === 'edit' || (last?.kind === 'command' && !!last.detail);
   return (
-    <div className={`${styles.stack2} ${styles.steps}${running ? ` ${styles.running}` : ''}`}>
+    <div className={`${styles.stack2} ${styles.steps}${running && !ended ? ` ${styles.running}` : ''}`}>
       {groups.map((group, i) => (LOOKS.has(group[0]!.kind) ? <Looks key={i} events={group} /> : <Step key={i} event={group[0]!} />))}
     </div>
   );

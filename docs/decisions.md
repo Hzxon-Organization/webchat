@@ -3213,7 +3213,8 @@ Instead of: "Checked against the code and the board", true of every check, so it
 
 Status: Accepted 2026-12-09 in #555. It changes R-072's open edits and tool calls. Changed in #611
 (R-122): the steps stream one line per action, and a finished turn folds. Changed in #620 (R-125):
-an edit shows its diff, ten rows long (D-252). Changed in #636: an answer reads in parts.
+an edit shows its diff, ten rows long (D-252). Changed in #636: an answer reads in parts. Changed in
+#PRNUM: the working line names what runs now.
 
 A check that asks and a conversation's answer may carry two to four `options`, sealed beside the
 words, each at most 200 characters. The pane shows the newest one's as a numbered form above the
@@ -3224,11 +3225,14 @@ Code's terminal does: one line per action, its result on a ⎿ line under it, cu
 blocks well apart and more space above a heading than below it. It has two heading styles, so a
 skim needs no more: `#` and `##` are headings, and `###` and deeper, or a line of only bold words,
 are sub-headings at the text's size. Reads and searches in a row share one line, the agent's words
-stay open, thinking sits behind "Thought", and a plan reads as a checklist. A finished turn folds into one "✻ Worked for"
-line above its answer; the running turn stays open, with a "✻ Working…" line under it. Why: owners
-typed back choices the agent had just written, a long run alternated open narration with fold
-lines, and an answer's paragraphs, lists and bold lines ran together 8px apart. Cost: an older
-turn's steps take a click to see, and an older agent sends no options.
+stay open, thinking sits behind "Thought", and a plan reads as a checklist. A finished turn folds
+into one "✻ Worked for" line above its answer; the running turn stays open, with a "✻ Working…" line
+under it. That line names the command or edit Claude Code runs now (`about.doing`), or says
+"Thinking…" in the desktop app. A command Claude Code gave no description shows the programs it ran
+(`commandName`), since seven in ten have none. Why: owners typed back choices the agent had just
+written, a long run alternated open narration with fold lines, and an answer's paragraphs, lists and
+bold lines ran together 8px apart. Cost: an older turn's steps take a click to see, and an older
+agent sends no options.
 Instead of: reading choices out of the reply's prose, which breaks on any wording the page did
 not expect.
 

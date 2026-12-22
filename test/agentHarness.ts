@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { claudeHarness, claudeText } from '../agent/claude.ts';
+import { claudeDoing, claudeEvents, claudeHarness, claudeText } from '../agent/claude.ts';
 import { codexHarness } from '../agent/codex.ts';
 import { partialReply, type Ask, type Harness, type Later, type Reply, type Turn } from '../agent/harness.ts';
 import { LIMITS, type SessionAboutDTO, type SessionEventDTO } from '../shared/types.ts';
@@ -153,6 +153,41 @@ test('reads the text Claude Code writes from its partial messages: its words, th
   );
   assert.equal(partialReply('{"drafts": [], "reply": "Hi \\u00'), 'Hi ', 'an escape cut off waits for the rest');
   assert.equal(partialReply('{"note": "x"}'), '');
+});
+
+test('says what Claude Code runs from its start to its result, and when it thinks (D-222)', async () => {
+  const line = (type: string, content: object) => JSON.stringify({ type, message: { content: [content] } });
+  const open = new Map<string, SessionEventDTO>();
+  const doing = (...lines: string[]) => lines.map((l) => (claudeEvents(l, '/w', open), claudeDoing(open)));
+  assert.deepEqual(
+    doing(
+      line('assistant', { type: 'text', text: 'Let me test.' }),
+      line('assistant', { type: 'tool_use', id: 'a', name: 'Bash', input: { command: 'npm test', description: 'Run the tests' } }),
+      line('assistant', { type: 'tool_use', id: 'b', name: 'Edit', input: { file_path: '/w/sum.js', old_string: 'a', new_string: 'b' } }),
+      line('user', { type: 'tool_result', tool_use_id: 'b', content: 'ok' }),
+      line('user', { type: 'tool_result', tool_use_id: 'a', content: 'ok' }),
+    ),
+    ['', 'Run the tests', 'Editing sum.js', 'Run the tests', ''],
+  );
+
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-claude-doing-')));
+  const program = path.join(dir, 'claude');
+  await fs.writeFile(program, FAKE_CLAUDE, { mode: 0o755 });
+  const restore = setEnv({ FAKE_CLAUDE_LOG: path.join(dir, 'claude.log'), FAKE_CLAUDE_COMMIT: '0', FAKE_CLAUDE_STEPS: '1', FAKE_CLAUDE_ANSWER: '{"reply":"It adds."}' });
+  const harness = claudeHarness(program, dir);
+  const schema = { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] };
+  const said: string[] = [];
+  const texts: Array<[string, boolean | undefined]> = [];
+  try {
+    await fs.mkdir(path.join(dir, 'laptop'), { recursive: true });
+    await harness.turn({ cwd: dir, session: 's-doing', resume: false, message: 'Hi', schema, setup: {}, signal: new AbortController().signal, events: () => undefined, about: (a) => a.doing !== undefined && said.push(a.doing), text: (text, thinking) => texts.push([text, thinking]) });
+    assert.deepEqual(said, ['Running npm test', '']);
+    assert.deepEqual(texts, [['', true], ['', false]], 'thinking starts and ends, with none of its words');
+  } finally {
+    restore();
+    await harness.end?.();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
 });
 
 test("lists Codex's models, runs the one picked, and runs the owner's own setup with none of WebChat's arguments (D-157, R-072)", async () => {

@@ -61,7 +61,7 @@ export interface State {
   agentBrief: { projectId: number; docId: string; section: string } | null;
   agentStart: (Start & { send?: string; n: number }) | null;
   newCard: { projectId: number; kind: 'R' | 'K' | 'D'; session: string } | null;
-  live: Record<string, { events: SessionEventDTO[]; text?: string; thinking?: boolean }>;
+  live: Record<string, { events: SessionEventDTO[]; text?: string; thinking?: boolean; doing?: string }>;
 }
 
 const initialState: State = {
@@ -370,7 +370,7 @@ export const actions = {
       const { [key]: was = { events: [] }, ...rest } = s.live;
       if (end) return { ...s, live: rest };
       const text = live.text === undefined ? { text: was.text, thinking: was.thinking } : { text: live.text, thinking: !!live.thinking };
-      return { ...s, live: { ...rest, [key]: { events: [...was.events, ...(live.events ?? [])], ...text } } };
+      return { ...s, live: { ...rest, [key]: { events: [...was.events, ...(live.events ?? [])], ...text, doing: live.doing ?? was.doing } } };
     }),
 
   clearHistory: () => store.set((s) => ({ ...s, messages: {}, reactions: {}, historyComplete: {} })),

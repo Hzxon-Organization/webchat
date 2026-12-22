@@ -13,14 +13,17 @@ const agentAsks = '../client/src/components/AgentAsks.tsx';
 const sidebar = '../client/src/components/Sidebar.tsx';
 const harnessPicker = '../client/src/components/HarnessPicker.tsx';
 const agentBrief = '../client/src/components/AgentBrief.tsx';
+const sessionSteps = '../client/src/components/SessionSteps.tsx';
 const lazilyModule = '../client/src/lazily.tsx';
 const preactModule = '../client/src/preact.ts';
 const { store } = await import(clientStore);
 const { AgentAsks } = await import(agentAsks);
 const { Rail } = await import(sidebar);
 import { readEfforts } from '../shared/e2ee.ts';
+import { commandName } from '../shared/types.ts';
 const { modelName, offered, effortsOf, ModelPicker, visibleModels } = await import(harnessPicker);
 const { noSeat, seatsOf } = await import(agentBrief);
+const { SessionSteps } = await import(sessionSteps);
 const { lazily } = await import(lazilyModule);
 await import(preactModule);
 
@@ -208,5 +211,31 @@ describe('Preact in place of React (D-263)', () => {
       assert.doesNotMatch(code, /spellCheck=\{false\}/, `${file}: false removes the attribute, so write spellCheck="false"`);
       assert.doesNotMatch(code, /onChange=\{\((\w+)\) => \w+\(\1\.slice\(/, `${file}: a field keeps what its handler cut, so limit it with maxLength`);
     }
+  });
+});
+
+describe("A session's steps in client/src/components/SessionSteps.tsx (D-222)", () => {
+  test('a command with no description is named by the programs it runs', () => {
+    const names: Array<[string, string]> = [
+      ['npm test', 'npm test'],
+      ['npm run build && git -C /w status', 'npm run build and git'],
+      ['cd /w; grep -n "a; b" docs/*.md | cut -c1-80\npython3 -I - <<\'E\'\nimport re\nprint(1)\nE', 'grep and python3'],
+      ['cat <<EOF > a.txt\nrm -rf /\nEOF\nls', 'cat and ls'],
+      ['CI=1 ./scripts/claim.sh K-1 2>&1 | tail -3', 'claim.sh'],
+      ['for f in *.ts; do wc -l "$f"; done # count them', 'wc'],
+      ['A=$(git rev-parse HEAD) && grep x a; grep y b', 'git rev-parse and grep'],
+      ['ls; cat a; sed -n 1p b; node c.js; head d', 'ls, cat, sed and 2 more'],
+      ['cd /w', 'cd'],
+      ['"$TOOL"', 'a command'],
+    ];
+    for (const [command, name] of names) assert.equal(commandName(command), name, command);
+  });
+
+  test("only a step still running shows as running, and a step's line never says just Ran a command", () => {
+    const shown = (event: object) => renderToStaticMarkup(React.createElement(SessionSteps, { events: [{ at: 1, ...event }], running: true }));
+    const ended = shown({ kind: 'command', title: 'npm test', detail: 'ok' });
+    assert.ok(ended.includes('Ran npm test') && !/ running"/.test(ended), ended);
+    assert.ok(shown({ kind: 'command', title: 'npm test', label: 'Run the tests', detail: 'ok' }).includes('Run the tests'));
+    assert.match(shown({ kind: 'read', title: 'sum.js' }), / running"/);
   });
 });
