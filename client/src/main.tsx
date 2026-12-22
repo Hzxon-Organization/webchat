@@ -18,5 +18,5 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 );
-// A browser's first date format takes longer than the chat list takes to draw.
-setTimeout(() => formatTime(0));
+// A browser's first date format takes longer than the chat list takes to draw, so it runs once "Loading…" shows.
+new PerformanceObserver(() => formatTime(0)).observe({ type: 'paint', buffered: true });
