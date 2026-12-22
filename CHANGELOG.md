@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.35.14](https://github.com/Hzxon-Organization/webchat/compare/v0.35.13...v0.35.14) (2026-12-22)
+
+
+### Features
+
+* Add the Bots page ([#670](https://github.com/Hzxon-Organization/webchat/issues/670)) ([7fbefdc](https://github.com/Hzxon-Organization/webchat/commit/7fbefdc9454cfb9784c2ce3f3e792f190e06b8b4))
+
+
+### Bug Fixes
+
+* **agents:** Say what an ACP agent runs right now ([#674](https://github.com/Hzxon-Organization/webchat/issues/674)) ([c7dd81f](https://github.com/Hzxon-Organization/webchat/commit/c7dd81f5214148275157f4436d484be687a034fb))
+* **agents:** Say what the agent runs right now ([#671](https://github.com/Hzxon-Organization/webchat/issues/671)) ([c98a789](https://github.com/Hzxon-Organization/webchat/commit/c98a789d8d6b713a9fc59783a031ca53e73f0b06))
+
 ## [0.35.13](https://github.com/Hzxon-Organization/webchat/compare/v0.35.12...v0.35.13) (2026-12-22)
 
 
