@@ -1,7 +1,19 @@
 import '../../../client/src/layers.css';
 
 export { BoardTheme } from './BoardTheme';
-export { BoardGroup, CardRow, Face, PullNumber, StateChip } from '../../../client/src/components/BoardParts';
+export {
+  BoardGroup,
+  BoardLane,
+  BoardLanes,
+  BoardMenu,
+  CardFace,
+  CardRow,
+  Face,
+  FoldChip,
+  ProposalFace,
+  PullNumber,
+  StateChip,
+} from '../../../client/src/components/BoardParts';
 export { CardPeek } from '../../../client/src/components/CardPeek';
 export { RunAsk, RunPanel, RunStep } from '../../../client/src/components/RunPanel';
 export { Tag } from '../../../client/src/components/PullTags';

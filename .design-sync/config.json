@@ -23,17 +23,37 @@
     "BoardGroup": {
       "cardMode": "column"
     },
+    "BoardLane": {
+      "cardMode": "column"
+    },
+    "BoardLanes": {
+      "cardMode": "single",
+      "primaryStory": "Roadmap",
+      "viewport": "1100x460"
+    },
+    "BoardMenu": {
+      "cardMode": "column"
+    },
     "BoardTheme": {
       "cardMode": "single",
       "primaryStory": "Light",
       "viewport": "960x420"
+    },
+    "CardFace": {
+      "cardMode": "column"
     },
     "CardPeek": {
       "cardMode": "single",
       "primaryStory": "WithRun",
       "viewport": "1280x760"
     },
+    "FoldChip": {
+      "cardMode": "column"
+    },
     "Markdown": {
+      "cardMode": "column"
+    },
+    "ProposalFace": {
       "cardMode": "column"
     },
     "RunAsk": {

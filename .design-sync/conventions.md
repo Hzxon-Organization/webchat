@@ -1,8 +1,8 @@
 # WebChat board kit: how to build with it
 
-These are the parts of WebChat's project board: one list of groups, each a list of one-line rows, a
-card that opens in a wide dialog with two panes (the "peek"), and the panel that shows a coding
-agent's run of a card. Everything is on `window.WebchatBoard`.
+These are the parts of WebChat's project board: tinted lanes of white cards, the same lanes as a
+list of rows, a card that opens in a wide dialog with two panes (the "peek"), and the panel that
+shows a coding agent's run of a card. Everything is on `window.WebchatBoard`.
 
 ## Wrap everything in `BoardTheme`
 
@@ -10,18 +10,20 @@ Put one `BoardTheme` at the root of the page. Its `mode` picks WebChat's light o
 Without it the parts render light.
 
 ```jsx
-const { BoardTheme, BoardGroup, CardRow } = window.WebchatBoard;
+const { BoardTheme, BoardLanes, BoardLane, CardFace } = window.WebchatBoard;
 
 <BoardTheme mode="light">
-  <div className="board-list" style={{ height: 420, background: 'var(--panel)' }}>
-    <BoardGroup name="Your move" kind="you" count={1}>
-      <CardRow id="K-12" title="Drop bad push keys" owner={{ name: 'Ann Lee', seed: 1 }}
-        chip={{ tone: 'warn', label: 'Asking you' }} pull={{ number: 214, state: 'draft' }} onOpen={open} />
-    </BoardGroup>
-    <BoardGroup name="Ready" kind="ready" count={1}>
-      <CardRow id="R-40" title="Export a chat as a file" owner={null}
-        action={<button className="board-small-button" onClick={pick}>Pick</button>} onOpen={open} />
-    </BoardGroup>
+  <div style={{ display: 'flex', flexDirection: 'column', height: 420, background: 'var(--panel)' }}>
+    <BoardLanes>
+      <BoardLane name="Ready" kind="ready" count={1} add={[{ label: 'New idea', onSelect: add }]}>
+        <CardFace id="R-40" title="Export a chat as a file" text="Download a chat as Markdown." owner={null}
+          action={<button className="board-small-button" onClick={pick}>Pick</button>} onOpen={open} />
+      </BoardLane>
+      <BoardLane name="Running" kind="running" count={1}>
+        <CardFace id="K-12" title="Drop bad push keys" owner={{ name: 'Ann Lee', seed: 1 }}
+          chips={[{ tone: 'warn', label: 'Asking you' }]} pull={{ number: 214, state: 'draft' }} isWaiting onOpen={open} />
+      </BoardLane>
+    </BoardLanes>
   </div>
 </BoardTheme>
 ```
@@ -31,13 +33,17 @@ never nest a second `BoardTheme` to make one region dark.
 
 ## Which part for what
 
-- The list: `BoardGroup` > `CardRow`. `kind` picks the group's icon: `you` (what waits for the user,
-  tinted amber, always first), `idea` (dashed), `ready`, `running` (half filled, in the accent),
-  `review`, `done` (a check) or `dropped`. Every group folds; `isFolded` starts it folded.
-- A row takes `id`, `title`, `owner` (`{ name, seed }`, `null` for a dashed no-owner circle, left out
-  for a decision), at most one state `chip`, a `pull` mark, and an `action` such as Pick, which sits
-  outside the button that opens the card. It never shows the card's text: that is the peek's.
-- A draft that is not a card yet: a `CardRow` with no `id`, in the first group.
+- A lane: `BoardLanes` > `BoardLane` > `CardFace`. `kind` picks the lane's icon: `idea` (dashed),
+  `ready`, `running` (half filled, in the accent), `review`, `done` (a check) or `dropped`. `add`
+  and `menu` are lists of menu entries for its + and ⋯; the finished lane takes `onHide` and
+  `isFinished` instead.
+- A folded lane in the header: `FoldChip`. A menu or, at phone width, a bottom sheet: `BoardMenu`.
+- The List view: `BoardGroup` > `CardRow`, with the same props as a face but its text.
+- A card's face takes `id`, `title`, three lines of `text`, `owner` (`{ name, seed }`, `null` for
+  a dashed no-owner circle, left out for a decision), state `chips`, a `pull` mark, and an `action`
+  such as Pick, which sits outside the button that opens the card. `isWaiting` tints a card whose
+  agent asks the user amber, with a solid "Asking you" chip.
+- A draft that is not a card yet: `ProposalFace` (dashed).
 - State chips: `StateChip` with `tone` `warn | danger | muted`. Only the agent's question and a
   failure have a color. A pull request: `PullNumber` with `state` `draft | review | merged`.
 - An opened card: `CardPeek` with `id`, `title`, `tools` (a list of `{ label, icon, onClick }`:
@@ -51,7 +57,7 @@ never nest a second `BoardTheme` to make one region dark.
   card, and `onRun` adds a button (`runLabel` names it).
 - At phone width the peek fills the screen: Close at the left, the tools behind ⋯ in a sheet, the
   run under the card and the question pinned at the foot.
-- People: `Face` with `person` (`{ name, seed }`) and `size` (20 in a fact, 22 on a row): initials on a soft tint, round. Icons: `HistoryIcon`, `TrashIcon`,
+- People: `Face` with `person` (`{ name, seed }`) and `size` (20 in a fact, 22 on a card, 26 in the header): initials on a soft tint, round. Icons: `HistoryIcon`, `TrashIcon`,
   `PencilIcon`, `PlayIcon`, `StopIcon`, `FileIcon`, each with `width` and `height`.
 
 `CardPeek` is a modal dialog: it covers the page while it is rendered, so render it only for the
@@ -64,11 +70,11 @@ CSS variables, never hex colors or new class names:
 
 | Use | Variables |
 | --- | --- |
-| Surfaces | `--bg` (page), `--panel` (panels and dialogs), `--lane` (a group's head and the run pane), `--card` (its rows), `--hover` |
+| Surfaces | `--bg` (page), `--panel` (panels and dialogs), `--lane` (a lane and the run pane), `--card` (a card), `--hover` |
 | Lines and text | `--line`, `--text`, `--muted` |
 | Accent | `--accent`, `--accent-strong`, `--accent-soft`, `--on-accent` |
 | States | `--ok`, `--ok-soft`, `--warn`, `--warn-soft`, `--danger`, `--danger-soft` |
-| Shape | `--radius` for buttons and fields; `--radius-lg` for groups |
+| Shape | `--radius` for buttons and fields; lanes round at 12px, cards at 10px |
 
 Panels are flat with a 1px `var(--line)` border. Only dialogs and menus cast a shadow. One orange accent;
 success is `--ok`, never the accent.
@@ -76,16 +82,15 @@ success is `--ok`, never the accent.
 A few class names from the app are safe to reuse inside these parts:
 
 - `board-card-run`: a row of small buttons or a muted line under a card's facts.
-- `board-small-button`: a small outlined button on a row, such as Pick.
-- `board-list`: the scrolling list that holds the groups.
+- `board-small-button`: a small outlined button on a face, such as Pick.
 - `agents-ended`: a `Banner` with its buttons on one line, in a `RunPanel` footer.
 - `doc-note`: a short muted remark.
 
 ## Words
 
 Sentence case, short plain sentences, no exclamation marks. Card ids read `R-12` (an idea),
-`K-7` (an issue), `D-12` (a decision). Groups are Your move, Running, In review, Ready, Inbox and
-Done, in that order, and Done starts folded.
+`K-7` (an issue), `D-12` (a decision). Lanes are Idea, Ready, Running and In review; Done is the
+finished lane, which shows only when asked for.
 
 ## Where the truth lives
 

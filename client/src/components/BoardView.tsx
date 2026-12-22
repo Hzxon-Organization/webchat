@@ -33,6 +33,7 @@ import {
   COLUMN_TITLES,
   columnOf,
   COLUMNS,
+  draftGroup,
   duplicates,
   fitsPrompt,
   KIND_NAMES,
@@ -53,9 +54,8 @@ import {
   type CardKind,
   type CardRun,
   type Move,
-  type Need,
 } from '../board';
-import { blockedBy, inOrder, ownAgents, ready, seatFor, STARTING, useAgentThreads, waitingProposals, type Seat, type Thread } from '../agents';
+import { blockedBy, inOrder, ownAgents, ready, seatFor, short, STARTING, useAgentThreads, waitingProposals, type Seat, type Thread } from '../agents';
 import { askAgent, askFix, noteAdded, sendCardNote, startDirectChat, syncNow, tellAgent } from '../chat';
 import {
   addCard,
@@ -86,11 +86,34 @@ import { AgentDraft } from './AgentDraft';
 import { AgentThread, Box } from './AgentThread';
 import { MachinePick, ModelButton, useStartPick } from './HarnessPicker';
 import { SetupButton, type Choice as SessionChoice } from './SessionControls';
-import { BoardGroup, CardRow, DotsIcon, Face, LaneIcon, PullNumber, StateChip, type Chip, type LaneKind, type PullMark } from './BoardParts';
+import {
+  BoardGroup,
+  BoardLane,
+  BoardLanes,
+  BoardMenu,
+  CardFace,
+  CardRow,
+  DotsIcon,
+  Face,
+  FoldChip,
+  LaneIcon,
+  LanesIcon,
+  ListIcon,
+  MenuButton,
+  ProposalFace,
+  PullNumber,
+  StateChip,
+  useNarrow,
+  type Chip,
+  type LaneKind,
+  type MenuEntry,
+  type Person,
+  type PullMark,
+} from './BoardParts';
 import { CardPeek } from './CardPeek';
 import { RunAgent } from './RunPanel';
 import { SectionEditor, SectionHistory } from './DocView';
-import { BackIcon, CopyIcon, HistoryIcon, PlusIcon } from './icons';
+import { BackIcon, HistoryIcon, PlusIcon } from './icons';
 import { CheckSummary } from './CheckSummary';
 import { Markdown } from './Markdown';
 import { REVIEWS, RUN_TAGS, Tag, type Tone } from './PullTags';
@@ -147,6 +170,12 @@ export function BoardView({ project }: { project: ProjectDTO }) {
             : blockedBy(seat);
   const { threads } = useAgentThreads();
   const proposals = project.ownerId === meId ? waitingProposals(threads, project.id) : [];
+  const [layout, setLayout] = useState<Layout>('board');
+  const me = useAppState((s) => s.me);
+  const people = project.memberIds.flatMap((id) => {
+    const user = id === meId ? me : users[id];
+    return user && user.agentOwner === null ? [{ name: user.displayName, seed: id }] : [];
+  });
 
   return (
     <section className="chat board-view">
@@ -162,6 +191,9 @@ export function BoardView({ project }: { project: ProjectDTO }) {
                 ))}
               </SegmentedControl>
             }
+            layout={layout}
+            onLayout={setLayout}
+            people={people}
             projectId={project.id}
             doc={boards[column]}
             proposals={proposals.filter((p) => columnOf(p.draft.kind) === column)}
@@ -187,24 +219,56 @@ const RUN_STATES: Record<CardRun['state'], [Tone, string]> = {
   unanswered: ['warn', 'No answer'],
   cancelled: ['muted', 'Cancelled'],
 };
-type LaneSpec = { group: number; name: string; kind: LaneKind; folded?: true };
-/** In the order the board shows them. */
-const LANES: Record<BoardColumn, LaneSpec[]> = {
-  roadmap: [
-    { group: 1, name: 'Running', kind: 'running' },
-    { group: 2, name: 'In review', kind: 'review' },
-    { group: 0, name: 'Ready', kind: 'ready' },
-    { group: 3, name: 'Inbox', kind: 'idea' },
-    { group: 4, name: 'Done', kind: 'done', folded: true },
-  ],
-  decisions: [
-    { group: 0, name: 'Proposed', kind: 'idea' },
-    { group: 1, name: 'Accepted', kind: 'done' },
-    { group: 2, name: 'Superseded', kind: 'dropped', folded: true },
-  ],
+type Layout = 'board' | 'list';
+type Sort = 'newest' | 'oldest' | 'owner' | 'id';
+type Show = 'all' | 'mine' | 'none';
+const SORTS: Array<[Sort, string]> = [
+  ['newest', 'Newest'],
+  ['oldest', 'Oldest'],
+  ['owner', 'Owner'],
+  ['id', 'Id'],
+];
+const SHOWS: Array<[Show, string]> = [
+  ['all', 'All cards'],
+  ['mine', 'Mine'],
+  ['none', 'No owner'],
+];
+type LaneSpec = { group: number; name: string; tab?: string; kind: LaneKind; starts?: true };
+const LANES: Record<BoardColumn, { lanes: LaneSpec[]; finished: LaneSpec }> = {
+  roadmap: {
+    lanes: [
+      { group: 3, name: 'Inbox', kind: 'idea', starts: true },
+      { group: 0, name: 'Ready', kind: 'ready' },
+      { group: 1, name: 'Running', kind: 'running' },
+      { group: 2, name: 'In review', tab: 'Review', kind: 'review' },
+    ],
+    finished: { group: 4, name: 'Done', kind: 'done' },
+  },
+  decisions: {
+    lanes: [
+      { group: 0, name: 'Proposed', kind: 'idea', starts: true },
+      { group: 1, name: 'Accepted', kind: 'done' },
+    ],
+    finished: { group: 2, name: 'Superseded', kind: 'dropped' },
+  },
 };
-const laneSpec = (column: BoardColumn, status: string) => LANES[column].find((l) => l.group === groupOf(column, status))!;
-const kindOf = (column: BoardColumn, status: string): LaneKind => (status.startsWith('Dropped') ? 'dropped' : laneSpec(column, status).kind);
+const FINISHED_FEW = 3;
+const ROADMAP_KINDS: Record<string, LaneKind> = { open: 'idea', ready: 'ready', running: 'running', review: 'review', done: 'done' };
+const kindOf = (column: BoardColumn, status: string): LaneKind =>
+  column === 'decisions'
+    ? [...LANES.decisions.lanes, LANES.decisions.finished].find((l) => l.group === groupOf(column, status))!.kind
+    : status.startsWith('Dropped')
+      ? 'dropped'
+      : ROADMAP_KINDS[laneOf(status)]!;
+const excerpt = (body: string) =>
+  body
+    .split('\n')
+    .filter((line) => line.trim() && !/^\s*(After|Checked|Session|Review):/.test(line))
+    .map((line) => line.replace(/^\s*([-+*]|\d+\.)\s+/, '').replace(/[*_`#>]/g, ''))
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 280);
 function pullOf(column: BoardColumn, card: Card, cardRun?: CardRun): PullMark | undefined {
   if (column !== 'roadmap') return undefined;
   const named = /^(?:Running:|In review:|Done in|Fixed in|Open: reverted by)\s*([\w.-]+\/[\w.-]+)?#(\d+)/.exec(card.status);
@@ -241,6 +305,9 @@ const HINTS: Partial<Record<keyof typeof MOVE_FROM | 'run', string>> = {
 function BoardColumnView({
   column,
   switcher,
+  layout,
+  onLayout,
+  people,
   projectId,
   doc,
   proposals,
@@ -254,6 +321,9 @@ function BoardColumnView({
 }: {
   column: BoardColumn;
   switcher: ReactNode;
+  layout: Layout;
+  onLayout: (layout: Layout) => void;
+  people: Person[];
   projectId: number;
   doc: ChatDoc | undefined;
   proposals: Proposal[];
@@ -287,7 +357,15 @@ function BoardColumnView({
   const cards = useMemo(() => cardsOf(sections, memberIds, usernames), [sections, memberIds, usernames]);
   const oneOwner = new Set(cards.map((c) => c.owner)).size < 2;
   const [error, setError] = useState('');
+  const [note, setNote] = useState('');
   const boardCard = useAppState((s) => s.boardCard);
+  const phone = useNarrow();
+  const [views, setViews] = useState<Record<number, { sort: Sort; show: Show }>>({});
+  const [folded, setFolded] = useState<number[]>([]);
+  const [finished, setFinished] = useState(false);
+  const [allFinished, setAllFinished] = useState(false);
+  const [tab, setTab] = useState<number | null>(null);
+  const [sheet, setSheet] = useState(false);
   const [editing, setEditing] = useState<{
     doc: ChatDoc;
     section: Editing;
@@ -317,7 +395,7 @@ function BoardColumnView({
   const sessionThread = session ? threads.find((t) => t.root === session) : undefined;
   const agentMessages = useMemo(() => inOrder(chats.flatMap((c) => messages[c.id] ?? [])), [chats, messages]);
   const runs = doc && meId && column === 'roadmap' ? cardRuns(agentMessages, meId, doc.id, pending, Date.now()) : null;
-  const needs = new Map<Card, Need>(runs ? needsYou(cards, meId!, runs, threads).map(({ card, need }) => [card, need]) : []);
+  const needs = runs ? needsYou(cards, meId!, runs, threads) : [];
   const canRun = column === 'roadmap' && !!doc && choices.length > 0;
 
   useEffect(() => {
@@ -336,7 +414,31 @@ function BoardColumnView({
   const nameOf = (id: number) => (id === meId ? 'You' : senderName(users, id));
   const lockOf = (section: string) => doc?.locks.find((l) => l.section === section && l.userId !== meId);
   const same = useMemo(() => duplicates(cards), [cards]);
-  const newest = [...cards].sort((a, b) => (b.number ?? -1) - (a.number ?? -1));
+  const laneView = (spec: LaneSpec) => {
+    const { sort, show } = views[spec.group] ?? { sort: 'newest', show: 'all' };
+    const ownerName = (c: Card) => (c.owner === undefined ? '\uffff' : senderName(users, c.owner));
+    const order: Record<Sort, (a: Card, b: Card) => number> = {
+      newest: (a, b) => (b.number ?? -1) - (a.number ?? -1),
+      oldest: (a, b) => (a.number ?? -1) - (b.number ?? -1),
+      owner: (a, b) => ownerName(a).localeCompare(ownerName(b)) || (b.number ?? -1) - (a.number ?? -1),
+      id: (a, b) => a.cardId.localeCompare(b.cardId, undefined, { numeric: true }),
+    };
+    return {
+      ...spec,
+      sort,
+      show,
+      cards: cards
+        .filter((c) => groupOf(column, c.status) === spec.group)
+        .filter((c) => show === 'all' || (show === 'mine' ? c.owner === meId : c.owner === undefined))
+        .sort(order[sort]),
+      drafts: proposals.filter((p) => draftGroup(p.draft, cards) === spec.group),
+    };
+  };
+  type LaneView = ReturnType<typeof laneView>;
+  const lanes = LANES[column].lanes.map(laneView);
+  const done = laneView(LANES[column].finished);
+  const shownLanes = [...lanes.filter((l) => phone || !folded.includes(l.group)), ...(finished ? [done] : [])];
+  const tabbed = shownLanes.find((l) => l.group === tab) ?? shownLanes.find((l) => l.cards.length > 0) ?? shownLanes[0]!;
   const peek = cards.find((c) => c.id === boardCard);
   const editsPeek = editing?.section.id === boardCard;
   const page = peek && !editsPeek && !history ? peek : undefined;
@@ -463,7 +565,8 @@ function BoardColumnView({
         cards.map((c) => c.text),
       ),
     );
-    actions.addToast({ conversationId: null, title: 'Copied', body: `The ${COLUMN_TITLES[column]} are on your clipboard as Markdown.` });
+    setNote('Copied');
+    setTimeout(() => setNote(''), 2000);
   }
 
   function openProposal(p: Proposal) {
@@ -482,11 +585,16 @@ function BoardColumnView({
     }
   }
 
+  const proposalTag = (p: Proposal) => (p.draft.replaces ? `Proposed change to ${p.draft.replaces.card}` : `Proposed ${KIND_NAMES[p.draft.kind]}`);
+  const draftView = (p: Proposal) => (
+    <ProposalFace key={p.thread.root} title={p.draft.title} tag={proposalTag(p)} repo={short(p.thread.repo)} onOpen={() => openProposal(p)} />
+  );
   const draftRow = (p: Proposal) => (
     <CardRow
       key={p.thread.root}
       title={p.draft.title}
-      chip={{ tone: 'warn', label: p.draft.replaces ? `Proposed change to ${p.draft.replaces.card}` : `Proposed ${KIND_NAMES[p.draft.kind]}` }}
+      id={short(p.thread.repo)}
+      chips={[{ tone: 'muted', label: proposalTag(p) }]}
       onOpen={() => openProposal(p)}
     />
   );
@@ -497,7 +605,7 @@ function BoardColumnView({
   const factsOf = (card: Card): Array<[string, ReactNode]> => {
     const lock = lockOf(card.id);
     const cardRun = runs?.get(card.id);
-    const need = needs.get(card);
+    const need = needs.find((n) => n.card === card)?.need;
     const pull = pullOf(column, card, cardRun);
     const person = (id: number) => (
       <>
@@ -517,7 +625,7 @@ function BoardColumnView({
         <>
           <LaneIcon kind={kindOf(column, card.status)} />
           {/* The lane's name; who runs it and its pull request have rows of their own. */}
-          {card.status.startsWith('Dropped') ? card.status : laneSpec(column, card.status).name}
+          {card.status.startsWith('Dropped') ? card.status : [...LANES[column].lanes, LANES[column].finished].find((l) => l.group === groupOf(column, card.status))!.name}
           {card.waits ? (
             <StateChip chip={{ tone: 'muted', label: waitingFace(card.waits) }} />
           ) : (
@@ -596,56 +704,14 @@ function BoardColumnView({
     ];
   };
 
-  /** The one thing a row says beyond its lane: an agent at work, a finished draft and a review nobody has given say nothing. */
-  const chipOf = (card: Card): Chip | undefined => {
-    const need = needs.get(card);
-    if (need) return { tone: 'warn', label: NEEDS[need] };
-    const cardRun = runs?.get(card.id);
-    const [tone, label] = cardRun ? RUN_STATES[cardRun.state] : [];
-    if (tone && label && tone !== 'info' && tone !== 'ok') return { tone, label };
-    if (card.waits) return { tone: 'muted', label: waitingFace(card.waits) };
-    if (card.status.startsWith(WAITING)) return { tone: 'muted', label: WAITING };
-    const verdict = laneOf(card.status) === 'review' && (openChange(card.reviews) ? 'changes_requested' : card.reviews.some((r) => r.verdict === 'approved') && 'approved');
-    if (verdict) return { tone: 'muted', label: REVIEWS[verdict][1] };
-    const lock = lockOf(card.id);
-    return lock && { tone: 'muted', label: `${nameOf(lock.userId)} is editing` };
-  };
-
-  const roadmap = column === 'roadmap';
-  const cardRow = (card: Card) => {
-    const pick = roadmap && me && !lockOf(card.id) && (card.owner === undefined || card.owner === me.id) && moved(card, 'pick', me);
-    const warnings = [...(same.has(card.id) ? ['Another card has this number. Renumber one of them.'] : []), ...(roadmap && card.waits ? afterWarnings(card.waits) : [])];
-    return (
-      <CardRow
-        key={card.id}
-        title={titleOf(card)}
-        id={card.cardId}
-        owner={!roadmap || oneOwner ? undefined : card.owner !== undefined ? personOf(card.owner) : null}
-        chip={chipOf(card)}
-        pull={pullOf(column, card, runs?.get(card.id))}
-        action={
-          pick && (
-            <button type="button" className="board-small-button" onClick={() => run(move(card, 'pick'))}>
-              Pick
-            </button>
-          )
-        }
-        onOpen={() => openCard(card.id)}
-      >
-        {warnings.map((w) => (
-          <small key={w} className="board-row-warning">
-            {w}
-          </small>
-        ))}
-      </CardRow>
-    );
-  };
-
-  const cardBody = (card: Card) => {
+  const cardView = (card: Card, part: 'face' | 'row' | 'body') => {
     const lock = lockOf(card.id);
     const cardRun = runs?.get(card.id);
-    const canMove = roadmap && me && !lock;
-    const inReview = roadmap && laneOf(card.status) === 'review';
+    const need = needs.find((n) => n.card === card)?.need;
+    const face = column === 'roadmap';
+    const canMove = face && me && !lock;
+    const inReview = face && laneOf(card.status) === 'review';
+    const pick = canMove && (card.owner === undefined || card.owner === me.id) && moved(card, 'pick', me);
     const take = canMove && takeable(card, meName);
     const moves = canMove
       ? MOVES.filter(
@@ -677,15 +743,57 @@ function BoardColumnView({
       const why = offWhy(kind);
       if (why) off.set(why, [...(off.get(why) ?? []), label]);
     }
-    const waits = roadmap ? waitsOn(card.status) : undefined;
+    const waits = face ? waitsOn(card.status) : undefined;
     const chooses =
       !!waits &&
       canMove &&
       (card.owner === me.id || cards.find((c) => cardKey(c.cardId) === waits)?.owner === me.id || (card.owner === undefined && !!cardRun));
     const reviewer = canMove && inReview && !!card.kind && card.reviews.some((r) => r.who === me.id);
+    if (part !== 'body') {
+      const verdict = inReview && (['changes_requested', 'approved', 'review_required'] as const).find((v) => card.reviews.some((r) => r.verdict === v));
+      const chips: Chip[] = [
+        ...(need ? [{ tone: 'warn' as const, label: NEEDS[need] }] : cardRun ? [{ tone: RUN_STATES[cardRun.state][0], label: RUN_STATES[cardRun.state][1] }] : []),
+        ...(card.waits ? [{ tone: 'muted' as const, label: waitingFace(card.waits) }] : card.status.startsWith(WAITING) ? [{ tone: 'muted' as const, label: WAITING }] : []),
+        ...(verdict ? [{ tone: 'muted' as const, label: REVIEWS[verdict][1] }] : []),
+        ...(lock ? [{ tone: 'warn' as const, label: `${nameOf(lock.userId)} is editing` }] : []),
+      ];
+      const props = {
+        title: titleOf(card),
+        id: card.kind ? card.cardId : undefined,
+        owner: !face || oneOwner ? undefined : card.owner !== undefined ? personOf(card.owner) : null,
+        chips,
+        pull: pullOf(column, card, cardRun),
+        action: pick && (
+          <button type="button" className="board-small-button" onClick={() => run(move(card, 'pick'))}>
+            Pick
+          </button>
+        ),
+        isWaiting: face && !!need,
+        isLocked: !!lock,
+        onOpen: () => openCard(card.id),
+      };
+      const warnings = [...(same.has(card.id) ? ['Another card has this number. Renumber one of them.'] : []), ...(face && card.waits ? afterWarnings(card.waits) : [])];
+      if (part === 'row')
+        return (
+          <CardRow key={card.id} {...props}>
+            {warnings.map((w) => (
+              <small key={w} className="board-row-warning">
+                {w}
+              </small>
+            ))}
+          </CardRow>
+        );
+      return (
+        <CardFace key={card.id} {...props} text={card.failed ? undefined : excerpt(face ? withReviews(card.body, []) : card.body)}>
+          {warnings.map((w) => (
+            <Banner key={w} status="warning" title={w} />
+          ))}
+        </CardFace>
+      );
+    }
     const request = cardRun && agentMessages.find((m) => m.id === cardRun.request);
     const lane = laneOf(card.status);
-    const runnable = roadmap && !!card.kind && !card.failed && lane !== 'review' && lane !== 'done' && !(cardRun && GOING.has(cardRun.state));
+    const runnable = face && !!card.kind && !card.failed && lane !== 'review' && lane !== 'done' && !(cardRun && GOING.has(cardRun.state));
     const next =
       lane === 'ready' && runnable
         ? 'run'
@@ -715,7 +823,7 @@ function BoardColumnView({
         : checkChip(card)?.label;
     const ago = card.check && checkedAgo(card.check.day);
     const others = moves.filter(([kind]) => kind !== next && !offWhy(kind));
-    const shown = (roadmap ? withReviews(card.body, []) : card.body).replace(card.check ? CHECKED : '', '').trim();
+    const shown = (face ? withReviews(card.body, []) : card.body).replace(card.check ? CHECKED : '', '').trim();
     return (
       <div className="board-card-body">
         {card.refused && (
@@ -872,38 +980,173 @@ function BoardColumnView({
     setAdding({ kind });
     onEditing(true);
   };
-  const newLabel = (kind: CardKind) => `New ${KIND_NAMES[kind]}`;
-  const groups: Array<Omit<LaneSpec, 'group'> & { rows: ReactNode[] }> = [
-    { name: 'Your move', kind: 'you' as const, rows: [...[...needs.keys()].map(cardRow), ...proposals.map(draftRow)] },
-    ...LANES[column].map((lane) => ({ ...lane, rows: newest.filter((c) => !needs.has(c) && groupOf(column, c.status) === lane.group).map(cardRow) })),
-  ].filter((g) => g.rows.length > 0);
+  const addOf = (lane: LaneView): MenuEntry[] | undefined => {
+    if (!lane.starts || editorOpen || elsewhere || held) return undefined;
+    return kinds.map((kind) => ({ label: `New ${KIND_NAMES[kind]}`, onSelect: () => startAdding(kind) }));
+  };
+  const menuOf = (lane: LaneView): MenuEntry[] => [
+    { heading: 'Sort by' },
+    ...SORTS.filter(([sort]) => column === 'roadmap' || sort !== 'owner').map(([sort, label]) => ({
+      label,
+      isChecked: lane.sort === sort,
+      onSelect: () => setViews((v) => ({ ...v, [lane.group]: { sort, show: lane.show } })),
+    })),
+    ...(column === 'roadmap'
+      ? [
+          null,
+          { heading: 'Show' },
+          ...SHOWS.map(([show, label]) => ({
+            label,
+            isChecked: lane.show === show,
+            onSelect: () => setViews((v) => ({ ...v, [lane.group]: { sort: lane.sort, show } })),
+          })),
+        ]
+      : []),
+    null,
+    ...(phone || lane === done ? [] : [{ label: 'Fold lane', onSelect: () => setFolded((f) => [...f, lane.group]) }]),
+    ...(cards.length ? [{ label: 'Copy the board as Markdown', onSelect: () => run(copy()) }] : []),
+  ];
+  const count = (lane: LaneView) => lane.cards.length + lane.drafts.length;
+  const laneCards = (lane: LaneView, part: 'face' | 'row') => {
+    const few = lane === done && !allFinished ? lane.cards.slice(0, FINISHED_FEW) : lane.cards;
+    return (
+      <>
+        {lane.drafts.map((p) => (part === 'face' ? draftView(p) : draftRow(p)))}
+        {few.map((card) => cardView(card, part))}
+        {count(lane) === 0 && <p className="board-empty">No cards</p>}
+        {few.length < lane.cards.length && (
+          <button type="button" className="board-quiet-button board-show-all" onClick={() => setAllFinished(true)}>
+            Show all {lane.cards.length}
+          </button>
+        )}
+      </>
+    );
+  };
+  const finishedButton = (
+    <button
+      type="button"
+      className="board-quiet-button"
+      aria-pressed={finished}
+      onClick={() => {
+        setFinished(!finished);
+        if (!finished) setTab(done.group);
+      }}
+    >
+      <LaneIcon kind={done.kind} />
+      {done.name}
+      <span className="board-count">{done.cards.length}</span>
+    </button>
+  );
+  const layoutSwitch = (
+    <SegmentedControl label="Layout" size="sm" value={layout} onChange={(v) => onLayout(v as Layout)}>
+      <SegmentedControlItem value="list" label="List" icon={<ListIcon />} isLabelHidden />
+      <SegmentedControlItem value="board" label="Board" icon={<LanesIcon />} isLabelHidden />
+    </SegmentedControl>
+  );
+  const back = (
+    <IconButton className="back-button" variant="ghost" label="Back to teams" icon={<BackIcon />} onClick={() => actions.setBoardOpen(null)} />
+  );
+
+  const decisionName = (card: Card) => [...LANES.decisions.lanes, LANES.decisions.finished].find((l) => l.group === groupOf(column, card.status))!.name;
+  const decisionsList = () => (
+    <div className="board-list">
+      <div className="board-decisions">
+        {proposals.map(draftRow)}
+        {[...cards]
+          .sort((a, b) => (b.number ?? -1) - (a.number ?? -1))
+          .map((card) => (
+            <button key={card.id} type="button" className="board-decision" aria-haspopup="dialog" onClick={() => openCard(card.id)}>
+              <span className="board-decision-id">{card.cardId || 'D'}</span>
+              <span className="board-decision-text">
+                <strong>{titleOf(card)}</strong>
+                {!card.failed && <small>{excerpt(card.body)}</small>}
+              </span>
+              <span className="board-decision-status">{decisionName(card)}</span>
+            </button>
+          ))}
+      </div>
+    </div>
+  );
+  const newDecision = column === 'decisions' && !editorOpen && !elsewhere && !held && (
+    <button type="button" className="board-quiet-button" onClick={() => startAdding('D')}>
+      <PlusIcon width={16} height={16} />
+      New decision
+    </button>
+  );
+  const roadmapOnly = column === 'roadmap';
 
   return (
     <div className={`board-column board-${column}`}>
-      <header className="board-head">
-        <IconButton className="back-button" variant="ghost" label="Back to teams" icon={<BackIcon />} onClick={() => actions.setBoardOpen(null)} />
-        <h1 className="board-title">Board</h1>
-        {switcher}
-        <span className="board-gap" />
-        {cards.length > 0 && <IconButton variant="ghost" size="sm" label={`Copy the ${COLUMN_TITLES[column]} as Markdown`} icon={<CopyIcon width={16} height={16} />} onClick={() => run(copy())} />}
-        {!empty && !editorOpen && !elsewhere && (
-          <Menu
-            placement="below-end"
-            renderTrigger={(trigger) => (
-              <button type="button" className="btn btn-secondary sm" aria-label="New card" {...trigger}>
-                <PlusIcon width={16} height={16} />
-                <span className="board-new-label">New</span>
-              </button>
+      {phone ? (
+        <>
+          <header className="board-head">
+            {back}
+            <h1 className="board-title">Board</h1>
+            {roadmapOnly && layout === 'board' && (
+              <>
+                {/* The lanes are tabs here, with no heads, so the shown lane's + sits in the header. */}
+                {addOf(tabbed) && <MenuButton label={`New card in ${tabbed.name}`} icon={<PlusIcon width={18} height={18} />} entries={addOf(tabbed)!} />}
+                <IconButton variant="ghost" label={`More for ${tabbed.name}`} icon={<DotsIcon />} onClick={() => setSheet(true)} />
+              </>
             )}
-          >
-            {kinds.map((kind) => (
-              <MenuItem key={kind} label={newLabel(kind)} onClick={() => startAdding(kind)} />
+          </header>
+          <div className="board-controls">
+            {switcher}
+            <span className="board-gap" />
+            {roadmapOnly ? (
+              <>
+                {finishedButton}
+                {layoutSwitch}
+              </>
+            ) : (
+              newDecision
+            )}
+          </div>
+        </>
+      ) : (
+        <header className="board-head">
+          {back}
+          <strong className="board-title">Board</strong>
+          {switcher}
+          <span className="board-gap">
+            {note && <span className="doc-note">{note}</span>}
+          </span>
+          {newDecision}
+          {lanes
+            .filter((lane) => roadmapOnly && folded.includes(lane.group))
+            .map((lane) => (
+              <FoldChip
+                key={lane.group}
+                name={lane.name}
+                kind={lane.kind}
+                count={count(lane)}
+                onUnfold={() => setFolded((f) => f.filter((g) => g !== lane.group))}
+              />
             ))}
-          </Menu>
-        )}
-      </header>
+          {roadmapOnly && finishedButton}
+          <span className="board-people" aria-label="Members">
+            {people.slice(0, 3).map((p) => (
+              <Face key={p.seed} person={p} size={26} />
+            ))}
+          </span>
+          {roadmapOnly && layoutSwitch}
+        </header>
+      )}
       {/* An open card shows its own error, over the board's. */}
       {error && !(peek || editsPeek) && <Banner status="error" title={error} onDismiss={() => setError('')} />}
+      {proposals.length > 1 && (
+        <Banner
+          status="info"
+          title={`${proposals.length} proposals wait for you`}
+          description="Open one to read it, or add them all to the board."
+          endContent={
+            <button type="button" className="btn btn-secondary sm" disabled={addingAll || editorOpen} aria-busy={addingAll} onClick={() => run(addAll())}>
+              Add all {proposals.length}
+            </button>
+          }
+        />
+      )}
+      {/* An empty board shows one way in, the new card buttons of the lane a card starts in, instead of a row of empty lanes. */}
       {empty ? (
         <div className={styles.empty}>
           <h2 className={styles.emptyTitle}>{column === 'decisions' ? 'No decisions yet' : 'No tasks or bugs yet'}</h2>
@@ -916,28 +1159,57 @@ function BoardColumnView({
           </p>
           <div className={styles.emptyActions}>
             {noChecker === NO_AGENT && <ConnectAgent onClick={() => actions.setAgentsOpen(true)} />}
-            {!held &&
-              !elsewhere &&
-              kinds.map((kind, i) => (
-                <button key={kind} type="button" className={`btn ${i === 0 ? 'btn-primary' : 'btn-secondary'}`} onClick={() => startAdding(kind)}>
-                  {newLabel(kind)}
-                </button>
-              ))}
+            {addOf(lanes[0]!)?.map(
+              (entry, i) =>
+                entry &&
+                'label' in entry && (
+                  <button key={entry.label} type="button" className={`btn ${i === 0 ? 'btn-primary' : 'btn-secondary'}`} onClick={entry.onSelect}>
+                    {entry.label}
+                  </button>
+                ),
+            )}
           </div>
         </div>
-      ) : (
+      ) : !roadmapOnly ? (
+        decisionsList()
+      ) : layout === 'list' ? (
         <div className="board-list">
-          {groups.map((g) => (
-            <BoardGroup key={g.name} name={g.name} kind={g.kind} count={g.rows.length} isFolded={g.folded}>
-              {g.rows}
-              {g.kind === 'you' && proposals.length > 1 && (
-                <button type="button" className="board-quiet-button" disabled={addingAll || editorOpen} aria-busy={addingAll} onClick={() => run(addAll())}>
-                  Add all {proposals.length} proposals
-                </button>
-              )}
+          {/* A folded lane keeps its head here, without its rows. */}
+          {[...lanes, ...(finished ? [done] : [])].map((lane) => (
+            <BoardGroup key={lane.group} name={lane.name} kind={lane.kind} count={count(lane)} add={addOf(lane)}>
+              {!folded.includes(lane.group) && laneCards(lane, 'row')}
             </BoardGroup>
           ))}
         </div>
+      ) : phone ? (
+        <>
+          <nav className="board-tabs" aria-label="Lanes">
+            {shownLanes.map((lane) => (
+              <button key={lane.group} type="button" aria-pressed={lane === tabbed} onClick={() => setTab(lane.group)}>
+                {lane.tab ?? lane.name}
+                <small>{count(lane)}</small>
+              </button>
+            ))}
+          </nav>
+          <div className="board-lane-cards is-alone">{laneCards(tabbed, 'face')}</div>
+          {sheet && <BoardMenu label={`More for ${tabbed.name}`} entries={menuOf(tabbed)} onClose={() => setSheet(false)} />}
+        </>
+      ) : (
+        <BoardLanes>
+          {shownLanes.map((lane) => (
+            <BoardLane
+              key={lane.group}
+              name={lane.name}
+              kind={lane.kind}
+              count={count(lane)}
+              add={lane === done ? undefined : addOf(lane)}
+              menu={lane === done ? undefined : menuOf(lane)}
+              onHide={lane === done ? () => setFinished(false) : undefined}
+            >
+              {laneCards(lane, 'face')}
+            </BoardLane>
+          ))}
+        </BoardLanes>
       )}
       {adding && (
         <NewCardForm
@@ -1027,7 +1299,7 @@ function BoardColumnView({
               <SectionHistory doc={doc!} section={peek!} nameOf={nameOf} onClose={() => setHistory(false)} />
             </>
           ) : (
-            cardBody(peek!)
+            cardView(peek!, 'body')
           )}
         </CardPeek>
       )}

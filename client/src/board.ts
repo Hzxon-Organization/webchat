@@ -159,6 +159,9 @@ export const NEW_STATUS: Record<CardKind, string> = { D: 'Proposed', R: 'Idea', 
 
 export const columnOf = (kind: CardKind): BoardColumn => (kind === 'D' ? 'decisions' : 'roadmap');
 
+export const draftGroup = (draft: CardDraftDTO, cards: Card[]) =>
+  groupOf(columnOf(draft.kind), cards.find((c) => c.id === draft.replaces?.section)?.status ?? NEW_STATUS[draft.kind]);
+
 export const contractOf = (cards: Card[], after: string) =>
   cards.filter((c) => c.kind !== 'D' && c.title === after).sort((a, b) => (b.number ?? 0) - (a.number ?? 0))[0];
 
@@ -267,11 +270,8 @@ export const NEEDS = {
   asking: 'Asking you',
   planned: 'Waiting for your word',
   decision: 'Waiting for a decision',
-  waiting: 'Your agent waits for you',
   paused: 'Stopped',
   review: 'Asks for your review',
-  changes: 'Changes requested',
-  close: 'Approved, yours to close',
   ready: 'Asks you to mark it ready',
   proposal: 'Proposal to add',
 } as const;
@@ -284,10 +284,9 @@ export function needsYou(cards: Card[], meId: number, runs: Map<string, CardRun>
     const thread = run && !run.stopping ? threadOf(run, threads) : undefined;
     if (thread?.state === 'asking' && !thread.ask?.answered) return 'asking';
     if (thread?.state === 'planned' || thread?.state === 'paused') return thread.state;
-    if (thread?.state === 'waiting' && run!.state !== 'overlap') return run!.state === 'decision' ? 'decision' : 'waiting';
+    if (thread?.state === 'waiting' && run!.state === 'decision') return 'decision';
     const lane = laneOf(card.status);
     if (lane === 'review' && card.reviews.some((r) => r.who === meId && r.verdict === 'review_required')) return 'review';
-    if (lane === 'review' && card.owner === meId) return openChange(card.reviews) ? 'changes' : card.reviews.some((r) => r.verdict === 'approved') ? 'close' : undefined;
     if (lane === 'open' && card.owner === meId && card.body.match(ASKED)) return 'ready';
   };
   return cards

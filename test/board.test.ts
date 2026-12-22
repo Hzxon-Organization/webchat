@@ -6,7 +6,7 @@ import { LIMITS, type CardAskDTO, type PromptDTO } from '../shared/types.ts';
 const clientBoard = '../client/src/board.ts';
 const sharedBoard = '../shared/board.ts';
 
-const { afterWarnings, cardRuns, cardTemplate, statusMove, standsAt, waitsFor, waitingFace, GOING, duplicates, fitsPrompt, idOf, moved, needsYou, otherRun, runnerOf, startable, offersRun, takeable, unchecked, checkChip, withChecked, workingStatus, newCardBlock } = await import(clientBoard);
+const { afterWarnings, cardRuns, cardTemplate, statusMove, standsAt, waitsFor, waitingFace, GOING, draftGroup, duplicates, fitsPrompt, idOf, moved, needsYou, otherRun, runnerOf, startable, offersRun, takeable, unchecked, checkChip, withChecked, workingStatus, newCardBlock } = await import(clientBoard);
 const { cardOf, cardsOf, cardSections, cardText, checkBlock, groupOf, keepReviews, parseCard, standing, usernamesOf, withReviews, withStatus } = await import(sharedBoard);
 
 const section = (id: string, text: string) => ({ id, text, pos: 1, failed: false });
@@ -287,15 +287,6 @@ describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
     assert.equal(needsYou(cards, 1, stopped, threads).some((n: { need: string }) => n.need === 'paused'), false, 'a stop the agent has not reported yet');
     assert.deepEqual(needs(cards, [{ request: 6, state: 'paused' }], 2), [['theirs', 'paused']], 'Bo sees his own run, and none of Ann’s runs or requests');
     assert.deepEqual(needs([card('r', 'In review', { reviews: [{ who: 1, verdict: 'approved' }] }), card('o', 'Ready', { owner: 1, body: cards[0]!.body })]), [], 'an answered review and an ask on a card marked ready do not count');
-    const mine = (id: string, ...reviews: object[]) => card(id, 'In review', { owner: 1, reviews });
-    const sentBack = { who: 2, verdict: 'changes_requested' };
-    assert.deepEqual(
-      needs([mine('none'), mine('asked', { who: 2, verdict: 'review_required' }), mine('approved', { who: 2, verdict: 'approved' }), mine('back', sentBack), mine('accepted', { ...sentBack, answer: 'accepted' }), mine('declined', { ...sentBack, answer: 'declined' }, { who: 3, verdict: 'approved' })]),
-      [['back', 'changes'], ['accepted', 'changes'], ['approved', 'close'], ['declined', 'close']],
-      'the owner answers a change and closes an approved card',
-    );
-    const held = (kind: string) => needsYou([card('held', 'Running: Ann’s agent')], 1, cardRuns([ask(7, 'held'), report(7, kind)], 1, 'doc', {}, now), [{ request: 7, state: 'waiting' }]).map((n: { need: string }) => n.need);
-    assert.deepEqual(['nocopy', 'review', 'overlap'].map(held), [['waiting'], ['waiting'], []], 'an agent with no clone or a review to act on waits for its user, not one behind another card');
   });
 
   test('a status that shows another run of the card refuses a second one (K-59)', () => {
@@ -307,6 +298,17 @@ describe('Board cards in client/src/board.ts (R-021, D-082)', () => {
     assert.equal(otherRun('Running', 'Ann'), false, 'set by hand, no run named');
     assert.equal(otherRun('Open', 'Ann'), false);
     assert.equal(otherRun('Waiting for a decision', 'Ann'), true, 'a run waits for a decision (R-042)');
+  });
+
+  test('a proposal’s draft shows where its card would land, or beside the card it changes (R-047)', () => {
+    const cards = [{ id: 's1', status: 'Running: Ann’s agent' }, { id: 's2', status: 'Accepted' }];
+    const draft = (kind: string, section?: string) => ({ kind, title: 't', body: '', ...(section && { replaces: { card: 'X-1', doc: 'd', section, seen: 'h' } }) });
+    assert.equal(draftGroup(draft('R'), cards), 3, 'a new idea in the Open drawer');
+    assert.equal(draftGroup(draft('K'), cards), 3, 'a new issue too');
+    assert.equal(draftGroup(draft('D'), cards), 0, 'a new decision with the Proposed ones');
+    assert.equal(draftGroup(draft('R', 's1'), cards), 1, 'a change in its card’s lane');
+    assert.equal(draftGroup(draft('D', 's2'), cards), 1, 'a change to an accepted decision with it');
+    assert.equal(draftGroup(draft('R', 'gone'), cards), 3, 'a change to a card that went, where a new one would land');
   });
 });
 
