@@ -168,7 +168,10 @@ export function useStartPick(agent: UserDTO | undefined, questions = false) {
 }
 
 export const modelName = (model: string) =>
-  model.replace(/^claude-([a-z]+)-(\d+)-(\d+)$/, (_, family: string, major: string, minor: string) => `${family.charAt(0).toUpperCase()}${family.slice(1)} ${major}.${minor}`);
+  model.replace(
+    /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/,
+    (_, family: string, major: string, minor?: string) => `${family.charAt(0).toUpperCase()}${family.slice(1)} ${major}${minor ? `.${minor}` : ''}`,
+  );
 
 export const effortWord = (effort: string) => (effort === 'xhigh' ? 'Extra high' : effort.charAt(0).toUpperCase() + effort.slice(1));
 
