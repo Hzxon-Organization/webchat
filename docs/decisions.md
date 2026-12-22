@@ -3785,6 +3785,7 @@ message box where `field-sizing` works. Once the agents' history is in, the page
 page of the 8 newest chats, or of a chat the pointer reaches, and 1.5 s after the layout shows, the
 other panes' code. Why: Chromium checks a signature on the page's thread, 0.15 ms each, and each
 message drew every row. In a chat of 1,000 messages, in Chrome at a quarter of an M1's speed, a key
-typed went from 138 to 34 ms and a message sent from 368 to 96 ms. Cost: up to 8 more requests at each load, one
-per chat the pointer crosses, and 60 kB of code a visit may not use. Instead of: `content-visibility`
-on rows, 56 ms a key; the newest rows drawn first, which made a session finish 100 ms later.
+typed went from 138 to 34 ms and a message sent from 368 to 96 ms. Cost: up to 8 more requests at
+each load, one per chat the pointer crosses, and 60 kB of code a visit may not use. Instead of:
+`content-visibility` on rows, 56 ms a key; the newest rows drawn first, which made a session finish
+100 ms later.
