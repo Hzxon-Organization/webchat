@@ -2276,7 +2276,7 @@ other's session. Cost: a switch loses what the summary leaves out.
 
 ### D-163: WebChat's own roadmap and decisions live in this repository
 
-Status: Accepted 2026-11-30. D-191 removes the board's copy for every project. Changed in #579 (K-158): the Done table has its own file (D-237).
+Status: Accepted 2026-11-30. D-191 removes the board's copy for every project. Changed in #579 (K-158): the Done table has its own file (D-237). Changed in #660: a board run writes its decisions here.
 
 This changes D-117 for this repository only. The owner works on WebChat with one coding agent, so
 `docs/roadmap.md` and `docs/decisions.md` are the source of truth, edited by hand in the pull
@@ -2285,7 +2285,10 @@ hand edit. The owner closes any `agent/board` draft unmerged, since it would ove
 A new entry takes the next free number, and the id check fails when two pull requests take the
 same one. The board feature and its copy stay for any other project that links a repository. Why:
 the copy lagged the board by eight days and 86 files, and each new entry waited for its card.
-Cost: nothing written here reaches the board.
+A run of a board card writes its decisions here, under this log's next number, and no board number.
+Its card gets no entry or row, since rows would make most open runs overlap and stack (D-255).
+Cost: nothing written here reaches the board, and a finished card shows only there and in its
+pull request.
 
 ### D-164: The production service runs in a strict systemd sandbox
 
@@ -3805,3 +3808,25 @@ sheet and the 401 red. A first visit loads 93.4 kB brotli, down from 111.9 kB, a
 as long as before. Cost: a sign-in form left open over a deploy asks for a reload, and React's own
 unused 30 KiB stays red on a phone. Instead of: a sign-in page drawn on the server, which needs a
 second build and flashes light in dark mode.
+
+### D-261: Enter sends on a computer, and only the Send button sends on a phone
+
+Status: Accepted 2026-12-20 in #639, changed in #645.
+
+The chat composer and the agent box send alike. On a computer Enter sends and Shift+Enter adds a
+line. On a phone, a `(pointer: coarse)` device, return adds a line and only the Send button sends.
+While the `@` or `/` list is open, Enter and Tab pick from it. Text still being composed never sends.
+Why: most chat apps and coding agents send on Enter, so people expect it, and a phone's keyboard has
+no comfortable Shift+Enter. Cost: a stray Enter on a computer sends half a thought.
+Instead of: Shift+Enter to send on a computer, as #639 built it; people pressed Enter out of habit.
+
+### D-262: "/" puts the cursor in the message or prompt box on a computer
+
+Status: Accepted 2026-12-20 in #646.
+
+With no text field focused, "/" focuses the visible chat box, or the focused pane's agent box
+(D-258), and types nothing. A second "/" there opens the command list. It does nothing on a touch
+screen (D-053), in a field, with a dialog or the launcher open, or with Cmd, Ctrl or Alt held.
+Why: after reading a thread the keyboard had no quick way back to the box. Cost: Firefox's quick find
+no longer opens on "/". Instead of: any printable key focusing the box, which takes the number keys
+that questions use (D-258).

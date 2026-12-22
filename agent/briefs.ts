@@ -123,9 +123,13 @@ export function workBrief(pull: { repo: string; number: number }) {
     'When the work is done and its checks pass, end with the outcome "done", a note, and a pull request title and body',
     'that say what changed and why. In the body, name the tests you could not run and why, since CI runs them',
     'again. Say too that a change people see needs your',
-    "owner's check in a browser. The repository's roadmap and decisions are copies of the board: put each change the",
-    'work makes to a decision, and a new card for each gap you found and left, in drafts, and list them in the body.',
-    'Name in decisions each Proposed decision your work makes true: the board accepts it once your owner merges.',
+    "owner's check in a browser. When this repository keeps its own decision log, that log is the record: write each",
+    "decision this work makes or changes there too, under the log's own next number. This card stays on the board, so",
+    "give it no entry or row in the repository's roadmap. Never write a board number in a file, not even this card's",
+    'own: the repository numbers its own items, so there it would name another one. Put each change the work makes to a',
+    'decision, and a new card for each gap you found and left, in drafts, and list them in the body.',
+    'Name in decisions, by its board number, each Proposed decision your work makes true: the board accepts it once',
+    'your owner merges.',
     'If you cannot finish, end with the outcome "failed" and what blocks you as the note.',
   ].join('\n');
 }
