@@ -5,7 +5,7 @@ const BUDGET_KB = 120;
 
 const dir = path.resolve('dist/client');
 const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
-const files = [...html.matchAll(/(?:src|href)="\/(assets\/[^"]+\.(?:js|css))"/g)].map((m) => m[1]);
+const files = new Set([...html.matchAll(/(?:src|href)="\/(assets\/[^"]+\.(?:js|css))"/g)].map((m) => m[1]));
 let total = 0;
 for (const file of files) {
   const bytes = fs.statSync(path.join(dir, `${file}.br`)).size;

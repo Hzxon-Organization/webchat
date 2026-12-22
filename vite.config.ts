@@ -33,9 +33,23 @@ function serviceWorkerInDev(): Plugin {
   };
 }
 
+function preloadEntry(): Plugin {
+  return {
+    name: 'webchat-preload-entry',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler: (html) =>
+        html
+          .replace('rel="stylesheet"', 'rel="preload" as="style"')
+          .replace(/<script type="module" crossorigin src="([^"]+)">/, '<link rel="modulepreload" crossorigin href="$1">\n    $&'),
+    },
+  };
+}
+
 export default defineConfig({
   root,
-  plugins: [react(), serviceWorkerInDev()],
+  plugins: [react(), serviceWorkerInDev(), preloadEntry()],
   build: {
     outDir: resolve(import.meta.dirname, 'dist', 'client'),
     emptyOutDir: true,

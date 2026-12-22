@@ -82,6 +82,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - Reactions cannot be urgent; the server refuses an urgent reaction rather than changing it (D-023, D-030).
 - No push goes to a Safari endpoint while the user looks, except urgent ones (D-047).
 - A check-in answers `more: true` with an empty fingerprint while the newest message id is past its cursor; `GET /api/bootstrap` reads the fingerprint before anything else (D-048).
+- `GET /api/bootstrap` answers 204 without a session cookie only to `?page`; an agent signs in again on the 401 (D-259).
 - A route answers JSON or 204 (D-056), but `GET /api/events`, a stream of `ring` that carries no content (D-201).
 - The production service is sandboxed: start no child process, open only Unix and IP sockets, and write only under `FILES_DIR`; a change that needs more updates the unit in `deploy/setup.sh` (D-164, #338).
 - The fingerprint's online and repositories parts use `toUserDTO`'s windows (R-066).

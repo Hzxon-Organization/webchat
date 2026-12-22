@@ -515,6 +515,10 @@ describe('chat server', () => {
     const stranger = new Client(baseUrl, 'nobody');
     assert.equal((await stranger.request('GET', '/bootstrap')).status, 401);
     assert.equal((await stranger.request('POST', '/sync', {})).status, 401);
+
+    assert.equal((await stranger.request('GET', '/bootstrap?page')).status, 204, 'a signed-out page logs no error');
+    stranger.cookie = 'webchat_sid=ended';
+    assert.equal((await stranger.request('GET', '/bootstrap?page')).status, 401, 'a session that ended is still refused');
   });
 
   test('a body too large or not JSON gets a JSON error, not an HTML page', async () => {
