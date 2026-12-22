@@ -6,7 +6,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { promisify } from 'node:util';
 import { LIMITS, type PermissionMode, type SessionAboutDTO, type SessionEventDTO, type TerminalSessionDTO } from '../shared/types.ts';
-import { SESSION_ID } from '../shared/e2ee.ts';
+import { EFFORT_NAME, MODEL_NAME, SESSION_ID } from '../shared/e2ee.ts';
 import { fits } from './answer.ts';
 import { APPROVE_TOOL, openApprover, TOOL_TIMEOUT_MS, type Call } from './approve.ts';
 import { CANCELLED, cutStep, diffOf, isCredential, partialReply, olderThan, planLine, SANDBOX, secretDirs, shownPath, type Ask, type Harness, type Later, type Turn } from './harness.ts';
@@ -375,12 +375,77 @@ const CLAUDE_PER_USE = ['api_key', 'api_key_helper', 'third_party'];
 
 export const CLAUDE_MIN_VERSION = '2.1.259';
 
+interface ClaudeModelEntry {
+  value?: unknown;
+  resolvedModel?: unknown;
+  supportedEffortLevels?: unknown;
+}
+
+export function parseClaudeModels(raw: unknown): { models: string[]; efforts?: Record<string, string[]> } | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const models: string[] = [];
+  const seen = new Set<string>();
+  const efforts: Record<string, string[]> = {};
+  let fallback: string[] | undefined;
+  const levelsOf = (list: unknown) =>
+    Array.isArray(list) ? [...new Set(list.filter((e): e is string => typeof e === 'string' && EFFORT_NAME.test(e)))].slice(0, 10) : [];
+  for (const item of raw as Array<ClaudeModelEntry | null>) {
+    if (!item || typeof item !== 'object') continue;
+    const levels = levelsOf(item.supportedEffortLevels);
+    if (item.value === 'default' && !fallback && levels.length) fallback = levels;
+    const id = typeof item.resolvedModel === 'string' ? item.resolvedModel : typeof item.value === 'string' && item.value !== 'default' ? item.value : undefined;
+    if (!id || !MODEL_NAME.test(id) || seen.has(id) || models.length >= 20) continue;
+    seen.add(id);
+    models.push(id);
+    if (levels.length) efforts[id] = levels;
+  }
+  if (!models.length) return undefined;
+  const defaultEfforts = fallback ?? efforts[models[0]!];
+  if (defaultEfforts?.length) efforts[''] = defaultEfforts;
+  return { models, ...(Object.keys(efforts).length && { efforts }) };
+}
+
+const CLAUDE_PROBE_ARGS = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--restricted', '--safe-mode', '--tools', '', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence', '--permission-prompts', 'none'];
+
+async function listClaudeModels(program: string) {
+  const child = spawn(program, CLAUDE_PROBE_ARGS, { stdio: ['pipe', 'pipe', 'ignore'] });
+  const lines = readline.createInterface({ input: child.stdout });
+  const requestId = 'webchat-models';
+  return new Promise<{ models: string[]; efforts?: Record<string, string[]> } | undefined>((resolve) => {
+    let settled = false;
+    const finish = (result?: { models: string[]; efforts?: Record<string, string[]> }) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      lines.close();
+      child.kill();
+      resolve(result);
+    };
+    const timer = setTimeout(() => finish(), 10_000).unref();
+    child.on('error', () => finish()).on('close', () => finish());
+    child.stdin.on('error', () => finish());
+    lines.on('error', () => finish()).on('line', (text) => {
+      if (!text.includes('"control_response"')) return;
+      try {
+        const msg = JSON.parse(text) as { type?: string; response?: { subtype?: string; request_id?: string; response?: { models?: unknown } } };
+        if (msg.type === 'control_response' && msg.response?.request_id === requestId) {
+          finish(msg.response.subtype === 'success' ? parseClaudeModels(msg.response.response?.models) : undefined);
+        }
+      } catch {
+        // Skip non-JSON lines while waiting for the control response.
+      }
+    });
+    child.stdin.write(`${JSON.stringify({ type: 'control_request', request_id: requestId, request: { subtype: 'initialize' } })}\n`);
+  });
+}
+
 export function claudeHarness(program: string, dataDir: string): Harness {
   const secrets = claudeSecrets(dataDir);
   const settings = path.join(dataDir, 'laptop', 'claude.json');
   const npmCache = path.join(os.tmpdir(), 'webchat-npm', 'laptop');
   let version: Promise<string | undefined> | undefined;
   const versionOf = () => (version ??= exec(program, ['--version'], { timeout: 10_000 }).then((r) => /^\d[\w.-]*/.exec(r.stdout.trim())?.[0], () => undefined));
+  let listed: { models: string[]; efforts?: Record<string, string[]> } | undefined;
   const lives = new Map<string, Live>();
   let attribution = false;
   const writeSettings = async () => {
@@ -534,14 +599,26 @@ export function claudeHarness(program: string, dataDir: string): Harness {
     },
     warning: async () => ((await fs.access(settings).then(() => true, () => false)) ? sandboxProblem(path.join(os.homedir(), 'WebChat'), secrets, restrictedSettings(settings)) : undefined),
     sandboxed: async () => !(await sandboxProblem(path.join(os.homedir(), 'WebChat'), secrets, restrictedSettings(settings))),
-    offers: () => ({ instructions: path.join(claudeHome(), 'CLAUDE.md'), skills: path.join(claudeHome(), 'skills'), knobs: [...(SANDBOX.on ? ['claudeMd', 'skills', 'noAttribution'] : []), 'own', 'talk'], models: CLAUDE_MODELS, efforts: CLAUDE_EFFORTS, team: true }),
+    offers: () => ({
+      instructions: path.join(claudeHome(), 'CLAUDE.md'),
+      skills: path.join(claudeHome(), 'skills'),
+      knobs: [...(SANDBOX.on ? ['claudeMd', 'skills', 'noAttribution'] : []), 'own', 'talk'],
+      models: listed?.models ?? CLAUDE_MODELS,
+      ...(listed ? listed.efforts && { efforts: listed.efforts } : { efforts: CLAUDE_EFFORTS }),
+      team: true,
+    }),
     async found() {
       if (!program) return {};
       // `auth status` prints its JSON and exits 1 when signed out.
-      const status = await exec(program, ['auth', 'status'], { timeout: 10_000 }).then((r) => r.stdout, (e: { stdout?: string }) => e.stdout ?? '');
+      const [status, ver, probed] = await Promise.all([
+        exec(program, ['auth', 'status'], { timeout: 10_000 }).then((r) => r.stdout, (e: { stdout?: string }) => e.stdout ?? ''),
+        versionOf(),
+        listClaudeModels(program).catch(() => undefined),
+      ]);
+      listed = probed;
       const loggedIn = /"loggedIn":\s*(true|false)/.exec(status)?.[1];
       const method = /"authMethod":\s*"([^"]*)"/.exec(status)?.[1];
-      return { path: program, version: await versionOf(), ...(loggedIn && { signedIn: loggedIn === 'true' }), ...(method && { subscription: !CLAUDE_PER_USE.includes(method) }) };
+      return { path: program, version: ver, ...(loggedIn && { signedIn: loggedIn === 'true' }), ...(method && { subscription: !CLAUDE_PER_USE.includes(method) }) };
     },
     async apply({ noAttribution }) {
       attribution = !!noAttribution;

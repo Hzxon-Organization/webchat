@@ -99,7 +99,13 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return data as T;
 }
 
-let early: Promise<BootstrapDTO> | undefined;
+export const loadChatCode = () =>
+  import('./chat').catch(() => {
+    throw new ApiError(0, 'WebChat did not load. Check your connection, then reload the page.');
+  });
+
+const bootstrap = () => request<BootstrapDTO | undefined>('GET', '/bootstrap?page');
+let early: ReturnType<typeof bootstrap> | undefined;
 
 export const api = {
   config: () => request<ConfigDTO>('GET', '/config'),
@@ -112,13 +118,20 @@ export const api = {
   keysBackup: (authKey: string) => request<LoginResponse>('POST', '/keys/backup', { authKey }),
   putKeys: (authKey: string, keys: AccountKeysInput) => request<UserDTO>('PUT', '/keys', { authKey, keys }),
   bootstrapEarly: () => {
-    early = request<BootstrapDTO>('GET', '/bootstrap');
+    early = bootstrap();
     early.catch(() => undefined);
   },
-  bootstrap: () => {
+  signedOut: async () => {
+    const none = await early?.then((data) => !data, (err) => err instanceof ApiError && err.status === 401);
+    if (none) early = undefined;
+    return none;
+  },
+  bootstrap: async () => {
     const first = early;
     early = undefined;
-    return first ?? request<BootstrapDTO>('GET', '/bootstrap');
+    const data = await (first ?? bootstrap());
+    if (!data) throw new ApiError(401, 'Sign in first.');
+    return data;
   },
   reserveConversationId: () => request<{ id: number }>('POST', '/conversations/ids'),
   openDirect: (userId: number, key: FirstChatKeyInput) =>

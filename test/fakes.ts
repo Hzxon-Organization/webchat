@@ -17,7 +17,23 @@ const resume = args.includes('--resume');
 const id = args[args.indexOf(resume ? '--resume' : '--session-id') + 1];
 let turns = 0;
 for await (const text of readline.createInterface({ input: process.stdin })) {
-  const input = JSON.parse(text).message.content;
+  const msg = JSON.parse(text);
+  if (msg.type === 'control_request' && msg.request?.subtype === 'initialize') {
+    if (env('FAKE_CLAUDE_MODELS') === 'fail') process.exit(1);
+    const levels = ['low', 'medium', 'high', 'xhigh', 'max'];
+    const models = env('FAKE_CLAUDE_MODELS')
+      ? JSON.parse(env('FAKE_CLAUDE_MODELS'))
+      : [
+          { value: 'default', resolvedModel: 'claude-opus-5-5', displayName: 'Default (recommended)', supportedEffortLevels: levels },
+          { value: 'opus', resolvedModel: 'claude-opus-5-5', displayName: 'Opus 5.5', supportedEffortLevels: levels },
+          { value: 'fable', resolvedModel: 'claude-fable-5-2', displayName: 'Fable 5.2', supportedEffortLevels: levels },
+          { value: 'sonnet', resolvedModel: 'claude-sonnet-5-5', displayName: 'Sonnet 5.5', supportedEffortLevels: levels },
+          { value: 'haiku', resolvedModel: 'claude-haiku-5-5', displayName: 'Haiku 5.5', supportedEffortLevels: levels },
+        ];
+    console.log(JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: msg.request_id, response: { models } } }));
+    continue;
+  }
+  const input = msg.message.content;
   fs.appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ args, input, cwd: process.cwd(), plugin, session: id, resumed: resume, turn: turns, pid: process.pid, mcp: args.includes('--mcp-config') ? JSON.parse(fs.readFileSync(args[args.indexOf('--mcp-config') + 1], 'utf8')) : undefined }) + '\\n');
   while (env('FAKE_CLAUDE_GATE') && !fs.existsSync(env('FAKE_CLAUDE_GATE'))) await new Promise((resolve) => setTimeout(resolve, 20));
   const check = input.includes('Change and commit nothing in this turn');

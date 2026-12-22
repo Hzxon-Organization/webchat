@@ -20,7 +20,7 @@ const lazilyModule = '../client/src/lazily.tsx';
 const { store } = await import(clientStore);
 const { AgentAsks } = await import(agentAsks);
 const { Rail } = await import(sidebar);
-const { modelName, offered } = await import(harnessPicker);
+const { modelName, offered, visibleModels } = await import(harnessPicker);
 const { noSeat, seatsOf } = await import(agentBrief);
 const { lazily } = await import(lazilyModule);
 
@@ -101,6 +101,16 @@ describe('The model and effort New chat signs, in client/src/components/HarnessP
     assert.equal(modelName('claude-opus-5-5'), 'Opus 5.5');
     assert.equal(modelName('claude-fable-5-2'), 'Fable 5.2');
     assert.equal(modelName('gpt-5-codex'), 'gpt-5-codex');
+  });
+
+  test('hiddenModels hides unchecked models while keeping new releases visible and never leaving the picker empty', () => {
+    const models = ['claude-opus-5-6', 'claude-opus-5-5', 'claude-haiku-5-5'];
+    assert.deepEqual(visibleModels(models, ['claude-opus-5-5', 'old-model']), ['claude-opus-5-6', 'claude-haiku-5-5']);
+    assert.deepEqual(visibleModels(models, undefined), models);
+    assert.deepEqual(visibleModels(models, models), models, 'falls back to the full list when every model is hidden');
+    assert.equal(visibleModels(undefined, ['claude-opus-5-5']), undefined);
+    const filtered = [{ name: 'Claude Code', models: visibleModels(models, ['claude-opus-5-6']), efforts: { '': ['low', 'medium', 'high'] } }];
+    assert.deepEqual(offered(filtered, 'Claude Code', 'claude-opus-5-6', 'high'), { model: 'claude-opus-5-5', effort: 'high' });
   });
 });
 
