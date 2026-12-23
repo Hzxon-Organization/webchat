@@ -37,6 +37,11 @@ jobs:
             echo "::error file=docs/decisions.md::No status that D-203 allows: $(echo $bad)"
             status=1
           fi
+          doubled=$(awk '/^### D-/{id=$2; n=0} /^Status:/ && ++n==2 {print id}' docs/decisions.md | tr -d ':')
+          if [ -n "$doubled" ]; then
+            echo "::error file=docs/decisions.md::Two Status lines, so a merge kept both sides: $(echo $doubled)"
+            status=1
+          fi
           exit $status
       - name: Check whether anything but the docs changed
         id: changed

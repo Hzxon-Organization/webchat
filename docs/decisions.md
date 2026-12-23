@@ -867,13 +867,14 @@ both.
 
 ### D-063: A check fails a pull request that repeats a decision or roadmap id
 
-Status: Accepted 2026-11-03 in #38. Changed in #310: main's ruleset requires the check. Changed in #463: it checks each status too (D-203).
+Status: Accepted 2026-11-03 in #38. Changed in #310: main's ruleset requires the check. Changed in #463: it checks each status too (D-203). Changed in #692: it fails an entry with two status lines.
 
 The `checks` job of `.github/workflows/ci.yml` runs it on every pull request and on main, before the
 build steps, which a docs-only change skips. It fails when
 `docs/decisions.md` has two `### D-0xx:` headings with the same number, or `docs/roadmap.md` has two
-`### K-n:`, `### R-nnn:` or `### Q-n:` headings with the same id. It is a few lines of `grep` and
-`sort | uniq -d`, so it adds no dependency. The error names the file and the repeated id.
+`### K-n:`, `### R-nnn:` or `### Q-n:` headings with the same id. It also fails a decision with two
+`Status:` lines, which a union merge of two rewrites leaves (D-076). It is a few lines of `grep`,
+`awk` and `sort | uniq -d`, so it adds no dependency. The error names the file and the id.
 
 Why: sessions took "the next free number" in parallel, and git sees no conflict when the two
 entries land in different places in the file.
@@ -980,7 +981,7 @@ two tabs that send to one chat at once still race.
 
 ### D-076: Fix pull requests edit the roadmap in place, and CI runs the checks
 
-Status: Partly superseded by D-204 in #467: main takes merges through a queue. Accepted 2026-11-03. Changed in #167 (R-040), #221, #262, #474 (K-108) and #579 (K-158): the Done table's own file takes the union driver too (D-237).
+Status: Partly superseded by D-204 in #467: main takes merges through a queue. Accepted 2026-11-03. Changed in #167 (R-040), #221, #262, #474 (K-108) and #579 (K-158): the Done table's own file takes the union driver too (D-237). Changed in #692: CI catches two status lines.
 
 The `checks` job of `ci.yml` runs the id check (D-063) first, then typecheck, tests and build, on
 every pull request, on main and in the merge queue. A change to `docs/` or Markdown alone skips the
@@ -992,9 +993,10 @@ Pull requests edit `docs/roadmap.md` and `docs/decisions.md` in place (D-163).
 `.gitattributes` gives `docs/decisions.md` and `docs/roadmap-done.md` the union merge driver,
 since their entries are only added; `docs/roadmap.md`, where entries move, never takes it.
 
-Cost: the union driver keeps both sides of a conflict, so a clash inside one entry shows up only
-when someone reads it. GitHub's own merges, and so its queue, ignore the driver: it resolves only
-an author's merge of main.
+Cost: the union driver keeps both sides of a conflict, so a clash inside one entry leaves both
+texts. The id check fails when that leaves two `Status:` lines; a clash in the text alone shows up
+only when someone reads it. GitHub's own merges, and so its queue, ignore the driver: it resolves
+only an author's merge of main.
 
 ### D-077: A request gives up when its answer has not started after a minute
 
