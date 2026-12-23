@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { promisify } from 'node:util';
+import { isDeepStrictEqual, promisify } from 'node:util';
 import { pairingId, readOptions, textHash } from '../shared/e2ee.ts';
 import { cardsOf, checkBlock, proposalOf, readCard, usernamesOf, type DocSection } from '../shared/board.ts';
 import { AGENT_LEVEL, isHeld, isRepoName, LIMITS, projectRefused, TERMINAL, WATCH_HANDED, WORKSPACE_ID, setupWords, type DocDTO, type HarnessState, type AskDTO, type PairingPick, type ProjectDTO, type ProjectReposDTO, type RunFix, type MessageDTO, type RunRequest, type SessionAboutDTO, type SessionEventDTO, type SetupChoice, type WorkspaceDTO } from '../shared/types.ts';
@@ -656,9 +656,9 @@ export class Plugin {
     });
   }
 
-  private async tellModels(harness: string, before: string[], to: string) {
+  private async tellModels(harness: string, before: Awaited<ReturnType<Bench['models']>>, to: string) {
     const chat = this.ownerChat();
-    if (chat && String(await this.bench.models(harness)) !== String(before)) await this.sendSetupState(chat, to);
+    if (chat && !isDeepStrictEqual(await this.bench.models(harness), before)) await this.sendSetupState(chat, to);
   }
 
   private async stateOf(harness: HarnessInfo): Promise<HarnessState> {
