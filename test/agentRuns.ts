@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import pkg from '../package.json' with { type: 'json' };
-import { mock, test } from 'node:test';
+import { before, mock, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { claudeAbout, claudeCompacted, claudeEvents, claudeResult, claudeSessions } from '../agent/claude.ts';
 import { AgentClient } from '../agent/client.ts';
@@ -19,31 +19,39 @@ import { newChatKey } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
 
 export default function runTests(w: World) {
-  test('edits a board card under the section lock', async () => {
+  before(async () => {
     const doc = { id: newKeyId(), conversationId: w.generalId };
-    const card = (w.cardId = newKeyId().slice(0, 11));
-    const text = w.cardText;
+    w.cardId = newKeyId().slice(0, 11);
+    w.k2 = newKeyId().slice(0, 11);
     await w.alice.request('POST', '/docs', {
       ...doc,
       revisions: [
         { section: 'title', envelope: await w.alice.sealDoc(doc, 'title', { text: 'Roadmap', board: 'roadmap' }) },
-        { section: card, envelope: await w.alice.sealDoc(doc, card, { text, pos: 1 }) },
+        { section: w.cardId, envelope: await w.alice.sealDoc(doc, w.cardId, { text: w.cardText, pos: 1 }) },
+        { section: w.k2, envelope: await w.alice.sealDoc(doc, w.k2, { text: w.k2Text, pos: 2 }) },
       ],
     });
-
-    await w.bot.sync();
+    for (const client of [w.alice, w.bot, w.carol]) await client.sync();
     const boards = await w.bot.boardDocs(w.projectId);
     assert.equal(boards.roadmap?.id, doc.id);
     assert.equal(boards.decisions, undefined);
     w.roadmap = boards.roadmap as DocDTO;
-    assert.deepEqual(await w.bot.sections(w.roadmap), [{ id: card, text, pos: 1, authorId: w.alice.id }]);
+  });
+
+  test('edits a board card under the section lock', async () => {
+    const card = w.cardId;
+    const text = w.cardText;
+    assert.deepEqual(await w.bot.sections(w.roadmap), [
+      { id: card, text, pos: 1, authorId: w.alice.id },
+      { id: w.k2, text: w.k2Text, pos: 2, authorId: w.alice.id },
+    ]);
 
     const edited = text.replace('Status: Open.', 'Status: In progress on branch agent/k1-bad-keys.');
     await w.bot.editSection(w.roadmap, card, () => ({ text: edited, pos: 1 }));
     await w.alice.sync();
-    assert.deepEqual((await w.alice.sections(w.roadmap)).map((s) => s.text), [edited]);
+    assert.deepEqual((await w.alice.sections(w.roadmap)).map((s) => s.text), [edited, w.k2Text]);
     await w.alice.editSection(w.roadmap, card, () => ({ text, pos: 1 }));
-    assert.deepEqual((await w.bot.sections(w.roadmap)).map((s) => s.text), [text]);
+    assert.deepEqual((await w.bot.sections(w.roadmap)).map((s) => s.text), [text, w.k2Text]);
   });
 
   test('runs a card its owner hands to it, whoever wrote the card, and reports in #general', async () => {
@@ -59,7 +67,6 @@ export default function runTests(w: World) {
       return heard.filter((m) => m.content?.run?.kind !== 'request' && m.content?.run?.request === id).map((m) => [m.content?.run?.kind, m.content?.text]);
     };
     const written = `${w.cardText}\n\nAlso on a tablet.`;
-    await w.carol.sync();
     await w.carol.editSection(w.roadmap, w.cardId, () => ({ text: written, pos: 1 }));
 
     assert.deepEqual(await ask(w.carol, await w.runOf()), [['failed', 'I could not run K-1: Only Alice hands cards to me.']]);
@@ -76,7 +83,7 @@ export default function runTests(w: World) {
     ]);
     assert.deepEqual(jobs.map((j) => [j.request.card, j.card, j.projectId]), [['K-1', written, w.projectId]]);
     assert.deepEqual(runs.running, []);
-    assert.deepEqual((await w.alice.sections(w.roadmap)).map((s) => s.text), [written]);
+    assert.deepEqual((await w.alice.sections(w.roadmap)).map((s) => s.text), [written, w.k2Text]);
     await w.alice.editSection(w.roadmap, w.cardId, () => ({ text: w.cardText, pos: 1 }));
   });
 
@@ -113,8 +120,6 @@ export default function runTests(w: World) {
   });
 
   test('refuses a second request for the card it runs, however late it comes, runs another card beside it, and runs the card again once it ended (K-51, R-037)', async () => {
-    w.k2 = newKeyId().slice(0, 11);
-    await w.alice.editSection(w.roadmap, w.k2, () => ({ text: w.k2Text, pos: 2 }));
     let end!: () => void;
     const gate = new Promise<void>((resolve) => (end = resolve));
     const jobs: string[] = [];

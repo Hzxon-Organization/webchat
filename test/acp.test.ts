@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import net from 'node:net';
 import os from 'node:os';
@@ -23,7 +24,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import readline from 'node:readline';
 if (process.argv[2] === '--version') {
-  console.log('fake-acp 0.3.1');
+  console.log('fake-acp ' + (process.env.FAKE_ACP_VERSION ?? '0.3.1'));
   process.exit(0);
 }
 const env = process.env;
@@ -59,7 +60,14 @@ async function startMcp(config) {
 let prompts = 0;
 let current;
 // Config options as Antigravity lists them, when FAKE_ACP_CONFIG is set.
-let config = env.FAKE_ACP_CONFIG === 'grouped'
+const LEVELS = { 'gemini-4': ['low', 'medium', 'high', 'xhigh'], 'claude-opus-5-5': ['low', 'medium', 'high'], 'gemini-pro-orchestrator': undefined };
+const byModel = (model) => [
+  { id: 'model', category: 'model', currentValue: model, options: Object.keys(LEVELS).map((value) => ({ value, name: value })) },
+  ...(LEVELS[model] ? [{ id: 'thought_level', category: 'thought_level', currentValue: 'high', options: LEVELS[model].map((value) => ({ value, name: value })) }] : []),
+];
+let config = env.FAKE_ACP_CONFIG === 'by-model'
+  ? byModel('gemini-4')
+  : env.FAKE_ACP_CONFIG === 'grouped'
   ? [
       { id: 'model', category: 'model', currentValue: 'gemini-4', options: [{ group: 'gemini', name: 'Gemini', options: [{ value: 'gemini-4', name: 'Gemini 4' }, { value: 'gemini-5', name: 'Gemini 5' }] }] },
       { id: 'thought_level', category: 'thought_level', currentValue: 'high', options: [{ group: 'levels', name: 'Levels', options: [{ value: 'low', name: 'Low' }, { value: 'high', name: 'High' }] }] },
@@ -150,13 +158,14 @@ readline.createInterface({ input: process.stdin }).on('line', async (line) => {
     case 'session/resume':
     case 'session/load':
       if (env.FAKE_ACP_SIGNIN && !authed) return out({ id: m.id, error: { code: -32000, message: 'Authentication required' } });
-      await startMcp(m.params.mcpServers[0]);
+      if (m.params.mcpServers[0]) await startMcp(m.params.mcpServers[0]);
       if (env.FAKE_ACP_LIST_EARLY) log({ earlyTools: (await mcp('tools/list', {})).result.tools });
       if (m.method === 'session/load') out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'tool_call', kind: 'read', title: 'Replayed', locations: [{ path: process.cwd() + '/old.js' }] } } });
       return reply({ ...(m.method === 'session/new' && !env.FAKE_ACP_NO_SESSION_ID && { sessionId: 'acp-1' }), ...(config && { configOptions: config }) });
     case 'session/set_config_option':
       if (env.FAKE_ACP_HANG_CONFIG) return;
-      config.find((o) => o.id === m.params.configId).currentValue = m.params.value;
+      if (env.FAKE_ACP_CONFIG === 'by-model' && m.params.configId === 'model') config = byModel(m.params.value);
+      else config.find((o) => o.id === m.params.configId).currentValue = m.params.value;
       return reply({ configOptions: config });
     case 'session/prompt': {
       current = m.id;
@@ -186,6 +195,8 @@ const FAKE: AcpAgent = {
   checked: '2026-11-13: fake-acp --version printed fake-acp 0.3.1',
 };
 
+const LISTING: AcpAgent = { ...FAKE, listing: { args: ['--settings', '{data}'], env: { FAKE_NO_UPDATE: '1' }, checked: '2026-12-23: fake-acp --settings <folder> listed its models' } };
+
 function entryProblem(agent: AcpAgent, others: AcpAgent[] = []) {
   if (!/^[a-z0-9-]+$/.test(agent.id)) return 'its id is not lower case letters, digits and dashes';
   if (['claude', 'codex'].includes(agent.id) || ['claude code', 'codex'].includes(agent.name.toLowerCase())) return 'it takes a built-in adapter\'s name';
@@ -193,6 +204,7 @@ function entryProblem(agent: AcpAgent, others: AcpAgent[] = []) {
   if (!/^[a-z][a-z0-9._-]*$/.test(agent.program) || ['npx', 'uvx', 'bunx', 'pipx', 'sh', 'bash', 'zsh', 'env', 'node', 'python', 'python3'].includes(agent.program)) return 'its program is a path or a launcher';
   if (!/^\d+(\.\d+)*$/.test(agent.min)) return 'its minimum version is no version';
   if (!/^\d{4}-\d\d-\d\d: \S/.test(agent.checked)) return 'it has no dated check';
+  if (agent.listing && !/^\d{4}-\d\d-\d\d: \S/.test(agent.listing.checked)) return 'its listing has no dated check';
   const { isolation } = agent;
   if (!isolation) return HARNESS_WARNING[agent.name] ? undefined : 'it has no isolation and no warning for the owner';
   if (!isolation.args?.length && !Object.keys(isolation.env ?? {}).length) return 'it has no flag or variable that skips the owner\'s settings and MCP servers';
@@ -729,6 +741,7 @@ describe('the ACP adapter', () => {
       [{ name: 'Claude Code' }, /built-in/],
       [{ min: 'latest' }, /minimum version/],
       [{ checked: '' }, /dated check/],
+      [{ listing: { args: [], env: {}, checked: 'checked' } }, /listing has no dated check/],
     ];
     for (const [change, why] of bad) assert.match(entryProblem({ ...FAKE, ...change })!, why);
     assert.match(entryProblem(FAKE, [FAKE])!, /taken/);
@@ -738,7 +751,7 @@ describe('the ACP adapter', () => {
     assert.equal(supported('gemini'), undefined);
     const marker = path.join(root, `gemini-ran-${randomUUID()}`);
     await fs.writeFile(path.join(root, 'bin', 'gemini'), `#!/bin/sh\ntouch ${marker}\n`, { mode: 0o755 });
-    process.env.PATH = `${path.join(root, 'bin')}${path.delimiter}${saved.PATH}`;
+    Object.assign(process.env, { HOME: root, PATH: [path.join(root, 'bin'), '/usr/bin', '/bin'].join(path.delimiter) });
     const found = await harnessFinder({ dataDir: data })();
     await Promise.all(found.map((harness) => harness.found()));
     assert.deepEqual(found.map((harness) => harness.name), SUPPORTED.map((s) => s.name));
@@ -862,7 +875,7 @@ describe('the ACP adapter', () => {
     assert.deepEqual(harness.offers(), {
       knobs: ['own'],
       models: ['gemini-4', 'gemini-5', 'gemini-6'],
-      efforts: { '': ['low', 'high'], 'gemini-4': ['low', 'high'], 'gemini-5': ['low', 'high'], 'gemini-6': ['low', 'high'] },
+      efforts: { '': ['low', 'high'], 'gemini-4': ['low', 'high'], 'gemini-5': ['low', 'high'], 'gemini-6': [] },
     });
     assert.deepEqual(await harness.turn(turn({ own: true, resume: true, model: 'gemini-5', effort: 'low', mode: 'acceptEdits', message: 'Again.' })), { reply: 'Two.' });
     const set = (await logged('in')).filter((e) => e.in === 'session/set_config_option').map((e) => [e.params.configId, e.params.value]);
@@ -877,14 +890,95 @@ describe('the ACP adapter', () => {
     process.env.FAKE_ACP_CONFIG_DRIFT = '1';
     const first = adapter();
     await first.turn(turn({ own: true }));
-    const offers = { knobs: ['own'], models: ['gemini-4', 'gemini-5', 'gemini-6'], efforts: { '': ['low', 'high'], 'gemini-4': ['low', 'high'], 'gemini-5': ['low', 'high'], 'gemini-6': ['low', 'high'] } };
+    const offers = { knobs: ['own'], models: ['gemini-4', 'gemini-5', 'gemini-6'], efforts: { '': ['low', 'high'], 'gemini-4': ['low', 'high'], 'gemini-5': [], 'gemini-6': [] } };
     assert.deepEqual(first.offers(), offers);
     assert.deepEqual(adapter().offers(), offers, 'before any session of its own');
     assert.deepEqual(adapter({}, { ...FAKE, id: 'other' }).offers(), { knobs: ['own'] }, 'each agent keeps its own list');
-    for (const broken of ['{not json', 'null', '{}', '[null, 5, {"category":"model","options":[null,{"value":7}]}]']) {
+    for (const broken of ['{not json', 'null', '{}', '[null, 5]', '{"models":[null,7],"efforts":{"gemini-4":5}}']) {
       await fs.writeFile(path.join(data, 'acp-fake-options.json'), broken);
       assert.deepEqual(adapter().offers(), { knobs: ['own'] }, broken);
     }
+  });
+
+  const BY_MODEL = {
+    knobs: ['own'],
+    models: ['gemini-4', 'claude-opus-5-5', 'gemini-pro-orchestrator'],
+    efforts: { '': ['low', 'medium', 'high', 'xhigh'], 'gemini-4': ['low', 'medium', 'high', 'xhigh'], 'claude-opus-5-5': ['low', 'medium', 'high'], 'gemini-pro-orchestrator': [] },
+  };
+
+  test("an agent whose row allows it lists its models before any turn, each with its own thinking levels, from a session in a folder that is gone afterwards (D-199)", async () => {
+    process.env.FAKE_ACP_CONFIG = 'by-model';
+    const harness = adapter({}, LISTING);
+    assert.deepEqual(await Promise.all([harness.found(), harness.found()]), Array(2).fill({ path: program, version: '0.3.1' }));
+    assert.deepEqual(harness.offers(), BY_MODEL);
+    const [start, ...more] = await logged('start');
+    assert.equal(more.length, 0, 'two looks at once share one read');
+    const [acp, flag, settings] = start!.start.argv;
+    assert.deepEqual([acp, flag, start!.start.env.FAKE_NO_UPDATE], ['--acp', '--settings', '1']);
+    const calls = (await logged('in')).map((e) => [e.in, e.params.value]);
+    assert.deepEqual(calls, [['initialize', undefined], ['session/new', undefined], ['session/set_config_option', 'claude-opus-5-5'], ['session/set_config_option', 'gemini-pro-orchestrator']], 'no prompt and no sign-in');
+    const { cwd, mcpServers } = (await logged('in'))[1]!.params;
+    assert.deepEqual(mcpServers, []);
+    assert.notEqual(cwd, settings, 'the working folder stays empty');
+    assert.equal(path.dirname(cwd), path.dirname(settings));
+    assert.equal(existsSync(path.dirname(cwd)), false);
+    assert.equal(await alive(), false);
+
+    await adapter().found();
+    assert.equal((await logged('start')).length, 1, 'an agent whose row names no listing waits for a session');
+  });
+
+  test('a saved list is read again only for another version of the program or a model whose levels are unknown (D-199)', async () => {
+    process.env.FAKE_ACP_CONFIG = 'by-model';
+    await adapter({}, LISTING).found();
+    const second = adapter({}, LISTING);
+    assert.deepEqual(second.offers(), BY_MODEL);
+    await second.found();
+    assert.equal((await logged('start')).length, 1, 'the same version');
+    process.env.FAKE_ACP_VERSION = '0.3.2';
+    const updated = adapter({}, LISTING);
+    await updated.found();
+    await updated.found();
+    assert.equal((await logged('start')).length, 2, 'a new version, once');
+
+    process.env.FAKE_ACP_CONFIG = 'grouped';
+    await updated.turn(turn({ own: true }));
+    assert.deepEqual(updated.offers(), { knobs: ['own'], models: ['gemini-4', 'gemini-5'], efforts: { '': ['low', 'high'], 'gemini-4': ['low', 'high'], 'gemini-5': [] } }, 'the session knows the levels of its current model only');
+    process.env.FAKE_ACP_CONFIG = 'by-model';
+    await updated.found();
+    await updated.found();
+    assert.equal((await logged('start')).length, 4, 'a turn, then one read for the model it did not know');
+    assert.deepEqual(updated.offers().models, ['gemini-4', 'gemini-5'], "a session's list shows the owner's own setup, so it stays");
+    await adapter({}, LISTING).found();
+    assert.equal((await logged('start')).length, 4, 'a model the read does not list either is not asked for at each start');
+  });
+
+  test('an agent that wants a sign-in, hangs or crashes while it lists leaves the saved list, and is asked once (D-199)', async () => {
+    process.env.FAKE_ACP_CONFIG = 'by-model';
+    await adapter({}, LISTING).found();
+    process.env.FAKE_ACP_VERSION = '0.3.2';
+    for (const [i, how] of ['FAKE_ACP_SIGNIN', 'FAKE_ACP_HANG_INIT', 'FAKE_ACP_HANG_CONFIG', 'FAKE_ACP_CRASH'].entries()) {
+      process.env[how] = 'agent';
+      const harness = adapter({ list: 1000 }, LISTING);
+      assert.equal((await harness.found()).version, '0.3.2', how);
+      await harness.found();
+      assert.deepEqual(harness.offers(), BY_MODEL, how);
+      assert.equal((await logged('start')).length, i + 2, how);
+      assert.equal(existsSync(path.dirname((await logged('start')).at(-1)!.start.argv[2])), false, how);
+      assert.equal(await alive(), false, how);
+      delete process.env[how];
+    }
+    assert.equal((await logged('in')).some((e) => e.in === 'authenticate'), false);
+    delete process.env.FAKE_ACP_CONFIG;
+    const silent = adapter({}, LISTING);
+    await silent.found();
+    assert.deepEqual(silent.offers(), BY_MODEL, 'a session that lists nothing');
+    await fs.rm(path.join(data, 'acp-fake-options.json'));
+    process.env.FAKE_ACP_SIGNIN = 'agent';
+    const fresh = adapter({}, LISTING);
+    await fresh.found();
+    assert.deepEqual(fresh.offers(), { knobs: ['own'] }, 'with nothing saved there is no list');
+    assert.deepEqual(await fresh.turn(turn()), { reply: 'It adds.' });
   });
 
   test('cancel while open() is hung on initialize rejects promptly instead of waiting for start timeout', async () => {

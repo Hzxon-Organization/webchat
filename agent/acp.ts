@@ -1,11 +1,14 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import pkg from '../package.json' with { type: 'json' };
 import { HARNESS_WARNING, type PermissionMode, type SessionAboutDTO, type SessionEventDTO } from '../shared/types.ts';
 import type { AcpAgent } from './acp-agents.ts';
 import { listenForAnswers } from './answer.ts';
+import { strings } from './drafts.ts';
 import { CANCELLED, cutStep, diffOf, doingOf, isCredential, olderThan, planLine, SANDBOX, secretDirs, shownPath, type Harness, type Turn } from './harness.ts';
 import { Peer, RpcError } from './rpc.ts';
 import { hold, IDLE_MS, Quiet, watchdog } from './runner.ts';
@@ -19,6 +22,7 @@ export const TIMING = {
   start: 60_000,
   grace: 15_000,
   stop: 5_000,
+  list: 10_000,
 };
 
 const NUDGES = 2;
@@ -105,9 +109,13 @@ const modeOf = (options?: ConfigOption[]) => {
 };
 
 const valuesOf = (options: ConfigOption[] | undefined, category: string) =>
-  flatOptions(Array.isArray(options) ? options.find((o) => o?.category === category) : undefined)
-    .map((o) => o.value)
-    .filter((v): v is string => typeof v === 'string');
+  strings(flatOptions(Array.isArray(options) ? options.find((o) => o?.category === category) : undefined).map((o) => o.value));
+
+// ACP lists the thinking levels of the session's current model only.
+const levelsOf = (options?: ConfigOption[]): Record<string, string[]> => {
+  const [model, levels] = [modelOf(options), valuesOf(options, 'thought_level')];
+  return { '': levels, ...(model && { [model]: levels }) };
+};
 
 const modeValue = (mode: PermissionMode) => mode.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 
@@ -193,6 +201,17 @@ const readJson = (file: string): unknown => {
   }
 };
 
+interface Listed {
+  version?: unknown;
+  models: string[];
+  efforts: Record<string, string[]>;
+}
+
+const readListed = (file: string): Listed => {
+  const { version, models, efforts } = Object(readJson(file)) as Record<string, unknown>;
+  return { version, models: strings(models), efforts: Object.fromEntries(Object.entries(Object(efforts)).map(([model, levels]) => [model, strings(levels)])) };
+};
+
 interface Live {
   child: ChildProcess;
   peer: Peer;
@@ -240,12 +259,19 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
   const lives = new Map<string, Live>();
   const busy = new Set<string>();
   const opening = new Map<string, { promise: Promise<Live>; stop: () => void }>();
-  let seen = readJson(optionsFile) as ConfigOption[] | undefined;
+  let listed = readListed(optionsFile);
+  let fromSession = false;
+  let asked: string | undefined;
+  let listing: Promise<void> | undefined;
+  const save = (next: Listed) => {
+    listed = next;
+    mkdirSync(dataDir, { recursive: true });
+    writeFileSync(optionsFile, JSON.stringify(listed));
+  };
   const see = (options?: ConfigOption[]) => {
     if (!options) return;
-    seen = options.filter((o) => o?.category === 'model' || o?.category === 'thought_level');
-    mkdirSync(dataDir, { recursive: true });
-    writeFileSync(optionsFile, JSON.stringify(seen));
+    fromSession = true;
+    save({ ...listed, models: valuesOf(options, 'model'), efforts: { ...listed.efforts, ...levelsOf(options) } });
   };
   const sessions = (): Record<string, string> => {
     const parsed = readJson(file);
@@ -426,13 +452,60 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     return live;
   }
 
-  async function setup(live: Live, { session, resume }: Turn) {
-    const init = await live.peer.request('initialize', {
+  async function initialize(peer: Peer) {
+    const init = await peer.request('initialize', {
       protocolVersion: 1,
       clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
       clientInfo: { name: 'webchat', title: 'WebChat agent', version: pkg.version },
     });
     if (init.protocolVersion !== 1) throw new Error(`${name} speaks ACP version ${init.protocolVersion}, and I speak 1.`);
+    return init;
+  }
+
+  async function list({ args, env }: NonNullable<AcpAgent['listing']>, version?: string) {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-models-'));
+    const [cwd, settings] = [path.join(dir, 'work'), path.join(dir, 'settings')];
+    mkdirSync(cwd);
+    mkdirSync(settings);
+    const child = spawn(program, [...agent.args, ...args.map((arg) => arg.replaceAll('{data}', settings))], { cwd, env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'ignore'], timeout: time.list, killSignal: 'SIGKILL' });
+    running.add(child);
+    const peer = new Peer({ input: child.stdout, output: child.stdin });
+    const exited = new Promise((resolve) => child.on('error', resolve).on('exit', resolve)).then(() => {
+      running.delete(child);
+      peer.fail(new Error(`${name} ended before it listed its models.`));
+    });
+    try {
+      await initialize(peer);
+      const { sessionId, configOptions } = await peer.request<{ sessionId: string; configOptions?: ConfigOption[] }>('session/new', { cwd, mcpServers: [] });
+      const found = valuesOf(configOptions, 'model');
+      if (!found.length) return;
+      const efforts = levelsOf(configOptions);
+      const configId = configOptions!.find((o) => o?.category === 'model')!.id;
+      for (const value of found.filter((m) => m !== modelOf(configOptions))) {
+        const result = await peer.request<{ configOptions?: ConfigOption[] }>('session/set_config_option', { sessionId, configId, value });
+        efforts[value] = valuesOf(result.configOptions, 'thought_level');
+      }
+      const models = fromSession ? listed.models : found;
+      save({ version, models, efforts: { ...Object.fromEntries(models.map((m) => [m, []])), ...listed.efforts, ...efforts } });
+    } finally {
+      child.kill();
+      await exited;
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 3 });
+    }
+  }
+
+  async function listOnce(version?: string) {
+    const unknown = String(listed.models.filter((m) => !listed.efforts[m]));
+    if (!agent.listing || (listed.version === version && !unknown)) return;
+    if (asked !== unknown) {
+      asked = unknown;
+      listing = list(agent.listing, version).catch(() => undefined);
+    }
+    await listing;
+  }
+
+  async function setup(live: Live, { session, resume }: Turn) {
+    const init = await initialize(live.peer);
     const mcpServers = [{ name: 'webchat', command: self[0], args: [...self.slice(1), 'answer'], env: live.listener.env }];
     const stored = sessions()[session];
     let method = 'session/new';
@@ -563,11 +636,15 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
       return SANDBOX.on ? HARNESS_WARNING[name] : undefined;
     },
     offers: () => {
-      const [models, efforts] = [valuesOf(seen, 'model'), valuesOf(seen, 'thought_level')];
-      return { knobs: ['own'], ...(models.length && { models }), ...(efforts.length && { efforts: { '': efforts, ...Object.fromEntries(models.map((m) => [m, efforts])) } }) };
+      const { models } = listed;
+      const efforts = Object.fromEntries(['', ...models].map((m) => [m, listed.efforts[m] ?? []]));
+      return { knobs: ['own'], ...(models.length && { models }), ...(Object.values(efforts).some((levels) => levels.length) && { efforts }) };
     },
     async found() {
-      return program ? { path: program, version: await versionOf() } : {};
+      if (!program) return {};
+      const version = await versionOf();
+      if (!olderThan(name, version, agent.min)) await listOnce(version);
+      return { path: program, version };
     },
     async apply() {},
     async turn(t) {
