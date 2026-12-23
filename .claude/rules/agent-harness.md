@@ -13,7 +13,7 @@ paths:
   - "agent/bench.ts"
   - "agent/plugin.ts"
   - "test/agent.test.ts"
-  - "test/agentHarness.ts"
+  - "test/agentHarness.test.ts"
   - "test/agentServe.ts"
   - "test/ownSetup.test.ts"
   - "test/runnerFixes.test.ts"
