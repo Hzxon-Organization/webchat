@@ -165,7 +165,7 @@ export async function fakeLaptop(dir: string) {
     HOME: laptopHome,
     XDG_CONFIG_HOME: path.join(laptopHome, '.config'),
     SHELL: path.join(bin, 'shell'),
-    PATH: `${bin}${path.delimiter}${process.env.PATH}`,
+    PATH: [bin, path.dirname(process.execPath), '/usr/bin', '/bin'].join(path.delimiter),
     FAKE_GH_STATE: ghState,
   });
   const program = path.join(dir, 'webchat-agent');
