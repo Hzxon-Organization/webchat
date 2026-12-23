@@ -661,10 +661,11 @@ export default function serveTests(w: World) {
         assert.deepEqual(await answerTo(controlled), ['Sure.'], 'a folder that shares no file gets no note');
         const ghOwnBefore = await fs.readFile(ghState, 'utf8');
         await fs.writeFile(ghState, JSON.stringify({ ...JSON.parse(ghOwnBefore), open: [{ number: 7, title: 'Fix sums', headRefName: 'bob/k-9-sums', body: 'Claims K-9.', files: [{ path: 'sum.js' }] }] }));
-        await fs.writeFile(path.join(project, 'sum.js'), 'export const sum = (a, b) => a + b;\n');
-        const overlapped = await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Sure."}', FAKE_CLAUDE_COMMIT: '0' }, () => tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, own: true }, 'Fix sums.'));
+        const overlapped = await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Sure."}', FAKE_CLAUDE_COMMIT: '0', FAKE_CLAUDE_FILE: 'sum.js' }, () => tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, own: true }, 'Fix sums.'));
         const [noted] = await answerTo(overlapped);
         assert.match(noted ?? '', /^Sure\.\n\n.*`sum\.js`.*#7 \(K-9\)/s, 'the note names the draft, its card and the file');
+        await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"It adds."}', FAKE_CLAUDE_COMMIT: '0' }, () => tell({ kind: 'reply', to: overlapped, sentAt: Date.now() }, 'What does it do?'));
+        assert.deepEqual(await answerTo(overlapped), ['It adds.'], 'a turn that changes nothing gets no note, though the folder still changes sum.js');
         await fs.rm(path.join(project, 'sum.js'));
         await fs.writeFile(ghState, ghOwnBefore);
         await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Sure."}', FAKE_CLAUDE_COMMIT: '0' }, () => tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, model: 'gpt-9', effort: 'turbo', mode: 'default' }, 'Plan it.'));
