@@ -33,6 +33,7 @@ board in WebChat writes them (D-163). Step 3 below says how to change them.
 | `npm install` | Installs dependencies. The engines field pins Node 26. |
 | `npm run dev` | Runs the API on port 3000 and the Vite client on port 5173, with PGlite in `data/pglite`. |
 | `npm test` | Runs the integration and crypto tests with an in-memory database. |
+| `node --test --test-force-exit --import tsx --test-name-pattern "<words>" test/agent.test.ts` | Runs only the agent tests whose name holds the words, a regular expression. Without `--test-force-exit`, a test that leaves something open never ends. When no name matches, node still reports one pass, so look for the test's name. |
 | `npm run typecheck` | Checks the server, client, service worker, and the tooling with the agent, each with its own tsconfig. |
 | `npm run build` | Typechecks, then builds the client, the service worker and the server. |
 | `npm start` | Runs the built app in one Node process. |
