@@ -4,6 +4,7 @@ export interface AcpAgent {
   program: string;
   args: string[];
   isolation?: { args: string[]; env: Record<string, string>; checked: string };
+  listing?: { args: string[]; env: Record<string, string>; checked: string };
   refuseFiles?: string[];
   addDir?: string;
   version?: string[];
@@ -29,6 +30,11 @@ export const ACP_AGENTS: readonly AcpAgent[] = [
     program: 'agy',
     args: ['acp'],
     isolation: { args: ['--sandbox', '--gemini-dir', '{data}'], env: {}, checked: '2026-11-14: agy acp --gemini-dir <folder> read that folder\'s config/mcp_config.json, not ~/.gemini\'s, and still signed in from the keyring' },
+    listing: {
+      args: ['--gemini-dir', '{data}'],
+      env: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
+      checked: '2026-12-23: agy 1.6.2 acp --gemini-dir <empty folder> listed 8 models and the levels of each in 3 s with no prompt, signed in, and changed no file in ~/.gemini',
+    },
     // It loads the working folder's own MCP servers, even ones written mid-session, and runs them outside its sandbox.
     refuseFiles: ['.agents/mcp_config.json'],
     // `agy acp --help` 1.5.22: "Add a directory to the workspace (repeatable)".
