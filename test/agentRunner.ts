@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { claudeHarness } from '../agent/claude.ts';
 import { codexHarness } from '../agent/codex.ts';
 import { LocalBench } from '../agent/bench.ts';
+import type { Harness } from '../agent/harness.ts';
 import { Plugin } from '../agent/plugin.ts';
 import { callRoom, connectRunner, Room, type RoomStatus } from '../agent/room.ts';
 import { newKeyId, newPairingCode, textHash } from '../shared/e2ee.ts';
@@ -76,6 +77,67 @@ export default function runnerTests(w: World) {
     } finally {
       runners.forEach((r) => r.close());
       await plugin.goToSleep();
+      room.close();
+    }
+  });
+
+  test("a turn that changes a harness's models sends its owner one fresh setup state, in their direct chat only, and any other turn sends none (D-199)", { timeout: 30_000 }, async () => {
+    const dataDir = path.join(w.home, 'lister');
+    await fs.mkdir(path.join(dataDir, 'laptop'), { recursive: true });
+    await fs.writeFile(path.join(dataDir, 'laptop', 'setup.json'), JSON.stringify({ choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Antigravity'], groupOwn: true } }));
+    let models: string[] | undefined;
+    const listed = [['gemini-4'], ['gemini-4'], ['gemini-4', 'gemini-5']];
+    const harness = {
+      name: 'Antigravity',
+      asks: false,
+      refusal: async () => undefined,
+      offers: () => ({ knobs: [], ...(models && { models }) }),
+      found: async () => ({ path: '/fake' }),
+      apply: async () => undefined,
+      async turn() {
+        models = listed.shift();
+        if (!listed.length) throw new Error('It broke.');
+        return { reply: 'Listed.' };
+      },
+    } as Harness;
+    const room = new Room({ version: '1' });
+    const file = path.join(w.home, 'lister.sock');
+    const code = newPairingCode();
+    const plugin = new Plugin({ bench: room.bench, runner: room, cloneRoot: path.join(w.home, 'WebChat'), dataDir, code: `${w.baseUrl}#${code}` });
+    await room.listen(file, plugin);
+    await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'pair:%' OR key LIKE 'send:%'");
+    let runner: { close: () => void } | undefined;
+    try {
+      const starting = plugin.start();
+      runner = await connectRunner({ file, bench: new LocalBench([harness], undefined, dataDir), version: '1' });
+      const agent = await approve(w.alice, code, 'Lister');
+      assert.equal(await starting, true);
+      await w.alice.sync();
+      const key = () => newChatKey(w.alice, [w.alice.id, agent.id]);
+      const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await key() })).id;
+      const group = (await w.alice.request<{ id: number }>('POST', '/conversations/group', { title: 'Listers', memberIds: [agent.id], key: await key() })).id;
+      await w.alice.sync();
+      await plugin.client!.sync();
+      const states: unknown[] = [];
+      const told = (count: number) =>
+        waitFor(`state ${count}`, async () => {
+          for (const { conversationId, senderId, content } of await w.alice.sync()) if (senderId === agent.id && content?.setupState) states.push([conversationId, content.setupState.harnesses?.[0]?.models]);
+          return states.length >= count;
+        });
+      const ask = async (chat: number, extra: { agent?: number } = {}) => {
+        await w.alice.send(chat, { text: 'What does sum.js do?', prompt: { kind: 'prompt', sentAt: Date.now(), ...extra } });
+        await Promise.all((await plugin.client!.sync()).map((m) => plugin.handle(m)));
+      };
+
+      await ask(group, { agent: agent.id });
+      await told(1);
+      await ask(group, { agent: agent.id });
+      await ask(direct);
+      await told(2);
+      assert.equal(listed.length, 0, 'three turns ran');
+      assert.deepEqual(states, [[direct, ['gemini-4']], [direct, ['gemini-4', 'gemini-5']]], 'one for each change, a failed turn too, and none for the turn between');
+    } finally {
+      runner?.close();
       room.close();
     }
   });
