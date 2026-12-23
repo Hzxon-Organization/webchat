@@ -3,7 +3,7 @@ import type { Sql } from '../sql.js';
 import { type FirstKey, type LeaveRefusal, one, sameIds } from './rows.js';
 import type { Helpers } from './helpers.js';
 
-export function conversationsQueries(sql: Sql, { conversations, insertWrappedKeys, lockProject, chatMembers, canReplace, replaceKey, keyRefusal, leaveChat }: Helpers) {
+export function conversationsQueries(sql: Sql, { conversations, insertWrappedKeys, lockProject, chatMembers, withTheirAgents, canReplace, replaceKey, keyRefusal, leaveChat }: Helpers) {
   return {
 
     findDirect: async (userA: number, userB: number) =>
@@ -154,12 +154,13 @@ export function conversationsQueries(sql: Sql, { conversations, insertWrappedKey
           ),
         );
         const memberIds = await chatMembers(tx, conversationId);
-        const staying = memberIds.filter((id) => id !== userId);
-        if (!chat || staying.length === memberIds.length) return false;
+        if (!chat || !memberIds.includes(userId)) return false;
+        const leaving = await withTheirAgents(tx, userId, memberIds);
+        const staying = memberIds.filter((id) => !leaving.includes(id));
         if (!staying.includes(removedBy) || (chat.created_by !== null && chat.created_by !== removedBy)) return false;
         if (chat.key_id === null ? key !== null : !(await canReplace(tx, chat, key ?? undefined, staying))) return false;
 
-        await tx.query('DELETE FROM webchat.members WHERE conversation_id = $1 AND user_id = $2', [conversationId, userId]);
+        await tx.query('DELETE FROM webchat.members WHERE conversation_id = $1 AND user_id = ANY($2)', [conversationId, leaving]);
         if (key) await replaceKey(tx, conversationId, removedBy, key);
         return true;
       });
@@ -176,8 +177,9 @@ export function conversationsQueries(sql: Sql, { conversations, insertWrappedKey
         const memberIds = await chatMembers(tx, conversationId);
         if (chat?.type !== 'group' || !memberIds.includes(userId)) return 'stale';
         if (chat.created_by === userId) return 'owner';
-        if (memberIds.length === 1) return 'last_member';
-        await leaveChat(tx, conversationId, userId);
+        const leaving = await withTheirAgents(tx, userId, memberIds);
+        if (leaving.length === memberIds.length) return 'last_member';
+        await leaveChat(tx, conversationId, leaving);
         return true;
       });
     },

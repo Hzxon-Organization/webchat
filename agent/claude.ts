@@ -53,7 +53,8 @@ export function claudeArgs({ settings, session, resume, schema, claudeMd, skills
   ];
   if (talk) return ['-p', '--input-format', 'stream-json', '--restricted', '--safe-mode', '--tools', '', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence', '--permission-prompts', 'none', ...tail];
   const asking = mcp ? ['--mcp-config', mcp, '--permission-prompt-tool', APPROVE_TOOL, '--disallowedTools', APPROVE_TOOL] : ['--permission-prompts', 'none'];
-  const team = [...(context.files ? ['--add-dir', context.files] : []), ...(context.team ? ['--plugin-dir', context.team, '--add-dir', context.team] : [])];
+  // Claude Code reads a folder in this setting, but takes skills, commands and agents only from a folder in --add-dir.
+  const team = [...(context.files ? ['--settings', JSON.stringify({ permissions: { additionalDirectories: [context.files] } })] : []), ...(context.team ? ['--plugin-dir', context.team, '--add-dir', context.team] : [])];
   if (own) return ['-p', '--input-format', 'stream-json', '--chrome', ...(mode ? ['--permission-mode', mode] : []), ...also.flatMap((dir) => ['--add-dir', dir]), ...team, ...asking, ...tail];
   return [
     '-p',

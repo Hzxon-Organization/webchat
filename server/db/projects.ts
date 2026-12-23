@@ -3,7 +3,7 @@ import type { Sql } from '../sql.js';
 import { type GithubRepoGrant, type ProjectChangeRefusal, type ProjectRepoRow, type ProjectRow, type SharedChannelKey, one, sameIds, toProjectRepoDTO } from './rows.js';
 import type { Helpers } from './helpers.js';
 
-export function projectsQueries(sql: Sql, { insertWrappedKeys, projects, insertChannel, lockProject, projectChannels, canReplace, replaceKey, leaveChat }: Helpers) {
+export function projectsQueries(sql: Sql, { insertWrappedKeys, projects, insertChannel, lockProject, projectChannels, withTheirAgents, canReplace, replaceKey, leaveChat }: Helpers) {
   return {
     createProject(
       name: string,
@@ -100,17 +100,17 @@ export function projectsQueries(sql: Sql, { insertWrappedKeys, projects, insertC
     ): Promise<true | ProjectChangeRefusal> {
       return sql.transaction(async (tx) => {
         const { ownerId, memberIds } = await lockProject(tx, projectId);
-        if (ownerId !== removedBy) return 'stale';
-        const staying = memberIds.filter((id) => id !== userId);
-        if (staying.length === memberIds.length) return 'stale';
+        if (ownerId !== removedBy || !memberIds.includes(userId)) return 'stale';
+        const leaving = await withTheirAgents(tx, userId, memberIds);
+        const staying = memberIds.filter((id) => !leaving.includes(id));
         const channels = await projectChannels(tx, projectId);
         const keyFor = new Map(channelKeys.map((k) => [k.conversationId, k]));
         if (channels.length !== keyFor.size) return 'stale';
         for (const channel of channels) if (!(await canReplace(tx, channel, keyFor.get(channel.id), staying))) return 'stale';
 
-        await tx.query('DELETE FROM webchat.project_members WHERE project_id = $1 AND user_id = $2', [projectId, userId]);
+        await tx.query('DELETE FROM webchat.project_members WHERE project_id = $1 AND user_id = ANY($2)', [projectId, leaving]);
         for (const channel of channels) {
-          await tx.query('DELETE FROM webchat.members WHERE conversation_id = $1 AND user_id = $2', [channel.id, userId]);
+          await tx.query('DELETE FROM webchat.members WHERE conversation_id = $1 AND user_id = ANY($2)', [channel.id, leaving]);
           await replaceKey(tx, channel.id, removedBy, keyFor.get(channel.id)!);
         }
         return true;
@@ -122,8 +122,9 @@ export function projectsQueries(sql: Sql, { insertWrappedKeys, projects, insertC
         const { ownerId, memberIds } = await lockProject(tx, projectId);
         if (!memberIds.includes(userId)) return 'stale';
         if (ownerId === userId) return 'owner';
-        await tx.query('DELETE FROM webchat.project_members WHERE project_id = $1 AND user_id = $2', [projectId, userId]);
-        for (const channel of await projectChannels(tx, projectId)) await leaveChat(tx, channel.id, userId);
+        const leaving = await withTheirAgents(tx, userId, memberIds);
+        await tx.query('DELETE FROM webchat.project_members WHERE project_id = $1 AND user_id = ANY($2)', [projectId, leaving]);
+        for (const channel of await projectChannels(tx, projectId)) await leaveChat(tx, channel.id, leaving);
         return true;
       });
     },

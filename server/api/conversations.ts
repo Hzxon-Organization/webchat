@@ -30,7 +30,7 @@ export function conversationsRoutes(router: Router, { db, push, config, sweepFil
     const memberIds = userIds(req.body?.memberIds, 'memberIds', me.id);
     if (memberIds.length === 0) throw new HttpError(400, 'Pick at least one person.');
     const allIds = [me.id, ...memberIds];
-    await requireKeys(allIds);
+    await requireKeys(allIds, () => false);
     const key = await firstKey(req.body?.key, me.id, allIds);
     const id = await db.createConversation('group', title, allIds, { ...key, wrappedBy: me.id });
     res.status(201).json(await db.conversationFor(me.id, id));
@@ -53,7 +53,7 @@ export function conversationsRoutes(router: Router, { db, push, config, sweepFil
     const added = userIds(req.body?.userIds, 'userIds', me.id);
     if (added.length === 0) throw new HttpError(400, 'Pick at least one person.');
     if (added.length > LIMITS.addMembersAtOnce) throw new HttpError(400, 'Too many people at once.');
-    await requireKeys(added);
+    await requireKeys(added, (ownerId) => db.isMember(conversationId, ownerId));
     const key = req.body?.key == null ? null : chatKey(req.body.key, added);
     const result = await db.addGroupMembers(conversationId, me.id, added, key);
     if (result === 'already_member') throw new HttpError(409, 'Someone you picked is already in this group.', 'already_member');

@@ -3,7 +3,7 @@ import { type Request, type Response } from 'express';
 import { parseCookies, safeEqual } from '../auth.js';
 import { GithubError } from '../github.js';
 import { ringUrgent } from '../notify.js';
-import { MERGE_METHODS, isRepoName, type GithubDTO, type MergeMethod, type OpenPullInput } from '../../shared/types.js';
+import { MERGE_METHODS, isRepoName, type GithubDTO, type MergeMethod, type MergePullInput, type OpenPullInput } from '../../shared/types.js';
 
 async function asGithubError<T>(work: () => Promise<T>): Promise<T> {
   try {
@@ -104,6 +104,12 @@ export function githubRoutes(router: Router, { db, push, github, githubApp, land
   };
   const pullOf = (req: Request) => ({ repo: repoOf(req), number: positiveInt(req.params.number, 'Pull request number') });
 
+  const headOf = (req: Request) => {
+    const head: unknown = req.body?.head;
+    if (typeof head !== 'string' || !/^[0-9a-f]{40,64}$/.test(head)) throw new HttpError(400, 'Reload WebChat, then try again: a merge names the commit you saw.');
+    return head;
+  };
+
   router.get('/github/pulls/:owner/:name', requireAuth, async (req, res) => {
     const me = currentUser(res);
     const repo = repoOf(req);
@@ -121,10 +127,11 @@ export function githubRoutes(router: Router, { db, push, github, githubApp, land
     const { repo, number } = pullOf(req);
     const { method } = (req.body ?? {}) as { method?: MergeMethod };
     if (!MERGE_METHODS.includes(method!)) throw new HttpError(400, 'Say squash, merge or rebase.');
+    const head = headOf(req);
     if (!(await db.takeRateLimit(`github-merge:${me.id}`, 20, 15 * 60_000))) {
       throw new HttpError(429, 'You merged many pull requests just now. Try again in a few minutes.');
     }
-    const refusal = await asGithubError(() => land.join(me.id, repo, number, method!));
+    const refusal = await asGithubError(() => land.join(me.id, repo, number, method!, head));
     if (refusal) throw new HttpError(409, refusal);
     res.status(204).end();
   });
@@ -142,10 +149,11 @@ export function githubRoutes(router: Router, { db, push, github, githubApp, land
     if (typeof id !== 'string' || !/^[\w=-]{1,100}$/.test(id)) throw new HttpError(400, 'Name the pull request by its GitHub id.');
     if (action !== 'ready' && action !== 'merge' && action !== 'auto') throw new HttpError(400, 'Say ready, merge or auto.');
     if (action !== 'ready' && !MERGE_METHODS.includes(method!)) throw new HttpError(400, 'Say squash, merge or rebase.');
+    const input: MergePullInput = action === 'ready' ? { action } : { action, method: method!, head: headOf(req) };
     if (!(await db.takeRateLimit(`github-merge:${me.id}`, 20, 15 * 60_000))) {
       throw new HttpError(429, 'You merged many pull requests just now. Try again in a few minutes.');
     }
-    await asGithubError(() => github.mergePull(me.id, id, action === 'ready' ? { action } : { action, method: method! }));
+    await asGithubError(() => github.mergePull(me.id, id, input));
     res.status(204).end();
   });
 

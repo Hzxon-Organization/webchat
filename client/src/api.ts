@@ -202,7 +202,7 @@ export const api = {
   finishedPulls: (repo: string, after: string) => request<PullPageDTO>('GET', `/github/pulls/${repo}?after=${encodeURIComponent(after)}`),
   githubPull: (repo: string, number: number) => request<PullDetailsDTO>('GET', `/github/pulls/${repo}/${number}`),
   mergePull: (id: string, input: MergePullInput) => request<void>('POST', '/github/merge', { id, ...input }),
-  landPull: (repo: string, number: number, method: MergeMethod) => request<void>('POST', `/github/pulls/${repo}/${number}/land`, { method }),
+  landPull: (repo: string, number: number, method: MergeMethod, head: string) => request<void>('POST', `/github/pulls/${repo}/${number}/land`, { method, head }),
   leaveLine: (repo: string, number: number) => request<void>('DELETE', `/github/pulls/${repo}/${number}/land`),
   pairing: (id: string) => request<PairingDTO | undefined>('GET', `/pairings/${id}`),
   approvePairing: (id: string, input: ApprovePairingInput) => request<UserDTO>('POST', `/pairings/${id}/approve`, input),

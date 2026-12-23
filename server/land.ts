@@ -6,8 +6,9 @@ import type { MergeMethod } from '../shared/types.js';
 
 export const LAND_TICK_MS = 20_000;
 const NO_CHECKS_MS = 2 * 60_000;
-/** GitHub updates a branch in the background, so the line asks again only after this long. */
-const UPDATE_WAIT_MS = 2 * 60_000;
+/** GitHub may still show a pull request's old head for a moment after a push to its branch. */
+const NEW_HEAD_MS = 2 * 60_000;
+const PUSHED = 'Someone pushed to it after you pressed Land. Look at the new commits, then press Land again.';
 
 export type Land = ReturnType<typeof createLand>;
 
@@ -33,21 +34,19 @@ export function createLand(db: Db, github: Github, config: Config) {
       ] as const
     ).find(([holds]) => holds);
     if (refusal) return leave(row, refusal[1]);
+    if (pull.head !== row.head) return now - row.updated_at < NEW_HEAD_MS ? undefined : leave(row, PUSHED);
     // GitHub's comparison lags behind a push for a moment.
     if (pull.behind === null) return;
     if (pull.behind > 0) {
-      if (now - row.updated_at < UPDATE_WAIT_MS) return;
-      await github.mergePull(row.user_id, pull.id, { action: 'update', head: pull.head });
-      return db.saveLand({ ...row, updated_at: now });
-    }
-    if (pull.head !== row.head) {
-      row = { ...row, head: pull.head, head_at: now };
-      await db.saveLand(row);
+      if (pull.fork) return leave(row, `It comes from a fork and is behind ${row.base}. Update its branch, then press Land again.`);
+      const merged = await github.mergeBase(row.user_id, pull);
+      if (merged.parents[0]?.sha !== row.head) return leave(row, PUSHED);
+      return db.saveLand({ ...row, head: merged.sha, head_at: now, updated_at: now });
     }
     const failed = pull.checks.filter((c) => c.state === 'failure').map((c) => c.name);
     if (failed.length) return leave(row, `Its checks failed on the newest ${row.base}: ${failed.join(', ')}.`);
     if (pull.checks.some((c) => c.state === 'pending') || (pull.checks.length === 0 && now - row.head_at < NO_CHECKS_MS)) return;
-    await github.mergePull(row.user_id, pull.id, { action: 'merge', method: row.method, head: pull.head });
+    await github.mergePull(row.user_id, pull.id, { action: 'merge', method: row.method, head: row.head });
     await db.leaveLand(row.pull_id);
   }
 
@@ -65,12 +64,13 @@ export function createLand(db: Db, github: Github, config: Config) {
   return {
     step: (now = Date.now()) => (running ??= step(now).finally(() => (running = null))),
 
-    async join(userId: number, repo: string, number: number, method: MergeMethod) {
+    async join(userId: number, repo: string, number: number, method: MergeMethod, head: string) {
       const pull = await github.pull(userId, repo, number);
       if (pull.state !== 'open' || pull.draft) return 'Only an open pull request that is ready for review can land.';
       if (pull.queue) return `${pull.base} takes merges through GitHub's merge queue, which tests each one on it already. Use Merge when ready.`;
       if (!pull.methods.includes(method)) return 'The repository does not allow that merge method.';
-      await db.joinLand({ pull_id: pull.id, repo: pull.repo, base: pull.base, number: pull.number, title: pull.title, url: pull.url, user_id: userId, method });
+      if (pull.head !== head) return 'Someone pushed to it since you opened it. Open it again to see the new commits.';
+      await db.joinLand({ pull_id: pull.id, repo: pull.repo, base: pull.base, number: pull.number, title: pull.title, url: pull.url, user_id: userId, method, head });
     },
 
     async leave(userId: number, repo: string, number: number) {

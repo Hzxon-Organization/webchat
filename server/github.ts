@@ -11,7 +11,6 @@ import {
   type PullCheckDTO,
   type PullChecks,
   MERGE_METHODS,
-  type MergeMethod,
   type MergePullInput,
   type PullDetailsDTO,
   type PullListsDTO,
@@ -162,7 +161,7 @@ const PULL_QUERY = `
 query Pull($owner: String!, $name: String!, $number: Int!, $ref: String!) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
-      id number title url state isDraft body createdAt baseRefName headRefName headRefOid additions deletions
+      id number title url state isDraft body createdAt baseRefName headRefName headRefOid isCrossRepository additions deletions
       mergeable reviewDecision mergeStateStatus isMergeQueueEnabled
       baseRef { compare(headRef: $ref) { behindBy headTarget { oid } } }
       autoMergeRequest { enabledBy { login } }
@@ -191,6 +190,7 @@ interface PullDetailsResult {
           state: 'OPEN' | 'CLOSED' | 'MERGED';
           mergeStateStatus: string;
           headRefOid: string;
+          isCrossRepository: boolean;
           isMergeQueueEnabled: boolean;
           /** Null once the base branch is deleted. headTarget lags behind headRefOid for a moment after a push. */
           baseRef: { compare: { behindBy: number; headTarget: { oid: string } } | null } | null;
@@ -223,15 +223,11 @@ function checkOf(node: CheckNode): PullCheckDTO {
   return { name: node.name, state, url: node.detailsUrl };
 }
 
-type MergeAction = MergePullInput | { action: 'update'; head: string } | { action: 'merge'; method: MergeMethod; head: string };
-
-const MERGE_MUTATIONS: Record<MergeAction['action'], string> = {
+const MERGE_MUTATIONS: Record<MergePullInput['action'], string> = {
   ready: 'mutation Ready($id: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $id }) { clientMutationId } }',
   merge:
-    'mutation Merge($id: ID!, $method: PullRequestMergeMethod!, $head: GitObjectID) { mergePullRequest(input: { pullRequestId: $id, mergeMethod: $method, expectedHeadOid: $head }) { clientMutationId } }',
-  auto: 'mutation Auto($id: ID!, $method: PullRequestMergeMethod!) { enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: $method }) { clientMutationId } }',
-  update:
-    'mutation Update($id: ID!, $head: GitObjectID!) { updatePullRequestBranch(input: { pullRequestId: $id, expectedHeadOid: $head, updateMethod: MERGE }) { clientMutationId } }',
+    'mutation Merge($id: ID!, $method: PullRequestMergeMethod!, $head: GitObjectID!) { mergePullRequest(input: { pullRequestId: $id, mergeMethod: $method, expectedHeadOid: $head }) { clientMutationId } }',
+  auto: 'mutation Auto($id: ID!, $method: PullRequestMergeMethod!, $head: GitObjectID!) { enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: $method, expectedHeadOid: $head }) { clientMutationId } }',
 };
 const MERGEABLE_STATES = ['CLEAN', 'UNSTABLE', 'HAS_HOOKS'];
 
@@ -454,7 +450,7 @@ export function createGithub(db: Db, push: Push, config: Config) {
       const detail = (await res.json().catch(() => ({}))) as { errors?: Array<{ message?: string }>; message?: string };
       throw new GithubError(`GitHub refused it: ${detail.errors?.[0]?.message ?? detail.message ?? res.status}.`);
     }
-    if (!res.ok) throw new GithubError(`GitHub answered ${res.status}. Try again in a few minutes.`);
+    if (!res.ok) throw new GithubError(`GitHub answered ${res.status}. Try again in a few minutes.`, false, true);
     return (await res.json()) as T;
   }
 
@@ -801,17 +797,24 @@ export function createGithub(db: Db, push: Push, config: Config) {
         autoMergeBy: pull.autoMergeRequest ? (pull.autoMergeRequest.enabledBy?.login ?? '') : null,
         mergeable: MERGEABLE_STATES.includes(pull.mergeStateStatus),
         head: pull.headRefOid,
+        fork: pull.isCrossRepository,
         behind: compare?.headTarget.oid === pull.headRefOid ? compare.behindBy : null,
         queue: pull.isMergeQueueEnabled,
         line: (await db.landAhead(pull.id)) ?? null,
       };
     },
 
-    async mergePull(userId: number, id: string, input: MergeAction) {
+    async mergePull(userId: number, id: string, input: MergePullInput) {
       const { token } = await tokenOf(userId);
-      const { errors } = await graphql(token, MERGE_MUTATIONS[input.action], { id, ...('method' in input && { method: input.method.toUpperCase() }), ...('head' in input && { head: input.head }) });
+      const { errors } = await graphql(token, MERGE_MUTATIONS[input.action], { id, ...(input.action !== 'ready' && { method: input.method.toUpperCase(), head: input.head }) });
       if (errors.length) throw new GithubError(`GitHub refused it: ${errors[0]!.message}`);
       await poll(userId, MANUAL_POLL_INTERVAL_MS);
+    },
+
+    /** GitHub's updatePullRequestBranch runs in the background and never says which commit it made. */
+    async mergeBase(userId: number, { repo, base, branch }: PullDetailsDTO) {
+      const { token } = await tokenOf(userId);
+      return rest<{ sha: string; parents: Array<{ sha: string }> }>(token, `/repos/${repo}/merges`, { base: branch, head: base });
     },
 
     async tell(userId: number, event: NewGithubEvent) {

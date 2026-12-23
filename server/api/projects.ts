@@ -13,7 +13,7 @@ export function projectsRoutes(router: Router, { db, push, githubApp, config, sw
     const memberIds = userIds(req.body?.memberIds, 'memberIds', me.id);
     if (memberIds.length > LIMITS.addMembersAtOnce) throw new HttpError(400, 'Too many people at once.');
     const allIds = [me.id, ...memberIds];
-    await requireKeys(allIds);
+    await requireKeys(allIds, () => false);
     const key = await firstKey(req.body?.key, me.id, allIds);
     const { projectId, channelId } = await db.createProject(name, me.id, allIds, key);
     const project = (await db.projectFor(me.id, projectId))!;
@@ -52,7 +52,7 @@ export function projectsRoutes(router: Router, { db, push, githubApp, config, sw
     const added = userIds(req.body?.userIds, 'userIds', me.id);
     if (added.length === 0) throw new HttpError(400, 'Pick at least one person.');
     if (added.length > LIMITS.addMembersAtOnce) throw new HttpError(400, 'Too many people at once.');
-    await requireKeys(added);
+    await requireKeys(added, (ownerId) => db.isProjectMember(projectId, ownerId));
     const list: unknown[] = Array.isArray(req.body?.channelKeys) ? req.body.channelKeys : [];
     const channelKeys: SharedChannelKey[] = list.map((item) => {
       const k = item as { conversationId?: unknown } | undefined;

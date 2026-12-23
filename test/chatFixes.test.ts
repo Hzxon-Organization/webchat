@@ -28,13 +28,14 @@ Object.assign(globalThis, {
 });
 delete (globalThis as { BroadcastChannel?: unknown }).BroadcastChannel;
 
-const [clientCore, clientApi, clientKeyring, clientFiles, clientStore, clientAgent] = ['../client/src/chat/core.ts', '../client/src/api.ts', '../client/src/e2ee/keyring.ts', '../client/src/files.ts', '../client/src/store.ts', '../client/src/chat/agent.ts'];
+const [clientCore, clientApi, clientKeyring, clientFiles, clientStore, clientAgent, clientMembers] = ['../client/src/chat/core.ts', '../client/src/api.ts', '../client/src/e2ee/keyring.ts', '../client/src/files.ts', '../client/src/store.ts', '../client/src/chat/agent.ts', '../client/src/chat/members.ts'];
 const { handedOver, handOver, loadChat, loadOlder, loadSteps, markRead, onIncoming, openDocs, retryMessage, seen, sendContent, sendFile, sessionExpired, shouldAlert } = await import(clientCore);
 const { api } = await import(clientApi);
 const { keyring } = await import(clientKeyring);
 const { openFile, RefusedFileError } = await import(clientFiles);
 const { actions, store } = await import(clientStore);
 const { pairingKeys, replaceAgent } = await import(clientAgent);
+const { removeGroupMember, removeProjectMember } = await import(clientMembers);
 
 const person = (id: number, agentOwner: number | null = null) => ({ id, displayName: `Person ${id}`, keys: null, agentOwner, deleted: false });
 const chatWith = (id: number, memberIds: number[], fields = {}) => ({
@@ -194,6 +195,33 @@ describe('Files on the page, in client/src/files.ts', () => {
     assert.match(await openFile(photo), /^blob:/);
     await assert.rejects(openFile({ ...photo, name: 'invoice.hta', type: 'text/plain' }), RefusedFileError);
     await assert.rejects(openFile({ ...photo, key: (await encryptFile(plain)).key }), /file decryption failed/);
+  });
+});
+
+describe('Removing people on the page, in client/src/chat/members.ts', () => {
+  test('the new key goes to everyone but the person removed and their agents (D-044)', async () => {
+    const [ME, BO, CARA, BOT, CHAT, TEAM] = [1, 3, 4, 9, 50, 7];
+    const secrets = await createIdentity();
+    await keyring.adopt(ME, secrets);
+    const withKeys = async (id: number, owner: number | null = null) => ({ ...person(id, owner), keys: (await createIdentity()).publicKeys });
+    const users = [{ ...person(ME), keys: secrets.publicKeys }, await withKeys(BO), await withKeys(CARA), await withKeys(BOT, BO)];
+    const memberIds = users.map((u) => u.id);
+    const { input, key } = await keyring.createChatKey(CHAT, users.map((u) => ({ id: u.id, name: u.displayName, keys: u.keys })), new Set());
+    await keyring.remember(CHAT, input.keyId, key);
+    const chat = { ...chatWith(CHAT, memberIds, { keyId: input.keyId, myKey: { ...input.wrappedKeys[0], wrappedBy: ME } }), type: 'group', projectId: TEAM };
+    const project = { id: TEAM, name: 'Team', ownerId: ME, createdAt: 1, memberIds };
+    actions.reset();
+    actions.bootstrap({ me: users[0], users, projects: [project], conversations: [chat], docs: [], docsSeen: {} });
+    const sealedFor: number[][] = [];
+    globalThis.fetch = async (url, init) => {
+      if (init?.method !== 'DELETE') return new Response('{}', { status: 500 });
+      const body = JSON.parse(String(init.body));
+      sealedFor.push((body.key ?? body.channelKeys[0]).wrappedKeys.map((k: { userId: number }) => k.userId));
+      return Response.json(String(url).includes('/projects/') ? project : chat);
+    };
+    await removeGroupMember(CHAT, BO);
+    await removeProjectMember(TEAM, BO);
+    assert.deepEqual(sealedFor, [[ME, CARA], [ME, CARA]]);
   });
 });
 

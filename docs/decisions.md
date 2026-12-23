@@ -566,16 +566,17 @@ member list (R-017). Who added whom shows only from who wrapped each copy, until
 
 ### D-044: A new key when someone leaves or is removed
 
-Status: Accepted 2026-11-01 in #13. Replaces the part of D-039 that kept keys the same.
+Status: Accepted 2026-11-01 in #13. Replaces the part of D-039 that kept keys the same. Changed 2026-12-23 in #680: their agents go too.
 
-When someone leaves or is removed, the chat gets a new key they never get. The browser that makes it
-wraps it for everyone who stays and encrypts the old key with it. The server keeps these links, so
-history stays readable, also for later joiners (D-026, D-043). A page or agent never encrypts with a
-replaced key (K-43). On removal, the owner's browser makes each channel's or the group's new key in
-the removing request; the server checks under the project's or group's lock that it names the
-current key and is wrapped for exactly who stays. On leaving, the server refuses messages with `409
-needs_new_key`. The first member's browser to check in or send makes the key; others get `409
-stale_key` and take it. The leaver's copy of the old key opens without D-015's check.
+An agent is in a team or group only while its owner is. When someone leaves or is removed, their
+agents go too, and the chat gets a new key none of them get. The browser that makes it wraps it for
+everyone who stays and encrypts the old key with it. The server keeps these links, so history stays
+readable, for later joiners too (D-026, D-043). A page or agent never encrypts with a replaced key
+(K-43). On removal, the owner's browser makes each channel's or the group's new key in the removing
+request; under the lock, the server checks that it names the current key and is wrapped for exactly
+who stays. On leaving, the server refuses messages with `409 needs_new_key`. The first member's
+browser to check in or send makes the key; others get `409 stale_key` and take it. The leaver's copy
+of the old key opens without D-015's check.
 
 Cost: anyone with the current key reads the whole history. After a leave nobody sends until a
 member's browser makes the key (someone online, or a code check, D-018). Until then a push shows
@@ -583,13 +584,14 @@ member's browser makes the key (someone online, or a code check, D-018). Until t
 
 ### D-045: People leave on their own, and owners hand over
 
-Status: Accepted 2026-11-01 in #13. Replaces the rule of D-039 that nobody can leave.
+Status: Accepted 2026-11-01 in #13. Replaces the rule of D-039 that nobody can leave. Changed 2026-12-23 in #680: the last person counts without their agents.
 
 Any member can leave a project or group from its members dialog, and a member who stays makes each
 chat's next key (D-044). The owner can make another member the owner, and only then leave, so a
-project or group always has an owner among its members. The last person in a group deletes it
-instead of leaving. Only the owner removes people, deletes, or hands over, as in D-039. A group
-without an owner stays open to any member, who can also give it one.
+project or group always has an owner among its members. The last person in a group, alone or with
+only their own agents, deletes it instead of leaving. Only the owner removes people, deletes, or
+hands over, as in D-039. A group without an owner stays open to any member, who can also give it
+one.
 
 `projects.created_by` and `conversations.created_by` name the owner from migration 5 on. The API
 calls the field `ownerId`, since it is no longer always the person who made it. Leaving and handing
@@ -2862,7 +2864,7 @@ uploads gone; the server sees how many files a prompt names.
 
 ### D-198: A team keeps its context in a library doc, and its owner approves each skill
 
-Status: Accepted 2026-12-04 in #446, for R-091.
+Status: Accepted 2026-12-04 in #446, for R-091. Changed 2026-12-23 in #680: Claude Code loads nothing from the files' folder.
 
 A team's library is its oldest doc in #general marked `context`, one section per entry: a file, a
 folder or a skill (a folder with `SKILL.md` at its top). An entry's files go back to back in one
@@ -2871,10 +2873,11 @@ most 15 MB a team. Any member adds, replaces or removes. A skill counts only in 
 newest revision of its section that says `approved`, so a teammate's change waits while agents keep
 the old version. Each member ticks skills by sealed `use` notes, and the page signs the ticked ids
 into the prompt. An own-setup question in the team gets the files to read and the ticked approved
-skills as the plugin `team`, on a harness that declares it; others get only the files' path. Why:
-one upload per entry stays under the rate limit, and a doc brings revisions, locks and sync with no
-new table. Cost: card runs and talk-only turns get none of it yet, a chat keeps the ticks of its
-first prompt, and a library two pages make at once hides the newer.
+skills as the plugin `team`, on a harness that declares it; others get only the files' path. The
+files' folder is a permission setting, as `--add-dir` loads a `.claude` in it unapproved. Why: one
+upload per entry stays under the rate limit, and a doc brings revisions, locks and sync with no new
+table. Cost: card runs and talk-only turns get none of it yet, a chat keeps the ticks of its first
+prompt, and a library two pages make at once hides the newer.
 
 ### D-199: A card run takes a model, an effort and a permission mode from its brief
 
@@ -2923,18 +2926,19 @@ a check-in, one round trip more than sending content.
 
 ### D-202: The server merges a pull request on its viewer's click
 
-Status: Accepted 2026-12-05 in #460, for R-097. It changes D-033. The agent merges only on its owner's words (D-257). #587 (D-238) adds Land, which merges later.
+Status: Accepted 2026-12-05 in #460, for R-097. It changes D-033. The agent merges only on its owner's words (D-257). #587 (D-238) adds Land, which merges later. Changed 2026-12-23 in #680: a merge names the commit.
 
 A pull request's details (R-096) hold GitHub's merge box: Ready for review for a draft, Merge with
 the methods the repository allows, Merge when ready, GitHub's auto-merge, while checks or reviews
 hold it, and Land, which the landing line merges later (D-238). The server calls GitHub's GraphQL
-API with the token of the person who clicked, so GitHub records them as the one who merged, and
-its branch rules and permissions decide. Merge adds no gate of its own and shows GitHub's refusal
-as it is. The card goes to Done through the agent's merged report, as for a merge on GitHub. Why:
-a card in review ended only on GitHub, one more place to visit for one click. Cost: the `repo`
-token now writes on a click, or on the server's timer after a Land, not only reads, so a changed
-server could merge as anyone who connected GitHub. A merge or a Land is rate limited to 20 per 15
-minutes per person.
+API with the token of the person who clicked, so GitHub records them as the one who merged, and its
+branch rules and permissions decide. Each merge names the commit the page showed, so GitHub refuses
+one pushed since; for Merge when ready it checks only at the click. Merge adds no other gate and
+shows GitHub's refusal as it is. The card goes to Done through the agent's merged report, as for a
+merge on GitHub. Why: a card in review ended only on GitHub, one more place to visit for one click.
+Cost: the `repo` token now writes on a click, or on the server's timer after a Land, not only reads,
+so a changed server could merge as anyone who connected GitHub. A merge or a Land is rate limited to
+20 per 15 minutes per person.
 
 ### D-203: A decision's status is one of six words, and CI checks it
 
@@ -3473,19 +3477,20 @@ conflicts but makes 218 files of the table.
 
 ### D-238: The server lands pull requests one at a time, tested on the newest base
 
-Status: Accepted 2026-12-13 in #587, for R-112. It changes D-200 and D-202.
+Status: Accepted 2026-12-13 in #587, for R-112. It changes D-200 and D-202. Changed 2026-12-23 in #680: the line keeps the commit its presser saw.
 
 Land in the merge box puts a pull request at the end of the server's line for its repository and
-base. Every 20 seconds the server looks at the front of each line with the token of whoever
-pressed Land: when the base moved, it asks GitHub to merge the base into the branch; then it waits
-for the checks on that head and merges exactly it (`expectedHeadOid`), so GitHub's rules decide.
-Failed checks, a conflict, a missing approval or GitHub's refusal take it out of the line, and an
-event tells the presser why. A base with GitHub's merge queue gets no Land. Why: a personal
-account's repository has no merge queue (D-204), so two pull requests that pass apart could break
-the base together, and no fix round saw it. Cost: each land waits for a full CI run after the one
-ahead, and a head with no checks waits 2 minutes in case they start late. The server keeps which
-pull requests wait, and merges on its timer. The update is a push to the branch, so D-200 changed.
-Instead of: requiring branches up to date, an Update branch by hand before each merge (D-204).
+base, with the commit the page showed. Every 20 seconds the server looks at the front of each line
+with the presser's token: when the base moved, it merges the base into the branch and keeps that
+merge as the commit; then it waits for its checks and merges exactly it. Anyone else's push, failed
+checks, a conflict, a missing approval or GitHub's refusal take it out of the line, and an event
+says why. So does a fork's branch that is behind, since GitHub names no commit for its update. A
+base with GitHub's merge queue gets no Land. Why: a personal account's repository has no merge queue
+(D-204), so two pull requests that pass apart could break the base together, and code pushed after
+the press would merge unread. Cost: each land waits for a full CI run after the one ahead, a head
+with no checks waits 2 minutes, and the update is a push to the branch, so D-200 changed. Instead
+of: Update branch by hand before each merge (D-204), `updatePullRequestBranch`, whose commit is
+unknown.
 
 ### D-239: A card that says what it changes does not go against it
 

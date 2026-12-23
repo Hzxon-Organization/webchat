@@ -16,7 +16,8 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
 - **Replies and reactions are inside the envelope.** The server sees neither the quote nor the emoji.
 - **Adding someone** means a member's browser wraps each chat key for them. The server checks that
   every key is there.
-- **Someone who leaves or is removed** gets no copy of the chat's new key. The old key travels
+- **Someone who leaves or is removed** gets no copy of the chat's new key, and their agents leave
+  with them. The old key travels
   inside the new one, so the others still read the history. Until the new key exists, the chat takes
   no new messages; an open tab of a member who stays makes it on its next check-in.
 - **Notifications still show the text.** The service worker decrypts the push on the device. A
@@ -69,7 +70,9 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   pull requests that Show more loads (D-189).
 - **A merge.** The server merges a pull request with your GitHub token when you click Merge in its
   details, or later on its own timer after you click Land, when it also updates the branch with its
-  base as you. The token can write to your repositories, so a changed server could merge as you.
+  base as you. It merges only the commit you saw, or that commit with the base merged into it. The
+  token can write to your repositories, so a changed server could merge as you. Merge when ready is
+  GitHub's own auto-merge: it also merges what someone with write access pushes after your click.
   The server knows which pull requests wait to land and who sent each (D-202, D-238).
 - **The server says who gets a new channel's key**, and who keeps a chat's key after someone leaves.
   The New channel dialog names them, so check that list.

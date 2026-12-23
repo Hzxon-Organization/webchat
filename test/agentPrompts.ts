@@ -251,7 +251,8 @@ export default function promptTests(w: World) {
     const group = async (by: AgentClient, memberIds: number[]) =>
       (await by.request<{ id: number }>('POST', '/conversations/group', { title: 'Team', memberIds, key: await newChatKey(by, [by.id, ...memberIds]) })).id;
     const team = await group(owner, [w.carol.id, agent.id]);
-    const apart = await group(w.carol, [agent.id]);
+    const apart = await group(w.carol, [agent.id, owner.id]);
+    await w.instance.sql.query('DELETE FROM webchat.members WHERE conversation_id = $1 AND user_id = $2', [apart, owner.id]);
     for (const person of [owner, w.carol, agent]) await person.sync();
 
     const calls: Array<{ input: string; talk?: true; session: string }> = [];
