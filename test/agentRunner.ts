@@ -81,21 +81,27 @@ export default function runnerTests(w: World) {
     }
   });
 
-  test("a turn that changes a harness's models sends its owner one fresh setup state, in their direct chat only, and any other turn sends none (D-199)", { timeout: 30_000 }, async () => {
+  test("a turn that changes a harness's models or thinking levels sends its owner one fresh setup state, in their direct chat only, and any other turn sends none (D-199)", { timeout: 30_000 }, async () => {
     const dataDir = path.join(w.home, 'lister');
     await fs.mkdir(path.join(dataDir, 'laptop'), { recursive: true });
     await fs.writeFile(path.join(dataDir, 'laptop', 'setup.json'), JSON.stringify({ choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Antigravity'], groupOwn: true } }));
-    let models: string[] | undefined;
-    const listed = [['gemini-4'], ['gemini-4'], ['gemini-4', 'gemini-5']];
+    const [levels, more] = [{ '': ['low'] }, { '': ['low', 'high'] }];
+    const listed = [
+      { models: ['gemini-4'], efforts: levels },
+      { models: ['gemini-4'], efforts: levels },
+      { models: ['gemini-4'], efforts: more },
+      { models: ['gemini-4', 'gemini-5'], efforts: more },
+    ];
+    let lists: (typeof listed)[number] | undefined;
     const harness = {
       name: 'Antigravity',
       asks: false,
       refusal: async () => undefined,
-      offers: () => ({ knobs: [], ...(models && { models }) }),
+      offers: () => ({ knobs: [], ...lists }),
       found: async () => ({ path: '/fake' }),
       apply: async () => undefined,
       async turn() {
-        models = listed.shift();
+        lists = listed.shift();
         if (!listed.length) throw new Error('It broke.');
         return { reply: 'Listed.' };
       },
@@ -121,7 +127,7 @@ export default function runnerTests(w: World) {
       const states: unknown[] = [];
       const told = (count: number) =>
         waitFor(`state ${count}`, async () => {
-          for (const { conversationId, senderId, content } of await w.alice.sync()) if (senderId === agent.id && content?.setupState) states.push([conversationId, content.setupState.harnesses?.[0]?.models]);
+          for (const { conversationId, senderId, content } of await w.alice.sync()) if (senderId === agent.id && content?.setupState) states.push([conversationId, content.setupState.harnesses?.[0]?.models, content.setupState.harnesses?.[0]?.efforts]);
           return states.length >= count;
         });
       const ask = async (chat: number, extra: { agent?: number } = {}) => {
@@ -132,10 +138,20 @@ export default function runnerTests(w: World) {
       await ask(group, { agent: agent.id });
       await told(1);
       await ask(group, { agent: agent.id });
-      await ask(direct);
+      await ask(group, { agent: agent.id });
       await told(2);
-      assert.equal(listed.length, 0, 'three turns ran');
-      assert.deepEqual(states, [[direct, ['gemini-4']], [direct, ['gemini-4', 'gemini-5']]], 'one for each change, a failed turn too, and none for the turn between');
+      await ask(direct);
+      await told(3);
+      assert.equal(listed.length, 0, 'four turns ran');
+      assert.deepEqual(
+        states,
+        [
+          [direct, ['gemini-4'], levels],
+          [direct, ['gemini-4'], more],
+          [direct, ['gemini-4', 'gemini-5'], more],
+        ],
+        'one for each change, of the levels alone and in a failed turn too, and none for the turn that changes neither',
+      );
     } finally {
       runner?.close();
       room.close();
