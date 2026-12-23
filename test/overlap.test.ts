@@ -36,12 +36,11 @@ describe('the overlap check in scripts/overlap.ts (D-128)', () => {
     assert.equal(overlaps(open[2], open)[0].number, 12);
   });
 
-  test('a pull request that only adds a roadmap or decision file passes', () => {
-    const open = [
-      pull(12, ['docs/roadmap/K-3.md', 'docs/decisions/new-x.md', 'server/api.ts']),
-      pull(15, ['docs/roadmap/K-3.md', 'docs/decisions/new-x.md']),
-    ];
-    assert.deepEqual(overlaps(open[1], open), []);
+  test('the roadmap, its finished rows and the decision log never count, and a file beside them does', () => {
+    for (const log of ['docs/decisions.md', 'docs/roadmap.md', 'docs/roadmap-done.md']) {
+      assert.deepEqual(overlaps(pull(15, [log]), [pull(12, [log])]), [], log);
+      assert.deepEqual(overlaps(pull(15, [log, 'server/api.ts']), [pull(12, [log, 'server/api.ts'])]), [{ number: 12, files: ['server/api.ts'] }], log);
+    }
   });
 
   test('a shared rule file passes, since a new source file adds a line to its area\'s list', () => {
