@@ -87,7 +87,9 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
     for (const until = Date.now() + 60_000; !fs.existsSync(env('FAKE_CLAUDE_HOLD')) && Date.now() < until; ) await new Promise((resolve) => setTimeout(resolve, 20));
   }
   // A turn that starts a command in the background, as Claude Code 2.1.353 writes it (R-123).
-  if (env('FAKE_CLAUDE_LATER') && !check) {
+  const later = env('FAKE_CLAUDE_LATER');
+  const laterMs = Number(env('FAKE_CLAUDE_LATER_MS') ?? 100);
+  if (later && !check) {
     console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'bg1', name: 'Bash', input: { command: 'npm test', description: 'Run the tests', run_in_background: true } }] } }));
     console.log(JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'bg1', content: 'Command running in background with ID: b1. Output is being written to: /tmp/b1.output' }] } }));
     console.log(JSON.stringify({ type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'b1', task_type: 'local_bash', description: 'Run the tests' }] }));
@@ -109,7 +111,6 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
   console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'ok', session_id: id, structured_output: answer }));
   // A background command that ends after the answer, and the turn Claude Code starts on its own for it (R-123).
   // With "hold", that turn never ends.
-  const later = env('FAKE_CLAUDE_LATER');
   if (later && !check) {
     const say = (line) => console.log(JSON.stringify(line));
     setTimeout(() => {
@@ -117,7 +118,7 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
       if (later !== 'hold') say({ type: 'system', subtype: 'background_tasks_changed', tasks: [] });
       say({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'r1', name: 'Read', input: { file_path: process.cwd() + '/test.log' } }] } });
       if (later !== 'hold') say({ type: 'result', subtype: 'success', is_error: false, result: '', session_id: id, structured_output: JSON.parse(later), origin: { kind: 'task-notification' } });
-    }, Number(env('FAKE_CLAUDE_LATER_MS') ?? 100));
+    }, laterMs);
   }
   turns++;
 }
