@@ -8,7 +8,7 @@ export interface Pull {
 }
 
 const exemptBranch = (branch: string) => branch === 'agent/board' || branch.startsWith('release-please--');
-const exemptFile = (file: string) => ['docs/roadmap/', 'docs/decisions/', '.claude/rules/'].some((folder) => file.startsWith(folder));
+const exemptFile = (file: string) => ['docs/roadmap.md', 'docs/roadmap-done.md', 'docs/decisions.md', '.claude/rules/'].some((path) => file.startsWith(path));
 
 export function touches(body: string): string[] {
   const line = /^Touches:(.*)$/im.exec(body)?.[1] ?? '';
