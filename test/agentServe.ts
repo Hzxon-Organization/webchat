@@ -16,7 +16,7 @@ import { sourcesLine } from '../shared/board.ts';
 import { newKeyId, newPairingCode, pairingId, openPicks, textHash, permitHash, type MessageContent } from '../shared/e2ee.ts';
 import { AGENT_LEVEL, briefText, harnessRow, LIMITS, TERMINAL, type BotOrder, type CardDraftDTO, type RunReport, type CreateProjectResponse, type PermitDTO, type PromptDTO, type RunRequest, type SetupChoice, WATCH_HANDED } from '../shared/types.ts';
 import { FAKE_CLAUDE, FAKE_CODEX } from './fakes.ts';
-import { sh, git, connect, disconnect, FAKE_GH, newChatKey, withEnv, setEnv, waitFor, approve, clearLine, K7 } from './agentHelpers.ts';
+import { sh, git, connect, disconnect, FAKE_GH, newChatKey, withEnv, setEnv, waitFor, datesFromNow, approve, clearLine, K7 } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
 
 export default function serveTests(w: World) {
@@ -103,12 +103,7 @@ export default function serveTests(w: World) {
           ],
         });
         const brief = await textHash(briefText(K7, []));
-        const firstDay = new Date().toISOString().slice(0, 10);
-        const dateIn = (text: string) => {
-          const [date] = text.match(/\d{4}-\d\d-\d\d/)!;
-          assert.ok(firstDay <= date && date <= new Date().toISOString().slice(0, 10), `the agent wrote a day of this run: ${text}`);
-          return date;
-        };
+        const dateIn = datesFromNow();
         const freeClaims = (bare = origin) => sh('git', ['--git-dir', bare, 'for-each-ref', '--format=%(refname)', 'refs/tags/claim']).then(({ stdout }) => Promise.all(stdout.split('\n').filter(Boolean).map((ref) => sh('git', ['--git-dir', bare, 'update-ref', '-d', ref]))));
         const ask = async (from: AgentClient, extra: Partial<RunRequest> = {}) =>
           freeClaims().then(() => from.send(general, {

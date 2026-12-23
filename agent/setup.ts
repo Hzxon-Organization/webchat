@@ -230,7 +230,7 @@ async function harnessRows(home: string, said?: RoomStatus): Promise<{ rows: Row
   const found: Found[] = await Promise.all(
     adapters.map(async (adapter, i) => {
       const { id, name, command } = SUPPORTED[i]!;
-      const { path: program, version, signedIn } = await adapter.found();
+      const { path: program, version, signedIn } = await adapter.found({ skipModels: true });
       return { id, name, command, program, version, signedIn };
     }),
   );

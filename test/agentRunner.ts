@@ -12,7 +12,7 @@ import { callRoom, connectRunner, Room, type RoomStatus } from '../agent/room.ts
 import { newKeyId, newPairingCode, textHash } from '../shared/e2ee.ts';
 import { briefText, type CreateProjectResponse } from '../shared/types.ts';
 import { FAKE_CODEX } from './fakes.ts';
-import { sh, git, connect, FAKE_GH, newChatKey, withEnv, setEnv, waitFor, approve, K7 } from './agentHelpers.ts';
+import { sh, git, connect, FAKE_GH, newChatKey, withEnv, setEnv, waitFor, datesFromNow, approve, K7 } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
 
 export default function runnerTests(w: World) {
@@ -159,6 +159,7 @@ export default function runnerTests(w: World) {
   });
 
   test('runs a card with Codex through the socket to a draft: the check, its plan as news, the runner commits what Codex leaves, and the keyholder pushes the bundle (D-151)', { timeout: 60_000 }, async () => {
+    const dateIn = datesFromNow();
     const origin = path.join(w.home, 'codex-app.git');
     const project = path.join(w.home, 'codex-app');
     await sh('git', ['init', '-q', '--bare', '-b', 'main', origin]);
@@ -244,7 +245,8 @@ export default function runnerTests(w: World) {
       assert.equal(await branches(), `${branch}\nmain`);
       assert.deepEqual((await sh('git', ['--git-dir', origin, 'log', '--format=%s', `main..${branch}`])).stdout.trim().split('\n'), ['Fix sums', 'chore: Claim K-7']);
       assert.equal((await sh('git', ['--git-dir', origin, 'show', `${branch}:sum.js`])).stdout, 'done\n');
-      assert.deepEqual(JSON.parse(await fs.readFile(ghState, 'utf8')).pulls, [{ head: branch, base: 'main', draft: true, title: 'K-7: Sums are off by one', body: `Claims K-7. Checked ${new Date().toISOString().slice(0, 10)}: Code: sum.js. Cards: K-7.`, edited: { title: 'Fix sums', body: 'Sums were off by one.' } }]);
+      const { pulls } = JSON.parse(await fs.readFile(ghState, 'utf8'));
+      assert.deepEqual(pulls, [{ head: branch, base: 'main', draft: true, title: 'K-7: Sums are off by one', body: `Claims K-7. Checked ${dateIn(pulls[0].body)}: Code: sum.js. Cards: K-7.`, edited: { title: 'Fix sums', body: 'Sums were off by one.' } }]);
     } finally {
       runner?.close();
       await harness.end?.();
