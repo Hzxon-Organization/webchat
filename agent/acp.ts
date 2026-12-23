@@ -185,6 +185,14 @@ export function acpSteps(update: Update, cwd: string, open: Map<string, SessionE
 
 const WORDS: Partial<Record<Action['kind'], string>> = { read: 'Reading', edit: 'Editing', delete: 'Deleting', move: 'Moving', search: 'Searching', fetch: 'Reading the web', execute: 'Running a command' };
 
+const readJson = (file: string): unknown => {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    return undefined;
+  }
+};
+
 interface Live {
   child: ChildProcess;
   peer: Peer;
@@ -228,18 +236,20 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
   const time = { ...TIMING, ...timing };
   const { name } = agent;
   const file = path.join(dataDir, `acp-${agent.id}.json`);
+  const optionsFile = path.join(dataDir, `acp-${agent.id}-options.json`);
   const lives = new Map<string, Live>();
   const busy = new Set<string>();
   const opening = new Map<string, { promise: Promise<Live>; stop: () => void }>();
-  let seen: ConfigOption[] | undefined;
+  let seen = readJson(optionsFile) as ConfigOption[] | undefined;
+  const see = (options?: ConfigOption[]) => {
+    if (!options) return;
+    seen = options.filter((o) => o?.category === 'model' || o?.category === 'thought_level');
+    mkdirSync(dataDir, { recursive: true });
+    writeFileSync(optionsFile, JSON.stringify(seen));
+  };
   const sessions = (): Record<string, string> => {
-    if (!existsSync(file)) return {};
-    try {
-      const parsed = JSON.parse(readFileSync(file, 'utf8')) as unknown;
-      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, string>) : {};
-    } catch {
-      return {};
-    }
+    const parsed = readJson(file);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, string>) : {};
   };
   let version: Promise<string | undefined> | undefined;
   const versionOf = () => (version ??= exec(program, agent.version ?? ['--version'], { timeout: 10_000 }).then((r) => /\d+(\.\d+)+[\w.-]*/.exec(r.stdout)?.[0], () => undefined));
@@ -316,7 +326,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     if (method !== 'session/update' || !update || typeof update !== 'object') return;
     if (update.sessionUpdate === 'config_option_update' && Array.isArray(update.configOptions)) {
       live.options = update.configOptions;
-      seen = update.configOptions;
+      see(update.configOptions);
     }
     const more = acpAbout(update);
     if (more) {
@@ -449,7 +459,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     if (typeof live.acp !== 'string' || !live.acp) throw new Error(`${name} returned no session id.`);
     const options = Array.isArray(result?.configOptions) ? result.configOptions : undefined;
     live.options = options;
-    seen = options ?? seen;
+    see(options);
     live.about = { ...live.about, ...configAbout(options) };
     if (!resume) {
       mkdirSync(path.dirname(file), { recursive: true });
@@ -482,7 +492,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
         ]);
         const next = Array.isArray(result?.configOptions) ? result.configOptions : undefined;
         live.options = next ?? live.options;
-        seen = live.options ?? seen;
+        see(next);
       }
       live.about = { ...live.about, ...configAbout(live.options) };
     } finally {
