@@ -103,7 +103,12 @@ export default function serveTests(w: World) {
           ],
         });
         const brief = await textHash(briefText(K7, []));
-        const today = new Date().toISOString().slice(0, 10);
+        const firstDay = new Date().toISOString().slice(0, 10);
+        const dateIn = (text: string) => {
+          const [date] = text.match(/\d{4}-\d\d-\d\d/)!;
+          assert.ok(firstDay <= date && date <= new Date().toISOString().slice(0, 10), `the agent wrote a day of this run: ${text}`);
+          return date;
+        };
         const freeClaims = (bare = origin) => sh('git', ['--git-dir', bare, 'for-each-ref', '--format=%(refname)', 'refs/tags/claim']).then(({ stdout }) => Promise.all(stdout.split('\n').filter(Boolean).map((ref) => sh('git', ['--git-dir', bare, 'update-ref', '-d', ref]))));
         const ask = async (from: AgentClient, extra: Partial<RunRequest> = {}) =>
           freeClaims().then(() => from.send(general, {
@@ -170,8 +175,8 @@ export default function serveTests(w: World) {
         const log = async (head: string) => (await sh('git', ['--git-dir', origin, 'log', '--format=%s', `main..${head}`])).stdout.trim().split('\n');
         assert.deepEqual(await log(branch), ['Change sum.test.js', 'chore: Claim K-7']);
         const gh = JSON.parse(await fs.readFile(ghState, 'utf8'));
-        const claim = { title: 'K-7: Sums are off by one', body: `Claims K-7. Checked ${today}: Code: sum.js. Cards: K-7.` };
-        assert.deepEqual(gh.pulls, [{ head: branch, base: 'main', draft: true, ...claim, edited: { title: 'Fix sums', body: 'Sums were off by one.' } }]);
+        const claim = (body: string) => ({ title: 'K-7: Sums are off by one', body: `Claims K-7. Checked ${dateIn(body)}: Code: sum.js. Cards: K-7.` });
+        assert.deepEqual(gh.pulls, [{ head: branch, base: 'main', draft: true, ...claim(gh.pulls[0].body), edited: { title: 'Fix sums', body: 'Sums were off by one.' } }]);
 
         const failing = { statusCheckRollup: [{ name: 'test', conclusion: 'FAILURE', detailsUrl: 'https://github.com/acme/app/actions/runs/7/job/8' }] };
         await fs.writeFile(ghState, JSON.stringify({ ...gh, pulls: [{ ...gh.pulls[0], view: failing }] }));
@@ -1007,7 +1012,7 @@ export default function serveTests(w: World) {
           kind: 'K',
           title: 'Sums are off by one',
           body: clearLine('Sums are off by one'),
-          status: `Done on ${today}: sum.js adds exactly already`,
+          status: `Done on ${dateIn(stale.said[1]!.run.card!.status!)}: sum.js adds exactly already`,
           checked: 'Code: sum.js. Cards: K-7.',
           replaces: { card: 'K-7', doc: board.id, section, seen: await textHash((await k7Now()).trim()) },
         });
@@ -1035,7 +1040,7 @@ export default function serveTests(w: World) {
         assert.deepEqual(paused.said[1]!.run.card, { kind: 'D', title: 'Sums round half to even', body: 'Why: money.', checked: 'Code: sum.js.', verdict: 'clear' });
         const number = pullsBeforeRuns + 1;
         const pausedPull = (await pullsNow())[number - 1]!;
-        assert.deepEqual(pausedPull, { head: pausedPull.head, base: 'main', draft: true, ...claim }, 'the claim opened the draft, and nothing edited it');
+        assert.deepEqual(pausedPull, { head: pausedPull.head, base: 'main', draft: true, ...claim(pausedPull.body) }, 'the claim opened the draft, and nothing edited it');
         assert.deepEqual(await log(pausedPull.head), ['Change sum.test.js', 'chore: Claim K-7']);
         const [pausedCheck] = (await turns()).slice(-2);
         const turnsPaused = (await turns()).length;

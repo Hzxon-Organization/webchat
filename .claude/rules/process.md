@@ -24,6 +24,7 @@ paths:
   - "test/claim.test.ts"
   - "test/compress.test.ts"
   - "test/ignoreBuild.test.ts"
+  - "test/oneAgentTest.test.ts"
   - "test/overlap.test.ts"
   - "test/rulePaths.test.ts"
   - "test/rules.test.ts"
