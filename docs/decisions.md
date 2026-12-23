@@ -2881,7 +2881,7 @@ prompt, and a library two pages make at once hides the newer.
 
 ### D-199: A card run takes a model, an effort and a permission mode from its brief
 
-Status: Accepted 2026-12-04 in #451 for R-094. It changes D-165's rule that a card run uses Auto. Changed in #679: an ACP agent's models survive a restart. Changed in #685: Antigravity's are there before its first session, each with its own levels.
+Status: Accepted 2026-12-04 in #451 for R-094. It changes D-165's rule that a card run uses Auto. Changed in #679: an ACP agent's models survive a restart. Changed in #685: Antigravity's are there before its first session, each with its own levels. Changed in #686: a change of thinking levels alone reaches the picker too.
 
 The card's Start brief offers the ask box's model button and shield. The request signs `model`,
 `effort` and `mode`, which every turn of the run takes, fix rounds too; no mode still means Auto.
@@ -2890,7 +2890,7 @@ level has `AGENT_LEVEL.runControls` gets them, since an older one would run in A
 own-setup ACP turn sets each through `session/set_config_option`, only to a value its session
 lists: categories `mode`, `model` and `thought_level`, `acceptEdits` as `accept-edits`. ACP lists
 models only in a session, and levels only for its current model: the adapter keeps both on disk,
-each model with its own levels, and a turn that changes the models sends the owner a `setupState`.
+each model with its own levels, and a turn that changes either sends the owner a `setupState`.
 An agent whose row has `listing` fills the list from a session in a temporary folder, with no prompt
 or sign-in. Why: Antigravity asked before every action, lost its models at each restart, had none on
 a new machine and showed efforts a model lacks. Cost: a mode a harness lacks runs its own, and so
