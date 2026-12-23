@@ -384,7 +384,7 @@ function AgentsSidebar({
     }
   };
   const [swiped, setSwiped] = useState<string | null>(null);
-  const touch = useRef({ x: 0, y: 0 });
+  const touch = useRef<{ x: number; y: number } | null>(null);
 
   const awake = agents.some((a) => a.online);
   const status =
@@ -430,8 +430,9 @@ function AgentsSidebar({
         key={t.root}
         className={styles.settleRow}
         data-swiped={swiped === t.root || undefined}
-        onTouchStart={(e) => (touch.current = { x: e.touches[0]!.clientX, y: e.touches[0]!.clientY })}
+        onTouchStart={(e) => (touch.current = e.touches.length > 1 ? null : { x: e.touches[0]!.clientX, y: e.touches[0]!.clientY })}
         onTouchEnd={(e) => {
+          if (!touch.current || e.touches.length) return;
           const dx = e.changedTouches[0]!.clientX - touch.current.x;
           if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(e.changedTouches[0]!.clientY - touch.current.y)) return;
           e.preventDefault();
