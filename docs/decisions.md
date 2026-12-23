@@ -2881,7 +2881,7 @@ prompt, and a library two pages make at once hides the newer.
 
 ### D-199: A card run takes a model, an effort and a permission mode from its brief
 
-Status: Accepted 2026-12-04 in #451 for R-094. It changes D-165's rule that a card run uses Auto. Changed in #679: an ACP agent's models survive a restart.
+Status: Accepted 2026-12-04 in #451 for R-094. It changes D-165's rule that a card run uses Auto. Changed in #679: an ACP agent's models survive a restart. Changed in #685: Antigravity's are there before its first session, each with its own levels.
 
 The card's Start brief offers the ask box's model button and shield. The request signs `model`,
 `effort` and `mode`, which every turn of the run takes, fix rounds too; no mode still means Auto.
@@ -2889,10 +2889,12 @@ The runner rechecks model and effort against `offers()`, as for a conversation. 
 level has `AGENT_LEVEL.runControls` gets them, since an older one would run in Auto unseen. An
 own-setup ACP turn sets each through `session/set_config_option`, only to a value its session
 lists: categories `mode`, `model` and `thought_level`, `acceptEdits` as `accept-edits`. ACP lists
-models and levels only in a session, so the picker offers them once one ran: the adapter keeps the
-newest list on disk, and a turn that changes a harness's models sends the owner a new `setupState`.
-Why: Antigravity started in Default and asked before every action, and lost its models at each
-restart. Cost: a mode a harness lacks runs its own, and so does a kept model it has since removed.
+models only in a session, and levels only for its current model: the adapter keeps both on disk,
+each model with its own levels, and a turn that changes the models sends the owner a `setupState`.
+An agent whose row has `listing` fills the list from a session in a temporary folder, with no prompt
+or sign-in. Why: Antigravity asked before every action, lost its models at each restart, had none on
+a new machine and showed efforts a model lacks. Cost: a mode a harness lacks runs its own, and so
+does a kept model since removed. A listing takes up to 10 s; a failed one is retried at a restart.
 
 ### D-200: A finished run's draft stays watched after someone else pushes
 
