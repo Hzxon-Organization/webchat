@@ -97,7 +97,7 @@ export interface Harness {
   readonly secrets?: string[];
   sandboxed?(): Promise<boolean>;
   offers(): { instructions?: string; skills?: string; knobs: string[]; models?: string[]; efforts?: Record<string, string[]>; team?: true };
-  found(): Promise<{ path?: string; version?: string; signedIn?: boolean; subscription?: boolean }>;
+  found(ask?: { skipModels?: boolean }): Promise<{ path?: string; version?: string; signedIn?: boolean; subscription?: boolean }>;
   apply(choice: SetupChoice): Promise<void>;
   turn(turn: Turn): Promise<unknown>;
   sessions?(cwd: string): Promise<TerminalSessionDTO[]>;

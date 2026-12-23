@@ -293,16 +293,18 @@ export function codexHarness(program: string, dataDir: string): Harness {
     },
     // Codex reads both on every turn, whatever the owner chose: its config has no switch for them.
     offers: () => ({ instructions: path.join(home, 'AGENTS.md'), skills: path.join(os.homedir(), '.agents', 'skills'), knobs: ['own'], ...(models?.length && { models }), ...(efforts && { efforts }) }),
-    async found() {
+    async found({ skipModels } = {}) {
       if (!program) return {};
       const [version, signedIn, listed] = await Promise.all([
         exec(program, ['--version'], { timeout: 10_000 }).then((r) => /\d[\w.-]*/.exec(r.stdout)?.[0], () => undefined),
         // It exits 0 when credentials are present.
         exec(program, ['login', 'status'], { timeout: 10_000 }).then(() => true, () => false),
-        fs.readFile(path.join(home, 'config.toml'), 'utf8').catch(() => '').then((config) => listModels(program, mcpServerNames(config))).catch(() => undefined),
+        skipModels ? undefined : fs.readFile(path.join(home, 'config.toml'), 'utf8').catch(() => '').then((config) => listModels(program, mcpServerNames(config))).catch(() => undefined),
       ]);
-      models = listed?.models;
-      efforts = listed?.efforts;
+      if (!skipModels) {
+        models = listed?.models;
+        efforts = listed?.efforts;
+      }
       return { path: program, version, signedIn };
     },
     async apply() {},

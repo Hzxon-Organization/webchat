@@ -58,6 +58,7 @@ docs/decisions.md that explains it.
 - The rulebook runs in the runner (`LocalBench.turn`); the keyholder's `Permits` only caps, grants and asks (D-151).
 - One runner of the same version holds the socket; the updater may ask only `busy`. Lines are capped at 4 MiB, and a transfer id is good once, for 10 minutes (D-151).
 - `doctor` and setup read the `status` fields, never its text. A field the agent cannot know yet is left out, not guessed (D-151).
+- `doctor` and setup ask a harness for its path, version and sign-in only, with `skipModels`: neither shows a model, and a listing can take 10 seconds. Only the agent's own look lists models (D-184, D-199).
 - The updater takes the release address pinned in the program, `AGENT_RELEASES`, never one the server or a file names. A release that is not `x.y.z` is refused (D-154).
 - The updater never uses a GitHub login. Any failed check keeps the old program, and a new one that does not answer within 2 minutes is put back (D-154).
 - The updater restarts the agent only when no card runs, however long that takes (D-154).

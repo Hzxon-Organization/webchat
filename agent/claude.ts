@@ -616,15 +616,15 @@ export function claudeHarness(program: string, dataDir: string): Harness {
       ...(listed ? listed.efforts && { efforts: listed.efforts } : { efforts: CLAUDE_EFFORTS }),
       team: true,
     }),
-    async found() {
+    async found({ skipModels } = {}) {
       if (!program) return {};
       // `auth status` prints its JSON and exits 1 when signed out.
       const [status, ver, probed] = await Promise.all([
         exec(program, ['auth', 'status'], { timeout: 10_000 }).then((r) => r.stdout, (e: { stdout?: string }) => e.stdout ?? ''),
         versionOf(),
-        listClaudeModels(program).catch(() => undefined),
+        skipModels ? undefined : listClaudeModels(program).catch(() => undefined),
       ]);
-      listed = probed;
+      if (!skipModels) listed = probed;
       const loggedIn = /"loggedIn":\s*(true|false)/.exec(status)?.[1];
       const method = /"authMethod":\s*"([^"]*)"/.exec(status)?.[1];
       return { path: program, version: ver, ...(loggedIn && { signedIn: loggedIn === 'true' }), ...(method && { subscription: !CLAUDE_PER_USE.includes(method) }) };
