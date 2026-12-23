@@ -404,7 +404,8 @@ export class SocketBench implements Bench {
   }
 
   async models(harness: string) {
-    return modelNames(await this.call('models', { harness }));
+    const { models, efforts } = record(await this.call('models', { harness }));
+    return { models: modelNames(models), efforts: readEfforts(efforts) };
   }
 
   async apply(choice: SetupChoice) {
