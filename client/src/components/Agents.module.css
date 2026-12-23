@@ -151,6 +151,14 @@
     margin-block: 16px;
   }
 
+  .status {
+    margin-top: 16px;
+  }
+
+  .workedBlock {
+    margin-block: 16px;
+  }
+
   .details {
     gap: 0;
   }

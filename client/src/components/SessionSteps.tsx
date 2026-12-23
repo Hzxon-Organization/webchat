@@ -192,16 +192,18 @@ export const WorkedFor = memo(function WorkedFor({ events, until }: { events: Se
   const [opened, setOpened] = useState(false);
   const did = foldLine(events);
   return (
-    <Collapsible
-      onOpen={() => setOpened(true)}
-      trigger={
-        <span className={styles.worked}>
-          <span aria-hidden="true">✻</span> Worked for {spent(until - events[0]!.at)}
-          {did && ` · ${did}`}
-        </span>
-      }
-    >
-      {opened && <SessionSteps events={events} />}
-    </Collapsible>
+    <div className={styles.workedBlock}>
+      <Collapsible
+        onOpen={() => setOpened(true)}
+        trigger={
+          <span className={styles.worked}>
+            <span aria-hidden="true">✻</span> Worked for {spent(until - events[0]!.at)}
+            {did && ` · ${did}`}
+          </span>
+        }
+      >
+        {opened && <SessionSteps events={events} />}
+      </Collapsible>
+    </div>
   );
 });
