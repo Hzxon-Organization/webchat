@@ -1135,6 +1135,7 @@ export class Plugin {
     const told = context?.note ? `${asked}\n\n${context.note}` : asked;
     let compacted = false;
     const who = { chat: conversation.chat, to: conversation.root, asks: conversation.asks, own, events: conversation.events, compacted: () => (compacted = true), ...(base && { branch: base.ref.replace(/^origin\//, '') }), model: conversation.model, effort: conversation.effort, mode, ...(context && { context: context.dirs }) };
+    const before = new Set(own && folder && pulls?.length ? (await this.bench.changes(folder.dir)).files : []);
     const first = (await this.ask(cwd, conversation.session, resume, told, REPLY, signal, harness, who, also)) as Record<string, unknown>;
     const answer = await afterReads(first, items.map((c) => c.text), async (message) => (await this.ask(cwd, conversation.session, true, message, REPLY, signal, harness, who, also)) as Record<string, unknown>);
     conversation.seen = compacted ? undefined : seen;
@@ -1143,7 +1144,7 @@ export class Plugin {
     const code = fetchedBase ? await this.keep.holds(checkout!.repo, fetchedBase.tip, paths) : [];
     const held = new Set([...Object.keys(seen), ...(pulls ?? []).map((p) => `#${p.number}`), ...code]);
     const drafts = draftsOf(answer.drafts, seen, held);
-    const note = own && folder ? await this.overlapNote(folder.dir, pulls as Array<Pull & Footprint> | undefined) : '';
+    const note = own && folder ? await this.overlapNote(folder.dir, pulls as Array<Pull & Footprint> | undefined, before) : '';
     return { reply: [String(answer.reply ?? ''), note].filter(Boolean).join('\n\n'), drafts: card ? formDrafts(drafts, card.kind) : drafts.slice(0, 2), ...readOptions(answer.options) };
   }
 
@@ -1183,9 +1184,10 @@ export class Plugin {
     }
   }
 
-  private async overlapNote(dir: string, pulls: Array<Pull & Footprint> | undefined) {
+  private async overlapNote(dir: string, pulls: Array<Pull & Footprint> | undefined, before: Set<string>) {
     if (!pulls?.length) return '';
-    const { branch, files } = await this.bench.changes(dir);
+    const { branch, files: changed } = await this.bench.changes(dir);
+    const files = changed.filter((file) => !before.has(file));
     const others = pulls.filter((p) => p.headRefName !== branch);
     const found = files.length ? overlaps({ number: Infinity, headRefName: branch, files: files.map((path) => ({ path })) }, others) : [];
     return found

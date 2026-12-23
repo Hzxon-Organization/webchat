@@ -1772,7 +1772,7 @@ same card with no run column, since run messages reach only their owner (D-100).
 
 ### D-128: Two runs never hold the same file at once
 
-Status: Accepted 2026-11-18 in #260, proposed 2026-11-17 by the owner (R-049). Changed in #335: the CI check warns. Changed in #567: rule files never count. Changed in #628: only a contract overlap waits (D-255).
+Status: Accepted 2026-11-18 in #260, proposed 2026-11-17 by the owner (R-049). Changed in #335: the CI check warns. Changed in #567: rule files never count. Changed in #628: only a contract overlap waits (D-255). Changed in #688: the roadmap and decision files never count, and an answer names only its turn's overlaps.
 
 A run declares the files it will change, and an overlap with a running card's contract files blocks
 it: the run waits, and the two card owners choose to wait, stack or fold the cards. Any other
@@ -1783,13 +1783,16 @@ contract, such as a type, a migration or a signed field, is its own card that la
 cards that use it wait for it (R-048). No agent manages the other agents: the gate is in the board,
 so it holds when every laptop is off. It changes D-116, where a conflict blocks nothing; that holds
 for every conflict but a card run's. Why: a clash found after a merge costs a person's review, and a
-run that waits costs only time; a blocked merge outside WebChat cost more. A card, a decision and a
-rule file in `.claude/rules/` never count: each only lists or proposes, and every new source file
-adds a line to a rule file.
+run that waits costs only time; a blocked merge outside WebChat cost more. `docs/roadmap.md`,
+`docs/roadmap-done.md`, `docs/decisions.md` and a rule file in `.claude/rules/` never count: each
+only lists or proposes, and every new source file adds a line to a rule file. An own-setup answer
+names only files its turn newly changed, since a note on every turn hid the one that mattered.
 
 Cost: two cards in one area run in a row, not at once. A footprint guessed too wide holds others
-back. Two pull requests that add to one rule file can still conflict at merge; the queue drops one
-and a push that fixes it queues it again (D-205). Two sessions outside WebChat that ignore the warning can still clash, and git shows it.
+back. Two pull requests that add to one of the files that never count can still conflict at merge;
+the queue drops one and a push that fixes it queues it again (D-205). An own-setup turn that edits a
+file already changed when it began gives no note. Two sessions outside WebChat that ignore the
+warning can still clash, and git shows it.
 
 ### D-129: The app runs on Astryx, under one theme and its reset
 
@@ -2280,7 +2283,7 @@ other's session. Cost: a switch loses what the summary leaves out.
 
 ### D-163: WebChat's own roadmap and decisions live in this repository
 
-Status: Accepted 2026-11-30. D-191 removes the board's copy for every project. Changed in #579 (K-158): the Done table has its own file (D-237). Changed in #660: a board run writes its decisions here.
+Status: Accepted 2026-11-30. D-191 removes the board's copy for every project. Changed in #579 (K-158): the Done table has its own file (D-237). Changed in #660: a board run writes its decisions here. Changed in #688: why its card gets no row.
 
 This changes D-117 for this repository only. The owner works on WebChat with one coding agent, so
 `docs/roadmap.md` and `docs/decisions.md` are the source of truth, edited by hand in the pull
@@ -2290,7 +2293,7 @@ A new entry takes the next free number, and the id check fails when two pull req
 same one. The board feature and its copy stay for any other project that links a repository. Why:
 the copy lagged the board by eight days and 86 files, and each new entry waited for its card.
 A run of a board card writes its decisions here, under this log's next number, and no board number.
-Its card gets no entry or row, since rows would make most open runs overlap and stack (D-255).
+Its card gets no entry or row, since the board already shows the finished card.
 Cost: nothing written here reaches the board, and a finished card shows only there and in its
 pull request.
 
