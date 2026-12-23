@@ -872,6 +872,21 @@ describe('the ACP adapter', () => {
     ]);
   });
 
+  test('the models and thinking levels a session listed last are offered after a restart, and a broken or missing list offers none (D-199)', async () => {
+    process.env.FAKE_ACP_CONFIG = 'grouped';
+    process.env.FAKE_ACP_CONFIG_DRIFT = '1';
+    const first = adapter();
+    await first.turn(turn({ own: true }));
+    const offers = { knobs: ['own'], models: ['gemini-4', 'gemini-5', 'gemini-6'], efforts: { '': ['low', 'high'], 'gemini-4': ['low', 'high'], 'gemini-5': ['low', 'high'], 'gemini-6': ['low', 'high'] } };
+    assert.deepEqual(first.offers(), offers);
+    assert.deepEqual(adapter().offers(), offers, 'before any session of its own');
+    assert.deepEqual(adapter({}, { ...FAKE, id: 'other' }).offers(), { knobs: ['own'] }, 'each agent keeps its own list');
+    for (const broken of ['{not json', 'null', '{}', '[null, 5, {"category":"model","options":[null,{"value":7}]}]']) {
+      await fs.writeFile(path.join(data, 'acp-fake-options.json'), broken);
+      assert.deepEqual(adapter().offers(), { knobs: ['own'] }, broken);
+    }
+  });
+
   test('cancel while open() is hung on initialize rejects promptly instead of waiting for start timeout', async () => {
     process.env.FAKE_ACP_HANG_INIT = '1';
     const stop = new AbortController();

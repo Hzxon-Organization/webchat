@@ -55,6 +55,7 @@ export class PrerequisitesMissing extends Error {
 export interface Bench {
   harnesses(): Promise<HarnessInfo[]>;
   refusal(harness: string): Promise<string | undefined>;
+  models(harness: string): Promise<string[]>;
   apply(choice: SetupChoice): Promise<void>;
   ownerSetup(): Promise<{ claudeMd: boolean; skills: Array<{ name: string; description: string }> }>;
   folders(marks: Array<{ repo: string; dir: string }>): Promise<Folder[]>;
@@ -152,6 +153,10 @@ export class LocalBench implements Bench {
 
   refusal(harness: string) {
     return this.harness(harness).refusal();
+  }
+
+  async models(harness: string) {
+    return this.harness(harness).offers().models ?? [];
   }
 
   async apply(choice: SetupChoice) {

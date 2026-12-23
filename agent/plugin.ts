@@ -656,6 +656,11 @@ export class Plugin {
     });
   }
 
+  private async tellModels(harness: string, before: string[], to: string) {
+    const chat = this.ownerChat();
+    if (chat && String(await this.bench.models(harness)) !== String(before)) await this.sendSetupState(chat, to);
+  }
+
   private async stateOf(harness: HarnessInfo): Promise<HarnessState> {
     const { instructions, skills, knobs, models, efforts } = harness.offers;
     const linked = this.isLinked(harness);
@@ -1005,6 +1010,7 @@ export class Plugin {
 
   private async ask(cwd: string, session: string, resume: boolean, message: string, schema: object, signal: AbortSignal, harness: HarnessInfo, who: Who, also: string[] = []) {
     const taken = 'taken' in who ? who.taken : undefined;
+    const models = await this.bench.models(harness.name);
     const permit = who.asks
       ? () =>
           this.permits!.forTurn({
@@ -1035,6 +1041,7 @@ export class Plugin {
       await steps?.end();
       progress?.end();
       if (!taken) this.permits!.drop(session);
+      void this.tellModels(harness.name, models, session).catch(log);
     });
     this.setup.applied = { ...applied, at: Date.now() };
     await this.keepSetup();

@@ -47,6 +47,7 @@ type Hello = { role: 'runner' | 'cli' | 'updater' | 'page'; version: string; uid
 const mismatch = () => new Error('The runner sent something that does not fit, so I did not use it.');
 const record = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 const strings = (value: unknown, max: number) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string').slice(0, max) : []);
+const modelNames = (value: unknown) => strings(value, 20).filter((m) => MODEL_NAME.test(m));
 const text = (value: unknown, max = 500) => (typeof value === 'string' ? value.slice(0, max) : undefined);
 
 // A closure keeps every variable its scope's closures share alive, so this one is made apart from the turn's.
@@ -394,12 +395,16 @@ export class SocketBench implements Bench {
       const offers = record(h.offers);
       if (!SUPPORTED.some((s) => s.name === h.name)) return [];
       const efforts = readEfforts(offers.efforts);
-      return [{ name: h.name as string, path: text(h.path, 1000), version: text(h.version, 100), signedIn: typeof h.signedIn === 'boolean' ? h.signedIn : undefined, ...(typeof h.subscription === 'boolean' && { subscription: h.subscription }), offers: { instructions: text(offers.instructions, 1000), skills: text(offers.skills, 1000), knobs: strings(offers.knobs, 20), ...(offers.team === true && { team: true as const }), ...(Array.isArray(offers.models) && { models: strings(offers.models, 20).filter((m) => MODEL_NAME.test(m)) }), ...(efforts && { efforts }) }, asks: h.asks === true, commits: h.commits !== false, ...(typeof h.warning === 'string' && { warning: h.warning.slice(0, 1000) }) }];
+      return [{ name: h.name as string, path: text(h.path, 1000), version: text(h.version, 100), signedIn: typeof h.signedIn === 'boolean' ? h.signedIn : undefined, ...(typeof h.subscription === 'boolean' && { subscription: h.subscription }), offers: { instructions: text(offers.instructions, 1000), skills: text(offers.skills, 1000), knobs: strings(offers.knobs, 20), ...(offers.team === true && { team: true as const }), ...(Array.isArray(offers.models) && { models: modelNames(offers.models) }), ...(efforts && { efforts }) }, asks: h.asks === true, commits: h.commits !== false, ...(typeof h.warning === 'string' && { warning: h.warning.slice(0, 1000) }) }];
     });
   }
 
   async refusal(harness: string) {
     return text(await this.call('refusal', { harness })) ?? undefined;
+  }
+
+  async models(harness: string) {
+    return modelNames(await this.call('models', { harness }));
   }
 
   async apply(choice: SetupChoice) {
@@ -568,6 +573,8 @@ export async function connectRunner({ file, bench, version }: { file: string; be
           return bench.harnesses();
         case 'refusal':
           return bench.refusal(String(params.harness));
+        case 'models':
+          return bench.models(String(params.harness));
         case 'apply':
           return bench.apply(params.choice as SetupChoice);
         case 'ownerSetup':
