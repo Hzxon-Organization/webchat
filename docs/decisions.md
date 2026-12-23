@@ -2893,11 +2893,11 @@ level has `AGENT_LEVEL.runControls` gets them, since an older one would run in A
 own-setup ACP turn sets each through `session/set_config_option`, only to a value its session
 lists: categories `mode`, `model` and `thought_level`, `acceptEdits` as `accept-edits`. ACP lists
 models only in a session, and levels only for its current model: the adapter keeps both on disk,
-each model with its own levels, and a turn that changes either sends the owner a `setupState`. An
-agent whose row has `listing` fills the list from a session in a temporary folder, with no prompt or
-sign-in. Why: Antigravity asked before every action, lost its models at each restart, had none on a
-new machine and showed efforts a model lacks. Cost: a mode a harness lacks runs its own, and so does
-a kept model since removed. A listing takes up to 10 s; a failed one is retried at a restart.
+each model with its own levels, and a turn that changes either sends the owner a `setupState`.
+An agent whose row has `listing` fills the list from a session in a temporary folder, with no prompt
+or sign-in. Why: Antigravity asked before every action, lost its models at each restart, had none on
+a new machine and showed efforts a model lacks. Cost: a mode a harness lacks runs its own, and so
+does a kept model since removed. A listing takes up to 10 s; a failed one is retried at a restart.
 
 ### D-200: A finished run's draft stays watched after someone else pushes
 
