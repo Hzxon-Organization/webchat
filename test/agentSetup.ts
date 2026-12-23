@@ -188,6 +188,45 @@ export default function setupTests(w: World) {
     }
   });
 
+  test('doctor asks each harness for its version and sign-in only: it lists no models and writes no list (D-184, D-199)', { timeout: 30_000 }, async () => {
+    const dir = await fs.mkdtemp(path.join(w.home, 'doctor-'));
+    const { bin, agentHome, log, restore, layout } = await fakeLaptop(dir);
+    const print = console.log;
+    const said: string[] = [];
+    try {
+      const agy = `#!/bin/sh
+if [ "$1" = --version ]; then echo 1.6.2; exit; fi
+read -r _; echo '{"id":1,"result":{"protocolVersion":1}}'
+read -r _; echo '{"id":2,"result":{"sessionId":"s","configOptions":[{"id":"model","category":"model","currentValue":"gemini-4","options":[{"value":"gemini-4"}]}]}}'
+read -r _
+`;
+      for (const [name, body] of [['claude', FAKE_CLAUDE], ['codex', FAKE_CODEX], ['agy', agy]] as const) {
+        await fs.writeFile(path.join(dir, name), body, { mode: 0o755 });
+        await fs.writeFile(path.join(bin, name), `#!/bin/sh\necho "${name} $*" >> "${log}"\nexec "${path.join(dir, name)}" "$@"\n`, { mode: 0o755 });
+      }
+      const asked = async () => (await fs.readFile(log, 'utf8')).split('\n').filter((line) => /^(claude|codex|agy) /.test(line)).sort();
+      const list = (folder: string) => existsSync(path.join(agentHome, folder, 'acp-antigravity-options.json'));
+
+      console.log = (...words: unknown[]) => void said.push(words.join(' '));
+      await doctor(agentHome, layout);
+      process.exitCode = 0;
+      const calls = ['agy --version', 'claude --version', 'claude auth status', 'codex --version', 'codex login status'];
+      assert.deepEqual(await asked(), calls);
+      assert.equal(list('laptop'), false);
+      const rows = said.filter((line) => /^ {2}\w+ {2,}(Claude Code|Codex|Antigravity)/.test(line)).map((line) => line.trim().replace(/ {2,}/, ' '));
+      assert.deepEqual(rows, ['ok Claude Code 2.1.300, signed in: found, not linked.', 'ok Codex 0.58.0, signed in: found, not linked.', 'ok Antigravity 1.6.2: found, not linked.']);
+
+      await fs.writeFile(log, '');
+      await Promise.all((await harnessFinder({ dataDir: path.join(agentHome, 'runner') })()).map((h) => h.found()));
+      const listings = (await asked()).filter((line) => !calls.includes(line)).map((line) => line.split(' ')[0]);
+      assert.deepEqual(listings, ['agy', 'claude', 'codex'], "the agent's own look still lists each one's models");
+      assert.equal(list('runner'), true);
+    } finally {
+      console.log = print;
+      restore();
+    }
+  });
+
   test('tells a service macOS turned off under Login Items from one stopped by hand, from `sfltool dumpbtm`', () => {
     const item = (plist: string, disposition: string) => `  UUID: 1\n  Name: webchat-agent\n  Disposition: [${disposition}, allowed, not notified] (0x2)\n  URL: ${plist}\n`;
     const dump = item('/Library/LaunchDaemons/com.webchat.keyholder.plist', 'disabled') + item('/Library/LaunchDaemons/com.webchat.updater.plist', 'enabled');

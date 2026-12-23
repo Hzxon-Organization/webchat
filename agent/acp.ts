@@ -640,10 +640,10 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
       const efforts = Object.fromEntries(['', ...models].map((m) => [m, listed.efforts[m] ?? []]));
       return { knobs: ['own'], ...(models.length && { models }), ...(Object.values(efforts).some((levels) => levels.length) && { efforts }) };
     },
-    async found() {
+    async found({ skipModels } = {}) {
       if (!program) return {};
       const version = await versionOf();
-      if (!olderThan(name, version, agent.min)) await listOnce(version);
+      if (!skipModels && !olderThan(name, version, agent.min)) await listOnce(version);
       return { path: program, version };
     },
     async apply() {},

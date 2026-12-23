@@ -2693,7 +2693,7 @@ has no drag strip and the traffic lights sit over the rail, so the server ships 
 
 ### D-184: Every request names its model and effort
 
-Status: Accepted 2026-12-03 in #393. Changed in #655: Claude Code discovers models dynamically.
+Status: Accepted 2026-12-03 in #393. Changed in #655: Claude Code discovers models dynamically. Changed in #690: `doctor` and setup list none.
 
 The ask box never shows "Default": it picks a harness's first visible model and medium effort, or
 its first effort, and signs both. Claude Code probes its CLI's `initialize` control request on

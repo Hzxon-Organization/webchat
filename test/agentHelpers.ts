@@ -138,6 +138,16 @@ export async function waitFor(what: string, done: () => boolean | Promise<boolea
   assert.ok(await done(), what);
 }
 
+export function datesFromNow() {
+  const today = () => new Date().toISOString().slice(0, 10);
+  const firstDay = today();
+  return (text: string) => {
+    const [date] = text.match(/\d{4}-\d\d-\d\d/)!;
+    assert.ok(firstDay <= date && date <= today(), `the agent wrote a day of this run: ${text}`);
+    return date;
+  };
+}
+
 export async function approve(owner: AgentClient, code: string, displayName: string, proof?: string) {
   const id = await pairingId(code);
   let pairing: PairingDTO | undefined;
