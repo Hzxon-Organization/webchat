@@ -67,7 +67,7 @@ Object.assign(globalThis, {
 });
 
 const [clientCore, clientKeystore, clientKeyring, clientStore] = ['../client/src/chat/core.ts', '../client/src/e2ee/keystore.ts', '../client/src/e2ee/keyring.ts', '../client/src/store.ts'];
-const { sessionExpired, startChat, syncNow } = await import(clientCore);
+const { loadRest, sessionExpired, startChat, syncNow } = await import(clientCore);
 const { keystore } = await import(clientKeystore);
 const { keyring } = await import(clientKeyring);
 const { store } = await import(clientStore);
@@ -107,6 +107,7 @@ let server: MessageDTO[] = [];
 let withAgent = true;
 let failAt = Infinity;
 let pages: string[] = [];
+let hold: Promise<void> | null = null;
 
 const world = () => ({
   users: [person(ME, mySecrets.publicKeys), person(AGENT, agentSecrets.publicKeys, ME), person(BO, null)],
@@ -124,6 +125,7 @@ globalThis.fetch = async (input, init) => {
   if (url.pathname === `/api/conversations/${PEOPLE}/messages`) return Response.json([]);
   if (url.pathname !== `/api/conversations/${CHAT}/messages`) return init?.method === 'GET' ? Response.json({}) : new Response(null, { status: 204 });
   pages.push(url.search);
+  if (hold) await hold;
   if (pages.length >= failAt) return Response.json({ error: 'Try again.' }, { status: 503 });
   const before = Number(url.searchParams.get('before') ?? Infinity);
   return Response.json(server.filter((m) => m.id < before).slice(url.searchParams.has('long') ? -200 : -50));
@@ -147,7 +149,7 @@ const ids = (from: number, to: number) => Array.from({ length: to - from + 1 }, 
 
 describe("The device's copy of an agent chat, in client/src/chat/core.ts (D-267)", () => {
   beforeEach(async () => {
-    [withAgent, failAt, failing] = [true, Infinity, []];
+    [withAgent, failAt, failing, hold] = [true, Infinity, [], null];
     await keyring.adopt(ME, mySecrets);
     server = written.slice(0, 900);
   });
@@ -281,5 +283,55 @@ describe("The device's copy of an agent chat, in client/src/chat/core.ts (D-267)
     withAgent = false;
     await openTab();
     assert.deepEqual(savedKeys(), []);
+  });
+
+  test('after a request fails midway, loadRest resumes from there and reads older messages from the device', async () => {
+    await openTab();
+    server = written.slice(0, 1200);
+    failAt = 3;
+    await openTab();
+    assert.equal(store.get().historyComplete[CHAT], false);
+    assert.deepEqual(pages, ['', '?before=1151&long=1', '?before=951&long=1']);
+
+    pages = [];
+    failAt = 1;
+    await assert.rejects(loadRest(CHAT));
+    assert.equal(store.get().historyComplete[CHAT], false);
+    assert.deepEqual(pages, ['?before=951&long=1']);
+
+    pages = [];
+    failAt = Infinity;
+    await loadRest(CHAT);
+    assert.deepEqual(pages, ['?before=951&long=1']);
+    assert.equal(store.get().historyComplete[CHAT], true);
+    assert.deepEqual(shown(), texts(server));
+    assert.deepEqual(await saved(), ids(1, 1190));
+
+    pages = [];
+    await loadRest(CHAT);
+    assert.deepEqual(pages, []);
+    assert.deepEqual(await saved(), ids(1, 1190));
+  });
+
+  test('a second loadRest while a load runs does not start another one', async () => {
+    await openTab();
+    server = written.slice(0, 1200);
+    failAt = 3;
+    await openTab();
+
+    pages = [];
+    failAt = Infinity;
+    let release!: () => void;
+    hold = new Promise<void>((resolve) => (release = resolve));
+    const first = loadRest(CHAT);
+    const second = loadRest(CHAT);
+    while (pages.length === 0) await new Promise((resolve) => setTimeout(resolve, 1));
+    const third = loadRest(CHAT);
+    release();
+    hold = null;
+    await Promise.all([first, second, third]);
+    assert.deepEqual(pages, ['?before=951&long=1']);
+    assert.equal(store.get().historyComplete[CHAT], true);
+    assert.deepEqual(shown(), texts(server));
   });
 });
