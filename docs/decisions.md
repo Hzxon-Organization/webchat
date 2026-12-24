@@ -1364,7 +1364,7 @@ seconds. A repository whose folder is gone stays in the play menu, asleep, for 3
 
 ### D-102: A conversation is a prompt and the messages that name it
 
-Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169). Changed in #353: a teammate's mention is no conversation (D-169). Changed in #475: own setup fetches its origin ref (D-207).
+Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169). Changed in #353: a teammate's mention is no conversation (D-169). Changed in #475: own setup fetches its origin ref (D-207). Changed in #697: a first turn that ends early keeps its session.
 
 The owner talks with their agent in their direct chat, or by a mention in a group or channel it is
 in, where it answers and only prompts count (D-169). A prompt's sealed `prompt` field names the
@@ -1374,7 +1374,8 @@ signed within 10 minutes, once each (D-089, K-47). Each conversation is one sess
 (D-119) in a scratch copy of the named repository's folder (D-094): one commit of origin's default
 branch, so no owner branch moves and nothing is pushed. No folder runs in an empty one (D-103), and
 own setup uses the owner's folder, no copy, fetching only its origin ref (D-207). A reply resumes the session until a
-hand over (D-156). Turns run one at a time, a cancel stops them, and 24 idle hours end a
+hand over (D-156). After a first turn with no answer, stopped, failed or cut by a restart, the reply repeats the first
+brief in the same session, which the harness starts if it kept none. Turns run one at a time, a cancel stops them, and 24 idle hours end a
 conversation. Why: the owner asks from a phone, and the chat keeps it encrypted. Cost: an answer
 waits up to 15 seconds for a check-in. A reply after a merge loses the model's changes there.
 

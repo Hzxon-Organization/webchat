@@ -463,6 +463,13 @@ export function claudeHarness(program: string, dataDir: string): Harness {
 
   const closing = new Set<Promise<void>>();
 
+  // Claude Code refuses `--session-id` for an id in use, and `--resume` finds a session kept for another folder.
+  async function kept(session: string) {
+    const projects = path.join(claudeHome(), 'projects');
+    const folders = await fs.readdir(projects).catch(() => [] as string[]);
+    return (await Promise.all(folders.map((dir) => fs.access(path.join(projects, dir, `${session}.jsonl`)).then(() => true, () => false)))).includes(true);
+  }
+
   function close(live: Live, why = 'I stopped, as you asked.') {
     clearTimeout(live.timer);
     if (lives.get(live.session) === live) lives.delete(live.session);
@@ -526,7 +533,8 @@ export function claudeHarness(program: string, dataDir: string): Harness {
           server: t.lab.mcpServer(t.cwd),
         })
       : undefined;
-    const args = claudeArgs({ settings, session: t.session, resume: t.resume, schema, claudeMd: t.setup.instructions, skills: t.setup.skills && path.dirname(t.setup.skills), mcp: live.approver?.file, own: t.own, talk: t.talk, model: t.model, effort: t.effort, mode: t.own ? t.mode : undefined, also: t.own ? t.also : undefined, context: t.own ? t.context : undefined });
+    const resume = t.resume === 'maybe' ? await kept(t.session) : t.resume;
+    const args = claudeArgs({ settings, session: t.session, resume, schema, claudeMd: t.setup.instructions, skills: t.setup.skills && path.dirname(t.setup.skills), mcp: live.approver?.file, own: t.own, talk: t.talk, model: t.model, effort: t.effort, mode: t.own ? t.mode : undefined, also: t.own ? t.also : undefined, context: t.own ? t.context : undefined });
     const child = (live.child = spawn(program, args, { cwd: t.cwd, stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, ...(live.approver && { MCP_TOOL_TIMEOUT: String(TOOL_TIMEOUT_MS) }) } }));
     keep(child);
     child.stdin.on('error', () => undefined);

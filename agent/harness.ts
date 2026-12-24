@@ -65,7 +65,8 @@ export interface Turn {
   also?: string[];
   context?: { files?: string; team?: string };
   session: string;
-  resume: boolean;
+  /** `maybe`: go on with the session if it exists, else start it under this id. */
+  resume: boolean | 'maybe';
   message: string;
   schema: object;
   schemas?: object[];

@@ -88,7 +88,7 @@ test('answers through Codex app-server, one process for a session, and resumes i
   const harnesses: Harness[] = [];
   try {
     const schema = { type: 'object', properties: { reply: { type: 'string' }, drafts: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' } }, required: ['title'] } } }, required: ['reply'] };
-    const turn = (harness: Harness, resume: boolean, message: string) => harness.turn({ cwd: dir, session: 's-1', resume, message, schema, setup: {}, signal: new AbortController().signal });
+    const turn = (harness: Harness, resume: Turn['resume'], message: string) => harness.turn({ cwd: dir, session: 's-1', resume, message, schema, setup: {}, signal: new AbortController().signal });
     const harness = codexHarness(program, dir);
     harnesses.push(harness);
     assert.equal(await harness.refusal(), undefined);
@@ -123,6 +123,13 @@ test('answers through Codex app-server, one process for a session, and resumes i
       additionalProperties: false,
     });
     await assert.rejects(withEnv({ FAKE_CODEX_FAIL: 'Usage limit reached.' }, () => turn(again, true, 'Again?')), /Usage limit reached/);
+    const lost = codexHarness(program, dir);
+    harnesses.push(lost);
+    await withEnv({ FAKE_CODEX_NO_ROLLOUT: '1' }, async () => {
+      await assert.rejects(turn(lost, true, 'Lost?'), /no rollout found/);
+      await turn(lost, 'maybe', 'Lost?');
+    });
+    assert.equal((await entries()).filter((e) => e.method?.startsWith('thread/')).at(-1)!.method, 'thread/start', 'maybe starts a thread Codex kept nothing of');
   } finally {
     restore();
     await Promise.all(harnesses.map((h) => h.end?.()));
@@ -451,4 +458,30 @@ test('setup reads the answer to each of its questions on the terminal, the secon
   const script = "const { askLine } = await import('./agent/setup.ts'); const a = await askLine('one? '); const b = await askLine('two? '); console.log('DONE', JSON.stringify([a, b])); process.exit(0)";
   const { stdout } = await sh('python3', ['-I', '-c', PTY_DRIVER, process.execPath, '--import', 'tsx', '-e', script], { timeout: 25_000 });
   assert.match(stdout, /DONE \["a","b"\]/, stdout);
+});
+
+test('a turn that may have a session resumes it, and starts it under the same id when Claude Code kept none', async () => {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-claude-maybe-')));
+  const program = path.join(dir, 'claude');
+  await fs.writeFile(program, FAKE_CLAUDE, { mode: 0o755 });
+  const log = path.join(dir, 'claude.log');
+  const restore = setEnv({ FAKE_CLAUDE_LOG: log, FAKE_CLAUDE_COMMIT: '0', FAKE_CLAUDE_ANSWER: '{"reply":"Yes."}', CLAUDE_CONFIG_DIR: path.join(dir, 'claude-home') });
+  const harness = claudeHarness(program, dir);
+  const turn = () => harness.turn({ cwd: dir, session: 's-maybe', resume: 'maybe', message: 'Go on', schema: { type: 'object' }, setup: {}, signal: new AbortController().signal });
+  try {
+    await fs.mkdir(path.join(dir, 'laptop'), { recursive: true });
+    await turn();
+    await turn();
+    await harness.end?.();
+    await fs.mkdir(path.join(dir, 'claude-home', 'projects', '-another-folder'), { recursive: true });
+    await fs.writeFile(path.join(dir, 'claude-home', 'projects', '-another-folder', 's-maybe.jsonl'), '');
+    await turn();
+    const runs = (await fs.readFile(log, 'utf8')).trim().split('\n').map((l) => JSON.parse(l) as { pid: number; resumed: boolean });
+    assert.deepEqual(runs.map((r) => r.resumed), [false, false, true]);
+    assert.equal(runs[1]!.pid, runs[0]!.pid, 'a live process of the session is kept');
+  } finally {
+    restore();
+    await harness.end?.();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
 });
