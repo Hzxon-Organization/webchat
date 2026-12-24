@@ -82,33 +82,6 @@ Done when, with two accounts that share a chat, one sending and the other receiv
 8. Deleting the chat deletes its stored files.
 9. docs/security.md and D-020 list what the server and the storage service see, and say that nobody scans files.
 
-### K-134: A member the server adds gets a chat's key and its history
-
-Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository. The audit's
-most severe finding.
-
-Why: a chat's member list and its `needs_new_key` flag come from the server unsigned. When a
-check-in says `needsNewKey`, the page wraps a new key for the members the server lists, with the old
-key linked inside it (`replaceChatKey` in `client/src/chat/core.ts`). `Keyring.chatKey` in
-`shared/keyring.ts` accepts a key wrapped by anyone the server lists as a member. Nothing checks
-that a direct chat holds exactly its two people, or that a channel's members are its team's (D-024).
-
-So someone who can write to the database adds their own account to a direct chat and sets
-`needs_new_key`. The next check-in gives that account the chat's new key, every older key through
-the links, and every later message. The chat still shows one name, and the security code still
-matches. The owner's direct chat with their agent, which carries run output, is open the same way
-(`ownerChat` in `agent/plugin.ts`). D-020 accepts that the server names who gets a new key. It does
-not cover direct chats, history through the links, or that nobody is told.
-
-Scope: in `shared/keyring.ts`, which the page and the agent share (K-40), refuse a direct chat whose
-members are not its two people, and a channel whose members differ from its team's. Make a new key
-on `needsNewKey` only when someone this device saw is gone from the list. Show a line in the chat
-when its key changes, naming who made it.
-
-Done when tests show that a direct chat with a third member, or a channel with someone outside its
-team, neither gets a new key from a page nor opens one, and docs/security.md and D-020 say what is
-left.
-
 ### K-135: A file deleted before its upload stays on disk, outside every quota
 
 Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository. Reproduced
@@ -771,6 +744,25 @@ Scope: a launch, a launch with no network, and the first launch after a deploy, 
 and in Firefox, with two accounts.
 
 Done when all three work there, and a check-in after a minute of rest is timed against main.
+
+### K-173: An account the server adds to a group or a team gets the next key
+
+Status: Idea. Split from K-134 on 2026-12-25 (#729), which closed direct chats and channels (D-275).
+
+Why: a group's member list comes from the server unsigned, and so does a team's. Someone who can
+write to the database adds an account to a group, or to a team and its channels, and sets
+`needs_new_key`. The next check-in of a member's page wraps a new key for everyone listed, with the
+older keys linked inside, so the account reads the history and every later message. It shows in the
+member list, and nothing else tells anyone (R-017). D-020 and docs/security.md list this.
+
+Scope: the two parts of K-134 that #729 left out. Make a new key on `needsNewKey` only when someone
+this device saw is gone from the list. That needs the members each device saw per chat, kept across
+reloads, and a chat stays unsendable when no remaining member's device saw the leaver, so decide
+first whether that cost is acceptable. Show a line in the chat when its key changes, naming who made
+it. A copy names only who wrapped it, which for someone added later is whoever added them.
+
+Done when a test shows that a group with a member the server added gets no new key from a page while
+nobody left, that a real leave still gets one, and a chat shows who made its newest key.
 
 ## Open questions
 

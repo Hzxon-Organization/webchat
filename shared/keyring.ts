@@ -1,5 +1,5 @@
 import { keyFingerprint, openChatKeyBytes, openKeyLink, unwrapChatKey, type Identity } from './e2ee.js';
-import type { ConversationDTO, PublicKeysDTO, UserDTO } from './types.js';
+import type { ConversationDTO, ProjectDTO, PublicKeysDTO, UserDTO } from './types.js';
 
 export type KeyLookup = (userId: number) => PublicKeysDTO | null;
 
@@ -22,6 +22,7 @@ export const WRAPPER_CHANGED = "The security code of whoever shared this chat's 
 
 export class Keyring {
   changed = new Set<number>();
+  private readonly refused = new Set<number>();
   private readonly cache = new Map<string, Promise<CryptoKey>>();
 
   constructor(
@@ -47,6 +48,21 @@ export class Keyring {
     });
     this.changed = changed;
     return pinned;
+  }
+
+  admit(conversations: ConversationDTO[], projects: ProjectDTO[]) {
+    for (const { id, type, projectId, members, needsNewKey } of conversations) {
+      const team = projects.find((p) => p.id === projectId)?.memberIds;
+      const forged = type === 'direct' ? members.length !== 2 || needsNewKey : type === 'channel' && members.some((m) => !team?.includes(m.userId));
+      if (forged) this.refused.add(id);
+      else this.refused.delete(id);
+    }
+  }
+
+  refuse(conversationId: number) {
+    if (this.refused.has(conversationId)) {
+      throw new EncryptionUnavailableError('The server changed who is in this chat in a way WebChat never does. This device will not use its key.');
+    }
   }
 
   unchecked(userId: number) {
@@ -107,7 +123,8 @@ export class Keyring {
     await this.store?.set(conversationId, keyId, key);
   }
 
-  private cached(conversationId: number, keyId: string, open: () => Promise<CryptoKey>) {
+  private async cached(conversationId: number, keyId: string, open: () => Promise<CryptoKey>) {
+    this.refuse(conversationId);
     const name = `${conversationId}:${keyId}`;
     let pending = this.cache.get(name);
     if (!pending) {

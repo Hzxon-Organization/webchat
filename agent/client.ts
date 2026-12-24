@@ -283,6 +283,7 @@ export class AgentClient {
       this.users = new Map(answer.users.map((u) => [u.id, u]));
       this.projects = answer.projects;
       this.conversations = new Map(answer.conversations.map((c) => [c.id, c]));
+      this.keys.admit(answer.conversations, answer.projects);
       this.docs = answer.docs;
       dirty = (await this.keys.checkPins(answer.users, this.file.pins)) || dirty;
       fresh.push(...answer.messages);

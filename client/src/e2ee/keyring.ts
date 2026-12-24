@@ -29,6 +29,7 @@ import type {
   GithubCardDTO,
   MessageDTO,
   MessageKind,
+  ProjectDTO,
   PromptDTO,
   PublicKeysDTO,
   PullCardDTO,
@@ -199,6 +200,8 @@ export const keyring = {
     return ids;
   },
 
+  admit: (conversations: ConversationDTO[], projects: ProjectDTO[]) => keys!.admit(conversations, projects),
+
   chatKey: (conversation: KeyedConversation, keysOf: KeyLookup) => keys?.chatKey(conversation, keysOf) ?? null,
 
   sealingKey: (conversation: KeyedConversation, keysOf: KeyLookup) => keys?.sealingKey(conversation, keysOf) ?? null,
@@ -206,6 +209,7 @@ export const keyring = {
   keyFor: (conversation: KeyedConversation, keyId: string, keysOf: KeyLookup) => keys?.keyFor(conversation, keyId, keysOf) ?? null,
 
   async createChatKey(conversationId: number, members: Array<{ id: number; name: string; keys: PublicKeysDTO | null }>, changed: Set<number>) {
+    keys!.refuse(conversationId);
     checkRecipients(members, changed);
     const raw = newChatKeyBytes();
     const keyId = newKeyId();
