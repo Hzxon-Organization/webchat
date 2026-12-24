@@ -753,6 +753,23 @@ and in Firefox, with two accounts.
 
 Done when all three work there, and a check-in after a minute of rest is timed against main.
 
+### K-174: Ending a session does not reach a Codex that is still starting
+
+Status: Idea. Found on 2026-12-25 while building K-163 (#731), and reproduced with the stand-in `codex` of `test/fakes.ts`. Not seen with a real Codex.
+
+Why: `end` in `agent/codex.ts` closes only what `lives` holds, and a Codex enters `lives` once its
+start is over. `endLeft` skips it too, as the agent's own child. Measured with a session ended 1 s
+into a start, and no Stop: a Codex that never answered stayed, with its turn, until the 60 s deadline
+of D-275. One that took 3 s to start ran the whole turn in the ended session, and its process went
+on after it. A turn that already runs ends at once. Only a hand over ends a session with a turn
+open: the new harness got its summary after 60 s, and in the slow case after the old one's answer.
+The page offers a hand over only while no turn runs, so it takes a second page that is behind.
+
+Scope: `end` also stops a start that is under way, as `opening` in `agent/acp.ts` does.
+
+Done when a test with a `codex` that never answers shows that ending its session during the start
+ends the turn at once and leaves no process, and that another session's start goes on.
+
 ## Open questions
 
 ### Q-2: One community per deployment?
