@@ -877,10 +877,13 @@ function readBotCard(raw: unknown): BotCardDTO | undefined {
 
 function readBot(raw: unknown): BotDTO | undefined {
   const card = readBotCard(raw);
-  const { tone, persona, team, channels, daily, ...flags } = (raw ?? {}) as Record<string, unknown>;
+  const record = (raw ?? {}) as Record<string, unknown>;
+  const { tone, persona, team, channels, daily } = record;
   const [voice, words] = [BOT_TONES.find((t) => t === tone), short(persona, LIMITS.botPersonaLength)];
   if (!card || !voice || words === undefined || !Array.isArray(channels)) return;
-  const on = (['mention', 'watch', 'bots', 'teammates', 'free', 'asleep'] as const).filter((flag) => flags[flag] === true);
+  const harness = short(record.harness, LIMITS.harnessFieldLength);
+  const { model, effort } = readControls(record);
+  const on = (['mention', 'watch', 'bots', 'teammates', 'free', 'asleep'] as const).filter((flag) => record[flag] === true);
   return {
     ...card,
     tone: voice,
@@ -888,6 +891,9 @@ function readBot(raw: unknown): BotDTO | undefined {
     ...(isId(team) && { team }),
     channels: channels.filter(isId).slice(0, LIMITS.botChannels),
     ...(typeof daily === 'string' && DAILY.test(daily) && { daily }),
+    ...(harness && { harness }),
+    ...(model && { model }),
+    ...(effort && { effort }),
     ...Object.fromEntries(on.map((flag) => [flag, true as const])),
   };
 }
