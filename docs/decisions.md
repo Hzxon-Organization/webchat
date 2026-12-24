@@ -4085,6 +4085,19 @@ a rule with another number of cells makes no table, and a page of many such text
 would reach; a limit for each table, which many small tables pass; a `diff` in linear space, which
 still takes the time.
 
+### D-279: The `sslmode` in `DATABASE_URL` holds for every host
+
+Status: Accepted 2026-12-25 in #740, for K-141.
+
+`verify-full` and `verify-ca` both check the certificate and the host name, against
+`DATABASE_CA_CERT` or else the public CAs that Node trusts. `require` encrypts. All three hold on
+localhost too. Without `sslmode`, localhost stays plain and another host gets TLS without a check,
+as before. A connection to another host that is not verified logs one warning at the start. Why:
+`sslmode` was dropped, so a server with any certificate got the login. Cost: with a localhost
+Postgres that has no TLS, or a Unix socket, WebChat no longer starts when the URL asks for TLS.
+Instead of: `verify-ca` without the host name, which with a public CA trusts anyone who holds one of
+its certificates; verifying by default, which is the owner's call.
+
 ### D-280: The install line keeps the pairing code out of every process's arguments
 
 Status: Accepted 2026-12-25 in #738, for K-137. It adds to D-155.
