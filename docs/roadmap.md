@@ -192,22 +192,6 @@ subscription.
 Done when a test shows the service worker refuses another origin, and docs/hosting.md says where the
 keys live.
 
-### K-142: A session can outlive its deleted account
-
-Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository. Reproduced
-on 2026-12-25 on main at dc18381f: a sign-in sent while the account was being deleted got a session
-that still opened the app.
-
-Why: `sessionUser` in `server/db/accounts.ts` does not skip an account with `deleted_at`. Deleting
-an account removes its sessions in one transaction. A sign-in that read the account before that
-commit still adds its session after it, once scrypt finishes about 50 ms later. That session then
-works as the deleted account for 30 days. A removed agent's `agent_owner` is null, so its session
-would also pass the checks meant for people, such as approving a pairing.
-
-Scope: add `deleted_at IS NULL` to `sessionUser`, and check it in `approvePairing`'s transaction.
-
-Done when a test shows that a session row of a deleted account authenticates nobody.
-
 ### K-143: A failed clone can delete a folder the agent did not make
 
 Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository. A race, not
@@ -769,6 +753,25 @@ someone who has it (D-045). It keeps the install text for a person whose listing
 Done when a team's owner with only write access to a repository the app is on reads why they cannot
 link it and what to do, one whose listing is empty still reads to install the app, and a test shows
 both.
+
+### K-179: A request that a deletion overtakes can still write for the deleted account
+
+Status: Idea. Found on 2026-12-25 while fixing K-142. Reproduced over HTTP on a local server for a new group. The GitHub case is from the code, not run.
+
+Why: `requireAuth` and `requireKeys` in `server/api/context.ts` check `deleted_at` before the write,
+so a deletion that commits in between is missed.
+
+- A new group keeps the deleted person, which D-088 rules out. When it is the creator, nobody can
+  manage the group: the member who was left got a 403 for deleting it, and can only leave.
+- `saveGithubAccount` in `server/db/github.ts` runs after GitHub answers, for which it waits up to
+  10 seconds. The server then keeps a deleted account's sealed GitHub token, and
+  `githubAccountsDue` polls GitHub with it.
+
+Scope: `createConversation`, `addGroupMembers`, `createProject`, `addProjectMembers` and
+`saveGithubAccount`. Only the first was run, so check the others first. Lock the people's rows and
+refuse a deleted one, as `approvePairing` does.
+
+Done when a test shows that after a deletion commits, none of these writes a row for that account.
 
 ## Open questions
 
