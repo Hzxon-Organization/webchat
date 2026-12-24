@@ -68,6 +68,19 @@ describe('the bench', () => {
     assert.deepEqual(await bench.checkout(path.join(root, 'nothing')), { exists: false, repo: null });
   });
 
+  test('makes the folder of a clone itself, and removes only that one when the clone fails (K-143)', async () => {
+    for (const file of ['README.md', 'notes.txt']) {
+      const dir = path.join(root, `mine-${file}`);
+      await fs.mkdir(dir);
+      await fs.writeFile(path.join(dir, file), 'mine\n');
+      await assert.rejects(bench.clone(dir, 'acme/app', await base('mine'), 'origin/main'));
+      assert.deepEqual(await fs.readdir(dir), [file]);
+    }
+    const dir = path.join(root, 'new', 'app');
+    await assert.rejects(bench.clone(dir, 'acme/app', path.join(root, 'no.bundle'), 'origin/main'));
+    assert.deepEqual(await fs.readdir(path.dirname(dir)), []);
+  });
+
   test('reads what an own session changes: its branch since the default one, and what is not committed (R-074)', async () => {
     const dir = path.join(root, 'own');
     await bench.clone(dir, 'acme/app', await base('own'), 'origin/main');

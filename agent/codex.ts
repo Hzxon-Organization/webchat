@@ -5,9 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import pkg from '../package.json' with { type: 'json' };
-import type { SessionAboutDTO } from '../shared/types.ts';
+import type { SessionAboutDTO, SessionEventDTO } from '../shared/types.ts';
 import { fits, NoForm, noForm, wrongForm } from './answer.ts';
-import { CANCELLED, cutStep, partialReply, planLine, shownPath, type Ask, type Harness, type Turn } from './harness.ts';
+import { CANCELLED, cutStep, doingOf, inputLines, partialReply, planLine, shownPath, type Ask, type Harness, type Turn } from './harness.ts';
 import { Peer } from './rpc.ts';
 import { shellPaths } from './rulebook.ts';
 import { hold, IDLE_MS, keep, Quiet, watchdog } from './runner.ts';
@@ -117,6 +117,30 @@ async function codexAbout(peer: Peer, threadId: string, cwd: string, own: boolea
 }
 
 const CODEX_MODES: Record<string, string> = { readOnly: 'Read Only', workspaceWrite: 'Default', dangerFullAccess: 'Full Access' };
+
+interface Item {
+  type?: string;
+  id: string;
+  text?: string;
+  phase?: string;
+  changes?: { path: string; diff?: string }[];
+  command?: string;
+  aggregatedOutput?: string | null;
+  status?: string;
+  server?: string;
+  tool?: string;
+  arguments?: object | null;
+  query?: string;
+  summary?: string[];
+  content?: string[];
+}
+
+const SHELL = /^\S*\b(?:ba|z)?sh -l?c /;
+const QUOTED = /'([^']*)'?|"((?:\\[^]|[^"\\])*)"?/g;
+
+// Codex joins the shell, its flag and the script into one line, each part quoted by Rust's shlex.
+const scriptOf = (command: string) =>
+  SHELL.test(command) ? command.replace(SHELL, '').replace(QUOTED, (_, single?: string, double?: string) => single ?? double!.replace(/\\([^])/g, '$1')) : command;
 
 type Completed = { turn?: { id?: string; status?: string; error?: { message?: string } } };
 
@@ -233,12 +257,17 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
       let writing = { item: '', text: '' };
       // A turn's end that came before turn/start's answer named the turn.
       let early: Completed | undefined;
+      const open = new Map<string, SessionEventDTO>();
+      let doing: string | undefined;
+      const tell = (now: string) => now !== doing && t.about?.({ doing: (doing = now) });
       const dog = watchdog(IDLE_MS, t.quiet ?? new Quiet(), () => finish(new Error(`the agent printed nothing for ${IDLE_MS / 60_000} minutes.`)));
       const onAbort = () => finish(new Error(CANCELLED));
       function finish(error?: Error, answer?: unknown) {
         if (done) return;
         done = true;
         dog.stop();
+        for (const step of open.values()) t.events?.(step);
+        tell('');
         t.signal.removeEventListener('abort', onAbort);
         live.turn = undefined;
         if (error && !(error instanceof NoForm)) void close(live);
@@ -251,15 +280,18 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
       }
       if (t.signal.aborted) return finish(new Error(CANCELLED));
       t.signal.addEventListener('abort', onAbort, { once: true });
+      tell('');
       const turn: NonNullable<Live['turn']> = (live.turn = {
         cwd: t.cwd,
         ask: t.ask,
         fail: finish,
-        note(method, params: Completed & { itemId?: string; delta?: string; item?: { type?: string; text?: string; phase?: string; changes?: { path: string; diff?: string }[] }; plan?: { step: string; status: string }[]; tokenUsage?: { last?: { inputTokens?: number } } }) {
+        note(method, params: Completed & { threadId?: string; itemId?: string; delta?: string; item?: Item; plan?: { step: string; status: string }[]; tokenUsage?: { last?: { inputTokens?: number } } }) {
           dog.arm();
           const at = Date.now();
           if (method === 'turn/plan/updated' && params.plan) t.events?.(cutStep({ kind: 'plan', title: 'Plan', detail: params.plan.map((s) => planLine(s.status, s.step)).join('\n'), at }));
           if (method === 'item/completed' && params.item?.type === 'fileChange') for (const change of params.item.changes ?? []) t.events?.(cutStep({ kind: 'edit', title: shownPath(t.cwd, change.path), detail: change.diff, at }));
+          if (method === 'item/started' && params.item) begun(params.item, at);
+          if (method === 'item/completed' && params.item) ended(params.item, at, params.threadId === live.thread);
           if (method === 'item/agentMessage/delta' && t.text && typeof params.delta === 'string') {
             if (params.itemId !== writing.item) writing = { item: String(params.itemId), text: '' };
             writing.text += params.delta;
@@ -276,6 +308,24 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
           if (params.turn?.id === turn.id) complete(params);
         },
       });
+      function begun(item: Item, at: number) {
+        if (item.type === 'mcpToolCall') t.events?.(cutStep({ kind: 'tool', title: `${item.tool} (${item.server})`, detail: inputLines(item.arguments ?? {}), at }));
+        if (item.type !== 'commandExecution') return;
+        open.set(item.id, cutStep({ kind: 'command', title: scriptOf(item.command ?? ''), at }));
+        tell(doingOf(open));
+      }
+      function ended(item: Item, at: number, own: boolean) {
+        const command = open.get(item.id);
+        if (command) {
+          open.delete(item.id);
+          t.events?.(cutStep({ ...command, detail: item.aggregatedOutput || item.status }));
+          tell(doingOf(open));
+        }
+        // Its query is empty until the search ends.
+        if (item.type === 'webSearch' && item.query) t.events?.(cutStep({ kind: 'search', title: item.query, at }));
+        const thought = item.type === 'reasoning' && own ? (item.summary?.length ? item.summary : (item.content ?? [])).join('\n\n').trim() : '';
+        if (thought) t.events?.(cutStep({ kind: 'thinking', title: thought.split('\n')[0]!, detail: thought, at }));
+      }
       function complete(params: Completed) {
         if (params.turn?.status === 'failed') return finish(new Error(params.turn.error?.message || 'Codex stopped without an answer.'));
         if (params.turn?.status === 'interrupted') return finish(new Error(CANCELLED));

@@ -1464,19 +1464,20 @@ claim takes one more line and one more read of the decisions.
 
 ### D-108: The agent clones only on its owner's click, and only a linked repository
 
-Status: Accepted 2026-11-06 in #131 (R-036). Changed in #209 (R-058) and by the pull request that added **Choose where…** and **Use my folder…**.
+Status: Accepted 2026-11-06 in #131 (R-036). Changed in #209 (R-058), by the pull request that added **Choose where…** and **Use my folder…**, and in #736 (K-143).
 
 A run or question naming a repository the laptop has no folder for is refused, and the pane shows
 **Clone it**. The click sends a sealed request naming the repository, signed like a prompt (D-102).
-The keyholder, never a harness, fetches it with the agent's own `gh` login and has the runner make
-the folder from a bundle in `~/WebChat/<owner>/<name>`, or with **Choose where…** inside a folder
-the owner picks there, so no message names a path. With **Use my folder…** the owner picks a
-checkout instead, used only when its origin is that repository. It marks the folder (D-101), and the
-waiting run or turn goes on, within 30 minutes. It clones only for its owner, in their chat, signed
-within 10 minutes, once (D-089), only a repository a project of both links (D-050), and only into
-that root or picked folder. Why: a student starts from WebChat with no terminal, and the owner's
-account never fetches from GitHub. Cost: a clone takes disk twice, and minutes. A changed server,
-which answers what a project links, could offer another repository the agent's login reaches.
+The keyholder, never a harness, fetches it with the agent's own `gh` login. The runner then makes
+the folder, never taking or deleting one already there, in `~/WebChat/<owner>/<name>`, or with
+**Choose where…** inside a folder the owner picks there, so no message names a path. With **Use my
+folder…** the owner picks a checkout instead, used only when its origin is that repository. It marks
+the folder (D-101), and the waiting run or turn goes on, within 30 minutes. It clones only for its
+owner, in their chat, signed within 10 minutes, once (D-089), only a repository a project of both
+links (D-050), and only into that root or picked folder. Why: a student starts from WebChat with no
+terminal, and the owner's account never fetches from GitHub. Cost: a clone takes disk twice, and
+minutes. A changed server, which answers what a project links, could offer another repository the
+agent's login reaches.
 
 ### D-109: Replies and reactions check the message at their id
 
@@ -2171,7 +2172,7 @@ same place. A card that never ends holds the release back.
 
 ### D-155: The agent installs with one line from GitHub releases
 
-Status: Accepted 2026-11-13 in #199. Proposed 2026-11-12 in #193 (R-068). Changed in #352: no password, and nothing installed but a harness (D-166, D-167).
+Status: Accepted 2026-11-13 in #199. Proposed 2026-11-12 in #193 (R-068). Changed in #352: no password, and nothing installed but a harness (D-166, D-167). Changed in #738: how the line carries the code (D-280).
 
 The Connect dialog shows one line for the server's own release. The script and a single file per
 OS and processor, with Node inside, come from that GitHub release and are checked against its
@@ -3241,7 +3242,7 @@ Instead of: "Checked against the code and the board", true of every check, so it
 Status: Accepted 2026-12-09 in #555. It changes R-072's open edits and tool calls. Changed in #611
 (R-122): the steps stream one line per action, and a finished turn folds. Changed in #620 (R-125):
 an edit shows its diff, ten rows long (D-252). Changed in #636: an answer reads in parts. Changed in
-#671 and, for ACP agents, #674: the working line names what runs now.
+#671, #674 for ACP agents and #739 for Codex: the working line names what runs now.
 
 A check that asks and a conversation's answer may carry two to four `options`, sealed beside the
 words, each at most 200 characters. The pane shows the newest one's as a numbered form above the
@@ -3254,9 +3255,10 @@ skim needs no more: `#` and `##` are headings, and `###` and deeper, or a line o
 are sub-headings at the text's size. Reads and searches in a row share one line, the agent's words
 stay open, thinking sits behind "Thought", and a plan reads as a checklist. A finished turn folds
 into one "✻ Worked for" line above its answer; the running turn stays open, with a "✻ Working…" line
-under it. That line names the command or edit that Claude Code or an ACP agent runs now
-(`about.doing`), or says "Thinking…" in the desktop app. A command with no description shows the
-programs it ran (`commandName`): seven in ten of Claude Code's have none, and no ACP agent's has.
+under it. That line names the command or edit that Claude Code or an ACP agent runs now, or the
+command Codex runs (`about.doing`), or says "Thinking…" in the desktop app. A command with no
+description shows the programs it ran (`commandName`): seven in ten of Claude Code's have none, and
+no ACP agent's or Codex's has. Codex's shows as the script alone, without the shell that ran it.
 Why: owners typed back choices the agent had just written, a long run alternated open narration with
 fold lines, and an answer's paragraphs, lists and bold lines ran together 8px apart. Cost: an older
 turn's steps take a click to see, and an older agent sends no options.
@@ -4083,6 +4085,34 @@ a rule with another number of cells makes no table, and a page of many such text
 (K-180). Instead of: showing a whole text past a set length as typed, which a long pull request body
 would reach; a limit for each table, which many small tables pass; a `diff` in linear space, which
 still takes the time.
+
+### D-279: The `sslmode` in `DATABASE_URL` holds for every host
+
+Status: Accepted 2026-12-25 in #740, for K-141.
+
+`verify-full` and `verify-ca` both check the certificate and the host name, against
+`DATABASE_CA_CERT` or else the public CAs that Node trusts. `require` encrypts. All three hold on
+localhost too. Without `sslmode`, localhost stays plain and another host gets TLS without a check,
+as before. A connection to another host that is not verified logs one warning at the start. Why:
+`sslmode` was dropped, so a server with any certificate got the login. Cost: with a localhost
+Postgres that has no TLS, or a Unix socket, WebChat no longer starts when the URL asks for TLS.
+Instead of: `verify-ca` without the host name, which with a public CA trusts anyone who holds one of
+its certificates; verifying by default, which is the owner's call.
+
+### D-280: The install line keeps the pairing code out of every process's arguments
+
+Status: Accepted 2026-12-25 in #738, for K-137. It adds to D-155.
+
+The Connect dialog's line pipes `set -- "<address>#<code>"` and the release's `install.sh` into
+`sh`, and the script hands the code to setup in `WEBCHAT_PAIRING`, as the desktop app does (D-168).
+Setup deletes the variable before it starts anything. Why: `ps` shows every account's arguments and
+only an account's own environment, so on a shared machine another account could read the code during
+the download and pair first. The server runs `main`, whose page names the last release, so the line
+must work with a script already published: the code stays that script's first argument. Cost: the
+program of 0.35.15 or older still shows the code for an instant as it starts, and so does a code
+typed after `webchat-agent setup`. Instead of: the variable set in the line, which no published
+script reads, so nobody could pair until the next release; a question on `/dev/tty`, which adds a
+second paste.
 
 ### D-282: Each job of a release holds only the permissions it uses
 

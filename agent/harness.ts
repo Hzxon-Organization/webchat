@@ -59,6 +59,8 @@ export function partialReply(json: string) {
 
 export const diffOf = (removed: string, added: string) => [...(removed ? removed.split('\n').map((l) => `- ${l}`) : []), ...added.split('\n').map((l) => `+ ${l}`)].join('\n');
 
+export const inputLines = (input: object) => Object.entries(input).map(([key, value]) => `${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`).join('\n');
+
 export const cutStep = (s: SessionEventDTO): SessionEventDTO => ({ ...s, title: s.title.slice(0, LIMITS.eventTitleLength), ...(s.label && { label: s.label.slice(0, LIMITS.eventTitleLength) }), ...(s.detail && { detail: s.kind === 'edit' ? s.detail.slice(0, LIMITS.eventDetailLength) : s.detail.slice(-LIMITS.eventDetailLength) }) });
 
 export function doingOf(open: Map<string, SessionEventDTO>) {

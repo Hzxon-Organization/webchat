@@ -10,7 +10,7 @@ import { LIMITS, type PermissionMode, type SessionAboutDTO, type SessionEventDTO
 import { EFFORT_NAME, MODEL_NAME, readQuestions, SESSION_ID } from '../shared/e2ee.ts';
 import { fits, NoForm, noForm, replyOf, wrongForm } from './answer.ts';
 import { APPROVE_TOOL, openApprover, SEND_IMAGE, TOOL_TIMEOUT_MS, type Call } from './approve.ts';
-import { CANCELLED, cutStep, diffOf, doingOf, isCredential, partialReply, olderThan, planLine, questionText, SANDBOX, secretDirs, shownPath, type Ask, type Harness, type Later, type Turn } from './harness.ts';
+import { CANCELLED, cutStep, diffOf, doingOf, inputLines, isCredential, partialReply, olderThan, planLine, questionText, SANDBOX, secretDirs, shownPath, type Ask, type Harness, type Later, type Turn } from './harness.ts';
 import { sendImage } from './permits.ts';
 import { line } from './plugin.ts';
 import { shellPaths, within } from './rulebook.ts';
@@ -181,7 +181,7 @@ function toolStep(name: string, input: Record<string, unknown>, cwd: string, at:
       return { kind: 'plan', title: 'Plan', detail: todos.map((t) => planLine(t.status, String(t.content ?? ''))).join('\n'), at };
     }
     default:
-      return { kind: 'tool', title: name.replace(/^mcp__(.+?)__(.+)$/, '$2 ($1)'), detail: Object.entries(input).map(([key, value]) => `${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`).join('\n'), at };
+      return { kind: 'tool', title: name.replace(/^mcp__(.+?)__(.+)$/, '$2 ($1)'), detail: inputLines(input), at };
   }
 }
 
