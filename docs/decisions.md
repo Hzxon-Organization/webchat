@@ -4066,3 +4066,19 @@ the database for those ids. A server started on another database deletes the fil
 does not name at its first sweep. A file whose row goes between the last check and the answer stays
 until the first sweep after 10 minutes. Instead of: the checks alone, which leave that file and any
 from before this fix forever; the sweep alone, which keeps a deleted file's bytes for 10 minutes.
+
+### D-278: Markdown and `diff` take time in proportion to the text
+
+Status: Accepted 2026-12-25 in #730.
+
+`Markdown` reads a table's rule cell by cell and wants one for each cell of the header. A text draws
+at most 10,000 table cells, and the rows past them show as typed. A code, bold, italic or struck span
+and a link's address end after 500 characters, a link's label holds no `[`, and at most 9 ticks open
+code. `diff` builds a table of at most 1,000,000 cells: past that, all between the first and the last
+change shows as removed, then added. Why: a doc section of 4,500 characters held a teammate's tab for
+10 seconds, the 65,536 a comment on a pull request may hold took Node 7 seconds, and `diff` took 600
+MB (K-136). Now the worst text of that length takes Node 41 ms. Cost: a longer span shows as typed,
+a rule with another number of cells makes no table, and a page of many such texts still adds up
+(K-180). Instead of: showing a whole text past a set length as typed, which a long pull request body
+would reach; a limit for each table, which many small tables pass; a `diff` in linear space, which
+still takes the time.
