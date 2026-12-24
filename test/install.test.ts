@@ -9,40 +9,55 @@ import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { gzipSync } from 'node:zlib';
 import { beforeEach, test } from 'node:test';
+import { newPairingCode } from '../shared/e2ee.ts';
+import { AGENT_RELEASES } from '../shared/types.ts';
+import './fakeBrowser.ts';
 
+const agentDialog = '../client/src/components/AgentDialog.tsx';
+const { installLine } = await import(agentDialog);
+
+const code = newPairingCode();
 const name = `webchat-agent-${process.platform}-${process.arch}.gz`;
-const program = '#!/bin/sh\nif [ "$1" = --version ]; then echo 9.9.9; else echo "handed over: $*"; echo "parent: $(ps -o args= -p $PPID)"; fi\n';
+const record = 'ps -axww -o args= >> "$HOME/seen"';
+const program = `#!/bin/sh\nif [ "$1" = --version ]; then echo 9.9.9; else ${record}; echo "handed over: $* with $WEBCHAT_PAIRING"; fi\n`;
 let release: string;
 let home: string;
+let bin: string;
 
-async function install() {
-  const script = (await fs.readFile('agent/install.sh', 'utf8')).replaceAll('@BASE@', pathToFileURL(release).href);
-  await fs.writeFile(path.join(release, 'install.sh'), script);
-  return promisify(execFile)('sh', [path.join(release, 'install.sh'), 'the-code'], { env: { PATH: process.env.PATH, HOME: home } });
+function install() {
+  const line = installLine('9.9.9', `https://chat.example#${code}`).replace(`${AGENT_RELEASES}/v9.9.9`, pathToFileURL(release).href);
+  const terminal = promisify(execFile)('bash', { env: { PATH: `${bin}:${process.env.PATH}`, HOME: home } });
+  terminal.child.stdin!.end(line);
+  return terminal;
 }
 
 beforeEach(async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-install-'));
   release = path.join(root, 'release');
   home = path.join(root, 'home');
-  await fs.mkdir(release);
+  bin = path.join(root, 'bin');
+  for (const dir of [release, home, bin]) await fs.mkdir(dir);
   const packed = gzipSync(program);
   await fs.writeFile(path.join(release, name), packed);
   await fs.writeFile(path.join(release, `${name}.sha256`), `${createHash('sha256').update(packed).digest('hex')}  ${name}\n`);
+  await fs.writeFile(path.join(release, 'install.sh'), (await fs.readFile('agent/install.sh', 'utf8')).replaceAll('@BASE@', pathToFileURL(release).href));
+  await fs.writeFile(path.join(bin, 'curl'), `#!/bin/sh\n${record}\nPATH='${process.env.PATH}' exec curl "$@"\n`, { mode: 0o755 });
 });
 
-test('the installer puts the checked file on the laptop and hands over to setup', async () => {
+test('the Connect dialog’s line puts the checked file on the laptop and hands the code over to setup', async () => {
   const { stdout } = await install();
   assert.match(stdout, /Installed webchat-agent 9\.9\.9/);
-  assert.match(stdout, /handed over: setup the-code/);
+  assert.ok(stdout.includes(`handed over: setup with https://chat.example#${code}`), stdout);
   assert.equal(await fs.readFile(path.join(home, '.local/bin/webchat-agent'), 'utf8'), program);
+  assert.deepEqual(await fs.readdir(path.join(home, '.local/bin')), ['webchat-agent']);
 });
 
-test('the installer ends before setup runs, so no process of it lists the pairing code', async () => {
-  const { stdout } = await install();
-  assert.match(stdout, /^parent: /m);
-  assert.doesNotMatch(stdout, /^parent: .*the-code/m);
-  assert.deepEqual(await fs.readdir(path.join(home, '.local/bin')), ['webchat-agent']);
+test('no process lists the pairing code in its arguments while the line installs (D-280)', async () => {
+  await install();
+  const seen = (await fs.readFile(path.join(home, 'seen'), 'utf8')).split('\n');
+  assert.equal(seen.filter((args) => args.includes(`${bin}/curl`)).length, 3, 'it looked during each download');
+  assert.equal(seen.filter((args) => args.includes(`${home}/.local/bin/webchat-agent setup`)).length, 1, 'and once setup ran');
+  assert.deepEqual(seen.filter((args) => args.includes(code)), []);
 });
 
 test('the installer installs nothing when a byte changed', async () => {

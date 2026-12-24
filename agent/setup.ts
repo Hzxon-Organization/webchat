@@ -314,7 +314,7 @@ const inherit = (cmd: string, args: string[]) =>
   );
 
 /**
- * Asks on the terminal, not on stdin: the line runs under `curl … | sh`, where stdin is the script.
+ * Asks on the terminal, not on stdin: the line runs under `… | sh`, where stdin is the script.
  * Returns the line typed.
  */
 export async function askLine(question: string) {
@@ -368,7 +368,8 @@ async function openSudo() {
   return () => clearInterval(keep);
 }
 
-export async function setup(pasted: string | undefined, { home, program, ask = askLine, layout = defaultLayout() }: Options) {
+export async function setup(pasted = process.env.WEBCHAT_PAIRING, { home, program, ask = askLine, layout = defaultLayout() }: Options) {
+  delete process.env.WEBCHAT_PAIRING;
   if (roomThere(layout)) throw new Error(`${ROOM_GONE} Nothing was changed.`);
   if (!program) throw new Error('Setup installs the webchat-agent file that a release ships. Run the line in WebChat’s Connect dialog.');
   const server = pasted ? readPairing(pasted, '').server : (await readAccount(home))?.server;

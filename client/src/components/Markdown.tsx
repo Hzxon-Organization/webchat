@@ -4,14 +4,18 @@ import { DiffTable } from '../ui/DiffTable';
 import { linkify } from './format';
 import { CopyIcon } from './icons';
 
-const LIST_ITEM = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
-const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+// Without the s flag a dot stops at U+2028 and U+2029, and \s+(.*)$ then backtracks over a run of
+// spaces before one in quadratic time.
+const LIST_ITEM = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/s;
+const TASK = /^\[([ xX])\]\s+(.*)$/s;
+const RULE_CELL = /^:?-+:?$/;
 const FENCE = /^\s*(```|~~~)/;
 const HEADING = /^(#{1,6})\s+(.*)/s;
 const RULE = /^\s*([-*_])(\s*\1){2,}\s*$/;
 const QUOTE = /^\s*>/;
 const BOLD_LINE = /^\*\*[^*\n]+\*\*:?$/;
 const MAX_DEPTH = 20;
+const MAX_CELLS = 10_000;
 const BLOCK_MARK = /^[\u0001\u0002]$/;
 const MARKS = /([\u0001-\u0003])/;
 
@@ -25,6 +29,11 @@ const cells = (row: string) =>
     .replace(/\|$/, '')
     .split('|')
     .map((cell) => cell.trim());
+
+const tableRule = (row: string, width: number) => {
+  const rule = cells(row);
+  return rule.length === width && rule.every((cell) => RULE_CELL.test(cell));
+};
 
 const ShowUrls = createContext(false);
 
@@ -52,7 +61,12 @@ function Link({ url, children }: { url: string; children: ReactNode }) {
   );
 }
 
-const Blocks = ({ text }: { text: string }) => blocks(text.replace(/\r\n?/g, '\n').split('\n'));
+let cellsLeft = 0;
+
+const Blocks = ({ text }: { text: string }) => {
+  cellsLeft = MAX_CELLS;
+  return blocks(text.replace(/\r\n?/g, '\n').split('\n'));
+};
 
 class AsTyped extends Component<{ text: string; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -123,11 +137,11 @@ function blocks(lines: string[], level = 0): ReactNode[] {
       const [list, next] = listAt(lines, i, key, level);
       out.push(list);
       i = next;
-    } else if (line.includes('|') && TABLE_RULE.test(lines[i + 1] ?? '')) {
+    } else if (line.includes('|') && tableRule(lines[i + 1] ?? '', cells(line).length)) {
       const head = cells(line);
       const rows: string[][] = [];
       i += 2;
-      while (i < lines.length && lines[i]!.includes('|')) rows.push(cells(lines[i++]!));
+      while (i < lines.length && lines[i]!.includes('|') && (cellsLeft -= head.length) >= 0) rows.push(cells(lines[i++]!));
       out.push(
         <div key={key} className="markdown-table">
           <table>
@@ -188,7 +202,7 @@ function listAt(lines: string[], start: number, key: number, level: number): [Re
     i++;
   }
   const rendered = items.map((item, n) => {
-    const task = /^\[([ xX])\]\s+(.*)$/.exec(item.text);
+    const task = TASK.exec(item.text);
     const depth = Math.min(...item.children.map((c) => c.length - c.trimStart().length));
     return (
       <li key={n} className={task ? 'task' : undefined}>
@@ -214,7 +228,7 @@ function listAt(lines: string[], start: number, key: number, level: number): [Re
   return [list, i];
 }
 
-const INLINE = /(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)|\[([^\]\n]+)\]\(([^)\s]+)\)|\*\*(?=\S)([\s\S]*?\S)\*\*|\*(?=\S)([\s\S]*?\S)\*|~~(?=\S)([\s\S]*?\S)~~/g;
+const INLINE = /(`{1,9})([^`]|[^`][\s\S]{0,500}?[^`])\1(?!`)|\[([^\][\n]+)\]\(([^)\s]{1,500})\)|\*\*(?=\S)([\s\S]{0,500}?\S)\*\*|\*(?=\S)([\s\S]{0,500}?\S)\*|~~(?=\S)([\s\S]{0,500}?\S)~~/g;
 const SAFE_URL = /^(https?:|mailto:)/i;
 
 function inline(text: string): ReactNode[] {

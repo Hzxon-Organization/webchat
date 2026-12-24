@@ -26,8 +26,8 @@ import styles from './Agents.module.css';
 const desktop = window.webchatDesktop;
 const STEPS = [desktop ? 'Pair' : 'Install', 'Approve', 'Done'];
 
-const installLine = (release: string, pasted: string) =>
-  `curl -fsSL ${AGENT_RELEASES}/v${release}/install.sh | sh -s -- '${pasted}'`;
+export const installLine = (release: string, pasted: string) =>
+  `echo 'set -- "${pasted}"; eval "$(curl -fsSL ${AGENT_RELEASES}/v${release}/install.sh)"' | sh`;
 
 export function AgentDialog({ onClose }: { onClose: () => void }) {
   const projects = useAppState((s) => s.projects);

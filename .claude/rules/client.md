@@ -134,6 +134,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - A 401 on a check-in or first load ends the browser's push subscription (D-072).
 - Every change the page makes to its chats or projects must go through the counted store actions, or a late check-in answer undoes it (D-069).
 - `request` aborts when the answer has not started after 60 seconds (D-077).
+- An id that is text goes into an address in `api.ts` through `encodeURIComponent`: one from a sealed message can hold `../`, which `fetch` resolves into another request (K-144).
 - A reply quotes the id, sender and at most 160 characters; show the loaded original over the copy (D-029).
 - A reaction is a `reaction` message; the newest per person and message wins, empty emoji removes it; it never counts as unread, reorders chats or sets the preview (D-030).
 - A quote stands for the message at its id only when sender and text match; a reaction signs its target's sender and client id and shows only on a match (D-109).
@@ -175,6 +176,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - A pairing's `replaces` counts only when it names one of the owner's own agents, and `replaceAgent` removes that agent only after the new one checked in; the approval says its conversations are deleted (D-236).
 - A box for a message never has `maxLength` and never slices what was typed: it keeps the text, shows `tooLong` and sends nothing until it fits (D-223).
 - Markdown reads the characters U+0001 to U+0003 as a card change's marks; only `changeMarks` writes them, and it drops any the texts hold first (R-108).
+- `Markdown` and `diff` take time in proportion to their text, whoever wrote it: no pattern has two repeats that can match the same characters before a part that can fail, a table's rows count against the text's `MAX_CELLS`, every span in `INLINE` has an end, and `diff` builds no table past its `MAX_CELLS` (D-278).
 - A grid of sessions changes only through `showGrid` and the actions that call it, and `agentThread` is always its focused pane's session; a question's number keys go only to the focused pane, through `PaneFocus` (D-258).
 - A message or prompt box takes "/" from the page only through `useSlashFocus` in `viewport.ts`: on a computer, with focus outside a field or dialog, and in an agent box only for the focused pane (D-262, D-258).
 - Tabs live only in the desktop app. A tab holds what `tabKey` in `tabs.ts` names, a team, a session or the Ask your agent form, never a chat; every move between panes goes through `showRoute` in `Tabs.tsx`, which the tabs and the address share (D-241).

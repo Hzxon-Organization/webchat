@@ -109,48 +109,6 @@ Done when tests show that a direct chat with a third member, or a channel with s
 team, neither gets a new key from a page nor opens one, and docs/security.md and D-020 say what is
 left.
 
-### K-136: Crafted Markdown freezes the page
-
-Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository. Measured in
-Node, not yet in a browser.
-
-Why: `TABLE_RULE` in `client/src/components/Markdown.tsx` backtracks in cubic time on a line that
-almost matches. 3,000 characters took 5.6 seconds, so a doc section of 8,000 takes minutes. A table
-has no cell limit either: every row is padded to the header's cells, so 4,500 characters made 2.25
-million cells. `LIST_ITEM` and `INLINE` are quadratic. `diff` in `client/src/diff.ts` builds the
-whole LCS table: a 10,000-line section edited at both ends takes about 600 MB.
-
-The text comes from a teammate's doc section or card, an agent's answer or session steps, and anyone
-on GitHub who comments on a pull request in a linked public repository: `PullDetails` renders a pull
-request's body and comments uncut. Whoever opens it gets a frozen tab, which the error boundary
-cannot catch, and the text stays.
-
-Scope: check the delimiter row cell by cell, with the header's number of cells. Cap a table's cells.
-Render text past a set length as plain text. Bound `diff`'s table.
-
-Done when a test renders each crafted input above in under 200 ms, and a normal table still renders
-as a table.
-
-### K-137: The install line shows the pairing code to other accounts on the machine
-
-Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository.
-
-Why: the Connect dialog's line is `curl … | sh -s -- '<address>#<code>'` (`installLine` in
-`client/src/components/AgentDialog.tsx`). The `sh` process keeps the code in its arguments while
-`agent/install.sh` downloads the program and its checksum, unpacks it and runs it. `ps` shows other
-accounts' arguments on macOS, and so does `/proc` on Linux. On a shared machine, such as a lab
-computer or a university server, another account reads the code and files its own half of the
-pairing first. The server keeps the first half (D-093), so the owner's dialog offers Approve for
-that account's keys. Once approved, it is their agent, with every chosen team's keys.
-`agent/index.ts` hides the code with `process.title` for this very reason, but only after the
-`exec`.
-
-Scope: pass the code in the environment, as the desktop app does with `WEBCHAT_PAIRING` (D-168), or
-have setup ask for it on `/dev/tty`. Setup and the dialog could also show a short fingerprint of the
-agent's keys before Approve.
-
-Done when the code appears in no process's arguments during install, and a test checks the line.
-
 ### K-138: An unsigned urgent flag still rings
 
 Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository.
@@ -192,40 +150,6 @@ subscription.
 Done when a test shows the service worker refuses another origin, and docs/hosting.md says where the
 keys live.
 
-### K-143: A failed clone can delete a folder the agent did not make
-
-Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository. A race, not
-run.
-
-Why: `clone` in `agent/plugin.ts` checks that the folder does not exist, then waits for the
-keyholder's fetch, which takes minutes for a large repository. Only then does `LocalBench.clone` in
-`agent/bench.ts` run `git init` in it, and on any error it removes the folder with
-`fs.rm(dir, { recursive: true, force: true })`. A folder made in between is taken over and then
-deleted with everything in it. The owner, their editor or a second clone can make it: `cloning` is
-keyed by `owner/name`, so clones of `a/x` and `b/x` into one parent run at once.
-
-Scope: make the folder with a plain `mkdir` just before `git init`, and remove only a folder this
-call made. Or clone into a temporary sibling folder and rename it into place.
-
-Done when a test that makes the folder during the fetch keeps the folder and its files.
-
-### K-144: A draft's section id reaches request paths unchecked
-
-Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository.
-
-Why: `readDraft` in `shared/e2ee.ts` checks `replaces.section` only as a string of at most 64
-characters, never against `SECTION_ID`. `rewriteCard` in `client/src/docs.ts` posts to
-`/docs/<doc>/sections/<section>/lock` before it looks the card up, and `client/src/api.ts` does not
-encode path parts. So a proposal whose section is `../../../conversations/12/leave?` turns the
-owner's **Add all** on the board into `POST /api/conversations/12/leave`, under the owner's session.
-It needs the agent's keys, which docs/security.md says any program of the owner can read.
-
-Scope: in `readDraft`, check `replaces.section` against `SECTION_ID` and `replaces.doc` against a
-doc id's shape. In `addDraft`, skip a section that is not a loaded card. Encode path parameters in
-`client/src/api.ts`.
-
-Done when a test shows that `readDraft` refuses such a section.
-
 ### K-145: D-088 and two workflows disagree with the code
 
 Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository.
@@ -242,26 +166,6 @@ the permissions it uses. The audit found:
 Scope: fix D-088's wording, and narrow both workflows' permissions where each job allows it.
 
 Done when D-088 matches the code, and each job asks only for what it uses.
-
-### K-164: Codex's commands, searches, tools and thinking never show as steps
-
-Status: Ready. Found on 2026-12-24 while comparing the harness adapters with T3 Code's. Measured
-with a fake `codex` that sent one item of each kind: only the edit showed.
-
-Why: `note()` in `agent/codex.ts` makes steps only of `turn/plan/updated` and of `fileChange` items.
-Codex also reports `commandExecution`, `mcpToolCall`, `webSearch` and `reasoning` items, and the
-adapter drops them. It never sends `about.doing` either, so the working line does not name the
-command that runs, as it does for Claude Code and ACP agents (D-222). In own setup a command may run
-on the owner's machine without a question, and the session does not show it.
-
-Scope: map each item to the step kind Claude Code's steps use: a command with its output, a tool, a
-search and thinking. Send a command's step when it completes, and name it in `about.doing` from
-`item/started` until then. A turn starts and ends by sending `about.doing` empty. The item names
-were read from the schema that `codex app-server generate-json-schema` of Codex 0.179.0 writes;
-check the fields there, and with a real turn.
-
-Done when a test whose fake sends each item shows each step and the running command, and a real
-Codex turn that runs a command shows it with its output.
 
 ### K-165: Codex's questions from MCP servers are refused unseen
 
@@ -772,6 +676,85 @@ Scope: `createConversation`, `addGroupMembers`, `createProject`, `addProjectMemb
 refuse a deleted one, as `approvePairing` does.
 
 Done when a test shows that after a deletion commits, none of these writes a row for that account.
+
+### K-180: A page of many crafted texts still adds up
+
+Status: Idea. Found on 2026-12-25 while fixing K-136 (#730).
+
+Why: D-278 bounds what one text costs, and a page shows many. A doc of 10 sections that each draw
+10,000 table cells took Chrome 571 ms to show, with one task of 124 ms, and a doc has no limit on
+sections. `PullDetails` shows a pull request's body and its last 50 comments, each up to 65,536
+characters from anyone on GitHub. The worst such text takes Node 35 ms, before a browser lays it out.
+
+Scope: count table cells and inline spans for the page, not for each text, or draw only the texts
+near the screen. Cut a pull request's body and comments to a set length.
+
+Done when a doc of 100 such sections and a pull request of 50 such comments each show with no task
+longer than 200 ms.
+
+### K-181: A chat test fails when the clock's digits spell its secret
+
+Status: Idea. Found on 2026-12-25 in a full `npm test` run of #736, and reproduced on main at 4158d62b.
+
+Why: "messages are stored and relayed only as ciphertext" in `test/chat.test.ts` sends a text with
+the code 4417, then checks that `4417` is nowhere in the stored rows. The rows hold times in
+milliseconds, so a run at 1798144170 seconds finds it there. The tests after it need what it sets
+up, so 28 fail and none names the cause. One time in about 1,400 holds the digits, and a CI run that
+meets one sends its pull request out of the merge queue.
+
+Scope: that test. Search for a text no number can hold, such as the sentence itself.
+
+Done when `test/chat.test.ts` passes with the clock set to 1798144170000.
+
+### K-183: The test of two clones at once saw the repository cloned twice
+
+Status: Idea. Found on 2026-12-25 in a full `npm test` on a laptop, while finishing K-136 (#730). Not
+investigated.
+
+Why: `two clones of one repository at once clone it once (AG8)` in `test/keyholderFixes.test.ts`
+asks for two clones of `acme/app` at once and expects one. It failed in one of four full runs, and
+the next full run on the same code passed. Run alone, it passed three times out of three. #730
+changes no agent code. The failure, with the temporary folder cut to `…`:
+
+```
+✖ two clones of one repository at once clone it once (AG8) (16.1845ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+    [
+      '…/plugin-9cBW7t/acme/app',
+  +   '…/plugin-9cBW7t/acme/app'
+    ]
+      at TestContext.<anonymous> (test/keyholderFixes.test.ts:223:10)
+```
+
+If the agent's code is at fault, two requests that arrive together can clone into one folder twice.
+If the test is at fault, it fails runs at random and hides real failures.
+
+Scope: find which one it is, then fix that one. The test's `checkout` stand-in always answers that no
+folder exists, even after the first clone. So log the order of both requests' steps in a failing run,
+from the check for a folder to the end of the clone. The code is at fault if the second request
+starts its clone before the first one ends. The test is at fault if the second starts after it, and
+a `checkout` that finds the first clone's folder makes the failure go away.
+
+Done when the cause is written down with such a run, and the test passes 200 times in a row while the
+rest of the suite runs beside it.
+
+### K-184: A Codex session shows edits that were never made, and a subagent's words as its own
+
+Status: Idea. Found on 2026-12-25 while building K-164 (#739), and reproduced with the stand-in
+`codex` of `test/fakes.ts`. Neither was seen with a real Codex.
+
+Why: `note()` in `agent/codex.ts` leaves out two fields that Codex sends. A `fileChange` item ends
+with a `status`, and one that is `declined` or `failed` still shows "Edited sum.js" with its diff,
+even right after the owner denied it. And a subagent's items come on the same connection under their
+own `threadId`: its message shows as the text the session is writing, and its token count as the
+session's context. For Claude Code, only a subagent's commands, edits and tools show (D-248).
+
+Scope: an edit's step needs the status `completed`. The text, the last message and the context come
+only from the session's own thread.
+
+Done when a test whose fake ends an edit as `declined` and as `failed` shows neither, and one whose
+fake sends a subagent's message and token count shows neither.
 
 ## Open questions
 

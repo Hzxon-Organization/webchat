@@ -510,6 +510,7 @@ export function readRun(raw: Record<string, unknown> | undefined): RunDTO | unde
 }
 
 const SECTION_ID = /^[A-Za-z0-9_-]{11}$/;
+const DOC_ID = /^[A-Za-z0-9_-]{22}$/;
 
 const readCode = (raw: unknown) => (typeof raw === 'string' && SESSION_CODE.test(raw) ? { code: raw } : {});
 
@@ -675,7 +676,7 @@ function readDraft(raw: Record<string, unknown> | undefined): CardDraftDTO | und
   if (!replaces) return draft;
   const card = typeof replaces.card === 'string' && CARD_ID.test(replaces.card) ? replaces.card : undefined;
   const [doc, section, seen] = [short(replaces.doc, 64), short(replaces.section, 64), short(replaces.seen, 64)];
-  return card && doc && section && seen ? { ...draft, replaces: { card, doc, section, seen } } : undefined;
+  return card && doc && DOC_ID.test(doc) && section && SECTION_ID.test(section) && seen ? { ...draft, replaces: { card, doc, section, seen } } : undefined;
 }
 
 function readHiddenModels(raw: unknown): Record<string, string[]> | undefined {

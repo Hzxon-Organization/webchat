@@ -46,7 +46,8 @@ docs/decisions.md that explains it.
 - The server counts an agent online for 2 minutes after a check-in, a person for 1, in `toUserDTO` and the fingerprint alike (R-066).
 - Setup makes no account or group, runs nothing as root or with `sudo`, and asks for no password. It installs only a missing harness, with that harness's own installer (D-155, D-166).
 - Setup installs no `gh` and signs nobody in: it checks the owner's own `git` and `gh` and says what to run (D-167).
-- Setup changes nothing before its one question, asked on `/dev/tty` because stdin is the `curl … | sh` script (D-155).
+- Setup changes nothing before its one question, asked on `/dev/tty` because stdin is the script piped into `sh` (D-155).
+- No process of the install line holds the pairing code in its arguments. `installLine` in the Connect dialog hands it to `install.sh` as `$1` through stdin, never otherwise: the page on `main` names the last release, whose script is already published (D-280).
 - Setup never changes a security setting; it prints the fix (D-155).
 - Setup pairs before it installs anything, since a pairing code lapses after 10 minutes (R-066).
 - Every value in a systemd unit or launchd plist goes through `systemdUnit` or `launchdPlist`, which escape it (R-066).
