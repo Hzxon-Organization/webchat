@@ -432,6 +432,23 @@ two follow when Codex turns them on, and `questions` should fit the second as it
 Done when a real MCP server's question reaches the owner and their answer reaches the server, a
 decline works, and a request WebChat cannot show leaves a line in the session.
 
+### K-168: A run that pauses by itself is listed under Done
+
+Status: Ready. Found on 2026-12-24 while building K-166. Start once #708 (K-166) is on main.
+
+Why: `threadGroup` in `client/src/agents.ts` puts a `paused` run with the answers and drafts in Done
+(D-247). That was fine while only the owner's Stop paused a run. Since K-166 a run also pauses by
+itself, when its form is still wrong after two reminders, and then waits for the owner's reply. It
+looks finished, so the owner may miss it until the pause ends after 7 days (D-136).
+
+Scope: `paused` goes in the `waiting` group, at the top of Done with the warning icon, after a Stop
+too, since both wait for the owner's word. Its label is "Stopped" today, which is wrong for a run
+nobody stopped: pick one that fits both. The test of the groups in `test/agents.test.ts` and D-247
+change with it.
+
+Done when a run that paused by itself, and one the owner stopped, show at the top of Done with the
+warning icon, and settling one still moves it to Settled.
+
 ### R-129: An agent sends its owner images during a turn
 
 Status: Ready. Proposed 2026-12-24, and checked against main that day. Start once #708 (K-166) is on main, since both change `acp.ts`, `answer.ts`, `bench.ts`, `claude.ts`, `harness.ts` and `room.ts` in `agent/`.
