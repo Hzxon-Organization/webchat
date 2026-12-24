@@ -8,6 +8,8 @@ import { after, before, describe, test } from 'node:test';
 import { AgentClient } from '../agent/client.ts';
 import type { WebChatApp } from '../server/app.ts';
 import { loadConfig } from '../server/config.ts';
+import { createRings, watchWrites } from '../server/rings.ts';
+import type { Sql } from '../server/sql.ts';
 import { createTestApp } from './database.ts';
 
 const KDF_ROUNDS = 1000;
@@ -158,4 +160,31 @@ describe('rings over Server-Sent Events (R-095, D-201)', () => {
     await Promise.all(streams.map((s) => s.ended));
     assert.equal((await open(alice)).status, 503, 'a stopping server takes no new stream');
   });
+});
+
+test('a sent message rings at once, while check-ins and the write that counts its rate limit wait their turn (D-272)', async () => {
+  let stamp = 'a';
+  const rang: number[] = [];
+  const rings = createRings(async () => stamp, { error: assert.fail });
+  const query = async <T>() => [] as T[];
+  const sql = watchWrites({ query, transaction: (work) => work({ query }), close: async () => {} } satisfies Sql, rings.notify);
+  const res = { on() {}, writeHead() {}, end() {}, write: (frame: string) => frame.includes('ring') && rang.push(performance.now()) };
+  try {
+    await rings.open(1, res as unknown as Parameters<typeof rings.open>[1]);
+    await sql.query('INSERT INTO webchat.rate_limits AS r (key) VALUES ($1)');
+    await sleep(20);
+    stamp = 'b';
+    const sent = performance.now();
+    await sql.transaction(async () => {});
+    await until(() => rang.length === 1);
+    assert.ok(rang[0]! - sent < 100, `the message rang after ${Math.round(rang[0]! - sent)} ms`);
+
+    stamp = 'c';
+    await sql.query('UPDATE webchat.users SET last_active_at = $2, attentive_until = $3 WHERE id = $1');
+    await sleep(100);
+    assert.equal(rang.length, 1, 'a check-in waits out the pause, so many of them cost one round');
+    await until(() => rang.length === 2);
+  } finally {
+    rings.close();
+  }
 });

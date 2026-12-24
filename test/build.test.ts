@@ -64,6 +64,56 @@ describe('The reload after a deploy in client/src/build.ts (D-040)', () => {
   });
 });
 
+describe('A page the service worker served from the device (D-273)', () => {
+  const [cachedName, clientBuildAgain] = ['shell-A', `${clientBuild}?cached`];
+  const kept = new Map<string, string>();
+  const reloads: string[] = [];
+  let served = page('A');
+  let asked = 0;
+  let respond: (build: string) => void;
+
+  const load = async (query: string) => {
+    [reloads.length, asked] = [0, 0];
+    Object.assign(globalThis, {
+      fetch: async () => (asked++, new Response(served)),
+      caches: {
+        match: async () => kept.has(cachedName) ? new Response(kept.get(cachedName)) : undefined,
+        keys: async () => [...kept.keys()],
+        delete: async (name: string) => kept.delete(name),
+      },
+      location: { replace: (url: string) => reloads.push(url) },
+    });
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { serviceWorker: { controller: {}, getRegistration: async () => undefined } } });
+    const { noteBuild } = await import(`${clientBuildAgain}${query}`);
+    respond = (build: string) => noteBuild(new Response(null, { headers: { 'x-webchat-build': build } }));
+  };
+
+  test('checks at its first answer whether a deploy replaced it, and stays when none did', async () => {
+    await load('1');
+    respond('deploy-1');
+    respond('deploy-1');
+    await settle();
+    assert.deepEqual([asked, reloads], [1, []]);
+  });
+
+  test('reloads into the new files the worker holds by then', async () => {
+    served = page('B');
+    kept.set(cachedName, page('B'));
+    await load('2');
+    respond('deploy-2');
+    await settle();
+    assert.deepEqual([reloads, kept.size], [['/'], 1]);
+  });
+
+  test('drops the old files first when the worker still holds them, so the reload never shows the old page again', async () => {
+    kept.set(cachedName, page('A'));
+    await load('3');
+    respond('deploy-2');
+    await settle();
+    assert.deepEqual([reloads, kept.size], [['/'], 0]);
+  });
+});
+
 describe("The build name of a server without one in its settings (D-040)", () => {
   test('changes when only the service worker changes, so tabs update it (K-36)', () => {
     const clientDir = fs.mkdtempSync(path.join(os.tmpdir(), 'webchat-build-'));

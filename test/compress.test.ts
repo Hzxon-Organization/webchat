@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import zlib from 'node:zlib';
+import { AgentClient } from '../agent/client.ts';
 import type { WebChatApp } from '../server/app.ts';
 import { loadConfig } from '../server/config.ts';
 import { createTestApp } from './database.ts';
@@ -21,9 +22,9 @@ describe('the built client is sent compressed (D-180)', () => {
   let port: number;
 
   /** Node's own client, because fetch decodes the body and hides its size on the wire. */
-  const get = (file: string, acceptEncoding?: string) =>
+  const get = (file: string, acceptEncoding?: string, cookie = '') =>
     new Promise<{ headers: http.IncomingHttpHeaders; body: Buffer }>((resolve, reject) => {
-      const headers = acceptEncoding ? { 'accept-encoding': acceptEncoding } : {};
+      const headers = { cookie, ...(acceptEncoding && { 'accept-encoding': acceptEncoding }) };
       http.get({ host: '127.0.0.1', port, path: file, headers }, (res) => {
         const chunks: Buffer[] = [];
         res.on('data', (chunk: Buffer) => chunks.push(chunk));
@@ -71,5 +72,22 @@ describe('the built client is sent compressed (D-180)', () => {
     assert.equal(headers['cache-control'], 'public, max-age=31536000, immutable');
     assert.match(headers.vary ?? '', /Accept-Encoding/);
     assert.equal(body.toString(), script);
+  });
+
+  test('a browser gets a large API answer in brotli, an agent and a short answer stay plain (D-272)', async () => {
+    const account = { server: `http://127.0.0.1:${port}`, password: 'a good long password', kdfIterations: 1000 };
+    const people = await Promise.all(
+      Array.from({ length: 6 }, (_, i) => AgentClient.signUp(path.join(temp, `${i}.json`), { ...account, username: `person${i}` }, `Person ${i}`, instance.inviteCode)),
+    );
+    const { cookie } = people[0]!.api;
+    const plain = await get('/api/bootstrap', undefined, cookie);
+    assert.equal(plain.headers['content-encoding'], undefined);
+    const small = await get('/api/bootstrap', 'gzip, deflate, br, zstd', cookie);
+    assert.equal(small.headers['content-encoding'], 'br');
+    assert.match(small.headers['content-type'] ?? '', /^application\/json/);
+    assert.match(small.headers.vary ?? '', /Accept-Encoding/);
+    assert.ok(small.body.length < plain.body.length * 0.8);
+    assert.deepEqual(JSON.parse(zlib.brotliDecompressSync(small.body).toString()).users.length, 5);
+    assert.equal((await get('/api/config', 'br')).headers['content-encoding'], undefined);
   });
 });

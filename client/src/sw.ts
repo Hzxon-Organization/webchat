@@ -14,12 +14,48 @@ interface PushSubscriptionChangeEvent extends ExtendableEvent {
   readonly oldSubscription: PushSubscription | null;
 }
 
-self.addEventListener('install', () => {
-  void self.skipWaiting();
+interface RoutedInstallEvent extends ExtendableEvent {
+  addRoutes?(rule: { condition: { urlPattern: string }; source: 'network' }): Promise<void>;
+}
+
+declare const SHELL: { name: string; files: string[] };
+// `vite.sw.config.ts` fills it in. The development server runs this file as it is.
+const shell = typeof SHELL === 'undefined' ? null : SHELL;
+
+const saveShell = async () => {
+  if (shell) await (await caches.open(shell.name)).addAll(shell.files);
+};
+
+self.addEventListener('install', (event: RoutedInstallEvent) => {
+  // A browser starts a stopped worker before each request it might answer. Chromium can be told to skip that.
+  void event.addRoutes?.({ condition: { urlPattern: '/api/*' }, source: 'network' });
+  event.waitUntil(saveShell().catch(() => undefined).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    (async () => {
+      for (const name of (await caches.keys()).slice(0, -2)) await caches.delete(name);
+      await self.clients.claim();
+    })(),
+  );
+});
+
+async function savedPage(event: FetchEvent, cacheName: string): Promise<Response> {
+  const page = await caches.match('/', { cacheName });
+  if (page) return page;
+  event.waitUntil(saveShell().catch(() => undefined));
+  return fetch(event.request);
+}
+
+self.addEventListener('fetch', (event) => {
+  const { method, mode, url } = event.request;
+  const { origin, pathname } = new URL(url);
+  if (!shell || method !== 'GET' || origin !== location.origin) return;
+  if (mode === 'navigate' && pathname === '/') event.respondWith(savedPage(event, shell.name));
+  if (pathname.startsWith('/assets/')) {
+    event.respondWith(caches.match(event.request, { ignoreVary: true }).then((file) => file ?? fetch(event.request)));
+  }
 });
 
 async function windowClients(): Promise<readonly WindowClient[]> {

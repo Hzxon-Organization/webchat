@@ -1,5 +1,5 @@
 import { encryptFile, readLive, readMessage, type MessageContent, type QuotedMessage } from '../../../shared/e2ee';
-import { LIMITS, previewOf, showsEveryPush, type ConversationDTO, type DocDTO, type MessageDTO, type PromptDTO, type PublicKeysDTO, type SendMessageInput, type SyncResponse, type UserDTO, type WorkerToPageMessage } from '../../../shared/types';
+import { LIMITS, previewOf, showsEveryPush, type BootstrapDTO, type ConversationDTO, type DocDTO, type MessageDTO, type PromptDTO, type PublicKeysDTO, type SendMessageInput, type SyncResponse, type UserDTO, type WorkerToPageMessage } from '../../../shared/types';
 import { showUnreadInTab, sound } from '../alerts';
 import { announceAccountChange, api, ApiError, sendAwayBeacon, setTabUser } from '../api';
 import { attention } from '../attention';
@@ -14,7 +14,7 @@ import {
   type ChatMessage,
   type KeyLookup,
 } from '../e2ee/keyring';
-import { keystore, type StoredUnsent } from '../e2ee/keystore';
+import { keystore, type StoredStart, type StoredUnsent } from '../e2ee/keystore';
 import { refreshGithub, startGithub } from '../github';
 import { followRings } from '../rings';
 import {
@@ -65,6 +65,11 @@ const MAX_REACTION_PAGES = 10;
 let onSignedOut: () => void = () => undefined;
 const cleanups: Array<() => void> = [];
 let generation = 0;
+let begin: (() => Promise<void>) | null = null;
+let begun = Promise.resolve();
+let unsavedStart: Omit<StoredStart, 'me'> | null = null;
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+const SAVE_EVERY_MS = 2000;
 
 function lookupFrom(users: UserDTO[]): KeyLookup {
   const byId = new Map(users.map((u) => [u.id, u.keys]));
@@ -117,10 +122,10 @@ export async function syncNow(): Promise<void> {
   inFlight = true;
   clearTimeout(timer);
   try {
+    if (begin) return await begin();
     const since = localEditCount();
     const result = await api.sync({ cursor, stamp, attentive: attention.isAttentive(), tabId, endpoint: pushEndpoint, editing });
-    failures = 0;
-    actions.setConnected(true);
+    onAnswer();
     if (result.changed && !(await applyChanges(result, since))) {
       again = true;
       return;
@@ -151,6 +156,13 @@ export async function syncNow(): Promise<void> {
   }
 }
 
+function onAnswer() {
+  const { activeId } = store.get();
+  if (failures > 0 && activeId !== null) void loadChat(activeId);
+  failures = 0;
+  actions.setConnected(true);
+}
+
 export async function checkKeys(users: UserDTO[]) {
   actions.setKeyWarnings(await keyring.checkKeys(users));
   actions.setVerified(await keyring.verifiedOf(users));
@@ -169,6 +181,12 @@ async function applyChanges(result: Extract<SyncResponse, { changed: true }>, si
 
   const before = store.get();
   if (!actions.applySync(result.users, result.projects, conversations, messages, docs, since)) return false;
+  unsavedStart = { users: result.users, projects: result.projects, conversations: result.conversations, docs: result.docs };
+  saveTimer ??= setTimeout(saveStart, SAVE_EVERY_MS);
+  for (const c of conversations) {
+    const rows = result.messages.filter((m) => m.conversationId === c.id);
+    if (rows.length > 0 && pagedTo.has(c.id) && !agentOf(before, c)) keystore.addHistory(meId, c.id, 1, rows).catch(() => undefined);
+  }
   const fresh = messages.filter((m) => !seen.has(m.id));
   for (const m of fresh) seen.add(m.id);
   for (const message of fresh) if (shouldAlert(message, byId.get(message.conversationId)!)) onIncoming(message);
@@ -214,26 +232,22 @@ export function dismissUrgent(message: ChatMessage) {
     .catch(() => undefined);
 }
 
+async function applyStart(answer: Promise<BootstrapDTO>): Promise<BootstrapDTO | undefined> {
+  const since = localEditCount();
+  const data = await answer;
+  if (await applyChanges({ ...data, changed: true, messages: [], more: false }, since)) return data;
+}
+
 export async function reloadAll() {
-  for (;;) {
-    const since = localEditCount();
-    const data = await api.bootstrap();
-    const applied = await applyChanges(
-      {
-        changed: true,
-        stamp: data.stamp,
-        cursor: data.cursor,
-        users: data.users,
-        projects: data.projects,
-        conversations: data.conversations,
-        messages: [],
-        more: false,
-        docs: data.docs,
-      },
-      since,
-    );
-    if (applied || !running) return;
-  }
+  while (!(await applyStart(api.bootstrap())) && running);
+}
+
+function saveStart() {
+  clearTimeout(saveTimer);
+  saveTimer = undefined;
+  const { me } = store.get();
+  if (me && unsavedStart) keystore.setStart({ me, ...unsavedStart }).catch(() => undefined);
+  unsavedStart = null;
 }
 
 const RECENT_CHATS = 8;
@@ -244,7 +258,10 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
   const run = ++generation;
   teardown();
   onSignedOut = signedOut;
-  const data = await api.bootstrap();
+  const answer = api.bootstrap();
+  answer.catch(() => undefined);
+  const saved = await keystore.getStart().catch(() => undefined);
+  const data = saved && (await keyring.load(saved.me.id)) ? saved : await answer;
   if (run !== generation) return { status: 'stale' };
   setTabUser(data.me.id);
   hasAccount?.();
@@ -261,15 +278,34 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
   actions.bootstrap({ me: data.me, users: data.users, projects: data.projects, conversations, docs, docsSeen });
   const left = handedOver(kept, data.me.id);
   kept = undefined;
-  cursor = left?.cursor ?? data.cursor;
-  alertFloor = cursor;
+  cursor = left?.cursor ?? 0;
   for (const id of left?.seen ?? []) seen.add(id);
-  stamp = left ? '' : data.stamp;
+  let request: Promise<BootstrapDTO> | undefined = answer.then((first) => {
+    if (first.me.id !== data.me.id) throw new ApiError(401, 'Sign in first.');
+    return first;
+  });
+  begun = new Promise((resolve) => {
+    begin = async () => {
+      const asked = request ?? api.bootstrap();
+      request = undefined;
+      const first = await applyStart(asked);
+      onAnswer();
+      again ||= !first;
+      if (!first || run !== generation) return;
+      begin = null;
+      cursor = alertFloor = left?.cursor ?? first.cursor;
+      stamp = left ? '' : first.stamp;
+      actions.setMe(first.me);
+      saveStart();
+      if (!left) void alertMissedUrgent(first.urgent, currentLookup(), run);
+      resolve();
+    };
+  });
   running = true;
 
   const onAway = () => {
     sendAwayBeacon(tabId);
-    window.webchatDesktop?.keep?.(handOver(meId, cursor, seen));
+    if (left || !begin) window.webchatDesktop?.keep?.(handOver(meId, cursor, seen));
   };
   window.addEventListener('pagehide', onAway);
   window.addEventListener('online', syncNow);
@@ -287,6 +323,7 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
     attention.subscribe(() => {
       void syncNow();
       markViewed();
+      if (!attention.isAttentive()) saveStart();
     }),
   );
 
@@ -300,17 +337,35 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
     cleanups.push(() => navigator.serviceWorker.removeEventListener('message', onWorkerMessage));
   }
 
-  void syncPushSubscription()
-    .then(refreshPushState)
-    .then(() => syncNow());
-  if (oldIos) void api.bark().then(actions.setBark, () => undefined);
-  void api.config().then(({ files }) => actions.setFiles(files), () => undefined);
-  cleanups.push(startGithub(() => pushActiveHere));
-  if (!left) void alertMissedUrgent(data.urgent, keysOf, run);
+  void syncNow();
+  const opening = openLinked().catch(() => undefined);
+  void begun.then(async () => {
+    void syncPushSubscription()
+      .then(refreshPushState)
+      .then(() => syncNow());
+    if (oldIos) void api.bark().then(actions.setBark, () => undefined);
+    void api.config().then(({ files }) => actions.setFiles(files), () => undefined);
+    cleanups.push(startGithub(() => pushActiveHere));
 
+    await opening;
+    await openLinked().catch(() => undefined);
+    const chats = agentChats(store.get());
+    if (run === generation) dropGoneHistory();
+    await Promise.all(chats.map((chat) => loadFirst(chat.id).catch(() => undefined)));
+    await restoreUnsent(run);
+    await Promise.all(chats.map((chat) => loadRest(chat.id, run).catch(() => undefined)));
+    const people = Object.values(store.get().conversations).filter((c) => !agentOf(store.get(), c));
+    for (const { id } of people.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, RECENT_CHATS)) {
+      if (run === generation) await loadFirst(id).catch(() => undefined);
+    }
+  });
+  return { status: 'ready' };
+}
+
+async function openLinked() {
   const query = new URLSearchParams(location.search);
   const requested = Number(query.get('chat'));
-  let opening = Promise.resolve();
+  let opening: Promise<void> | undefined;
   if (requested && store.get().conversations[requested]) {
     history.replaceState(null, '', '/');
     opening = openConversation(requested);
@@ -330,18 +385,7 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
     history.replaceState(null, '', '/');
     actions.setAgentsOpen(true, agents || null);
   }
-  void opening.catch(() => undefined).then(async () => {
-    const chats = agentChats(store.get());
-    if (run === generation) dropGoneHistory();
-    await Promise.all(chats.map((chat) => loadFirst(chat.id).catch(() => undefined)));
-    await restoreUnsent(run);
-    await Promise.all(chats.map((chat) => loadRest(chat.id, run).catch(() => undefined)));
-    const people = Object.values(store.get().conversations).filter((c) => !agentOf(store.get(), c));
-    for (const { id } of people.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, RECENT_CHATS)) {
-      if (run === generation) await loadFirst(id).catch(() => undefined);
-    }
-  });
-  return { status: 'ready' };
+  await opening;
 }
 
 window.webchatDesktop?.onLeave?.(async () => {
@@ -388,9 +432,7 @@ async function restoreUnsent(run: number) {
     byChat.set(entry.conversationId, [...(byChat.get(entry.conversationId) ?? []), entry]);
   }
   for (const [conversationId, list] of byChat) {
-    if (!store.get().messages[conversationId]) {
-      await loadOlder(conversationId).catch(() => actions.setHistory(conversationId, [], false));
-    }
+    await loadFirst(conversationId).catch(() => actions.setHistory(conversationId, [], false));
     const conversation = store.get().conversations[conversationId];
     if (run !== generation || !conversation) return;
     const settled = new Set(store.get().messages[conversationId]?.map((m) => m.clientId));
@@ -540,8 +582,9 @@ export async function loadChat(conversationId: number) {
     try {
       await loadFirst(conversationId);
     } catch {
+      const shown = store.get().messages[conversationId]?.length;
       actions.setHistory(conversationId, [], false);
-      actions.addToast({ conversationId: null, title: chatTitle(conversation), body: 'Could not load the messages. Try again.' });
+      if (!shown) actions.addToast({ conversationId: null, title: chatTitle(conversation), body: 'Could not load the messages. Try again.' });
     }
   }
   markViewed();
@@ -550,10 +593,25 @@ export async function loadChat(conversationId: number) {
 const firstPages = new Map<number, Promise<void>>();
 
 export async function loadFirst(conversationId: number) {
-  if (store.get().messages[conversationId]) return;
-  if (!firstPages.has(conversationId)) firstPages.set(conversationId, loadOlder(conversationId).finally(() => firstPages.delete(conversationId)));
+  if (!firstPages.has(conversationId)) {
+    const { messages, historyComplete } = store.get();
+    if (messages[conversationId] && (pagedTo.has(conversationId) || historyComplete[conversationId])) return;
+    const saved = showSaved(conversationId);
+    firstPages.set(conversationId, loadOlder(conversationId).finally(() => saved).finally(() => firstPages.delete(conversationId)));
+  }
   await firstPages.get(conversationId);
 }
+
+async function showSaved(conversationId: number) {
+  const conversation = store.get().conversations[conversationId];
+  if (!conversation || agentOf(store.get(), conversation) || store.get().messages[conversationId]) return;
+  const rows = (await keystore.getHistory(meId, conversationId).catch((): MessageDTO[] => [])).slice(-LIMITS.pageSize);
+  const page = await openAll(rows, conversation);
+  if (!store.get().conversations[conversationId] || store.get().messages[conversationId] || !page.some(isShown)) return;
+  actions.setHistory(conversationId, page, false);
+}
+
+const isShown = (m: ChatMessage) => m.kind !== 'reaction' && m.kind !== 'sync';
 
 function openAll(rows: MessageDTO[], conversation: ChatConversation): Promise<ChatMessage[]> {
   const keysOf = currentLookup();
@@ -568,23 +626,24 @@ export async function loadOlder(conversationId: number, long = false) {
     fetched.delete(conversationId);
   }
   for (let pages = 0; pages < MAX_REACTION_PAGES; pages++) {
-    const before = pagedTo.get(conversationId) ?? store.get().messages[conversationId]?.find((m) => m.id > 0)?.id;
+    const before = pagedTo.get(conversationId);
     let raw: MessageDTO[] = await api.messages(conversationId, before, { long });
+    await begun;
     const arrived = store.get().conversations[conversationId]?.lastMessage?.id ?? 0;
     if (before === undefined && arrived > (raw.at(-1)?.id ?? 0)) raw = await api.messages(conversationId, before, { long });
     if (raw.length > 0) pagedTo.set(conversationId, raw[0]!.id);
     if (agentOf(store.get(), conversation)) {
       const newer = fetched.get(conversationId) ?? [];
       fetched.set(conversationId, [...raw.filter((m) => m.id < (newer[0]?.id ?? Infinity)), ...newer]);
-    }
+    } else if (before === undefined) keystore.addHistory(meId, conversationId, 0, raw).catch(() => undefined);
     const page = await openAll(raw, conversation);
     const complete = raw.length < (long ? LIMITS.longPageSize : LIMITS.pageSize);
-    actions.setHistory(conversationId, page, complete);
-    if (complete || page.some((m) => m.kind !== 'reaction' && m.kind !== 'sync')) return;
+    actions.setHistory(conversationId, page, complete, before === undefined ? raw.at(-1)?.id : 0);
+    if (complete || page.some(isShown)) return;
   }
 }
 
-const dropGoneHistory = () => void keystore.keepHistory(meId, agentChats(store.get()).map((c) => c.id)).catch(() => undefined);
+const dropGoneHistory = () => void keystore.keepHistory(meId, Object.keys(store.get().conversations).map(Number)).catch(() => undefined);
 
 const idsOf = (rows: MessageDTO[]) => JSON.stringify(rows.map((m) => [m.id, m.clientId]));
 
@@ -967,6 +1026,8 @@ function teardown() {
   running = false;
   setTabUser(null);
   clearTimeout(timer);
+  begin = null;
+  unsavedStart = null;
   for (const cleanup of cleanups.splice(0)) cleanup();
   seen.clear();
   unsent.clear();
@@ -974,6 +1035,7 @@ function teardown() {
   pagedTo.clear();
   fetched.clear();
   restLoading.clear();
+  firstPages.clear();
   stepsPagedTo.clear();
   cursor = 0;
   alertFloor = 0;

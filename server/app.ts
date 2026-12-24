@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { createApiRouter } from './api.js';
 import { randomBytes, toBase64Url } from '../shared/e2ee.js';
@@ -31,6 +32,9 @@ export const CONTENT_SECURITY_POLICY = [
   "form-action 'self'",
 ].join('; ');
 
+const COMPRESS_FROM = 1400;
+const FASTEST = { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 1 } };
+
 export interface WebChatApp {
   app: express.Express;
   inviteCode: string;
@@ -60,7 +64,7 @@ export function buildId(config: Pick<Config, 'build' | 'clientDir'>): string | n
 
 export async function createApp(config: Config): Promise<WebChatApp> {
   let rings: Rings | undefined;
-  const sql = watchWrites(await connect(config), () => rings?.notify());
+  const sql = watchWrites(await connect(config), (committed) => rings?.notify(committed));
   const db = await openDb(sql);
   rings = createRings(db.stamp, config.logger);
   const build = buildId(config);
@@ -92,6 +96,15 @@ export async function createApp(config: Config): Promise<WebChatApp> {
       next();
     });
   }
+  app.use('/api', (req, res, next) => {
+    res.json = (body) => {
+      const text = JSON.stringify(body);
+      res.type('json').vary('Accept-Encoding');
+      if (text.length < COMPRESS_FROM || !req.acceptsEncodings('br')) return res.send(text);
+      return res.setHeader('Content-Encoding', 'br').send(zlib.brotliCompressSync(text, FASTEST));
+    };
+    next();
+  });
   // GitHub signs the webhook's exact bytes, so that route gets them unparsed. A pull request's
   // description alone can be 65,536 characters. The JSON parser below leaves a parsed body alone.
   app.use('/api/github/webhook', express.raw({ type: () => true, limit: '1mb' }));

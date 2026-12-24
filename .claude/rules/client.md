@@ -112,6 +112,9 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - Every API request names the account its tab shows in `x-webchat-user`; on `409 account_changed` the tab reloads (D-008).
 - A tab with no push subscription checks in every 3 seconds; a closing tab sends `POST /api/away` (D-007).
 - Reload a tab only when `/assets/` files changed, never while `holdReloadWhile` holds (K-63); a tab in use waits until hidden or idle 30 seconds (D-040).
+- The service worker answers only `/` and `/assets/`, never the API: `vite.sw.config.ts` lists the files, so it builds after the client. The reload in `build.ts` drops saved files that hold the page now shown, or it would load that page forever (D-273).
+- A launch shows the saved chat list before the server answers. Until `begun` resolves, the store may be old: whatever deletes, counts as read or needs the network waits for it (D-273).
+- Save the chat list and a chat's page as the server sent them, never opened, and only through `keystore`, which checks the account in the same transaction (D-273).
 - `holdReloadWhile(check, true)` names a hold for what the device keeps too, such as a chat's draft. It holds off a reload, but not the desktop app giving up a closed window's page, which asks `pageHolds` (D-234).
 - `client/src/viewport.ts` sets `--visible-height`; it runs only while the chat layout shows and leaves a zoomed page alone (D-053).
 - `touch-action` on `html` keeps a touch screen from zooming the page; an element that needs a pinch cannot turn it back on below that (D-053).
@@ -124,7 +127,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - In the desktop app a page starts from what the page before it left (`handOver`): its cursor, and the ids it handled above it, with no fingerprint, so its first check-in brings what came since and it alerts. Only the first start takes it, and only for the same account (D-234).
 - History marks no message as handled (`seen`): one above the floor alerts when a check-in brings it, as after a page the desktop app gave up (D-234).
 - Drafts and unsent messages live in IndexedDB, are removed at sign-out, and a retry keeps the client id (D-051).
-- The device's copy of an agent chat (`history:`) holds rows as the server sent them, never opened text, and has no gap from the chat's start: write it only through `keystore.addHistory`, once every row down to `after` is fetched (D-267).
+- The device's copy of an agent chat (`history:`) holds rows as the server sent them, never opened text, and has no gap from the chat's start: write it only through `keystore.addHistory`, once every row down to `after` is fetched (D-267). A chat with people keeps only its newest page there, and the server's page replaces it (D-273).
 - A tab holds a Web Lock while it keeps unsent messages, and takes over only the messages of tabs with no lock (D-051).
 - A 2xx with an unparseable body is a failed request in `request` (D-056).
 - A chat's sends go through `keyedQueue`; a failed send does not block the ones behind it (D-075).

@@ -74,7 +74,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - A tab with no push subscription gets no push and checks in every 3 seconds (D-007).
 - A push endpoint moves to another account only with its stored keys; the endpoint alone is not proof. A refusal answers `409 endpoint_taken`, and the page subscribes anew.
 - Every `/api` response carries `X-WebChat-Build`; send none without a built page (D-040).
-- Send a bundle in `dist/client/assets` from its build-time `.br` or `.gz` copy with `Vary: Accept-Encoding`; compress nothing per request (D-180).
+- Send a bundle in `dist/client/assets` from its build-time `.br` or `.gz` copy with `Vary: Accept-Encoding` (D-180). The API's `res.json` alone compresses per request, from 1,400 characters (D-272).
 - Count a sign-in attempt before it runs, never on the `finish` event: counting after a failure would let parallel guesses all pass (D-068).
 - Sign-up refuses a browser that sends the `webchat_device` cookie; sign-up, sign-in and sign-out set it (D-080).
 - Account deletion goes through the leave path so chat keys rotate; keep the `users` row with `deleted_at` (D-088).
@@ -109,3 +109,5 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - A check-in's level stays below `MAX_AGENT_LEVEL` (2^16), one bit per behaviour; an agent follows its server's release, so a new bit never meets an older server (R-072).
 - A `kept` file never expires and outlives its uploader; only a member of its chat deletes it, and a team's kept files stay under `LIMITS.contextBytes` across its channels (D-198).
 - A ring goes out only when `db.stamp` changed for that account. `watchWrites` in `server/rings.ts` finds writes by their SQL text, so a statement that changes what the fingerprint reads must say `INSERT`, `UPDATE` or `DELETE`; streams end before the server stops (D-201).
+- A committed transaction ends the pause between two rounds of rings, and a single statement waits it out, up to 250 ms. A write that people wait for goes in a transaction (D-272).
+- No query of a check-in or a push may read the whole messages table; `test/serverFixes.test.ts` checks two with `EXPLAIN` (D-272).

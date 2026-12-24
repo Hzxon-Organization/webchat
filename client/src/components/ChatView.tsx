@@ -7,7 +7,7 @@ import { mentioned, ownAgents, seatFor } from '../agents';
 import { firstEmoji } from '../chatText';
 import { sendsOnKey, useSlashFocus, withSendHint } from '../viewport';
 import { holdReloadWhile } from '../build';
-import { cancelRun, discardMessage, loadDraft, loadOlder, quoteOf, react, retryMessage, saveDraft, sendFile, sendMessage, setMuted, tooLong } from '../chat';
+import { cancelRun, discardMessage, loadDraft, loadFirst, loadOlder, quoteOf, react, retryMessage, saveDraft, sendFile, sendMessage, setMuted, tooLong } from '../chat';
 import { downloadFile, formatSize, isExpired, openFile, prepareFile, RefusedFileError, type Attachment } from '../files';
 import { reducedMotion } from '../appearance';
 import type { ChatConversation, ChatMessage } from '../e2ee/keyring';
@@ -329,6 +329,7 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
     }
     setLoadingOlder(true);
     try {
+      await loadFirst(conversation.id);
       await loadOlder(conversation.id);
     } finally {
       setLoadingOlder(false);
