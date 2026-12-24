@@ -136,7 +136,7 @@ interface Item {
 }
 
 const SHELL = /^\S*\b(?:ba|z)?sh -l?c /;
-const QUOTED = /'([^']*)'|"((?:\\[^]|[^"\\])*)"/g;
+const QUOTED = /'([^']*)'?|"((?:\\[^]|[^"\\])*)"?/g;
 
 // Codex joins the shell, its flag and the script into one line, each part quoted by Rust's shlex.
 const scriptOf = (command: string) =>

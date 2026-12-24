@@ -251,7 +251,7 @@ test('shows what a Codex turn runs, looks up, calls and thinks as steps, and nam
   const harness = codexHarness(program, dir);
   const item = (type: string, id: string, started: object, completed?: object, threadId?: string) =>
     [started, completed].flatMap((fields, i) => (fields ? [{ method: i ? 'item/completed' : 'item/started', params: { item: { type, id, ...started, ...fields }, ...(threadId && { threadId }) } }] : []));
-  const command = (id: string, line: string, completed?: object) => item('commandExecution', id, { command: line, status: 'inProgress', aggregatedOutput: null, exitCode: null }, completed);
+  const command = (id: string, line: string, completed?: object, threadId?: string) => item('commandExecution', id, { command: line, status: 'inProgress', aggregatedOutput: null, exitCode: null }, completed, threadId);
   const thought = (id: string, summary: string[], threadId?: string) => item('reasoning', id, { summary: [], content: [] }, { summary }, threadId);
   const heardIn = async (session: string, more: object[]) => {
     const heard: unknown[] = [];
@@ -277,7 +277,7 @@ test('shows what a Codex turn runs, looks up, calls and thinks as steps, and nam
     'a command with no shell': [command('c1', "rg 'a b' src", { status: 'failed' }), ['Running rg', ['command', "rg 'a b' src", 'failed'], '']],
     'a command that outlives the turn': [command('c1', "/bin/zsh -lc 'npm run dev'"), ['Running npm run dev', ['command', 'npm run dev', undefined], '']],
     'a subagent, which thinks and runs a command': [
-      [...thought('r2', ['The subagent thinks.'], 'child'), ...command('c1', '/bin/zsh -lc ls', { status: 'completed', aggregatedOutput: 'sum.js' }).map((n) => ({ ...n, params: { ...n.params, threadId: 'child' } }))],
+      [...thought('r2', ['The subagent thinks.'], 'child'), ...command('c1', '/bin/zsh -lc ls', { status: 'completed', aggregatedOutput: 'sum.js' }, 'child')],
       ['Running ls', ['command', 'ls', 'sum.js'], ''],
     ],
   };
