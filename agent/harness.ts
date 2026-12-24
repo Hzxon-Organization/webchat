@@ -62,7 +62,7 @@ export function doingOf(open: Map<string, SessionEventDTO>) {
   return step ? line(step.label ?? (step.kind === 'edit' ? `Editing ${step.title}` : `Running ${commandName(step.title)}`), LIMITS.eventTitleLength) : '';
 }
 
-export type Later = { kind: 'event'; event: SessionEventDTO } | { kind: 'about'; about: SessionAboutDTO } | { kind: 'answer'; answer: unknown } | { kind: 'failed'; why: string };
+export type Later = { kind: 'event'; event: SessionEventDTO } | { kind: 'about'; about: SessionAboutDTO } | { kind: 'answer'; answer: unknown } | { kind: 'failed'; why: string; reply?: string };
 
 export interface Turn {
   cwd: string;

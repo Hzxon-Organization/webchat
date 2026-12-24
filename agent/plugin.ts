@@ -1046,6 +1046,11 @@ export class Plugin {
     return answer;
   }
 
+  private plainReply(chat: number, text = '') {
+    const writtenForm = /^(?:```\w*\s*)?\{[^]*"reply"\s*:/.test(text);
+    return chat === this.ownerChat() && !writtenForm && text;
+  }
+
   private later(chat: number, to: string, own: boolean, shown: boolean) {
     let steps: ReturnType<Plugin['steps']> | undefined;
     let said = Promise.resolve();
@@ -1060,7 +1065,8 @@ export class Plugin {
       steps = undefined;
       const answer = note.kind === 'answer' ? (note.answer as Record<string, unknown>) : undefined;
       const misfit = answer && fits(REPLY, answer);
-      const words = answer && !misfit ? { reply: String(answer.reply ?? ''), ...readOptions(answer.options) } : { failed: note.kind === 'failed' ? note.why : `Claude’s answer did not fit: ${misfit}.` };
+      const plain = note.kind === 'failed' && this.plainReply(chat, note.reply);
+      const words = plain ? { reply: plain } : answer && !misfit ? { reply: String(answer.reply ?? ''), ...readOptions(answer.options) } : { failed: note.kind === 'failed' ? note.why : `Claude’s answer did not fit: ${misfit}.` };
       said = said.then(() => ended?.end()).then(() => this.conversations!.later(to, words)).catch(log);
     };
   }
@@ -1145,8 +1151,16 @@ export class Plugin {
     let compacted = false;
     const who = { chat: conversation.chat, to: conversation.root, asks: conversation.asks, own, events: conversation.events, compacted: () => (compacted = true), ...(base && { branch: base.ref.replace(/^origin\//, '') }), model: conversation.model, effort: conversation.effort, mode, ...(context && { context: context.dirs }) };
     const before = new Set(own && folder && pulls?.length ? (await this.bench.changes(folder.dir)).files : []);
-    const first = (await this.ask(cwd, conversation.session, resume || (!!conversation.begun && 'maybe'), told, REPLY, signal, harness, who, also)) as Record<string, unknown>;
-    const answer = await afterReads(first, items.map((c) => c.text), async (message) => (await this.ask(cwd, conversation.session, true, message, REPLY, signal, harness, who, also)) as Record<string, unknown>);
+    const ask = async (message: string, resume: Turn['resume'] = true) => {
+      try {
+        return (await this.ask(cwd, conversation.session, resume, message, REPLY, signal, harness, who, also)) as Record<string, unknown>;
+      } catch (error) {
+        const reply = error instanceof NoForm && this.plainReply(conversation.chat, error.reply);
+        if (!reply) throw error;
+        return { reply };
+      }
+    };
+    const answer = await afterReads(await ask(told, resume || (!!conversation.begun && 'maybe')), items.map((c) => c.text), ask);
     conversation.seen = compacted ? undefined : seen;
     conversation.pulls = listed;
     const paths = fetchedBase ? [...new Set(codePaths(answer.drafts))] : [];

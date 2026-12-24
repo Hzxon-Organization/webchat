@@ -315,23 +315,6 @@ permissions where each job allows it.
 Done when the rule files list both files, D-088 matches the code, and each job asks only for what it
 uses.
 
-### K-167: A good answer in a chat shows as "I could not answer"
-
-Status: Ready. Found on 2026-12-24 by reading the code. How often it happens is not measured.
-
-Why: an agent's reply in a conversation is one field of a form (`REPLY` in
-`agent/pluginSchemas.ts`). When the agent writes its answer as plain text, the turn fails. The owner
-reads "I could not answer." and at most 500 characters of the answer, and may start over.
-
-Scope: when a turn ends without an error and without a form, its text is the reply, in full, with no
-options or drafts. `NoForm` in `agent/answer.ts` holds that text since #708. ACP agents still get
-their reminders first, since only the form carries those. A turn Claude Code starts on its own
-(D-248) does the same. An empty text or a real error still fails. A mention still fails
-too, since every member of the chat would read text that was not written as the answer.
-
-Done when a test for Claude Code, Codex and an ACP agent shows the whole text as the answer, and one
-shows that an error still fails.
-
 ### K-163: Stop does nothing while Codex starts
 
 Status: Ready. Found on 2026-12-24 while comparing the harness adapters with T3 Code's. Measured

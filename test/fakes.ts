@@ -141,10 +141,17 @@ for await (const text of lines) {
   console.log(JSON.stringify({ type: 'system', subtype: 'init', session_id: id, ...(talk && { tools: ['StructuredOutput', ...(env('FAKE_CLAUDE_TALK_TOOLS') ? [env('FAKE_CLAUDE_TALK_TOOLS')] : [])], mcp_servers: [], skills: [], slash_commands: [], plugins: [{ name: 'builtin-one', path: 'builtin' }] }), ...(env('FAKE_CLAUDE_COMMANDS') && { slash_commands: env('FAKE_CLAUDE_COMMANDS').split(',') }) }));
   // The mark Claude Code's stream gives a compaction (K-122).
   if (env('FAKE_CLAUDE_COMPACT')) console.log(JSON.stringify({ type: 'system', subtype: 'compact_boundary', session_id: id, uuid: 'u', compact_metadata: { trigger: 'auto', pre_tokens: 900000 } }));
-  // As Claude Code ends a turn that never filled the form: its last words come only before the result.
-  if (answer === null) {
-    console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'Sums add up now.\\n\\nAll tests pass.' }] } }));
-    console.log(JSON.stringify({ type: 'result', subtype: 'error_max_structured_output_retries', is_error: true, errors: ['No valid output.'], session_id: id }));
+  // What a turn with no form says, in order. A null is where Claude Code 2.1.358 reminds the model itself, before it ends the turn as a success (K-167).
+  const says = JSON.parse(env('FAKE_CLAUDE_SAYS') ?? '["Sums add up now.\\\\n\\\\nAll tests pass."]');
+  const speak = () => says.forEach((text) => console.log(JSON.stringify(text === null
+    ? { type: 'user', message: { role: 'user', content: [{ type: 'text', text: '[structured-output-enforce] You MUST call the StructuredOutput tool to complete this request. Call this tool now.' }] }, parent_tool_use_id: null, isSynthetic: true }
+    : { type: 'assistant', message: { content: [{ type: 'text', text }] } })));
+  // As Claude Code ends a turn whose form was always wrong: its last words come only before the result.
+  const formless = says.includes(null) ? { subtype: 'success', is_error: false, result: says.at(-1) } : { subtype: 'error_max_structured_output_retries', is_error: true, errors: ['No valid output.'] };
+  const failed = env('FAKE_CLAUDE_FAIL') && { subtype: 'success', is_error: true, result: env('FAKE_CLAUDE_FAIL') };
+  if (answer === null || failed) {
+    speak();
+    console.log(JSON.stringify({ type: 'result', session_id: id, ...(failed || formless) }));
     turns++;
     continue;
   }
@@ -158,6 +165,7 @@ for await (const text of lines) {
       if (ends) say({ type: 'system', subtype: 'task_notification', task_id: 'b1', status: 'completed', output_file: '/tmp/b1.output', summary: 'Background command "Run the tests" completed (exit code 0)' });
       if (ends) say({ type: 'system', subtype: 'background_tasks_changed', tasks: [] });
       say({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'r1', name: 'Read', input: { file_path: process.cwd() + '/test.log' } }] }, ...(later === 'subagent' && { parent_tool_use_id: 'bg1' }) });
+      if (later === 'null') speak();
       if (ends) say({ type: 'result', subtype: 'success', is_error: false, result: '', session_id: id, structured_output: JSON.parse(later), origin: { kind: 'task-notification' } });
     }, laterMs);
   }

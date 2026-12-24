@@ -12,7 +12,7 @@ import { PassThrough } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { acpAbout, acpHarness, acpSteps } from '../agent/acp.ts';
 import { ACP_AGENTS, type AcpAgent } from '../agent/acp-agents.ts';
-import { fits, listenForAnswers } from '../agent/answer.ts';
+import { fits, listenForAnswers, NoForm } from '../agent/answer.ts';
 import { doingOf, SANDBOX } from '../agent/harness.ts';
 import { Peer } from '../agent/rpc.ts';
 import { acpRow, harnessFinder, SUPPORTED, supported, supportedList } from '../agent/harnesses.ts';
@@ -97,6 +97,11 @@ async function prompt(params) {
   // Two chunks of one message, as an agent streams it.
   const chunk = (text) => out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'agent_message_chunk', ...(!env.FAKE_ACP_NO_MSG_ID && { messageId: 'm' + n }), content: { type: 'text', text } } } });
   if (env.FAKE_ACP_TEXT) [env.FAKE_ACP_TEXT.slice(0, 7), env.FAKE_ACP_TEXT.slice(7)].forEach(chunk);
+  // What it says in each prompt, with a tool call between two texts (K-167).
+  (JSON.parse(env.FAKE_ACP_SAYS ?? '[]')[n] ?? []).forEach((text, i) => {
+    if (i) out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'tool_call', toolCallId: 's' + i, kind: 'read', title: 'sum.js' } } });
+    [text.slice(0, 7), text.slice(7)].forEach(chunk);
+  });
   if (env.FAKE_ACP_BARE) process.stdout.write('null\n' + JSON.stringify({ jsonrpc: '2.0', method: 'session/update' }) + '\n');
   if (env.FAKE_ACP_MALFORMED) {
     for (const update of [
@@ -400,7 +405,7 @@ describe('the ACP adapter', () => {
     await assert.rejects(adapter().turn(turn({ session: 's2', reminded })), { missing: 'came without the form that says how it ended', said: 'I think it adds.' });
     assert.equal(told, 4);
     process.env.FAKE_ACP_ANSWERS = JSON.stringify([[{ note: 'Adds.' }, { reply: 'Too late.' }]]);
-    await assert.rejects(adapter().turn(turn({ session: 's3', reminders: 0, reminded })), { missing: 'did not fit its form (the answer.reply: required)', said: 'Adds.' });
+    await assert.rejects(adapter().turn(turn({ session: 's3', reminders: 0, reminded })), { missing: 'did not fit its form (the answer.reply: required)', said: 'Adds.', reply: undefined });
     assert.equal(told, 4);
   });
 
@@ -413,6 +418,24 @@ describe('the ACP adapter', () => {
     const texts: string[] = [];
     await assert.rejects(adapter().turn(turn({ session: 's2', text: (t) => texts.push(t) })), /^Error: I think it adds\./);
     assert.deepEqual(texts, ['I think', 'I think it adds.', 'I think', 'I think it adds.', 'I think', 'I think it adds.']);
+  });
+
+  test('with no form, the reply is the text before the reminders, in full, and never a remark or a sign-off alone (K-167)', async () => {
+    process.env.FAKE_ACP_ANSWERS = '[]';
+    const long = 'The sum starts at 1, so it is one too high. '.repeat(120).trim();
+    const reply = async (session: string, says: string[][], over: Partial<Turn> = {}) => {
+      process.env.FAKE_ACP_SAYS = JSON.stringify(says);
+      const error = await adapter().turn(turn({ session, ...over })).catch((e: NoForm) => e);
+      assert.ok(error instanceof NoForm);
+      return error.reply;
+    };
+    assert.equal(await reply('s1', [['I read sum.js first.', `\n\n${long}`, 'I wrote notes.txt.'], ['I already answered.'], ['My answer is above.']]), `${long}\n\nI wrote notes.txt.`);
+    assert.equal(await reply('s2', [['The tests fail on sum.js, so I fix that first.', 'Done.'], [' '], []]), 'The tests fail on sum.js, so I fix that first.\n\nDone.', 'a short answer after a longer remark');
+    assert.equal(await reply('s3', [['It adds.'], ['I will not call submit_answer, since my answer is above.'], []]), 'It adds.', 'a short answer before longer words about the form');
+    assert.equal(await reply('s4', [[], ['It adds.'], ['I told you.']], { reminders: 1 }), 'It adds.', 'a turn that said nothing before its reminder');
+    assert.equal(await reply('s5', [[' '], [], []]), '');
+    process.env.FAKE_ACP_ASK = JSON.stringify([{ toolCall: { toolCallId: 'x', title: 'rm -rf /', kind: 'execute', rawInput: { command: 'rm -rf /' } } }]);
+    assert.equal(await reply('s6', [['It adds.'], [], []]), 'It adds.', 'what WebChat refused is not part of it');
   });
 
   test('passes on the reasoning the agent streams, marked as reasoning, and each tool call as a step once it starts (R-080)', async () => {

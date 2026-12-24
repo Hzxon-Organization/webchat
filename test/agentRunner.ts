@@ -3,6 +3,8 @@ import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
+import { ACP_AGENTS } from '../agent/acp-agents.ts';
+import { acpHarness } from '../agent/acp.ts';
 import { claudeHarness } from '../agent/claude.ts';
 import { codexHarness } from '../agent/codex.ts';
 import { LocalBench } from '../agent/bench.ts';
@@ -10,10 +12,28 @@ import type { Harness } from '../agent/harness.ts';
 import { Plugin } from '../agent/plugin.ts';
 import { callRoom, connectRunner, Room, type RoomStatus } from '../agent/room.ts';
 import { newKeyId, newPairingCode, textHash } from '../shared/e2ee.ts';
-import { briefText, type CreateProjectResponse } from '../shared/types.ts';
-import { FAKE_CODEX } from './fakes.ts';
+import { briefText, LIMITS, type CreateProjectResponse, type PromptDTO } from '../shared/types.ts';
+import { FAKE_CLAUDE, FAKE_CODEX } from './fakes.ts';
 import { sh, git, connect, FAKE_GH, newChatKey, withEnv, setEnv, waitFor, datesFromNow, approve, K7 } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
+
+// An ACP agent that never calls submit_answer.
+const FAKE_HERMES = String.raw`#!/usr/bin/env node
+import readline from 'node:readline';
+if (process.argv.includes('--version')) (console.log('Hermes Agent v0.23.1'), process.exit(0));
+const out = (message) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n');
+const says = process.env.FAKE_HERMES_SAYS;
+let prompts = 0;
+readline.createInterface({ input: process.stdin }).on('line', (line) => {
+  const { id, method } = JSON.parse(line);
+  if (method === 'initialize') out({ id, result: { protocolVersion: 1 } });
+  if (method === 'session/new') out({ id, result: { sessionId: 's' } });
+  if (method !== 'session/prompt') return;
+  const text = prompts++ ? 'I already answered.' : says;
+  if (says) out({ method: 'session/update', params: { sessionId: 's', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } } });
+  out({ id, result: { stopReason: process.env.FAKE_HERMES_STOP ?? 'end_turn' } });
+});
+`;
 
 export default function runnerTests(w: World) {
   test('sleeps on its owner\'s word, whichever process serves, until a wake (K-66, D-113)', { timeout: 30_000 }, async () => {
@@ -155,6 +175,98 @@ export default function runnerTests(w: World) {
     } finally {
       runner?.close();
       room.close();
+    }
+  });
+
+  test('an answer with no form reaches its owner whole from each harness, and a mention, an error, a wrong form or no text still fails (K-167)', { timeout: 60_000 }, async () => {
+    const bin = path.join(w.home, 'plain-bin');
+    await fs.mkdir(bin);
+    for (const [name, fake] of Object.entries({ claude: FAKE_CLAUDE, codex: FAKE_CODEX, hermes: FAKE_HERMES })) await fs.writeFile(path.join(bin, name), fake, { mode: 0o755 });
+    const restore = setEnv({ FAKE_CLAUDE_LOG: path.join(w.home, 'plain-claude.log'), FAKE_CLAUDE_COMMIT: '0', FAKE_CODEX_LOG: path.join(w.home, 'plain-codex.log'), CODEX_HOME: path.join(w.home, 'plain-codex'), CLAUDE_CONFIG_DIR: path.join(w.home, 'plain-config') });
+    const dataDir = path.join(w.home, 'plain');
+    await fs.mkdir(path.join(dataDir, 'laptop'), { recursive: true });
+    await fs.writeFile(path.join(dataDir, 'laptop', 'setup.json'), JSON.stringify({ choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Claude Code', 'Codex', 'Hermes'], groupOwn: true } }));
+    const harnesses = [
+      claudeHarness(path.join(bin, 'claude'), dataDir),
+      codexHarness(path.join(bin, 'codex'), dataDir),
+      acpHarness({ agent: ACP_AGENTS.find((a) => a.name === 'Hermes')!, program: path.join(bin, 'hermes'), self: [process.execPath], dataDir }),
+    ];
+    const room = new Room({ version: '1' });
+    const file = path.join(w.home, 'plain.sock');
+    const code = newPairingCode();
+    const plugin = new Plugin({ bench: room.bench, runner: room, cloneRoot: path.join(w.home, 'WebChat'), dataDir, code: `${w.baseUrl}#${code}` });
+    await room.listen(file, plugin);
+    await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'pair:%' OR key LIKE 'send:%'");
+    let runner: { close: () => void } | undefined;
+    try {
+      const starting = plugin.start();
+      runner = await connectRunner({ file, bench: new LocalBench(harnesses, undefined, dataDir), version: '1' });
+      const agent = await approve(w.alice, code, 'Plain');
+      assert.equal(await starting, true);
+      await w.alice.sync();
+      const key = () => newChatKey(w.alice, [w.alice.id, agent.id]);
+      const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await key() })).id;
+      const groups: Record<string, number> = {};
+      for (const { name } of harnesses) groups[name] = (await w.alice.request<{ id: number }>('POST', '/conversations/group', { title: name, memberIds: [agent.id], key: await key() })).id;
+      await w.alice.sync();
+      await plugin.client!.sync();
+      const heard = async () => (await w.alice.sync()).flatMap((m) => (m.senderId === agent.id && m.kind === 'message' && m.content?.text ? [[m.conversationId === direct ? (m.content.prompt?.kind ?? 'text') : 'group', m.content.text]] : []));
+      const tell = async (env: Record<string, string>, prompt: PromptDTO, chat = direct) => {
+        await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
+        const { clientId } = await w.alice.send(chat, { text: 'What does sum.js do?', prompt });
+        await withEnv(env, async () => Promise.all((await plugin.client!.sync()).map((m) => plugin.handle(m))));
+        return clientId!;
+      };
+      const ask = async (harness: string, env: Record<string, string>, extra: { agent?: number } = {}) => {
+        await tell(env, { kind: 'prompt', harness, sentAt: Date.now(), ...extra }, extra.agent ? groups[harness] : direct);
+        return heard();
+      };
+
+      const says: Record<string, (text: string) => Record<string, string>> = {
+        'Claude Code': (text) => ({ FAKE_CLAUDE_ANSWER: 'null', FAKE_CLAUDE_SAYS: JSON.stringify([text, null, 'I already answered.'].slice(text ? 0 : 3)) }),
+        Codex: (text) => ({ FAKE_CODEX_ANSWER: text || ' ' }),
+        Hermes: (text) => ({ FAKE_HERMES_SAYS: text }),
+      };
+      const long = `Sums start at 1.\n\n${'They should start at 0. '.repeat(400)}\n\nFix line 2.`;
+      for (const [name, env] of Object.entries(says)) {
+        const said = await ask(name, env(long));
+        assert.deepEqual([said.map(([kind]) => kind), said.map(([, text]) => text).join('')], [Array(Math.ceil(long.length / LIMITS.messageLength)).fill('answer'), long], `${name}: the whole text, in as many messages as it takes`);
+        assert.deepEqual(await ask(name, env('')), [['failed', `I could not answer. ${name.split(' ')[0]} stopped without an answer.`]], `${name}: no text`);
+        assert.deepEqual((await ask(name, env('It adds.'), { agent: agent.id })).at(-1), ['group', 'I could not answer this time.'], `${name}: every member of a group would read it`);
+      }
+      const failures: Array<[string, Record<string, string>, string]> = [
+        ['Claude Code', { FAKE_CLAUDE_SAYS: '["It adds."]', FAKE_CLAUDE_FAIL: 'Usage limit reached.' }, 'Usage limit reached.'],
+        ['Codex', { FAKE_CODEX_ANSWER: 'It adds.', FAKE_CODEX_FAIL: 'Usage limit reached.' }, 'Usage limit reached.'],
+        ['Hermes', { FAKE_HERMES_SAYS: 'It adds.', FAKE_HERMES_STOP: 'refusal' }, 'Hermes stopped: refusal.'],
+        ['Claude Code', { FAKE_CLAUDE_ANSWER: '{"answer":"It adds."}' }, 'Claude’s answer did not fit: the answer.reply: required.'],
+        ['Codex', { FAKE_CODEX_ANSWER: '{"answer":"It adds."}' }, 'Codex’s answer did not fit: the answer.reply: required.'],
+        ['Codex', { FAKE_CODEX_ANSWER: '{"reply":"It ad' }, '{"reply":"It ad'],
+        ['Hermes', { FAKE_HERMES_SAYS: '```json\n{"options":7,"reply":"It adds."}\n```' }, '```json\n{"options":7,"reply":"It adds."}\n```'],
+      ];
+      for (const [name, env, why] of failures) assert.deepEqual(await ask(name, env), [['failed', `I could not answer. ${why}`]]);
+
+      const own = { FAKE_CLAUDE_ANSWER: '{"reply":"Started."}', FAKE_CLAUDE_LATER: 'null', FAKE_CLAUDE_SAYS: JSON.stringify([long]) };
+      const later = async (extra: { agent?: number } = {}) => {
+        const said = await ask('Claude Code', own, extra);
+        await waitFor('the turn Claude Code started on its own', async () => {
+          said.push(...(await heard()));
+          return /(Fix line 2|without an answer)\.$/.test(said.at(-1)![1]!);
+        });
+        return said;
+      };
+      const [started, ...rest] = await later();
+      assert.deepEqual([started, rest.map(([, text]) => text).join('')], [['answer', 'Started.'], long], 'a turn Claude Code starts on its own');
+      assert.deepEqual(await later({ agent: agent.id }), [['group', 'Started.'], ['group', 'Claude stopped without an answer.']]);
+
+      const root = await tell({}, { kind: 'prompt', harness: 'Codex', sentAt: Date.now() });
+      await heard();
+      await tell(says.Codex!('Goal: fix sums. Next: line 2.'), { kind: 'reply', to: root, sentAt: Date.now(), handover: { harness: 'Hermes' } });
+      assert.deepEqual(await heard(), [['summary', 'Goal: fix sums. Next: line 2.']], 'its owner reads and edits a summary before it goes on');
+    } finally {
+      runner?.close();
+      await Promise.all(harnesses.map((h) => h.end?.()));
+      room.close();
+      restore();
     }
   });
 

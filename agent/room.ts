@@ -60,7 +60,7 @@ function readLater(raw: unknown): Later | undefined {
   const about = note.kind === 'about' ? readAbout(note.about) : undefined;
   if (about) return { kind: 'about', about };
   if (note.kind === 'answer') return { kind: 'answer', answer: note.answer };
-  if (note.kind === 'failed') return { kind: 'failed', why: text(note.why) ?? '' };
+  if (note.kind === 'failed') return { kind: 'failed', why: text(note.why) ?? '', ...(typeof note.reply === 'string' && { reply: note.reply }) };
 }
 
 class Cap extends Transform {
@@ -511,8 +511,8 @@ export class SocketBench implements Bench {
     try {
       const { answer, applied, slip } = record(await this.call('turn', { ...job, id, asks: !!asked, texts: !!text, later: !!later }));
       if (slip) {
-        const { message, missing, said } = record(slip);
-        throw new NoForm(String(message), String(missing), String(said));
+        const { message, missing, said, reply } = record(slip);
+        throw new NoForm(String(message), String(missing), String(said), typeof reply === 'string' ? reply : undefined);
       }
       const misfit = fits(job.schema, answer);
       const { claudeMd, skills, noAttribution, own } = record(applied);
@@ -650,7 +650,7 @@ export async function connectRunner({ file, bench, version }: { file: string; be
             return await bench.turn(params as unknown as TurnJob, { signal: controller.signal, progress: (sentence) => peer.notify('progress', { id, sentence }), events: (event) => peer.notify('events', { id, events: [event] }), about: (about) => peer.notify('about', { id, about }), compacted: () => peer.notify('compacted', { id }), reminded: () => peer.notify('reminded', { id }), ...(params.texts === true && { text: (text: string, thinking?: boolean) => peer.notify('text', { id, text, ...(thinking && { thinking }) }) }), ...(params.later === true && { later: relay(peer, String(params.session)) }), permit });
           } catch (error) {
             if (!(error instanceof NoForm)) throw error;
-            return { slip: { message: error.message, missing: error.missing, said: error.said } };
+            return { slip: { message: error.message, missing: error.missing, said: error.said, reply: error.reply } };
           } finally {
             turns.delete(id);
           }
