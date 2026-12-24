@@ -5,11 +5,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import pkg from '../package.json' with { type: 'json' };
-import { HARNESS_WARNING, type PermissionMode, type SessionAboutDTO, type SessionEventDTO } from '../shared/types.ts';
+import { readQuestions } from '../shared/e2ee.ts';
+import { HARNESS_WARNING, LIMITS, type PermissionMode, type SessionAboutDTO, type SessionEventDTO } from '../shared/types.ts';
 import type { AcpAgent } from './acp-agents.ts';
 import { listenForAnswers, noForm, replyOf } from './answer.ts';
 import { strings } from './drafts.ts';
-import { CANCELLED, cutStep, diffOf, doingOf, isCredential, olderThan, planLine, REMINDERS, SANDBOX, secretDirs, shownPath, type Harness, type Turn } from './harness.ts';
+import { CANCELLED, cutStep, diffOf, doingOf, isCredential, olderThan, planLine, questionText, REMINDERS, SANDBOX, secretDirs, shownPath, type Harness, type Turn } from './harness.ts';
 import { Peer, RpcError } from './rpc.ts';
 import { hold, IDLE_MS, Quiet, watchdog } from './runner.ts';
 import { judge, shellPaths, toolName, type Action, type Verdict } from './rulebook.ts';
@@ -64,6 +65,12 @@ function actionOf(call: ToolCall, cwd: string): Action {
     kind: mcp ? 'other' : (call.kind ?? 'other'),
     paths: [...raw.map((p) => path.resolve(cwd, p)), ...fromShell],
   };
+}
+
+type Choice = { title: string };
+interface Elicitation {
+  message?: string;
+  requestedSchema?: { properties?: Record<string, { title?: string; oneOf?: Choice[]; items?: { anyOf?: Choice[] } }> };
 }
 
 type OptionValue = { value?: unknown; name?: string };
@@ -144,7 +151,7 @@ const textOf = (content: Update['content']) =>
     .join('\n')
     .trim();
 
-export function acpSteps(update: Update, cwd: string, open: Map<string, SessionEventDTO>): SessionEventDTO[] {
+export function acpSteps(update: Update, cwd: string, open: Map<string, SessionEventDTO>, asks?: string): SessionEventDTO[] {
   const at = Date.now();
   if (update.sessionUpdate === 'plan' && Array.isArray(update.entries)) {
     return [
@@ -165,7 +172,7 @@ export function acpSteps(update: Update, cwd: string, open: Map<string, SessionE
   const id = update.toolCallId ?? '';
   if (update.sessionUpdate === 'tool_call') {
     const kind = STEPS[update.name === 'call_mcp_tool' ? 'other' : (update.kind ?? 'other')];
-    if (kind && !titleText.endsWith('submit_answer') && !(kind === 'read' && where && /[\\/]mcp[\\/]webchat[\\/](?:(?:submit_answer|send_image)\.json|instructions\.md)$/.test(where))) {
+    if (kind && !titleText.endsWith('submit_answer') && (!asks || update.name !== asks) && !(kind === 'read' && where && /[\\/]mcp[\\/]webchat[\\/](?:(?:submit_answer|send_image)\.json|instructions\.md)$/.test(where))) {
       // Hermes cuts the command in its title and starts the call's text with the whole one.
       const command = kind === 'command' && /^\$ ([^]+)/.exec(textOf(update.content))?.[1];
       const title = command || (where && (kind === 'read' || kind === 'edit' || !titleText) ? shownPath(cwd, where) : titleText);
@@ -223,7 +230,7 @@ interface Live {
   timer?: NodeJS.Timeout;
   closing?: Promise<void>;
   touch?: () => void;
-  turn?: { progress?: (sentence: string) => void; events?: Turn['events']; about?: Turn['about']; text?: Turn['text']; ask?: Turn['ask']; cwd: string; also: string[]; own?: boolean; done: boolean; tries: string[][]; said?: boolean; writing?: { message?: string; thinking: boolean; text: string }; open: Map<string, SessionEventDTO>; doing?: string; denied?: string; fail?: (error: Error) => void };
+  turn?: { progress?: (sentence: string) => void; events?: Turn['events']; about?: Turn['about']; text?: Turn['text']; ask?: Turn['ask']; cwd: string; also: string[]; own?: boolean; done: boolean; tries: string[][]; said?: boolean; writing?: { message?: string; thinking: boolean; text: string }; open: Map<string, SessionEventDTO>; doing?: string; denied?: string; fail?: (error: Error) => void; over: () => void; ended: Promise<void> };
   about: SessionAboutDTO;
   options?: ConfigOption[];
 }
@@ -344,8 +351,26 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     }
   }
 
+  async function question({ turn }: Live, { message = '', requestedSchema }: Elicitation) {
+    if (!turn?.ask || turn.done) return { action: 'decline' };
+    const properties = requestedSchema?.properties ?? {};
+    // Antigravity 1.6.2 names a question's choices `q1` and the user's own words `q1_other`, and tells its model both in one line, joined with commas.
+    const ids = Object.keys(properties).filter((id) => !id.endsWith('_other'));
+    const given = ids.map((id) => {
+      const { title = '', oneOf, items } = properties[id]!;
+      return { header: '', question: title, options: (oneOf ?? items?.anyOf ?? []).map((choice) => ({ label: choice.title, description: '' })), ...(items && { multi: true as const }) };
+    });
+    const detail = questionText(given) || message;
+    const questions = detail.length <= LIMITS.messageLength && ids.every((id) => `${id}_other` in properties) ? readQuestions(given) : undefined;
+    const asked = turn.ask({ tool: agent.asks, kind: 'other', paths: [], detail, ...(questions ? { questions } : { unshown: true }) });
+    const reply = await Promise.race([asked.catch(turn.fail!), turn.ended]);
+    if (!reply) return { action: 'cancel' };
+    return reply.allow ? { action: 'accept', content: Object.fromEntries(ids.map((id, i) => [`${id}_other`, reply.answers![i]])) } : { action: 'decline' };
+  }
+
   function onRequest(live: Live, method: string, params: any) {
     if (method === 'session/request_permission') return permission(live, params);
+    if (method === 'elicitation/create' && live.own && agent.asks) return question(live, params);
     return Promise.reject(new RpcError(-32601, `${method} is not offered.`));
   }
 
@@ -364,7 +389,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     }
     if (!turn || turn.done) return;
     if (turn.events) {
-      for (const step of acpSteps(update, turn.cwd, turn.open)) turn.events(step);
+      for (const step of acpSteps(update, turn.cwd, turn.open, agent.asks)) turn.events(step);
       tell(turn);
     }
     const thinking = update.sessionUpdate === 'agent_thought_chunk';
@@ -461,10 +486,10 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     return live;
   }
 
-  async function initialize(peer: Peer) {
+  async function initialize(peer: Peer, asks = false) {
     const init = await peer.request('initialize', {
       protocolVersion: 1,
-      clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+      clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false, ...(asks && { elicitation: { form: {} } }) },
       clientInfo: { name: 'webchat', title: 'WebChat agent', version: pkg.version },
     });
     if (init.protocolVersion !== 1) throw new Error(`${name} speaks ACP version ${init.protocolVersion}, and I speak 1.`);
@@ -514,7 +539,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
   }
 
   async function setup(live: Live, { session, resume }: Turn) {
-    const init = await initialize(live.peer);
+    const init = await initialize(live.peer, live.own && !!agent.asks);
     const mcpServers = [{ name: 'webchat', command: self[0], args: [...self.slice(1), 'answer'], env: live.listener.env }];
     const stored = sessions()[session];
     let method = 'session/new';
@@ -591,8 +616,9 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     }
   }
 
-  const brief = (schema: object, own?: boolean) =>
-    `End this turn by calling the submit_answer tool of the webchat MCP server once, with an answer shaped like this JSON schema: ${JSON.stringify(schema)}. Write no answer as text.${own ? '' : ' Stay in the working folder and run no shell commands.'}\n\n`;
+  const choosing = `To let your owner choose before you go on, call ${agent.asks} and wait, however long it takes. WebChat shows at most four questions in a call, each with two to four options, and skips the rest. A choice that can wait until your owner is back goes in the "options" of your answer, if it has them.`;
+  const brief = ({ schema, own, ask }: Turn) =>
+    `End this turn by calling the submit_answer tool of the webchat MCP server once, with an answer shaped like this JSON schema: ${JSON.stringify(schema)}. Write no answer as text.${own ? '' : ' Stay in the working folder and run no shell commands.'}${own && ask && agent.asks ? ` ${choosing}` : ''}\n\n`;
 
   async function converse(live: Live, t: Turn, turn: NonNullable<Live['turn']>) {
     let left = t.reminders ?? REMINDERS;
@@ -604,7 +630,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     };
     const answered = live.listener.ask(t.schema, remind, t.shot);
     let got: { value: unknown } | undefined;
-    answered.then((value) => ((got = { value }), (turn.done = true)), () => undefined);
+    answered.then((value) => ((got = { value }), (turn.done = true), turn.over()), () => undefined);
     let dog!: ReturnType<typeof watchdog>;
     const stalled = new Promise<never>((_, reject) => {
       dog = watchdog(time.idle, t.quiet ?? new Quiet(), () => reject(new Error(`the agent printed nothing for ${Math.round(time.idle / 60_000)} minutes.`)));
@@ -617,7 +643,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     stalled.catch(() => undefined);
     aborted.catch(() => undefined);
     try {
-      let text = brief(t.schema, t.own) + t.message;
+      let text = brief(t) + t.message;
       for (;;) {
         if (t.signal.aborted) throw stopped(t.signal);
         const prompt = live.peer.request<{ stopReason?: string }>('session/prompt', { sessionId: live.acp, prompt: [{ type: 'text', text }] });
@@ -710,13 +736,18 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
           lives.set(t.session, live);
         }
         holdLive(live, true);
-        const turn = (live.turn = { progress: t.progress, events: t.events, about: t.about, text: t.text, ask: t.ask, cwd: t.cwd, also: t.also ?? [], own: t.own, done: false, tries: [['']], open: new Map() });
+        let over!: () => void;
+        const ended = new Promise<void>((resolve) => (over = resolve));
+        const turn = (live.turn = { over, ended, progress: t.progress, events: t.events, about: t.about, text: t.text, ask: t.ask, cwd: t.cwd, also: t.also ?? [], own: t.own, done: false, tries: [['']], open: new Map() });
         try {
           await configure(live, t);
           t.about?.(live.about);
           return await converse(live, t, turn);
         } catch (error) {
           live.peer.notify('session/cancel', { sessionId: live.acp });
+          over();
+          const answerWritten = new Promise(setImmediate);
+          await answerWritten;
           await close(live);
           throw error;
         } finally {

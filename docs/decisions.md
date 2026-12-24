@@ -1881,7 +1881,8 @@ running for later turns, each a `session/prompt`. It ends 10 minutes after a tur
 and with the daemon; a later turn resumes it. It ends a turn through `submit_answer`, a tool of this
 program's `answer` subcommand, or in a chat with text (D-269), and WebChat checks the answer against
 the turn's schema. Its permission requests get the rulebook's answer once, never `*_always`, and a
-question is a no. An agent below its entry's minimum version is refused; otherwise it takes cards.
+question is a no, but in own setup the owner's (D-268). An agent below its entry's minimum version
+is refused; otherwise it takes cards.
 
 Cost: an idle agent lives up to 10 minutes per session. Its sandbox, shell and network are its own,
 and the rulebook reaches only what it asks about. Nothing here was run against a real agent.
@@ -3933,21 +3934,22 @@ Cost: whoever reads the browser profile sees who wrote each message and when, ne
 non-exportable key. Instead of: saving opened text, which is readable on the disk; loading only
 recent days, which hides old drafts; sharing between tabs, which does not help the first.
 
-### D-268: Claude's own questions are answered inside the running turn
+### D-268: An agent's own questions are answered inside the running turn
 
-Status: Accepted 2026-12-24 in #701. Adds to D-120.
+Status: Accepted 2026-12-24 in #701. Adds to D-120. Changed in #716: Antigravity asks too (R-132).
 
-When Claude Code calls `AskUserQuestion`, the permission question of D-120 also carries `questions`:
-one to four, each with two to four options, one pick or several. The page shows one at a time, in a
-session and in a card's run, with Back and Next, and the card takes at most half of a phone's
-visible height. Options that do not fit scroll under "More below", which the list's end covers. The
-owner picks or writes their own words, the answers go back in the call's input, and the same turn
-goes on. Skip denies the call. Why: the owner saw raw JSON, and an Allow told Claude that nobody had
-answered. The format names no harness, so Codex and ACP agents can use it later. An older page shows
-the questions as text, and its Allow makes Claude ask in its reply. Cost: a turn can wait 7 days for
-an answer, option previews are dropped, only own setup has the tool (D-165), and a question past
-about 1 KB pushes as "New message" (D-017). Instead of: asking only in the reply, which ends the
-turn and loses the choices, and one list of all questions, which filled a phone.
+When Claude Code calls `AskUserQuestion`, or Antigravity `ask_question`, the permission question of
+D-120 also carries `questions`: one to four, each with two to four options, one pick or several. The
+page shows one at a time, in a session and in a card's run, with Back and Next, on a card of at most
+half a phone's visible height, whose options scroll under "More below". The owner picks or writes
+their own words, the answers go back in the call, and the same turn goes on. Skip denies the call. A
+question the card cannot hold is denied at once, and a line in the session says what was asked. Why:
+the owner saw raw JSON, or text that ended Antigravity's turn. An older page shows the questions as
+text, and its Allow answers none. Cost: a turn can wait 7 days, option previews are dropped, only
+own setup has the tools (D-165), a question past about 1 KB pushes as "New message" (D-017), and
+Antigravity hears every no as "User Skipped". Codex can follow (K-165). Instead of: asking only in
+the reply, which ends the turn and loses the choices, one list of all questions, which filled a
+phone, and an `ask_owner` tool of WebChat's, which Hermes ends after 30 seconds.
 
 ### D-269: In its owner's chat, an agent's plain text is an answer
 

@@ -19,6 +19,7 @@ export function turnSetup(knobs: string[], asked?: { own: boolean; mode?: Permis
 export interface Ask extends Action {
   detail: string;
   questions?: AgentQuestion[];
+  unshown?: true;
   plan?: string;
   auto?: boolean;
 }
@@ -31,6 +32,9 @@ export function shownPath(cwd: string, file: string) {
 }
 
 export const planLine = (status: unknown, step: string) => `${status === 'completed' ? '[x]' : status === 'in_progress' || status === 'inProgress' ? '[~]' : '[ ]'} ${step}`;
+
+export const questionText = (questions: AgentQuestion[]) =>
+  questions.map((q) => [`${q.header && `${q.header}: `}${q.question}`, ...q.options.map((o) => `- ${o.label}${o.description && `: ${o.description}`}`)].join('\n')).join('\n\n');
 
 export function partialReply(json: string) {
   const start = /"reply"\s*:\s*"/.exec(json);

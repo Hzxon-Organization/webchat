@@ -7,6 +7,7 @@ export interface AcpAgent {
   listing?: { args: string[]; env: Record<string, string>; checked: string };
   refuseFiles?: string[];
   addDir?: string;
+  asks?: string;
   version?: string[];
   min: string;
   login?: string[];
@@ -39,6 +40,8 @@ export const ACP_AGENTS: readonly AcpAgent[] = [
     refuseFiles: ['.agents/mcp_config.json'],
     // `agy acp --help` 1.5.22: "Add a directory to the workspace (repeatable)".
     addDir: '--add-dir',
+    // agy 1.6.2 sends each call of it as `elicitation/create` to a client that offers forms.
+    asks: 'ask_question',
     min: '1.5.9',
     checked: '2026-11-14: agy --version printed 1.5.9; a WebChat turn in agy acp --sandbox read sum.js, answered through submit_answer in 28 s and resumed',
   },

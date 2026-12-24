@@ -75,5 +75,9 @@ docs/decisions.md that explains it.
 - An approved `ExitPlanMode` leaves plan mode for as long as that Claude Code process lives, so a Plan first turn after it starts a new one. It switches to Auto (`updatedPermissions` `setMode`) only in a Plan first turn, on a model its list marks `supportsAutoMode`: others drop the switch silently (D-162).
 - No `send_image` call asks the owner. Claude Code 2.1.358 needs both `--allowedTools`, or Auto sends the call to its classifier, and the allow in `agent/approve.ts`, since Plan mode asks anyway (D-125).
 - `send_image` answers within 20 seconds, since Hermes ends a call after 30, and never invites a second copy of an image that may still arrive (D-125).
+- Offer question forms (`elicitation.form`) only in own setup and for a row with `asks`, the agent's own question tool, never Hermes, which ends a call after 30 seconds. The prompt names that tool only where the turn can ask (D-268).
+- An answer to Antigravity goes back whole in `q1_other`, never split into picks, since a label may hold a comma. Antigravity 1.6.2 joins picks and own words with commas itself, so its model reads the same. Check `elicitation/create` after an Antigravity update (D-268).
+- A question open when an ACP turn ends gets its `cancel` before the process's input closes (D-268).
+- The silence timer looks at `quiet.held` when it fires, never when it is armed: the agent's last line before a question arms it (D-120).
 - Codex and ACP are never told `acceptForSession`, an amendment or `allow_always` (D-120).
 - The usage chip reads `unifiedWindows` from Claude Code's `rate_limit_event`, which its docs leave out. Keep `noteLimitsGone` when you touch the reader, and prefer the SDK's `usage_report` once it is stable and arrives without a prompt (D-190, K-101).
