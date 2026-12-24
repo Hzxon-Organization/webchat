@@ -315,6 +315,45 @@ permissions where each job allows it.
 Done when the rule files list both files, D-088 matches the code, and each job asks only for what it
 uses.
 
+### K-163: Stop does nothing while Codex starts
+
+Status: Ready. Found on 2026-12-24 while comparing the harness adapters with T3 Code's. Measured
+with a fake `codex` that never answers: a turn stopped after 1 s was still pending 11 s later.
+
+Why: `open()` in `agent/codex.ts` waits for `initialize`, `thread/start` or `thread/resume`, and
+`codexAbout`, with no deadline and without looking at the turn's signal. The watchdog and the abort
+handler exist only in `converse`, which runs after it. So a Codex that hangs at its start, such as
+on one of the owner's MCP servers, leaves the turn running for good. Stop does nothing, and the
+conversation's next turns wait behind it.
+
+Scope: end the start when the turn's signal aborts, and when a deadline passes, and end the process
+in both cases. `agent/acp.ts` already does both with its 60 s start timer, so follow it. Its tests
+in `test/acp.test.ts` show the two cases.
+
+Done when a test with a `codex` that never answers shows that Stop ends the turn at once, that a
+start with no Stop fails at the deadline with a reason the owner can read, and that no process is
+left in either case.
+
+### K-164: Codex's commands, searches, tools and thinking never show as steps
+
+Status: Ready. Found on 2026-12-24 while comparing the harness adapters with T3 Code's. Measured
+with a fake `codex` that sent one item of each kind: only the edit showed.
+
+Why: `note()` in `agent/codex.ts` makes steps only of `turn/plan/updated` and of `fileChange` items.
+Codex also reports `commandExecution`, `mcpToolCall`, `webSearch` and `reasoning` items, and the
+adapter drops them. It never sends `about.doing` either, so the working line does not name the
+command that runs, as it does for Claude Code and ACP agents (D-222). In own setup a command may run
+on the owner's machine without a question, and the session does not show it.
+
+Scope: map each item to the step kind Claude Code's steps use: a command with its output, a tool, a
+search and thinking. Send a command's step when it completes, and name it in `about.doing` from
+`item/started` until then. A turn starts and ends by sending `about.doing` empty. The item names
+were read from the schema that `codex app-server generate-json-schema` of Codex 0.179.0 writes;
+check the fields there, and with a real turn.
+
+Done when a test whose fake sends each item shows each step and the running command, and a real
+Codex turn that runs a command shows it with its output.
+
 ## Ideas
 
 ### R-093: A card run loads the team's context
