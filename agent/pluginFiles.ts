@@ -14,6 +14,8 @@ export const noCopy = (repo: string) => `I have no copy of ${repo} on this machi
 
 export const shown = (dir: string) => (dir.startsWith(os.homedir() + path.sep) ? `~${dir.slice(os.homedir().length)}` : dir);
 
+export const folderTaken = (dir: string) => `${shown(dir)} holds something else. Move it away, then ask again.`;
+
 const writes = new Map<string, Promise<void>>();
 
 export function writeState(file: string, text: string) {

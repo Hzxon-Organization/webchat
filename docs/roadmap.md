@@ -166,23 +166,6 @@ the owner's call.
 
 Done when a test shows that `verify-full` checks the certificate.
 
-### K-143: A failed clone can delete a folder the agent did not make
-
-Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository. A race, not
-run.
-
-Why: `clone` in `agent/plugin.ts` checks that the folder does not exist, then waits for the
-keyholder's fetch, which takes minutes for a large repository. Only then does `LocalBench.clone` in
-`agent/bench.ts` run `git init` in it, and on any error it removes the folder with
-`fs.rm(dir, { recursive: true, force: true })`. A folder made in between is taken over and then
-deleted with everything in it. The owner, their editor or a second clone can make it: `cloning` is
-keyed by `owner/name`, so clones of `a/x` and `b/x` into one parent run at once.
-
-Scope: make the folder with a plain `mkdir` just before `git init`, and remove only a folder this
-call made. Or clone into a temporary sibling folder and rename it into place.
-
-Done when a test that makes the folder during the fetch keeps the folder and its files.
-
 ### K-145: D-088 and two workflows disagree with the code
 
 Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository.
@@ -706,6 +689,20 @@ near the screen. Cut a pull request's body and comments to a set length.
 
 Done when a doc of 100 such sections and a pull request of 50 such comments each show with no task
 longer than 200 ms.
+
+### K-181: A chat test fails when the clock's digits spell its secret
+
+Status: Idea. Found on 2026-12-25 in a full `npm test` run of #736, and reproduced on main at 4158d62b.
+
+Why: "messages are stored and relayed only as ciphertext" in `test/chat.test.ts` sends a text with
+the code 4417, then checks that `4417` is nowhere in the stored rows. The rows hold times in
+milliseconds, so a run at 1798144170 seconds finds it there. The tests after it need what it sets
+up, so 28 fail and none names the cause. One time in about 1,400 holds the digits, and a CI run that
+meets one sends its pull request out of the merge queue.
+
+Scope: that test. Search for a text no number can hold, such as the sentence itself.
+
+Done when `test/chat.test.ts` passes with the clock set to 1798144170000.
 
 ### K-183: The test of two clones at once saw the repository cloned twice
 

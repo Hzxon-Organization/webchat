@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
-import type { Bench } from '../agent/bench.ts';
+import { promisify } from 'node:util';
+import { LocalBench, type Bench } from '../agent/bench.ts';
 import { AgentClient, type OpenedMessage, type TakenRequest } from '../agent/client.ts';
 import { Plugin } from '../agent/plugin.ts';
 import { freeLock, takeLock } from '../agent/pluginFiles.ts';
@@ -221,6 +223,56 @@ test('two clones of one repository at once clone it once (AG8)', async () => {
   const ask = (clientId: string) => ({ id: 1, clientId, conversationId: CHAT, senderId: OWNER, security: 'encrypted', content: { run: { kind: 'clone', request: 9, repo: 'acme/app', sentAt: Date.now() } } });
   await Promise.all([cloning.clone(ask('a')), cloning.clone(ask('b'))]);
   assert.deepEqual(clones, [path.join(dataDir, 'acme', 'app')]);
+});
+
+async function clonesInto(parent: string, fetched: (repo: string) => Promise<unknown>) {
+  const git = (...args: string[]) => promisify(execFile)('git', ['-c', 'user.name=A', '-c', 'user.email=a@example.com', ...args]);
+  const source = path.join(parent, '..', 'source');
+  await git('init', '-q', '-b', 'main', source);
+  await fs.writeFile(path.join(source, 'README.md'), '# App\n');
+  await git('-C', source, 'add', '.');
+  await git('-C', source, 'commit', '-q', '-m', 'Start');
+  await git('-C', source, 'update-ref', 'refs/remotes/origin/main', 'main');
+  const bench = new LocalBench([]);
+  const { plugin, inside } = await stubPlugin([], { checkout: bench.checkout.bind(bench), clone: bench.clone.bind(bench), folders: async () => [], pickFolder: async () => parent });
+  const said: string[] = [];
+  inside.client = { ...boardClient([]), remember: () => true };
+  inside.runs = { report: async (_taken: unknown, _run: unknown, text: string) => said.push(text) };
+  inside.keep = {
+    fetch: async (repo: string) => (await fetched(repo), { ref: 'origin/main', tip: 't' }),
+    baseBundle: (_repo: string, file: string) => git('-C', source, 'bundle', 'create', '-q', file, 'refs/remotes/origin/main'),
+  };
+  const cloning = plugin as unknown as { linked(repo: string): Promise<boolean>; clone(message: unknown): Promise<void> };
+  cloning.linked = async () => true;
+  const clone = (repo: string) => cloning.clone({ id: 1, clientId: repo, conversationId: CHAT, senderId: OWNER, security: 'encrypted', content: { run: { kind: 'clone', request: 9, repo, pick: 'parent', sentAt: Date.now() } } });
+  return { clone, said };
+}
+
+test('a folder made while its repository is fetched keeps its files (K-143)', async () => {
+  const parent = path.join(await fs.mkdtemp(path.join(home, 'race-')), 'Code');
+  const dir = path.join(parent, 'app');
+  const { clone, said } = await clonesInto(parent, async () => {
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, 'README.md'), 'My notes\n');
+  });
+  await clone('acme/app');
+  assert.deepEqual(await fs.readdir(dir).catch(() => 'deleted'), ['README.md']);
+  assert.equal(await fs.readFile(path.join(dir, 'README.md'), 'utf8'), 'My notes\n');
+  assert.deepEqual(said, [`Cloning acme/app into ${dir}. This can take a while.`, `${dir} holds something else. Move it away, then ask again.`]);
+});
+
+test('two repositories of one name cloned into one folder at once leave one whole clone (K-143)', async () => {
+  const parent = path.join(await fs.mkdtemp(path.join(home, 'race-')), 'Code');
+  const dir = path.join(parent, 'app');
+  let bothFetch = () => {};
+  const both = new Promise<void>((resolve) => (bothFetch = resolve));
+  let first: Promise<void>;
+  const { clone, said } = await clonesInto(parent, (repo) => (repo === 'acme/app' ? both : (bothFetch(), first)));
+  first = clone('acme/app');
+  await clone('other/app');
+  assert.equal(await fs.readFile(path.join(dir, 'README.md'), 'utf8').catch(() => 'deleted'), '# App\n');
+  assert.equal((await new LocalBench([]).checkout(dir)).repo, 'acme/app');
+  assert.deepEqual(said.slice(2), [`Cloned acme/app into ${dir}. Start the card again.`, `${dir} holds something else. Move it away, then ask again.`]);
 });
 
 test('a run that waits for an earlier draft goes on waiting while GitHub does not list the drafts (AG9)', async () => {

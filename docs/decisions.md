@@ -1463,19 +1463,20 @@ claim takes one more line and one more read of the decisions.
 
 ### D-108: The agent clones only on its owner's click, and only a linked repository
 
-Status: Accepted 2026-11-06 in #131 (R-036). Changed in #209 (R-058) and by the pull request that added **Choose where…** and **Use my folder…**.
+Status: Accepted 2026-11-06 in #131 (R-036). Changed in #209 (R-058), by the pull request that added **Choose where…** and **Use my folder…**, and in #736 (K-143).
 
 A run or question naming a repository the laptop has no folder for is refused, and the pane shows
 **Clone it**. The click sends a sealed request naming the repository, signed like a prompt (D-102).
-The keyholder, never a harness, fetches it with the agent's own `gh` login and has the runner make
-the folder from a bundle in `~/WebChat/<owner>/<name>`, or with **Choose where…** inside a folder
-the owner picks there, so no message names a path. With **Use my folder…** the owner picks a
-checkout instead, used only when its origin is that repository. It marks the folder (D-101), and the
-waiting run or turn goes on, within 30 minutes. It clones only for its owner, in their chat, signed
-within 10 minutes, once (D-089), only a repository a project of both links (D-050), and only into
-that root or picked folder. Why: a student starts from WebChat with no terminal, and the owner's
-account never fetches from GitHub. Cost: a clone takes disk twice, and minutes. A changed server,
-which answers what a project links, could offer another repository the agent's login reaches.
+The keyholder, never a harness, fetches it with the agent's own `gh` login. The runner then makes
+the folder, never taking or deleting one already there, in `~/WebChat/<owner>/<name>`, or with
+**Choose where…** inside a folder the owner picks there, so no message names a path. With **Use my
+folder…** the owner picks a checkout instead, used only when its origin is that repository. It marks
+the folder (D-101), and the waiting run or turn goes on, within 30 minutes. It clones only for its
+owner, in their chat, signed within 10 minutes, once (D-089), only a repository a project of both
+links (D-050), and only into that root or picked folder. Why: a student starts from WebChat with no
+terminal, and the owner's account never fetches from GitHub. Cost: a clone takes disk twice, and
+minutes. A changed server, which answers what a project links, could offer another repository the
+agent's login reaches.
 
 ### D-109: Replies and reactions check the message at their id
 
