@@ -123,32 +123,6 @@ subscription.
 Done when a test shows the service worker refuses another origin, and docs/hosting.md says where the
 keys live.
 
-### K-165: Codex's questions from MCP servers are refused unseen
-
-Status: Ready. Found on 2026-12-24 by reading `agent/codex.ts` and the schema that `codex
-app-server generate-json-schema` of Codex 0.179.0 writes. Not seen in a real session yet.
-
-Why: `approval()` in `agent/codex.ts` answers only the approval of a command or a file change, and
-any other request with an error. The owner sees nothing, and is not told why the tool's action
-failed. Three kinds are lost:
-
-- `mcpServer/elicitation/request`: an MCP server asks the owner to confirm, fill in a field or open
-  a link. Its features `tool_call_mcp_elicitation` and `auth_elicitation` are on by default.
-- `item/tool/requestUserInput`: Codex's own questions with choices. Its feature for the default
-  mode, the only one WebChat uses, is off and under development.
-- `item/permissions/requestApproval`: wider access for the turn. Its feature is off and under
-  development.
-
-Scope: the first kind only. First make a real MCP server ask, to see what arrives. Then show the
-request to the owner through `Permits`, with the `questions` of D-268 where they fit. For a field or
-a link they cannot carry, decline, and name the server and what it asked in the session. Since #716,
-`Permits` does that part: an ask marked `unshown` writes its `detail` as a line in the session and
-returns a no. `question` in `agent/acp.ts` shows how to use it. The other two follow when Codex
-turns them on, and `questions` should fit the second as it is.
-
-Done when a real MCP server's question reaches the owner and their answer reaches the server, a
-decline works, and a request WebChat cannot show leaves a line in the session.
-
 ## Ideas
 
 ### R-093: A card run loads the team's context
@@ -746,6 +720,20 @@ only from the session's own thread.
 
 Done when a test whose fake ends an edit as `declined` and as `failed` shows neither, and one whose
 fake sends a subagent's message and token count shows neither.
+
+### K-187: Codex's own questions and wider access are refused, once Codex turns them on
+
+Status: Blocked. Split from K-165 on 2026-12-25 (#742). In Codex 0.180.0 the features behind both are
+off and under development: `default_mode_request_user_input` and `request_permissions_tool`.
+
+Why: `approval()` in `agent/codex.ts` answers two of Codex's requests with an error, and the owner
+sees nothing: `item/tool/requestUserInput`, Codex's own questions with choices, and
+`item/permissions/requestApproval`, wider access for the turn.
+
+Scope: look at `codex features list` after a Codex update. Once one is on, show it through `Permits`,
+the first with the `questions` of D-268, as `question()` does for an MCP server (D-283).
+
+Done when a real Codex asks each of them, and the owner's answer reaches it.
 
 ### K-189: A test of the ACP adapter reads its stand-in's log while a line is half written
 
