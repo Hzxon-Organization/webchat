@@ -579,7 +579,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
       : undefined;
     const resume = t.resume === 'maybe' ? await kept(t.session) : t.resume;
     const args = claudeArgs({ settings, session: t.session, resume, schema, claudeMd: t.setup.instructions, skills: t.setup.skills && path.dirname(t.setup.skills), mcp: live.approver?.file, own: t.own, talk: t.talk, model: t.model, effort: t.effort, mode: t.own ? t.mode : undefined, also: t.own ? t.also : undefined, context: t.own ? t.context : undefined });
-    const child = (live.child = spawn(program, args, { cwd: t.cwd, stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, ...(live.approver && { MCP_TOOL_TIMEOUT: String(TOOL_TIMEOUT_MS) }) } }));
+    const child = (live.child = spawn(program, args, { cwd: t.cwd, stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, WEBCHAT_SESSION: t.session, ...(live.approver && { MCP_TOOL_TIMEOUT: String(TOOL_TIMEOUT_MS) }) } }));
     keep(child);
     child.stdin.on('error', () => undefined);
     readline.createInterface({ input: child.stdout }).on('line', (output) => heard(live, output)).on('error', () => undefined);
