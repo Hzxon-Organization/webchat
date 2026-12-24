@@ -502,40 +502,36 @@ or a doc edit for its owner's yes, as a post waits now. A turn still gets no too
 
 Done when a bot wakes on a changed card, and a card it drafts reaches the board with one click.
 
-### R-129: An agent sends its owner images
+### R-129: An agent sends its owner images during a turn
 
-Status: Idea. Proposed 2026-12-24.
+Status: Idea. Proposed 2026-12-24. The owner chose a tool over a field in the form that day.
 
-Why: an owner can attach files to a question (R-092), but an agent cannot send any back. Its forms
-have no field for one, and `send_screenshot` (D-125) works only in restricted runs, which are off
-(D-165). A screenshot would let the owner judge a change people see without opening the project.
+Why: an owner can attach files to a question (R-092), but an agent cannot send any back.
+`send_screenshot` (D-125) works only in restricted runs, which are off (D-165). Claude Code's own
+`SendUserFile` delivers only to Claude's apps: 2.1.358, started with the flags of an own-setup turn,
+does not list it. A picture lets the owner judge a change without opening the project.
 
-Scope: an optional `files` field in `REPLY` and `ANSWER`, holding paths of images, with a
-description that tells the agent it can send them. The agent checks each one, then encrypts and
-uploads it and sends it as a photo in the thread, as `shot` in `agent/permits.ts` does. A field in
-the form reaches every harness, where a tool would need connecting to each.
+Scope:
+
+- `send_image` takes a path and a caption, in chats and card runs. It grows out of
+  `send_screenshot`, which already uploads, encrypts and sends the photo in the thread, with its
+  limits on size and number.
+- The agent reads back that it was sent, or what to change, and goes on in the same turn.
+- PNG, JPEG and WebP, told by their bytes. The keyholder reads only a PNG's size today.
+- Claude Code gets it from the server that offers `approve`, and ACP agents from the one that offers
+  `submit_answer`, as `ask_owner` would (R-132). Codex has no WebChat server today, so it comes
+  after.
 
 Constraints: only files inside the working folder, after links are resolved, since an own-setup turn
-can read all of the owner's files. The bytes must match an allowed image type. The server sees one
-upload per image, as in D-125.
+can read all of the owner's files. The server sees one upload per image, as in D-125.
 
-Done when an image reaches the owner from Claude Code, Codex and an ACP agent, in a chat and from a
-card run, and a path outside the folder is refused with a line that says so.
+Instead of: a `files` field in the form, which reaches every harness but sends only at the end and
+cannot tell the agent what was wrong. Or Markdown images in the reply, as T3 Code does, which also
+come only with the reply, and could send a picture the agent only quoted.
 
-### R-130: An agent reads the board without ending its turn
-
-Status: Idea. Proposed 2026-12-24.
-
-Why: on a board too big to send in full, an agent gets the titles and asks for a card's text through
-`read` and `search` in its form. That ends its turn, and WebChat starts another, at most twice
-(`afterReads` in `agent/briefs.ts`).
-
-Scope: first measure how often turns ask, and what the extra turns cost. If it is worth it, a
-`read_board` tool answers within the turn, and `read` and `search` leave the forms. Each harness
-needs the tool connected, and an own-setup turn loads almost nothing of WebChat's today (D-157,
-D-161, D-165), so those decisions change.
-
-Done when the numbers are in this entry and the owner picks: build it, or drop it.
+It changes D-125 and D-165. Done when an image sent in the middle of a turn reaches the owner from
+Claude Code and an ACP agent, in a chat and from a card run, the turn goes on, and a path outside
+the folder is refused with a line that says so.
 
 ### R-131: An agent writes its chat reply as plain text
 
@@ -549,7 +545,7 @@ Antigravity arrive whole, since an ACP agent hands over `submit_answer` only whe
 Scope:
 
 - The agent writes its reply as ordinary text, and calls a tool only when it has choices, drafts or
-  a board read. The images of R-129 would go in that tool too.
+  a board read.
 - Start with the ACP agents, which have the tool already and gain the most: `submit_answer` loses
   `reply` and becomes optional.
 - The reply is the last text of the turn, in full, also when the tool call comes after it. A short
@@ -954,6 +950,25 @@ check for what the owner's eye catches now. Or does the go stay for all, since i
 Done when the owner picks one, and D-205 changes or stays with the reason.
 
 ## Dropped
+
+### R-130: An agent reads the board without ending its turn
+
+Status: Dropped on 2026-12-24. Measured that day: the extra turn starts in about 0.1 seconds, so a tool would save too little.
+
+Why: on a board too big to send in full, an agent gets the titles and asks for a card's text through
+`read` and `search` in its form (D-176). That ends its turn, and WebChat starts another, at most
+twice (`afterReads` in `agent/briefs.ts`). A `read_board` tool would answer within the turn.
+
+Measured in Claude Code's session records on the owner's laptop, from 2026-12-04 to 2026-12-24:
+
+- 72 turns got the board as an index, and 15 of them asked for cards. None asked a second time.
+- From the form to the next turn took 0.1 seconds at the median, and 4.2 at most.
+- The turn that asked ran 26 seconds at the median, and the one that answered 23. With a tool the
+  agent would still ask, read and answer, so nearly all of that stays.
+
+It would need the tool connected to each harness, and changes to D-157, D-161 and D-165. Nearly all
+of these turns were about this repository, where an agent can also read `docs/roadmap.md` itself.
+Reopen it if agents on other projects ask far more often, or often need a second read.
 
 ### K-91: Astryx screens still lay out with raw `<div>` elements
 
