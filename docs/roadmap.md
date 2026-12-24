@@ -109,26 +109,6 @@ Done when tests show that a direct chat with a third member, or a channel with s
 team, neither gets a new key from a page nor opens one, and docs/security.md and D-020 say what is
 left.
 
-### K-137: The install line shows the pairing code to other accounts on the machine
-
-Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository.
-
-Why: the Connect dialog's line is `curl … | sh -s -- '<address>#<code>'` (`installLine` in
-`client/src/components/AgentDialog.tsx`). The `sh` process keeps the code in its arguments while
-`agent/install.sh` downloads the program and its checksum, unpacks it and runs it. `ps` shows other
-accounts' arguments on macOS, and so does `/proc` on Linux. On a shared machine, such as a lab
-computer or a university server, another account reads the code and files its own half of the
-pairing first. The server keeps the first half (D-093), so the owner's dialog offers Approve for
-that account's keys. Once approved, it is their agent, with every chosen team's keys.
-`agent/index.ts` hides the code with `process.title` for this very reason, but only after the
-`exec`.
-
-Scope: pass the code in the environment, as the desktop app does with `WEBCHAT_PAIRING` (D-168), or
-have setup ask for it on `/dev/tty`. Setup and the dialog could also show a short fingerprint of the
-agent's keys before Approve.
-
-Done when the code appears in no process's arguments during install, and a test checks the line.
-
 ### K-138: An unsigned urgent flag still rings
 
 Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository.
