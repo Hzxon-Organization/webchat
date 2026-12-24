@@ -2170,7 +2170,7 @@ same place. A card that never ends holds the release back.
 
 ### D-155: The agent installs with one line from GitHub releases
 
-Status: Accepted 2026-11-13 in #199. Proposed 2026-11-12 in #193 (R-068). Changed in #352: no password, and nothing installed but a harness (D-166, D-167).
+Status: Accepted 2026-11-13 in #199. Proposed 2026-11-12 in #193 (R-068). Changed in #352: no password, and nothing installed but a harness (D-166, D-167). Changed in #738: how the line carries the code (D-280).
 
 The Connect dialog shows one line for the server's own release. The script and a single file per
 OS and processor, with Node inside, come from that GitHub release and are checked against its
@@ -4066,3 +4066,18 @@ the database for those ids. A server started on another database deletes the fil
 does not name at its first sweep. A file whose row goes between the last check and the answer stays
 until the first sweep after 10 minutes. Instead of: the checks alone, which leave that file and any
 from before this fix forever; the sweep alone, which keeps a deleted file's bytes for 10 minutes.
+
+### D-280: The install line keeps the pairing code out of every process's arguments
+
+Status: Accepted 2026-12-25 in #738, for K-137. It adds to D-155.
+
+The Connect dialog's line pipes `set -- "<address>#<code>"` and the release's `install.sh` into
+`sh`, and the script hands the code to setup in `WEBCHAT_PAIRING`, as the desktop app does (D-168).
+Setup deletes the variable before it starts anything. Why: `ps` shows every account's arguments and
+only an account's own environment, so on a shared machine another account could read the code during
+the download and pair first. The server runs `main`, whose page names the last release, so the line
+must work with a script already published: the code stays that script's first argument. Cost: the
+program of 0.35.15 or older still shows the code for an instant as it starts, and so does a code
+typed after `webchat-agent setup`. Instead of: the variable set in the line, which no published
+script reads, so nobody could pair until the next release; a question on `/dev/tty`, which adds a
+second paste.
