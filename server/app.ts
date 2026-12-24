@@ -78,7 +78,7 @@ export async function createApp(config: Config): Promise<WebChatApp> {
   const githubApp = createGithubApp(db, config);
   const land = createLand(db, github, config);
   const files = config.filesDir
-    ? diskStore(config.filesDir, await db.claimMeta('files_secret', toBase64Url(randomBytes(32))))
+    ? diskStore(config.filesDir, await db.claimMeta('files_secret', toBase64Url(randomBytes(32))), db.knownFiles)
     : null;
   const app = express();
   app.set('trust proxy', config.trustProxy);
