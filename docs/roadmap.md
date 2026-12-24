@@ -315,6 +315,59 @@ permissions where each job allows it.
 Done when the rule files list both files, D-088 matches the code, and each job asks only for what it
 uses.
 
+### K-166: A card run with good work fails when its form is wrong
+
+Status: Ready. Found on 2026-12-24 by reading the code. `test/agentServe.ts` shows the last slip
+below closing a draft. The others have not been seen in a real run.
+
+Why: each turn of a run ends with a form (`ANSWER` in `agent/pluginSchemas.ts`), whose `outcome`
+says what happens next. When the form is missing or wrong, the run fails, and `abandon` in
+`agent/plugin.ts` closes the draft and ends the session, even when the work is good. Commits not yet
+pushed stay on the laptop. Four slips do this:
+
+- No form, only text.
+- A form that does not fit its schema, such as one without `note`.
+- `decision` with no decision in `drafts`.
+- `done` with no new commits.
+
+On the first two, an ACP agent gets two more tries. Everything else fails at once.
+
+Scope:
+
+- Tell the agent in the same session what is missing, and not to redo the work. It gets at most two
+  reminders a turn on every harness, and an ACP agent's own reminders count.
+- When the form is still wrong, pause the run as Stop does (D-136): push the commits, and keep the
+  draft, worktree and session. The owner sees what was missing and the agent's last text, and their
+  reply goes on. The pause needs its own words, since today's say "as you asked".
+- Never read an outcome out of the text.
+- A real error, such as a program that died, and `failed` end the run as today. An adapter has to
+  tell a missing form apart from an error.
+- The check before the claim (`CHECK`) gets the reminders too. It has no draft yet, so it still
+  fails after them.
+
+It changes D-118 and D-136.
+
+Done when a test for each slip shows a reminder and a run that goes on once the form is right, and a
+test whose agent never fills it in shows a paused run with its draft open, its commits pushed and
+the agent's text.
+
+### K-167: A good answer in a chat shows as "I could not answer"
+
+Status: Ready. Found on 2026-12-24 by reading the code. How often it happens is not measured.
+
+Why: an agent's reply in a conversation is one field of a form (`REPLY` in
+`agent/pluginSchemas.ts`). When the agent writes its answer as plain text, the turn fails. The owner
+reads "I could not answer." and at most 500 characters of the answer, and may start over.
+
+Scope: when a turn ends without an error and without a form, its text is the reply, in full, with no
+options or drafts. ACP agents still get their reminders first, since only the form carries those,
+and their adapter keeps just the last 2,000 characters of the text today. A turn Claude Code starts
+on its own (D-248) does the same. An empty text or a real error still fails. A mention still fails
+too, since every member of the chat would read text that was not written as the answer.
+
+Done when a test for Claude Code, Codex and an ACP agent shows the whole text as the answer, and one
+shows that an error still fails.
+
 ### K-163: Stop does nothing while Codex starts
 
 Status: Ready. Found on 2026-12-24 while comparing the harness adapters with T3 Code's. Measured
@@ -459,6 +512,41 @@ Scope: wake a bot when a card changes, or when a pull request of its team opens.
 or a doc edit for its owner's yes, as a post waits now. A turn still gets no tools (D-265).
 
 Done when a bot wakes on a changed card, and a card it drafts reaches the board with one click.
+
+### R-129: An agent sends its owner images
+
+Status: Idea. Proposed 2026-12-24.
+
+Why: an owner can attach files to a question (R-092), but an agent cannot send any back. Its forms
+have no field for one, and `send_screenshot` (D-125) works only in restricted runs, which are off
+(D-165). A screenshot would let the owner judge a change people see without opening the project.
+
+Scope: an optional `files` field in `REPLY` and `ANSWER`, holding paths of images, with a
+description that tells the agent it can send them. The agent checks each one, then encrypts and
+uploads it and sends it as a photo in the thread, as `shot` in `agent/permits.ts` does. A field in
+the form reaches every harness, where a tool would need connecting to each.
+
+Constraints: only files inside the working folder, after links are resolved, since an own-setup turn
+can read all of the owner's files. The bytes must match an allowed image type. The server sees one
+upload per image, as in D-125.
+
+Done when an image reaches the owner from Claude Code, Codex and an ACP agent, in a chat and from a
+card run, and a path outside the folder is refused with a line that says so.
+
+### R-130: An agent reads the board without ending its turn
+
+Status: Idea. Proposed 2026-12-24.
+
+Why: on a board too big to send in full, an agent gets the titles and asks for a card's text through
+`read` and `search` in its form. That ends its turn, and WebChat starts another, at most twice
+(`afterReads` in `agent/briefs.ts`).
+
+Scope: first measure how often turns ask, and what the extra turns cost. If it is worth it, a
+`read_board` tool answers within the turn, and `read` and `search` leave the forms. Each harness
+needs the tool connected, and an own-setup turn loads almost nothing of WebChat's today (D-157,
+D-161, D-165), so those decisions change.
+
+Done when the numbers are in this entry and the owner picks: build it, or drop it.
 
 ## Known issues
 
