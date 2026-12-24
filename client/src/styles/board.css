@@ -746,9 +746,13 @@
 .peek-run .messages.is-panel {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
   padding: 16px;
   background: none;
+}
+
+.peek-run .messages.is-panel > * {
+  margin-block: 0;
 }
 
 .peek-run .run-step {

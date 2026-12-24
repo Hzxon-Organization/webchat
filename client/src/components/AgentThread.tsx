@@ -378,11 +378,11 @@ export function AgentThread({
           }
           if (isCancel(message)) {
             return (
-              <div key={message.clientId ?? message.id}>
+              <Fragment key={message.clientId ?? message.id}>
                 {stepsBefore(i)}
-                <p className={styles.muted}>You asked it to stop.</p>
+                <p className={`${styles.muted} ${styles.status}`}>You asked it to stop.</p>
                 {unsent}
-              </div>
+              </Fragment>
             );
           }
           const mine = message.senderId === meId;
@@ -522,7 +522,7 @@ export function AgentThread({
         {stepsBefore(thread.messages.length)}
         {liveText && !live!.thinking && <SessionSteps events={[{ kind: 'text', title: '', detail: liveText, at: 0 }]} />}
         {working && (
-          <p className={styles.muted}>
+          <p className={`${styles.muted} ${styles.status}`}>
             <span className={styles.working} aria-hidden="true">✻ </span>
             {waiting}
           </p>
