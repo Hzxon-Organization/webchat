@@ -853,10 +853,10 @@ Status: Accepted 2026-11-03 in #37. Changed in #412: a pull request takes the ne
 
 A session that picks a roadmap item claims it on GitHub before it reads or writes code: a branch
 named after the item, an empty commit, and a draft pull request whose title names the item or whose
-body says `Claims K-12`. `scripts/claim.sh` does this in one command and refuses an item that an open
-pull request claims so. An id that a body only mentions takes nothing. Other sessions check the same list before they start. A draft that is abandoned is closed,
-so its item frees up. A new entry takes the next free number, and CI's id check catches a clash
-(D-063).
+body says `Claims K-12`. `scripts/claim.sh` does this in one command and refuses an item that an
+open pull request claims so. An id that a body only mentions takes nothing. Other sessions check the
+same list before they start. A draft that is abandoned is closed, so its item frees up. A new entry
+takes the next free number, and CI's id check catches a clash (D-063).
 
 Why: GitHub's open pull requests are the only state every session can see, so the claim has to be
 there, and first.
