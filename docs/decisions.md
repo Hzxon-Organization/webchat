@@ -4114,6 +4114,19 @@ typed after `webchat-agent setup`. Instead of: the variable set in the line, whi
 script reads, so nobody could pair until the next release; a question on `/dev/tty`, which adds a
 second paste.
 
+### D-282: Each job of a release holds only the permissions it uses
+
+Status: Accepted 2026-12-25 in #741, for K-145. It adds to D-168 and D-209.
+
+`release-please.yml` gives its token nothing, and each job names what it uses. The job that runs
+Release Please names nothing, since it acts with the queue App's token (D-055). `desktop.yml` names
+no permissions: a release's call passes it `contents: write` for the upload, and a run by hand gets
+the repository's default, which is read-only. Why: a job that installs packages runs their code, and
+a permission it never uses helps only an attacker. A called workflow can lower what its caller
+passes, never raise it, and `permissions` takes no expression. Cost: a run by hand can write again
+if the repository's default changes. Instead of: `contents: read` in `desktop.yml`, which would stop
+the release's upload; a separate job for the upload, which would pass every installer between jobs.
+
 ### D-283: What Codex's MCP servers ask goes to the owner
 
 Status: Accepted 2026-12-25 in #742, for K-165. It adds to D-120 and D-268.
@@ -4128,15 +4141,3 @@ holds for one call, though Codex offers a session or for good (D-120). Cost: the
 answer to each field, also an optional one, and shows no default. Codex's other two kinds still get
 an error (K-187). Instead of: a card with text fields and links, which waits until a real server
 needs it.
-### D-282: Each job of a release holds only the permissions it uses
-
-Status: Accepted 2026-12-25 in #741, for K-145. It adds to D-168 and D-209.
-
-`release-please.yml` gives its token nothing, and each job names what it uses. The job that runs
-Release Please names nothing, since it acts with the queue App's token (D-055). `desktop.yml` names
-no permissions: a release's call passes it `contents: write` for the upload, and a run by hand gets
-the repository's default, which is read-only. Why: a job that installs packages runs their code, and
-a permission it never uses helps only an attacker. A called workflow can lower what its caller
-passes, never raise it, and `permissions` takes no expression. Cost: a run by hand can write again
-if the repository's default changes. Instead of: `contents: read` in `desktop.yml`, which would stop
-the release's upload; a separate job for the upload, which would pass every installer between jobs.
