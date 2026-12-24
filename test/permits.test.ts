@@ -137,7 +137,7 @@ describe('questions to the owner', () => {
     const question = questions()[0]!.permit as Question;
     assert.equal(question.what, 'other');
     assert.equal(question.detail, `The plan is above. Allow lets your agent carry it out in Auto.\nPlan fingerprint ${(await textHash(plan)).slice(0, 12)}`);
-    assert.equal(questions()[0]!.text, `Your agent asks your permission to carry out its plan:\n${question.detail}`);
+    assert.equal(questions()[0]!.text, 'Your agent asks your permission to carry out its plan:\nThe plan is above. Allow lets your agent carry it out in Auto.', 'with no fingerprint to read');
 
     const other = t.ask({ ...asked, auto: false });
     await answer(await open(other), 'run');

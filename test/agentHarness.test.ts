@@ -308,10 +308,13 @@ test('an approved plan goes on in Auto, and the next Plan first turn starts in p
   try {
     await fs.mkdir(path.join(dir, 'laptop'), { recursive: true });
     const seen: Ask[] = [];
+    const said: string[] = [];
     const turn = (mode: 'plan' | 'default', resume: boolean, allow = true) =>
-      harness.turn({ cwd: dir, session: `s-${mode}`, resume, message: 'Plan it', schema, setup: {}, own: true, mode, signal: new AbortController().signal, ask: async (ask) => (seen.push(ask), allow ? { allow } : { allow, message: 'no' }) });
+      harness.turn({ cwd: dir, session: `s-${mode}`, resume, message: 'Plan it', schema, setup: {}, own: true, mode, signal: new AbortController().signal, about: (a) => a.mode && said.push(a.mode), ask: async (ask) => (seen.push(ask), allow ? { allow } : { allow, message: 'no' }) });
     await turn('plan', false, false);
+    assert.deepEqual(said, []);
     await turn('plan', true);
+    assert.deepEqual(said, ['Plan'], 'the next message plans, so an approved turn ends by saying so');
     await turn('plan', true);
     await turn('default', false);
     assert.deepEqual(seen[0], { tool: 'ExitPlanMode', kind: 'switch_mode', paths: [], detail: '', plan: '# Plan', auto: true });
@@ -331,6 +334,12 @@ test('an approved plan goes on in Auto, and the next Plan first turn starts in p
     });
     assert.equal(seen.at(-1)!.auto, false, 'its model has no Auto, as Claude Code lists it');
     assert.equal((await fs.readFile(asked, 'utf8')).trim().split('\n').at(-1)!.includes('updatedPermissions'), false);
+    const later: Later[] = [];
+    await withEnv({ FAKE_CLAUDE_LATER: '{"reply":"done"}' }, async () => {
+      await harness.turn({ cwd: dir, session: 's-later', resume: false, message: 'Plan it', schema, setup: {}, own: true, mode: 'plan', signal: new AbortController().signal, ask: async () => ({ allow: true }), later: (note) => later.push(note) });
+      for (let tries = 0; tries < 100 && !later.some((n) => n.kind === 'answer'); tries++) await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    assert.ok(later.some((n) => n.kind === 'about' && n.about.mode === 'Plan'), 'and so does a turn Claude Code starts on its own after it');
     assert.deepEqual(claudeAbout(JSON.stringify({ type: 'system', subtype: 'status', status: null, permissionMode: 'auto' })), { mode: 'Auto' });
   } finally {
     restore();

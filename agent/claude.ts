@@ -486,6 +486,8 @@ export function claudeHarness(program: string, dataDir: string): Harness {
   }
 
   // Claude Code starts a turn of its own when a background task ends or a Monitor sees an event.
+  const planNext = { mode: CLAUDE_MODES.plan };
+
   function heard(live: Live, output: string) {
     if (output.includes('"subtype":"background_tasks_changed"')) live.tasks = !!claudeAbout(output)?.tasks?.length;
     if (output.includes('"subtype":"init"')) live.model = claudeAbout(output)?.model ?? live.model;
@@ -505,6 +507,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
     const about = claudeAbout(output, live.model);
     if (about) live.later({ kind: 'about', about });
     if (result) {
+      if (!live.key) live.later({ kind: 'about', about: planNext });
       live.later(laterOf(result));
       live.unprompted?.done();
       live.unprompted = undefined;
@@ -571,6 +574,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
         done = true;
         dog.stop();
         if (doing) tell('');
+        if (!live.key) t.about?.(planNext);
         t.signal.removeEventListener('abort', onAbort);
         live.turn = undefined;
         if (error) void close(live);

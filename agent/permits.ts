@@ -93,14 +93,16 @@ export class Permits {
       try {
         const what = WHAT[action.kind];
         let { detail } = action;
+        let shown = detail;
         if (plan !== undefined) {
           const said = parts(plan);
           for (const [i, text] of said.entries()) await this.client.send(chat, { text, ...note(i < said.length - 1 || undefined) });
-          detail = `The plan is above. Allow lets your agent carry it out${action.auto ? ' in Auto' : ''}.\nPlan fingerprint ${(await textHash(plan)).slice(0, 12)}`;
+          shown = `The plan is above. Allow lets your agent carry it out${action.auto ? ' in Auto' : ''}.`;
+          detail = `${shown}\nPlan fingerprint ${(await textHash(plan)).slice(0, 12)}`;
           if (over) return { allow: false, message: NO.plan };
         }
         const question: Extract<PermitDTO, { kind: 'question' }> = { kind: 'question', ...thread, what, detail, expires: Date.now() + ASK_WAIT_MS };
-        const sent = await this.client.send(chat, { text: `Your agent asks your permission to ${plan === undefined ? WORDS[what] : 'carry out its plan'}:\n${detail}`, permit: question });
+        const sent = await this.client.send(chat, { text: `Your agent asks your permission to ${plan === undefined ? WORDS[what] : 'carry out its plan'}:\n${shown}`, permit: question });
         const cid = sent.clientId!;
         mine.add(cid);
         const seen = await permitHash(question);
