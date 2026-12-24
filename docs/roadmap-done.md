@@ -130,9 +130,11 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-132: `test/keep.test.ts` turns git's auto maintenance off, so no detached repack writes into its folder while the test removes it | #553 |
 | K-133: A run's report reaches its owner whole, in the pane and on the chat's run card, in as many messages as it takes, and a message box keeps a text that is too long and says so instead of cutting it (D-223) | #554 |
 | K-135: An upload writes only while its file's row exists, and each sweep deletes a file in `FILES_DIR` that no row names once it is 10 minutes old, so a file, chat or account deleted before the upload leaves nothing on disk (D-276) | #728 |
+| K-136: Crafted Markdown no longer holds the page. A table's rule is read cell by cell, a text draws at most 10,000 table cells, an inline span ends after 500 characters, and `diff` builds no table past 1,000,000 cells (D-278) | #730 |
 | K-137: The install line pipes the pairing code into `sh` and the script passes it on in the environment, so `ps` shows it to no other account on the machine (D-280) | #738 |
 | K-139: Only an admin or maintainer of a repository on GitHub can link it, and docs/security.md says that a link outlives its maker's access (D-050) | #734 |
 | K-142: A session of a deleted account signs nobody in, so a sign-in the deletion overtook opens nothing. A pairing approved while its owner's account goes leaves no agent behind (D-088, D-093) | #735 |
+| K-144: A draft that changes a card counts only when it names the card's doc and section by their ids, the page changes only a card its board holds, and `api.ts` encodes each id in an address, so a crafted proposal no longer sends a request of its own | #737 |
 | K-149: `checks` runs every test that loads the agent's code a second time on Electron as Node, the Node a packaged desktop app gives its agent (D-224) | #568 |
 | K-155: A page that refuses the unload clears the desktop app's `quitting` flag, so a window closed after a quit that a sending message held back only hides (D-234) | #569 |
 | K-158: The Done table is its own file, `docs/roadmap-done.md`, with its rows in id order and the union merge driver, so two pull requests that finish different items rarely conflict there on GitHub, and never in a merge of main (D-237) | #579 |

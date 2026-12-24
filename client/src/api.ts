@@ -105,6 +105,8 @@ export const loadChatCode = () =>
     throw new ApiError(0, 'WebChat did not load. Check your connection, then reload the page.');
   });
 
+const sectionPath = (docId: string, section: string) => `/docs/${encodeURIComponent(docId)}/sections/${encodeURIComponent(section)}`;
+
 const bootstrap = () => request<BootstrapDTO | undefined>('GET', '/bootstrap?page');
 let early: ReturnType<typeof bootstrap> | undefined;
 
@@ -169,22 +171,22 @@ export const api = {
     request<ConversationDTO>('PUT', `/conversations/${conversationId}/key`, key),
   sync: (input: SyncRequest) => request<SyncResponse>('POST', '/sync', input),
   createDoc: (input: CreateDocInput) => request<DocDTO>('POST', '/docs', input),
-  deleteDoc: (docId: string) => request<void>('DELETE', `/docs/${docId}`),
-  docSections: async (docId: string) => (await request<DocRevisionDTO[]>('GET', `/docs/${docId}`)).map((r) => ({ ...r, docId })),
-  docWords: async (docId: string) => (await request<DocRevisionDTO[]>('GET', `/docs/${docId}/words`)).map((r) => ({ ...r, docId })),
+  deleteDoc: (docId: string) => request<void>('DELETE', `/docs/${encodeURIComponent(docId)}`),
+  docSections: async (docId: string) => (await request<DocRevisionDTO[]>('GET', `/docs/${encodeURIComponent(docId)}`)).map((r) => ({ ...r, docId })),
+  docWords: async (docId: string) => (await request<DocRevisionDTO[]>('GET', `/docs/${encodeURIComponent(docId)}/words`)).map((r) => ({ ...r, docId })),
   sectionHistory: async (docId: string, section: string) =>
-    (await request<DocRevisionDTO[]>('GET', `/docs/${docId}/sections/${section}`)).map((r) => ({ ...r, docId, section })),
-  lockSection: (docId: string, section: string) => request<void>('POST', `/docs/${docId}/sections/${section}/lock`),
-  unlockSection: (docId: string, section: string) => request<void>('DELETE', `/docs/${docId}/sections/${section}/lock`),
+    (await request<DocRevisionDTO[]>('GET', sectionPath(docId, section))).map((r) => ({ ...r, docId, section })),
+  lockSection: (docId: string, section: string) => request<void>('POST', `${sectionPath(docId, section)}/lock`),
+  unlockSection: (docId: string, section: string) => request<void>('DELETE', `${sectionPath(docId, section)}/lock`),
   saveSection: (docId: string, section: string, envelope: EnvelopeDTO) =>
-    request<DocRevisionDTO>('PUT', `/docs/${docId}/sections/${section}`, { envelope }),
+    request<DocRevisionDTO>('PUT', sectionPath(docId, section), { envelope }),
   messages: (conversationId: number, before?: number, { events = false, long = false } = {}) =>
     request<MessageDTO[]>('GET', `/conversations/${conversationId}/messages?${new URLSearchParams({ ...(before && { before: String(before) }), ...(events && { events: '1' }), ...(long && { long: '1' }) })}`),
   sendMessage: (conversationId: number, input: SendMessageInput) =>
     request<MessageDTO>('POST', `/conversations/${conversationId}/messages`, input),
   uploadAddress: (conversationId: number, size: number, keep?: true) => request<UploadDTO>('POST', `/conversations/${conversationId}/files`, { size, ...(keep && { keep }) }),
-  deleteFile: (fileId: string) => request<void>('DELETE', `/files/${fileId}`),
-  fileAddress: (fileId: string) => request<{ url: string }>('GET', `/files/${fileId}`),
+  deleteFile: (fileId: string) => request<void>('DELETE', `/files/${encodeURIComponent(fileId)}`),
+  fileAddress: (fileId: string) => request<{ url: string }>('GET', `/files/${encodeURIComponent(fileId)}`),
   markRead: (conversationId: number, messageId: number) =>
     request<void>('POST', `/conversations/${conversationId}/read`, { messageId }),
   subscribePush: (subscription: PushSubscriptionJSON) => request<void>('POST', '/push/subscribe', subscription),
@@ -204,8 +206,8 @@ export const api = {
   mergePull: (id: string, input: MergePullInput) => request<void>('POST', '/github/merge', { id, ...input }),
   landPull: (repo: string, number: number, method: MergeMethod, head: string) => request<void>('POST', `/github/pulls/${repo}/${number}/land`, { method, head }),
   leaveLine: (repo: string, number: number) => request<void>('DELETE', `/github/pulls/${repo}/${number}/land`),
-  pairing: (id: string) => request<PairingDTO | undefined>('GET', `/pairings/${id}`),
-  approvePairing: (id: string, input: ApprovePairingInput) => request<UserDTO>('POST', `/pairings/${id}/approve`, input),
+  pairing: (id: string) => request<PairingDTO | undefined>('GET', `/pairings/${encodeURIComponent(id)}`),
+  approvePairing: (id: string, input: ApprovePairingInput) => request<UserDTO>('POST', `/pairings/${encodeURIComponent(id)}/approve`, input),
   removeAgent: (id: number) => request<void>('DELETE', `/agents/${id}`),
 };
 
