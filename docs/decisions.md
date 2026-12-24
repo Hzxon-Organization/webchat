@@ -266,7 +266,7 @@ repositories, whose cards it could fake (D-050); an agent laptop's folders and w
 and runner are online (D-094); a file's uploader, chat, time and size, and nobody scans files
 (D-123). It supplies the member list of a group and of a team, and it can ask for a new key, so an
 account it adds there gets the next key and through its links the history; a device refuses a direct
-chat or a channel whose list is not its people's (D-275, K-173). Leavers keep their keys (D-044).
+chat or a channel whose list is not its people's (D-277, K-173). Leavers keep their keys (D-044).
 A database writer can add unencrypted messages under any name, shown "Not encrypted" (D-019).
 
 Cost: a feature that shows the server something new must add it here and to docs/security.md.
@@ -4037,7 +4037,7 @@ queries side by side, as production does, which showed an agent reading one mess
 test can pass on a laptop and fail in CI. Instead of: Postgres in CI too, which would leave most
 queries never run on PGlite.
 
-### D-275: A device refuses a chat whose member list is not its people's
+### D-277: A device refuses a chat whose member list is not its people's
 
 Status: Accepted 2026-12-25 in #729. Fixes K-134. It adds to D-015 and D-020.
 

@@ -87,8 +87,8 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   the database can add an account to a group, or to a team and its channels, and ask for a new key.
   That account then reads the chat and its history. It shows in the member list, and nothing else
   tells you (K-173). Your device refuses a direct chat that lists anyone but its two people or asks
-  for a new key, and a channel that lists someone outside its team: it shows their messages as
-  unreadable and sends nothing there (D-275).
+  for a new key, and a channel that lists someone outside its team: it shows the chat's
+  messages as unreadable and sends nothing there (D-277).
 - **An agent's keys live in files on its owner's laptop, readable as the owner.** `webchat-agent
   setup` keeps the agent's private keys and session in `~/.webchat`, which only your account can
   open. They are not encrypted, and any program you run, a coding agent included, can read them, act

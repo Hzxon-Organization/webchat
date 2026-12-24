@@ -747,7 +747,7 @@ Done when all three work there, and a check-in after a minute of rest is timed a
 
 ### K-173: An account the server adds to a group or a team gets the next key
 
-Status: Idea. Split from K-134 on 2026-12-25 (#729), which closed direct chats and channels (D-275).
+Status: Idea. Split from K-134 on 2026-12-25 (#729), which closed direct chats and channels (D-277).
 
 Why: a group's member list comes from the server unsigned, and so does a team's. Someone who can
 write to the database adds an account to a group, or to a team and its channels, and sets
@@ -763,6 +763,22 @@ it. A copy names only who wrapped it, which for someone added later is whoever a
 
 Done when a test shows that a group with a member the server added gets no new key from a page while
 nobody left, that a real leave still gets one, and a chat shows who made its newest key.
+
+### K-177: A toast cuts a refusal's reason after one line
+
+Status: Idea. Found on 2026-12-25 in the browser check of K-134 (#729).
+
+Why: a toast shows its body on one line, at most 340 pixels wide, and ends it with an ellipsis
+(`.toast-main span` in `client/src/styles/chat.css`). A message that is not sent gives its reason
+there and nowhere else. About 44 characters fit. So "The security code of whoever shared this chat's
+key changed. Check it first." loses what to do, and "Someone left this chat, and its new key is not
+ready yet. Try again." loses its end.
+
+Scope: show the whole reason of a message that was not sent, in the toast or under the message. A
+message preview in a toast stays one line.
+
+Done when the longest reason the page gives for an unsent message reads whole at 375 pixels and at
+desktop width.
 
 ## Open questions
 

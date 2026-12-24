@@ -60,9 +60,7 @@ export class Keyring {
   }
 
   refuse(conversationId: number) {
-    if (this.refused.has(conversationId)) {
-      throw new EncryptionUnavailableError('The server changed who is in this chat in a way WebChat never does. This device will not use its key.');
-    }
+    if (this.refused.has(conversationId)) throw new EncryptionUnavailableError("The server changed this chat's members.");
   }
 
   unchecked(userId: number) {

@@ -46,8 +46,8 @@ docs/decisions.md that explains it.
 - The server refuses unencrypted messages; ones from the database show "Not encrypted:" and never alert (D-019).
 - On leave or removal, make a new chat key for everyone who stays, never for the leaver, and link the old key under it in `key_links` (D-044).
 - The server checks each new key under the project's or group's lock: it names the current key and is wrapped for exactly the people who stay (D-044).
-- Every chat list from the server passes `Keyring.admit` before a key is used, in the page's `openConversations` and the agent's `sync`. It refuses a direct chat that lists anyone but two people or asks for a new key, and a channel that lists someone outside its team (D-275).
-- Make a chat key only through `keyring.createChatKey`, and open one only through `Keyring.chatKey` and `keyFor`: all three refuse such a chat (D-275).
+- Every chat list from the server passes `Keyring.admit` before a key is used, in the page's `openConversations` and the agent's `sync`. It refuses a direct chat that lists anyone but two people or asks for a new key, and a channel that lists someone outside its team (D-277).
+- Make a chat key only through `keyring.createChatKey`, and open one only through `Keyring.chatKey` and `keyFor`: all three refuse such a chat (D-277).
 - A chat with `needs_new_key` refuses messages; a losing key `PUT` gets `409 stale_key`; any member may replace a key without `needs_new_key` (D-044, D-112).
 - A page or agent never encrypts with a key a link says was replaced, and keeps those key ids per chat on the device, since the server can drop a link (D-044, K-43).
 - Every copy of a chat key names its chat (`webchat/chat-key/v2`), a new chat's by the id `POST /conversations/ids` reserves; opening falls back to v1 (D-111).
