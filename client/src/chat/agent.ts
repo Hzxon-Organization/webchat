@@ -48,7 +48,7 @@ export async function answerPermit(conversationId: number, question: ChatMessage
   const { questions } = question.permit;
   const permit: PermitDTO = { kind: 'answer', to: question.clientId!, decision, ...(answers && { answers }), seen: await permitHash(question.permit), sentAt: Date.now() };
   const word = { once: 'Allow it', run: 'Allow it for this run', deny: questions ? 'Skip it' : 'Deny it' }[decision];
-  const text = questions && answers ? answers.map((a, i) => (answers.length > 1 ? `${questions[i]!.header}: ${a}` : a)).join('\n') : word;
+  const text = questions && answers ? answers.map((a, i) => (answers.length > 1 && questions[i]!.header ? `${questions[i]!.header}: ${a}` : a)).join('\n') : word;
   return sendContent(conversationId, { text, permit }, false);
 }
 

@@ -373,47 +373,13 @@ failed. Three kinds are lost:
 
 Scope: the first kind only. First make a real MCP server ask, to see what arrives. Then show the
 request to the owner through `Permits`, with the `questions` of D-268 where they fit. For a field or
-a link they cannot carry, decline, and name the server and what it asked in the session. The other
-two follow when Codex turns them on, and `questions` should fit the second as it is.
+a link they cannot carry, decline, and name the server and what it asked in the session. Since #716,
+`Permits` does that part: an ask marked `unshown` writes its `detail` as a line in the session and
+returns a no. `question` in `agent/acp.ts` shows how to use it. The other two follow when Codex
+turns them on, and `questions` should fit the second as it is.
 
 Done when a real MCP server's question reaches the owner and their answer reaches the server, a
 decline works, and a request WebChat cannot show leaves a line in the session.
-
-### R-132: Antigravity asks its owner during a turn
-
-Status: Ready. Proposed 2026-12-24, and tried with real agents that day. It reuses the questions of D-268. Start once #708 (K-166) is on main, since both change `agent/acp.ts`.
-
-Why: Claude Code asks with buttons and goes on in the same turn (D-268). An ACP agent can only end
-its turn with `options` in `submit_answer`, so each question costs a turn.
-
-Tried over ACP, outside WebChat, by asking for a choice of three:
-
-- Antigravity 1.6.2 has `ask_question`. When the client offers `elicitation.form` in `initialize`,
-  it sends `elicitation/create` with the choices. It went on in the same turn with an answer that
-  came after 330 seconds, went on after `decline`, and ended cleanly on `session/cancel` while the
-  question was open. Without the offer, as WebChat runs it today, it wrote the question as text and
-  ended its turn.
-- Hermes 1.0.8 cannot wait for a person. Its `hermes-acp` toolset leaves its own `clarify` out, and
-  it ends a call to a client's MCP tool after 30 seconds, fixed in `gateway/session_local_mcp.py`,
-  also while that tool asks through `elicitation/create`.
-
-Scope:
-
-- Offer `elicitation.form`, and show the request through `Permits` as `questions`. Its choices are
-  `oneOf` with a `const` and a `title`, and the owner's own words go in `q1_other`. Try several
-  questions, more than one pick and own words with a real Antigravity first.
-- An MCP server's request may come the same way. Decline what `questions` cannot carry, and say so
-  in the session, as K-165 does for Codex.
-- `options` stays in the form, for a choice that can wait until the owner is back. The prompt says
-  when to use which.
-- Not Hermes: it keeps `options` until it waits longer. Not Codex: its own questions are part of
-  K-165.
-
-Instead of: an `ask_owner` tool from WebChat, which Hermes ends after 30 seconds and Antigravity
-after 3 minutes.
-
-Done when a question from a real Antigravity shows as buttons, the answer goes on in the same turn,
-and Skip and Stop each leave no open card, with tests.
 
 ## Ideas
 

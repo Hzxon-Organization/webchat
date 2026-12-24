@@ -34,7 +34,7 @@ const { api } = await import(clientApi);
 const { keyring } = await import(clientKeyring);
 const { openFile, RefusedFileError } = await import(clientFiles);
 const { actions, store } = await import(clientStore);
-const { pairingKeys, replaceAgent } = await import(clientAgent);
+const { answerPermit, pairingKeys, replaceAgent } = await import(clientAgent);
 const { removeGroupMember, removeProjectMember } = await import(clientMembers);
 
 const person = (id: number, agentOwner: number | null = null) => ({ id, displayName: `Person ${id}`, keys: null, agentOwner, deleted: false });
@@ -265,6 +265,20 @@ describe('Sending on the page, in client/src/chat/core.ts', () => {
     assert.deepEqual(note!.card, card);
     assert.equal(trusted!.trust?.fingerprint, 'f1');
     assert.ok(trusted!.trust!.sentAt > 1);
+  });
+
+  test('answers to several questions name each question that has a header, and only those (R-132)', async () => {
+    const CHAT = 33;
+    const open = await chatWithBo(CHAT);
+    const texts: string[] = [];
+    globalThis.fetch = async (_url, init) => {
+      const body = JSON.parse(String(init?.body)) as Sent;
+      texts.push((await open(body))!.text);
+      return stored(CHAT, texts.length, body);
+    };
+    const asked = (header: string) => ({ clientId: 'q', permit: { kind: 'question', to: 'a', what: 'other', detail: '', expires: 1, questions: ['Which size?', 'With what?'].map((question) => ({ header, question, options: [] })) } });
+    for (const header of ['Drink', '']) await answerPermit(CHAT, asked(header), 'once', ['Small', 'Mint']);
+    assert.deepEqual(texts, ['Drink: Small\nDrink: Mint', 'Small\nMint']);
   });
 
   test('a photo sent on its own can carry the urgency and the quote of its message box', async () => {
