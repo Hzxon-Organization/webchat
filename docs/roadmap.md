@@ -261,23 +261,6 @@ Scope: add `deleted_at IS NULL` to `sessionUser`, and check it in `approvePairin
 
 Done when a test shows that a session row of a deleted account authenticates nobody.
 
-### K-143: A failed clone can delete a folder the agent did not make
-
-Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository. A race, not
-run.
-
-Why: `clone` in `agent/plugin.ts` checks that the folder does not exist, then waits for the
-keyholder's fetch, which takes minutes for a large repository. Only then does `LocalBench.clone` in
-`agent/bench.ts` run `git init` in it, and on any error it removes the folder with
-`fs.rm(dir, { recursive: true, force: true })`. A folder made in between is taken over and then
-deleted with everything in it. The owner, their editor or a second clone can make it: `cloning` is
-keyed by `owner/name`, so clones of `a/x` and `b/x` into one parent run at once.
-
-Scope: make the folder with a plain `mkdir` just before `git init`, and remove only a folder this
-call made. Or clone into a temporary sibling folder and rename it into place.
-
-Done when a test that makes the folder during the fetch keeps the folder and its files.
-
 ### K-144: A draft's section id reaches request paths unchecked
 
 Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository.

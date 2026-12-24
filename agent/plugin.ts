@@ -25,7 +25,7 @@ import { cardKey, choiceOf, choosers, contracts, named, overlaps, stackedLine, w
 import { ANSWER, CHECK, REPLY, TALK } from './pluginSchemas.ts';
 import { OWNER, TEAMMATES, afterReads, boardBrief, cardAsk, checkBrief, fence, fitsInFull, fixBrief, goBrief, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, talkRules, untilFormed, workBrief } from './briefs.ts';
 import { checkedOf, clip, codePaths, draftsOf, formDrafts, line, strings } from './drafts.ts';
-import { freeLock, markOf, noCopy, projectOf, spaceMarkOf, readState, shown, takeLock, writeState } from './pluginFiles.ts';
+import { folderTaken, freeLock, markOf, noCopy, projectOf, spaceMarkOf, readState, shown, takeLock, writeState } from './pluginFiles.ts';
 export { line } from './drafts.ts';
 export type { AgentStatus, PluginOptions } from './pluginTypes.ts';
 
@@ -708,7 +708,7 @@ export class Plugin {
       const have = await this.bench.checkout(dir);
       if (have.exists) {
         if (have.repo?.toLowerCase() !== key) {
-          return await (mine ? say(`${noCopy(asked.repo)} ${shown(dir)} is not a checkout of it, so I used nothing.`, 'offer') : fail(`${shown(dir)} holds something else. Move it away, then ask again.`));
+          return await (mine ? say(`${noCopy(asked.repo)} ${shown(dir)} is not a checkout of it, so I used nothing.`, 'offer') : fail(folderTaken(dir)));
         }
       } else {
         await say(`Cloning ${asked.repo} into ${shown(dir)}. This can take a while.`);

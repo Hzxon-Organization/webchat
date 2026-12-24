@@ -11,6 +11,7 @@ import { skillDescription } from '../shared/context.ts';
 import { secretDirs, type Ask, type Harness, type Later, type Reply, type Turn } from './harness.ts';
 import { sha256 } from './keep.ts';
 import { SHOT } from './permits.ts';
+import { folderTaken } from './pluginFiles.ts';
 import { judge, OUTSIDE, real } from './rulebook.ts';
 import { endLeft, type Quiet } from './runner.ts';
 
@@ -218,6 +219,10 @@ export class LocalBench implements Bench {
   async clone(dir: string, repo: string, file: string, base: string) {
     const git = (...args: string[]) => exec('git', ['-C', dir, ...NO_HOOKS, ...args]);
     const branch = base.replace(/^origin\//, '');
+    await fs.mkdir(path.dirname(dir), { recursive: true });
+    await fs.mkdir(dir).catch((error: NodeJS.ErrnoException) => {
+      throw error.code === 'EEXIST' ? new Error(folderTaken(dir)) : error;
+    });
     try {
       await exec('git', ['init', '-q', '-b', branch, '--template=', dir]);
       await git('remote', 'add', 'origin', `https://github.com/${repo}.git`);
