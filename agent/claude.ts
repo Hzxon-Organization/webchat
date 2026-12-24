@@ -8,7 +8,7 @@ import readline from 'node:readline';
 import { promisify } from 'node:util';
 import { LIMITS, type PermissionMode, type SessionAboutDTO, type SessionEventDTO, type TerminalSessionDTO } from '../shared/types.ts';
 import { EFFORT_NAME, MODEL_NAME, readQuestions, SESSION_ID } from '../shared/e2ee.ts';
-import { fits } from './answer.ts';
+import { fits, NoForm, noForm, wrongForm } from './answer.ts';
 import { APPROVE_TOOL, openApprover, TOOL_TIMEOUT_MS, type Call } from './approve.ts';
 import { CANCELLED, cutStep, diffOf, doingOf, isCredential, partialReply, olderThan, planLine, SANDBOX, secretDirs, shownPath, type Ask, type Harness, type Later, type Turn } from './harness.ts';
 import { line } from './plugin.ts';
@@ -78,20 +78,31 @@ export function claudeArgs({ settings, session, resume, schema, claudeMd, skills
 
 export function claudeResult(line: string): Final | undefined {
   if (!line.includes('"type":"result"')) return undefined;
-  let event: { type?: string; result?: string; is_error?: boolean; session_id?: string; structured_output?: unknown; origin?: { kind?: unknown } } | null;
+  let event: { type?: string; subtype?: string; result?: string; is_error?: boolean; session_id?: string; structured_output?: unknown; origin?: { kind?: unknown } } | null;
   try {
     event = JSON.parse(line) as typeof event;
   } catch {
     return undefined;
   }
   if (event?.type !== 'result') return undefined;
-  return { text: String(event.result ?? ''), error: event.is_error === true, session: event.session_id, answer: event.structured_output, ...(event.origin?.kind === 'task-notification' && { unprompted: true as const }) };
+  // Claude Code ends a turn that never filled in the form with this subtype, and no `result` text.
+  const formless = event.subtype === 'error_max_structured_output_retries';
+  return { text: String(event.result ?? ''), error: event.is_error === true && !formless, session: event.session_id, answer: event.structured_output, ...(event.origin?.kind === 'task-notification' && { unprompted: true as const }) };
 }
 
 export function claudeUsage(line: string) {
   const event = JSON.parse(line) as { num_turns?: unknown; duration_ms?: unknown; total_cost_usd?: unknown; modelUsage?: Record<string, { inputTokens?: unknown; cacheCreationInputTokens?: unknown; cacheReadInputTokens?: unknown; outputTokens?: unknown } | undefined> };
   const models = Object.entries(event.modelUsage ?? {}).map(([model, u]) => ({ model, input: u?.inputTokens, cacheWrite: u?.cacheCreationInputTokens, cacheRead: u?.cacheReadInputTokens, output: u?.outputTokens }));
   return { turns: event.num_turns, ms: event.duration_ms, usd: event.total_cost_usd, models };
+}
+
+function claudeWords(output: string) {
+  if (!output.includes('"type":"assistant"') || !output.includes('"type":"text"') || bySubagent(output)) return '';
+  try {
+    return resultText((JSON.parse(output) as { message?: { content?: unknown } }).message?.content).trim();
+  } catch {
+    return '';
+  }
 }
 
 export function claudeCompacted(output: string) {
@@ -581,6 +592,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
       let shown = '';
       let thinking = false;
       let doing: string | undefined;
+      let words = '';
       const tell = (now: string) => now !== doing && t.about?.({ doing: (doing = now) });
       const dog = watchdog(IDLE_MS, t.quiet ?? new Quiet(), () => finish(new Error(`the agent printed nothing for ${IDLE_MS / 60_000} minutes.`)));
       const timedOut = () => t.signal.reason instanceof DOMException && t.signal.reason.name === 'TimeoutError';
@@ -602,7 +614,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
         if (!live.key) t.about?.(planNext);
         t.signal.removeEventListener('abort', onAbort);
         live.turn = undefined;
-        if (error) void close(live);
+        if (error && !(error instanceof NoForm)) void close(live);
         else idle(live);
         if (t.signal.aborted) reject(stopped());
         else if (error) reject(error);
@@ -633,6 +645,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
           if (claudeCompacted(output)) t.compacted?.();
           const about = t.about && claudeAbout(output, live.model);
           if (about) t.about!(about);
+          words = claudeWords(output) || words;
           const result = claudeResult(output);
           if (t.signal.aborted) {
             if (result) finish();
@@ -647,8 +660,10 @@ export function claudeHarness(program: string, dataDir: string): Harness {
             return;
           }
           const problem = result.error || !result.answer ? undefined : fits(t.schema, result.answer);
-          if (result.error || !result.answer) finish(new Error(result.text.trim().slice(0, 500) || 'Claude stopped without an answer.'));
-          else if (problem) finish(new Error(`Claude’s answer did not fit: ${problem}.`));
+          const message = result.text.trim().slice(0, 500) || 'Claude stopped without an answer.';
+          if (result.error) finish(new Error(message));
+          else if (!result.answer) finish(noForm(message, result.text.trim() || words));
+          else if (problem) finish(wrongForm('Claude’s answer', problem, result.answer));
           else finish(undefined, result.answer);
         },
       };

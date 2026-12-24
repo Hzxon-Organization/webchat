@@ -13,7 +13,7 @@ import { AgentClient, checkInEvery, readPairing, SYNC_INTERVAL_MS, type OpenedMe
 import { Bots } from './bots.ts';
 import { Conversations, type Answerer, type Conversation } from './conversations.ts';
 import { LocalBench, NO_RUNNER, PrerequisitesMissing, type Bench, type Folder, type HarnessInfo } from './bench.ts';
-import { fits } from './answer.ts';
+import { fits, NoForm } from './answer.ts';
 import { CANCELLED, SANDBOX, turnSetup, type Later, type Turn } from './harness.ts';
 import { within } from './rulebook.ts';
 import { Keep } from './keep.ts';
@@ -23,7 +23,7 @@ import { messageOf, REQUEST_TTL_MS, Runs, type Runner, type RunResult } from './
 import { type AgentStatus, type Answer, type Asked, type Filed, type Merged, type Overlap, type Place, type Planned, type PluginOptions, type Pull, type PullView, type Watched, type Who } from './pluginTypes.ts';
 import { cardKey, choiceOf, choosers, contracts, named, overlaps, stackedLine, withAllFiles, FILE_PATHS, type Pull as Footprint } from '../shared/overlap.ts';
 import { ANSWER, CHECK, REPLY, TALK } from './pluginSchemas.ts';
-import { OWNER, TEAMMATES, afterReads, boardBrief, cardAsk, checkBrief, fence, fitsInFull, fixBrief, goBrief, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, talkRules, workBrief } from './briefs.ts';
+import { OWNER, TEAMMATES, afterReads, boardBrief, cardAsk, checkBrief, fence, fitsInFull, fixBrief, goBrief, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, talkRules, untilFormed, workBrief } from './briefs.ts';
 import { checkedOf, clip, codePaths, draftsOf, formDrafts, line, strings } from './drafts.ts';
 import { freeLock, markOf, noCopy, projectOf, spaceMarkOf, readState, shown, takeLock, writeState } from './pluginFiles.ts';
 export { line } from './drafts.ts';
@@ -837,7 +837,7 @@ export class Plugin {
     const { branch, worktree } = await this.bench.prepare({ dir: folder.dir, slug: slugOf(`${request.card}-${request.title}`), taken: await this.keep.branches(folder.repo), tip: base.tip });
     const place: Place = { branch, worktree, base: base.ref, tip: base.tip };
     const session = randomUUID();
-    const ask = (resume: boolean, message: string) => this.ask(worktree, session, resume, message, CHECK, signal, harness, { taken, asks: request.asks, events: request.events, model: request.model, effort: request.effort, mode: request.mode }) as Promise<Record<string, unknown>>;
+    const ask = (resume: boolean, message: string) => untilFormed((message, resume, reminders) => this.ask(worktree, session, resume, message, CHECK, signal, harness, { taken, reminders, asks: request.asks, events: request.events, model: request.model, effort: request.effort, mode: request.mode }) as Promise<Record<string, unknown>>, message, resume, true);
     const check = await afterReads(await ask(false, checkBrief(request.card, place, card, decisions, cards)), [...decisions, ...cards], (message) => ask(true, message));
     const date = new Date().toISOString().slice(0, 10);
     if (check.outcome === 'stale') {
@@ -889,26 +889,22 @@ export class Plugin {
   }
 
   private async finish(pull: Watched, brief: string, resume: boolean, signal: AbortSignal, owner?: true): Promise<RunResult> {
-    let answer: Answer;
+    let worked: Awaited<ReturnType<Plugin['work']>>;
     try {
-      answer = await this.work(pull, pull.session!, resume, brief, signal, await this.harnessFor(pull.harness));
+      const harness = await this.harnessFor(pull.harness);
+      worked = await untilFormed((message, resume, reminders) => this.work(pull, resume, message, signal, harness, reminders, owner), brief, resume);
     } catch (error) {
-      if (!signal.aborted || !pull.unfinished) throw error;
-      return this.pause(pull);
+      const slip = error instanceof NoForm ? error : undefined;
+      if (!pull.unfinished || !(slip || signal.aborted)) throw error;
+      return this.pause(pull, slip);
     }
-    const named = [answer.drafts, answer.decisions].some((list) => Array.isArray(list) && list.length);
-    const { seen } = await seenOf(named ? await this.board(this.projectOf(pull.request)) : undefined);
-    const drafts = draftsOf(answer.drafts, seen, new Set(Object.keys(seen))).slice(0, 5);
-    await this.leftovers(pull, answer.title);
-    if (answer.outcome === 'decision') {
-      const decision = drafts.find((d) => d.kind === 'D');
-      if (!decision) throw new Error(answer.note || 'I stopped for a decision, but drafted none.');
+    const { answer, seen, drafts, decision, head } = worked;
+    if (decision) {
       pull.head = (await this.publish(pull.pull.repo, pull, pull.head, false)) ?? pull.head;
       pull.unfinished = { paused: Date.now() };
       await this.saveWatched();
       return { kind: 'decision', branch: pull.branch, pull: pull.pull, note: answer.note || undefined, card: decision };
     }
-    const head = await this.accept(pull.pull.repo, pull, pull.head, !owner);
     if (!head) return { branch: pull.branch, pull: pull.pull, note: answer.note || undefined, drafts };
     const files = await this.keep.changed(pull.pull.repo, pull.base, head);
     const holder = await this.heldBy(pull, files);
@@ -925,13 +921,13 @@ export class Plugin {
     return { branch: pull.branch, pull: pull.pull, note: answer.note || undefined, drafts };
   }
 
-  private async pause(pull: Watched): Promise<RunResult> {
+  private async pause(pull: Watched, slip?: NoForm): Promise<RunResult> {
     await this.leftovers(pull);
     pull.head = (await this.publish(pull.pull.repo, pull, pull.head, false)) ?? pull.head;
     pull.unfinished = { paused: Date.now(), stopped: true };
     await this.saveWatched();
     this.runs!.cancelled.delete(pull.taken.message);
-    return { kind: 'paused', branch: pull.branch, pull: pull.pull };
+    return { kind: 'paused', branch: pull.branch, pull: pull.pull, slip };
   }
 
   private progress(taken: TakenRequest) {
@@ -1023,6 +1019,7 @@ export class Plugin {
     const talk = 'taken' in who ? undefined : who;
     const { own, mode } = talk ? { own: !!talk.own, mode: talk.mode } : turnSetup(harness.offers.knobs, { own: false, mode: who.mode });
     const { model, effort } = who;
+    const reminders = 'taken' in who ? who.reminders : undefined;
     const thread = talk ?? (taken?.clientId ? { chat: taken.conversation, to: taken.clientId } : undefined);
     const steps = who.events && thread ? this.steps(thread.chat, thread.to, { own, ...(talk?.branch && { branch: talk.branch }) }) : undefined;
     const progress = taken && !steps ? this.progress(taken) : undefined;
@@ -1037,7 +1034,7 @@ export class Plugin {
     const later = talk && this.later(talk.chat, talk.to, own, !!talk.events);
     const live = talk && this.options.pages?.paged ? (text: string, thinking?: boolean) => this.options.pages!.live({ chat: talk.chat, to: talk.to, text, ...(thinking && { thinking: true as const }) }) : undefined;
     const context = 'context' in who ? who.context : undefined;
-    const { answer, applied } = await this.bench.turn({ harness: harness.name, cwd, ...(also.length && { also }), ...(context && { context }), session, resume, message, schema, schemas, setup: this.setup.choice, ...(own && { own }), ...(model && { model }), ...(effort && { effort }), ...(own && mode && { mode }) }, { signal, progress: progress?.line, events: steps?.add, about, compacted: talk?.compacted, text: live, later, permit }).finally(async () => {
+    const { answer, applied } = await this.bench.turn({ harness: harness.name, cwd, ...(also.length && { also }), ...(context && { context }), session, resume, message, schema, schemas, setup: this.setup.choice, ...(own && { own }), ...(model && { model }), ...(effort && { effort }), ...(own && mode && { mode }), ...(reminders && { reminders: reminders.left }) }, { signal, progress: progress?.line, events: steps?.add, about, compacted: talk?.compacted, reminded: reminders && (() => void reminders.left--), text: live, later, permit }).finally(async () => {
       await steps?.end();
       progress?.end();
       if (!taken) this.permits!.drop(session);
@@ -1068,11 +1065,23 @@ export class Plugin {
     };
   }
 
-  private async work(pull: Watched, session: string, resume: boolean, message: string, signal: AbortSignal, harness: HarnessInfo) {
-    const answer = (await this.ask(pull.worktree, session, resume, message, ANSWER, signal, harness, { taken: pull.taken, asks: pull.request.asks, events: pull.request.events, model: pull.request.model, effort: pull.request.effort, mode: pull.request.mode })) as Answer;
-    const note = answer.note.trim();
-    if (answer.outcome !== 'done' && answer.outcome !== 'decision') throw new Error(note || 'I gave up.');
-    return { ...answer, note };
+  private async work(pull: Watched, resume: boolean, message: string, signal: AbortSignal, harness: HarnessInfo, reminders: { left: number }, owner?: true) {
+    const given = (await this.ask(pull.worktree, pull.session!, resume, message, ANSWER, signal, harness, { taken: pull.taken, reminders, asks: pull.request.asks, events: pull.request.events, model: pull.request.model, effort: pull.request.effort, mode: pull.request.mode })) as Answer;
+    const answer = { ...given, note: given.note.trim() };
+    if (answer.outcome !== 'done' && answer.outcome !== 'decision') throw new Error(answer.note || 'I gave up.');
+    const named = [answer.drafts, answer.decisions].some((list) => Array.isArray(list) && list.length);
+    const { seen } = await seenOf(named ? await this.board(this.projectOf(pull.request)) : undefined);
+    const drafts = draftsOf(answer.drafts, seen, new Set(Object.keys(seen))).slice(0, 5);
+    await this.leftovers(pull, answer.title);
+    if (answer.outcome === 'decision') {
+      const decision = drafts.find((d) => d.kind === 'D');
+      if (!decision) throw new NoForm(answer.note || 'I stopped for a decision, but drafted none.', 'said "decision" but drafted no decision', answer.note);
+      return { answer, seen, drafts, decision };
+    }
+    const made = await this.accept(pull.pull.repo, pull, pull.head);
+    const head = made ?? (pull.unfinished && (await this.keep.changed(pull.pull.repo, pull.base, pull.head)).length ? pull.head : undefined);
+    if (!head && !owner) throw new NoForm('I left no new commits.', 'said "done" but left no new commits', answer.note);
+    return { answer, seen, drafts, head };
   }
 
   private async converse({ conversation, input, resume, signal, card, talk }: Parameters<Answerer>[0]) {
@@ -1250,17 +1259,17 @@ export class Plugin {
   }
 
   private async publish(repo: string, place: Place, since: string, required = true) {
-    const head = await this.accept(repo, place, since, required);
+    const head = await this.accept(repo, place, since);
+    if (!head && required) throw new Error('I left no new commits.');
     if (head) await this.keep.push(repo, place.branch);
     return head;
   }
 
-  private async accept(repo: string, place: Place, since: string, required = true) {
+  private async accept(repo: string, place: Place, since: string) {
     const head = await this.bundled(async (file) => {
       const made = await this.bench.bundle({ worktree: place.worktree, branch: place.branch, since, file });
       return made && this.keep.acceptBundle(repo, file, { branch: place.branch, since, reported: made });
     });
-    if (!head && required) throw new Error('I left no new commits.');
     return head || undefined;
   }
 

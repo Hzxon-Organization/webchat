@@ -1,5 +1,6 @@
 import { textHash } from '../shared/e2ee.ts';
 import { briefText, heldDecisions, LIMITS, type CardDraftDTO, type RunReport, type RunRequest } from '../shared/types.ts';
+import type { NoForm } from './answer.ts';
 import { clip, parts } from './drafts.ts';
 import type { AgentClient, OpenedMessage, TakenRequest } from './client.ts';
 
@@ -12,6 +13,7 @@ export interface RunResult {
   drafts?: CardDraftDTO[];
   waits?: string;
   options?: string[];
+  slip?: NoForm;
 }
 
 export type Runner = (job: { request: RunRequest; taken: TakenRequest; card: string; cards: string[]; decisions: string[]; projectId: number; signal: AbortSignal }) => Promise<RunResult>;
@@ -108,12 +110,12 @@ export class Runs {
     await this.client.saveRunning(this.client.running.filter((t) => t.message !== taken.message));
   }
 
-  async done(taken: TakenRequest, { kind = 'done', branch, pull, note, card, drafts = [], waits, options }: RunResult) {
+  async done(taken: TakenRequest, { kind = 'done', branch, pull, note, card, drafts = [], waits, options, slip }: RunResult) {
     const text = {
       done: `I finished ${taken.card} on ${branch}${pull ? ` (${pull.repo}#${pull.number})` : ''}.${note ? ` ${note}` : ''}`,
       stale: `${taken.card} no longer holds: ${note}.`,
       decision: `${taken.card} needs a decision first: ${card?.title}. Add it on the board, then tell me to go on.`,
-      paused: `I stopped ${taken.card} as you asked. What I committed is on ${branch}${pull ? ` (${pull.repo}#${pull.number})` : ''}, and I keep where I was. Tell me what to change, or start the card over.`,
+      paused: `${slip ? `I paused ${taken.card}: my last answer ${slip.missing}.` : `I stopped ${taken.card} as you asked.`} What I committed is on ${branch}${pull ? ` (${pull.repo}#${pull.number})` : ''}, and I keep where I was. Tell me ${slip ? 'how to go on' : 'what to change'}, or start the card over.${slip?.said ? `\n\nMy last words:\n\n${slip.said}` : ''}`,
       planned: `Before I start ${taken.card}, I ask you: ${note}\n\nAnswer, or say go.`,
       overlap: `${taken.card} waits for ${waits}: ${note}. The owners of the two cards choose on ${taken.card}: wait for ${waits}, stack on it, or fold into it.`,
     }[kind];

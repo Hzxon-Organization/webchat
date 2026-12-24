@@ -7,9 +7,9 @@ import { promisify } from 'node:util';
 import pkg from '../package.json' with { type: 'json' };
 import { HARNESS_WARNING, type PermissionMode, type SessionAboutDTO, type SessionEventDTO } from '../shared/types.ts';
 import type { AcpAgent } from './acp-agents.ts';
-import { listenForAnswers } from './answer.ts';
+import { listenForAnswers, noForm } from './answer.ts';
 import { strings } from './drafts.ts';
-import { CANCELLED, cutStep, diffOf, doingOf, isCredential, olderThan, planLine, SANDBOX, secretDirs, shownPath, type Harness, type Turn } from './harness.ts';
+import { CANCELLED, cutStep, diffOf, doingOf, isCredential, olderThan, planLine, REMINDERS, SANDBOX, secretDirs, shownPath, type Harness, type Turn } from './harness.ts';
 import { Peer, RpcError } from './rpc.ts';
 import { hold, IDLE_MS, Quiet, watchdog } from './runner.ts';
 import { judge, shellPaths, toolName, type Action } from './rulebook.ts';
@@ -24,8 +24,6 @@ export const TIMING = {
   stop: 5_000,
   list: 10_000,
 };
-
-const NUDGES = 2;
 
 const running = new Set<ChildProcess>();
 process.on('exit', () => running.forEach((child) => child.kill()));
@@ -225,7 +223,7 @@ interface Live {
   timer?: NodeJS.Timeout;
   closing?: Promise<void>;
   touch?: () => void;
-  turn?: { progress?: (sentence: string) => void; events?: Turn['events']; about?: Turn['about']; text?: Turn['text']; ask?: Turn['ask']; cwd: string; also: string[]; own?: boolean; done: boolean; last: string; writing?: { message?: string; thinking: boolean; text: string }; open: Map<string, SessionEventDTO>; doing?: string; denied?: string; fail?: (error: Error) => void };
+  turn?: { progress?: (sentence: string) => void; events?: Turn['events']; about?: Turn['about']; text?: Turn['text']; ask?: Turn['ask']; cwd: string; also: string[]; own?: boolean; done: boolean; last: string; said?: boolean; writing?: { message?: string; thinking: boolean; text: string }; open: Map<string, SessionEventDTO>; doing?: string; denied?: string; fail?: (error: Error) => void };
   about: SessionAboutDTO;
   options?: ConfigOption[];
 }
@@ -366,8 +364,12 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     }
     const thinking = update.sessionUpdate === 'agent_thought_chunk';
     const chunk = ((update.sessionUpdate === 'agent_message_chunk' || thinking) && !Array.isArray(update.content) && typeof update.content?.text === 'string' && update.content.text) || '';
-    if (update.sessionUpdate === 'agent_message_chunk') turn.last = (turn.last + chunk).slice(-2000);
+    if (update.sessionUpdate === 'agent_message_chunk' && chunk) {
+      turn.last = turn.said ? chunk : turn.last + chunk;
+      turn.said = false;
+    }
     if (update.sessionUpdate === 'tool_call') {
+      turn.said = true;
       if (turn.writing?.thinking) turn.text?.('', false);
       turn.writing = undefined;
     }
@@ -586,7 +588,14 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     `End this turn by calling the submit_answer tool of the webchat MCP server once, with an answer shaped like this JSON schema: ${JSON.stringify(schema)}. Write no answer as text.${own ? '' : ' Stay in the working folder and run no shell commands.'}\n\n`;
 
   async function converse(live: Live, t: Turn, turn: NonNullable<Live['turn']>) {
-    const answered = live.listener.ask(t.schema);
+    let left = t.reminders ?? REMINDERS;
+    const remind = () => {
+      if (left <= 0) return false;
+      left--;
+      t.reminded?.();
+      return true;
+    };
+    const answered = live.listener.ask(t.schema, remind);
     let got: { value: unknown } | undefined;
     answered.then((value) => ((got = { value }), (turn.done = true)), () => undefined);
     let dog!: ReturnType<typeof watchdog>;
@@ -602,9 +611,8 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     aborted.catch(() => undefined);
     try {
       let text = brief(t.schema, t.own) + t.message;
-      for (let nudges = 0; ; nudges++) {
+      for (;;) {
         if (t.signal.aborted) throw stopped(t.signal);
-        if (nudges > 0) turn.writing = undefined;
         const prompt = live.peer.request<{ stopReason?: string }>('session/prompt', { sessionId: live.acp, prompt: [{ type: 'text', text }] });
         prompt.catch(() => undefined);
         const result = await Promise.race([prompt, answered, live.gone, aborted, stalled, broken]);
@@ -616,13 +624,17 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
           return got.value;
         }
         const stop = (result as { stopReason?: string })?.stopReason;
-        if (stop === 'end_turn' && nudges < NUDGES) {
+        if (stop === 'end_turn' && remind()) {
           text = 'You ended your turn without calling submit_answer. Call it now with your answer.';
+          turn.writing = undefined;
+          turn.said = true;
           continue;
         }
         if (stop === 'cancelled') throw new Error(CANCELLED);
         const why = stop === 'end_turn' ? turn.last.trim().slice(-500) : `${name} stopped: ${stop}.`;
-        throw new Error([why || `${name} stopped without an answer.`, turn.denied && `WebChat refused it: ${turn.denied}`].filter(Boolean).join(' '));
+        const denied = turn.denied && `WebChat refused it: ${turn.denied}`;
+        const message = [why || `${name} stopped without an answer.`, denied].filter(Boolean).join(' ');
+        throw stop === 'end_turn' ? noForm(message, [turn.last.trim(), denied].filter(Boolean).join('\n\n')) : new Error(message);
       }
     } finally {
       dog.stop();

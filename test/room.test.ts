@@ -5,7 +5,8 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, test } from 'node:test';
-import { promisify } from 'node:util';
+import { isDeepStrictEqual, promisify } from 'node:util';
+import { NoForm, noForm } from '../agent/answer.ts';
 import { LocalBench, PrerequisitesMissing, type Permit } from '../agent/bench.ts';
 import type { Ask, Harness, Turn } from '../agent/harness.ts';
 import { Quiet } from '../agent/runner.ts';
@@ -232,6 +233,23 @@ describe('the room', () => {
     assert.deepEqual(asked, [{ tool: 'Read', kind: 'read', paths: [path.join(work_, 'a.js')], detail: 'Read a.js' }, drink, { tool: 'ExitPlanMode', kind: 'other', paths: [], detail: '', plan: '# Plan', auto: true }]);
     assert.deepEqual(calls, ['done'], 'the permit is done once the turn ends');
     assert.equal(room.turns.size, 0);
+  });
+
+  test('a wrong form crosses as one, with what the agent said and each reminder it got (K-166)', async () => {
+    let [left, told] = [0, 0];
+    work = async (turn) => {
+      left = turn.reminders!;
+      turn.reminded!();
+      throw noForm('Claude stopped without an answer.', 'It adds.');
+    };
+    await runner();
+    const turn = room.bench.turn({ ...job(root), reminders: 1 }, { signal: new AbortController().signal, reminded: () => told++ });
+    await assert.rejects(turn, (e) => e instanceof NoForm && isDeepStrictEqual({ ...e, message: e.message }, { message: 'Claude stopped without an answer.', missing: 'came without the form that says how it ended', said: 'It adds.' }));
+    assert.deepEqual([left, told], [1, 1]);
+    work = async () => {
+      throw new Error('It died.');
+    };
+    await assert.rejects(run(room.bench, root), (e: Error) => !(e instanceof NoForm) && e.message === 'It died.');
   });
 
   test('refuses an answer that does not fit its schema', async () => {

@@ -9,6 +9,7 @@ import type { Action } from './rulebook.ts';
 
 export const SANDBOX = { on: false };
 export const CANCELLED = 'the owner cancelled the run.';
+export const REMINDERS = 2;
 
 export function turnSetup(knobs: string[], asked?: { own: boolean; mode?: PermissionMode }) {
   if (!knobs.includes('own') || (SANDBOX.on && !asked?.own)) return { own: false };
@@ -87,6 +88,8 @@ export interface Turn {
   text?: (text: string, thinking?: boolean) => void;
   later?: (note: Later) => void;
   ask?: (ask: Ask) => Promise<Reply>;
+  reminders?: number;
+  reminded?: () => void;
   quiet?: Quiet;
   lab?: Lab;
   shot?: (file: string, caption: string) => Promise<string>;

@@ -240,7 +240,7 @@ export default function serveTests(w: World) {
         await plugin.pollPulls();
         assert.deepEqual(JSON.parse(await fs.readFile(path.join(dataDir, 'laptop', 'pulls.json'), 'utf8')), []);
         assert.deepEqual((await reports(asked)).map((r) => [r.run.kind, r.text]), [['merged', 'I stopped watching acme/app#1: it was merged.']]);
-        assert.equal((await turns()).length, 7, 'seven turns in all');
+        assert.equal((await turns()).length, 9, 'nine turns in all, two of them reminders');
 
         const lookAt = Date.now() + 11 * 60_000;
         await fs.writeFile(ghState, JSON.stringify({ ...JSON.parse(await fs.readFile(ghState, 'utf8')), merged: [{ number: 2, body: 'Fixes sum.js, as #1 asked.' }] }));
@@ -849,8 +849,9 @@ export default function serveTests(w: World) {
         const failed = JSON.stringify({ outcome: 'failed', note: 'Not today.' });
         assert.deepEqual(await withEnv({ FAKE_CLAUDE_ANSWER: failed }, askWeb), ['I am on K-7: Sums are off by one', 'I could not run K-7: Not today.']);
         assert.equal((await pullsNow()).at(-1)!.closed, 'The agent stopped: Not today. The branch stays.', 'a run that fails after its claim closes its draft (R-042)');
-        assert.deepEqual(await withEnv({ FAKE_CLAUDE_COMMIT: '0' }, askWeb), ['I am on K-7: Sums are off by one', 'I could not run K-7: I left no new commits.']);
-        assert.equal((await pullsNow()).at(-1)!.closed, 'The agent stopped: I left no new commits. The branch stays.');
+        const emptyRun = (await withEnv({ FAKE_CLAUDE_COMMIT: '0' }, askWeb)).at(-1)!;
+        assert.match(emptyRun, /^I paused K-7: my last answer said "done" but left no new commits\. .*\n\nMy last words:\n\nSums add up now\.$/s);
+        assert.equal((await pullsNow()).at(-1)!.closed, undefined, 'a run that left no commits waits for its owner (K-166)');
         await disconnect(dataDir, 'acme/web');
         await plugin.scan();
         assert.deepEqual(plugin.client!.repos, ['acme/app']);
@@ -1155,6 +1156,60 @@ export default function serveTests(w: World) {
           `I finished K-7 on ${redirectedPull.head} (acme/app#${(await pullsNow()).length}). Sums add up now.`,
         ]);
 
+        const slipK7 = async (env: Record<string, string>) => {
+          await unthrottle();
+          const before = (await turns()).length;
+          const run = await runK7(env);
+          return { ...run, said: run.said.filter((r) => r.run.kind !== 'progress'), turns: (await turns()).slice(before), pull: (await pullsNow()).at(-1)!, on: `acme/app#${(await pullsNow()).length}` };
+        };
+        const slips: Array<[Record<string, string>, string]> = [
+          [{ FAKE_CLAUDE_SLIP: 'null' }, 'came without the form that says how it ended'],
+          [{ FAKE_CLAUDE_SLIP: '{"outcome":"done"}' }, 'did not fit its form (the answer.note: required)'],
+          [{ FAKE_CLAUDE_SLIP: '{"outcome":"decision","note":"Rounding needs a rule."}' }, 'said "decision" but drafted no decision'],
+          [{ FAKE_CLAUDE_SLIP: '{"outcome":"done","note":"Done."}', FAKE_CLAUDE_COMMIT: 'reminded' }, 'said "done" but left no new commits'],
+        ];
+        for (const [env, missing] of slips) {
+          const { said, turns: [check, work, reminder, ...more], pull, on } = await slipK7(env);
+          assert.deepEqual(said.map((r) => r.text), ['I am on K-7: Sums are off by one', `I finished K-7 on ${pull.head} (${on}). Sums add up now.`], `goes on after an answer that ${missing} (K-166)`);
+          assert.ok(reminder!.input.startsWith(`Your last answer ${missing}, so it does not count yet. The work you did is kept: do not redo it.`));
+          assert.deepEqual([reminder!.session, more.length], [check!.session, 0], 'one reminder, in the same session');
+          assert.ok(!work!.input.includes('does not count yet'));
+          assert.equal((await log(pull.head)).length, 2, 'the work is there once');
+        }
+
+        const slippedCheck = await slipK7({ FAKE_CLAUDE_CHECK_SLIP: 'null' });
+        assert.deepEqual([slippedCheck.said.at(-1)!.run.kind, slippedCheck.turns.length], ['done', 3], 'the check is reminded too');
+        assert.ok(slippedCheck.turns[1]!.input.includes('Change and commit nothing in this turn'), 'a reminded check still changes nothing');
+        const pullsBefore = (await pullsNow()).length;
+        const mutedCheck = await slipK7({ FAKE_CLAUDE_CHECK: 'null' });
+        assert.deepEqual([mutedCheck.said.at(-1)!.text, mutedCheck.turns.length], ['I could not run K-7: Claude stopped without an answer.', 3], 'a check has no draft to keep, so it fails after two reminders');
+        assert.equal((await pullsNow()).length, pullsBefore);
+
+        const formless = await slipK7({ FAKE_CLAUDE_ANSWER: 'null' });
+        assert.deepEqual(
+          formless.said.map((r) => [r.run.kind, r.text]),
+          [
+            ['claimed', 'I am on K-7: Sums are off by one'],
+            ['paused', `I paused K-7: my last answer came without the form that says how it ended. What I committed is on ${formless.pull.head} (${formless.on}), and I keep where I was. Tell me how to go on, or start the card over.\n\nMy last words:\n\nSums add up now.\n\nAll tests pass.`],
+          ],
+          'a run that never fills in its form pauses (K-166)',
+        );
+        assert.equal(formless.turns.length, 4, 'after two reminders');
+        assert.equal(formless.pull.closed, undefined, 'the draft stays open');
+        assert.deepEqual(await log(formless.pull.head), ['Change sum.test.js', 'chore: Claim K-7'], 'its commits are pushed');
+        await plugin.pollPulls();
+        assert.deepEqual(await reports(formless.id), [], 'nothing ends it');
+        await w.alice.send(general, { text: 'Go on', run: { kind: 'fix', request: formless.id, note: 'Go on.', sentAt: Date.now() } });
+        await withEnv({ FAKE_CLAUDE_COMMIT: '0' }, async () => (await checkIn()).handled);
+        assert.equal((await turns()).at(-1)!.session, formless.turns[0]!.session, 'your reply goes on with the session');
+        assert.deepEqual((await reports(formless.id)).map((r) => r.run.kind), ['fixing', 'done'], 'work the pause pushed counts, with nothing left to commit');
+        const finishedLog = await log(formless.pull.head);
+        await w.alice.send(general, { text: 'Test it too', run: { kind: 'fix', request: formless.id, note: 'Test it too.', sentAt: Date.now() } });
+        await withEnv({ FAKE_CLAUDE_ANSWER: 'null' }, async () => (await checkIn()).handled);
+        assert.deepEqual((await reports(formless.id)).filter((r) => r.run.kind !== 'progress').map((r) => r.text), ['I am back on K-7: you asked for changes', 'I could not run K-7: Claude stopped without an answer.']);
+        assert.deepEqual(await log(formless.pull.head), finishedLog, 'a fix round with no form pushes nothing, since no overlap check ran (D-128)');
+        assert.equal((await pullsNow()).at(-1)!.closed, undefined, 'and the finished draft stays open');
+
         await unthrottle();
         const stepsRequest = await withEnv({ FAKE_CLAUDE_STEPS: '1', FAKE_CLAUDE_LATER: '{"note":"Later."}' }, async () => {
           const sent = await ask(w.alice, { hash: await briefNow(), events: true });
@@ -1296,7 +1351,7 @@ export default function serveTests(w: World) {
           await reply(await nextQuestion(1), 'deny');
           await denied.handled;
           assert.deepEqual((await decisions()).at(-1)!.decision, { behavior: 'deny', message: 'Your owner said no. Do not try it again: do something else, or stop.' });
-          assert.equal((await reportsOn(denied.id)).at(-1), 'I could not run K-7: I left no new commits.');
+          assert.match((await reportsOn(denied.id)).at(-1)!, /^I paused K-7: my last answer said "done" but left no new commits\./);
 
           await unthrottle();
           const forgotten = await startAsking();

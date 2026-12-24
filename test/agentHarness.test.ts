@@ -12,6 +12,7 @@ import { doingOf, partialReply, type Ask, type Harness, type Later, type Reply, 
 import { LIMITS, type SessionAboutDTO, type SessionEventDTO } from '../shared/types.ts';
 import { clip, draftOf, parts } from '../agent/drafts.ts';
 import { worktreeGit } from '../agent/bench.ts';
+import { type NoForm } from '../agent/answer.ts';
 import { FAKE_CLAUDE, FAKE_CODEX } from './fakes.ts';
 import pkg from '../package.json' with { type: 'json' };
 import { askUpdater, callRoom } from '../agent/room.ts';
@@ -122,7 +123,9 @@ test('answers through Codex app-server, one process for a session, and resumes i
       required: ['reply', 'drafts'],
       additionalProperties: false,
     });
-    await assert.rejects(withEnv({ FAKE_CODEX_FAIL: 'Usage limit reached.' }, () => turn(again, true, 'Again?')), /Usage limit reached/);
+    await assert.rejects(withEnv({ FAKE_CODEX_ANSWER: 'It adds.\n\nAll of it.' }, () => turn(again, true, 'Again?')), { missing: 'came without the form that says how it ended', said: 'It adds.\n\nAll of it.' });
+    await assert.rejects(withEnv({ FAKE_CODEX_ANSWER: '{"note":"Adds."}' }, () => turn(again, true, 'Again?')), { missing: 'did not fit its form (the answer.reply: required)', said: 'Adds.' });
+    await assert.rejects(withEnv({ FAKE_CODEX_FAIL: 'Usage limit reached.' }, () => turn(again, true, 'Again?')), (e: NoForm) => e.message === 'Usage limit reached.' && e.missing === undefined);
     const lost = codexHarness(program, dir);
     harnesses.push(lost);
     await withEnv({ FAKE_CODEX_NO_ROLLOUT: '1' }, async () => {
@@ -292,7 +295,10 @@ test('asks through Claude Code\'s permission prompt tool, one process for a sess
     const refusing = (await fs.readFile(log, 'utf8')).trim().split('\n').map((l) => JSON.parse(l) as { pid: number; args: string[] }).at(-1)!;
     assert.notEqual(refusing.pid, later[0]!.pid);
     assert.deepEqual([refusing.args.includes('--permission-prompts'), refusing.args.includes('--mcp-config'), refusing.args.includes('--resume')], [true, false, true]);
-    await assert.rejects(withEnv({ FAKE_CLAUDE_ANSWER: '{"outcome":"done"}' }, () => turn({ ask: undefined })), /answer did not fit: the answer\.note: required/);
+    await assert.rejects(withEnv({ FAKE_CLAUDE_ANSWER: '{"outcome":"done"}' }, () => turn({ ask: undefined })), { message: 'Claude’s answer did not fit: the answer.note: required.', missing: 'did not fit its form (the answer.note: required)', said: '{"outcome":"done"}' });
+    await assert.rejects(withEnv({ FAKE_CLAUDE_ANSWER: 'null' }, () => turn({ resume: true, ask: undefined })), { message: 'Claude stopped without an answer.', said: 'Sums add up now.\n\nAll tests pass.' });
+    const [wrong, formless] = (await fs.readFile(log, 'utf8')).trim().split('\n').slice(-2).map((l) => JSON.parse(l) as { pid: number });
+    assert.equal(formless!.pid, wrong!.pid, 'a wrong form keeps the session open for the reminder (K-166)');
     await assert.rejects(turn({ resume: true, ask: async () => Promise.reject(new Error('No answer came within 7 days.')) }), /^Error: No answer came within 7 days\.$/);
     await harness.end?.();
     assert.deepEqual(await fs.readdir(path.join(dir, 'laptop', 'approve')), [], 'no token file outlives its process');
