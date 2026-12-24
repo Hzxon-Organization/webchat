@@ -2269,7 +2269,7 @@ so Sessions from your terminal finds none for it.
 Status: Accepted 2026-11-23 in #312. Changed in #346 (D-165): the shield picks only the permission mode, since no
 restricted setup is offered. The hand over between setups stays in the code for `SANDBOX.on`.
 Changed in #611 (R-122): in a session, the permission mode is in the model picker, under Effort.
-Changed in #NNN: an approved plan goes on in Auto.
+Changed in #700: an approved plan goes on in Auto.
 
 The shield under the ask box opens a menu. It picks where a session runs, restricted by WebChat or
 in the owner's own setup, and the permission mode in their own setup. A running session switches
