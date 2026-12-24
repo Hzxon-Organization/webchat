@@ -59,11 +59,11 @@ if [ -z "$touches" ]; then
 fi
 git fetch -q origin
 # gh lists only the newest 30 pull requests unless asked for more.
-named_by_open_pr() {
+claimed_by_open_pr() {
   gh pr list --state open --limit 200 --json number,title,body \
-    --jq ".[] | select((.title + \" \" + (.body // \"\")) | test(\"\\\\b$1\\\\b\"; \"i\")) | \"#\\(.number) \\(.title)\""
+    --jq ".[] | select((.title | test(\"\\\\b$1\\\\b\"; \"i\")) or (.body // \"\" | test(\"\\\\bClaims ([KRQ]-[0-9]+(,| and|, and) )*$1\\\\b\"; \"i\"))) | \"#\\(.number) \\(.title)\""
 }
-taken=$(named_by_open_pr "$item")
+taken=$(claimed_by_open_pr "$item")
 if [ -n "$taken" ]; then
   echo "$item is already claimed by an open pull request:" >&2
   echo "$taken" >&2
