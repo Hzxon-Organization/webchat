@@ -132,7 +132,7 @@ interface Live {
   timer?: NodeJS.Timeout;
 }
 
-export function codexHarness(program: string, dataDir: string): Harness {
+export function codexHarness(program: string, dataDir: string, startMs = 60_000): Harness {
   const home = process.env.CODEX_HOME ?? path.join(os.homedir(), '.codex');
   const file = path.join(dataDir, 'codex-threads.json');
   let threads: Record<string, string> | undefined;
@@ -166,7 +166,9 @@ export function codexHarness(program: string, dataDir: string): Harness {
       live.turn?.fail(new Error(`the agent exited with code ${code} and no result.`));
       void close(live);
     });
-    try {
+    const stop = AbortSignal.any([t.signal, AbortSignal.timeout(startMs)]);
+    const stopped = () => new Error(t.signal.aborted ? CANCELLED : `Codex did not start within ${startMs / 1000} seconds. Check that "codex" starts in your terminal.`);
+    const handshake = async () => {
       await live.peer.request('initialize', { clientInfo: { name: 'webchat', title: 'WebChat agent', version: pkg.version } });
       live.peer.notify('initialized');
       threads ??= existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Record<string, string>) : {};
@@ -188,11 +190,16 @@ export function codexHarness(program: string, dataDir: string): Harness {
           });
       live.thread = opened.thread.id;
       const mode = CODEX_MODES[opened.sandbox?.type ?? ''];
-      if (t.about) t.about({ ...(opened.model && { model: opened.model }), ...(mode && { mode }), ...(await codexAbout(live.peer, live.thread, t.cwd, !!t.own)) });
+      const lists = t.about && (await codexAbout(live.peer, live.thread, t.cwd, !!t.own));
+      if (stop.aborted) return;
+      t.about?.({ ...(opened.model && { model: opened.model }), ...(mode && { mode }), ...lists });
       if (threads[t.session] !== live.thread) {
         threads[t.session] = live.thread;
         writeFileSync(file, JSON.stringify(threads));
       }
+    };
+    try {
+      await Promise.race([handshake(), new Promise<never>((_, reject) => (stop.aborted ? reject(stopped()) : stop.addEventListener('abort', () => reject(stopped()))))]);
     } catch (error) {
       await close(live);
       throw error;
