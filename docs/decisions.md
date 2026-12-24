@@ -3635,19 +3635,19 @@ Instead of: merging the groups in `threadGroup`, which tests and other callers r
 
 ### D-248: A session's Claude Code outlives its answer while background tasks run
 
-Status: Accepted 2026-12-20 in #616 and #619, for R-123. Changed in #695 (subagents), #698 (Stop).
+Status: Accepted 2026-12-20 in #616 and #619, for R-123. Changed in #695 (subagents), #698 and #705 (Stop).
 
 Claude Code starts a turn of its own when a background command ends or a Monitor sees an event. Its
 steps and answer go through the turn's `later` sink into the thread, as the owner's turns do. The
 process stays while a task runs or such a turn is open. Stop during a turn interrupts that turn and
-keeps the process and its shell tasks. The process still closes when the turn has not ended in 5
-seconds, on a card run's Stop, and on Stop with no turn running. An interrupt also ends background
-subagents: an `initialize` request with `perTaskStopAffordance` would spare them, but it promises a
-stop for each task, and WebChat has one for all. A card run lists no tasks, since no turn of its own
-would clear them. A watched card draft sends its checks, conflicts and review as `about.watch` on
-the card's `events`. Why: a watch that ended after 10 minutes, an answer nobody read and a dev
-server that died with a Stop broke what the owner asked for. Cost: a session with a long task keeps
-its process.
+keeps the process and its shell tasks, and says that a second Stop ends them. The process still
+closes when the turn has not ended in 5 seconds, on a card run's Stop, and on Stop with no turn
+running. An interrupt also ends background subagents: an `initialize` request with
+`perTaskStopAffordance` would spare them, but it promises a stop for each task, and WebChat has one
+for all. A card run lists no tasks, since no turn of its own would clear them. A watched card draft
+sends its checks, conflicts and review as `about.watch` on the card's `events`. Why: a watch that
+ended after 10 minutes, an answer nobody read and a dev server that died with a Stop broke what the
+owner asked for. Cost: a session with a long task keeps its process.
 Instead of: a new run report kind for the watch, which boards, alerts and chats would have to skip.
 
 ### D-249: Appearance is set per device, in one Settings dialog

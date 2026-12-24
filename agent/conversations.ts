@@ -193,7 +193,7 @@ export class Conversations {
         }
         const direct = mention ? [...this.client.conversations.values()].find((c) => c.type === 'direct' && c.members.some((m) => m.userId === this.client.owner))?.id : undefined;
         if (direct !== undefined && !stop.signal.aborted) await this.client.send(direct, { text: `I could not answer your mention. ${messageOf(error)}` }).catch(() => undefined);
-        await this.say(conversation, 'failed', stop.signal.aborted ? 'I stopped, as you asked.' : mention ? 'I could not answer this time.' : `I could not answer. ${messageOf(error)}`).catch(() => undefined);
+        await this.say(conversation, 'failed', stop.signal.aborted ? `I stopped, as you asked.${conversation.tasks ? ' What runs in the background goes on. Press Stop again to end it.' : ''}` : mention ? 'I could not answer this time.' : `I could not answer. ${messageOf(error)}`).catch(() => undefined);
       } finally {
         turns.stops.delete(stop);
         conversation.working = false;
