@@ -85,5 +85,6 @@ docs/decisions.md that explains it.
 - An answer to Antigravity goes back whole in `q1_other`, never split into picks, since a label may hold a comma. Antigravity 1.6.2 joins picks and own words with commas itself, so its model reads the same. Check `elicitation/create` after an Antigravity update (D-268).
 - A question open when an ACP turn ends gets its `cancel` before the process's input closes (D-268).
 - The silence timer looks at `quiet.held` when it fires, never when it is armed: the agent's last line before a question arms it (D-120).
-- Codex and ACP are never told `acceptForSession`, an amendment or `allow_always` (D-120).
+- Codex and ACP are never told `acceptForSession`, an amendment, `allow_always`, or `_meta.persist` in the answer to an elicitation (D-120, D-283).
+- Codex's approval of an MCP tool call is an `mcpServer/elicitation/request` with no fields, and only `_meta.tool_params` holds the call's input, so the owner must see it. Codex 0.180.0 stops the server's tool timeout while it asks. Check both after a Codex update (D-283).
 - The usage chip reads `unifiedWindows` from Claude Code's `rate_limit_event`, which its docs leave out. Keep `noteLimitsGone` when you touch the reader, and prefer the SDK's `usage_report` once it is stable and arrives without a prompt (D-190, K-101).

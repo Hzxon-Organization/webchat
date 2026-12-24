@@ -672,11 +672,72 @@ test('answers Codex\'s approvals accept or decline only, and never a rule that o
         ['item/commandExecution/requestApproval', { decision: 'accept' }],
         ['item/fileChange/requestApproval', { decision: 'decline' }],
         ['item/fileChange/requestApproval', { decision: 'decline' }],
-        ['item/permissions/requestApproval', { code: -32601, message: 'WebChat answers only the approval of a command or a file change.' }],
+        ['item/permissions/requestApproval', { code: -32601, message: 'WebChat answers only the approval of a command or a file change, and what an MCP server asks.' }],
       ],
       'only accept or decline, never a decision for the session or an amendment',
     );
     await assert.rejects(harness.turn({ cwd: dir, session: 's-2', resume: false, message: 'Go', schema, setup: {}, signal: new AbortController().signal, ask: () => Promise.reject(new Error('No answer came within 7 days.')) }), /^Error: No answer came within 7 days\.$/);
+  } finally {
+    restore();
+    await harness.end?.();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("what a Codex MCP server asks reaches the owner, and their answer the server; what no card can hold is declined with a line that says what was asked (K-165)", async () => {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-codex-mcp-')));
+  const [program, log] = [path.join(dir, 'codex'), path.join(dir, 'codex.log')];
+  await fs.writeFile(program, FAKE_CODEX, { mode: 0o755 });
+  const restore = setEnv({ FAKE_CODEX_LOG: log, CODEX_HOME: path.join(dir, 'none') });
+  const harness = codexHarness(program, dir);
+  const schema = { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] };
+  // As Codex 0.180.0 sends them.
+  const form = (message: string, properties: object = {}, _meta: object | null = null) => ({ method: 'mcpServer/elicitation/request', params: { serverName: 'notes', environmentId: null, mode: 'form', _meta, message, requestedSchema: { type: 'object', properties } } });
+  const folder = { type: 'string', title: 'Folder', oneOf: [{ const: 'f-1', title: 'Work' }, { const: 'f-2', title: 'Home' }] };
+  const run = async (requests: object[], ask?: Turn['ask']) => {
+    await fs.rm(log, { force: true });
+    await withEnv({ FAKE_CODEX_ASK: JSON.stringify(requests) }, () => harness.turn({ cwd: dir, session: 's-1', resume: 'maybe', own: true, message: 'Go', schema, setup: {}, signal: new AbortController().signal, ask }));
+    return (await fs.readFile(log, 'utf8')).trim().split('\n').map((l) => JSON.parse(l) as { asked?: string; decision?: unknown }).filter((e) => e.asked).map((e) => e.decision);
+  };
+  const asking = (...replies: Reply[]) => {
+    const asked: Ask[] = [];
+    return { asked, ask: async (a: Ask) => (asked.push(a), replies[asked.length - 1]!) };
+  };
+  const no: Reply = { allow: false, message: 'No.' };
+  const common = { tool: 'mcp__notes', kind: 'other', paths: [] };
+  try {
+    const approval = form('Allow the notes MCP server to run tool "delete_note"?', {}, { codex_approval_kind: 'mcp_tool_call', persist: ['session', 'always'], tool_name: 'delete_note', tool_params: { note: 'Groceries', force: true } });
+    const plain = asking({ allow: true }, no, { allow: true });
+    assert.deepEqual(await run([form('Publish the note?'), form('Publish the note?'), approval], plain.ask), [{ action: 'accept', content: {} }, { action: 'decline' }, { action: 'accept', content: {} }], 'an approval holds for this call only');
+    assert.deepEqual(plain.asked, ['Publish the note?', 'Publish the note?', 'Allow the notes MCP server to run tool "delete_note"?\nnote: Groceries\nforce: true'].map((said) => ({ ...common, detail: `MCP server notes: ${said}` })));
+
+    const fields = { folder, confirm: { type: 'boolean', title: 'Archive it', description: 'It leaves the list' }, color: { type: 'string', enum: ['r', 'g'], enumNames: ['Red', 'Green'] }, size: { type: 'string', enum: ['S', 'L'] } };
+    const picks = asking({ allow: true, answers: ['Home', 'No', 'Green', 'S'] }, { allow: true, answers: ['Neither'] }, { allow: true, answers: ['Work'] }, no);
+    assert.deepEqual(await run([form('Where to?', fields), form('Where to?', { folder }), form('Where to?', { folder })], picks.ask), [{ action: 'accept', content: { folder: 'f-2', confirm: false, color: 'g', size: 'S' } }, { action: 'accept', content: { folder: 'f-1' } }, { action: 'decline' }]);
+    const options = (...labels: string[]) => labels.map((label) => ({ label, description: '' }));
+    const header = 'MCP server notes';
+    assert.deepEqual(picks.asked[0]!.questions, [
+      { header, question: 'Where to?\nFolder', options: options('Work', 'Home') },
+      { header, question: 'Where to?\nArchive it: It leaves the list', options: options('Yes', 'No') },
+      { header, question: 'Where to?\ncolor', options: options('Red', 'Green') },
+      { header, question: 'Where to?\nsize', options: options('S', 'L') },
+    ]);
+    assert.deepEqual(picks.asked[1], { ...common, detail: 'MCP server notes: Where to?\nFolder\n- Work\n- Home', questions: [{ header, question: 'Where to?\nFolder', options: options('Work', 'Home') }] });
+    assert.equal(picks.asked[2]!.questions![0]!.question, 'The server takes only one of these choices.\nWhere to?\nFolder', 'words of their own fit no choice, so the owner is asked again');
+
+    const unfit = [
+      form('Who are you?', { name: { type: 'string', title: 'Name', description: 'In full' }, folder }),
+      form('Which planet?', { planet: { type: 'string', enum: ['Mercury', 'Venus', 'Earth', 'Mars', 'Saturn'] } }),
+      form('Which fish?', { fish: { type: 'array', title: 'Fish', items: { type: 'string', enum: ['Tuna', 'Trout'] } } }),
+      { method: 'mcpServer/elicitation/request', params: { serverName: 'notes', environmentId: null, mode: 'url', _meta: null, message: 'Sign in', url: 'https://example.com/in', elicitationId: 'e' } },
+      form('Publish the note?', {}, { tool_params: { note: 'x'.repeat(1500) } }),
+    ];
+    const lines = asking(...unfit.map(() => no));
+    assert.deepEqual(await run(unfit, lines.ask), unfit.map(() => ({ action: 'decline' })));
+    assert.deepEqual(lines.asked.map(({ detail, ...rest }) => [detail.slice(0, 70), rest]), ['Who are you?\n- Name: In full\n- Folder', 'Which planet?\n- planet', 'Which fish?\n- Fish', 'Sign in\nhttps://example.com/in', `Publish the note?\nnote: ${'x'.repeat(28)}`].map((said) => [`MCP server notes: ${said}`, { ...common, unshown: true }]));
+
+    assert.deepEqual(await run([form('Publish the note?')]), [{ action: 'decline' }], 'a page that cannot show it');
+    await assert.rejects(run([form('Publish the note?')], () => Promise.reject(new Error('No answer came within 7 days.'))), /^Error: No answer came within 7 days\.$/);
   } finally {
     restore();
     await harness.end?.();
