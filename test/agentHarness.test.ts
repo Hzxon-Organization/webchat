@@ -349,6 +349,72 @@ test('a turn Claude Code starts on its own after the answer reaches the session,
   }
 });
 
+test("Stop interrupts a conversation's turn and keeps its process and background tasks (D-248)", async () => {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-claude-stop-')));
+  const program = path.join(dir, 'claude');
+  await fs.writeFile(program, FAKE_CLAUDE, { mode: 0o755 });
+  const log = path.join(dir, 'claude.log');
+  const restore = setEnv({ FAKE_CLAUDE_LOG: log, FAKE_CLAUDE_COMMIT: '0', FAKE_CLAUDE_ANSWER: '{"reply":"Yes."}' });
+  const harness = claudeHarness(program, dir);
+  const schema = { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] };
+  const notes: Later[] = [];
+  const turn = (over: Partial<Turn> = {}) => harness.turn({ cwd: dir, session: 's-stop', resume: true, message: 'Hi', schema, setup: {}, signal: new AbortController().signal, events: () => undefined, later: (note) => notes.push(note), ...over });
+  const pid = async () => (JSON.parse((await fs.readFile(log, 'utf8')).trim().split('\n').at(-1)!) as { pid: number }).pid;
+  const stopped = (how: string, over: Partial<Turn> = {}, pressed: () => unknown = () => undefined) =>
+    withEnv({ FAKE_CLAUDE_HOLD: path.join(dir, 'never'), FAKE_CLAUDE_INTERRUPT: how }, async () => {
+      const stop = new AbortController();
+      const steps: string[] = [];
+      const abouts: SessionAboutDTO[] = [];
+      const about = (a: SessionAboutDTO) => {
+        abouts.push(a);
+        if (a.doing !== 'Editing sum.js') return;
+        stop.abort();
+        void pressed();
+      };
+      await assert.rejects(turn({ signal: stop.signal, events: (e) => steps.push(e.title), about, ...over }), /^Error: the owner cancelled the run\.$/, how);
+      assert.deepEqual(steps, [], 'nothing says the stopped edit was made');
+      assert.equal(abouts.findLast((a) => a.doing !== undefined)!.doing, '', 'nothing runs any more');
+      return abouts;
+    });
+  try {
+    await fs.mkdir(path.join(dir, 'laptop'), { recursive: true });
+    await withEnv({ FAKE_CLAUDE_LATER: '{"reply":"The tests pass."}', FAKE_CLAUDE_LATER_MS: '1000' }, () => turn({ resume: false }));
+    const first = await pid();
+    await stopped('');
+    await waitFor('the task ends after the stop', () => notes.some((n) => n.kind === 'answer'));
+    assert.deepEqual([await turn(), await pid()], [{ reply: 'Yes.' }, first], 'the next turn goes on in the same process');
+    const early = new AbortController();
+    await assert.rejects(turn({ signal: early.signal, about: () => early.abort() }), /cancelled the run/);
+    assert.deepEqual([await turn(), await pid()], [{ reply: 'Yes.' }, first], 'so it does after a stop that came before the message was written');
+
+    notes.length = 0;
+    await stopped('own');
+    assert.deepEqual([notes, await turn(), await pid()], [[{ kind: 'failed', why: 'Claude stopped without an answer.' }], { reply: 'Yes.' }, first], 'the end of its own turn is not the end of the owner’s');
+    await stopped('late');
+    assert.deepEqual([await turn(), await pid()], [{ reply: 'Yes.' }, first]);
+    assert.ok((await stopped('subagent')).some((a) => a.tasks?.length === 0), 'the page hears that the stop ended a subagent');
+    assert.deepEqual([await turn(), await pid()], [{ reply: 'Yes.' }, first]);
+
+    await stopped('deaf', {}, async () => process.kill(await pid()));
+    await turn();
+    const ends: Array<[string, () => Promise<unknown>]> = [
+      ['a stop it does not answer', () => stopped('deaf')],
+      ['a card run', () => stopped('', { later: undefined })],
+      ['a timeout', () => withEnv({ FAKE_CLAUDE_HOLD: path.join(dir, 'never') }, () => assert.rejects(turn({ signal: AbortSignal.timeout(300) }), /the turn timed out/))],
+    ];
+    for (const [what, end] of ends) {
+      const before = await pid();
+      await end();
+      assert.deepEqual(await turn(), { reply: 'Yes.' });
+      assert.notEqual(await pid(), before, `${what} ends the process`);
+    }
+  } finally {
+    restore();
+    await harness.end?.();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('answers Codex\'s approvals accept or decline only, and never a rule that outlives one (D-120)', async () => {
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-codex-ask-')));
   const program = path.join(dir, 'codex');
