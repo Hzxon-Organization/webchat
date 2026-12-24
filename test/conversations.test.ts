@@ -89,3 +89,25 @@ test('a reply after a failed first turn still names the files its prompt came wi
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+test('Stop says that a background task goes on, and how to end it (D-248)', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-conversations-'));
+  const said: string[] = [];
+  const told = { ...client, send: async (_: number, m: { text: string }) => said.push(m.text) } as unknown as AgentClient;
+  const say = (id: number, prompt: object) => ({ id, conversationId: CHAT, senderId: OWNER, clientId: `p-${id}`, security: 'encrypted', content: { text: 'Go on', prompt: { sentAt: Date.now(), ...prompt } } }) as unknown as OpenedMessage;
+  let runs = true;
+  const conversations: Conversations = new Conversations(told, path.join(dir, 'conversations.json'), async ({ conversation, signal }) => {
+    await conversations.running(conversation.root, runs);
+    await conversations.handle(say(2, { kind: 'cancel', to: conversation.root }));
+    signal.throwIfAborted();
+    return { reply: 'Never.' };
+  });
+  try {
+    await conversations.handle(say(1, { kind: 'prompt' }));
+    runs = false;
+    await conversations.handle(say(3, { kind: 'reply', to: 'p-1' }));
+    assert.deepEqual(said, ['I stopped, as you asked. What runs in the background goes on. Press Stop again to end it.', 'I stopped, as you asked.']);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
