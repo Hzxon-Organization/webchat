@@ -342,7 +342,7 @@ export class Room {
     const ask = record(params.ask);
     if (!KINDS.includes(String(ask.kind)) || typeof ask.detail !== 'string') throw mismatch();
     const questions = readQuestions(ask.questions);
-    return turn.permit.ask({ ...(typeof ask.tool === 'string' && { tool: ask.tool.slice(0, 200) }), kind: ask.kind as Ask['kind'], paths: strings(ask.paths, 100), detail: ask.detail, ...(questions && { questions }) });
+    return turn.permit.ask({ ...(typeof ask.tool === 'string' && { tool: ask.tool.slice(0, 200) }), kind: ask.kind as Ask['kind'], paths: strings(ask.paths, 100), detail: ask.detail, ...(questions && { questions }), ...(typeof ask.plan === 'string' && { plan: ask.plan, auto: ask.auto === true }) });
   }
 
   private async fromUpdater(method: string) {

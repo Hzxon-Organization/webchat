@@ -1,8 +1,9 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { permitHash } from '../shared/e2ee.ts';
+import { permitHash, textHash } from '../shared/e2ee.ts';
 import { ASK_WAIT_MS, fileTypeOf, LIMITS, type PermitDTO } from '../shared/types.ts';
 import { ApiError } from './api.ts';
 import type { AgentClient, OpenedMessage } from './client.ts';
+import { parts } from './drafts.ts';
 import type { Ask, Reply } from './harness.ts';
 import { REQUEST_TTL_MS } from './runs.ts';
 import { Quiet } from './runner.ts';
@@ -16,6 +17,7 @@ const NO = {
   many: 'Your owner was asked too many times. Do not ask again: do something else, or stop.',
   long: 'That is too long for your owner to read whole. Do it in smaller steps.',
   answer: 'Your owner gave no answer here. Go on without it, or ask in your reply if you need it.',
+  plan: 'Your owner did not approve the plan. Do not carry it out: ask them what to change, and stop.',
 };
 
 const SHOTS = 12;
@@ -79,11 +81,13 @@ export class Permits {
     const quiet = new Quiet();
     const mine = new Set<string>();
     let open = 0;
+    let over = false;
     this.active.add(session);
+    const note = (more?: true) => ('request' in thread ? { run: { kind: 'note' as const, request: thread.request, ...(more && { more }) } } : { prompt: { kind: 'note' as const, to: thread.to } });
     const ask = async (action: Ask): Promise<Reply> => {
-      const { questions } = action;
+      const { questions, plan } = action;
       if (action.detail.length > (questions ? LIMITS.messageLength : DETAIL)) return { allow: false, message: NO.long };
-      const key = [action.tool, action.kind, action.detail].join('\n');
+      const key = [action.tool, action.kind, plan ?? action.detail, action.auto].join('\n');
       if (this.grants.get(session)?.has(key)) return { allow: true };
       const total = (this.asked.get(session) ?? 0) + 1;
       if (open >= OPEN || total > PER_RUN) return { allow: false, message: NO.many };
@@ -91,8 +95,17 @@ export class Permits {
       open++;
       try {
         const what = WHAT[action.kind];
-        const question: Extract<PermitDTO, { kind: 'question' }> = { kind: 'question', ...thread, what, detail: action.detail, ...(questions && { questions }), expires: Date.now() + ASK_WAIT_MS };
-        const sent = await this.client.send(chat, { text: `Your agent asks ${questions ? 'you' : `your permission to ${WORDS[what]}`}:\n${action.detail}`, permit: question });
+        let { detail } = action;
+        let shown = detail;
+        if (plan !== undefined) {
+          const said = parts(plan);
+          for (const [i, text] of said.entries()) await this.client.send(chat, { text, ...note(i < said.length - 1 || undefined) });
+          shown = `The plan is above. Allow lets your agent carry it out${action.auto ? ' in Auto' : ''}.`;
+          detail = `${shown}\nPlan fingerprint ${(await textHash(plan)).slice(0, 12)}`;
+          if (over) return { allow: false, message: NO.plan };
+        }
+        const question: Extract<PermitDTO, { kind: 'question' }> = { kind: 'question', ...thread, what, detail, ...(questions && { questions }), expires: Date.now() + ASK_WAIT_MS };
+        const sent = await this.client.send(chat, { text: `Your agent asks ${questions ? 'you' : `your permission to ${plan === undefined ? WORDS[what] : 'carry out its plan'}`}:\n${shown}`, permit: question });
         const cid = sent.clientId!;
         mine.add(cid);
         const seen = await permitHash(question);
@@ -104,12 +117,11 @@ export class Permits {
         }
         if (decision === 'run') (this.grants.get(session) ?? this.grants.set(session, new Set()).get(session)!).add(key);
         void this.say(chat, cid, { once: 'allowed', run: 'allowedForRun', deny: 'denied', stopped: 'stopped' }[decision] as 'allowed');
-        return decision === 'once' || decision === 'run' ? { allow: true } : { allow: false, message: NO.owner };
+        return decision === 'once' || decision === 'run' ? { allow: true } : { allow: false, message: plan === undefined ? NO.owner : NO.plan };
       } finally {
         open--;
       }
     };
-    let over = false;
     const shot = async (png: Uint8Array<ArrayBuffer>, caption: string): Promise<string> => {
       const size = pngSize(png);
       if (!size) return SHOT.type;
@@ -120,9 +132,8 @@ export class Permits {
       this.shots.set(session, total);
       const send = this.paced.then(async () => {
         const { id, key } = await this.client.uploadFile(chat, png);
-        const marker = 'request' in thread ? { run: { kind: 'note' as const, request: thread.request } } : { prompt: { kind: 'note' as const, to: thread.to } };
         const text = `📷 Screenshot: ${caption.slice(0, 300)}`;
-        await this.client.send(chat, { text, file: { id, key, name: 'screenshot.png', type: 'image/png', size: png.length, ...size }, ...marker }, { fileId: id });
+        await this.client.send(chat, { text, file: { id, key, name: 'screenshot.png', type: 'image/png', size: png.length, ...size }, ...note() }, { fileId: id });
       });
       this.paced = send.catch(() => undefined).then(() => sleep(SEND_GAP_MS));
       return send.then(

@@ -18,9 +18,11 @@ export function turnSetup(knobs: string[], asked?: { own: boolean; mode?: Permis
 export interface Ask extends Action {
   detail: string;
   questions?: AgentQuestion[];
+  plan?: string;
+  auto?: boolean;
 }
 
-export type Reply = { allow: true; answers?: string[] } | { allow: false; message: string };
+export type Reply = { allow: true; answers?: string[]; setMode?: 'auto' } | { allow: false; message: string };
 
 export function shownPath(cwd: string, file: string) {
   const relative = path.relative(cwd, path.resolve(cwd, file));

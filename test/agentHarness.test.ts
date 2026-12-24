@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { claudeEvents, claudeHarness, claudeText } from '../agent/claude.ts';
+import { claudeAbout, claudeEvents, claudeHarness, claudeText } from '../agent/claude.ts';
 import { codexHarness } from '../agent/codex.ts';
 import { doingOf, partialReply, type Ask, type Harness, type Later, type Reply, type Turn } from '../agent/harness.ts';
 import { LIMITS, type SessionAboutDTO, type SessionEventDTO } from '../shared/types.ts';
@@ -320,6 +320,58 @@ test("Claude's own questions reach the owner as choices, and the answers go back
     assert.deepEqual(seen, [{ tool: 'AskUserQuestion', kind: 'other', paths: [], detail: 'Drink: Tea or coffee?\n- Tea: Hot\n- Coffee\n\nWith: With what?\n- Tea: Hot\n- Coffee', questions: [{ header: 'Drink', question: 'Tea or coffee?', options: shown }, { header: 'With', question: 'With what?', options: shown, multi: true }] }]);
     const { decision } = JSON.parse(await fs.readFile(asked, 'utf8')) as { decision: object };
     assert.deepEqual(decision, { behavior: 'allow', updatedInput: { ...input, answers: { 'Tea or coffee?': 'Coffee', 'With what?': 'Tea, honey' } } });
+  } finally {
+    restore();
+    await harness.end?.();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('an approved plan goes on in Auto, and the next Plan first turn starts in plan mode again', async () => {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-claude-plan-')));
+  const program = path.join(dir, 'claude');
+  await fs.writeFile(program, FAKE_CLAUDE, { mode: 0o755 });
+  const [log, asked] = [path.join(dir, 'claude.log'), path.join(dir, 'asked.log')];
+  const call = { tool_name: 'ExitPlanMode', input: { plan: '# Plan', planFilePath: '/p.md' } };
+  const restore = setEnv({ FAKE_CLAUDE_LOG: log, FAKE_CLAUDE_ASKED: asked, FAKE_CLAUDE_ASK: JSON.stringify([call]), FAKE_CLAUDE_COMMIT: '0', FAKE_CLAUDE_ANSWER: '{"reply":"ok"}' });
+  const harness = claudeHarness(program, dir);
+  const schema = { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] };
+  try {
+    await fs.mkdir(path.join(dir, 'laptop'), { recursive: true });
+    const seen: Ask[] = [];
+    const said: string[] = [];
+    const turn = (mode: 'plan' | 'default', resume: boolean, allow = true) =>
+      harness.turn({ cwd: dir, session: `s-${mode}`, resume, message: 'Plan it', schema, setup: {}, own: true, mode, signal: new AbortController().signal, about: (a) => a.mode && said.push(a.mode), ask: async (ask) => (seen.push(ask), allow ? { allow } : { allow, message: 'no' }) });
+    await turn('plan', false, false);
+    assert.deepEqual(said, []);
+    await turn('plan', true);
+    assert.deepEqual(said, ['Plan'], 'the next message plans, so an approved turn ends by saying so');
+    await turn('plan', true);
+    await turn('default', false);
+    assert.deepEqual(seen[0], { tool: 'ExitPlanMode', kind: 'switch_mode', paths: [], detail: '', plan: '# Plan', auto: true });
+    assert.equal(seen[3]!.auto, false);
+    const decisions = (await fs.readFile(asked, 'utf8')).trim().split('\n').map((l) => (JSON.parse(l) as { decision: { updatedPermissions?: object[] } }).decision.updatedPermissions);
+    const auto = [{ type: 'setMode', mode: 'auto', destination: 'session' }];
+    assert.deepEqual(decisions, [undefined, auto, auto, undefined], 'only an allowed plan of a Plan first turn');
+    const pids = (await fs.readFile(log, 'utf8')).trim().split('\n').map((l) => (JSON.parse(l) as { pid: number }).pid);
+    assert.equal(pids[1], pids[0], 'a denied plan leaves the process in plan mode');
+    assert.notEqual(pids[2], pids[1], 'an approved one does not');
+    await withEnv({ FAKE_CLAUDE_MODELS: JSON.stringify([{ value: 'opus', resolvedModel: 'claude-opus-5-5' }, { value: 'sonnet', resolvedModel: 'claude-sonnet-5-5', supportsAutoMode: true }]), FAKE_CLAUDE_MORE: '1' }, async () => {
+      await harness.found();
+      await turn('default', true, false);
+      await turn('default', false);
+      await turn('plan', true, false);
+      await turn('plan', true);
+    });
+    assert.equal(seen.at(-1)!.auto, false, 'its model has no Auto, as Claude Code lists it');
+    assert.equal((await fs.readFile(asked, 'utf8')).trim().split('\n').at(-1)!.includes('updatedPermissions'), false);
+    const later: Later[] = [];
+    await withEnv({ FAKE_CLAUDE_LATER: '{"reply":"done"}' }, async () => {
+      await harness.turn({ cwd: dir, session: 's-later', resume: false, message: 'Plan it', schema, setup: {}, own: true, mode: 'plan', signal: new AbortController().signal, ask: async () => ({ allow: true }), later: (note) => later.push(note) });
+      for (let tries = 0; tries < 100 && !later.some((n) => n.kind === 'answer'); tries++) await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    assert.ok(later.some((n) => n.kind === 'about' && n.about.mode === 'Plan'), 'and so does a turn Claude Code starts on its own after it');
+    assert.deepEqual(claudeAbout(JSON.stringify({ type: 'system', subtype: 'status', status: null, permissionMode: 'auto' })), { mode: 'Auto' });
   } finally {
     restore();
     await harness.end?.();
