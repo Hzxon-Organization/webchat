@@ -223,7 +223,7 @@ test("lists Codex's models, runs the one picked, and runs the owner's own setup 
     await turn('s-restricted', { model: 'gpt-5.5-mini', effort: 'high', about: (a) => Object.assign(restrictedAbout, a), events: (e) => steps.push(e), text: (t) => texts.push(t) });
     assert.deepEqual(texts, ['It a', 'It adds.'], 'the reply of its answer shows as Codex writes it (R-080)');
     await turn('s-own', { own: true, model: 'gpt-5.5-codex', about: (a) => Object.assign(ownAbout, a) });
-    assert.deepEqual(restrictedAbout, { model: 'gpt-5.5-mini', skills: 1, hooks: 0, mcp: ['github'], context: 12000 }, "the details read Codex's own lists, with no hooks in a restricted run");
+    assert.deepEqual(restrictedAbout, { model: 'gpt-5.5-mini', skills: 1, hooks: 0, mcp: ['github'], context: 12000, doing: '' }, "the details read Codex's own lists, with no hooks in a restricted run");
     assert.equal(ownAbout.hooks, 1, 'their own setup counts their hooks');
     assert.deepEqual(steps.map(({ kind, title, detail }) => ({ kind, title, detail })), [{ kind: 'plan', title: 'Plan', detail: '[x] Read\n[~] Fix\n[ ] Test' }, { kind: 'edit', title: 'sum.js', detail: '+ fixed' }]);
     await turn('s-plan', { own: true, mode: 'plan' });
@@ -236,6 +236,55 @@ test("lists Codex's models, runs the one picked, and runs the owner's own setup 
     assert.deepEqual(own!.args, ['app-server'], 'their config, hooks, MCP servers and environment load');
     assert.deepEqual(own!.params, { cwd: dir, model: 'gpt-5.5-codex' }, 'their config sets the sandbox and when to ask');
     assert.equal(plan!.params!.sandbox, 'read-only', 'Plan first only reads');
+  } finally {
+    restore();
+    await harness.end?.();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('shows what a Codex turn runs, looks up, calls and thinks as steps, and names the command that runs until it ends (K-164)', async () => {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-codex-steps-')));
+  const program = path.join(dir, 'codex');
+  await fs.writeFile(program, FAKE_CODEX, { mode: 0o755 });
+  const restore = setEnv({ FAKE_CODEX_LOG: path.join(dir, 'codex.log'), CODEX_HOME: path.join(dir, 'home') });
+  const harness = codexHarness(program, dir);
+  const item = (type: string, id: string, started: object, completed?: object, threadId?: string) =>
+    [started, completed].flatMap((fields, i) => (fields ? [{ method: i ? 'item/completed' : 'item/started', params: { item: { type, id, ...started, ...fields }, ...(threadId && { threadId }) } }] : []));
+  const command = (id: string, line: string, completed?: object) => item('commandExecution', id, { command: line, status: 'inProgress', aggregatedOutput: null, exitCode: null }, completed);
+  const thought = (id: string, summary: string[], threadId?: string) => item('reasoning', id, { summary: [], content: [] }, { summary }, threadId);
+  const heardIn = async (session: string, more: object[]) => {
+    const heard: unknown[] = [];
+    const schema = { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] };
+    const watch = { events: ({ kind, title, detail }: SessionEventDTO) => heard.push([kind, title, detail]), about: (a: SessionAboutDTO) => a.doing !== undefined && heard.push(a.doing) };
+    const answer = await withEnv({ FAKE_CODEX_MORE: JSON.stringify(more) }, () => harness.turn({ cwd: dir, session, resume: false, message: 'Hi', schema, setup: {}, signal: new AbortController().signal, ...watch }));
+    assert.deepEqual(answer, { reply: 'It adds.' });
+    return heard;
+  };
+  const always = [['plan', 'Plan', '[x] Read\n[~] Fix\n[ ] Test'], ['edit', 'sum.js', '+ fixed']];
+  const turns: Record<string, [more: object[], heard: unknown[]]> = {
+    'nothing more': [[], []],
+    'a command': [command('c1', "/bin/zsh -lc 'npm test'", { status: 'completed', aggregatedOutput: '2 passed\n', exitCode: 0 }), ['Running npm test', ['command', 'npm test', '2 passed\n'], '']],
+    'a tool': [item('mcpToolCall', 't1', { server: 'github', tool: 'get_issue', status: 'inProgress', arguments: { repo: 'acme/app', number: 7 } }, { status: 'completed', result: { content: [] } }), [['tool', 'get_issue (github)', 'repo: acme/app\nnumber: 7']]],
+    'a search': [item('webSearch', 'w1', { query: '', action: null }, { query: 'node test runner', action: { type: 'search', query: 'node test runner' } }), [['search', 'node test runner', undefined]]],
+    thinking: [thought('r1', ['**Checking the sums**', 'They look off by one.']), [['thinking', '**Checking the sums**', '**Checking the sums**\n\nThey look off by one.']]],
+    'thinking it keeps to itself': [thought('r1', []), []],
+    'two commands at once, one silent and one refused': [
+      [...command('c1', '/bin/zsh -lc true'), ...command('c2', "/bin/bash -c 'rm x'"), ...command('c2', "/bin/bash -c 'rm x'", { status: 'declined' }).slice(1), ...command('c1', '/bin/zsh -lc true', { status: 'completed', exitCode: 0 }).slice(1)],
+      ['Running true', 'Running rm', ['command', 'rm x', 'declined'], 'Running true', ['command', 'true', 'completed'], ''],
+    ],
+    'a command with both quotes': [command('c1', `/bin/zsh -lc "echo \\"it's "'$HOME"'`, { status: 'completed', aggregatedOutput: "it's /me" }), ['Running echo', ['command', `echo "it's $HOME"`, "it's /me"], '']],
+    'a command with no shell': [command('c1', "rg 'a b' src", { status: 'failed' }), ['Running rg', ['command', "rg 'a b' src", 'failed'], '']],
+    'a command that outlives the turn': [command('c1', "/bin/zsh -lc 'npm run dev'"), ['Running npm run dev', ['command', 'npm run dev', undefined], '']],
+    'a subagent, which thinks and runs a command': [
+      [...thought('r2', ['The subagent thinks.'], 'child'), ...command('c1', '/bin/zsh -lc ls', { status: 'completed', aggregatedOutput: 'sum.js' }).map((n) => ({ ...n, params: { ...n.params, threadId: 'child' } }))],
+      ['Running ls', ['command', 'ls', 'sum.js'], ''],
+    ],
+  };
+  try {
+    const heard: Record<string, unknown[]> = {};
+    for (const [name, [more]] of Object.entries(turns)) heard[name] = await heardIn(`s-${name}`, more);
+    assert.deepEqual(heard, Object.fromEntries(Object.entries(turns).map(([name, [, more]]) => [name, ['', ...always, ...more]])));
   } finally {
     restore();
     await harness.end?.();
