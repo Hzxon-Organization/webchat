@@ -1,4 +1,5 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { constants, realpathSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -549,21 +550,31 @@ export function claudeHarness(program: string, dataDir: string): Harness {
       let doing: string | undefined;
       const tell = (now: string) => now !== doing && t.about?.({ doing: (doing = now) });
       const dog = watchdog(IDLE_MS, t.quiet ?? new Quiet(), () => finish(new Error(`the agent printed nothing for ${IDLE_MS / 60_000} minutes.`)));
-      const stopped = () => new Error(t.signal.reason instanceof DOMException && t.signal.reason.name === 'TimeoutError' ? 'the turn timed out.' : CANCELLED);
-      const onAbort = () => finish(stopped());
+      const timedOut = () => t.signal.reason instanceof DOMException && t.signal.reason.name === 'TimeoutError';
+      const stopped = () => new Error(timedOut() ? 'the turn timed out.' : CANCELLED);
+      const keeps = () => !!t.later && !timedOut();
+      let deadline: NodeJS.Timeout | undefined;
+      const interrupt = () => live.child.stdin!.write(`${JSON.stringify({ type: 'control_request', request_id: randomUUID(), request: { subtype: 'interrupt' } })}\n`);
+      const onAbort = () => {
+        if (!keeps()) return finish(stopped());
+        deadline = setTimeout(() => finish(stopped()), 5_000);
+        interrupt();
+      };
       function finish(error?: Error, answer?: unknown) {
         if (done) return;
         done = true;
         dog.stop();
+        clearTimeout(deadline);
         if (doing) tell('');
         t.signal.removeEventListener('abort', onAbort);
         live.turn = undefined;
         if (error) void close(live);
         else idle(live);
-        if (error) reject(error);
+        if (t.signal.aborted) reject(stopped());
+        else if (error) reject(error);
         else resolve(answer);
       }
-      if (t.signal.aborted) return finish(stopped());
+      if (t.signal.aborted) return finish(keeps() ? undefined : stopped());
       t.signal.addEventListener('abort', onAbort, { once: true });
       live.turn = {
         ask: t.ask,
@@ -578,7 +589,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
             talking = checked === true;
           }
           if (t.events) {
-            for (const step of claudeEvents(output, live.real, live.open)) t.events(step);
+            for (const step of claudeEvents(output, live.real, live.open)) if (!t.signal.aborted) t.events(step);
             tell(doingOf(live.open));
           }
           const text = t.text && claudeText(output, block);
@@ -588,6 +599,12 @@ export function claudeHarness(program: string, dataDir: string): Harness {
           const about = t.about && claudeAbout(output, live.model);
           if (about) t.about!(about);
           const result = claudeResult(output);
+          if (t.signal.aborted) {
+            if (result) finish();
+            // An interrupt ends the turn that runs, which can be one Claude Code started on its own before this one.
+            else if (output.includes('"subtype":"init"')) interrupt();
+            return;
+          }
           if (result && !talking) return finish(new Error('Claude Code did not say what a talk-only turn may use.'));
           if (!result) {
             const said = t.progress && claudeProgress(output, t.cwd);
