@@ -4061,14 +4061,14 @@ from before this fix forever; the sweep alone, which keeps a deleted file's byte
 Status: Accepted 2026-12-25 in #729. Fixes K-134. It adds to D-015 and D-020.
 
 A chat's member list and `needs_new_key` come from the server unsigned. `admit` in
-`shared/keyring.ts` marks each chat of a list as it arrives, on the page and the agent, and the mark
-stays on the conversation, with the list it judged. It refuses a direct chat that lists anyone but
-two people or asks for a new key, since nobody leaves one, and a channel that lists someone its team
-does not. A refused chat opens no key, seals nothing and gets no new key from this device, and a
-send says why. Why: a database writer who added an account to a direct chat and set the flag got the
-next key from the other person's page, with every older key linked inside, and an agent sealed its
-output with a key that account made. Cost: such a chat is unreadable until its list is right again,
-for a moment also when a check-in reads a team and its channels around a change. A group has no
-second list, so an account added to a group, or to a team and its channels, still gets the next key.
-Instead of: a new key only when this device saw someone leave, which needs a list kept per device
-and leaves a chat unsendable when no device left saw the leaver (K-173).
+`shared/keyring.ts` marks each chat of a list as it arrives, on the page and the agent, so a mark
+stays with the list it judged. It refuses a direct chat that lists anyone but two people or asks for
+a new key, since nobody leaves one, and a channel that lists someone its team does not. A refused
+chat opens no key, seals nothing and gets no new key from this device, and a send says why. Why: a
+database writer who added an account to a direct chat and set the flag got the next key from the
+other person's page, with the older keys linked inside, and an agent sealed its output with that
+account's key. Cost: such a chat is unreadable until its list is right again, and what a page opened
+meanwhile until it reloads. So is a channel whose team one check-in read across a change, until the
+next. A group has no second list, so an account added to a group, or to a team and its channels,
+still gets the next key. Instead of: a new key only when this device saw someone leave, which needs
+a list kept per device and leaves a chat unsendable when no device left saw the leaver (K-173).
