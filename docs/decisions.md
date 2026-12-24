@@ -849,12 +849,12 @@ answers with the first copy's envelope, not the one just sent, which the page ne
 
 ### D-062: An item is claimed with a draft pull request before any code
 
-Status: Accepted 2026-11-03 in #37. Changed in #412: a pull request takes the next free number itself (D-163).
+Status: Accepted 2026-11-03 in #37. Changed in #412: a pull request takes the next free number itself (D-163). Changed in #725: a mention is no claim.
 
 A session that picks a roadmap item claims it on GitHub before it reads or writes code: a branch
-named after the item, an empty commit, and a draft pull request whose title or body names the item.
-`scripts/claim.sh` does this in one command and refuses an item that an open pull request already
-names. Other sessions check the same list before they start. A draft that is abandoned is closed,
+named after the item, an empty commit, and a draft pull request whose title names the item or whose
+body says `Claims K-12`. `scripts/claim.sh` does this in one command and refuses an item that an open
+pull request claims so. An id that a body only mentions takes nothing. Other sessions check the same list before they start. A draft that is abandoned is closed,
 so its item frees up. A new entry takes the next free number, and CI's id check catches a clash
 (D-063).
 
