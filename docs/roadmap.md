@@ -772,6 +772,21 @@ and in Firefox, with two accounts.
 
 Done when all three work there, and a check-in after a minute of rest is timed against main.
 
+### K-175: `npm test` can leave a file's last tests out of its report
+
+Status: Idea. Found on 2026-12-25 in a CI run of #726, whose report stopped inside `test/panes.test.ts` and counted two tests fewer. Reproduced outside WebChat on Node 26.15.0.
+
+Why: `npm test` passes `--test-force-exit`, which can end a file's process before the report of its
+last tests is out. A failing test still fails the run, but the report may not name it, so whoever
+reads CI cannot tell what broke. In a file of 400 passing tests and a failing last one, 12 of 60
+runs lost the end of the report and the failing test's name. Without the flag, none of 60 did.
+
+Scope: `npm test` and the Electron run in `ci.yml`. Both need what the flag does, since a test that
+leaves something open never ends without it.
+
+Done when 60 runs of such a file, started as `npm test` starts one, all name the failing test, and
+the suite still ends on its own.
+
 ## Open questions
 
 ### Q-2: One community per deployment?
