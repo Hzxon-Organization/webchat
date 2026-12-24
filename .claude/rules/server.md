@@ -47,6 +47,7 @@ paths:
   - "shared/types/push.ts"
   - "deploy/setup.sh"
   - "test/compress.test.ts"
+  - "test/database.ts"
   - "test/http_ece.d.ts"
   - "test/rings.test.ts"
   - "test/serverFixes.test.ts"
@@ -62,6 +63,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - A test of what the server did after a response awaits `backgroundDone` in `server/api/helpers.ts`, never a sleep: a push that lands later passes a test that nothing was pushed (D-005).
 - Put every table in the `webchat` schema, never `public` (D-006).
 - Every query must run on both PGlite and Postgres; PGlite takes one statement per query (D-006).
+- A test gets its database from `test/database.ts` and closes it, which drops it: a laptop's tests run on its Postgres and GitHub's on PGlite, so a query can pass on one and fail on the other (D-274).
 - Each migration runs once, in order, in a transaction under an advisory lock (D-010).
 - When two branches add a migration, the one that reaches main first keeps its number (D-010).
 - Raising a size in `LIMITS` may need a larger JSON body limit in `server/app.ts` (D-011).

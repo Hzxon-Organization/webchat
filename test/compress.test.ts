@@ -8,8 +8,9 @@ import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import zlib from 'node:zlib';
 import { AgentClient } from '../agent/client.ts';
-import { createApp, type WebChatApp } from '../server/app.ts';
+import type { WebChatApp } from '../server/app.ts';
 import { loadConfig } from '../server/config.ts';
+import { createTestApp } from './database.ts';
 
 describe('the built client is sent compressed (D-180)', () => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'webchat-compress-'));
@@ -37,7 +38,7 @@ describe('the built client is sent compressed (D-180)', () => {
     fs.writeFileSync(path.join(assets, 'index-abc123.js'), script);
     execFileSync(process.execPath, [path.resolve('scripts', 'compress.ts')], { cwd: root });
     const config = loadConfig({ PGLITE_DIR: ':memory:', CLIENT_DIR: path.join(root, 'dist', 'client') });
-    instance = await createApp({ ...config, logger: { info() {}, warn() {}, error() {} } });
+    instance = await createTestApp({ ...config, logger: { info() {}, warn() {}, error() {} } });
     server = http.createServer(instance.app);
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     port = (server.address() as AddressInfo).port;

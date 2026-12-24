@@ -7,11 +7,12 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { Bots, nextAt, SETTLE_MS, TALK_WAIT_MS, type BotTurn } from '../agent/bots.ts';
 import { AgentClient, type OpenedMessage } from '../agent/client.ts';
-import { createApp, type WebChatApp } from '../server/app.ts';
+import type { WebChatApp } from '../server/app.ts';
 import { loadConfig } from '../server/config.ts';
 import { newPairingCode, readBotNote } from '../shared/e2ee.ts';
 import { LIMITS, type BotCommand, type BotDTO, type CreateProjectResponse } from '../shared/types.ts';
 import { approve, KDF_ROUNDS, newChatKey, PASSWORD, waitFor } from './agentHelpers.ts';
+import { createTestApp } from './database.ts';
 
 type Turn = Parameters<BotTurn>[0];
 
@@ -92,7 +93,7 @@ const MIRA = 'a'.repeat(16);
 before(async () => {
   home = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-bots-'));
   const config = loadConfig({ PGLITE_DIR: ':memory:', INVITE_CODE: 'friends-only', GITHUB_POLL_SECONDS: '0', SESSION_DAYS: '1', FILES_DIR: path.join(home, 'files') });
-  instance = await createApp({ ...config, logger: { info() {}, warn() {}, error() {} } });
+  instance = await createTestApp({ ...config, logger: { info() {}, warn() {}, error() {} } });
   server = http.createServer(instance.app);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;

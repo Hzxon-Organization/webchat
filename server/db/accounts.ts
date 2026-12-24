@@ -98,7 +98,7 @@ export function accountsQueries(sql: Sql, { removeAccount }: Helpers) {
       sql.query<UserRow>(
         `SELECT u.*, (SELECT json_agg(json_build_object('repo', r.repo, 'last_seen', r.last_seen, 'protocol', r.protocol) ORDER BY r.repo)
            FROM webchat.agent_repos r WHERE r.user_id = u.id) AS repos
-         FROM webchat.users u ORDER BY lower(u.display_name)`,
+         FROM webchat.users u ORDER BY lower(u.display_name), u.id`,
       ),
 
     async checkIn(userId: number, attentive: boolean, tabId: string, endpoint: string | null, repos: string[] = [], protocol = 0, laptop = false) {

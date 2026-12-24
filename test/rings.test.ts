@@ -6,10 +6,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { AgentClient } from '../agent/client.ts';
-import { createApp, type WebChatApp } from '../server/app.ts';
+import type { WebChatApp } from '../server/app.ts';
 import { loadConfig } from '../server/config.ts';
 import { createRings, watchWrites } from '../server/rings.ts';
 import type { Sql } from '../server/sql.ts';
+import { createTestApp } from './database.ts';
 
 const KDF_ROUNDS = 1000;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -44,7 +45,7 @@ describe('rings over Server-Sent Events (R-095, D-201)', () => {
   before(async () => {
     home = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-rings-'));
     const config = loadConfig({ PGLITE_DIR: ':memory:', INVITE_CODE: 'friends-only', GITHUB_POLL_SECONDS: '0' });
-    instance = await createApp({ ...config, logger: { info() {}, warn() {}, error() {} } });
+    instance = await createTestApp({ ...config, logger: { info() {}, warn() {}, error() {} } });
     server = http.createServer(instance.app);
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;

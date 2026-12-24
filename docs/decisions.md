@@ -70,8 +70,8 @@ Status: Accepted 2026-11-01 in 74d53ff.
 
 All tables live in the `webchat` schema, apart from any other tables in the database.
 Without `DATABASE_URL`, the server uses PGlite, an embedded Postgres, in `data/pglite`. Tests use it
-in memory. `server/sql.ts` imports PGlite through a computed module name, so a bundler leaves its
-26 MB out of a build that uses Postgres.
+in memory where D-274 says so. `server/sql.ts` imports PGlite through a computed module name, so a
+bundler leaves its 26 MB out of a build that uses Postgres.
 
 Cost: every query must run on both PGlite and Postgres. PGlite takes one statement per query, so
 schema and migrations are split into statements before they run.
@@ -452,7 +452,7 @@ own.
 
 Status: Accepted 2026-11-01 in 74d53ff.
 
-`test/chat.test.ts` starts the real app on a random port with an in-memory PGlite database and
+`test/chat.test.ts` starts the real app on a random port with a fresh database (D-274) and
 drives it over HTTP, with every client doing real encryption. A fake push service records what the
 server sends, and `test/github.test.ts` runs against a fake GitHub. Each security promise has a
 test: no plain text in the database or in pushes, altered messages rejected, access control, and
@@ -4021,3 +4021,16 @@ after a deploy runs the old version for about 30 seconds, an old list can show f
 visit takes as long as before, and only Chromium was tried (K-172). Instead of: preloading the first
 answer in `index.html`, which gained 5% on a first visit; a reload that skips the saved page, which
 shows the browser's error page when the network is down; opened text, which is readable on the disk.
+
+### D-274: Tests run on the laptop's Postgres when it has one
+
+Status: Accepted 2026-12-25 in #723. It adds to D-006 and D-235.
+
+`test/database.ts` gives each test app a fresh database on the Postgres at `localhost`, or at
+`WEBCHAT_TEST_DATABASE_URL`, and drops it when the app closes. Its name holds the process id, so the
+next run drops what a killed run left. Where no Postgres lets it create one, and on GitHub, tests
+use PGlite in memory, so both stay tested (D-006). Why: one PGlite takes about 800 MB as it starts,
+`npm test` runs three files at a time, and the owner's 8 GB laptop was swapping. Postgres also runs
+queries side by side, as production does, which showed an agent reading one message twice. Cost: a
+test can pass on a laptop and fail in CI. Instead of: Postgres in CI too, which would leave most
+queries never run on PGlite.

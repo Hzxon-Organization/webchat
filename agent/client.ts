@@ -289,7 +289,7 @@ export class AgentClient {
       if (!answer.more) break;
     }
     if (dirty) await this.save();
-    const mine = fresh
+    const mine = [...new Map(fresh.map((m) => [m.id, m])).values()]
       .filter((m) => this.isNew(m))
       .sort((a, b) => a.id - b.id);
     const newest = Math.max(0, ...fresh.map((m) => m.createdAt));

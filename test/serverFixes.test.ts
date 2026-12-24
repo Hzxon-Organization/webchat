@@ -14,8 +14,9 @@ import type { Config } from '../server/config.ts';
 import { openDb, type Db } from '../server/db.ts';
 import { diskStore } from '../server/files.ts';
 import { createPush } from '../server/push.ts';
-import { connectPostgres, openPglite, type Sql } from '../server/sql.ts';
+import { connectPostgres, type Sql } from '../server/sql.ts';
 import { LIMITS, type EnvelopeDTO, type PushPayload } from '../shared/types.ts';
+import { openTestSql } from './database.ts';
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -171,7 +172,7 @@ describe('message ids on Postgres (server/db/messages.ts)', () => {
 
 describe('a long history (server/db/messages.ts)', () => {
   test('neither a check-in nor the unread count of a push reads the whole messages table (D-272)', async () => {
-    const pg = await openPglite(':memory:');
+    const pg = await openTestSql();
     const asked: { text: string; params?: unknown[] }[] = [];
     try {
       const db = await openDb({ ...pg, query: (text, params) => (asked.push({ text, params }), pg.query(text, params)) });
@@ -195,7 +196,7 @@ describe('a long history (server/db/messages.ts)', () => {
 
 describe('the urgent ring (server/db/rows.ts)', () => {
   test('an agent, which never reads, keeps no urgent message ringing (D-079)', async () => {
-    const sql = await openPglite(':memory:');
+    const sql = await openTestSql();
     try {
       const db = await openDb(sql);
       const [ann, bo, otto] = (
@@ -220,9 +221,24 @@ describe('the urgent ring (server/db/rows.ts)', () => {
   });
 });
 
+describe('the list of people (server/db/accounts.ts)', () => {
+  test('people with one name keep their order when a row changes', async () => {
+    const sql = await openTestSql();
+    try {
+      const db = await openDb(sql);
+      await sql.query("INSERT INTO webchat.users (username, display_name, password_hash, created_at) VALUES ('ann', 'Sam', '', 0), ('bo', 'Sam', '', 0)");
+      const before = (await db.listUsers()).map((u) => u.username);
+      await sql.query("UPDATE webchat.users SET last_active_at = 1 WHERE username = 'ann'");
+      assert.deepEqual((await db.listUsers()).map((u) => u.username), before);
+    } finally {
+      await sql.close();
+    }
+  });
+});
+
 describe('the chat key under its lock (K-97)', () => {
   test('a send, a new doc and a section save that passed the route check are refused once a removal commits', async () => {
-    const sql = await openPglite(':memory:');
+    const sql = await openTestSql();
     try {
       const db = await openDb(sql);
       const [ann, bo] = (
