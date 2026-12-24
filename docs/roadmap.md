@@ -82,25 +82,6 @@ Done when, with two accounts that share a chat, one sending and the other receiv
 8. Deleting the chat deletes its stored files.
 9. docs/security.md and D-020 list what the server and the storage service see, and say that nobody scans files.
 
-### K-135: A file deleted before its upload stays on disk, outside every quota
-
-Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository. Reproduced
-against the real server.
-
-Why: the upload `PUT` in `server/files.ts` checks only its signed address, which stays valid for 10
-minutes. It never checks the file's row. When the row goes first, through `DELETE /api/files/:id` or
-a chat's or account's deletion, the upload still writes its ciphertext. No quota counts it, and
-`sweepFiles` knows files only from their rows, so nothing removes it. A member can store about 4.4
-GB a month this way: ask for a kept 10 MB upload address, delete the file, then upload. On the
-owner's server, `FILES_DIR` shares its disk with Postgres, so a full disk stops the whole service.
-
-Scope: the `PUT` writes only while the row exists, checked before and after the write, and removes
-its file when the row is gone. `sweepFiles` also removes files in `FILES_DIR` that have no row and
-are older than an upload address.
-
-Done when a test deletes a file, uploads to its address, and finds nothing on disk after the next
-sweep.
-
 ### K-136: Crafted Markdown freezes the page
 
 Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository. Measured in
@@ -763,6 +744,21 @@ it. A copy names only who wrapped it, which for someone added later is whoever a
 
 Done when a test shows that a group with a member the server added gets no new key from a page while
 nobody left, that a real leave still gets one, and a chat shows who made its newest key.
+
+### K-175: `npm test` can leave a file's last tests out of its report
+
+Status: Idea. Found on 2026-12-25 in a CI run of #726, whose report stopped inside `test/panes.test.ts` and counted two tests fewer. Reproduced outside WebChat on Node 26.15.0.
+
+Why: `npm test` passes `--test-force-exit`, which can end a file's process before the report of its
+last tests is out. A failing test still fails the run, but the report may not name it, so whoever
+reads CI cannot tell what broke. In a file of 400 passing tests and a failing last one, 12 of 60
+runs lost the end of the report and the failing test's name. Without the flag, none of 60 did.
+
+Scope: `npm test` and the Electron run in `ci.yml`. Both need what the flag does, since a test that
+leaves something open never ends without it.
+
+Done when 60 runs of such a file, started as `npm test` starts one, all name the failing test, and
+the suite still ends on its own.
 
 ### K-177: A toast cuts a refusal's reason after one line
 

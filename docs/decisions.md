@@ -66,12 +66,13 @@ Cost: one process serves every route and the page, so a crash stops both.
 
 ### D-006: Postgres in its own schema, PGlite for development and tests
 
-Status: Accepted 2026-11-01 in 74d53ff.
+Status: Accepted 2026-11-01 in 74d53ff. Changed in #732.
 
 All tables live in the `webchat` schema, apart from any other tables in the database.
-Without `DATABASE_URL`, the server uses PGlite, an embedded Postgres, in `data/pglite`. Tests use it
-in memory where D-274 says so. `server/sql.ts` imports PGlite through a computed module name, so a
-bundler leaves its 26 MB out of a build that uses Postgres.
+Without `DATABASE_URL`, the server uses PGlite, an embedded Postgres, in `data/pglite`.
+`npm run dev` also reads `DATABASE_URL` from `.env`, since PGlite takes about 800 MB as it starts.
+Tests use PGlite in memory where D-274 says so. `server/sql.ts` imports PGlite through a computed
+module name, so a bundler leaves its 26 MB out of a build that uses Postgres.
 
 Cost: every query must run on both PGlite and Postgres. PGlite takes one statement per query, so
 schema and migrations are split into statements before they run.
@@ -3116,7 +3117,7 @@ Sessions from your terminal, the agent answers no `sessions` ask, and a prompt t
 fails with a sentence that says it waits. A chat started here keeps working as before. Why: a
 resumed session starts as already answered, so it gets no brief and no check rules (K-119), and
 the owner wants it out of the current version. Cost: an owner who started work in a terminal
-starts again in WebChat. The code and its tests stay, and `test/agent.test.ts` turns it on.
+starts again in WebChat. The code and its tests stay, and `test/agentSuite.ts` turns it on.
 
 ### D-214: The board check's test set runs talks with tools in a fixture repository
 
@@ -3648,11 +3649,12 @@ Instead of: merging the groups in `threadGroup`, which tests and other callers r
 
 ### D-248: A session's Claude Code outlives its answer while background tasks run
 
-Status: Accepted 2026-12-20 in #616 and #619, for R-123. Changed in #695 (subagents), #698 and #705 (Stop).
+Status: Accepted 2026-12-20 in #616 and #619, for R-123. Changed in #695 (subagents), #698 and #705 (Stop), and #727 (order).
 
 Claude Code starts a turn of its own when a background command ends or a Monitor sees an event. Its
-steps and answer go through the turn's `later` sink into the thread, as the owner's turns do. The
-process stays while a task runs or such a turn is open. Stop during a turn interrupts that turn and
+steps and answer go through the turn's `later` sink into the thread, as the owner's turns do, and
+wait until the owner's turn has sent its own answer. The process stays while a task runs or such a
+turn is open. Stop during a turn interrupts that turn and
 keeps the process and its shell tasks, and says that a second Stop ends them. The process still
 closes when the turn has not ended in 5 seconds, on a card run's Stop, and on Stop with no turn
 running. An interrupt also ends background subagents: an `initialize` request with
@@ -3971,15 +3973,17 @@ we recorded.
 
 ### D-270: CI tests in two jobs, and main trusts the merge queue
 
-Status: Accepted 2026-12-25. It changes D-076, D-224 and D-235.
+Status: Accepted 2026-12-25. Changed in #726. It changes D-076, D-224 and D-235.
 
 After the `changed` job, `test` runs `npm test` while `build` builds the app and the agent and runs
-the agent's tests on Electron's Node. Each runs three test files at a time. `checks`, which main's
-ruleset requires, only fails when one of them did not pass. A push to main skips both when the merge
-queue passed the same commit; when GitHub does not say so, they run. Why: one job ran every file
-alone and took about 8 minutes, and each of the 30 pushes before this ran a commit again that the
-queue had passed, while the deploy waited (D-211). Cost: a test that measures time shares its
-runner with two other files, and a broken main shows only in the queue's run.
+the agent's tests on Electron's Node. Each runs three test files at a time, so the agent test that
+takes 70 s has a file of its own, `test/agent.serve.test.ts`, whose name starts it among the first
+three. `checks`, which main's ruleset requires, only fails when one of them did not pass. A push to
+main skips both when the merge queue passed the same commit; when GitHub does not say so, they run.
+Why: one job ran every file alone and took about 8 minutes, and each of the 30 pushes before this
+ran a commit again that the queue had passed, while the deploy waited (D-211). Cost: a test that
+measures time shares its runner with two other files, and a broken main shows only in the queue's
+run.
 Instead of: dropping the Electron run, which failed three times where `npm test` had passed.
 
 ### D-271: A session's end also ends what it left running
@@ -4036,6 +4040,21 @@ use PGlite in memory, so both stay tested (D-006). Why: one PGlite takes about 8
 queries side by side, as production does, which showed an agent reading one message twice. Cost: a
 test can pass on a laptop and fail in CI. Instead of: Postgres in CI too, which would leave most
 queries never run on PGlite.
+
+### D-276: The files folder holds only what a row names
+
+Status: Accepted 2026-12-25 in #728, for K-135. It adds to D-123.
+
+The upload route writes a file only while its row exists. It checks before it reads the bytes and
+again after it writes them, and removes what it wrote when the row went in between. Each sweep also
+deletes a file in `FILES_DIR` that is named like a file id, has no row and was written more than 10
+minutes ago, the life of an upload address. Why: an address outlived the deletion of its file, chat
+or account, and the quotas and the sweep knew files only from their rows, so a member could fill the
+disk that Postgres shares, about 4.4 GB a month. Cost: each upload address lists the folder and asks
+the database for those ids. A server started on another database deletes the files that database
+does not name at its first sweep. A file whose row goes between the last check and the answer stays
+until the first sweep after 10 minutes. Instead of: the checks alone, which leave that file and any
+from before this fix forever; the sweep alone, which keeps a deleted file's bytes for 10 minutes.
 
 ### D-277: A device refuses a chat whose member list is not its people's
 

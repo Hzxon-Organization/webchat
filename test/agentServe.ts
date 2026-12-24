@@ -16,10 +16,10 @@ import { sourcesLine } from '../shared/board.ts';
 import { newKeyId, newPairingCode, pairingId, openPicks, textHash, permitHash, type MessageContent } from '../shared/e2ee.ts';
 import { AGENT_LEVEL, briefText, harnessRow, LIMITS, TERMINAL, type BotOrder, type CardDraftDTO, type RunReport, type CreateProjectResponse, type PermitDTO, type PromptDTO, type RunRequest, type SetupChoice, WATCH_HANDED } from '../shared/types.ts';
 import { FAKE_CLAUDE, FAKE_CODEX } from './fakes.ts';
-import { sh, git, connect, disconnect, FAKE_GH, newChatKey, withEnv, setEnv, waitFor, datesFromNow, approve, clearLine, K7 } from './agentHelpers.ts';
+import { sh, git, connect, disconnect, FAKE_GH, serveGh, newChatKey, withEnv, setEnv, waitFor, datesFromNow, approve, clearLine, K7 } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
 
-export default function serveTests(w: World) {
+export function serveTests(w: World) {
   test(
     'serves every folder from one window, runs a card in a background Claude, fixes its pull request, and clones a repository on its owner\'s word (R-030, R-035, R-036)',
     { timeout: 240_000 },
@@ -41,6 +41,7 @@ export default function serveTests(w: World) {
       await fs.writeFile(path.join(bin, 'codex'), FAKE_CODEX, { mode: 0o755 });
       const ghState = path.join(w.home, 'gh.json');
       await fs.writeFile(ghState, JSON.stringify({ origin, pulls: [] }));
+      await serveGh(ghState);
       const claudeLog = path.join(w.home, 'claude.log');
       const gitConfig = path.join(w.home, 'gitconfig');
       await fs.writeFile(gitConfig, `[user]\n\tname = Alice\n\temail = alice@example.com\n[url "${origin}"]\n\tinsteadOf = https://github.com/acme/app.git\n`);
@@ -60,6 +61,7 @@ export default function serveTests(w: World) {
       await fs.writeFile(path.join(project, '.claude', 'settings.local.json'), JSON.stringify({ sandbox: { enabled: false } }));
       const cloneRoot = path.join(w.home, 'WebChat');
       const options = { harnesses: [claudeHarness(path.join(bin, 'claude'), dataDir), codexHarness(path.join(bin, 'codex'), dataDir)], cloneRoot };
+      const endSessions = () => Promise.all(options.harnesses.map((h) => h.end?.()));
       const turns = async () =>
         (await fs.readFile(claudeLog, 'utf8').catch(() => ''))
           .split('\n')
@@ -554,6 +556,7 @@ export default function serveTests(w: World) {
         assert.deepEqual(await carolAsks('@Claude Code and on her plan again?'), { ran: [], heard: [] });
         await w.alice.sync();
 
+        await endSessions();
         await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
         const mira = { id: 'a'.repeat(16), name: 'Mira', face: 0, job: 'Planner', tone: 'plain' as const, persona: 'Calm.', team: app.project.id, channels: [general] };
         const toBot = async (text: string, bot: BotOrder, env: Record<string, string> = {}) => {
@@ -652,6 +655,7 @@ export default function serveTests(w: World) {
         assert.ok((await lastTurn()).input.includes('Edited again.'), 'the reply carries the edited fields');
         await w.alice.sync();
 
+        await endSessions();
         await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
         const controlled = await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Sure."}', FAKE_CLAUDE_COMMIT: '0' }, () => tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, own: true, model: 'claude-sonnet-5-5', effort: 'xhigh', mode: 'plan' }, 'Plan it.'));
         const flagOf = (args: string[], name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
@@ -800,6 +804,7 @@ export default function serveTests(w: World) {
         await waitFor('the second window waits', () => second.problem.startsWith('Another'));
         assert.match(second.problem, /Another process on this machine serves your agent/);
 
+        await endSessions();
         const unthrottle = () => w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
         await unthrottle();
         const webOrigin = path.join(w.home, 'web.git');
@@ -955,6 +960,7 @@ export default function serveTests(w: World) {
         await withEnv({ FAKE_CLAUDE_ANSWER: JSON.stringify({ reply: 'Fine.', drafts: [{ ...checkedDraft, after: 'Nothing' }] }) }, () => fromTerminal(10));
         assert.deepEqual((await fromAgent()).flatMap((m) => (m.kind === 'proposal' ? [m.card] : [])), [checkedCard]);
 
+        await endSessions();
         await unthrottle();
         const k7Now = async () => (await plugin.client!.sections(plugin.client!.docs.find((d) => d.id === board.id)!)).find((s) => s.id === section)!.text;
         const briefNow = async () => {
@@ -1076,6 +1082,7 @@ export default function serveTests(w: World) {
           { text: `I stopped watching acme/app#${number}: it was merged.`, run: { kind: 'merged', request: paused.id, note: 'it was merged', pull: { repo: 'acme/app', number }, decisions: ['D-1'] } },
         ]);
 
+        await endSessions();
         await unthrottle();
         const dropped = await runK7({ FAKE_CLAUDE_ANSWER: JSON.stringify({ outcome: 'done', note: 'Done.', title: 'fix: Sums', body: 'Fixed.' }) });
         const closing = await pullsNow();
@@ -1211,6 +1218,7 @@ export default function serveTests(w: World) {
         assert.deepEqual(await log(formless.pull.head), finishedLog, 'a fix round with no form pushes nothing, since no overlap check ran (D-128)');
         assert.equal((await pullsNow()).at(-1)!.closed, undefined, 'and the finished draft stays open');
 
+        await endSessions();
         await unthrottle();
         const stepsRequest = await withEnv({ FAKE_CLAUDE_STEPS: '1', FAKE_CLAUDE_LATER: '{"note":"Later."}' }, async () => {
           const sent = await ask(w.alice, { hash: await briefNow(), events: true });
@@ -1382,6 +1390,7 @@ export default function serveTests(w: World) {
         const settle = async () => setGh({ pulls: (await fakeGh()).pulls.map((p: FakePull) => ({ ...p, gone: true })) });
         const k12Pull = { number: 2, title: 'K-12: Totals', headRefName: 'claude/k12-totals', body: 'Claims K-12.\n\nTouches: sum.test.js shared/types/', files: [] };
         await sh('git', ['--git-dir', origin, 'branch', 'claude/k12-totals', 'main']);
+        await endSessions();
         await settle();
         await setGh({ files: true, open: [k12Pull] });
         const k12 = newKeyId().slice(0, 11);
@@ -1496,7 +1505,7 @@ export default function serveTests(w: World) {
         await plugin.pollPulls();
         assert.equal((await reports(chained.id)).at(-1)!.text, '#3 was closed without merging, so the draft of K-7 still carries its work. I left it as it is.');
 
-        await Promise.all(options.harnesses.map((h) => h.end?.()));
+        await endSessions();
         assert.deepEqual(await fs.readdir(path.join(dataDir, 'laptop', 'approve')), []);
       } finally {
         restore();

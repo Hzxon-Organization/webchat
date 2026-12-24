@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
+import http, { type Server } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { text } from 'node:stream/consumers';
 import { promisify } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { AgentClient } from '../agent/client.ts';
@@ -13,7 +15,6 @@ import { newChatKeyBytes, newKeyId, pairingId, pairingProof, wrapChatKey } from 
 import type { DocDTO, FirstChatKeyInput, PairingDTO, RunDTO, RunRequest, UserDTO } from '../shared/types.ts';
 import { fakeRoom, testLayout } from './fakeRoom.ts';
 import { FAKE_CLAUDE, FAKE_CODEX } from './fakes.ts';
-import type { Server } from 'node:http';
 import type { WebChatApp } from '../server/app.ts';
 
 export interface World {
@@ -50,51 +51,70 @@ export const connect = async (dataDir: string, repo: string, dir: string) => {
 export const disconnect = (dataDir: string, repo: string) => fs.rm(markFile(dataDir, repo), { force: true });
 
 export const FAKE_GH = `#!/bin/sh
-":" //; case "$*" in "auth status"*) exit 0;; "api user"*) echo alice; exit 0;; esac; exec node "$0" "$@"
-import { execFileSync } from 'node:child_process';
-import fs from 'node:fs';
-const state = JSON.parse(fs.readFileSync(process.env.FAKE_GH_STATE, 'utf8'));
-const args = process.argv.slice(2);
-const flag = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
-if (args[0] === 'pr' && args[1] === 'create') {
-  state.pulls.push({ head: flag('--head'), base: flag('--base'), draft: args.includes('--draft'), title: flag('--title'), body: flag('--body') });
-  fs.writeFileSync(process.env.FAKE_GH_STATE, JSON.stringify(state));
-  console.log('https://github.com/' + flag('--repo') + '/pull/' + state.pulls.length);
-} else if (args[0] === 'pr' && (args[1] === 'edit' || args[1] === 'close')) {
-  // What the plugin changed later, beside what it opened the pull request with.
-  const pull = state.pulls[Number(args[2]) - 1];
-  if (args[1] === 'close') pull.closed = flag('--comment');
-  else pull.edited = { title: flag('--title'), body: flag('--body') };
-  fs.writeFileSync(process.env.FAKE_GH_STATE, JSON.stringify(state));
-} else if (args[0] === 'pr' && args[1] === 'view' && flag('--json') === 'state') {
-  // The draft a run is stacked on, which the test opened, as \`landed\` says it stands.
-  console.log(JSON.stringify({ state: state.landed?.[args[2]] ?? 'OPEN' }));
-} else if (args[0] === 'pr' && args[1] === 'view') {
-  const pull = state.pulls[Number(args[2]) - 1];
-  if (flag('--jq') === '.body') {
-    console.log(pull.edited?.body ?? pull.body);
-    process.exit(0);
-  }
-  const head = execFileSync('git', ['--git-dir', state.origin, 'rev-parse', 'refs/heads/' + pull.head], { encoding: 'utf8' }).trim();
-  console.log(JSON.stringify({ state: 'OPEN', isDraft: true, headRefOid: head, mergeable: 'MERGEABLE', statusCheckRollup: [], reviews: [], comments: [], ...pull.view }));
-} else if (args[0] === 'pr' && args[1] === 'list' && flag('--state') === 'merged') {
-  // The merged pull requests the test lists, as a search for \`reverts\` finds them.
-  console.log(JSON.stringify(state.merged ?? []));
-} else if (args[0] === 'pr' && args[1] === 'list') {
-  // The pull requests the test opened, and the drafts the plugin opened, each on its head. With
-  // \`files\` set, only its drafts still open, each with its body and the files its branch changes,
-  // as the overlap gate reads them (R-049).
-  const changed = (p) => execFileSync('git', ['--git-dir', state.origin, 'diff', '--name-only', 'main...' + p.head], { encoding: 'utf8' }).split('\\n').filter(Boolean).map((path) => ({ path }));
-  const mine = state.pulls.flatMap((p, i) => (state.files && (p.closed || p.gone) ? [] : [{ number: i + 1, title: '', headRefName: p.head, ...(state.files && { body: p.edited?.body ?? p.body, files: changed(p) }) }]));
-  // GitHub gives every field asked for, which the test's own entries may leave out.
-  const all = [...(state.open ?? []).map((p) => ({ headRefName: '', ...p })), ...mine];
-  console.log(JSON.stringify(all.filter((p) => !args.includes('--head') || p.headRefName === flag('--head'))));
-} else if (args[0] === 'run') {
-  console.log('FAIL test/sum.test.js: expected 3, got 4');
-} else if (args[0] === 'api') {
-  console.log(args[1].endsWith('/permission') ? '{"permission":"write"}' : '[]');
-}
+case "$*" in "auth status"*) exit 0;; "api user"*) echo alice; exit 0;; esac
+for arg; do set -- "$@" --data-urlencode "arg=$arg"; shift; done
+curl -sf --unix-socket "$FAKE_GH_STATE.sock" "$@" http://gh/ || { echo "The fake gh got no answer. Did the test call serveGh?" >&2; exit 1; }
 `;
+
+export async function serveGh(stateFile: string) {
+  const server = http.createServer(async (req, res) => {
+    const args = new URLSearchParams(await text(req)).getAll('arg');
+    await answerGh(stateFile, args).then((said) => res.end(said && `${said}\n`), (error) => {
+      console.error('The fake gh failed:', args, error);
+      res.writeHead(500).end();
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(`${stateFile}.sock`, resolve));
+  server.unref();
+}
+
+async function answerGh(stateFile: string, args: string[]) {
+  const state = JSON.parse(readFileSync(stateFile, 'utf8'));
+  const flag = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+  const save = () => writeFileSync(stateFile, JSON.stringify(state));
+  const inOrigin = async (...command: string[]) => (await sh('git', ['--git-dir', state.origin, ...command])).stdout.trim();
+  const [group, verb, id] = args;
+  if (group === 'run') return 'FAIL test/sum.test.js: expected 3, got 4';
+  if (group === 'api') return verb!.endsWith('/permission') ? '{"permission":"write"}' : '[]';
+  if (group !== 'pr') return '';
+  const pull = state.pulls[Number(id) - 1];
+  if (verb === 'create') {
+    state.pulls.push({ head: flag('--head'), base: flag('--base'), draft: args.includes('--draft'), title: flag('--title'), body: flag('--body') });
+    save();
+    return `https://github.com/${flag('--repo')}/pull/${state.pulls.length}`;
+  }
+  // What the plugin changed later, beside what it opened the pull request with.
+  if (verb === 'close') {
+    pull.closed = flag('--comment');
+    save();
+  }
+  if (verb === 'edit') {
+    pull.edited = { title: flag('--title'), body: flag('--body') };
+    save();
+  }
+  // The draft a run is stacked on, which the test opened, as `landed` says it stands.
+  if (verb === 'view' && flag('--json') === 'state') return JSON.stringify({ state: state.landed?.[id!] ?? 'OPEN' });
+  if (verb === 'view' && flag('--jq') === '.body') return pull.edited?.body ?? pull.body;
+  if (verb === 'view') {
+    const head = await inOrigin('rev-parse', `refs/heads/${pull.head}`);
+    return JSON.stringify({ state: 'OPEN', isDraft: true, headRefOid: head, mergeable: 'MERGEABLE', statusCheckRollup: [], reviews: [], comments: [], ...pull.view });
+  }
+  // The merged pull requests the test lists, as a search for `reverts` finds them.
+  if (verb === 'list' && flag('--state') === 'merged') return JSON.stringify(state.merged ?? []);
+  if (verb === 'list') {
+    // The pull requests the test opened, and the drafts the plugin opened, each on its head. With
+    // `files` set, only its drafts still open, each with its body and the files its branch changes,
+    // as the overlap gate reads them (R-049).
+    const changed = async (p: { head: string }) => (await inOrigin('diff', '--name-only', `main...${p.head}`)).split('\n').filter(Boolean).map((path) => ({ path }));
+    const mine = [];
+    for (const [i, p] of state.pulls.entries())
+      if (!state.files || !(p.closed || p.gone)) mine.push({ number: i + 1, title: '', headRefName: p.head, ...(state.files && { body: p.edited?.body ?? p.body, files: await changed(p) }) });
+    // GitHub gives every field asked for, which the test's own entries may leave out.
+    const all = [...(state.open ?? []).map((p: object) => ({ headRefName: '', ...p })), ...mine];
+    return JSON.stringify(all.filter((p) => !args.includes('--head') || p.headRefName === flag('--head')));
+  }
+  return '';
+}
 // The form in which agy 1.6.2 sent each call of its ask_question on 2026-12-24.
 export function askQuestion(...questions: Array<[question: string, options: string[], several?: true]>) {
   const fields = questions.flatMap(([title, options, several], i) => {

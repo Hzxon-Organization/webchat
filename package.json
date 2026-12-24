@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "concurrently -n server,client -c blue,green \"npm:dev:server\" \"npm:dev:client\"",
-    "dev:server": "tsx watch server/index.ts",
+    "dev:server": "tsx watch --env-file-if-exists=.env server/index.ts",
     "dev:client": "vite",
     "build": "npm run typecheck && npm run build:client && tsc -p tsconfig.server.json && cp -R server/migrations dist/server/",
     "start": "node dist/server/index.js",

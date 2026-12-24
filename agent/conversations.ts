@@ -42,7 +42,7 @@ export interface Conversation {
   tasks?: true;
 }
 
-export type Answerer = (job: { conversation: Conversation; input: string; resume: boolean; signal: AbortSignal; card?: CardAskDTO; talk?: true }) => Promise<{ reply: string; drafts?: CardDraftDTO[]; options?: string[] }>;
+export type Answerer = (job: { conversation: Conversation; input: string; resume: boolean; signal: AbortSignal; card?: CardAskDTO; talk?: true; sent?: Promise<void> }) => Promise<{ reply: string; drafts?: CardDraftDTO[]; options?: string[] }>;
 
 export const TALK_ONLY = '*A talk-only answer: I see only what this chat said and, in a channel, its team’s board. I cannot read files, run anything or reach GitHub.*';
 
@@ -165,7 +165,7 @@ export class Conversations {
     this.turns.set(conversation.root, turns);
     const stop = new AbortController();
     turns.stops.add(stop);
-    turns.chain = turns.chain.then(async () => {
+    const sent: Promise<void> = turns.chain.then(async () => {
       let words = conversation.answered || input === conversation.prompt ? input : `${conversation.prompt}\n\n${input}`;
       try {
         if (stop.signal.aborted) throw new Error('Cancelled.');
@@ -174,7 +174,7 @@ export class Conversations {
         if (files?.length) words += `\n\n${await this.attach(conversation, files)}`;
         const where = this.client.conversations.get(conversation.chat)?.type === 'channel' ? 'a channel' : 'a group';
         const asked = handover ? summaryAsk(handover) : mention ? await this.inChat(conversation, mention, `Your owner mentions you in ${where} of their team, where every member reads your answer. Draft no cards there. Their words:`, words) : words;
-        const { reply, drafts = [], options } = await this.answer({ conversation, input: asked, resume: conversation.answered, signal: stop.signal, card });
+        const { reply, drafts = [], options } = await this.answer({ conversation, input: asked, resume: conversation.answered, signal: stop.signal, card, sent });
         conversation.answered = true;
         if (mention) conversation.read = mention;
         delete conversation.prompt;
@@ -201,7 +201,8 @@ export class Conversations {
         await this.save();
       }
     });
-    return turns.chain;
+    turns.chain = sent;
+    return sent;
   }
 
   private async talk(message: OpenedMessage, chat: ConversationDTO) {
