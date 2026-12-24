@@ -6,17 +6,18 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { after, before, describe, test } from 'node:test';
+import { after, before, describe, test, type TestContext } from 'node:test';
 import express from 'express';
 import webpush from 'web-push';
+import type { WebChatApp } from '../server/app.ts';
 import type { Bark } from '../server/bark.ts';
-import type { Config } from '../server/config.ts';
+import { loadConfig, type Config } from '../server/config.ts';
 import { openDb, type Db } from '../server/db.ts';
 import { diskStore } from '../server/files.ts';
 import { createPush } from '../server/push.ts';
 import { connectPostgres, type Sql } from '../server/sql.ts';
-import { LIMITS, type EnvelopeDTO, type PushPayload } from '../shared/types.ts';
-import { openTestSql } from './database.ts';
+import { LIMITS, type EnvelopeDTO, type PushPayload, type UserDTO } from '../shared/types.ts';
+import { createTestApp, openTestSql } from './database.ts';
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -233,6 +234,119 @@ describe('the list of people (server/db/accounts.ts)', () => {
     } finally {
       await sql.close();
     }
+  });
+});
+
+describe('an account deleted while a request of its own runs (K-142)', () => {
+  let app: WebChatApp;
+  let server: http.Server;
+  let base: string;
+
+  before(async () => {
+    const config = loadConfig({ PGLITE_DIR: ':memory:', INVITE_CODE: 'friends-only', GITHUB_POLL_SECONDS: '0' });
+    app = await createTestApp({ ...config, logger: { info() {}, warn() {}, error() {} } });
+    server = http.createServer(app.app);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
+  });
+
+  after(async () => {
+    app.endStreams();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await app.close();
+  });
+
+  const random = (bytes: number) => crypto.randomBytes(bytes).toString('base64url');
+  const keys = () => ({ dh: random(65), sign: random(65), backup: { iv: random(12), data: random(100) } });
+
+  async function call<T = unknown>(method: string, path: string, cookie = '', body?: unknown) {
+    const res = await fetch(base + path, { method, headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const text = await res.text();
+    return { status: res.status, cookie: res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; '), data: (text ? JSON.parse(text) : undefined) as T };
+  }
+
+  async function signUp(username: string) {
+    const authKey = random(32);
+    const { status, cookie, data } = await call<UserDTO>('POST', '/auth/register', '', { username, displayName: username, authKey, keys: keys(), inviteCode: 'friends-only' });
+    assert.equal(status, 201);
+    return { id: data.id, username, authKey, cookie };
+  }
+
+  async function newPairing() {
+    const pairing = { id: random(32), keys: keys(), proof: random(32), authKey: random(32) };
+    assert.equal((await call('POST', '/pairings', '', pairing)).status, 204);
+    return pairing;
+  }
+
+  const approve = (pairing: { id: string }, cookie: string) => call<UserDTO>('POST', `/pairings/${pairing.id}/approve`, cookie, { displayName: 'Otto', proof: random(32) });
+  const liveAgentsOf = (owner: number) => app.sql.query('SELECT id FROM webchat.users WHERE agent_owner = $1 AND deleted_at IS NULL', [owner]);
+
+  function gate() {
+    let reach!: () => void;
+    let open!: () => void;
+    const reached = new Promise<void>((resolve) => (reach = resolve));
+    const opened = new Promise<void>((resolve) => (open = resolve));
+    return { reached, open, wait: () => (reach(), opened) };
+  }
+
+  async function signInDuring(t: TestContext, { username, authKey }: { username: string; authKey: string }, remove: () => Promise<{ status: number }>) {
+    const { scrypt } = crypto;
+    const check = gate();
+    t.mock.method(crypto, 'scrypt', (...args: Parameters<typeof scrypt>) => void check.wait().then(() => scrypt(...args)), { times: 1 });
+    const signIn = call('POST', '/auth/login', '', { username, authKey });
+    await check.reached;
+    assert.equal((await remove()).status, 204);
+    check.open();
+    return (await signIn).cookie;
+  }
+
+  test('a sign-in that checks its password meanwhile opens nothing', async (t) => {
+    const ann = await signUp('ann');
+    assert.equal((await call('GET', '/bootstrap', (await call('POST', '/auth/login', '', ann)).cookie)).status, 200);
+    const late = await signInDuring(t, ann, () => call('DELETE', '/auth/account', ann.cookie));
+    assert.equal((await call('GET', '/bootstrap', late)).status, 401);
+  });
+
+  test('a removed agent that signs in meanwhile approves no pairing as a person', async (t) => {
+    const bob = await signUp('bob');
+    const pairing = await newPairing();
+    const approved = await approve(pairing, bob.cookie);
+    assert.equal(approved.status, 201);
+    const agent = { username: approved.data.username, authKey: pairing.authKey };
+    const late = await signInDuring(t, agent, () => call('DELETE', `/agents/${approved.data.id}`, bob.cookie));
+    assert.equal((await approve(await newPairing(), late)).status, 401);
+  });
+
+  test('an approval that passed the sign-in check makes no agent once the deletion commits', async (t) => {
+    const cyd = await signUp('cyd');
+    const pairing = await newPairing();
+    const { transaction } = app.sql;
+    const start = gate();
+    t.mock.method(app.sql, 'transaction', (async (work) => (await start.wait(), transaction(work))) as Sql['transaction'], { times: 1 });
+    const approval = approve(pairing, cyd.cookie);
+    await start.reached;
+    assert.equal((await call('DELETE', '/auth/account', cyd.cookie)).status, 204);
+    start.open();
+    assert.deepEqual([(await approval).status, await liveAgentsOf(cyd.id)], [404, []]);
+  });
+
+  test('a deletion takes along the agent of an approval that has yet to commit', async (t) => {
+    const dee = await signUp('dee');
+    const pairing = await newPairing();
+    const { transaction } = app.sql;
+    const commit = gate();
+    t.mock.method(app.sql, 'transaction', ((work) => transaction(async (tx) => {
+      const result = await work(tx);
+      await commit.wait();
+      return result;
+    })) as Sql['transaction'], { times: 1 });
+    const approval = approve(pairing, dee.cookie);
+    await commit.reached;
+    const deletion = call('DELETE', '/auth/account', dee.cookie);
+    await Promise.race([deletion, sleep(300)]);
+    commit.open();
+    assert.deepEqual([(await approval).status, (await deletion).status], [201, 204]);
+    assert.deepEqual(await liveAgentsOf(dee.id), []);
   });
 });
 
