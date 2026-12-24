@@ -88,7 +88,7 @@ test('answers through Codex app-server, one process for a session, and resumes i
   const harnesses: Harness[] = [];
   try {
     const schema = { type: 'object', properties: { reply: { type: 'string' }, drafts: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' } }, required: ['title'] } } }, required: ['reply'] };
-    const turn = (harness: Harness, resume: boolean, message: string) => harness.turn({ cwd: dir, session: 's-1', resume, message, schema, setup: {}, signal: new AbortController().signal });
+    const turn = (harness: Harness, resume: Turn['resume'], message: string) => harness.turn({ cwd: dir, session: 's-1', resume, message, schema, setup: {}, signal: new AbortController().signal });
     const harness = codexHarness(program, dir);
     harnesses.push(harness);
     assert.equal(await harness.refusal(), undefined);
@@ -123,6 +123,13 @@ test('answers through Codex app-server, one process for a session, and resumes i
       additionalProperties: false,
     });
     await assert.rejects(withEnv({ FAKE_CODEX_FAIL: 'Usage limit reached.' }, () => turn(again, true, 'Again?')), /Usage limit reached/);
+    const lost = codexHarness(program, dir);
+    harnesses.push(lost);
+    await withEnv({ FAKE_CODEX_NO_ROLLOUT: '1' }, async () => {
+      await assert.rejects(turn(lost, true, 'Lost?'), /no rollout found/);
+      await turn(lost, 'maybe', 'Lost?');
+    });
+    assert.equal((await entries()).filter((e) => e.method?.startsWith('thread/')).at(-1)!.method, 'thread/start', 'maybe starts a thread Codex kept nothing of');
   } finally {
     restore();
     await Promise.all(harnesses.map((h) => h.end?.()));
@@ -296,6 +303,30 @@ test('asks through Claude Code\'s permission prompt tool, one process for a sess
   }
 });
 
+test("Claude's own questions reach the owner as choices, and the answers go back in the call (D-268)", async () => {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-claude-questions-')));
+  const program = path.join(dir, 'claude');
+  await fs.writeFile(program, FAKE_CLAUDE, { mode: 0o755 });
+  const asked = path.join(dir, 'asked.log');
+  const options = [{ label: 'Tea', description: 'Hot', preview: '<b>Tea</b>' }, { label: 'Coffee', description: '' }];
+  const input = { questions: [{ question: 'Tea or coffee?', header: 'Drink', options, multiSelect: false }, { question: 'With what?', header: 'With', options, multiSelect: true }] };
+  const restore = setEnv({ FAKE_CLAUDE_LOG: path.join(dir, 'claude.log'), FAKE_CLAUDE_ASKED: asked, FAKE_CLAUDE_ASK: JSON.stringify([{ tool_name: 'AskUserQuestion', input }]), FAKE_CLAUDE_COMMIT: '0', FAKE_CLAUDE_ANSWER: '{"reply":"ok"}' });
+  const harness = claudeHarness(program, dir);
+  try {
+    await fs.mkdir(path.join(dir, 'laptop'), { recursive: true });
+    const seen: Ask[] = [];
+    await harness.turn({ cwd: dir, session: 's-1', resume: false, message: 'Ask me', schema: { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] }, setup: {}, signal: new AbortController().signal, ask: async (ask) => (seen.push(ask), { allow: true, answers: ['Coffee', 'Tea, honey'] }) });
+    const shown = [{ label: 'Tea', description: 'Hot' }, { label: 'Coffee', description: '' }];
+    assert.deepEqual(seen, [{ tool: 'AskUserQuestion', kind: 'other', paths: [], detail: 'Drink: Tea or coffee?\n- Tea: Hot\n- Coffee\n\nWith: With what?\n- Tea: Hot\n- Coffee', questions: [{ header: 'Drink', question: 'Tea or coffee?', options: shown }, { header: 'With', question: 'With what?', options: shown, multi: true }] }]);
+    const { decision } = JSON.parse(await fs.readFile(asked, 'utf8')) as { decision: object };
+    assert.deepEqual(decision, { behavior: 'allow', updatedInput: { ...input, answers: { 'Tea or coffee?': 'Coffee', 'With what?': 'Tea, honey' } } });
+  } finally {
+    restore();
+    await harness.end?.();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('an approved plan goes on in Auto, and the next Plan first turn starts in plan mode again', async () => {
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-claude-plan-')));
   const program = path.join(dir, 'claude');
@@ -387,6 +418,72 @@ test('a turn Claude Code starts on its own after the answer reaches the session,
       { reply: 'Yes?' },
       'a reply never waits for a subagent that works in the background',
     );
+  } finally {
+    restore();
+    await harness.end?.();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("Stop interrupts a conversation's turn and keeps its process and background tasks (D-248)", async () => {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-claude-stop-')));
+  const program = path.join(dir, 'claude');
+  await fs.writeFile(program, FAKE_CLAUDE, { mode: 0o755 });
+  const log = path.join(dir, 'claude.log');
+  const restore = setEnv({ FAKE_CLAUDE_LOG: log, FAKE_CLAUDE_COMMIT: '0', FAKE_CLAUDE_ANSWER: '{"reply":"Yes."}' });
+  const harness = claudeHarness(program, dir);
+  const schema = { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] };
+  const notes: Later[] = [];
+  const turn = (over: Partial<Turn> = {}) => harness.turn({ cwd: dir, session: 's-stop', resume: true, message: 'Hi', schema, setup: {}, signal: new AbortController().signal, events: () => undefined, later: (note) => notes.push(note), ...over });
+  const pid = async () => (JSON.parse((await fs.readFile(log, 'utf8')).trim().split('\n').at(-1)!) as { pid: number }).pid;
+  const stopped = (how: string, over: Partial<Turn> = {}, pressed: () => unknown = () => undefined) =>
+    withEnv({ FAKE_CLAUDE_HOLD: path.join(dir, 'never'), FAKE_CLAUDE_INTERRUPT: how }, async () => {
+      const stop = new AbortController();
+      const steps: string[] = [];
+      const abouts: SessionAboutDTO[] = [];
+      const about = (a: SessionAboutDTO) => {
+        abouts.push(a);
+        if (a.doing !== 'Editing sum.js') return;
+        stop.abort();
+        void pressed();
+      };
+      await assert.rejects(turn({ signal: stop.signal, events: (e) => steps.push(e.title), about, ...over }), /^Error: the owner cancelled the run\.$/, how);
+      assert.deepEqual(steps, [], 'nothing says the stopped edit was made');
+      assert.equal(abouts.findLast((a) => a.doing !== undefined)!.doing, '', 'nothing runs any more');
+      return abouts;
+    });
+  try {
+    await fs.mkdir(path.join(dir, 'laptop'), { recursive: true });
+    await withEnv({ FAKE_CLAUDE_LATER: '{"reply":"The tests pass."}', FAKE_CLAUDE_LATER_MS: '1000' }, () => turn({ resume: false }));
+    const first = await pid();
+    await stopped('');
+    await waitFor('the task ends after the stop', () => notes.some((n) => n.kind === 'answer'));
+    assert.deepEqual([await turn(), await pid()], [{ reply: 'Yes.' }, first], 'the next turn goes on in the same process');
+    const early = new AbortController();
+    await assert.rejects(turn({ signal: early.signal, about: () => early.abort() }), /cancelled the run/);
+    assert.deepEqual([await turn(), await pid()], [{ reply: 'Yes.' }, first], 'so it does after a stop that came before the message was written');
+
+    notes.length = 0;
+    await stopped('own');
+    assert.deepEqual([notes, await turn(), await pid()], [[{ kind: 'failed', why: 'Claude stopped without an answer.' }], { reply: 'Yes.' }, first], 'the end of its own turn is not the end of the owner’s');
+    await stopped('late');
+    assert.deepEqual([await turn(), await pid()], [{ reply: 'Yes.' }, first]);
+    assert.ok((await stopped('subagent')).some((a) => a.tasks?.length === 0), 'the page hears that the stop ended a subagent');
+    assert.deepEqual([await turn(), await pid()], [{ reply: 'Yes.' }, first]);
+
+    await stopped('deaf', {}, async () => process.kill(await pid()));
+    await turn();
+    const ends: Array<[string, () => Promise<unknown>]> = [
+      ['a stop it does not answer', () => stopped('deaf')],
+      ['a card run', () => stopped('', { later: undefined })],
+      ['a timeout', () => withEnv({ FAKE_CLAUDE_HOLD: path.join(dir, 'never') }, () => assert.rejects(turn({ signal: AbortSignal.timeout(300) }), /the turn timed out/))],
+    ];
+    for (const [what, end] of ends) {
+      const before = await pid();
+      await end();
+      assert.deepEqual(await turn(), { reply: 'Yes.' });
+      assert.notEqual(await pid(), before, `${what} ends the process`);
+    }
   } finally {
     restore();
     await harness.end?.();
@@ -503,4 +600,30 @@ test('setup reads the answer to each of its questions on the terminal, the secon
   const script = "const { askLine } = await import('./agent/setup.ts'); const a = await askLine('one? '); const b = await askLine('two? '); console.log('DONE', JSON.stringify([a, b])); process.exit(0)";
   const { stdout } = await sh('python3', ['-I', '-c', PTY_DRIVER, process.execPath, '--import', 'tsx', '-e', script], { timeout: 25_000 });
   assert.match(stdout, /DONE \["a","b"\]/, stdout);
+});
+
+test('a turn that may have a session resumes it, and starts it under the same id when Claude Code kept none', async () => {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-claude-maybe-')));
+  const program = path.join(dir, 'claude');
+  await fs.writeFile(program, FAKE_CLAUDE, { mode: 0o755 });
+  const log = path.join(dir, 'claude.log');
+  const restore = setEnv({ FAKE_CLAUDE_LOG: log, FAKE_CLAUDE_COMMIT: '0', FAKE_CLAUDE_ANSWER: '{"reply":"Yes."}', CLAUDE_CONFIG_DIR: path.join(dir, 'claude-home') });
+  const harness = claudeHarness(program, dir);
+  const turn = () => harness.turn({ cwd: dir, session: 's-maybe', resume: 'maybe', message: 'Go on', schema: { type: 'object' }, setup: {}, signal: new AbortController().signal });
+  try {
+    await fs.mkdir(path.join(dir, 'laptop'), { recursive: true });
+    await turn();
+    await turn();
+    await harness.end?.();
+    await fs.mkdir(path.join(dir, 'claude-home', 'projects', '-another-folder'), { recursive: true });
+    await fs.writeFile(path.join(dir, 'claude-home', 'projects', '-another-folder', 's-maybe.jsonl'), '');
+    await turn();
+    const runs = (await fs.readFile(log, 'utf8')).trim().split('\n').map((l) => JSON.parse(l) as { pid: number; resumed: boolean });
+    assert.deepEqual(runs.map((r) => r.resumed), [false, false, true]);
+    assert.equal(runs[1]!.pid, runs[0]!.pid, 'a live process of the session is kept');
+  } finally {
+    restore();
+    await harness.end?.();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
 });

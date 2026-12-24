@@ -158,6 +158,7 @@ readline.createInterface({ input: process.stdin }).on('line', async (line) => {
     case 'session/resume':
     case 'session/load':
       if (env.FAKE_ACP_SIGNIN && !authed) return out({ id: m.id, error: { code: -32000, message: 'Authentication required' } });
+      if (env.FAKE_ACP_FORGOT && m.method !== 'session/new') return out({ id: m.id, error: { code: -32002, message: 'No such session' } });
       if (m.params.mcpServers[0]) await startMcp(m.params.mcpServers[0]);
       if (env.FAKE_ACP_LIST_EARLY) log({ earlyTools: (await mcp('tools/list', {})).result.tools });
       if (m.method === 'session/load') out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'tool_call', kind: 'read', title: 'Replayed', locations: [{ path: process.cwd() + '/old.js' }] } } });
@@ -558,6 +559,16 @@ describe('the ACP adapter', () => {
     delete process.env.FAKE_ACP_LOAD;
     await assert.rejects(adapter().turn(turn({ resume: true })), /Fake cannot resume a session\./);
     await assert.rejects(adapter().turn(turn({ resume: true, session: 'unknown' })), /I no longer have that session\./);
+
+    await fs.rm(logFile, { force: true });
+    await adapter().turn(turn({ resume: 'maybe' }));
+    await adapter().turn(turn({ resume: 'maybe', session: 'unknown' }));
+    assert.deepEqual((await logged('in')).map((e) => e.in).filter((m) => m.startsWith('session/') && m !== 'session/prompt'), ['session/new', 'session/new'], 'maybe starts one it cannot go on with');
+    process.env.FAKE_ACP_RESUME = '1';
+    await adapter().turn(turn({ resume: true, session: 'unknown' }));
+    process.env.FAKE_ACP_FORGOT = '1';
+    await assert.rejects(adapter().turn(turn({ resume: true })), /No such session/);
+    await adapter().turn(turn({ resume: 'maybe' }));
   });
 
   test('the owner\'s cancel sends the agent a cancel, ends its process and fails the turn', async () => {

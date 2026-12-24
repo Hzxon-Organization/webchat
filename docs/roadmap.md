@@ -354,6 +354,31 @@ check the fields there, and with a real turn.
 Done when a test whose fake sends each item shows each step and the running command, and a real
 Codex turn that runs a command shows it with its output.
 
+### K-165: Codex's questions from MCP servers are refused unseen
+
+Status: Ready. Found on 2026-12-24 by reading `agent/codex.ts` and the schema that `codex
+app-server generate-json-schema` of Codex 0.179.0 writes. Not seen in a real session yet. It
+builds on #701, so start once that is on main.
+
+Why: `approval()` in `agent/codex.ts` answers only the approval of a command or a file change, and
+any other request with an error. The owner sees nothing, and is not told why the tool's action
+failed. Three kinds are lost:
+
+- `mcpServer/elicitation/request`: an MCP server asks the owner to confirm, fill in a field or open
+  a link. Its features `tool_call_mcp_elicitation` and `auth_elicitation` are on by default.
+- `item/tool/requestUserInput`: Codex's own questions with choices. Its feature for the default
+  mode, the only one WebChat uses, is off and under development.
+- `item/permissions/requestApproval`: wider access for the turn. Its feature is off and under
+  development.
+
+Scope: the first kind only. First make a real MCP server ask, to see what arrives. Then show the
+request to the owner through `Permits`, with the `questions` of D-268 where they fit. For a field or
+a link they cannot carry, decline, and name the server and what it asked in the session. The other
+two follow when Codex turns them on, and `questions` should fit the second as it is.
+
+Done when a real MCP server's question reaches the owner and their answer reaches the server, a
+decline works, and a request WebChat cannot show leaves a line in the session.
+
 ## Ideas
 
 ### R-093: A card run loads the team's context

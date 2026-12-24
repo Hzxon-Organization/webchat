@@ -14,7 +14,7 @@ import { Bots } from './bots.ts';
 import { Conversations, type Answerer, type Conversation } from './conversations.ts';
 import { LocalBench, NO_RUNNER, PrerequisitesMissing, type Bench, type Folder, type HarnessInfo } from './bench.ts';
 import { fits } from './answer.ts';
-import { CANCELLED, SANDBOX, turnSetup, type Later } from './harness.ts';
+import { CANCELLED, SANDBOX, turnSetup, type Later, type Turn } from './harness.ts';
 import { within } from './rulebook.ts';
 import { Keep } from './keep.ts';
 import { reverts } from './reverts.ts';
@@ -1008,7 +1008,7 @@ export class Plugin {
     return (doc && this.client!.conversations.get(doc.conversationId)?.projectId) ?? undefined;
   }
 
-  private async ask(cwd: string, session: string, resume: boolean, message: string, schema: object, signal: AbortSignal, harness: HarnessInfo, who: Who, also: string[] = []) {
+  private async ask(cwd: string, session: string, resume: Turn['resume'], message: string, schema: object, signal: AbortSignal, harness: HarnessInfo, who: Who, also: string[] = []) {
     const taken = 'taken' in who ? who.taken : undefined;
     const models = await this.bench.models(harness.name);
     const permit = who.asks
@@ -1136,7 +1136,7 @@ export class Plugin {
     let compacted = false;
     const who = { chat: conversation.chat, to: conversation.root, asks: conversation.asks, own, events: conversation.events, compacted: () => (compacted = true), ...(base && { branch: base.ref.replace(/^origin\//, '') }), model: conversation.model, effort: conversation.effort, mode, ...(context && { context: context.dirs }) };
     const before = new Set(own && folder && pulls?.length ? (await this.bench.changes(folder.dir)).files : []);
-    const first = (await this.ask(cwd, conversation.session, resume, told, REPLY, signal, harness, who, also)) as Record<string, unknown>;
+    const first = (await this.ask(cwd, conversation.session, resume || (!!conversation.begun && 'maybe'), told, REPLY, signal, harness, who, also)) as Record<string, unknown>;
     const answer = await afterReads(first, items.map((c) => c.text), async (message) => (await this.ask(cwd, conversation.session, true, message, REPLY, signal, harness, who, also)) as Record<string, unknown>);
     conversation.seen = compacted ? undefined : seen;
     conversation.pulls = listed;

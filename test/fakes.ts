@@ -16,8 +16,15 @@ const plugin = args.includes('--plugin-dir') ? fs.readdirSync(args[args.indexOf(
 const resume = args.includes('--resume');
 const id = args[args.indexOf(resume ? '--resume' : '--session-id') + 1];
 let turns = 0;
-for await (const text of readline.createInterface({ input: process.stdin })) {
+let interrupted = false;
+const lines = readline.createInterface({ input: process.stdin });
+lines.on('line', (text) => (interrupted ||= JSON.parse(text).request?.subtype === 'interrupt' && env('FAKE_CLAUDE_INTERRUPT') !== 'deaf'));
+for await (const text of lines) {
   const msg = JSON.parse(text);
+  if (msg.request?.subtype === 'interrupt') {
+    interrupted = false;
+    continue;
+  }
   if (msg.type === 'control_request' && msg.request?.subtype === 'initialize') {
     if (env('FAKE_CLAUDE_MODELS') === 'fail') process.exit(1);
     const levels = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -80,11 +87,31 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
   }
   // A work turn its owner will stop: it says what it does, twice within a second, then holds.
   if (env('FAKE_CLAUDE_HOLD') && !check) {
-    const use = (name, input) => console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name, input }] } }));
+    const use = (name, input) => console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: name, name, input }] } }));
     use('Bash', { command: 'npm test', description: 'Run the tests' });
     use('Edit', { file_path: process.cwd() + '/sum.js' });
     // A minute at most, so a test that fails before the stop leaves no process behind.
-    for (const until = Date.now() + 60_000; !fs.existsSync(env('FAKE_CLAUDE_HOLD')) && Date.now() < until; ) await new Promise((resolve) => setTimeout(resolve, 20));
+    const held = async () => {
+      for (const until = Date.now() + 60_000; !interrupted && !fs.existsSync(env('FAKE_CLAUDE_HOLD')) && Date.now() < until; ) await new Promise((resolve) => setTimeout(resolve, 20));
+    };
+    await held();
+    // An interrupt ends the hold as Claude Code 2.1.358 ends such a turn: each open call gets a result, then the turn (D-248).
+    // With "own", it first ends a turn Claude Code started on its own. With "subagent", it ends that task too. With "late", the
+    // answer was on its way. "deaf" never hears it.
+    const aborted = (origin) => console.log(JSON.stringify({ type: 'result', subtype: 'error_during_execution', is_error: true, terminal_reason: 'aborted_tools', session_id: id, ...(origin && { origin }) }));
+    if (interrupted && env('FAKE_CLAUDE_INTERRUPT') === 'own') {
+      interrupted = false;
+      aborted({ kind: 'task-notification' });
+      console.log(JSON.stringify({ type: 'system', subtype: 'init', session_id: id }));
+      await held();
+    }
+    if (interrupted && env('FAKE_CLAUDE_INTERRUPT') !== 'late') {
+      if (env('FAKE_CLAUDE_INTERRUPT') === 'subagent') console.log(JSON.stringify({ type: 'system', subtype: 'background_tasks_changed', tasks: [] }));
+      for (const tool of ['Bash', 'Edit']) console.log(JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: tool, is_error: true, content: 'The tool use was rejected.' }] } }));
+      aborted();
+      turns++;
+      continue;
+    }
   }
   // A turn that starts a command in the background, as Claude Code 2.1.353 writes it (R-123).
   const later = env('FAKE_CLAUDE_LATER');
@@ -155,6 +182,7 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
   }
   if (message.method === 'initialize') send({ id: message.id, result: { userAgent: 'fake', codexHome: '/tmp', platformFamily: 'unix', platformOs: 'macos' } });
   else if (message.method === 'model/list') send({ id: message.id, result: { data: [{ model: 'gpt-5.5-codex', hidden: false, isDefault: true, supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'medium' }, { reasoningEffort: 'high' }, { reasoningEffort: 'xhigh' }] }, { model: 'gpt-5.5-mini', hidden: false, supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'medium' }, { reasoningEffort: 'high' }] }, { model: 'internal', hidden: true }], nextCursor: null } });
+  else if (message.method === 'thread/resume' && env('FAKE_CODEX_NO_ROLLOUT')) send({ id: message.id, error: { code: -32600, message: 'no rollout found for thread id ' + message.params.threadId } });
   else if (message.method === 'thread/start' || message.method === 'thread/resume') {
     thread = message.params.threadId ?? thread;
     log({ method: message.method, args, params: message.params, cwd: process.cwd() });

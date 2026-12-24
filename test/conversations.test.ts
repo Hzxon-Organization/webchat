@@ -9,24 +9,33 @@ import { Conversations, type Answerer } from '../agent/conversations.ts';
 const [OWNER, CHAT] = [1, 7];
 const client = { owner: OWNER, conversations: new Map([[CHAT, { type: 'direct' }]]), remember: () => true, send: async () => ({}) } as unknown as AgentClient;
 
-test('a session that a failed first turn leaves for a new one ends, as does one a restart cut short', async () => {
+test('a first turn that fails or a restart cuts short keeps its session, for the next reply to go on with', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-conversations-'));
   const file = path.join(dir, 'conversations.json');
-  const [used, ended]: string[][] = [[], []];
-  const answer: Answerer = async ({ conversation }) => {
-    used.push(conversation.session);
-    throw new Error('Claude Code closed.');
+  const [used, ended, said]: string[][] = [[], [], []];
+  const told = { ...client, send: async (_: number, m: { text: string }) => said.push(m.text) } as unknown as AgentClient;
+  const answer: Answerer = async ({ conversation, resume }) => {
+    used.push(`${conversation.session} ${resume} ${conversation.begun}`);
+    throw new Error('It failed.');
   };
+  const say = (id: number, prompt: object) => ({ id, conversationId: CHAT, senderId: OWNER, clientId: `p-${id}`, security: 'encrypted', content: { text: 'Go on', prompt: { sentAt: Date.now(), ...prompt } } }) as unknown as OpenedMessage;
   try {
-    const conversations = new Conversations(client, file, answer, (c) => ended.push(c.session));
-    await conversations.handle({ id: 1, conversationId: CHAT, senderId: OWNER, clientId: 'p-1', security: 'encrypted', content: { text: 'What does sum.js do?', prompt: { kind: 'prompt', sentAt: Date.now() } } } as unknown as OpenedMessage);
-    assert.deepEqual(ended, used, 'the session the failed turn used ends, so the harness and the lab it kept for it go');
+    const conversations = new Conversations(told, file, answer, (c) => ended.push(c.session));
+    await conversations.handle(say(1, { kind: 'prompt' }));
+    await conversations.handle(say(2, { kind: 'reply', to: 'p-1' }));
+    const [session] = used[0]!.split(' ');
+    assert.deepEqual(used, [`${session} false undefined`, `${session} false true`]);
+    assert.equal(ended.length, 0);
 
-    await fs.writeFile(file, JSON.stringify([{ root: 'p-2', chat: CHAT, session: 's-cut', answered: false, prompt: 'And the test?', working: true, last: Date.now() }]));
-    const restarted = new Conversations(client, file, answer, (c) => ended.push(c.session));
+    const cut = { chat: CHAT, answered: false, prompt: 'And the test?', working: true, last: Date.now() };
+    await fs.writeFile(file, JSON.stringify([{ ...cut, root: 'p-3', session: 's-cut', harness: 'Codex' }, { ...cut, root: 'p-4', session: 's-unknown' }]));
+    said.length = 0;
+    const restarted = new Conversations(told, file, answer, (c) => ended.push(c.session));
     await restarted.load();
     await restarted.recover();
-    assert.deepEqual(ended.slice(1), ['s-cut']);
+    assert.deepEqual(said, ['Codex', 'the coding agent'].map((name) => `I stopped, because ${name} closed on your machine. Send it again.`));
+    assert.deepEqual((JSON.parse(await fs.readFile(file, 'utf8')) as { session: string; begun?: true }[]).map((c) => [c.session, c.begun]), [['s-cut', true], ['s-unknown', true]]);
+    assert.equal(ended.length, 0);
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }

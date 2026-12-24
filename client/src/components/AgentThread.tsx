@@ -19,7 +19,7 @@ import { prepareFile, type Attachment } from '../files';
 import { AddDrafts, AgentDraft } from './AgentDraft';
 import { Markdown } from './Markdown';
 import { OverlapWait } from './OverlapChoices';
-import { DECISIONS, PaneFocus, QuestionCard } from './AgentAsks';
+import { DECISIONS, PaneFocus, QuestionCard, QuestionForm } from './AgentAsks';
 import { RunAsk, RunPanel, RunStep } from './RunPanel';
 import { Controls, Summary, type Choice } from './SessionControls';
 import { SessionSteps, WorkedFor } from './SessionSteps';
@@ -180,7 +180,7 @@ export function Box(props: {
         ref={input}
         rows={1}
         value={text}
-        placeholder={withSendHint(placeholder)}
+        placeholder={canSend ? withSendHint(placeholder) : placeholder}
         enterKeyHint="enter"
         onChange={(e) => {
           edit(e.target.value);
@@ -604,7 +604,16 @@ export function AgentThread({
             {!working && blocked && <Banner status="warning" title={blocked} />}
             {/* The question docks above the box until it is answered; it stays in the timeline as plain text (R-072). */}
             {thread.ask &&
-              (panel ? (
+              (thread.ask.message.permit.questions ? (
+                <QuestionForm
+                  key={thread.ask.message.clientId}
+                  questions={thread.ask.message.permit.questions}
+                  days={askDays}
+                  answered={thread.ask.answered}
+                  isDisabled={!!blocked}
+                  onAnswer={(answers) => void answerPermit(thread.conversationId, thread.ask!.message, answers ? 'once' : 'deny', answers)}
+                />
+              ) : panel ? (
                 <RunAsk
                   text={thread.ask.message.text}
                   days={askDays}
@@ -630,7 +639,7 @@ export function AgentThread({
                     ? 'Ask for changes to the draft'
                     : 'Reply'
                   : asking
-                    ? 'Answer it'
+                    ? 'Answer above'
                     : working
                       ? 'Tell your agent'
                       : request

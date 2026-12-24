@@ -1,4 +1,5 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { constants, realpathSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -6,7 +7,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { promisify } from 'node:util';
 import { LIMITS, type PermissionMode, type SessionAboutDTO, type SessionEventDTO, type TerminalSessionDTO } from '../shared/types.ts';
-import { EFFORT_NAME, MODEL_NAME, SESSION_ID } from '../shared/e2ee.ts';
+import { EFFORT_NAME, MODEL_NAME, readQuestions, SESSION_ID } from '../shared/e2ee.ts';
 import { fits } from './answer.ts';
 import { APPROVE_TOOL, openApprover, TOOL_TIMEOUT_MS, type Call } from './approve.ts';
 import { CANCELLED, cutStep, diffOf, doingOf, isCredential, partialReply, olderThan, planLine, SANDBOX, secretDirs, shownPath, type Ask, type Harness, type Later, type Turn } from './harness.ts';
@@ -210,7 +211,7 @@ export function claudeEvents(output: string, cwd: string, open: Map<string, Sess
       const step: SessionEventDTO = { kind: block.type, title: words.trim().split('\n')[0]!, detail: words, at };
       if (block.type === 'text') open.set(WORDS, step);
       else steps.push(step);
-    } else if (said && block.type === 'tool_use' && typeof block.id === 'string' && block.name !== 'StructuredOutput') {
+    } else if (said && block.type === 'tool_use' && typeof block.id === 'string' && block.name !== 'StructuredOutput' && block.name !== 'AskUserQuestion') {
       const step = toolStep(String(block.name), (block.input ?? {}) as Record<string, unknown>, cwd, at);
       if (step.kind === 'command' || step.kind === 'edit') open.set(block.id, step);
       else steps.push(step);
@@ -324,6 +325,11 @@ const ASK_KINDS: Record<string, Ask['kind']> = { Bash: 'execute', Edit: 'edit', 
 
 export function claudeAsk({ tool_name: tool, input }: Call, cwd: string, auto = false): Ask {
   if (tool === 'ExitPlanMode' && typeof input.plan === 'string') return { tool, kind: 'switch_mode', paths: [], detail: '', plan: input.plan, auto };
+  const questions = tool === 'AskUserQuestion' && Array.isArray(input.questions) ? readQuestions(input.questions.map((q: { multiSelect?: unknown }) => ({ ...q, multi: q.multiSelect }))) : undefined;
+  if (questions) {
+    const detail = questions.map((q) => [`${q.header}: ${q.question}`, ...q.options.map((o) => `- ${o.label}${o.description && `: ${o.description}`}`)].join('\n')).join('\n\n');
+    return { tool, kind: 'other', paths: [], detail, questions };
+  }
   const kind = ASK_KINDS[tool] ?? 'other';
   const text = (name: string) => (typeof input[name] === 'string' ? (input[name] as string) : undefined);
   const named = Object.entries(input)
@@ -472,6 +478,13 @@ export function claudeHarness(program: string, dataDir: string): Harness {
 
   const closing = new Set<Promise<void>>();
 
+  // Claude Code refuses `--session-id` for an id in use, and `--resume` finds a session kept for another folder.
+  async function kept(session: string) {
+    const projects = path.join(claudeHome(), 'projects');
+    const folders = await fs.readdir(projects).catch(() => [] as string[]);
+    return (await Promise.all(folders.map((dir) => fs.access(path.join(projects, dir, `${session}.jsonl`)).then(() => true, () => false)))).includes(true);
+  }
+
   function close(live: Live, why = 'I stopped, as you asked.') {
     clearTimeout(live.timer);
     if (lives.get(live.session) === live) lives.delete(live.session);
@@ -534,6 +547,8 @@ export function claudeHarness(program: string, dataDir: string): Harness {
             turn.fail(error as Error);
             throw error;
           });
+          // Claude Code reads the answers from the call's own input, which an allow hands back.
+          if (reply.allow && reply.answers) call.input.answers = Object.fromEntries(ask.questions!.map((q, i) => [q.question, reply.answers![i]]));
           if (!reply.allow || !planning || call.tool_name !== 'ExitPlanMode') return reply;
           // Claude Code leaves plan mode for as long as this process lives.
           live.key = '';
@@ -544,7 +559,8 @@ export function claudeHarness(program: string, dataDir: string): Harness {
           server: t.lab.mcpServer(t.cwd),
         })
       : undefined;
-    const args = claudeArgs({ settings, session: t.session, resume: t.resume, schema, claudeMd: t.setup.instructions, skills: t.setup.skills && path.dirname(t.setup.skills), mcp: live.approver?.file, own: t.own, talk: t.talk, model: t.model, effort: t.effort, mode: t.own ? t.mode : undefined, also: t.own ? t.also : undefined, context: t.own ? t.context : undefined });
+    const resume = t.resume === 'maybe' ? await kept(t.session) : t.resume;
+    const args = claudeArgs({ settings, session: t.session, resume, schema, claudeMd: t.setup.instructions, skills: t.setup.skills && path.dirname(t.setup.skills), mcp: live.approver?.file, own: t.own, talk: t.talk, model: t.model, effort: t.effort, mode: t.own ? t.mode : undefined, also: t.own ? t.also : undefined, context: t.own ? t.context : undefined });
     const child = (live.child = spawn(program, args, { cwd: t.cwd, stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, ...(live.approver && { MCP_TOOL_TIMEOUT: String(TOOL_TIMEOUT_MS) }) } }));
     keep(child);
     child.stdin.on('error', () => undefined);
@@ -567,22 +583,32 @@ export function claudeHarness(program: string, dataDir: string): Harness {
       let doing: string | undefined;
       const tell = (now: string) => now !== doing && t.about?.({ doing: (doing = now) });
       const dog = watchdog(IDLE_MS, t.quiet ?? new Quiet(), () => finish(new Error(`the agent printed nothing for ${IDLE_MS / 60_000} minutes.`)));
-      const stopped = () => new Error(t.signal.reason instanceof DOMException && t.signal.reason.name === 'TimeoutError' ? 'the turn timed out.' : CANCELLED);
-      const onAbort = () => finish(stopped());
+      const timedOut = () => t.signal.reason instanceof DOMException && t.signal.reason.name === 'TimeoutError';
+      const stopped = () => new Error(timedOut() ? 'the turn timed out.' : CANCELLED);
+      const keeps = () => !!t.later && !timedOut();
+      let deadline: NodeJS.Timeout | undefined;
+      const interrupt = () => live.child.stdin!.write(`${JSON.stringify({ type: 'control_request', request_id: randomUUID(), request: { subtype: 'interrupt' } })}\n`);
+      const onAbort = () => {
+        if (!keeps()) return finish(stopped());
+        deadline = setTimeout(() => finish(stopped()), 5_000);
+        interrupt();
+      };
       function finish(error?: Error, answer?: unknown) {
         if (done) return;
         done = true;
         dog.stop();
+        clearTimeout(deadline);
         if (doing) tell('');
         if (!live.key) t.about?.(planNext);
         t.signal.removeEventListener('abort', onAbort);
         live.turn = undefined;
         if (error) void close(live);
         else idle(live);
-        if (error) reject(error);
+        if (t.signal.aborted) reject(stopped());
+        else if (error) reject(error);
         else resolve(answer);
       }
-      if (t.signal.aborted) return finish(stopped());
+      if (t.signal.aborted) return finish(keeps() ? undefined : stopped());
       t.signal.addEventListener('abort', onAbort, { once: true });
       live.turn = {
         ask: t.ask,
@@ -598,7 +624,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
             talking = checked === true;
           }
           if (t.events) {
-            for (const step of claudeEvents(output, live.real, live.open)) t.events(step);
+            for (const step of claudeEvents(output, live.real, live.open)) if (!t.signal.aborted) t.events(step);
             tell(doingOf(live.open));
           }
           const text = t.text && claudeText(output, block);
@@ -608,6 +634,12 @@ export function claudeHarness(program: string, dataDir: string): Harness {
           const about = t.about && claudeAbout(output, live.model);
           if (about) t.about!(about);
           const result = claudeResult(output);
+          if (t.signal.aborted) {
+            if (result) finish();
+            // An interrupt ends the turn that runs, which can be one Claude Code started on its own before this one.
+            else if (output.includes('"subtype":"init"')) interrupt();
+            return;
+          }
           if (result && !talking) return finish(new Error('Claude Code did not say what a talk-only turn may use.'));
           if (!result) {
             const said = t.progress && claudeProgress(output, t.cwd);

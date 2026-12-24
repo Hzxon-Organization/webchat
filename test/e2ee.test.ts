@@ -360,9 +360,13 @@ describe('end-to-end encryption', () => {
     const meta: MessageMeta = { conversationId: 4, senderId: alice.id, urgent: false, clientId: 'q1' };
     const open = async (content: object, as: MessageMeta = meta) => decryptContent(key, alice.identity.publicKeys.sign, as, await encryptMessage(key, newKeyId(), alice.identity.signPrivate, meta, content as MessageContent));
     const question = { kind: 'question', request: 5, what: 'run', detail: 'npm test', expires: 9 } as const;
+    const options = [{ label: 'Tea', description: 'Hot' }, { label: 'Coffee', description: '' }];
+    const questions = [{ header: 'Drink', question: 'Which?', options }, { header: 'With', question: 'With what?', options, multi: true as const }];
     for (const permit of [
       question,
       { kind: 'question', to: 'p1', what: 'edit', detail: '', expires: 9 },
+      { kind: 'question', to: 'p1', what: 'other', detail: 'x', questions, expires: 9 },
+      { kind: 'answer', to: 'q1', decision: 'once', answers: ['Tea', 'Milk, sugar'], seen: 'h', sentAt: 5 },
       { kind: 'answer', to: 'q1', decision: 'once', seen: await permitHash(question), sentAt: 5 },
       { kind: 'answer', to: 'q1', decision: 'run', seen: 'h', sentAt: 5 },
       { kind: 'answer', to: 'q1', decision: 'deny', seen: 'h', sentAt: 5 },
@@ -380,6 +384,14 @@ describe('end-to-end encryption', () => {
       { kind: 'settled', to: 'q1', outcome: 'maybe' },
       'question',
     ]) assert.deepEqual(await open({ text: 'x', permit }), { text: 'x' });
+    const [drink] = questions;
+    for (const bad of [
+      'Tea?', [], Array(5).fill(drink), [null], [{ ...drink, header: undefined }], [{ ...drink, question: '' }], [{ ...drink, question: 'x'.repeat(4001) }],
+      [{ ...drink, options: [options[0]] }], [{ ...drink, options: Array(5).fill(options[0]) }], [{ ...drink, options: [options[0], { label: 'Coffee' }] }],
+    ]) assert.deepEqual((await open({ text: 'x', permit: { ...question, questions: bad } })).permit, question, JSON.stringify(bad).slice(0, 80));
+    const seen = { kind: 'answer', to: 'q1', decision: 'once', seen: 'h', sentAt: 5 };
+    for (const bad of ['Tea', [], [''], [1], Array(5).fill('Tea'), ['x'.repeat(4001)]]) assert.deepEqual((await open({ text: 'x', permit: { ...seen, answers: bad } })).permit, seen);
+    assert.equal(previewOf({ text: 'Your agent asks you:\nDrink: Which?', permit: { ...question, questions } }), 'Your agent asks you a question');
     assert.notEqual(await permitHash(question), await permitHash({ ...question, detail: 'rm -rf /' }));
     assert.notEqual(await permitHash(question), await permitHash({ ...question, what: 'edit' }));
     const sealed = await encryptMessage(key, newKeyId(), alice.identity.signPrivate, meta, { text: 'x', permit: { kind: 'answer', to: 'q1', decision: 'deny', seen: 'h', sentAt: 5 } });

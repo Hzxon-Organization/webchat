@@ -1364,7 +1364,7 @@ seconds. A repository whose folder is gone stays in the play menu, asleep, for 3
 
 ### D-102: A conversation is a prompt and the messages that name it
 
-Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169). Changed in #353: a teammate's mention is no conversation (D-169). Changed in #475: own setup fetches its origin ref (D-207).
+Status: Accepted 2026-11-06 in #119 (R-035), changed in #131, #132 and #160. Changed in #310: harness sessions, hand overs (D-156) and own setup (D-157). Changed in #351: mentions (D-169). Changed in #353: a teammate's mention is no conversation (D-169). Changed in #475: own setup fetches its origin ref (D-207). Changed in #697: a first turn that ends early keeps its session.
 
 The owner talks with their agent in their direct chat, or by a mention in a group or channel it is
 in, where it answers and only prompts count (D-169). A prompt's sealed `prompt` field names the
@@ -1374,7 +1374,8 @@ signed within 10 minutes, once each (D-089, K-47). Each conversation is one sess
 (D-119) in a scratch copy of the named repository's folder (D-094): one commit of origin's default
 branch, so no owner branch moves and nothing is pushed. No folder runs in an empty one (D-103), and
 own setup uses the owner's folder, no copy, fetching only its origin ref (D-207). A reply resumes the session until a
-hand over (D-156). Turns run one at a time, a cancel stops them, and 24 idle hours end a
+hand over (D-156). After a first turn with no answer, stopped, failed or cut by a restart, the reply repeats the first
+brief in the same session, which the harness starts if it kept none. Turns run one at a time, a cancel stops them, and 24 idle hours end a
 conversation. Why: the owner asks from a phone, and the chat keeps it encrypted. Cost: an answer
 waits up to 15 seconds for a check-in. A reply after a merge loses the model's changes there.
 
@@ -1838,16 +1839,17 @@ Cost: a dismissal has no undo; the owner runs `webchat-agent card` again for a n
 ### D-133: The page loads the whole history of each chat with the user's own agent
 
 Status: Accepted 2026-11-18 in #283. Changed in #412: a proposal comes only from `webchat-agent card` (D-191).
+Changed in #699: the device keeps older messages (D-267).
 
-A chat with one of the user's own agents loads its first page as before, and once the page's
-other first loads are done, the rest of its history, 200 rows to a page (D-259), until the
-server has no older rows. A proposal draft waits on the board until its owner adds or dismisses
-it, however many runs and reports came after it (R-047).
+A chat with one of the user's own agents loads its first page as before, and once the page's other
+first loads are done, the rest of its history, 200 rows to a page (D-259), until it reaches the
+messages the device saved or the server has no older rows. A proposal draft waits on the board until
+its owner adds or dismisses it, however many runs and reports came after it (R-047).
 Other chats keep loading one page at a time, on the user's scroll.
 
-Cost: each page load makes one request per 200 messages of an agent chat, and decrypts them all.
-An agent chat that grows for months makes the first minute of each load slower. A request that
-fails stops the paging until the next load.
+Cost: each page load decrypts every message of an agent chat, so a chat that grows for months makes
+each load slower. The first load after a sign-in also makes one request per 200 messages. A request
+that fails stops the paging until the next load.
 
 ### D-134: Hermes runs unconfined, and the owner is told before linking it
 
@@ -3633,20 +3635,19 @@ Instead of: merging the groups in `threadGroup`, which tests and other callers r
 
 ### D-248: A session's Claude Code outlives its answer while background tasks run
 
-Status: Accepted 2026-12-20 in #616 and #619, for R-123. Changed in #695: subagents.
+Status: Accepted 2026-12-20 in #616 and #619, for R-123. Changed in #695 (subagents), #698 (Stop).
 
 Claude Code starts a turn of its own when a background command ends or a Monitor sees an event. Its
-`result` line says so with `origin.kind` `task-notification`. The harness hands that turn's steps,
-`about` and answer to the turn's `later` sink, which the runner relays over the room socket as data
-(`readLater`). The plugin posts them in the thread, as the owner's turns do. The process stays while
-a task runs or such a turn is open, and an owner's turn waits for that turn to end. A background
-subagent's lines are no such turn: its actions show as steps, and a reply never waits for it. The
-box offers Stop while a task runs, and Stop with no turn running ends the session. A card run lists
-no tasks, since no turn of its own would clear them. A watched card draft sends its checks,
-conflicts and review as `about.watch` on the card's `events`, once for each change. Why: a watch the
-agent ended after 10 minutes, and an answer it never read, broke what the owner asked for. Cost: a
-session with a long task keeps its process, and `Conversation.tasks` resets the pane's list after a
-restart.
+steps and answer go through the turn's `later` sink into the thread, as the owner's turns do. The
+process stays while a task runs or such a turn is open. Stop during a turn interrupts that turn and
+keeps the process and its shell tasks. The process still closes when the turn has not ended in 5
+seconds, on a card run's Stop, and on Stop with no turn running. An interrupt also ends background
+subagents: an `initialize` request with `perTaskStopAffordance` would spare them, but it promises a
+stop for each task, and WebChat has one for all. A card run lists no tasks, since no turn of its own
+would clear them. A watched card draft sends its checks, conflicts and review as `about.watch` on
+the card's `events`. Why: a watch that ended after 10 minutes, an answer nobody read and a dev
+server that died with a Stop broke what the owner asked for. Cost: a session with a long task keeps
+its process.
 Instead of: a new run report kind for the watch, which boards, alerts and chats would have to skip.
 
 ### D-249: Appearance is set per device, in one Settings dialog
@@ -3906,3 +3907,34 @@ talk, leaves out the owner's chat with the bot. A talk ends at `LIMITS.botTalkLe
 after 30 quiet minutes. Why: two agents share no chat of their own, and the channel already has a
 key both hold. Cost: teammates' own software could read these talks, and history grows with them.
 Instead of: a chat between two agents, which needs a new kind of chat on the server.
+
+### D-267: The device keeps a sealed copy of the user's agent chats
+
+Status: Accepted 2026-12-24 in #699. It changes D-133.
+
+The page saves the messages of each chat with the user's own agent in IndexedDB as the server sent
+them, never opened. A new tab pages back only to the newest saved one and opens the rest from the
+device, signatures checked again. The copy runs from the chat's start without a gap, so a page saves
+only once it holds every row up to there, in one transaction that checks the newest saved id and the
+account. It leaves out the 10 minutes before the newest message, by the server's times, since two
+sends can commit out of order. Where ids or client ids differ from the server's, the page drops the
+copy. Why: with 5,000 messages at 100 ms and 10 Mbit/s, the sidebar took 0.6 seconds instead of 3.6.
+Cost: whoever reads the browser profile sees who wrote each message and when, next to the chat's
+non-exportable key. Instead of: saving opened text, which is readable on the disk; loading only
+recent days, which hides old drafts; sharing between tabs, which does not help the first.
+
+### D-268: Claude's own questions are answered inside the running turn
+
+Status: Accepted 2026-12-24 in #701. Adds to D-120.
+
+When Claude Code calls `AskUserQuestion`, the permission question of D-120 also carries `questions`:
+one to four, each with two to four options, one pick or several. The page shows one at a time, in a
+session and in a card's run, with Back and Next, and the card takes at most half of a phone's
+visible height. Options that do not fit scroll under "More below", which the list's end covers. The
+owner picks or writes their own words, the answers go back in the call's input, and the same turn
+goes on. Skip denies the call. Why: the owner saw raw JSON, and an Allow told Claude that nobody had
+answered. The format names no harness, so Codex and ACP agents can use it later. An older page shows
+the questions as text, and its Allow makes Claude ask in its reply. Cost: a turn can wait 7 days for
+an answer, option previews are dropped, only own setup has the tool (D-165), and a question past
+about 1 KB pushes as "New message" (D-017). Instead of: asking only in the reply, which ends the
+turn and loses the choices, and one list of all questions, which filled a phone.

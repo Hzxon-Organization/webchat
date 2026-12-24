@@ -17,6 +17,7 @@ export interface Conversation {
   harness?: string;
   session: string;
   answered: boolean;
+  begun?: true;
   prompt?: string;
   scratch?: string;
   fetched?: string;
@@ -97,11 +98,8 @@ export class Conversations {
   async recover() {
     for (const conversation of this.list.filter((c) => c.working)) {
       conversation.working = false;
-      if (!conversation.answered) {
-        this.onEnd(conversation);
-        conversation.session = randomUUID();
-      }
-      await this.say(conversation, 'failed', 'I stopped, because Claude Code closed on your machine. Send it again.').catch(() => undefined);
+      if (!conversation.answered) conversation.begun = true;
+      await this.say(conversation, 'failed', `I stopped, because ${conversation.harness ?? 'the coding agent'} closed on your machine. Send it again.`).catch(() => undefined);
     }
     for (const conversation of this.list.filter((c) => c.tasks)) {
       delete conversation.tasks;
@@ -190,10 +188,9 @@ export class Conversations {
         }
       } catch (error) {
         if (!conversation.answered) {
-          this.onEnd(conversation);
-          conversation.session = randomUUID();
+          conversation.begun = true;
+          conversation.prompt = words;
         }
-        if (!conversation.answered) conversation.prompt = words;
         const direct = mention ? [...this.client.conversations.values()].find((c) => c.type === 'direct' && c.members.some((m) => m.userId === this.client.owner))?.id : undefined;
         if (direct !== undefined && !stop.signal.aborted) await this.client.send(direct, { text: `I could not answer your mention. ${messageOf(error)}` }).catch(() => undefined);
         await this.say(conversation, 'failed', stop.signal.aborted ? 'I stopped, as you asked.' : mention ? 'I could not answer this time.' : `I could not answer. ${messageOf(error)}`).catch(() => undefined);

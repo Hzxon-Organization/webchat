@@ -160,9 +160,9 @@ export default function promptTests(w: World) {
     const restarted = new Conversations(agent, file, answer);
     await restarted.load();
     await restarted.recover();
-    assert.deepEqual(await said(), [[{ kind: 'failed', to: cut.root }, 'I stopped, because Claude Code closed on your machine. Send it again.']]);
+    assert.deepEqual(await said(), [[{ kind: 'failed', to: cut.root }, 'I stopped, because the coding agent closed on your machine. Send it again.']]);
     const [saved] = JSON.parse(await fs.readFile(file, 'utf8'));
-    assert.ok(!saved.working && saved.session !== cut.session, 'a fresh session');
+    assert.deepEqual([saved.working, saved.session, saved.begun], [false, cut.session, true], 'the same session, for the next reply to go on with');
   });
 
   test("answers its owner's mention in a group, where every member reads it, and nobody else's (R-078, D-169)", async () => {

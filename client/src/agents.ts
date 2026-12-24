@@ -151,8 +151,10 @@ export function threadsOf(messages: ChatMessage[], meId: number, agentId: number
       }
       const thread = asked.get(permit.to);
       if (!thread?.ask || thread.ask.message.clientId !== permit.to) continue;
-      if (permit.kind === 'answer' && message.senderId === meId) thread.ask.answered = pending[message.clientId ?? ''] !== 'failed';
-      else if (permit.kind === 'settled' && message.senderId === agentId) {
+      if (permit.kind === 'answer' && message.senderId === meId) {
+        thread.ask.answered = pending[message.clientId ?? ''] !== 'failed';
+        if (thread.ask.message.permit.questions) thread.messages.push(message);
+      } else if (permit.kind === 'settled' && message.senderId === agentId) {
         if (permit.outcome === 'stale') thread.ask.answered = false;
         else if (thread.state === 'asking') thread.state = 'working';
       }
