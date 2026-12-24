@@ -378,8 +378,6 @@ export const actions = {
       return { ...s, live: { ...rest, [key]: { ...was, events: [...was.events, ...(live.events ?? [])], ...text, ...doing } } };
     }),
 
-  clearHistory: () => store.set((s) => ({ ...s, messages: {}, reactions: {}, historyComplete: {} })),
-
   applyReceipt: (receipt: { conversationId: number; userId: number; lastDeliveredId: number; lastReadId: number }) =>
     store.set((s) => {
       const next = withConversation(s, receipt.conversationId, (c) => ({
@@ -471,8 +469,6 @@ export const actions = {
       const urgent = s.urgent.filter((m) => !(m.conversationId === conversationId && m.id <= upToId));
       return urgent.length === s.urgent.length ? s : { ...s, urgent };
     }),
-
-  dismissAllUrgent: () => store.set((s) => ({ ...s, urgent: [] })),
 
   addToast: (toast: Omit<Toast, 'id'>) => {
     const id = ++toastId;

@@ -7,7 +7,6 @@ type Props = {
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
-  headerStart?: ReactNode;
   headerEnd?: ReactNode;
   busy?: boolean;
   flush?: boolean;
@@ -31,7 +30,7 @@ export function useModal(ref: RefObject<HTMLDialogElement | null>) {
 }
 
 export function Dialog(props: Props) {
-  const { title, onClose, children, footer, headerStart, headerEnd, busy, flush, phoneFullscreen, className } = props;
+  const { title, onClose, children, footer, headerEnd, busy, flush, phoneFullscreen, className } = props;
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const typed = useRef(false);
@@ -69,7 +68,6 @@ export function Dialog(props: Props) {
     >
       <div className={styles.panel}>
         <header className={styles.head}>
-          {headerStart}
           <h2 id={titleId} className={styles.title}>
             {title}
           </h2>

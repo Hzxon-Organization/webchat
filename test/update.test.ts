@@ -76,7 +76,7 @@ describe('the updater', () => {
     await fs.mkdir(l.programDir, { recursive: true });
     await fs.writeFile(programOf(l), program('0.9.0'), { mode: 0o755 });
     const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    config = { server: base, releases: `${base}/releases/download`, suffix: '' };
+    config = { server: base, releases: `${base}/releases/download` };
     ({ root, log } = scriptRoot(keyholder));
     await keyholder();
   });
@@ -256,7 +256,7 @@ describe('the owner’s updater', () => {
     files.set(`/releases/download/v${version}/${asset}`, gz);
     files.set(`/releases/download/v${version}/${asset}.sha256`, Buffer.from(`${sum ?? sha(gz)}  ${asset}\n`));
   };
-  const check = async (options: Parameters<typeof update>[1] = {}) => update(home, { root, config: { server: base(), releases: `${base()}/releases/download`, suffix: '' }, version: await installed(), arch: ARCH, healthMs: 400, pollMs: 20, ...options });
+  const check = async (options: Parameters<typeof update>[1] = {}) => update(home, { root, config: { server: base(), releases: `${base()}/releases/download` }, version: await installed(), arch: ARCH, healthMs: 400, pollMs: 20, ...options });
   const restarts = () => log.filter((cmd) => /kickstart|restart/.test(cmd.argv.join(' ')));
 
   beforeEach(async () => {

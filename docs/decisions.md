@@ -869,7 +869,7 @@ both.
 
 Status: Accepted 2026-11-03 in #38. Changed in #310: main's ruleset requires the check. Changed in #463: it checks each status too (D-203). Changed in #692: it fails an entry with two status lines.
 
-The `checks` job of `.github/workflows/ci.yml` runs it on every pull request and on main, before the
+The `changed` job of `.github/workflows/ci.yml` runs it on every pull request and on main, before the
 build steps, which a docs-only change skips. It fails when
 `docs/decisions.md` has two `### D-0xx:` headings with the same number, or `docs/roadmap.md` has two
 `### K-n:`, `### R-nnn:` or `### Q-n:` headings with the same id. It also fails a decision with two
@@ -981,10 +981,10 @@ two tabs that send to one chat at once still race.
 
 ### D-076: Fix pull requests edit the roadmap in place, and CI runs the checks
 
-Status: Partly superseded by D-204 in #467: main takes merges through a queue. Accepted 2026-11-03. Changed in #167 (R-040), #221, #262, #474 (K-108) and #579 (K-158): the Done table's own file takes the union driver too (D-237). Changed in #692: CI catches two status lines.
+Status: Partly superseded by D-204 in #467: main takes merges through a queue. Accepted 2026-11-03. Changed in #167 (R-040), #221, #262, #474 (K-108) and #579 (K-158): the Done table's own file takes the union driver too (D-237). Changed in #692: CI catches two status lines. Changed by D-270: `ci.yml` has four jobs.
 
-The `checks` job of `ci.yml` runs the id check (D-063) first, then typecheck, tests and build, on
-every pull request, on main and in the merge queue. A change to `docs/` or Markdown alone skips the
+`ci.yml` runs the id check (D-063) first, then typecheck, tests and build (D-270), on every pull
+request, on main and in the merge queue. A change to `docs/` or Markdown alone skips the
 last three. Main's ruleset requires `checks` and `overlap`. From 2026-11-17 to 2026-12-05 it also
 required a branch that held the newest main. Since D-204 the merge queue tests each pull request on
 top of main instead, so that setting is off, and nobody may bypass the ruleset.
@@ -3290,7 +3290,7 @@ looks for its harnesses every ten minutes, or when Settings, a pairing or a team
 against 0.35.4 on an Apple silicon Mac, the download went from 164 MB to 79 MB, the app from 418 MB
 to 263 MB, the chats show 1.1 s after launch, not 1.5 s, and the agent answers at 1.2 s, not 3.0 s.
 
-Cost: the agent's code must run on Electron's Node, now 24, so `checks` runs its tests there too
+Cost: the agent's code must run on Electron's Node, now 24, so CI's `build` job runs its tests there too
 (K-149). The Mac job packs for five more minutes.
 
 ### D-225: A screen's code loads without Suspense
@@ -3452,7 +3452,7 @@ Instead of: the main process checking in and alerting itself, which needs the ke
 
 Status: Accepted 2026-12-11 in #572. It adds to D-006 and D-076.
 
-The `checks` job starts Postgres 18, the version production runs, and hands its address to
+The `test` job starts Postgres 18, the version production runs, and hands its address to
 `npm test` as `WEBCHAT_TEST_DATABASE_URL`. A test that only a real Postgres can run reads it:
 without it the test skips on a laptop and fails on GitHub's runners. Today that is one test, of two
 sends in a chat that commit out of order. Why: PGlite runs one transaction at a time, so that race
@@ -3979,3 +3979,15 @@ reply, a hand over, or the end of its card's run or pull request. Why: a session
 Cost: a server the owner asked for ends with its session too. It misses programs whose environment
 the system hides: Apple's own on macOS, and all on Windows. Instead of: a process group, which the
 harness's own shells leave; a program's folder, which the owner's own programs share.
+### D-270: CI tests in two jobs, and main trusts the merge queue
+
+Status: Accepted 2026-12-25. It changes D-076, D-224 and D-235.
+
+After the `changed` job, `test` runs `npm test` while `build` builds the app and the agent and runs
+the agent's tests on Electron's Node. Each runs three test files at a time. `checks`, which main's
+ruleset requires, only fails when one of them did not pass. A push to main skips both when the merge
+queue passed the same commit; when GitHub does not say so, they run. Why: one job ran every file
+alone and took about 8 minutes, and each of the 30 pushes before this ran a commit again that the
+queue had passed, while the deploy waited (D-211). Cost: a test that measures time shares its
+runner with two other files, and a broken main shows only in the queue's run.
+Instead of: dropping the Electron run, which failed three times where `npm test` had passed.
