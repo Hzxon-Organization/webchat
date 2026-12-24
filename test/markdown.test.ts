@@ -75,3 +75,63 @@ describe('Markdown in client/src/components/Markdown.tsx (D-009)', () => {
     assert.equal(html, `<div class="markdown"><p>See ${link} (https://x.test/a).</p></div>`);
   });
 });
+
+describe('crafted Markdown in client/src/components/Markdown.tsx (K-136)', () => {
+  const GITHUB_COMMENT = 65_536;
+  const quick = (text: string, name = `${text.length} characters`) => {
+    const started = performance.now();
+    const html = render(text);
+    const took = performance.now() - started;
+    assert.ok(took < 200, `${name} took ${Math.round(took)} ms`);
+    return html;
+  };
+
+  test('a line that is almost a table rule renders at once, and a rule needs a cell for each of the header', () => {
+    assert.equal(quick(`a|b\n${' '.repeat(1_500)}-${' '.repeat(1_500)}x`), '<div class="markdown"><p>a|b</p><ul><li>x</li></ul></div>');
+    assert.equal(render('a | b\n---\nc'), '<div class="markdown"><p>a | b</p><hr/><p>c</p></div>');
+  });
+
+  test('a text draws only so many table cells, and the rows past them show as text', () => {
+    quick(`${'|'.repeat(1_500)}\n-|-\n${'|\n'.repeat(1_500)}`, "the entry's table");
+    const html = quick(`${'a|'.repeat(1_500)}\n${'-|'.repeat(1_500)}\n${'|\n'.repeat(1_500)}`, 'a table of 1,500 by 1,500');
+    assert.equal(html.match(/<th>/g)?.length, 1_500);
+    assert.equal(html.match(/<td>/g)?.length, 9_000);
+    assert.ok(html.endsWith(`</table></div><p>${'|<br/>'.repeat(1_493)}|</p></div>`));
+    const tables = quick(`a|b\n-|-\n${'1|2\n'.repeat(100)}\n`.repeat(60), '60 tables');
+    assert.equal(tables.match(/<td>/g)?.length, 10_000, 'the cells of every table in the text count');
+  });
+
+  test('a table still renders as a table, with a short row padded to its header', () => {
+    const table = '<div class="markdown-table"><table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>1</td><td><strong>2</strong></td></tr><tr><td>3</td><td></td></tr></tbody></table></div>';
+    assert.equal(render('| a | b |\n|:--|--:|\n| 1 | **2** |\n| 3 |\nafter'), `<div class="markdown">${table}<p>after</p></div>`);
+    assert.equal(render('a | b\n--- | ---\n1 | **2**\n3 |'), `<div class="markdown">${table}</div>`);
+  });
+
+  test('a list item of spaces before a line separator renders at once', () => {
+    const run = ' '.repeat(GITHUB_COMMENT);
+    assert.equal(quick(`- ${run}x\u2028y`, 'a list item'), '<div class="markdown"><ul><li>x\u2028y</li></ul></div>');
+    assert.match(quick(`- [ ] ${run}x\u2028y`, 'a task'), /^<div class="markdown"><ul><li class="task"><input [^>]*\/> x\u2028y<\/li><\/ul><\/div>$/);
+  });
+
+  test('marks that nothing closes render at once, as typed, and so does a span past 500 characters', () => {
+    let ticks = '';
+    for (let n = 1; ticks.length < GITHUB_COMMENT; n++) ticks += `${'`'.repeat(n)}a`;
+    for (const marks of [...['[', '`', '[a](', '*a ', '~~a '].map((mark) => mark.repeat(GITHUB_COMMENT / mark.length)), ticks]) {
+      assert.equal(quick(`x ${marks}`, `${marks.length} characters of ${marks.slice(0, 4)}`), `<div class="markdown"><p>x ${marks}</p></div>`);
+    }
+    const long = 'a'.repeat(600);
+    assert.equal(render(`x **${long}** *${long}* ~~${long}~~ \`${long}\``), `<div class="markdown"><p>x **${long}** *${long}* ~~${long}~~ \`${long}\`</p></div>`);
+    assert.equal(render(`x **${'a'.repeat(500)}**`), `<div class="markdown"><p>x <strong>${'a'.repeat(500)}</strong></p></div>`);
+    const address = `https://x.test/${long}`;
+    const link = (url: string, label: string) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+    assert.equal(render(`[d](${address})`), `<div class="markdown"><p>[d](${link(address, address)})</p></div>`, 'a long address still opens');
+    assert.equal(render('[a [b](https://x.test)'), `<div class="markdown"><p>[a ${link('https://x.test', 'b')}</p></div>`, "a link's label starts at its last [");
+  });
+
+  test('code, a link, bold, italic and struck text still show', () => {
+    assert.equal(
+      render('`a` ``b`c`` [d](https://x.test) **e *f* g** ~~h~~'),
+      '<div class="markdown"><p><code>a</code> <code>b`c</code> <a href="https://x.test" target="_blank" rel="noopener noreferrer">d</a> <strong>e <em>f</em> g</strong> <del>h</del></p></div>',
+    );
+  });
+});

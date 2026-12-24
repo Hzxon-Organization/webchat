@@ -128,28 +128,6 @@ are older than an upload address.
 Done when a test deletes a file, uploads to its address, and finds nothing on disk after the next
 sweep.
 
-### K-136: Crafted Markdown freezes the page
-
-Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository. Measured in
-Node, not yet in a browser.
-
-Why: `TABLE_RULE` in `client/src/components/Markdown.tsx` backtracks in cubic time on a line that
-almost matches. 3,000 characters took 5.6 seconds, so a doc section of 8,000 takes minutes. A table
-has no cell limit either: every row is padded to the header's cells, so 4,500 characters made 2.25
-million cells. `LIST_ITEM` and `INLINE` are quadratic. `diff` in `client/src/diff.ts` builds the
-whole LCS table: a 10,000-line section edited at both ends takes about 600 MB.
-
-The text comes from a teammate's doc section or card, an agent's answer or session steps, and anyone
-on GitHub who comments on a pull request in a linked public repository: `PullDetails` renders a pull
-request's body and comments uncut. Whoever opens it gets a frozen tab, which the error boundary
-cannot catch, and the text stays.
-
-Scope: check the delimiter row cell by cell, with the header's number of cells. Cap a table's cells.
-Render text past a set length as plain text. Bound `diff`'s table.
-
-Done when a test renders each crafted input above in under 200 ms, and a normal table still renders
-as a table.
-
 ### K-137: The install line shows the pairing code to other accounts on the machine
 
 Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository.
@@ -771,6 +749,21 @@ Scope: a launch, a launch with no network, and the first launch after a deploy, 
 and in Firefox, with two accounts.
 
 Done when all three work there, and a check-in after a minute of rest is timed against main.
+
+### K-180: A page of many crafted texts still adds up
+
+Status: Idea. Found on 2026-12-25 while fixing K-136 (#730).
+
+Why: D-278 bounds what one text costs, and a page shows many. A doc of 10 sections that each draw
+10,000 table cells took Chrome 571 ms to show, with one task of 124 ms, and a doc has no limit on
+sections. `PullDetails` shows a pull request's body and its last 50 comments, each up to 65,536
+characters from anyone on GitHub. The worst such text takes Node 35 ms, before a browser lays it out.
+
+Scope: count table cells and inline spans for the page, not for each text, or draw only the texts
+near the screen. Cut a pull request's body and comments to a set length.
+
+Done when a doc of 100 such sections and a pull request of 50 such comments each show with no task
+longer than 200 ms.
 
 ## Open questions
 
