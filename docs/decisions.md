@@ -3951,9 +3951,9 @@ question the card cannot hold is denied at once, and a line in the session says 
 the owner saw raw JSON, or text that ended Antigravity's turn. An older page shows the questions as
 text, and its Allow answers none. Cost: a turn can wait 7 days, option previews are dropped, only
 own setup has the tools (D-165), a question past about 1 KB pushes as "New message" (D-017), and
-Antigravity hears every no as "User Skipped". Codex can follow (K-165). Instead of: asking only in
-the reply, which ends the turn and loses the choices, one list of all questions, which filled a
-phone, and an `ask_owner` tool of WebChat's, which Hermes ends after 30 seconds.
+Antigravity hears every no as "User Skipped". Codex's MCP servers ask too (D-283). Instead of:
+asking only in the reply, which ends the turn and loses the choices, one list of all questions,
+which filled a phone, and an `ask_owner` tool of WebChat's, which Hermes ends after 30 seconds.
 
 ### D-269: In its owner's chat, an agent's plain text is an answer
 
@@ -4099,3 +4099,18 @@ program of 0.35.15 or older still shows the code for an instant as it starts, an
 typed after `webchat-agent setup`. Instead of: the variable set in the line, which no published
 script reads, so nobody could pair until the next release; a question on `/dev/tty`, which adds a
 second paste.
+
+### D-283: What Codex's MCP servers ask goes to the owner
+
+Status: Accepted 2026-12-25 in #742, for K-165. It adds to D-120 and D-268.
+
+Codex passes on what an MCP server asks as `mcpServer/elicitation/request`, and sends its own
+approval of a tool call as the same request. One with no fields shows as a permission question, with
+the call's input. Up to four fields, each a yes or no or one of two to four choices, show as D-268's
+card. Words of the owner's own fit no choice, so the card comes again and says so. Anything else
+gets a no and a line in the session: a typed field, several picks, a longer list, a link, or a text
+past the limit. Why: a server or tool that asked heard a no, and the owner saw nothing. An allow
+holds for one call, though Codex offers a session or for good (D-120). Cost: the card wants an
+answer to each field, also an optional one, and shows no default. Codex's other two kinds still get
+an error (K-187). Instead of: a card with text fields and links, which waits until a real server
+needs it.

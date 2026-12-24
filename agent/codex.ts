@@ -5,9 +5,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import pkg from '../package.json' with { type: 'json' };
+import { readQuestions } from '../shared/e2ee.ts';
 import type { SessionAboutDTO, SessionEventDTO } from '../shared/types.ts';
 import { fits, NoForm, noForm, wrongForm } from './answer.ts';
-import { CANCELLED, cutStep, doingOf, inputLines, partialReply, planLine, shownPath, type Ask, type Harness, type Turn } from './harness.ts';
+import { CANCELLED, cutStep, doingOf, inputLines, partialReply, planLine, questionText, shownPath, type Ask, type Harness, type Turn } from './harness.ts';
+import { fitsCard } from './permits.ts';
 import { Peer } from './rpc.ts';
 import { shellPaths } from './rulebook.ts';
 import { hold, IDLE_MS, keep, Quiet, watchdog } from './runner.ts';
@@ -142,6 +144,28 @@ const QUOTED = /'([^']*)'?|"((?:\\[^]|[^"\\])*)"?/g;
 const scriptOf = (command: string) =>
   SHELL.test(command) ? command.replace(SHELL, '').replace(QUOTED, (_, single?: string, double?: string) => single ?? double!.replace(/\\([^])/g, '$1')) : command;
 
+interface Field {
+  type?: string;
+  title?: string | null;
+  description?: string | null;
+  oneOf?: { const: string; title: string }[];
+  enum?: string[];
+  enumNames?: string[] | null;
+}
+
+interface Elicitation {
+  serverName: string;
+  mode: string;
+  message: string;
+  url?: string;
+  requestedSchema?: { properties: Record<string, Field> };
+  // Codex sends its own approval of a tool call as a form with no fields, and the call's input here.
+  _meta?: { tool_params?: object } | null;
+}
+
+const YES_NO = [{ const: true, title: 'Yes' }, { const: false, title: 'No' }];
+const choicesOf = (f: Field) => (f.type === 'boolean' ? YES_NO : (f.oneOf ?? f.enum?.map((value, i) => ({ const: value, title: f.enumNames?.[i] ?? value })) ?? []));
+
 type Completed = { turn?: { id?: string; status?: string; error?: { message?: string } } };
 
 interface Live {
@@ -178,7 +202,7 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
     live.peer = new Peer({
       input: child.stdout,
       output: child.stdin,
-      handle: (method, params) => approval(live, method, params),
+      handle: (method, params) => (method === 'mcpServer/elicitation/request' ? question(live, params) : approval(live, method, params)),
       notified: (method, params) => {
         if (method === 'item/started' && params.item?.type === 'fileChange') live.changes.set(params.item.id, (params.item.changes ?? []).map((c: { path: string }) => c.path));
         live.turn?.note(method, params);
@@ -231,8 +255,30 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
     return live;
   }
 
+  const askOwner = (turn: NonNullable<Live['turn']>, ask: Ask) =>
+    turn.ask!(ask).catch((error: unknown) => {
+      turn.fail(error as Error);
+      return { allow: false as const };
+    });
+
+  async function question(live: Live, params: Elicitation, note = ''): Promise<object> {
+    const { turn } = live;
+    if (!turn?.ask) return { action: 'decline' };
+    const { serverName, mode, message, url, requestedSchema, _meta } = params;
+    const header = `MCP server ${serverName}`;
+    const fields = Object.entries(requestedSchema?.properties ?? {}).map(([id, f]) => ({ id, name: [f.title ?? id, f.description].filter(Boolean).join(': '), choices: choicesOf(f) }));
+    const questions = readQuestions(fields.map((f) => ({ header, question: [note, message, f.name].filter(Boolean).join('\n'), options: f.choices.map((c) => ({ label: c.title, description: '' })) })));
+    const detail = questions ? questionText(questions) : [`${header}: ${message}`, url, inputLines(_meta?.tool_params ?? {}), ...fields.map((f) => `- ${f.name}`)].filter(Boolean).join('\n');
+    const fit = (questions || (mode === 'form' && !fields.length)) && fitsCard({ detail, questions });
+    const reply = await askOwner(turn, { tool: `mcp__${serverName}`, kind: 'other', paths: [], detail, ...(fit ? questions && { questions } : { unshown: true }) });
+    if (!reply.allow) return { action: 'decline' };
+    const picked = fields.map((f, i) => f.choices.find((c) => c.title === reply.answers![i]));
+    if (picked.includes(undefined)) return question(live, params, 'The server takes only one of these choices.');
+    return { action: 'accept', content: Object.fromEntries(fields.map((f, i) => [f.id, picked[i]!.const])) };
+  }
+
   async function approval(live: Live, method: string, params: { command?: string; itemId?: string; grantRoot?: string | null }) {
-    if (method !== 'item/commandExecution/requestApproval' && method !== 'item/fileChange/requestApproval') throw new Error('WebChat answers only the approval of a command or a file change.');
+    if (method !== 'item/commandExecution/requestApproval' && method !== 'item/fileChange/requestApproval') throw new Error('WebChat answers only the approval of a command or a file change, and what an MCP server asks.');
     const turn = live.turn;
     const decline = { decision: 'decline' };
     if (!turn?.ask) return decline;
@@ -242,10 +288,7 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
     const ask: Ask = command
       ? { tool: 'shell', kind: 'execute', paths: shellPaths(params.command ?? '', turn.cwd), detail: params.command ?? '' }
       : { tool: 'apply_patch', kind: 'edit', paths: files, detail: files.join('\n') };
-    const reply = await turn.ask(ask).catch((error: unknown) => {
-      turn.fail(error as Error);
-      return { allow: false as const };
-    });
+    const reply = await askOwner(turn, ask);
     return { decision: reply.allow ? 'accept' : 'decline' };
   }
 

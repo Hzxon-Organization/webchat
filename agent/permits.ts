@@ -13,6 +13,8 @@ const OPEN = 3;
 const PER_RUN = 25;
 const DETAIL = 1500;
 
+export const fitsCard = ({ detail, questions }: Pick<Ask, 'detail' | 'questions'>) => detail.length <= (questions ? LIMITS.messageLength : DETAIL);
+
 const NO = {
   owner: 'Your owner said no. Do not try it again: do something else, or stop.',
   many: 'Your owner was asked too many times. Do not ask again: do something else, or stop.',
@@ -104,7 +106,7 @@ export class Permits {
     const note = (more?: true) => ('request' in thread ? { run: { kind: 'note' as const, request: thread.request, ...(more && { more }) } } : { prompt: { kind: 'note' as const, to: thread.to } });
     const ask = async (action: Ask): Promise<Reply> => {
       const { questions, plan, unshown } = action;
-      if (!unshown && action.detail.length > (questions ? LIMITS.messageLength : DETAIL)) return { allow: false, message: NO.long };
+      if (!unshown && !fitsCard(action)) return { allow: false, message: NO.long };
       const key = [action.tool, action.kind, plan ?? action.detail, action.auto].join('\n');
       if (this.grants.get(session)?.has(key)) return { allow: true };
       const total = (this.asked.get(session) ?? 0) + 1;
