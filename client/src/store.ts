@@ -247,6 +247,8 @@ export const actions = {
       docsSeen: data.docsSeen,
     })),
 
+  setMe: (me: UserDTO) => store.set((s) => ({ ...s, me })),
+
   applySync: (
     users: UserDTO[],
     projects: ProjectDTO[],
@@ -354,9 +356,11 @@ export const actions = {
       },
     })),
 
-  setHistory: (conversationId: number, older: ChatMessage[], complete: boolean) =>
+  setHistory: (conversationId: number, older: ChatMessage[], complete: boolean, replaceTo = 0) =>
     store.set((s) => {
-      const withList = { ...s, messages: { ...s.messages, [conversationId]: s.messages[conversationId] ?? [] } };
+      const ids = new Set(older.map((m) => m.id));
+      const list = s.messages[conversationId]?.filter((m) => m.id < 0 || m.id > replaceTo || ids.has(m.id));
+      const withList = { ...s, messages: { ...s.messages, [conversationId]: list ?? [] } };
       return {
         ...s,
         ...withEvents(withList, older),

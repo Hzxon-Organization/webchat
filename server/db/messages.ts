@@ -1,6 +1,6 @@
 import { type EnvelopeDTO, type MessageDTO, type MessageKind } from '../../shared/types.js';
 import type { Sql } from '../sql.js';
-import { AGENT_ONLINE_WINDOW_MS, type MessageRow, ONLINE_WINDOW_MS, SYNC_OVERLAP_MS, SYNC_PAGE_BYTES, SYNC_PAGE_SIZE, one, toMessageDTO, unreadUrgentFrom } from './rows.js';
+import { AGENT_ONLINE_WINDOW_MS, type MessageRow, ONLINE_WINDOW_MS, SYNC_OVERLAP_MS, SYNC_PAGE_BYTES, SYNC_PAGE_SIZE, UNREAD_COUNT, one, toMessageDTO, unreadUrgentFrom } from './rows.js';
 import type { Helpers, KeyRefusal } from './helpers.js';
 
 export function messagesQueries(sql: Sql, { markRead, keyRefusal }: Helpers) {
@@ -92,9 +92,7 @@ export function messagesQueries(sql: Sql, { markRead, keyRefusal }: Helpers) {
       (
         await one(
           sql.query<{ total: number }>(
-            `SELECT COUNT(*)::int AS total FROM webchat.messages x
-             JOIN webchat.members m ON m.conversation_id = x.conversation_id
-             WHERE m.user_id = $1 AND NOT m.muted AND x.id > m.last_read_id AND x.sender_id IS DISTINCT FROM $1 AND x.kind NOT IN ('reaction', 'sync', 'events')`,
+            `SELECT COALESCE(SUM(${UNREAD_COUNT}), 0)::int AS total FROM webchat.members m WHERE m.user_id = $1 AND NOT m.muted`,
             [userId],
           ),
         )
@@ -163,6 +161,7 @@ export function messagesQueries(sql: Sql, { markRead, keyRefusal }: Helpers) {
              -- Which chats this user muted, so another device of theirs follows.
              (SELECT md5(COALESCE(string_agg(conversation_id::text, ',' ORDER BY conversation_id), '')) FROM mine WHERE muted) AS muted`,
           [userId, Date.now() - ONLINE_WINDOW_MS, Date.now(), Date.now() - AGENT_ONLINE_WINDOW_MS],
+          'stamp',
         ),
       );
       return row

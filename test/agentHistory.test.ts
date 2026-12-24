@@ -67,7 +67,7 @@ Object.assign(globalThis, {
 });
 
 const [clientCore, clientKeystore, clientKeyring, clientStore] = ['../client/src/chat/core.ts', '../client/src/e2ee/keystore.ts', '../client/src/e2ee/keyring.ts', '../client/src/store.ts'];
-const { loadRest, sessionExpired, startChat, syncNow } = await import(clientCore);
+const { loadChat, loadFirst, loadRest, seen, sessionExpired, startChat, syncNow } = await import(clientCore);
 const { keystore } = await import(clientKeystore);
 const { keyring } = await import(clientKeyring);
 const { store } = await import(clientStore);
@@ -108,6 +108,9 @@ let withAgent = true;
 let failAt = Infinity;
 let pages: string[] = [];
 let hold: Promise<void> | null = null;
+let changes: object = {};
+let answerStart: () => Promise<Response> | Response;
+let arriving: MessageDTO[] = [];
 
 const world = () => ({
   users: [person(ME, mySecrets.publicKeys), person(AGENT, agentSecrets.publicKeys, ME), person(BO, null)],
@@ -115,12 +118,14 @@ const world = () => ({
   conversations: [...(withAgent ? [chat(CHAT, AGENT, { keyId: 'k1', myKey })] : []), chat(PEOPLE, BO)],
   docs: [],
   cursor: 0,
+  ...changes,
 });
+const answered = () => Response.json({ me: person(ME, mySecrets.publicKeys), stamp: 's', urgent: [], ...world() });
 
 globalThis.fetch = async (input, init) => {
   const url = new URL(String(input), 'http://localhost');
-  if (url.pathname === '/api/bootstrap') return Response.json({ ...world(), me: person(ME, mySecrets.publicKeys), stamp: 's', urgent: [] });
-  if (url.pathname === '/api/sync') return Response.json({ ...world(), changed: true, stamp: 's', messages: [], more: false });
+  if (url.pathname === '/api/bootstrap') return answerStart();
+  if (url.pathname === '/api/sync') return Response.json({ ...world(), changed: true, stamp: 's', messages: arriving, more: false });
   if (url.pathname === '/api/github') return Response.json({ account: null, events: [] });
   if (url.pathname === `/api/conversations/${PEOPLE}/messages`) return Response.json([]);
   if (url.pathname !== `/api/conversations/${CHAT}/messages`) return init?.method === 'GET' ? Response.json({}) : new Response(null, { status: 204 });
@@ -141,6 +146,18 @@ async function openTab() {
     });
   });
 }
+async function reset() {
+  [withAgent, failAt, failing, hold, changes, arriving, answerStart] = [true, Infinity, [], null, {}, [], answered];
+  await keyring.adopt(ME, mySecrets);
+}
+const until = async (done: () => unknown) => {
+  while (!done()) await new Promise((resolve) => setImmediate(resolve));
+};
+function gate() {
+  let open!: () => void;
+  const opened = new Promise<void>((resolve) => (open = resolve));
+  return { opened, open };
+}
 const shown = (): Array<{ id: number; text: string }> => (store.get().messages[CHAT] ?? []).map((m: { id: number; text: string }) => ({ id: m.id, text: m.text }));
 const texts = (rows: MessageDTO[]) => rows.map((m) => ({ id: m.id, text: `Secret ${m.id}` }));
 const savedKeys = () => [...disk.keys()].filter((key) => key.startsWith('history:'));
@@ -149,8 +166,7 @@ const ids = (from: number, to: number) => Array.from({ length: to - from + 1 }, 
 
 describe("The device's copy of an agent chat, in client/src/chat/core.ts (D-267)", () => {
   beforeEach(async () => {
-    [withAgent, failAt, failing, hold] = [true, Infinity, [], null];
-    await keyring.adopt(ME, mySecrets);
+    await reset();
     server = written.slice(0, 900);
   });
   afterEach(() => sessionExpired());
@@ -333,5 +349,204 @@ describe("The device's copy of an agent chat, in client/src/chat/core.ts (D-267)
     assert.deepEqual(pages, ['?before=951&long=1']);
     assert.equal(store.get().historyComplete[CHAT], true);
     assert.deepEqual(shown(), texts(server));
+  });
+});
+
+describe("The device's copy of the chat list, in client/src/chat/core.ts (D-273)", () => {
+  const listed = () => Object.keys(store.get().conversations).map(Number);
+  const withNew = (id: number, fields = {}) => ({ conversations: [chat(CHAT, AGENT, { keyId: 'k1', myKey, lastMessage: written[id - 1], unread: 1, ...fields }), chat(PEOPLE, BO), chat(32, BO)], cursor: id });
+  const held = () => {
+    const { opened, open } = gate();
+    answerStart = () => opened.then(answered);
+    return open;
+  };
+
+  beforeEach(async () => {
+    await reset();
+    server = written.slice(0, 100);
+    await openTab();
+  });
+  afterEach(() => sessionExpired());
+
+  test('a launch shows it before the server answers, and then what the server has', async () => {
+    changes = withNew(101);
+    const release = held();
+    assert.deepEqual(await startChat(noop), { status: 'ready' });
+    assert.deepEqual(listed(), [CHAT, PEOPLE]);
+    release();
+    await until(() => store.get().conversations[32]);
+    assert.equal(store.get().conversations[CHAT].lastMessage.text, 'Secret 101');
+  });
+
+  test('a launch with no network shows it, and once the server answers the page catches up and loads its chats', async () => {
+    answerStart = () => Promise.reject(new TypeError('Failed to fetch'));
+    pages = [];
+    assert.deepEqual(await startChat(noop), { status: 'ready' });
+    await until(() => !store.get().connected);
+    assert.deepEqual([listed(), pages], [[CHAT, PEOPLE], []]);
+    [changes, answerStart] = [withNew(100), answered];
+    await syncNow();
+    await until(() => store.get().historyComplete[PEOPLE]);
+    assert.equal(store.get().connected, true);
+    assert.deepEqual(listed(), [CHAT, PEOPLE, 32]);
+    assert.deepEqual(shown(), texts(server));
+  });
+
+  test('of what came while the page was closed only an urgent message alerts, and a later message alerts as always', async () => {
+    const urgent = await (async () => {
+      const meta = { conversationId: CHAT, senderId: AGENT, urgent: true, clientId: 'now' };
+      return { ...meta, id: 99, kind: 'message', body: '', createdAt: START, envelope: await encryptMessage(chatKey, 'k1', agent.signPrivate, meta, 'Come now') };
+    })();
+    changes = { ...withNew(100), urgent: [urgent] };
+    await startChat(noop);
+    await until(() => store.get().urgent.length);
+    assert.deepEqual([store.get().urgent.map((m: MessageDTO) => m.id), store.get().toasts], [[99], []]);
+    [changes, arriving] = [withNew(101), [written[99]!, written[100]!]];
+    await syncNow();
+    await until(() => store.get().toasts.length);
+    assert.deepEqual(store.get().toasts.map((t: { body: string }) => t.body), ['Secret 101']);
+  });
+
+  test('a chat opened before the server answered also gets the message that came in between', async () => {
+    changes = withNew(101);
+    const release = held();
+    await startChat(noop);
+    pages = [];
+    const opening = loadFirst(CHAT);
+    await until(() => pages.length);
+    server = written.slice(0, 101);
+    release();
+    await opening;
+    assert.equal(shown().at(-1)?.id, 101);
+  });
+
+  test('it follows what changes while the page is open, at most every two seconds', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    await openTab();
+    t.mock.timers.tick(2000);
+    const saves = t.mock.method(keystore, 'setStart');
+    for (const id of [98, 99, 100]) {
+      changes = withNew(id);
+      void syncNow();
+      await until(() => store.get().conversations[CHAT].lastMessage?.id === id);
+    }
+    assert.equal(saves.mock.callCount(), 0);
+    t.mock.timers.tick(2000);
+    assert.equal(saves.mock.callCount(), 1);
+    assert.deepEqual(saves.mock.calls[0]!.arguments[0].conversations, world().conversations);
+  });
+
+  test('in the desktop app what came since the page before this one still alerts (D-234)', async () => {
+    Object.assign(globalThis, { webchatDesktop: { kept: JSON.stringify({ userId: ME, cursor: 99, seen: [100] }) } });
+    const desktop = await import(`${clientCore}?desktop`);
+    delete (globalThis as { webchatDesktop?: object }).webchatDesktop;
+    [changes, arriving] = [withNew(101), [written[99]!, written[100]!]];
+    await desktop.startChat(noop);
+    await until(() => store.get().toasts.length);
+    assert.deepEqual(store.get().toasts.map((t: { body: string }) => t.body), ['Secret 101']);
+    await desktop.sessionExpired();
+  });
+
+  test('a session that ended leads to the sign-in form and removes it', async () => {
+    for (const ended of [() => new Response(null, { status: 204 }), () => Response.json({ ...world(), me: person(BO, null), stamp: 's', urgent: [] })]) {
+      await keyring.adopt(ME, mySecrets);
+      answerStart = answered;
+      await openTab();
+      answerStart = ended;
+      let form = false;
+      assert.deepEqual(await startChat(() => (form = true)), { status: 'ready' });
+      await until(() => form);
+      assert.deepEqual([disk.has('start'), listed()], [false, []]);
+    }
+  });
+
+  test('it is sealed as the server sent it, belongs to one account, and no write brings it back after the sign-out', async () => {
+    changes = withNew(100);
+    await openTab();
+    await keystore.getIdentity();
+    const start = disk.get('start') as { me: object; conversations: object[] };
+    assert.deepEqual(start.conversations, world().conversations);
+    assert.doesNotMatch(JSON.stringify(start), /Secret/);
+
+    disk.set('start', { ...start, me: person(BO, null) });
+    held();
+    const race = await Promise.race([startChat(noop), new Promise((resolve) => setTimeout(resolve, 20, 'waits for the server'))]);
+    assert.equal(race, 'waits for the server');
+
+    await sessionExpired();
+    await keystore.setStart(start);
+    assert.equal(disk.has('start'), false);
+  });
+});
+
+describe("The device's copy of a chat with people, in client/src/chat/core.ts (D-273)", () => {
+  const users = [person(ME, mySecrets.publicKeys), person(AGENT, agentSecrets.publicKeys), person(BO, null)];
+  const at = (id: number, fields = {}) => ({ users, cursor: id, conversations: [chat(CHAT, AGENT, { keyId: 'k1', myKey, lastMessage: written[id - 1], updatedAt: 1, ...fields }), chat(PEOPLE, BO)] });
+  const shownIds = () => shown().map((m) => m.id);
+
+  beforeEach(async () => {
+    await reset();
+    changes = at(100);
+    server = written.slice(0, 100);
+    await openTab();
+  });
+  afterEach(() => sessionExpired());
+
+  test('opening it shows its newest page at once, unread until the server answers, then the messages since', async () => {
+    [server, changes] = [written.slice(0, 103), at(103, { unread: 3 })];
+    const { opened, open } = gate();
+    hold = opened;
+    await startChat(noop);
+    const opening = loadChat(CHAT);
+    await until(() => shown().length);
+    assert.deepEqual(shown(), texts(written.slice(50, 100)));
+    await until(() => store.get().conversations[CHAT].unread === 3);
+    open();
+    await opening;
+    assert.deepEqual(shownIds(), ids(54, 103));
+  });
+
+  test('after more than a page of new messages only the page of the server stays, so no gap shows', async () => {
+    [server, changes] = [written.slice(0, 300), at(300)];
+    await startChat(noop);
+    await loadChat(CHAT);
+    assert.deepEqual(shownIds(), ids(251, 300));
+  });
+
+  test('with no network it shows the page without an error, and catches up once the server answers', async () => {
+    answerStart = () => Promise.reject(new TypeError('Failed to fetch'));
+    [failAt, server] = [0, written.slice(0, 103)];
+    await startChat(noop);
+    store.set((s: object) => ({ ...s, activeId: CHAT }));
+    await loadChat(CHAT);
+    await until(() => !store.get().connected);
+    assert.deepEqual([shownIds(), store.get().toasts], [ids(51, 100), []]);
+    [failAt, answerStart, changes] = [Infinity, answered, at(103)];
+    await syncNow();
+    await until(() => shown().at(-1)?.id === 103);
+    assert.deepEqual(shownIds(), ids(54, 103));
+  });
+
+  test('a message that did arrive is not called unsent because the saved page lacks it', async () => {
+    await keystore.setUnsent({ userId: ME, tabId: 'closed', conversationId: CHAT, clientId: 'c102', urgent: false, createdAt: START, content: { text: 'Secret 102' } });
+    [server, changes] = [written.slice(0, 102), at(102)];
+    const { opened, open } = gate();
+    hold = opened;
+    await startChat(noop);
+    const opening = loadChat(CHAT);
+    await until(() => shown().length);
+    setTimeout(open, 20);
+    await opening;
+    await until(() => ![...disk.keys()].some((key) => key.startsWith('unsent:')) || store.get().toasts.length);
+    assert.deepEqual(store.get().toasts, []);
+  });
+
+  test('it also holds, sealed, what was sent or arrived while the page was open', async () => {
+    seen.add(101);
+    [server, changes, arriving] = [written.slice(0, 102), at(102), written.slice(100, 102)];
+    await syncNow();
+    await until(() => shown().at(-1)?.id === 102);
+    assert.deepEqual(await saved(), ids(51, 102));
+    assert.doesNotMatch(JSON.stringify(savedKeys().map((key) => disk.get(key))), /Secret|"text"/);
   });
 });

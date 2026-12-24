@@ -189,6 +189,10 @@ export const AGENT_REPO_TTL_MS = 30 * 24 * 3600_000;
 export const CONVERSATION_ID_TTL_MS = 3600_000;
 export const URGENT_WAIT_MS = 3 * 24 * 3600_000;
 
+export const UNREAD_COUNT = `(SELECT COUNT(*)::int FROM webchat.messages x
+   WHERE x.conversation_id = m.conversation_id AND x.id > m.last_read_id AND x.sender_id IS DISTINCT FROM m.user_id
+     AND x.kind NOT IN ('reaction', 'sync', 'events'))`;
+
 export const unreadUrgentFrom = (now: string) =>
   `webchat.messages msg JOIN webchat.members m ON m.conversation_id = msg.conversation_id
    JOIN webchat.users u ON u.id = m.user_id AND u.agent_owner IS NULL

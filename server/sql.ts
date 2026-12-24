@@ -6,6 +6,7 @@ export interface Querier {
 }
 
 export interface Sql extends Querier {
+  query<T>(text: string, params?: unknown[], planName?: string): Promise<T[]>;
   transaction<T>(work: (tx: Querier) => Promise<T>): Promise<T>;
   close(): Promise<void>;
 }
@@ -37,8 +38,8 @@ export function connectPostgres({ connectionString, caCert }: PostgresOptions): 
 
   return {
     pool,
-    async query<T>(text: string, params?: unknown[]) {
-      return (await pool.query(text, params)).rows as T[];
+    async query<T>(text: string, params?: unknown[], planName?: string) {
+      return (await pool.query({ name: planName, text, values: params })).rows as T[];
     },
     async transaction<T>(work: (tx: Querier) => Promise<T>) {
       const client = await pool.connect();
