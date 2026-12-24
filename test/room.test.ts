@@ -240,11 +240,11 @@ describe('the room', () => {
     work = async (turn) => {
       left = turn.reminders!;
       turn.reminded!();
-      throw noForm('Claude stopped without an answer.', 'It adds.');
+      throw noForm('Claude stopped without an answer.', 'It adds. WebChat refused it.', 'It adds.');
     };
     await runner();
     const turn = room.bench.turn({ ...job(root), reminders: 1 }, { signal: new AbortController().signal, reminded: () => told++ });
-    await assert.rejects(turn, (e) => e instanceof NoForm && isDeepStrictEqual({ ...e, message: e.message }, { message: 'Claude stopped without an answer.', missing: 'came without the form that says how it ended', said: 'It adds.' }));
+    await assert.rejects(turn, (e) => e instanceof NoForm && isDeepStrictEqual({ ...e, message: e.message }, { message: 'Claude stopped without an answer.', missing: 'came without the form that says how it ended', said: 'It adds. WebChat refused it.', reply: 'It adds.' }));
     assert.deepEqual([left, told], [1, 1]);
     work = async () => {
       throw new Error('It died.');

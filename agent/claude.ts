@@ -8,7 +8,7 @@ import readline from 'node:readline';
 import { promisify } from 'node:util';
 import { LIMITS, type PermissionMode, type SessionAboutDTO, type SessionEventDTO, type TerminalSessionDTO } from '../shared/types.ts';
 import { EFFORT_NAME, MODEL_NAME, readQuestions, SESSION_ID } from '../shared/e2ee.ts';
-import { fits, NoForm, noForm, wrongForm } from './answer.ts';
+import { fits, NoForm, noForm, replyOf, wrongForm } from './answer.ts';
 import { APPROVE_TOOL, openApprover, TOOL_TIMEOUT_MS, type Call } from './approve.ts';
 import { CANCELLED, cutStep, diffOf, doingOf, isCredential, partialReply, olderThan, planLine, SANDBOX, secretDirs, shownPath, type Ask, type Harness, type Later, type Turn } from './harness.ts';
 import { line } from './plugin.ts';
@@ -85,9 +85,9 @@ export function claudeResult(line: string): Final | undefined {
     return undefined;
   }
   if (event?.type !== 'result') return undefined;
-  // Claude Code ends a turn that never filled in the form with this subtype, and no `result` text.
-  const formless = event.subtype === 'error_max_structured_output_retries';
-  return { text: String(event.result ?? ''), error: event.is_error === true && !formless, session: event.session_id, answer: event.structured_output, ...(event.origin?.kind === 'task-notification' && { unprompted: true as const }) };
+  // Claude Code 2.1.358 ends a turn whose form it refused five times with this subtype and no `result` text, and one that never filled in the form as a `success`.
+  const misfit = event.subtype === 'error_max_structured_output_retries';
+  return { text: String(event.result ?? ''), error: event.is_error === true && !misfit, session: event.session_id, answer: event.structured_output, ...(misfit && { misfit }), ...(event.origin?.kind === 'task-notification' && { unprompted: true as const }) };
 }
 
 export function claudeUsage(line: string) {
@@ -374,19 +374,20 @@ interface Live {
   child: ChildProcess;
   key: string;
   session: string;
-  turn?: { ask?: Turn['ask']; shot?: Turn['shot']; cwd: string; mode?: PermissionMode; line: (line: string) => void; fail: (error: Error) => void };
+  turn?: { ask?: Turn['ask']; shot?: Turn['shot']; cwd: string; mode?: PermissionMode; line: (line: string, said: string) => void; fail: (error: Error) => void };
   timer?: NodeJS.Timeout;
   approver?: Awaited<ReturnType<typeof openApprover>>;
   later?: (note: Later) => void;
   real: string;
   open: Map<string, SessionEventDTO>;
+  tries: string[][];
   model?: string;
   tasks?: boolean;
   unprompted?: { over: Promise<void>; done: () => void };
 }
 
-const laterOf = (result: Final): Later =>
-  result.error || !result.answer ? { kind: 'failed', why: result.text.trim().slice(0, 500) || 'Claude stopped without an answer.' } : { kind: 'answer', answer: result.answer };
+const laterOf = (result: Final, reply: string): Later =>
+  result.error || !result.answer ? { kind: 'failed', why: result.text.trim().slice(0, 500) || 'Claude stopped without an answer.', ...(!result.error && !result.misfit && { reply }) } : { kind: 'answer', answer: result.answer };
 
 const claudeHome = () => process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), '.claude');
 
@@ -515,12 +516,18 @@ export function claudeHarness(program: string, dataDir: string): Harness {
   function heard(live: Live, output: string) {
     if (output.includes('"subtype":"background_tasks_changed"')) live.tasks = !!claudeAbout(output)?.tasks?.length;
     if (output.includes('"subtype":"init"')) live.model = claudeAbout(output)?.model ?? live.model;
+    const words = claudeWords(output);
+    if (words) live.tries.at(-1)!.push(words);
+    // How Claude Code 2.1.358 itself reminds a turn that ends with no StructuredOutput call, once.
+    if (output.includes('"text":"[structured-output-enforce]')) live.tries.push([]);
     const result = claudeResult(output);
+    const said = result ? replyOf(live.tries) || result.text.trim() : '';
     if (result) {
+      live.tries = [[]];
       live.open.delete(WORDS);
       console.error(`webchat-usage ${JSON.stringify({ session: live.session, ...claudeUsage(output) })}`);
     }
-    if (live.turn && !result?.unprompted) return live.turn.line(output);
+    if (live.turn && !result?.unprompted) return live.turn.line(output, said);
     if (!live.later) return idle(live);
     if (!live.unprompted && !bySubagent(output) && (output.startsWith('{"type":"stream_event"') || output.startsWith('{"type":"assistant"'))) {
       let done!: () => void;
@@ -532,7 +539,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
     if (about) live.later({ kind: 'about', about });
     if (result) {
       if (!live.key) live.later({ kind: 'about', about: planNext });
-      live.later(laterOf(result));
+      live.later(laterOf(result, said));
       live.unprompted?.done();
       live.unprompted = undefined;
     }
@@ -547,7 +554,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
   }
 
   async function open(t: Turn, schema: Schema, key: string): Promise<Live> {
-    const live = { key, session: t.session, real: realpathSync(t.cwd), open: new Map() } as Live;
+    const live = { key, session: t.session, real: realpathSync(t.cwd), open: new Map(), tries: [[]] as string[][] } as Live;
     live.approver = t.ask
       ? await openApprover(approveDir, async (call) => {
           const turn = live.turn;
@@ -592,7 +599,6 @@ export function claudeHarness(program: string, dataDir: string): Harness {
       let shown = '';
       let thinking = false;
       let doing: string | undefined;
-      let words = '';
       const tell = (now: string) => now !== doing && t.about?.({ doing: (doing = now) });
       const dog = watchdog(IDLE_MS, t.quiet ?? new Quiet(), () => finish(new Error(`the agent printed nothing for ${IDLE_MS / 60_000} minutes.`)));
       const timedOut = () => t.signal.reason instanceof DOMException && t.signal.reason.name === 'TimeoutError';
@@ -628,7 +634,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
         cwd: t.cwd,
         mode: t.mode,
         fail: finish,
-        line(output) {
+        line(output, said) {
           dog.arm();
           if (!talking) {
             const checked = talkCheck(output);
@@ -645,7 +651,6 @@ export function claudeHarness(program: string, dataDir: string): Harness {
           if (claudeCompacted(output)) t.compacted?.();
           const about = t.about && claudeAbout(output, live.model);
           if (about) t.about!(about);
-          words = claudeWords(output) || words;
           const result = claudeResult(output);
           if (t.signal.aborted) {
             if (result) finish();
@@ -662,7 +667,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
           const problem = result.error || !result.answer ? undefined : fits(t.schema, result.answer);
           const message = result.text.trim().slice(0, 500) || 'Claude stopped without an answer.';
           if (result.error) finish(new Error(message));
-          else if (!result.answer) finish(noForm(message, result.text.trim() || words));
+          else if (!result.answer) finish(noForm(message, said, result.misfit ? '' : said));
           else if (problem) finish(wrongForm('Claude’s answer', problem, result.answer));
           else finish(undefined, result.answer);
         },

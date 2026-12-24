@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import pkg from '../package.json' with { type: 'json' };
 import { HARNESS_WARNING, type PermissionMode, type SessionAboutDTO, type SessionEventDTO } from '../shared/types.ts';
 import type { AcpAgent } from './acp-agents.ts';
-import { listenForAnswers, noForm } from './answer.ts';
+import { listenForAnswers, noForm, replyOf } from './answer.ts';
 import { strings } from './drafts.ts';
 import { CANCELLED, cutStep, diffOf, doingOf, isCredential, olderThan, planLine, REMINDERS, SANDBOX, secretDirs, shownPath, type Harness, type Turn } from './harness.ts';
 import { Peer, RpcError } from './rpc.ts';
@@ -223,7 +223,7 @@ interface Live {
   timer?: NodeJS.Timeout;
   closing?: Promise<void>;
   touch?: () => void;
-  turn?: { progress?: (sentence: string) => void; events?: Turn['events']; about?: Turn['about']; text?: Turn['text']; ask?: Turn['ask']; cwd: string; also: string[]; own?: boolean; done: boolean; last: string; said?: boolean; writing?: { message?: string; thinking: boolean; text: string }; open: Map<string, SessionEventDTO>; doing?: string; denied?: string; fail?: (error: Error) => void };
+  turn?: { progress?: (sentence: string) => void; events?: Turn['events']; about?: Turn['about']; text?: Turn['text']; ask?: Turn['ask']; cwd: string; also: string[]; own?: boolean; done: boolean; tries: string[][]; said?: boolean; writing?: { message?: string; thinking: boolean; text: string }; open: Map<string, SessionEventDTO>; doing?: string; denied?: string; fail?: (error: Error) => void };
   about: SessionAboutDTO;
   options?: ConfigOption[];
 }
@@ -365,7 +365,9 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     const thinking = update.sessionUpdate === 'agent_thought_chunk';
     const chunk = ((update.sessionUpdate === 'agent_message_chunk' || thinking) && !Array.isArray(update.content) && typeof update.content?.text === 'string' && update.content.text) || '';
     if (update.sessionUpdate === 'agent_message_chunk' && chunk) {
-      turn.last = turn.said ? chunk : turn.last + chunk;
+      const texts = turn.tries.at(-1)!;
+      if (turn.said) texts.push(chunk);
+      else texts[texts.length - 1] += chunk;
       turn.said = false;
     }
     if (update.sessionUpdate === 'tool_call') {
@@ -627,14 +629,15 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
         if (stop === 'end_turn' && remind()) {
           text = 'You ended your turn without calling submit_answer. Call it now with your answer.';
           turn.writing = undefined;
-          turn.said = true;
+          turn.tries.push(['']);
           continue;
         }
         if (stop === 'cancelled') throw new Error(CANCELLED);
-        const why = stop === 'end_turn' ? turn.last.trim().slice(-500) : `${name} stopped: ${stop}.`;
+        const said = replyOf(turn.tries);
+        const why = stop === 'end_turn' ? said.slice(-500) : `${name} stopped: ${stop}.`;
         const denied = turn.denied && `WebChat refused it: ${turn.denied}`;
         const message = [why || `${name} stopped without an answer.`, denied].filter(Boolean).join(' ');
-        throw stop === 'end_turn' ? noForm(message, [turn.last.trim(), denied].filter(Boolean).join('\n\n')) : new Error(message);
+        throw stop === 'end_turn' ? noForm(message, [said, denied].filter(Boolean).join('\n\n'), said) : new Error(message);
       }
     } finally {
       dog.stop();
@@ -702,7 +705,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
           lives.set(t.session, live);
         }
         holdLive(live, true);
-        const turn = (live.turn = { progress: t.progress, events: t.events, about: t.about, text: t.text, ask: t.ask, cwd: t.cwd, also: t.also ?? [], own: t.own, done: false, last: '', open: new Map() });
+        const turn = (live.turn = { progress: t.progress, events: t.events, about: t.about, text: t.text, ask: t.ask, cwd: t.cwd, also: t.also ?? [], own: t.own, done: false, tries: [['']], open: new Map() });
         try {
           await configure(live, t);
           t.about?.(live.about);

@@ -1870,7 +1870,7 @@ only about commands it judges dangerous, so a teammate's text can reach the owne
 
 ### D-135: ACP agents run from a shipped list, one process for each session
 
-Status: Accepted 2026-11-13 in #203 (R-069). Changed in #310: ACP agents take cards, as main runs them.
+Status: Accepted 2026-11-13 in #203 (R-069). Changed in #310: ACP agents take cards, as main runs them. Changed in #713: a chat takes its text too (D-269).
 
 One adapter runs any agent on `agent/acp-agents.ts`, the only source of an ACP command, so one not
 on it is never linked or run. An entry must name the args or environment that make the agent skip
@@ -1878,8 +1878,8 @@ the owner's settings and MCP servers, with a dated check; the list-shape test re
 unless the owner is warned instead (D-134). The agent starts at a session's first turn and keeps
 running for later turns, each a `session/prompt`. It ends 10 minutes after a turn, with its session
 and with the daemon; a later turn resumes it. It ends a turn through `submit_answer`, a tool of this
-program's `answer` subcommand, and WebChat checks the answer against the turn's schema. Its
-permission requests get the rulebook's answer once (`agent/rulebook.ts`), never `*_always`, and a
+program's `answer` subcommand, or in a chat with text (D-269), and WebChat checks the answer against
+the turn's schema. Its permission requests get the rulebook's answer once, never `*_always`, and a
 question is a no. An agent below its entry's minimum version is refused; otherwise it takes cards.
 
 Cost: an idle agent lives up to 10 minutes per session. Its sandbox, shell and network are its own,
@@ -2320,14 +2320,14 @@ fails in production, until the unit allows it.
 
 ### D-165: Every turn runs in its owner's own harness setup, with no sandbox of WebChat's
 
-Status: Accepted 2026-12-01 in #346, proposed in #332. It changes D-097, D-115, D-121, D-122, D-125, D-131, D-157 and D-162. Changed in #373: Antigravity's sandbox and refused file hold only on the restricted path. D-199 lets a card run pick its mode. Changed in #498: the restricted path is for a later version.
+Status: Accepted 2026-12-01 in #346, proposed in #332. It changes D-097, D-115, D-121, D-122, D-125, D-131, D-157 and D-162. Changed in #373: Antigravity's sandbox and refused file hold only on the restricted path. D-199 lets a card run pick its mode. Changed in #498: the restricted path is for a later version. Changed in #713: D-269.
 
 Every turn of every linked harness runs as its owner runs that harness in a terminal: a card run, a
 fix round and a conversation alike, with their settings, hooks, plugins, MCP servers and permission
 rules. A card run uses Auto. WebChat's sandbox, rulebook and restricted arguments stay in the code
 behind one switch, `SANDBOX.on`, which only the restricted tests turn on. The current version ships
-only own setup, and the restricted path waits for a later one. One thing stays: an ACP
-turn answers only through `submit_answer`. Antigravity runs as `agy acp`, without `--sandbox`, and
+only own setup, and the restricted path waits for a later one. One thing stays: an ACP turn answers
+only through `submit_answer`, but for D-269. Antigravity runs as `agy acp`, without `--sandbox`, and
 loads a folder's `.agents/mcp_config.json` as it does in a terminal. Why: the owner wants the agent
 to work like the harness itself, and T3 Code runs agents the same way. A chat that started
 restricted fails and asks for a new one, since its session sits in a scratch copy.
@@ -3946,3 +3946,19 @@ the questions as text, and its Allow makes Claude ask in its reply. Cost: a turn
 an answer, option previews are dropped, only own setup has the tool (D-165), and a question past
 about 1 KB pushes as "New message" (D-017). Instead of: asking only in the reply, which ends the
 turn and loses the choices, and one list of all questions, which filled a phone.
+
+### D-269: In its owner's chat, an agent's plain text is an answer
+
+Status: Accepted 2026-12-24 in #713 (K-167). It changes D-135 and D-165.
+
+When a turn in the owner's direct chat ends with no error and no form, its text is the reply, whole
+and with no options or drafts. That holds for a hand over's summary, which the owner edits first,
+and for a turn Claude Code starts on its own (D-248). ACP agents still get their two reminders, and
+Claude Code gives its own one. The text before the first reminder counts: real Claude Code, Hermes
+and Antigravity all wrote about the form after it. Of that, the reply is the longest text and the
+last one, since an answer can come before a sign-off or after a long remark. A wrong form still
+fails, also one Claude Code refused each time, since its text may be a remark. So do JSON written as
+text, no text, an error, and a mention, which every member would read. Why: the owner read "I could
+not answer." over a good answer. Cost: choices and drafts are lost then, and a remark can show with
+the answer. Instead of: the last text alone, which was the words about the form in all three turns
+we recorded.

@@ -315,23 +315,6 @@ permissions where each job allows it.
 Done when the rule files list both files, D-088 matches the code, and each job asks only for what it
 uses.
 
-### K-167: A good answer in a chat shows as "I could not answer"
-
-Status: Ready. Found on 2026-12-24 by reading the code. How often it happens is not measured.
-
-Why: an agent's reply in a conversation is one field of a form (`REPLY` in
-`agent/pluginSchemas.ts`). When the agent writes its answer as plain text, the turn fails. The owner
-reads "I could not answer." and at most 500 characters of the answer, and may start over.
-
-Scope: when a turn ends without an error and without a form, its text is the reply, in full, with no
-options or drafts. `NoForm` in `agent/answer.ts` holds that text since #708. ACP agents still get
-their reminders first, since only the form carries those. A turn Claude Code starts on its own
-(D-248) does the same. An empty text or a real error still fails. A mention still fails
-too, since every member of the chat would read text that was not written as the answer.
-
-Done when a test for Claude Code, Codex and an ACP agent shows the whole text as the answer, and one
-shows that an error still fails.
-
 ### K-163: Stop does nothing while Codex starts
 
 Status: Ready. Found on 2026-12-24 while comparing the harness adapters with T3 Code's. Measured
@@ -847,6 +830,20 @@ last days, and older ones when someone scrolls, with a `saved` note per bot repe
 find.
 
 Done when both panes open in under a second with 10,000 bot messages in the chat.
+
+### K-169: A run that paused by itself reminds its owner as if they had stopped it
+
+Status: Idea. Found on 2026-12-24 by reading the code, while building K-167 (#713).
+
+Why: since K-166 a card run also pauses by itself, when its form is still wrong after two reminders.
+`pause` in `agent/plugin.ts` marks both kinds `stopped: true`. So after a day `pollPulls` says "I am
+still stopped on K-7" for either, and the owner may look for a Stop they never pressed. The first
+message is right: it says why the run paused.
+
+Scope: that reminder, in its report and its note.
+
+Done when a test shows that a run that paused by itself says so after a day, and that one the owner
+stopped keeps its words.
 
 ## Open questions
 

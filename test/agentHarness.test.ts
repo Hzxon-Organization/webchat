@@ -123,8 +123,8 @@ test('answers through Codex app-server, one process for a session, and resumes i
       required: ['reply', 'drafts'],
       additionalProperties: false,
     });
-    await assert.rejects(withEnv({ FAKE_CODEX_ANSWER: 'It adds.\n\nAll of it.' }, () => turn(again, true, 'Again?')), { missing: 'came without the form that says how it ended', said: 'It adds.\n\nAll of it.' });
-    await assert.rejects(withEnv({ FAKE_CODEX_ANSWER: '{"note":"Adds."}' }, () => turn(again, true, 'Again?')), { missing: 'did not fit its form (the answer.reply: required)', said: 'Adds.' });
+    await assert.rejects(withEnv({ FAKE_CODEX_ANSWER: 'It adds.\n\nAll of it.' }, () => turn(again, true, 'Again?')), { missing: 'came without the form that says how it ended', said: 'It adds.\n\nAll of it.', reply: 'It adds.\n\nAll of it.' });
+    await assert.rejects(withEnv({ FAKE_CODEX_ANSWER: '{"note":"Adds."}' }, () => turn(again, true, 'Again?')), { missing: 'did not fit its form (the answer.reply: required)', said: 'Adds.', reply: undefined });
     await assert.rejects(withEnv({ FAKE_CODEX_FAIL: 'Usage limit reached.' }, () => turn(again, true, 'Again?')), (e: NoForm) => e.message === 'Usage limit reached.' && e.missing === undefined);
     const lost = codexHarness(program, dir);
     harnesses.push(lost);
@@ -296,9 +296,14 @@ test('asks through Claude Code\'s permission prompt tool, one process for a sess
     assert.notEqual(refusing.pid, later[0]!.pid);
     assert.deepEqual([refusing.args.includes('--permission-prompts'), refusing.args.includes('--mcp-config'), refusing.args.includes('--resume')], [true, false, true]);
     await assert.rejects(withEnv({ FAKE_CLAUDE_ANSWER: '{"outcome":"done"}' }, () => turn({ ask: undefined })), { message: 'Claude’s answer did not fit: the answer.note: required.', missing: 'did not fit its form (the answer.note: required)', said: '{"outcome":"done"}' });
-    await assert.rejects(withEnv({ FAKE_CLAUDE_ANSWER: 'null' }, () => turn({ resume: true, ask: undefined })), { message: 'Claude stopped without an answer.', said: 'Sums add up now.\n\nAll tests pass.' });
+    await assert.rejects(withEnv({ FAKE_CLAUDE_ANSWER: 'null', FAKE_CLAUDE_MISFIT: '1' }, () => turn({ resume: true, ask: undefined })), { message: 'Claude stopped without an answer.', said: 'Sums add up now.\n\nAll tests pass.', reply: '' }, 'what it said beside a form that was always wrong is no reply (K-167)');
     const [wrong, formless] = (await fs.readFile(log, 'utf8')).trim().split('\n').slice(-2).map((l) => JSON.parse(l) as { pid: number });
     assert.equal(formless!.pid, wrong!.pid, 'a wrong form keeps the session open for the reminder (K-166)');
+    const says = (...texts: Array<string | null>) => withEnv({ FAKE_CLAUDE_ANSWER: 'null', FAKE_CLAUDE_SAYS: JSON.stringify(texts) }, () => turn({ resume: true, ask: undefined }));
+    const answered = 'It starts at 1, so each sum is one too high.\n\nI wrote notes.txt.';
+    await assert.rejects(says('I read sum.js first.', ...answered.split('\n\n'), null, 'I already answered.'), { said: answered, reply: answered }, 'the text before Claude Code’s own reminder (K-167)');
+    await assert.rejects(says('It adds.'), { reply: 'It adds.' }, 'and nothing of the turn before it');
+    await assert.rejects(says(), { message: 'Claude stopped without an answer.', reply: '' });
     await assert.rejects(turn({ resume: true, ask: async () => Promise.reject(new Error('No answer came within 7 days.')) }), /^Error: No answer came within 7 days\.$/);
     await harness.end?.();
     assert.deepEqual(await fs.readdir(path.join(dir, 'laptop', 'approve')), [], 'no token file outlives its process');
@@ -409,6 +414,15 @@ test('a turn Claude Code starts on its own after the answer reaches the session,
     assert.deepEqual(await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Again."}' }, () => turn({ resume: true })), { reply: 'Again.' });
     const pids = (await fs.readFile(log, 'utf8')).trim().split('\n').map((l) => (JSON.parse(l) as { pid: number }).pid);
     assert.equal(pids[1], pids[0], 'the next turn goes on in the same process');
+
+    notes.length = 0;
+    await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Started."}', FAKE_CLAUDE_LATER: 'null', FAKE_CLAUDE_SAYS: '["The tests pass.",null,"I already said so."]' }, () => turn({ session: 's-plain' }));
+    await waitFor('its own turn ends with no form', () => notes.some((n) => n.kind === 'failed'));
+    assert.deepEqual(notes.at(-1), { kind: 'failed', why: 'I already said so.', reply: 'The tests pass.' }, 'its text goes along (K-167)');
+    notes.length = 0;
+    await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Started."}', FAKE_CLAUDE_LATER: 'null', FAKE_CLAUDE_MISFIT: '1' }, () => turn({ session: 's-misfit' }));
+    await waitFor('its own turn ends with a form that was always wrong', () => notes.some((n) => n.kind === 'failed'));
+    assert.deepEqual(notes.at(-1), { kind: 'failed', why: 'Claude stopped without an answer.' }, 'which is no reply');
 
     notes.length = 0;
     await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Watching."}', FAKE_CLAUDE_LATER: 'hold' }, () => turn({ session: 's-hold' }));

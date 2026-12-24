@@ -1164,6 +1164,7 @@ export default function serveTests(w: World) {
         };
         const slips: Array<[Record<string, string>, string]> = [
           [{ FAKE_CLAUDE_SLIP: 'null' }, 'came without the form that says how it ended'],
+          [{ FAKE_CLAUDE_SLIP: 'null', FAKE_CLAUDE_MISFIT: '1' }, 'came without the form that says how it ended'],
           [{ FAKE_CLAUDE_SLIP: '{"outcome":"done"}' }, 'did not fit its form (the answer.note: required)'],
           [{ FAKE_CLAUDE_SLIP: '{"outcome":"decision","note":"Rounding needs a rule."}' }, 'said "decision" but drafted no decision'],
           [{ FAKE_CLAUDE_SLIP: '{"outcome":"done","note":"Done."}', FAKE_CLAUDE_COMMIT: 'reminded' }, 'said "done" but left no new commits'],
@@ -1181,7 +1182,7 @@ export default function serveTests(w: World) {
         assert.deepEqual([slippedCheck.said.at(-1)!.run.kind, slippedCheck.turns.length], ['done', 3], 'the check is reminded too');
         assert.ok(slippedCheck.turns[1]!.input.includes('Change and commit nothing in this turn'), 'a reminded check still changes nothing');
         const pullsBefore = (await pullsNow()).length;
-        const mutedCheck = await slipK7({ FAKE_CLAUDE_CHECK: 'null' });
+        const mutedCheck = await slipK7({ FAKE_CLAUDE_CHECK: 'null', FAKE_CLAUDE_MISFIT: '1' });
         assert.deepEqual([mutedCheck.said.at(-1)!.text, mutedCheck.turns.length], ['I could not run K-7: Claude stopped without an answer.', 3], 'a check has no draft to keep, so it fails after two reminders');
         assert.equal((await pullsNow()).length, pullsBefore);
 
@@ -1205,7 +1206,7 @@ export default function serveTests(w: World) {
         assert.deepEqual((await reports(formless.id)).map((r) => r.run.kind), ['fixing', 'done'], 'work the pause pushed counts, with nothing left to commit');
         const finishedLog = await log(formless.pull.head);
         await w.alice.send(general, { text: 'Test it too', run: { kind: 'fix', request: formless.id, note: 'Test it too.', sentAt: Date.now() } });
-        await withEnv({ FAKE_CLAUDE_ANSWER: 'null' }, async () => (await checkIn()).handled);
+        await withEnv({ FAKE_CLAUDE_ANSWER: 'null', FAKE_CLAUDE_MISFIT: '1' }, async () => (await checkIn()).handled);
         assert.deepEqual((await reports(formless.id)).filter((r) => r.run.kind !== 'progress').map((r) => r.text), ['I am back on K-7: you asked for changes', 'I could not run K-7: Claude stopped without an answer.']);
         assert.deepEqual(await log(formless.pull.head), finishedLog, 'a fix round with no form pushes nothing, since no overlap check ran (D-128)');
         assert.equal((await pullsNow()).at(-1)!.closed, undefined, 'and the finished draft stays open');
