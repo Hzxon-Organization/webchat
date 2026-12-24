@@ -150,23 +150,6 @@ subscription.
 Done when a test shows the service worker refuses another origin, and docs/hosting.md says where the
 keys live.
 
-### K-145: D-088 and two workflows disagree with the code
-
-Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository.
-
-Why: a document that disagrees with the code misleads whoever reads it, and a job should hold only
-the permissions it uses. The audit found:
-
-- D-088 says a deleted account keeps "no keys". `removeAccount` in `server/db/helpers.ts` keeps its
-  public keys on purpose, so members still open what it wrapped and check what it signed.
-- `release-please.yml` sets `issues: write` and `pull-requests: write` for the whole workflow, and
-  its `agent` job, which has no `permissions` of its own, needs neither.
-- A run of `desktop.yml` by hand gets `contents: write`, though it uploads nothing to a release.
-
-Scope: fix D-088's wording, and narrow both workflows' permissions where each job allows it.
-
-Done when D-088 matches the code, and each job asks only for what it uses.
-
 ## Ideas
 
 ### R-093: A card run loads the team's context

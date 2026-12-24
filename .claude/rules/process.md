@@ -50,6 +50,7 @@ docs/decisions.md that explains it. The process itself is in AGENTS.md.
 - `npm test` runs three files at a time, so a test file shares no port, folder or service with another (D-270).
 - Every job runs on GitHub's runners, free for a public repository. Never run a pull request's code on the owner's machines (D-137, D-211).
 - A release job uploads through `scripts/release-upload.sh`, which tries four times and replaces a half-sent file, since one failed upload leaves that file out of the release.
+- A new job in `release-please.yml` names each permission it uses, since the workflow gives none. `desktop.yml` names none: the release's call passes it `contents: write`, and a lower one there would stop the upload (D-282).
 - Below 1.0.0, `fix` and `feat` bump the patch, and only `!` or `BREAKING CHANGE:` bumps the minor (D-055).
 - Release Please acts with the queue App's token from the `queue` environment, so its pull request runs the checks the queue requires (D-055).
 - Release Please creates a draft release with its tag; the `publish` job makes it public once every upload job ends. A new upload job goes in its `needs` (D-209).
