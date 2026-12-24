@@ -3627,11 +3627,12 @@ an older one goes. Instead of: a counter on the server, which would see when eac
 
 ### D-247: The agents sidebar lists Done first, with waiting sessions at its top, and folds each group
 
-Status: Accepted 2026-12-20 in #613, for R-6, and changed in #638, for R-10. It supersedes D-219's order.
+Status: Accepted 2026-12-20 in #613, for R-6. Changed in #638 (R-10) and in #712: a paused run waits (K-168). It supersedes D-219's order.
 
 The Coding agents sidebar shows every session of every team and folder project, in Done, Working,
 then Settled. Done opens with the sessions that wait for the owner, with the warning icon and their
-state label, then answers, drafts, failures and stops. `threadGroup` in `client/src/agents.ts` still
+state label, then answers, drafts and failures. A paused run waits too, whether it paused by itself
+or the owner stopped it (D-136), and both say Paused. `threadGroup` in `client/src/agents.ts` still
 returns `waiting` apart; only `AgentsView` joins it to Done. Each group folds into one line with its
 name and count: Done counts every session in it. Done and Working start open, Settled closed, and
 the browser keeps each choice in `localStorage` as `webchat.agentsFold.<group>`. A search shows every

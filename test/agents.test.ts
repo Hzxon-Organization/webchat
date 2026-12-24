@@ -247,6 +247,10 @@ describe('Conversations with an agent in client/src/agents.ts (D-102, D-103)', (
     assert.equal(group(...unanswered), 'working');
     assert.equal(group(...unanswered, note(ME, 'r1')), 'settled', 'a run whose agent never answers');
     assert.equal(group(...unanswered, run(AGENT, 'ended')), 'settled', 'the agent says it holds the run no more (K-162)');
+    const paused = [request, run(AGENT, 'paused')];
+    const stopped = [request, run(ME, 'cancel'), run(AGENT, 'paused')];
+    assert.deepEqual([group(...paused), group(...stopped)], ['waiting', 'waiting'], 'a run that paused by itself, and one its owner stopped (K-168)');
+    assert.deepEqual([group(...paused, note(ME, 'r1')), group(...stopped, note(ME, 'r1'))], ['settled', 'settled']);
   });
 
   test('a laptop that serves every folder takes a repository it has no folder of, and offers to clone it (R-036)', () => {
@@ -320,9 +324,9 @@ describe('Conversations with an agent in client/src/agents.ts (D-102, D-103)', (
 
 test("a session's group in the sidebar follows its state, and a merged pull request settles it (R-105)", () => {
   const groups = {
-    waiting: ['asking', 'waiting', 'planned'],
+    waiting: ['asking', 'waiting', 'planned', 'paused'],
     working: ['working'],
-    done: ['answered', 'draft', 'failed', 'unsent', 'unfinished', 'paused'],
+    done: ['answered', 'draft', 'failed', 'unsent', 'unfinished'],
     settled: ['ended', 'done', 'stale'],
   };
   for (const [group, states] of Object.entries(groups)) for (const state of states) assert.equal(threadGroup({ state }, false), group, state);

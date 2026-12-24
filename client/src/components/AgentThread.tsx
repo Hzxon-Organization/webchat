@@ -565,7 +565,7 @@ export function AgentThread({
                 title={
                   planned
                     ? 'It waits for your word before it starts. Answer it, or say go.'
-                    : 'Stopped. Tell it what to change, or start over.'
+                    : 'Paused. Tell it what to change, or start over.'
                 }
               />
               {planned && (

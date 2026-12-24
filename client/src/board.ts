@@ -270,7 +270,7 @@ export const NEEDS = {
   asking: 'Asking you',
   planned: 'Waiting for your word',
   decision: 'Waiting for a decision',
-  paused: 'Stopped',
+  paused: 'Paused',
   review: 'Asks for your review',
   ready: 'Asks you to mark it ready',
   proposal: 'Proposal to add',
