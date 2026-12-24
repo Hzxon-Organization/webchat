@@ -3915,11 +3915,13 @@ Instead of: a chat between two agents, which needs a new kind of chat on the ser
 Status: Accepted 2026-12-24 in #701. Adds to D-120.
 
 When Claude Code calls `AskUserQuestion`, the permission question of D-120 also carries `questions`:
-one to four, each with two to four options, one pick or several. The page shows them as a form, in a
-session and in a card's run. The owner picks or writes their own words, the answers go back in the
-call's input, and the same turn goes on. Skip denies the call. Why: the owner saw raw JSON, and an
-Allow told Claude that nobody had answered. The format names no harness, so Codex and ACP agents can
-use it later. An older page shows the questions as text, and its Allow makes Claude ask in its reply.
-Cost: a turn can wait 7 days for an answer, option previews are dropped, only own setup has the tool
-(D-165), and a question past about 1 KB pushes as "New message" (D-017). Instead of: asking only in
-the reply, which ends the turn and loses the choices.
+one to four, each with two to four options, one pick or several. The page shows one at a time, in a
+session and in a card's run, with Back and Next, and the card takes at most half of a phone's
+visible height. Options that do not fit scroll under "More below", which the list's end covers. The
+owner picks or writes their own words, the answers go back in the call's input, and the same turn
+goes on. Skip denies the call. Why: the owner saw raw JSON, and an Allow told Claude that nobody had
+answered. The format names no harness, so Codex and ACP agents can use it later. An older page shows
+the questions as text, and its Allow makes Claude ask in its reply. Cost: a turn can wait 7 days for
+an answer, option previews are dropped, only own setup has the tool (D-165), and a question past
+about 1 KB pushes as "New message" (D-017). Instead of: asking only in the reply, which ends the
+turn and loses the choices, and one list of all questions, which filled a phone.

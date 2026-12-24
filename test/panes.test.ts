@@ -14,16 +14,18 @@ const sidebar = '../client/src/components/Sidebar.tsx';
 const harnessPicker = '../client/src/components/HarnessPicker.tsx';
 const agentBrief = '../client/src/components/AgentBrief.tsx';
 const sessionSteps = '../client/src/components/SessionSteps.tsx';
+const agentThread = '../client/src/components/AgentThread.tsx';
 const lazilyModule = '../client/src/lazily.tsx';
 const preactModule = '../client/src/preact.ts';
 const { store } = await import(clientStore);
-const { AgentAsks } = await import(agentAsks);
+const { AgentAsks, QuestionForm } = await import(agentAsks);
 const { Rail } = await import(sidebar);
 import { readEfforts } from '../shared/e2ee.ts';
 import { commandName } from '../shared/command.ts';
 const { modelName, offered, effortsOf, ModelPicker, visibleModels } = await import(harnessPicker);
 const { noSeat, seatsOf } = await import(agentBrief);
 const { SessionSteps } = await import(sessionSteps);
+const { Box } = await import(agentThread);
 const { lazily } = await import(lazilyModule);
 await import(preactModule);
 
@@ -66,6 +68,22 @@ describe("An agent's link or connect request in client/src/components/AgentAsks.
     store.set((s: object) => ({ ...s, messages: { 9: [request, { ...answer, id: 2 }] }, pending: {} }));
     assert.equal(renderToStaticMarkup(React.createElement(AgentAsks)), '', 'once the server has it');
   });
+});
+
+test('the form for an agent\'s questions shows one at a time, with Next until the last (D-267)', () => {
+  const options = [{ label: 'One', description: '' }, { label: 'Two', description: '' }];
+  const form = (...headers: string[]) => {
+    const questions = headers.map((header) => ({ header, question: `${header}?`, options }));
+    const html = renderToStaticMarkup(React.createElement(QuestionForm, { questions, days: 7, answered: false, isDisabled: false, onAnswer: () => undefined }));
+    return { title: /<b>([^<]*)/.exec(html)?.[1], asked: [...html.matchAll(/<p class="qtext">([^<]*)/g)].map((m) => m[1]), buttons: [...html.matchAll(/class="btn[^>]*>([^<]*)/g)].map((m) => m[1]) };
+  };
+  assert.deepEqual(form('Store', 'Pages'), { title: 'Store · 1 of 2', asked: ['Store?'], buttons: ['Skip', 'Next'] });
+  assert.deepEqual(form('Store'), { title: 'Store', asked: ['Store?'], buttons: ['Skip', 'Submit'] });
+});
+
+test("an agent's message box says Enter sends only while it can send", () => {
+  const box = (canSend: boolean) => /placeholder="([^"]*)"/.exec(renderToStaticMarkup(React.createElement(Box, { name: 'b', placeholder: 'Answer above', canSend, onSend: async () => undefined })))?.[1];
+  assert.deepEqual([box(true), box(false)], ['Answer above · Enter to send', 'Answer above']);
 });
 
 describe("The places' dots in client/src/components/Sidebar.tsx", () => {

@@ -180,7 +180,7 @@ export function Box(props: {
         ref={input}
         rows={1}
         value={text}
-        placeholder={withSendHint(placeholder)}
+        placeholder={canSend ? withSendHint(placeholder) : placeholder}
         enterKeyHint="enter"
         onChange={(e) => {
           edit(e.target.value);
