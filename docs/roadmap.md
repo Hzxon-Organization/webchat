@@ -174,24 +174,6 @@ without a checked envelope as not urgent. On the page, honour `urgent` only when
 Done when tests show that an urgent row without an envelope neither rings nor alerts, and an urgent
 GitHub card shows as a normal one.
 
-### K-139: Read-only access on GitHub links a repository, and the link is never checked again
-
-Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository.
-
-Why: `reachableRepos` in `server/githubApp.ts` grants every repository that
-`GET /user/installations/{id}/repositories` lists. GitHub lists every repository there that the
-person can read, and the code ignores each one's `permissions`. D-050 says only someone who can
-install the app can link. So a read-only member of an organization that installed the app can link
-one of its private repositories to their own team, whose members are outside the organization. They
-then see the repository's name, but no pull request their own GitHub account cannot read (D-264).
-The link stays after its maker loses access on GitHub. Only uninstalling the app, or taking the
-repository off it, ends it.
-
-Scope: keep only listed repositories whose `permissions` say `admin` or `maintain`. Either check
-links again, or say in docs/security.md that a link outlives its maker's access.
-
-Done when a read-only listing on the fake GitHub grants nothing, and a test proves it.
-
 ### K-140: A leaked database lets anyone push notifications that open any page
 
 Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository.
@@ -765,6 +747,26 @@ leaves something open never ends without it.
 
 Done when 60 runs of such a file, started as `npm test` starts one, all name the failing test, and
 the suite still ends on its own.
+
+### K-178: The repositories dialog says to install the app when the person lacks the access to link
+
+Status: Idea. Found on 2026-12-25 while fixing K-139 in #734, in a browser with a stand-in GitHub. What the dialog says is the owner's call.
+
+Why: only an admin or maintainer of a repository can link it (D-050). A team's owner who can only
+read or write to it, and manages no other repository the app is on, sees "First install the WebChat
+app on the repository on GitHub", even when a teammate already has. "Already installed? Choose a
+repository" sends them through GitHub and back to the same text, with no message. Someone who
+manages another repository gets a list that leaves this one out and does not say why. Collaborators
+on a personal account's repository always end here, since GitHub cannot make them more than that.
+
+Scope: `linkableRepos` in `server/githubApp.ts` sees the repositories it leaves out, and nothing
+passes that on. When it left some out, the dialog says that the app is installed, but that linking
+takes an admin or maintainer on GitHub. It names the two ways on: get that role, or hand the team to
+someone who has it (D-045). It keeps the install text for a person whose listing is empty.
+
+Done when a team's owner with only write access to a repository the app is on reads why they cannot
+link it and what to do, one whose listing is empty still reads to install the app, and a test shows
+both.
 
 ## Open questions
 
