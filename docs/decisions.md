@@ -4051,3 +4051,18 @@ terminal." A start that ended tells no details and stores no thread. Why: with a
 answered its start, the turn ran for good and Stop did nothing. Cost: a Codex that needs more than
 60 s to start now fails where it answered late. Instead of: a deadline on each request, which a new
 request could miss; Stop alone, which leaves a turn nobody watches running for good.
+
+### D-276: The files folder holds only what a row names
+
+Status: Accepted 2026-12-25 in #728, for K-135. It adds to D-123.
+
+The upload route writes a file only while its row exists. It checks before it reads the bytes and
+again after it writes them, and removes what it wrote when the row went in between. Each sweep also
+deletes a file in `FILES_DIR` that is named like a file id, has no row and was written more than 10
+minutes ago, the life of an upload address. Why: an address outlived the deletion of its file, chat
+or account, and the quotas and the sweep knew files only from their rows, so a member could fill the
+disk that Postgres shares, about 4.4 GB a month. Cost: each upload address lists the folder and asks
+the database for those ids. A server started on another database deletes the files that database
+does not name at its first sweep. A file whose row goes between the last check and the answer stays
+until the first sweep after 10 minutes. Instead of: the checks alone, which leave that file and any
+from before this fix forever; the sweep alone, which keeps a deleted file's bytes for 10 minutes.

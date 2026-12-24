@@ -52,6 +52,8 @@ export function filesQueries(sql: Sql, _helpers: Helpers) {
       });
     },
     getFile: (id: string) => one(sql.query<FileRow>('SELECT * FROM webchat.files WHERE id = $1', [id])),
+    knownFiles: async (ids: string[]) =>
+      (await sql.query<{ id: string }>('SELECT id FROM webchat.files WHERE id = ANY($1::text[])', [ids])).map((r) => r.id),
     markFileSent: async (id: string, conversationId: number, uploaderId: number) =>
       (
         await sql.query('UPDATE webchat.files SET sent = true WHERE id = $1 AND conversation_id = $2 AND uploader_id = $3 RETURNING id', [

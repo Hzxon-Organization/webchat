@@ -1,5 +1,6 @@
 import type { Router } from 'express';
 import { FILE_OVERHEAD, randomBytes, toBase64Url } from '../../shared/e2ee.js';
+import { UPLOAD_MS } from '../files.js';
 import { notifyNewMessage } from '../notify.js';
 import { LIMITS, type MessageKind, type UploadDTO } from '../../shared/types.js';
 import { HttpError, MAX_ID, base64url, chatKey, currentUser, envelope, inBackground, positiveInt } from './helpers.js';
@@ -84,7 +85,7 @@ export function messagesRoutes(router: Router, { db, push, files, config, sweepF
     if (refused === 'upload_limit') {
       throw new HttpError(429, 'This server took all the files it can this month.', 'upload_limit');
     }
-    const body: UploadDTO = { id, url: await files.uploadUrl(id, size, Date.now() + 10 * 60_000) };
+    const body: UploadDTO = { id, url: await files.uploadUrl(id, size, Date.now() + UPLOAD_MS) };
     res.status(201).json(body);
   });
 
