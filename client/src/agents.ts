@@ -40,7 +40,7 @@ export const THREAD_STATE: Record<Thread['state'], { label: string; tone: Tone }
   unfinished: { label: 'Couldn’t finish', tone: 'danger' },
   done: { label: 'Done', tone: 'muted' },
   stale: { label: 'No longer holds', tone: 'warn' },
-  paused: { label: 'Stopped', tone: 'warn' },
+  paused: { label: 'Paused', tone: 'warn' },
   planned: { label: 'Waiting for your word', tone: 'warn' },
   asking: { label: 'Asking you', tone: 'warn' },
 };
@@ -49,7 +49,7 @@ export function threadGroup(thread: Pick<Thread, 'state' | 'last' | 'settle'>, m
   const { state } = thread;
   const settled = thread.settle && thread.settle.at >= thread.last ? thread.settle.on : undefined;
   if (settled) return 'settled';
-  if (state === 'asking' || state === 'waiting' || state === 'planned') return 'waiting';
+  if (state === 'asking' || state === 'waiting' || state === 'planned' || state === 'paused') return 'waiting';
   if (settled === undefined && (merged || state === 'ended' || state === 'done' || state === 'stale')) return 'settled';
   return state === 'working' ? 'working' : 'done';
 }
