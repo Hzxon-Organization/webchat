@@ -212,7 +212,7 @@ export default function runTests(w: World) {
     await w.bot.sync();
   });
 
-  test("sends a run's screenshots to its owner through the socket, sealed, as photos in the run's thread (R-046)", { timeout: 30_000 }, async () => {
+  test("sends a run's images to its owner through the socket, sealed, as photos in the run's thread, and refuses any other file with a line that says why (R-046, R-129)", { timeout: 30_000 }, async () => {
     const root = await fs.realpath(await fs.mkdtemp(path.join(w.home, 'shots-')));
     const work = path.join(root, 'work');
     await fs.mkdir(work);
@@ -225,40 +225,65 @@ export default function runTests(w: World) {
     await fs.writeFile(path.join(root, 'outside.png'), png);
     await fs.writeFile(path.join(work, 'huge.png'), png);
     await fs.truncate(path.join(work, 'huge.png'), LIMITS.fileBytes + 1);
-    const shots: Array<[string, string]> = [['desktop.png', 'Desktop'], ['photo.png', 'A JPEG'], ['wide.png', 'Too wide'], ['huge.png', 'Too large'], [path.join(root, 'outside.png'), 'Outside']];
+    const keys = path.join(root, 'keys');
+    const away = path.resolve('/usr/away.png');
+    await fs.mkdir(keys);
+    await fs.writeFile(path.join(keys, 'secret.png'), png);
+    await fs.symlink(away, path.join(work, 'link.png'));
+    await fs.symlink(keys, path.join(work, 'link'));
+    const secret = 'That folder holds secrets the WebChat plugin keeps from the model.';
+    const shots: Array<[string, string]> = [
+      ['desktop.png', SHOT.sent],
+      [path.join(root, 'outside.png'), SHOT.sent],
+      ['photo.png', SHOT.type],
+      ['.', SHOT.type],
+      ['wide.png', SHOT.size],
+      ['huge.png', SHOT.size],
+      ['gone.png', SHOT.missing],
+      [away, SHOT.outside],
+      ['link.png', SHOT.outside],
+      [path.join(keys, 'secret.png'), secret],
+      ['link/secret.png', secret],
+    ];
     const harness = {
       name: 'Claude Code',
       asks: true,
       refusal: async () => undefined,
-      offers: () => ({ knobs: [] }),
+      offers: () => ({ knobs: ['own'] }),
       found: async () => ({}),
       apply: async () => undefined,
-      turn: async (t: Turn) => ({ replies: await Promise.all(shots.map(([file, caption]) => t.shot!(path.resolve(t.cwd, file), caption))) }),
+      turn: async (t: Turn) => {
+        const replies = [];
+        for (const [file] of shots) replies.push(await t.shot!(file, path.parse(file).name));
+        return { replies };
+      },
     } as unknown as Harness;
     const room = new Room({ version: pkg.version });
     const file = path.join(root, 'k.sock');
     await room.listen(file, {} as Parameters<Room['listen']>[1]);
-    const runner = await connectRunner({ file, bench: new LocalBench([harness], undefined, path.join(root, 'keys')), version: pkg.version });
+    const runner = await connectRunner({ file, bench: new LocalBench([harness], undefined, keys), version: pkg.version });
     try {
       const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: w.bot.id, key: await newChatKey(w.alice, [w.alice.id, w.bot.id]) })).id;
       await w.bot.sync();
       const permits = new Permits(w.bot, () => false);
       const schema = { type: 'object', properties: { replies: { type: 'array' } }, required: ['replies'] };
       const job = { harness: 'Claude Code', cwd: work, session: 'shots', resume: false, message: 'Check the page.', schema, schemas: [schema], setup: { claudeMd: false, skills: [], noAttribution: false } };
-      const { answer } = await room.bench.turn(job, { signal: new AbortController().signal, permit: () => permits.forTurn({ session: 'shots', chat: direct, thread: { request: 4242 } }) });
-      assert.deepEqual((answer as { replies: string[] }).replies, [SHOT.sent, SHOT.type, SHOT.size, SHOT.size, 'That path is outside the working folder.']);
+      for (const own of [undefined, true] as const) {
+        const { answer } = await room.bench.turn({ ...job, ...(own && { own }) }, { signal: new AbortController().signal, permit: () => permits.forTurn({ session: 'shots', chat: direct, thread: { request: 4242 } }) });
+        assert.deepEqual((answer as { replies: string[] }).replies, shots.map(([, reply]) => reply), own ? 'own setup' : 'restricted');
+      }
 
       const photos = (await w.alice.sync()).filter((m) => m.senderId === w.bot.id && m.content?.file);
-      assert.equal(photos.length, 1);
+      assert.deepEqual(photos.map((m) => m.content!.text), ['📷 desktop', '📷 outside', '📷 desktop', '📷 outside']);
       const { file: sent, run, text } = photos[0]!.content!;
-      assert.deepEqual([run, text, sent!.name, sent!.type, sent!.size, sent!.width, sent!.height], [{ kind: 'note', request: 4242 }, '📷 Screenshot: Desktop', 'screenshot.png', 'image/png', png.length, 1, 1]);
+      assert.deepEqual([run, text, sent!.name, sent!.type, sent!.size, sent!.width, sent!.height], [{ kind: 'note', request: 4242 }, '📷 desktop', 'image.png', 'image/png', png.length, 1, 1]);
       const { url } = await w.alice.request<{ url: string }>('GET', `/files/${sent!.id}`);
       const sealed = new Uint8Array(await (await fetch(new URL(url, w.baseUrl))).arrayBuffer());
       assert.deepEqual(Buffer.from(await decryptFile(sent!.key, sealed)), png);
       const stored = Buffer.concat(await Promise.all((await fs.readdir(path.join(w.home, 'files'))).map((f) => fs.readFile(path.join(w.home, 'files', f)))));
       assert.ok(!stored.includes(png.subarray(8, 24)), 'the store holds ciphertext');
       const rows = JSON.stringify([await w.instance.sql.query('SELECT * FROM webchat.files'), await w.instance.sql.query('SELECT * FROM webchat.messages WHERE id = $1', [photos[0]!.id])]);
-      for (const secret of ['screenshot.png', sent!.key, 'Desktop', 'IHDR']) assert.ok(!rows.includes(secret), secret);
+      for (const secret of ['image.png', sent!.key, 'desktop', 'IHDR']) assert.ok(!rows.includes(secret), secret);
     } finally {
       runner.close();
       room.close();

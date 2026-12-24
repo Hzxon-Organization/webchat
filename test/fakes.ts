@@ -47,13 +47,15 @@ for await (const text of lines) {
   const reminded = input.includes('does not count yet');
   let allowed = true;
   const calls = env('FAKE_CLAUDE_ASK') && !check && !reminded && args.includes('--mcp-config') ? JSON.parse(env('FAKE_CLAUDE_ASK').replaceAll('$CWD', process.cwd())) : [];
-  for (const call of calls) {
+  const webchat = async (name, given) => {
     const server = JSON.parse(fs.readFileSync(args[args.indexOf('--mcp-config') + 1], 'utf8')).mcpServers.webchat;
-    const body = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'approve', arguments: { tool_use_id: 'toolu_fake', ...call } } };
+    const body = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: given } };
     const res = await fetch(server.url, { method: 'POST', headers: { ...server.headers, 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify(body) });
     const sent = await res.text();
-    const data = sent.split('\\n').find((l) => l.startsWith('data: '));
-    const decision = data ? JSON.parse(JSON.parse(data.slice(6)).result.content[0].text) : { status: res.status };
+    return JSON.parse(sent.split('\\n').find((l) => l.startsWith('data: '))?.slice(6) ?? sent).result.content[0].text;
+  };
+  for (const call of calls) {
+    const decision = JSON.parse(await webchat('approve', { tool_use_id: 'toolu_fake', ...call }));
     fs.appendFileSync(process.env.FAKE_CLAUDE_ASKED, JSON.stringify({ call, decision }) + '\\n');
     if (decision.behavior !== 'allow') allowed = false;
   }
@@ -114,6 +116,13 @@ for await (const text of lines) {
       turns++;
       continue;
     }
+  }
+  // Claude Code 2.1.358 asks before an MCP tool that no rule names, and in Plan mode before each one (R-129).
+  for (const given of check ? [] : JSON.parse(env('FAKE_IMAGES') ?? '[]')) {
+    const tool = 'mcp__webchat__send_image';
+    const asks = !args.includes(tool) || args[args.indexOf('--permission-mode') + 1] === 'plan';
+    const decision = asks ? JSON.parse(await webchat('approve', { tool_use_id: 'toolu_fake', tool_name: tool, input: given })) : { behavior: 'allow' };
+    fs.appendFileSync(env('FAKE_IMAGES_LOG'), JSON.stringify(decision.behavior === 'allow' ? await webchat('send_image', given) : decision.message) + '\\n');
   }
   // A turn that starts a command in the background, as Claude Code 2.1.353 writes it (R-123).
   const later = env('FAKE_CLAUDE_LATER');

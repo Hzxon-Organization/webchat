@@ -1344,7 +1344,7 @@ export default function serveTests(w: World) {
           assert.equal((await post({ authorization: 'Bearer wrong' })).status, 401, 'a wrong token');
           assert.equal((await post({ authorization: server.headers.Authorization, origin: 'https://evil.example' })).status, 401, 'a page in a browser');
           const tools = (await (await post({ authorization: server.headers.Authorization })).json()) as { result: { tools: Array<{ name: string }> } };
-          assert.deepEqual(tools.result.tools.map((t) => t.name), process.platform === 'darwin' ? ['approve', 'dev_server', 'send_screenshot'] : ['approve']);
+          assert.deepEqual(tools.result.tools.map((t) => t.name), process.platform === 'darwin' ? ['approve', 'dev_server', 'send_image'] : ['approve', 'send_image']);
           assert.equal(!!(check!.mcp!.mcpServers as Record<string, unknown>).browser, process.platform === 'darwin');
 
           await unthrottle();

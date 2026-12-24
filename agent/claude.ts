@@ -9,8 +9,9 @@ import { promisify } from 'node:util';
 import { LIMITS, type PermissionMode, type SessionAboutDTO, type SessionEventDTO, type TerminalSessionDTO } from '../shared/types.ts';
 import { EFFORT_NAME, MODEL_NAME, readQuestions, SESSION_ID } from '../shared/e2ee.ts';
 import { fits, NoForm, noForm, replyOf, wrongForm } from './answer.ts';
-import { APPROVE_TOOL, openApprover, TOOL_TIMEOUT_MS, type Call } from './approve.ts';
+import { APPROVE_TOOL, openApprover, SEND_IMAGE, TOOL_TIMEOUT_MS, type Call } from './approve.ts';
 import { CANCELLED, cutStep, diffOf, doingOf, isCredential, partialReply, olderThan, planLine, SANDBOX, secretDirs, shownPath, type Ask, type Harness, type Later, type Turn } from './harness.ts';
+import { sendImage } from './permits.ts';
 import { line } from './plugin.ts';
 import { shellPaths, within } from './rulebook.ts';
 import { hold, IDLE_MS, keep, Quiet, watchdog, type Final } from './runner.ts';
@@ -53,7 +54,7 @@ export function claudeArgs({ settings, session, resume, schema, claudeMd, skills
     session,
   ];
   if (talk) return ['-p', '--input-format', 'stream-json', '--restricted', '--safe-mode', '--tools', '', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence', '--permission-prompts', 'none', ...tail];
-  const asking = mcp ? ['--mcp-config', mcp, '--permission-prompt-tool', APPROVE_TOOL, '--disallowedTools', APPROVE_TOOL] : ['--permission-prompts', 'none'];
+  const asking = mcp ? ['--mcp-config', mcp, '--permission-prompt-tool', APPROVE_TOOL, '--disallowedTools', APPROVE_TOOL, '--allowedTools', SEND_IMAGE] : ['--permission-prompts', 'none'];
   // Claude Code reads a folder in this setting, but takes skills, commands and agents only from a folder in --add-dir.
   const team = [...(context.files ? ['--settings', JSON.stringify({ permissions: { additionalDirectories: [context.files] } })] : []), ...(context.team ? ['--plugin-dir', context.team, '--add-dir', context.team] : [])];
   if (own) return ['-p', '--input-format', 'stream-json', '--chrome', ...(mode ? ['--permission-mode', mode] : []), ...also.flatMap((dir) => ['--add-dir', dir]), ...team, ...asking, ...tail];
@@ -571,10 +572,12 @@ export function claudeHarness(program: string, dataDir: string): Harness {
           // Claude Code leaves plan mode for as long as this process lives.
           live.key = '';
           return ask.auto ? { ...reply, setMode: 'auto' } : reply;
-        }, t.lab && {
-          start: (command) => (live.turn ? t.lab!.start(command, live.turn.cwd) : Promise.reject(new Error('No turn runs.'))),
-          ...(t.shot && { shot: (file: string, caption: string) => (live.turn?.shot ? live.turn.shot(path.resolve(live.turn.cwd, file), caption) : Promise.reject(new Error('No turn runs.'))) }),
-          server: t.lab.mcpServer(t.cwd),
+        }, {
+          image: (given) => sendImage(live.turn?.shot, given),
+          ...(t.lab && {
+            start: (command: string) => (live.turn ? t.lab!.start(command, live.turn.cwd) : Promise.reject(new Error('No turn runs.'))),
+            browser: t.lab.mcpServer(t.cwd),
+          }),
         })
       : undefined;
     const resume = t.resume === 'maybe' ? await kept(t.session) : t.resume;

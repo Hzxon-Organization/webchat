@@ -11,7 +11,7 @@ import { skillDescription } from '../shared/context.ts';
 import { secretDirs, type Ask, type Harness, type Later, type Reply, type Turn } from './harness.ts';
 import { sha256 } from './keep.ts';
 import { SHOT } from './permits.ts';
-import { judge } from './rulebook.ts';
+import { judge, OUTSIDE, real } from './rulebook.ts';
 import type { Quiet } from './runner.ts';
 
 const exec = promisify(execFile);
@@ -307,6 +307,25 @@ export class LocalBench implements Bench {
     return { instructions, skills: skills.length ? folder : undefined, applied: { claudeMd: !!instructions, skills, noAttribution: choice.noAttribution } };
   }
 
+  private sender(send: Permit['shot'], cwd: string, also: string[] = []): Turn['shot'] {
+    const rules = { folders: [cwd, ...also, os.tmpdir(), '/tmp'], secrets: secretDirs(this.dataDir), tools: [] };
+    return send && (async (file, caption) => {
+      try {
+        const found = real(path.resolve(cwd, file));
+        const verdict = judge({ kind: 'read', paths: [found] }, rules);
+        if (!verdict.allow) return verdict.why === OUTSIDE ? SHOT.outside : verdict.why;
+        const stat = await fs.stat(found);
+        if (!stat.isFile()) return SHOT.type;
+        if (stat.size > LIMITS.fileBytes) return SHOT.size;
+        const png = new Uint8Array(await fs.readFile(found));
+        // The file, or a folder on its way, can have become a link since the check.
+        return real(found) === found ? await send(png, caption) : SHOT.outside;
+      } catch (error) {
+        return (error as NodeJS.ErrnoException).code === 'ENOENT' ? SHOT.missing : SHOT.failed;
+      }
+    });
+  }
+
   async turn({ harness: name, cwd, also, context, session, resume, message, schema, schemas, setup: choice, own, talk, model: picked, effort: wanted, mode, reminders }: TurnJob, { signal, progress, events, about, compacted, reminded, text, later, permit }: Parameters<Bench['turn']>[1]) {
     const harness = this.harness(name);
     const model = picked && harness.offers().models?.includes(picked) ? picked : undefined;
@@ -321,7 +340,7 @@ export class LocalBench implements Bench {
       if (!harness.offers().knobs.includes('own')) throw new Error(`${name} cannot run in your own setup.`);
       const asked = permit?.();
       try {
-        const answer = await harness.turn({ ...common, ...(context && { context }), setup: {}, own, ...(mode && { mode }), ...(asked && { ask: asked.ask, quiet: asked.quiet }) });
+        const answer = await harness.turn({ ...common, ...(context && { context }), setup: {}, own, ...(mode && { mode }), ...(asked && { ask: asked.ask, quiet: asked.quiet, shot: this.sender(asked.shot, cwd, also) }) });
         return { answer, applied: { claudeMd: false, skills: [], noAttribution: false, own: [name] } };
       } finally {
         asked?.done();
@@ -337,21 +356,12 @@ export class LocalBench implements Bench {
       throw error;
     }));
     const ask = asked && (async (action: Ask): Promise<Reply> => {
-      const verdict = judge(action, { folders: roots, secrets: secretDirs(this.dataDir), tools: lab ? ['dev_server', 'send_screenshot'] : [], ports: lab?.ports });
+      const verdict = judge(action, { folders: roots, secrets: secretDirs(this.dataDir), tools: lab ? ['dev_server'] : [], ports: lab?.ports });
       if (!verdict.allow && !verdict.ask) return { allow: false, message: verdict.why };
       if (verdict.allow && action.kind === 'other') return { allow: true };
       return sandboxed && action.kind === 'execute' ? { allow: true } : asked.ask(action);
     });
-    const shot = asked && asked.shot && (async (file: string, caption: string) => {
-      const verdict = judge({ tool: 'send_screenshot', kind: 'read', paths: [file] }, { folders: roots, secrets: secretDirs(this.dataDir), tools: [] });
-      if (!verdict.allow) return verdict.why;
-      try {
-        if ((await fs.stat(file)).size > LIMITS.fileBytes) return SHOT.size;
-        return await asked.shot!(new Uint8Array(await fs.readFile(file)), caption);
-      } catch {
-        return SHOT.failed;
-      }
-    });
+    const shot = this.sender(asked?.shot, cwd, also);
     try {
       const answer = await harness.turn({ ...common, setup: { instructions, skills }, ask, quiet: asked?.quiet, ...(lab && { lab }), ...(shot && { shot }) });
       return { answer, applied };

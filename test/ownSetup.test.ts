@@ -42,6 +42,13 @@ test('only an own-setup Claude Code turn turns on Claude in Chrome (D-174)', () 
   assert.ok(!args({ own: true, talk: true }).includes('--chrome'), 'a talk-only turn has no tool');
 });
 
+test('a Claude Code turn that can ask its owner may send them an image with no question, and one that cannot has no such tool (R-129)', () => {
+  const args = (more: object) => claudeArgs({ settings: '/s.json', session: 's', resume: false, schema: {}, own: true, ...more });
+  const asking = args({ mcp: '/c/mcp.json', mode: 'auto' });
+  assert.equal(asking[asking.indexOf('--allowedTools') + 1], 'mcp__webchat__send_image');
+  assert.ok(!args({}).includes('--allowedTools'));
+});
+
 test('a project\'s other folders reach an own-setup Claude Code turn, one --add-dir each, and only the ACP agents with a flag for them (R-088, D-193)', () => {
   const args = claudeArgs({ settings: '/s.json', session: 's', resume: false, schema: {}, own: true, also: ['/a', '/b'] });
   assert.deepEqual(args.flatMap((arg, i) => (arg === '--add-dir' ? [args[i + 1]] : [])), ['/a', '/b']);

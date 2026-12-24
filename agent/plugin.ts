@@ -1007,11 +1007,14 @@ export class Plugin {
   private async ask(cwd: string, session: string, resume: Turn['resume'], message: string, schema: object, signal: AbortSignal, harness: HarnessInfo, who: Who, also: string[] = []) {
     const taken = 'taken' in who ? who.taken : undefined;
     const models = await this.bench.models(harness.name);
+    const from = 'taken' in who ? who.taken.conversation : who.chat;
+    const owners = this.ownerChat();
     const permit = who.asks
       ? () =>
           this.permits!.forTurn({
             session,
-            chat: this.ownerChat() ?? ('taken' in who ? who.taken.conversation : who.chat),
+            chat: owners ?? from,
+            elsewhere: from !== owners,
             thread: 'taken' in who ? { request: who.taken.message } : { to: who.to },
           })
       : undefined;
