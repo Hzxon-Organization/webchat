@@ -123,37 +123,8 @@
   color: var(--accent-strong);
 }
 
-@media (hover: hover) {
-  .pull:hover {
-    background: var(--hover);
-  }
-}
-
-.pull-icon {
-  flex: none;
-  margin-top: 1px;
-  color: var(--ok);
-}
-
-.pull-icon.is-draft {
-  color: var(--muted);
-}
-
-.pull-main {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-  gap: 3px;
-}
-
 .pull-title {
   font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.pull-meta {
-  color: var(--muted);
-  font-size: 0.8125rem;
   overflow-wrap: anywhere;
 }
 
@@ -164,51 +135,6 @@
   gap: 6px;
   margin-top: 3px;
   font-size: 0.75rem;
-}
-
-.tag-ok {
-  background: var(--ok-soft);
-  color: var(--ok);
-}
-
-.tag-danger {
-  background: var(--danger-soft);
-  color: var(--danger);
-}
-
-.tag-warn {
-  background: var(--warn-soft);
-  color: var(--warn);
-}
-
-.tag-muted {
-  background: var(--panel-2);
-  color: var(--muted);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-
-.tag-info {
-  background: var(--accent-soft);
-  color: var(--accent-strong);
-}
-
-.pull-size {
-  font-variant-numeric: tabular-nums;
-}
-
-.pull-add {
-  color: var(--ok);
-}
-
-.pull-del {
-  color: var(--danger);
-}
-
-.pull-comments {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  color: var(--muted);
 }
 
 .activity-dot {

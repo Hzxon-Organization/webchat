@@ -372,18 +372,18 @@ export const WAITS = 'Waiting for ';
 
 export type Lane = 'ready' | 'running' | 'review' | 'open' | 'done';
 
-export const GROUPS: Record<Column, Array<{ name: string; statuses: string[]; folded?: true; lane?: true; key?: Lane }>> = {
+const GROUPS: Record<Column, Array<{ statuses: string[]; key?: Lane }>> = {
   decisions: [
-    { name: 'Proposed', statuses: ['Proposed'] },
-    { name: 'Accepted', statuses: ['Accepted'] },
-    { name: 'Superseded', statuses: ['Superseded'], folded: true },
+    { statuses: ['Proposed'] },
+    { statuses: ['Accepted'] },
+    { statuses: ['Superseded'] },
   ],
   roadmap: [
-    { key: 'ready', name: 'Ready', statuses: ['Ready'], lane: true },
-    { key: 'running', name: 'Running', statuses: ['Running', WAITS], lane: true },
-    { key: 'review', name: 'In review', statuses: ['In review'], lane: true },
-    { key: 'open', name: 'Open', statuses: ['Idea', 'Open'] },
-    { key: 'done', name: 'Done', statuses: ['Done', 'Fixed', 'Dropped'], folded: true },
+    { key: 'ready', statuses: ['Ready'] },
+    { key: 'running', statuses: ['Running', WAITS] },
+    { key: 'review', statuses: ['In review'] },
+    { key: 'open', statuses: ['Idea', 'Open'] },
+    { key: 'done', statuses: ['Done', 'Fixed', 'Dropped'] },
   ],
 };
 

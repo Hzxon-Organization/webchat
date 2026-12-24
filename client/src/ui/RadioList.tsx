@@ -16,7 +16,7 @@ export function RadioList({ label, children, ...group }: Props) {
   );
 }
 
-export function RadioListItem({ value, label, description, disabled }: { value: string; label: string; description?: ReactNode; disabled?: boolean }) {
+export function RadioListItem({ value, label, description }: { value: string; label: string; description?: ReactNode }) {
   const group = useContext(RadioGroupContext);
   const id = useId();
   return (
@@ -27,7 +27,6 @@ export function RadioListItem({ value, label, description, disabled }: { value: 
         name={group.name}
         value={value}
         checked={group.value === value}
-        disabled={disabled}
         aria-labelledby={`${id}-l`}
         aria-describedby={description ? id : undefined}
         onChange={() => group.onChange(value)}

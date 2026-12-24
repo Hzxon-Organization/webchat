@@ -30,7 +30,6 @@ export interface UpdateState {
 export interface Config {
   server?: string;
   releases: string;
-  suffix: string;
 }
 
 export function compareReleases(a: string, b: string) {
