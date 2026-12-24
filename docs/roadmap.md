@@ -751,6 +751,20 @@ leaves something open never ends without it.
 Done when 60 runs of such a file, started as `npm test` starts one, all name the failing test, and
 the suite still ends on its own.
 
+### K-181: A chat test fails when the clock's digits spell its secret
+
+Status: Idea. Found on 2026-12-25 in a full `npm test` run of #736, and reproduced on main at 4158d62b.
+
+Why: "messages are stored and relayed only as ciphertext" in `test/chat.test.ts` sends a text with
+the code 4417, then checks that `4417` is nowhere in the stored rows. The rows hold times in
+milliseconds, so a run at 1798144170 seconds finds it there. The tests after it need what it sets
+up, so 28 fail and none names the cause. One time in about 1,400 holds the digits, and a CI run that
+meets one sends its pull request out of the merge queue.
+
+Scope: that test. Search for a text no number can hold, such as the sentence itself.
+
+Done when `test/chat.test.ts` passes with the clock set to 1798144170000.
+
 ## Open questions
 
 ### Q-2: One community per deployment?

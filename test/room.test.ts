@@ -399,6 +399,7 @@ describe('the room', () => {
         await room.bench.clone(dir, 'acme/app', base, 'origin/main');
         assert.equal(await git(dir, 'rev-parse', 'HEAD'), first);
         assert.deepEqual(await room.bench.checkout(dir), { exists: true, repo: 'acme/app' });
+        await assert.rejects(room.bench.clone(dir, 'other/app', base, 'origin/main'), { message: `${dir} holds something else. Move it away, then ask again.` });
         assert.deepEqual(await room.bench.folders([{ repo: 'ACME/app', dir }, { repo: 'acme/other', dir }]), [{ repo: 'acme/app', dir, origin: 'https://github.com/acme/app.git' }], 'only a folder asked about, under the name it was marked with');
 
         await fs.writeFile(path.join(source, 'two.txt'), 'two\n');
