@@ -12,8 +12,6 @@ on:
 jobs:
   build:
     continue-on-error: ${{ inputs.tag != '' }}
-    permissions:
-      contents: write
     strategy:
       fail-fast: false
       matrix:

@@ -23,12 +23,19 @@ export interface PostgresOptions {
 export function connectPostgres({ connectionString, caCert }: PostgresOptions): Sql & { pool: pg.Pool } {
   const url = new URL(connectionString);
   // The URL API keeps the brackets around an IPv6 address.
-  const plain = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) || url.searchParams.get('sslmode') === 'disable';
+  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  const sslmode = url.searchParams.get('sslmode') ?? '';
+  const plain = loopback ? !['require', 'verify-ca', 'verify-full'].includes(sslmode) : sslmode === 'disable';
+  const verified = !plain && (sslmode.startsWith('verify-') || Boolean(caCert));
+  if (!loopback && !verified) {
+    console.warn(`The connection to Postgres at ${url.host} is not verified, so someone in between could read and change the data. Set sslmode=verify-full in DATABASE_URL to check its certificate, and DATABASE_CA_CERT when no public CA signed it.`);
+  }
   // node-postgres reads sslmode from the URL and would override the ssl object below.
   url.searchParams.delete('sslmode');
   const pool = new pg.Pool({
     connectionString: url.toString(),
-    ssl: plain ? undefined : caCert ? { ca: caCert } : { rejectUnauthorized: false },
+    // Node checks the certificate against the public CAs when `ca` is undefined.
+    ssl: plain ? undefined : verified ? { ca: caCert } : { rejectUnauthorized: false },
     max: 3,
     idleTimeoutMillis: 10_000,
   });

@@ -33,7 +33,9 @@ export default function setupTests(w: World) {
     const updaterFile = process.platform === 'darwin' ? path.join(laptopHome, 'Library/LaunchAgents/webchat-agent-update.plist') : path.join(laptopHome, '.config/systemd/user/webchat-agent-update.timer');
     try {
       const code = newPairingCode();
-      const [paired] = await Promise.all([approve(w.alice, code, 'Laptop'), setup(`${w.baseUrl}#${code}`, options)]);
+      process.env.WEBCHAT_PAIRING = `${w.baseUrl}#${code}`;
+      const [paired] = await Promise.all([approve(w.alice, code, 'Laptop'), setup(undefined, options)]);
+      assert.equal(process.env.WEBCHAT_PAIRING, undefined, 'no harness inherits the code');
       assert.match(asked[0]!, /pair with .* you approve the agent in WebChat[\s\S]*login service[\s\S]*asks for no password and changes no security setting/);
       assert.match(asked[0]!, /\[x\] Claude Code 2\.1\.300, signed in\n {2}\[x\] Codex 0\.58\.0, signed in/, 'both are ticked: found and signed in');
       assert.ok(said.some((line) => /^ {2}ok {2,}GitHub CLI: signed in as alice, which the agent works as$/.test(line)), said.join('\n'));

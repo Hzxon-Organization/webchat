@@ -82,26 +82,6 @@ Done when, with two accounts that share a chat, one sending and the other receiv
 8. Deleting the chat deletes its stored files.
 9. docs/security.md and D-020 list what the server and the storage service see, and say that nobody scans files.
 
-### K-137: The install line shows the pairing code to other accounts on the machine
-
-Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository.
-
-Why: the Connect dialog's line is `curl … | sh -s -- '<address>#<code>'` (`installLine` in
-`client/src/components/AgentDialog.tsx`). The `sh` process keeps the code in its arguments while
-`agent/install.sh` downloads the program and its checksum, unpacks it and runs it. `ps` shows other
-accounts' arguments on macOS, and so does `/proc` on Linux. On a shared machine, such as a lab
-computer or a university server, another account reads the code and files its own half of the
-pairing first. The server keeps the first half (D-093), so the owner's dialog offers Approve for
-that account's keys. Once approved, it is their agent, with every chosen team's keys.
-`agent/index.ts` hides the code with `process.title` for this very reason, but only after the
-`exec`.
-
-Scope: pass the code in the environment, as the desktop app does with `WEBCHAT_PAIRING` (D-168), or
-have setup ask for it on `/dev/tty`. Setup and the dialog could also show a short fingerprint of the
-agent's keys before Approve.
-
-Done when the code appears in no process's arguments during install, and a test checks the line.
-
 ### K-138: An unsigned urgent flag still rings
 
 Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository.
@@ -142,76 +122,6 @@ subscription.
 
 Done when a test shows the service worker refuses another origin, and docs/hosting.md says where the
 keys live.
-
-### K-141: `sslmode=verify-full` is dropped, and a remote Postgres is not verified
-
-Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository.
-
-Why: `connectPostgres` in `server/sql.ts` deletes `sslmode` from `DATABASE_URL`. Without
-`DATABASE_CA_CERT`, it then connects to any other host with `rejectUnauthorized: false`. Someone who
-adds the standard `?sslmode=verify-full` gets an unverified connection without a word, even for a
-certificate from a public CA. Whoever sits between the app and the database can then read and change
-every row. The owner's server uses a local Postgres, which this does not touch.
-
-Scope: honour `require`, `verify-ca` and `verify-full` from the URL, and log a warning when a
-connection to another host is not verified. Whether to verify by default, with the system's CAs, is
-the owner's call.
-
-Done when a test shows that `verify-full` checks the certificate.
-
-### K-143: A failed clone can delete a folder the agent did not make
-
-Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository. A race, not
-run.
-
-Why: `clone` in `agent/plugin.ts` checks that the folder does not exist, then waits for the
-keyholder's fetch, which takes minutes for a large repository. Only then does `LocalBench.clone` in
-`agent/bench.ts` run `git init` in it, and on any error it removes the folder with
-`fs.rm(dir, { recursive: true, force: true })`. A folder made in between is taken over and then
-deleted with everything in it. The owner, their editor or a second clone can make it: `cloning` is
-keyed by `owner/name`, so clones of `a/x` and `b/x` into one parent run at once.
-
-Scope: make the folder with a plain `mkdir` just before `git init`, and remove only a folder this
-call made. Or clone into a temporary sibling folder and rename it into place.
-
-Done when a test that makes the folder during the fetch keeps the folder and its files.
-
-### K-145: D-088 and two workflows disagree with the code
-
-Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository.
-
-Why: a document that disagrees with the code misleads whoever reads it, and a job should hold only
-the permissions it uses. The audit found:
-
-- D-088 says a deleted account keeps "no keys". `removeAccount` in `server/db/helpers.ts` keeps its
-  public keys on purpose, so members still open what it wrapped and check what it signed.
-- `release-please.yml` sets `issues: write` and `pull-requests: write` for the whole workflow, and
-  its `agent` job, which has no `permissions` of its own, needs neither.
-- A run of `desktop.yml` by hand gets `contents: write`, though it uploads nothing to a release.
-
-Scope: fix D-088's wording, and narrow both workflows' permissions where each job allows it.
-
-Done when D-088 matches the code, and each job asks only for what it uses.
-
-### K-164: Codex's commands, searches, tools and thinking never show as steps
-
-Status: Ready. Found on 2026-12-24 while comparing the harness adapters with T3 Code's. Measured
-with a fake `codex` that sent one item of each kind: only the edit showed.
-
-Why: `note()` in `agent/codex.ts` makes steps only of `turn/plan/updated` and of `fileChange` items.
-Codex also reports `commandExecution`, `mcpToolCall`, `webSearch` and `reasoning` items, and the
-adapter drops them. It never sends `about.doing` either, so the working line does not name the
-command that runs, as it does for Claude Code and ACP agents (D-222). In own setup a command may run
-on the owner's machine without a question, and the session does not show it.
-
-Scope: map each item to the step kind Claude Code's steps use: a command with its output, a tool, a
-search and thinking. Send a command's step when it completes, and name it in `about.doing` from
-`item/started` until then. A turn starts and ends by sending `about.doing` empty. The item names
-were read from the schema that `codex app-server generate-json-schema` of Codex 0.179.0 writes;
-check the fields there, and with a real turn.
-
-Done when a test whose fake sends each item shows each step and the running command, and a real
-Codex turn that runs a command shows it with its output.
 
 ### K-165: Codex's questions from MCP servers are refused unseen
 
@@ -685,6 +595,24 @@ leaves something open never ends without it.
 Done when 60 runs of such a file, started as `npm test` starts one, all name the failing test, and
 the suite still ends on its own.
 
+### K-176: `host` and `ssl` in the query of `DATABASE_URL` get around the TLS choice
+
+Status: Idea. Found on 2026-12-25 while fixing K-141 in #740, with the real server on a local Postgres that has TLS on.
+
+Why: `connectPostgres` in `server/sql.ts` picks TLS from the host before the `?`, but node-postgres
+connects to a `host` in the query instead. `postgres://localhost/webchat?host=db.example.com` sends
+everything to that host in plain text, with no warning. An `ssl` in the query also replaces what
+`connectPostgres` chose. `?sslmode=verify-full&ssl=no-verify` checks no certificate and logs
+nothing, and `?ssl=true` checks it while the log says it does not. The owner's server names a Unix
+socket in `host`, which is right to stay plain.
+
+Scope: choose from the host that node-postgres connects to, and count a Unix socket as local. Let an
+`sslmode` win over `ssl`, as node-postgres does. The first makes a URL without `sslmode` use TLS
+where it does not today, which is the owner's call.
+
+Done when a test shows that a remote `host` in the query gets the same TLS and warning as one before
+the `?`, that `ssl` cannot undo `verify-full`, and that a Unix socket still connects.
+
 ### K-177: A toast cuts a refusal's reason after one line
 
 Status: Idea. Found on 2026-12-25 in the browser check of K-134 (#729).
@@ -755,6 +683,20 @@ near the screen. Cut a pull request's body and comments to a set length.
 Done when a doc of 100 such sections and a pull request of 50 such comments each show with no task
 longer than 200 ms.
 
+### K-181: A chat test fails when the clock's digits spell its secret
+
+Status: Idea. Found on 2026-12-25 in a full `npm test` run of #736, and reproduced on main at 4158d62b.
+
+Why: "messages are stored and relayed only as ciphertext" in `test/chat.test.ts` sends a text with
+the code 4417, then checks that `4417` is nowhere in the stored rows. The rows hold times in
+milliseconds, so a run at 1798144170 seconds finds it there. The tests after it need what it sets
+up, so 28 fail and none names the cause. One time in about 1,400 holds the digits, and a CI run that
+meets one sends its pull request out of the merge queue.
+
+Scope: that test. Search for a text no number can hold, such as the sentence itself.
+
+Done when `test/chat.test.ts` passes with the clock set to 1798144170000.
+
 ### K-183: The test of two clones at once saw the repository cloned twice
 
 Status: Idea. Found on 2026-12-25 in a full `npm test` on a laptop, while finishing K-136 (#730). Not
@@ -787,6 +729,23 @@ a `checkout` that finds the first clone's folder makes the failure go away.
 
 Done when the cause is written down with such a run, and the test passes 200 times in a row while the
 rest of the suite runs beside it.
+
+### K-184: A Codex session shows edits that were never made, and a subagent's words as its own
+
+Status: Idea. Found on 2026-12-25 while building K-164 (#739), and reproduced with the stand-in
+`codex` of `test/fakes.ts`. Neither was seen with a real Codex.
+
+Why: `note()` in `agent/codex.ts` leaves out two fields that Codex sends. A `fileChange` item ends
+with a `status`, and one that is `declined` or `failed` still shows "Edited sum.js" with its diff,
+even right after the owner denied it. And a subagent's items come on the same connection under their
+own `threadId`: its message shows as the text the session is writing, and its token count as the
+session's context. For Claude Code, only a subagent's commands, edits and tools show (D-248).
+
+Scope: an edit's step needs the status `completed`. The text, the last message and the context come
+only from the session's own thread.
+
+Done when a test whose fake ends an edit as `declined` and as `failed` shows neither, and one whose
+fake sends a subagent's message and token count shows neither.
 
 ## Open questions
 

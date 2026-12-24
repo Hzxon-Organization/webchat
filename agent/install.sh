@@ -38,4 +38,5 @@ case ":$PATH:" in
   *) echo "Add $dir to your PATH to type webchat-agent in a new terminal." ;;
 esac
 rm -rf "$tmp"
-exec "$dir/webchat-agent" setup "$@"
+export WEBCHAT_PAIRING="${1-}"
+exec "$dir/webchat-agent" setup
