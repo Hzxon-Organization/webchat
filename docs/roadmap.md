@@ -109,25 +109,6 @@ Done when tests show that a direct chat with a third member, or a channel with s
 team, neither gets a new key from a page nor opens one, and docs/security.md and D-020 say what is
 left.
 
-### K-135: A file deleted before its upload stays on disk, outside every quota
-
-Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository. Reproduced
-against the real server.
-
-Why: the upload `PUT` in `server/files.ts` checks only its signed address, which stays valid for 10
-minutes. It never checks the file's row. When the row goes first, through `DELETE /api/files/:id` or
-a chat's or account's deletion, the upload still writes its ciphertext. No quota counts it, and
-`sweepFiles` knows files only from their rows, so nothing removes it. A member can store about 4.4
-GB a month this way: ask for a kept 10 MB upload address, delete the file, then upload. On the
-owner's server, `FILES_DIR` shares its disk with Postgres, so a full disk stops the whole service.
-
-Scope: the `PUT` writes only while the row exists, checked before and after the write, and removes
-its file when the row is gone. `sweepFiles` also removes files in `FILES_DIR` that have no row and
-are older than an upload address.
-
-Done when a test deletes a file, uploads to its address, and finds nothing on disk after the next
-sweep.
-
 ### K-136: Crafted Markdown freezes the page
 
 Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository. Measured in

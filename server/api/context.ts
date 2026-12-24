@@ -30,6 +30,7 @@ export interface ApiDeps {
 export function createContext({ db, rings, push, bark, github, githubApp, land, files, config, inviteCode, kdfSalt }: ApiDeps) {
   async function sweepFiles() {
     if (!files) return;
+    await files.deleteOrphans();
     const ids = await db.sweepableFiles(Date.now());
     if (ids.length === 0) return;
     await files.delete(ids);
