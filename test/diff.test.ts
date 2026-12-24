@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { changeMarks, codeRows, patchRows } from '../client/src/diff.ts';
+import { changeMarks, codeRows, diff, patchRows } from '../client/src/diff.ts';
 
 const marks = (before: string, after: string) => {
   let open = '';
@@ -64,5 +64,24 @@ describe('codeRows in client/src/diff.ts (R-125)', () => {
       rows.map((r) => r && `${r.line ?? ''}${r.kind[0]}${r.text}`),
       ['sdiff --git a/x b/x', 's--- a/x', 's+++ b/x', '1ra', '1ab', null, 'sc'],
     );
+  });
+});
+
+describe('diff in client/src/diff.ts (K-136)', () => {
+  const shown = (a: string[], b: string[]) => diff(a, b).map((item) => `${{ same: ' ', added: '+', removed: '-' }[item.kind]}${item.text}`);
+
+  test('a text of 10,000 lines edited at both ends is compared at once, all between its ends as removed, then added', () => {
+    const lines = Array.from({ length: 10_000 }, (_, i) => `line ${i}`);
+    const started = performance.now();
+    const items = shown(['same', 'old top', ...lines, 'old end', 'same'], ['same', 'new top', ...lines, 'new end', 'same']);
+    const took = performance.now() - started;
+    assert.ok(took < 200, `took ${Math.round(took)} ms`);
+    assert.deepEqual([items.length, items[0], items[1], items[10_002], items[10_003], items[20_004], items[20_005]], [20_006, ' same', '-old top', '-old end', '+new top', '+new end', ' same']);
+  });
+
+  test('a shorter text still shows only the lines that changed', () => {
+    const lines = Array.from({ length: 900 }, (_, i) => `line ${i}`);
+    assert.deepEqual(shown(['old top', ...lines, 'old end'], ['new top', ...lines, 'new end']).filter((item) => item[0] !== ' '), ['+new top', '-old top', '+new end', '-old end']);
+    assert.deepEqual(shown(['a', 'b', 'c'], ['a', 'B', 'c', 'd']), [' a', '+B', '-b', ' c', '+d']);
   });
 });

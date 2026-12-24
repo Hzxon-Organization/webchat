@@ -1161,17 +1161,17 @@ server's, so a changed server could attach a report to another request, but coul
 
 ### D-088: A deleted account leaves every chat and keeps its row
 
-Status: Accepted 2026-11-05 in #94 (R-028).
+Status: Accepted 2026-11-05 in #94 (R-028). Changed in #735 (K-142): a sign-in or an approval it overtakes gains nothing.
 
-`DELETE /api/auth/account` deletes the signed-in account. The server treats it as leaving every
-group and channel at once (D-044, D-045): the person's member rows and wrapped keys go, and each
-chat needs a new key before anyone sends again. It refuses, with `owner`, while the person owns a
-project or group with other people in it. Chats with nobody else in them are deleted, direct chats
-too, with sessions and push, Bark and GitHub links. The `users` row stays, with `deleted_at` set,
-the display name "Deleted account", the username `deleted-<id>`, an empty password hash and no keys.
-A deleted id is "Person not found" when keying a chat. The answer clears the session cookie and the
-device cookie of D-080. Why: `messages.sender_id`, docs and revisions point at the row.  A hyphen is
-not allowed in usernames, so nobody can sign up as the stand-in.
+`DELETE /api/auth/account` deletes the signed-in account, as if it left every group and channel
+(D-044, D-045): its member rows and wrapped keys go, and each chat needs a new key. It refuses, with
+`owner`, while the person owns a project or group with others in it. Direct chats and chats with
+nobody else go, with sessions and push, Bark and GitHub links. The `users` row stays, with
+`deleted_at` set, the display name "Deleted account", the username `deleted-<id>`, an empty password
+hash and no keys. A deleted id is "Person not found" when keying a chat. The answer clears the
+session and device cookies (D-080). A sign-in can add a session after it, so a deleted account's
+session signs nobody in. Approving a pairing locks its owner's row, so no agent outlives them. Why:
+messages and docs point at the row. Usernames hold no hyphen, so nobody can take that one.
 
 Cost: a direct chat is deleted for the other person too. Deleting and signing up again on the same
 device sidesteps D-080; the invite code still gates it.
@@ -4067,3 +4067,19 @@ the database for those ids. A server started on another database deletes the fil
 does not name at its first sweep. A file whose row goes between the last check and the answer stays
 until the first sweep after 10 minutes. Instead of: the checks alone, which leave that file and any
 from before this fix forever; the sweep alone, which keeps a deleted file's bytes for 10 minutes.
+
+### D-278: Markdown and `diff` take time in proportion to the text
+
+Status: Accepted 2026-12-25 in #730.
+
+`Markdown` reads a table's rule cell by cell and wants one for each cell of the header. A text draws
+at most 10,000 table cells, and the rows past them show as typed. A code, bold, italic or struck span
+and a link's address end after 500 characters, a link's label holds no `[`, and at most 9 ticks open
+code. `diff` builds a table of at most 1,000,000 cells: past that, all between the first and the last
+change shows as removed, then added. Why: a doc section of 4,500 characters held a teammate's tab for
+10 seconds, the 65,536 a comment on a pull request may hold took Node 7 seconds, and `diff` took 600
+MB (K-136). Now the worst text of that length takes Node 41 ms. Cost: a longer span shows as typed,
+a rule with another number of cells makes no table, and a page of many such texts still adds up
+(K-180). Instead of: showing a whole text past a set length as typed, which a long pull request body
+would reach; a limit for each table, which many small tables pass; a `diff` in linear space, which
+still takes the time.
