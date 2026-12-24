@@ -11,10 +11,9 @@ type Props = {
   endContent?: ReactNode;
   container?: 'div' | 'section';
   onDismiss?: () => void;
-  dismissLabel?: string;
 };
 
-export function Banner({ status, title, description, icon, endContent, container: Tag = 'div', onDismiss, dismissLabel = 'Dismiss' }: Props) {
+export function Banner({ status, title, description, icon, endContent, container: Tag = 'div', onDismiss }: Props) {
   const mark = icon ?? (status === 'info' ? <InfoIcon width={18} height={18} /> : status === 'success' ? null : <AlertIcon width={18} height={18} />);
   return (
     <Tag className={`${styles.banner} ${styles[status]}`} role={status === 'error' ? 'alert' : 'status'}>
@@ -26,7 +25,7 @@ export function Banner({ status, title, description, icon, endContent, container
         </span>
       </span>
       {endContent}
-      {onDismiss && <IconButton variant="ghost" size="sm" label={dismissLabel} icon={<CloseIcon width={16} height={16} />} onClick={onDismiss} />}
+      {onDismiss && <IconButton variant="ghost" size="sm" label="Dismiss" icon={<CloseIcon width={16} height={16} />} onClick={onDismiss} />}
     </Tag>
   );
 }

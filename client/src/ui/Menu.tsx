@@ -28,7 +28,6 @@ type Props = {
   children: ReactNode;
   placement?: 'below' | 'below-end' | 'above' | 'end';
   width?: string;
-  maxHeight?: number;
 };
 
 const Close = createContext<() => void>(() => {});
@@ -37,7 +36,7 @@ const ITEMS = '[role^="menuitem"]';
 const GAP = 4;
 const EDGE = 8;
 
-export function Menu({ renderTrigger, children, placement = 'below', width, maxHeight = 400 }: Props) {
+export function Menu({ renderTrigger, children, placement = 'below', width }: Props) {
   const [open, setOpen] = useState<'first' | 'last' | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -116,7 +115,7 @@ export function Menu({ renderTrigger, children, placement = 'below', width, maxH
             id={id}
             role="menu"
             className={styles.menu}
-            style={{ width, maxHeight: `min(${maxHeight}px, calc(100dvh - ${2 * EDGE}px))` }}
+            style={{ width, maxHeight: `min(400px, calc(100dvh - ${2 * EDGE}px))` }}
             onKeyDown={onMenuKey}
           >
             <Close.Provider value={() => close(true)}>{children}</Close.Provider>

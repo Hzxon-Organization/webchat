@@ -15,14 +15,6 @@
   }
 
   .text {
-    display: grid;
-    gap: 2px;
     min-width: 0;
-  }
-
-  .description {
-    color: var(--muted);
-    font-size: 0.8125rem;
-    line-height: 1.4;
   }
 }

@@ -18,7 +18,6 @@ export interface Layout {
   updaterLabel: string;
   updaterUnit: string;
   updaterTimer: string;
-  updaterLog: string;
   git: string;
 }
 
@@ -37,7 +36,6 @@ export const layoutFor = (platform: 'darwin' | 'linux', suffix = ''): Layout =>
         updaterLabel: `com.webchat${suffix}.updater`,
         updaterUnit: `/Library/LaunchDaemons/com.webchat${suffix}.updater.plist`,
         updaterTimer: '',
-        updaterLog: `/Library/Logs/WebChat${suffix}/updater.log`,
         git: '/Library/Developer/CommandLineTools/usr/bin/git',
       }
     : {
@@ -53,7 +51,6 @@ export const layoutFor = (platform: 'darwin' | 'linux', suffix = ''): Layout =>
         updaterLabel: `webchat${suffix}-updater`,
         updaterUnit: `/etc/systemd/system/webchat${suffix}-updater.service`,
         updaterTimer: `/etc/systemd/system/webchat${suffix}-updater.timer`,
-        updaterLog: '',
         git: '/usr/bin/git',
       };
 

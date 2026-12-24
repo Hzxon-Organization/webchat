@@ -71,7 +71,6 @@ type Decision = 'once' | 'run' | 'deny' | 'stopped';
 type Answer = { decision: Decision; answers?: string[] };
 
 interface Pending {
-  session: string;
   chat: number;
   seen: string;
   at: number;
@@ -133,7 +132,7 @@ export class Permits {
         const cid = sent.clientId!;
         mine.add(cid);
         const seen = await permitHash(question);
-        const answer = quiet.during(new Promise<Answer>((resolve, reject) => this.pending.set(cid, { session, chat, seen, at: Date.now(), settle: (a) => (a instanceof Error ? reject(a) : resolve(a)) })));
+        const answer = quiet.during(new Promise<Answer>((resolve, reject) => this.pending.set(cid, { chat, seen, at: Date.now(), settle: (a) => (a instanceof Error ? reject(a) : resolve(a)) })));
         if (over) done();
         const { decision, answers } = await answer;
         if (questions && decision !== 'stopped') {

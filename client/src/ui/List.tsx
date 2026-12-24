@@ -41,10 +41,9 @@ type ItemProps = {
   target?: string;
   rel?: string;
   isSelected?: boolean;
-  disabled?: boolean;
 };
 
-export function ListItem({ label, description, startContent, endContent, onClick, href, target, rel, isSelected, disabled }: ItemProps) {
+export function ListItem({ label, description, startContent, endContent, onClick, href, target, rel, isSelected }: ItemProps) {
   const main = (
     <>
       {startContent && <span className={styles.start}>{startContent}</span>}
@@ -62,7 +61,7 @@ export function ListItem({ label, description, startContent, endContent, onClick
           href ? 'a' : 'button',
           href
             ? { className: `${cls} ${styles.action}`, href, target, rel }
-            : { type: 'button', className: `${cls} ${styles.action}`, onClick, disabled, 'aria-current': isSelected || undefined },
+            : { type: 'button', className: `${cls} ${styles.action}`, onClick, 'aria-current': isSelected || undefined },
           main,
         )
       ) : (

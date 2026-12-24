@@ -48,10 +48,6 @@
   font-size: 0.75rem;
 }
 
-.shield-verified {
-  color: var(--ok);
-}
-
 .messages {
   flex: 1;
   overflow-x: hidden;
