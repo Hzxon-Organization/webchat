@@ -15,6 +15,7 @@ const NO = {
   owner: 'Your owner said no. Do not try it again: do something else, or stop.',
   many: 'Your owner was asked too many times. Do not ask again: do something else, or stop.',
   long: 'That is too long for your owner to read whole. Do it in smaller steps.',
+  answer: 'Your owner gave no answer here. Go on without it, or ask in your reply if you need it.',
 };
 
 const SHOTS = 12;
@@ -46,12 +47,14 @@ const WORDS: Record<What, string> = { run: 'run a command', edit: 'change a file
 
 type Decision = 'once' | 'run' | 'deny' | 'stopped';
 
+type Answer = { decision: Decision; answers?: string[] };
+
 interface Pending {
   session: string;
   chat: number;
   seen: string;
   at: number;
-  settle: (decision: Decision | Error) => void;
+  settle: (answer: Answer | Error) => void;
 }
 
 export class Permits {
@@ -78,7 +81,8 @@ export class Permits {
     let open = 0;
     this.active.add(session);
     const ask = async (action: Ask): Promise<Reply> => {
-      if (action.detail.length > DETAIL) return { allow: false, message: NO.long };
+      const { questions } = action;
+      if (action.detail.length > (questions ? LIMITS.messageLength : DETAIL)) return { allow: false, message: NO.long };
       const key = [action.tool, action.kind, action.detail].join('\n');
       if (this.grants.get(session)?.has(key)) return { allow: true };
       const total = (this.asked.get(session) ?? 0) + 1;
@@ -87,12 +91,17 @@ export class Permits {
       open++;
       try {
         const what = WHAT[action.kind];
-        const question: Extract<PermitDTO, { kind: 'question' }> = { kind: 'question', ...thread, what, detail: action.detail, expires: Date.now() + ASK_WAIT_MS };
-        const sent = await this.client.send(chat, { text: `Your agent asks your permission to ${WORDS[what]}:\n${action.detail}`, permit: question });
+        const question: Extract<PermitDTO, { kind: 'question' }> = { kind: 'question', ...thread, what, detail: action.detail, ...(questions && { questions }), expires: Date.now() + ASK_WAIT_MS };
+        const sent = await this.client.send(chat, { text: `Your agent asks ${questions ? 'you' : `your permission to ${WORDS[what]}`}:\n${action.detail}`, permit: question });
         const cid = sent.clientId!;
         mine.add(cid);
         const seen = await permitHash(question);
-        const decision = await quiet.during(new Promise<Decision>((resolve, reject) => this.pending.set(cid, { session, chat, seen, at: Date.now(), settle: (d) => (d instanceof Error ? reject(d) : resolve(d)) })));
+        const { decision, answers } = await quiet.during(new Promise<Answer>((resolve, reject) => this.pending.set(cid, { session, chat, seen, at: Date.now(), settle: (a) => (a instanceof Error ? reject(a) : resolve(a)) })));
+        if (questions && decision !== 'stopped') {
+          const answered = decision !== 'deny' && answers?.length === questions.length;
+          void this.say(chat, cid, answered ? 'allowed' : 'denied');
+          return answered ? { allow: true, answers } : { allow: false, message: NO.answer };
+        }
         if (decision === 'run') (this.grants.get(session) ?? this.grants.set(session, new Set()).get(session)!).add(key);
         void this.say(chat, cid, { once: 'allowed', run: 'allowedForRun', deny: 'denied', stopped: 'stopped' }[decision] as 'allowed');
         return decision === 'once' || decision === 'run' ? { allow: true } : { allow: false, message: NO.owner };
@@ -130,7 +139,7 @@ export class Permits {
       over = true;
       this.active.delete(session);
       for (const cid of mine) {
-        this.pending.get(cid)?.settle('stopped');
+        this.pending.get(cid)?.settle({ decision: 'stopped' });
         this.pending.delete(cid);
       }
     };
@@ -145,7 +154,7 @@ export class Permits {
     if (Math.abs(Date.now() - permit.sentAt) > REQUEST_TTL_MS) return void (await this.say(pending.chat, permit.to, 'stale'));
     if (permit.seen !== pending.seen) return;
     this.pending.delete(permit.to);
-    pending.settle(permit.decision);
+    pending.settle(permit);
   }
 
   async expire(now = Date.now()) {

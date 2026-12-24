@@ -44,9 +44,11 @@ export async function askAgent(agentId: number, project: number | undefined, rep
   return clientId;
 }
 
-export async function answerPermit(conversationId: number, question: ChatMessage & { permit: Extract<PermitDTO, { kind: 'question' }> }, decision: 'once' | 'run' | 'deny') {
-  const permit: PermitDTO = { kind: 'answer', to: question.clientId!, decision, seen: await permitHash(question.permit), sentAt: Date.now() };
-  const text = { once: 'Allow it', run: 'Allow it for this run', deny: 'Deny it' }[decision];
+export async function answerPermit(conversationId: number, question: ChatMessage & { permit: Extract<PermitDTO, { kind: 'question' }> }, decision: 'once' | 'run' | 'deny', answers?: string[]) {
+  const { questions } = question.permit;
+  const permit: PermitDTO = { kind: 'answer', to: question.clientId!, decision, ...(answers && { answers }), seen: await permitHash(question.permit), sentAt: Date.now() };
+  const word = { once: 'Allow it', run: 'Allow it for this run', deny: questions ? 'Skip it' : 'Deny it' }[decision];
+  const text = questions && answers ? answers.map((a, i) => (answers.length > 1 ? `${questions[i]!.header}: ${a}` : a)).join('\n') : word;
   return sendContent(conversationId, { text, permit }, false);
 }
 

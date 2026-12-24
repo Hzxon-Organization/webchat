@@ -183,7 +183,7 @@ export interface NewOwnerInput {
 export const withoutMarks = (text: string) => text.replace(/^\s*(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, '').replace(/```\w*|\*\*|__|`/g, '');
 
 export function previewOf(content: { text: string; pull?: { title: string } | null; prompt?: PromptDTO | null; permit?: PermitDTO | null; bot?: BotNoteDTO | null }) {
-  if (content.permit?.kind === 'question') return 'Your agent asks your permission';
+  if (content.permit?.kind === 'question') return content.permit.questions ? 'Your agent asks you a question' : 'Your agent asks your permission';
   if (content.bot?.kind === 'ask') return `${content.bot.name} asks to ${content.bot.other ? `talk to ${content.bot.other.name}` : 'post in a channel'}: ${content.text}`;
   if (content.bot && 'name' in content.bot) return `${content.bot.name}: ${withoutMarks(content.text)}`;
   if (content.pull) return `Pull request: ${content.pull.title}`;

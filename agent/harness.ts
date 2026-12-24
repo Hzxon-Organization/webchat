@@ -1,7 +1,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import { commandName } from '../shared/command.ts';
-import { LIMITS, type PermissionMode, type SessionAboutDTO, type SessionEventDTO, type SetupChoice, type TerminalSessionDTO } from '../shared/types.ts';
+import { LIMITS, type AgentQuestion, type PermissionMode, type SessionAboutDTO, type SessionEventDTO, type SetupChoice, type TerminalSessionDTO } from '../shared/types.ts';
 import type { Lab } from './browser.ts';
 import { line } from './drafts.ts';
 import type { Quiet } from './runner.ts';
@@ -17,9 +17,10 @@ export function turnSetup(knobs: string[], asked?: { own: boolean; mode?: Permis
 
 export interface Ask extends Action {
   detail: string;
+  questions?: AgentQuestion[];
 }
 
-export type Reply = { allow: true } | { allow: false; message: string };
+export type Reply = { allow: true; answers?: string[] } | { allow: false; message: string };
 
 export function shownPath(cwd: string, file: string) {
   const relative = path.relative(cwd, path.resolve(cwd, file));

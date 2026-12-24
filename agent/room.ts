@@ -8,7 +8,7 @@ import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { isRepoName, LIMITS, SKILL_NAME, type LiveDTO, type MessageDTO, type SessionAboutDTO, type SessionEventDTO, type SetupChoice } from '../shared/types.ts';
-import { MODEL_NAME, readAbout, readEfforts, readEvents, readMessage, readTerminalSessions } from '../shared/e2ee.ts';
+import { MODEL_NAME, readAbout, readEfforts, readEvents, readMessage, readQuestions, readTerminalSessions } from '../shared/e2ee.ts';
 import { fits } from './answer.ts';
 import { NO_RUNNER, PrerequisitesMissing, SHA, type Bench, type Folder, type HarnessInfo, type LocalBench, type Permit, type TurnJob } from './bench.ts';
 import { CANCELLED, type Ask, type Later, type Reply } from './harness.ts';
@@ -341,7 +341,8 @@ export class Room {
     if (method !== 'approve' || !turn?.permit) throw new RpcError(-32601, `The runner may not ask ${method} now.`);
     const ask = record(params.ask);
     if (!KINDS.includes(String(ask.kind)) || typeof ask.detail !== 'string') throw mismatch();
-    return turn.permit.ask({ ...(typeof ask.tool === 'string' && { tool: ask.tool.slice(0, 200) }), kind: ask.kind as Ask['kind'], paths: strings(ask.paths, 100), detail: ask.detail });
+    const questions = readQuestions(ask.questions);
+    return turn.permit.ask({ ...(typeof ask.tool === 'string' && { tool: ask.tool.slice(0, 200) }), kind: ask.kind as Ask['kind'], paths: strings(ask.paths, 100), detail: ask.detail, ...(questions && { questions }) });
   }
 
   private async fromUpdater(method: string) {

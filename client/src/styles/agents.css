@@ -1150,6 +1150,53 @@
   flex: 1;
 }
 
+form.qcard {
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  max-height: calc(var(--visible-height, 100vh) * 0.6);
+}
+
+form.qcard .qhead {
+  height: calc(1.35em + 4px);
+  overflow: hidden;
+}
+
+/* 16px keeps Safari on iPhone from zooming the page on focus. */
+form.qcard input {
+  font-size: 1rem;
+}
+
+.qlist {
+  display: flex;
+  flex-direction: column;
+  margin: -4px -4px -8px;
+  padding: 4px 4px 0;
+  overflow-y: auto;
+  scroll-padding-bottom: 28px;
+}
+
+.qmore,
+.qlist::after {
+  flex: none;
+  height: 24px;
+}
+
+.qmore {
+  position: sticky;
+  bottom: 0;
+  padding-top: 8px;
+  background: linear-gradient(transparent, var(--panel) 8px);
+  line-height: 16px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.qlist::after {
+  content: '';
+  position: relative;
+  margin-top: -24px;
+  background: var(--panel);
+}
+
 .qtext {
   margin: 0;
   font-size: 0.9375rem;
@@ -1162,6 +1209,10 @@
 .qopts {
   display: grid;
   gap: 6px;
+}
+
+.qopts:focus {
+  outline: none;
 }
 
 .qopt {
@@ -1237,6 +1288,14 @@
   .qcard {
     gap: 8px;
     padding: 10px;
+  }
+
+  form.qcard {
+    max-height: calc(var(--visible-height, 100vh) * 0.5);
+  }
+
+  form.qcard .qwait {
+    display: none;
   }
 
   .qopts {

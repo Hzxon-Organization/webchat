@@ -289,6 +289,8 @@ describe('Conversations with an agent in client/src/agents.ts (D-102, D-103)', (
     assert.equal(thread(sayPermit(ME, { kind: 'question', request: request.id, what: 'run', detail: 'x', expires: 9 }, 'q2')).state, 'working');
     assert.equal(thread(sayPermit(7, { kind: 'question', request: request.id, what: 'run', detail: 'x', expires: 9 }, 'q3')).state, 'working');
     assert.equal(thread(asked, sayPermit(AGENT, { kind: 'answer', to: 'q1', decision: 'once', seen: 'h', sentAt: 1 }, 'a2')).ask.answered, false);
+    const drink = { ...asked, permit: { ...asked.permit, questions: [{ header: 'Drink', question: 'Which?', options: [] }] } };
+    assert.deepEqual(thread(drink, answered).messages.slice(1), [drink, answered], "the owner's answer to a question shows in the session (D-268)");
     const prompt = say(ME, { kind: 'prompt', repo: 'team/app', sentAt: 1 }, 'p1', 1_000);
     const converse = sayPermit(AGENT, { kind: 'question', to: 'p1', what: 'edit', detail: 'Write x', expires: 9 }, 'q9', 2_000);
     const [chat] = threadsOf([prompt, converse], ME, AGENT, {}, 2_000 + THREAD_TTL_MS + 1);

@@ -1,7 +1,8 @@
-import { createContext, useContext, useEffect, useState } from 'react';
-import { HARNESS_WARNING, type AskDTO } from '../../../shared/types';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { HARNESS_WARNING, type AgentQuestion, type AskDTO } from '../../../shared/types';
 import { useAgentChats } from '../agents';
-import { answerAsk } from '../chat';
+import { holdReloadWhile } from '../build';
+import { answerAsk, tooLong } from '../chat';
 import { useAppState } from '../store';
 import { Banner } from '../ui/Banner';
 import styles from './Agents.module.css';
@@ -126,6 +127,59 @@ export const DECISIONS = [
   ['deny', 'Deny it', 'It goes on without it, or stops if it cannot.'],
 ] as const;
 
+function useNumberKeys<T>(options: ReadonlyArray<T> | false | undefined, onPick: (option: T) => void) {
+  const focused = useContext(PaneFocus);
+  useEffect(() => {
+    if (!options || !focused) return;
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      if (target.closest('textarea, input') || e.metaKey || e.ctrlKey || e.altKey) return;
+      const option = options[Number(e.key) - 1];
+      if (option) onPick(option);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+}
+
+function Answered({ text = 'Your answer is sent' }: { text?: string }) {
+  return (
+    <div className="qcard is-done">
+      <div className="qhead">
+        <b>Answered</b>
+        <span>{text}</span>
+        <span className="qgap" />
+        <span>Your agent is back at work</span>
+      </div>
+    </div>
+  );
+}
+
+function QuestionHead({ title = 'Question', hint, keys }: { title?: string; hint?: string; keys: number }) {
+  return (
+    <div className="qhead">
+      <b>{title}</b>
+      {hint ? <span>{hint}</span> : <span className="qwait">Your agent waits for your answer</span>}
+      <span className="qgap" />
+      <span className="qkeys">Press {Array.from({ length: keys - 1 }, (_, i) => i + 1).join(', ')} or {keys} to choose</span>
+    </div>
+  );
+}
+
+function QuestionOption({ n, label, help, role = 'radio', isPicked, isDisabled, onClick }: { n: number; label: string; help?: string; role?: 'radio' | 'checkbox'; isPicked: boolean; isDisabled?: boolean; onClick: () => void }) {
+  return (
+    <button type="button" className="qopt" role={role} aria-checked={isPicked} disabled={isDisabled} onClick={onClick}>
+      <span className="qnum">{n}</span>
+      <span>
+        <strong>{label}</strong>
+        {help && <small>{help}</small>}
+      </span>
+    </button>
+  );
+}
+
+const endsIn = (days: number) => `Ends in ${days} ${days === 1 ? 'day' : 'days'}`;
+
 export function QuestionCard<T extends string>({
   text,
   options,
@@ -143,61 +197,20 @@ export function QuestionCard<T extends string>({
 }) {
   const [picked, setPicked] = useState<T>();
   const [skipped, setSkipped] = useState(false);
-  const focused = useContext(PaneFocus);
-  useEffect(() => {
-    if (answered || skipped || isDisabled || !focused) return;
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement;
-      if (target.closest('textarea, input') || e.metaKey || e.ctrlKey || e.altKey) return;
-      const option = options[Number(e.key) - 1];
-      if (option) setPicked(option[0]);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [answered, skipped, isDisabled, options, focused]);
+  useNumberKeys(!answered && !skipped && !isDisabled && options, (o) => setPicked(o[0]));
   if (skipped) return null;
-  if (answered)
-    return (
-      <div className="qcard is-done">
-        <div className="qhead">
-          <b>Answered</b>
-          <span>{options.find((o) => o[0] === picked)?.[1] ?? 'Your answer is sent'}</span>
-          <span className="qgap" />
-          <span>Your agent is back at work</span>
-        </div>
-      </div>
-    );
-  const keys = options.map((_, i) => i + 1);
+  if (answered) return <Answered text={options.find((o) => o[0] === picked)?.[1]} />;
   return (
     <div className="qcard" role="group" aria-label="Your agent asks">
-      <div className="qhead">
-        <b>Question</b>
-        <span>Your agent waits for your answer</span>
-        <span className="qgap" />
-        <span className="qkeys">Press {keys.slice(0, -1).join(', ')} or {keys.at(-1)} to choose</span>
-      </div>
+      <QuestionHead keys={options.length} />
       {text && <p className="qtext">{text}</p>}
       <div className="qopts" role="radiogroup" aria-label="Your answer">
         {options.map(([value, label, help], i) => (
-          <button
-            key={i}
-            type="button"
-            className="qopt"
-            role="radio"
-            aria-checked={picked === value}
-            disabled={isDisabled}
-            onClick={() => setPicked(value)}
-          >
-            <span className="qnum">{i + 1}</span>
-            <span>
-              <strong>{label}</strong>
-              {help && <small>{help}</small>}
-            </span>
-          </button>
+          <QuestionOption key={i} n={i + 1} label={label} help={help} isPicked={picked === value} isDisabled={isDisabled} onClick={() => setPicked(value)} />
         ))}
       </div>
       <div className="qfoot">
-        <span className="qhint">{days === undefined ? 'Or write your own below' : `Ends in ${days} ${days === 1 ? 'day' : 'days'}`}</span>
+        <span className="qhint">{days === undefined ? 'Or write your own below' : endsIn(days)}</span>
         <span className="qgap" />
         <button type="button" className="btn btn-ghost" onClick={() => setSkipped(true)}>
           Skip
@@ -207,5 +220,90 @@ export function QuestionCard<T extends string>({
         </button>
       </div>
     </div>
+  );
+}
+
+export function QuestionForm({ questions, days, answered, isDisabled, onAnswer }: { questions: AgentQuestion[]; days: number; answered: boolean; isDisabled: boolean; onAnswer: (answers?: string[]) => void }) {
+  const [given, setGiven] = useState(() => questions.map(() => ({ picked: [] as string[], own: '' })));
+  const [turned, setTurned] = useState<number>();
+  const at = turned ?? 0;
+  const list = useRef<HTMLDivElement>(null);
+  const answers = questions.map((q, i) => [...q.options.map((o) => o.label).filter((label) => given[i]!.picked.includes(label)), given[i]!.own.trim()].filter(Boolean).join(', '));
+  const long = tooLong(answers.join('\n'));
+  const typed = given.some((g) => g.own);
+  useEffect(() => (typed && !answered ? holdReloadWhile(() => true) : undefined), [typed, answered]);
+  const { header, question, options, multi } = questions[at]!;
+  const { picked, own } = given[at]!;
+  const set = (next: { picked?: string[]; own?: string }) => setGiven((all) => all.map((g, i) => (i === at ? { ...g, ...next } : g)));
+  const pick = (label: string) => set(multi ? { picked: picked.includes(label) ? picked.filter((l) => l !== label) : [...picked, label] } : { picked: [label], own: '' });
+  useNumberKeys(!answered && !isDisabled && options, (o) => {
+    pick(o.label);
+    list.current?.querySelectorAll('button')[options.indexOf(o)]?.focus();
+  });
+  if (answered) return <Answered />;
+  const isLast = at === questions.length - 1;
+  const isReady = !isDisabled && !long && !!answers[at];
+  const go = () => {
+    if (!isReady) return;
+    if (isLast) onAnswer(answers);
+    else setTurned(at + 1);
+  };
+  const title = [header, questions.length > 1 && `${at + 1} of ${questions.length}`].filter(Boolean).join(' · ') || 'Question';
+  return (
+    <form
+      className="qcard"
+      aria-label="Your agent asks"
+      onSubmit={(e) => {
+        e.preventDefault();
+        go();
+      }}
+    >
+      <QuestionHead title={title} hint={multi && 'Choose any that fit'} keys={options.length} />
+      <div key={at} ref={list} className="qlist">
+        <div
+          className="qopts"
+          role={multi ? 'group' : 'radiogroup'}
+          aria-label={`${title}. ${question}`}
+          tabIndex={-1}
+          autoFocus={turned !== undefined}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            if (!e.repeat) go();
+          }}
+        >
+          <p className="qtext">{question}</p>
+          {options.map(({ label, description }, i) => (
+            <QuestionOption key={i} n={i + 1} label={label} help={description} role={multi ? 'checkbox' : 'radio'} isPicked={picked.includes(label)} isDisabled={isDisabled} onClick={() => pick(label)} />
+          ))}
+        </div>
+        <span className="qhint qmore" aria-hidden="true">
+          More below
+        </span>
+      </div>
+      <input
+        className="field-input"
+        aria-label={`Your own answer to: ${question}`}
+        placeholder={multi ? 'Add your own' : 'Or write your own'}
+        value={own}
+        disabled={isDisabled}
+        onChange={(e) => set({ own: e.target.value, ...(!multi && { picked: [] }) })}
+      />
+      <div className="qfoot">
+        <span className="qhint">{long ?? endsIn(days)}</span>
+        <span className="qgap" />
+        {at > 0 && (
+          <button type="button" className="btn btn-ghost" onClick={() => setTurned(at - 1)}>
+            Back
+          </button>
+        )}
+        <button type="button" className="btn btn-ghost" disabled={isDisabled} onClick={() => onAnswer()}>
+          Skip
+        </button>
+        <button type="submit" className="btn btn-primary" disabled={!isReady}>
+          {isLast ? 'Submit' : 'Next'}
+        </button>
+      </div>
+    </form>
   );
 }
