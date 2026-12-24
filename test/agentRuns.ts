@@ -373,6 +373,12 @@ export default function runTests(w: World) {
       line('assistant', [{ type: 'tool_use', id: 't10', name: 'StructuredOutput', input: { reply: 'It adds `a` and `b`.' } }]),
     ].flatMap((l) => claudeEvents(l, '/w', open, 1));
     assert.deepEqual(enforced, [{ kind: 'thinking', title: 'Call the tool.', detail: 'Call the tool.', at: 1 }], 'words Claude Code made into the answer show once (K-160)');
+    const slow = [
+      line('assistant', [{ type: 'tool_use', id: 't11', name: 'Bash', input: { command: 'npm test' } }]),
+      JSON.stringify({ type: 'system', subtype: 'task_notification', task_id: 'b2', tool_use_id: 't11', status: 'completed', output_file: '', summary: 'npm test' }),
+      line('user', [{ type: 'tool_result', tool_use_id: 't11', content: 'ok' }]),
+    ].flatMap((l) => claudeEvents(l, '/w', open, 1));
+    assert.deepEqual(slow, [{ kind: 'command', title: 'npm test', detail: 'ok', at: 1 }], 'a command that runs for seconds also ends as a task, and shows once');
     const skill = line('assistant', [{ type: 'tool_use', id: 't7', name: 'Skill', input: { skill: 'hzxon-prompting' } }]);
     assert.deepEqual(claudeEvents(skill, '/w', open, 1), [{ kind: 'tool', title: 'Skill hzxon-prompting', at: 1 }]);
     const edit = line('assistant', [{ type: 'tool_use', id: 't8', name: 'Edit', input: { file_path: '/w/sum.js', old_string: 'a\nb', new_string: 'c' } }]);
@@ -383,6 +389,21 @@ export default function runTests(w: World) {
     assert.deepEqual(claudeEvents(mcp, '/w', open, 1), [{ kind: 'tool', title: 'click (browser)', detail: 'ref: ref_3\nkeys: ["shift"]', at: 1 }]);
     const todo = line('assistant', [{ type: 'tool_use', id: 't3', name: 'TodoWrite', input: { todos: [{ content: 'Read', status: 'completed' }, { content: 'Fix', status: 'in_progress' }, { content: 'Test', status: 'pending' }] } }]);
     assert.deepEqual(claudeEvents(todo, '/w', open, 1), [{ kind: 'plan', title: 'Plan', detail: '[x] Read\n[~] Fix\n[ ] Test', at: 1 }]);
+  });
+
+  test("shows what a subagent does, and never its words, thinking or context as the session's own", () => {
+    const open = new Map();
+    const line = (type: string, content: object, parent: string | null = 'toolu_agent') => JSON.stringify({ type, message: { content: [content], usage: { input_tokens: 5 } }, parent_tool_use_id: parent });
+    const lines = [
+      line('assistant', { type: 'text', text: 'It adds.' }, null),
+      line('assistant', { type: 'thinking', thinking: 'The user wants me to test.' }),
+      line('assistant', { type: 'text', text: 'Testing now.' }),
+      line('assistant', { type: 'tool_use', id: 's1', name: 'Bash', input: { command: 'npm test' } }),
+      line('user', { type: 'tool_result', tool_use_id: 's1', content: 'ok' }),
+      line('assistant', { type: 'tool_use', id: 'a1', name: 'StructuredOutput', input: { reply: 'It adds.' } }, null),
+    ];
+    assert.deepEqual(lines.flatMap((l) => claudeEvents(l, '/w', open, 1)), [{ kind: 'command', title: 'npm test', detail: 'ok', at: 1 }], "the answer still drops the session's own words it follows");
+    assert.deepEqual(lines.map((l) => claudeAbout(l)?.context), [5, undefined, undefined, undefined, undefined, 5]);
   });
 
   test('reads background commands, Monitors, their ends and the tasks still running from Claude Code 2.1.353 (R-123)', () => {
@@ -450,6 +471,7 @@ export default function runTests(w: World) {
     assert.match(noted[1]!, /windows: five\b/);
     const result = JSON.stringify({ type: 'result', modelUsage: { 'claude-haiku-5-5': { contextWindow: 200000 }, 'claude-opus-5-5': { contextWindow: 1000000 } } });
     assert.deepEqual(claudeAbout(result), { window: 1000000 });
+    assert.deepEqual(claudeAbout(result, 'claude-haiku-5-5'), { window: 200000 }, "the session's own model, not a helper's with more room");
     assert.equal(claudeAbout(JSON.stringify({ type: 'result', result: 'Done.' })), undefined);
     assert.deepEqual(readAbout({ limits: { session: 29, week: 101 } }), { limits: { session: 29 } }, 'a share past 100 is dropped');
     assert.deepEqual(readAbout({ limits: { fable: 69 }, ends: { session: 1796324400, week: -1, fable: 'soon' }, window: 1000000 }), { limits: { fable: 69 }, ends: { session: 1796324400 }, window: 1000000 });
