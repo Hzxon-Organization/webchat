@@ -23,7 +23,7 @@ import {
   sessionCodes,
   type Thread,
 } from '../agents';
-import { askAgent, loadChat, loadOlder, noteLink, noteSettled, saveDraft } from '../chat';
+import { askAgent, loadChat, loadRest, noteLink, noteSettled, saveDraft } from '../chat';
 import type { ChatConversation } from '../e2ee/keyring';
 import type { Attachment } from '../files';
 import { useLinkedRepos } from '../linkedRepos';
@@ -384,6 +384,7 @@ function AgentsSidebar({
     }
   };
   const [swiped, setSwiped] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
   const touch = useRef<{ x: number; y: number } | null>(null);
 
   const awake = agents.some((a) => a.online);
@@ -550,9 +551,16 @@ function AgentsSidebar({
             {(folds.working || q) && groups.working.map((t) => row(t, undefined, undefined, t.kind === 'card' || undefined))}
           </>
         )}
-        {/* A chat loads its newest page first, so older conversations wait for a tap. */}
         {partial && (
-          <button type="button" className="btn btn-ghost sm" onClick={() => partial.split(',').forEach((id) => void loadOlder(Number(id)))}>
+          <button
+            type="button"
+            className="btn btn-ghost sm"
+            disabled={loading}
+            onClick={() => {
+              setLoading(true);
+              void Promise.all(partial.split(',').map((id) => loadRest(Number(id)).catch(() => undefined))).finally(() => setLoading(false));
+            }}
+          >
             Show earlier chats
           </button>
         )}

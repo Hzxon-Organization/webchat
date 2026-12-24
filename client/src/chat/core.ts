@@ -59,6 +59,7 @@ let catchUpRounds = 0;
 const MAX_CATCH_UP_ROUNDS = 10;
 const pagedTo = new Map<number, number>();
 const fetched = new Map<number, MessageDTO[]>();
+const restLoading = new Map<number, Promise<void>>();
 const LATE_COMMIT_MS = 10 * 60_000;
 const MAX_REACTION_PAGES = 10;
 let onSignedOut: () => void = () => undefined;
@@ -587,12 +588,23 @@ const dropGoneHistory = () => void keystore.keepHistory(meId, agentChats(store.g
 
 const idsOf = (rows: MessageDTO[]) => JSON.stringify(rows.map((m) => [m.id, m.clientId]));
 
-async function loadRest(id: number, run: number) {
+export function loadRest(id: number, run = generation): Promise<void> {
+  const active = restLoading.get(id);
+  if (active) return active;
+  const task = pageRest(id, run).finally(() => {
+    if (restLoading.get(id) === task) restLoading.delete(id);
+  });
+  restLoading.set(id, task);
+  return task;
+}
+
+async function pageRest(id: number, run: number) {
+  const listed = () => run === generation && !!store.get().conversations[id];
+  const more = () => listed() && !store.get().historyComplete[id];
+  if (!more() && !fetched.has(id)) return;
   const userId = meId;
   const saved = await keystore.getHistory(userId, id).catch((): MessageDTO[] => []);
   const newestSaved = saved.at(-1)?.id ?? 0;
-  const listed = () => run === generation && !!store.get().conversations[id];
-  const more = () => listed() && !store.get().historyComplete[id];
   const save = (after: number, rows: MessageDTO[]) => keystore.addHistory(userId, id, after, rows).catch(() => undefined);
 
   while (more() && (fetched.get(id)?.[0]?.id ?? Infinity) > newestSaved) await loadOlder(id, true);
@@ -961,6 +973,7 @@ function teardown() {
   dropTabLock();
   pagedTo.clear();
   fetched.clear();
+  restLoading.clear();
   stepsPagedTo.clear();
   cursor = 0;
   alertFloor = 0;
