@@ -17,7 +17,6 @@ import { FAKE_CLAUDE, FAKE_CODEX } from './fakes.ts';
 import { sh, git, connect, FAKE_GH, newChatKey, withEnv, setEnv, waitFor, datesFromNow, approve, K7 } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
 
-// An ACP agent that never calls submit_answer.
 const FAKE_HERMES = String.raw`#!/usr/bin/env node
 import readline from 'node:readline';
 if (process.argv.includes('--version')) (console.log('Hermes Agent v0.23.1'), process.exit(0));

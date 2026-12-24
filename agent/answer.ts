@@ -53,7 +53,6 @@ export class NoForm extends Error {
 
 export const noForm = (message: string, said: string, reply = said) => new NoForm(message, 'came without the form that says how it ended', said, reply);
 
-/** The answer of a turn with no form, from its texts before each reminder of the form and after the last. */
 export function replyOf(tries: string[][]) {
   const said = tries.map((texts) => texts.map((t) => t.trim()).filter(Boolean)).find((texts) => texts.length) ?? [];
   const longest = said.reduce((a, b) => (b.length > a.length ? b : a), '');

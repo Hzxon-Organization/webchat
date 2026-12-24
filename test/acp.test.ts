@@ -97,7 +97,6 @@ async function prompt(params) {
   // Two chunks of one message, as an agent streams it.
   const chunk = (text) => out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'agent_message_chunk', ...(!env.FAKE_ACP_NO_MSG_ID && { messageId: 'm' + n }), content: { type: 'text', text } } } });
   if (env.FAKE_ACP_TEXT) [env.FAKE_ACP_TEXT.slice(0, 7), env.FAKE_ACP_TEXT.slice(7)].forEach(chunk);
-  // What it says in each prompt, with a tool call between two texts (K-167).
   (JSON.parse(env.FAKE_ACP_SAYS ?? '[]')[n] ?? []).forEach((text, i) => {
     if (i) out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'tool_call', toolCallId: 's' + i, kind: 'read', title: 'sum.js' } } });
     [text.slice(0, 7), text.slice(7)].forEach(chunk);
