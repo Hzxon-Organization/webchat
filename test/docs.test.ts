@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, describe, test } from 'node:test';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { textHash } from '../shared/e2ee.ts';
 import './fakeBrowser.ts';
 
 const clientDocs = '../client/src/docs.ts';
@@ -153,6 +154,26 @@ describe('Proposals added in one go in client/src/docs.ts (D-116)', () => {
     );
     assert.equal(calls.filter((c) => c === 'lock doc1 title').length, 2);
     assert.equal(calls.filter((c) => c === 'unlock doc1 title').length, 2);
+  });
+});
+
+describe('A drafted change to a card in client/src/docs.ts (K-144)', () => {
+  test('asks the server for nothing when its section is no card of the board, and changes the card when it is', async () => {
+    const text = '### D-3: Old\n\nStatus: Accepted.\n\nWhy.';
+    server.set('s1', text);
+    store.set((s: object) => ({ ...s, conversations: { 1: { id: 1, type: 'channel', projectId: 10, keyId: 'k1', members: [] } } }));
+    const saved: string[] = [];
+    Object.assign(api, { saveSection: async (_doc: string, section: string, envelope: { text: string }) => void saved.push(`${section} ${envelope.text.split('\n')[0]}`) });
+    Object.assign(keyring, { sealingKey: async () => ({}), sealDoc: async (_key: object, _keyId: string, _head: object, content: object) => content });
+    const seen = await textHash(text);
+    const change = (section: string) => ({ draft: { kind: 'D', title: 'New', body: 'Why now.', replaces: { card: 'D-3', doc: 'doc1', section, seen } } });
+    const added: string[] = [];
+    const add = (section: string) => addDrafts({ ...doc, board: 'decisions' }, [change(section)], async (_item: object, id: string) => void added.push(id));
+
+    await add('../../../conversations/12/leave?');
+    assert.deepEqual([calls, added], [[], []]);
+    await add('s1');
+    assert.deepEqual([calls, added, saved], [['lock doc1 s1', 'unlock doc1 s1'], ['D-3'], ['s1 ### D-3: New']]);
   });
 });
 

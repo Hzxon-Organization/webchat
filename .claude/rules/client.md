@@ -134,6 +134,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - A 401 on a check-in or first load ends the browser's push subscription (D-072).
 - Every change the page makes to its chats or projects must go through the counted store actions, or a late check-in answer undoes it (D-069).
 - `request` aborts when the answer has not started after 60 seconds (D-077).
+- An id that is text goes into an address in `api.ts` through `encodeURIComponent`: one from a sealed message can hold `../`, which `fetch` resolves into another request (K-144).
 - A reply quotes the id, sender and at most 160 characters; show the loaded original over the copy (D-029).
 - A reaction is a `reaction` message; the newest per person and message wins, empty emoji removes it; it never counts as unread, reorders chats or sets the preview (D-030).
 - A quote stands for the message at its id only when sender and text match; a reaction signs its target's sender and client id and shows only on a match (D-109).

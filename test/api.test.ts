@@ -16,7 +16,7 @@ describe('The request helper in client/src/api.ts', () => {
     sendMessage: (conversationId: number, input: unknown) => Promise<unknown>;
     bootstrap: () => Promise<unknown>;
     bootstrapEarly: () => void;
-  };
+  } & Record<string, (...args: unknown[]) => Promise<unknown>>;
   let ApiError: new (...args: never[]) => Error & { status: number };
   const originalFetch = globalThis.fetch;
 
@@ -57,6 +57,30 @@ describe('The request helper in client/src/api.ts', () => {
   test('a 204 has no body and resolves to nothing', async () => {
     answerWith({ status: 204, body: null });
     assert.equal(await api.logout(), undefined);
+  });
+
+  test('an id with a path in it stays one part of the address, and an id without one is sent as it is (K-144)', async () => {
+    const calls: Array<[name: string, before: string, after: string, ...first: string[]]> = [
+      ['deleteDoc', '/docs/', ''],
+      ['docSections', '/docs/', ''],
+      ['docWords', '/docs/', '/words'],
+      ['sectionHistory', '/docs/d1/sections/', '', 'd1'],
+      ['lockSection', '/docs/d1/sections/', '/lock', 'd1'],
+      ['unlockSection', '/docs/d1/sections/', '/lock', 'd1'],
+      ['saveSection', '/docs/d1/sections/', '', 'd1'],
+      ['deleteFile', '/files/', ''],
+      ['fileAddress', '/files/', ''],
+      ['pairing', '/pairings/', ''],
+      ['approvePairing', '/pairings/', '/approve'],
+    ];
+    const asked: string[] = [];
+    globalThis.fetch = async (url) => (asked.push(new URL(String(url), 'https://chat.test').pathname), Response.json([]));
+    const id = '-aZ09_bcdef';
+    for (const [name, , , ...first] of calls) await api[name]!(...first, id);
+    assert.deepEqual(asked.splice(0), calls.map(([, before, after]) => `/api${before}${id}${after}`));
+    const away = '../../../conversations/12/leave?';
+    for (const [name, , , ...first] of calls) await api[name]!(...first, away);
+    assert.deepEqual(asked, calls.map(([, before, after]) => `/api${before}${encodeURIComponent(away)}${after}`));
   });
 
   test('the first check-in may leave before anyone asks, and answers the first ask only (D-230)', async () => {

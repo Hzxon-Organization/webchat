@@ -225,23 +225,6 @@ call made. Or clone into a temporary sibling folder and rename it into place.
 
 Done when a test that makes the folder during the fetch keeps the folder and its files.
 
-### K-144: A draft's section id reaches request paths unchecked
-
-Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository.
-
-Why: `readDraft` in `shared/e2ee.ts` checks `replaces.section` only as a string of at most 64
-characters, never against `SECTION_ID`. `rewriteCard` in `client/src/docs.ts` posts to
-`/docs/<doc>/sections/<section>/lock` before it looks the card up, and `client/src/api.ts` does not
-encode path parts. So a proposal whose section is `../../../conversations/12/leave?` turns the
-owner's **Add all** on the board into `POST /api/conversations/12/leave`, under the owner's session.
-It needs the agent's keys, which docs/security.md says any program of the owner can read.
-
-Scope: in `readDraft`, check `replaces.section` against `SECTION_ID` and `replaces.doc` against a
-doc id's shape. In `addDraft`, skip a section that is not a loaded card. Encode path parameters in
-`client/src/api.ts`.
-
-Done when a test shows that `readDraft` refuses such a section.
-
 ### K-145: D-088 and two workflows disagree with the code
 
 Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository.
