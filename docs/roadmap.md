@@ -200,26 +200,6 @@ Scope: fix D-088's wording, and narrow both workflows' permissions where each jo
 
 Done when D-088 matches the code, and each job asks only for what it uses.
 
-### K-164: Codex's commands, searches, tools and thinking never show as steps
-
-Status: Ready. Found on 2026-12-24 while comparing the harness adapters with T3 Code's. Measured
-with a fake `codex` that sent one item of each kind: only the edit showed.
-
-Why: `note()` in `agent/codex.ts` makes steps only of `turn/plan/updated` and of `fileChange` items.
-Codex also reports `commandExecution`, `mcpToolCall`, `webSearch` and `reasoning` items, and the
-adapter drops them. It never sends `about.doing` either, so the working line does not name the
-command that runs, as it does for Claude Code and ACP agents (D-222). In own setup a command may run
-on the owner's machine without a question, and the session does not show it.
-
-Scope: map each item to the step kind Claude Code's steps use: a command with its output, a tool, a
-search and thinking. Send a command's step when it completes, and name it in `about.doing` from
-`item/started` until then. A turn starts and ends by sending `about.doing` empty. The item names
-were read from the schema that `codex app-server generate-json-schema` of Codex 0.179.0 writes;
-check the fields there, and with a real turn.
-
-Done when a test whose fake sends each item shows each step and the running command, and a real
-Codex turn that runs a command shows it with its output.
-
 ### K-165: Codex's questions from MCP servers are refused unseen
 
 Status: Ready. Found on 2026-12-24 by reading `agent/codex.ts` and the schema that `codex
@@ -759,6 +739,23 @@ a `checkout` that finds the first clone's folder makes the failure go away.
 
 Done when the cause is written down with such a run, and the test passes 200 times in a row while the
 rest of the suite runs beside it.
+
+### K-184: A Codex session shows edits that were never made, and a subagent's words as its own
+
+Status: Idea. Found on 2026-12-25 while building K-164 (#739), and reproduced with the stand-in
+`codex` of `test/fakes.ts`. Neither was seen with a real Codex.
+
+Why: `note()` in `agent/codex.ts` leaves out two fields that Codex sends. A `fileChange` item ends
+with a `status`, and one that is `declined` or `failed` still shows "Edited sum.js" with its diff,
+even right after the owner denied it. And a subagent's items come on the same connection under their
+own `threadId`: its message shows as the text the session is writing, and its token count as the
+session's context. For Claude Code, only a subagent's commands, edits and tools show (D-248).
+
+Scope: an edit's step needs the status `completed`. The text, the last message and the context come
+only from the session's own thread.
+
+Done when a test whose fake ends an edit as `declined` and as `failed` shows neither, and one whose
+fake sends a subagent's message and token count shows neither.
 
 ## Open questions
 
