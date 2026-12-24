@@ -554,6 +554,11 @@ export async function loadFirst(conversationId: number) {
   await firstPages.get(conversationId);
 }
 
+function openAll(rows: MessageDTO[], conversation: ChatConversation): Promise<ChatMessage[]> {
+  const keysOf = currentLookup();
+  return Promise.all(rows.map((m) => keyring.open(m, conversation, keysOf)));
+}
+
 export async function loadOlder(conversationId: number, long = false) {
   const conversation = store.get().conversations[conversationId];
   if (!conversation || store.get().historyComplete[conversationId]) return;
@@ -571,9 +576,8 @@ export async function loadOlder(conversationId: number, long = false) {
       const newer = fetched.get(conversationId) ?? [];
       fetched.set(conversationId, [...raw.filter((m) => m.id < (newer[0]?.id ?? Infinity)), ...newer]);
     }
-    const keysOf = currentLookup();
-    const page = await Promise.all(raw.map((m) => keyring.open(m, conversation, keysOf)));
-    const complete = raw.length < (long ? LIMITS.longPageSize : LIMITS.pageSize) || !!store.get().historyComplete[conversationId];
+    const page = await openAll(raw, conversation);
+    const complete = raw.length < (long ? LIMITS.longPageSize : LIMITS.pageSize);
     actions.setHistory(conversationId, page, complete);
     if (complete || page.some((m) => m.kind !== 'reaction' && m.kind !== 'sync')) return;
   }
@@ -597,8 +601,7 @@ async function loadRest(id: number, run: number) {
     const rows = fetched.get(id)!;
     const oldest = rows[0]!.id;
     if (idsOf(rows.filter((m) => m.id <= newestSaved)) === idsOf(saved.filter((m) => m.id >= oldest))) {
-      const [conversation, keysOf] = [store.get().conversations[id]!, currentLookup()];
-      const older = await Promise.all(saved.filter((m) => m.id < oldest).map((m) => keyring.open(m, conversation, keysOf)));
+      const older = await openAll(saved.filter((m) => m.id < oldest), store.get().conversations[id]!);
       if (listed()) actions.setHistory(id, older, true);
       after = newestSaved;
     } else {
@@ -628,8 +631,7 @@ async function pageSteps(conversationId: number, since: number) {
   const conversation = store.get().conversations[conversationId];
   while (conversation && (stepsPagedTo.get(conversationId) ?? Infinity) > since) {
     const raw: MessageDTO[] = await api.messages(conversationId, stepsPagedTo.get(conversationId), { events: true });
-    const keysOf = currentLookup();
-    actions.addMessages(conversationId, await Promise.all(raw.map((m) => keyring.open(m, conversation, keysOf))));
+    actions.addMessages(conversationId, await openAll(raw, conversation));
     stepsPagedTo.set(conversationId, raw.length < LIMITS.pageSize ? 0 : raw[0]!.id);
   }
 }
