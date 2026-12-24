@@ -259,7 +259,7 @@ function noteLimitsGone(windows: object | undefined) {
 }
 
 export function claudeAbout(output: string, model = ''): SessionAboutDTO | undefined {
-  if (!output.includes('"subtype":"init"') && !output.includes('"subtype":"background_tasks_changed"') && !output.includes('"rate_limit_event"') && !(output.includes('"type":"assistant"') && output.includes('"usage"')) && !(output.includes('"type":"result"') && output.includes('"contextWindow"'))) return undefined;
+  if (!output.includes('"subtype":"init"') && !output.includes('"subtype":"status"') && !output.includes('"subtype":"background_tasks_changed"') && !output.includes('"rate_limit_event"') && !(output.includes('"type":"assistant"') && output.includes('"usage"')) && !(output.includes('"type":"result"') && output.includes('"contextWindow"'))) return undefined;
   let event: { type?: string; subtype?: string; model?: unknown; permissionMode?: unknown; plugins?: unknown; skills?: unknown; mcp_servers?: unknown; slash_commands?: unknown; tasks?: Array<{ description?: unknown; ambient?: unknown }>; message?: { usage?: Record<string, unknown> }; modelUsage?: Record<string, { contextWindow?: unknown } | undefined>; rate_limit_info?: { unifiedWindows?: Record<string, { utilization?: unknown; resetsAt?: unknown } | undefined> } } | null;
   try {
     event = JSON.parse(output) as typeof event;
@@ -267,11 +267,12 @@ export function claudeAbout(output: string, model = ''): SessionAboutDTO | undef
     return undefined;
   }
   const list = (v: unknown) => (Array.isArray(v) ? (v as unknown[]) : undefined);
+  const mode = CLAUDE_MODES[String(event?.permissionMode)];
+  if (event?.type === 'system' && event.subtype === 'status') return mode ? { mode } : undefined;
   if (event?.type === 'system' && event.subtype === 'init') {
     const [plugins, skills] = [list(event.plugins), list(event.skills)];
     const mcp = list(event.mcp_servers)?.map((s) => String((s as { name?: unknown })?.name ?? '')).filter(Boolean);
     const commands = [...(list(event.slash_commands) ?? []), ...(skills ?? [])].filter((c): c is string => typeof c === 'string');
-    const mode = CLAUDE_MODES[String(event.permissionMode)];
     return { ...(typeof event.model === 'string' && { model: event.model }), ...(mode && { mode }), ...(plugins && { plugins: plugins.length }), ...(skills && { skills: skills.length }), ...(mcp && { mcp }), ...(commands.length && { commands: [...new Set(commands)] }) };
   }
   if (event?.type === 'system' && event.subtype === 'background_tasks_changed') {
@@ -321,7 +322,8 @@ export function talkCheck(output: string): true | string | undefined {
 
 const ASK_KINDS: Record<string, Ask['kind']> = { Bash: 'execute', Edit: 'edit', MultiEdit: 'edit', Write: 'edit', NotebookEdit: 'edit', Read: 'read', Glob: 'read', Grep: 'read', WebFetch: 'fetch', WebSearch: 'fetch' };
 
-export function claudeAsk({ tool_name: tool, input }: Call, cwd: string): Ask {
+export function claudeAsk({ tool_name: tool, input }: Call, cwd: string, auto = false): Ask {
+  if (tool === 'ExitPlanMode' && typeof input.plan === 'string') return { tool, kind: 'switch_mode', paths: [], detail: '', plan: input.plan, auto };
   const kind = ASK_KINDS[tool] ?? 'other';
   const text = (name: string) => (typeof input[name] === 'string' ? (input[name] as string) : undefined);
   const named = Object.entries(input)
@@ -355,7 +357,7 @@ interface Live {
   child: ChildProcess;
   key: string;
   session: string;
-  turn?: { ask?: Turn['ask']; shot?: Turn['shot']; cwd: string; line: (line: string) => void; fail: (error: Error) => void };
+  turn?: { ask?: Turn['ask']; shot?: Turn['shot']; cwd: string; mode?: PermissionMode; line: (line: string) => void; fail: (error: Error) => void };
   timer?: NodeJS.Timeout;
   approver?: Awaited<ReturnType<typeof openApprover>>;
   later?: (note: Later) => void;
@@ -386,14 +388,19 @@ interface ClaudeModelEntry {
   value?: unknown;
   resolvedModel?: unknown;
   supportedEffortLevels?: unknown;
+  supportsAutoMode?: unknown;
 }
 
-export function parseClaudeModels(raw: unknown): { models: string[]; efforts?: Record<string, string[]> } | undefined {
+type ClaudeModels = { models: string[]; efforts?: Record<string, string[]>; manual?: string[] };
+
+export function parseClaudeModels(raw: unknown): ClaudeModels | undefined {
   if (!Array.isArray(raw)) return undefined;
   const models: string[] = [];
   const seen = new Set<string>();
   const efforts: Record<string, string[]> = {};
   let fallback: string[] | undefined;
+  const manual: string[] = [];
+  let knowsAuto = false;
   const levelsOf = (list: unknown) =>
     Array.isArray(list) ? [...new Set(list.filter((e): e is string => typeof e === 'string' && EFFORT_NAME.test(e)))].slice(0, 10) : [];
   for (const item of raw as Array<ClaudeModelEntry | null>) {
@@ -402,6 +409,8 @@ export function parseClaudeModels(raw: unknown): { models: string[]; efforts?: R
     if (item.value === 'default' && !fallback && levels.length) fallback = levels;
     const id = typeof item.resolvedModel === 'string' ? item.resolvedModel : typeof item.value === 'string' && item.value !== 'default' ? item.value : undefined;
     if (!id || !MODEL_NAME.test(id) || seen.has(id) || models.length >= 20) continue;
+    if (item.supportsAutoMode === true) knowsAuto = true;
+    else manual.push(id);
     seen.add(id);
     models.push(id);
     if (levels.length) efforts[id] = levels;
@@ -409,7 +418,7 @@ export function parseClaudeModels(raw: unknown): { models: string[]; efforts?: R
   if (!models.length) return undefined;
   const defaultEfforts = fallback ?? efforts[models[0]!];
   if (defaultEfforts?.length) efforts[''] = defaultEfforts;
-  return { models, ...(Object.keys(efforts).length && { efforts }) };
+  return { models, ...(Object.keys(efforts).length && { efforts }), ...(knowsAuto && manual.length && { manual }) };
 }
 
 const CLAUDE_PROBE_ARGS = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--restricted', '--safe-mode', '--tools', '', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence', '--permission-prompts', 'none'];
@@ -418,9 +427,9 @@ async function listClaudeModels(program: string) {
   const child = spawn(program, CLAUDE_PROBE_ARGS, { stdio: ['pipe', 'pipe', 'ignore'] });
   const lines = readline.createInterface({ input: child.stdout });
   const requestId = 'webchat-models';
-  return new Promise<{ models: string[]; efforts?: Record<string, string[]> } | undefined>((resolve) => {
+  return new Promise<ClaudeModels | undefined>((resolve) => {
     let settled = false;
-    const finish = (result?: { models: string[]; efforts?: Record<string, string[]> }) => {
+    const finish = (result?: ClaudeModels) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
@@ -452,7 +461,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
   const npmCache = path.join(os.tmpdir(), 'webchat-npm', 'laptop');
   let version: Promise<string | undefined> | undefined;
   const versionOf = () => (version ??= exec(program, ['--version'], { timeout: 10_000 }).then((r) => /^\d[\w.-]*/.exec(r.stdout.trim())?.[0], () => undefined));
-  let listed: { models: string[]; efforts?: Record<string, string[]> } | undefined;
+  let listed: ClaudeModels | undefined;
   const lives = new Map<string, Live>();
   let attribution = false;
   const writeSettings = async () => {
@@ -516,10 +525,16 @@ export function claudeHarness(program: string, dataDir: string): Harness {
       ? await openApprover(approveDir, async (call) => {
           const turn = live.turn;
           if (!turn?.ask) return { allow: false, message: 'No question is open.' };
-          return turn.ask(claudeAsk(call, turn.cwd)).catch((error: unknown) => {
+          const planning = turn.mode === 'plan';
+          const ask = claudeAsk(call, turn.cwd, planning && !listed?.manual?.includes(live.model ?? ''));
+          const reply = await turn.ask(ask).catch((error: unknown) => {
             turn.fail(error as Error);
             throw error;
           });
+          if (!reply.allow || !planning || call.tool_name !== 'ExitPlanMode') return reply;
+          // Claude Code leaves plan mode for as long as this process lives.
+          live.key = '';
+          return ask.auto ? { ...reply, setMode: 'auto' } : reply;
         }, t.lab && {
           start: (command) => (live.turn ? t.lab!.start(command, live.turn.cwd) : Promise.reject(new Error('No turn runs.'))),
           ...(t.shot && { shot: (file: string, caption: string) => (live.turn?.shot ? live.turn.shot(path.resolve(live.turn.cwd, file), caption) : Promise.reject(new Error('No turn runs.'))) }),
@@ -569,6 +584,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
         ask: t.ask,
         shot: t.shot,
         cwd: t.cwd,
+        mode: t.mode,
         fail: finish,
         line(output) {
           dog.arm();

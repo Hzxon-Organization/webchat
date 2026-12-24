@@ -341,7 +341,7 @@ export class Room {
     if (method !== 'approve' || !turn?.permit) throw new RpcError(-32601, `The runner may not ask ${method} now.`);
     const ask = record(params.ask);
     if (!KINDS.includes(String(ask.kind)) || typeof ask.detail !== 'string') throw mismatch();
-    return turn.permit.ask({ ...(typeof ask.tool === 'string' && { tool: ask.tool.slice(0, 200) }), kind: ask.kind as Ask['kind'], paths: strings(ask.paths, 100), detail: ask.detail });
+    return turn.permit.ask({ ...(typeof ask.tool === 'string' && { tool: ask.tool.slice(0, 200) }), kind: ask.kind as Ask['kind'], paths: strings(ask.paths, 100), detail: ask.detail, ...(typeof ask.plan === 'string' && { plan: ask.plan, auto: ask.auto === true }) });
   }
 
   private async fromUpdater(method: string) {

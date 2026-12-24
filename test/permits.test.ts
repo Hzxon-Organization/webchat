@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, test } from 'node:test';
-import { permitHash } from '../shared/e2ee.ts';
+import { permitHash, textHash } from '../shared/e2ee.ts';
 import { ASK_WAIT_MS, type PermitDTO } from '../shared/types.ts';
 import type { AgentClient, OpenedMessage } from '../agent/client.ts';
 import type { Ask, Reply } from '../agent/harness.ts';
@@ -16,7 +16,7 @@ describe('questions to the owner', () => {
   const CHAT = 7;
   const folder = '/work/app';
   const shell = (detail = 'npm test'): Ask => ({ tool: 'Bash', kind: 'execute', paths: [], detail });
-  let sent: Array<{ chat: number; text: string; permit: PermitDTO; cid: string }>;
+  let sent: Array<{ chat: number; text: string; permit: PermitDTO; prompt?: object; run?: object; cid: string }>;
   let seenIds: Set<string>;
   let permits: Permits;
   let ids = 0;
@@ -27,7 +27,7 @@ describe('questions to the owner', () => {
     const client = {
       send: async (chat: number, content: { text: string; permit: PermitDTO }) => {
         const cid = `cid-${++ids}`;
-        sent.push({ chat, text: content.text, permit: content.permit, cid });
+        sent.push({ chat, ...content, cid });
         return { clientId: cid };
       },
       remember: (id: string) => !seenIds.has(id) && !!seenIds.add(id),
@@ -36,8 +36,8 @@ describe('questions to the owner', () => {
   });
 
   const turn = (session = 's-1') => permits.forTurn({ session, chat: CHAT, thread: { to: 'root-1' } });
-  const questions = () => sent.filter((m) => m.permit.kind === 'question');
-  const settled = () => sent.filter((m) => m.permit.kind === 'settled').map((m) => (m.permit as { outcome: string }).outcome);
+  const questions = () => sent.filter((m) => m.permit?.kind === 'question');
+  const settled = () => sent.filter((m) => m.permit?.kind === 'settled').map((m) => (m.permit as { outcome: string }).outcome);
   const answer = async (to: string, decision: 'once' | 'run' | 'deny', over: Partial<OpenedMessage> & { sentAt?: number; seen?: string } = {}) => {
     const question = sent.find((m) => m.cid === to)?.permit as Question | undefined;
     const permit: PermitDTO = { kind: 'answer', to, decision, seen: over.seen ?? (question ? await permitHash(question) : 'x'), sentAt: over.sentAt ?? Date.now() };
@@ -121,6 +121,48 @@ describe('questions to the owner', () => {
     const refused = await turn().ask(shell('x'.repeat(1501)));
     assert.deepEqual(refused, { allow: false, message: 'That is too long for your owner to read whole. Do it in smaller steps.' });
     assert.deepEqual(sent, [], 'a refusal posts nothing');
+  });
+
+  test('posts a plan whole as notes, then asks a short question that stands for it', async () => {
+    const plan = `# Plan\n\n${'- one more step of the plan\n'.repeat(300)}- the last step`;
+    const asked: Ask = { tool: 'ExitPlanMode', kind: 'switch_mode', paths: [], detail: '', plan, auto: true };
+    const t = turn();
+    const denied = t.ask(asked);
+    await answer(await open(denied), 'deny');
+    assert.deepEqual(await denied, { allow: false, message: 'Your owner did not approve the plan. Do not carry it out: ask them what to change, and stop.' });
+    const notes = sent.slice(0, sent.findIndex((m) => m.permit?.kind === 'question'));
+    assert.ok(notes.length > 1, 'longer than a message');
+    assert.equal(notes.map((m) => m.text).join(''), plan);
+    assert.deepEqual(notes.map((m) => m.prompt), notes.map(() => ({ kind: 'note', to: 'root-1' })));
+    const question = questions()[0]!.permit as Question;
+    assert.equal(question.what, 'other');
+    assert.equal(question.detail, `The plan is above. Allow lets your agent carry it out in Auto.\nPlan fingerprint ${(await textHash(plan)).slice(0, 12)}`);
+    assert.equal(questions()[0]!.text, `Your agent asks your permission to carry out its plan:\n${question.detail}`);
+
+    const other = t.ask({ ...asked, auto: false });
+    await answer(await open(other), 'run');
+    assert.match((questions()[1]!.permit as Question).detail, /^The plan is above\. Allow lets your agent carry it out\.\n/);
+    assert.deepEqual(await other, { allow: true });
+    const changed = t.ask({ ...asked, plan: 'Another plan' });
+    await answer(await open(changed), 'once');
+    assert.equal(questions().length, 3, 'a grant covers the same plan only');
+    const widened = t.ask(asked);
+    await answer(await open(widened), 'once');
+    assert.equal(questions().length, 4, 'and a grant given with no Auto never covers Auto');
+
+    const stopped = turn('s-stopped');
+    const late = stopped.ask(asked);
+    stopped.done();
+    assert.equal((await late).allow, false);
+    assert.equal(questions().length, 4, 'a turn stopped while its plan posts asks nothing');
+
+    sent = [];
+    const card = permits.forTurn({ session: 's-card', chat: CHAT, thread: { request: 9 } });
+    void card.ask(asked);
+    await sleep(20);
+    const parts = sent.filter((m) => !m.permit);
+    assert.deepEqual(parts.map((m) => m.run), parts.map((_, i) => ({ kind: 'note', request: 9, ...(i < parts.length - 1 && { more: true }) })), 'one note on the card’s thread');
+    card.done();
   });
 
   test('asks at most 3 at once and 25 for a run, then says no', async () => {

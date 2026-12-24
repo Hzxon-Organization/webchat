@@ -2269,6 +2269,7 @@ so Sessions from your terminal finds none for it.
 Status: Accepted 2026-11-23 in #312. Changed in #346 (D-165): the shield picks only the permission mode, since no
 restricted setup is offered. The hand over between setups stays in the code for `SANDBOX.on`.
 Changed in #611 (R-122): in a session, the permission mode is in the model picker, under Effort.
+Changed in #NNN: an approved plan goes on in Auto.
 
 The shield under the ask box opens a menu. It picks where a session runs, restricted by WebChat or
 in the owner's own setup, and the permission mode in their own setup. A running session switches
@@ -2277,9 +2278,13 @@ setup. The session writes a summary, the owner reads it and may edit it, and a n
 from it in the other setup. This replaces D-157's rule that a session's setup is fixed when it
 starts. On the new-session screen the permission mode is the shield's; in a session it is the
 model picker's Permissions list, under Effort, and the model button names it. Auto, Claude Code's
-`--permission-mode auto`, is the new default; Codex leaves it to the owner's config. Why: a
+`--permission-mode auto`, is the new default; Codex leaves it to the owner's config. In Plan first,
+Claude Code's plan reaches the owner whole, as notes before its question, and Allow goes on in Auto
+where the model has it; the question says which. The next Plan first turn plans again. Why: a
 restricted session sits in a scratch copy and an own one in the folder, so neither can resume the
-other's session. Cost: a switch loses what the summary leaves out.
+other's session, and asking before each edit of an approved plan ends at D-120's 25 questions.
+Cost: a switch loses what the summary leaves out, and the turn after an approved plan restarts the
+process, which ends its background commands.
 
 ### D-163: WebChat's own roadmap and decisions live in this repository
 

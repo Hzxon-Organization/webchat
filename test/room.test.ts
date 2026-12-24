@@ -218,6 +218,7 @@ describe('the room', () => {
         turn.ask!({ tool: 'Read', kind: 'read', paths: [path.join(work_, 'a.js')], detail: 'Read a.js' }),
       ]);
       assert.deepEqual(replies.map((r) => r.allow), [false, true]);
+      await turn.ask!({ tool: 'ExitPlanMode', kind: 'other', paths: [], detail: '', plan: '# Plan', auto: true });
       return { note: 'done' };
     };
     await runner();
@@ -225,7 +226,7 @@ describe('the room', () => {
     const result = await room.bench.turn(job(work_), { signal: new AbortController().signal, progress: (s) => sentences.push(s), permit });
     assert.deepEqual(result, { answer: { note: 'done' }, applied: { claudeMd: false, skills: [], noAttribution: false } });
     assert.deepEqual(sentences, ['Reading']);
-    assert.deepEqual(asked, [{ tool: 'Read', kind: 'read', paths: [path.join(work_, 'a.js')], detail: 'Read a.js' }]);
+    assert.deepEqual(asked, [{ tool: 'Read', kind: 'read', paths: [path.join(work_, 'a.js')], detail: 'Read a.js' }, { tool: 'ExitPlanMode', kind: 'other', paths: [], detail: '', plan: '# Plan', auto: true }]);
     assert.deepEqual(calls, ['done'], 'the permit is done once the turn ends');
     assert.equal(room.turns.size, 0);
   });

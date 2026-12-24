@@ -92,7 +92,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   const call = params.arguments as Call;
   const answer = await served.decide(call).catch((error: unknown): Reply => ({ allow: false, message: error instanceof Error ? error.message : String(error) }));
   // One text block and no structuredContent, as Claude Code requires.
-  const text = JSON.stringify(answer.allow ? { behavior: 'allow', updatedInput: call.input } : { behavior: 'deny', message: answer.message });
+  const text = JSON.stringify(answer.allow ? { behavior: 'allow', updatedInput: call.input, ...(answer.setMode && { updatedPermissions: [{ type: 'setMode', mode: answer.setMode, destination: 'session' }] }) } : { behavior: 'deny', message: answer.message });
   res.end(`event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text }] } })}\n\n`);
 }
 
