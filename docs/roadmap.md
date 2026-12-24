@@ -192,22 +192,6 @@ subscription.
 Done when a test shows the service worker refuses another origin, and docs/hosting.md says where the
 keys live.
 
-### K-141: `sslmode=verify-full` is dropped, and a remote Postgres is not verified
-
-Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository.
-
-Why: `connectPostgres` in `server/sql.ts` deletes `sslmode` from `DATABASE_URL`. Without
-`DATABASE_CA_CERT`, it then connects to any other host with `rejectUnauthorized: false`. Someone who
-adds the standard `?sslmode=verify-full` gets an unverified connection without a word, even for a
-certificate from a public CA. Whoever sits between the app and the database can then read and change
-every row. The owner's server uses a local Postgres, which this does not touch.
-
-Scope: honour `require`, `verify-ca` and `verify-full` from the URL, and log a warning when a
-connection to another host is not verified. Whether to verify by default, with the system's CAs, is
-the owner's call.
-
-Done when a test shows that `verify-full` checks the certificate.
-
 ### K-142: A session can outlive its deleted account
 
 Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository. Reproduced
@@ -747,6 +731,24 @@ leaves something open never ends without it.
 
 Done when 60 runs of such a file, started as `npm test` starts one, all name the failing test, and
 the suite still ends on its own.
+
+### K-176: `host` and `ssl` in the query of `DATABASE_URL` get around the TLS choice
+
+Status: Idea. Found on 2026-12-25 while fixing K-141 in #740, with the real server on a local Postgres that has TLS on.
+
+Why: `connectPostgres` in `server/sql.ts` picks TLS from the host before the `?`, but node-postgres
+connects to a `host` in the query instead. `postgres://localhost/webchat?host=db.example.com` sends
+everything to that host in plain text, with no warning. An `ssl` in the query also replaces what
+`connectPostgres` chose. `?sslmode=verify-full&ssl=no-verify` checks no certificate and logs
+nothing, and `?ssl=true` checks it while the log says it does not. The owner's server names a Unix
+socket in `host`, which is right to stay plain.
+
+Scope: choose from the host that node-postgres connects to, and count a Unix socket as local. Let an
+`sslmode` win over `ssl`, as node-postgres does. The first makes a URL without `sslmode` use TLS
+where it does not today, which is the owner's call.
+
+Done when a test shows that a remote `host` in the query gets the same TLS and warning as one before
+the `?`, that `ssl` cannot undo `verify-full`, and that a Unix socket still connects.
 
 ### K-178: The repositories dialog says to install the app when the person lacks the access to link
 

@@ -4066,3 +4066,16 @@ the database for those ids. A server started on another database deletes the fil
 does not name at its first sweep. A file whose row goes between the last check and the answer stays
 until the first sweep after 10 minutes. Instead of: the checks alone, which leave that file and any
 from before this fix forever; the sweep alone, which keeps a deleted file's bytes for 10 minutes.
+
+### D-279: The `sslmode` in `DATABASE_URL` holds for every host
+
+Status: Accepted 2026-12-25 in #740, for K-141.
+
+`verify-full` and `verify-ca` both check the certificate and the host name, against
+`DATABASE_CA_CERT` or else the public CAs that Node trusts. `require` encrypts. All three hold on
+localhost too. Without `sslmode`, localhost stays plain and another host gets TLS without a check,
+as before. A connection to another host that is not verified logs one warning at the start. Why:
+`sslmode` was dropped, so a server with any certificate got the login. Cost: with a localhost
+Postgres that has no TLS, or a Unix socket, WebChat no longer starts when the URL asks for TLS.
+Instead of: `verify-ca` without the host name, which with a public CA trusts anyone who holds one of
+its certificates; verifying by default, which is the owner's call.
