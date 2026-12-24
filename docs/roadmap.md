@@ -747,6 +747,39 @@ only from the session's own thread.
 Done when a test whose fake ends an edit as `declined` and as `failed` shows neither, and one whose
 fake sends a subagent's message and token count shows neither.
 
+### K-189: A test of the ACP adapter reads its stand-in's log while a line is half written
+
+Status: Idea. Found on 2026-12-25 in CI's `test` job for #729 at 01b08401, which changes none of
+that code. The same commit passed on a laptop. Not reproduced: it was the only such failure in the
+last 25 failed CI runs.
+
+Why: `log` in `test/acp.test.ts` reads the stand-in's whole log file and parses every line. Tests
+poll it every 20 ms while the stand-in, another process, still appends lines with
+`fs.appendFileSync`. A read that sees part of a line makes `JSON.parse` throw, and the test fails.
+"the owner's cancel sends the agent a cancel, ends its process and fails the turn" failed that way
+in its wait for the prompt:
+
+```
+SyntaxError [Error]: Unterminated string in JSON at position 466 (line 1 column 467)
+    at JSON.parse (<anonymous>)
+    at <anonymous> (test/acp.test.ts:273:27)
+    at log (test/acp.test.ts:273:8)
+    at async logged (test/acp.test.ts:274:42)
+    at async TestContext.<anonymous> (test/acp.test.ts:741:14)
+```
+
+A complete line always parses, since the stand-in writes `JSON.stringify(entry)` and a newline. On
+macOS a script with the same writer and reader found no half line in 11,000 reads, so a laptop does
+not show it. That Linux lets a reader see part of a write is from how its file systems work, not
+measured here.
+
+Scope: `log` in `test/acp.test.ts` parses only the lines that end in a newline. The stand-ins of
+`test/fakes.ts` write their logs the same way, and `test/agentHarness.test.ts` reads them while
+they run, so check those readers too.
+
+Done when a read of a log whose last line is cut gives the whole lines before it, and no reader of
+a stand-in's log parses a line with no newline after it.
+
 ## Open questions
 
 ### Q-2: One community per deployment?
