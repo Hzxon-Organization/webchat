@@ -293,25 +293,6 @@ Scope: fix D-088's wording, and narrow both workflows' permissions where each jo
 
 Done when D-088 matches the code, and each job asks only for what it uses.
 
-### K-163: Stop does nothing while Codex starts
-
-Status: Ready. Found on 2026-12-24 while comparing the harness adapters with T3 Code's. Measured
-with a fake `codex` that never answers: a turn stopped after 1 s was still pending 11 s later.
-
-Why: `open()` in `agent/codex.ts` waits for `initialize`, `thread/start` or `thread/resume`, and
-`codexAbout`, with no deadline and without looking at the turn's signal. The watchdog and the abort
-handler exist only in `converse`, which runs after it. So a Codex that hangs at its start, such as
-on one of the owner's MCP servers, leaves the turn running for good. Stop does nothing, and the
-conversation's next turns wait behind it.
-
-Scope: end the start when the turn's signal aborts, and when a deadline passes, and end the process
-in both cases. `agent/acp.ts` already does both with its 60 s start timer, so follow it. Its tests
-in `test/acp.test.ts` show the two cases.
-
-Done when a test with a `codex` that never answers shows that Stop ends the turn at once, that a
-start with no Stop fails at the deadline with a reason the owner can read, and that no process is
-left in either case.
-
 ### K-164: Codex's commands, searches, tools and thinking never show as steps
 
 Status: Ready. Found on 2026-12-24 while comparing the harness adapters with T3 Code's. Measured
@@ -752,6 +733,23 @@ Scope: a launch, a launch with no network, and the first launch after a deploy, 
 and in Firefox, with two accounts.
 
 Done when all three work there, and a check-in after a minute of rest is timed against main.
+
+### K-174: Ending a session does not reach a Codex that is still starting
+
+Status: Idea. Found on 2026-12-25 while building K-163 (#731), and reproduced with the stand-in `codex` of `test/fakes.ts`. Not seen with a real Codex.
+
+Why: `end` in `agent/codex.ts` closes only what `lives` holds, and a Codex enters `lives` once its
+start is over. `endLeft` skips it too, as the agent's own child. Measured with a session ended 1 s
+into a start, and no Stop: a Codex that never answered stayed, with its turn, until the 60 s deadline
+of D-275. One that took 3 s to start ran the whole turn in the ended session, and its process went
+on after it. A turn that already runs ends at once. Only a hand over ends a session with a turn
+open: the new harness got its summary after 60 s, and in the slow case after the old one's answer.
+The page offers a hand over only while no turn runs, so it takes a second page that is behind.
+
+Scope: `end` also stops a start that is under way, as `opening` in `agent/acp.ts` does.
+
+Done when a test with a `codex` that never answers shows that ending its session during the start
+ends the turn at once and leaves no process, and that another session's start goes on.
 
 ### K-175: `npm test` can leave a file's last tests out of its report
 
