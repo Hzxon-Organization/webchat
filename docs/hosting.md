@@ -63,7 +63,8 @@ Bark alerts for iPhones without Web Push need `BARK_APNS_KEY`, the text of the `
 `BARK_APNS_KEY_ID` and `BARK_APNS_TEAM_ID` override the built-in ids for another build of Bark.
 
 Photos and files keep their ciphertext in `FILES_DIR`. WebChat refuses files at 900 MB or 1,800
-uploads a month, and each person at 225 MB and 450 uploads.
+uploads a month, and each person at 225 MB and 450 uploads. The server deletes any file there that
+its database does not name, so never start it on another database with the same folder (D-276).
 
 A commit to `main` deploys once CI's `checks` pass on it (D-211). Every 2 minutes the
 `webchat-deploy.timer` unit asks GitHub for the newest push to `main` whose CI run passed. When

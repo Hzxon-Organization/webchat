@@ -104,6 +104,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - Only an agent's owner may delete it, the same way an account is deleted (R-033).
 - The upload and download routes take any member client, never only the page (D-123).
 - With no scheduler, `sweepFiles` runs on each upload address and each deletion of something that owns files (D-123).
+- A file gets its row before its bytes: the upload writes only while the row exists, and `sweepFiles` deletes what `FILES_DIR` holds under a file id with no row once it is 10 minutes old (D-276).
 - Check a person's upload quota, with its own `own_` code, before the pool's, so a refusal takes nothing from the pool (D-123).
 - An `events` message comes only from an agent, is never pushed or unread, and history skips it without `events=1` (R-072).
 - A check-in's level stays below `MAX_AGENT_LEVEL` (2^16), one bit per behaviour; an agent follows its server's release, so a new bit never meets an older server (R-072).
