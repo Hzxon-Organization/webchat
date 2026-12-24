@@ -360,7 +360,7 @@ export const actions = {
       return {
         ...s,
         ...withEvents(withList, older),
-        historyComplete: { ...s.historyComplete, [conversationId]: complete },
+        historyComplete: { ...s.historyComplete, [conversationId]: complete || !!s.historyComplete[conversationId] },
       };
     }),
 

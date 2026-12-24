@@ -1,5 +1,5 @@
 import type { Identity, MessageContent } from '../../../shared/e2ee';
-import type { PublicKeysDTO } from '../../../shared/types';
+import type { MessageDTO, PublicKeysDTO } from '../../../shared/types';
 
 const DB_NAME = 'webchat-keys';
 const STORE = 'keys';
@@ -62,6 +62,10 @@ const get = <T>(key: string) => run<T | undefined>('readonly', (s) => s.get(key)
 const set = (key: string, value: unknown) => run<IDBValidKey>('readwrite', (s) => s.put(value, key));
 const remove = (key: string) => run<undefined>('readwrite', (s) => s.delete(key));
 
+const ID_DIGITS = 16;
+const historyOf = (userId: number, conversationId: number) => `history:${userId}:${conversationId}:`;
+const allUnder = (prefix: string) => IDBKeyRange.bound(prefix, `${prefix}:`);
+
 export const keystore = {
   getIdentity: () => get<StoredIdentity>('identity'),
   setIdentity: (value: StoredIdentity) => set('identity', value),
@@ -91,6 +95,34 @@ export const keystore = {
   getUnsent: () => run<StoredUnsent[]>('readonly', (s) => s.getAll(IDBKeyRange.bound('unsent:', 'unsent;', false, true))),
   setUnsent: (message: StoredUnsent) => set(`unsent:${message.clientId}`, message),
   deleteUnsent: (clientId: string) => remove(`unsent:${clientId}`),
+
+  getHistory: async (userId: number, conversationId: number) =>
+    (await run<MessageDTO[][]>('readonly', (s) => s.getAll(allUnder(historyOf(userId, conversationId))))).flat(),
+  addHistory: (userId: number, conversationId: number, after: number, rows: MessageDTO[]) =>
+    run<unknown>('readwrite', (s) => {
+      const chat = historyOf(userId, conversationId);
+      const identity: IDBRequest<StoredIdentity | undefined> = s.get('identity');
+      identity.onsuccess = () => {
+        if (identity.result?.userId !== userId) return;
+        if (after === 0) s.delete(allUnder(chat));
+        const keys = s.getAllKeys(allUnder(chat));
+        keys.onsuccess = () => {
+          const newest = Number(String(keys.result.at(-1) ?? '').slice(-ID_DIGITS));
+          const fresh = rows.filter((m) => m.id > newest);
+          if (newest >= after && fresh.length > 0) s.put(fresh, chat + String(fresh.at(-1)!.id).padStart(ID_DIGITS, '0'));
+        };
+      };
+      return identity;
+    }),
+  keepHistory: (userId: number, conversationIds: number[]) =>
+    run<unknown>('readwrite', (s) => {
+      const kept = conversationIds.map((id) => historyOf(userId, id));
+      const keys = s.getAllKeys(allUnder('history:'));
+      keys.onsuccess = () => {
+        for (const key of keys.result) if (!kept.some((chat) => String(key).startsWith(chat))) s.delete(key);
+      };
+      return keys;
+    }),
 
   getDismissed: () => get<number[]>('dismissed'),
   setDismissed: (ids: number[]) => set('dismissed', ids),
