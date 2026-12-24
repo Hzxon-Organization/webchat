@@ -131,6 +131,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-133: A run's report reaches its owner whole, in the pane and on the chat's run card, in as many messages as it takes, and a message box keeps a text that is too long and says so instead of cutting it (D-223) | #554 |
 | K-135: An upload writes only while its file's row exists, and each sweep deletes a file in `FILES_DIR` that no row names once it is 10 minutes old, so a file, chat or account deleted before the upload leaves nothing on disk (D-276) | #728 |
 | K-137: The install line pipes the pairing code into `sh` and the script passes it on in the environment, so `ps` shows it to no other account on the machine (D-280) | #738 |
+| K-139: Only an admin or maintainer of a repository on GitHub can link it, and docs/security.md says that a link outlives its maker's access (D-050) | #734 |
 | K-149: `checks` runs every test that loads the agent's code a second time on Electron as Node, the Node a packaged desktop app gives its agent (D-224) | #568 |
 | K-155: A page that refuses the unload clears the desktop app's `quitting` flag, so a window closed after a quit that a sending message held back only hides (D-234) | #569 |
 | K-158: The Done table is its own file, `docs/roadmap-done.md`, with its rows in id order and the union merge driver, so two pull requests that finish different items rarely conflict there on GitHub, and never in a merge of main (D-237) | #579 |
