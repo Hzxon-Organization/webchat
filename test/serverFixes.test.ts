@@ -23,7 +23,7 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 
 describe('the self-hosted file store (server/files.ts)', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'webchat-store-'));
-  const store = diskStore(dir, 'test-secret');
+  const store = diskStore(dir, 'test-secret', async (ids) => ids);
   const server = http.createServer(express().use('/api', store.router!));
   let base: string;
   const newId = () => crypto.randomBytes(16).toString('base64url');

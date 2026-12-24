@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import http from 'node:http';
 import http2 from 'node:http2';
@@ -2376,16 +2377,17 @@ describe('chat server', () => {
     await instance.sql.query('DELETE FROM webchat.projects WHERE id = ANY($1)', [teams]);
   });
 
+  const uploadAddress = async (client: Client, conversationId: number, size = 100, keep?: true) => {
+    const target = await client.request<UploadDTO>('POST', `/conversations/${conversationId}/files`, { size, ...(keep && { keep }) });
+    assert.equal(target.status, 201, JSON.stringify(target.data));
+    return target.data;
+  };
   async function upload(client: Client, conversationId: number, plain: Uint8Array<ArrayBuffer>, keep?: true) {
     const sealed = await encryptFile(plain);
-    const target = await client.request<UploadDTO & { error?: string }>('POST', `/conversations/${conversationId}/files`, {
-      size: sealed.data.length,
-      ...(keep && { keep }),
-    });
-    assert.equal(target.status, 201, JSON.stringify(target.data));
-    const put = await fetch(new URL(target.data.url, baseUrl), { method: 'PUT', body: sealed.data });
+    const target = await uploadAddress(client, conversationId, sealed.data.length, keep);
+    const put = await fetch(new URL(target.url, baseUrl), { method: 'PUT', body: sealed.data });
     assert.equal(put.status, 204);
-    return { id: target.data.id, key: sealed.key, data: sealed.data };
+    return { id: target.id, key: sealed.key, data: sealed.data };
   }
   const stored = () => Buffer.concat(fs.readdirSync(filesDir).map((f) => fs.readFileSync(path.join(filesDir, f))));
   const isStored = (id: string) => fs.existsSync(path.join(filesDir, id));
@@ -2575,6 +2577,80 @@ describe('chat server', () => {
     assert.equal((await bob.request('DELETE', `/files/${kept.id}`)).status, 204, 'any member deletes a kept file');
     assert.ok(!isStored(kept.id));
     assert.equal((await alice.request('DELETE', `/projects/${team.projectId}`)).status, 204);
+  });
+
+  async function nothingStored(target: UploadDTO, answered: number) {
+    assert.deepEqual(await instance.sql.query('SELECT id FROM webchat.files WHERE id = $1', [target.id]), [], 'its row is gone');
+    assert.equal((await askUpload(bob)).status, 201, 'the next upload address runs the sweep');
+    assert.ok(!isStored(target.id), `the upload answered ${answered}, and its bytes are on disk with no row after the sweep`);
+    assert.equal(answered, 404);
+  }
+  const put = async (target: UploadDTO) => (await fetch(new URL(target.url, baseUrl), { method: 'PUT', body: new Uint8Array(100) })).status;
+  const startPut = (target: UploadDTO) => {
+    const req = http.request(new URL(target.url, baseUrl), { method: 'PUT', headers: { 'content-length': 100 } });
+    const answered = once(req, 'response').then(([res]) => (res as http.IncomingMessage).resume().statusCode!);
+    req.write('a');
+    return { req, answered };
+  };
+  let library: ConversationDTO;
+  let hana: Client;
+
+  test('an upload to a kept file that a member deleted stores nothing (K-135)', async () => {
+    const key = await alice.newChatKey([alice, bob].map((c) => ({ id: c.id, keys: keysOf(c) })));
+    library = (await alice.request<CreateProjectResponse>('POST', '/projects', { name: 'Library', memberIds: [bob.id], key })).data.channel;
+    const target = await uploadAddress(bob, library.id, 100, true);
+    assert.equal((await bob.request('DELETE', `/files/${target.id}`)).status, 204);
+    await nothingStored(target, await put(target));
+    const { req, answered } = startPut(target);
+    assert.equal(await answered, 404, 'and it is refused before its bytes are read');
+    req.destroy();
+  });
+
+  test('nor does one deleted while its bytes arrive (K-135)', async () => {
+    const target = await uploadAddress(bob, library.id, 100, true);
+    const { req, answered } = startPut(target);
+    assert.equal((await bob.request('DELETE', `/files/${target.id}`)).status, 204);
+    req.end(Buffer.alloc(99));
+    await nothingStored(target, await answered);
+    assert.equal((await alice.request('DELETE', `/projects/${library.projectId}`)).status, 204);
+  });
+
+  test('an upload to a deleted chat stores nothing (K-135)', async () => {
+    hana = new Client(baseUrl, 'hana');
+    assert.equal((await hana.register()).status, 201);
+    const key = await hana.newChatKey([hana, alice].map((c) => ({ id: c.id, keys: keysOf(c) })));
+    const group = await hana.request<ConversationDTO>('POST', '/conversations/group', { title: 'Gone', memberIds: [alice.id], key });
+    const target = await uploadAddress(hana, group.data.id);
+    assert.equal((await hana.request('DELETE', `/conversations/${group.data.id}`)).status, 204);
+    await backgroundDone();
+    await nothingStored(target, await put(target));
+  });
+
+  test('an upload from a deleted account stores nothing (K-135)', async () => {
+    const key = await hana.newChatKey([hana, alice].map((c) => ({ id: c.id, keys: keysOf(c) })));
+    const direct = await hana.request<ConversationDTO>('POST', '/conversations/direct', { userId: alice.id, key });
+    const target = await uploadAddress(hana, direct.data.id);
+    assert.equal((await hana.request('DELETE', '/auth/account')).status, 204);
+    await backgroundDone();
+    await nothingStored(target, await put(target));
+  });
+
+  test('the sweep removes a file no row knows, once it is older than an upload address (K-135)', async () => {
+    const age = (name: string, minutes: number) => fs.utimesSync(path.join(filesDir, name), new Date(), new Date(Date.now() - minutes * 60_000));
+    const rowless = (minutes: number, name = crypto.randomBytes(16).toString('base64url')) => {
+      fs.writeFileSync(path.join(filesDir, name), 'left behind');
+      age(name, minutes);
+      return name;
+    };
+    const [old, young, other] = [rowless(11), rowless(9), rowless(11, 'lost+found')];
+    const known = await upload(bob, directChat.id, new TextEncoder().encode('has a row'));
+    age(known.id, 11);
+    assert.equal((await askUpload(bob)).status, 201, 'the next upload address runs the sweep');
+    assert.ok(!isStored(old), 'a file with no row stays on disk, outside every quota');
+    assert.ok(isStored(young), 'a younger one waits for a later sweep');
+    assert.ok(isStored(known.id), 'a file with a row stays, however old');
+    assert.ok(isStored(other), 'and so does what is not a file of ours');
+    for (const name of [young, other]) fs.rmSync(path.join(filesDir, name));
   });
 
   test('a server with no file store says so and gives no upload address', async () => {
