@@ -58,6 +58,8 @@ let kept = window.webchatDesktop?.kept;
 let catchUpRounds = 0;
 const MAX_CATCH_UP_ROUNDS = 10;
 const pagedTo = new Map<number, number>();
+const fetched = new Map<number, MessageDTO[]>();
+const LATE_COMMIT_MS = 10 * 60_000;
 const MAX_REACTION_PAGES = 10;
 let onSignedOut: () => void = () => undefined;
 const cleanups: Array<() => void> = [];
@@ -177,6 +179,7 @@ async function applyChanges(result: Extract<SyncResponse, { changed: true }>, si
   if (open && !byId.has(open.id)) {
     actions.addToast({ conversationId: null, title: chatTitle(open, before), body: 'It was deleted, or you were removed.' });
   }
+  if (Object.keys(before.conversations).some((id) => !byId.has(Number(id)))) dropGoneHistory();
 
   for (const c of conversations) if (c.keyId && c.needsNewKey) replaceChatKey(c.id).catch(() => undefined);
   return true;
@@ -328,12 +331,10 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
   }
   void opening.catch(() => undefined).then(async () => {
     const chats = agentChats(store.get());
+    if (run === generation) dropGoneHistory();
     await Promise.all(chats.map((chat) => loadFirst(chat.id).catch(() => undefined)));
     await restoreUnsent(run);
-    const rest = async (id: number) => {
-      while (store.get().conversations[id] && !store.get().historyComplete[id]) await loadOlder(id, true);
-    };
-    await Promise.all(chats.map((chat) => rest(chat.id).catch(() => undefined)));
+    await Promise.all(chats.map((chat) => loadRest(chat.id, run).catch(() => undefined)));
     const people = Object.values(store.get().conversations).filter((c) => !agentOf(store.get(), c));
     for (const { id } of people.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, RECENT_CHATS)) {
       if (run === generation) await loadFirst(id).catch(() => undefined);
@@ -553,22 +554,66 @@ export async function loadFirst(conversationId: number) {
   await firstPages.get(conversationId);
 }
 
+function openAll(rows: MessageDTO[], conversation: ChatConversation): Promise<ChatMessage[]> {
+  const keysOf = currentLookup();
+  return Promise.all(rows.map((m) => keyring.open(m, conversation, keysOf)));
+}
+
 export async function loadOlder(conversationId: number, long = false) {
   const conversation = store.get().conversations[conversationId];
   if (!conversation || store.get().historyComplete[conversationId]) return;
-  if (!store.get().messages[conversationId]) pagedTo.delete(conversationId);
+  if (!store.get().messages[conversationId]) {
+    pagedTo.delete(conversationId);
+    fetched.delete(conversationId);
+  }
   for (let pages = 0; pages < MAX_REACTION_PAGES; pages++) {
     const before = pagedTo.get(conversationId) ?? store.get().messages[conversationId]?.find((m) => m.id > 0)?.id;
     let raw: MessageDTO[] = await api.messages(conversationId, before, { long });
     const arrived = store.get().conversations[conversationId]?.lastMessage?.id ?? 0;
     if (before === undefined && arrived > (raw.at(-1)?.id ?? 0)) raw = await api.messages(conversationId, before, { long });
     if (raw.length > 0) pagedTo.set(conversationId, raw[0]!.id);
-    const keysOf = currentLookup();
-    const page = await Promise.all(raw.map((m) => keyring.open(m, conversation, keysOf)));
+    if (agentOf(store.get(), conversation)) {
+      const newer = fetched.get(conversationId) ?? [];
+      fetched.set(conversationId, [...raw.filter((m) => m.id < (newer[0]?.id ?? Infinity)), ...newer]);
+    }
+    const page = await openAll(raw, conversation);
     const complete = raw.length < (long ? LIMITS.longPageSize : LIMITS.pageSize);
     actions.setHistory(conversationId, page, complete);
     if (complete || page.some((m) => m.kind !== 'reaction' && m.kind !== 'sync')) return;
   }
+}
+
+const dropGoneHistory = () => void keystore.keepHistory(meId, agentChats(store.get()).map((c) => c.id)).catch(() => undefined);
+
+const idsOf = (rows: MessageDTO[]) => JSON.stringify(rows.map((m) => [m.id, m.clientId]));
+
+async function loadRest(id: number, run: number) {
+  const userId = meId;
+  const saved = await keystore.getHistory(userId, id).catch((): MessageDTO[] => []);
+  const newestSaved = saved.at(-1)?.id ?? 0;
+  const listed = () => run === generation && !!store.get().conversations[id];
+  const more = () => listed() && !store.get().historyComplete[id];
+  const save = (after: number, rows: MessageDTO[]) => keystore.addHistory(userId, id, after, rows).catch(() => undefined);
+
+  while (more() && (fetched.get(id)?.[0]?.id ?? Infinity) > newestSaved) await loadOlder(id, true);
+  let after = 0;
+  if (more()) {
+    const rows = fetched.get(id)!;
+    const oldest = rows[0]!.id;
+    if (idsOf(rows.filter((m) => m.id <= newestSaved)) === idsOf(saved.filter((m) => m.id >= oldest))) {
+      const older = await openAll(saved.filter((m) => m.id < oldest), store.get().conversations[id]!);
+      if (listed()) actions.setHistory(id, older, true);
+      after = newestSaved;
+    } else {
+      await save(0, []);
+      while (more()) await loadOlder(id, true);
+    }
+  }
+  if (!listed()) return;
+  const rows = fetched.get(id) ?? [];
+  fetched.delete(id);
+  const settledBy = (rows.at(-1)?.createdAt ?? 0) - LATE_COMMIT_MS;
+  await save(after, rows.slice(0, rows.findIndex((m) => m.createdAt > settledBy)));
 }
 
 const stepsPagedTo = new Map<number, number>();
@@ -586,8 +631,7 @@ async function pageSteps(conversationId: number, since: number) {
   const conversation = store.get().conversations[conversationId];
   while (conversation && (stepsPagedTo.get(conversationId) ?? Infinity) > since) {
     const raw: MessageDTO[] = await api.messages(conversationId, stepsPagedTo.get(conversationId), { events: true });
-    const keysOf = currentLookup();
-    actions.addMessages(conversationId, await Promise.all(raw.map((m) => keyring.open(m, conversation, keysOf))));
+    actions.addMessages(conversationId, await openAll(raw, conversation));
     stepsPagedTo.set(conversationId, raw.length < LIMITS.pageSize ? 0 : raw[0]!.id);
   }
 }
@@ -916,6 +960,7 @@ function teardown() {
   unsent.clear();
   dropTabLock();
   pagedTo.clear();
+  fetched.clear();
   stepsPagedTo.clear();
   cursor = 0;
   alertFloor = 0;
