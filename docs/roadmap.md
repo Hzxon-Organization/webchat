@@ -521,45 +521,6 @@ or a doc edit for its owner's yes, as a post waits now. A turn still gets no too
 
 Done when a bot wakes on a changed card, and a card it drafts reaches the board with one click.
 
-### R-131: An agent writes its chat reply as plain text
-
-Status: Idea. Proposed 2026-12-24. It builds on K-167, so start once that is on main.
-
-Why: in a conversation the agent fills in a form (`REPLY` in `agent/pluginSchemas.ts`). Code reads
-its `options`, `drafts`, `read` and `search`, but `reply` is for a person and needs no form. Keeping
-it there loses the reply when the form is missing (K-167). It also makes a reply from Hermes or
-Antigravity arrive whole, since an ACP agent hands over `submit_answer` only when it is complete.
-
-Scope:
-
-- The agent writes its reply as ordinary text, and calls a tool only when it has choices, drafts or
-  a board read.
-- Start with the ACP agents, which have the tool already and gain the most: `submit_answer` loses
-  `reply` and becomes optional.
-- The reply is the last text of the turn, in full, also when the tool call comes after it. A short
-  sign-off after a longer answer must not replace it. Earlier remarks stay in the steps.
-- The turn ends when the agent's `session/prompt` does. Today `converse` in `agent/acp.ts` returns
-  as soon as `submit_answer` arrives, and the tool answers "Received. Write nothing more.", so a
-  reply written after it would be lost.
-- Then decide on Claude Code and Codex. They ask for the form on every turn, through `--json-schema`
-  and `outputSchema`, so they would need the tool over MCP, and D-157 and D-165 limit what an
-  own-setup turn loads.
-- Card runs, bots and mentions keep their forms. Live text still goes only to the desktop app's
-  pages.
-
-It changes D-135 and D-165, by which an ACP turn answers only through `submit_answer`.
-
-Measured on 2026-12-24, with one 250-word answer over ACP from each agent: Hermes sent it in 12
-pieces between 1.8 and 3.9 seconds, and Antigravity in 13 between 16.7 and 18.0. So both stream, but
-a short reply shows only a second or two sooner. The main gain is a reply that cannot get lost.
-
-Tried the same day with this prompt, a question and a choice for each agent: in all 4 turns the last
-text was the full reply, and both agents handed over `options` first and wrote the reply after it.
-
-Done when a reply from Hermes and from Antigravity shows in the desktop app as it is written and
-arrives in full with no tool call, choices and drafts still show, and tests cover a remark before
-the reply and a sign-off after it.
-
 ## Known issues
 
 ### K-99: The Mac desktop app may not update itself
@@ -939,6 +900,29 @@ check for what the owner's eye catches now. Or does the go stay for all, since i
 Done when the owner picks one, and D-205 changes or stays with the reason.
 
 ## Dropped
+
+### R-131: An agent writes its chat reply as plain text
+
+Status: Dropped on 2026-12-24. K-167 (#713) already keeps a reply that comes with no form, and here WebChat would have to guess the reply on every turn.
+
+Why: in a conversation the agent fills in a form (`REPLY` in `agent/pluginSchemas.ts`), whose
+`reply` is for a person and needs no form. Hermes and Antigravity would write it as ordinary text,
+and call `submit_answer` only for choices, drafts or a board read. Claude Code and Codex would come
+later. The reply could not get lost with the form, and would show while the agent writes it.
+
+Measured on 2026-12-24:
+
+- The reply would show only a second or two sooner: over ACP, Hermes sent 250 words in 2.1 seconds
+  and Antigravity in 1.3.
+- Told not to use the form, Claude Code, Hermes and Antigravity each ended a real turn with text
+  about the form. Their answer came earlier.
+- Hermes and Antigravity also wrote a sign-off after the answer, once a tool call came between.
+- Asked to find and fix a bug, Antigravity ended its turn with no text at all. It called
+  `submit_answer` only after a reminder, so an optional tool would still need reminders.
+
+The rule of D-269 picked the answer in all three turns, but it is a guess: it can lose part of an
+answer that a tool call splits. Today it runs only when the form is missing. Reopen this if
+plain-text replies still get lost or cut, or if the agents mark which text is their answer.
 
 ### R-130: An agent reads the board without ending its turn
 
