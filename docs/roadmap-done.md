@@ -133,6 +133,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-136: Crafted Markdown no longer holds the page. A table's rule is read cell by cell, a text draws at most 10,000 table cells, an inline span ends after 500 characters, and `diff` builds no table past 1,000,000 cells (D-278) | #730 |
 | K-137: The install line pipes the pairing code into `sh` and the script passes it on in the environment, so `ps` shows it to no other account on the machine (D-280) | #738 |
 | K-139: Only an admin or maintainer of a repository on GitHub can link it, and docs/security.md says that a link outlives its maker's access (D-050) | #734 |
+| K-141: `sslmode=verify-full` and `verify-ca` in `DATABASE_URL` check the server's certificate, `require` encrypts on localhost too, and an unverified connection to another host logs a warning (D-279) | #740 |
 | K-142: A session of a deleted account signs nobody in, so a sign-in the deletion overtook opens nothing. A pairing approved while its owner's account goes leaves no agent behind (D-088, D-093) | #735 |
 | K-143: A clone makes its own folder and removes only that one. A folder that appears during the fetch, such as the owner's or a second clone's, stays as it is, and the owner is told it holds something else (D-108) | #736 |
 | K-144: A draft that changes a card counts only when it names the card's doc and section by their ids, the page changes only a card its board holds, and `api.ts` encodes each id in an address, so a crafted proposal no longer sends a request of its own | #737 |
