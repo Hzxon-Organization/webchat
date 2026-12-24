@@ -312,25 +312,6 @@ Scope: fix D-088's wording, and narrow both workflows' permissions where each jo
 
 Done when D-088 matches the code, and each job asks only for what it uses.
 
-### K-163: Stop does nothing while Codex starts
-
-Status: Ready. Found on 2026-12-24 while comparing the harness adapters with T3 Code's. Measured
-with a fake `codex` that never answers: a turn stopped after 1 s was still pending 11 s later.
-
-Why: `open()` in `agent/codex.ts` waits for `initialize`, `thread/start` or `thread/resume`, and
-`codexAbout`, with no deadline and without looking at the turn's signal. The watchdog and the abort
-handler exist only in `converse`, which runs after it. So a Codex that hangs at its start, such as
-on one of the owner's MCP servers, leaves the turn running for good. Stop does nothing, and the
-conversation's next turns wait behind it.
-
-Scope: end the start when the turn's signal aborts, and when a deadline passes, and end the process
-in both cases. `agent/acp.ts` already does both with its 60 s start timer, so follow it. Its tests
-in `test/acp.test.ts` show the two cases.
-
-Done when a test with a `codex` that never answers shows that Stop ends the turn at once, that a
-start with no Stop fails at the deadline with a reason the owner can read, and that no process is
-left in either case.
-
 ### K-164: Codex's commands, searches, tools and thinking never show as steps
 
 Status: Ready. Found on 2026-12-24 while comparing the harness adapters with T3 Code's. Measured

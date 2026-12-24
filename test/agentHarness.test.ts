@@ -243,6 +243,55 @@ test("lists Codex's models, runs the one picked, and runs the owner's own setup 
   }
 });
 
+test('a Codex that never answers while it starts ends at once on Stop, and at its deadline with a reason, and leaves no process (K-163)', async () => {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-codex-start-')));
+  const program = path.join(dir, 'codex');
+  const log = path.join(dir, 'codex.log');
+  await fs.writeFile(program, FAKE_CODEX, { mode: 0o755 });
+  const restore = setEnv({ FAKE_CODEX_LOG: log, CODEX_HOME: path.join(dir, 'home'), FAKE_CODEX_HANG: '' });
+  const [patient, hasty] = [codexHarness(program, dir), codexHarness(program, dir, 300)];
+  const hung = async () => (await fs.readFile(log, 'utf8')).split('\n').flatMap((line) => (line.includes('"hung"') ? [JSON.parse(line) as { hung: string; pid: number }] : []));
+  const alive = (pid: number) => {
+    try {
+      return process.kill(pid, 0);
+    } catch {
+      return false;
+    }
+  };
+  try {
+    const schema = { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] };
+    const told: SessionAboutDTO[] = [];
+    const turn = (harness: Harness, resume: boolean, signal = new AbortController().signal) => harness.turn({ cwd: dir, session: 's-1', resume, message: 'Hi', schema, setup: {}, signal, about: (a) => told.push(a) });
+    const outcome = (running: Promise<unknown>) => Promise.race([running.then(() => 'an answer', (error: Error) => error.message), sleep(1500).then(() => 'still running after 1.5 s')]);
+    assert.deepEqual(await turn(patient, false), { reply: 'It adds.' }, 'a Codex that answers its start runs the turn');
+    await patient.end?.();
+    told.length = 0;
+    const places = ['initialize', 'thread/start', 'thread/resume', 'skills/list'];
+    const ends: Record<string, string> = {};
+    for (const place of places) {
+      setEnv({ FAKE_CODEX_HANG: place });
+      const stop = new AbortController();
+      const before = (await hung()).length;
+      const running = turn(patient, place !== 'thread/start', stop.signal);
+      await waitFor(`Codex waits at ${place}`, async () => (await hung()).slice(before).some((e) => e.hung === place));
+      stop.abort();
+      ends[`Stop at ${place}`] = await outcome(running);
+      ends[`no Stop at ${place}`] = await outcome(turn(hasty, place !== 'thread/start'));
+    }
+    setEnv({ FAKE_CODEX_HANG: '' });
+    const stopped = 'the owner cancelled the run.';
+    const late = 'Codex did not start within 0.3 seconds. Check that "codex" starts in your terminal.';
+    assert.deepEqual(ends, Object.fromEntries(places.flatMap((place) => [[`Stop at ${place}`, stopped], [`no Stop at ${place}`, late]])));
+    await waitFor('no Codex is left', async () => !(await hung()).some((e) => alive(e.pid)));
+    assert.deepEqual(await turn(patient, true), { reply: 'It adds.' }, 'the session goes on after a start that failed');
+    assert.equal(told.filter((a) => a.model).length, 1, 'a start that ended tells nothing of itself afterwards');
+  } finally {
+    restore();
+    await Promise.all([patient.end?.(), hasty.end?.()]);
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('asks through Claude Code\'s permission prompt tool, one process for a session, and no rule outlives the turn (D-120)', async () => {
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-claude-ask-')));
   const program = path.join(dir, 'claude');
