@@ -3636,7 +3636,7 @@ Instead of: merging the groups in `threadGroup`, which tests and other callers r
 
 ### D-248: A session's Claude Code outlives its answer while background tasks run
 
-Status: Accepted 2026-12-20 in #616 and #619, for R-123. Changed in #PRNUM: subagents.
+Status: Accepted 2026-12-20 in #616 and #619, for R-123. Changed in #695: subagents.
 
 Claude Code starts a turn of its own when a background command ends or a Monitor sees an event. Its
 `result` line says so with `origin.kind` `task-notification`. The harness hands that turn's steps,
