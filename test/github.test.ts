@@ -68,8 +68,8 @@ async function startFakeGithub() {
       {
         id: 77,
         repos: [
-          { id: 9001, full_name: 'Acme/App' },
-          { id: 9002, full_name: 'acme/site' },
+          { id: 9001, full_name: 'Acme/App', permissions: { admin: true, maintain: true, push: true, triage: true, pull: true } },
+          { id: 9002, full_name: 'acme/site', permissions: { admin: false, maintain: true, push: true, triage: true, pull: true } },
         ],
       },
     ],
@@ -896,6 +896,22 @@ describe('GitHub connector', () => {
     const stale = await request<{ code?: string }>('POST', reposPath(), { body: { repoId: 9001 } });
     assert.deepEqual([stale.status, stale.data.code], [409, 'no_grant']);
     assert.deepEqual((await request<ProjectReposDTO>('GET', reposPath())).data.choices, []);
+  });
+
+  test('a repository the owner can only read or write to on GitHub cannot be linked (K-139)', async () => {
+    const [installation] = github.state.installations;
+    const repos = installation!.repos;
+    const read = { admin: false, maintain: false, push: false, triage: false, pull: true };
+    installation!.repos = [
+      { id: 9001, full_name: 'Acme/App', permissions: read },
+      { id: 9002, full_name: 'acme/site', permissions: { ...read, push: true, triage: true } },
+    ];
+    const back = await signInToApp();
+    installation!.repos = repos;
+    assert.equal(back.res.headers.get('location'), `/?github=repos&project=${capstone.projectId}`, 'the sign-in itself succeeds');
+    assert.deepEqual((await request<ProjectReposDTO>('GET', reposPath())).data.choices, []);
+    const refused = await request<{ code?: string }>('POST', reposPath(), { body: { repoId: 9001 } });
+    assert.deepEqual([refused.status, refused.data.code], [409, 'no_grant']);
   });
 
   test('the scheduler endpoint needs the CRON_SECRET', async () => {
