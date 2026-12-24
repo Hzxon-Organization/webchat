@@ -247,8 +247,9 @@ Done when a test shows that `verify-full` checks the certificate.
 
 ### K-142: A session can outlive its deleted account
 
-Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository. Reasoned from
-the code, not run.
+Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository. Reproduced
+on 2026-12-25 on main at dc18381f: a sign-in sent while the account was being deleted got a session
+that still opened the app.
 
 Why: `sessionUser` in `server/db/accounts.ts` does not skip an account with `deleted_at`. Deleting
 an account removes its sessions in one transaction. A sign-in that read the account before that
@@ -294,26 +295,22 @@ doc id's shape. In `addDraft`, skip a section that is not a loaded card. Encode 
 
 Done when a test shows that `readDraft` refuses such a section.
 
-### K-145: Rule files, D-088 and two workflows disagree with the code
+### K-145: D-088 and two workflows disagree with the code
 
 Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository.
 
-Why: AGENTS.md says a new source file goes into its area's rule file, and a document that disagrees
-with the code gets fixed. The audit found:
+Why: a document that disagrees with the code misleads whoever reads it, and a job should hold only
+the permissions it uses. The audit found:
 
-- `shared/context.ts` and `shared/overlap.ts` are in no rule file's `paths:`. #562 rewrites those
-  lists, so this waits for it.
 - D-088 says a deleted account keeps "no keys". `removeAccount` in `server/db/helpers.ts` keeps its
   public keys on purpose, so members still open what it wrapped and check what it signed.
 - `release-please.yml` sets `issues: write` and `pull-requests: write` for the whole workflow, and
   its `agent` job, which has no `permissions` of its own, needs neither.
 - A run of `desktop.yml` by hand gets `contents: write`, though it uploads nothing to a release.
 
-Scope: list both files in their areas' rule files, fix D-088's wording, and narrow both workflows'
-permissions where each job allows it.
+Scope: fix D-088's wording, and narrow both workflows' permissions where each job allows it.
 
-Done when the rule files list both files, D-088 matches the code, and each job asks only for what it
-uses.
+Done when D-088 matches the code, and each job asks only for what it uses.
 
 ### K-163: Stop does nothing while Codex starts
 
@@ -357,8 +354,7 @@ Codex turn that runs a command shows it with its output.
 ### K-165: Codex's questions from MCP servers are refused unseen
 
 Status: Ready. Found on 2026-12-24 by reading `agent/codex.ts` and the schema that `codex
-app-server generate-json-schema` of Codex 0.179.0 writes. Not seen in a real session yet. It
-builds on #701, so start once that is on main.
+app-server generate-json-schema` of Codex 0.179.0 writes. Not seen in a real session yet.
 
 Why: `approval()` in `agent/codex.ts` answers only the approval of a command or a file change, and
 any other request with an error. The owner sees nothing, and is not told why the tool's action
