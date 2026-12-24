@@ -459,9 +459,9 @@ Scope:
 
 Constraints: only files inside the working folder or the system's temporary folders, after links are
 resolved, and never a folder in `secretDirs`, since an own-setup turn can read all of the owner's
-files. Of 61 past screenshots whose folder was clear, 42 were in the working folder, 8 in a temporary
-one and 11 elsewhere. The refusal tells the agent to copy the file to a temporary folder. The server
-sees one upload per image, as in D-125.
+files. Of 61 past screenshots whose folder was clear, 42 were in the working folder, 8 in a
+temporary one and 11 elsewhere. The refusal tells the agent to copy the file to a temporary folder.
+The server sees one upload per image, as in D-125.
 
 Instead of: a `files` field in the form, which reaches every harness but sends only at the end and
 cannot tell the agent what was wrong. Or Markdown images in the reply, as T3 Code does, which also
