@@ -1034,7 +1034,7 @@ export class Plugin {
       }
       steps?.about(more);
     };
-    const later = talk && this.later(talk.chat, talk.to, own, !!talk.events);
+    const later = talk && this.later(talk.chat, talk.to, own, !!talk.events, talk.sent);
     const live = talk && this.options.pages?.paged ? (text: string, thinking?: boolean) => this.options.pages!.live({ chat: talk.chat, to: talk.to, text, ...(thinking && { thinking: true as const }) }) : undefined;
     const context = 'context' in who ? who.context : undefined;
     const { answer, applied } = await this.bench.turn({ harness: harness.name, cwd, ...(also.length && { also }), ...(context && { context }), session, resume, message, schema, schemas, setup: this.setup.choice, ...(own && { own }), ...(model && { model }), ...(effort && { effort }), ...(own && mode && { mode }), ...(reminders && { reminders: reminders.left }) }, { signal, progress: progress?.line, events: steps?.add, about, compacted: talk?.compacted, reminded: reminders && (() => void reminders.left--), text: live, later, permit }).finally(async () => {
@@ -1054,9 +1054,8 @@ export class Plugin {
     return chat === this.ownerChat() && !writtenForm && text;
   }
 
-  private later(chat: number, to: string, own: boolean, shown: boolean) {
+  private later(chat: number, to: string, own: boolean, shown: boolean, said = Promise.resolve()) {
     let steps: ReturnType<Plugin['steps']> | undefined;
-    let said = Promise.resolve();
     return (note: Later) => {
       if (note.kind === 'about' && note.about.tasks) void this.conversations!.running(to, note.about.tasks.length > 0).catch(log);
       if (note.kind === 'event' || note.kind === 'about') {
@@ -1093,7 +1092,7 @@ export class Plugin {
     return { answer, seen, drafts, head };
   }
 
-  private async converse({ conversation, input, resume, signal, card, talk }: Parameters<Answerer>[0]) {
+  private async converse({ conversation, input, resume, signal, card, talk, sent }: Parameters<Answerer>[0]) {
     if (talk) return { reply: String((await this.talkTurn({ input, project: conversation.project, signal })).reply ?? ''), drafts: [] };
     const refused = await this.refusal();
     if (refused) throw new Error(refused);
@@ -1152,7 +1151,7 @@ export class Plugin {
     const context = own && board ? await this.teamContext(conversation.project!, conversation.skills ?? [], conversation.session, !!harness.offers.team) : undefined;
     const told = context?.note ? `${asked}\n\n${context.note}` : asked;
     let compacted = false;
-    const who = { chat: conversation.chat, to: conversation.root, asks: conversation.asks, own, events: conversation.events, compacted: () => (compacted = true), ...(base && { branch: base.ref.replace(/^origin\//, '') }), model: conversation.model, effort: conversation.effort, mode, ...(context && { context: context.dirs }) };
+    const who = { chat: conversation.chat, to: conversation.root, asks: conversation.asks, own, events: conversation.events, compacted: () => (compacted = true), sent, ...(base && { branch: base.ref.replace(/^origin\//, '') }), model: conversation.model, effort: conversation.effort, mode, ...(context && { context: context.dirs }) };
     const before = new Set(own && folder && pulls?.length ? (await this.bench.changes(folder.dir)).files : []);
     const ask = async (message: string, resume: Turn['resume'] = true) => {
       try {
