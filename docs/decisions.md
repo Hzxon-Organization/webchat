@@ -1161,17 +1161,18 @@ server's, so a changed server could attach a report to another request, but coul
 
 ### D-088: A deleted account leaves every chat and keeps its row
 
-Status: Accepted 2026-11-05 in #94 (R-028). Changed in #735 (K-142): a sign-in or an approval it overtakes gains nothing.
+Status: Accepted 2026-11-05 in #94 (R-028). Changed in #735 (K-142): a sign-in or an approval it overtakes gains nothing. Corrected in #741: it keeps its public keys.
 
 `DELETE /api/auth/account` deletes the signed-in account, as if it left every group and channel
 (D-044, D-045): its member rows and wrapped keys go, and each chat needs a new key. It refuses, with
 `owner`, while the person owns a project or group with others in it. Direct chats and chats with
 nobody else go, with sessions and push, Bark and GitHub links. The `users` row stays, with
 `deleted_at` set, the display name "Deleted account", the username `deleted-<id>`, an empty password
-hash and no keys. A deleted id is "Person not found" when keying a chat. The answer clears the
-session and device cookies (D-080). A sign-in can add a session after it, so a deleted account's
-session signs nobody in. Approving a pairing locks its owner's row, so no agent outlives them. Why:
-messages and docs point at the row. Usernames hold no hyphen, so nobody can take that one.
+hash and no key backup. Its public keys stay, so members still open what it wrapped and check what
+it signed. A deleted id is "Person not found" when keying a chat. The answer clears the session and
+device cookies (D-080). A sign-in can add a session after it, so a deleted account's session signs
+nobody in. Approving a pairing locks its owner's row, so no agent outlives them. Why: messages and
+docs point at the row. Usernames hold no hyphen, so nobody can take that one.
 
 Cost: a direct chat is deleted for the other person too. Deleting and signing up again on the same
 device sidesteps D-080; the invite code still gates it.
@@ -4112,3 +4113,16 @@ program of 0.35.15 or older still shows the code for an instant as it starts, an
 typed after `webchat-agent setup`. Instead of: the variable set in the line, which no published
 script reads, so nobody could pair until the next release; a question on `/dev/tty`, which adds a
 second paste.
+
+### D-282: Each job of a release holds only the permissions it uses
+
+Status: Accepted 2026-12-25 in #741, for K-145. It adds to D-168 and D-209.
+
+`release-please.yml` gives its token nothing, and each job names what it uses. The job that runs
+Release Please names nothing, since it acts with the queue App's token (D-055). `desktop.yml` names
+no permissions: a release's call passes it `contents: write` for the upload, and a run by hand gets
+the repository's default, which is read-only. Why: a job that installs packages runs their code, and
+a permission it never uses helps only an attacker. A called workflow can lower what its caller
+passes, never raise it, and `permissions` takes no expression. Cost: a run by hand can write again
+if the repository's default changes. Instead of: `contents: read` in `desktop.yml`, which would stop
+the release's upload; a separate job for the upload, which would pass every installer between jobs.

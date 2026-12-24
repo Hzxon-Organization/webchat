@@ -5,10 +5,7 @@ on:
     branches:
       - main
 
-permissions:
-  contents: write
-  issues: write
-  pull-requests: write
+permissions: {}
 
 jobs:
   release-please:
@@ -42,6 +39,8 @@ jobs:
           - { runner: ubuntu-latest, file: webchat-agent-linux-x64 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -75,6 +74,8 @@ jobs:
   desktop:
     needs: release-please
     if: needs.release-please.outputs.created == 'true'
+    permissions:
+      contents: write
     uses: ./.github/workflows/desktop.yml
     with:
       tag: ${{ needs.release-please.outputs.tag }}
