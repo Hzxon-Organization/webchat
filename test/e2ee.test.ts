@@ -516,6 +516,22 @@ describe('end-to-end encryption', () => {
     }
   });
 
+  test('a draft that changes a card names its doc and section by their ids, and is dropped with any other (K-144)', async () => {
+    const key = await importChatKey(newChatKeyBytes());
+    const meta: MessageMeta = { conversationId: 4, senderId: alice.id, urgent: false, clientId: 'k1' };
+    const open = async (content: object) => decryptContent(key, alice.identity.publicKeys.sign, meta, await encryptMessage(key, newKeyId(), alice.identity.signPrivate, meta, content as MessageContent));
+    const change = { card: 'K-4', doc: newKeyId(), section: newKeyId().slice(0, 11), seen: 'h' };
+    const sent = (replaces: object) => {
+      const card = { kind: 'K', title: 'Fix it', body: 'Now.', replaces };
+      return { proposal: { board: { kind: 'proposal', project: 1, repo: 'acme/app', card } }, report: { run: { kind: 'draft', request: 5, card } }, answer: { prompt: { kind: 'answer', to: 'p1', card } } };
+    };
+    for (const content of Object.values(sent(change))) assert.deepEqual(await open({ text: 'x', ...content }), { text: 'x', ...content });
+    const kept: string[] = [];
+    for (const bad of [{ section: '../../../conversations/12/leave?' }, { section: 'title' }, { doc: '../conversations/12/leave?' }])
+      for (const [kind, content] of Object.entries(sent({ ...change, ...bad }))) if (JSON.stringify(await open({ text: 'x', ...content })).includes('replaces')) kept.push(`${kind} ${JSON.stringify(bad)}`);
+    assert.deepEqual(kept, []);
+  });
+
   test('a card names who still has to review; a card from before reviewers keeps none, not an empty list', async () => {
     const key = await importChatKey(newChatKeyBytes());
     const keyId = newKeyId();
