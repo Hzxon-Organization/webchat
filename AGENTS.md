@@ -31,7 +31,7 @@ board in WebChat writes them (D-163). Step 3 below says how to change them.
 | Command | What it does |
 | --- | --- |
 | `npm install` | Installs dependencies. The engines field pins Node 26. |
-| `npm run dev` | Runs the API on port 3000 and the Vite client on port 5173, with PGlite in `data/pglite`. |
+| `npm run dev` | Runs the API on port 3000 and the Vite client on port 5173, with PGlite in `data/pglite`. On a laptop with Postgres, run `createdb webchat_<branch>` and put `DATABASE_URL=postgres://localhost/webchat_<branch>` in `.env`, which cuts the server from about 980 MB to 120 MB. Each checkout needs its own database, since branches differ in their migrations (D-006). |
 | `npm test` | Runs the integration and crypto tests, on a local Postgres when there is one and else in memory (D-274). |
 | `node --test --test-force-exit --import tsx --test-name-pattern "<words>" test/agent.test.ts` | Runs only the agent tests whose name holds the words, a regular expression. Without `--test-force-exit`, a test that leaves something open never ends. When no name matches, node still reports one pass, so look for the test's name. |
 | `npm run typecheck` | Checks the server, client, service worker, and the tooling with the agent, each with its own tsconfig. |
@@ -40,7 +40,7 @@ board in WebChat writes them (D-163). Step 3 below says how to change them.
 | `npm run build:agent` | Builds the agent as one file for this laptop, `dist/agent/webchat-agent`, with Node inside. Needs Node from nodejs.org. |
 | `npm run agent -- dev …` | The agent's command line. `dev` runs the whole agent in one process, for working on WebChat (R-027, D-166). |
 | `cd desktop && npm install && WEBCHAT_DESKTOP_URL=<local address> npm start` | Runs the desktop app against a local server, with the repository's agent inside (R-077). `npm run typecheck` checks it, and `npm run dist` packages it for this system, after `npm run build:agent`. |
-| `WEBCHAT_DESKTOP_DEBUG_PORT=9333 WEBCHAT_AGENT_HOME=<empty folder> WEBCHAT_DESKTOP_URL=<local address> npm start` in `desktop` | Runs a test copy that a coding agent drives over DevTools, through `claude mcp add --scope user webchat-desktop -- npx -y chrome-devtools-mcp@1.13.0 --browserUrl http://127.0.0.1:9333 --no-usage-statistics --no-performance-crux`. `WEBCHAT_DESKTOP_PICK=<folder>` answers its folder window. A packaged app ignores all three (D-178). Keep the agent's folder short, such as one from `mktemp -d /tmp/wca.XXXX`: the app reaches its agent's socket only by a path of at most 104 bytes. |
+| `WEBCHAT_DESKTOP_DEBUG_PORT=9333 WEBCHAT_AGENT_HOME=<empty folder> WEBCHAT_DESKTOP_URL=<local address> npm start` in `desktop` | Runs a test copy that a coding agent drives over DevTools, through `claude mcp add webchat-desktop -- npx -y chrome-devtools-mcp@1.13.0 --browserUrl http://127.0.0.1:9333 --no-usage-statistics --no-performance-crux`. `WEBCHAT_DESKTOP_PICK=<folder>` answers its folder window. A packaged app ignores all three (D-178). Keep the agent's folder short, such as one from `mktemp -d /tmp/wca.XXXX`: the app reaches its agent's socket only by a path of at most 104 bytes. |
 | `scripts/claim.sh -c "<checked>" [-t "<files>"] K-12 "<title>"` | Claims a roadmap item after the check that it still holds. `-t` lists the files you expect to change, which the `overlap` check reads. |
 
 The server log prints the invite code. Set `INVITE_CODE` to choose one. To test with two accounts in

@@ -66,12 +66,13 @@ Cost: one process serves every route and the page, so a crash stops both.
 
 ### D-006: Postgres in its own schema, PGlite for development and tests
 
-Status: Accepted 2026-11-01 in 74d53ff.
+Status: Accepted 2026-11-01 in 74d53ff. Changed in #732.
 
 All tables live in the `webchat` schema, apart from any other tables in the database.
-Without `DATABASE_URL`, the server uses PGlite, an embedded Postgres, in `data/pglite`. Tests use it
-in memory where D-274 says so. `server/sql.ts` imports PGlite through a computed module name, so a
-bundler leaves its 26 MB out of a build that uses Postgres.
+Without `DATABASE_URL`, the server uses PGlite, an embedded Postgres, in `data/pglite`.
+`npm run dev` also reads `DATABASE_URL` from `.env`, since PGlite takes about 800 MB as it starts.
+Tests use PGlite in memory where D-274 says so. `server/sql.ts` imports PGlite through a computed
+module name, so a bundler leaves its 26 MB out of a build that uses Postgres.
 
 Cost: every query must run on both PGlite and Postgres. PGlite takes one statement per query, so
 schema and migrations are split into statements before they run.
