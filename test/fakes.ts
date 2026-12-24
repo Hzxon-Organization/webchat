@@ -210,7 +210,8 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
     answers.get(message.id)?.(message.result ?? message.error);
     continue;
   }
-  if (message.method === 'initialize') send({ id: message.id, result: { userAgent: 'fake', codexHome: '/tmp', platformFamily: 'unix', platformOs: 'macos' } });
+  if (message.method === env('FAKE_CODEX_HANG')) log({ hung: message.method, pid: process.pid });
+  else if (message.method === 'initialize') send({ id: message.id, result: { userAgent: 'fake', codexHome: '/tmp', platformFamily: 'unix', platformOs: 'macos' } });
   else if (message.method === 'model/list') send({ id: message.id, result: { data: [{ model: 'gpt-5.5-codex', hidden: false, isDefault: true, supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'medium' }, { reasoningEffort: 'high' }, { reasoningEffort: 'xhigh' }] }, { model: 'gpt-5.5-mini', hidden: false, supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'medium' }, { reasoningEffort: 'high' }] }, { model: 'internal', hidden: true }], nextCursor: null } });
   else if (message.method === 'thread/resume' && env('FAKE_CODEX_NO_ROLLOUT')) send({ id: message.id, error: { code: -32600, message: 'no rollout found for thread id ' + message.params.threadId } });
   else if (message.method === 'thread/start' || message.method === 'thread/resume') {

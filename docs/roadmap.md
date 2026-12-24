@@ -152,24 +152,6 @@ without a checked envelope as not urgent. On the page, honour `urgent` only when
 Done when tests show that an urgent row without an envelope neither rings nor alerts, and an urgent
 GitHub card shows as a normal one.
 
-### K-139: Read-only access on GitHub links a repository, and the link is never checked again
-
-Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository.
-
-Why: `reachableRepos` in `server/githubApp.ts` grants every repository that
-`GET /user/installations/{id}/repositories` lists. GitHub lists every repository there that the
-person can read, and the code ignores each one's `permissions`. D-050 says only someone who can
-install the app can link. So a read-only member of an organization that installed the app can link
-one of its private repositories to their own team, whose members are outside the organization. They
-then see the repository's name, but no pull request their own GitHub account cannot read (D-264).
-The link stays after its maker loses access on GitHub. Only uninstalling the app, or taking the
-repository off it, ends it.
-
-Scope: keep only listed repositories whose `permissions` say `admin` or `maintain`. Either check
-links again, or say in docs/security.md that a link outlives its maker's access.
-
-Done when a read-only listing on the fake GitHub grants nothing, and a test proves it.
-
 ### K-140: A leaked database lets anyone push notifications that open any page
 
 Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository.
@@ -203,22 +185,6 @@ connection to another host is not verified. Whether to verify by default, with t
 the owner's call.
 
 Done when a test shows that `verify-full` checks the certificate.
-
-### K-142: A session can outlive its deleted account
-
-Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository. Reproduced
-on 2026-12-25 on main at dc18381f: a sign-in sent while the account was being deleted got a session
-that still opened the app.
-
-Why: `sessionUser` in `server/db/accounts.ts` does not skip an account with `deleted_at`. Deleting
-an account removes its sessions in one transaction. A sign-in that read the account before that
-commit still adds its session after it, once scrypt finishes about 50 ms later. That session then
-works as the deleted account for 30 days. A removed agent's `agent_owner` is null, so its session
-would also pass the checks meant for people, such as approving a pairing.
-
-Scope: add `deleted_at IS NULL` to `sessionUser`, and check it in `approvePairing`'s transaction.
-
-Done when a test shows that a session row of a deleted account authenticates nobody.
 
 ### K-143: A failed clone can delete a folder the agent did not make
 
@@ -270,25 +236,6 @@ the permissions it uses. The audit found:
 Scope: fix D-088's wording, and narrow both workflows' permissions where each job allows it.
 
 Done when D-088 matches the code, and each job asks only for what it uses.
-
-### K-163: Stop does nothing while Codex starts
-
-Status: Ready. Found on 2026-12-24 while comparing the harness adapters with T3 Code's. Measured
-with a fake `codex` that never answers: a turn stopped after 1 s was still pending 11 s later.
-
-Why: `open()` in `agent/codex.ts` waits for `initialize`, `thread/start` or `thread/resume`, and
-`codexAbout`, with no deadline and without looking at the turn's signal. The watchdog and the abort
-handler exist only in `converse`, which runs after it. So a Codex that hangs at its start, such as
-on one of the owner's MCP servers, leaves the turn running for good. Stop does nothing, and the
-conversation's next turns wait behind it.
-
-Scope: end the start when the turn's signal aborts, and when a deadline passes, and end the process
-in both cases. `agent/acp.ts` already does both with its 60 s start timer, so follow it. Its tests
-in `test/acp.test.ts` show the two cases.
-
-Done when a test with a `codex` that never answers shows that Stop ends the turn at once, that a
-start with no Stop fails at the deadline with a reason the owner can read, and that no process is
-left in either case.
 
 ### K-164: Codex's commands, searches, tools and thinking never show as steps
 
@@ -731,6 +678,23 @@ and in Firefox, with two accounts.
 
 Done when all three work there, and a check-in after a minute of rest is timed against main.
 
+### K-174: Ending a session does not reach a Codex that is still starting
+
+Status: Idea. Found on 2026-12-25 while building K-163 (#731), and reproduced with the stand-in `codex` of `test/fakes.ts`. Not seen with a real Codex.
+
+Why: `end` in `agent/codex.ts` closes only what `lives` holds, and a Codex enters `lives` once its
+start is over. `endLeft` skips it too, as the agent's own child. Measured with a session ended 1 s
+into a start, and no Stop: a Codex that never answered stayed, with its turn, until the 60 s deadline
+of D-275. One that took 3 s to start ran the whole turn in the ended session, and its process went
+on after it. A turn that already runs ends at once. Only a hand over ends a session with a turn
+open: the new harness got its summary after 60 s, and in the slow case after the old one's answer.
+The page offers a hand over only while no turn runs, so it takes a second page that is behind.
+
+Scope: `end` also stops a start that is under way, as `opening` in `agent/acp.ts` does.
+
+Done when a test with a `codex` that never answers shows that ending its session during the start
+ends the turn at once and leaves no process, and that another session's start goes on.
+
 ### K-175: `npm test` can leave a file's last tests out of its report
 
 Status: Idea. Found on 2026-12-25 in a CI run of #726, whose report stopped inside `test/panes.test.ts` and counted two tests fewer. Reproduced outside WebChat on Node 26.15.0.
@@ -745,6 +709,45 @@ leaves something open never ends without it.
 
 Done when 60 runs of such a file, started as `npm test` starts one, all name the failing test, and
 the suite still ends on its own.
+
+### K-178: The repositories dialog says to install the app when the person lacks the access to link
+
+Status: Idea. Found on 2026-12-25 while fixing K-139 in #734, in a browser with a stand-in GitHub. What the dialog says is the owner's call.
+
+Why: only an admin or maintainer of a repository can link it (D-050). A team's owner who can only
+read or write to it, and manages no other repository the app is on, sees "First install the WebChat
+app on the repository on GitHub", even when a teammate already has. "Already installed? Choose a
+repository" sends them through GitHub and back to the same text, with no message. Someone who
+manages another repository gets a list that leaves this one out and does not say why. Collaborators
+on a personal account's repository always end here, since GitHub cannot make them more than that.
+
+Scope: `linkableRepos` in `server/githubApp.ts` sees the repositories it leaves out, and nothing
+passes that on. When it left some out, the dialog says that the app is installed, but that linking
+takes an admin or maintainer on GitHub. It names the two ways on: get that role, or hand the team to
+someone who has it (D-045). It keeps the install text for a person whose listing is empty.
+
+Done when a team's owner with only write access to a repository the app is on reads why they cannot
+link it and what to do, one whose listing is empty still reads to install the app, and a test shows
+both.
+
+### K-179: A request that a deletion overtakes can still write for the deleted account
+
+Status: Idea. Found on 2026-12-25 while fixing K-142. Reproduced over HTTP on a local server for a new group. The GitHub case is from the code, not run.
+
+Why: `requireAuth` and `requireKeys` in `server/api/context.ts` check `deleted_at` before the write,
+so a deletion that commits in between is missed.
+
+- A new group keeps the deleted person, which D-088 rules out. When it is the creator, nobody can
+  manage the group: the member who was left got a 403 for deleting it, and can only leave.
+- `saveGithubAccount` in `server/db/github.ts` runs after GitHub answers, for which it waits up to
+  10 seconds. The server then keeps a deleted account's sealed GitHub token, and
+  `githubAccountsDue` polls GitHub with it.
+
+Scope: `createConversation`, `addGroupMembers`, `createProject`, `addProjectMembers` and
+`saveGithubAccount`. Only the first was run, so check the others first. Lock the people's rows and
+refuse a deleted one, as `approvePairing` does.
+
+Done when a test shows that after a deletion commits, none of these writes a row for that account.
 
 ### K-180: A page of many crafted texts still adds up
 
