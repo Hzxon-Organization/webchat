@@ -16,7 +16,7 @@ import { callRoom, connectRunner, Room, type RoomStatus } from '../agent/room.ts
 import { newKeyId, newPairingCode, permitHash, textHash } from '../shared/e2ee.ts';
 import { briefText, LIMITS, type CreateProjectResponse, type PermitDTO, type PromptDTO } from '../shared/types.ts';
 import { FAKE_CLAUDE, FAKE_CODEX } from './fakes.ts';
-import { askQuestion, sh, git, connect, FAKE_GH, newChatKey, withEnv, setEnv, waitFor, datesFromNow, approve, K7 } from './agentHelpers.ts';
+import { askQuestion, sh, git, connect, FAKE_GH, serveGh, newChatKey, withEnv, setEnv, waitFor, datesFromNow, approve, K7 } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
 
 const FAKE_HERMES = String.raw`#!/usr/bin/env node
@@ -319,6 +319,7 @@ export default function runnerTests(w: World) {
     for (const [name, fake] of Object.entries({ claude: FAKE_CLAUDE, codex: FAKE_CODEX, hermes: FAKE_HERMES, agy: FAKE_HERMES })) await fs.writeFile(path.join(bin, name), fake, { mode: 0o755 });
     const ghState = path.join(w.home, 'codex-gh.json');
     await fs.writeFile(ghState, JSON.stringify({ origin, pulls: [] }));
+    await serveGh(ghState);
     const gitConfig = path.join(w.home, 'codex-gitconfig');
     await fs.writeFile(gitConfig, `[user]\n\tname = Alice\n\temail = alice@example.com\n[url "${origin}"]\n\tinsteadOf = https://github.com/acme/app.git\n`);
     const restore = setEnv({

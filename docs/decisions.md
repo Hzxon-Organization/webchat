@@ -3973,7 +3973,7 @@ Status: Accepted 2026-12-25. Changed in #726. It changes D-076, D-224 and D-235.
 
 After the `changed` job, `test` runs `npm test` while `build` builds the app and the agent and runs
 the agent's tests on Electron's Node. Each runs three test files at a time, so the agent test that
-takes 90 s has a file of its own, `test/agent.serve.test.ts`, whose name starts it among the first
+takes 70 s has a file of its own, `test/agent.serve.test.ts`, whose name starts it among the first
 three. `checks`, which main's ruleset requires, only fails when one of them did not pass. A push to
 main skips both when the merge queue passed the same commit; when GitHub does not say so, they run.
 Why: one job ran every file alone and took about 8 minutes, and each of the 30 pushes before this

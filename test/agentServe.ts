@@ -16,10 +16,10 @@ import { sourcesLine } from '../shared/board.ts';
 import { newKeyId, newPairingCode, pairingId, openPicks, textHash, permitHash, type MessageContent } from '../shared/e2ee.ts';
 import { AGENT_LEVEL, briefText, harnessRow, LIMITS, TERMINAL, type BotOrder, type CardDraftDTO, type RunReport, type CreateProjectResponse, type PermitDTO, type PromptDTO, type RunRequest, type SetupChoice, WATCH_HANDED } from '../shared/types.ts';
 import { FAKE_CLAUDE, FAKE_CODEX } from './fakes.ts';
-import { sh, git, connect, disconnect, FAKE_GH, newChatKey, withEnv, setEnv, waitFor, datesFromNow, approve, clearLine, K7 } from './agentHelpers.ts';
+import { sh, git, connect, disconnect, FAKE_GH, serveGh, newChatKey, withEnv, setEnv, waitFor, datesFromNow, approve, clearLine, K7 } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
 
-export default function serveTests(w: World) {
+export function serveTests(w: World) {
   test(
     'serves every folder from one window, runs a card in a background Claude, fixes its pull request, and clones a repository on its owner\'s word (R-030, R-035, R-036)',
     { timeout: 240_000 },
@@ -41,6 +41,7 @@ export default function serveTests(w: World) {
       await fs.writeFile(path.join(bin, 'codex'), FAKE_CODEX, { mode: 0o755 });
       const ghState = path.join(w.home, 'gh.json');
       await fs.writeFile(ghState, JSON.stringify({ origin, pulls: [] }));
+      await serveGh(ghState);
       const claudeLog = path.join(w.home, 'claude.log');
       const gitConfig = path.join(w.home, 'gitconfig');
       await fs.writeFile(gitConfig, `[user]\n\tname = Alice\n\temail = alice@example.com\n[url "${origin}"]\n\tinsteadOf = https://github.com/acme/app.git\n`);

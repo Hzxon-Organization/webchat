@@ -28,7 +28,7 @@ Each line is a constraint the code cannot state on its own. The number names the
 docs/decisions.md that explains it.
 
 - While `SANDBOX.on` is false, the default, every turn runs in its owner's own setup (`Turn.own`), a card's in its request's signed mode, else `auto` (D-199). Decide own setup and mode only in `turnSetup`. The restricted path below stays behind that one switch, and `test/agentSuite.ts` turns it on so its tests still run (D-165).
-- `test/agent.test.ts` runs every `test/agent*.ts` module but `agentServe.ts`, whose one long test runs from `agent.serve.test.ts`. Node starts files by name, so keep that name among the first three. The test calls `endSessions()` between its parts, or each fake Claude Code stays open to the end (D-270).
+- `test/agent.test.ts` runs the default export of every `test/agent*.ts` module. `agentServe.ts` has none, since its one long test runs from `agent.serve.test.ts`. Node starts files by name, so keep that name among the first three. The test calls `endSessions()` between its parts, or each fake Claude Code stays open to the end. The fake `gh` answers from the test's own process, through `serveGh`, since starting Node for each call took half of that test (D-270).
 - The owner names the harness, signed, in each request; the keyholder keeps no default. A request naming none runs on the first linked harness, and a session's replies keep the harness that started it (D-119).
 - Only a harness the owner linked runs (`SetupChoice.linked`), minus the older `off`. After an agent's first start, nothing links itself (D-152).
 - With no harness linked, every request fails with `NONE_LINKED`. Test an empty list apart, since `every` is true for it (D-152).
