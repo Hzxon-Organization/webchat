@@ -432,6 +432,45 @@ two follow when Codex turns them on, and `questions` should fit the second as it
 Done when a real MCP server's question reaches the owner and their answer reaches the server, a
 decline works, and a request WebChat cannot show leaves a line in the session.
 
+### R-129: An agent sends its owner images during a turn
+
+Status: Ready. Proposed 2026-12-24, and checked against main that day. Start once #708 (K-166) is on main, since both change `acp.ts`, `answer.ts`, `bench.ts`, `claude.ts`, `harness.ts` and `room.ts` in `agent/`.
+
+Why: an owner can attach files to a question (R-092), but an agent cannot send any back.
+`send_screenshot` (D-125) works only in restricted runs, which are off (D-165). Claude Code's own
+`SendUserFile` delivers only to Claude's apps: 2.1.358, started with the flags of an own-setup turn,
+does not list it. A picture lets the owner judge a change without opening the project.
+
+Scope:
+
+- `send_image` takes a path and a caption, in chats and card runs. It grows out of
+  `send_screenshot`, which already uploads, encrypts and sends the photo to the owner's direct chat,
+  with its limits on size and number. `Permits.forTurn` already makes `shot` for an own-setup turn,
+  but `agent/bench.ts` drops it there, and `agent/claude.ts` offers it only with a lab.
+- The agent reads back that it was sent, or what to change, and goes on in the same turn.
+- WebChat allows the call by itself, with no permission question, since the picture goes only to the
+  owner.
+- PNG only, as today. Of 211 screenshots in the agents' past sessions, 207 were PNG. JPEG and WebP
+  need their size read, so they come later.
+- First Claude Code, from the server that offers `approve`. Then ACP agents, from the one that
+  offers `submit_answer`, as `ask_owner` would (R-132): try first that a real Hermes and a real
+  Antigravity call a second tool in the middle of a turn and go on. Codex has no WebChat server
+  today, so it is not part of this.
+
+Constraints: only files inside the working folder or the system's temporary folders, after links are
+resolved, and never a folder in `secretDirs`, since an own-setup turn can read all of the owner's
+files. Of 61 past screenshots whose folder was clear, 42 were in the working folder, 8 in a temporary
+one and 11 elsewhere. The refusal tells the agent to copy the file to a temporary folder. The server
+sees one upload per image, as in D-125.
+
+Instead of: a `files` field in the form, which reaches every harness but sends only at the end and
+cannot tell the agent what was wrong. Or Markdown images in the reply, as T3 Code does, which also
+come only with the reply, and could send a picture the agent only quoted.
+
+It changes D-125 and D-165. Done when an image sent in the middle of a turn reaches the owner from
+Claude Code and an ACP agent, in a chat and from a card run, with no permission question, the turn
+goes on, and a path outside those folders is refused with a line that says so.
+
 ## Ideas
 
 ### R-093: A card run loads the team's context
@@ -537,37 +576,6 @@ Scope: wake a bot when a card changes, or when a pull request of its team opens.
 or a doc edit for its owner's yes, as a post waits now. A turn still gets no tools (D-265).
 
 Done when a bot wakes on a changed card, and a card it drafts reaches the board with one click.
-
-### R-129: An agent sends its owner images during a turn
-
-Status: Idea. Proposed 2026-12-24. The owner chose a tool over a field in the form that day.
-
-Why: an owner can attach files to a question (R-092), but an agent cannot send any back.
-`send_screenshot` (D-125) works only in restricted runs, which are off (D-165). Claude Code's own
-`SendUserFile` delivers only to Claude's apps: 2.1.358, started with the flags of an own-setup turn,
-does not list it. A picture lets the owner judge a change without opening the project.
-
-Scope:
-
-- `send_image` takes a path and a caption, in chats and card runs. It grows out of
-  `send_screenshot`, which already uploads, encrypts and sends the photo in the thread, with its
-  limits on size and number.
-- The agent reads back that it was sent, or what to change, and goes on in the same turn.
-- PNG, JPEG and WebP, told by their bytes. The keyholder reads only a PNG's size today.
-- Claude Code gets it from the server that offers `approve`, and ACP agents from the one that offers
-  `submit_answer`, as `ask_owner` would (R-132). Codex has no WebChat server today, so it comes
-  after.
-
-Constraints: only files inside the working folder, after links are resolved, since an own-setup turn
-can read all of the owner's files. The server sees one upload per image, as in D-125.
-
-Instead of: a `files` field in the form, which reaches every harness but sends only at the end and
-cannot tell the agent what was wrong. Or Markdown images in the reply, as T3 Code does, which also
-come only with the reply, and could send a picture the agent only quoted.
-
-It changes D-125 and D-165. Done when an image sent in the middle of a turn reaches the owner from
-Claude Code and an ACP agent, in a chat and from a card run, the turn goes on, and a path outside
-the folder is refused with a line that says so.
 
 ### R-131: An agent writes its chat reply as plain text
 
