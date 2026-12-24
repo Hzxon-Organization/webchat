@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.35.15](https://github.com/Hzxon-Organization/webchat/compare/v0.35.14...v0.35.15) (2026-12-24)
+
+
+### Bug Fixes
+
+* **agents:** Ignore two fingers on a session row ([#677](https://github.com/Hzxon-Organization/webchat/issues/677)) ([fc22e1b](https://github.com/Hzxon-Organization/webchat/commit/fc22e1b6c47d91bf0191de5cbeede584387f2776))
+* **agents:** Keep Antigravity's models on restart ([#679](https://github.com/Hzxon-Organization/webchat/issues/679)) ([26c23e8](https://github.com/Hzxon-Organization/webchat/commit/26c23e8ecffce93c09a6b259d7e1ae13a392904a))
+* **agents:** Let a stuck card run settle ([#673](https://github.com/Hzxon-Organization/webchat/issues/673)) ([06a4bfa](https://github.com/Hzxon-Organization/webchat/commit/06a4bfaf71a470dfd25a9bcf074481fea0d091a5))
+* **agents:** Let doctor skip the model lists ([#690](https://github.com/Hzxon-Organization/webchat/issues/690)) ([0df148e](https://github.com/Hzxon-Organization/webchat/commit/0df148ec3cb6f7d895eed42fa3c56873cc468356))
+* **agents:** List Antigravity's models up front ([#685](https://github.com/Hzxon-Organization/webchat/issues/685)) ([caf6500](https://github.com/Hzxon-Organization/webchat/commit/caf6500881db3e93e6c7628667bc583a119c1b02))
+* **agents:** Send new thinking levels to the picker ([#686](https://github.com/Hzxon-Organization/webchat/issues/686)) ([c3870ff](https://github.com/Hzxon-Organization/webchat/commit/c3870ff63b7aef1679b4b6514d4dfa769f67d347))
+* **agents:** Warn only about files a turn changed ([#688](https://github.com/Hzxon-Organization/webchat/issues/688)) ([390ed7e](https://github.com/Hzxon-Organization/webchat/commit/390ed7ed0616b7d44ef0de7b935b2e646ef7e689))
+* **client:** Block page zoom on touch screens ([#676](https://github.com/Hzxon-Organization/webchat/issues/676)) ([15e76bd](https://github.com/Hzxon-Organization/webchat/commit/15e76bd15b59ee7dcdcff752334106742ec2ed3e))
+* **client:** Space agent status lines evenly ([#693](https://github.com/Hzxon-Organization/webchat/issues/693)) ([9c49449](https://github.com/Hzxon-Organization/webchat/commit/9c49449b8775ca1b2dbd8dce7c962e567e626161))
+* Keep agents and Land to what was approved ([#680](https://github.com/Hzxon-Organization/webchat/issues/680)) ([717c512](https://github.com/Hzxon-Organization/webchat/commit/717c5121eb27644f9975734c6ece5220feeb4bfd))
+
 ## [0.35.14](https://github.com/Hzxon-Organization/webchat/compare/v0.35.13...v0.35.14) (2026-12-22)
 
 
