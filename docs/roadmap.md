@@ -432,6 +432,98 @@ two follow when Codex turns them on, and `questions` should fit the second as it
 Done when a real MCP server's question reaches the owner and their answer reaches the server, a
 decline works, and a request WebChat cannot show leaves a line in the session.
 
+### K-168: A run that pauses by itself is listed under Done
+
+Status: Ready. Found on 2026-12-24 while building K-166. Start once #708 (K-166) is on main.
+
+Why: `threadGroup` in `client/src/agents.ts` puts a `paused` run with the answers and drafts in Done
+(D-247). That was fine while only the owner's Stop paused a run. Since K-166 a run also pauses by
+itself, when its form is still wrong after two reminders, and then waits for the owner's reply. It
+looks finished, so the owner may miss it until the pause ends after 7 days (D-136).
+
+Scope: `paused` goes in the `waiting` group, at the top of Done with the warning icon, after a Stop
+too, since both wait for the owner's word. Its label is "Stopped" today, which is wrong for a run
+nobody stopped: pick one that fits both. The test of the groups in `test/agents.test.ts` and D-247
+change with it.
+
+Done when a run that paused by itself, and one the owner stopped, show at the top of Done with the
+warning icon, and settling one still moves it to Settled.
+
+### R-129: An agent sends its owner images during a turn
+
+Status: Ready. Proposed 2026-12-24, and checked against main that day. Start once #708 (K-166) is on main, since both change `acp.ts`, `answer.ts`, `bench.ts`, `claude.ts`, `harness.ts` and `room.ts` in `agent/`.
+
+Why: an owner can attach files to a question (R-092), but an agent cannot send any back.
+`send_screenshot` (D-125) works only in restricted runs, which are off (D-165). Claude Code's own
+`SendUserFile` delivers only to Claude's apps: 2.1.358, started with the flags of an own-setup turn,
+does not list it. A picture lets the owner judge a change without opening the project.
+
+Scope:
+
+- `send_image` takes a path and a caption, in chats and card runs. It grows out of
+  `send_screenshot`, which already uploads, encrypts and sends the photo to the owner's direct chat,
+  with its limits on size and number. `Permits.forTurn` already makes `shot` for an own-setup turn,
+  but `agent/bench.ts` drops it there, and `agent/claude.ts` offers it only with a lab.
+- The agent reads back that it was sent, or what to change, and goes on in the same turn.
+- WebChat allows the call by itself, with no permission question, since the picture goes only to the
+  owner.
+- PNG only, as today. Of 211 screenshots in the agents' past sessions, 207 were PNG. JPEG and WebP
+  need their size read, so they come later.
+- First Claude Code, from the server that offers `approve`. Then ACP agents, from the one that
+  offers `submit_answer`: a real Hermes and a real Antigravity each called such a tool in the middle
+  of a turn and went on. Hermes ends the call after 30 seconds, so the upload must fit in that.
+  Codex has no WebChat server today, so it is not part of this.
+
+Constraints: only files inside the working folder or the system's temporary folders, after links are
+resolved, and never a folder in `secretDirs`, since an own-setup turn can read all of the owner's
+files. Of 61 past screenshots whose folder was clear, 42 were in the working folder, 8 in a
+temporary one and 11 elsewhere. The refusal tells the agent to copy the file to a temporary folder.
+The server sees one upload per image, as in D-125.
+
+Instead of: a `files` field in the form, which reaches every harness but sends only at the end and
+cannot tell the agent what was wrong. Or Markdown images in the reply, as T3 Code does, which also
+come only with the reply, and could send a picture the agent only quoted.
+
+It changes D-125 and D-165. Done when an image sent in the middle of a turn reaches the owner from
+Claude Code and an ACP agent, in a chat and from a card run, with no permission question, the turn
+goes on, and a path outside those folders is refused with a line that says so.
+
+### R-132: Antigravity asks its owner during a turn
+
+Status: Ready. Proposed 2026-12-24, and tried with real agents that day. It reuses the questions of D-268. Start once #708 (K-166) is on main, since both change `agent/acp.ts`.
+
+Why: Claude Code asks with buttons and goes on in the same turn (D-268). An ACP agent can only end
+its turn with `options` in `submit_answer`, so each question costs a turn.
+
+Tried over ACP, outside WebChat, by asking for a choice of three:
+
+- Antigravity 1.6.2 has `ask_question`. When the client offers `elicitation.form` in `initialize`,
+  it sends `elicitation/create` with the choices. It went on in the same turn with an answer that
+  came after 330 seconds, went on after `decline`, and ended cleanly on `session/cancel` while the
+  question was open. Without the offer, as WebChat runs it today, it wrote the question as text and
+  ended its turn.
+- Hermes 1.0.8 cannot wait for a person. Its `hermes-acp` toolset leaves its own `clarify` out, and
+  it ends a call to a client's MCP tool after 30 seconds, fixed in `gateway/session_local_mcp.py`,
+  also while that tool asks through `elicitation/create`.
+
+Scope:
+
+- Offer `elicitation.form`, and show the request through `Permits` as `questions`. Its choices are
+  `oneOf` with a `const` and a `title`, and the owner's own words go in `q1_other`. Try several
+  questions, more than one pick and own words with a real Antigravity first.
+- An MCP server's request may come the same way. Decline what `questions` cannot carry, and say so
+  in the session, as K-165 does for Codex.
+- `options` stays in the form, for a choice that can wait until the owner is back. The prompt says
+  when to use which.
+- Not Hermes: it keeps `options` until it waits longer. Not Codex: its own questions are part of
+  K-165.
+
+Instead of: an `ask_owner` tool from WebChat, which Hermes ends after 30 seconds and Antigravity
+after 3 minutes.
+
+Done when a question from a real Antigravity shows as buttons, the answer goes on in the same turn,
+and Skip and Stop each leave no open card, with tests.
+
 ## Ideas
 
 ### R-093: A card run loads the team's context
@@ -538,37 +630,6 @@ or a doc edit for its owner's yes, as a post waits now. A turn still gets no too
 
 Done when a bot wakes on a changed card, and a card it drafts reaches the board with one click.
 
-### R-129: An agent sends its owner images during a turn
-
-Status: Idea. Proposed 2026-12-24. The owner chose a tool over a field in the form that day.
-
-Why: an owner can attach files to a question (R-092), but an agent cannot send any back.
-`send_screenshot` (D-125) works only in restricted runs, which are off (D-165). Claude Code's own
-`SendUserFile` delivers only to Claude's apps: 2.1.358, started with the flags of an own-setup turn,
-does not list it. A picture lets the owner judge a change without opening the project.
-
-Scope:
-
-- `send_image` takes a path and a caption, in chats and card runs. It grows out of
-  `send_screenshot`, which already uploads, encrypts and sends the photo in the thread, with its
-  limits on size and number.
-- The agent reads back that it was sent, or what to change, and goes on in the same turn.
-- PNG, JPEG and WebP, told by their bytes. The keyholder reads only a PNG's size today.
-- Claude Code gets it from the server that offers `approve`, and ACP agents from the one that offers
-  `submit_answer`, as `ask_owner` would (R-132). Codex has no WebChat server today, so it comes
-  after.
-
-Constraints: only files inside the working folder, after links are resolved, since an own-setup turn
-can read all of the owner's files. The server sees one upload per image, as in D-125.
-
-Instead of: a `files` field in the form, which reaches every harness but sends only at the end and
-cannot tell the agent what was wrong. Or Markdown images in the reply, as T3 Code does, which also
-come only with the reply, and could send a picture the agent only quoted.
-
-It changes D-125 and D-165. Done when an image sent in the middle of a turn reaches the owner from
-Claude Code and an ACP agent, in a chat and from a card run, the turn goes on, and a path outside
-the folder is refused with a line that says so.
-
 ### R-131: An agent writes its chat reply as plain text
 
 Status: Idea. Proposed 2026-12-24. It builds on K-167, so start once that is on main.
@@ -586,6 +647,9 @@ Scope:
   `reply` and becomes optional.
 - The reply is the last text of the turn, in full, also when the tool call comes after it. A short
   sign-off after a longer answer must not replace it. Earlier remarks stay in the steps.
+- The turn ends when the agent's `session/prompt` does. Today `converse` in `agent/acp.ts` returns
+  as soon as `submit_answer` arrives, and the tool answers "Received. Write nothing more.", so a
+  reply written after it would be lost.
 - Then decide on Claude Code and Codex. They ask for the form on every turn, through `--json-schema`
   and `outputSchema`, so they would need the tool over MCP, and D-157 and D-165 limit what an
   own-setup turn loads.
@@ -598,43 +662,12 @@ Measured on 2026-12-24, with one 250-word answer over ACP from each agent: Herme
 pieces between 1.8 and 3.9 seconds, and Antigravity in 13 between 16.7 and 18.0. So both stream, but
 a short reply shows only a second or two sooner. The main gain is a reply that cannot get lost.
 
+Tried the same day with this prompt, a question and a choice for each agent: in all 4 turns the last
+text was the full reply, and both agents handed over `options` first and wrote the reply after it.
+
 Done when a reply from Hermes and from Antigravity shows in the desktop app as it is written and
 arrives in full with no tool call, choices and drafts still show, and tests cover a remark before
 the reply and a sign-off after it.
-
-### R-132: Hermes and Antigravity ask their owner during a turn
-
-Status: Idea. Proposed 2026-12-24. It reuses the questions of D-268.
-
-Why: Claude Code asks with buttons and goes on in the same turn (D-268). An ACP agent can only end
-its turn with `options` in `submit_answer`, so each question costs a turn.
-
-Tried on 2026-12-24 over ACP, outside WebChat, by asking each agent for a choice of three:
-
-- Antigravity 1.6.2 has `ask_question`. When the client offers `elicitation.form` in `initialize`,
-  it sends `elicitation/create` with the choices, and went on in the same turn with the answer.
-  Without the offer, as WebChat runs it today, it wrote the question as text and ended its turn.
-- Hermes 1.0.8 has `clarify`, but its `hermes-acp` toolset leaves it out, so it had nothing to ask
-  with.
-
-Scope:
-
-- Antigravity: offer `elicitation.form`, and show the request through `Permits` as `questions`. An
-  MCP server's request may come the same way. Decline what `questions` cannot carry, and say so in
-  the session, as K-165 does for Codex.
-- Hermes: an `ask_owner` tool on the server that already offers `submit_answer`, with the same
-  questions. It is allowed without a permission question of its own.
-- First measure how long each waits. Hermes stops an MCP tool after 300 seconds by default, while
-  `Permits` waits 7 days. When the wait ends early, the card must close and the agent must be told
-  to end its turn with `options` instead.
-- `options` stays in the form, for a choice that can wait until the owner is back. The prompt says
-  when to use which.
-- Not Codex: its own questions are part of K-165.
-
-It changes D-135 and D-165, by which an ACP turn gets only `submit_answer` from WebChat.
-
-Done when a question from a real Hermes and a real Antigravity shows as buttons, the answer goes on
-in the same turn, and Skip, Stop and a wait that ran out each leave no open card, with tests.
 
 ## Known issues
 
