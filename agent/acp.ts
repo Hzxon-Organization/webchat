@@ -223,7 +223,7 @@ interface Live {
   timer?: NodeJS.Timeout;
   closing?: Promise<void>;
   touch?: () => void;
-  turn?: { progress?: (sentence: string) => void; events?: Turn['events']; about?: Turn['about']; text?: Turn['text']; ask?: Turn['ask']; cwd: string; also: string[]; own?: boolean; done: boolean; tries: string[][]; said: boolean; writing?: { message?: string; thinking: boolean; text: string }; open: Map<string, SessionEventDTO>; doing?: string; denied?: string; fail?: (error: Error) => void };
+  turn?: { progress?: (sentence: string) => void; events?: Turn['events']; about?: Turn['about']; text?: Turn['text']; ask?: Turn['ask']; cwd: string; also: string[]; own?: boolean; done: boolean; tries: string[][]; said?: boolean; writing?: { message?: string; thinking: boolean; text: string }; open: Map<string, SessionEventDTO>; doing?: string; denied?: string; fail?: (error: Error) => void };
   about: SessionAboutDTO;
   options?: ConfigOption[];
 }
@@ -629,8 +629,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
         if (stop === 'end_turn' && remind()) {
           text = 'You ended your turn without calling submit_answer. Call it now with your answer.';
           turn.writing = undefined;
-          turn.tries.push([]);
-          turn.said = true;
+          turn.tries.push(['']);
           continue;
         }
         if (stop === 'cancelled') throw new Error(CANCELLED);
@@ -706,7 +705,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
           lives.set(t.session, live);
         }
         holdLive(live, true);
-        const turn = (live.turn = { progress: t.progress, events: t.events, about: t.about, text: t.text, ask: t.ask, cwd: t.cwd, also: t.also ?? [], own: t.own, done: false, tries: [[]], said: true, open: new Map() });
+        const turn = (live.turn = { progress: t.progress, events: t.events, about: t.about, text: t.text, ask: t.ask, cwd: t.cwd, also: t.also ?? [], own: t.own, done: false, tries: [['']], open: new Map() });
         try {
           await configure(live, t);
           t.about?.(live.about);
