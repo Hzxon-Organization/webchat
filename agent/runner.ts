@@ -43,7 +43,7 @@ export function watchdog(ms: number, quiet: Quiet, stalled: () => void) {
   let timer: NodeJS.Timeout | undefined;
   const arm = () => {
     clearTimeout(timer);
-    timer = quiet.held ? undefined : setTimeout(stalled, ms);
+    timer = setTimeout(() => quiet.held || stalled(), ms);
   };
   quiet.release = arm;
   arm();

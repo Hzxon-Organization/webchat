@@ -16,6 +16,7 @@ import { fits, listenForAnswers, NoForm } from '../agent/answer.ts';
 import { doingOf, SANDBOX } from '../agent/harness.ts';
 import { SHOT } from '../agent/permits.ts';
 import { Peer } from '../agent/rpc.ts';
+import { Quiet } from '../agent/runner.ts';
 import { acpRow, harnessFinder, SUPPORTED, supported, supportedList } from '../agent/harnesses.ts';
 import type { Ask, Harness, Reply, Turn } from '../agent/harness.ts';
 import { HARNESS_WARNING, LIMITS, type SessionAboutDTO, type SessionEventDTO } from '../shared/types.ts';
@@ -116,6 +117,13 @@ async function prompt(params) {
     const reply = await ask('session/request_permission', { sessionId: 'acp-1', toolCall: item.toolCall, options: item.options ?? OPTIONS });
     log({ permission: item.toolCall.title, answer: reply.result });
   }
+  const questions = (async () => {
+    for (const params of JSON.parse(env.FAKE_ACP_ELICIT ?? '[]')) {
+      const { result, error } = await ask('elicitation/create', { sessionId: 'acp-1', toolCallId: 'q', ...params });
+      log({ question: result ?? error.code });
+    }
+  })();
+  if (!env.FAKE_ACP_ELICIT_ASIDE) await questions;
   if (env.FAKE_ACP_FS) for (const method of ['fs/read_text_file', 'terminal/create']) log({ refused: method, code: (await ask(method, { sessionId: 'acp-1' })).error?.code });
   if (env.FAKE_ACP_MCP_BAD) {
     const badTool = await mcp('tools/call', { name: 'nope', arguments: {} });
@@ -140,6 +148,7 @@ async function prompt(params) {
     await new Promise((r) => setTimeout(r, 40));
   }
   if (env.FAKE_ACP_SLOW_END) return new Promise(() => {});
+  await questions;
   return 'end_turn';
 }
 readline.createInterface({ input: process.stdin }).on('line', async (line) => {
@@ -202,6 +211,20 @@ const FAKE: AcpAgent = {
 };
 
 const LISTING: AcpAgent = { ...FAKE, listing: { args: ['--settings', '{data}'], env: { FAKE_NO_UPDATE: '1' }, checked: '2026-12-23: fake-acp --settings <folder> listed its models' } };
+
+const ANTIGRAVITY = ACP_AGENTS.find((a) => a.id === 'antigravity')!;
+
+// The form in which agy 1.6.2 sent each call of its ask_question on 2026-12-24.
+function askQuestion(...questions: Array<[question: string, options: string[], several?: true]>) {
+  const fields = questions.flatMap(([title, options, several], i) => {
+    const choices = options.map((option, n) => ({ const: `${n + 1}`, title: option }));
+    return [
+      [`q${i + 1}`, several ? { type: 'array', title, items: { anyOf: choices } } : { type: 'string', title, oneOf: choices }],
+      [`q${i + 1}_other`, { type: 'string', title: 'Other', description: `Optional free-form answer to: ${title}` }],
+    ];
+  });
+  return { mode: 'form', message: `The agent has ${questions.length > 1 ? `${questions.length} questions` : 'a question'}.`, requestedSchema: { type: 'object', properties: Object.fromEntries(fields) } };
+}
 
 function entryProblem(agent: AcpAgent, others: AcpAgent[] = []) {
   if (!/^[a-z0-9-]+$/.test(agent.id)) return 'its id is not lower case letters, digits and dashes';
@@ -571,6 +594,120 @@ describe('the ACP adapter', () => {
     assert.deepEqual((await logged('permission')).map((e) => [e.permission, e.answer.outcome.optionId]), [['shell', 'ao'], ['shell no', 'ro'], ['inside', 'ao'], ['secret', 'ro'], ['mcp__owner__mail', 'ao']]);
     process.env.FAKE_ACP_ASK = JSON.stringify([call('shell', 'execute')]);
     await assert.rejects(adapter().turn(turn({ session: 's2', ask: () => Promise.reject(new Error('No answer came within 7 days.')) })), /^Error: No answer came within 7 days\.$/);
+  });
+
+  test("only Antigravity in its owner's setup is offered question forms, and told when to ask and when to use options, where its turn can ask (R-132)", async () => {
+    process.env.FAKE_ACP_ELICIT = JSON.stringify([askQuestion(['Which size?', ['Small', 'Large']])]);
+    const seen: unknown[][] = [];
+    for (const agent of ACP_AGENTS) {
+      for (const own of [true, false]) {
+        for (const ask of [async () => ({ allow: true as const, answers: ['Small'] }), undefined]) {
+          await fs.rm(logFile, { force: true });
+          await adapter({}, agent).turn(turn({ own, ask, session: `${agent.id}-${own}-${!!ask}` }));
+          const { clientCapabilities } = (await logged('in')).find((e) => e.in === 'initialize')!.params;
+          const told = /ask_question.+"options"/s.test((await logged('prompt'))[0]!.prompt);
+          seen.push([agent.name, own, !!ask, clientCapabilities.elicitation, told, (await logged('question'))[0]!.question]);
+        }
+      }
+    }
+    assert.deepEqual(seen, [
+      ['Hermes', true, true, undefined, false, -32601],
+      ['Hermes', true, false, undefined, false, -32601],
+      ['Hermes', false, true, undefined, false, -32601],
+      ['Hermes', false, false, undefined, false, -32601],
+      ['Antigravity', true, true, { form: {} }, true, { action: 'accept', content: { q1_other: 'Small' } }],
+      ['Antigravity', true, false, { form: {} }, false, { action: 'decline' }],
+      ['Antigravity', false, true, undefined, false, -32601],
+      ['Antigravity', false, false, undefined, false, -32601],
+    ]);
+  });
+
+  test("Antigravity's questions reach the owner as choices, and each answer goes back in the owner's words, never read as another pick (R-132)", async () => {
+    process.env.FAKE_ACP_ELICIT = JSON.stringify([
+      askQuestion(['Which size?', ['Small', 'Medium, with ice', 'Large']], ['Which toppings?', ['Cheese', 'Olives, black', 'Olives', 'Basil'], true]),
+      askQuestion(['Which color?', ['Red', 'Blue']]),
+    ]);
+    process.env.FAKE_ACP_CALLS = JSON.stringify([{ sessionUpdate: 'tool_call', toolCallId: 'q', name: 'ask_question', kind: 'other', status: 'in_progress', title: 'Run ask_question' }]);
+    const answers = [['Medium, with ice', 'Cheese, Olives, black, or no olives'], ['Blue, but not Red']];
+    const [asked, steps]: [Ask[], SessionEventDTO[]] = [[], []];
+    const reply = await adapter({}, ANTIGRAVITY).turn(turn({ own: true, events: (e) => steps.push(e), ask: async (ask) => (asked.push(ask), { allow: true, answers: answers[asked.length - 1]! }) }));
+    assert.deepEqual(reply, { reply: 'It adds.' });
+    const options = (...labels: string[]) => labels.map((label) => ({ label, description: '' }));
+    const common = { tool: 'ask_question', kind: 'other', paths: [] };
+    assert.deepEqual(asked, [
+      {
+        ...common,
+        detail: 'Which size?\n- Small\n- Medium, with ice\n- Large\n\nWhich toppings?\n- Cheese\n- Olives, black\n- Olives\n- Basil',
+        questions: [{ header: '', question: 'Which size?', options: options('Small', 'Medium, with ice', 'Large') }, { header: '', question: 'Which toppings?', options: options('Cheese', 'Olives, black', 'Olives', 'Basil'), multi: true }],
+      },
+      { ...common, detail: 'Which color?\n- Red\n- Blue', questions: [{ header: '', question: 'Which color?', options: options('Red', 'Blue') }] },
+    ]);
+    assert.deepEqual((await logged('question')).map((e) => e.question), [
+      { action: 'accept', content: { q1_other: answers[0]![0], q2_other: answers[0]![1] } },
+      { action: 'accept', content: { q1_other: answers[1]![0] } },
+    ]);
+    assert.deepEqual(steps, [], 'the question itself is what the session shows');
+  });
+
+  test('a question no card can hold is declined with a line for the owner, and a skip is declined, with no refusal in the reply (R-132)', async () => {
+    const field = (properties: object) => ({ mode: 'form', message: 'Which port?', requestedSchema: { type: 'object', properties } });
+    process.env.FAKE_ACP_ELICIT = JSON.stringify([
+      askQuestion(['Which planet?', ['Mercury', 'Venus', 'Earth', 'Mars', 'Saturn']]),
+      askQuestion(['Which size?', ['x'.repeat(LIMITS.messageLength), 'Small']]),
+      field({ port: { type: 'integer', title: 'Port' } }),
+      field({ region: { type: 'string', title: 'Region', oneOf: [{ const: 'eu', title: 'Europe' }, { const: 'us', title: 'America' }] } }),
+      { mode: 'url', elicitationId: 'e', url: 'http://127.0.0.1:9/', message: 'Sign in' },
+      askQuestion(['Which size?', ['Small', 'Large']]),
+    ]);
+    process.env.FAKE_ACP_ANSWERS = '[]';
+    const asked: Ask[] = [];
+    const ask = async (a: Ask): Promise<Reply> => (asked.push(a), { allow: false, message: 'Your owner gave no answer here.' });
+    await assert.rejects(adapter({}, ANTIGRAVITY).turn(turn({ own: true, ask, reminders: 0 })), (e) => e instanceof NoForm && !/refused/.test(e.message + e.said));
+    assert.deepEqual(asked.map((a) => [a.detail.slice(0, 60), !!a.unshown, !!a.questions]), [
+      ['Which planet?\n- Mercury\n- Venus\n- Earth\n- Mars\n- Saturn', true, false],
+      [`Which size?\n- ${'x'.repeat(46)}`, true, false],
+      ['Port', true, false],
+      ['Region\n- Europe\n- America', true, false],
+      ['Sign in', true, false],
+      ['Which size?\n- Small\n- Large', false, true],
+    ]);
+    assert.deepEqual((await logged('question')).map((e) => e.question), Array(6).fill({ action: 'decline' }));
+  });
+
+  test('a question may wait longer than the silence limit, and its text and the form of its turn stay whole (R-132, K-167)', async () => {
+    process.env.FAKE_ACP_ELICIT = JSON.stringify([askQuestion(['Which size?', ['Small', 'Large']])]);
+    process.env.FAKE_ACP_SAYS = JSON.stringify([['I need one choice from you.', 'Small it is.\n\nI wrote it down.']]);
+    const quiet = new Quiet();
+    const slow = { own: true, quiet, reminders: 0, ask: () => quiet.during(sleep(900).then((): Reply => ({ allow: true, answers: ['Small'] }))) };
+    const reply = 'Small it is.\n\n- One\n- Two';
+    process.env.FAKE_ACP_ANSWERS = JSON.stringify([[{ reply }]]);
+    assert.deepEqual(await adapter({ idle: 500 }, ANTIGRAVITY).turn(turn(slow)), { reply });
+    process.env.FAKE_ACP_ANSWERS = '[]';
+    await assert.rejects(adapter({ idle: 500 }, ANTIGRAVITY).turn(turn({ ...slow, session: 's2' })), (e) => e instanceof NoForm && e.reply === 'Small it is.\n\nI wrote it down.');
+    assert.deepEqual((await logged('question')).map((e) => e.question.action), ['accept', 'accept']);
+  });
+
+  test('Stop, a crash, an answer given meanwhile and 7 days with no answer each end a turn with an open question, and answer the agent (R-132)', async () => {
+    process.env.FAKE_ACP_ELICIT = JSON.stringify([askQuestion(['Which size?', ['Small', 'Large']])]);
+    const open = () => new Promise<Reply>(() => undefined);
+    const answered = async () => (await logged('question')).map((e) => e.question);
+    const stop = new AbortController();
+    const running = adapter({}, ANTIGRAVITY).turn(turn({ own: true, signal: stop.signal, ask: () => (setTimeout(() => stop.abort(), 50), open()) }));
+    await assert.rejects(running, /the owner cancelled the run\./);
+    assert.ok(await gone());
+    assert.deepEqual(await answered(), [{ action: 'cancel' }]);
+
+    const crash = async () => (process.kill(Number(await fs.readFile(pidFile, 'utf8')), 'SIGKILL'), open());
+    await assert.rejects(adapter({}, ANTIGRAVITY).turn(turn({ own: true, session: 's2', ask: crash })), /exited with signal SIGKILL/);
+
+    await assert.rejects(adapter({}, ANTIGRAVITY).turn(turn({ own: true, session: 's3', ask: () => Promise.reject(new Error('No answer came within 7 days.')) })), /^Error: No answer came within 7 days\.$/);
+
+    await fs.rm(logFile);
+    process.env.FAKE_ACP_ELICIT_ASIDE = '1';
+    const before = Date.now();
+    assert.deepEqual(await adapter({}, ANTIGRAVITY).turn(turn({ own: true, session: 's4', ask: open })), { reply: 'It adds.' });
+    assert.ok(Date.now() - before < 10_000, 'it does not wait for the 15 seconds a turn has to end');
+    assert.deepEqual(await answered(), [{ action: 'cancel' }]);
   });
 
   test('the agent\'s file and terminal methods get a method-not-found error, since none was offered', async () => {

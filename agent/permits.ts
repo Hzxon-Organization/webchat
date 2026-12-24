@@ -104,13 +104,18 @@ export class Permits {
     this.active.add(session);
     const note = (more?: true) => ('request' in thread ? { run: { kind: 'note' as const, request: thread.request, ...(more && { more }) } } : { prompt: { kind: 'note' as const, to: thread.to } });
     const ask = async (action: Ask): Promise<Reply> => {
-      const { questions, plan } = action;
-      if (action.detail.length > (questions ? LIMITS.messageLength : DETAIL)) return { allow: false, message: NO.long };
+      const { questions, plan, unshown } = action;
+      if (!unshown && action.detail.length > (questions ? LIMITS.messageLength : DETAIL)) return { allow: false, message: NO.long };
       const key = [action.tool, action.kind, plan ?? action.detail, action.auto].join('\n');
       if (this.grants.get(session)?.has(key)) return { allow: true };
       const total = (this.asked.get(session) ?? 0) + 1;
       if (open >= OPEN || total > PER_RUN) return { allow: false, message: NO.many };
       this.asked.set(session, total);
+      if (unshown) {
+        const text = `Your agent asked something WebChat cannot show, so it goes on without your answer:\n\n${action.detail}`;
+        await this.client.send(chat, { text: text.slice(0, LIMITS.messageLength), ...note() }).catch(() => undefined);
+        return { allow: false, message: NO.answer };
+      }
       open++;
       try {
         const what = WHAT[action.kind];
@@ -128,7 +133,9 @@ export class Permits {
         const cid = sent.clientId!;
         mine.add(cid);
         const seen = await permitHash(question);
-        const { decision, answers } = await quiet.during(new Promise<Answer>((resolve, reject) => this.pending.set(cid, { session, chat, seen, at: Date.now(), settle: (a) => (a instanceof Error ? reject(a) : resolve(a)) })));
+        const answer = quiet.during(new Promise<Answer>((resolve, reject) => this.pending.set(cid, { session, chat, seen, at: Date.now(), settle: (a) => (a instanceof Error ? reject(a) : resolve(a)) })));
+        if (over) done();
+        const { decision, answers } = await answer;
         if (questions && decision !== 'stopped') {
           const answered = decision !== 'deny' && answers?.length === questions.length;
           void this.say(chat, cid, answered ? 'allowed' : 'denied');

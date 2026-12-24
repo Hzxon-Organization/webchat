@@ -10,7 +10,7 @@ import { LIMITS, type PermissionMode, type SessionAboutDTO, type SessionEventDTO
 import { EFFORT_NAME, MODEL_NAME, readQuestions, SESSION_ID } from '../shared/e2ee.ts';
 import { fits, NoForm, noForm, replyOf, wrongForm } from './answer.ts';
 import { APPROVE_TOOL, openApprover, SEND_IMAGE, TOOL_TIMEOUT_MS, type Call } from './approve.ts';
-import { CANCELLED, cutStep, diffOf, doingOf, isCredential, partialReply, olderThan, planLine, SANDBOX, secretDirs, shownPath, type Ask, type Harness, type Later, type Turn } from './harness.ts';
+import { CANCELLED, cutStep, diffOf, doingOf, isCredential, partialReply, olderThan, planLine, questionText, SANDBOX, secretDirs, shownPath, type Ask, type Harness, type Later, type Turn } from './harness.ts';
 import { sendImage } from './permits.ts';
 import { line } from './plugin.ts';
 import { shellPaths, within } from './rulebook.ts';
@@ -338,10 +338,7 @@ const ASK_KINDS: Record<string, Ask['kind']> = { Bash: 'execute', Edit: 'edit', 
 export function claudeAsk({ tool_name: tool, input }: Call, cwd: string, auto = false): Ask {
   if (tool === 'ExitPlanMode' && typeof input.plan === 'string') return { tool, kind: 'switch_mode', paths: [], detail: '', plan: input.plan, auto };
   const questions = tool === 'AskUserQuestion' && Array.isArray(input.questions) ? readQuestions(input.questions.map((q: { multiSelect?: unknown }) => ({ ...q, multi: q.multiSelect }))) : undefined;
-  if (questions) {
-    const detail = questions.map((q) => [`${q.header}: ${q.question}`, ...q.options.map((o) => `- ${o.label}${o.description && `: ${o.description}`}`)].join('\n')).join('\n\n');
-    return { tool, kind: 'other', paths: [], detail, questions };
-  }
+  if (questions) return { tool, kind: 'other', paths: [], detail: questionText(questions), questions };
   const kind = ASK_KINDS[tool] ?? 'other';
   const text = (name: string) => (typeof input[name] === 'string' ? (input[name] as string) : undefined);
   const named = Object.entries(input)

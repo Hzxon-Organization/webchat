@@ -13,8 +13,8 @@ import { SANDBOX, type Harness } from '../agent/harness.ts';
 import { SHOT } from '../agent/permits.ts';
 import { Plugin } from '../agent/plugin.ts';
 import { callRoom, connectRunner, Room, type RoomStatus } from '../agent/room.ts';
-import { newKeyId, newPairingCode, textHash } from '../shared/e2ee.ts';
-import { briefText, LIMITS, type CreateProjectResponse, type PromptDTO } from '../shared/types.ts';
+import { newKeyId, newPairingCode, permitHash, textHash } from '../shared/e2ee.ts';
+import { briefText, LIMITS, type CreateProjectResponse, type PermitDTO, type PromptDTO } from '../shared/types.ts';
 import { FAKE_CLAUDE, FAKE_CODEX } from './fakes.ts';
 import { sh, git, connect, FAKE_GH, newChatKey, withEnv, setEnv, waitFor, datesFromNow, approve, K7 } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
@@ -23,11 +23,11 @@ const FAKE_HERMES = String.raw`#!/usr/bin/env node
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import readline from 'node:readline';
-if (process.argv.includes('--version')) (console.log('Hermes Agent v0.23.1'), process.exit(0));
+if (process.argv.includes('--version')) (console.log(process.argv[1].endsWith('agy') ? '1.6.2' : 'Hermes Agent v0.23.1'), process.exit(0));
 const out = (message) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n');
 const says = process.env.FAKE_HERMES_SAYS;
 let prompts = 0;
-const { FAKE_IMAGES: images, FAKE_IMAGES_LOG: seen } = process.env;
+const { FAKE_IMAGES: images, FAKE_IMAGES_LOG: seen, FAKE_QUESTION: question } = process.env;
 const waiting = new Map();
 const request = (to, method, params) => new Promise((resolve) => (waiting.set(waiting.size, resolve), to.write(JSON.stringify({ jsonrpc: '2.0', id: waiting.size - 1, method, params }) + '\n')));
 const settle = ({ id, method, result }) => method || waiting.get(id)?.(result);
@@ -45,16 +45,17 @@ readline.createInterface({ input: process.stdin }).on('close', () => process.exi
   if (method === 'initialize') out({ id, result: { protocolVersion: 1 } });
   if (method === 'session/new') {
     const [{ command, args, env }] = params.mcpServers;
-    if (images) {
+    if (images || question) {
       mcp = spawn(command, args, { env: { ...process.env, ...Object.fromEntries(env.map((e) => [e.name, e.value])) } });
       readline.createInterface({ input: mcp.stdout }).on('line', (l) => settle(JSON.parse(l)));
     }
     out({ id, result: { sessionId: 's' } });
   }
   if (method !== 'session/prompt') return;
-  if (images) {
+  if (images || question) {
     const check = params.prompt[0].text.includes('Change and commit nothing in this turn');
-    for (const given of check ? [] : JSON.parse(images)) fs.appendFileSync(seen, JSON.stringify(await image(given)) + '\n');
+    if (question && !check) fs.appendFileSync(seen, JSON.stringify(await request(process.stdout, 'elicitation/create', JSON.parse(question))) + '\n');
+    for (const given of check || !images ? [] : JSON.parse(images)) fs.appendFileSync(seen, JSON.stringify(await image(given)) + '\n');
     await request(mcp.stdin, 'tools/call', { name: 'submit_answer', arguments: JSON.parse(check ? process.env.FAKE_CHECK : process.env.FAKE_ANSWER) });
     return out({ id, result: { stopReason: 'end_turn' } });
   }
@@ -315,7 +316,7 @@ export default function runnerTests(w: World) {
     const bin = path.join(w.home, 'codex-bin');
     await fs.mkdir(bin);
     await fs.writeFile(path.join(bin, 'gh'), FAKE_GH, { mode: 0o755 });
-    for (const [name, fake] of Object.entries({ claude: FAKE_CLAUDE, codex: FAKE_CODEX, hermes: FAKE_HERMES })) await fs.writeFile(path.join(bin, name), fake, { mode: 0o755 });
+    for (const [name, fake] of Object.entries({ claude: FAKE_CLAUDE, codex: FAKE_CODEX, hermes: FAKE_HERMES, agy: FAKE_HERMES })) await fs.writeFile(path.join(bin, name), fake, { mode: 0o755 });
     const ghState = path.join(w.home, 'codex-gh.json');
     await fs.writeFile(ghState, JSON.stringify({ origin, pulls: [] }));
     const gitConfig = path.join(w.home, 'codex-gitconfig');
@@ -332,7 +333,7 @@ export default function runnerTests(w: World) {
     });
     const dataDir = path.join(w.home, 'codex-keyholder');
     await fs.mkdir(path.join(dataDir, 'laptop'), { recursive: true });
-    await fs.writeFile(path.join(dataDir, 'laptop', 'setup.json'), JSON.stringify({ choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Codex', 'Claude Code', 'Hermes'], groupOwn: true } }));
+    await fs.writeFile(path.join(dataDir, 'laptop', 'setup.json'), JSON.stringify({ choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Codex', 'Claude Code', 'Hermes', 'Antigravity'], groupOwn: true } }));
     const room = new Room({ version: '1', worktrees: path.join(w.home, 'worktrees') });
     const file = path.join(w.home, 'codex-room.sock');
     const code = newPairingCode();
@@ -343,7 +344,7 @@ export default function runnerTests(w: World) {
     const harnesses = [
       codexHarness(path.join(bin, 'codex'), runnerDir),
       claudeHarness(path.join(bin, 'claude'), runnerDir),
-      acpHarness({ agent: ACP_AGENTS.find((a) => a.name === 'Hermes')!, program: path.join(bin, 'hermes'), self, dataDir: runnerDir }),
+      ...ACP_AGENTS.map((agent) => acpHarness({ agent, program: path.join(bin, agent.program), self, dataDir: runnerDir })),
     ];
     await fs.mkdir(runnerDir);
     let runner: { close: () => void } | undefined;
@@ -365,7 +366,7 @@ export default function runnerTests(w: World) {
       const board = { id: newKeyId(), conversationId: general };
       const section = newKeyId().slice(0, 11);
       const card = K7;
-      const cards = { 'Claude Code': 'K-8', Hermes: 'K-9' };
+      const cards = { 'Claude Code': 'K-8', Hermes: 'K-9', Antigravity: 'K-10' };
       const others = Object.entries(cards).map(([harness, id], i) => ({ harness, id, section: newKeyId().slice(0, 11), pos: i + 2, text: card.replace('K-7', id) }));
       await w.alice.request('POST', '/docs', {
         ...board,
@@ -438,12 +439,56 @@ export default function runnerTests(w: World) {
           const late = await (await fetch(mcpServers.webchat.url, { method: 'POST', headers: { ...mcpServers.webchat.headers, 'content-type': 'application/json' }, body: JSON.stringify(call) })).json() as { result: { content: Array<{ text: string }> } };
           assert.equal(late.result.content[0]!.text, SHOT.ended, 'a turn Claude Code starts on its own has nobody waiting');
 
-          for (const { harness, id: item, section: at, text } of others) {
+          for (const { harness, id: item, section: at, text } of others.slice(0, 2)) {
             const run = { kind: 'request' as const, card: item, title: 'Sums are off by one', docId: board.id, section: at, runtime: agent.id, sentAt: Date.now(), repo: 'acme/app', hash: await textHash(briefText(text, [])), harness, asks: true as const };
             const { said, replies } = await turn(direct, { text: `Run ${item}`, run }, { outcome: 'failed', note: 'The sums need a decision.' });
             assert.deepEqual(replies, [SHOT.sent, SHOT.outside], harness);
             assert.deepEqual(said.map(([where, kind]) => [where, kind]), [['direct', 'claimed'], ['direct', 'note'], ['direct', 'image'], ['direct', 'failed']], `${harness}: ${JSON.stringify(said)}`);
           }
+        } finally {
+          SANDBOX.on = true;
+        }
+      });
+
+      await t.test("Antigravity's question waits for its owner in a chat and in a card's own thread, and a pick, a skip and Stop each close it (R-132)", async () => {
+        SANDBOX.on = false;
+        const direct = [...w.alice.conversations.values()].find((c) => c.type === 'direct' && c.members.some((m) => m.userId === agent.id))!.id;
+        const seen = path.join(w.home, 'questions.log');
+        const choices = ['Small', 'Medium, with ice'].map((title, i) => ({ const: `${i + 1}`, title }));
+        const size = { type: 'string', title: 'Which size?' };
+        const question = JSON.stringify({ mode: 'form', message: 'The agent has a question.', requestedSchema: { type: 'object', properties: { q1: { ...size, oneOf: choices }, q1_other: size } } });
+        const heard = async () => (await w.alice.sync()).filter((m) => m.senderId === agent.id && m.conversationId === direct && m.content);
+        const turn = async (content: Parameters<typeof w.alice.send>[1], act: (asked: { to: string; seen: string }, root: string) => Parameters<typeof w.alice.send>[1], form: object) => {
+          await fs.rm(seen, { force: true });
+          await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
+          const { id, clientId } = await w.alice.send(direct, content);
+          const said: string[][] = [];
+          await withEnv({ FAKE_QUESTION: question, FAKE_IMAGES_LOG: seen, FAKE_CHECK: check, FAKE_ANSWER: JSON.stringify(form) }, async () => {
+            const turns = [checkIn()];
+            let asked: Awaited<ReturnType<typeof heard>>[number] | undefined;
+            await waitFor('the question', async () => !!(asked ??= (await heard()).find((m) => m.content!.permit?.kind === 'question')));
+            const permit = asked!.content!.permit as Extract<PermitDTO, { kind: 'question' }>;
+            assert.deepEqual([permit.questions, permit.to, permit.request], [[{ header: '', question: 'Which size?', options: choices.map((c) => ({ label: c.title, description: '' })) }], ...('run' in content ? [undefined, id] : [clientId, undefined])]);
+            await w.alice.send(direct, act({ to: asked!.clientId!, seen: await permitHash(permit) }, clientId!));
+            turns.push(checkIn());
+            await Promise.all(turns);
+          });
+          for (const { content } of await heard()) said.push([content!.permit?.kind === 'settled' ? content!.permit.outcome : (content!.run ?? content!.prompt)!.kind, content!.text]);
+          return { said: said.sort(), told: (await fs.readFile(seen, 'utf8').catch(() => 'null')).trim() };
+        };
+        const ask = () => ({ text: 'Order a drink.', prompt: { kind: 'prompt' as const, harness: 'Antigravity', asks: true as const, sentAt: Date.now() } });
+        const answer = (decision: 'once' | 'deny', answers?: string[]) => (asked: { to: string; seen: string }) => ({ text: 'Answer', permit: { kind: 'answer' as const, ...asked, decision, ...(answers && { answers }), sentAt: Date.now() } });
+        const pick = answer('once', ['Medium, with ice']);
+        const told = JSON.stringify({ action: 'accept', content: { q1_other: 'Medium, with ice' } });
+        const reply = { reply: 'I ordered it.' };
+        try {
+          assert.deepEqual(await turn(ask(), pick, reply), { said: [['allowed', 'Allowed.'], ['answer', reply.reply]], told });
+          assert.deepEqual(await turn(ask(), answer('deny'), reply), { said: [['answer', reply.reply], ['denied', 'Denied.']], told: '{"action":"decline"}' });
+          const stop = (_: object, to: string) => ({ text: 'Stop', prompt: { kind: 'cancel' as const, to, sentAt: Date.now() } });
+          assert.deepEqual(await turn(ask(), stop, reply), { said: [['failed', 'I stopped, as you asked.'], ['stopped', 'Stopped.']], told: '{"action":"cancel"}' });
+          const drink = others[2]!;
+          const run = { kind: 'request' as const, card: drink.id, title: 'Sums are off by one', docId: board.id, section: drink.section, runtime: agent.id, sentAt: Date.now(), repo: 'acme/app', hash: await textHash(briefText(drink.text, [])), harness: drink.harness, asks: true as const };
+          assert.deepEqual(await turn({ text: 'Run K-10', run }, pick, { outcome: 'failed', note: 'No drinks left.' }), { said: [['allowed', 'Allowed.'], ['failed', 'I could not run K-10: No drinks left.']], told });
         } finally {
           SANDBOX.on = true;
         }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, mock, test } from 'node:test';
 import { permitHash, textHash } from '../shared/e2ee.ts';
-import { ASK_WAIT_MS, type PermitDTO } from '../shared/types.ts';
+import { ASK_WAIT_MS, LIMITS, type PermitDTO } from '../shared/types.ts';
 import type { AgentClient, OpenedMessage } from '../agent/client.ts';
 import type { Ask, Reply } from '../agent/harness.ts';
 import { ApiError } from '../agent/api.ts';
@@ -141,6 +141,22 @@ describe('questions to the owner', () => {
     assert.equal((await t.ask({ ...drink, detail: 'x'.repeat(4001) })).allow, false);
   });
 
+  test('a question WebChat cannot show leaves a line in the thread that says what was asked, waits for nobody, and counts for the run (R-132)', async () => {
+    const line = (detail: string): Ask => ({ tool: 'ask_question', kind: 'other', paths: [], detail, unshown: true });
+    const card = permits.forTurn({ session: 's-card', chat: CHAT, thread: { request: 9 } });
+    const unanswered = { allow: false, message: 'Your owner gave no answer here. Go on without it, or ask in your reply if you need it.' };
+    assert.deepEqual(await turn().ask(line('Which planet?\n- Mercury')), unanswered);
+    assert.deepEqual(await card.ask(line('Which planet?\n- Mercury')), unanswered);
+    const text = 'Your agent asked something WebChat cannot show, so it goes on without your answer:\n\nWhich planet?\n- Mercury';
+    assert.deepEqual(sent.map(({ cid: _, ...m }) => m), [{ chat: CHAT, text, prompt: { kind: 'note', to: 'root-1' } }, { chat: CHAT, text, run: { kind: 'note', request: 9 } }]);
+    await card.ask(line('x'.repeat(9_000)));
+    assert.equal(sent.at(-1)!.text.length, LIMITS.messageLength);
+    for (let n = 3; n <= 25; n++) await card.ask(line('Which planet?'));
+    assert.equal(sent.length, 26);
+    assert.match(((await card.ask(line('Which planet?'))) as { message: string }).message, /too many times/);
+    assert.equal(sent.length, 26);
+  });
+
   test('refuses a detail too long to read whole, and posts nothing', async () => {
     const refused = await turn().ask(shell('x'.repeat(1501)));
     assert.deepEqual(refused, { allow: false, message: 'That is too long for your owner to read whole. Do it in smaller steps.' });
@@ -264,6 +280,15 @@ describe('questions to the owner', () => {
     assert.deepEqual(settled(), ['stopped'], 'nothing is left to answer');
   });
 
+  test('a turn that ends while its question is on its way leaves nothing open either (R-132)', async () => {
+    const t = turn();
+    const late = t.ask(shell());
+    t.done();
+    assert.equal((await late).allow, false);
+    assert.equal(questions().length, 1);
+    assert.deepEqual(settled(), ['stopped']);
+  });
+
   test('holds the turn\'s silence timer while a question waits, and starts it whole again after', async () => {
     const quiet = new Quiet();
     let stalled = 0;
@@ -272,8 +297,8 @@ describe('questions to the owner', () => {
     assert.equal(stalled, 1, 'silence with no question is a stuck agent');
     stalled = 0;
     let release!: () => void;
-    const waiting = quiet.during(new Promise<void>((resolve) => (release = resolve)));
     dog.arm();
+    const waiting = quiet.during(new Promise<void>((resolve) => (release = resolve)));
     await sleep(120);
     assert.equal(stalled, 0, 'a held timer never fires');
     release();
