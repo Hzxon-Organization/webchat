@@ -573,6 +573,39 @@ D-161, D-165), so those decisions change.
 
 Done when the numbers are in this entry and the owner picks: build it, or drop it.
 
+### R-131: An agent writes its chat reply as plain text
+
+Status: Idea. Proposed 2026-12-24. It builds on K-167, so start once that is on main.
+
+Why: in a conversation the agent fills in a form (`REPLY` in `agent/pluginSchemas.ts`). Code reads
+its `options`, `drafts`, `read` and `search`, but `reply` is for a person and needs no form. Keeping
+it there loses the reply when the form is missing (K-167). It also makes a reply from Hermes or
+Antigravity arrive whole, since an ACP agent hands over `submit_answer` only when it is complete.
+
+Scope:
+
+- The agent writes its reply as ordinary text, and calls a tool only when it has choices, drafts or
+  a board read. The images of R-129 would go in that tool too.
+- Start with the ACP agents, which have the tool already and gain the most: `submit_answer` loses
+  `reply` and becomes optional.
+- The reply is the last text of the turn, in full, also when the tool call comes after it. A short
+  sign-off after a longer answer must not replace it. Earlier remarks stay in the steps.
+- Then decide on Claude Code and Codex. They ask for the form on every turn, through `--json-schema`
+  and `outputSchema`, so they would need the tool over MCP, and D-157 and D-165 limit what an
+  own-setup turn loads.
+- Card runs, bots and mentions keep their forms. Live text still goes only to the desktop app's
+  pages.
+
+It changes D-135 and D-165, by which an ACP turn answers only through `submit_answer`.
+
+Measured on 2026-12-24, with one 250-word answer over ACP from each agent: Hermes sent it in 12
+pieces between 1.8 and 3.9 seconds, and Antigravity in 13 between 16.7 and 18.0. So both stream, but
+a short reply shows only a second or two sooner. The main gain is a reply that cannot get lost.
+
+Done when a reply from Hermes and from Antigravity shows in the desktop app as it is written and
+arrives in full with no tool call, choices and drafts still show, and tests cover a remark before
+the reply and a sign-off after it.
+
 ## Known issues
 
 ### K-99: The Mac desktop app may not update itself
