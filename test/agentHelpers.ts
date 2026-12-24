@@ -95,6 +95,18 @@ if (args[0] === 'pr' && args[1] === 'create') {
   console.log(args[1].endsWith('/permission') ? '{"permission":"write"}' : '[]');
 }
 `;
+// The form in which agy 1.6.2 sent each call of its ask_question on 2026-12-24.
+export function askQuestion(...questions: Array<[question: string, options: string[], several?: true]>) {
+  const fields = questions.flatMap(([title, options, several], i) => {
+    const choices = options.map((option, n) => ({ const: `${n + 1}`, title: option }));
+    return [
+      [`q${i + 1}`, several ? { type: 'array', title, items: { anyOf: choices } } : { type: 'string', title, oneOf: choices }],
+      [`q${i + 1}_other`, { type: 'string', title: 'Other', description: `Optional free-form answer to: ${title}` }],
+    ];
+  });
+  return { mode: 'form', message: `The agent has ${questions.length > 1 ? `${questions.length} questions` : 'a question'}.`, requestedSchema: { type: 'object', properties: Object.fromEntries(fields) } };
+}
+
 export const PASSWORD = 'correct horse battery';
 
 export async function newChatKey(client: AgentClient, memberIds: number[]): Promise<FirstChatKeyInput> {

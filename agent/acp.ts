@@ -151,7 +151,7 @@ const textOf = (content: Update['content']) =>
     .join('\n')
     .trim();
 
-export function acpSteps(update: Update, cwd: string, open: Map<string, SessionEventDTO>): SessionEventDTO[] {
+export function acpSteps(update: Update, cwd: string, open: Map<string, SessionEventDTO>, asks?: string): SessionEventDTO[] {
   const at = Date.now();
   if (update.sessionUpdate === 'plan' && Array.isArray(update.entries)) {
     return [
@@ -172,7 +172,7 @@ export function acpSteps(update: Update, cwd: string, open: Map<string, SessionE
   const id = update.toolCallId ?? '';
   if (update.sessionUpdate === 'tool_call') {
     const kind = STEPS[update.name === 'call_mcp_tool' ? 'other' : (update.kind ?? 'other')];
-    if (kind && !titleText.endsWith('submit_answer') && update.name !== 'ask_question' && !(kind === 'read' && where && /[\\/]mcp[\\/]webchat[\\/](?:(?:submit_answer|send_image)\.json|instructions\.md)$/.test(where))) {
+    if (kind && !titleText.endsWith('submit_answer') && (!asks || update.name !== asks) && !(kind === 'read' && where && /[\\/]mcp[\\/]webchat[\\/](?:(?:submit_answer|send_image)\.json|instructions\.md)$/.test(where))) {
       // Hermes cuts the command in its title and starts the call's text with the whole one.
       const command = kind === 'command' && /^\$ ([^]+)/.exec(textOf(update.content))?.[1];
       const title = command || (where && (kind === 'read' || kind === 'edit' || !titleText) ? shownPath(cwd, where) : titleText);
@@ -389,7 +389,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     }
     if (!turn || turn.done) return;
     if (turn.events) {
-      for (const step of acpSteps(update, turn.cwd, turn.open)) turn.events(step);
+      for (const step of acpSteps(update, turn.cwd, turn.open, agent.asks)) turn.events(step);
       tell(turn);
     }
     const thinking = update.sessionUpdate === 'agent_thought_chunk';

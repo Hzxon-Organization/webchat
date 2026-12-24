@@ -19,6 +19,7 @@ import { Peer } from '../agent/rpc.ts';
 import { Quiet } from '../agent/runner.ts';
 import { acpRow, harnessFinder, SUPPORTED, supported, supportedList } from '../agent/harnesses.ts';
 import type { Ask, Harness, Reply, Turn } from '../agent/harness.ts';
+import { askQuestion } from './agentHelpers.ts';
 import { HARNESS_WARNING, LIMITS, type SessionAboutDTO, type SessionEventDTO } from '../shared/types.ts';
 
 const FAKE_ACP = String.raw`#!/usr/bin/env node
@@ -213,18 +214,6 @@ const FAKE: AcpAgent = {
 const LISTING: AcpAgent = { ...FAKE, listing: { args: ['--settings', '{data}'], env: { FAKE_NO_UPDATE: '1' }, checked: '2026-12-23: fake-acp --settings <folder> listed its models' } };
 
 const ANTIGRAVITY = ACP_AGENTS.find((a) => a.id === 'antigravity')!;
-
-// The form in which agy 1.6.2 sent each call of its ask_question on 2026-12-24.
-function askQuestion(...questions: Array<[question: string, options: string[], several?: true]>) {
-  const fields = questions.flatMap(([title, options, several], i) => {
-    const choices = options.map((option, n) => ({ const: `${n + 1}`, title: option }));
-    return [
-      [`q${i + 1}`, several ? { type: 'array', title, items: { anyOf: choices } } : { type: 'string', title, oneOf: choices }],
-      [`q${i + 1}_other`, { type: 'string', title: 'Other', description: `Optional free-form answer to: ${title}` }],
-    ];
-  });
-  return { mode: 'form', message: `The agent has ${questions.length > 1 ? `${questions.length} questions` : 'a question'}.`, requestedSchema: { type: 'object', properties: Object.fromEntries(fields) } };
-}
 
 function entryProblem(agent: AcpAgent, others: AcpAgent[] = []) {
   if (!/^[a-z0-9-]+$/.test(agent.id)) return 'its id is not lower case letters, digits and dashes';

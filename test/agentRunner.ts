@@ -16,7 +16,7 @@ import { callRoom, connectRunner, Room, type RoomStatus } from '../agent/room.ts
 import { newKeyId, newPairingCode, permitHash, textHash } from '../shared/e2ee.ts';
 import { briefText, LIMITS, type CreateProjectResponse, type PermitDTO, type PromptDTO } from '../shared/types.ts';
 import { FAKE_CLAUDE, FAKE_CODEX } from './fakes.ts';
-import { sh, git, connect, FAKE_GH, newChatKey, withEnv, setEnv, waitFor, datesFromNow, approve, K7 } from './agentHelpers.ts';
+import { askQuestion, sh, git, connect, FAKE_GH, newChatKey, withEnv, setEnv, waitFor, datesFromNow, approve, K7 } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
 
 const FAKE_HERMES = String.raw`#!/usr/bin/env node
@@ -454,27 +454,25 @@ export default function runnerTests(w: World) {
         SANDBOX.on = false;
         const direct = [...w.alice.conversations.values()].find((c) => c.type === 'direct' && c.members.some((m) => m.userId === agent.id))!.id;
         const seen = path.join(w.home, 'questions.log');
-        const choices = ['Small', 'Medium, with ice'].map((title, i) => ({ const: `${i + 1}`, title }));
-        const size = { type: 'string', title: 'Which size?' };
-        const question = JSON.stringify({ mode: 'form', message: 'The agent has a question.', requestedSchema: { type: 'object', properties: { q1: { ...size, oneOf: choices }, q1_other: size } } });
+        const options = ['Small', 'Medium, with ice'];
+        const question = JSON.stringify(askQuestion(['Which size?', options]));
         const heard = async () => (await w.alice.sync()).filter((m) => m.senderId === agent.id && m.conversationId === direct && m.content);
         const turn = async (content: Parameters<typeof w.alice.send>[1], act: (asked: { to: string; seen: string }, root: string) => Parameters<typeof w.alice.send>[1], form: object) => {
           await fs.rm(seen, { force: true });
           await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
           const { id, clientId } = await w.alice.send(direct, content);
-          const said: string[][] = [];
           await withEnv({ FAKE_QUESTION: question, FAKE_IMAGES_LOG: seen, FAKE_CHECK: check, FAKE_ANSWER: JSON.stringify(form) }, async () => {
             const turns = [checkIn()];
             let asked: Awaited<ReturnType<typeof heard>>[number] | undefined;
             await waitFor('the question', async () => !!(asked ??= (await heard()).find((m) => m.content!.permit?.kind === 'question')));
             const permit = asked!.content!.permit as Extract<PermitDTO, { kind: 'question' }>;
-            assert.deepEqual([permit.questions, permit.to, permit.request], [[{ header: '', question: 'Which size?', options: choices.map((c) => ({ label: c.title, description: '' })) }], ...('run' in content ? [undefined, id] : [clientId, undefined])]);
+            assert.deepEqual([permit.questions, permit.to, permit.request], [[{ header: '', question: 'Which size?', options: options.map((label) => ({ label, description: '' })) }], ...('run' in content ? [undefined, id] : [clientId, undefined])]);
             await w.alice.send(direct, act({ to: asked!.clientId!, seen: await permitHash(permit) }, clientId!));
             turns.push(checkIn());
             await Promise.all(turns);
           });
-          for (const { content } of await heard()) said.push([content!.permit?.kind === 'settled' ? content!.permit.outcome : (content!.run ?? content!.prompt)!.kind, content!.text]);
-          return { said: said.sort(), told: (await fs.readFile(seen, 'utf8').catch(() => 'null')).trim() };
+          const said = (await heard()).map(({ content }) => [content!.permit?.kind === 'settled' ? content!.permit.outcome : (content!.run ?? content!.prompt)!.kind, content!.text]).sort();
+          return { said, told: (await fs.readFile(seen, 'utf8').catch(() => 'null')).trim() };
         };
         const ask = () => ({ text: 'Order a drink.', prompt: { kind: 'prompt' as const, harness: 'Antigravity', asks: true as const, sentAt: Date.now() } });
         const answer = (decision: 'once' | 'deny', answers?: string[]) => (asked: { to: string; seen: string }) => ({ text: 'Answer', permit: { kind: 'answer' as const, ...asked, decision, ...(answers && { answers }), sentAt: Date.now() } });
