@@ -108,7 +108,7 @@ jobs:
         run: npm ci && npm run typecheck
       - env:
           ELECTRON_RUN_AS_NODE: 1
-        run: desktop/node_modules/.bin/electron --test --test-concurrency=3 --test-timeout=15000 --test-force-exit --import tsx $(grep -l "from '../agent/" test/*.test.ts)
+        run: desktop/node_modules/.bin/electron --test --test-concurrency=3 --test-timeout=15000 --test-force-exit --import tsx $(grep -lE "from '(\.\./agent/|\./agentSuite)" test/*.test.ts)
 
   checks:
     needs: [changed, test, build]

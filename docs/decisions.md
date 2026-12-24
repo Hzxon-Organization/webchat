@@ -3115,7 +3115,7 @@ Sessions from your terminal, the agent answers no `sessions` ask, and a prompt t
 fails with a sentence that says it waits. A chat started here keeps working as before. Why: a
 resumed session starts as already answered, so it gets no brief and no check rules (K-119), and
 the owner wants it out of the current version. Cost: an owner who started work in a terminal
-starts again in WebChat. The code and its tests stay, and `test/agent.test.ts` turns it on.
+starts again in WebChat. The code and its tests stay, and `test/agentSuite.ts` turns it on.
 
 ### D-214: The board check's test set runs talks with tools in a fixture repository
 
@@ -3971,15 +3971,17 @@ we recorded.
 
 ### D-270: CI tests in two jobs, and main trusts the merge queue
 
-Status: Accepted 2026-12-25. It changes D-076, D-224 and D-235.
+Status: Accepted 2026-12-25. Changed in #726. It changes D-076, D-224 and D-235.
 
 After the `changed` job, `test` runs `npm test` while `build` builds the app and the agent and runs
-the agent's tests on Electron's Node. Each runs three test files at a time. `checks`, which main's
-ruleset requires, only fails when one of them did not pass. A push to main skips both when the merge
-queue passed the same commit; when GitHub does not say so, they run. Why: one job ran every file
-alone and took about 8 minutes, and each of the 30 pushes before this ran a commit again that the
-queue had passed, while the deploy waited (D-211). Cost: a test that measures time shares its
-runner with two other files, and a broken main shows only in the queue's run.
+the agent's tests on Electron's Node. Each runs three test files at a time, so the agent test that
+takes 70 s has a file of its own, `test/agent.serve.test.ts`, whose name starts it among the first
+three. `checks`, which main's ruleset requires, only fails when one of them did not pass. A push to
+main skips both when the merge queue passed the same commit; when GitHub does not say so, they run.
+Why: one job ran every file alone and took about 8 minutes, and each of the 30 pushes before this
+ran a commit again that the queue had passed, while the deploy waited (D-211). Cost: a test that
+measures time shares its runner with two other files, and a broken main shows only in the queue's
+run.
 Instead of: dropping the Electron run, which failed three times where `npm test` had passed.
 
 ### D-271: A session's end also ends what it left running
