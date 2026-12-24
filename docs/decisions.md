@@ -66,7 +66,7 @@ Cost: one process serves every route and the page, so a crash stops both.
 
 ### D-006: Postgres in its own schema, PGlite for development and tests
 
-Status: Accepted 2026-11-01 in 74d53ff.
+Status: Accepted 2026-11-01 in 74d53ff. Changed in #732.
 
 All tables live in the `webchat` schema, apart from any other tables in the database.
 Without `DATABASE_URL`, the server uses PGlite, an embedded Postgres, in `data/pglite`.
