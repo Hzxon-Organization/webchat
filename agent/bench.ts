@@ -82,7 +82,7 @@ export interface TurnJob {
   also?: string[];
   context?: Turn['context'];
   session: string;
-  resume: boolean;
+  resume: Turn['resume'];
   message: string;
   schema: object;
   schemas: object[];

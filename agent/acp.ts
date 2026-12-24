@@ -510,31 +510,39 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     const stored = sessions()[session];
     let method = 'session/new';
     let params: object = { cwd: live.cwd, mcpServers };
-    if (resume) {
+    const can = init.agentCapabilities;
+    const resumes = !!(can?.sessionCapabilities?.resume || can?.loadSession);
+    let goesOn = resume === 'maybe' ? !!stored && resumes : resume;
+    if (goesOn) {
       if (!stored) throw new Error('I no longer have that session.');
-      const can = init.agentCapabilities;
-      if (!can?.sessionCapabilities?.resume && !can?.loadSession) throw new Error(`${name} cannot resume a session.`);
+      if (!resumes) throw new Error(`${name} cannot resume a session.`);
       method = can.sessionCapabilities?.resume ? 'session/resume' : 'session/load';
       params = { sessionId: stored, cwd: live.cwd, mcpServers };
     }
-    let result: { sessionId?: string; configOptions?: ConfigOption[] } | undefined;
-    try {
-      result = await live.peer.request(method, params);
-    } catch (error) {
-      // -32000: it wants a sign-in. Only a method the agent runs itself, once; a terminal one is the owner's to do.
-      if (!(error instanceof RpcError && error.code === -32000)) throw error;
-      const methodId = (init.authMethods as { id: string; type?: string }[] | undefined)?.find((m) => !m.type || m.type === 'agent')?.id;
-      if (!methodId) throw new Error(`${name} needs you to sign in: run ${path.basename(program)} on your machine once.`);
-      await live.peer.request('authenticate', { methodId });
-      result = await live.peer.request(method, params);
-    }
-    live.acp = resume ? (result?.sessionId ?? stored) : (result?.sessionId ?? '');
+    const open = async (): Promise<{ sessionId?: string; configOptions?: ConfigOption[] } | undefined> => {
+      try {
+        return await live.peer.request(method, params);
+      } catch (error) {
+        // -32000: it wants a sign-in. Only a method the agent runs itself, once; a terminal one is the owner's to do.
+        if (!(error instanceof RpcError && error.code === -32000)) throw error;
+        const methodId = (init.authMethods as { id: string; type?: string }[] | undefined)?.find((m) => !m.type || m.type === 'agent')?.id;
+        if (!methodId) throw new Error(`${name} needs you to sign in: run ${path.basename(program)} on your machine once.`);
+        await live.peer.request('authenticate', { methodId });
+        return live.peer.request(method, params);
+      }
+    };
+    const result = await open().catch((error: unknown) => {
+      if (resume !== 'maybe' || !goesOn || !(error instanceof RpcError)) throw error;
+      [goesOn, method, params] = [false, 'session/new', { cwd: live.cwd, mcpServers }];
+      return open();
+    });
+    live.acp = goesOn ? (result?.sessionId ?? stored) : (result?.sessionId ?? '');
     if (typeof live.acp !== 'string' || !live.acp) throw new Error(`${name} returned no session id.`);
     const options = Array.isArray(result?.configOptions) ? result.configOptions : undefined;
     live.options = options;
     see(options);
     live.about = { ...live.about, ...configAbout(options) };
-    if (!resume) {
+    if (!goesOn) {
       mkdirSync(path.dirname(file), { recursive: true });
       writeFileSync(file, JSON.stringify({ ...sessions(), [session]: live.acp }));
     }

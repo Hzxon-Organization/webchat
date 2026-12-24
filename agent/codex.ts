@@ -177,7 +177,15 @@ export function codexHarness(program: string, dataDir: string): Harness {
         ...(t.also?.length && { config: { sandbox_workspace_write: { writable_roots: t.also } } }),
       };
       const stored = t.resume ? threads[t.session] : undefined;
-      const opened = await live.peer.request<{ thread: { id: string }; model?: string; sandbox?: { type?: string } }>(stored ? 'thread/resume' : 'thread/start', stored ? { threadId: stored, ...settings } : settings);
+      const request = (method: string, params: object) => live.peer.request<{ thread: { id: string }; model?: string; sandbox?: { type?: string } }>(method, params);
+      const start = () => request('thread/start', settings);
+      // Codex keeps nothing of a thread before its first turn, and refuses to resume it.
+      const opened = !stored
+        ? await start()
+        : await request('thread/resume', { threadId: stored, ...settings }).catch((error: Error) => {
+            if (t.resume !== 'maybe' || !error.message.includes('no rollout found')) throw error;
+            return start();
+          });
       live.thread = opened.thread.id;
       const mode = CODEX_MODES[opened.sandbox?.type ?? ''];
       if (t.about) t.about({ ...(opened.model && { model: opened.model }), ...(mode && { mode }), ...(await codexAbout(live.peer, live.thread, t.cwd, !!t.own)) });
