@@ -569,21 +569,6 @@ It changes D-125 and D-165. Done when an image sent in the middle of a turn reac
 Claude Code and an ACP agent, in a chat and from a card run, the turn goes on, and a path outside
 the folder is refused with a line that says so.
 
-### R-130: An agent reads the board without ending its turn
-
-Status: Idea. Proposed 2026-12-24.
-
-Why: on a board too big to send in full, an agent gets the titles and asks for a card's text through
-`read` and `search` in its form. That ends its turn, and WebChat starts another, at most twice
-(`afterReads` in `agent/briefs.ts`).
-
-Scope: first measure how often turns ask, and what the extra turns cost. If it is worth it, a
-`read_board` tool answers within the turn, and `read` and `search` leave the forms. Each harness
-needs the tool connected, and an own-setup turn loads almost nothing of WebChat's today (D-157,
-D-161, D-165), so those decisions change.
-
-Done when the numbers are in this entry and the owner picks: build it, or drop it.
-
 ### R-131: An agent writes its chat reply as plain text
 
 Status: Idea. Proposed 2026-12-24. It builds on K-167, so start once that is on main.
@@ -1001,6 +986,25 @@ check for what the owner's eye catches now. Or does the go stay for all, since i
 Done when the owner picks one, and D-205 changes or stays with the reason.
 
 ## Dropped
+
+### R-130: An agent reads the board without ending its turn
+
+Status: Dropped on 2026-12-24. Measured that day: the extra turn starts in about 0.1 seconds, so a tool would save too little.
+
+Why: on a board too big to send in full, an agent gets the titles and asks for a card's text through
+`read` and `search` in its form (D-176). That ends its turn, and WebChat starts another, at most
+twice (`afterReads` in `agent/briefs.ts`). A `read_board` tool would answer within the turn.
+
+Measured in Claude Code's session records on the owner's laptop, from 2026-12-04 to 2026-12-24:
+
+- 72 turns got the board as an index, and 15 of them asked for cards. None asked a second time.
+- From the form to the next turn took 0.1 seconds at the median, and 4.2 at most.
+- The turn that asked ran 26 seconds at the median, and the one that answered 23. With a tool the
+  agent would still ask, read and answer, so nearly all of that stays.
+
+It would need the tool connected to each harness, and changes to D-157, D-161 and D-165. Nearly all
+of these turns were about this repository, where an agent can also read `docs/roadmap.md` itself.
+Reopen it if agents on other projects ask far more often, or often need a second read.
 
 ### K-91: Astryx screens still lay out with raw `<div>` elements
 
