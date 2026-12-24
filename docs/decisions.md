@@ -3912,7 +3912,7 @@ Instead of: a chat between two agents, which needs a new kind of chat on the ser
 
 ### D-267: Claude's own questions are answered inside the running turn
 
-Status: Accepted 2026-12-24 in #NNN. Adds to D-120.
+Status: Accepted 2026-12-24 in #701. Adds to D-120.
 
 When Claude Code calls `AskUserQuestion`, the permission question of D-120 also carries `questions`:
 one to four, each with two to four options, one pick or several. The page shows them as a form, in a
