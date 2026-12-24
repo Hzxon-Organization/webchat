@@ -748,20 +748,6 @@ Scope: the failure text of such a turn, outside the owner's direct chat.
 Done when a test shows that it tells a group no more than a failed mention does, and that the
 owner's direct chat still gets the reason.
 
-### K-172: What a session starts with `&` runs on after the session ends
-
-Status: Running. Found on 2026-12-25, when a closed pull request's session had left a server, a Vite
-and an agent running on the owner's laptop for 42 hours. They held about 555 MB of its 8 GB.
-
-Why: `end` stops only the harness. The session had run `nohup npx tsx server/index.ts &` in a plain
-command, so its shell was gone at once, the servers became children of process 1, and Claude Code
-never listed them as background tasks. Nothing stops them until the laptop restarts.
-
-Scope: when a session ends, stop every program it started that still runs. A Stop during a turn
-keeps them, as D-248 says.
-
-Done when a program a session left with `&` ends with the session, and a test shows it.
-
 ## Open questions
 
 ### Q-2: One community per deployment?

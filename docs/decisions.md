@@ -3966,3 +3966,16 @@ text, no text, an error, and a mention, which every member would read. Why: the 
 not answer." over a good answer. Cost: choices and drafts are lost then, and a remark can show with
 the answer. Instead of: the last text alone, which was the words about the form in all three turns
 we recorded.
+
+### D-271: A session's end also ends what it left running
+
+Status: Accepted 2026-12-25 in #721, for K-172. It adds to D-248.
+
+Each harness starts with its session's id in `WEBCHAT_SESSION`, which every program it starts
+inherits. When the session ends, `endLeft` reads each process's environment from `ps` and sends
+SIGTERM to those that hold the id. A session ends at a Stop with no turn running, a day with no
+reply, a hand over, or the end of its card's run or pull request. Why: a session ran its servers with
+`nohup … &`, whose shell is gone at once, and 555 MB ran on for 42 hours, past its pull request.
+Cost: a server the owner asked for ends with its session too. It misses programs whose environment
+the system hides: Apple's own on macOS, and all on Windows. Instead of: a process group, which the
+harness's own shells leave; a program's folder, which the owner's own programs share.

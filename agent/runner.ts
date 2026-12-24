@@ -1,4 +1,5 @@
-import type { ChildProcess } from 'node:child_process';
+import { execFile, type ChildProcess } from 'node:child_process';
+import { promisify } from 'node:util';
 
 export interface Final {
   text: string;
@@ -35,6 +36,21 @@ process.on('exit', () => kept.forEach((child) => child.kill()));
 export function keep(child: ChildProcess) {
   kept.add(child);
   child.on('close', () => kept.delete(child));
+}
+
+/** A shell that starts a program with `&` and exits leaves it to process 1, so only its environment still names its session. */
+export async function endLeft(session: string) {
+  if (process.platform === 'win32') return;
+  const { stdout } = await promisify(execFile)('ps', ['axeww', '-o', 'pid=,ppid=,command='], { maxBuffer: 64 << 20 });
+  for (const line of stdout.split('\n')) {
+    const [pid, parent, ...words] = line.trim().split(/\s+/);
+    if (Number(parent) === process.pid || !words.includes(`WEBCHAT_SESSION=${session}`)) continue;
+    try {
+      process.kill(Number(pid));
+    } catch {
+      // It ended since the list was made.
+    }
+  }
 }
 
 export const hold = (child: ChildProcess, on: boolean) => ([child, child.stdin, child.stdout] as unknown as Array<{ ref(): void; unref(): void }>).forEach((h) => (on ? h.ref() : h.unref()));

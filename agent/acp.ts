@@ -431,7 +431,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
       const isolation = t.own ? [] : (agent.isolation?.args ?? []).map((arg) => arg.replaceAll('{data}', home));
       if (isolation.some((arg) => arg.includes(home))) mkdirSync(home, { recursive: true });
       const folders = (t.also ?? []).flatMap((dir) => [agent.addDir!, dir]);
-      return spawn(program, [...agent.args, ...isolation, ...folders], { cwd: t.cwd, env: environment(t.own), stdio: ['pipe', 'pipe', 'pipe'] });
+      return spawn(program, [...agent.args, ...isolation, ...folders], { cwd: t.cwd, env: { ...environment(t.own), WEBCHAT_SESSION: t.session }, stdio: ['pipe', 'pipe', 'pipe'] });
     };
     let child: ReturnType<typeof startChild>;
     try {
