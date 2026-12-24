@@ -67,7 +67,7 @@
   }
 
   @media (hover: hover) {
-    .action:not(:disabled):not(.off):hover {
+    .action:not(.off):hover {
       background: var(--hover);
     }
   }
