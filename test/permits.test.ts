@@ -117,7 +117,7 @@ describe('questions to the owner', () => {
     assert.equal(questions().length, 8, 'a session nobody holds loses them');
   });
 
-  test('a question of the agent carries its choices, and an allow counts only with an answer to each, never as a grant (D-267)', async () => {
+  test('a question of the agent carries its choices, and an allow counts only with an answer to each, never as a grant (D-268)', async () => {
     const choices = [{ label: 'Tea', description: 'Hot' }, { label: 'Coffee', description: '' }];
     const drink: Ask = { tool: 'AskUserQuestion', kind: 'other', paths: [], detail: 'Drink: Tea or coffee?', questions: [{ header: 'Drink', question: 'Tea or coffee?', options: choices }, { header: 'With', question: 'With what?', options: choices, multi: true }] };
     const t = turn();

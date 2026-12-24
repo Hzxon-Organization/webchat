@@ -31,6 +31,9 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
 - **Forgetting your password loses your encrypted history.** There is no reset.
 - **Drafts and unsent messages are stored on your device unencrypted** until they are sent or you
   sign out.
+- **Your chats with your own agents are saved on your device, encrypted,** until you sign out. Someone
+  who can read your browser profile sees who wrote each message, when, and its padded size. The
+  chat's key is in the same database, and the browser does not export it (D-267).
 - **A server that sends tampered app code.** The page runs the code the server sends. Encryption
   protects you from anyone who reads the database or the hosts, not from an operator who changes
   the app.

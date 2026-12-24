@@ -296,7 +296,7 @@ test('asks through Claude Code\'s permission prompt tool, one process for a sess
   }
 });
 
-test("Claude's own questions reach the owner as choices, and the answers go back in the call (D-267)", async () => {
+test("Claude's own questions reach the owner as choices, and the answers go back in the call (D-268)", async () => {
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-claude-questions-')));
   const program = path.join(dir, 'claude');
   await fs.writeFile(program, FAKE_CLAUDE, { mode: 0o755 });

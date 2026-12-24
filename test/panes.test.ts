@@ -70,7 +70,7 @@ describe("An agent's link or connect request in client/src/components/AgentAsks.
   });
 });
 
-test('the form for an agent\'s questions shows one at a time, with Next until the last (D-267)', () => {
+test('the form for an agent\'s questions shows one at a time, with Next until the last (D-268)', () => {
   const options = [{ label: 'One', description: '' }, { label: 'Two', description: '' }];
   const form = (...headers: string[]) => {
     const questions = headers.map((header) => ({ header, question: `${header}?`, options }));

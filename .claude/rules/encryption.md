@@ -35,7 +35,7 @@ docs/decisions.md that explains it.
 - A message's `card` field is sealed content, never a header field (D-149).
 - An agent's question and the owner's answer are sealed `permit` content, never header fields; the answer signs the question's client id and its own time (D-120).
 - A question's push shows the generic line, never the command (D-120).
-- A permit's `questions` and `answers` are sealed content too. A malformed list is dropped and the permit stays, so the page falls back to Allow and Deny (D-267).
+- A permit's `questions` and `answers` are sealed content too. A malformed list is dropped and the permit stays, so the page falls back to Allow and Deny (D-268).
 - The page checks a decrypted message again when the server sends it with any signed field or the signature changed (D-016).
 - Push shows "New message" when too long, and "New encrypted message" when keys are missing or the signature fails (D-017).
 - The service worker needs chat keys and everyone's public keys in IndexedDB (D-017).
