@@ -649,16 +649,16 @@ D-078 makes an exception: an unread urgent message from the last 3 days alerts w
 
 ### D-050: Projects link repositories through a GitHub App
 
-Status: Accepted 2026-11-01 in #17. Supersedes D-046. D-264 ended the cards the server wrote.
+Status: Accepted 2026-11-01 in #17. Changed in #734. Supersedes D-046. D-264 ended the cards.
 
 A project's owner links a repository by installing the WebChat GitHub App and signing in once. The
-server lists what the owner reaches, revokes that token at once, and lets the owner link only those,
-for half an hour. GitHub's signed webhook keeps a renamed repository's link, and removes a link when
-the app is uninstalled, suspended or taken off the repository. The OAuth App serves only the pane
-(D-032 to D-034). Why: a link has to prove access to the repository, and the server keeps no token.
-
-Cost: the owner registers a GitHub App with a public webhook. Only someone who can install the app
-can link. The pane names no requested team (needs `read:org`).
+server lists the repositories that GitHub says the owner administers or maintains, revokes that
+token at once, and lets the owner link only those, for half an hour. GitHub's signed webhook keeps a
+renamed one's link, and removes it when the app is uninstalled, suspended or taken off. The OAuth
+App serves only the pane (D-032 to D-034). Why: a link has to prove a say over the repository, and
+the server keeps no token. Cost: the owner registers a GitHub App with a public webhook. Someone who
+can only read or write cannot link. A link outlives its maker's access, since no token is left to
+check it with. The pane names no requested team (needs `read:org`).
 
 ### D-051: Drafts and unsent messages stay on the device
 
@@ -4040,6 +4040,19 @@ use PGlite in memory, so both stay tested (D-006). Why: one PGlite takes about 8
 queries side by side, as production does, which showed an agent reading one message twice. Cost: a
 test can pass on a laptop and fail in CI. Instead of: Postgres in CI too, which would leave most
 queries never run on PGlite.
+
+### D-275: A Codex start ends on Stop and after 60 seconds
+
+Status: Accepted 2026-12-25 in #731, for K-163.
+
+`open()` in `agent/codex.ts` races all a start waits for against the turn's signal and a 60 s
+deadline, as `agent/acp.ts` does: `initialize`, `thread/start` or `thread/resume`, and the lists for
+the session's details. Either one ends the process and fails the turn, a Stop as a cancelled run,
+and the deadline with "Codex did not start within 60 seconds. Check that "codex" starts in your
+terminal." A start that ended tells no details and stores no thread. Why: with a Codex that never
+answered its start, the turn ran for good and Stop did nothing. Cost: a Codex that needs more than
+60 s to start now fails where it answered late. Instead of: a deadline on each request, which a new
+request could miss; Stop alone, which leaves a turn nobody watches running for good.
 
 ### D-276: The files folder holds only what a row names
 
