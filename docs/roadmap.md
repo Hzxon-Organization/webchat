@@ -606,6 +606,40 @@ Done when a reply from Hermes and from Antigravity shows in the desktop app as i
 arrives in full with no tool call, choices and drafts still show, and tests cover a remark before
 the reply and a sign-off after it.
 
+### R-132: Hermes and Antigravity ask their owner during a turn
+
+Status: Idea. Proposed 2026-12-24. It reuses the questions of D-268.
+
+Why: Claude Code asks with buttons and goes on in the same turn (D-268). An ACP agent can only end
+its turn with `options` in `submit_answer`, so each question costs a turn.
+
+Tried on 2026-12-24 over ACP, outside WebChat, by asking each agent for a choice of three:
+
+- Antigravity 1.6.2 has `ask_question`. When the client offers `elicitation.form` in `initialize`,
+  it sends `elicitation/create` with the choices, and went on in the same turn with the answer.
+  Without the offer, as WebChat runs it today, it wrote the question as text and ended its turn.
+- Hermes 1.0.8 has `clarify`, but its `hermes-acp` toolset leaves it out, so it had nothing to ask
+  with.
+
+Scope:
+
+- Antigravity: offer `elicitation.form`, and show the request through `Permits` as `questions`. An
+  MCP server's request may come the same way. Decline what `questions` cannot carry, and say so in
+  the session, as K-165 does for Codex.
+- Hermes: an `ask_owner` tool on the server that already offers `submit_answer`, with the same
+  questions. It is allowed without a permission question of its own.
+- First measure how long each waits. Hermes stops an MCP tool after 300 seconds by default, while
+  `Permits` waits 7 days. When the wait ends early, the card must close and the agent must be told
+  to end its turn with `options` instead.
+- `options` stays in the form, for a choice that can wait until the owner is back. The prompt says
+  when to use which.
+- Not Codex: its own questions are part of K-165.
+
+It changes D-135 and D-165, by which an ACP turn gets only `submit_answer` from WebChat.
+
+Done when a question from a real Hermes and a real Antigravity shows as buttons, the answer goes on
+in the same turn, and Skip, Stop and a wait that ran out each leave no open card, with tests.
+
 ## Known issues
 
 ### K-99: The Mac desktop app may not update itself
