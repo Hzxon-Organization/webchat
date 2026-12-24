@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { beforeEach, describe, test } from 'node:test';
+import { beforeEach, describe, mock, test } from 'node:test';
 import { permitHash, textHash } from '../shared/e2ee.ts';
 import { ASK_WAIT_MS, type PermitDTO } from '../shared/types.ts';
 import type { AgentClient, OpenedMessage } from '../agent/client.ts';
 import type { Ask, Reply } from '../agent/harness.ts';
 import { ApiError } from '../agent/api.ts';
-import { Permits, SHOT } from '../agent/permits.ts';
+import { IMAGE_WAIT_MS, Permits, SHOT } from '../agent/permits.ts';
 import { Quiet, watchdog } from '../agent/runner.ts';
 import { REQUEST_TTL_MS } from '../agent/runs.ts';
 
@@ -286,27 +286,57 @@ describe('questions to the owner', () => {
   });
 });
 
-describe('screenshots to the owner (R-046)', () => {
+describe('images to the owner (R-046, R-129)', () => {
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
-  const permitsWith = (refuse?: ApiError) => {
+  const permitsWith = (refuse?: ApiError, { elsewhere, upload }: { elsewhere?: boolean; upload?: Promise<void> } = {}) => {
     const sent: unknown[] = [];
     const client = {
       uploadFile: async () => {
+        await upload;
         if (refuse) throw refuse;
         return { id: 'a'.repeat(22), key: 'b'.repeat(43) };
       },
       send: async (_chat: number, content: unknown) => (sent.push(content), { clientId: 'c' }),
     } as unknown as AgentClient;
-    return { sent, turn: new Permits(client, () => false).forTurn({ session: 's', chat: 7, thread: { to: 'root-1' } }) };
+    const permits = new Permits(client, () => false);
+    const next = () => permits.forTurn({ session: 's', chat: 7, thread: { to: 'root-1' }, elsewhere });
+    return { sent, permits, next, turn: next() };
   };
 
-  test('sends at most 12 a run, in the question’s thread', async () => {
-    const { sent, turn } = permitsWith();
+  test('sends at most 12 in a turn or a card run, in the question’s thread', async () => {
+    const { sent, permits, next, turn } = permitsWith();
     const replies = [];
     for (let i = 0; i < 13; i++) replies.push(await turn.shot(png, `Shot ${i}`));
     assert.deepEqual(replies, [...Array(12).fill(SHOT.sent), SHOT.many]);
     assert.equal(sent.length, 12);
     assert.deepEqual((sent[0] as { prompt: unknown }).prompt, { kind: 'note', to: 'root-1' });
+    assert.equal(await next().shot(png, 'A fix round'), SHOT.many);
+    permits.drop('s');
+    assert.equal(await next().shot(png, 'The next turn of a chat'), SHOT.sent);
+  });
+
+  test('answers before Hermes ends the call, and an image that is late still goes once, or its owner reads that it did not (R-129)', async () => {
+    for (const refuse of [undefined, new ApiError(500, 'raw failure')]) {
+      mock.timers.enable({ apis: ['setTimeout'] });
+      let finish!: () => void;
+      const { sent, turn } = permitsWith(refuse, { upload: new Promise((resolve) => (finish = resolve)) });
+      const reply = turn.shot(png, 'Desktop');
+      mock.timers.tick(IMAGE_WAIT_MS);
+      assert.equal(await reply, SHOT.slow);
+      assert.equal(sent.length, 0);
+      mock.timers.reset();
+      turn.done();
+      finish();
+      await sleep(0);
+      assert.deepEqual(sent.map((m) => (m as { text: string }).text), [refuse ? 'An image did not reach you: Desktop' : '📷 Desktop']);
+    }
+    assert.ok(IMAGE_WAIT_MS < 30_000);
+  });
+
+  test('sends nothing in a turn that answers outside the owner’s own chat (R-129)', async () => {
+    const { sent, turn } = permitsWith(undefined, { elsewhere: true });
+    assert.equal(await turn.shot(png, 'Desktop'), SHOT.ended);
+    assert.equal(sent.length, 0);
   });
 
   test('tells the model a fixed sentence for each refusal of the server, and sends nothing', async () => {

@@ -1724,22 +1724,23 @@ nobody can tell (R-005 lost its "Done when").
 Cost: an agent's message can pad to 64 KB, a size band the server already sees for doc sections. A
 page of 50 such messages is about 4.4 MB.
 
-### D-125: A run sends its screenshots to its owner as photos, checked and capped by the keyholder
+### D-125: An agent sends its owner images during a turn, as photos the keyholder checks and caps
 
-Status: Accepted 2026-11-14 in #240. Changed in #346: screenshots hold only for restricted runs (D-165).
+Status: Accepted 2026-11-14 in #240. Changed in #714: `send_image` replaces `send_screenshot`, in own setup too.
 
-A Claude Code run with a lab gets WebChat's `send_screenshot` tool: a PNG in the working folder and
-a caption. The runner judges the path, refuses a file over 10 MB, and puts the bytes to the
-keyholder on a side connection, as a bundle goes: an `upload` gives a transfer id, good once, for 10
-minutes and 10 MB, and a `shot` names it. The keyholder checks the bytes as data: a PNG by its first
-bytes, IHDR at most 1600 pixels on the longer side, at most 12 a run, in memory. It encrypts and
-uploads as a page does (D-123) and sends a message with the `file` field in the owner's direct chat,
-one at a time, 400 ms apart. A card run's message carries a `run` report of kind `note`, which
-changes no state; a question's carries `prompt` of kind `note`. The model reads a fixed sentence per
-refusal. Why: the runner holds no key, the keyholder may not read the owner's folders (locked-room).
+Claude Code and ACP agents get one `send_image` tool: a PNG and a caption, in the owner's chat and
+in a card run, with no question, since only the owner sees it. The runner takes a file whose real
+path is in the working folder or a temporary one, never in `secretDirs`, and up to 10 MB. The bytes
+cross to the keyholder as a bundle does: an `upload` gives an id, good once, for 10 minutes, and a
+`shot` names it. The keyholder checks them as data: a PNG of at most 1600 pixels a side, 12 in a
+turn or a run. It seals and uploads one at a time (D-123) and sends a `file` message with a `note`
+report, which changes no state, in the owner's direct chat. The model reads a fixed sentence and
+goes on. After 20 seconds that sentence says the image is on its way, since Hermes ends a call
+after 30. Why: a picture lets the owner judge a change, and the runner holds no key.
 
-Cost: the server sees one upload per screenshot, its size and chat (D-020, D-123). An older page
-drops a `note` report. A screenshot over 1600 pixels is refused, not shrunk.
+Cost: the server sees one upload per image, its size and chat (D-020). Codex has no such tool.
+
+Instead of: a field in the form, or Markdown images: both come only with the answer.
 
 ### D-126: A person mutes a chat on the server, and urgent messages ignore it
 
@@ -2320,21 +2321,22 @@ fails in production, until the unit allows it.
 
 ### D-165: Every turn runs in its owner's own harness setup, with no sandbox of WebChat's
 
-Status: Accepted 2026-12-01 in #346, proposed in #332. It changes D-097, D-115, D-121, D-122, D-125, D-131, D-157 and D-162. Changed in #373: Antigravity's sandbox and refused file hold only on the restricted path. D-199 lets a card run pick its mode. Changed in #498: the restricted path is for a later version. Changed in #713: D-269.
+Status: Accepted 2026-12-01 in #346, proposed in #332. It changes D-097, D-115, D-121, D-122, D-125, D-131, D-157 and D-162. Changed in #373: Antigravity's sandbox and refused file hold only on the restricted path. D-199 lets a card run pick its mode. Changed in #498: the restricted path is for a later version. Changed in #713: D-269. Changed in #714: agents send images (D-125).
 
 Every turn of every linked harness runs as its owner runs that harness in a terminal: a card run, a
 fix round and a conversation alike, with their settings, hooks, plugins, MCP servers and permission
 rules. A card run uses Auto. WebChat's sandbox, rulebook and restricted arguments stay in the code
 behind one switch, `SANDBOX.on`, which only the restricted tests turn on. The current version ships
 only own setup, and the restricted path waits for a later one. One thing stays: an ACP turn answers
-only through `submit_answer`, but for D-269. Antigravity runs as `agy acp`, without `--sandbox`, and
-loads a folder's `.agents/mcp_config.json` as it does in a terminal. Why: the owner wants the agent
-to work like the harness itself, and T3 Code runs agents the same way. A chat that started
-restricted fails and asks for a new one, since its session sits in a scratch copy.
+only through `submit_answer`, but for D-269. WebChat adds one tool, `send_image` (D-125).
+Antigravity runs as `agy acp`, without `--sandbox`, and loads a folder's `.agents/mcp_config.json`
+as in a terminal. Why: the owner wants the agent to work like the harness itself, and T3 Code runs
+agents the same way. A chat that started restricted fails and asks for a new one, since its session
+sits in a scratch copy.
 
 Cost: a teammate's card, or a file in the repository, can steer a harness that reads the owner's
 files and uses their logins. The owner's signed request and the brief they saw are the only check.
-A card run has no browser lab, so no screenshots, and the picks of D-115 no longer apply.
+A card run has no browser lab, and the picks of D-115 no longer apply.
 
 ### D-166: The agent runs as its owner in one process, and the locked room is out of use
 

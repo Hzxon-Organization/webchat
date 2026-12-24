@@ -12,7 +12,7 @@ import { strings } from './drafts.ts';
 import { CANCELLED, cutStep, diffOf, doingOf, isCredential, olderThan, planLine, REMINDERS, SANDBOX, secretDirs, shownPath, type Harness, type Turn } from './harness.ts';
 import { Peer, RpcError } from './rpc.ts';
 import { hold, IDLE_MS, Quiet, watchdog } from './runner.ts';
-import { judge, shellPaths, toolName, type Action } from './rulebook.ts';
+import { judge, shellPaths, toolName, type Action, type Verdict } from './rulebook.ts';
 
 const exec = promisify(execFile);
 
@@ -165,7 +165,7 @@ export function acpSteps(update: Update, cwd: string, open: Map<string, SessionE
   const id = update.toolCallId ?? '';
   if (update.sessionUpdate === 'tool_call') {
     const kind = STEPS[update.name === 'call_mcp_tool' ? 'other' : (update.kind ?? 'other')];
-    if (kind && !titleText.endsWith('submit_answer') && !(kind === 'read' && where && /[\\/]mcp[\\/]webchat[\\/](?:submit_answer\.json|instructions\.md)$/.test(where))) {
+    if (kind && !titleText.endsWith('submit_answer') && !(kind === 'read' && where && /[\\/]mcp[\\/]webchat[\\/](?:(?:submit_answer|send_image)\.json|instructions\.md)$/.test(where))) {
       // Hermes cuts the command in its title and starts the call's text with the whole one.
       const command = kind === 'command' && /^\$ ([^]+)/.exec(textOf(update.content))?.[1];
       const title = command || (where && (kind === 'read' || kind === 'edit' || !titleText) ? shownPath(cwd, where) : titleText);
@@ -310,9 +310,14 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     if (!turn || turn.done || !call || typeof call !== 'object') return cancelled;
     try {
       const action = actionOf(call, turn.cwd);
-      const verdict = turn.own
-        ? { allow: toolName(action.tool) === 'submit_answer' && (action.kind === 'other' || action.kind === 'think'), ask: true, why: 'I could not ask my owner about it in this run.' }
-        : judge(action, { folders: [turn.cwd, ...turn.also], secrets: secretDirs(dataDir), tools: ['submit_answer'] });
+      const name = toolName(action.tool);
+      // A server of the owner's own can have a `send_image` too, and an agent may name a tool without its server.
+      const ours = (name === 'submit_answer' || (name === 'send_image' && action.tool !== name)) && (action.kind === 'other' || action.kind === 'think');
+      const verdict: Verdict = ours
+        ? { allow: true }
+        : turn.own
+          ? { allow: false, ask: true, why: 'I could not ask my owner about it in this run.' }
+          : judge(action, { folders: [turn.cwd, ...turn.also], secrets: secretDirs(dataDir), tools: [] });
       let allow = verdict.allow;
       if (!verdict.allow) {
         let askedOwner = false;
@@ -597,7 +602,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
       t.reminded?.();
       return true;
     };
-    const answered = live.listener.ask(t.schema, remind);
+    const answered = live.listener.ask(t.schema, remind, t.shot);
     let got: { value: unknown } | undefined;
     answered.then((value) => ((got = { value }), (turn.done = true)), () => undefined);
     let dog!: ReturnType<typeof watchdog>;

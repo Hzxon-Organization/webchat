@@ -4,6 +4,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import { http } from './api.ts';
 import type { Reply } from './harness.ts';
+import { IMAGE_TOOL } from './permits.ts';
 import { mcpInit } from './rpc.ts';
 
 export interface Call {
@@ -13,6 +14,7 @@ export interface Call {
 }
 
 export const APPROVE_TOOL = 'mcp__webchat__approve';
+export const SEND_IMAGE = `mcp__webchat__${IMAGE_TOOL.name}`;
 
 export const TOOL_TIMEOUT_MS = 8 * 24 * 60 * 60_000;
 const KEEPALIVE_MS = 20_000;
@@ -31,19 +33,12 @@ const DEV_TOOL = {
   inputSchema: { type: 'object', properties: { command: { type: 'string', description: 'The shell command that starts the dev server.' } }, required: ['command'] },
 };
 
-const SHOT_TOOL = {
-  name: 'send_screenshot',
-  description:
-    'Sends your owner a PNG screenshot that take_screenshot saved in the working folder, as a photo in this run’s thread, with a short caption. Take it at device scale 1: it must be at most 1600 pixels on its longer side and 10 MB. At most 12 a run.',
-  inputSchema: { type: 'object', properties: { path: { type: 'string', description: 'The PNG file, in the working folder.' }, caption: { type: 'string', description: 'What it shows, in a line.' } }, required: ['path', 'caption'] },
-};
-
 const hashOf = (token: string) => createHash('sha256').update(token).digest('hex');
 
 interface Served {
   decide: (call: Call) => Promise<Reply>;
   start?: (command: string) => Promise<string>;
-  shot?: (file: string, caption: string) => Promise<string>;
+  image: (given: unknown) => Promise<string>;
 }
 
 const deciders = new Map<string, Served>();
@@ -75,35 +70,32 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   if (id === undefined) return void res.writeHead(202).end();
   if (method === 'initialize') return reply(mcpInit(params));
   if (method === 'ping') return reply({});
-  if (method === 'tools/list') return reply({ tools: [TOOL, ...(served.start ? [DEV_TOOL] : []), ...(served.shot ? [SHOT_TOOL] : [])] });
+  if (method === 'tools/list') return reply({ tools: [TOOL, ...(served.start ? [DEV_TOOL] : []), IMAGE_TOOL] });
   if (method === 'tools/call' && params?.name === DEV_TOOL.name && served.start && typeof params.arguments?.command === 'string') {
     const text = await served.start(params.arguments.command).catch((error: unknown) => `It did not start: ${error instanceof Error ? error.message : String(error)}`);
     return reply({ content: [{ type: 'text', text }] });
   }
-  if (method === 'tools/call' && params?.name === SHOT_TOOL.name && served.shot && typeof params.arguments?.path === 'string') {
-    const caption = typeof params.arguments.caption === 'string' ? params.arguments.caption : '';
-    const text = await served.shot(params.arguments.path, caption).catch((error: unknown) => `It did not send: ${error instanceof Error ? error.message : String(error)}`);
-    return reply({ content: [{ type: 'text', text }] });
-  }
+  if (method === 'tools/call' && params?.name === IMAGE_TOOL.name) return reply({ content: [{ type: 'text', text: await served.image(params.arguments) }] });
   if (method !== 'tools/call' || params?.name !== TOOL.name) return void res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32601, message: 'Unknown method.' } }));
   res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
   const beat = setInterval(() => res.write(': waiting\n\n'), KEEPALIVE_MS);
   res.on('close', () => clearInterval(beat));
   const call = params.arguments as Call;
-  const answer = await served.decide(call).catch((error: unknown): Reply => ({ allow: false, message: error instanceof Error ? error.message : String(error) }));
+  // Claude Code asks in Plan mode even about a tool that `--allowedTools` names.
+  const answer = call.tool_name === SEND_IMAGE ? { allow: true as const } : await served.decide(call).catch((error: unknown): Reply => ({ allow: false, message: error instanceof Error ? error.message : String(error) }));
   // One text block and no structuredContent, as Claude Code requires.
   const text = JSON.stringify(answer.allow ? { behavior: 'allow', updatedInput: call.input, ...(answer.setMode && { updatedPermissions: [{ type: 'setMode', mode: answer.setMode, destination: 'session' }] }) } : { behavior: 'deny', message: answer.message });
   res.end(`event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text }] } })}\n\n`);
 }
 
-export async function openApprover(dir: string, decide: (call: Call) => Promise<Reply>, browser?: { start: (command: string) => Promise<string>; shot?: (file: string, caption: string) => Promise<string>; server: object }) {
+export async function openApprover(dir: string, decide: (call: Call) => Promise<Reply>, { start, image, browser }: Omit<Served, 'decide'> & { browser?: object }) {
   const port = await listen();
   const token = randomBytes(32).toString('hex');
   const file = path.join(dir, `${hashOf(token).slice(0, 16)}.json`);
   const server = { type: 'http', url: `http://127.0.0.1:${port}/mcp`, headers: { Authorization: `Bearer ${token}` }, timeout: TOOL_TIMEOUT_MS };
   await fs.mkdir(dir, { recursive: true, mode: 0o700 });
-  await fs.writeFile(file, JSON.stringify({ mcpServers: { webchat: server, ...(browser && { browser: browser.server }) } }), { mode: 0o600 });
-  deciders.set(hashOf(token), { decide, start: browser?.start, shot: browser?.shot });
+  await fs.writeFile(file, JSON.stringify({ mcpServers: { webchat: server, ...(browser && { browser }) } }), { mode: 0o600 });
+  deciders.set(hashOf(token), { decide, start, image });
   return {
     file,
     close: async () => {

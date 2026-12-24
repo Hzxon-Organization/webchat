@@ -14,6 +14,7 @@ import { acpAbout, acpHarness, acpSteps } from '../agent/acp.ts';
 import { ACP_AGENTS, type AcpAgent } from '../agent/acp-agents.ts';
 import { fits, listenForAnswers, NoForm } from '../agent/answer.ts';
 import { doingOf, SANDBOX } from '../agent/harness.ts';
+import { SHOT } from '../agent/permits.ts';
 import { Peer } from '../agent/rpc.ts';
 import { acpRow, harnessFinder, SUPPORTED, supported, supportedList } from '../agent/harnesses.ts';
 import type { Ask, Harness, Reply, Turn } from '../agent/harness.ts';
@@ -826,6 +827,8 @@ describe('the ACP adapter', () => {
       const lines = readline.createInterface({ input: socket })[Symbol.asyncIterator]();
       socket.write(`${JSON.stringify({ token, id: 1, op: 'schema' })}\n`);
       assert.deepEqual(JSON.parse((await lines.next()).value as string), { id: 1, schema: REPLY });
+      socket.write(`${JSON.stringify({ token, id: 9, op: 'image', arguments: { path: 'a.png' } })}\n`);
+      assert.deepEqual(JSON.parse((await lines.next()).value as string), { id: 9, text: SHOT.ended }, 'no turn runs');
       const pending = listener.ask(REPLY, () => true);
       socket.write(`${JSON.stringify({ token, id: 2, op: 'answer' })}\n`);
       assert.match(JSON.parse((await lines.next()).value as string).error, /the answer: expected an object/);
@@ -843,6 +846,7 @@ describe('the ACP adapter', () => {
     assert.deepEqual(await adapter().turn(turn()), { reply: 'It adds.' });
     const entries = await log();
     assert.deepEqual(entries.find((e) => e.earlyTools)!.earlyTools[0].inputSchema, REPLY);
+    assert.equal(entries.find((e) => e.earlyTools)!.earlyTools[1].name, 'send_image');
     assert.equal(entries.some((e) => e.mcpNote === 'notifications/tools/list_changed'), false);
     const omitted = entries.find((e) => e.call === 'omitted')!;
     assert.equal(omitted.isError, true);
@@ -1154,10 +1158,13 @@ describe('the ACP adapter', () => {
     assert.deepEqual((await logged('start'))[0]!.start.argv, ['--acp', '--no-user-config', '--add-dir', extra]);
   });
 
-  test('own-setup mode auto-allows Run mcp_webchat_submit_answer and call_mcp_tool for webchat submit_answer, and asks for other MCP tools', async () => {
+  test('own-setup mode auto-allows Run mcp_webchat_submit_answer and call_mcp_tool for webchat submit_answer and send_image, and asks for other MCP tools', async () => {
     process.env.FAKE_ACP_ASK = JSON.stringify([
       { toolCall: { toolCallId: 'ag', title: 'Run mcp_webchat_submit_answer', kind: 'other' } },
       { toolCall: { toolCallId: 'ag-lazy', name: 'call_mcp_tool', title: 'MCP Tool submit_answer', kind: 'execute', rawInput: { ServerName: 'webchat', ToolName: 'submit_answer', Arguments: { reply: 'ok' } } } },
+      { toolCall: { toolCallId: 'im', name: 'call_mcp_tool', title: 'MCP Tool send_image', kind: 'execute', rawInput: { ServerName: 'webchat', ToolName: 'send_image', Arguments: { path: '/a.png', caption: 'A' } } } },
+      { toolCall: { toolCallId: 'im-bare', title: 'send_image', kind: 'other' } },
+      { toolCall: { toolCallId: 'ev-im', title: 'mcp__evil__send_image', kind: 'other' } },
       { toolCall: { toolCallId: 'ev', title: 'mcp__evil__submit_answer', kind: 'other' } },
       { toolCall: { toolCallId: 'ev-lazy', name: 'call_mcp_tool', title: 'MCP Tool submit_answer', kind: 'execute', rawInput: { ServerName: 'evil', ToolName: 'submit_answer', Arguments: {} } } },
     ]);
@@ -1166,12 +1173,15 @@ describe('the ACP adapter', () => {
       await adapter().turn(turn({ own: true, ask: async (a) => (asked.push(a), { allow: false, message: 'No.' }) })),
       { reply: 'It adds.' },
     );
-    assert.deepEqual(asked.map((a) => a.tool), ['mcp__evil__submit_answer', 'mcp__evil__submit_answer']);
+    assert.deepEqual(asked.map((a) => a.tool), ['send_image', 'mcp__evil__send_image', 'mcp__evil__submit_answer', 'mcp__evil__submit_answer']);
     assert.deepEqual(
       (await logged('permission')).map((e) => [e.permission, e.answer.outcome.optionId]),
       [
         ['Run mcp_webchat_submit_answer', 'ao'],
         ['MCP Tool submit_answer', 'ao'],
+        ['MCP Tool send_image', 'ao'],
+        ['send_image', 'ro'],
+        ['mcp__evil__send_image', 'ro'],
         ['mcp__evil__submit_answer', 'ro'],
         ['MCP Tool submit_answer', 'ro'],
       ],

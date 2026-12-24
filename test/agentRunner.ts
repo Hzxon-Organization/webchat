@@ -2,13 +2,15 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { ACP_AGENTS } from '../agent/acp-agents.ts';
 import { acpHarness } from '../agent/acp.ts';
 import { claudeHarness } from '../agent/claude.ts';
 import { codexHarness } from '../agent/codex.ts';
 import { LocalBench } from '../agent/bench.ts';
-import type { Harness } from '../agent/harness.ts';
+import { SANDBOX, type Harness } from '../agent/harness.ts';
+import { SHOT } from '../agent/permits.ts';
 import { Plugin } from '../agent/plugin.ts';
 import { callRoom, connectRunner, Room, type RoomStatus } from '../agent/room.ts';
 import { newKeyId, newPairingCode, textHash } from '../shared/e2ee.ts';
@@ -18,16 +20,44 @@ import { sh, git, connect, FAKE_GH, newChatKey, withEnv, setEnv, waitFor, datesF
 import type { World } from './agentHelpers.ts';
 
 const FAKE_HERMES = String.raw`#!/usr/bin/env node
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
 import readline from 'node:readline';
 if (process.argv.includes('--version')) (console.log('Hermes Agent v0.23.1'), process.exit(0));
 const out = (message) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n');
 const says = process.env.FAKE_HERMES_SAYS;
 let prompts = 0;
-readline.createInterface({ input: process.stdin }).on('line', (line) => {
-  const { id, method } = JSON.parse(line);
+const { FAKE_IMAGES: images, FAKE_IMAGES_LOG: seen } = process.env;
+const waiting = new Map();
+const request = (to, method, params) => new Promise((resolve) => (waiting.set(waiting.size, resolve), to.write(JSON.stringify({ jsonrpc: '2.0', id: waiting.size - 1, method, params }) + '\n')));
+const settle = ({ id, method, result }) => method || waiting.get(id)?.(result);
+let mcp;
+// It asks before each tool of a server, as Antigravity 1.6.2 does (R-129).
+const image = async (given) => {
+  const rawInput = { ServerName: 'webchat', ToolName: 'send_image', Arguments: given };
+  const options = ['allow_always', 'allow_once', 'reject_once'].map((kind) => ({ optionId: kind, name: kind, kind }));
+  const { outcome } = await request(process.stdout, 'session/request_permission', { sessionId: 's', options, toolCall: { toolCallId: 'i', name: 'call_mcp_tool', title: 'MCP Tool send_image', kind: 'execute', rawInput } });
+  return outcome.optionId === 'allow_once' ? (await request(mcp.stdin, 'tools/call', { name: 'send_image', arguments: given })).content[0].text : outcome.optionId;
+};
+readline.createInterface({ input: process.stdin }).on('close', () => process.exit()).on('line', async (line) => {
+  const { id, method, params, result } = JSON.parse(line);
+  settle({ id, method, result });
   if (method === 'initialize') out({ id, result: { protocolVersion: 1 } });
-  if (method === 'session/new') out({ id, result: { sessionId: 's' } });
+  if (method === 'session/new') {
+    const [{ command, args, env }] = params.mcpServers;
+    if (images) {
+      mcp = spawn(command, args, { env: { ...process.env, ...Object.fromEntries(env.map((e) => [e.name, e.value])) } });
+      readline.createInterface({ input: mcp.stdout }).on('line', (l) => settle(JSON.parse(l)));
+    }
+    out({ id, result: { sessionId: 's' } });
+  }
   if (method !== 'session/prompt') return;
+  if (images) {
+    const check = params.prompt[0].text.includes('Change and commit nothing in this turn');
+    for (const given of check ? [] : JSON.parse(images)) fs.appendFileSync(seen, JSON.stringify(await image(given)) + '\n');
+    await request(mcp.stdin, 'tools/call', { name: 'submit_answer', arguments: JSON.parse(check ? process.env.FAKE_CHECK : process.env.FAKE_ANSWER) });
+    return out({ id, result: { stopReason: 'end_turn' } });
+  }
   const text = prompts++ ? 'I already answered.' : says;
   if (says) out({ method: 'session/update', params: { sessionId: 's', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } } });
   out({ id, result: { stopReason: process.env.FAKE_HERMES_STOP ?? 'end_turn' } });
@@ -271,7 +301,7 @@ export default function runnerTests(w: World) {
     }
   });
 
-  test('runs a card with Codex through the socket to a draft: the check, its plan as news, the runner commits what Codex leaves, and the keyholder pushes the bundle (D-151)', { timeout: 60_000 }, async () => {
+  test('runs a card with Codex through the socket to a draft: the check, its plan as news, the runner commits what Codex leaves, and the keyholder pushes the bundle (D-151, R-129)', { timeout: 60_000 }, async (t) => {
     const dateIn = datesFromNow();
     const origin = path.join(w.home, 'codex-app.git');
     const project = path.join(w.home, 'codex-app');
@@ -285,7 +315,7 @@ export default function runnerTests(w: World) {
     const bin = path.join(w.home, 'codex-bin');
     await fs.mkdir(bin);
     await fs.writeFile(path.join(bin, 'gh'), FAKE_GH, { mode: 0o755 });
-    await fs.writeFile(path.join(bin, 'codex'), FAKE_CODEX, { mode: 0o755 });
+    for (const [name, fake] of Object.entries({ claude: FAKE_CLAUDE, codex: FAKE_CODEX, hermes: FAKE_HERMES })) await fs.writeFile(path.join(bin, name), fake, { mode: 0o755 });
     const ghState = path.join(w.home, 'codex-gh.json');
     await fs.writeFile(ghState, JSON.stringify({ origin, pulls: [] }));
     const gitConfig = path.join(w.home, 'codex-gitconfig');
@@ -296,24 +326,31 @@ export default function runnerTests(w: World) {
       FAKE_GH_STATE: ghState,
       FAKE_CODEX_LOG: path.join(w.home, 'codex-turns.log'),
       CODEX_HOME: path.join(w.home, 'codex-home'),
+      FAKE_CLAUDE_LOG: path.join(w.home, 'images-claude.log'),
+      CLAUDE_CONFIG_DIR: path.join(w.home, 'images-config'),
       GH_CONFIG_DIR: path.join(w.home, 'codex-gh'),
     });
     const dataDir = path.join(w.home, 'codex-keyholder');
     await fs.mkdir(path.join(dataDir, 'laptop'), { recursive: true });
-    await fs.writeFile(path.join(dataDir, 'laptop', 'setup.json'), JSON.stringify({ choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Codex'] } }));
+    await fs.writeFile(path.join(dataDir, 'laptop', 'setup.json'), JSON.stringify({ choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Codex', 'Claude Code', 'Hermes'], groupOwn: true } }));
     const room = new Room({ version: '1', worktrees: path.join(w.home, 'worktrees') });
     const file = path.join(w.home, 'codex-room.sock');
     const code = newPairingCode();
     const plugin = new Plugin({ bench: room.bench, runner: room, cloneRoot: path.join(w.home, 'WebChat'), dataDir, code: `${w.baseUrl}#${code}` });
     await room.listen(file, plugin);
     const runnerDir = path.join(w.home, 'codex-runner');
-    const harness = codexHarness(path.join(bin, 'codex'), runnerDir);
+    const self = [process.execPath, '--import', fileURLToPath(import.meta.resolve('tsx')), fileURLToPath(new URL('../agent/index.ts', import.meta.url))];
+    const harnesses = [
+      codexHarness(path.join(bin, 'codex'), runnerDir),
+      claudeHarness(path.join(bin, 'claude'), runnerDir),
+      acpHarness({ agent: ACP_AGENTS.find((a) => a.name === 'Hermes')!, program: path.join(bin, 'hermes'), self, dataDir: runnerDir }),
+    ];
     await fs.mkdir(runnerDir);
     let runner: { close: () => void } | undefined;
     await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'pair:%' OR key LIKE 'send:%'");
     try {
       const starting = plugin.start();
-      runner = await connectRunner({ file, bench: new LocalBench([harness], undefined, runnerDir), version: '1' });
+      runner = await connectRunner({ file, bench: new LocalBench(harnesses, undefined, runnerDir), version: '1' });
       const agent = await approve(w.alice, code, 'Codexer');
       assert.equal(await starting, true);
       await connect(dataDir, 'acme/app', project);
@@ -328,11 +365,14 @@ export default function runnerTests(w: World) {
       const board = { id: newKeyId(), conversationId: general };
       const section = newKeyId().slice(0, 11);
       const card = K7;
+      const cards = { 'Claude Code': 'K-8', Hermes: 'K-9' };
+      const others = Object.entries(cards).map(([harness, id], i) => ({ harness, id, section: newKeyId().slice(0, 11), pos: i + 2, text: card.replace('K-7', id) }));
       await w.alice.request('POST', '/docs', {
         ...board,
         revisions: [
           { section: 'title', envelope: await w.alice.sealDoc(board, 'title', { text: 'Roadmap', board: 'roadmap' }) },
           { section, envelope: await w.alice.sealDoc(board, section, { text: card, pos: 1 }) },
+          ...(await Promise.all(others.map(async (c) => ({ section: c.section, envelope: await w.alice.sealDoc(board, c.section, { text: c.text, pos: c.pos }) })))),
         ],
       });
       const hash = await textHash(briefText(card, []));
@@ -360,9 +400,57 @@ export default function runnerTests(w: World) {
       assert.equal((await sh('git', ['--git-dir', origin, 'show', `${branch}:sum.js`])).stdout, 'done\n');
       const { pulls } = JSON.parse(await fs.readFile(ghState, 'utf8'));
       assert.deepEqual(pulls, [{ head: branch, base: 'main', draft: true, title: 'K-7: Sums are off by one', body: `Claims K-7. Checked ${dateIn(pulls[0].body)}: Code: sum.js. Cards: K-7.`, edited: { title: 'Fix sums', body: 'Sums were off by one.' } }]);
+
+      await t.test('an image sent mid-turn reaches its owner from Claude Code and an ACP agent, in a chat and from a card run, with no question, and the turn goes on (R-129)', async () => {
+        SANDBOX.on = false;
+        const own = await newChatKey(w.alice, [w.alice.id, agent.id]);
+        const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: own })).id;
+        await w.alice.sync();
+        const chart = path.join(w.home, 'chart.png');
+        const away = path.resolve('/usr/away.png');
+        await fs.copyFile(new URL('../client/public/icons/badge-72.png', import.meta.url), chart);
+        const seen = path.join(w.home, 'images.log');
+        const turn = async (chat: number, content: Parameters<typeof w.alice.send>[1], answer: object) => {
+          await fs.rm(seen, { force: true });
+          await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
+          const { id } = await w.alice.send(chat, content);
+          const form = JSON.stringify(answer);
+          await withEnv({ FAKE_IMAGES: JSON.stringify([{ path: chart, caption: 'Sales' }, { path: away, caption: 'Away' }]), FAKE_IMAGES_LOG: seen, FAKE_CLAUDE_COMMIT: '0', FAKE_CLAUDE_SAYS: '["I sent it."]', FAKE_CLAUDE_CHECK: check, FAKE_CHECK: check, FAKE_CLAUDE_ANSWER: form, FAKE_ANSWER: form }, checkIn);
+          const heard = (await w.alice.sync()).filter((m) => m.senderId === agent.id && m.kind === 'message' && m.content);
+          const said = heard.map(({ conversationId, content }) => [conversationId === direct ? 'direct' : 'elsewhere', content!.permit ? 'permit' : content!.file ? 'image' : (content!.run ?? content!.prompt)?.kind, content!.text]);
+          return { id, said, replies: (await fs.readFile(seen, 'utf8')).trim().split('\n').map((l) => JSON.parse(l)) };
+        };
+        const ask = (harness: string, extra: Partial<Extract<PromptDTO, { kind: 'prompt' }>> = {}) => ({ text: 'Show me the sales.', prompt: { kind: 'prompt' as const, harness, asks: true as const, sentAt: Date.now(), ...extra } });
+        const reply = 'Sales went up.\n\nJune was best.';
+        try {
+          for (const [harness, extra] of [['Claude Code', {}], ['Claude Code', { mode: 'plan' }], ['Hermes', {}]] as const) {
+            const { said, replies } = await turn(direct, ask(harness, extra), { reply });
+            assert.deepEqual(replies, [SHOT.sent, SHOT.outside], harness);
+            assert.deepEqual(said, [['direct', 'image', '📷 Sales'], ['direct', 'answer', reply]], harness);
+          }
+          const group = (await w.alice.request<{ id: number }>('POST', '/conversations/group', { title: 'Team', memberIds: [agent.id], key: await newChatKey(w.alice, [w.alice.id, agent.id]) })).id;
+          await w.alice.sync();
+          const mention = await turn(group, ask('Claude Code', { agent: agent.id }), { reply });
+          assert.deepEqual([mention.replies, mention.said], [[SHOT.ended, SHOT.outside], [['elsewhere', 'answer', reply]]], 'a mention in a group');
+
+          const { mcpServers } = JSON.parse((await fs.readFile(path.join(w.home, 'images-claude.log'), 'utf8')).trim().split('\n').at(-1)!).mcp;
+          const call = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'send_image', arguments: { path: chart, caption: 'Sales' } } };
+          const late = await (await fetch(mcpServers.webchat.url, { method: 'POST', headers: { ...mcpServers.webchat.headers, 'content-type': 'application/json' }, body: JSON.stringify(call) })).json() as { result: { content: Array<{ text: string }> } };
+          assert.equal(late.result.content[0]!.text, SHOT.ended, 'a turn Claude Code starts on its own has nobody waiting');
+
+          for (const { harness, id: item, section: at, text } of others) {
+            const run = { kind: 'request' as const, card: item, title: 'Sums are off by one', docId: board.id, section: at, runtime: agent.id, sentAt: Date.now(), repo: 'acme/app', hash: await textHash(briefText(text, [])), harness, asks: true as const };
+            const { said, replies } = await turn(direct, { text: `Run ${item}`, run }, { outcome: 'failed', note: 'The sums need a decision.' });
+            assert.deepEqual(replies, [SHOT.sent, SHOT.outside], harness);
+            assert.deepEqual(said.map(([where, kind]) => [where, kind]), [['direct', 'claimed'], ['direct', 'note'], ['direct', 'image'], ['direct', 'failed']], `${harness}: ${JSON.stringify(said)}`);
+          }
+        } finally {
+          SANDBOX.on = true;
+        }
+      });
     } finally {
       runner?.close();
-      await harness.end?.();
+      await Promise.all(harnesses.map((h) => h.end?.()));
       room.close();
       restore();
     }

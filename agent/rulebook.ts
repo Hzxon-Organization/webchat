@@ -64,12 +64,14 @@ export function onRunPort(address: string, ports: number[]) {
 
 export const toolName = (tool?: string) => (tool ? /^(?:mcp__webchat__|(?:Run )?mcp_webchat_|webchat: )?(\w+)$/.exec(tool)?.[1] : undefined);
 
+export const OUTSIDE = 'That path is outside the working folder.';
+
 export function judge({ tool, kind, paths, urls = [] }: Action, { folders, secrets, tools, ports }: Rules): Verdict {
   const deny = (why: string): Verdict => ({ allow: false, why });
   const ask = (why: string): Verdict => ({ allow: false, why, ask: true });
   const files = paths.map((file) => real(file));
   if (files.some((file) => secrets.some((dir) => within(file, real(dir))))) return deny('That folder holds secrets the WebChat plugin keeps from the model.');
-  if (files.some((file) => !folders.some((dir) => within(file, real(dir))))) return deny('That path is outside the working folder.');
+  if (files.some((file) => !folders.some((dir) => within(file, real(dir))))) return deny(OUTSIDE);
   if (kind === 'switch_mode') return deny('A harness does not change its own permission mode.');
   const browser = /^mcp__browser__(.*)$/.exec(tool ?? '')?.[1];
   if (browser !== undefined) {

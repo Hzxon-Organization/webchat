@@ -5,6 +5,8 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
+import type { Turn } from './harness.ts';
+import { IMAGE_TOOL, sendImage } from './permits.ts';
 import { mcpInit, Peer, RpcError } from './rpc.ts';
 
 type Schema = { type?: string; properties?: Record<string, Schema>; required?: string[]; items?: Schema; enum?: unknown[] };
@@ -88,7 +90,7 @@ export async function listenForAnswers(initial: Schema = { type: 'object' }) {
   const address = process.platform === 'win32' ? `\\\\.\\pipe\\webchat-answer-${id}` : path.join(dir, 's');
   const connections = new Set<net.Socket>();
   let held = true;
-  let turn: { schema: Schema; resolve: (answer: unknown) => void; reject: (error: Error) => void; remind: () => boolean } | undefined;
+  let turn: { schema: Schema; resolve: (answer: unknown) => void; reject: (error: Error) => void; remind: () => boolean; shot?: Turn['shot'] } | undefined;
   // An agent lists the tool when its session opens, before any turn: MCP requires an object schema, and Hermes drops a server that serves `{}`.
   let schema: Schema = initial;
   let served: string | undefined;
@@ -109,6 +111,7 @@ export async function listenForAnswers(initial: Schema = { type: 'object' }) {
         served = JSON.stringify(schema);
         return reply({ schema });
       }
+      if (call.op === 'image') return void sendImage(turn?.shot, call.arguments).then((text) => reply({ text }));
       if (!turn) return reply({ error: 'No question is waiting for an answer.' });
       const value = withoutNulls(call.arguments);
       const problem = fits(turn.schema, value);
@@ -146,10 +149,10 @@ export async function listenForAnswers(initial: Schema = { type: 'object' }) {
       // In the desktop app this program is the app's Electron run as Node, which only this variable makes of it (D-224).
       ...(process.versions.electron ? [{ name: 'ELECTRON_RUN_AS_NODE', value: '1' }] : []),
     ],
-    ask(next: object, remind: () => boolean) {
+    ask(next: object, remind: () => boolean, shot?: Turn['shot']) {
       schema = next;
       if (served !== undefined && served !== JSON.stringify(next)) for (const socket of connections) socket.write(`${JSON.stringify({ changed: true })}\n`);
-      return new Promise<unknown>((resolve, reject) => (turn = { schema: next, resolve, reject, remind }));
+      return new Promise<unknown>((resolve, reject) => (turn = { schema: next, resolve, reject, remind, shot }));
     },
     rest() {
       turn = undefined;
@@ -172,13 +175,14 @@ export function runAnswerServer() {
   const socket = net.connect(process.env.WEBCHAT_ANSWER_SOCKET ?? '');
   const token = process.env.WEBCHAT_ANSWER_TOKEN;
   let next = 1;
-  const waiting = new Map<number, (message: { schema?: object; ok?: true; error?: string }) => void>();
+  type Reply = { schema?: object; ok?: true; error?: string; text?: string };
+  const waiting = new Map<number, (message: Reply) => void>();
   const quit = () => process.exit(0);
   socket.on('error', quit).on('close', quit);
   readline
     .createInterface({ input: socket })
     .on('line', (line) => {
-      let message: { id?: number; changed?: true; schema?: object; ok?: true; error?: string };
+      let message: Reply & { id?: number; changed?: true };
       try {
         message = JSON.parse(line) ?? {};
       } catch {
@@ -193,7 +197,7 @@ export function runAnswerServer() {
     })
     .on('error', quit);
   const call = (op: string, args?: unknown) =>
-    new Promise<{ schema?: object; ok?: true; error?: string }>((resolve) => {
+    new Promise<Reply>((resolve) => {
       waiting.set(next, resolve);
       socket.write(`${JSON.stringify({ token, id: next++, op, arguments: args })}\n`);
     });
@@ -208,8 +212,9 @@ export function runAnswerServer() {
         case 'ping':
           return {};
         case 'tools/list':
-          return { tools: [{ name: 'submit_answer', description: DESCRIPTION, inputSchema: (await call('schema')).schema }] };
+          return { tools: [{ name: 'submit_answer', description: DESCRIPTION, inputSchema: (await call('schema')).schema }, IMAGE_TOOL] };
         case 'tools/call': {
+          if (params.name === IMAGE_TOOL.name) return { content: [{ type: 'text', text: (await call('image', params.arguments)).text }] };
           if (params.name !== 'submit_answer') throw new RpcError(-32602, `Unknown tool ${params.name}.`);
           const { error } = await call('answer', params.arguments);
           return { content: [{ type: 'text', text: error ?? 'Received. Write nothing more.' }], ...(error && { isError: true }) };
