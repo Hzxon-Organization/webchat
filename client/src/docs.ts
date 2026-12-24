@@ -197,11 +197,13 @@ export async function addCard(doc: ChatDoc, section: string, kind: CardKind, tex
 }
 
 export async function addDraft(doc: ChatDoc, draft: CardDraftDTO) {
-  const contract = draft.after ? contractOf(await boardCards(doc), draft.after) : undefined;
+  const change = draft.replaces;
+  const cards = draft.after || change ? await boardCards(doc) : [];
+  if (change && !cards.some((c) => c.id === change.section)) return null;
+  const contract = draft.after ? contractOf(cards, draft.after) : undefined;
   if (draft.after && !contract) return null;
   const typed = contract ? `After: ${contract.cardId}\n\n${draft.body.trim()}` : draft.body.trim();
   const body = withChecked(draft.title, typed, draft);
-  const change = draft.replaces;
   if (!change && draft.verdict !== 'clear') return null;
   if (!change) return (await addCard(doc, newSectionId(), draft.kind, (id) => cardText(id, draft.title, NEW_STATUS[draft.kind], body))).id;
   const written = await rewriteCard(doc, change.section, async (card) => {

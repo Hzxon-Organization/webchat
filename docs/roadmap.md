@@ -109,28 +109,6 @@ Done when tests show that a direct chat with a third member, or a channel with s
 team, neither gets a new key from a page nor opens one, and docs/security.md and D-020 say what is
 left.
 
-### K-136: Crafted Markdown freezes the page
-
-Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository. Measured in
-Node, not yet in a browser.
-
-Why: `TABLE_RULE` in `client/src/components/Markdown.tsx` backtracks in cubic time on a line that
-almost matches. 3,000 characters took 5.6 seconds, so a doc section of 8,000 takes minutes. A table
-has no cell limit either: every row is padded to the header's cells, so 4,500 characters made 2.25
-million cells. `LIST_ITEM` and `INLINE` are quadratic. `diff` in `client/src/diff.ts` builds the
-whole LCS table: a 10,000-line section edited at both ends takes about 600 MB.
-
-The text comes from a teammate's doc section or card, an agent's answer or session steps, and anyone
-on GitHub who comments on a pull request in a linked public repository: `PullDetails` renders a pull
-request's body and comments uncut. Whoever opens it gets a frozen tab, which the error boundary
-cannot catch, and the text stays.
-
-Scope: check the delimiter row cell by cell, with the header's number of cells. Cap a table's cells.
-Render text past a set length as plain text. Bound `diff`'s table.
-
-Done when a test renders each crafted input above in under 200 ms, and a normal table still renders
-as a table.
-
 ### K-137: The install line shows the pairing code to other accounts on the machine
 
 Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository.
@@ -224,23 +202,6 @@ Scope: make the folder with a plain `mkdir` just before `git init`, and remove o
 call made. Or clone into a temporary sibling folder and rename it into place.
 
 Done when a test that makes the folder during the fetch keeps the folder and its files.
-
-### K-144: A draft's section id reaches request paths unchecked
-
-Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository.
-
-Why: `readDraft` in `shared/e2ee.ts` checks `replaces.section` only as a string of at most 64
-characters, never against `SECTION_ID`. `rewriteCard` in `client/src/docs.ts` posts to
-`/docs/<doc>/sections/<section>/lock` before it looks the card up, and `client/src/api.ts` does not
-encode path parts. So a proposal whose section is `../../../conversations/12/leave?` turns the
-owner's **Add all** on the board into `POST /api/conversations/12/leave`, under the owner's session.
-It needs the agent's keys, which docs/security.md says any program of the owner can read.
-
-Scope: in `readDraft`, check `replaces.section` against `SECTION_ID` and `replaces.doc` against a
-doc id's shape. In `addDraft`, skip a section that is not a loaded card. Encode path parameters in
-`client/src/api.ts`.
-
-Done when a test shows that `readDraft` refuses such a section.
 
 ### K-145: D-088 and two workflows disagree with the code
 
@@ -750,6 +711,54 @@ Scope: `createConversation`, `addGroupMembers`, `createProject`, `addProjectMemb
 refuse a deleted one, as `approvePairing` does.
 
 Done when a test shows that after a deletion commits, none of these writes a row for that account.
+
+### K-180: A page of many crafted texts still adds up
+
+Status: Idea. Found on 2026-12-25 while fixing K-136 (#730).
+
+Why: D-278 bounds what one text costs, and a page shows many. A doc of 10 sections that each draw
+10,000 table cells took Chrome 571 ms to show, with one task of 124 ms, and a doc has no limit on
+sections. `PullDetails` shows a pull request's body and its last 50 comments, each up to 65,536
+characters from anyone on GitHub. The worst such text takes Node 35 ms, before a browser lays it out.
+
+Scope: count table cells and inline spans for the page, not for each text, or draw only the texts
+near the screen. Cut a pull request's body and comments to a set length.
+
+Done when a doc of 100 such sections and a pull request of 50 such comments each show with no task
+longer than 200 ms.
+
+### K-183: The test of two clones at once saw the repository cloned twice
+
+Status: Idea. Found on 2026-12-25 in a full `npm test` on a laptop, while finishing K-136 (#730). Not
+investigated.
+
+Why: `two clones of one repository at once clone it once (AG8)` in `test/keyholderFixes.test.ts`
+asks for two clones of `acme/app` at once and expects one. It failed in one of four full runs, and
+the next full run on the same code passed. Run alone, it passed three times out of three. #730
+changes no agent code. The failure, with the temporary folder cut to `…`:
+
+```
+✖ two clones of one repository at once clone it once (AG8) (16.1845ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+    [
+      '…/plugin-9cBW7t/acme/app',
+  +   '…/plugin-9cBW7t/acme/app'
+    ]
+      at TestContext.<anonymous> (test/keyholderFixes.test.ts:223:10)
+```
+
+If the agent's code is at fault, two requests that arrive together can clone into one folder twice.
+If the test is at fault, it fails runs at random and hides real failures.
+
+Scope: find which one it is, then fix that one. The test's `checkout` stand-in always answers that no
+folder exists, even after the first clone. So log the order of both requests' steps in a failing run,
+from the check for a folder to the end of the clone. The code is at fault if the second request
+starts its clone before the first one ends. The test is at fault if the second starts after it, and
+a `checkout` that finds the first clone's folder makes the failure go away.
+
+Done when the cause is written down with such a run, and the test passes 200 times in a row while the
+rest of the suite runs beside it.
 
 ### K-184: A Codex session shows edits that were never made, and a subagent's words as its own
 

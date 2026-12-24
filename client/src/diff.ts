@@ -7,16 +7,19 @@ export interface DiffItem {
   text: string;
 }
 
+const MAX_CELLS = 1_000_000;
+
 export function diff(a: string[], b: string[]): DiffItem[] {
   let head = 0;
   while (head < a.length && head < b.length && a[head] === b[head]) head++;
   let tail = 0;
   while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
-  const same = (items: string[]) => items.map((text): DiffItem => ({ kind: 'same', text }));
-  const start = same(a.slice(0, head));
-  const end = same(a.slice(a.length - tail));
+  const all = (kind: DiffItem['kind'], items: string[]) => items.map((text): DiffItem => ({ kind, text }));
+  const start = all('same', a.slice(0, head));
+  const end = all('same', a.slice(a.length - tail));
   a = a.slice(head, a.length - tail);
   b = b.slice(head, b.length - tail);
+  if (a.length * b.length > MAX_CELLS) return start.concat(all('removed', a), all('added', b), end);
   const common = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
   for (let i = a.length - 1; i >= 0; i--) {
     for (let j = b.length - 1; j >= 0; j--) {
