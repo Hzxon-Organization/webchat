@@ -11,6 +11,7 @@ import {
   type BotDTO,
   type BotNoteDTO,
   verdictOf,
+  type AgentQuestion,
   type AskDTO,
   type BoardSyncDTO,
   type CardNoteDTO,
@@ -793,6 +794,27 @@ const PERMIT_WHAT: ReadonlyArray<Extract<PermitDTO, { kind: 'question' }>['what'
 const PERMIT_OUTCOMES: ReadonlyArray<Extract<PermitDTO, { kind: 'settled' }>['outcome']> = ['allowed', 'allowedForRun', 'denied', 'expired', 'stopped', 'stale'];
 const PERMIT_DECISIONS: ReadonlyArray<Extract<PermitDTO, { kind: 'answer' }>['decision']> = ['once', 'run', 'deny'];
 
+export function readQuestions(raw: unknown): AgentQuestion[] | undefined {
+  if (!Array.isArray(raw) || !raw.length || raw.length > 4) return;
+  const text = (value: unknown) => short(value, LIMITS.messageLength);
+  const questions = (raw as Array<Record<string, unknown> | null>).flatMap((q) => {
+    const [header, question] = [text(q?.header), text(q?.question)];
+    const given = Array.isArray(q?.options) ? (q.options as Array<Record<string, unknown> | null>) : [];
+    const options = given.flatMap((o) => {
+      const [label, description] = [text(o?.label), text(o?.description)];
+      return label && description !== undefined ? [{ label, description }] : [];
+    });
+    if (header === undefined || !question || options.length !== given.length || options.length < 2 || options.length > 4) return [];
+    return [{ header, question, options, ...(q!.multi === true && { multi: true as const }) }];
+  });
+  return questions.length === raw.length ? questions : undefined;
+}
+
+function readAnswers(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw) || !raw.length || raw.length > 4) return;
+  return raw.every((a): a is string => !!short(a, LIMITS.messageLength)) ? raw : undefined;
+}
+
 function readPermit(raw: Record<string, unknown> | undefined): PermitDTO | undefined {
   if (!raw) return;
   if (raw.kind === 'question') {
@@ -800,7 +822,8 @@ function readPermit(raw: Record<string, unknown> | undefined): PermitDTO | undef
     const what = PERMIT_WHAT.find((w) => w === raw.what);
     const detail = short(raw.detail, LIMITS.messageLength);
     if (!what || detail === undefined || !isId(raw.expires) || (request === undefined) === (to === undefined)) return;
-    return { kind: 'question', ...(request !== undefined && { request }), ...(to && { to }), what, detail, expires: raw.expires };
+    const questions = readQuestions(raw.questions);
+    return { kind: 'question', ...(request !== undefined && { request }), ...(to && { to }), what, detail, ...(questions && { questions }), expires: raw.expires };
   }
   const to = short(raw.to, 64);
   if (!to) return;
@@ -810,7 +833,8 @@ function readPermit(raw: Record<string, unknown> | undefined): PermitDTO | undef
   }
   const decision = PERMIT_DECISIONS.find((d) => d === raw.decision);
   const seen = short(raw.seen, 64);
-  return raw.kind === 'answer' && decision && seen && isId(raw.sentAt) ? { kind: 'answer', to, decision, seen, sentAt: raw.sentAt } : undefined;
+  const answers = readAnswers(raw.answers);
+  return raw.kind === 'answer' && decision && seen && isId(raw.sentAt) ? { kind: 'answer', to, decision, ...(answers && { answers }), seen, sentAt: raw.sentAt } : undefined;
 }
 
 export const permitHash = (question: Extract<PermitDTO, { kind: 'question' }>) => textHash(`${question.what}\n${question.detail}`);

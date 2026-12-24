@@ -1150,6 +1150,15 @@
   flex: 1;
 }
 
+.qlist {
+  display: grid;
+  gap: 18px;
+  max-height: calc(var(--visible-height, 100vh) * 0.5);
+  margin: -4px;
+  padding: 4px;
+  overflow-y: auto;
+}
+
 .qtext {
   margin: 0;
   font-size: 0.9375rem;
@@ -1162,6 +1171,11 @@
 .qopts {
   display: grid;
   gap: 6px;
+}
+
+/* 16px keeps Safari on iPhone from zooming the page on focus. */
+.qopts input {
+  font-size: 1rem;
 }
 
 .qopt {

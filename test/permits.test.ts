@@ -38,9 +38,9 @@ describe('questions to the owner', () => {
   const turn = (session = 's-1') => permits.forTurn({ session, chat: CHAT, thread: { to: 'root-1' } });
   const questions = () => sent.filter((m) => m.permit.kind === 'question');
   const settled = () => sent.filter((m) => m.permit.kind === 'settled').map((m) => (m.permit as { outcome: string }).outcome);
-  const answer = async (to: string, decision: 'once' | 'run' | 'deny', over: Partial<OpenedMessage> & { sentAt?: number; seen?: string } = {}) => {
+  const answer = async (to: string, decision: 'once' | 'run' | 'deny', over: Partial<OpenedMessage> & { sentAt?: number; seen?: string; answers?: string[] } = {}) => {
     const question = sent.find((m) => m.cid === to)?.permit as Question | undefined;
-    const permit: PermitDTO = { kind: 'answer', to, decision, seen: over.seen ?? (question ? await permitHash(question) : 'x'), sentAt: over.sentAt ?? Date.now() };
+    const permit: PermitDTO = { kind: 'answer', to, decision, seen: over.seen ?? (question ? await permitHash(question) : 'x'), sentAt: over.sentAt ?? Date.now(), ...(over.answers && { answers: over.answers }) };
     await permits.answer({ senderId: 1, conversationId: CHAT, security: 'encrypted', clientId: `a-${++ids}`, ...over, content: { text: 'answer', permit } } as OpenedMessage);
   };
   const open = async (_waiting: Promise<Reply>) => {
@@ -115,6 +115,30 @@ describe('questions to the owner', () => {
     void turn('s-3').ask(shell('ls'));
     await sleep(20);
     assert.equal(questions().length, 8, 'a session nobody holds loses them');
+  });
+
+  test('a question of the agent carries its choices, and an allow counts only with an answer to each, never as a grant (D-267)', async () => {
+    const choices = [{ label: 'Tea', description: 'Hot' }, { label: 'Coffee', description: '' }];
+    const drink: Ask = { tool: 'AskUserQuestion', kind: 'other', paths: [], detail: 'Drink: Tea or coffee?', questions: [{ header: 'Drink', question: 'Tea or coffee?', options: choices }, { header: 'With', question: 'With what?', options: choices, multi: true }] };
+    const t = turn();
+    const ask = async (decision: 'once' | 'run' | 'deny', answers?: string[]) => {
+      const waiting = t.ask(drink);
+      await answer(await open(waiting), decision, { answers });
+      return waiting;
+    };
+    assert.deepEqual(await ask('once', ['Tea', 'Milk, sugar']), { allow: true, answers: ['Tea', 'Milk, sugar'] });
+    assert.deepEqual({ ...questions()[0]!.permit, expires: 0 }, { kind: 'question', to: 'root-1', what: 'other', detail: drink.detail, questions: drink.questions, expires: 0 });
+    assert.equal(questions()[0]!.text, 'Your agent asks you:\nDrink: Tea or coffee?');
+    const unanswered = { allow: false, message: 'Your owner gave no answer here. Go on without it, or ask in your reply if you need it.' };
+    assert.deepEqual(await ask('run'), unanswered, "an older page's Allow for this run");
+    assert.deepEqual(await ask('once', ['Tea']), unanswered, 'one answer for two questions');
+    assert.deepEqual(await ask('deny'), unanswered, 'a skip');
+    assert.deepEqual(settled(), ['allowed', 'denied', 'denied', 'denied']);
+    assert.equal(questions().length, 4, 'no grant answers the next one');
+    void t.ask({ ...drink, detail: 'x'.repeat(4000) });
+    await sleep(20);
+    assert.equal(questions().length, 5, 'its choices need more room than a command');
+    assert.equal((await t.ask({ ...drink, detail: 'x'.repeat(4001) })).allow, false);
   });
 
   test('refuses a detail too long to read whole, and posts nothing', async () => {

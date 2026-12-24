@@ -296,6 +296,30 @@ test('asks through Claude Code\'s permission prompt tool, one process for a sess
   }
 });
 
+test("Claude's own questions reach the owner as choices, and the answers go back in the call (D-267)", async () => {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-claude-questions-')));
+  const program = path.join(dir, 'claude');
+  await fs.writeFile(program, FAKE_CLAUDE, { mode: 0o755 });
+  const asked = path.join(dir, 'asked.log');
+  const options = [{ label: 'Tea', description: 'Hot', preview: '<b>Tea</b>' }, { label: 'Coffee', description: '' }];
+  const input = { questions: [{ question: 'Tea or coffee?', header: 'Drink', options, multiSelect: false }, { question: 'With what?', header: 'With', options, multiSelect: true }] };
+  const restore = setEnv({ FAKE_CLAUDE_LOG: path.join(dir, 'claude.log'), FAKE_CLAUDE_ASKED: asked, FAKE_CLAUDE_ASK: JSON.stringify([{ tool_name: 'AskUserQuestion', input }]), FAKE_CLAUDE_COMMIT: '0', FAKE_CLAUDE_ANSWER: '{"reply":"ok"}' });
+  const harness = claudeHarness(program, dir);
+  try {
+    await fs.mkdir(path.join(dir, 'laptop'), { recursive: true });
+    const seen: Ask[] = [];
+    await harness.turn({ cwd: dir, session: 's-1', resume: false, message: 'Ask me', schema: { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] }, setup: {}, signal: new AbortController().signal, ask: async (ask) => (seen.push(ask), { allow: true, answers: ['Coffee', 'Tea, honey'] }) });
+    const shown = [{ label: 'Tea', description: 'Hot' }, { label: 'Coffee', description: '' }];
+    assert.deepEqual(seen, [{ tool: 'AskUserQuestion', kind: 'other', paths: [], detail: 'Drink: Tea or coffee?\n- Tea: Hot\n- Coffee\n\nWith: With what?\n- Tea: Hot\n- Coffee', questions: [{ header: 'Drink', question: 'Tea or coffee?', options: shown }, { header: 'With', question: 'With what?', options: shown, multi: true }] }]);
+    const { decision } = JSON.parse(await fs.readFile(asked, 'utf8')) as { decision: object };
+    assert.deepEqual(decision, { behavior: 'allow', updatedInput: { ...input, answers: { 'Tea or coffee?': 'Coffee', 'With what?': 'Tea, honey' } } });
+  } finally {
+    restore();
+    await harness.end?.();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('a turn Claude Code starts on its own after the answer reaches the session, and ends with its process (R-123)', async () => {
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-claude-later-')));
   const program = path.join(dir, 'claude');

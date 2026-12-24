@@ -3909,3 +3909,17 @@ talk, leaves out the owner's chat with the bot. A talk ends at `LIMITS.botTalkLe
 after 30 quiet minutes. Why: two agents share no chat of their own, and the channel already has a
 key both hold. Cost: teammates' own software could read these talks, and history grows with them.
 Instead of: a chat between two agents, which needs a new kind of chat on the server.
+
+### D-267: Claude's own questions are answered inside the running turn
+
+Status: Accepted 2026-12-24 in #NNN. Adds to D-120.
+
+When Claude Code calls `AskUserQuestion`, the permission question of D-120 also carries `questions`:
+one to four, each with two to four options, one pick or several. The page shows them as a form, in a
+session and in a card's run. The owner picks or writes their own words, the answers go back in the
+call's input, and the same turn goes on. Skip denies the call. Why: the owner saw raw JSON, and an
+Allow told Claude that nobody had answered. The format names no harness, so Codex and ACP agents can
+use it later. An older page shows the questions as text, and its Allow makes Claude ask in its reply.
+Cost: a turn can wait 7 days for an answer, option previews are dropped, only own setup has the tool
+(D-165), and a question past about 1 KB pushes as "New message" (D-017). Instead of: asking only in
+the reply, which ends the turn and loses the choices.

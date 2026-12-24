@@ -6,7 +6,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { promisify } from 'node:util';
 import { LIMITS, type PermissionMode, type SessionAboutDTO, type SessionEventDTO, type TerminalSessionDTO } from '../shared/types.ts';
-import { EFFORT_NAME, MODEL_NAME, SESSION_ID } from '../shared/e2ee.ts';
+import { EFFORT_NAME, MODEL_NAME, readQuestions, SESSION_ID } from '../shared/e2ee.ts';
 import { fits } from './answer.ts';
 import { APPROVE_TOOL, openApprover, TOOL_TIMEOUT_MS, type Call } from './approve.ts';
 import { CANCELLED, cutStep, diffOf, doingOf, isCredential, partialReply, olderThan, planLine, SANDBOX, secretDirs, shownPath, type Ask, type Harness, type Later, type Turn } from './harness.ts';
@@ -210,7 +210,7 @@ export function claudeEvents(output: string, cwd: string, open: Map<string, Sess
       const step: SessionEventDTO = { kind: block.type, title: words.trim().split('\n')[0]!, detail: words, at };
       if (block.type === 'text') open.set(WORDS, step);
       else steps.push(step);
-    } else if (said && block.type === 'tool_use' && typeof block.id === 'string' && block.name !== 'StructuredOutput') {
+    } else if (said && block.type === 'tool_use' && typeof block.id === 'string' && block.name !== 'StructuredOutput' && block.name !== 'AskUserQuestion') {
       const step = toolStep(String(block.name), (block.input ?? {}) as Record<string, unknown>, cwd, at);
       if (step.kind === 'command' || step.kind === 'edit') open.set(block.id, step);
       else steps.push(step);
@@ -322,6 +322,11 @@ export function talkCheck(output: string): true | string | undefined {
 const ASK_KINDS: Record<string, Ask['kind']> = { Bash: 'execute', Edit: 'edit', MultiEdit: 'edit', Write: 'edit', NotebookEdit: 'edit', Read: 'read', Glob: 'read', Grep: 'read', WebFetch: 'fetch', WebSearch: 'fetch' };
 
 export function claudeAsk({ tool_name: tool, input }: Call, cwd: string): Ask {
+  const questions = tool === 'AskUserQuestion' && Array.isArray(input.questions) ? readQuestions(input.questions.map((q: { multiSelect?: unknown }) => ({ ...q, multi: q.multiSelect }))) : undefined;
+  if (questions) {
+    const detail = questions.map((q) => [`${q.header}: ${q.question}`, ...q.options.map((o) => `- ${o.label}${o.description && `: ${o.description}`}`)].join('\n')).join('\n\n');
+    return { tool, kind: 'other', paths: [], detail, questions };
+  }
   const kind = ASK_KINDS[tool] ?? 'other';
   const text = (name: string) => (typeof input[name] === 'string' ? (input[name] as string) : undefined);
   const named = Object.entries(input)
@@ -516,10 +521,14 @@ export function claudeHarness(program: string, dataDir: string): Harness {
       ? await openApprover(approveDir, async (call) => {
           const turn = live.turn;
           if (!turn?.ask) return { allow: false, message: 'No question is open.' };
-          return turn.ask(claudeAsk(call, turn.cwd)).catch((error: unknown) => {
+          const ask = claudeAsk(call, turn.cwd);
+          const reply = await turn.ask(ask).catch((error: unknown) => {
             turn.fail(error as Error);
             throw error;
           });
+          // Claude Code reads the answers from the call's own input, which an allow hands back.
+          if (reply.allow && reply.answers) call.input.answers = Object.fromEntries(ask.questions!.map((q, i) => [q.question, reply.answers![i]]));
+          return reply;
         }, t.lab && {
           start: (command) => (live.turn ? t.lab!.start(command, live.turn.cwd) : Promise.reject(new Error('No turn runs.'))),
           ...(t.shot && { shot: (file: string, caption: string) => (live.turn?.shot ? live.turn.shot(path.resolve(live.turn.cwd, file), caption) : Promise.reject(new Error('No turn runs.'))) }),

@@ -185,7 +185,14 @@ export type AskDTO =
   | { kind: 'link' | 'connect'; step: 'decline'; to: string; sentAt: number }
   | { kind: 'link' | 'connect'; step: 'done' | 'failed'; to: string; note?: string };
 
+export interface AgentQuestion {
+  header: string;
+  question: string;
+  options: Array<{ label: string; description: string }>;
+  multi?: true;
+}
+
 export type PermitDTO =
-  | { kind: 'question'; request?: number; to?: string; what: 'run' | 'edit' | 'read' | 'fetch' | 'other'; detail: string; expires: number }
-  | { kind: 'answer'; to: string; decision: 'once' | 'run' | 'deny'; seen: string; sentAt: number }
+  | { kind: 'question'; request?: number; to?: string; what: 'run' | 'edit' | 'read' | 'fetch' | 'other'; detail: string; questions?: AgentQuestion[]; expires: number }
+  | { kind: 'answer'; to: string; decision: 'once' | 'run' | 'deny'; answers?: string[]; seen: string; sentAt: number }
   | { kind: 'settled'; to: string; outcome: 'allowed' | 'allowedForRun' | 'denied' | 'expired' | 'stopped' | 'stale' };
