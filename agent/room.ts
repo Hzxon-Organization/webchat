@@ -9,7 +9,7 @@ import { pipeline } from 'node:stream/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { isRepoName, LIMITS, SKILL_NAME, type LiveDTO, type MessageDTO, type SessionAboutDTO, type SessionEventDTO, type SetupChoice } from '../shared/types.ts';
 import { MODEL_NAME, readAbout, readEfforts, readEvents, readMessage, readQuestions, readTerminalSessions } from '../shared/e2ee.ts';
-import { fits } from './answer.ts';
+import { fits, NoForm } from './answer.ts';
 import { NO_RUNNER, PrerequisitesMissing, SHA, type Bench, type Folder, type HarnessInfo, type LocalBench, type Permit, type TurnJob } from './bench.ts';
 import { CANCELLED, type Ask, type Later, type Reply } from './harness.ts';
 import { SUPPORTED } from './harnesses.ts';
@@ -151,6 +151,7 @@ interface Turn {
   events?: (event: SessionEventDTO) => void;
   about?: (about: SessionAboutDTO) => void;
   compacted?: () => void;
+  reminded?: () => void;
   text?: (text: string, thinking?: boolean) => void;
   permit?: Permit;
   uploads: Map<string, string>;
@@ -289,6 +290,7 @@ export class Room {
         const about = role === 'runner' && method === 'about' ? readAbout(record(params).about) : undefined;
         if (about) this.turns.get(String(id))?.about?.(about);
         if (role === 'runner' && method === 'compacted') this.turns.get(String(id))?.compacted?.();
+        if (role === 'runner' && method === 'reminded') this.turns.get(String(id))?.reminded?.();
         const said = record(params).text;
         if (role === 'runner' && method === 'text' && typeof said === 'string') this.turns.get(String(id))?.text?.(said.slice(-LIMITS.messageLength), record(params).thinking === true);
         const note = role === 'runner' && method === 'later' ? readLater(record(params).note) : undefined;
@@ -498,16 +500,20 @@ export class SocketBench implements Bench {
     await this.call('drop', { scratch });
   }
 
-  async turn(job: TurnJob, { signal, progress, events, about, compacted, text, later, permit }: Parameters<Bench['turn']>[1]) {
+  async turn(job: TurnJob, { signal, progress, events, about, compacted, reminded, text, later, permit }: Parameters<Bench['turn']>[1]) {
     if (signal.aborted) throw new Error(CANCELLED);
     const id = randomUUID();
     const asked = permit?.();
-    this.room.turns.set(id, { progress, events, about, compacted, text, permit: asked, uploads: new Map() });
+    this.room.turns.set(id, { progress, events, about, compacted, reminded, text, permit: asked, uploads: new Map() });
     if (later) this.room.laters.set(job.session, later);
     const cancel = () => this.room.runner?.peer.notify('cancel', { id });
     signal.addEventListener('abort', cancel, { once: true });
     try {
-      const { answer, applied } = record(await this.call('turn', { ...job, id, asks: !!asked, texts: !!text, later: !!later }));
+      const { answer, applied, slip } = record(await this.call('turn', { ...job, id, asks: !!asked, texts: !!text, later: !!later }));
+      if (slip) {
+        const { message, missing, said } = record(slip);
+        throw new NoForm(String(message), String(missing), String(said));
+      }
       const misfit = fits(job.schema, answer);
       const { claudeMd, skills, noAttribution, own } = record(applied);
       if (misfit || typeof claudeMd !== 'boolean' || typeof noAttribution !== 'boolean') throw new Error(`The runner's answer does not fit: ${misfit ?? 'what it loaded'}.`);
@@ -641,7 +647,10 @@ export async function connectRunner({ file, bench, version }: { file: string; be
               }
             : undefined;
           try {
-            return await bench.turn(params as unknown as TurnJob, { signal: controller.signal, progress: (sentence) => peer.notify('progress', { id, sentence }), events: (event) => peer.notify('events', { id, events: [event] }), about: (about) => peer.notify('about', { id, about }), compacted: () => peer.notify('compacted', { id }), ...(params.texts === true && { text: (text: string, thinking?: boolean) => peer.notify('text', { id, text, ...(thinking && { thinking }) }) }), ...(params.later === true && { later: relay(peer, String(params.session)) }), permit });
+            return await bench.turn(params as unknown as TurnJob, { signal: controller.signal, progress: (sentence) => peer.notify('progress', { id, sentence }), events: (event) => peer.notify('events', { id, events: [event] }), about: (about) => peer.notify('about', { id, about }), compacted: () => peer.notify('compacted', { id }), reminded: () => peer.notify('reminded', { id }), ...(params.texts === true && { text: (text: string, thinking?: boolean) => peer.notify('text', { id, text, ...(thinking && { thinking }) }) }), ...(params.later === true && { later: relay(peer, String(params.session)) }), permit });
+          } catch (error) {
+            if (!(error instanceof NoForm)) throw error;
+            return { slip: { message: error.message, missing: error.missing, said: error.said } };
           } finally {
             turns.delete(id);
           }

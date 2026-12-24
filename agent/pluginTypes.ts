@@ -115,4 +115,4 @@ export interface Asked {
   at: number;
 }
 
-export type Who = { taken: TakenRequest; asks?: true; events?: true; model?: string; effort?: string; mode?: PermissionMode } | { chat: number; to: string; asks?: true; own?: boolean; events?: true; compacted?: () => void; branch?: string; model?: string; effort?: string; mode?: PermissionMode; context?: Turn['context'] };
+export type Who = { taken: TakenRequest; reminders: { left: number }; asks?: true; events?: true; model?: string; effort?: string; mode?: PermissionMode } | { chat: number; to: string; asks?: true; own?: boolean; events?: true; compacted?: () => void; branch?: string; model?: string; effort?: string; mode?: PermissionMode; context?: Turn['context'] };

@@ -390,6 +390,20 @@ describe('the ACP adapter', () => {
     await assert.rejects(adapter().turn(turn({ session: 's2' })), /the agent's answers did not fit: the answer\.reply: required/);
   });
 
+  test('a turn is reminded twice in all, whether its form is wrong or missing, or as often as it has left (K-166)', async () => {
+    let told = 0;
+    const reminded = () => void told++;
+    process.env.FAKE_ACP_ANSWERS = JSON.stringify([[{ reply: 7 }], [{ reply: 'Late.' }]]);
+    assert.deepEqual([await adapter().turn(turn({ reminded })), told], [{ reply: 'Late.' }, 2]);
+    process.env.FAKE_ACP_ANSWERS = JSON.stringify([[{ reply: 7 }], [], [{ reply: 'Too late.' }]]);
+    process.env.FAKE_ACP_TEXT = 'I think it adds.';
+    await assert.rejects(adapter().turn(turn({ session: 's2', reminded })), { missing: 'came without the form that says how it ended', said: 'I think it adds.' });
+    assert.equal(told, 4);
+    process.env.FAKE_ACP_ANSWERS = JSON.stringify([[{ note: 'Adds.' }, { reply: 'Too late.' }]]);
+    await assert.rejects(adapter().turn(turn({ session: 's3', reminders: 0, reminded })), { missing: 'did not fit its form (the answer.reply: required)', said: 'Adds.' });
+    assert.equal(told, 4);
+  });
+
   test('a turn that ends without the call is told twice, then fails with what the agent said', async () => {
     process.env.FAKE_ACP_ANSWERS = JSON.stringify([[], [], [{ reply: 'Late.' }]]);
     assert.deepEqual(await adapter().turn(turn()), { reply: 'Late.' });
@@ -790,7 +804,7 @@ describe('the ACP adapter', () => {
       const lines = readline.createInterface({ input: socket })[Symbol.asyncIterator]();
       socket.write(`${JSON.stringify({ token, id: 1, op: 'schema' })}\n`);
       assert.deepEqual(JSON.parse((await lines.next()).value as string), { id: 1, schema: REPLY });
-      const pending = listener.ask(REPLY);
+      const pending = listener.ask(REPLY, () => true);
       socket.write(`${JSON.stringify({ token, id: 2, op: 'answer' })}\n`);
       assert.match(JSON.parse((await lines.next()).value as string).error, /the answer: expected an object/);
       socket.write(`${JSON.stringify({ token, id: 3, op: 'answer', arguments: { reply: 'ok' } })}\n`);

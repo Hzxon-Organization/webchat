@@ -40,13 +40,28 @@ export function fits(schema: Schema, value: unknown, at = 'the answer'): string 
   }
 }
 
+export class NoForm extends Error {
+  constructor(
+    message: string,
+    readonly missing: string,
+    readonly said: string,
+  ) {
+    super(message);
+  }
+}
+
+export const noForm = (message: string, said: string) => new NoForm(message, 'came without the form that says how it ended', said);
+
+export function wrongForm(whose: string, problem: string, answer: unknown) {
+  const { note } = Object(answer) as { note?: unknown };
+  return new NoForm(`${whose} did not fit: ${problem}.`, `did not fit its form (${problem})`, typeof note === 'string' && note.trim() ? note : (JSON.stringify(answer) ?? ''));
+}
+
 /** A model fills a nullable optional with null, as Codex's does; the plugin's schemas leave it out. */
 const withoutNulls = (value: unknown) =>
   value === undefined || value === null
     ? undefined
     : (JSON.parse(JSON.stringify(value), (_key, v: unknown) => (v === null ? undefined : v)) as unknown);
-
-const MISFITS = 3;
 
 const dirs = new Set<string>();
 process.on('exit', () => {
@@ -66,7 +81,7 @@ export async function listenForAnswers(initial: Schema = { type: 'object' }) {
   const address = process.platform === 'win32' ? `\\\\.\\pipe\\webchat-answer-${id}` : path.join(dir, 's');
   const connections = new Set<net.Socket>();
   let held = true;
-  let turn: { schema: Schema; resolve: (answer: unknown) => void; reject: (error: Error) => void; misfits: number } | undefined;
+  let turn: { schema: Schema; resolve: (answer: unknown) => void; reject: (error: Error) => void; remind: () => boolean } | undefined;
   // An agent lists the tool when its session opens, before any turn: MCP requires an object schema, and Hermes drops a server that serves `{}`.
   let schema: Schema = initial;
   let served: string | undefined;
@@ -95,12 +110,10 @@ export async function listenForAnswers(initial: Schema = { type: 'object' }) {
         turn = undefined;
         return reply({ ok: true });
       }
-      if (++turn.misfits >= MISFITS) {
-        turn.reject(new Error(`the agent's answers did not fit: ${problem}.`));
-        turn = undefined;
-        return reply({ error: `${problem}.` });
-      }
-      reply({ error: `${problem}. Call submit_answer again with an answer that fits.` });
+      if (turn.remind()) return reply({ error: `${problem}. Call submit_answer again with an answer that fits.` });
+      turn.reject(wrongForm("the agent's answers", problem, value));
+      turn = undefined;
+      reply({ error: `${problem}.` });
     })
       // readline passes a failed read on, and on Linux an answer server that exits with a reply unread resets the socket.
       .on('error', () => undefined);
@@ -126,10 +139,10 @@ export async function listenForAnswers(initial: Schema = { type: 'object' }) {
       // In the desktop app this program is the app's Electron run as Node, which only this variable makes of it (D-224).
       ...(process.versions.electron ? [{ name: 'ELECTRON_RUN_AS_NODE', value: '1' }] : []),
     ],
-    ask(next: object) {
+    ask(next: object, remind: () => boolean) {
       schema = next;
       if (served !== undefined && served !== JSON.stringify(next)) for (const socket of connections) socket.write(`${JSON.stringify({ changed: true })}\n`);
-      return new Promise<unknown>((resolve, reject) => (turn = { schema: next, resolve, reject, misfits: 0 }));
+      return new Promise<unknown>((resolve, reject) => (turn = { schema: next, resolve, reject, remind }));
     },
     rest() {
       turn = undefined;

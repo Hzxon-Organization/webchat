@@ -6,7 +6,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import pkg from '../package.json' with { type: 'json' };
 import type { SessionAboutDTO } from '../shared/types.ts';
-import { fits } from './answer.ts';
+import { fits, NoForm, noForm, wrongForm } from './answer.ts';
 import { CANCELLED, cutStep, partialReply, planLine, shownPath, type Ask, type Harness, type Turn } from './harness.ts';
 import { Peer } from './rpc.ts';
 import { shellPaths } from './rulebook.ts';
@@ -234,7 +234,7 @@ export function codexHarness(program: string, dataDir: string): Harness {
         dog.stop();
         t.signal.removeEventListener('abort', onAbort);
         live.turn = undefined;
-        if (error) void close(live);
+        if (error && !(error instanceof NoForm)) void close(live);
         else {
           hold(live.child, false);
           live.timer = setTimeout(() => void close(live), CODEX_KEEP_MS).unref();
@@ -275,10 +275,10 @@ export function codexHarness(program: string, dataDir: string): Harness {
         try {
           const answer = JSON.parse(text, (_key, value: unknown) => (value === null ? undefined : value)) as unknown;
           const problem = fits(t.schema, answer);
-          if (problem) finish(new Error(`Codex’s answer did not fit: ${problem}.`));
+          if (problem) finish(wrongForm('Codex’s answer', problem, answer));
           else finish(undefined, answer);
         } catch {
-          finish(new Error(text.trim().slice(0, 500) || 'Codex stopped without an answer.'));
+          finish(noForm(text.trim().slice(0, 500) || 'Codex stopped without an answer.', text.trim()));
         }
       }
       hold(live.child, true);

@@ -44,8 +44,9 @@ for await (const text of lines) {
   fs.appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ args, input, cwd: process.cwd(), plugin, session: id, resumed: resume, turn: turns, pid: process.pid, mcp: args.includes('--mcp-config') ? JSON.parse(fs.readFileSync(args[args.indexOf('--mcp-config') + 1], 'utf8')) : undefined }) + '\\n');
   while (env('FAKE_CLAUDE_GATE') && !fs.existsSync(env('FAKE_CLAUDE_GATE'))) await new Promise((resolve) => setTimeout(resolve, 20));
   const check = input.includes('Change and commit nothing in this turn');
+  const reminded = input.includes('does not count yet');
   let allowed = true;
-  const calls = env('FAKE_CLAUDE_ASK') && !check && args.includes('--mcp-config') ? JSON.parse(env('FAKE_CLAUDE_ASK').replaceAll('$CWD', process.cwd())) : [];
+  const calls = env('FAKE_CLAUDE_ASK') && !check && !reminded && args.includes('--mcp-config') ? JSON.parse(env('FAKE_CLAUDE_ASK').replaceAll('$CWD', process.cwd())) : [];
   for (const call of calls) {
     const server = JSON.parse(fs.readFileSync(args[args.indexOf('--mcp-config') + 1], 'utf8')).mcpServers.webchat;
     const body = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'approve', arguments: { tool_use_id: 'toolu_fake', ...call } } };
@@ -60,7 +61,8 @@ for await (const text of lines) {
   // As the stacked brief asks: merge the draft's branch under this one first.
   const under = /\`(origin\\/[^\`]+)\` is fetched/.exec(input)?.[1];
   if (under && allowed) execFileSync('git', ['-c', 'user.name=Fake', '-c', 'user.email=fake@example.com', 'merge', '-q', '--no-edit', under]);
-  if (env('FAKE_CLAUDE_COMMIT') !== '0' && !check && allowed) {
+  // A reminded turn redoes nothing: it commits only with "reminded", when the turn before it left the commit out (K-166).
+  if ((reminded ? env('FAKE_CLAUDE_COMMIT') === 'reminded' : !['0', 'reminded'].includes(env('FAKE_CLAUDE_COMMIT'))) && !check && allowed) {
     const file = resume || turns > 0 ? 'sum.test.js' : 'sum.js';
     // A change of its own each turn, so a later round has something to commit.
     fs.writeFileSync(file, file + ' ' + Date.now() + '\\n');
@@ -123,8 +125,12 @@ for await (const text of lines) {
   }
   // A first round that asks to read board items, answered by the round that gets them (D-176).
   const reading = env('FAKE_CLAUDE_READ') && !input.includes('The board items you asked for');
+  // The wrong form a turn ends with until it is reminded; null is no form (K-166).
+  const slip = !reminded && env(check ? 'FAKE_CLAUDE_CHECK_SLIP' : 'FAKE_CLAUDE_SLIP');
   const answer = reading
     ? JSON.parse(env('FAKE_CLAUDE_READ'))
+    : slip
+    ? JSON.parse(slip)
     : check
     ? JSON.parse(env('FAKE_CLAUDE_CHECK') ?? '{"outcome":"holds","note":"","sources":{"files":["sum.js"],"decisions":[],"cards":["K-7"],"pulls":[]}}')
     : env('FAKE_CLAUDE_ANSWER')
@@ -135,6 +141,13 @@ for await (const text of lines) {
   console.log(JSON.stringify({ type: 'system', subtype: 'init', session_id: id, ...(talk && { tools: ['StructuredOutput', ...(env('FAKE_CLAUDE_TALK_TOOLS') ? [env('FAKE_CLAUDE_TALK_TOOLS')] : [])], mcp_servers: [], skills: [], slash_commands: [], plugins: [{ name: 'builtin-one', path: 'builtin' }] }), ...(env('FAKE_CLAUDE_COMMANDS') && { slash_commands: env('FAKE_CLAUDE_COMMANDS').split(',') }) }));
   // The mark Claude Code's stream gives a compaction (K-122).
   if (env('FAKE_CLAUDE_COMPACT')) console.log(JSON.stringify({ type: 'system', subtype: 'compact_boundary', session_id: id, uuid: 'u', compact_metadata: { trigger: 'auto', pre_tokens: 900000 } }));
+  // As Claude Code ends a turn that never filled the form: its last words come only before the result.
+  if (answer === null) {
+    console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'Sums add up now.\\n\\nAll tests pass.' }] } }));
+    console.log(JSON.stringify({ type: 'result', subtype: 'error_max_structured_output_retries', is_error: true, errors: ['No valid output.'], session_id: id }));
+    turns++;
+    continue;
+  }
   console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'ok', session_id: id, structured_output: answer, ...(env('FAKE_CLAUDE_MORE') && { modelUsage: { 'claude-opus-5-5': { contextWindow: 200000 }, 'claude-haiku-5-5': { contextWindow: 1000000 } } }) }));
   // A background command that ends after the answer, and the turn Claude Code starts on its own for it (R-123).
   // With "hold", that turn never ends. With "subagent", the line is a subagent's, which still works.
