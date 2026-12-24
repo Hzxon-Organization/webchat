@@ -30,6 +30,17 @@ while [ $# -gt 0 ]; do [ "$1" = --limit ] && limit=$2; shift; done
 if [ "$limit" -gt 30 ]; then echo '#1 fix: Totals are off (K-14)'; fi
 `;
 
+const LISTED_PULLS = [
+  { number: 1, title: 'docs(roadmap): Correct two entries', body: 'This claims no item. K-20 now says how to reproduce it.' },
+  { number: 2, title: 'fix: Add up the sums', body: 'Claims K-21. Checked 2026-12-25: K-20 is another bug.' },
+  { number: 3, title: 'feat: Show the sums', body: 'Stacked on #2. Claims R-16 and K-22.' },
+];
+const LISTED_GH = `#!/bin/sh
+[ "$1 $2" = "pr list" ] || exit 0
+while [ "$1" != --jq ]; do shift; done
+echo '${JSON.stringify(LISTED_PULLS)}' | jq -r "$2"
+`;
+
 describe('claiming an item that another claim takes at the same time', () => {
   let root: string;
   let origin: string;
@@ -108,6 +119,23 @@ describe('claiming an item that another claim takes at the same time', () => {
     const run = await sh('sh', [SCRIPT, '-c', 'Read K-14 on main.', 'K-14', 'fix: Total the sums'], { cwd: dir, env }).then(() => ({ code: 0, stderr: '' }), (error: { code: number; stderr: string }) => error);
     assert.equal(run.code, 1, run.stderr);
     assert.match(run.stderr, /K-14 is already claimed by an open pull request:\n#1 fix: Totals are off \(K-14\)/);
+  });
+
+  test('an open pull request takes only the items it claims, not every one its text mentions', async () => {
+    await fs.mkdir(path.join(root, 'listed-bin'));
+    await fs.writeFile(path.join(root, 'listed-bin/gh'), LISTED_GH, { mode: 0o755 });
+    const env = { ...process.env, ...ALICE, PATH: `${path.join(root, 'listed-bin')}:${process.env.PATH}` };
+    const claim = async (item: string) => {
+      const dir = path.join(root, item);
+      await sh('git', ['clone', '-q', origin, dir]);
+      await git(dir, 'switch', '-q', '-c', `claude/${item.toLowerCase()}-sums`);
+      await fs.appendFile(path.join(dir, 'docs/roadmap.md'), `\n### ${item}: Sums\n\nStatus: Ready.\n`);
+      return sh('sh', [SCRIPT, '-c', `Read ${item} on main.`, item, 'fix: Sums'], { cwd: dir, env }).then(() => 'claimed', (error: { stderr: string }) => error.stderr);
+    };
+    const [mentioned, first, second] = await Promise.all(['K-20', 'K-21', 'K-22'].map(claim));
+    assert.equal(mentioned, 'claimed');
+    assert.match(first!, /K-21 is already claimed by an open pull request:\n#2 fix: Add up the sums/);
+    assert.match(second!, /K-22 is already claimed by an open pull request:\n#3 feat: Show the sums/);
   });
 
   test('an item with a row in docs/roadmap-done.md is refused, though its entry is still in docs/roadmap.md (K-158)', async () => {
