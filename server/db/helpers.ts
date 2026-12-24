@@ -1,6 +1,6 @@
 import { type ConversationDTO, type ConversationType, type DocDTO, type KeyLinkDTO, type MemberState, type ProjectDTO, type RotatedKeyInput, type WrappedKeyInput } from '../../shared/types.js';
 import type { Querier, Sql } from '../sql.js';
-import { type ConversationRow, type DocRevisionRow, type DocRow, type FirstKey, type KeyLinkRow, type MemberRow, type MessageRow, type ProjectRow, one, sameIds, toDocRevisionDTO, toMemberState, toMessageDTO } from './rows.js';
+import { UNREAD_COUNT, type ConversationRow, type DocRevisionRow, type DocRow, type FirstKey, type KeyLinkRow, type MemberRow, type MessageRow, type ProjectRow, one, sameIds, toDocRevisionDTO, toMemberState, toMessageDTO } from './rows.js';
 
 export function createHelpers(sql: Sql) {
   async function conversations(userId: number, onlyId: number | null): Promise<ConversationDTO[]> {
@@ -8,9 +8,7 @@ export function createHelpers(sql: Sql) {
       sql.query<ConversationRow>(
         `SELECT c.id, c.type, c.title, c.project_id, c.created_by, c.updated_at, c.key_id, c.needs_new_key, m.muted,
            k.wrapped_by AS my_wrapped_by, k.iv AS my_iv, k.wrapped AS my_wrapped,
-           (SELECT COUNT(*)::int FROM webchat.messages x
-             WHERE x.conversation_id = c.id AND x.id > m.last_read_id AND x.sender_id IS DISTINCT FROM m.user_id
-               AND x.kind NOT IN ('reaction', 'sync', 'events')) AS unread
+           ${UNREAD_COUNT} AS unread
          FROM webchat.conversations c JOIN webchat.members m ON m.conversation_id = c.id
          LEFT JOIN webchat.conversation_keys k ON k.conversation_id = c.id AND k.user_id = m.user_id
          WHERE m.user_id = $1 AND ($2::int IS NULL OR c.id = $2)

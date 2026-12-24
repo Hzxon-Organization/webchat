@@ -10,10 +10,37 @@ const posts: { url: string; body: unknown }[] = [];
 type Shown = { tag: string; body: string; requireInteraction: boolean };
 const notifications: (Shown & { closed: boolean; close(): void })[] = [];
 
+const saved = new Map<string, Map<string, string>>();
+let offline = false;
+let served = 'new';
+const pathOf = (request: string | { url: string }) => new URL(typeof request === 'string' ? request : request.url, 'https://chat.test').pathname;
 Object.assign(globalThis, {
+  SHELL: { name: 'shell-new', files: ['/', '/assets/index-new.js'] },
+  location: { origin: 'https://chat.test' },
+  caches: {
+    keys: async () => [...saved.keys()],
+    delete: async (name: string) => saved.delete(name),
+    open: async (name: string) => {
+      const files = saved.get(name) ?? saved.set(name, new Map()).get(name)!;
+      return {
+        addAll: async (paths: string[]) => {
+          if (offline) throw new TypeError('Failed to fetch');
+          for (const file of paths) files.set(file, `${served} ${file}`);
+        },
+      };
+    },
+    match: async (request: string | { url: string }, { cacheName }: { cacheName?: string } = {}) => {
+      for (const [name, files] of saved) {
+        const body = (!cacheName || cacheName === name) && files.get(pathOf(request));
+        if (body) return new Response(body);
+      }
+    },
+  },
   self: {
+    skipWaiting: async () => {},
     addEventListener: (type: string, listener: Listener) => listeners.set(type, listener),
     clients: {
+      claim: async () => {},
       matchAll: async () => pages.map((page) => ({ postMessage: (m: WorkerToPageMessage) => page.received.push(m) })),
     },
     registration: {
@@ -29,7 +56,11 @@ Object.assign(globalThis, {
       },
     },
   },
-  fetch: async (url: string, init?: RequestInit) => {
+  fetch: async (url: string | { url: string }, init?: RequestInit) => {
+    if (typeof url !== 'string') {
+      if (offline) throw new TypeError('Failed to fetch');
+      return new Response(`network ${pathOf(url)}`);
+    }
     if (init?.method === 'POST') posts.push({ url, body: JSON.parse(init.body as string) });
     return new Response(url === '/api/config' ? JSON.stringify({ vapidPublicKey: 'AQAB' }) : null);
   },
@@ -115,5 +146,53 @@ describe('The service worker in client/src/sw.ts', () => {
     await done;
     const { tag, body, requireInteraction } = notifications.at(-1)!;
     assert.deepEqual({ tag, body, requireInteraction }, { tag: 'urgent-8', body: 'New encrypted message', requireInteraction: false });
+  });
+});
+
+describe("The page's own files in the service worker (D-273)", () => {
+  const run = async (type: string, event: object = {}) => {
+    const waits: Promise<unknown>[] = [];
+    let answer: Promise<Response> | undefined;
+    listeners.get(type)!({ ...event, waitUntil: (p: Promise<unknown>) => waits.push(p), respondWith: (p: Promise<Response>) => (answer = p) });
+    const text = answer && (await (await answer).text());
+    await Promise.all(waits);
+    return text;
+  };
+  const open = (path: string, mode = 'navigate', method = 'GET') => run('fetch', { request: { url: `https://chat.test${path}`, mode, method } });
+
+  test('a launch takes the page and its code from the device, also with no network', async () => {
+    saved.clear();
+    await run('install');
+    await run('activate');
+    offline = true;
+    assert.equal(await open('/?chat=7'), 'new /');
+    assert.equal(await open('/assets/index-new.js', 'cors'), 'new /assets/index-new.js');
+    offline = false;
+  });
+
+  test('the API, a sign-in on GitHub and what is not a file of the page go to the network untouched', async () => {
+    for (const [path, mode, method] of [['/api/sync', 'cors', 'POST'], ['/api/github/callback', 'navigate'], ['/', 'cors'], ['/manifest.webmanifest', 'cors']]) {
+      assert.equal(await open(path!, mode, method), undefined, path);
+    }
+  });
+
+  test('a new version keeps the files of the one before, for a tab still open on it, and no older ones', async () => {
+    saved.clear();
+    for (const name of ['shell-oldest', 'shell-old']) saved.set(name, new Map([['/', name], [`/assets/${name}.js`, name]]));
+    await run('install');
+    await run('activate');
+    assert.deepEqual([...saved.keys()], ['shell-old', 'shell-new']);
+    assert.equal(await open('/'), 'new /');
+    assert.equal(await open('/assets/shell-old.js', 'cors'), 'shell-old');
+  });
+
+  test('files that did not download leave the worker running, the page comes from the network, and it tries again', async () => {
+    saved.clear();
+    offline = true;
+    await run('install');
+    await run('activate');
+    offline = false;
+    assert.equal(await open('/'), 'network /');
+    assert.equal(await open('/'), 'new /');
   });
 });

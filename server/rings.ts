@@ -6,17 +6,17 @@ const MAX_STREAMS = 10;
 const PAUSE_MS = 250;
 const WRITE = /\b(insert|update|delete)\b/i;
 
-export function watchWrites(sql: Sql, onWrite: () => void): Sql {
+export function watchWrites(sql: Sql, onWrite: (committed: boolean) => void): Sql {
   return {
     ...sql,
-    async query<T>(text: string, params?: unknown[]) {
-      const rows = await sql.query<T>(text, params);
-      if (WRITE.test(text)) onWrite();
+    async query<T>(text: string, params?: unknown[], planName?: string) {
+      const rows = await sql.query<T>(text, params, planName);
+      if (WRITE.test(text)) onWrite(false);
       return rows;
     },
     async transaction(work) {
       const result = await sql.transaction(work);
-      onWrite();
+      onWrite(true);
       return result;
     },
   };
@@ -27,6 +27,7 @@ export function createRings(stamp: (userId: number) => Promise<string>, logger: 
   const stamps = new Map<number, string>();
   let rounding = false;
   let again = false;
+  let endPause = () => {};
   let closing = false;
 
   async function round() {
@@ -38,6 +39,7 @@ export function createRings(stamp: (userId: number) => Promise<string>, logger: 
     try {
       do {
         again = false;
+        const hurried = new Promise<void>((resolve) => (endPause = resolve));
         await Promise.all(
           [...streams.keys()].map(async (userId) => {
             const now = await stamp(userId);
@@ -47,7 +49,7 @@ export function createRings(stamp: (userId: number) => Promise<string>, logger: 
             for (const res of streams.get(userId) ?? []) res.write('event: ring\ndata: {}\n\n');
           }),
         );
-        if (!closing) await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
+        if (!closing) await Promise.race([hurried, new Promise((resolve) => setTimeout(resolve, PAUSE_MS))]);
       } while (again && !closing);
     } catch (error) {
       if (!closing) logger.error('Ring round failed', error);
@@ -60,8 +62,10 @@ export function createRings(stamp: (userId: number) => Promise<string>, logger: 
   keepAlive.unref();
 
   return {
-    notify() {
-      if (!closing) void round();
+    notify(committed: boolean) {
+      if (closing) return;
+      void round();
+      if (committed) endPause();
     },
 
     async open(userId: number, res: Response) {

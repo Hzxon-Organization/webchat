@@ -10,20 +10,20 @@ const QUIET_MS = 30_000;
 export function noteBuild(response: Response) {
   const build = response.headers.get(BUILD_HEADER);
   if (!build || build === current || checking) return;
-  if (current === null) {
+  if (current === null && !navigator.serviceWorker?.controller) {
     current = build;
     return;
   }
   checking = true;
   pageChanged()
     .then((changed) => {
+      if (changed || current) void navigator.serviceWorker?.getRegistration().then((registration) => registration?.update()).catch(() => undefined);
       if (changed) {
         reloadWhenIdle();
         return;
       }
       current = build;
       checking = false;
-      return navigator.serviceWorker?.getRegistration().then((registration) => registration?.update());
     })
     .catch(() => {
       checking = false;
@@ -32,12 +32,23 @@ export function noteBuild(response: Response) {
 
 const bundleFiles = (html: string) => new Set(html.match(/\/assets\/[\w.-]+/g));
 
+function differs(html: string): boolean {
+  const here = bundleFiles(document.head.innerHTML);
+  const files = bundleFiles(html);
+  return files.size === 0 || [...files].some((file) => !here.has(file));
+}
+
 async function pageChanged(): Promise<boolean> {
   const res = await fetch('/', { cache: 'no-store' });
   if (!res.ok) throw new Error(`The page answered ${res.status}.`);
-  const here = bundleFiles(document.head.innerHTML);
-  const fresh = bundleFiles(await res.text());
-  return fresh.size === 0 || [...fresh].some((file) => !here.has(file));
+  return differs(await res.text());
+}
+
+async function dropSamePage() {
+  if (typeof caches === 'undefined') return;
+  const names = await caches.keys();
+  const page = await caches.match('/', { cacheName: names.at(-1) });
+  if (page && !differs(await page.text())) await Promise.all(names.map((name) => caches.delete(name)));
 }
 
 export function holdReloadWhile(check: () => boolean, onDevice = false): () => void {
@@ -71,7 +82,9 @@ function reloadWhenIdle() {
     document.removeEventListener('visibilitychange', tryReload);
     for (const type of ACTIVITY) window.removeEventListener(type, onActivity, true);
     clearInterval(timer);
-    location.replace(target());
+    void dropSamePage()
+      .catch(() => undefined)
+      .then(() => location.replace(target()));
   };
   for (const type of ACTIVITY) window.addEventListener(type, onActivity, { capture: true, passive: true });
   const timer = setInterval(tryReload, 5000);

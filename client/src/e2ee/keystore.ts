@@ -1,5 +1,5 @@
 import type { Identity, MessageContent } from '../../../shared/e2ee';
-import type { MessageDTO, PublicKeysDTO } from '../../../shared/types';
+import type { BootstrapDTO, MessageDTO, PublicKeysDTO } from '../../../shared/types';
 
 const DB_NAME = 'webchat-keys';
 const STORE = 'keys';
@@ -13,6 +13,8 @@ export interface StoredDraft {
   userId: number;
   text: string;
 }
+
+export type StoredStart = Pick<BootstrapDTO, 'me' | 'users' | 'projects' | 'conversations' | 'docs'>;
 
 export interface StoredUnsent {
   userId: number;
@@ -62,6 +64,15 @@ const get = <T>(key: string) => run<T | undefined>('readonly', (s) => s.get(key)
 const set = (key: string, value: unknown) => run<IDBValidKey>('readwrite', (s) => s.put(value, key));
 const remove = (key: string) => run<undefined>('readwrite', (s) => s.delete(key));
 
+const writeAs = (userId: number, write: (store: IDBObjectStore) => void) =>
+  run<unknown>('readwrite', (s) => {
+    const identity: IDBRequest<StoredIdentity | undefined> = s.get('identity');
+    identity.onsuccess = () => {
+      if (identity.result?.userId === userId) write(s);
+    };
+    return identity;
+  });
+
 const ID_DIGITS = 16;
 const historyOf = (userId: number, conversationId: number) => `history:${userId}:${conversationId}:`;
 const allUnder = (prefix: string) => IDBKeyRange.bound(prefix, `${prefix}:`);
@@ -99,20 +110,15 @@ export const keystore = {
   getHistory: async (userId: number, conversationId: number) =>
     (await run<MessageDTO[][]>('readonly', (s) => s.getAll(allUnder(historyOf(userId, conversationId))))).flat(),
   addHistory: (userId: number, conversationId: number, after: number, rows: MessageDTO[]) =>
-    run<unknown>('readwrite', (s) => {
+    writeAs(userId, (s) => {
       const chat = historyOf(userId, conversationId);
-      const identity: IDBRequest<StoredIdentity | undefined> = s.get('identity');
-      identity.onsuccess = () => {
-        if (identity.result?.userId !== userId) return;
-        if (after === 0) s.delete(allUnder(chat));
-        const keys = s.getAllKeys(allUnder(chat));
-        keys.onsuccess = () => {
-          const newest = Number(String(keys.result.at(-1) ?? '').slice(-ID_DIGITS));
-          const fresh = rows.filter((m) => m.id > newest);
-          if (newest >= after && fresh.length > 0) s.put(fresh, chat + String(fresh.at(-1)!.id).padStart(ID_DIGITS, '0'));
-        };
+      if (after === 0) s.delete(allUnder(chat));
+      const keys = s.getAllKeys(allUnder(chat));
+      keys.onsuccess = () => {
+        const newest = Number(String(keys.result.at(-1) ?? '').slice(-ID_DIGITS));
+        const fresh = rows.filter((m) => m.id > newest);
+        if (newest >= after && fresh.length > 0) s.put(fresh, chat + String(fresh.at(-1)!.id).padStart(ID_DIGITS, '0'));
       };
-      return identity;
     }),
   keepHistory: (userId: number, conversationIds: number[]) =>
     run<unknown>('readwrite', (s) => {
@@ -123,6 +129,9 @@ export const keystore = {
       };
       return keys;
     }),
+
+  getStart: () => get<StoredStart>('start'),
+  setStart: (start: StoredStart) => writeAs(start.me.id, (s) => s.put(start, 'start')),
 
   getDismissed: () => get<number[]>('dismissed'),
   setDismissed: (ids: number[]) => set('dismissed', ids),

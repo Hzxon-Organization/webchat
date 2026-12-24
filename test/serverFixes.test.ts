@@ -169,6 +169,30 @@ describe('message ids on Postgres (server/db/messages.ts)', () => {
   });
 });
 
+describe('a long history (server/db/messages.ts)', () => {
+  test('neither a check-in nor the unread count of a push reads the whole messages table (D-272)', async () => {
+    const pg = await openPglite(':memory:');
+    const asked: { text: string; params?: unknown[] }[] = [];
+    try {
+      const db = await openDb({ ...pg, query: (text, params) => (asked.push({ text, params }), pg.query(text, params)) });
+      await pg.query("INSERT INTO webchat.users (username, display_name, password_hash, created_at) SELECT 'u' || n, 'U', '', 0 FROM generate_series(1, 40) n");
+      await pg.query("INSERT INTO webchat.conversations (type, created_at, updated_at) SELECT 'group', 0, 0 FROM generate_series(1, 40)");
+      await pg.query('INSERT INTO webchat.members (conversation_id, user_id, joined_at, last_read_id) SELECT c, u, 0, 4990 FROM generate_series(1, 40) c, generate_series(1, 40) u WHERE (c + u) % 4 = 0');
+      await pg.query("INSERT INTO webchat.messages (conversation_id, sender_id, body, created_at) SELECT 1 + n % 40, 1 + n % 39, repeat('x', 200), n FROM generate_series(1, 5000) n");
+      await pg.query('ANALYZE');
+      asked.length = 0;
+      assert.deepEqual((await db.messagesSince(1, 4990)).map((m) => m.id), [4994, 4998]);
+      assert.equal(await db.unreadTotal(1), 2);
+      for (const { text, params } of asked) {
+        const plan = (await pg.query<{ 'QUERY PLAN': string }>(`EXPLAIN ${text}`, params)).map((row) => row['QUERY PLAN']).join('\n');
+        assert.doesNotMatch(plan, /Seq Scan on messages/, plan);
+      }
+    } finally {
+      await pg.close();
+    }
+  });
+});
+
 describe('the urgent ring (server/db/rows.ts)', () => {
   test('an agent, which never reads, keeps no urgent message ringing (D-079)', async () => {
     const sql = await openPglite(':memory:');

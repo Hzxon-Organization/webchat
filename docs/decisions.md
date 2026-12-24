@@ -499,7 +499,7 @@ or group can remove someone, and the request carries every key wrapped for those
 
 ### D-040: Open tabs reload when the build changes
 
-Status: Accepted 2026-11-01 in #6. Changed 2026-11-30 in #320: the hash covers the service worker.
+Status: Accepted 2026-11-01 in #6. Changed 2026-11-30 in #320: the hash covers the service worker. Changed in #719: a page from the device checks at its first answer (D-273).
 
 Every `/api` response carries an `X-WebChat-Build` header: `WEBCHAT_BUILD`, or a hash of the built `index.html` and `sw.js`. No built page, no header. When the
 value changes, the page fetches `/` and compares the bundle files under `/assets/`. Same files: it
@@ -2640,12 +2640,12 @@ Cost: a hidden page still checks in every 10 seconds and holds its memory until 
 
 ### D-180: The server sends the built bundles compressed, made at build time
 
-Status: Accepted 2026-12-02 in #386.
+Status: Accepted 2026-12-02 in #386. Changed in #719: large API answers are compressed (D-272).
 
 `npm run build` writes a brotli and a gzip copy of each JavaScript, CSS, SVG and JSON file in
 `dist/client/assets` (`scripts/compress.ts`, Node's `zlib`). `server/app.ts` sends the brotli copy
 to a browser that accepts it, else the gzip one, else the file itself, with `Vary: Accept-Encoding`
-and the same year-long cache. The page, `sw.js` and API answers stay uncompressed.
+and the same year-long cache. The page and `sw.js` stay uncompressed.
 Why: Lighthouse's mobile profile measured the sign-in screen at LCP 10.69 s uncompressed and 3.80 s
 through a brotli proxy, for the same code. Tailscale Funnel passes bytes through as they are.
 Cost: the build takes a few seconds longer and `dist/client` holds three copies of each bundle. A
@@ -2928,7 +2928,7 @@ it will never fix, until it merges or closes. The tree check needs git 2.38's `m
 
 ### D-201: Agents and visible pages hear a ring over Server-Sent Events
 
-Status: Accepted 2026-12-04 in #455, for Q-1, built by R-095 in #456. It changes D-004 and rule 4.
+Status: Accepted 2026-12-04 in #455, for Q-1, built by R-095 in #456. It changes D-004 and rule 4. Changed in #719: a message ends the pause between two looks (D-272).
 
 An agent, and a page while its tab is visible, hold one `GET /api/events` stream. The server writes
 `ring`, with no content, to an account's streams when its sync fingerprint changes, and a comment
@@ -3371,7 +3371,7 @@ the same size and 0.1 s slower at each launch in turns; LZFSE and zlib (`tar --h
 
 ### D-230: The page's first check-in and key database start with its code
 
-Status: Accepted 2026-12-11 in #568 (R-109). It adds to D-224. Changed in #652: the chat code starts loading here too (D-260).
+Status: Accepted 2026-12-11 in #568 (R-109). It adds to D-224. Changed in #652: the chat code starts loading here too (D-260). Changed in #719: the chats of the last launch show before the answer (D-273).
 
 `client/src/main.tsx` sends the first check-in and opens the key database as the page's code starts,
 ahead of the first draw. `api.bootstrap` hands that answer to its first ask only, which stays at
@@ -3921,7 +3921,7 @@ Instead of: a chat between two agents, which needs a new kind of chat on the ser
 
 ### D-267: The device keeps a sealed copy of the user's agent chats
 
-Status: Accepted 2026-12-24 in #699. It changes D-133.
+Status: Accepted 2026-12-24 in #699. It changes D-133. Changed in #719: chats with people keep their newest page (D-273).
 
 The page saves the messages of each chat with the user's own agent in IndexedDB as the server sent
 them, never opened. A new tab pages back only to the newest saved one and opens the rest from the
@@ -3992,3 +3992,32 @@ reply, a hand over, or the end of its card's run or pull request. Why: a session
 Cost: a server the owner asked for ends with its session too. It misses programs whose environment
 the system hides: Apple's own on macOS, and all on Windows. Instead of: a process group, which the
 harness's own shells leave; a program's folder, which the owner's own programs share.
+
+### D-272: Delivery and check-ins cost the same however long the history grows
+
+Status: Accepted 2026-12-25 in #719. It changes D-180 and D-201.
+
+A check-in finds late commits (D-048) through an index on `created_at`, and a push counts unread
+messages from each chat's read pointer. Both read the whole messages table before. The fingerprint
+runs as a named statement, which Postgres plans once per connection. A committed transaction, such as
+a message or a doc save, ends the 250 ms pause between two rounds of rings; a single statement, such
+as a check-in or a read mark, waits it out. An API answer of 1,400 characters or more goes out in
+brotli at quality 1 to a client that accepts it. Why: with 219,000 messages, a message reached the
+other person's page after 165 ms and now after 19 ms, and a send took 10 ms and now 1.1 ms. An 87 kB
+chat list takes 38 kB. Cost: a page of messages takes the server 0.3 ms longer, and the index grows
+with the messages. Instead of: a larger connection pool, which gained nothing.
+
+### D-273: The page starts from the device, then catches up
+
+Status: Accepted 2026-12-25 in #719. It changes D-040, D-230 and D-267.
+
+The service worker saves the page and its `/assets/` files, keeps the last version's for open tabs,
+and answers `/` from them. At its first answer a page checks whether a deploy replaced it. The device
+also keeps the chat list, within two seconds of a change, and the newest page of each chat it loaded,
+sealed as the server sent them. A launch shows those and then applies the first answer as a reload
+does, so only urgent messages alert. Why: on a 100 ms link the chats show after 58 ms, not 539, on a
+slow phone after 234 ms, not 2,237, and with no network they show at all. Cost: the first launch
+after a deploy runs the old version for about 30 seconds, an old list can show for a moment, a first
+visit takes as long as before, and only Chromium was tried (K-172). Instead of: preloading the first
+answer in `index.html`, which gained 5% on a first visit; a reload that skips the saved page, which
+shows the browser's error page when the network is down; opened text, which is readable on the disk.
