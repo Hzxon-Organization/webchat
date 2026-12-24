@@ -9,7 +9,7 @@ import path from 'node:path';
 import { after, afterEach, before, describe, test } from 'node:test';
 import ece from 'http_ece';
 import { backgroundDone } from '../server/api/helpers.ts';
-import { createApp, type WebChatApp } from '../server/app.ts';
+import type { WebChatApp } from '../server/app.ts';
 import { hashPassword } from '../server/auth.ts';
 import type { Config } from '../server/config.ts';
 import { openDb } from '../server/db.ts';
@@ -60,6 +60,7 @@ import type {
   UserDTO,
 } from '../shared/types.ts';
 import { LIMITS, toChannelName } from '../shared/types.ts';
+import { createTestApp } from './database.ts';
 
 const KDF_ROUNDS = 1000;
 
@@ -395,7 +396,7 @@ describe('chat server', () => {
       filesDir,
       logger: silent,
     };
-    instance = await createApp(config);
+    instance = await createTestApp(config);
     server = http.createServer(instance.app);
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -2577,7 +2578,7 @@ describe('chat server', () => {
   });
 
   test('a server with no file store says so and gives no upload address', async () => {
-    const plain = await createApp({ ...config, filesDir: undefined });
+    const plain = await createTestApp({ ...config, filesDir: undefined });
     const app = http.createServer(plain.app);
     await new Promise<void>((resolve) => app.listen(0, '127.0.0.1', resolve));
     try {

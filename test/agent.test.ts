@@ -4,7 +4,6 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe } from 'node:test';
-import { createApp } from '../server/app.ts';
 import { loadConfig } from '../server/config.ts';
 import { briefText, type RunRequest, type RunDTO } from '../shared/types.ts';
 import { textHash } from '../shared/e2ee.ts';
@@ -12,6 +11,7 @@ import { AgentClient } from '../agent/client.ts';
 import { newPairingCode } from '../shared/e2ee.ts';
 import type { CreateProjectResponse } from '../shared/types.ts';
 import { KDF_ROUNDS, PASSWORD, approve, newChatKey, type World } from './agentHelpers.ts';
+import { createTestApp } from './database.ts';
 import { SANDBOX } from '../agent/harness.ts';
 import { BOARD } from '../agent/briefs.ts';
 import { TERMINAL } from '../shared/types.ts';
@@ -53,7 +53,7 @@ describe('agent client (R-027)', () => {
     // a socket path over 103 bytes, and the tests' sockets sit several folders below this one.
     w.home = await fs.mkdtemp(path.join(process.platform === 'darwin' ? '/tmp' : os.tmpdir(), 'webchat-agent-'));
     const config = loadConfig({ PGLITE_DIR: ':memory:', INVITE_CODE: 'friends-only', GITHUB_POLL_SECONDS: '0', SESSION_DAYS: '1', FILES_DIR: path.join(w.home, 'files') });
-    w.instance = await createApp({ ...config, logger: { info() {}, warn() {}, error() {} } });
+    w.instance = await createTestApp({ ...config, logger: { info() {}, warn() {}, error() {} } });
     w.server = http.createServer(w.instance.app);
     await new Promise<void>((resolve) => w.server.listen(0, '127.0.0.1', resolve));
     w.baseUrl = `http://127.0.0.1:${(w.server.address() as AddressInfo).port}`;

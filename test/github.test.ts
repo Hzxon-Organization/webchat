@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { after, before, describe, test } from 'node:test';
 import ece from 'http_ece';
 import { backgroundDone } from '../server/api/helpers.ts';
-import { createApp, type WebChatApp } from '../server/app.ts';
+import type { WebChatApp } from '../server/app.ts';
 import { newSessionToken } from '../server/auth.ts';
 import type { Config } from '../server/config.ts';
 import { comparePulls } from '../server/github.ts';
@@ -20,6 +20,7 @@ import type {
   PullRequestDTO,
   PushPayload,
 } from '../shared/types.ts';
+import { createTestApp } from './database.ts';
 
 const CLIENT_ID = 'Iv1.test-client';
 const CLIENT_SECRET = 'test-client-secret';
@@ -488,7 +489,7 @@ describe('GitHub connector', () => {
       filesDir: undefined,
       logger: silent,
     };
-    instance = await createApp(config);
+    instance = await createTestApp(config);
     server = http.createServer(instance.app);
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;

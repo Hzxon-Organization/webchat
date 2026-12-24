@@ -49,6 +49,24 @@ export default function accountTests(w: World) {
     assert.match(plugin.problem, /setup/);
   });
 
+  test('reads a message once when two pages of one check-in hold it', async () => {
+    await w.bot.sync();
+    await w.alice.send(w.generalId, { text: 'Once' });
+    const { request } = w.bot;
+    let pages = 0;
+    w.bot.request = async <T>(method: string, route: string, body?: unknown) => {
+      const answer = await request.call(w.bot, method, route, body);
+      // What the server says when another message lands while it builds the page.
+      return (route === '/sync' && pages++ === 0 ? { ...(answer as object), more: true, stamp: '' } : answer) as T;
+    };
+    try {
+      assert.deepEqual((await w.bot.sync()).map((m) => m.content?.text), ['Once']);
+      assert.equal(pages, 2);
+    } finally {
+      w.bot.request = request;
+    }
+  });
+
   test('counts an agent online for 2 minutes after its check-in, a person for 1, on the page and in the sync fingerprint (R-066)', async () => {
     const db = await openDb(w.instance.sql);
     const seen = (id: number, ms: number) => w.instance.sql.query('UPDATE webchat.users SET last_active_at = $2 WHERE id = $1', [id, Date.now() - ms]);
