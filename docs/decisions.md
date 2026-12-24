@@ -4039,7 +4039,7 @@ queries side by side, as production does, which showed an agent reading one mess
 test can pass on a laptop and fail in CI. Instead of: Postgres in CI too, which would leave most
 queries never run on PGlite.
 
-### D-275: The files folder holds only what a row names
+### D-276: The files folder holds only what a row names
 
 Status: Accepted 2026-12-25 in #728, for K-135. It adds to D-123.
 
