@@ -70,7 +70,7 @@ const [clientCore, clientKeystore, clientKeyring, clientStore] = ['../client/src
 const { ensureChatKey, loadChat, loadFirst, loadRest, seen, sessionExpired, startChat, syncNow } = await import(clientCore);
 const { keystore } = await import(clientKeystore);
 const { keyring } = await import(clientKeyring);
-const { store } = await import(clientStore);
+const { actions, store } = await import(clientStore);
 
 const [ME, AGENT, BO, MALLORY, CHAT, PEOPLE] = [1, 2, 3, 4, 30, 31];
 const mySecrets = await createIdentity();
@@ -590,8 +590,19 @@ describe('A member only the server added, in client/src/chat/core.ts and shared/
     });
   }
 
-  for (const [kind, name] of [['direct', 'a direct chat with a third member'], ['channel', 'a channel with someone outside its team']] as const) {
+  test('a direct chat stays refused while the page still lists that member, after it dropped the answer without them', async () => {
+    changes = scene('direct', [ME, AGENT, MALLORY], { needsNewKey: true });
+    await openTab();
+    changes = {};
+    const answer = syncNow();
+    actions.setMuted(PEOPLE, true);
+    await answer;
+    assert.equal(store.get().conversations[CHAT].members.length, 3);
+    await ensureChatKey(CHAT).catch(noop);
+    assert.equal(await readsThrough(mallory), null);
+  });
 
+  for (const [kind, name] of [['direct', 'a direct chat with a third member'], ['channel', 'a channel with someone outside its team']] as const) {
     test(`${name} opens no key that member made, and seals nothing with it`, async () => {
       const theirs = newChatKeyBytes();
       const meta = { conversationId: CHAT, senderId: MALLORY, urgent: false, clientId: 'm1' };
@@ -601,6 +612,7 @@ describe('A member only the server added, in client/src/chat/core.ts and shared/
       await openTab();
       assert.equal(store.get().conversations[CHAT].lastMessage.text, '');
       await assert.rejects(ensureChatKey(CHAT));
+      await assert.rejects(keyring.shareChatKey(store.get().conversations[CHAT], () => mallorySecrets.publicKeys, [], new Set()), /server changed/);
     });
   }
 

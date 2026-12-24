@@ -6,6 +6,7 @@ import { attention } from '../attention';
 import { holdReloadWhile, pageHolds, setReloadTarget } from '../build';
 import { fileText, type Attachment } from '../files';
 import {
+  admit,
   EncryptionUnavailableError,
   keyring,
   OldKeyCopyError,
@@ -78,10 +79,8 @@ function lookupFrom(users: UserDTO[]): KeyLookup {
 
 export const currentLookup = () => lookupFrom(Object.values(store.get().users));
 
-function openConversations(list: ConversationDTO[], keysOf: KeyLookup, projects: ProjectDTO[]): Promise<ChatConversation[]> {
-  keyring.admit(list, projects);
-  return Promise.all(list.map(async (c) => ({ ...c, lastMessage: c.lastMessage ? await keyring.open(c.lastMessage, c, keysOf) : null })));
-}
+const openConversations = (list: ConversationDTO[], keysOf: KeyLookup, projects: ProjectDTO[]): Promise<ChatConversation[]> =>
+  Promise.all(admit(list, projects).map(async (c) => ({ ...c, lastMessage: c.lastMessage ? await keyring.open(c.lastMessage, c, keysOf) : null })));
 
 export function openDocs(list: DocDTO[], conversations: ChatConversation[], keysOf: KeyLookup): Promise<ChatDoc[]> {
   const byId = new Map(conversations.map((c) => [c.id, c]));
@@ -727,7 +726,7 @@ export function keyRecipient(id: number) {
 
 export async function firstChatKey(members: Array<{ id: number; name: string; keys: PublicKeysDTO | null }>) {
   const { id } = await api.reserveConversationId();
-  const { input, key } = await keyring.createChatKey(id, members, warnedIds());
+  const { input, key } = await keyring.createChatKey({ id }, members, warnedIds());
   return { input: { ...input, conversationId: id }, key };
 }
 
@@ -804,7 +803,7 @@ export async function ensureChatKey(conversationId: number, retried = false): Pr
     name: m.userId === meId ? 'You' : (state.users[m.userId]?.displayName ?? 'Someone'),
     keys: keysOf(m.userId),
   }));
-  const { input, key } = await keyring.createChatKey(conversationId, members, warnedIds());
+  const { input, key } = await keyring.createChatKey(conversation, members, warnedIds());
   try {
     await adoptConversation(await api.setChatKey(conversationId, input), { keyId: input.keyId, key });
     return { key, keyId: input.keyId };

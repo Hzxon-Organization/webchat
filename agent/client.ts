@@ -29,7 +29,7 @@ import {
 } from '../shared/e2ee.ts';
 import { cardSections } from '../shared/board.ts';
 import { libraryOf, oldestDoc, unpack, type ContextEntry } from '../shared/context.ts';
-import { Keyring } from '../shared/keyring.ts';
+import { admit, Keyring } from '../shared/keyring.ts';
 import {
   fileTypeOf,
   PAIRING_TTL_MS,
@@ -282,8 +282,7 @@ export class AgentClient {
       if (!answer.changed) break;
       this.users = new Map(answer.users.map((u) => [u.id, u]));
       this.projects = answer.projects;
-      this.conversations = new Map(answer.conversations.map((c) => [c.id, c]));
-      this.keys.admit(answer.conversations, answer.projects);
+      this.conversations = new Map(admit(answer.conversations, answer.projects).map((c) => [c.id, c]));
       this.docs = answer.docs;
       dirty = (await this.keys.checkPins(answer.users, this.file.pins)) || dirty;
       fresh.push(...answer.messages);

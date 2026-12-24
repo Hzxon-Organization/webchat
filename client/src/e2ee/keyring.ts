@@ -18,7 +18,7 @@ import {
   type QuotedMessage,
 } from '../../../shared/e2ee';
 import { describeGithubCard, readGithubCard } from '../../../shared/github';
-import { EncryptionUnavailableError, Keyring, OldKeyCopyError, WRAPPER_CHANGED, type ChatKeyStore, type KeyedConversation, type KeyLookup } from '../../../shared/keyring';
+import { admit, EncryptionUnavailableError, Keyring, MEMBERS_CHANGED, OldKeyCopyError, WRAPPER_CHANGED, type ChatKeyStore, type KeyedConversation, type KeyLookup } from '../../../shared/keyring';
 import type {
   ChatKeyInput,
   ConversationDTO,
@@ -29,7 +29,6 @@ import type {
   GithubCardDTO,
   MessageDTO,
   MessageKind,
-  ProjectDTO,
   PromptDTO,
   PublicKeysDTO,
   PullCardDTO,
@@ -70,6 +69,7 @@ export interface ChatMessage extends MessageDTO, Opened {}
 
 export interface ChatConversation extends Omit<ConversationDTO, 'lastMessage'> {
   lastMessage: ChatMessage | null;
+  refused?: boolean;
 }
 
 export interface ChatDoc extends DocDTO {
@@ -79,7 +79,7 @@ export interface ChatDoc extends DocDTO {
   context?: true;
 }
 
-export { EncryptionUnavailableError, OldKeyCopyError, type KeyLookup };
+export { admit, EncryptionUnavailableError, OldKeyCopyError, type KeyLookup };
 
 const chatKeyStore: ChatKeyStore = {
   get: (conversationId, keyId) => keystore.getChatKey(conversationId, keyId).catch(() => undefined),
@@ -200,16 +200,14 @@ export const keyring = {
     return ids;
   },
 
-  admit: (conversations: ConversationDTO[], projects: ProjectDTO[]) => keys!.admit(conversations, projects),
-
   chatKey: (conversation: KeyedConversation, keysOf: KeyLookup) => keys?.chatKey(conversation, keysOf) ?? null,
 
   sealingKey: (conversation: KeyedConversation, keysOf: KeyLookup) => keys?.sealingKey(conversation, keysOf) ?? null,
 
   keyFor: (conversation: KeyedConversation, keyId: string, keysOf: KeyLookup) => keys?.keyFor(conversation, keyId, keysOf) ?? null,
 
-  async createChatKey(conversationId: number, members: Array<{ id: number; name: string; keys: PublicKeysDTO | null }>, changed: Set<number>) {
-    keys!.refuse(conversationId);
+  async createChatKey({ id: conversationId, refused }: Pick<KeyedConversation, 'id' | 'refused'>, members: Array<{ id: number; name: string; keys: PublicKeysDTO | null }>, changed: Set<number>) {
+    if (refused) throw new EncryptionUnavailableError(MEMBERS_CHANGED);
     checkRecipients(members, changed);
     const raw = newChatKeyBytes();
     const keyId = newKeyId();
@@ -221,11 +219,12 @@ export const keyring = {
   },
 
   async shareChatKey(
-    conversation: Pick<ConversationDTO, 'id' | 'keyId' | 'myKey' | 'members'>,
+    conversation: Pick<KeyedConversation, 'id' | 'keyId' | 'myKey' | 'members' | 'refused'>,
     keysOf: KeyLookup,
     recipients: Array<{ id: number; name: string; keys: PublicKeysDTO | null }>,
     changed: Set<number>,
   ): Promise<WrappedKeyInput[]> {
+    if (conversation.refused) throw new EncryptionUnavailableError(MEMBERS_CHANGED);
     checkRecipients(recipients, changed);
     const { id, keyId, myKey } = conversation;
     const wrapperKeys = myKey ? keysOf(myKey.wrappedBy) : null;
@@ -241,7 +240,7 @@ export const keyring = {
   },
 
   async rotateChatKey(
-    conversation: Pick<ConversationDTO, 'id' | 'keyId' | 'myKey'>,
+    conversation: Pick<KeyedConversation, 'id' | 'keyId' | 'myKey' | 'refused'>,
     keysOf: KeyLookup,
     members: Array<{ id: number; name: string; keys: PublicKeysDTO | null }>,
     changed: Set<number>,
@@ -250,7 +249,7 @@ export const keyring = {
     const wrapperKeys = myKey ? keysOf(myKey.wrappedBy) : null;
     if (!keyId || !myKey || !wrapperKeys) throw new EncryptionUnavailableError('This device cannot open the chat key. Reload the page.');
     const { raw: previous } = await openChatKeyBytes(myKey, keys!.self, { id: myKey.wrappedBy, dh: wrapperKeys.dh }, keyId, id);
-    const { input, key } = await keyring.createChatKey(id, members, changed);
+    const { input, key } = await keyring.createChatKey(conversation, members, changed);
     const link = await linkChatKey(key, input.keyId, id, previous, keyId);
     return { input: { ...input, link: { previousKeyId: keyId, ...link } }, key };
   },

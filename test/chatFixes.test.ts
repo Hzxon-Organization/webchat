@@ -206,7 +206,7 @@ describe('Removing people on the page, in client/src/chat/members.ts', () => {
     const withKeys = async (id: number, owner: number | null = null) => ({ ...person(id, owner), keys: (await createIdentity()).publicKeys });
     const users = [{ ...person(ME), keys: secrets.publicKeys }, await withKeys(BO), await withKeys(CARA), await withKeys(BOT, BO)];
     const memberIds = users.map((u) => u.id);
-    const { input, key } = await keyring.createChatKey(CHAT, users.map((u) => ({ id: u.id, name: u.displayName, keys: u.keys })), new Set());
+    const { input, key } = await keyring.createChatKey({ id: CHAT }, users.map((u) => ({ id: u.id, name: u.displayName, keys: u.keys })), new Set());
     await keyring.remember(CHAT, input.keyId, key);
     const chat = { ...chatWith(CHAT, memberIds, { keyId: input.keyId, myKey: { ...input.wrappedKeys[0], wrappedBy: ME } }), type: 'group', projectId: TEAM };
     const project = { id: TEAM, name: 'Team', ownerId: ME, createdAt: 1, memberIds };
@@ -233,7 +233,7 @@ describe('Sending on the page, in client/src/chat/core.ts', () => {
     const secrets = await createIdentity();
     await keyring.adopt(ME, secrets);
     const me = { ...person(ME), keys: secrets.publicKeys };
-    const { input, key } = await keyring.createChatKey(chatId, [{ id: ME, name: 'You', keys: me.keys }], new Set());
+    const { input, key } = await keyring.createChatKey({ id: chatId }, [{ id: ME, name: 'You', keys: me.keys }], new Set());
     await keyring.remember(chatId, input.keyId, key);
     const chat = chatWith(chatId, [ME, BO], { keyId: input.keyId, myKey: { ...input.wrappedKeys[0], wrappedBy: ME } });
     actions.reset();
