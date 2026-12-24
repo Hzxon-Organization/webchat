@@ -71,6 +71,11 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
 - **Which GitHub repositories a project links, and older cards from GitHub in its channels.** The
   server wrote those cards until D-264, so they are not end-to-end encrypted, and a changed server
   could fake them. Their links lead only to github.com. A card someone shares by hand is encrypted.
+- **A repository link whose maker lost access on GitHub.** Linking takes an admin or maintainer of
+  the repository, and WebChat checks that only then. The link stays until the team's owner unlinks
+  it, or the app is suspended, uninstalled or taken off the repository. Until then the team sees the
+  repository's name, also after a rename. Each member sees only the pull requests that their own
+  GitHub account can read (D-050).
 - **A pull request's description, comments, checks and files, when you open its details.** The
   server loads them from GitHub with your token and passes them to your page. It keeps none of it,
   but it sees it, and it learns which pull request you opened (R-096). The same holds for the older
