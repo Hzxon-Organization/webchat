@@ -108,16 +108,17 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
   console.log(JSON.stringify({ type: 'system', subtype: 'init', session_id: id, ...(talk && { tools: ['StructuredOutput', ...(env('FAKE_CLAUDE_TALK_TOOLS') ? [env('FAKE_CLAUDE_TALK_TOOLS')] : [])], mcp_servers: [], skills: [], slash_commands: [], plugins: [{ name: 'builtin-one', path: 'builtin' }] }), ...(env('FAKE_CLAUDE_COMMANDS') && { slash_commands: env('FAKE_CLAUDE_COMMANDS').split(',') }) }));
   // The mark Claude Code's stream gives a compaction (K-122).
   if (env('FAKE_CLAUDE_COMPACT')) console.log(JSON.stringify({ type: 'system', subtype: 'compact_boundary', session_id: id, uuid: 'u', compact_metadata: { trigger: 'auto', pre_tokens: 900000 } }));
-  console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'ok', session_id: id, structured_output: answer }));
+  console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'ok', session_id: id, structured_output: answer, ...(env('FAKE_CLAUDE_MORE') && { modelUsage: { 'claude-opus-5-5': { contextWindow: 200000 }, 'claude-haiku-5-5': { contextWindow: 1000000 } } }) }));
   // A background command that ends after the answer, and the turn Claude Code starts on its own for it (R-123).
-  // With "hold", that turn never ends.
+  // With "hold", that turn never ends. With "subagent", the line is a subagent's, which still works.
   if (later && !check) {
     const say = (line) => console.log(JSON.stringify(line));
+    const ends = later !== 'hold' && later !== 'subagent';
     setTimeout(() => {
-      if (later !== 'hold') say({ type: 'system', subtype: 'task_notification', task_id: 'b1', status: 'completed', output_file: '/tmp/b1.output', summary: 'Background command "Run the tests" completed (exit code 0)' });
-      if (later !== 'hold') say({ type: 'system', subtype: 'background_tasks_changed', tasks: [] });
-      say({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'r1', name: 'Read', input: { file_path: process.cwd() + '/test.log' } }] } });
-      if (later !== 'hold') say({ type: 'result', subtype: 'success', is_error: false, result: '', session_id: id, structured_output: JSON.parse(later), origin: { kind: 'task-notification' } });
+      if (ends) say({ type: 'system', subtype: 'task_notification', task_id: 'b1', status: 'completed', output_file: '/tmp/b1.output', summary: 'Background command "Run the tests" completed (exit code 0)' });
+      if (ends) say({ type: 'system', subtype: 'background_tasks_changed', tasks: [] });
+      say({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'r1', name: 'Read', input: { file_path: process.cwd() + '/test.log' } }] }, ...(later === 'subagent' && { parent_tool_use_id: 'bg1' }) });
+      if (ends) say({ type: 'result', subtype: 'success', is_error: false, result: '', session_id: id, structured_output: JSON.parse(later), origin: { kind: 'task-notification' } });
     }, laterMs);
   }
   turns++;

@@ -183,6 +183,9 @@ test('says what Claude Code runs from its start to its result, and when it think
     await harness.turn({ cwd: dir, session: 's-doing', resume: false, message: 'Hi', schema, setup: {}, signal: new AbortController().signal, events: () => undefined, about: (a) => a.doing !== undefined && said.push(a.doing), text: (text, thinking) => texts.push([text, thinking]) });
     assert.deepEqual(said, ['', 'Running npm test', ''], 'it starts empty, so nothing a killed turn left stays');
     assert.deepEqual(texts, [['', true], ['', false]], 'thinking starts and ends, with none of its words');
+    const windows: number[] = [];
+    await withEnv({ FAKE_CLAUDE_MORE: '1' }, () => harness.turn({ cwd: dir, session: 's-window', resume: false, message: 'Hi', schema, setup: {}, signal: new AbortController().signal, about: (a) => a.window && windows.push(a.window) }));
+    assert.deepEqual(windows, [200000], "the window of the model its start line names");
   } finally {
     restore();
     await harness.end?.();
@@ -323,6 +326,15 @@ test('a turn Claude Code starts on its own after the answer reaches the session,
     await waitFor('the turn of its own starts', () => notes.some((n) => n.kind === 'event'));
     await harness.end?.('s-hold');
     assert.deepEqual(shown(), [['event', 'test.log'], ['failed', 'I stopped, as you asked.'], ['about', []]], 'a stop ends the turn and says no task runs');
+
+    notes.length = 0;
+    await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Started one."}', FAKE_CLAUDE_LATER: 'subagent' }, () => turn({ session: 's-subagent' }));
+    await waitFor('the subagent works on', () => notes.some((n) => n.kind === 'event'));
+    assert.deepEqual(
+      await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Yes?"}' }, () => turn({ session: 's-subagent', resume: true, signal: AbortSignal.timeout(5_000) })),
+      { reply: 'Yes?' },
+      'a reply never waits for a subagent that works in the background',
+    );
   } finally {
     restore();
     await harness.end?.();
