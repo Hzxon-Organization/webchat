@@ -85,9 +85,9 @@ export function claudeResult(line: string): Final | undefined {
     return undefined;
   }
   if (event?.type !== 'result') return undefined;
-  // Claude Code ends a turn that never filled in the form with this subtype, and no `result` text.
-  const formless = event.subtype === 'error_max_structured_output_retries';
-  return { text: String(event.result ?? ''), error: event.is_error === true && !formless, session: event.session_id, answer: event.structured_output, ...(event.origin?.kind === 'task-notification' && { unprompted: true as const }) };
+  // Claude Code 2.1.358 ends a turn whose form it refused five times with this subtype and no `result` text, and one that never filled in the form as a `success`.
+  const misfit = event.subtype === 'error_max_structured_output_retries';
+  return { text: String(event.result ?? ''), error: event.is_error === true && !misfit, session: event.session_id, answer: event.structured_output, ...(misfit && { misfit }), ...(event.origin?.kind === 'task-notification' && { unprompted: true as const }) };
 }
 
 export function claudeUsage(line: string) {
@@ -387,7 +387,7 @@ interface Live {
 }
 
 const laterOf = (result: Final, reply: string): Later =>
-  result.error || !result.answer ? { kind: 'failed', why: result.text.trim().slice(0, 500) || 'Claude stopped without an answer.', ...(!result.error && { reply }) } : { kind: 'answer', answer: result.answer };
+  result.error || !result.answer ? { kind: 'failed', why: result.text.trim().slice(0, 500) || 'Claude stopped without an answer.', ...(!result.error && !result.misfit && { reply }) } : { kind: 'answer', answer: result.answer };
 
 const claudeHome = () => process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), '.claude');
 
@@ -667,7 +667,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
           const problem = result.error || !result.answer ? undefined : fits(t.schema, result.answer);
           const message = result.text.trim().slice(0, 500) || 'Claude stopped without an answer.';
           if (result.error) finish(new Error(message));
-          else if (!result.answer) finish(noForm(message, said));
+          else if (!result.answer) finish(noForm(message, said, result.misfit ? '' : said));
           else if (problem) finish(wrongForm('Claude’s answer', problem, result.answer));
           else finish(undefined, result.answer);
         },

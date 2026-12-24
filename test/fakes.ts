@@ -146,8 +146,8 @@ for await (const text of lines) {
   const speak = () => says.forEach((text) => console.log(JSON.stringify(text === null
     ? { type: 'user', message: { role: 'user', content: [{ type: 'text', text: '[structured-output-enforce] You MUST call the StructuredOutput tool to complete this request. Call this tool now.' }] }, parent_tool_use_id: null, isSynthetic: true }
     : { type: 'assistant', message: { content: [{ type: 'text', text }] } })));
-  // As Claude Code ends a turn whose form was always wrong: its last words come only before the result.
-  const formless = says.includes(null) ? { subtype: 'success', is_error: false, result: says.at(-1) } : { subtype: 'error_max_structured_output_retries', is_error: true, errors: ['No valid output.'] };
+  // How Claude Code 2.1.358 ends a turn that never filled in its form, and with FAKE_CLAUDE_MISFIT, one whose form it refused five times (K-167).
+  const formless = env('FAKE_CLAUDE_MISFIT') ? { subtype: 'error_max_structured_output_retries', is_error: true, errors: ['Failed to provide valid structured output after 5 attempts'] } : { subtype: 'success', is_error: false, result: says.at(-1) ?? '' };
   const failed = env('FAKE_CLAUDE_FAIL') && { subtype: 'success', is_error: true, result: env('FAKE_CLAUDE_FAIL') };
   if (answer === null || failed) {
     speak();
@@ -166,7 +166,7 @@ for await (const text of lines) {
       if (ends) say({ type: 'system', subtype: 'background_tasks_changed', tasks: [] });
       say({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'r1', name: 'Read', input: { file_path: process.cwd() + '/test.log' } }] }, ...(later === 'subagent' && { parent_tool_use_id: 'bg1' }) });
       if (later === 'null') speak();
-      if (ends) say({ type: 'result', subtype: 'success', is_error: false, result: '', session_id: id, structured_output: JSON.parse(later), origin: { kind: 'task-notification' } });
+      if (ends) say({ type: 'result', session_id: id, ...(later === 'null' ? formless : { subtype: 'success', is_error: false, result: '', structured_output: JSON.parse(later) }), origin: { kind: 'task-notification' } });
     }, laterMs);
   }
   turns++;

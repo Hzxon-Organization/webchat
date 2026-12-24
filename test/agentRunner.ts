@@ -237,6 +237,7 @@ export default function runnerTests(w: World) {
         ['Claude Code', { FAKE_CLAUDE_SAYS: '["It adds."]', FAKE_CLAUDE_FAIL: 'Usage limit reached.' }, 'Usage limit reached.'],
         ['Codex', { FAKE_CODEX_ANSWER: 'It adds.', FAKE_CODEX_FAIL: 'Usage limit reached.' }, 'Usage limit reached.'],
         ['Hermes', { FAKE_HERMES_SAYS: 'It adds.', FAKE_HERMES_STOP: 'refusal' }, 'Hermes stopped: refusal.'],
+        ['Claude Code', { FAKE_CLAUDE_ANSWER: 'null', FAKE_CLAUDE_MISFIT: '1', FAKE_CLAUDE_SAYS: '["Let me read sum.js first."]' }, 'Claude stopped without an answer.'],
         ['Claude Code', { FAKE_CLAUDE_ANSWER: '{"answer":"It adds."}' }, 'Claude’s answer did not fit: the answer.reply: required.'],
         ['Codex', { FAKE_CODEX_ANSWER: '{"answer":"It adds."}' }, 'Codex’s answer did not fit: the answer.reply: required.'],
         ['Codex', { FAKE_CODEX_ANSWER: '{"reply":"It ad' }, '{"reply":"It ad'],
@@ -244,18 +245,19 @@ export default function runnerTests(w: World) {
       ];
       for (const [name, env, why] of failures) assert.deepEqual(await ask(name, env), [['failed', `I could not answer. ${why}`]]);
 
-      const own = { FAKE_CLAUDE_ANSWER: '{"reply":"Started."}', FAKE_CLAUDE_LATER: 'null', FAKE_CLAUDE_SAYS: JSON.stringify([long]) };
-      const later = async (extra: { agent?: number } = {}) => {
-        const said = await ask('Claude Code', own, extra);
+      const own = { FAKE_CLAUDE_ANSWER: '{"reply":"Started."}', FAKE_CLAUDE_LATER: 'null', FAKE_CLAUDE_SAYS: JSON.stringify([long, null, 'I already answered.']) };
+      const later = async (env: Record<string, string> = own, extra: { agent?: number } = {}) => {
+        const said = await ask('Claude Code', env, extra);
         await waitFor('the turn Claude Code started on its own', async () => {
           said.push(...(await heard()));
-          return /(Fix line 2|without an answer)\.$/.test(said.at(-1)![1]!);
+          return /(Fix line 2|without an answer|already answered)\.$/.test(said.at(-1)![1]!);
         });
         return said;
       };
       const [started, ...rest] = await later();
       assert.deepEqual([started, rest.map(([, text]) => text).join('')], [['answer', 'Started.'], long], 'a turn Claude Code starts on its own');
-      assert.deepEqual(await later({ agent: agent.id }), [['group', 'Started.'], ['group', 'Claude stopped without an answer.']]);
+      assert.deepEqual(await later({ ...own, FAKE_CLAUDE_MISFIT: '1' }), [['answer', 'Started.'], ['failed', 'Claude stopped without an answer.']], 'a form that was always wrong, in a turn of its own');
+      assert.deepEqual(await later(own, { agent: agent.id }), [['group', 'Started.'], ['group', 'I already answered.']]);
 
       const root = await tell({}, { kind: 'prompt', harness: 'Codex', sentAt: Date.now() });
       await heard();

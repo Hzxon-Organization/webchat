@@ -5,6 +5,7 @@ export interface Final {
   error: boolean;
   session?: string;
   answer?: unknown;
+  misfit?: boolean;
   unprompted?: true;
 }
 

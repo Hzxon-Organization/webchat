@@ -3955,8 +3955,9 @@ and with no options or drafts. That holds for a hand over's summary, which the o
 and for a turn Claude Code starts on its own (D-248). ACP agents still get their two reminders, and
 Claude Code gives its own one. The text before the first reminder counts: real Claude Code, Hermes
 and Antigravity all wrote about the form after it. Of that, the reply is the longest text and the
-last one, since an answer can come before a sign-off or after a long remark. A wrong form, JSON
-written as text, no text and an error still fail. So does a mention, which every member would read.
-Why: the owner read "I could not answer." over a good answer. Cost: choices and drafts are lost
-then, and a remark can show with the answer. Instead of: the last text alone, which was the words
-about the form in all three turns we recorded.
+last one, since an answer can come before a sign-off or after a long remark. A wrong form still
+fails, also one Claude Code refused each time, since its text may be a remark. So do JSON written as
+text, no text, an error, and a mention, which every member would read. Why: the owner read "I could
+not answer." over a good answer. Cost: choices and drafts are lost then, and a remark can show with
+the answer. Instead of: the last text alone, which was the words about the form in all three turns
+we recorded.

@@ -848,6 +848,20 @@ find.
 
 Done when both panes open in under a second with 10,000 bot messages in the chat.
 
+### K-169: A run that paused by itself reminds its owner as if they had stopped it
+
+Status: Idea. Found on 2026-12-24 by reading the code, while building K-167 (#713).
+
+Why: since K-166 a card run also pauses by itself, when its form is still wrong after two reminders.
+`pause` in `agent/plugin.ts` marks both kinds `stopped: true`. So after a day `pollPulls` says "I am
+still stopped on K-7" for either, and the owner may look for a Stop they never pressed. The first
+message is right: it says why the run paused.
+
+Scope: that reminder, in its report and its note.
+
+Done when a test shows that a run that paused by itself says so after a day, and that one the owner
+stopped keeps its words.
+
 ## Open questions
 
 ### Q-2: One community per deployment?
