@@ -6,12 +6,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { acpHarness } from '../agent/acp.ts';
+import { ACP_AGENTS } from '../agent/acp-agents.ts';
 import { claudeAbout, claudeEvents, claudeHarness, claudeText } from '../agent/claude.ts';
 import { codexHarness } from '../agent/codex.ts';
 import { doingOf, partialReply, type Ask, type Harness, type Later, type Reply, type Turn } from '../agent/harness.ts';
 import { LIMITS, type SessionAboutDTO, type SessionEventDTO } from '../shared/types.ts';
 import { clip, draftOf, parts } from '../agent/drafts.ts';
-import { worktreeGit } from '../agent/bench.ts';
+import { LocalBench, worktreeGit } from '../agent/bench.ts';
 import { type NoForm } from '../agent/answer.ts';
 import { FAKE_CLAUDE, FAKE_CODEX } from './fakes.ts';
 import pkg from '../package.json' with { type: 'json' };
@@ -507,6 +509,38 @@ test("Stop interrupts a conversation's turn and keeps its process and background
   } finally {
     restore();
     await harness.end?.();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('ends what a session left running with `&` when the session ends, and nothing of another session (K-172)', { skip: process.platform === 'win32' }, async () => {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-left-')));
+  const program = path.join(dir, 'agent');
+  const file = path.join(dir, 'left');
+  await fs.writeFile(program, `#!/bin/sh\n(nohup '${process.execPath}' -e 'setInterval(() => {}, 1000)' >/dev/null 2>&1 & echo $! >> '${file}')\n`, { mode: 0o755 });
+  const harnesses = [claudeHarness(program, dir), codexHarness(program, dir), acpHarness({ agent: ACP_AGENTS[0]!, program, self: [], dataDir: dir })];
+  const bench = new LocalBench(harnesses, undefined, dir);
+  const left = async () => (await fs.readFile(file, 'utf8')).trim().split('\n').map(Number);
+  const runs = (pid: number) => {
+    try {
+      return process.kill(pid, 0);
+    } catch {
+      return false;
+    }
+  };
+  try {
+    for (const { name } of harnesses) {
+      for (const session of ['s-ends', 's-stays']) {
+        await assert.rejects(bench.turn({ harness: name, cwd: dir, session, resume: false, message: 'Hi', schema: {}, schemas: [{}], setup: { claudeMd: false, skills: [], noAttribution: false }, own: true }, { signal: new AbortController().signal }), /exited with code 0/);
+      }
+      const [ends, stays] = (await left()).slice(-2) as [number, number];
+      assert.deepEqual([runs(ends), runs(stays)], [true, true], `${name} is gone, and what it started runs on`);
+      await bench.end('s-ends');
+      await waitFor(`what ${name} left ends`, () => !runs(ends));
+      assert.ok(runs(stays), `${name}: the other session goes on`);
+    }
+  } finally {
+    for (const pid of await left()) if (runs(pid)) process.kill(pid);
     await fs.rm(dir, { recursive: true, force: true });
   }
 });

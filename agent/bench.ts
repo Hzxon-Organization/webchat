@@ -12,7 +12,7 @@ import { secretDirs, type Ask, type Harness, type Later, type Reply, type Turn }
 import { sha256 } from './keep.ts';
 import { SHOT } from './permits.ts';
 import { judge, OUTSIDE, real } from './rulebook.ts';
-import type { Quiet } from './runner.ts';
+import { endLeft, type Quiet } from './runner.ts';
 
 const exec = promisify(execFile);
 
@@ -400,7 +400,7 @@ export class LocalBench implements Bench {
   }
 
   async end(session?: string) {
-    await Promise.all(this.list.map((h) => h.end?.(session)));
+    await Promise.all([session && endLeft(session).catch((error: unknown) => console.error(error)), ...this.list.map((h) => h.end?.(session))]);
     for (const [id, lab] of this.labs) {
       if (session && id !== session) continue;
       this.labs.delete(id);

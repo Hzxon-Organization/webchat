@@ -41,10 +41,6 @@
   gap: 8px;
 }
 
-.agents-mark {
-  position: relative;
-}
-
 .agents-draft {
   display: grid;
   gap: 6px;
@@ -137,10 +133,6 @@
   margin: 4px 0 0;
   color: var(--ok);
   font-weight: 600;
-}
-
-.card-peek-run .bubble-line {
-  max-width: min(92%, 760px);
 }
 
 .agents-window .bubble-line {
@@ -307,14 +299,6 @@
   }
 }
 
-.agents-dock {
-  margin: 0 0 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--panel);
-}
-
 .agents-window {
   flex-direction: row;
   position: relative;
@@ -428,11 +412,6 @@
   cursor: default;
 }
 
-.agents-row.is-note {
-  color: var(--muted);
-  cursor: default;
-}
-
 .agents-row-title {
   flex: 1;
   min-width: 0;
@@ -478,30 +457,6 @@
   border-radius: var(--radius);
   background: var(--panel);
   box-shadow: var(--shadow);
-}
-
-.agents-popover-h {
-  padding: 6px 8px 4px;
-  color: var(--muted);
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-
-.agents-popover-note {
-  margin: 6px 8px;
-  color: var(--muted);
-  font-size: 0.75rem;
-}
-
-.agents-popover-note code {
-  font-family: var(--mono);
-}
-
-.agents-popover hr {
-  width: calc(100% - 20px);
-  margin: 6px 10px;
-  border: 0;
-  border-top: 1px solid var(--line);
 }
 
 .agents-gear-menu {
@@ -1308,7 +1263,7 @@ form.qcard input {
 }
 
 @media (hover: hover) {
-  .agents-row:not(:disabled, .is-note):hover {
+  .agents-row:not(:disabled):hover {
     background: var(--sidebar-hover);
   }
 

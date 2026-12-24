@@ -11,7 +11,6 @@ export const testLayout = (dir: string, git = path.join(dir, 'git')): Layout => 
   log: process.platform === 'darwin' ? path.join(dir, 'logs', 'keyholder.log') : '',
   updaterUnit: path.join(dir, 'updater.unit'),
   updaterTimer: process.platform === 'darwin' ? '' : path.join(dir, 'updater.timer'),
-  updaterLog: process.platform === 'darwin' ? path.join(dir, 'logs', 'updater.log') : '',
   git,
 });
 

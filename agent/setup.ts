@@ -442,7 +442,7 @@ export async function status(home: string, layout = defaultLayout()) {
 
 export async function update(home: string, options: Partial<TickOptions> = {}) {
   const server = (await readAccount(home))?.server;
-  return tick({ layout: ownLayout(home), root: selfRoot, config: { ...(server && { server }), releases: AGENT_RELEASES, suffix: '' }, restart: restartAgent(), waitMs: Infinity, ...options });
+  return tick({ layout: ownLayout(home), root: selfRoot, config: { ...(server && { server }), releases: AGENT_RELEASES }, restart: restartAgent(), waitMs: Infinity, ...options });
 }
 
 export async function uninstall(home: string, ask = confirm, { layout = defaultLayout(), root: given, read: look = read }: { layout?: Layout; root?: Root; read?: Read } = {}) {

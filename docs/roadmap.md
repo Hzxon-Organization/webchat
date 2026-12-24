@@ -748,13 +748,28 @@ Scope: the failure text of such a turn, outside the owner's direct chat.
 Done when a test shows that it tells a group no more than a failed mention does, and that the
 owner's direct chat still gets the reason.
 
+### K-171: A permission request of Hermes or Antigravity gets no reply when its turn ends
+
+Status: Idea. Found on 2026-12-25 while building R-132 (#716), and reproduced with the stand-in agent of `test/acp.test.ts`. Not seen with a real agent.
+
+Why: `permission` in `agent/acp.ts` waits only for the owner. When the turn ends first, the agent
+never hears back. An agent that called `submit_answer` with its request still open cannot end its
+turn, so WebChat waits out both limits and closes the process: the turn took 21 seconds, and an open
+question, which #716 answers with `cancel`, took under one. After Stop the process closes within
+about a second anyway, but ACP says a client must answer each pending request with `cancelled`.
+
+Scope: `permission` stops waiting on `turn.ended`, as `question` does, and answers `cancelled`.
+
+Done when tests show that an open permission request gets `cancelled` after Stop and after an answer
+that came meanwhile, and that the turn with that answer ends without waiting out a limit.
+
 ### K-172: The page from the device was tried only in Chromium
 
 Status: Idea. Found on 2026-12-25 while building D-273 (#719).
 
 Why: a launch now takes the page, its code and the last chats from the device. Safari and Firefox run
-the same code, but nobody has looked. Neither can be told to send API calls past the service worker,
-so they may start it again for a check-in after 30 idle seconds, and nobody has timed that.
+the same code, but nobody has looked. A browser without `addRoutes` also starts the service worker
+again for a check-in after it has rested, and nobody has timed that.
 
 Scope: a launch, a launch with no network, and the first launch after a deploy, in Safari on an iPhone
 and in Firefox, with two accounts.

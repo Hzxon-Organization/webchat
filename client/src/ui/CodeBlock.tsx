@@ -7,14 +7,12 @@ type Props = {
   title?: string;
   isDiff?: boolean;
   isWrapped?: boolean;
-  maxHeight?: number;
-  size?: 'sm' | 'md';
   hasCopyButton?: boolean;
   onCopy?: () => void;
   onCopyError?: () => void;
 };
 
-export function CodeBlock({ code, title, isDiff, isWrapped, maxHeight, size = 'md', hasCopyButton = true, onCopy, onCopyError }: Props) {
+export function CodeBlock({ code, title, isDiff, isWrapped, hasCopyButton = true, onCopy, onCopyError }: Props) {
   const copy = hasCopyButton && (
     <IconButton
       variant="ghost"
@@ -26,7 +24,7 @@ export function CodeBlock({ code, title, isDiff, isWrapped, maxHeight, size = 'm
     />
   );
   return (
-    <div className={`${styles.block} ${size === 'sm' ? styles.sm : ''}`}>
+    <div className={styles.block}>
       {title ? (
         <div className={styles.bar}>
           <span className={styles.title}>{title}</span>
@@ -35,7 +33,7 @@ export function CodeBlock({ code, title, isDiff, isWrapped, maxHeight, size = 'm
       ) : (
         copy
       )}
-      <pre className={`${styles.pre} ${isWrapped ? styles.wrapped : ''}`} style={{ maxHeight }} tabIndex={0}>
+      <pre className={`${styles.pre} ${isWrapped ? styles.wrapped : ''}`} tabIndex={0}>
         <code>
           {isDiff
             ? code.split('\n').map((line, i) => (

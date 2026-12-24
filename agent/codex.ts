@@ -148,7 +148,7 @@ export function codexHarness(program: string, dataDir: string): Harness {
 
   async function open(t: Turn, key: string): Promise<Live> {
     const servers = mcpServerNames(await fs.readFile(path.join(home, 'config.toml'), 'utf8').catch(() => ''));
-    const child = spawn(program, t.own ? ['app-server'] : codexArgs(servers), { cwd: t.cwd, stdio: ['pipe', 'pipe', 'inherit'] });
+    const child = spawn(program, t.own ? ['app-server'] : codexArgs(servers), { cwd: t.cwd, env: { ...process.env, WEBCHAT_SESSION: t.session }, stdio: ['pipe', 'pipe', 'inherit'] });
     keep(child);
     const live = { child, session: t.session, key, changes: new Map() } as Live;
     live.peer = new Peer({

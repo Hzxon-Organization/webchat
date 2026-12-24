@@ -46,6 +46,8 @@ docs/decisions.md that explains it. The process itself is in AGENTS.md.
 - "Protect main" takes pull requests through a merge queue that runs `checks` and `overlap` on top of main, squash only. A required check must also run on `merge_group`, or the queue waits for it forever (D-204).
 - Marking a pull request ready queues it, through `auto-queue.yml` and an App's token; never queue with `GITHUB_TOKEN`, which starts no workflow. A push that fixes the conflict the queue dropped it for queues it again (D-205).
 - A `pull_request_target` workflow never checks out or runs the pull request's code, and the queue App's key lives only in the `queue` environment, which only main may use (D-205).
+- `checks` in `ci.yml` only sums up the jobs it needs: a new job that must pass goes in its `needs`, and it keeps `if: always()`, since a skipped required check counts as passed (D-270).
+- `npm test` runs three files at a time, so a test file shares no port, folder or service with another (D-270).
 - Every job runs on GitHub's runners, free for a public repository. Never run a pull request's code on the owner's machines (D-137, D-211).
 - A release job uploads through `scripts/release-upload.sh`, which tries four times and replaces a half-sent file, since one failed upload leaves that file out of the release.
 - Below 1.0.0, `fix` and `feat` bump the patch, and only `!` or `BREAKING CHANGE:` bumps the minor (D-055).
@@ -66,5 +68,5 @@ docs/decisions.md that explains it. The process itself is in AGENTS.md.
 - Tests in `test/chat.test.ts` run in order and share state (D-036).
 - Never change or remove a line of `FROZEN_MIGRATIONS` in `test/rules.test.ts`; the hash skips SQL comments, so a comment may change (D-091).
 - A new test that sends from Alice in `test/chat.test.ts` may hit her 30 sends per 10 seconds; clear the `send:` rate limit rows after it (D-091).
-- A test that only a real Postgres can run reads `WEBCHAT_TEST_DATABASE_URL`: without it the test skips on a laptop and fails on GitHub's runners, where the `checks` job starts Postgres 18 for `npm test` (D-235).
+- A test that only a real Postgres can run reads `WEBCHAT_TEST_DATABASE_URL`: without it the test skips on a laptop and fails on GitHub's runners, where the `test` job starts Postgres 18 for `npm test` (D-235).
 - `desktop/install.sh` and `install.ps1` ship as `install-desktop.*` with every release; the job replaces `@BASE@`, and the scripts read the version from the tag at its end (D-173).
