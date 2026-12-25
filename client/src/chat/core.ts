@@ -1,11 +1,12 @@
 import { encryptFile, readLive, readMessage, type MessageContent, type QuotedMessage } from '../../../shared/e2ee';
-import { LIMITS, previewOf, showsEveryPush, type BootstrapDTO, type ConversationDTO, type DocDTO, type MessageDTO, type PromptDTO, type PublicKeysDTO, type SendMessageInput, type SyncResponse, type UserDTO, type WorkerToPageMessage } from '../../../shared/types';
+import { LIMITS, previewOf, showsEveryPush, type BootstrapDTO, type ConversationDTO, type DocDTO, type MessageDTO, type ProjectDTO, type PromptDTO, type PublicKeysDTO, type SendMessageInput, type SyncResponse, type UserDTO, type WorkerToPageMessage } from '../../../shared/types';
 import { showUnreadInTab, sound } from '../alerts';
 import { announceAccountChange, api, ApiError, sendAwayBeacon, setTabUser } from '../api';
 import { attention } from '../attention';
 import { holdReloadWhile, pageHolds, setReloadTarget } from '../build';
 import { fileText, type Attachment } from '../files';
 import {
+  admit,
   EncryptionUnavailableError,
   keyring,
   OldKeyCopyError,
@@ -78,8 +79,8 @@ function lookupFrom(users: UserDTO[]): KeyLookup {
 
 export const currentLookup = () => lookupFrom(Object.values(store.get().users));
 
-const openConversations = (list: ConversationDTO[], keysOf: KeyLookup): Promise<ChatConversation[]> =>
-  Promise.all(list.map(async (c) => ({ ...c, lastMessage: c.lastMessage ? await keyring.open(c.lastMessage, c, keysOf) : null })));
+const openConversations = (list: ConversationDTO[], keysOf: KeyLookup, projects: ProjectDTO[]): Promise<ChatConversation[]> =>
+  Promise.all(admit(list, projects).map(async (c) => ({ ...c, lastMessage: c.lastMessage ? await keyring.open(c.lastMessage, c, keysOf) : null })));
 
 export function openDocs(list: DocDTO[], conversations: ChatConversation[], keysOf: KeyLookup): Promise<ChatDoc[]> {
   const byId = new Map(conversations.map((c) => [c.id, c]));
@@ -171,7 +172,7 @@ export async function checkKeys(users: UserDTO[]) {
 async function applyChanges(result: Extract<SyncResponse, { changed: true }>, since: number): Promise<boolean> {
   const keysOf = lookupFrom(result.users);
   await checkKeys(result.users);
-  const conversations = await openConversations(result.conversations, keysOf);
+  const conversations = await openConversations(result.conversations, keysOf, result.projects);
   const byId = new Map(conversations.map((c) => [c.id, c]));
   const messages = await Promise.all(
     result.messages.filter((m) => byId.has(m.conversationId)).map((m) => keyring.open(m, byId.get(m.conversationId)!, keysOf)),
@@ -270,7 +271,7 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
   meId = data.me.id;
   const keysOf = lookupFrom(data.users);
   await checkKeys(data.users);
-  const conversations = await openConversations(data.conversations, keysOf);
+  const conversations = await openConversations(data.conversations, keysOf, data.projects);
   const docs = await openDocs(data.docs, conversations, keysOf);
   const docsSeen = (await keystore.getDocsSeen().catch(() => undefined)) ?? {};
   if (run !== generation) return { status: 'stale' };
@@ -709,7 +710,7 @@ async function pageSteps(conversationId: number, since: number) {
 
 export async function adoptConversation(dto: ConversationDTO, created?: { keyId: string; key: CryptoKey }) {
   if (created && dto.keyId === created.keyId) await keyring.remember(dto.id, created.keyId, created.key);
-  const [conversation] = await openConversations([dto], currentLookup());
+  const [conversation] = await openConversations([dto], currentLookup(), Object.values(store.get().projects));
   actions.upsertConversation(conversation!);
   return dto.id;
 }
@@ -725,7 +726,7 @@ export function keyRecipient(id: number) {
 
 export async function firstChatKey(members: Array<{ id: number; name: string; keys: PublicKeysDTO | null }>) {
   const { id } = await api.reserveConversationId();
-  const { input, key } = await keyring.createChatKey(id, members, warnedIds());
+  const { input, key } = await keyring.createChatKey({ id }, members, warnedIds());
   return { input: { ...input, conversationId: id }, key };
 }
 
@@ -802,7 +803,7 @@ export async function ensureChatKey(conversationId: number, retried = false): Pr
     name: m.userId === meId ? 'You' : (state.users[m.userId]?.displayName ?? 'Someone'),
     keys: keysOf(m.userId),
   }));
-  const { input, key } = await keyring.createChatKey(conversationId, members, warnedIds());
+  const { input, key } = await keyring.createChatKey(conversation, members, warnedIds());
   try {
     await adoptConversation(await api.setChatKey(conversationId, input), { keyId: input.keyId, key });
     return { key, keyId: input.keyId };

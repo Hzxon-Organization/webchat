@@ -82,33 +82,6 @@ Done when, with two accounts that share a chat, one sending and the other receiv
 8. Deleting the chat deletes its stored files.
 9. docs/security.md and D-020 list what the server and the storage service see, and say that nobody scans files.
 
-### K-134: A member the server adds gets a chat's key and its history
-
-Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository. The audit's
-most severe finding.
-
-Why: a chat's member list and its `needs_new_key` flag come from the server unsigned. When a
-check-in says `needsNewKey`, the page wraps a new key for the members the server lists, with the old
-key linked inside it (`replaceChatKey` in `client/src/chat/core.ts`). `Keyring.chatKey` in
-`shared/keyring.ts` accepts a key wrapped by anyone the server lists as a member. Nothing checks
-that a direct chat holds exactly its two people, or that a channel's members are its team's (D-024).
-
-So someone who can write to the database adds their own account to a direct chat and sets
-`needs_new_key`. The next check-in gives that account the chat's new key, every older key through
-the links, and every later message. The chat still shows one name, and the security code still
-matches. The owner's direct chat with their agent, which carries run output, is open the same way
-(`ownerChat` in `agent/plugin.ts`). D-020 accepts that the server names who gets a new key. It does
-not cover direct chats, history through the links, or that nobody is told.
-
-Scope: in `shared/keyring.ts`, which the page and the agent share (K-40), refuse a direct chat whose
-members are not its two people, and a channel whose members differ from its team's. Make a new key
-on `needsNewKey` only when someone this device saw is gone from the list. Show a line in the chat
-when its key changes, naming who made it.
-
-Done when tests show that a direct chat with a third member, or a channel with someone outside its
-team, neither gets a new key from a page nor opens one, and docs/security.md and D-020 say what is
-left.
-
 ### K-138: An unsigned urgent flag still rings
 
 Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository.
@@ -545,6 +518,25 @@ and in Firefox, with two accounts.
 
 Done when all three work there, and a check-in after a minute of rest is timed against main.
 
+### K-173: An account the server adds to a group or a team gets the next key
+
+Status: Idea. Split from K-134 on 2026-12-25 (#729), which closed direct chats and channels (D-277).
+
+Why: a group's member list comes from the server unsigned, and so does a team's. Someone who can
+write to the database adds an account to a group, or to a team and its channels, and sets
+`needs_new_key`. The next check-in of a member's page wraps a new key for everyone listed, with the
+older keys linked inside, so the account reads the history and every later message. It shows in the
+member list, and nothing else tells anyone (R-017). D-020 and docs/security.md list this.
+
+Scope: the two parts of K-134 that #729 left out. Make a new key on `needsNewKey` only when someone
+this device saw is gone from the list. That needs the members each device saw per chat, kept across
+reloads, and a chat stays unsendable when no remaining member's device saw the leaver, so decide
+first whether that cost is acceptable. Show a line in the chat when its key changes, naming who made
+it. A copy names only who wrapped it, which for someone added later is whoever added them.
+
+Done when a test shows that a group with a member the server added gets no new key from a page while
+nobody left, that a real leave still gets one, and a chat shows who made its newest key.
+
 ### K-174: Ending a session does not reach a Codex that is still starting
 
 Status: Idea. Found on 2026-12-25 while building K-163 (#731), and reproduced with the stand-in `codex` of `test/fakes.ts`. Not seen with a real Codex.
@@ -594,6 +586,22 @@ where it does not today, which is the owner's call.
 
 Done when a test shows that a remote `host` in the query gets the same TLS and warning as one before
 the `?`, that `ssl` cannot undo `verify-full`, and that a Unix socket still connects.
+
+### K-177: A toast cuts a refusal's reason after one line
+
+Status: Idea. Found on 2026-12-25 in the browser check of K-134 (#729).
+
+Why: a toast shows its body on one line, at most 340 pixels wide, and ends it with an ellipsis
+(`.toast-main span` in `client/src/styles/chat.css`). A message that is not sent gives its reason
+there and nowhere else. About 44 characters fit. So "The security code of whoever shared this chat's
+key changed. Check it first." loses what to do, and "Someone left this chat, and its new key is not
+ready yet. Try again." loses its end.
+
+Scope: show the whole reason of a message that was not sent, in the toast or under the message. A
+message preview in a toast stays one line.
+
+Done when the longest reason the page gives for an unsent message reads whole at 375 pixels and at
+desktop width.
 
 ### K-178: The repositories dialog says to install the app when the person lacks the access to link
 
@@ -726,6 +734,39 @@ Scope: look at `codex features list` after a Codex update. Once one is on, show 
 the first with the `questions` of D-268, as `question()` does for an MCP server (D-283).
 
 Done when a real Codex asks each of them, and the owner's answer reaches it.
+
+### K-189: A test of the ACP adapter reads its stand-in's log while a line is half written
+
+Status: Idea. Found on 2026-12-25 in CI's `test` job for #729 at 01b08401, which changes none of
+that code. The same commit passed on a laptop. Not reproduced: it was the only such failure in the
+last 25 failed CI runs.
+
+Why: `log` in `test/acp.test.ts` reads the stand-in's whole log file and parses every line. Tests
+poll it every 20 ms while the stand-in, another process, still appends lines with
+`fs.appendFileSync`. A read that sees part of a line makes `JSON.parse` throw, and the test fails.
+"the owner's cancel sends the agent a cancel, ends its process and fails the turn" failed that way
+in its wait for the prompt:
+
+```
+SyntaxError [Error]: Unterminated string in JSON at position 466 (line 1 column 467)
+    at JSON.parse (<anonymous>)
+    at <anonymous> (test/acp.test.ts:273:27)
+    at log (test/acp.test.ts:273:8)
+    at async logged (test/acp.test.ts:274:42)
+    at async TestContext.<anonymous> (test/acp.test.ts:741:14)
+```
+
+A complete line always parses, since the stand-in writes `JSON.stringify(entry)` and a newline. On
+macOS a script with the same writer and reader found no half line in 11,000 reads, so a laptop does
+not show it. That Linux lets a reader see part of a write is from how its file systems work, not
+measured here.
+
+Scope: `log` in `test/acp.test.ts` parses only the lines that end in a newline. The stand-ins of
+`test/fakes.ts` write their logs the same way, and `test/agentHarness.test.ts` reads them while
+they run, so check those readers too.
+
+Done when a read of a log whose last line is cut gives the whole lines before it, and no reader of
+a stand-in's log parses a line with no newline after it.
 
 ## Open questions
 

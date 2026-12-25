@@ -255,7 +255,7 @@ the chat list, starts with "Not encrypted:".
 
 ### D-020: Known limits of the encryption
 
-Status: Accepted 2026-11-01 in 10ba6d8, changed in #198, #236, #285, #310 and #511.
+Status: Accepted 2026-11-01 in 10ba6d8, changed in #198, #236, #285, #310, #511 and #729.
 
 docs/security.md lists these limits. An operator who changes the page's code could read messages.
 The server sees metadata: who talks to whom and when; group, project and channel names; membership,
@@ -265,7 +265,9 @@ step batches (R-072); mutes (D-126); a message's size band (D-059); pull request
 editors, times, size bands, live editors, and could show an older revision as newest (D-081); linked
 repositories, whose cards it could fake (D-050); an agent laptop's folders and when its keyholder
 and runner are online (D-094); a file's uploader, chat, time and size, and nobody scans files
-(D-123). It supplies the member list a new key is wrapped for, and leavers keep their keys (D-044).
+(D-123). It supplies the member list of a group and of a team, and it can ask for a new key, so an
+account it adds there gets the next key and through its links the history; a device refuses a direct
+chat or a channel whose list is not its people's (D-277, K-173). Leavers keep their keys (D-044).
 A database writer can add unencrypted messages under any name, shown "Not encrypted" (D-019).
 
 Cost: a feature that shows the server something new must add it here and to docs/security.md.
@@ -4069,6 +4071,23 @@ the database for those ids. A server started on another database deletes the fil
 does not name at its first sweep. A file whose row goes between the last check and the answer stays
 until the first sweep after 10 minutes. Instead of: the checks alone, which leave that file and any
 from before this fix forever; the sweep alone, which keeps a deleted file's bytes for 10 minutes.
+
+### D-277: A device refuses a chat whose member list is not its people's
+
+Status: Accepted 2026-12-25 in #729. Fixes K-134. It adds to D-015 and D-020.
+
+A chat's member list and `needs_new_key` come from the server unsigned. `admit` in
+`shared/keyring.ts` marks each chat of a list as it arrives, on the page and the agent, so a mark
+stays with the list it judged. It refuses a direct chat that lists anyone but two people or asks for
+a new key, since nobody leaves one, and a channel that lists someone its team does not. A refused
+chat opens no key, seals nothing and gets no new key from this device, and a send says why. Why: a
+database writer who added an account to a direct chat and set the flag got the next key from the
+other person's page, with the older keys linked inside, and an agent sealed its output with that
+account's key. Cost: such a chat is unreadable until its list is right again, and what a page opened
+meanwhile until it reloads. So is a channel whose team one check-in read across a change, until the
+next. A group has no second list, so an account added to a group, or to a team and its channels,
+still gets the next key. Instead of: a new key only when this device saw someone leave, which needs
+a list kept per device and leaves a chat unsendable when no device left saw the leaver (K-173).
 
 ### D-278: Markdown and `diff` take time in proportion to the text
 

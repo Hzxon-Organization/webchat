@@ -6,8 +6,8 @@ import { AgentClient } from '../agent/client.ts';
 import { Plugin } from '../agent/plugin.ts';
 import { freeLock } from '../agent/pluginFiles.ts';
 import { openDb, toUserDTO } from '../server/db.ts';
-import { newPairingCode } from '../shared/e2ee.ts';
-import { KDF_ROUNDS, PASSWORD, approve } from './agentHelpers.ts';
+import { decryptMessage, importChatKey, linkChatKey, newChatKeyBytes, newKeyId, newPairingCode, wrapChatKey } from '../shared/e2ee.ts';
+import { KDF_ROUNDS, PASSWORD, approve, newChatKey } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
 
 export default function accountTests(w: World) {
@@ -114,5 +114,29 @@ export default function accountTests(w: World) {
       await w.instance.sql.query(`DELETE FROM webchat.agent_repos WHERE repo = 'acme/late'`);
       await w.alice.sync();
     }
+  });
+
+  test("an account the database adds to an owner's chat with their agent reads nothing the agent sends there (K-134)", async () => {
+    const owner = await AgentClient.signUp(path.join(w.home, 'heidi.json'), { server: w.baseUrl, username: 'heidi', password: PASSWORD, kdfIterations: KDF_ROUNDS }, 'Heidi', 'friends-only');
+    const code = newPairingCode();
+    const pairing = AgentClient.pair(path.join(w.home, 'heidi-agent.json'), w.baseUrl, code, 10);
+    await approve(owner, code, 'Heidi agent');
+    const agent = await pairing;
+    await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'pair:%'");
+    await owner.sync();
+    const { id: chat } = await owner.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(owner, [owner.id, agent.id]) });
+    await w.instance.sql.query('INSERT INTO webchat.members (conversation_id, user_id, joined_at) VALUES ($1, $2, 0)', [chat, w.carol.id]);
+
+    await w.carol.sync();
+    const [raw, keyId, previousKeyId] = [newChatKeyBytes(), newKeyId(), w.carol.conversations.get(chat)!.keyId!];
+    const carol = { id: w.carol.id, identity: w.carol.identity };
+    const wrappedKeys = await Promise.all([owner.id, agent.id, carol.id].map(async (userId) => ({ userId, ...(await wrapChatKey(raw, carol, { id: userId, dh: w.carol.keysOf(userId)!.dh }, keyId, chat)) })));
+    const link = { previousKeyId, ...(await linkChatKey(await importChatKey(raw), keyId, chat, newChatKeyBytes(), previousKeyId)) };
+    await w.carol.request('PUT', `/conversations/${chat}/key`, { keyId, wrappedKeys, link });
+
+    await agent.sync();
+    const sent = await agent.send(chat, { text: 'Run output' }).catch(() => null);
+    const meta = sent && { conversationId: chat, senderId: agent.id, urgent: false, clientId: sent.clientId ?? '', kind: sent.kind };
+    assert.equal(meta && (await decryptMessage(await importChatKey(raw), agent.identity.publicKeys.sign, meta, sent.envelope!)), null);
   });
 }

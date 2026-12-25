@@ -1,8 +1,8 @@
 import './fakeBrowser.ts';
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
-import { createIdentity, encryptMessage, importIdentity, importChatKey, newChatKeyBytes, wrapChatKey } from '../shared/e2ee.ts';
-import type { MessageDTO } from '../shared/types.ts';
+import { createIdentity, decryptMessage, encryptMessage, importIdentity, importChatKey, newChatKeyBytes, openKeyLink, unwrapChatKey, wrapChatKey, type Identity } from '../shared/e2ee.ts';
+import type { MessageDTO, RotatedKeyInput } from '../shared/types.ts';
 
 type Range = { from?: string; to?: string; fromOpen?: boolean; toOpen?: boolean };
 const noop = () => undefined;
@@ -67,15 +67,17 @@ Object.assign(globalThis, {
 });
 
 const [clientCore, clientKeystore, clientKeyring, clientStore] = ['../client/src/chat/core.ts', '../client/src/e2ee/keystore.ts', '../client/src/e2ee/keyring.ts', '../client/src/store.ts'];
-const { loadChat, loadFirst, loadRest, seen, sessionExpired, startChat, syncNow } = await import(clientCore);
+const { ensureChatKey, loadChat, loadFirst, loadRest, seen, sessionExpired, startChat, syncNow } = await import(clientCore);
 const { keystore } = await import(clientKeystore);
 const { keyring } = await import(clientKeyring);
-const { store } = await import(clientStore);
+const { actions, store } = await import(clientStore);
 
-const [ME, AGENT, BO, CHAT, PEOPLE] = [1, 2, 3, 30, 31];
+const [ME, AGENT, BO, MALLORY, CHAT, PEOPLE] = [1, 2, 3, 4, 30, 31];
 const mySecrets = await createIdentity();
 const agentSecrets = await createIdentity();
 const agent = await importIdentity(agentSecrets);
+const mallorySecrets = await createIdentity();
+const mallory = { id: MALLORY, identity: await importIdentity(mallorySecrets) };
 const raw = newChatKeyBytes();
 const chatKey = await importChatKey(raw);
 const myKey = { wrappedBy: AGENT, ...(await wrapChatKey(raw, { id: AGENT, identity: agent }, { id: ME, dh: mySecrets.publicKeys.dh }, 'k1', CHAT)) };
@@ -111,6 +113,7 @@ let hold: Promise<void> | null = null;
 let changes: object = {};
 let answerStart: () => Promise<Response> | Response;
 let arriving: MessageDTO[] = [];
+let keysPut: RotatedKeyInput[] = [];
 
 const world = () => ({
   users: [person(ME, mySecrets.publicKeys), person(AGENT, agentSecrets.publicKeys, ME), person(BO, null)],
@@ -128,6 +131,7 @@ globalThis.fetch = async (input, init) => {
   if (url.pathname === '/api/sync') return Response.json({ ...world(), changed: true, stamp: 's', messages: arriving, more: false });
   if (url.pathname === '/api/github') return Response.json({ account: null, events: [] });
   if (url.pathname === `/api/conversations/${PEOPLE}/messages`) return Response.json([]);
+  if (url.pathname === `/api/conversations/${CHAT}/key`) keysPut.push(JSON.parse(String(init?.body)));
   if (url.pathname !== `/api/conversations/${CHAT}/messages`) return init?.method === 'GET' ? Response.json({}) : new Response(null, { status: 204 });
   pages.push(url.search);
   if (hold) await hold;
@@ -147,7 +151,7 @@ async function openTab() {
   });
 }
 async function reset() {
-  [withAgent, failAt, failing, hold, changes, arriving, answerStart] = [true, Infinity, [], null, {}, [], answered];
+  [withAgent, failAt, failing, hold, changes, arriving, keysPut, answerStart] = [true, Infinity, [], null, {}, [], [], answered];
   await keyring.adopt(ME, mySecrets);
 }
 const until = async (done: () => unknown) => {
@@ -549,4 +553,78 @@ describe("The device's copy of a chat with people, in client/src/chat/core.ts (D
     assert.deepEqual(await saved(), ids(51, 102));
     assert.doesNotMatch(JSON.stringify(savedKeys().map((key) => disk.get(key))), /Secret|"text"/);
   });
+});
+
+describe('A member only the server added, in client/src/chat/core.ts and shared/keyring.ts (K-134)', () => {
+  const TEAM = 7;
+  const users = [person(ME, mySecrets.publicKeys), person(AGENT, agentSecrets.publicKeys), person(BO, null), person(MALLORY, mallorySecrets.publicKeys)];
+  const kinds = { direct: {}, group: { type: 'group', title: 'Study' }, channel: { type: 'channel', title: 'general', projectId: TEAM } };
+  const scene = (kind: keyof typeof kinds, members: number[], fields = {}, team = [ME, AGENT]) => ({
+    users,
+    projects: [{ id: TEAM, name: 'Thesis', ownerId: ME, createdAt: 0, memberIds: team }],
+    conversations: [chat(CHAT, AGENT, { keyId: 'k1', myKey, ...kinds[kind], members: members.map((userId) => ({ userId, lastReadId: 0, lastDeliveredId: 0 })), ...fields }), chat(PEOPLE, BO)],
+  });
+  // What a member reads of the chat's first message, from their copy of the key the page sent and the old key linked inside it.
+  async function readsThrough(reader: { id: number; identity: Identity }) {
+    const put = keysPut.at(-1);
+    const copy = put?.wrappedKeys.find((k) => k.userId === reader.id);
+    if (!put || !copy) return null;
+    const key = await unwrapChatKey(copy, reader, { id: ME, dh: mySecrets.publicKeys.dh }, put.keyId, CHAT);
+    const meta = { conversationId: CHAT, senderId: AGENT, urgent: false, clientId: 'c1' };
+    return decryptMessage(await openKeyLink(key, put.keyId, CHAT, put.link, 'k1'), agentSecrets.publicKeys.sign, meta, written[0]!.envelope!);
+  }
+
+  beforeEach(reset);
+  afterEach(() => sessionExpired());
+
+  for (const [kind, name, members] of [
+    ['direct', 'a direct chat with a third member', [ME, AGENT, MALLORY]],
+    ['direct', 'a direct chat whose other person the server swapped', [ME, MALLORY]],
+    ['channel', 'a channel with someone outside its team', [ME, AGENT, MALLORY]],
+  ] as const) {
+    test(`${name} gets no new key from the page, so that member reads no history`, async () => {
+      changes = scene(kind, [...members], { needsNewKey: true });
+      await openTab();
+      await ensureChatKey(CHAT).catch(noop);
+      assert.equal(await readsThrough(mallory), null);
+    });
+  }
+
+  test('a direct chat stays refused while the page still lists that member, after it dropped the answer without them', async () => {
+    changes = scene('direct', [ME, AGENT, MALLORY], { needsNewKey: true });
+    await openTab();
+    changes = {};
+    const answer = syncNow();
+    actions.setMuted(PEOPLE, true);
+    await answer;
+    assert.equal(store.get().conversations[CHAT].members.length, 3);
+    await ensureChatKey(CHAT).catch(noop);
+    assert.equal(await readsThrough(mallory), null);
+  });
+
+  for (const [kind, name] of [['direct', 'a direct chat with a third member'], ['channel', 'a channel with someone outside its team']] as const) {
+    test(`${name} opens no key that member made, and seals nothing with it`, async () => {
+      const theirs = newChatKeyBytes();
+      const meta = { conversationId: CHAT, senderId: MALLORY, urgent: false, clientId: 'm1' };
+      const lastMessage = { ...meta, id: 2000, kind: 'message', body: '', createdAt: START, envelope: await encryptMessage(await importChatKey(theirs), 'k2', mallory.identity.signPrivate, meta, 'Under my key') };
+      const copy = { wrappedBy: MALLORY, ...(await wrapChatKey(theirs, mallory, { id: ME, dh: mySecrets.publicKeys.dh }, 'k2', CHAT)) };
+      changes = scene(kind, [ME, AGENT, MALLORY], { keyId: 'k2', myKey: copy, lastMessage });
+      await openTab();
+      assert.equal(store.get().conversations[CHAT].lastMessage.text, '');
+      await assert.rejects(ensureChatKey(CHAT));
+      await assert.rejects(keyring.shareChatKey(store.get().conversations[CHAT], () => mallorySecrets.publicKeys, [], new Set()), /server changed/);
+    });
+  }
+
+  for (const kind of ['group', 'channel'] as const) {
+    test(`a ${kind} that someone really left still gets a new key, for exactly those who stay`, async () => {
+      changes = scene(kind, [ME, AGENT, MALLORY], {}, [ME, AGENT, MALLORY]);
+      await openTab();
+      changes = scene(kind, [ME, AGENT], { needsNewKey: true });
+      void syncNow();
+      await until(() => keysPut.length);
+      assert.deepEqual(keysPut[0]!.wrappedKeys.map((k) => k.userId), [ME, AGENT]);
+      assert.equal(await readsThrough({ id: AGENT, identity: agent }), 'Secret 1');
+    });
+  }
 });

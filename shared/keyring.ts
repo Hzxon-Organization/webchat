@@ -1,5 +1,5 @@
 import { keyFingerprint, openChatKeyBytes, openKeyLink, unwrapChatKey, type Identity } from './e2ee.js';
-import type { ConversationDTO, PublicKeysDTO, UserDTO } from './types.js';
+import type { ConversationDTO, ProjectDTO, PublicKeysDTO, UserDTO } from './types.js';
 
 export type KeyLookup = (userId: number) => PublicKeysDTO | null;
 
@@ -8,7 +8,7 @@ export interface ChatKeyStore {
   set(conversationId: number, keyId: string, key: CryptoKey): Promise<unknown>;
 }
 
-export type KeyedConversation = Pick<ConversationDTO, 'id' | 'keyId' | 'myKey' | 'members' | 'keyLinks'>;
+export type KeyedConversation = Pick<ConversationDTO, 'id' | 'keyId' | 'myKey' | 'members' | 'keyLinks'> & { refused?: boolean };
 
 export class EncryptionUnavailableError extends Error {}
 
@@ -19,6 +19,15 @@ export class OldKeyCopyError extends EncryptionUnavailableError {
 }
 
 export const WRAPPER_CHANGED = "The security code of whoever shared this chat's key changed. Check it first.";
+export const MEMBERS_CHANGED = "The server changed this chat's members.";
+
+export function admit(conversations: ConversationDTO[], projects: ProjectDTO[]) {
+  return conversations.map((c) => {
+    const team = projects.find((p) => p.id === c.projectId)?.memberIds;
+    const refused = c.type === 'direct' ? c.members.length !== 2 || c.needsNewKey : c.type === 'channel' && c.members.some((m) => !team?.includes(m.userId));
+    return { ...c, refused };
+  });
+}
 
 export class Keyring {
   changed = new Set<number>();
@@ -63,7 +72,7 @@ export class Keyring {
       this.saveReplaced(this.replaced);
     }
     if (this.replaced[id]?.includes(keyId)) return null;
-    return this.cached(id, keyId, async () => {
+    return this.cached(conversation, keyId, async () => {
       const wrapperKeys = keysOf(myKey.wrappedBy);
       if (!wrapperKeys || !conversation.members.some((m) => m.userId === myKey.wrappedBy)) {
         throw new Error('The chat key was not created by a member of this chat.');
@@ -94,7 +103,7 @@ export class Keyring {
       chain.unshift(link);
       id = link.keyId;
     }
-    return this.cached(conversation.id, keyId, async () => {
+    return this.cached(conversation, keyId, async () => {
       let key = await this.chatKey(conversation, keysOf);
       if (!key) throw new Error('The chat key that replaced this one is not available.');
       for (const link of chain) key = await openKeyLink(key, link.keyId, conversation.id, link, link.previousKeyId);
@@ -107,7 +116,8 @@ export class Keyring {
     await this.store?.set(conversationId, keyId, key);
   }
 
-  private cached(conversationId: number, keyId: string, open: () => Promise<CryptoKey>) {
+  private async cached({ id: conversationId, refused }: KeyedConversation, keyId: string, open: () => Promise<CryptoKey>) {
+    if (refused) throw new EncryptionUnavailableError(MEMBERS_CHANGED);
     const name = `${conversationId}:${keyId}`;
     let pending = this.cache.get(name);
     if (!pending) {
