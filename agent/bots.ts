@@ -84,7 +84,7 @@ export function nextAt(daily: string, now = Date.now()) {
 export class Bots {
   private state: State;
   private readonly chains = new Map<string, Promise<void>>();
-  private readonly due = new Map<string, { at: number; teammate: boolean; words: string[] }>();
+  private readonly due = new Map<string, { at: number; words: { teammate: boolean; text: string }[] }>();
   private readonly asking = new Map<number, number[]>();
   private kept = '';
   private working = 0;
@@ -458,10 +458,9 @@ export class Bots {
     const allowed = called.length && teammate && this.tooMany(senderId!) ? [] : called;
     for (const bot of listening) {
       if (!allowed.includes(bot) && !bot.watch) continue;
-      const due = this.due.get(bot.id) ?? { at: Infinity, teammate: true, words: [] };
+      const due = this.due.get(bot.id) ?? { at: Infinity, words: [] };
       due.at = Math.min(due.at, Date.now() + (allowed.includes(bot) ? 0 : SETTLE_MS));
-      due.teammate &&= teammate;
-      due.words.push(`${this.client.users.get(senderId!)?.displayName ?? 'Someone'} in #${channel.title}: ${content.text}`);
+      due.words.push({ teammate, text: `${this.client.users.get(senderId!)?.displayName ?? 'Someone'} in #${channel.title}: ${content.text}` });
       this.due.set(bot.id, due);
     }
   }
@@ -480,7 +479,9 @@ export class Bots {
         const due = this.due.get(id);
         if (due && due.at <= now) {
           this.due.delete(id);
-          if (!due.teammate || this.answersTeammates(harness)) await this.wake(id, [fence('This woke you: new messages in your channels', due.words), '', 'Answer in the channel with posts when you have something useful to say there. Otherwise leave posts out.'], due.teammate);
+          const teammate = due.words.some((w) => w.teammate) && this.answersTeammates(harness);
+          const words = due.words.filter((w) => teammate || !w.teammate).map((w) => w.text);
+          if (words.length) await this.wake(id, [fence('This woke you: new messages in your channels', words), '', 'Answer in the channel with posts when you have something useful to say there. Otherwise leave posts out.'], teammate);
         }
         if (daily && (this.state.next[id] ?? Infinity) <= now) {
           this.state.next[id] = nextAt(daily, now);
