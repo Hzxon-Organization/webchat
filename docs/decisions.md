@@ -183,10 +183,11 @@ Status: Accepted 2026-11-01 in 10ba6d8.
 
 Each chat has a random AES-256-GCM key. The member who creates it wraps a copy for every member with
 a key from ECDH between the two of them, so a wrapped copy proves who made it. The page accepts a
-copy only when the person who wrapped it is a member of the chat. The server checks that a new key
-comes wrapped exactly once for every member. When someone joins, the member adding them wraps their
-own copy for the newcomer (D-026, D-043). When someone leaves or is removed, the chat gets a new
-key, wrapped by a member who stays (D-044).
+copy only when the person who wrapped it is a member of the chat, and seals only with a key that
+follows the last one it took (D-303). The server checks that a new key comes wrapped exactly once
+for every member. When someone joins, the member adding them wraps their own copy for the newcomer
+(D-026, D-043). When someone leaves or is removed, the chat gets a new key, wrapped by a member who
+stays (D-044).
 
 Cost: a page opens a copy wrapped by someone who left only to make the chat's next key, never to
 encrypt with it (D-044).
@@ -241,15 +242,19 @@ Cost: a device trusts the first keys it sees for a person without proof. After s
 for a real reason, their new messages stay unreadable until the user checks the code. The page keeps
 what failed to open, and opens it again after the check, without a reload (K-26).
 
-### D-019: Accounts and chats from before encryption upgrade once
+### D-019: Chats from before encryption stay, accounts from before it are refused
 
-Status: Accepted 2026-11-01 in 10ba6d8, changed in #778.
+Status: Accepted 2026-11-01 in 10ba6d8, changed in #778 and #801. Fixes K-146.
 
-An account created before encryption has `auth_version` 1. Its owner signs in once with the
-password, which the server checks against the old hash before storing the hash of the new login
-key. That request is the only one that ever carries a password. Old messages stay readable and show
-"Not encrypted". A direct chat from before encryption gets its key from the first member who sends a
-message, a group or a channel from the first who clicks for it (D-285), and the first key set wins.
+An account created before encryption has `auth_version` 1, and its hash covers the password itself.
+No account needs the one-time upgrade any more, so #801 removed it: whoever wrote a 1 into the
+database could make a page send the password. The column stays (D-010), new accounts get 2, and the
+server only refuses a 1, as in an old backup: its owner makes a new account. The refusal never has
+the code `upgrade_required`, on which a page from before #801 sends the password.
+
+Old messages stay readable and show "Not encrypted". A direct chat from before encryption gets its
+key from the first member who sends a message, a group or a channel from the first who clicks for it
+(D-285), and the first key set wins.
 
 The server refuses messages without encryption, so a new one can only come from someone who writes
 to the database. Such a message never alerts, and every preview of it, in toasts, notifications and
@@ -907,10 +912,11 @@ names change more than people expect. The dialog shows the result before it crea
 
 ### D-068: Only failed sign-ins use up the limit for an address
 
-Status: Accepted 2026-11-03 in #52. Changed in #797: a network, not an address (D-306).
+Status: Accepted 2026-11-03 in #52. Changed in #797: a network, not an address (D-306). Changed in
+#801: no upgrade (D-019).
 
-Register, login, the upgrade, the key backup and setting keys share one limit per network, an IPv4
-address or an IPv6 /64: 20 attempts in a fixed 15-minute window. Each attempt counts before it runs.
+Register, login and the key backup share one limit per network, an IPv4 address or an IPv6 /64: 20
+attempts in a fixed 15-minute window. Each attempt counts before it runs.
 On success the route gives the hit back with `returnRateLimit` in `server/db/system.ts`, before it answers. Only failures stay counted: wrong password, unknown user,
 wrong invite code, taken username, unparseable request. A class signing up behind one campus address
 does not lock itself out (K-14).
@@ -919,8 +925,7 @@ Why: counting first keeps the check atomic; counting after a failure would let p
 pass.
 
 Cost: a full window blocks everyone behind that address, the right password included: 20 wrong
-passwords lock out the class for up to 15 minutes. The first sign-in of an account from before
-encryption counts as a failure, because it answers "upgrade required".
+passwords lock out the class for up to 15 minutes.
 
 ### D-069: A check-in answer older than a change on the page is dropped
 
@@ -4185,20 +4190,20 @@ database, which needs a secret in the same file anyway.
 
 ### D-285: A page makes a group's or a team's key by itself only when it remembers who left
 
-Status: Accepted 2026-12-25 in #759, changed in #778. Fixes K-173 and K-200. It adds to D-019, D-044, D-112 and D-277.
+Status: Accepted 2026-12-25 in #759, changed in #778 and #800. Fixes K-173 and K-200. It adds to D-019, D-044, D-112 and D-277.
 
 Each device keeps the members of every group and channel, as it last saw them with no new key due.
 When the server asks for a new key and one of them is gone, the page makes it (D-044). Any other key
-of a group or a channel comes from a member's click: when nobody is gone, when it has no key and when
-its key's copy names no chat. Until then it shows its members and a button. A direct chat has no list
-to check, so a send makes its key, but not in one this device knew as a group or a channel (D-277).
-Where a chat's key changed, a line says whose copy this device holds: the maker's, or for someone
-added later that of whoever added them. Why: a database writer who added an account, and set
-`needs_new_key` or cleared `key_id`, got the next key from any page. Cost: a chat waits for a click
-when no device that saw the leaver is left, and each old group and channel does once. A database
-writer can still take a member out, one it added before too, and the key then goes to everyone listed
-(K-201). Instead of: a key only by hand, which stops every chat after each leave; no button, which
-leaves a chat stuck for good.
+of a group or a channel comes from a member's click: when nobody is gone, when it has no key, when
+its key does not follow the last (D-303) and when its copy names no chat. Until then it shows its
+members and a button. A direct chat has no list to check, so a send makes its key, but not in one
+this device knew as a group or a channel (D-277). Where a chat's key changed, a line says whose copy
+this device holds: the maker's, or for someone added later that of whoever added them. Why: a
+database writer who added an account, and set `needs_new_key` or cleared `key_id`, got the next key
+from any page. Cost: a chat waits for a click when no device that saw the leaver is left, and each
+old group and channel does once. A database writer can still take a member out, one it added before
+too, and the key then goes to everyone listed (K-201). Instead of: a key only by hand, which stops
+every chat after each leave; no button, which leaves a chat stuck for good.
 
 ### D-286: A bot is its owner's alone
 
@@ -4273,14 +4278,31 @@ as typed, and so can about 100 sections that each hold a table, code and a formu
 drawing texts as they near the screen, which moves the page under the reader and leaves a print half
 drawn; or one text a task, which still builds millions of elements.
 
+### D-303: A device takes a chat's next key only when it follows the last
+
+Status: Accepted 2026-12-25 in #800. Fixes K-229. It adds to D-015, D-044, D-112 and D-285.
+
+For each chat, an account on a device keeps the id of the last key it took and a mark, zeros sealed
+under that key. It takes another key only when the links lead back to one that opens the mark. While
+a chat has no key it keeps who was there, and takes a first key from them. It also takes a key it
+made, and an agent one its owner made. It never goes back to an earlier key, and sends only while
+the key's maker is listed. With any other key it sends nothing, and a group or a channel shows
+D-285's list and button. A page makes no chat under an id it has a record for. The record opens
+nothing and outlasts a sign-out, like D-018's pins. Why: only the links show that a key's maker held
+the last one, and with no new field older pages and agents go on. Cost: a device trusts the first
+key it sees. Where links were lost, as in a restored database, each member's device asks for a
+click, and a direct chat stays refused; a first key from someone added later takes a click too. A
+new database behind the same address needs the site's data cleared. Instead of: refusing groups too,
+which no click could end.
+
 ### D-306: Sign-ins are limited per network and per name
 
-Status: Accepted 2026-12-25 in #797. It builds on D-068.
+Status: Accepted 2026-12-25 in #797, changed in #801: no upgrade (D-019). It builds on D-068.
 
 Sign-in and pairing limits count an IPv6 client by its /64, because one customer holds every address
 in it. A check on the owner's server showed that Funnel passes on the client's own address. Sign-in
-and the upgrade also take at most 50 failures per name in 15 minutes, from all networks together. A
-name nobody has is limited too, so a refusal does not say which names exist. The name is stored
+also takes at most 50 failures per name in 15 minutes, from all networks together. A name nobody has
+is limited too, so a refusal does not say which names exist. The name is stored
 under a salt made at each start, since people type passwords there. A browser that signed in before
 sends `webchat_known`, an HMAC keyed by the account's password hash, and has 50 of its own, so
 strangers on other networks cannot lock a person out there. Cost: while someone guesses from three

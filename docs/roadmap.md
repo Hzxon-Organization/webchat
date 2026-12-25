@@ -119,22 +119,6 @@ Done when: cloning works from the window, signed, and the rules files name the n
 
 ## Known issues
 
-### K-146: The page sends the password whenever the server asks for an upgrade
-
-Status: Idea. Found on 2026-12-10 from the code, in an audit of the whole repository.
-
-Why: `client/src/e2ee/account.ts` posts the plain password whenever the server answers
-`upgrade_required`, and the server decides that from `users.auth_version` alone. No device remembers
-that an account already signs in with a login key. So a database write of `auth_version = 1` makes
-the next sign-in send the password. Someone who also reads request bodies on the host then has the
-password, and with it the backup key and every private key. D-019 keeps the upgrade for accounts
-from before encryption.
-
-Question: retire the upgrade if no `auth_version` 1 account is left, or have the device remember an
-upgraded account and never send its password again?
-
-Done when the owner picks one, and the code follows.
-
 ### K-150: In a browser the page's audio context runs for as long as the tab lives
 
 Status: Idea. Found on 2026-12-11 while measuring the desktop app at rest (#568, D-226).

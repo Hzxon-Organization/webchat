@@ -5,6 +5,7 @@ paths:
   - "agent/client.ts"
   - "client/src/sw.ts"
   - "test/e2ee.test.ts"
+  - "test/account.test.ts"
   - "test/keyring.test.ts"
   - "test/oldKeyCopy.ts"
   - "test/sw.test.ts"
@@ -27,7 +28,7 @@ docs/decisions.md that explains it.
 
 - All end-to-end encryption lives in `shared/e2ee.ts` on Web Crypto only; it runs in the page, the service worker and the tests (D-014).
 - The page opens messages only through `unseal`, which shares many among workers. When a worker fails, the page opens its messages itself, so they never show as altered (D-259).
-- The password never leaves the browser, except on the one-time upgrade sign-in of an `auth_version` 1 account (D-014, D-019).
+- The password never leaves the browser. Never answer with the code `upgrade_required`: a page from before #801 sends the password when it reads that (D-014, D-019).
 - The server stores the login key only as a scrypt hash and the private keys only sealed with the backup key (D-014).
 - Device keys are non-exportable IndexedDB keys (D-014).
 - A page accepts a wrapped chat key only when the wrapper is a chat member; the server checks a new key is wrapped exactly once per member (D-015).
@@ -49,11 +50,13 @@ docs/decisions.md that explains it.
 - The server checks each new key under the project's or group's lock: it names the current key and is wrapped for exactly the people who stay (D-044).
 - Every chat list from the server passes `admit` before a key is used, in the page's `openConversations` and the agent's `sync`. It marks as `refused` a direct chat that lists anyone but two people or asks for a new key, and a channel that lists someone outside its team. `noteMembers` marks a direct chat this device knew as a group or a channel, too, and `clearKeys` keeps those ids through a sign-out. The mark stays on the conversation, so hand a key function the conversation a list gave, never one built from an id (D-277).
 - Make a chat key only through `keyring.createChatKey`, share one only through `shareChatKey`, and open one only through `Keyring.chatKey` and `keyFor`: all four refuse such a chat (D-277).
-- A page makes a group's or a channel's key by itself only when the server asks for one and `noteMembers` finds that someone it last saw is gone. With nobody gone, no key, or a key whose copy names no chat, it is marked `keyByHand`, and only `makeNewKey`, the button's action, makes the key (D-285).
+- A page makes a group's or a channel's key by itself only when the server asks for one and `noteMembers` finds that someone it last saw is gone. With nobody gone, no key, a key that does not follow the last (D-303) or one whose copy names no chat, it is marked `keyByHand`, and only `makeNewKey`, the button's action, makes the key (D-285).
 - A chat with `needs_new_key` refuses messages; a losing key `PUT` gets `409 stale_key`; any member may replace a key without `needs_new_key` (D-044, D-112).
 - A page or agent never encrypts with a key a link says was replaced, and keeps those key ids per chat on the device, since the server can drop a link (D-044, K-43).
 - Every copy of a chat key names its chat (`webchat/chat-key/v2`), a new chat's by the id `POST /conversations/ids` reserves; opening falls back to v1 (D-111).
-- Seal only with `Keyring.sealingKey`; a key whose copy names no chat only opens old messages, and a page replaces it before a send in a direct chat, by the button elsewhere; an agent waits (D-112, D-285).
+- A chat's next key counts only when its links lead back to the last one this account took on this device, its maker was there while the chat had no key, this device made it for that chat, or, for an agent, its owner did. `Keyring.take` checks that for every chat list, in the page's `noteMembers` and the agent's `sync`, and `StrayKeyError` marks the chat `keyByHand` (D-303).
+- What that check remembers holds no key: `taken:` rows on the page, one per account and chat, which `clearKeys` keeps through a sign-out, and `taken` in the agent's account file. `firstChatKey` writes it before the server makes the chat, and makes none under an id that has one (D-303).
+- Seal only with `Keyring.sealingKey`, which returns the key of the copy it checked and wants its maker listed (D-303); a key whose copy names no chat only opens old messages, and a page replaces it before a send in a direct chat, by the button elsewhere; an agent waits (D-112, D-285).
 - The page and the agent take the chat-key checks, the key cache and the pins from `shared/keyring.ts`; never copy them into one side (K-40, D-085).
 - Content is padded to powers of two from 256 bytes inside the ciphertext; older unpadded content must still open (D-059).
 - The service worker never shows a reaction notification; it hands it to open pages, under the tag `reaction-` plus the chat id (D-070).
