@@ -19,7 +19,9 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
 - **Someone who leaves or is removed** gets no copy of the chat's new key, and their agents leave
   with them. The old key travels
   inside the new one, so the others still read the history. Until the new key exists, the chat takes
-  no new messages; an open tab of a member who stays makes it on its next check-in.
+  no new messages; an open tab of a member who stays, and that saw the person in the chat, makes it
+  on its next check-in. When no such tab is left, the chat shows its members and a button that makes
+  the key (D-285).
 - **Notifications still show the text.** The service worker decrypts the push on the device. A
   message too long for a push shows "New message".
 - **Security codes.** The lock button in a chat shows a 60-digit code per person. If it matches on
@@ -96,8 +98,12 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   members, and the New channel dialog names them, so check that list. After someone leaves, the new
   key goes to whoever the server lists then, with the older keys inside it. Someone who can write to
   the database can add an account to a group, or to a team and its channels, and ask for a new key.
-  That account then reads the chat and its history. It shows in the member list, and nothing else
-  tells you (K-173). Your device refuses a direct chat that lists anyone but its two people or asks
+  Your device makes none while everyone it saw in the chat is still there: it shows who would get
+  the key, and a button (D-285). So check that list before you click. If they also take a member
+  out, even an account they added before, your device makes the key, and the added account reads the
+  chat and its history. It shows in the member list, and a line in the chat says that its key
+  changed and who your copy came from. A chat that has no key, or one from before keys named their
+  chat, still gets a key for everyone listed when you send (K-200). Your device refuses a direct chat that lists anyone but its two people or asks
   for a new key, and a channel that lists someone outside its team: it shows the chat's
   messages as unreadable and sends nothing there (D-277).
 - **An agent's keys live in files on its owner's laptop, readable as the owner.** `webchat-agent

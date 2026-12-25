@@ -79,8 +79,8 @@ function lookupFrom(users: UserDTO[]): KeyLookup {
 
 export const currentLookup = () => lookupFrom(Object.values(store.get().users));
 
-const openConversations = (list: ConversationDTO[], keysOf: KeyLookup, projects: ProjectDTO[]): Promise<ChatConversation[]> =>
-  Promise.all(admit(list, projects).map(async (c) => ({ ...c, lastMessage: c.lastMessage ? await keyring.open(c.lastMessage, c, keysOf) : null })));
+const openConversations = async (list: ConversationDTO[], keysOf: KeyLookup, projects: ProjectDTO[]): Promise<ChatConversation[]> =>
+  Promise.all((await keyring.noteMembers(admit(list, projects))).map(async (c) => ({ ...c, lastMessage: c.lastMessage ? await keyring.open(c.lastMessage, c, keysOf) : null })));
 
 export function openDocs(list: DocDTO[], conversations: ChatConversation[], keysOf: KeyLookup): Promise<ChatDoc[]> {
   const byId = new Map(conversations.map((c) => [c.id, c]));
@@ -757,12 +757,13 @@ export async function startGroupChat(title: string, memberIds: number[]): Promis
 
 const replacing = new Map<number, Promise<void>>();
 
-function replaceChatKey(conversationId: number, oldCopy = false): Promise<void> {
+function replaceChatKey(conversationId: number, evenIfNobodyLeft = false): Promise<void> {
   let pending = replacing.get(conversationId);
   if (!pending) {
     pending = (async () => {
       const conversation = store.get().conversations[conversationId];
-      if (!conversation?.keyId || !(conversation.needsNewKey || oldCopy)) return;
+      if (!conversation?.keyId || !(conversation.needsNewKey || evenIfNobodyLeft)) return;
+      if (conversation.nobodyLeft && !evenIfNobodyLeft) throw new EncryptionUnavailableError('This chat needs a new key first. Open it and check who gets the key.');
       const members = conversation.members.map((m) => keyRecipient(m.userId));
       const { input, key } = await keyring.rotateChatKey(conversation, currentLookup(), members, warnedIds());
       try {
@@ -776,6 +777,8 @@ function replaceChatKey(conversationId: number, oldCopy = false): Promise<void> 
   }
   return pending;
 }
+
+export const makeNewKey = (conversationId: number) => replaceChatKey(conversationId, true);
 
 export async function ensureChatKey(conversationId: number, retried = false): Promise<{ key: CryptoKey; keyId: string }> {
   const state = store.get();

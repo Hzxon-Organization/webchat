@@ -70,6 +70,7 @@ export interface ChatMessage extends MessageDTO, Opened {}
 export interface ChatConversation extends Omit<ConversationDTO, 'lastMessage'> {
   lastMessage: ChatMessage | null;
   refused?: boolean;
+  nobodyLeft?: boolean;
 }
 
 export interface ChatDoc extends DocDTO {
@@ -133,6 +134,7 @@ function checkRecipients(members: Array<{ id: number; name: string; keys: Public
 }
 let pins: Record<number, string> | null = null;
 let verified: Record<number, string> | null = null;
+let lastMembers: Record<number, number[]> | null = null;
 
 export const keyring = {
   myKeys: (): PublicKeysDTO => keys!.self.identity.publicKeys,
@@ -154,6 +156,7 @@ export const keyring = {
     keys = new Keyring({ id: userId, identity }, (await keystore.getReplaced()) ?? {}, saveReplaced, chatKeyStore);
     pins = null;
     verified = null;
+    lastMembers = null;
   },
 
   createSecrets: () => createIdentity(),
@@ -162,6 +165,7 @@ export const keyring = {
     keys = null;
     pins = null;
     verified = null;
+    lastMembers = null;
     opened.clear();
     held.clear();
     openedDocs.clear();
@@ -198,6 +202,19 @@ export const keyring = {
     const ids = new Set<number>();
     for (const user of users) if (user.keys && marks[user.id] && marks[user.id] === (await keyFingerprint(user.keys))) ids.add(user.id);
     return ids;
+  },
+
+  async noteMembers(list: ReturnType<typeof admit>) {
+    lastMembers ??= (await keystore.getMembers()) ?? {};
+    const known = lastMembers;
+    const noted = list.map((c) => {
+      const listed = c.members.map((m) => m.userId);
+      const left = known[c.id]?.some((id) => !listed.includes(id));
+      if (!c.needsNewKey) known[c.id] = listed;
+      return { ...c, nobodyLeft: c.needsNewKey && !c.refused && !left };
+    });
+    keystore.setMembers(known).catch(() => undefined);
+    return noted;
   },
 
   chatKey: (conversation: KeyedConversation, keysOf: KeyLookup) => keys?.chatKey(conversation, keysOf) ?? null,

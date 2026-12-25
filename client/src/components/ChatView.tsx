@@ -7,7 +7,7 @@ import { mentioned, ownAgents, seatFor } from '../agents';
 import { firstEmoji } from '../chatText';
 import { sendsOnKey, useSlashFocus } from '../viewport';
 import { holdReloadWhile } from '../build';
-import { cancelRun, discardMessage, loadDraft, loadFirst, loadOlder, quoteOf, react, retryMessage, saveDraft, sendFile, sendMessage, setMuted, tooLong } from '../chat';
+import { cancelRun, discardMessage, loadDraft, loadFirst, loadOlder, makeNewKey, quoteOf, react, retryMessage, saveDraft, sendFile, sendMessage, setMuted, tooLong } from '../chat';
 import { downloadFile, formatSize, isExpired, openFile, prepareFile, RefusedFileError, type Attachment } from '../files';
 import { reducedMotion } from '../appearance';
 import type { ChatConversation, ChatMessage } from '../e2ee/keyring';
@@ -109,13 +109,12 @@ export function ChatView({ conversation, onAddPeople, onMembers }: ChatViewProps
   const title = isChannel ? `#${conversation.title ?? 'channel'}` : chatTitle(conversation);
   const otherId = otherMemberId(conversation, meId);
   const people = conversation.members.length;
+  const names = conversation.members.map((m) => (m.userId === meId ? 'You' : (users[m.userId]?.displayName ?? 'Unknown'))).join(', ');
   const subtitle = isChannel
     ? `${project?.name ?? 'Team'} · ${people} ${people === 1 ? 'member' : 'members'}`
     : otherId !== undefined
       ? presenceText(users[otherId])
-      : conversation.members
-          .map((m) => (m.userId === meId ? 'You' : (users[m.userId]?.displayName ?? 'Unknown')))
-          .join(', ');
+      : names;
   const others = conversation.members.filter((m) => m.userId !== meId);
   const allVerified = others.length > 0 && others.every((m) => verified[m.userId]);
   const changed = conversation.members
@@ -193,6 +192,23 @@ export function ChatView({ conversation, onAddPeople, onMembers }: ChatViewProps
           endContent={
             <button type="button" className="btn btn-secondary sm" onClick={() => setShowCodes(true)}>
               Check
+            </button>
+          }
+        />
+      )}
+      {conversation.nobodyLeft && (
+        <Banner
+          status="warning"
+          container="section"
+          title="Nobody can send here until a member makes a new key"
+          description={`This device saw nobody leave, so check who gets the key. It opens the whole chat for: ${names}.`}
+          endContent={
+            <button
+              type="button"
+              className="btn btn-secondary sm"
+              onClick={() => makeNewKey(conversation.id).catch((error: Error) => actions.addToast({ conversationId: null, title: 'No new key', body: error.message }))}
+            >
+              Make a new key
             </button>
           }
         />
@@ -277,6 +293,11 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
   const [hidden, setHidden] = useState(() => Math.max(0, shown.length - LIMITS.pageSize));
   const drawn = filter ? shown : shown.slice(hidden);
   const more = !complete || hidden > 0;
+  const lastUnderOldKey = drawn.findLastIndex((m) => m.envelope && m.envelope.kid !== conversation.keyId);
+  const maker = conversation.myKey?.wrappedBy;
+  const newKeyLine = !filter && maker !== undefined && (lastUnderOldKey >= 0 || (!more && conversation.keyLinks.length > 0)) && (
+    <div className="day-pill">{maker === meId ? 'You made a new key for this chat' : `This chat has a new key from ${senderName(users, maker)}`}</div>
+  );
 
   useEffect(() => {
     if (trayFor === null) return;
@@ -363,6 +384,7 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
       {!filter && shown.length === 0 && complete && (
         <p className={styles.empty}>No messages yet. Say hello.</p>
       )}
+      {lastUnderOldKey < 0 && newKeyLine}
       {drawn.map((message, i) => {
         const previous = drawn[i - 1];
         const newDay = !previous || startOfDay(previous.createdAt) !== startOfDay(message.createdAt);
@@ -393,6 +415,7 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
               onJump={jumpTo}
               onReply={onReply}
             />
+            {i === lastUnderOldKey && newKeyLine}
           </Fragment>
         );
       })}
