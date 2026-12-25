@@ -75,6 +75,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - A tab with no push subscription gets no push and checks in every 3 seconds (D-007).
 - A push subscription stays with the first account that sends it: `push_keys` holds its decoded `p256dh` key, and nothing deletes a row there, not even a sign-out or a deleted account. A refusal answers `409 endpoint_taken`, and the page subscribes anew (D-140).
 - Every `/api` response carries `X-WebChat-Build`; send none without a built page (D-040).
+- Every `/api` answer says `Cache-Control: no-store`, set once in `server/app.ts`; only the stream of `GET /api/events` has its own header. `createTestApp` fails a test whose server answered otherwise (D-320).
 - Send a bundle in `dist/client/assets` from its build-time `.br` or `.gz` copy with `Vary: Accept-Encoding` (D-180). The API's `res.json` alone compresses per request, from 1,400 characters (D-272).
 - Count a sign-in attempt before it runs, never on the `finish` event: counting after a failure would let parallel guesses all pass (D-068).
 - Key a limit on failed sign-ins or pairings by `networkOf(req.ip)`, never `req.ip`: one IPv6 customer holds a whole /64. The name limit treats a name nobody has the same way, and a browser with that account's `webchat_known` cookie counts apart (D-306).

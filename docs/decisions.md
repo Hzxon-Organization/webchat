@@ -4419,6 +4419,19 @@ Instead of: the fuse for `NODE_OPTIONS`, from which Electron already drops `--in
 app, and which would also take `NODE_EXTRA_CA_CERTS` from the agent; or the fuse `runAsNode`, which
 the agent needs on (D-224).
 
+### D-320: The browser's cache keeps no API answer
+
+Status: Accepted 2026-12-26 in #816, for K-263. It adds to D-009 and D-273.
+
+Every answer under `/api` says `Cache-Control: no-store`, set once in `server/app.ts`. Only the event
+stream has a header of its own, and it carries no content. The page's requests use the cache mode
+`reload`, which always asks the server and drops what the browser holds for that address. The tests'
+server, `createTestApp`, fails a test when an answer says otherwise. Why: an answer names people,
+teams and pull requests, and a device keeps chats only through D-267 and D-273, which a sign-out
+clears. Cost: none measured. A chat list takes 7 ms in either mode, and a sign-out 0.1 s as before.
+Instead of: `Clear-Site-Data: "cache"` on the sign-out, which made it take 2 s in Chrome 159 with 5,000
+files in its cache and 12 to 14 s with 20,000; or the mode `no-store`, which replaces nothing.
+
 ### D-325: `DATABASE_URL` takes no TLS parameter but `sslmode` and `ssl`
 
 Status: Accepted 2026-12-26 in #814. Fixes K-223. It adds to D-279.
