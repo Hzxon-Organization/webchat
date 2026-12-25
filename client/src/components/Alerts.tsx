@@ -76,7 +76,7 @@ export function Toasts() {
             }}
           >
             <strong>{toast.title}</strong>
-            <span>{toast.body}</span>
+            <span className={toast.preview && 'toast-preview'}>{toast.body}</span>
           </button>
           <IconButton
             variant="ghost"

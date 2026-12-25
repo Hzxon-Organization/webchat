@@ -443,7 +443,7 @@ describe("The device's copy of the chat list, in client/src/chat/core.ts (D-273)
     [changes, arriving] = [withNew(101), [written[99]!, written[100]!]];
     await syncNow();
     await until(() => store.get().toasts.length);
-    assert.deepEqual(store.get().toasts.map((t: { body: string }) => t.body), ['Secret 101']);
+    assert.deepEqual(store.get().toasts.map((t: { body: string; preview?: true }) => [t.body, t.preview]), [['Secret 101', true]]);
   });
 
   test('a card from GitHub marked urgent in the database alerts and shows as a normal one, since nobody signed it (D-078)', async () => {
