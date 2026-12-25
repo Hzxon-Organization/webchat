@@ -22,7 +22,7 @@ it a public HTTPS address, `https://webchat.<tailnet>.ts.net`, with no domain an
    and points Bark links at the new address. When the address stays, first copy the old server's
    `/etc/webchat.env` to the new one, since it holds the Web Push keys. Setup keeps that file. When
    it changes, put the old `INVITE_CODE` and `BARK_TOKEN_SECRET` into the new file in step 5.
-   Otherwise the invite code is a new one, and linked Bark phones get no alerts.
+   Otherwise the invite code is another one, and linked Bark phones get no alerts.
 
    ```bash
    pg_dump "$OLD_DATABASE_URL" --schema=webchat --format=custom --no-owner --no-privileges --exclude-table-data=webchat.push_subscriptions -f webchat.dump
@@ -56,8 +56,8 @@ it a public HTTPS address, `https://webchat.<tailnet>.ts.net`, with no domain an
    (`/api/github/callback`), and the GitHub App's callback URL (`/api/github/app/callback`), Setup
    URL (`/api/github/app/setup`) and Webhook URL (`/api/github/webhook`).
 
-The first start generates the invite code, and setup moves it to `/etc/webchat.env`. The server log
-prints it. Share the address and the code, or a link that fills it in:
+The first start generates the invite code, and setup moves it to `/etc/webchat.env`, where you can
+change it. The server log prints it. Share the address and the code, or a link that fills it in:
 `https://webchat.<tailnet>.ts.net/?invite=YOUR_CODE`.
 
 The Web Push keys are `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` in `/etc/webchat.env`. The server
@@ -85,8 +85,8 @@ The invite code and the key that signs the addresses of files are `INVITE_CODE` 
 `/etc/webchat.env`. Setup moves both there from the database, so that a leaked dump lets nobody sign
 up or download a file's ciphertext (D-311). On a server set up before #802, copy the two scripts
 again and run `setup.sh`. Both stay the same, and dumps from before then still hold them. If such a
-dump leaks, change both and restart. That locks nobody out: it only ends the file addresses that are
-out, which last an hour at most.
+dump leaks, change both and restart, with the output of `openssl rand -hex 32` as `FILES_SECRET`. That
+locks nobody out: it only ends the file addresses that are out, which last an hour at most.
 
 Photos and files keep their ciphertext in `FILES_DIR`. WebChat refuses files at 900 MB or 1,800
 uploads a month, and each person at 225 MB and 450 uploads. The server deletes any file there that

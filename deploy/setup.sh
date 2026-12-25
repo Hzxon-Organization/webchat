@@ -175,7 +175,9 @@ if [ -n "$code$files" ]; then
   [ -z "$files" ] || grep -q '^FILES_SECRET=.' /etc/webchat.env || printf '\nFILES_SECRET=%s\n' "$files" >>/etc/webchat.env
   systemctl restart webchat
   served_key >/dev/null
-  if [ -n "$(row invite_code)$(row files_secret)" ]; then
+  code=$(row invite_code)
+  files=$(row files_secret)
+  if [ -n "$code$files" ]; then
     echo "The server still keeps the invite code or the files secret in the database. It runs an older build, or ignores the INVITE_CODE and FILES_SECRET lines of /etc/webchat.env. Fix that, then run this script again." >&2
     exit 1
   fi

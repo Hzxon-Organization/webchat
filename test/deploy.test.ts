@@ -141,7 +141,7 @@ describe('deploy/setup.sh on a server, with stand-ins for what needs root', { sk
     assert.deepEqual([await signUp('before', code!), await download()], [201, 200], 'a server without the settings uses what it has');
 
     const { stdout, stderr } = await setUp();
-    assert.deepEqual(Object.keys(await secrets()), [], 'the database still holds them');
+    assert.deepEqual(await secrets(), {}, 'the database still holds them');
     assert.deepEqual([await signUp('after', code!), await download()], [201, 200], 'the code people were given, and an address that is out');
     for (const value of [code!, secret!]) assert.ok(!(stdout + stderr).includes(value));
 
@@ -151,21 +151,23 @@ describe('deploy/setup.sh on a server, with stand-ins for what needs root', { sk
   });
 
   test('keeps the invite code of the settings, and drops an older one from the database (K-192)', { timeout: 60_000 }, async () => {
-    await restartWith((text) => text.replace(/^INVITE_CODE=.*$/m, 'INVITE_CODE=ours'));
+    await fs.writeFile(path.join(root, 'etc/webchat.env'), (await settings()).replace(/^INVITE_CODE=.*$/m, 'INVITE_CODE=ours'));
     await sql.query("INSERT INTO webchat.meta (key, value) VALUES ('invite_code', 'older') ON CONFLICT (key) DO UPDATE SET value = 'older'");
     await setUp();
-    assert.deepEqual(Object.keys(await secrets()), [], 'the database still holds them');
+    assert.deepEqual(await secrets(), {}, 'the database still holds them');
     assert.deepEqual((await settings()).match(/^INVITE_CODE=.*$/gm), ['INVITE_CODE=ours']);
     assert.deepEqual([await signUp('older', 'older'), await signUp('ours', 'ours')], [403, 201]);
   });
 
-  test('loses neither when the server ignores the settings, and says so (K-192)', { timeout: 60_000 }, async () => {
+  test('loses and overrides nothing when the server ignores the settings, and says so (K-192)', { timeout: 60_000 }, async () => {
     await restartWith((text) => text.replace(/^(INVITE_CODE|FILES_SECRET)=.*\n/gm, ''));
     const kept = await secrets();
     const download = await leakFile(kept.files_secret!);
+    await fs.appendFile(path.join(root, 'etc/webchat.env'), 'INVITE_CODE=ours\n');
     await assert.rejects(setUp({ INVITE_CODE: '', FILES_SECRET: '' }), /still keeps the invite code or the files secret in the database/);
     await served();
     assert.deepEqual(await secrets(), kept);
+    assert.deepEqual((await settings()).match(/^(INVITE_CODE|FILES_SECRET)=.*$/gm), ['INVITE_CODE=ours', `FILES_SECRET=${kept.files_secret}`]);
     assert.deepEqual([await signUp('ignored', kept.invite_code!), await download()], [201, 200]);
   });
 
@@ -177,7 +179,7 @@ describe('deploy/setup.sh on a server, with stand-ins for what needs root', { sk
     assert.deepEqual(await stored(), [], 'the private key is still in the database');
     assert.match(await settings(), new RegExp(`^VAPID_PUBLIC_KEY=${publicKey}\\nVAPID_PRIVATE_KEY=[\\w-]{43}$`, 'm'));
     assert.match(await settings(), /^BARK_TOKEN_SECRET=[0-9a-f]{64}$/m);
-    assert.deepEqual(Object.keys(await secrets()), [], 'the invite code or the files secret is still in the database');
+    assert.deepEqual(await secrets(), {}, 'the invite code or the files secret is still in the database');
     assert.match(await settings(), /^INVITE_CODE=[\w-]{8}$/m);
     assert.match(await settings(), /^FILES_SECRET=[\w-]{43}$/m);
   });
