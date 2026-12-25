@@ -133,6 +133,42 @@ describe('the sign-in and pairing limits behind a proxy (K-148)', () => {
     assert.equal(await backup(network(6), authKey, copied), 429);
   });
 
+  const cookiesAfter = (res: Response, sent = '') => {
+    const jar = new Map(sent.split('; ').filter(Boolean).map((pair) => [pair.split('=')[0]!, pair]));
+    for (const line of res.headers.getSetCookie()) jar.set(line.split('=')[0]!, line.split(';')[0]!);
+    return [...jar.values()].join('; ');
+  };
+
+  test('only a right password marks a browser as one that signed in before', async () => {
+    const signedIn = cookiesAfter(await post('/auth/login', network(1), { username: 'alice', authKey }));
+    const unmarked = signedIn.split('; ').find((pair) => pair.startsWith('webchat_sid='))!;
+    const signOut = await post('/auth/logout', network(1), {}, unmarked);
+    assert.equal(signOut.status, 204);
+    const signedOut = cookiesAfter(signOut, unmarked);
+    assert.match(signedOut, /webchat_device=1/, 'it still counts as a device with an account');
+
+    assert.deepEqual(await statuses(range(50).map((i) => signIn(network(i), 'alice'))), [401]);
+    assert.equal(await signIn(network(51), 'alice', undefined, signedOut), 429);
+    assert.equal(await signIn(network(51), 'alice', authKey, signedOut), 429);
+
+    await app.sql.query('DELETE FROM webchat.rate_limits');
+    const again = await post('/auth/login', network(1), { username: 'alice', authKey }, signedOut);
+    assert.equal(again.status, 200);
+    await app.sql.query("UPDATE webchat.rate_limits SET count = 50 WHERE key LIKE 'name:%'");
+    assert.equal(await signIn(network(2), 'alice', authKey), 429);
+    assert.equal(await signIn(network(2), 'alice', authKey, cookiesAfter(again, signedOut)), 200, 'the right password marked it');
+  });
+
+  test('a person signs out and in again in the same browser while strangers use up the name', async () => {
+    const signedIn = cookiesAfter(await post('/auth/login', network(1), { username: 'alice', authKey }));
+    assert.deepEqual(await statuses(range(50).map((i) => signIn(network(i), 'alice'))), [401]);
+    const signOut = await post('/auth/logout', network(51), {}, signedIn);
+    assert.equal(signOut.status, 204);
+    assert.equal((await post('/auth/logout', network(51), {}, signedIn)).status, 401, 'a second tab finds the session gone');
+    assert.equal(await signIn(network(51), 'alice', authKey), 429);
+    assert.equal(await signIn(network(51), 'alice', authKey, cookiesAfter(signOut, signedIn)), 200);
+  });
+
   test('right passwords for the key backup do not use up the name', async () => {
     assert.equal(await backup(network(1)), 403);
     await leaveOne('name');
