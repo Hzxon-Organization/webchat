@@ -3,16 +3,17 @@ import type { Sql } from '../sql.js';
 import { type GithubRepoGrant, type ProjectChangeRefusal, type ProjectRepoRow, type ProjectRow, type SharedChannelKey, one, sameIds, toProjectRepoDTO } from './rows.js';
 import type { Helpers } from './helpers.js';
 
-export function projectsQueries(sql: Sql, { insertWrappedKeys, projects, insertChannel, lockProject, projectChannels, withTheirAgents, canReplace, replaceKey, leaveChat }: Helpers) {
+export function projectsQueries(sql: Sql, { insertWrappedKeys, projects, insertChannel, lockLiveUsers, lockProject, projectChannels, withTheirAgents, canReplace, replaceKey, leaveChat }: Helpers) {
   return {
     createProject(
       name: string,
       createdBy: number,
       memberIds: number[],
       key: FirstChatKeyInput,
-    ): Promise<{ projectId: number; channelId: number }> {
+    ): Promise<{ projectId: number; channelId: number } | undefined> {
       const now = Date.now();
       return sql.transaction(async (tx) => {
+        if (!(await lockLiveUsers(tx, memberIds))) return undefined;
         const project = (await one(
           tx.query<{ id: number }>(
             'INSERT INTO webchat.projects (name, created_by, created_at) VALUES ($1, $2, $3) RETURNING id',
@@ -64,6 +65,7 @@ export function projectsQueries(sql: Sql, { insertWrappedKeys, projects, insertC
     ): Promise<true | ProjectChangeRefusal> {
       const now = Date.now();
       return sql.transaction(async (tx) => {
+        if (!(await lockLiveUsers(tx, userIds))) return 'stale';
         const { memberIds } = await lockProject(tx, projectId);
         if (!memberIds.includes(addedBy)) return 'stale';
         if (userIds.some((id) => memberIds.includes(id))) return 'already_member';

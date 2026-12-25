@@ -13,12 +13,13 @@ export function conversationsRoutes(router: Router, { db, push, config, sweepFil
     const me = currentUser(res);
     const otherId = positiveInt(req.body?.userId, 'userId');
     if (otherId === me.id || !(await db.getUser(otherId))) throw new HttpError(404, 'Person not found.');
-    let id = await db.findDirect(me.id, otherId);
+    let id: number | undefined = await db.findDirect(me.id, otherId);
     if (id === undefined) {
       const memberIds = [me.id, otherId];
       await requireKeys(memberIds);
       const key = await firstKey(req.body?.key, me.id, memberIds);
       id = await db.createConversation('direct', null, memberIds, { ...key, wrappedBy: me.id });
+      if (id === undefined) throw new HttpError(404, 'Person not found.');
     }
     res.json(await db.conversationFor(me.id, id));
   });
@@ -33,6 +34,7 @@ export function conversationsRoutes(router: Router, { db, push, config, sweepFil
     await requireKeys(allIds, () => false);
     const key = await firstKey(req.body?.key, me.id, allIds);
     const id = await db.createConversation('group', title, allIds, { ...key, wrappedBy: me.id });
+    if (id === undefined) throw new HttpError(404, 'Person not found.');
     res.status(201).json(await db.conversationFor(me.id, id));
   });
 

@@ -5,7 +5,7 @@ import { GITHUB_EVENTS_KEPT, GITHUB_SCHEDULED_AT, GRANT_TTL_MS, type GithubAccou
 const AHEAD = `webchat.land_line o WHERE lower(o.repo) = lower(l.repo) AND o.base = l.base AND (o.joined_at, o.pull_id) < (l.joined_at, l.pull_id)`;
 import type { Helpers } from './helpers.js';
 
-export function githubQueries(sql: Sql, _helpers: Helpers) {
+export function githubQueries(sql: Sql, { lockLiveUsers }: Helpers) {
   return {
 
     saveGithubGrants: (userId: number, grants: GithubRepoGrant[]) =>
@@ -73,6 +73,7 @@ export function githubQueries(sql: Sql, _helpers: Helpers) {
 
     saveGithubAccount(userId: number, account: { githubId: number; login: string; name: string | null; token: string }) {
       return sql.transaction(async (tx) => {
+        if (!(await lockLiveUsers(tx, [userId]))) return false;
         const previous = await one(
           tx.query<{ github_id: number }>('SELECT github_id FROM webchat.github_accounts WHERE user_id = $1', [userId]),
         );
@@ -87,6 +88,7 @@ export function githubQueries(sql: Sql, _helpers: Helpers) {
              pulls = NULL, fetched_at = NULL, polled_at = 0, error = NULL, revoked = false`,
           [userId, account.githubId, account.login, account.name, account.token, Date.now()],
         );
+        return true;
       });
     },
     githubAccount: (userId: number) =>

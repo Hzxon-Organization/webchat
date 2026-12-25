@@ -63,7 +63,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - A test of what the server did after a response awaits `backgroundDone` in `server/api/helpers.ts`, never a sleep: a push that lands later passes a test that nothing was pushed (D-005).
 - Put every table in the `webchat` schema, never `public` (D-006).
 - Every query must run on both PGlite and Postgres; PGlite takes one statement per query (D-006).
-- A test gets its database from `test/database.ts` and closes it, which drops it: a laptop's tests run on its Postgres and GitHub's on PGlite, so a query can pass on one and fail on the other (D-274).
+- A test gets its database from `test/database.ts` and closes it, which drops it: a laptop's tests run on its Postgres and GitHub's on PGlite, so a query can pass on one and fail on the other (D-274). A test of two transactions at once passes `freshDatabase` to `createTestApp`, since PGlite runs one at a time and would pass it without the lock (D-235).
 - Each migration runs once, in order, in a transaction under an advisory lock (D-010).
 - When two branches add a migration, the one that reaches main first keeps its number (D-010).
 - Raising a size in `LIMITS` may need a larger JSON body limit in `server/app.ts` (D-011).
@@ -99,7 +99,8 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - Invite pushes show even while the app is open; the server writes project invite text, since project names are not encrypted (D-031, D-043).
 - Everyone on a deployment sees every member's name and online status; sign-up needs `INVITE_CODE` (D-002).
 - `/api/pairings` needs no sign-in, so it holds only public keys, proofs and what the code seals; approving needs the owner's session (D-093).
-- Deleting an account deletes the agents it owns, in the same transaction (D-093). Approving a pairing locks the owner's row `FOR SHARE` first, or the deletion misses the new agent (D-088).
+- Deleting an account deletes the agents it owns, in the same transaction (D-093).
+- A write that puts an account in a chat or team, or gives it an agent or a GitHub token, calls `lockLiveUsers` before it locks a project or chat. `removeAccount` locks in the same order, so neither misses the other and they never deadlock (D-088).
 - A sign-in can add a session after its account is deleted, so whatever reads a session skips `deleted_at` (D-088).
 - A check-in names repositories, never a path; the sync fingerprint covers them (D-094).
 - A new chat takes the id its first key names, usable once and only by the person it was reserved for; a channel's id must be above #general's (D-111).
