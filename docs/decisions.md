@@ -427,14 +427,15 @@ secret makes everyone connect again.
 
 ### D-034: The server polls GitHub
 
-Status: Accepted 2026-11-01 in #1.
+Status: Accepted 2026-11-01 in #1. Changed in #753: reviews submitted as "Comment" become events.
 
 GitHub does not tell WebChat when a pull request changes, so the server asks with a GraphQL query
 and compares the answer with the last one. Pull requests that left the lists cost a second query,
 which finds out whether they were merged or closed. Polls of one account are at least a minute apart
 when open tabs ask, 10 seconds when the user presses refresh, and 55 seconds for scheduled runs.
 Review requests, reviews, comments from others, failed or fixed checks, conflicts, merges and closes
-become events; one poll pushes at most the three most important. Polls start from open tabs, from a
+become events, and a review submitted as "Comment" is a comment. One poll pushes at most the three
+most important, and reads the last ten comments of each kind. Polls start from open tabs, from a
 timer on a self-hosted server (`GITHUB_POLL_SECONDS`, 120 by default), and from any scheduler that
 calls `GET /api/github/poll` with `CRON_SECRET`.
 

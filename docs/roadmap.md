@@ -23,21 +23,6 @@ token. That route keeps nothing today; the server caches the answer for a minute
 Constraint: the server learns which pull request a viewer looked up. List that in docs/security.md
 and in D-020. Without a connected account, the link stays a plain link.
 
-### R-015: Catch comment-only reviews
-
-Status: Ready.
-
-Why: a review submitted as "Comment" moves neither `reviewDecision` nor the conversation comment
-count that `PULL_FIELDS` in `server/github.ts` reads, so the author hears nothing. Student teams
-leave this kind of review often. Not yet confirmed against GitHub.
-
-Scope: `PULL_FIELDS` already reads `latestReviews`, but only for `approvedBy`. Add
-`reviews(last: 1) { totalCount nodes { state author { login } } }` to the query, and report a `commented` event when the count grows and the newest review is by someone else. Also
-report a comment by someone else when two comments arrive between polls and the newest is the
-user's own (`comparePulls` only looks at the last commenter).
-
-Done when: a comment-only review on the fake GitHub becomes an event, and a test proves it.
-
 ### R-005: Photos and files
 
 Status: Ready. #236 and #238 merged on 2026-11-14. The Vercel path that blocked it is gone (D-171), so what is left is checking the list below on the owner's server.
