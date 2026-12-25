@@ -15,7 +15,7 @@ execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyo
 const [key, cert] = ['key.pem', 'cert.pem'].map((name) => fs.readFileSync(path.join(dir, name), 'utf8'));
 fs.rmSync(dir, { recursive: true });
 
-async function tlsPostgres(t: TestContext) {
+async function tlsPostgres(t: TestContext, listen: net.ListenOptions = { port: 0, host: '0.0.0.0' }) {
   const logins: string[] = [];
   const signIn = (socket: net.Socket, startup: string | Buffer) => {
     logins.push(`${socket instanceof tls.TLSSocket ? 'TLS' : 'plain'} ${/user\0(\w+)/.exec(startup.toString())?.[1]}`);
@@ -33,11 +33,13 @@ async function tlsPostgres(t: TestContext) {
       secure.once('data', (startup) => signIn(secure, startup));
     });
   });
-  await new Promise<void>((resolve) => server.listen(0, '0.0.0.0', resolve));
+  await new Promise<void>((resolve) => server.listen(listen, resolve));
   t.after(() => server.close());
+  // The address of a Unix socket is a string, without a port.
+  const { port = 5432 } = server.address() as AddressInfo;
   return async (host: string, query: string, caCert?: string) => {
     logins.length = 0;
-    const sql = connectPostgres({ connectionString: `postgres://chat:secret@${host}:${(server.address() as AddressInfo).port}/webchat${query}`, caCert });
+    const sql = connectPostgres({ connectionString: `postgres://chat:secret@${host}:${port}/webchat${query}`, caCert });
     const error = await sql.pool.connect().then((client) => client.release(true), (reason: NodeJS.ErrnoException) => reason);
     await sql.close();
     return { saw: [...logins], error: error?.code };
@@ -90,19 +92,56 @@ test('a URL without sslmode connects as before: plain on loopback, unverified el
   assert.deepEqual(await connect('0.0.0.0', ''), { saw: ['TLS chat'], error: undefined });
 });
 
+test('a host in the query gets the TLS of a host before the ?', async (t) => {
+  const connect = await tlsPostgres(t);
+  assert.deepEqual(await connect('127.0.0.1', '?host=0.0.0.0'), { saw: ['TLS chat'], error: undefined });
+  assert.deepEqual(await connect('127.0.0.1', '?host=0.0.0.0', cert), { saw: ['TLS chat'], error: undefined });
+  assert.deepEqual(await connect('127.0.0.1', '?host=127.0.0.1&host=0.0.0.0'), { saw: ['TLS chat'], error: undefined });
+  assert.deepEqual(await connect('127.0.0.1', '?host=0.0.0.0&sslmode=disable'), { saw: ['plain chat'], error: undefined });
+  assert.deepEqual(await connect('0.0.0.0', '?host=127.0.0.1'), { saw: ['plain chat'], error: undefined });
+});
+
+test('a Unix socket in the query stays plain', async (t) => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'webchat-sql-'));
+  t.after(() => fs.rmSync(folder, { recursive: true }));
+  const connect = await tlsPostgres(t, { path: path.join(folder, '.s.PGSQL.5432') });
+  assert.deepEqual(await connect('localhost', `?host=${folder}`), { saw: ['plain chat'], error: undefined });
+  assert.deepEqual(await connect('db', `?host=${folder}`, cert), { saw: ['plain chat'], error: undefined });
+});
+
+for (const ssl of ['no-verify', '0']) {
+  test(`ssl=${ssl} does not undo sslmode=verify-full`, async (t) => {
+    const connect = await tlsPostgres(t);
+    assert.deepEqual(await connect('0.0.0.0', `?sslmode=verify-full&ssl=${ssl}`), { saw: [], error: 'DEPTH_ZERO_SELF_SIGNED_CERT' });
+    assert.deepEqual(await connect('0.0.0.0', `?sslmode=verify-full&ssl=${ssl}`, cert), { saw: ['TLS chat'], error: undefined });
+  });
+}
+
+test('ssl without sslmode checks the certificate, unless it is no-verify or 0', async (t) => {
+  const connect = await tlsPostgres(t);
+  for (const ssl of ['true', '1', 'TRUE', 'verify-full']) {
+    assert.deepEqual(await connect('0.0.0.0', `?ssl=${ssl}`), { saw: [], error: 'DEPTH_ZERO_SELF_SIGNED_CERT' });
+    assert.deepEqual(await connect('0.0.0.0', `?ssl=${ssl}`, cert), { saw: ['TLS chat'], error: undefined });
+  }
+  assert.deepEqual(await connect('127.0.0.1', '?ssl=no-verify'), { saw: ['TLS chat'], error: undefined });
+  assert.deepEqual(await connect('0.0.0.0', '?ssl=0'), { saw: ['plain chat'], error: undefined });
+});
+
 test('only an unverified connection to another host logs a warning, without the password', async () => {
   const warnings = async (connectionString: string, caCert?: string) => {
     warned.resetCalls();
     await connectPostgres({ connectionString, caCert }).close();
     return warned.calls.map((call) => String(call.arguments[0]));
   };
-  for (const query of ['', '?sslmode=require', '?sslmode=disable']) {
-    const [warning, ...more] = await warnings(`postgres://chat:secret@db:5432/webchat${query}`);
+  for (const address of ['db:5432/webchat', 'db:5432/webchat?sslmode=require', 'db:5432/webchat?sslmode=disable', 'db:5432/webchat?ssl=no-verify', 'localhost:5432/webchat?host=db']) {
+    const [warning, ...more] = await warnings(`postgres://chat:secret@${address}`);
     assert.match(warning ?? '', /db:5432.*not verified/);
     assert.doesNotMatch(warning!, /secret/);
     assert.deepEqual(more, []);
   }
   assert.deepEqual(await warnings('postgres://chat:secret@db:5432/webchat?sslmode=verify-full'), []);
   assert.deepEqual(await warnings('postgres://chat:secret@db:5432/webchat', 'a CA'), []);
+  assert.deepEqual(await warnings('postgres://chat:secret@db:5432/webchat?ssl=true'), []);
   assert.deepEqual(await warnings('postgres://chat:secret@localhost:5432/webchat'), []);
+  assert.deepEqual(await warnings('postgres://chat:secret@localhost:5432/webchat?host=/var/run/postgresql'), []);
 });

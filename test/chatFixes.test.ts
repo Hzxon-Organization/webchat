@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { registerHooks } from 'node:module';
+import { afterEach, describe, test } from 'node:test';
 import { createIdentity, decryptContent, encryptFile, importChatKey, newChatKeyBytes, newKeyId, newPairingCode, pairingProof, sealReplaces } from '../shared/e2ee.ts';
 import type { EnvelopeDTO } from '../shared/types.ts';
 
@@ -27,9 +28,16 @@ Object.assign(globalThis, {
   IDBKeyRange: { upperBound: noop, lowerBound: noop, bound: noop },
 });
 delete (globalThis as { BroadcastChannel?: unknown }).BroadcastChannel;
+registerHooks({
+  load(url, context, next) {
+    const loaded = next(url, context);
+    return url.endsWith('/client/src/push.ts') ? { ...loaded, source: `import.meta.env = {};${loaded.source}` } : loaded;
+  },
+});
 
-const [clientCore, clientApi, clientKeyring, clientFiles, clientStore, clientAgent, clientMembers] = ['../client/src/chat/core.ts', '../client/src/api.ts', '../client/src/e2ee/keyring.ts', '../client/src/files.ts', '../client/src/store.ts', '../client/src/chat/agent.ts', '../client/src/chat/members.ts'];
-const { handedOver, handOver, loadChat, loadOlder, loadSteps, markRead, onIncoming, openDocs, retryMessage, seen, sendContent, sendFile, sessionExpired, shouldAlert } = await import(clientCore);
+const [clientPush, clientCore, clientApi, clientKeyring, clientFiles, clientStore, clientAgent, clientMembers] = ['../client/src/push.ts', '../client/src/chat/core.ts', '../client/src/api.ts', '../client/src/e2ee/keyring.ts', '../client/src/files.ts', '../client/src/store.ts', '../client/src/chat/agent.ts', '../client/src/chat/members.ts'];
+const { handedOver, handOver, loadChat, loadOlder, loadSteps, markRead, onIncoming, openDocs, retryMessage, seen, sendContent, sendFile, sessionExpired, shouldAlert, signOut, startChat } = await import(clientCore);
+const { disablePushHere } = await import(clientPush);
 const { api } = await import(clientApi);
 const { keyring } = await import(clientKeyring);
 const { openFile, RefusedFileError } = await import(clientFiles);
@@ -321,6 +329,57 @@ describe('Sending on the page, in client/src/chat/core.ts', () => {
     finish();
     await sending;
     assert.deepEqual([...rows.keys()].filter((key) => key.startsWith('unsent:')), []);
+  });
+});
+
+describe('Signing out, in client/src/chat/core.ts (D-072)', () => {
+  const endpoint = 'https://push.test/this-device';
+  const subscribed = { getSubscription: async () => ({ endpoint }) };
+  let calls: string[] = [];
+  afterEach(() => Reflect.deleteProperty(navigator, 'serviceWorker'));
+
+  async function signOutWith(pushManager: object | undefined, ready?: Promise<never>, unsubscribed = 204) {
+    const registration = { pushManager };
+    const serviceWorker = { register: async () => registration, getRegistration: async () => registration, ready: ready ?? registration };
+    Object.assign(navigator, { sendBeacon: noop, serviceWorker });
+    globalThis.fetch = async (url, init) => {
+      if (String(url).startsWith('/api/bootstrap')) return Response.json({ me: person(1) });
+      calls.push(`${url} ${init?.body ?? ''}`.trim());
+      return new Response(null, { status: String(url).endsWith('unsubscribe') ? unsubscribed : 204 });
+    };
+    calls = [];
+    rows.set('chat:1:k1', 'a key');
+    await startChat(() => calls.push('the sign-in form'));
+    await Promise.race([signOut(), new Promise((_, reject) => setTimeout(reject, 1000, new Error('signing out still waits')))]);
+    assert.deepEqual([...rows.keys()], []);
+  }
+
+  test('a browser without push signs out, and has no push to turn off', async () => {
+    await signOutWith(undefined);
+    await disablePushHere();
+    assert.deepEqual(calls, ['/api/auth/logout', 'the sign-in form']);
+  });
+
+  test("with push, the server drops this device's subscription while the session still lives", async () => {
+    await signOutWith(subscribed);
+    assert.deepEqual(calls, [`/api/push/unsubscribe {"endpoint":"${endpoint}"}`, '/api/auth/logout', 'the sign-in form']);
+  });
+
+  test('push that refuses or fails holds nothing up', async () => {
+    const refuse = () => {
+      throw new Error('Push is off.');
+    };
+    await signOutWith({ getSubscription: refuse });
+    assert.deepEqual(calls, ['/api/auth/logout', 'the sign-in form']);
+    await signOutWith({ getSubscription: async () => refuse() });
+    assert.deepEqual(calls, ['/api/auth/logout', 'the sign-in form']);
+    await signOutWith(subscribed, undefined, 503);
+    assert.deepEqual(calls.slice(1), ['/api/auth/logout', 'the sign-in form']);
+  });
+
+  test('a first service worker that is still installing holds nothing up', async () => {
+    await signOutWith({ getSubscription: async () => null }, new Promise<never>(noop));
+    assert.deepEqual(calls, ['/api/auth/logout', 'the sign-in form']);
   });
 });
 

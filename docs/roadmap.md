@@ -362,39 +362,6 @@ Scope: `end` also stops a start that is under way, as `opening` in `agent/acp.ts
 Done when a test with a `codex` that never answers shows that ending its session during the start
 ends the turn at once and leaves no process, and that another session's start goes on.
 
-### K-175: `npm test` can leave a file's last tests out of its report
-
-Status: Idea. Found on 2026-12-25 in a CI run of #726, whose report stopped inside `test/panes.test.ts` and counted two tests fewer. Reproduced outside WebChat on Node 26.15.0.
-
-Why: `npm test` passes `--test-force-exit`, which can end a file's process before the report of its
-last tests is out. A failing test still fails the run, but the report may not name it, so whoever
-reads CI cannot tell what broke. In a file of 400 passing tests and a failing last one, 12 of 60
-runs lost the end of the report and the failing test's name. Without the flag, none of 60 did.
-
-Scope: `npm test` and the Electron run in `ci.yml`. Both need what the flag does, since a test that
-leaves something open never ends without it.
-
-Done when 60 runs of such a file, started as `npm test` starts one, all name the failing test, and
-the suite still ends on its own.
-
-### K-176: `host` and `ssl` in the query of `DATABASE_URL` get around the TLS choice
-
-Status: Idea. Found on 2026-12-25 while fixing K-141 in #740, with the real server on a local Postgres that has TLS on.
-
-Why: `connectPostgres` in `server/sql.ts` picks TLS from the host before the `?`, but node-postgres
-connects to a `host` in the query instead. `postgres://localhost/webchat?host=db.example.com` sends
-everything to that host in plain text, with no warning. An `ssl` in the query also replaces what
-`connectPostgres` chose. `?sslmode=verify-full&ssl=no-verify` checks no certificate and logs
-nothing, and `?ssl=true` checks it while the log says it does not. The owner's server names a Unix
-socket in `host`, which is right to stay plain.
-
-Scope: choose from the host that node-postgres connects to, and count a Unix socket as local. Let an
-`sslmode` win over `ssl`, as node-postgres does. The first makes a URL without `sslmode` use TLS
-where it does not today, which is the owner's call.
-
-Done when a test shows that a remote `host` in the query gets the same TLS and warning as one before
-the `?`, that `ssl` cannot undo `verify-full`, and that a Unix socket still connects.
-
 ### K-177: A toast cuts a refusal's reason after one line
 
 Status: Idea. Found on 2026-12-25 in the browser check of K-134 (#729).
@@ -659,6 +626,25 @@ Scope: find where it waits, then fix that one.
 Done when the cause is written down with a failing run, and the test passes 200 times in a row while
 the rest of the suite runs beside it.
 
+### K-223: Four other TLS parameters in `DATABASE_URL` still replace the TLS choice
+
+Status: Idea. Found on 2026-12-25 while fixing K-176 in #791, on a local Postgres that has TLS on.
+
+Why: node-postgres builds its own TLS settings when the query holds `sslrootcert`, `sslcert`, `sslkey`
+or `sslnegotiation=direct`, and drops what `connectPostgres` in `server/sql.ts` chose. It still checks
+the certificate and the host name, but the log and the settings no longer hold:
+
+- `?sslrootcert=<file>` checks the certificate and `?sslnegotiation=direct` asks for one that a public
+  CA signed, while the log says that nothing is verified.
+- `?sslmode=disable&sslrootcert=<file>` still uses TLS.
+- `?sslmode=verify-full&sslnegotiation=direct` ignores `DATABASE_CA_CERT`, so it refuses a server that
+  `?sslmode=verify-full` accepts, with `DEPTH_ZERO_SELF_SIGNED_CERT`.
+
+Scope: `connectPostgres`. Honor the four, or refuse them at the start with a message that names
+`sslmode` and `DATABASE_CA_CERT`.
+
+Done when a test shows that none of the four makes the log wrong or drops `DATABASE_CA_CERT`.
+
 ### K-233: A GitHub sign-in just before a deletion leaves WebChat authorized on GitHub
 
 Status: Idea. Found on 2026-12-25 while fixing K-196 (#795), on a local server with a stand-in for
@@ -745,8 +731,7 @@ where this app takes 0.47 s, and 1.32 s after one in turns with other apps, wher
 the agent's own Node it would hold about 117 MB against the old app's 173 MB. Only the size is far
 under half. The page also needs work there. WebKit keeps the keys a page stores under a master key
 from the Keychain, and in a rebuilt shell the page's unlock hung there until the shell handed WebKit
-a key of its own. A service worker's registration has no `pushManager`, which the page calls when a
-session has ended.
+a key of its own.
 
 Also measured on 2026-12-11, with no agent, where the app held 146 MB: with Chromium's
 `--in-process-gpu` it held 134 MB, and with its network service inside the main process

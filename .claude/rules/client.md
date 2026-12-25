@@ -140,6 +140,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - A 2xx with an unparseable body is a failed request in `request` (D-056).
 - A chat's sends go through `keyedQueue`; a failed send does not block the ones behind it (D-075).
 - A 401 on a check-in or first load ends the browser's push subscription (D-072).
+- Signing out and ending a session read the push subscription only through `subscriptionHere` in `push.ts`: a sign-out never waits for a service worker, and no missing or failing push stops it (D-072).
 - Every change the page makes to its chats or projects must go through the counted store actions, or a late check-in answer undoes it (D-069).
 - `request` aborts when the answer has not started after 60 seconds (D-077).
 - An id that is text goes into an address in `api.ts` through `encodeURIComponent`: one from a sealed message can hold `../`, which `fetch` resolves into another request (K-144).
