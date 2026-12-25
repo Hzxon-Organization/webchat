@@ -2,7 +2,7 @@ import { useId, useRef, useState, type KeyboardEvent, type MouseEvent, type Reac
 import type { ProjectDTO } from '../../../shared/types';
 import { codeTitle, sessionCodes, short, THREAD_STATE, threadProject, useAgentThreads } from '../agents';
 import type { Route } from '../route';
-import { activeAtOf, generalOf, store, unreadOf, useAppState, type Start } from '../store';
+import { activeAtOf, generalOf, loudUnreadOf, store, useAppState, type Start } from '../store';
 import { offered } from '../tabs';
 import { useModal } from '../ui/Dialog';
 import { BackIcon, BoardIcon, BotIcon, HashIcon, PlusIcon, PullRequestIcon } from './icons';
@@ -12,7 +12,6 @@ import tabStyles from './Tabs.module.css';
 
 export type Open = 'tab' | 'view' | 'here';
 
-/** A pick with `start` opens the Ask your agent form, which sends `send` once it can. */
 export interface Picked {
   route: Route;
   start?: Start;
@@ -64,7 +63,7 @@ export function Launcher({ tabKeys, onOpen, onClose }: { tabKeys: Array<string |
     const general = generalOf(store.get(), project.id);
     if (!general) return [];
     const key = `team:${project.id}`;
-    const unread = unreadOf(conversations, project.id);
+    const unread = loudUnreadOf(conversations, project.id);
     const where = `#${general.title}`;
     return [
       {

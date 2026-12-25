@@ -13,12 +13,12 @@ import {
   chatTitle,
   generalOf,
   loudUnread,
+  loudUnreadOf,
   otherMemberId,
   PICKED_KEY,
   rememberedProject,
   senderName,
   store,
-  unreadOf,
   useAppState,
   type SidebarTab,
   type State,
@@ -365,7 +365,6 @@ function ChatRow({ conversation }: { conversation: ChatConversation }) {
             {mine && last && <Ticks state={receiptState(conversation, last.id, meId)} />}
             {last ? `${prefix}${previewText(last)}` : 'No messages yet'}
           </span>
-          {/* The urgent tag takes the count's place, as the design draws it. */}
           {urgent ? <span className="urgent-chip">URGENT</span> : <UnreadMark unread={conversation.unread} muted={conversation.muted} />}
         </span>
       </span>
@@ -400,7 +399,6 @@ function ProjectSide(props: SideProps) {
     try {
       localStorage.setItem(PICKED_KEY, String(id));
     } catch {
-      // A private window shows the first project on the next load.
     }
     const general = generalOf(store.get(), id);
     if (general) void openConversation(general.id);
@@ -447,9 +445,9 @@ function ProjectSide(props: SideProps) {
                 key={p.id}
                 icon={<ProjectTile project={p} size={26} />}
                 label={p.name}
-                description={`${p.memberIds.length} ${p.memberIds.length === 1 ? 'member' : 'members'}${unreadOf(conversations, p.id) ? ` · ${unreadOf(conversations, p.id)} new` : ''}`}
+                description={`${p.memberIds.length} ${p.memberIds.length === 1 ? 'member' : 'members'}${loudUnreadOf(conversations, p.id) ? ` · ${loudUnreadOf(conversations, p.id)} new` : ''}`}
                 end={
-                  p.id === project.id ? <CheckMark /> : unreadOf(conversations, p.id) > 0 && <span className="side-dot" aria-label="Unread" role="img" />
+                  p.id === project.id ? <CheckMark /> : loudUnreadOf(conversations, p.id) > 0 && <span className="side-dot" aria-label="Unread" role="img" />
                 }
                 onClick={(event) => pickInTabs(teamRoute(p.id), event) || pick(p.id)}
               />
@@ -742,7 +740,6 @@ function AlertSetupBanner({ onOpen }: { onOpen: () => void }) {
             try {
               localStorage.setItem(CLOSED_WARNING_KEY, text);
             } catch {
-              // A private window shows it again on the next load; the account's dot stays either way.
             }
           }}
         >

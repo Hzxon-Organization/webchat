@@ -15,7 +15,6 @@ execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyo
 const [key, cert] = ['key.pem', 'cert.pem'].map((name) => fs.readFileSync(path.join(dir, name), 'utf8'));
 fs.rmSync(dir, { recursive: true });
 
-/** A Postgres on this machine that lets anyone sign in, with a self-signed certificate for 0.0.0.0. */
 async function tlsPostgres(t: TestContext) {
   const logins: string[] = [];
   const signIn = (socket: net.Socket, startup: string | Buffer) => {
@@ -36,7 +35,6 @@ async function tlsPostgres(t: TestContext) {
   });
   await new Promise<void>((resolve) => server.listen(0, '0.0.0.0', resolve));
   t.after(() => server.close());
-  /** What the server saw of one connection, and the code of the error that ended it. */
   return async (host: string, query: string, caCert?: string) => {
     logins.length = 0;
     const sql = connectPostgres({ connectionString: `postgres://chat:secret@${host}:${(server.address() as AddressInfo).port}/webchat${query}`, caCert });

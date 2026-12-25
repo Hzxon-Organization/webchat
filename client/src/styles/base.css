@@ -242,8 +242,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* A thin rounded thumb with no track, as macOS draws its overlay scroll bars. Firefox, which has no
-   ::-webkit-scrollbar, gets the thin standard bar; Chromium ignores these pseudo-elements once
+/* Firefox has no ::-webkit-scrollbar. Chromium ignores these pseudo-elements once
    scrollbar-width is set, so only Firefox sets it. */
 ::-webkit-scrollbar {
   width: 10px;

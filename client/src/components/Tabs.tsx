@@ -3,7 +3,7 @@ import { codeTitle, sessionCodes, THREAD_STATE, useAgentThreads } from '../agent
 import { openConversation } from '../chat';
 import { formatRoute, parseRoute, routeOf, type Route } from '../route';
 import { desktopApp } from '../push';
-import { actions, generalOf, store, unreadOf, useAppState } from '../store';
+import { actions, generalOf, loudUnreadOf, store, useAppState } from '../store';
 import { follow, newTab, step, tabKey, type Tab } from '../tabs';
 import { IconButton } from '../ui/IconButton';
 import { Menu, MenuItem } from '../ui/Menu';
@@ -12,7 +12,6 @@ import { ProjectTile } from './Avatar';
 import { Launcher, type Open, type Picked } from './Launcher';
 import styles from './Tabs.module.css';
 
-/** Opens the view a route names, or the landing pane when it names nothing this user can see. */
 export function showRoute(route: Route | null) {
   const s = store.get();
   if (route?.kind === 'chat' && s.conversations[route.id]) void openConversation(route.id);
@@ -35,7 +34,6 @@ const subscribe = (listener: () => void) => {
 };
 const keyOf = (route: Route) => tabKey(store.get(), route);
 const savedKey = () => `webchat.tabs.${store.get().me?.id}`;
-/** The index of the tab the page shows, or -1. */
 const openIndex = () => {
   const key = tabKey(store.get(), routeOf(store.get()));
   return key ? tabs.findIndex((t) => keyOf(t.route) === key) : -1;
@@ -46,21 +44,15 @@ function setTabs(next: Tab[]) {
   try {
     localStorage.setItem(savedKey(), JSON.stringify({ routes: tabs.map((t) => formatRoute(t.route)), open: openIndex() }));
   } catch {
-    // A private window starts with no tabs.
   }
   for (const listener of listeners) listener();
 }
 
-/**
- * Keeps the tabs in step with the view the page shows, and brings back the account's tabs, and the
- * one that was open, after a restart (R-113). Mounted once the data has loaded, as followHash is.
- */
 export function followTabs() {
   let saved: { routes?: string[]; open?: number } = {};
   try {
     saved = JSON.parse(localStorage.getItem(savedKey()) ?? '{}');
   } catch {
-    // Tabs that cannot be read start over.
   }
   tabs = (saved.routes ?? []).flatMap((hash) => {
     const route = parseRoute(hash);
@@ -72,7 +64,6 @@ export function followTabs() {
   const update = () => {
     const route = routeOf(store.get());
     if (last && formatRoute(route) === formatRoute(last)) return;
-    // A tab whose team was left or deleted goes.
     const kept = tabs.filter((t) => keyOf(t.route));
     const lastKey = last && keyOf(last);
     const from = lastKey ? kept.findIndex((t) => keyOf(t.route) === lastKey) : -1;
@@ -84,7 +75,6 @@ export function followTabs() {
   return () => void unsubscribe();
 }
 
-/** Shows the tab of the route's team or session, as that tab left it; with `add`, opens one when none has it. Says whether a tab shows it. */
 function toTab(route: Route | null, add: boolean, view = false) {
   if (!route) return false;
   const tab = tabs.find((t) => keyOf(t.route) === keyOf(route));
@@ -94,16 +84,11 @@ function toTab(route: Route | null, add: boolean, view = false) {
   return true;
 }
 
-/** A team's tab opens on its #general. */
 export const teamRoute = (projectId: number): Route | null => {
   const general = generalOf(store.get(), projectId);
   return general ? { kind: 'chat', id: general.id } : null;
 };
 
-/**
- * In the desktop app a team or a session picked from a list goes to its tab, as that tab left it, and
- * with Cmd-click, or Ctrl-click off macOS, to a new tab when none has it. Says whether a tab took it.
- */
 export const pickInTabs = (route: Route | null, event: { metaKey: boolean; ctrlKey: boolean }) =>
   desktopApp && toTab(route, event.metaKey || event.ctrlKey);
 
@@ -140,7 +125,6 @@ function openFrom({ route, start, send }: Picked, open: Open) {
   if (start) actions.startSession(start, send);
 }
 
-/** Back and Forward walk the open tab's own history, and the page's when no tab is open. */
 export function goInTab(by: -1 | 1) {
   const at = openIndex();
   if (at < 0) return by < 0 ? history.back() : history.forward();
@@ -150,7 +134,6 @@ export function goInTab(by: -1 | 1) {
   showRoute(moved.route);
 }
 
-// The page's own history, for when no tab is open; ChatLayout's followHash writes it.
 const onHistory = (change: () => void) => {
   navigation.addEventListener('currententrychange', change);
   return () => navigation.removeEventListener('currententrychange', change);
@@ -167,7 +150,6 @@ export function useCanGo() {
 
 const DOTS = { warn: styles.warn, danger: styles.danger, ok: styles.ok } as Record<string, string | undefined>;
 
-/** The desktop app's tabs and their keys: Cmd+T, Cmd+W, Shift+Cmd+T, Cmd+1 to Cmd+9 and Ctrl+Tab (R-113, R-115). */
 export function TabStrip() {
   const list = useSyncExternalStore(subscribe, () => tabs);
   const open = useAppState((s) => tabKey(s, routeOf(s)));
@@ -193,7 +175,6 @@ export function TabStrip() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      // A picker that takes Cmd+1 to Cmd+9 for itself has said so.
       if (event.defaultPrevented || event.altKey) return;
       const at = openIndex();
       const key = event.key.toLowerCase();
@@ -226,7 +207,7 @@ export function TabStrip() {
     const project = projects[Number(key.slice('team:'.length))]!;
     const view =
       route.kind === 'chat' ? `#${conversations[route.id]?.title ?? 'channel'}` : route.kind === 'doc' ? docs[route.id]?.name : route.kind === 'board' ? 'Board' : 'Pull requests';
-    const unread = unreadOf(conversations, project.id) > 0;
+    const unread = loudUnreadOf(conversations, project.id) > 0;
     return { project, name: project.name, view, dot: unread ? styles.accent : undefined, state: unread ? 'New messages' : undefined };
   };
 
@@ -256,7 +237,6 @@ export function TabStrip() {
                 className={styles.pick}
                 title={[name, view, said].filter(Boolean).join(' · ')}
                 onClick={() => showRoute(tab.route)}
-                // The middle button closes a tab, as in a browser.
                 onAuxClick={(event) => event.button === 1 && close(at)}
               >
                 <span className={styles.icon}>

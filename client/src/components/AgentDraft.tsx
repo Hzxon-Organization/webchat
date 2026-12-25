@@ -184,7 +184,6 @@ export function AgentDraft({
       <strong className={marked(current?.title !== draft.title)}>
         {change ? `${change.card}: ${draft.title}` : draft.title}
       </strong>
-      {/* The owner decides from the agent's words above; the text is for the run that builds it (R-111). */}
       <Collapsible trigger={change ? 'The new text, with its changes marked' : 'The text'} defaultIsOpen={inForm}>
         {draft.status && <p className={marked(current?.status !== draft.status)}>Status: {draft.status}.</p>}
         <Markdown text={body} />
@@ -198,7 +197,6 @@ export function AgentDraft({
         )}
       </Collapsible>
       <CheckSummary verdict={draft.verdict} read={draft.checked} />
-      {/* Nothing is blocked: the owner weighs what the check found (R-041). */}
       {!added && related.length > 0 && (
         <ul className="agents-related">
           {related.map((r) => (

@@ -3,6 +3,7 @@ import { afterEach, before, describe, test } from 'node:test';
 import { keyedQueue } from '../client/src/queue.ts';
 
 // The client module opens a BroadcastChannel when it loads. Node has that global too, and an open
+// channel would keep this process alive after the tests.
 delete (globalThis as { BroadcastChannel?: unknown }).BroadcastChannel;
 
 const clientApi = '../client/src/api.ts';

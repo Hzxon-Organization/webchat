@@ -1,4 +1,3 @@
-/* The desktop app's tabs (R-113) sit on the title bar's tone; the open one is raised, as the rail's current place is. */
 @layer app {
   .strip {
     display: flex;
@@ -75,7 +74,6 @@
     font-weight: 400;
   }
 
-  /* Only the open tab, and one under the pointer or the keyboard, shows its close button, so the others keep their room for a name. */
   .close {
     display: none;
     flex: none;

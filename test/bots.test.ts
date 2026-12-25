@@ -560,13 +560,11 @@ test('Plugin sets AGENT_LEVEL.bots with any usable harness, enforces talk-only f
       return (await alice.owner.sync()).filter((m) => m.conversationId === direct && m.senderId === plugin.client!.id);
     };
 
-    // Link only Codex (non-talk): AGENT_LEVEL.bots must still be set.
     await alice.owner.send(direct, { text: 'Link Codex', setup: { sentAt: Date.now(), choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Codex'] } } });
     await syncPlugin();
     await alice.owner.sync();
     assert.equal(plugin.client!.protocol & AGENT_LEVEL.bots, AGENT_LEVEL.bots, 'AGENT_LEVEL.bots is set with only Codex linked');
 
-    // Owner-only bot with no harness specified falls back to Codex when no talk harness is linked.
     const soloId = '1'.repeat(16);
     const soloBot: BotDTO = { id: soloId, name: 'Solo', face: 0, job: 'Helper', tone: 'plain', persona: '', channels: [] };
     await sendBot({ kind: 'save', bot: soloBot });
@@ -583,12 +581,10 @@ test('Plugin sets AGENT_LEVEL.bots with any usable harness, enforces talk-only f
     assert.equal(existsSync(soloRun.turn.cwd), false, 'scratch folder removed afterward');
     assert.ok(ended.some((e) => e.harness === 'Codex' && e.session === soloRun.turn.session), 'session closed afterward');
 
-    // Link all three harnesses and verify team vs owner-only enforcement.
     await alice.owner.send(direct, { text: 'Setup', setup: { sentAt: Date.now(), choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Claude Code', 'Codex', 'Antigravity'] } } });
     await syncPlugin();
     await alice.owner.sync();
 
-    // Team bot configured with Codex (non-talk) is refused.
     const badTeamId = '2'.repeat(16);
     const badTeam: BotDTO = { id: badTeamId, name: 'BadTeam', face: 1, job: 'Team', tone: 'plain', persona: '', team, channels: [general], harness: 'Codex', model: 'gpt-5.5-codex', effort: 'high' };
     await sendBot({ kind: 'save', bot: badTeam });
@@ -596,7 +592,6 @@ test('Plugin sets AGENT_LEVEL.bots with any usable harness, enforces talk-only f
     assert.equal(refused.content!.bot?.kind === 'said' && refused.content!.bot.failed, true);
     assert.match(refused.content!.text, /Codex cannot run a talk-only turn/);
 
-    // Team bot on Claude Code forwards model and effort on talk: true.
     const goodTeamId = '3'.repeat(16);
     const goodTeam: BotDTO = { id: goodTeamId, name: 'GoodTeam', face: 2, job: 'Team', tone: 'plain', persona: '', team, channels: [general], harness: 'Claude Code', model: 'claude-opus-5-5', effort: 'high' };
     await sendBot({ kind: 'save', bot: goodTeam });
@@ -609,7 +604,6 @@ test('Plugin sets AGENT_LEVEL.bots with any usable harness, enforces talk-only f
     assert.equal(teamRun.turn.effort, 'high');
     assert.equal(existsSync(teamRun.turn.cwd), false);
 
-    // Teammate turn on explicit Claude Code still enforces D-182 (subscription vs API key and noTalk).
     const talkTurn = (plugin as unknown as { talkTurn(job: object): Promise<Record<string, unknown>> }).talkTurn.bind(plugin);
     await assert.rejects(talkTurn({ input: 'Hi', schema: {}, project: team, teammate: true, harness: 'Claude Code', model: 'claude-opus-5-5', effort: 'high', talkOnly: true }), /subscription login/);
     claudeSubscription = false;
@@ -623,14 +617,12 @@ test('Plugin sets AGENT_LEVEL.bots with any usable harness, enforces talk-only f
     await syncPlugin();
     await alice.owner.sync();
 
-    // Owner-only bot on Claude Code runs talk: true with explicit model and effort.
     const claudeSoloId = '4'.repeat(16);
     const claudeSolo: BotDTO = { id: claudeSoloId, name: 'ClaudeSolo', face: 3, job: 'Coach', tone: 'plain', persona: '', channels: [], harness: 'Claude Code', model: 'claude-haiku-5-5', effort: 'low' };
     await sendBot({ kind: 'save', bot: claudeSolo });
     assert.equal((await sendBot({ kind: 'say', bot: claudeSoloId }, 'Coach me')).at(-1)!.content!.text, 'claude:claude-haiku-5-5:low');
     assert.equal(ran.at(-1)!.turn.talk, true);
 
-    // Owner-only bot on Antigravity runs own: true, mode: 'plan', no permit, and triggers tellModels() when models update.
     const acpSoloId = '5'.repeat(16);
     const acpSolo: BotDTO = { id: acpSoloId, name: 'AcpSolo', face: 4, job: 'Notes', tone: 'plain', persona: '', channels: [], harness: 'Antigravity', model: 'gemini-5', effort: 'low' };
     await sendBot({ kind: 'save', bot: acpSolo });
@@ -653,7 +645,6 @@ test('Plugin sets AGENT_LEVEL.bots with any usable harness, enforces talk-only f
     }
     assert.deepEqual(refreshed!.content!.setupState!.harnesses?.find((h) => h.name === 'Antigravity')?.models, ['gemini-5', 'gemini-6']);
 
-    // Unlink everything: AGENT_LEVEL.bots turns off.
     await alice.owner.send(direct, { text: 'Unlink', setup: { sentAt: Date.now(), choice: { claudeMd: false, skills: [], noAttribution: false, linked: [] } } });
     await syncPlugin();
     assert.equal(plugin.client!.protocol & AGENT_LEVEL.bots, 0, 'AGENT_LEVEL.bots clears when no harness is usable');

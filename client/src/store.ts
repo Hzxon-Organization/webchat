@@ -420,11 +420,9 @@ export const actions = {
   setAgentsOpen: (open: boolean, agentThread: string | null = null) =>
     store.set((s) => (open ? show(s, { agentsOpen: true, agentThread, agentBrief: null, agentStart: null }) : { ...s, agentsOpen: false })),
 
-  /** The focused pane's session is the open one, so everything that reads `agentThread` follows the focus (R-127). */
   showGrid: (grid: Grid) =>
     store.set((s) => show(s, { agentsOpen: true, agentGrid: grid, agentThread: grid.panes[grid.focus] || null, agentBrief: null, agentStart: null })),
 
-  /** The open session takes the first pane and the grid's other sessions the next ones. */
   setPanes: (count: 1 | 2 | 4) => {
     const { agentGrid: grid, agentThread: open } = store.get();
     if (count === 1) {
@@ -435,7 +433,6 @@ export const actions = {
     actions.showGrid({ id: grid?.id ?? Date.now().toString(36), panes, focus: 0 });
   },
 
-  /** Opens a session alone, or in a grid focuses the pane that shows it or opens it in the focused pane. */
   openSession: (root: string) => {
     const grid = store.get().agentGrid;
     const at = grid?.panes.indexOf(root) ?? -1;
@@ -517,8 +514,7 @@ export function senderName(users: State['users'], senderId: number | null, fallb
 
 export const loudUnread = (c: Pick<ChatConversation, 'muted' | 'unread'>) => (c.muted ? 0 : c.unread);
 
-/** The loud unread messages in a team's channels. */
-export const unreadOf = (conversations: State['conversations'], projectId: number) =>
+export const loudUnreadOf = (conversations: State['conversations'], projectId: number) =>
   Object.values(conversations).reduce((n, c) => (c.projectId === projectId ? n + loudUnread(c) : n), 0);
 
 export const activeAtOf = (conversations: State['conversations'], projectId: number) =>

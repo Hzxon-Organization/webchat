@@ -38,7 +38,7 @@ const isStandalone =
   window.matchMedia('(display-mode: standalone)').matches ||
   (navigator as Navigator & { standalone?: boolean }).standalone === true;
 export const oldIos = (iosVersion(navigator.userAgent) ?? Infinity) < 16.4;
-/** Electron has no Web Push service, so the desktop app never subscribes: the page notifies while it runs. */
+/** Electron has no Web Push service. */
 export const desktopApp = window.webchatDesktop !== undefined;
 
 let registration: Promise<ServiceWorkerRegistration | null> | undefined;

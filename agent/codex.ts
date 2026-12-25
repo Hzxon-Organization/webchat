@@ -22,7 +22,7 @@ type Schema = { type?: string; properties?: Record<string, Schema>; required?: s
 
 /**
  * The schema as OpenAI's strict structured output takes it: every property required, the optional
- * ones nullable, and no others. The answer's nulls are dropped again when it is read.
+ * ones nullable, and no others.
  */
 function strictSchema(schema: Schema): object {
   if (schema.type === 'array' && schema.items) return { ...schema, items: strictSchema(schema.items) };
@@ -55,7 +55,6 @@ function inlineKeys(value: string) {
 export function mcpServerNames(config: string) {
   const names = new Set<string>();
   let table: string[] = [];
-  // A multi-line string is a value, and a line of it could read as a header.
   for (const raw of config.replace(/"""[\s\S]*?"""|'''[\s\S]*?'''/g, '""').split('\n')) {
     const line = raw.replace(/("(?:[^"\\]|\\.)*"|'[^']*')|#.*/g, (_, quoted?: string) => quoted ?? '');
     const header = TOML_HEADER.exec(line);
@@ -69,10 +68,8 @@ export function mcpServerNames(config: string) {
 }
 
 /**
- * The server's arguments. The owner's hooks and MCP servers stay off, as for Claude Code (D-115):
  * `-c` overrides merge into the owner's config and never replace it, so each server is turned off by
- * name. Their execpolicy `.rules` cannot be turned off from app-server and keep applying, which the
- * owner accepted.
+ * name. The owner's execpolicy `.rules` cannot be turned off from app-server and keep applying.
  */
 export const codexArgs = (servers: string[]) => [
   'app-server',
@@ -298,7 +295,6 @@ export function codexHarness(program: string, dataDir: string, startMs = 60_000)
       let text = '';
       let final = false;
       let writing = { item: '', text: '' };
-      // A turn's end that came before turn/start's answer named the turn.
       let early: Completed | undefined;
       const open = new Map<string, SessionEventDTO>();
       let doing: string | undefined;

@@ -38,7 +38,6 @@ export const ACP_AGENTS: readonly AcpAgent[] = [
     },
     // It loads the working folder's own MCP servers, even ones written mid-session, and runs them outside its sandbox.
     refuseFiles: ['.agents/mcp_config.json'],
-    // `agy acp --help` 1.5.22: "Add a directory to the workspace (repeatable)".
     addDir: '--add-dir',
     // agy 1.6.2 sends each call of it as `elicitation/create` to a client that offers forms.
     asks: 'ask_question',

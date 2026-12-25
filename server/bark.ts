@@ -5,14 +5,12 @@ import { createApns } from './apns.js';
 import type { Config } from './config.js';
 import type { Db } from './db.js';
 
-/** The Bark app's bundle id. Every push to it names this topic, whichever server sends it. */
 export const BARK_TOPIC = 'me.fin.bark';
 const KEY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
 /** AES-256-GCM, as the sample code in Bark's encryption settings makes it. */
 const CIPHER_KEY_LENGTH = 32;
 const IV_LENGTH = 12;
 const IV_ALPHABET = '0123456789abcdef';
-/** Apple takes 4 KB; an alert is far below that, but a runaway title must never reach it. */
 const MAX_PAYLOAD_BYTES = 3000;
 
 export type Bark = ReturnType<typeof createBark>;

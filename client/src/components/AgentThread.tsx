@@ -196,7 +196,6 @@ export function Box(props: {
         }}
       />
       {model}
-      {/* One round button: it stops a running turn while the box is empty, and sends otherwise (R-072). */}
       {pill ? (
         stop && !text.trim() ? (
           <button type="button" className="agents-send" aria-label="Stop" title="Stop" disabled={stop.stopping} onClick={stop.onStop}>
@@ -386,6 +385,7 @@ export function AgentThread({
             );
           }
           const mine = message.senderId === meId;
+          const asPlainText = mine || message.run?.kind === 'review' || message.permit?.kind === 'question';
           const first = thread.messages[i - 1]?.senderId !== message.senderId;
           const draft =
             message.run?.kind === 'stale' || message.run?.kind === 'decision' || message.run?.kind === 'draft'
@@ -393,8 +393,7 @@ export function AgentThread({
               : undefined;
           const body = (
             <>
-                  {/* A review is teammates' text that would run with the owner's login, so nothing of it hides in Markdown. */}
-                  {mine || message.run?.kind === 'review' || message.permit?.kind === 'question' ? (
+                  {asPlainText ? (
                     <>
                       {message.prompt && 'files' in message.prompt && message.prompt.files?.map((f) => <FileBubble key={f.id} file={f} sentAt={message.createdAt} />)}
                       <span className="bubble-text">{message.text}</span>
@@ -542,7 +541,6 @@ export function AgentThread({
             onAnswer={(o) => void send(o)}
           />
         )}
-        {/* A proposal is the repository's: it waits for Add or Update, and takes no reply (R-040). */}
         {thread.kind === 'proposal' ? null : thread.state === 'ended' ? (
           <div className="agents-ended">
             <Banner status="info" title="This conversation ended after a day with no reply." />
@@ -602,7 +600,6 @@ export function AgentThread({
           (request && (thread.state === 'unsent' || nocopy)) ? null : (
           <>
             {!working && blocked && <Banner status="warning" title={blocked} />}
-            {/* The question docks above the box until it is answered; it stays in the timeline as plain text (R-072). */}
             {thread.ask &&
               (thread.ask.message.permit.questions ? (
                 <QuestionForm
@@ -693,9 +690,7 @@ export function AgentThread({
   return (
     <div className="agents-session">
       <div className="messages" ref={list}>
-        {/* One block, so the rows keep their own flow while the box below takes the column's foot. */}
         <div>{rows}</div>
-        {/* The box floats at the foot of the timeline, which scrolls under it. */}
         <footer className="composer">
           <JumpToNewest shown={away} onJump={jump} above />
           {foot}

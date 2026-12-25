@@ -9,7 +9,6 @@ import styles from './Agents.module.css';
 
 const FRESH_MS = 10 * 60_000;
 
-/** False in a pane of the grid that lacks focus, whose question then leaves the number keys to the focused one (R-127). */
 export const PaneFocus = createContext(true);
 
 type Shown =

@@ -129,18 +129,16 @@ export async function createApp(config: Config): Promise<WebChatApp> {
   const clientDir = config.clientDir;
   if (clientDir && fs.existsSync(path.join(clientDir, 'index.html'))) {
     const immutable = 'public, max-age=31536000, immutable';
-    // Brotli goes first even though Chrome lists gzip first. The list is read once, since every
-    // deploy restarts the server.
     const assetsDir = path.join(clientDir, 'assets');
     const compressed = new Set(fs.existsSync(assetsDir) ? fs.readdirSync(assetsDir) : []);
-    const copies = [
+    const copiesByPreference = [
       { encoding: 'br', suffix: '.br' },
       { encoding: 'gzip', suffix: '.gz' },
     ];
     app.get('/assets/:name', (req, res, next) => {
       res.vary('Accept-Encoding');
       const { name } = req.params;
-      const copy = copies.find((c) => compressed.has(name + c.suffix) && req.acceptsEncodings(c.encoding));
+      const copy = copiesByPreference.find((c) => compressed.has(name + c.suffix) && req.acceptsEncodings(c.encoding));
       if (!copy) return next();
       res.type(path.extname(name));
       // With `root`, a dot folder above the app, such as `.claude`, does not make it a hidden file.

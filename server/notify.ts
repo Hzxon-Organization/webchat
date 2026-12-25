@@ -77,9 +77,7 @@ export async function notifyNewMessage(db: Db, push: Push, config: Config, messa
         const payload = await payloadFor(db, recipientId, message, conversation, sender);
         if (isAttentive(recipient)) {
           const endpoint = recipient.attentive_endpoint;
-          // Safari would count this push as silent and revoke the subscription (D-047). Its tab
-          // checks in every few seconds instead, as a tab without push does. Urgent ones still go:
-          // the service worker shows those as notifications.
+          // Safari would count this push as silent and revoke the subscription (D-047).
           if (endpoint && (message.urgent || !showsEveryPush(endpoint))) await push.sendToUser(recipientId, payload, endpoint);
           return;
         }
