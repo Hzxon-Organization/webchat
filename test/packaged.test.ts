@@ -153,7 +153,7 @@ test('on Windows the app, its agent, git, a harness and what that starts open no
   const [agent] = await Promise.all([approve(alice, code, 'Laptop'), AgentClient.pair(accountFile(home), url, code, 10, [{ name: 'Codex' }])]);
   await connect(path.dirname(accountFile(home)), 'acme/app', dir);
   await alice.sync();
-  const { id: chat } = await alice.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(alice, [alice.id, agent.id]) });
+  const { id: chat } = await alice.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(alice, [alice.id, agent.id], 'direct') });
 
   let seen = '';
   const watch = spawn('powershell', powershell(`Add-Type -Path '${path.join(dir, 'watch.cs')}'; [Watch]::Run()`), { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });

@@ -183,7 +183,7 @@ export default function runTests(w: World) {
     };
     assert.deepEqual(await start(), ['I could not run K-1: I can’t find that card on the board anymore. Open it again and press Start.']);
 
-    const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: w.bot.id, key: await newChatKey(w.alice, [w.alice.id, w.bot.id]) })).id;
+    const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: w.bot.id, key: await newChatKey(w.alice, [w.alice.id, w.bot.id], 'direct') })).id;
     const fingerprint = await keyFingerprint(w.carol.identity.publicKeys);
     const trust = (from: AgentClient, chat: number, trusted: { fingerprint?: string; sentAt?: number } = {}) =>
       from.send(chat, { text: 'I checked Carol’s security code.', trust: { user: w.carol.id, fingerprint, sentAt: Date.now(), ...trusted } });
@@ -263,7 +263,7 @@ export default function runTests(w: World) {
     await room.listen(file, {} as Parameters<Room['listen']>[1]);
     const runner = await connectRunner({ file, bench: new LocalBench([harness], undefined, keys), version: pkg.version });
     try {
-      const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: w.bot.id, key: await newChatKey(w.alice, [w.alice.id, w.bot.id]) })).id;
+      const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: w.bot.id, key: await newChatKey(w.alice, [w.alice.id, w.bot.id], 'direct') })).id;
       await w.bot.sync();
       const permits = new Permits(w.bot, () => false);
       const schema = { type: 'object', properties: { replies: { type: 'array' } }, required: ['replies'] };

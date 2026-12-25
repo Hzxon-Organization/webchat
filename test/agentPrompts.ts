@@ -24,7 +24,7 @@ export default function promptTests(w: World) {
     await owner.sync();
     await w.carol.sync();
     const open = async (person: AgentClient) =>
-      (await person.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(person, [person.id, agent.id]) })).id;
+      (await person.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(person, [person.id, agent.id], 'direct') })).id;
     const direct = await open(owner);
     const carols = await open(w.carol);
     const group = (await owner.request<CreateProjectResponse>('POST', '/projects', { name: 'Talk', memberIds: [agent.id], key: await newChatKey(owner, [owner.id, agent.id]) })).channel.id;
@@ -177,7 +177,7 @@ export default function promptTests(w: World) {
       (await owner.request<{ id: number }>('POST', '/conversations/group', { title: 'Team', memberIds, key: await newChatKey(owner, [owner.id, ...memberIds]) })).id;
     const team = await group([w.carol.id, agent.id]);
     const without = await group([w.carol.id]);
-    await owner.request('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(owner, [owner.id, agent.id]) });
+    await owner.request('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(owner, [owner.id, agent.id], 'direct') });
     for (const person of [owner, w.carol, agent]) await person.sync();
 
     const calls: string[] = [];
@@ -387,7 +387,7 @@ export default function promptTests(w: World) {
     const agent = await approve(w.alice, code, 'Asker');
     assert.equal(await starting, true);
     await w.alice.sync();
-    const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(w.alice, [w.alice.id, agent.id]) })).id;
+    const direct = (await w.alice.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(w.alice, [w.alice.id, agent.id], 'direct') })).id;
     const project = (await w.alice.request<CreateProjectResponse>('POST', '/projects', { name: 'Asks', memberIds: [agent.id], key: await newChatKey(w.alice, [w.alice.id, agent.id]) })).project.id;
     await fs.copyFile(path.join(w.home, 'alice.json'), path.join(w.home, 'alice-phone.json'));
     const phone = await AgentClient.load(path.join(w.home, 'alice-phone.json'));

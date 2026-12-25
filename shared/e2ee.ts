@@ -16,6 +16,7 @@ import {
   type BoardSyncDTO,
   type CardNoteDTO,
   type CardDraftDTO,
+  type ConversationType,
   type EnvelopeDTO,
   FILE_ID,
   FILE_KEY,
@@ -201,6 +202,15 @@ const importDhPublic = (key: string) => subtle().importKey('raw', fromBase64Url(
 
 export const newKeyId = () => toBase64Url(randomBytes(16));
 export const newChatKeyBytes = () => randomBytes(32);
+
+export async function chatKeyId(raw: Uint8Array<ArrayBuffer>, type: ConversationType, memberIds: number[]) {
+  const hash = (part: string) => sha('SHA-256', concat(utf8(`webchat/chat-key-id/v1|${part}|raw:${raw.length}|`), raw));
+  const people = type === 'direct' ? `low:${Math.min(...memberIds)}|high:${Math.max(...memberIds)}|` : '';
+  const [mark, chat] = await Promise.all([hash('mark'), hash(`${people}type:${type}`)]);
+  return toBase64Url(concat(mark.subarray(0, 6), chat.subarray(0, 10)));
+}
+
+export const sameMark = (keyId: string, other: string) => keyId.slice(0, 8) === other.slice(0, 8);
 
 export const importChatKey = (raw: Uint8Array<ArrayBuffer>) =>
   subtle().importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);

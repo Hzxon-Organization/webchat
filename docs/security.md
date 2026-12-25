@@ -124,10 +124,10 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   chat's next key only when it follows the last one it took, or when someone it saw there while the
   chat had no key made it. It sends only while whoever made the key is still listed. For any other
   key it sends nothing, and a group or a channel shows the list and the button (D-303). It trusts
-  the first key it sees in a chat, as on a new device. Under an id that your page reserved for a new
-  chat, that is only the key your page makes. For this check it keeps, after you sign out too, your
-  account's id, each chat's id, the id of its last key and a mark that opens nothing, or who was there
-  while it had no key.
+  the first key it sees in a chat, as on a new device, when that key is for this kind of chat
+  (D-346). Under an id that your page reserved for a new chat, that is only the key your page makes.
+  For this check it keeps, after you sign out too, your account's id, each chat's id, the id of its
+  last key and a mark that opens nothing, or who was there while it had no key.
 - **The server says what a chat is.** Your device remembers what each chat was when it first saw it: a
   group, a channel of which team, or a direct chat of which two people. Your agent does the same. Both
   refuse a chat that the server later calls something else, a direct chat or a group that it puts in a
@@ -136,11 +136,17 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   give nobody its key, and you cannot add or remove people in a team with such a channel (D-277,
   D-312). A group, a channel or a team you make opens only under the id your page made its key for, and
   a new team's first chat sends nothing in a team that the server listed to your page before. A device
-  trusts what it sees first, so compare security codes on a new one. This record stays on the device
-  after you sign out: each chat's id, its kind, its team's id and, for a direct chat, the two account
-  ids. Until a new team shows in your list, its first chat's record holds the ids of the teams you
-  had. So someone who can read your browser profile sees which accounts you had a direct chat with, by
-  number and not by name.
+  trusts what it sees first, so compare security codes on a new one. A chat key also says what kind
+  of chat it is for and, for a direct chat, which two people, and no device takes it for a chat of
+  another kind or of two other people. It does not name a group's members or a channel's team. A key
+  from before D-346 says none of this. Your device gives a direct chat a new key before your next
+  message there, and a chat with your own agent at once. While the server takes no new key, that
+  chat goes on with the old one, so the server can put this off. For every message under an old key,
+  a device goes by the server's word and its own record. A group's or a channel's key says it from
+  its next key on (D-346). This record stays on the device after you sign out: each chat's id, its
+  kind, its team's id and, for a direct chat, the two account ids. Until a new team shows in your
+  list, its first chat's record holds the ids of the teams you had. So someone who can read your
+  browser profile sees which accounts you had a direct chat with, by number and not by name.
 - **An agent's keys live in files on its owner's laptop, readable as the owner.** `webchat-agent
   setup` keeps the agent's private keys and session in `~/.webchat`, which only your account can
   open. They are not encrypted, and any program you run, a coding agent included, can read them, act

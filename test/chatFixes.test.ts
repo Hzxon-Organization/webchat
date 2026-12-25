@@ -225,9 +225,12 @@ describe('Removing people on the page, in client/src/chat/members.ts', () => {
     const users = [{ ...person(ME), keys: secrets.publicKeys }, await withKeys(BO), await withKeys(CARA), await withKeys(BOT, BO)];
     const memberIds = users.map((u) => u.id);
     await keyring.checkKeys(users);
-    const { input, key } = await keyring.createChatKey({ id: CHAT }, users.map((u) => ({ id: u.id, name: u.displayName, keys: u.keys })));
-    await keyring.remember(CHAT, input.keyId, key);
-    const chat = { ...chatWith(CHAT, memberIds, { keyId: input.keyId, myKey: { ...input.wrappedKeys[0], wrappedBy: ME } }), type: 'group', projectId: null };
+    const keyed = async (type: 'group' | 'channel', projectId: number | null) => {
+      const { input, key } = await keyring.createChatKey({ id: CHAT, type }, users.map((u) => ({ id: u.id, name: u.displayName, keys: u.keys })));
+      await keyring.remember(CHAT, input.keyId, key);
+      return { ...chatWith(CHAT, memberIds, { keyId: input.keyId, myKey: { ...input.wrappedKeys[0], wrappedBy: ME } }), type, projectId };
+    };
+    const chat = await keyed('group', null);
     const project = { id: TEAM, name: 'Team', ownerId: ME, createdAt: 1, memberIds };
     actions.reset();
     const show = (conversation: object) => actions.bootstrap({ me: users[0], users, projects: [project], conversations: [conversation], docs: [], docsSeen: {} });
@@ -240,7 +243,7 @@ describe('Removing people on the page, in client/src/chat/members.ts', () => {
       return Response.json(String(url).includes('/projects/') ? project : chat);
     };
     await removeGroupMember(CHAT, BO);
-    show({ ...chat, type: 'channel', projectId: TEAM });
+    show(await keyed('channel', TEAM));
     await removeProjectMember(TEAM, BO);
     assert.deepEqual(sealedFor, [[ME, CARA], [ME, CARA]]);
   });
@@ -254,11 +257,13 @@ describe('Sending on the page, in client/src/chat/core.ts', () => {
     const secrets = await createIdentity();
     await keyring.adopt(ME, secrets);
     const me = { ...person(ME), keys: secrets.publicKeys };
-    const { input, key } = await keyring.createChatKey({ id: chatId }, [{ id: ME, name: 'You', keys: me.keys }], new Set());
+    const bo = { ...person(BO), keys: (await createIdentity()).publicKeys };
+    await keyring.checkKeys([me, bo]);
+    const { input, key } = await keyring.createChatKey({ id: chatId, type: 'direct' }, [me, bo].map((u) => ({ id: u.id, name: u.displayName, keys: u.keys })));
     await keyring.remember(chatId, input.keyId, key);
     const chat = chatWith(chatId, [ME, BO], { keyId: input.keyId, myKey: { ...input.wrappedKeys[0], wrappedBy: ME } });
     actions.reset();
-    actions.bootstrap({ me, users: [me, person(BO)], projects: [], conversations: [chat], docs: [], docsSeen: {} });
+    actions.bootstrap({ me, users: [me, bo], projects: [], conversations: [chat], docs: [], docsSeen: {} });
     return (sent: Sent) => decryptContent(key, secrets.publicKeys.sign, { conversationId: chatId, senderId: ME, urgent: sent.urgent, clientId: sent.clientId }, sent.envelope);
   }
 
