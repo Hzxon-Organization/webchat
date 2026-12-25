@@ -21,6 +21,7 @@ const BOLD_LINE = /^\*\*[^*\n]+\*\*:?$/;
 const MAX_DEPTH = 20;
 const MAX_CELLS = 10_000;
 export const PAGE_ROOM = 10_000;
+const TEXT_ROOM = 5_000;
 const BLOCK_MARK = /^[\u0001\u0002]$/;
 const MARKS = /([\u0001-\u0003])/;
 
@@ -78,7 +79,7 @@ let pageRoom: Room | undefined;
 const Blocks = ({ text, math, room }: { text: string; math: boolean; room?: Room }) => {
   if (room && room.left <= 0) return <pre className="markdown-typed">{text}</pre>;
   cellsLeft = MAX_CELLS;
-  pageRoom = room;
+  pageRoom = room ?? { left: TEXT_ROOM };
   const drawn = blocks(text.replace(/\r\n?/g, '\n').split('\n'), 0, math);
   if (room) room.left -= size(drawn) + (text.match(OPENERS)?.length ?? 0) / 4;
   return drawn;

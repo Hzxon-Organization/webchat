@@ -227,16 +227,20 @@ Safari only the first of D-079's rings sounds.
 
 ### D-018: Trust on first use, checked with security codes
 
-Status: Accepted 2026-11-01 in 10ba6d8.
+Status: Accepted 2026-11-01 in 10ba6d8, changed in #806.
 
 Each device remembers the keys it first saw for each person and warns when they change. Until the
-user checks them, the page refuses to wrap a new chat key for that person. Two people can compare a
-60-digit security code: matching codes mean nobody swapped keys between them. Until the check, the
-page also refuses to open a new chat key that person wrapped, so it never sends under a key the
-server could know. It shows their new messages as unreadable, and the service worker shows their
-pushes without text. A chat key stored before the change still opens messages, but seals only once
-its copy opens with checked keys (D-112). The pins outlast signing out, so a swap made while nobody
-was signed in still warns. They hold only fingerprints of other people's public keys.
+user checks them, the page refuses to wrap a new chat key for that person. The page and the agent
+decide this from the key itself: `Keyring.pinned` compares the public key they are about to wrap for,
+open a copy with or check a signature with, and a key that has no pin is refused too. The warning and
+the Verified mark change in the same step as the person's record, so they always describe the key in
+use. Two people can compare a 60-digit security code: matching codes mean nobody swapped keys between
+them. Until the check, the page also refuses to open a new chat key that person wrapped, so it never
+sends under a key the server could know. It shows their new messages as unreadable, and the service
+worker shows their pushes without text. A chat key stored before the change still opens messages, but
+seals only once its copy opens with checked keys (D-112). The pins outlast signing out, so a swap
+made while nobody was signed in still warns. They hold only fingerprints of other people's public
+keys.
 
 Cost: a device trusts the first keys it sees for a person without proof. After someone's keys change
 for a real reason, their new messages stay unreadable until the user checks the code. The page keeps
@@ -1984,19 +1988,20 @@ ordinary message: its start, a draft, a decision it needs, a stop and the end, d
 Cost: the server sees which messages are board traffic or an agent's notes for the pane, which
 D-020's list now names.
 
-### D-140: A push endpoint moves to another account only with its keys
+### D-140: A push subscription belongs to one account
 
-Status: Accepted 2026-11-10 in #185.
+Status: Accepted 2026-11-10 in #185. Changed in #808: it never moves to another account (K-253).
 
-`POST /api/push/subscribe` stores an endpoint for the account that sends it. An endpoint that
-another account holds moves only when the request carries the stored `p256dh` and `auth`, which
-the same browser signed in to the other account sends. Otherwise the server answers
-`409 endpoint_taken`, and the page drops its subscription and subscribes again, with a new
-endpoint. The same account may still change the keys of its own endpoint. Why: the endpoint URL
-alone let anyone who learned it take another person's pushes.
+A browser's push subscription stays with the first account that sends it to
+`POST /api/push/subscribe`, also after a sign-out or once that account is deleted. `webchat.push_keys`
+holds its `p256dh` key and that account, and an endpoint that another account holds is refused too.
+The answer is `409 endpoint_taken`, and the page then ends its subscription and makes a new one, with
+a new address and new keys. The key decides because it is what a browser opens its alerts with. Why:
+only a new subscription shows that the browser itself is asking.
 
-Cost: a browser whose push service changed the keys but kept the endpoint, while another account
-held it, gets one extra subscribe round.
+Cost: a second person in the same browser waits for one more round with the push service. If it
+cannot be reached, the next page load tries again, and until then the tab checks in every 3 seconds
+(D-007). One row per subscription stays for good, and holds no address.
 
 ### D-141: One daemon per laptop is the agent's only host
 
@@ -4301,20 +4306,22 @@ click, and a direct chat stays refused; a first key from someone added later tak
 new database behind the same address needs the site's data cleared. Instead of: refusing groups too,
 which no click could end.
 
-### D-306: Sign-ins are limited per network and per name
+### D-306: Password checks are limited per network and per name
 
-Status: Accepted 2026-12-25 in #797, changed in #801: no upgrade (D-019). It builds on D-068.
+Status: Accepted 2026-12-25 in #797, changed in #801: no upgrade (D-019), and in #809: the key backup too, for K-259. It builds on D-068.
 
-Sign-in and pairing limits count an IPv6 client by its /64, because one customer holds every address
-in it. A check on the owner's server showed that Funnel passes on the client's own address. Sign-in
-also takes at most 50 failures per name in 15 minutes, from all networks together. A name nobody has
-is limited too, so a refusal does not say which names exist. The name is stored
-under a salt made at each start, since people type passwords there. A browser that signed in before
-sends `webchat_known`, an HMAC keyed by the account's password hash, and has 50 of its own, so
-strangers on other networks cannot lock a person out there. Cost: while someone guesses from three
-or more networks, that person cannot sign in on a new device, or in a browser that has not signed in
-or out since #797; the server sees at sign-in which account a browser used last; and one IPv6
-network shares a limit, as one IPv4 address does.
+Sign-in, key backup and pairing limits count an IPv6 client by its /64, because one customer holds
+every address in it. A check on the owner's server showed that Funnel passes on the client's own
+address. Sign-in and the key backup, which a device without its keys asks for, also take at most 50
+failures per name in 15 minutes, together and from all networks. A name nobody has is limited too,
+so a refusal does not say which names exist. The name is stored under a salt made at each start,
+since people type passwords there. A browser that signed in before sends `webchat_known`, an HMAC
+keyed by the account's password hash, and has 50 of its own, so strangers on other networks cannot
+lock a person out there. It sends that only to `/api/auth`, so the page asks for the backup at
+`/api/auth/backup`, and `/api/keys/backup` stays for older pages. Cost: while someone guesses from
+three or more networks, that person cannot sign in or unlock on a new device, or in a browser that
+has not signed in or out since #797; the server sees at sign-in which account a browser used last;
+and one IPv6 network shares a limit, as one IPv4 address does.
 Instead of: a shorter window, which steady guessing keeps full; a few more tries per network, which
 removes the cap; or keeping each account's networks, which tells the server more.
 
@@ -4330,6 +4337,22 @@ of it is then the host, the port or the database, which errors of Node and Postg
 of the address can tell. After that query those parts are right, so later errors stay whole. Cost: the
 operator looks up the host and the code's meaning.
 Instead of: refusing an address with an `@` after the host, which some working addresses have.
+
+### D-308: Code and formulas draw a bounded part in each task
+
+Status: Accepted 2026-12-26 in #811. Fixes K-239. It adds to D-278 and D-302.
+
+Code weighs its length, or the squares of its runs divided by 400 when that is more. A run is text
+without punctuation, or one mark repeated; `$`, `_`, `-` and `\` count as text. Code stays plain past a
+weight of 10,000, past 200,000 characters of HTML, and past 10 languages inside each other. A formula
+weighs four times its length, and shows as typed when it defines commands or uses the inner ones of
+KaTeX. A task draws up to 10,000 of weight and elements together, and the other blocks wait for the
+next tasks. A message draws at most 2,500 elements, and any other text outside a page's `room` has a
+room of 5,000. Why: highlight.js and KaTeX can take far longer than a text's length tells. Now the
+slowest block found takes about 100 ms. Each limit is a size, so every reader sees the same. Cost: code
+past a limit loses its colors, as 15 of 6,800 real files did, mostly tables of data, and the last
+blocks of a long chat draw a moment late.
+Instead of: a worker with a time limit, which would color a block for one reader and not another.
 
 ### D-309: The tokens of Bark phones and links are encrypted under a secret from the settings
 
@@ -4378,3 +4401,18 @@ chat's key. Cost: a device trusts what it sees first. In a database restored fro
 made, its id can go to another chat, which this device then refuses until the site's data is cleared.
 Instead of: D-277's ids alone, which name no team and no people; or a signed record, which older
 pages would not write.
+
+### D-317: A packaged desktop app ignores the switches that open a debugger
+
+Status: Accepted 2026-12-26 in #807. Fixes K-152. It adds to D-178.
+
+`main.ts` takes `--remote-debugging-port` and `--remote-debugging-pipe` off a packaged app's command
+line as it loads. Electron looks for them only once that module has run. `electron-builder.yml` turns
+off the fuse `enableNodeCliInspectArguments`, since Node reads `--inspect` and its other forms before
+any of our code runs. The desktop job starts each app it builds with every one of these switches
+(`test/packaged.test.ts`). Why: D-178 kept `WEBCHAT_DESKTOP_DEBUG_PORT` from a packaged app, but a
+program of the owner could start it with a switch and read every open chat, or run code in it.
+Cost: a fault that shows only in a packaged app needs a build without these to debug.
+Instead of: the fuse for `NODE_OPTIONS`, from which Electron already drops `--inspect` in a packaged
+app, and which would also take `NODE_EXTRA_CA_CERTS` from the agent; or the fuse `runAsNode`, which
+the agent needs on (D-224).

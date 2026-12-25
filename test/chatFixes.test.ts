@@ -37,7 +37,7 @@ registerHooks({
 
 const [clientPush, clientCore, clientApi, clientKeyring, clientFiles, clientStore, clientAgent, clientMembers] = ['../client/src/push.ts', '../client/src/chat/core.ts', '../client/src/api.ts', '../client/src/e2ee/keyring.ts', '../client/src/files.ts', '../client/src/store.ts', '../client/src/chat/agent.ts', '../client/src/chat/members.ts'];
 const { handedOver, handOver, loadChat, loadOlder, loadSteps, markRead, onIncoming, openDocs, retryMessage, seen, sendContent, sendFile, sessionExpired, shouldAlert, signOut, startChat } = await import(clientCore);
-const { disablePushHere } = await import(clientPush);
+const { disablePushHere, syncPushSubscription } = await import(clientPush);
 const { api } = await import(clientApi);
 const { keyring } = await import(clientKeyring);
 const { openFile, RefusedFileError } = await import(clientFiles);
@@ -222,7 +222,8 @@ describe('Removing people on the page, in client/src/chat/members.ts', () => {
     const withKeys = async (id: number, owner: number | null = null) => ({ ...person(id, owner), keys: (await createIdentity()).publicKeys });
     const users = [{ ...person(ME), keys: secrets.publicKeys }, await withKeys(BO), await withKeys(CARA), await withKeys(BOT, BO)];
     const memberIds = users.map((u) => u.id);
-    const { input, key } = await keyring.createChatKey({ id: CHAT }, users.map((u) => ({ id: u.id, name: u.displayName, keys: u.keys })), new Set());
+    await keyring.checkKeys(users);
+    const { input, key } = await keyring.createChatKey({ id: CHAT }, users.map((u) => ({ id: u.id, name: u.displayName, keys: u.keys })));
     await keyring.remember(CHAT, input.keyId, key);
     const chat = { ...chatWith(CHAT, memberIds, { keyId: input.keyId, myKey: { ...input.wrappedKeys[0], wrappedBy: ME } }), type: 'group', projectId: null };
     const project = { id: TEAM, name: 'Team', ownerId: ME, createdAt: 1, memberIds };
@@ -382,6 +383,38 @@ describe('Signing out, in client/src/chat/core.ts (D-072)', () => {
   test('a first service worker that is still installing holds nothing up', async () => {
     await signOutWith({ getSubscription: async () => null }, new Promise<never>(noop));
     assert.deepEqual(calls, ['/api/auth/logout', 'the sign-in form']);
+  });
+});
+
+describe('Subscribing to push, in client/src/push.ts', () => {
+  test('a browser whose subscription another account holds makes a new one by itself (D-140)', async () => {
+    let made = 1;
+    let current: object | null = null;
+    const subscribe = async () => {
+      const endpoint = `https://push.test/${made++}`;
+      return (current = { endpoint, toJSON: () => ({ endpoint }), unsubscribe: async () => ((current = null), true) });
+    };
+    await subscribe();
+    const registration = { pushManager: { getSubscription: async () => current, subscribe } };
+    Object.assign(navigator, { serviceWorker: { register: async () => registration, ready: registration } });
+    const { window } = globalThis as unknown as { window: object };
+    Object.assign(window, { Notification: noop, PushManager: noop });
+    Object.assign(globalThis, { Notification: { permission: 'granted' } });
+    const answers: string[] = [];
+    globalThis.fetch = async (url, init) => {
+      if (String(url).endsWith('/config')) return Response.json({ vapidPublicKey: 'AQAB' });
+      const { endpoint } = JSON.parse(String(init?.body));
+      const taken = endpoint === 'https://push.test/1';
+      answers.push(`${endpoint} ${taken ? 'refused' : 'kept'}`);
+      return taken ? Response.json({ code: 'endpoint_taken' }, { status: 409 }) : new Response(null, { status: 204 });
+    };
+    try {
+      await syncPushSubscription();
+      await syncPushSubscription();
+    } finally {
+      for (const [from, name] of [[navigator, 'serviceWorker'], [window, 'Notification'], [window, 'PushManager'], [globalThis, 'Notification']] as const) Reflect.deleteProperty(from, name);
+    }
+    assert.deepEqual(answers, ['https://push.test/1 refused', 'https://push.test/2 kept', 'https://push.test/2 kept']);
   });
 });
 

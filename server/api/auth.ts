@@ -54,11 +54,13 @@ export function authRoutes(router: Router, { db, push, github, files, config, in
     res.json(body);
   });
 
-  router.post('/keys/backup', limitAuth, requireAuth, async (req, res) => {
+  router.post(['/auth/backup', '/keys/backup'], limitAuth, requireAuth, async (req, res) => {
     const me = currentUser(res);
     refuseOldAccount(me);
+    const nameLimitKey = await limitName(req, me.username.toLowerCase(), me);
     if (!(await verifyPassword(loginKey(req.body), me.password_hash))) throw new HttpError(403, 'Wrong password.');
     await db.returnRateLimit(authLimitKey(req));
+    await db.returnRateLimit(nameLimitKey);
     const body: LoginResponse = { user: toUserDTO(me), backup: keyBackupOf(me) };
     res.json(body);
   });

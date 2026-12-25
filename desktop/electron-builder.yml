@@ -7,6 +7,8 @@ files:
   - package.json
 electronLanguages: [en-US]
 afterPack: ./afterPack.mjs
+electronFuses:
+  enableNodeCliInspectArguments: false
 extraResources:
   - from: ../dist/agent/
     to: .

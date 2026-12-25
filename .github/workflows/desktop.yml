@@ -68,6 +68,18 @@ jobs:
             Windows) cd win*-unpacked && set -- resources/webchat-agent.exe ;;
           esac
           test "$(ELECTRON_RUN_AS_NODE=1 "$@" --version)" = "$version"
+      - run: |
+          case "$RUNNER_OS" in
+            macOS) app=$(echo desktop/release/mac*/WebChat.app/Contents/MacOS/WebChat) ;;
+            Linux)
+              app=$(echo desktop/release/linux*-unpacked/webchat*)
+              # Chromium's sandbox runs here only through this helper, owned by root.
+              sudo chown root "${app%/*}/chrome-sandbox"
+              sudo chmod 4755 "${app%/*}/chrome-sandbox"
+              set -- xvfb-run -a ;;
+            Windows) app=$(echo desktop/release/win*-unpacked/WebChat.exe) ;;
+          esac
+          WEBCHAT_PACKAGED_APP=$app "$@" node --test --test-force-exit --import tsx test/packaged.test.ts
       - if: runner.os == 'macOS'
         working-directory: desktop/release
         run: |

@@ -16,8 +16,15 @@ export function useFollow(scroller: RefObject<HTMLElement | null>, resetKey: unk
       stick.current = near;
       setAway(!near);
     };
+    const onDrawn = () => {
+      if (stick.current) el.scrollTop = el.scrollHeight;
+    };
     el.addEventListener('scroll', onScroll, { passive: true });
-    return () => el.removeEventListener('scroll', onScroll);
+    addEventListener('drawn', onDrawn);
+    return () => {
+      el.removeEventListener('scroll', onScroll);
+      removeEventListener('drawn', onDrawn);
+    };
   }, [scroller]);
 
   useEffect(() => {
