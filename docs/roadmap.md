@@ -151,20 +151,6 @@ upgraded account and never send its password again?
 
 Done when the owner picks one, and the code follows.
 
-### K-147: Bark alert IVs have only 48 random bits
-
-Status: Idea. Found on 2026-12-10 from the code, in an audit of the whole repository.
-
-Why: `randomIv` in `server/bark.ts` draws 12 hex characters, 48 random bits, for AES-256-GCM under
-one long-lived key per person. Two alerts that share an IV let Apple combine them, and forge alerts
-under that key. The odds stay tiny at a class's volume: about 0.2% after a million alerts to one
-phone.
-
-Scope: draw the 12 characters from a 64-character alphabet, for 72 bits, once a check shows that
-Bark takes any UTF-8 IV.
-
-Done when Bark on a real phone decrypts alerts with the wider IVs.
-
 ### K-148: Sign-in and pairing limits count per address only
 
 Status: Idea. Not yet confirmed: it depends on the address Tailscale Funnel passes on. Found on
@@ -574,20 +560,6 @@ Scope: find which one it is, then fix that one.
 Done when the cause is written down with a failing run, and the test passes 200 times in a row while
 the rest of the suite runs beside it.
 
-### K-194: The file test fails when the clock's digits spell its secret
-
-Status: Idea. Found on 2026-12-25 while fixing K-181 (#750), and reproduced there with the clock
-started at 1798177307000.
-
-Why: "a file reaches the store only as ciphertext, and only members get its address (R-005)" in
-`test/chat.test.ts` uploads a report whose answer is 7731, then checks that `7731` is nowhere in the
-stored files and their rows. A row holds its time in milliseconds, so the test fails at
-1798177310000 although nothing leaked, about one time in 1,400. No other test fails with it.
-
-Scope: that test. Search for words of the report, as K-181 does for a message.
-
-Done when that test passes with the clock at 1798177310000.
-
 ### K-195: The agent suite once failed while it removed its own folder
 
 Status: Idea. Found on 2026-12-25 in the merge queue's `build` job for #750, on top of 85684f3b. The
@@ -640,30 +612,6 @@ link and `doc_locks` have the same shape and were not tried.
 
 Done when a test shows that none of them writes a row for a deleted account, and that GitHub is
 asked to revoke the refused sign-in's grant.
-
-### K-197: Removing an agent fails while a message of its own is on the way
-
-Status: Idea. Found on 2026-12-25 while fixing K-179 (#757), and reproduced on main at d77a1332 and on
-that branch, on Postgres 18 with the send held before its insert.
-
-Why: `removeAgent` in `server/db/accounts.ts` locks the agent's row `FOR UPDATE`, then its chats. A
-send locks the chat, then its foreign key check needs the agent's row. Each waits for the other,
-until Postgres ends one after a second:
-
-```
-its owner removes it -> 40P01 deadlock detected 1155 ms
-the agent sends -> stored 1158 ms
-```
-
-The owner gets an error and the agent stays, or the agent's message fails. An agent sends most while
-it works.
-
-Scope: that one lock. With `FOR NO KEY UPDATE`, which `removeAccount` takes, both succeeded within
-0.3 seconds. PGlite runs one transaction at a time, so in CI the test needs
-`WEBCHAT_TEST_DATABASE_URL`, as "message ids on Postgres" in `test/serverFixes.test.ts` does.
-
-Done when a test on Postgres removes an agent while its message is on the way, and both succeed or
-the message is refused.
 
 ### K-198: The page from the device was tried only in Chromium
 
@@ -741,6 +689,28 @@ the months before this one, and `removeAccount` in `server/db/helpers.ts` for a 
 
 Done when a test shows that the counts of past months go, and that a deleted account's own count goes
 with it while the month's shared count stays.
+
+### K-207: The test that crafted Markdown renders at once fails on a busy laptop
+
+Status: Idea. Found on 2026-12-25 in a full test run for #775, which touches no Markdown. The next full
+run passed. Not investigated.
+
+Why: `quick` in `test/markdown.test.ts` allows each render 200 ms of wall-clock time. With another
+session's tests and a build beside it, at a load average of about 25 on eight cores, one render took
+longer:
+
+```
+✖ marks that nothing closes render at once, as typed, and so does a span past 500 characters (232.320042ms)
+  AssertionError [ERR_ASSERTION]: 65536 characters of [a]( took 221 ms
+```
+
+Alone, the whole test took 89 to 164 ms in five runs. So a busy machine can fail a run at random, as in
+K-193 and K-195.
+
+Scope: that limit. It must still fail for the slow patterns that K-136 removed.
+
+Done when the test passes 200 times in a row while the rest of the suite runs beside it, and still fails
+on the code before #730.
 
 ## Open questions
 

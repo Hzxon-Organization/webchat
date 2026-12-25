@@ -70,6 +70,59 @@ describe('questions to the owner', () => {
     assert.equal((await again).allow, false);
   });
 
+  test('tracks which thread is waiting on the owner and notifies on transitions (R-41)', async () => {
+    const changes: boolean[] = [];
+    const client = {
+      send: async (chat: number, content: { text: string; permit: PermitDTO }) => {
+        const cid = `cid-${++ids}`;
+        sent.push({ chat, ...content, cid });
+        return { clientId: cid };
+      },
+      remember: (id: string) => !seenIds.has(id) && !!seenIds.add(id),
+    } as unknown as AgentClient;
+    const tracked = new Permits(client, (m) => m.senderId === 1 && m.conversationId === CHAT && m.security === 'encrypted', () => {
+      changes.push(tracked.waiting('chat:root-1'));
+    });
+    const t1 = tracked.forTurn({ session: 's-1', chat: CHAT, thread: { to: 'root-1' } });
+    const t2 = tracked.forTurn({ session: 's-2', chat: CHAT, thread: { request: 99 } });
+    assert.equal(tracked.waiting('chat:root-1'), false);
+    assert.equal(tracked.waiting('run:99'), false);
+
+    const p1 = t1.ask(shell('echo 1'));
+    const cid1 = await open(p1);
+    assert.equal(tracked.waiting('chat:root-1'), true);
+    assert.equal(tracked.waiting('run:99'), false);
+
+    const p2 = t1.ask(shell('echo 2'));
+    const cid2 = await open(p2);
+    assert.equal(tracked.waiting('chat:root-1'), true);
+
+    const answerTracked = async (to: string) => {
+      const question = sent.find((m) => m.cid === to)?.permit as Question;
+      await tracked.answer({
+        senderId: 1,
+        conversationId: CHAT,
+        security: 'encrypted',
+        clientId: `a-${++ids}`,
+        content: { text: 'ok', permit: { kind: 'answer', to, decision: 'once', seen: await permitHash(question), sentAt: Date.now() } },
+      } as OpenedMessage);
+    };
+
+    await answerTracked(cid1);
+    assert.equal(tracked.waiting('chat:root-1'), true, 'still waiting on the second question');
+    await answerTracked(cid2);
+    assert.equal(tracked.waiting('chat:root-1'), false, 'no longer waiting once both are answered');
+    await Promise.all([p1, p2]);
+
+    const p3 = t2.ask(shell('echo 3'));
+    await open(p3);
+    assert.equal(tracked.waiting('run:99'), true);
+    t2.done();
+    assert.equal(tracked.waiting('run:99'), false, 'done clears waiting');
+    await p3;
+    assert.ok(changes.includes(true) && changes.at(-1) === false);
+  });
+
   test('deny says no in fixed words, and stops that action, not the turn', async () => {
     const t = turn();
     const denied = t.ask(shell());

@@ -17,6 +17,8 @@ declare global {
       onLeave?(listener: () => void): void;
       mayGo?(): void;
       keep?(state: string): void;
+      getKeepAwake?(): Promise<boolean>;
+      setKeepAwake?(on: boolean): Promise<boolean>;
     };
   }
 }

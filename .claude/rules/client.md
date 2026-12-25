@@ -23,6 +23,7 @@ paths:
   - "client/src/preact.ts"
   - "client/src/push.ts"
   - "client/src/queue.ts"
+  - "client/src/quote.ts"
   - "client/src/rings.ts"
   - "client/src/route.ts"
   - "client/src/runStatus.ts"
@@ -103,6 +104,7 @@ paths:
   - "test/fakeBrowser.ts"
   - "test/markdown.test.ts"
   - "test/panes.test.ts"
+  - "test/quote.test.ts"
   - "test/route.test.ts"
 ---
 # The page

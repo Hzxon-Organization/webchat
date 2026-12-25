@@ -1,4 +1,4 @@
-import { useId, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ownAgents } from '../agents';
 import { appearance, OPTIONS, setAppearance, subscribeAppearance, type Appearance } from '../appearance';
 import { deleteAccount, signOut } from '../chat';
@@ -17,7 +17,7 @@ import { NotificationSettings } from './NotificationSettings';
 import dialogs from './Dialogs.module.css';
 import styles from './SettingsDialog.module.css';
 
-export type SettingsSection = 'appearance' | 'notifications' | 'account';
+export type SettingsSection = 'appearance' | 'notifications' | 'desktop' | 'account';
 
 const SECTIONS: [SettingsSection, string][] = [
   ['appearance', 'Appearance'],
@@ -36,12 +36,21 @@ export function SettingsDialog({ section: first, onClose }: { section: SettingsS
   const [other, setOther] = useState<'agents' | 'github' | null>(null);
   const hasAgents = useAppState((s) => ownAgents(s.users, s.me?.id).length > 0);
   const hasGithub = useAppState((s) => !!s.github?.account);
+  const hasKeepAwake = Boolean(window.webchatDesktop?.getKeepAwake && window.webchatDesktop?.setKeepAwake);
+  const sections: [SettingsSection, string][] = hasKeepAwake
+    ? [
+        ['appearance', 'Appearance'],
+        ['notifications', 'Notifications'],
+        ['desktop', 'Desktop app'],
+        ['account', 'Account'],
+      ]
+    : SECTIONS;
   return (
     <>
       <Dialog title="Settings" onClose={onClose} width={860} maxHeight="min(800px, 90dvh)" phoneFullscreen flush>
         <div className={styles.frame}>
           <nav className={styles.nav} aria-label="Settings">
-            {SECTIONS.map(([id, label]) => (
+            {sections.map(([id, label]) => (
               <button
                 key={id}
                 type="button"
@@ -68,7 +77,7 @@ export function SettingsDialog({ section: first, onClose }: { section: SettingsS
             )}
           </nav>
           <div className={styles.pane}>
-            {{ appearance: <AppearanceSettings />, notifications: <NotificationSettings />, account: <AccountSettings /> }[section]}
+            {{ appearance: <AppearanceSettings />, notifications: <NotificationSettings />, desktop: <DesktopSettings />, account: <AccountSettings /> }[section]}
           </div>
         </div>
       </Dialog>
@@ -295,5 +304,39 @@ function AccountSettings() {
         </div>
       </section>
     </>
+  );
+}
+
+function DesktopSettings() {
+  const [awake, setAwake] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    void window.webchatDesktop?.getKeepAwake?.().then((on) => {
+      if (live) setAwake(on);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  function toggle(on: boolean) {
+    setAwake(on);
+    void window.webchatDesktop?.setKeepAwake?.(on).then(setAwake);
+  }
+
+  return (
+    <section className={styles.group}>
+      <h3 className={dialogs.heading}>Power</h3>
+      <div className={styles.list}>
+        <Switch
+          label="Keep computer awake"
+          description="Prevents sleep while your coding agent works. The screen can still turn off, and closing a laptop’s lid can still put it to sleep."
+          value={awake ?? true}
+          disabled={awake === null}
+          onChange={toggle}
+        />
+      </div>
+    </section>
   );
 }
