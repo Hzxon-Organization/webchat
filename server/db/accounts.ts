@@ -25,7 +25,9 @@ export function accountsQueries(sql: Sql, { lockLiveUsers, removeAccount }: Help
           'SELECT id FROM webchat.users WHERE agent_owner = $1 AND deleted_at IS NULL ORDER BY id',
           [userId],
         )) {
-          if (!(await removeAccount(tx, id))) throw new Error(`Agent ${id} owns a team or group with others in it.`);
+          const agent = await removeAccount(tx, id);
+          if (!agent) throw new Error(`Agent ${id} owns a team or group with others in it.`);
+          removed.push(...agent);
         }
         return removed;
       });
@@ -37,9 +39,10 @@ export function accountsQueries(sql: Sql, { lockLiveUsers, removeAccount }: Help
           tx.query<UserRow>('SELECT * FROM webchat.users WHERE id = $1 AND agent_owner = $2 AND deleted_at IS NULL FOR NO KEY UPDATE', [agentId, ownerId]),
         );
         if (!agent) return false;
-        if (!(await removeAccount(tx, agentId))) throw new Error(`Agent ${agentId} owns a team or group with others in it.`);
+        const removed = await removeAccount(tx, agentId);
+        if (!removed) throw new Error(`Agent ${agentId} owns a team or group with others in it.`);
         await tx.query('UPDATE webchat.users SET agent_owner = NULL WHERE id = $1', [agentId]);
-        return true;
+        return removed;
       }),
 
     createPairing: async (input: PairingInput, loginHash: string) =>

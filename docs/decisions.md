@@ -425,17 +425,19 @@ Cost: an OAuth App has one callback URL, so local development needs a second OAu
 
 ### D-033: The server holds the GitHub token
 
-Status: Accepted 2026-11-01 in #1. Changed by D-202: the token also merges and writes reviews on its owner's click.
+Status: Accepted 2026-11-01 in #1. Changed by D-202: the token also merges and writes reviews on its owner's click. Changed in #822 (K-281): each token it drops is revoked.
 
 Polls run on the server, which is how an alert reaches a phone while every tab is closed, so the
 token never reaches the browser. The server stores it encrypted with AES-256-GCM under a key derived
 from `GITHUB_CLIENT_SECRET`, which lives only in the environment, so a copy of the database alone
-cannot use it. Disconnecting deletes the token and revokes the grant on GitHub.
+cannot use it. When a disconnect, a new sign-in, one that fails or the end of an account or an agent
+drops a token, WebChat asks GitHub to revoke it. When no other WebChat account uses that person's
+GitHub account, the whole grant goes, which ends every token of theirs. Else only this token goes.
 
 Cost: OAuth Apps have no read-only scope for private repositories, so the token has the `repo`
 scope, although WebChat only reads pull requests. Pull request titles and repository names are not
 end-to-end encrypted: the server keeps the latest lists and 50 recent events. Changing the client
-secret makes everyone connect again.
+secret makes everyone connect again. GitHub may list WebChat, with no token, after a failed sign-in.
 
 ### D-034: The server polls GitHub
 
@@ -1189,7 +1191,7 @@ server's, so a changed server could attach a report to another request, but coul
 
 ### D-088: A deleted account leaves every chat and keeps its row
 
-Status: Accepted 2026-11-05 in #94 (R-028). Changed in #735 (K-142), #757 (K-179) and #795 (K-196): a request it overtakes gains nothing. Changed in #804 (K-233): it revokes the token it removed. Changed in #818 (K-202): its upload counts go. Corrected in #741: it keeps its public keys.
+Status: Accepted 2026-11-05 in #94 (R-028). Changed in #735 (K-142), #757 (K-179) and #795 (K-196): a request it overtakes gains nothing. Changed in #804 (K-233): it revokes the token it removed. Changed in #818 (K-202): its upload counts go. Changed in #822 (K-281): its agents' tokens are revoked too. Corrected in #741: it keeps its public keys.
 
 `DELETE /api/auth/account` deletes the signed-in account, as if it left every group and channel
 (D-044, D-045): its member rows and wrapped keys go, and each chat needs a new key. It refuses, with
@@ -1200,9 +1202,10 @@ password hash and no key backup. Its public keys stay, so members still open wha
 check what it signed. A deleted id is "Person not found" when keying a chat. The answer clears the
 session and device cookies (D-080). A late sign-in can add a session, which signs nobody in. A new
 chat, team, member, agent, GitHub row, push address, Bark link, doc lock, upload or check-in locks
-its people's rows first, as the deletion does, so none outlives them. GitHub is asked to revoke the
-token that the deletion's own `DELETE` returns, or that a refused sign-in brought. Why: messages and
-docs point at the row. Sign-up refuses a hyphen, so nobody takes its name.
+its people's rows first, as the deletion does, so none outlives them. GitHub is asked to revoke each
+token that the deletion's own `DELETE` returns, its agents' too, or that a refused sign-in brought
+(D-033). Why: messages and docs point at the row. Sign-up refuses a hyphen, so nobody takes its
+name.
 
 Cost: a direct chat is deleted for the other person too. Deleting and signing up again on the same
 device sidesteps D-080; the invite code still gates it.
