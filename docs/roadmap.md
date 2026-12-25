@@ -157,31 +157,6 @@ what a settings file that does not parse means for the sandbox check: write it a
 
 Done when an agent whose `claude.json` is empty or cut short starts, and a test shows it.
 
-### K-154: The Linux desktop app packs with gzip on AppImage's old runtime
-
-Status: Idea. Not yet confirmed: it needs a Linux desktop. Found on 2026-12-11 in electron-builder's
-source, while the app's downloads were cut (#568).
-
-Why: the AppImage is 124 MB, the largest of the three downloads, and nearly all of it is Electron.
-electron-builder packs it with gzip on its old runtime, which starts only where `libfuse2` is
-installed. Its newer runtime needs no such library and packs with zstd, which is smaller and unpacks
-faster at each launch. electron-builder 26.18.0 still calls that runtime a beta
-(`toolsets.appimage`).
-
-Measured on GitHub's Linux runner on 2026-12-11 (#568), from the app's 282 MB unpacked. As now,
-with gzip, it is 124 MB and unpacks whole on one core in 1.2 s. With zstd at level 22 in blocks of
-1 MB it is 105 MB and unpacks in 0.5 s. With xz in blocks of 1 MB it is 97 MB and unpacks in 3.3 s.
-As a `.tar.xz` it is 89 MB, where half of 0.35.4's 174 MB is 87 MB. An install line could unpack
-that, but the app would then take 282 MB on disk, not 124 MB, and need an update of its own, since
-electron-updater updates only an AppImage.
-
-Scope: on a Linux desktop, build with `toolsets.appimage` and compare the size, the launch and an
-update in place. `appImage.compression: xz` on the old runtime packs smaller still, but an AppImage
-unpacks what it reads at each launch, and xz unpacks several times slower than gzip.
-
-Done when the Linux download is measured both ways and the smaller one that launches no slower
-ships, or a measurement shows nothing to gain.
-
 ### K-156: Each size and weight of the system font holds 1 MB in the desktop app's page
 
 Status: Idea. Measured on 2026-12-11 in the desktop app on macOS (#568). Not checked in Chrome,
@@ -603,8 +578,8 @@ gives up its page, and the app then holds 91 to 96 MB.
 
 Half of the memory is out of reach for any shell that shows the page in a web view: the web view
 with this page holds 90 MB or more, the agent's Node 21 MB, and half of the old app is 78 to 90 MB.
-On Linux and Windows the downloads are 124 MB and 141 MB, where half is 87 MB and 75 MB; K-154 and
-K-151 hold what could still come off there.
+On Linux and Windows the downloads are 116 MB (D-327) and 141 MB, where half is 87 MB and 75 MB;
+K-151 holds what could still come off on Windows.
 
 Done when the owner picks one, and a new R-item follows if the shell changes.
 

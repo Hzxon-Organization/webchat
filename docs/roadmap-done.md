@@ -147,6 +147,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-149: `checks` runs every test that loads the agent's code a second time on Electron as Node, the Node a packaged desktop app gives its agent (D-224) | #568 |
 | K-150: In a browser the page's audio context rests between sounds too. The first click still unlocks it, and a click starts it again after a call or another app broke it (D-226) | #782 |
 | K-152: A packaged desktop app ignores the switches of Chromium and Node that open a debugging port or pipe, and the desktop job starts the app it built with each one (D-317) | #807 |
+| K-154: The Linux desktop app starts without `libfuse2`. It packs with zstd on AppImage's static runtime, so its download is 116 MB, not 124 MB, and its window shows in half the time (D-327) | #819 |
 | K-155: A page that refuses the unload clears the desktop app's `quitting` flag, so a window closed after a quit that a sending message held back only hides (D-234) | #569 |
 | K-157: The installed desktop app shows a banner while its window is closed. On 2026-12-25 the owner closed the window of version 0.35.20 on macOS 27.3.1, a second account sent a message, and a banner showed its text. No code changed (D-179, D-234) | #780 |
 | K-158: The Done table is its own file, `docs/roadmap-done.md`, with its rows in id order and the union merge driver, so two pull requests that finish different items rarely conflict there on GitHub, and never in a merge of main (D-237) | #579 |
