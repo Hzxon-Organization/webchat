@@ -1,5 +1,5 @@
 import { encryptFile, readLive, readMessage, type MessageContent, type QuotedMessage } from '../../../shared/e2ee';
-import { LIMITS, previewOf, showsEveryPush, type BootstrapDTO, type ConversationDTO, type DocDTO, type MessageDTO, type ProjectDTO, type PromptDTO, type PublicKeysDTO, type SendMessageInput, type SyncResponse, type UserDTO, type WorkerToPageMessage } from '../../../shared/types';
+import { LIMITS, previewOf, showsEveryPush, type BootstrapDTO, type ConversationDTO, type DocDTO, type FirstChatKeyInput, type MessageDTO, type ProjectDTO, type PromptDTO, type PublicKeysDTO, type SendMessageInput, type SyncResponse, type UserDTO, type WorkerToPageMessage } from '../../../shared/types';
 import { showUnreadInTab, sound } from '../alerts';
 import { announceAccountChange, api, ApiError, sendAwayBeacon, setTabUser } from '../api';
 import { attention } from '../attention';
@@ -730,10 +730,15 @@ export function keyRecipient(id: number) {
 
 export async function firstChatKey(members: Array<{ id: number; name: string; keys: PublicKeysDTO | null }>, chat: Pick<ConversationDTO, 'type' | 'projectId'>) {
   const { id } = await api.reserveConversationId();
-  const refused = (await keyring.knows(id)) || !(await keyring.isAsFirstSeen({ id, ...chat, members: members.map((m) => ({ userId: m.id })) }));
+  const refused = !Number.isInteger(id) || (await keyring.knows(id)) || !(await keyring.isAsFirstSeen({ id, ...chat, members: members.map((m) => ({ userId: m.id })) }));
   const { input, key } = await keyring.createChatKey({ id, refused }, members);
   await keyring.remember(id, input.keyId, key);
   return { ...input, conversationId: id };
+}
+
+export function asMade(chat: ConversationDTO, { conversationId }: FirstChatKeyInput) {
+  if (chat.id !== conversationId) throw new EncryptionUnavailableError(MEMBERS_CHANGED);
+  return chat;
 }
 
 export async function startDirectChat(userId: number): Promise<number> {
@@ -760,7 +765,8 @@ export async function startGroupChat(title: string, memberIds: number[]): Promis
     { id: meId, name: 'You', keys: keyring.myKeys() },
     ...memberIds.map((id) => ({ id, name: state.users[id]?.displayName ?? 'Someone', keys: state.users[id]?.keys ?? null })),
   ];
-  return adoptConversation(await api.createGroup(title, memberIds, await firstChatKey(members, { type: 'group', projectId: null })));
+  const key = await firstChatKey(members, { type: 'group', projectId: null });
+  return adoptConversation(asMade(await api.createGroup(title, memberIds, key), key));
 }
 
 const replacing = new Map<number, Promise<void>>();

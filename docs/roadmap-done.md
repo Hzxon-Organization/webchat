@@ -201,6 +201,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-273: A plain connection to Postgres stays plain with `PGSSLMODE` set. It used TLS with `no-verify`, and `require` refused it, for `sslmode=disable` and for localhost without `sslmode` (D-279) | #821 |
 | K-279: Only a sign-up or the right password at sign-in marks a browser as one that signed in to an account before. A sign-out leaves the mark as it is (D-306) | #820 |
 | K-281: WebChat asks GitHub to revoke each token it stops keeping: on a disconnect, a new sign-in, one that fails, and when an account or an agent goes. The new connection, and another WebChat account that uses the same GitHub account, keep working (D-033, D-088) | #822 |
+| K-283: A group, a channel or a team that someone makes opens only under the id the page made its key for, a whole number. A new team's first chat joins only a team the page did not know when it made the key (D-312) | #823 |
 | K-289: An urgent alert that waits for an offline device is replaced only by that device's own next ring: each push subscription has its own `Topic` (D-079) | #824 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
