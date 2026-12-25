@@ -449,19 +449,6 @@ Scope: `permission` stops waiting on `turn.ended`, as `question` does, and answe
 Done when tests show that an open permission request gets `cancelled` after Stop and after an answer
 that came meanwhile, and that the turn with that answer ends without waiting out a limit.
 
-### K-172: The page from the device was tried only in Chromium
-
-Status: Idea. Found on 2026-12-25 while building D-273 (#719).
-
-Why: a launch now takes the page, its code and the last chats from the device. Safari and Firefox run
-the same code, but nobody has looked. A browser without `addRoutes` also starts the service worker
-again for a check-in after it has rested, and nobody has timed that.
-
-Scope: a launch, a launch with no network, and the first launch after a deploy, in Safari on an iPhone
-and in Firefox, with two accounts.
-
-Done when all three work there, and a check-in after a minute of rest is timed against main.
-
 ### K-173: An account the server adds to a group or a team gets the next key
 
 Status: Idea. Split from K-134 on 2026-12-25 (#729), which closed direct chats and channels (D-277).
@@ -770,6 +757,34 @@ Scope: that one lock. With `FOR NO KEY UPDATE`, which `removeAccount` takes, bot
 
 Done when a test on Postgres removes an agent while its message is on the way, and both succeed or
 the message is refused.
+
+### K-198: The page from the device was tried only in Chromium
+
+Status: Idea. Found on 2026-12-25 while building D-273 (#719).
+
+Why: a launch now takes the page, its code and the last chats from the device. Safari and Firefox run
+the same code, but nobody has looked. A browser without `addRoutes` also starts the service worker
+again for a check-in after it has rested, and nobody has timed that.
+
+Scope: a launch, a launch with no network, and the first launch after a deploy, in Safari on an iPhone
+and in Firefox, with two accounts.
+
+Done when all three work there, and a check-in after a minute of rest is timed against main.
+
+### K-199: The id check lets a new entry reuse an id of the done table
+
+Status: Idea. Found on 2026-12-25: K-172 was both the done row of #721 and an open entry from #719,
+which landed 24 minutes later. That entry is now K-198.
+
+Why: the id step of the `checks` job in `.github/workflows/ci.yml` reads the headings of
+`docs/roadmap.md` and `docs/decisions.md`. A finished item is a row of `docs/roadmap-done.md`
+(D-237), which the step never reads. So a pull request that adds an entry passes with an id that a
+row already holds, and a rule, a decision or a test that cites the id then means two things.
+
+Scope: that step. It also fails when a heading of `docs/roadmap.md` and a row of
+`docs/roadmap-done.md` share an id, or when two rows do.
+
+Done when a run of the step fails for an id that is both an entry and a row, and passes on main.
 
 ## Open questions
 

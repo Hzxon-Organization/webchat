@@ -4040,7 +4040,7 @@ sealed as the server sent them. A launch shows those and then applies the first 
 does, so only urgent messages alert. Why: on a 100 ms link the chats show after 58 ms, not 539, on a
 slow phone after 234 ms, not 2,237, and with no network they show at all. Cost: the first launch
 after a deploy runs the old version for about 30 seconds, an old list can show for a moment, a first
-visit takes as long as before, and only Chromium was tried (K-172). Instead of: preloading the first
+visit takes as long as before, and only Chromium was tried (K-198). Instead of: preloading the first
 answer in `index.html`, which gained 5% on a first visit; a reload that skips the saved page, which
 shows the browser's error page when the network is down; opened text, which is readable on the disk.
 
