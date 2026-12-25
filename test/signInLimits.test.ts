@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { after, before, beforeEach, describe, test } from 'node:test';
+import type { WebChatApp } from '../server/app.ts';
+import { loadConfig } from '../server/config.ts';
+import { createTestApp } from './database.ts';
+
+const encoded = (bytes: number) => crypto.randomBytes(bytes).toString('base64url');
+const range = (count: number) => Array.from({ length: count }, (_, i) => i + 1);
+const network = (i: number) => `2001:db8:2:${i.toString(16)}::1`;
+
+describe('the sign-in and pairing limits behind a proxy (K-148)', () => {
+  let app: WebChatApp;
+  let server: http.Server;
+  let base: string;
+  let device: string;
+  const authKey = encoded(32);
+
+  const post = (path: string, from: string, body: object, cookie = '') =>
+    fetch(`${base}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': from, cookie }, body: JSON.stringify(body) });
+  const signIn = async (from: string, username: string, key = encoded(32), cookie = '') =>
+    (await post('/auth/login', from, { username, authKey: key }, cookie)).status;
+  const pair = async (from: string) =>
+    (await post('/pairings', from, { id: encoded(32), keys: { dh: encoded(65), sign: encoded(65) }, proof: encoded(32), authKey: encoded(32) })).status;
+
+  before(async () => {
+    const config = loadConfig({ PGLITE_DIR: ':memory:', INVITE_CODE: 'friends-only', GITHUB_POLL_SECONDS: '0', TRUST_PROXY: 'loopback' });
+    app = await createTestApp({ ...config, logger: { info() {}, warn() {}, error() {} } });
+    server = http.createServer(app.app);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
+    const keys = { dh: encoded(65), sign: encoded(65), backup: { iv: encoded(12), data: encoded(150) } };
+    const res = await post('/auth/register', '192.0.2.1', { username: 'alice', displayName: 'Alice', authKey, inviteCode: 'friends-only', keys });
+    assert.equal(res.status, 201);
+    device = res.headers.getSetCookie().map((line) => line.split(';')[0]!).filter((pair) => !pair.startsWith('webchat_sid=')).join('; ');
+  });
+
+  after(async () => {
+    app.endStreams();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await app.close();
+  });
+
+  beforeEach(() => app.sql.query('DELETE FROM webchat.rate_limits'));
+
+  const statuses = async (attempts: Promise<number>[]) => [...new Set(await Promise.all(attempts))];
+  const upgrade = async (from: string, username: string) => (await post('/auth/upgrade', from, { username, password: 'a guess', authKey })).status;
+
+  test('all addresses of one IPv6 /64 share one sign-in limit', async () => {
+    assert.deepEqual(await statuses(range(19).map((i) => signIn(`2001:db8:1:1::${i}`, `nobody${i}`))), [401]);
+    assert.equal(await signIn('2001:db8:1:1:a:b:c:d', 'nobody20'), 401);
+    assert.equal(await signIn('2001:db8:1:1::ffff', 'nobody21'), 429);
+    assert.equal(await signIn('2001:db8:1::1', 'nobody22'), 401, 'the next network has its own');
+  });
+
+  test('all addresses of one IPv6 /64 share one pairing limit', async () => {
+    assert.deepEqual(await statuses(range(10).map((i) => pair(`2001:db8:1:1::${i}`))), [204]);
+    assert.equal(await pair('2001:db8:1:1::ffff'), 429);
+    assert.equal(await pair('2001:db8:1::1'), 204, 'the next network has its own');
+  });
+
+  test('IPv4 addresses keep a limit each, also when written as IPv6', async () => {
+    assert.deepEqual(await statuses(range(20).map((i) => signIn(i % 2 ? '198.51.100.7' : '::ffff:198.51.100.7', `nobody${i}`))), [401]);
+    assert.equal(await signIn('::ffff:198.51.100.7', 'nobody21'), 429);
+    assert.equal(await signIn('::ffff:198.51.100.8', 'nobody22'), 401);
+  });
+
+  test('wrong passwords for one name end at 50 across networks, but not in a browser that signed in before', async () => {
+    const guesses = range(50).map((i) => (i % 2 ? signIn(network(i), 'alice') : upgrade(network(i), 'alice')));
+    assert.deepEqual(await statuses(guesses), [401]);
+    const from = network(51);
+    assert.equal(await signIn(from, 'ALICE', authKey), 429);
+    assert.equal(await upgrade(from, 'alice'), 429);
+    assert.equal(await signIn(from, 'alice', authKey, 'webchat_device=1; webchat_known=1'), 429, 'a made-up cookie does not help');
+    assert.equal(await signIn(from, 'alice', authKey, device), 200);
+    assert.equal(await signIn(from, 'nobody', authKey, device), 401, 'other names go on');
+  });
+
+  const leaveOne = (kind: string) => app.sql.query('UPDATE webchat.rate_limits SET count = 49 WHERE key LIKE $1', [`${kind}:%`]);
+
+  test('a copied cookie gives 50 wrong passwords of its own, not any number', async () => {
+    assert.equal(await signIn(network(1), 'alice', undefined, device), 401);
+    await leaveOne('known');
+    assert.equal(await signIn(network(2), 'alice', undefined, device), 401);
+    assert.equal(await signIn(network(3), 'alice', authKey, device), 429);
+    assert.equal(await signIn(network(3), 'alice', authKey), 200, 'the name itself is not used up');
+  });
+
+  test('a name that nobody has ends at 50 too, so the limit tells no one which names exist', async () => {
+    assert.equal(await signIn(network(1), 'nobody'), 401);
+    await leaveOne('name');
+    assert.equal(await signIn(network(2), 'nobody'), 401);
+    assert.equal(await signIn(network(3), 'nobody'), 429);
+  });
+
+  // Postgres may lowercase \u0130 to a plain i, and JavaScript does not.
+  test('an odd spelling uses up no name that exists', async () => {
+    assert.equal(await signIn(network(1), 'alice'), 401);
+    await leaveOne('name');
+    assert.equal(await signIn(network(2), 'al\u0130ce'), 401);
+    assert.equal(await signIn(network(3), 'alice'), 401);
+  });
+
+  test('right passwords do not use up the name', async () => {
+    assert.equal(await signIn(network(1), 'alice'), 401);
+    await leaveOne('name');
+    for (const i of [2, 3, 4]) assert.equal(await signIn(network(i), 'alice', authKey), 200);
+  });
+});
