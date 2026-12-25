@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net, { type AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { mock, test, type TestContext } from 'node:test';
 import tls from 'node:tls';
+import { inspect } from 'node:util';
+import pg from 'pg';
+import { createApp } from '../server/app.ts';
+import { loadConfig } from '../server/config.ts';
 import { connectPostgres } from '../server/sql.ts';
 
 const warned = mock.method(console, 'warn', () => undefined).mock;
@@ -135,7 +139,7 @@ test('only an unverified connection to another host logs a warning, without the 
   };
   for (const address of ['db:5432/webchat', 'db:5432/webchat?sslmode=require', 'db:5432/webchat?sslmode=disable', 'db:5432/webchat?ssl=no-verify', 'localhost:5432/webchat?host=db']) {
     const [warning, ...more] = await warnings(`postgres://chat:secret@${address}`);
-    assert.match(warning ?? '', /db:5432.*not verified/);
+    assert.match(warning ?? '', /not verified/);
     assert.doesNotMatch(warning!, /secret/);
     assert.deepEqual(more, []);
   }
@@ -144,4 +148,71 @@ test('only an unverified connection to another host logs a warning, without the 
   assert.deepEqual(await warnings('postgres://chat:secret@db:5432/webchat?ssl=true'), []);
   assert.deepEqual(await warnings('postgres://chat:secret@localhost:5432/webchat'), []);
   assert.deepEqual(await warnings('postgres://chat:secret@localhost:5432/webchat?host=/var/run/postgresql'), []);
+});
+
+test('the server stops on an address it cannot read, and names the setting without its value (D-307)', () => {
+  const env = { ...process.env, DATABASE_URL: 'postgres://chat:tulip/heron@db/webchat', PORT: '0' };
+  const { status, stdout, stderr } = spawnSync(process.execPath, ['--import', 'tsx', 'server/index.ts'], { env, encoding: 'utf8' });
+  assert.equal(status, 1);
+  assert.match(stderr, /DATABASE_URL \(ERR_INVALID_URL\).*%2F/);
+  assert.doesNotMatch(stdout + stderr, /tulip|heron/);
+});
+
+test('no part of the password is printed when the first connection fails (D-307)', async (t) => {
+  // A Postgres that refuses the user chat, and anyone else's database by its name.
+  const server = net.createServer((socket) => {
+    socket.once('data', (startup) => {
+      const asked = startup.toString();
+      const refusal = asked.includes('user\0chat\0') ? '28P01\0Mpassword authentication failed for user "chat"' : `3D000\0Mdatabase "${/database\0([^\0]+)/.exec(asked)?.[1]}" does not exist`;
+      const fields = `SFATAL\0C${refusal}\0\0`;
+      const head = Buffer.from('E\0\0\0\0');
+      head.writeInt32BE(4 + fields.length, 1);
+      socket.end(Buffer.concat([head, Buffer.from(fields)]));
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as AddressInfo;
+  t.after(() => server.close());
+  // Where node-postgres connects when an address holds no host.
+  Object.assign(process.env, { PGHOST: '127.0.0.1', PGPORT: String(port) });
+
+  for (const [address, reason] of [
+    ['postgres://chat:tulip/heron@db/webchat', 'ERR_INVALID_URL'],
+    ['postgres://chat:tulip?heron@db/webchat', 'ERR_INVALID_URL'],
+    ['postgres://chat:tulip#heron@db/webchat', 'ERR_INVALID_URL'],
+    ['postgres://chat:tulip@db:99999/webchat', 'ERR_INVALID_URL'],
+    ['postgres://chat:tulip@db:54e2/webchat', 'ERR_INVALID_URL'],
+    ['"postgres://chat:tulip@db/webchat"', 'ERR_INVALID_URL'],
+    ['host=db user=chat password=tulip', 'ERR_INVALID_URL'],
+    ['postgres://chat:tulip%E0heron@db/webchat', 'URIError'],
+    ['postgres://chat:x@db/webchat?sslnegotiation=tulip', 'Error'],
+    ['postgres://chat:x@db/webchat?sslrootcert=/tulip', 'ENOENT'],
+    ['postgres://chat:tulip@127.0.0.1/webchat?port=99999', 'ERR_SOCKET_BAD_PORT'],
+    ['postgres://chat:tulip@127.0.0.1:1/webchat', 'ECONNREFUSED'],
+    [`postgres://chat:tulip@127.0.0.1:${port}/webchat`, '28P01'],
+    [`postgres://chat:tulip@127.0.0.1:${port}/webchat?sslmode=require`, 'There was an error establishing an SSL connection'],
+    // Part of the password reads as the host or the port.
+    ['postgres://chat:x@tulip.localhost:1#heron@db/webchat'],
+    ['postgres://chat:x@tulip.localhost:1/heron@db/webchat'],
+    ['postgres://chat:x@tulip.localhost:1?heron@db/webchat'],
+    ['postgres://chat:x@tulip.localhost:1'],
+    ['postgres://chat.localhost:4821/heron@db/webchat'],
+    // Part of the password reads as the database.
+    [`postgres://127.0.0.1:${port}/heron@db/webchat`, '3D000'],
+    ['postgres:/chat:tulip@db/webchat', '3D000'],
+    ['chat:tulip@db/webchat', '3D000'],
+  ] as const) {
+    await t.test(address, async () => {
+      warned.resetCalls();
+      const error = await createApp(loadConfig({ DATABASE_URL: address })).then(() => assert.fail('the app opened'), (failure: Error) => failure);
+      assert.doesNotMatch(inspect([error, warned.calls.map((call) => call.arguments)], { depth: null }), /ulip|heron|4821/);
+      assert.match(error.message, new RegExp(`DATABASE_URL \\(${reason ?? '\\w+'}\\).*%2F`));
+    });
+  }
+});
+
+test('a password escaped as that message says arrives as it was', async () => {
+  const sql = connectPostgres({ connectionString: 'postgres://chat:%25%2F%3F%23%40@localhost:5432/webchat' });
+  await sql.close();
+  assert.equal(new pg.Client(sql.pool.options).password, '%/?#@');
 });
