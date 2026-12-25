@@ -1,11 +1,13 @@
-import { Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { FILE_EXTENSIONS, FILE_TYPE_LIST, LIMITS, listsFiles, switchesSetup, takesControls, takesFiles, WATCH_HANDED, type RunRequest, type SessionEventDTO, type UserDTO } from '../../../shared/types';
 import { answerDrafts, asleep, blockedBy, THREAD_STATE, threadProject, useAgentChat, WAKE, type Seat, type Thread } from '../agents';
 import { KIND_NAMES } from '../board';
 import { answerPermit, askClone, askFiles, askFix, cancelRun, discardMessage, loadSteps, retryMessage, saveDraft, tellAgent, tooLong } from '../chat';
 import type { ChatMessage } from '../e2ee/keyring';
+import { answerForRange, extractSelection, insertQuote } from '../quote';
 import { actions, useAppState } from '../store';
-import { sendsOnKey, useSlashFocus } from '../viewport';
+import { onComputer, sendsOnKey, useSlashFocus } from '../viewport';
 import { Banner } from '../ui/Banner';
 import { IconButton } from '../ui/IconButton';
 import { JumpToNewest, useFollow } from '../ui/JumpToNewest';
@@ -65,9 +67,14 @@ export function Box(props: {
   pill?: boolean;
   menu?: ReactNode;
   first?: string;
+  insertRef?: MutableRefObject<((selected: string) => void) | null>;
 }) {
-  const { name, placeholder, onSend, stop, commands, files, onWant, model, pill, attach, menu, first } = props;
+  const { name, placeholder, onSend, stop, commands, files, onWant, model, pill, attach, menu, first, insertRef } = props;
   const [text, edit] = useDraft(name);
+  const textRef = useRef(text);
+  textRef.current = text;
+  const editRef = useRef(edit);
+  editRef.current = edit;
   useEffect(() => void (first && edit(first)), []);
   const long = tooLong(text);
   const canSend = props.canSend && !long;
@@ -106,6 +113,28 @@ export function Box(props: {
     return () => document.removeEventListener('selectionchange', onCaret);
   }, []);
   const [active, setActive] = useState(0);
+  useEffect(() => {
+    if (!insertRef) return;
+    insertRef.current = (selected: string) => {
+      const next = insertQuote(textRef.current, selected);
+      if (next.text === textRef.current) return;
+      editRef.current(next.text);
+      setCaret(next.caret);
+      setActive(0);
+      const el = input.current;
+      if (el) {
+        el.focus();
+        requestAnimationFrame(() => {
+          el.focus();
+          el.setSelectionRange(next.caret, next.caret);
+          el.scrollTop = el.scrollHeight;
+        });
+      }
+    };
+    return () => {
+      insertRef.current = null;
+    };
+  }, [insertRef]);
   const [closed, setClosed] = useState<string>();
   const typed = /^\/([\w:.-]*)$/.exec(text)?.[1];
   const mention = typed === undefined ? /(?:^|\s)@(\S*)$/.exec(text.slice(0, caret))?.[1] : undefined;
@@ -251,6 +280,99 @@ export function AgentThread({
   const agent = useAppState((s) => s.users[agentId]);
   const fileList = useFileList(agent, { repo: thread.repo || undefined, workspace: thread.workspace });
   const list = useRef<HTMLDivElement>(null);
+  const insertBox = useRef<((selected: string) => void) | null>(null);
+  const quoteBtn = useRef<HTMLButtonElement>(null);
+  const pressingQuote = useRef(false);
+  const [quote, setQuote] = useState<{ text: string; top: number; left: number } | null>(null);
+  const updateQuote = useRef<() => void>(() => undefined);
+  updateQuote.current = () => {
+    if (pressingQuote.current || document.activeElement === quoteBtn.current) return;
+    const container = list.current;
+    if (!container || !insertBox.current) {
+      setQuote(null);
+      return;
+    }
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
+      setQuote(null);
+      return;
+    }
+    const range = sel.getRangeAt(0);
+    if (!answerForRange(range, container)) {
+      setQuote(null);
+      return;
+    }
+    const text = extractSelection(range);
+    if (!text.trim()) {
+      setQuote(null);
+      return;
+    }
+    const rect = range.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) {
+      setQuote(null);
+      return;
+    }
+    const bounds = container.getBoundingClientRect();
+    if (rect.bottom < bounds.top || rect.top > bounds.bottom) {
+      setQuote(null);
+      return;
+    }
+    const BTN_H = 34;
+    const BTN_W = 84;
+    const GAP = 8;
+    const EDGE = 8;
+    const coarse = !onComputer();
+    const roomAbove = rect.top - Math.max(EDGE, bounds.top) >= BTN_H + GAP;
+    const roomBelow = Math.min(window.innerHeight - EDGE, bounds.bottom) - rect.bottom >= BTN_H + GAP + (coarse ? 4 : 0);
+    // On touch screens the native selection callout sits above the selection, so prefer below.
+    const below = coarse ? roomBelow || !roomAbove : !roomAbove && roomBelow;
+    const rawTop = below ? rect.bottom + GAP + (coarse ? 4 : 0) : rect.top - BTN_H - GAP;
+    const top = Math.max(EDGE, Math.min(rawTop, window.innerHeight - BTN_H - EDGE));
+    const center = rect.left + rect.width / 2;
+    const minLeft = Math.max(EDGE, bounds.left + EDGE);
+    const maxLeft = Math.min(window.innerWidth - BTN_W - EDGE, bounds.right - BTN_W - EDGE);
+    const left = Math.max(minLeft, Math.min(center - BTN_W / 2, Math.max(minLeft, maxLeft)));
+    setQuote({ text, top, left });
+  };
+  const applyQuote = (selected: string) => {
+    pressingQuote.current = false;
+    setQuote(null);
+    window.getSelection()?.removeAllRanges();
+    insertBox.current?.(selected);
+  };
+  useEffect(() => {
+    const sync = () => updateQuote.current();
+    const container = list.current;
+    document.addEventListener('selectionchange', sync);
+    container?.addEventListener('scroll', sync, { passive: true });
+    window.addEventListener('resize', sync);
+    window.visualViewport?.addEventListener('resize', sync);
+    return () => {
+      document.removeEventListener('selectionchange', sync);
+      container?.removeEventListener('scroll', sync);
+      window.removeEventListener('resize', sync);
+      window.visualViewport?.removeEventListener('resize', sync);
+    };
+  }, [thread.conversationId, thread.root, panel]);
+  useEffect(() => {
+    if (!quote) return;
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
+      if ((event.target as HTMLElement | null)?.closest('textarea, input, [contenteditable]')) return;
+      const dlg = list.current?.closest('dialog') ?? null;
+      if (document.querySelector('dialog[open]') !== dlg) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setQuote(null);
+        window.getSelection()?.removeAllRanges();
+      } else if (event.key === '>' || event.key === 'q') {
+        event.preventDefault();
+        applyQuote(quote.text);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [quote]);
   const { stick, away, jump } = useFollow(list, `${thread.conversationId}:${thread.root}`);
   const [notNow, setNotNow] = useState(false);
   const working = thread.state === 'working';
@@ -500,7 +622,7 @@ export function AgentThread({
               {panel ? (
                 <>
                   <RunStep time={time} isMine={mine} isFailed={failed}>
-                    {body}
+                    {mine ? body : <div data-agent-answer="">{body}</div>}
                   </RunStep>
                   {after}
                 </>
@@ -508,7 +630,7 @@ export function AgentThread({
                 <div className={`bubble-row ${mine ? 'mine' : 'theirs'} ${first ? 'first' : ''}`}>
                   <div className="bubble-line">
                     <div className={`bubble ${failed ? 'agents-failed' : ''}`}>
-                      {body}
+                      {mine ? body : <div data-agent-answer="">{body}</div>}
                       <span className="bubble-meta">{time}</span>
                     </div>
                   </div>
@@ -585,6 +707,7 @@ export function AgentThread({
               placeholder={planned ? 'Answer it, or tell it what to change' : 'Tell it what to change'}
               canSend={!blocked && !stopping}
               onSend={(text) => askFix(thread.conversationId, request!.id, text)}
+              insertRef={insertBox}
               pill
             />
           </>
@@ -645,6 +768,7 @@ export function AgentThread({
               }
               canSend={!blocked && !working && !asking}
               onSend={send}
+              insertRef={insertBox}
               attach={!request && !inForm && takesFiles(agent?.protocol ?? 0)}
               stop={working || asking || tasks?.length ? { stopping, onStop: stop } : undefined}
               commands={thread.about?.commands ?? (thread.harness ? fileList.commands?.[thread.harness] : undefined)}
@@ -680,12 +804,46 @@ export function AgentThread({
         )}
     </>
   );
+  const quoteBar =
+    quote &&
+    createPortal(
+      <button
+        ref={quoteBtn}
+        type="button"
+        className={styles.quoteButton}
+        style={{ top: `${quote.top}px`, left: `${quote.left}px` }}
+        onMouseDown={(e) => e.preventDefault()}
+        onPointerDown={() => {
+          pressingQuote.current = true;
+        }}
+        onPointerUp={() => {
+          requestAnimationFrame(() => {
+            pressingQuote.current = false;
+          });
+        }}
+        onPointerCancel={() => {
+          pressingQuote.current = false;
+        }}
+        onBlur={() => {
+          pressingQuote.current = false;
+          requestAnimationFrame(() => updateQuote.current());
+        }}
+        onClick={() => applyQuote(quote.text)}
+      >
+        <QuoteIcon />
+        Quote
+      </button>,
+      list.current?.closest('dialog') ?? document.body,
+    );
   if (panel)
     return (
-      <RunPanel started={formatAgo(thread.messages[0]!.createdAt)} state={THREAD_STATE[thread.state]} listRef={list} footer={foot}>
-        {rows}
-        <JumpToNewest shown={away} onJump={jump} />
-      </RunPanel>
+      <>
+        <RunPanel started={formatAgo(thread.messages[0]!.createdAt)} state={THREAD_STATE[thread.state]} listRef={list} footer={foot}>
+          {rows}
+          <JumpToNewest shown={away} onJump={jump} />
+        </RunPanel>
+        {quoteBar}
+      </>
     );
   return (
     <div className="agents-session">
@@ -699,6 +857,7 @@ export function AgentThread({
       {rail && (
         <aside className="agents-rail">{rail}</aside>
       )}
+      {quoteBar}
     </div>
   );
 }
@@ -735,6 +894,13 @@ function Usage({ thread }: { thread: Thread }) {
     </span>
   );
 }
+
+const QuoteIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z" />
+    <path d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z" />
+  </svg>
+);
 
 export const BranchIcon = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
