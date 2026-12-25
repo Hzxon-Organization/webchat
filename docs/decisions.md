@@ -911,7 +911,8 @@ names change more than people expect. The dialog shows the result before it crea
 
 ### D-068: Only failed sign-ins use up the limit for an address
 
-Status: Accepted 2026-11-03 in #52. Changed in #797: a network, not an address (D-306).
+Status: Accepted 2026-11-03 in #52. Changed in #797: a network, not an address (D-306). Changed in
+#801: no upgrade (D-019).
 
 Register, login and the key backup share one limit per network, an IPv4 address or an IPv6 /64: 20
 attempts in a fixed 15-minute window. Each attempt counts before it runs.
@@ -4278,7 +4279,7 @@ drawn; or one text a task, which still builds millions of elements.
 
 ### D-306: Sign-ins are limited per network and per name
 
-Status: Accepted 2026-12-25 in #797. It builds on D-068.
+Status: Accepted 2026-12-25 in #797, changed in #801: no upgrade (D-019). It builds on D-068.
 
 Sign-in and pairing limits count an IPv6 client by its /64, because one customer holds every address
 in it. A check on the owner's server showed that Funnel passes on the client's own address. Sign-in
