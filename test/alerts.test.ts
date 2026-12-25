@@ -7,7 +7,7 @@ const clientAlerts = '../client/src/alerts.ts';
 const { sound } = await import(clientAlerts);
 
 test('in the desktop app the audio context runs only around a sound', async () => {
-  mock.timers.enable({ apis: ['setTimeout'] });
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   click();
   assert.equal(FakeContext.made.length, 0, 'a click makes none: the app’s audio is never locked');
 
@@ -15,6 +15,7 @@ test('in the desktop app the audio context runs only around a sound', async () =
   await settled();
   const [context] = FakeContext.made;
   assert.equal(context!.state, 'running');
+  assert.equal(context!.tones.length, 2, 'the message sounds without a click');
   mock.timers.tick(4000);
   sound.message();
   await settled();
