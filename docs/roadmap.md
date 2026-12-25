@@ -502,29 +502,6 @@ Scope: find which of the four hang and which are slow, then fix the cause or the
 Done when the cause of each is written down, and the four pass 200 times in a row while the rest of the
 suite runs beside them.
 
-### K-266: A test once read the agent's account file while the agent was writing it
-
-Status: Idea. Found on 2026-12-26 in CI for #812, which changes no agent file. The `test` job had passed
-on the same code minutes before. Not investigated.
-
-Why: "the agent seals nothing in a group with a next key whose maker did not hold the last one, until its
-owner makes one (K-229)" in `test/agentAccount.ts` opens a second agent from the first one's file, and
-found no whole JSON in it:
-
-```
-SyntaxError [Error]: Unexpected end of JSON input
-    at JSON.parse (<anonymous>)
-    at AgentClient.load (agent/client.ts:231:23)
-    at async TestContext.<anonymous> (test/agentAccount.ts:207:44)
-```
-
-`save` in `agent/client.ts` writes that file in place, so whoever reads it meanwhile can find it empty.
-So a run can fail at random.
-
-Scope: that read and that write. `writeState` in `agent/pluginFiles.ts` writes a file whole.
-
-Done when a test that reads the file while the agent saves it fails on the code before and passes after.
-
 ### K-223: Four other TLS parameters in `DATABASE_URL` still replace the TLS choice
 
 Status: Idea. Found on 2026-12-25 while fixing K-176 in #791, on a local Postgres that has TLS on.
