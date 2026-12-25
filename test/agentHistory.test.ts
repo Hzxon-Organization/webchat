@@ -411,6 +411,19 @@ describe("The device's copy of the chat list, in client/src/chat/core.ts (D-273)
     assert.deepEqual(store.get().toasts.map((t: { body: string }) => t.body), ['Secret 101']);
   });
 
+  test('a card from GitHub marked urgent in the database alerts and shows as a normal one, since nobody signed it (D-078)', async () => {
+    const pull = { repo: 'team/app', number: 7, title: 'Add login', url: 'https://github.com/team/app/pull/7' };
+    const card = { id: 150, conversationId: PEOPLE, senderId: null, kind: 'github' as const, body: JSON.stringify({ event: 'opened', pull, author: 'bo' }), envelope: null, urgent: true, createdAt: START, clientId: null };
+    [changes, arriving] = [{ conversations: [chat(PEOPLE, BO, { lastMessage: card, unread: 1 })], cursor: 150 }, [card]];
+    await syncNow();
+    await until(() => store.get().toasts.length + store.get().urgent.length);
+    const { urgent, toasts, conversations } = store.get();
+    assert.deepEqual(
+      { urgent: urgent.length, toasts: toasts.map((t: { body: string }) => t.body), marked: conversations[PEOPLE].lastMessage.urgent },
+      { urgent: 0, toasts: ['bo opened a pull request: Add login (team/app#7)'], marked: false },
+    );
+  });
+
   test('a chat opened before the server answered also gets the message that came in between', async () => {
     changes = withNew(101);
     const release = held();

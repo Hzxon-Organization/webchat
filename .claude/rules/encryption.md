@@ -37,7 +37,7 @@ docs/decisions.md that explains it.
 - A question's push shows the generic line, never the command (D-120).
 - A permit's `questions` and `answers` are sealed content too. A malformed list is dropped and the permit stays, so the page falls back to Allow and Deny (D-268).
 - The page checks a decrypted message again when the server sends it with any signed field or the signature changed (D-016).
-- Push shows "New message" when too long, and "New encrypted message" when keys are missing or the signature fails (D-017).
+- Push shows "New message" when too long, and "New encrypted message" when keys are missing or the signature fails; neither is urgent (D-017).
 - The service worker needs chat keys and everyone's public keys in IndexedDB (D-017).
 - Never wrap a new chat key for a person whose keys changed until the user checks the security code (D-018).
 - Until checked, trust nothing signed or wrapped with the changed keys: do not open their new chat keys, show their messages unreadable (D-018).

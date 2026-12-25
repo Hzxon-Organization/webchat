@@ -217,10 +217,12 @@ A push for a message carries the encrypted envelope when the whole payload fits 
 which leaves room under the push services' limit of about 4 KB. The service worker decrypts it with
 the keys the page left in IndexedDB, and the notification shows the text. A message too long for a
 push shows "New message". When the device lacks the keys or the signature check fails, it shows "New
-encrypted message".
+encrypted message". Neither counts as urgent, since the device could not check the mark (#744).
 
 Cost: the service worker needs the chat keys and everyone's public keys in IndexedDB. A push never
-carries the plain text of an encrypted message.
+carries the plain text of an encrypted message. An urgent message of more than about 1,000
+characters is too long for a push, so its notification does not stay on screen, and in Firefox and
+Safari only the first of D-079's rings sounds.
 
 ### D-018: Trust on first use, checked with security codes
 
@@ -309,7 +311,8 @@ Status: Accepted 2026-11-01 in 74d53ff.
 The sender marks a message urgent with the bell next to the message box, and the urgent flag is
 signed (D-016). The recipient's open tab shows a full-screen alert and rings until they dismiss it,
 even with message sounds off. The push waits up to 3 days for an offline device instead of 1, and
-the notification stays until the user acts on it. Reactions cannot be urgent (D-016, D-030).
+the notification stays until the user acts on it, unless the message was too long for its push
+(D-017). Reactions cannot be urgent (D-016, D-030).
 
 D-079 makes it ring again every 15 seconds while the recipient looks away, until they read it.
 
@@ -1027,7 +1030,8 @@ so the full-screen alert rings until Open chat or Dismiss. It alerts only when t
 out, so the server cannot make a message urgent (D-016). Dismiss keeps the message's id in the
 device's IndexedDB, and pages on that device do not alert for it again. Open chat marks the chat
 read, which ends the alert on every device. This is an exception to D-049. The 3 days match how
-long an urgent push waits for an offline device (K-21).
+long an urgent push waits for an offline device (K-21). A message nobody signed, such as an older
+GitHub card, loses the mark as the page opens it, so it shows as a normal one (#744).
 
 Cost: browsers hold sound until the first tap or key, so the alert at open is often silent. The
 desktop app allows sound without a tap, and the page no longer asks for one with a banner. When
@@ -1036,7 +1040,8 @@ alerts once. Only a chat's newest unread urgent message alerts at open.
 
 ### D-079: An unread urgent message rings again every 15 seconds
 
-Status: Accepted 2026-11-03 in #69. Changed in #340: no Supabase Cron job remains (D-171).
+Status: Accepted 2026-11-03 in #69. Changed in #340: no Supabase Cron job remains (D-171). Changed
+in #744: only an encrypted message rings.
 
 The server sends an urgent message's push again every 15 seconds to each member who has not read the
 chat and is not looking at the app, until they read it on any device or it is 3 days old. Each push
@@ -1044,7 +1049,8 @@ repeats the first; through Bark the phone rings for 30 seconds each time, as a c
 through silent mode (D-054). The service worker closes the last notification first, because only
 Chromium sounds again for the same tag. Only a chat's newest unread urgent message rings, and a page
 that is looking rings on its own (D-023). The server rings on its own timer, and a scheduler may
-also call `GET /api/urgent/ring` with `CRON_SECRET` (D-171, R-019).
+also call `GET /api/urgent/ring` with `CRON_SECRET` (D-171, R-019). Only a row of kind `message`
+with an envelope rings, since nobody signed any other (D-019).
 
 Cost: a phone rings every 15 seconds until opened, at night too. Silent mode and Do Not Disturb
 mute a Web Push, and Bark rings through them only where critical alerts are allowed.

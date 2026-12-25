@@ -3,11 +3,6 @@ import type { Config } from './config.js';
 import { isAttentive, type Db, type UserRow } from './db.js';
 import type { Push } from './push.js';
 
-function preview(text: string, length = 180): string {
-  const flat = text.replace(/\s+/g, ' ').trim();
-  return flat.length > length ? `${flat.slice(0, length - 1)}…` : flat;
-}
-
 /** Push services cap payloads near 4 KB; leave room for encryption overhead. */
 const MAX_PAYLOAD_BYTES = 3000;
 
@@ -50,7 +45,7 @@ async function payloadFor(
   const payload: PushPayload = {
     kind: 'message',
     title: message.urgent ? `URGENT from ${name}` : name,
-    body: message.envelope ? '' : preview(message.body),
+    body: '',
     bodyPrefix: isGroup && sender ? `${sender.display_name}: ` : '',
     urgent: message.urgent,
     tag: message.urgent ? `urgent-${message.id}` : `chat-${conversation.id}`,
