@@ -164,6 +164,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-194: The test that a file is stored only as ciphertext searches the store and its rows for words of the report, not for the digits 7731, so the time in a row no longer fails it | #776 |
 | K-197: Removing an agent no longer deadlocks with a message it is sending, which failed one of the two. The message is stored and the agent goes (D-088) | #775 |
 | K-199: CI's id check fails when a new entry takes the id of a done row, or two rows share one | #777 |
+| K-200: A group or a channel with no key, or with one from before keys named their chat, gets one only from a member's click, so an account the server adds gets none by itself. It shows its members and the Make a new key button of D-285, and a direct chat still gets its key on a send | #778 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |
