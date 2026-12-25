@@ -227,7 +227,7 @@ Safari only the first of D-079's rings sounds.
 
 ### D-018: Trust on first use, checked with security codes
 
-Status: Accepted 2026-11-01 in 10ba6d8, changed in #806.
+Status: Accepted 2026-11-01 in 10ba6d8, changed in #806 and #817.
 
 Each device remembers the keys it first saw for each person and warns when they change. Until the
 user checks them, the page refuses to wrap a new chat key for that person. The page and the agent
@@ -239,8 +239,10 @@ them. Until the check, the page also refuses to open a new chat key that person 
 sends under a key the server could know. It shows their new messages as unreadable, and the service
 worker shows their pushes without text. A chat key stored before the change still opens messages, but
 seals only once its copy opens with checked keys (D-112). The pins outlast signing out, so a swap
-made while nobody was signed in still warns. They hold only fingerprints of other people's public
-keys.
+made while nobody was signed in still warns. A save adds to the pins on the device, or changes the
+one whose code the user checked, and writes nothing once another account signed in there. So every
+pin stays when a session ends, when another account signs in and when two tabs save. They hold only
+fingerprints of other people's public keys.
 
 Cost: a device trusts the first keys it sees for a person without proof. After someone's keys change
 for a real reason, their new messages stay unreadable until the user checks the code. The page keeps
