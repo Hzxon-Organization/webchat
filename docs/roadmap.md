@@ -135,21 +135,6 @@ upgraded account and never send its password again?
 
 Done when the owner picks one, and the code follows.
 
-### K-148: Sign-in and pairing limits count per address only
-
-Status: Idea. Not yet confirmed: it depends on the address Tailscale Funnel passes on. Found on
-2026-12-10 from the code, in an audit of the whole repository.
-
-Why: `limitAuth` in `server/api/context.ts` and `POST /api/pairings` key their limits by the full
-client address, and no limit counts per account. If clients reach the server over IPv6 and Funnel
-passes their address on, one attacker holds a whole /64 of addresses. That allows unlimited password
-guesses against one account, and unlimited scrypt work on `/api/auth/login` and `/api/pairings`.
-
-Scope: check what `req.ip` holds behind Funnel. If it can be IPv6, key those limits by /64, and add
-a limit per username on sign-in.
-
-Done when a check on the owner's server says what `req.ip` holds, and the limits follow.
-
 ### K-150: In a browser the page's audio context runs for as long as the tab lives
 
 Status: Idea. Found on 2026-12-11 while measuring the desktop app at rest (#568, D-226).

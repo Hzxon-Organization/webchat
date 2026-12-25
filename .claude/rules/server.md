@@ -52,6 +52,7 @@ paths:
   - "test/rings.test.ts"
   - "test/serverFixes.test.ts"
   - "test/shutdown.test.ts"
+  - "test/signInLimits.test.ts"
 ---
 # Server, database and sync
 
@@ -76,6 +77,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - Every `/api` response carries `X-WebChat-Build`; send none without a built page (D-040).
 - Send a bundle in `dist/client/assets` from its build-time `.br` or `.gz` copy with `Vary: Accept-Encoding` (D-180). The API's `res.json` alone compresses per request, from 1,400 characters (D-272).
 - Count a sign-in attempt before it runs, never on the `finish` event: counting after a failure would let parallel guesses all pass (D-068).
+- Key a limit on failed sign-ins or pairings by `networkOf(req.ip)`, never `req.ip`: one IPv6 customer holds a whole /64. The name limit treats a name nobody has the same way, and a browser with that account's `webchat_known` cookie counts apart (D-306).
 - Sign-up refuses a browser that sends the `webchat_device` cookie; sign-up, sign-in and sign-out set it (D-080).
 - Account deletion goes through the leave path so chat keys rotate; keep the `users` row with `deleted_at` (D-088).
 - Treat a deleted id as "Person not found" wherever someone would key a chat for it (D-088).
@@ -89,6 +91,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - The production service is sandboxed: start no child process, open only Unix and IP sockets, and write only under `FILES_DIR`; a change that needs more updates the unit in `deploy/setup.sh` (D-164, #338).
 - The fingerprint's online and repositories parts use `toUserDTO`'s windows (R-066).
 - Put a new secret in the settings, never in `webchat.meta`, which every dump copies. The push keys stay there only until `deploy/setup.sh` moves them (D-284).
+- Until the first query has worked, no error or log line repeats a part of `DATABASE_URL`, not even its host: an unescaped password can parse as the host, port or database (D-307).
 - `GET /api/config` names the server's `release`, which only Release Please sets; the Connect dialog and the agent follow it (D-155).
 - A repeated (chat, sender, client id) returns the stored message with 200 and sends no push (D-061).
 - `GET /api/urgent/ring` runs only while an unread urgent message exists; only a `message` whose signature fits its row rings, checked with `isSigned`, since Bark cannot check it; urgent pushes carry a `Topic` header from the hashed tag; a Bark alert for an urgent message is critical (D-079).

@@ -907,11 +907,11 @@ names change more than people expect. The dialog shows the result before it crea
 
 ### D-068: Only failed sign-ins use up the limit for an address
 
-Status: Accepted 2026-11-03 in #52.
+Status: Accepted 2026-11-03 in #52. Changed in #797: a network, not an address (D-306).
 
-Register, login, the upgrade, the key backup and setting keys share one limit per IP address: 20
-attempts in a fixed 15-minute window. Each attempt counts before it runs. On success the route gives
-the hit back with `returnRateLimit` in `server/db/system.ts`, before it answers. Only failures stay counted: wrong password, unknown user,
+Register, login, the upgrade, the key backup and setting keys share one limit per network, an IPv4
+address or an IPv6 /64: 20 attempts in a fixed 15-minute window. Each attempt counts before it runs.
+On success the route gives the hit back with `returnRateLimit` in `server/db/system.ts`, before it answers. Only failures stay counted: wrong password, unknown user,
 wrong invite code, taken username, unparseable request. A class signing up behind one campus address
 does not lock itself out (K-14).
 
@@ -1064,7 +1064,7 @@ that fails the check also keeps the chat's older ones from ringing.
 
 ### D-080: A browser that has had an account cannot sign up for another
 
-Status: Accepted 2026-11-03 in #71.
+Status: Accepted 2026-11-03 in #71. D-306 adds a second cookie that names the account, sent only to `/api/auth`.
 
 Each device makes one account, and the browser counts as the device. Signing up, in and out set the
 `webchat_device` cookie: value `1`, 400 days (the browser maximum), restarted at each sign-in.
@@ -4287,3 +4287,32 @@ no alerts until Bark opens on it. Its row stays, so the right secret also brings
 from before this forgets such a phone at its next alert, and dumps from before still hold the tokens.
 Instead of: D-033's random IV, which needs another column to find a token; or a key derived from the
 Web Push one, which older dumps hold.
+### D-306: Sign-ins are limited per network and per name
+
+Status: Accepted 2026-12-25 in #797. It builds on D-068.
+
+Sign-in and pairing limits count an IPv6 client by its /64, because one customer holds every address
+in it. A check on the owner's server showed that Funnel passes on the client's own address. Sign-in
+and the upgrade also take at most 50 failures per name in 15 minutes, from all networks together. A
+name nobody has is limited too, so a refusal does not say which names exist. The name is stored
+under a salt made at each start, since people type passwords there. A browser that signed in before
+sends `webchat_known`, an HMAC keyed by the account's password hash, and has 50 of its own, so
+strangers on other networks cannot lock a person out there. Cost: while someone guesses from three
+or more networks, that person cannot sign in on a new device, or in a browser that has not signed in
+or out since #797; the server sees at sign-in which account a browser used last; and one IPv6
+network shares a limit, as one IPv4 address does.
+Instead of: a shorter window, which steady guessing keeps full; a few more tries per network, which
+removes the cap; or keeping each account's networks, which tells the server more.
+
+### D-307: A failed first connection names the setting, never its value
+
+Status: Accepted 2026-12-25 in #798, for K-237.
+
+`connect` in `server/app.ts` runs one query before anything else. When reading `DATABASE_URL` or that
+query fails, the server stops with a message that names the setting, a code such as `ENOTFOUND` or
+`28P01`, and the characters to escape in a password. It repeats nothing of the address, and neither
+does the warning of D-279. Why: a password with an unescaped `/`, `?` or `#` can still parse, and part
+of it is then the host, the port or the database, which errors of Node and Postgres repeat. No check
+of the address can tell. After that query those parts are right, so later errors stay whole. Cost: the
+operator looks up the host and the code's meaning.
+Instead of: refusing an address with an `@` after the host, which some working addresses have.
