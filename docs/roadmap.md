@@ -23,21 +23,6 @@ token. That route keeps nothing today; the server caches the answer for a minute
 Constraint: the server learns which pull request a viewer looked up. List that in docs/security.md
 and in D-020. Without a connected account, the link stays a plain link.
 
-### R-015: Catch comment-only reviews
-
-Status: Ready.
-
-Why: a review submitted as "Comment" moves neither `reviewDecision` nor the conversation comment
-count that `PULL_FIELDS` in `server/github.ts` reads, so the author hears nothing. Student teams
-leave this kind of review often. Not yet confirmed against GitHub.
-
-Scope: `PULL_FIELDS` already reads `latestReviews`, but only for `approvedBy`. Add
-`reviews(last: 1) { totalCount nodes { state author { login } } }` to the query, and report a `commented` event when the count grows and the newest review is by someone else. Also
-report a comment by someone else when two comments arrive between polls and the newest is the
-user's own (`comparePulls` only looks at the last commenter).
-
-Done when: a comment-only review on the fake GitHub becomes an event, and a test proves it.
-
 ### R-005: Photos and files
 
 Status: Ready. #236 and #238 merged on 2026-11-14. The Vercel path that blocked it is gone (D-171), so what is left is checking the list below on the owner's server.
@@ -616,20 +601,6 @@ near the screen. Cut a pull request's body and comments to a set length.
 Done when a doc of 100 such sections and a pull request of 50 such comments each show with no task
 longer than 200 ms.
 
-### K-181: A chat test fails when the clock's digits spell its secret
-
-Status: Idea. Found on 2026-12-25 in a full `npm test` run of #736, and reproduced on main at 4158d62b.
-
-Why: "messages are stored and relayed only as ciphertext" in `test/chat.test.ts` sends a text with
-the code 4417, then checks that `4417` is nowhere in the stored rows. The rows hold times in
-milliseconds, so a run at 1798144170 seconds finds it there. The tests after it need what it sets
-up, so 28 fail and none names the cause. One time in about 1,400 holds the digits, and a CI run that
-meets one sends its pull request out of the merge queue.
-
-Scope: that test. Search for a text no number can hold, such as the sentence itself.
-
-Done when `test/chat.test.ts` passes with the clock set to 1798144170000.
-
 ### K-183: The test of two clones at once saw the repository cloned twice
 
 Status: Idea. Found on 2026-12-25 in a full `npm test` on a laptop, while finishing K-136 (#730). Not
@@ -772,6 +743,58 @@ Scope: a setting for the files secret, and `deploy/setup.sh` moves both as it mo
 (D-284). `INVITE_CODE` exists already, and a new code locks nobody out.
 
 Done when `webchat.meta` holds neither after setup, and the test in `test/deploy.test.ts` shows it.
+
+### K-193: The test of Antigravity's question once missed the line that Stop sends
+
+Status: Idea. Found on 2026-12-25 in CI's `test` job for #696 at 3aa40284, the release of 0.35.16,
+which changes only the version files. Main's CI passed on the same code at 80a14aa7, and a second run
+of the job passed. Not investigated.
+
+Why: "Antigravity's question waits for its owner in a chat and in a card's own thread, and a pick, a
+skip and Stop each close it (R-132)" in `test/agentRunner.ts` expects two lines after Stop and got
+one:
+
+```
+✖ Antigravity's question waits for its owner in a chat and in a card's own thread, and a pick, a skip and Stop each close it (R-132) (851.052613ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+    {
+      said: [
+        [
+          'failed',
+          'I stopped, as you asked.'
+        ],
+  -     [
+  -       'stopped',
+  -       'Stopped.'
+  -     ]
+      ],
+      told: '{"action":"cancel"}'
+    }
+      at TestContext.<anonymous> (test/agentRunner.ts:487:18)
+```
+
+If the test is at fault, it fails runs at random, as K-183 and K-189 do, and this one held up a
+release. If the agent is at fault, a Stop during a question can leave its "Stopped." line unsent.
+
+Scope: find which one it is, then fix that one.
+
+Done when the cause is written down with a failing run, and the test passes 200 times in a row while
+the rest of the suite runs beside it.
+
+### K-194: The file test fails when the clock's digits spell its secret
+
+Status: Idea. Found on 2026-12-25 while fixing K-181 (#750), and reproduced there with the clock
+started at 1798177307000.
+
+Why: "a file reaches the store only as ciphertext, and only members get its address (R-005)" in
+`test/chat.test.ts` uploads a report whose answer is 7731, then checks that `7731` is nowhere in the
+stored files and their rows. A row holds its time in milliseconds, so the test fails at
+1798177310000 although nothing leaked, about one time in 1,400. No other test fails with it.
+
+Scope: that test. Search for words of the report, as K-181 does for a message.
+
+Done when that test passes with the clock at 1798177310000.
 
 ## Open questions
 

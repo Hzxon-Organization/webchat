@@ -30,6 +30,7 @@ export const POLL_INTERVAL_MS = 60_000;
 const MANUAL_POLL_INTERVAL_MS = 10_000;
 const SCHEDULED_POLL_INTERVAL_MS = POLL_INTERVAL_MS - 5_000;
 const PULLS_PER_LIST = 30;
+const RECENT_COMMENTS = 10;
 const TEAM_REPOS = 10;
 const OPEN_PAGES = 10;
 const BRANCH_REPOS = 6;
@@ -73,7 +74,8 @@ fragment Pull on PullRequest {
   mergeable
   repository { nameWithOwner }
   author { login }
-  comments(last: 1) { totalCount nodes { author { login } } }
+  comments(last: ${RECENT_COMMENTS}) { totalCount nodes { author { login } } }
+  reviews(last: ${RECENT_COMMENTS}, states: [COMMENTED]) { totalCount nodes { author { login } } }
   commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
   reviewRequests(first: ${LIMITS.pullPeople}) {
     nodes { requestedReviewer { ... on User { login } ... on Bot { login } ... on Mannequin { login } } }
@@ -255,6 +257,8 @@ interface PullNode {
   repository: { nameWithOwner: string };
   author: { login: string } | null;
   comments: { totalCount: number; nodes: Array<{ author: { login: string } | null } | null> | null };
+  /** GitHub counts a reply in a review thread as a review too, the author's own replies included. */
+  reviews: PullNode['comments'] | null;
   commits: { nodes: Array<{ commit: { statusCheckRollup: { state: string } | null } } | null> | null };
   /**
    * A reviewer is null when the token cannot see it. A team comes back empty: any field of a team
@@ -315,6 +319,8 @@ function checksOf(state: string | undefined): PullChecks {
   return null;
 }
 
+const authorsOf = (list: PullNode['comments'] | null) => (list?.nodes ?? []).map((node) => node?.author?.login ?? null);
+
 const reviewersOf = (node: Pick<PullNode, 'reviewRequests'>) =>
   (node.reviewRequests?.nodes ?? []).flatMap((request) => (request?.requestedReviewer?.login ? [request.requestedReviewer.login] : []));
 
@@ -336,7 +342,9 @@ function toPulls(list: { nodes: Array<PullNode | null> | null } | null, before: 
         // GitHub answers UNKNOWN while it works out again whether the pull request merges.
         conflicts: node.mergeable === 'UNKNOWN' ? conflicted.has(node.id) : node.mergeable === 'CONFLICTING',
         comments: node.comments.totalCount,
-        lastCommenter: node.comments.nodes?.[0]?.author?.login ?? null,
+        commenters: authorsOf(node.comments),
+        commentReviews: node.reviews?.totalCount,
+        commentReviewers: authorsOf(node.reviews),
         additions: node.additions,
         deletions: node.deletions,
         updatedAt: Date.parse(node.updatedAt),
@@ -364,6 +372,9 @@ const eventFor = (pull: PullRequestDTO, kind: NewGithubEvent['kind'], actor: str
   actor,
 });
 
+const newCommenter = (login: string, authors: Array<string | null> = [], count = 0, before = count) =>
+  count > before ? authors.slice(before - count).findLast((author) => author && author.toLowerCase() !== login.toLowerCase()) : undefined;
+
 export function comparePulls(before: PullListsDTO, after: PullListsDTO, login: string) {
   const events: NewGithubEvent[] = [];
   const waitingBefore = new Set(before.reviewRequested.map((p) => p.id));
@@ -383,9 +394,10 @@ export function comparePulls(before: PullListsDTO, after: PullListsDTO, login: s
       events.push(eventFor(pull, 'checks_passed'));
     }
     if (pull.conflicts && !old.conflicts) events.push(eventFor(pull, 'conflicts'));
-    if (pull.comments > old.comments && pull.lastCommenter && pull.lastCommenter.toLowerCase() !== login.toLowerCase()) {
-      events.push(eventFor(pull, 'commented', pull.lastCommenter));
-    }
+    const commenter =
+      newCommenter(login, pull.commenters, pull.comments, old.comments) ??
+      newCommenter(login, pull.commentReviewers, pull.commentReviews, old.commentReviews);
+    if (commenter) events.push(eventFor(pull, 'commented', commenter));
   }
 
   const stillOpen = new Set(after.authored.map((p) => p.id));

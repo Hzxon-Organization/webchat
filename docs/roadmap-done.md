@@ -153,6 +153,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-167: An agent's answer in its owner's chat that comes as plain text, with no form, is the reply, whole, and no longer shows as "I could not answer". Text the agent writes after a reminder of the form does not replace it. A mention, a wrong form, an error and an empty text still fail (D-269) | #713 |
 | K-168: A paused card run waits for its owner at the top of Done with the warning icon, whether it paused by itself or its owner stopped it, and says Paused everywhere it said Stopped (D-247, D-136) | #712 |
 | K-172: When a session ends, what it started with `&` and left running ends too, such as a dev server, which ran on until the laptop restarted (D-271) | #721 |
+| K-181: The test that messages are stored only as ciphertext searches the rows for the whole sentence, not for the digits 4417, so the time in a row no longer fails it and the 27 tests after it | #750 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |
@@ -161,6 +162,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | Q-9: Move to an organization for the merge queue? Yes, to Hzxon-Organization (D-204) | #467 |
 | R-002: New keys when someone leaves or is removed, leaving, handing over (D-044, D-045) | #13 |
 | R-003: Add people to groups, who read the history (D-043) | #10 |
+| R-015: A review submitted as "Comment" becomes an event, and so does a comment the user answered before the next poll | #753 |
 | R-018: Alerts on iPhones without Web Push, through the Bark app (D-054) | #23 |
 | R-019: Urgent messages ring like an alarm with every tab closed (D-079) | #69 |
 | R-020: Shared Markdown docs in projects (D-081) | #73 |

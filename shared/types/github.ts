@@ -16,7 +16,9 @@ export interface PullRequestDTO {
   checks: PullChecks;
   conflicts: boolean;
   comments: number;
-  lastCommenter: string | null;
+  commenters?: Array<string | null>;
+  commentReviews?: number;
+  commentReviewers?: Array<string | null>;
   additions: number;
   deletions: number;
   updatedAt: number;

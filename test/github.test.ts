@@ -50,8 +50,8 @@ interface FakePull {
   review?: 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED' | null;
   checks?: 'SUCCESS' | 'FAILURE' | 'PENDING' | null;
   conflicting?: boolean | null;
-  comments?: number;
-  lastCommenter?: string;
+  commenters?: string[];
+  reviews?: Array<{ state: 'APPROVED' | 'COMMENTED'; login: string }>;
   repo?: string;
   draft?: boolean;
   reviewers?: string[];
@@ -91,7 +91,13 @@ async function startFakeGithub() {
     site: { main: ['base'], pulls: new Map<number, SitePull>(), beforeMerge: () => {} },
   };
 
-  const toNode = (p: FakePull) => ({
+  /** GitHub sends only the last ones a query asks for, oldest first, beside the count of all. */
+  const lastOf = (query: string, field: string, logins: string[]) => {
+    const last = new RegExp(`\\b${field}\\(last: (\\d+)`).exec(query);
+    return last ? { totalCount: logins.length, nodes: logins.slice(-Number(last[1])).map((login) => ({ author: { login } })) } : undefined;
+  };
+
+  const toNode = (p: FakePull, query: string) => ({
     id: p.id,
     number: p.number,
     title: p.title,
@@ -106,7 +112,12 @@ async function startFakeGithub() {
     mergeable: p.conflicting === null ? 'UNKNOWN' : p.conflicting ? 'CONFLICTING' : 'MERGEABLE',
     repository: { nameWithOwner: p.repo ?? 'acme/app' },
     author: { login: p.author },
-    comments: { totalCount: p.comments ?? 0, nodes: p.lastCommenter ? [{ author: { login: p.lastCommenter } }] : [] },
+    comments: lastOf(query, 'comments', p.commenters ?? []),
+    reviews: lastOf(
+      query,
+      'reviews',
+      (p.reviews ?? []).filter((r) => r.state === 'COMMENTED' || !query.includes('states: [COMMENTED]')).map((r) => r.login),
+    ),
     commits: { nodes: [{ commit: { statusCheckRollup: p.checks ? { state: p.checks } : null } }] },
     reviewRequests: {
       nodes: [
@@ -184,7 +195,7 @@ async function startFakeGithub() {
           const nodes = (list: FakePull[]) =>
             list.map((p, index) => {
               const owner = (p.repo ?? 'acme/app').split('/')[0]!;
-              if (!state.restricted.includes(owner)) return toNode(p);
+              if (!state.restricted.includes(owner)) return toNode(p, query);
               errors.push({
                 type: 'FORBIDDEN',
                 path: ['search', 'nodes', index],
@@ -304,7 +315,7 @@ async function startFakeGithub() {
             data: {
               repository: {
                 nameWithOwner: repo,
-                pullRequests: { totalCount: list.length, pageInfo: { hasNextPage: end < list.length, endCursor: String(end) }, nodes: list.slice(end - first, end).map(toNode) },
+                pullRequests: { totalCount: list.length, pageInfo: { hasNextPage: end < list.length, endCursor: String(end) }, nodes: list.slice(end - first, end).map((p) => toNode(p, query)) },
               },
             },
           });
@@ -498,7 +509,7 @@ describe('GitHub connector', () => {
 
     github.state.authored = [
       { id: 'PR_mine_1', number: 1, title: 'Add login page', author: 'octo', review: 'REVIEW_REQUIRED', checks: 'PENDING' },
-      { id: 'PR_mine_2', number: 2, title: 'Fix typo', author: 'octo', checks: 'SUCCESS', comments: 1, lastCommenter: 'alice' },
+      { id: 'PR_mine_2', number: 2, title: 'Fix typo', author: 'octo', checks: 'SUCCESS', commenters: ['alice'] },
       { id: 'PR_mine_3', number: 3, title: 'Bump deps', author: 'octo' },
     ];
   });
@@ -575,7 +586,7 @@ describe('GitHub connector', () => {
     github.state.reviewRequested = [{ id: 'PR_theirs_9', number: 9, title: 'Refactor API', author: 'alice' }];
     github.state.authored = [
       { id: 'PR_mine_1', number: 1, title: 'Add login page', author: 'octo', review: 'APPROVED', checks: 'FAILURE' },
-      { id: 'PR_mine_2', number: 2, title: 'Fix typo', author: 'octo', checks: 'SUCCESS', comments: 2, lastCommenter: 'octo' },
+      { id: 'PR_mine_2', number: 2, title: 'Fix typo', author: 'octo', checks: 'SUCCESS', commenters: ['alice', 'octo'] },
     ];
     github.state.endings.set('PR_mine_3', { state: 'MERGED', mergedBy: 'hubot' });
     await pollDue();
@@ -612,12 +623,43 @@ describe('GitHub connector', () => {
     assert.equal((await request('PATCH', '/github', { body: { notify: 'no' } })).status, 400);
     assert.equal((await request<GithubDTO>('PATCH', '/github', { body: { notify: false } })).data.account!.notify, false);
     pushService.received.length = 0;
-    github.state.authored[1] = { ...github.state.authored[1]!, comments: 3, lastCommenter: 'bob' };
+    github.state.authored[1] = { ...github.state.authored[1]!, commenters: ['alice', 'octo', 'bob'] };
     await pollDue();
 
     const { data } = await request<GithubDTO>('GET', '/github');
     assert.deepEqual([data.events[0]!.kind, data.events[0]!.actor], ['commented', 'bob']);
     assert.equal(pushService.received.length, 0);
+  });
+
+  async function eventsBetween(number: number, first: Partial<FakePull>, then: Partial<FakePull>) {
+    let events: GithubDTO['events'] = [];
+    for (const change of [first, then]) {
+      github.state.authored = [{ id: `PR_mine_${number}`, number, title: 'Add search', author: 'octo', ...change }];
+      await pollDue();
+      ({ events } = (await request<GithubDTO>('GET', '/github')).data);
+    }
+    return events.filter((e) => e.number === number).map((e) => [e.kind, e.actor]);
+  }
+  const commented = (...logins: string[]) => logins.map((login) => ({ state: 'COMMENTED' as const, login }));
+
+  test('a review submitted as Comment becomes an event, though it moves neither the decision nor the comment count (R-015)', async () => {
+    const before = { review: 'REVIEW_REQUIRED' as const, commenters: ['bob'] };
+    assert.deepEqual(await eventsBetween(41, before, { ...before, reviews: commented('alice') }), [['commented', 'alice']]);
+  });
+
+  test('a comment becomes an event even when the user answered it before the next poll (R-015)', async () => {
+    assert.deepEqual(await eventsBetween(42, { commenters: ['bob'] }, { commenters: ['bob', 'alice', 'octo'] }), [['commented', 'alice']]);
+  });
+
+  test('a review comment becomes an event even when the user replied to it before the next poll (R-015)', async () => {
+    assert.deepEqual(await eventsBetween(43, {}, { reviews: commented('alice', 'octo') }), [['commented', 'alice']]);
+  });
+
+  test('the user’s own replies are no event, an approval is only an approval, and one poll tells of comments once', async () => {
+    const seen = { commenters: ['alice'], reviews: commented('alice') };
+    assert.deepEqual(await eventsBetween(44, seen, { commenters: ['alice', 'octo'], reviews: commented('alice', 'octo') }), []);
+    assert.deepEqual(await eventsBetween(45, {}, { review: 'APPROVED', reviews: [{ state: 'APPROVED', login: 'alice' }] }), [['approved', null]]);
+    assert.deepEqual(await eventsBetween(46, {}, seen), [['commented', 'alice']]);
   });
 
   test('a conflict GitHub is checking again still stands, and is reported once', async () => {
@@ -1171,7 +1213,6 @@ describe('comparing two polls', () => {
     checks: null,
     conflicts: false,
     comments: 0,
-    lastCommenter: null,
     additions: 1,
     deletions: 0,
     updatedAt: 0,
@@ -1190,6 +1231,11 @@ describe('comparing two polls', () => {
     const before = lists([pull({ checks: null })]);
     const after = lists([pull({ checks: 'success' }), pull({ id: 'PR_2', number: 2 })]);
     assert.deepEqual(comparePulls(before, after, 'octo').events, []);
+  });
+
+  test('lists stored before comment-only reviews were counted make no event of the old ones (R-015)', () => {
+    const after = lists([pull({ commentReviews: 1, commentReviewers: ['alice'] })]);
+    assert.deepEqual(comparePulls(lists([pull({})]), after, 'octo').events, []);
   });
 
   test('pull requests that leave the open list are handed back to look up', () => {
