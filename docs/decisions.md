@@ -908,11 +908,11 @@ names change more than people expect. The dialog shows the result before it crea
 
 ### D-068: Only failed sign-ins use up the limit for an address
 
-Status: Accepted 2026-11-03 in #52.
+Status: Accepted 2026-11-03 in #52. Changed in #797: a network, not an address (D-306).
 
-Register, login, the upgrade, the key backup and setting keys share one limit per IP address: 20
-attempts in a fixed 15-minute window. Each attempt counts before it runs. On success the route gives
-the hit back with `returnRateLimit` in `server/db/system.ts`, before it answers. Only failures stay counted: wrong password, unknown user,
+Register, login, the upgrade, the key backup and setting keys share one limit per network, an IPv4
+address or an IPv6 /64: 20 attempts in a fixed 15-minute window. Each attempt counts before it runs.
+On success the route gives the hit back with `returnRateLimit` in `server/db/system.ts`, before it answers. Only failures stay counted: wrong password, unknown user,
 wrong invite code, taken username, unparseable request. A class signing up behind one campus address
 does not lock itself out (K-14).
 
@@ -1065,7 +1065,7 @@ that fails the check also keeps the chat's older ones from ringing.
 
 ### D-080: A browser that has had an account cannot sign up for another
 
-Status: Accepted 2026-11-03 in #71.
+Status: Accepted 2026-11-03 in #71. D-306 adds a second cookie that names the account, sent only to `/api/auth`.
 
 Each device makes one account, and the browser counts as the device. Signing up, in and out set the
 `webchat_device` cookie: value `1`, 400 days (the browser maximum), restarted at each sign-in.
@@ -4259,6 +4259,21 @@ waiting on the owner can last days. Cost: closing a laptop lid can still sleep t
 agent without the desktop app holds no blocker. Instead of: polling `busy` from the app, which
 D-168 forbids for a `page`, or `prevent-display-sleep`.
 
+### D-302: The texts of a page share what they may draw
+
+Status: Accepted 2026-12-25 in #793. Fixes K-180. It adds to D-278.
+
+A doc and a pull request's details give their texts one `room` of 10,000. An element takes one, a
+diff's row four and half its characters, a character that can open a span a quarter, and code and
+formulas at least a quarter of their length, drawn or not. Once it is used up, texts show as typed
+and code stays plain. The page lays such a text out only near the screen, where the browser has
+`content-visibility`. The details cut the description and each comment at 10,000 characters and link
+to the rest. Why: 100 sections of 10,000 table cells held Chrome for 4.9 seconds in one task, and of
+crafted formulas for 16. Now the longest takes 160 ms. Cost: one crafted text can leave all below it
+as typed, and so can about 100 sections that each hold a table, code and a formula. Instead of:
+drawing texts as they near the screen, which moves the page under the reader and leaves a print half
+drawn; or one text a task, which still builds millions of elements.
+
 ### D-303: A device takes a chat's next key only when it follows the last
 
 Status: Accepted 2026-12-25 in #800. Fixes K-229. It adds to D-015, D-044, D-112 and D-285.
@@ -4275,17 +4290,33 @@ key it sees. Where links were lost, as in a restored database, each member's dev
 click, and a direct chat stays refused; a first key from someone added later takes a click too. A
 new database behind the same address needs the site's data cleared. Instead of: refusing groups too,
 which no click could end.
-### D-302: The texts of a page share what they may draw
 
-Status: Accepted 2026-12-25 in #793. Fixes K-180. It adds to D-278.
+### D-306: Sign-ins are limited per network and per name
 
-A doc and a pull request's details give their texts one `room` of 10,000. An element takes one, a
-diff's row four and half its characters, a character that can open a span a quarter, and code and
-formulas at least a quarter of their length, drawn or not. Once it is used up, texts show as typed
-and code stays plain. The page lays such a text out only near the screen, where the browser has
-`content-visibility`. The details cut the description and each comment at 10,000 characters and link
-to the rest. Why: 100 sections of 10,000 table cells held Chrome for 4.9 seconds in one task, and of
-crafted formulas for 16. Now the longest takes 160 ms. Cost: one crafted text can leave all below it
-as typed, and so can about 100 sections that each hold a table, code and a formula. Instead of:
-drawing texts as they near the screen, which moves the page under the reader and leaves a print half
-drawn; or one text a task, which still builds millions of elements.
+Status: Accepted 2026-12-25 in #797. It builds on D-068.
+
+Sign-in and pairing limits count an IPv6 client by its /64, because one customer holds every address
+in it. A check on the owner's server showed that Funnel passes on the client's own address. Sign-in
+and the upgrade also take at most 50 failures per name in 15 minutes, from all networks together. A
+name nobody has is limited too, so a refusal does not say which names exist. The name is stored
+under a salt made at each start, since people type passwords there. A browser that signed in before
+sends `webchat_known`, an HMAC keyed by the account's password hash, and has 50 of its own, so
+strangers on other networks cannot lock a person out there. Cost: while someone guesses from three
+or more networks, that person cannot sign in on a new device, or in a browser that has not signed in
+or out since #797; the server sees at sign-in which account a browser used last; and one IPv6
+network shares a limit, as one IPv4 address does.
+Instead of: a shorter window, which steady guessing keeps full; a few more tries per network, which
+removes the cap; or keeping each account's networks, which tells the server more.
+
+### D-307: A failed first connection names the setting, never its value
+
+Status: Accepted 2026-12-25 in #798, for K-237.
+
+`connect` in `server/app.ts` runs one query before anything else. When reading `DATABASE_URL` or that
+query fails, the server stops with a message that names the setting, a code such as `ENOTFOUND` or
+`28P01`, and the characters to escape in a password. It repeats nothing of the address, and neither
+does the warning of D-279. Why: a password with an unescaped `/`, `?` or `#` can still parse, and part
+of it is then the host, the port or the database, which errors of Node and Postgres repeat. No check
+of the address can tell. After that query those parts are right, so later errors stay whole. Cost: the
+operator looks up the host and the code's meaning.
+Instead of: refusing an address with an `@` after the host, which some working addresses have.

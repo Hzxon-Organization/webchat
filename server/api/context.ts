@@ -1,5 +1,5 @@
 import { type NextFunction, type Request, type Response } from 'express';
-import { DEVICE_COOKIE, hashToken, newSessionToken, parseCookies, SESSION_COOKIE } from '../auth.js';
+import { DEVICE_COOKIE, hashToken, KNOWN_COOKIE, knownToken, newSessionToken, parseCookies, safeEqual, SESSION_COOKIE } from '../auth.js';
 import { type Bark } from '../bark.js';
 import type { Config } from '../config.js';
 import type { FileStore } from '../files.js';
@@ -11,7 +11,7 @@ import type { Land } from '../land.js';
 import type { Push } from '../push.js';
 import type { Rings } from '../rings.js';
 import { type FirstChatKeyInput, type MessageDTO } from '../../shared/types.js';
-import { HttpError, MAX_ID, chatKey, positiveInt, wrappedChatKey } from './helpers.js';
+import { HttpError, MAX_ID, chatKey, networkOf, positiveInt, wrappedChatKey } from './helpers.js';
 
 export interface ApiDeps {
   db: Db;
@@ -41,22 +41,31 @@ export function createContext({ db, rings, push, bark, github, githubApp, land, 
     const { token, tokenHash } = newSessionToken();
     const maxAge = config.sessionDays * 24 * 3600_000;
     res.cookie(SESSION_COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: req.secure, maxAge, path: '/' });
-    markDevice(req, res);
+    markDevice(req, res, user);
     return db.createSession(tokenHash, user.id, Date.now() + maxAge);
   }
 
-  function markDevice(req: Request, res: Response) {
-    const maxAge = 400 * 24 * 3600_000;
-    res.cookie(DEVICE_COOKIE, '1', { httpOnly: true, sameSite: 'lax', secure: req.secure, maxAge, path: '/' });
+  function markDevice(req: Request, res: Response, user: UserRow) {
+    const options = { httpOnly: true, sameSite: 'lax', secure: req.secure, maxAge: 400 * 24 * 3600_000 } as const;
+    res.cookie(DEVICE_COOKIE, '1', { ...options, path: '/' });
+    res.cookie(KNOWN_COOKIE, knownToken(user.password_hash), { ...options, path: '/api/auth' });
   }
 
-  const authLimitKey = (req: Request) => `auth:${req.ip ?? 'unknown'}`;
+  const authLimitKey = (req: Request) => `auth:${networkOf(req.ip)}`;
+  const nameSalt = crypto.randomUUID();
 
   async function limitAuth(req: Request, _res: Response, next: NextFunction) {
     if (!(await db.takeRateLimit(authLimitKey(req), 20, 15 * 60_000))) {
       throw new HttpError(429, 'Too many attempts. Try again in 15 minutes.');
     }
     next();
+  }
+
+  async function limitName(req: Request, username: string, user: UserRow | undefined) {
+    const known = user && safeEqual(parseCookies(req.headers.cookie)[KNOWN_COOKIE] ?? '', knownToken(user.password_hash));
+    const key = `${known ? 'known' : 'name'}:${hashToken(nameSalt + username)}`;
+    if (!(await db.takeRateLimit(key, 50, 15 * 60_000))) throw new HttpError(429, 'Too many attempts. Try again in 15 minutes.');
+    return key;
   }
 
   async function sessionOf(req: Request) {
@@ -162,7 +171,7 @@ export function createContext({ db, rings, push, bark, github, githubApp, land, 
     return upTo.size > 0 ? db.markDelivered(userId, upTo) : Promise.resolve();
   }
 
-  return { db, rings, push, bark, github, githubApp, land, files, config, inviteCode, kdfSalt, sweepFiles, startSession, markDevice, authLimitKey, limitAuth, sessionOf, requireAuth, requireMember, requireProjectMember, requireProjectOwner, requireGroupOwner, newOwnerOf, ownsProject, keyError, requireCurrentKey, requireDoc, requireKeys, firstKey, markDeliveredFrom };
+  return { db, rings, push, bark, github, githubApp, land, files, config, inviteCode, kdfSalt, sweepFiles, startSession, markDevice, authLimitKey, limitAuth, limitName, sessionOf, requireAuth, requireMember, requireProjectMember, requireProjectOwner, requireGroupOwner, newOwnerOf, ownsProject, keyError, requireCurrentKey, requireDoc, requireKeys, firstKey, markDeliveredFrom };
 }
 
 export type Context = ReturnType<typeof createContext>;

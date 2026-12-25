@@ -1,12 +1,12 @@
 import type { Router } from 'express';
 import pkg from '../../package.json' with { type: 'json' };
-import { DEVICE_COOKIE, dummyPasswordHash, hashPassword, parseCookies, safeEqual, SESSION_COOKIE, verifyPassword } from '../auth.js';
+import { DEVICE_COOKIE, dummyPasswordHash, hashPassword, KNOWN_COOKIE, parseCookies, safeEqual, SESSION_COOKIE, verifyPassword } from '../auth.js';
 import { keyBackupOf, toUserDTO } from '../db.js';
 import { LIMITS, type ConfigDTO, type LoginResponse, type PairingInput } from '../../shared/types.js';
-import { HttpError, USERNAME, accountKeys, base64url, currentUser, inBackground, loginKey, positiveInt, text } from './helpers.js';
+import { HttpError, USERNAME, accountKeys, base64url, currentUser, inBackground, loginKey, networkOf, positiveInt, text } from './helpers.js';
 import type { Context } from './context.js';
 
-export function authRoutes(router: Router, { db, push, github, files, config, inviteCode, kdfSalt, sweepFiles, startSession, markDevice, authLimitKey, limitAuth, requireAuth }: Context) {
+export function authRoutes(router: Router, { db, push, github, files, config, inviteCode, kdfSalt, sweepFiles, startSession, markDevice, authLimitKey, limitAuth, limitName, requireAuth }: Context) {
   router.get('/config', (_req, res) => {
     const body: ConfigDTO = { vapidPublicKey: push.publicKey, kdfSalt, release: pkg.version, files: files !== null };
     res.json(body);
@@ -32,15 +32,18 @@ export function authRoutes(router: Router, { db, push, github, files, config, in
   });
 
   router.post('/auth/login', limitAuth, async (req, res) => {
-    const username = String(req.body?.username ?? '').trim();
+    // Postgres may lowercase \u0130 to a plain i, and JavaScript does not.
+    const username = String(req.body?.username ?? '').trim().toLowerCase();
     const authKey = typeof req.body?.authKey === 'string' ? req.body.authKey : '';
     const user = await db.findUserByUsername(username);
     if (user?.auth_version === 1) {
       throw new HttpError(409, 'This account needs a one-time upgrade for encryption.', 'upgrade_required');
     }
+    const nameLimitKey = await limitName(req, username, user);
     const valid = await verifyPassword(authKey, user?.password_hash ?? (await dummyPasswordHash()));
     if (!user || !valid) throw new HttpError(401, 'Wrong username or password.');
     await db.returnRateLimit(authLimitKey(req));
+    await db.returnRateLimit(nameLimitKey);
     await startSession(req, res, user);
     inBackground(db.purgeExpired(), config.logger);
     const body: LoginResponse = { user: toUserDTO(user), backup: keyBackupOf(user) };
@@ -48,15 +51,17 @@ export function authRoutes(router: Router, { db, push, github, files, config, in
   });
 
   router.post('/auth/upgrade', limitAuth, async (req, res) => {
-    const username = String(req.body?.username ?? '').trim();
+    const username = String(req.body?.username ?? '').trim().toLowerCase();
     const password = String(req.body?.password ?? '');
     const authKey = loginKey(req.body);
     const user = await db.findUserByUsername(username);
+    const nameLimitKey = await limitName(req, username, user);
     const valid = await verifyPassword(password, user?.password_hash ?? (await dummyPasswordHash()));
     if (!user || user.auth_version !== 1 || !valid) throw new HttpError(401, 'Wrong username or password.');
     const upgraded = await db.upgradeAuth(user.id, await hashPassword(authKey));
     if (!upgraded) throw new HttpError(409, 'This account was already upgraded. Sign in again.');
     await db.returnRateLimit(authLimitKey(req));
+    await db.returnRateLimit(nameLimitKey);
     await startSession(req, res, upgraded);
     const body: LoginResponse = { user: toUserDTO(upgraded), backup: null };
     res.json(body);
@@ -88,7 +93,7 @@ export function authRoutes(router: Router, { db, push, github, files, config, in
   router.post('/auth/logout', requireAuth, async (req, res) => {
     await db.deleteSession(res.locals.sessionHash!);
     res.clearCookie(SESSION_COOKIE, { path: '/' });
-    markDevice(req, res);
+    markDevice(req, res, currentUser(res));
     res.status(204).end();
   });
 
@@ -101,12 +106,13 @@ export function authRoutes(router: Router, { db, push, github, files, config, in
     if (githubAccount) await github.revokeGrant(me.id, githubAccount.token);
     res.clearCookie(SESSION_COOKIE, { path: '/' });
     res.clearCookie(DEVICE_COOKIE, { path: '/' });
+    res.clearCookie(KNOWN_COOKIE, { path: '/api/auth' });
     inBackground(sweepFiles(), config.logger);
     res.status(204).end();
   });
 
   router.post('/pairings', async (req, res) => {
-    if (!(await db.takeRateLimit(`pair:${req.ip ?? 'unknown'}`, 10, 15 * 60_000))) {
+    if (!(await db.takeRateLimit(`pair:${networkOf(req.ip)}`, 10, 15 * 60_000))) {
       throw new HttpError(429, 'Too many pairings. Try again in 15 minutes.');
     }
     const body = req.body as Partial<PairingInput> | undefined;
