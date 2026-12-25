@@ -15,6 +15,7 @@ docs/decisions.md that explains it.
 - `WEBCHAT_DESKTOP_URL` points the app at a local server for work on it; a packaged app ignores it (D-168).
 - DevTools (`debugPort`) and the stand-in folder window (`testPick`) are for work on the app only, and an unpackaged app keeps the `WebChat Dev` data folder, or the one `--user-data-dir` names. A packaged app never opens a DevTools port: it holds the owner's keys (D-178).
 - A packaged app ignores the switches that open a debugger: `main.ts` removes Chromium's switches at its top level, since Electron reads them right after, and the fuse in `electron-builder.yml` turns off Node's. Give a new switch a case in `test/packaged.test.ts`, which the desktop job runs on the app it built (D-317).
+- A packaged app's agent opens no debugger while it runs: `packagedAgent` starts it with Node's `--disable-sigusr1`. Never move that into `NODE_OPTIONS`, which every program the agent starts would inherit (D-317).
 - Every rule of the window is a function in `desktop/policy.ts`, which imports no Electron, so `test/desktop.test.ts` reads it (D-168).
 - The window keeps context isolation, the sandbox and no Node integration. The preload is a plain CommonJS script whose `require` loads only Electron (D-168).
 - The bridge is offered only to the built-in origin, by the preload, and the main process checks the sender's origin again on every call (D-168).

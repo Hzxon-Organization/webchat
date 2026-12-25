@@ -162,14 +162,14 @@ test('the agent’s socket is a file in its folder; on Windows a pipe it names a
   }
 });
 
-test('a packaged app runs its agent’s script on its own Electron, on macOS the helper, which has no Dock icon (D-224)', () => {
+test('a packaged app runs its agent’s script on its own Electron, on macOS the helper, which has no Dock icon, and with no debugger to open (D-224, D-317)', () => {
   const contents = '/Users/ann/Applications/WebChat.app/Contents';
   assert.deepEqual(packagedAgent(`${contents}/MacOS/WebChat`, `${contents}/Resources`, 'darwin'), {
-    argv: [`${contents}/Frameworks/WebChat Helper.app/Contents/MacOS/WebChat Helper`, `${contents}/Resources/webchat-agent.mjs`, 'desktop'],
+    argv: [`${contents}/Frameworks/WebChat Helper.app/Contents/MacOS/WebChat Helper`, '--disable-sigusr1', `${contents}/Resources/webchat-agent.mjs`, 'desktop'],
     env: { ELECTRON_RUN_AS_NODE: '1' },
   });
-  assert.deepEqual(packagedAgent('/opt/WebChat/webchat-desktop', '/opt/WebChat/resources', 'linux').argv, ['/opt/WebChat/webchat-desktop', '/opt/WebChat/resources/webchat-agent.mjs', 'desktop']);
-  assert.deepEqual(packagedAgent('C:/WebChat/WebChat.exe', 'C:/WebChat/resources', 'win32').argv, ['C:/WebChat/WebChat.exe', path.join('C:/WebChat/resources', 'webchat-agent.mjs'), 'desktop']);
+  assert.deepEqual(packagedAgent('/opt/WebChat/webchat-desktop', '/opt/WebChat/resources', 'linux').argv, ['/opt/WebChat/webchat-desktop', '--disable-sigusr1', '/opt/WebChat/resources/webchat-agent.mjs', 'desktop']);
+  assert.deepEqual(packagedAgent('C:/WebChat/WebChat.exe', 'C:/WebChat/resources', 'win32').argv, ['C:/WebChat/WebChat.exe', '--disable-sigusr1', path.join('C:/WebChat/resources', 'webchat-agent.mjs'), 'desktop']);
 });
 
 test('on Linux the app keeps the person’s own environment, without the folders and names an AppImage gives it (K-291)', () => {

@@ -4417,15 +4417,15 @@ no team and no people; or a signed record, which older pages would not write.
 
 ### D-317: A packaged desktop app ignores the switches that open a debugger
 
-Status: Accepted 2026-12-26 in #807. Fixes K-152. It adds to D-178.
+Status: Accepted 2026-12-26 in #807. Fixes K-152. It adds to D-178. Changed 2026-12-26 in #837 (K-313): its agent opens no debugger either.
 
 `main.ts` takes `--remote-debugging-port` and `--remote-debugging-pipe` off a packaged app's command
-line as it loads. Electron looks for them only once that module has run. `electron-builder.yml` turns
-off the fuse `enableNodeCliInspectArguments`, since Node reads `--inspect` and its other forms before
-any of our code runs. The desktop job starts each app it builds with every one of these switches
-(`test/packaged.test.ts`). Why: D-178 kept `WEBCHAT_DESKTOP_DEBUG_PORT` from a packaged app, but a
-program of the owner could start it with a switch and read every open chat, or run code in it.
-Cost: a fault that shows only in a packaged app needs a build without these to debug.
+line as it loads, before Electron looks for them. `electron-builder.yml` turns off the fuse
+`enableNodeCliInspectArguments`, since Node reads `--inspect` and its other forms before any of our
+code runs. The app starts its agent with Node's `--disable-sigusr1`. The desktop job checks all of it
+on each app it builds (`test/packaged.test.ts`). Why: D-178 kept `WEBCHAT_DESKTOP_DEBUG_PORT` from a
+packaged app, but a program of the owner could start it with a switch and read every open chat, or
+run code in it. Cost: a fault that shows only in a packaged app needs a build without these to debug.
 Instead of: the fuse for `NODE_OPTIONS`, from which Electron already drops `--inspect` in a packaged
 app, and which would also take `NODE_EXTRA_CA_CERTS` from the agent; or the fuse `runAsNode`, which
 the agent needs on (D-224).

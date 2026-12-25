@@ -66,6 +66,37 @@ for (const name of ['remote-debugging-port', 'remote-debugging-pipe', 'inspect',
   });
 }
 
+const agentPid = async (app: number, home: string) => {
+  if (process.platform === 'win32') return Number((await sh('powershell', ['-NoProfile', '-NonInteractive', '-Command', `(Get-CimInstance Win32_Process -Filter 'ParentProcessId=${app}' | Where-Object CommandLine -like '*webchat-agent.mjs*').ProcessId`])).stdout);
+  // The letter e adds each program's environment, which tells this app's agent from any other on the machine.
+  const { stdout } = await sh('ps', ['axeww', '-o', 'pid=,command='], { maxBuffer: 64 << 20 });
+  return parseInt(stdout.split('\n').find((line) => line.includes('webchat-agent.mjs desktop') && line.includes(`WEBCHAT_AGENT_HOME=${home}`)) ?? '');
+};
+
+test('a packaged app’s agent opens no debugger while it runs, and goes on answering (K-313)', { skip: app ? false : 'needs a packaged app', timeout: 60_000 }, async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'k313-'));
+  await fs.mkdir(path.dirname(accountFile(home)));
+  await fs.writeFile(accountFile(home), '{}');
+  // The port of Node's debugger.
+  assert.equal(await connects(9229), false, 'another program holds the port');
+  const child = spawn(path.resolve(app!), [`--user-data-dir=${path.join(home, 'data')}`, '--host-resolver-rules=MAP * ~NOTFOUND'], { env: { ...process.env, WEBCHAT_AGENT_HOME: home }, stdio: 'ignore' });
+  const exited = new Promise((resolve) => child.once('exit', resolve));
+  try {
+    while (!(await answers(agentSocket(home)))) await sleep(100);
+    const pid = await agentPid(child.pid!, home);
+    assert.ok(pid, 'the agent runs');
+    // Node sends SIGUSR1, and on Windows starts a thread in the other process, which must offer one.
+    const debug = () => (process as unknown as { _debugProcess(pid: number): void })._debugProcess(pid);
+    if (process.platform === 'win32') assert.throws(debug, { syscall: 'OpenFileMappingW' });
+    else debug();
+    for (const end = Date.now() + 2_000; Date.now() < end; await sleep(100)) assert.equal(await connects(9229), false, 'the port is open');
+    assert.equal(await answers(agentSocket(home)), true, 'the agent is gone');
+  } finally {
+    child.kill();
+    await exited;
+  }
+});
+
 // A harness that is a console program and hands its own streams to another one, Node.
 const CODEX = `using System; using System.Diagnostics; using System.IO;
 class Codex {
