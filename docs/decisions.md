@@ -907,11 +907,11 @@ names change more than people expect. The dialog shows the result before it crea
 
 ### D-068: Only failed sign-ins use up the limit for an address
 
-Status: Accepted 2026-11-03 in #52.
+Status: Accepted 2026-11-03 in #52. Changed in #797: a network, not an address (D-306).
 
-Register, login, the upgrade, the key backup and setting keys share one limit per IP address: 20
-attempts in a fixed 15-minute window. Each attempt counts before it runs. On success the route gives
-the hit back with `returnRateLimit` in `server/db/system.ts`, before it answers. Only failures stay counted: wrong password, unknown user,
+Register, login, the upgrade, the key backup and setting keys share one limit per network, an IPv4
+address or an IPv6 /64: 20 attempts in a fixed 15-minute window. Each attempt counts before it runs.
+On success the route gives the hit back with `returnRateLimit` in `server/db/system.ts`, before it answers. Only failures stay counted: wrong password, unknown user,
 wrong invite code, taken username, unparseable request. A class signing up behind one campus address
 does not lock itself out (K-14).
 
@@ -962,7 +962,8 @@ When a check-in or the page's first load answers 401, the page ends this browser
 subscription, the way "Turn off on this device" does. Without a session the server cannot be asked
 to drop its row, so the row stays until the next push to it. The push service answers 410 Gone, and
 the server deletes the row. "Sign out" still drops the row on the server first and leaves the
-browser subscribed.
+browser subscribed. It never depends on push (K-225): a browser that has none, refuses, fails or is
+still installing its first service worker signs out all the same.
 
 Why: otherwise the server keeps pushing the old account's messages to that browser, and a push
 names the sender and the chat in its title. Whoever used the browser next would see them (K-18).
@@ -1063,7 +1064,7 @@ that fails the check also keeps the chat's older ones from ringing.
 
 ### D-080: A browser that has had an account cannot sign up for another
 
-Status: Accepted 2026-11-03 in #71.
+Status: Accepted 2026-11-03 in #71. D-306 adds a second cookie that names the account, sent only to `/api/auth`.
 
 Each device makes one account, and the browser counts as the device. Signing up, in and out set the
 `webchat_device` cookie: value `1`, 400 days (the browser maximum), restarted at each sign-in.
@@ -1175,7 +1176,7 @@ server's, so a changed server could attach a report to another request, but coul
 
 ### D-088: A deleted account leaves every chat and keeps its row
 
-Status: Accepted 2026-11-05 in #94 (R-028). Changed in #735 (K-142) and #757 (K-179): a request it overtakes gains nothing. Corrected in #741: it keeps its public keys.
+Status: Accepted 2026-11-05 in #94 (R-028). Changed in #735 (K-142), #757 (K-179) and #795 (K-196): a request it overtakes gains nothing. Corrected in #741: it keeps its public keys.
 
 `DELETE /api/auth/account` deletes the signed-in account, as if it left every group and channel
 (D-044, D-045): its member rows and wrapped keys go, and each chat needs a new key. It refuses, with
@@ -1185,8 +1186,9 @@ nobody else go, with sessions and push, Bark and GitHub links. The `users` row s
 hash and no key backup. Its public keys stay, so members still open what it wrapped and check what
 it signed. A deleted id is "Person not found" when keying a chat. The answer clears the session and
 device cookies (D-080). A late sign-in can add a session, which signs nobody in. A new chat, team,
-member, agent or GitHub token locks its people's rows first, as the deletion does, so none outlives
-them. Why: messages and docs point at the row. Sign-up refuses a hyphen, so nobody takes its name.
+member, agent, GitHub row, push address, Bark link, doc lock or check-in locks its people's rows
+first, as the deletion does, so none outlives them. Why: messages and docs point at the row.
+Sign-up refuses a hyphen, so nobody takes its name.
 
 Cost: a direct chat is deleted for the other person too. Deleting and signing up again on the same
 device sidesteps D-080; the invite code still gates it.
@@ -4104,21 +4106,24 @@ code. `diff` builds a table of at most 1,000,000 cells: past that, all between t
 change shows as removed, then added. Why: a doc section of 4,500 characters held a teammate's tab for
 10 seconds, the 65,536 a comment on a pull request may hold took Node 7 seconds, and `diff` took 600
 MB (K-136). Now the worst text of that length takes Node 41 ms. Cost: a longer span shows as typed,
-a rule with another number of cells makes no table, and a page of many such texts still adds up
-(K-180). Instead of: showing a whole text past a set length as typed, which a long pull request body
-would reach; a limit for each table, which many small tables pass; a `diff` in linear space, which
-still takes the time.
+a rule with another number of cells makes no table, and many such texts on one page add up, which
+D-302 bounds. Instead of: showing a whole text past a set length as typed, which a long pull request
+body would reach; a limit for each table, which many small tables pass; a `diff` in linear space,
+which still takes the time.
 
 ### D-279: The `sslmode` in `DATABASE_URL` holds for every host
 
-Status: Accepted 2026-12-25 in #740, for K-141.
+Status: Accepted 2026-12-25 in #740, for K-141. Changed in #791: a `host` or `ssl` in the query counts (K-176).
 
 `verify-full` and `verify-ca` both check the certificate and the host name, against
 `DATABASE_CA_CERT` or else the public CAs that Node trusts. `require` encrypts. All three hold on
-localhost too. Without `sslmode`, localhost stays plain and another host gets TLS without a check,
-as before. A connection to another host that is not verified logs one warning at the start. Why:
-`sslmode` was dropped, so a server with any certificate got the login. Cost: with a localhost
-Postgres that has no TLS, or a Unix socket, WebChat no longer starts when the URL asks for TLS.
+localhost too. Without `sslmode`, `ssl=0` stands for `disable`, `ssl=no-verify` for `require` and
+any other `ssl` for `verify-full`. Without either, localhost and a Unix socket stay plain and another
+host gets TLS without a check. The host is the one node-postgres connects to, so one in the query
+wins. A connection to another host that is not verified logs one warning at the start. Why: a server
+with any certificate got the login, and a remote `host` in the query got it in plain text. Cost:
+with a localhost Postgres that has no TLS, or a Unix socket, WebChat no longer starts when the URL
+asks for TLS.
 Instead of: `verify-ca` without the host name, which with a public CA trusts anyone who holds one of
 its certificates; verifying by default, which is the owner's call.
 
@@ -4253,3 +4258,48 @@ releasing when work ends, the socket closes or the app quits. Why: sleep pauses 
 waiting on the owner can last days. Cost: closing a laptop lid can still sleep the machine, and an
 agent without the desktop app holds no blocker. Instead of: polling `busy` from the app, which
 D-168 forbids for a `page`, or `prevent-display-sleep`.
+
+### D-302: The texts of a page share what they may draw
+
+Status: Accepted 2026-12-25 in #793. Fixes K-180. It adds to D-278.
+
+A doc and a pull request's details give their texts one `room` of 10,000. An element takes one, a
+diff's row four and half its characters, a character that can open a span a quarter, and code and
+formulas at least a quarter of their length, drawn or not. Once it is used up, texts show as typed
+and code stays plain. The page lays such a text out only near the screen, where the browser has
+`content-visibility`. The details cut the description and each comment at 10,000 characters and link
+to the rest. Why: 100 sections of 10,000 table cells held Chrome for 4.9 seconds in one task, and of
+crafted formulas for 16. Now the longest takes 160 ms. Cost: one crafted text can leave all below it
+as typed, and so can about 100 sections that each hold a table, code and a formula. Instead of:
+drawing texts as they near the screen, which moves the page under the reader and leaves a print half
+drawn; or one text a task, which still builds millions of elements.
+
+### D-306: Sign-ins are limited per network and per name
+
+Status: Accepted 2026-12-25 in #797. It builds on D-068.
+
+Sign-in and pairing limits count an IPv6 client by its /64, because one customer holds every address
+in it. A check on the owner's server showed that Funnel passes on the client's own address. Sign-in
+and the upgrade also take at most 50 failures per name in 15 minutes, from all networks together. A
+name nobody has is limited too, so a refusal does not say which names exist. The name is stored
+under a salt made at each start, since people type passwords there. A browser that signed in before
+sends `webchat_known`, an HMAC keyed by the account's password hash, and has 50 of its own, so
+strangers on other networks cannot lock a person out there. Cost: while someone guesses from three
+or more networks, that person cannot sign in on a new device, or in a browser that has not signed in
+or out since #797; the server sees at sign-in which account a browser used last; and one IPv6
+network shares a limit, as one IPv4 address does.
+Instead of: a shorter window, which steady guessing keeps full; a few more tries per network, which
+removes the cap; or keeping each account's networks, which tells the server more.
+
+### D-307: A failed first connection names the setting, never its value
+
+Status: Accepted 2026-12-25 in #798, for K-237.
+
+`connect` in `server/app.ts` runs one query before anything else. When reading `DATABASE_URL` or that
+query fails, the server stops with a message that names the setting, a code such as `ENOTFOUND` or
+`28P01`, and the characters to escape in a password. It repeats nothing of the address, and neither
+does the warning of D-279. Why: a password with an unescaped `/`, `?` or `#` can still parse, and part
+of it is then the host, the port or the database, which errors of Node and Postgres repeat. No check
+of the address can tell. After that query those parts are right, so later errors stay whole. Cost: the
+operator looks up the host and the code's meaning.
+Instead of: refusing an address with an `@` after the host, which some working addresses have.
