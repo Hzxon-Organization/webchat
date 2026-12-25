@@ -17,6 +17,7 @@ export interface BotDTO extends BotCardDTO {
   harness?: string;
   model?: string;
   effort?: string;
+  board?: number;
   bots?: true;
   asleep?: true;
 }

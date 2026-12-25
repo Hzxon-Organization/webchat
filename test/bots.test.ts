@@ -132,6 +132,8 @@ test('reads a bot note strictly: a field out of bounds drops the note, and an un
   assert.equal(readBotNote({ kind: 'save', bot: { ...mira, persona: 'x'.repeat(LIMITS.botPersonaLength + 1) }, sentAt: 5 }), undefined);
   assert.equal(readBotNote({ kind: 'save', bot: { ...mira, face: 6 }, sentAt: 5 }), undefined);
   assert.equal(readBotNote({ kind: 'said', bot: '../..', name: 'Mira' }), undefined);
+  assert.deepEqual(readBotNote({ kind: 'saved', bot: { ...mira, board: 7 } }), { kind: 'saved', bot: { ...mira, board: 7 } });
+  for (const board of [0, -1, 1.5, '7', true]) assert.deepEqual(readBotNote({ kind: 'saved', bot: { ...mira, board } }), { kind: 'saved', bot: mira }, `no board ${board}`);
 });
 
 test('a bot saved with a team reads as a personal one, and what teams used is gone (D-286)', () => {
@@ -327,8 +329,57 @@ test('a turn carries its bot’s harness, model and effort, and bots on differen
   await told(alice);
 });
 
-test('Plugin sets AGENT_LEVEL.bots with any usable harness, runs a bot on a non-talk harness in plan mode, and refreshes models', async () => {
+test('every turn of a bot names the board its owner picked: a message, a talk, its report and the daily wake, and a bot with none names none', async () => {
+  await order(alice, { kind: 'save', bot: bot('a', 'Mira', { bots: true, board: 7, daily: '08:00' }) });
+  await order(alice, { kind: 'save', bot: bot('b', 'Otto', { bots: true }) });
+  await told(alice);
+  alice.say = ({ input }) =>
+    input.includes('has ended') ? { reply: 'Done.' }
+    : input.startsWith('You are Otto') ? { reply: 'Which card?', done: false }
+    : input.includes('The talk so far') ? { reply: 'K-7.', done: true }
+    : input.includes('This woke you') ? { reply: '' }
+    : { reply: 'Asking Otto.', ask: { bot: 'Otto', title: 'Next', text: 'What is next?' } };
+  const before = alice.turns.length;
+  await order(alice, { kind: 'say', bot: MIRA }, 'Ask Otto');
+  await until(alice, 'Mira reports', (m) => m.content!.text === 'Done.');
+  await alice.bots.tick(nextAt('08:00'));
+  assert.deepEqual(alice.turns.slice(before).map(({ input, project }) => [input.slice(8, 12), project]), [['Mira', 7], ['Otto', undefined], ['Mira', 7], ['Mira', 7], ['Mira', 7]]);
+  for (const id of [MIRA, 'b'.repeat(16)]) await order(alice, { kind: 'remove', bot: id });
+  await told(alice);
+});
+
+async function pluginOf(harnesses: Harness[]) {
   const dataDir = await fs.mkdtemp(path.join(home, 'plugin-bots-'));
+  const code = newPairingCode();
+  const plugin = new Plugin({ code: `${baseUrl}#${code}`, dataDir, cloneRoot: dataDir, bench: new LocalBench(harnesses, undefined, dataDir) });
+  const starting = plugin.start();
+  await approve(alice.owner, code, 'Bot Runner');
+  assert.equal(await starting, true);
+  await instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%' OR key LIKE 'pair:%'");
+  await alice.owner.sync();
+  await plugin.client!.sync();
+  const direct = (await alice.owner.request<{ id: number }>('POST', '/conversations/direct', { userId: plugin.client!.id, key: await newChatKey(alice.owner, [alice.owner.id, plugin.client!.id]) })).id;
+  await alice.owner.sync();
+  await plugin.client!.sync();
+
+  const syncPlugin = async () => {
+    await instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
+    for (const m of await plugin.client!.sync()) await plugin.handle(m);
+  };
+  const sendBot = async (note: BotCommand, text = 'x') => {
+    await instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
+    await alice.owner.send(direct, { text, bot: { ...note, sentAt: Date.now() } });
+    await syncPlugin();
+    return (await alice.owner.sync()).filter((m) => m.conversationId === direct && m.senderId === plugin.client!.id);
+  };
+  const stop = async () => {
+    await freeLock(path.join(dataDir, 'watch.lock'));
+    await fs.rm(dataDir, { recursive: true, force: true });
+  };
+  return { plugin, direct, syncPlugin, sendBot, stop };
+}
+
+test('Plugin sets AGENT_LEVEL.bots with any usable harness, runs a bot on a non-talk harness in plan mode, and refreshes models', async () => {
   const ran: Array<{ harness: string; turn: HarnessTurn; cwdExists: boolean; cwdEmpty: boolean }> = [];
   const ended: Array<{ harness: string; session?: string }> = [];
   let acpModels = ['gemini-5'];
@@ -382,31 +433,8 @@ test('Plugin sets AGENT_LEVEL.bots with any usable harness, runs a bot on a non-
     },
   };
 
-  const code = newPairingCode();
-  const bench = new LocalBench([claude, codex, acp], undefined, dataDir);
-  const plugin = new Plugin({ code: `${baseUrl}#${code}`, dataDir, cloneRoot: dataDir, bench });
-  const starting = plugin.start();
-  await approve(alice.owner, code, 'Bot Runner');
-  assert.equal(await starting, true);
+  const { plugin, direct, syncPlugin, sendBot, stop } = await pluginOf([claude, codex, acp]);
   try {
-    await instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
-    await alice.owner.sync();
-    await plugin.client!.sync();
-    const direct = (await alice.owner.request<{ id: number }>('POST', '/conversations/direct', { userId: plugin.client!.id, key: await newChatKey(alice.owner, [alice.owner.id, plugin.client!.id]) })).id;
-    await alice.owner.sync();
-    await plugin.client!.sync();
-
-    const syncPlugin = async () => {
-      await instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
-      for (const m of await plugin.client!.sync()) await plugin.handle(m);
-    };
-    const sendBot = async (note: BotCommand, text = 'x') => {
-      await instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
-      await alice.owner.send(direct, { text, bot: { ...note, sentAt: Date.now() } });
-      await syncPlugin();
-      return (await alice.owner.sync()).filter((m) => m.conversationId === direct && m.senderId === plugin.client!.id);
-    };
-
     await alice.owner.send(direct, { text: 'Link Codex', setup: { sentAt: Date.now(), choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Codex'] } } });
     await syncPlugin();
     await alice.owner.sync();
@@ -464,7 +492,106 @@ test('Plugin sets AGENT_LEVEL.bots with any usable harness, runs a bot on a non-
     await syncPlugin();
     assert.equal(plugin.client!.protocol & AGENT_LEVEL.bots, 0, 'AGENT_LEVEL.bots clears when no harness is usable');
   } finally {
-    await freeLock(path.join(dataDir, 'watch.lock'));
-    await fs.rm(dataDir, { recursive: true, force: true });
+    await stop();
+  }
+});
+
+test('a bot looks cards up on the board its owner picked, on a talk harness and on another, and only its last answer is sent', async () => {
+  const turns: HarnessTurn[] = [];
+  let say: (turn: HarnessTurn, round: number) => object = () => ({ reply: 'Hi.' });
+  const harness = (name: string, knobs: string[]): Harness => ({
+    name,
+    asks: true,
+    refusal: async () => undefined,
+    offers: () => ({ knobs }),
+    found: async () => ({ path: `/bin/${name}`, version: '9.0.0', signedIn: true }),
+    apply: async () => undefined,
+    turn: async (turn) => say(turn, turns.push(turn)),
+  });
+  const { plugin, direct, sendBot, syncPlugin, stop } = await pluginOf([harness('Claude Code', ['own', 'talk']), harness('Codex', ['own'])]);
+  try {
+    const { owner } = alice;
+    const teamOf = async (name: string) => {
+      await carol.sync();
+      const members = [owner.id, plugin.client!.id];
+      const { project, channel } = await carol.request<CreateProjectResponse>('POST', '/projects', { name, memberIds: members, key: await newChatKey(carol, [carol.id, ...members]) });
+      await carol.sync();
+      for (const [board, texts] of [
+        ['roadmap', ['### K-7: Sums are off by one\n\nStatus: Ready. Carol found it.\n\nThe loop stops early.', '### K-2: Old login\n\nStatus: Done in #4.\n\nThe marmalade form is gone.']],
+        ['decisions', ['### D-1: Sums stay exact\n\nStatus: Accepted.\n\nMarmalade costs cents.']],
+      ] as const) {
+        const doc = { id: newKeyId(), conversationId: channel.id };
+        const cards = await Promise.all(texts.map(async (text, i) => {
+          const section = newKeyId().slice(0, 11);
+          return { section, envelope: await carol.sealDoc(doc, section, { text, pos: i + 1 }) };
+        }));
+        await carol.request('POST', '/docs', { ...doc, revisions: [{ section: 'title', envelope: await carol.sealDoc(doc, 'title', { text: board, board }) }, ...cards] });
+      }
+      return project;
+    };
+    const project = await teamOf('Thesis');
+    await owner.send(direct, { text: 'Link', setup: { sentAt: Date.now(), choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Claude Code', 'Codex'] } } });
+    await syncPlugin();
+    assert.equal(plugin.client!.protocol & AGENT_LEVEL.botBoards, AGENT_LEVEL.botBoards, 'the page learns that this agent reads boards for its bots');
+
+    const mira = bot('a', 'Mira', { harness: 'Claude Code' });
+    const ask = async (extra: Partial<BotDTO>, text: string, answer: typeof say) => {
+      await sendBot({ kind: 'save', bot: { ...mira, ...extra } });
+      turns.length = 0;
+      say = answer;
+      return (await sendBot({ kind: 'say', bot: MIRA }, text)).map((m) => m.content!.text);
+    };
+    const fields = () => Object.keys((turns[0]!.schema as { properties: object }).properties);
+
+    assert.deepEqual(await ask({}, 'What is K-7?', () => ({ reply: 'No idea.', read: ['K-7'] })), ['No idea.']);
+    assert.equal(turns.length, 1, 'a bot with no board looks nothing up');
+    assert.ok(!turns[0]!.message.includes('Sums') && !fields().includes('read') && !fields().includes('search'), 'and hears of none');
+
+    for (const name of ['Claude Code', 'Codex']) {
+      const picked = { harness: name, board: project.id };
+      assert.deepEqual(await ask(picked, 'Hi', () => ({ reply: 'Hi.' })), ['Hi.']);
+      assert.equal(turns.length, 1);
+      assert.match(turns[0]!.message, /TEAMMATES' TEXT START =+\nK-7 \(Ready\): Sums are off by one\n=+ TEAMMATES' TEXT END/, 'only the open card, as one line');
+      assert.ok(!turns[0]!.message.includes('loop stops early') && !turns[0]!.message.includes('Old login') && !turns[0]!.message.includes('Sums stay exact'));
+
+      const heard = await ask(picked, 'What is K-7, and what of marmalade?', (_, round) => [{ reply: '…', read: ['K-7'] }, { reply: '…', search: ['marmalade'] }, { reply: 'It adds one too few.' }][round - 1]!);
+      assert.deepEqual(heard, ['It adds one too few.'], 'only the last answer is sent');
+      assert.match(turns[1]!.message, /TEAMMATES' TEXT START =+\n### K-7: Sums are off by one[^]*The loop stops early\.\n=+ TEAMMATES' TEXT END/, 'the whole card');
+      assert.ok(turns[2]!.message.includes('K-2 (Done in #4): Old login') && turns[2]!.message.includes('D-1 (Accepted): Sums stay exact'), 'a search finds a finished card and a decision');
+      assert.deepEqual(turns.map((t) => [t.resume, t.session === turns[0]!.session, t.cwd === turns[0]!.cwd, t.ask]), [[false, true, true, undefined], [true, true, true, undefined], [true, true, true, undefined]], 'in one session');
+      assert.deepEqual(turns.map((t) => [t.talk, t.own, t.mode]), turns.map(() => (name === 'Codex' ? [undefined, true, 'plan'] : [true, undefined, undefined])));
+
+      assert.deepEqual(await ask(picked, 'Read it all', (_, round) => ({ reply: `Round ${round}`, read: ['K-7'] })), [`Round ${LIMITS.botLookups + 1}`]);
+      assert.deepEqual(turns.map((t) => t.message.includes('That is the last read')), [false, false, false, false, false, true]);
+    }
+
+    say = (_, round) => (round === 1 ? { reply: '', read: ['K-7'] } : { reply: 'Fix the loop today.' });
+    turns.length = 0;
+    await sendBot({ kind: 'save', bot: { ...mira, board: project.id, daily: '08:00' } });
+    await (plugin as unknown as { bots: Bots }).bots.tick(nextAt('08:00'));
+    assert.deepEqual((await alice.owner.sync()).map((m) => m.content?.text).at(-1), 'Fix the loop today.', 'the daily wake looks cards up too');
+    assert.equal(turns.length, 2);
+
+    await sendBot({ kind: 'save', bot: { ...mira, bots: true } });
+    await sendBot({ kind: 'save', bot: bot('b', 'Otto', { harness: 'Codex', bots: true, board: project.id }) });
+    say = ({ message }) =>
+      message.includes('## The board items you asked for') ? { reply: 'K-7 is next.', done: true }
+      : message.includes('has ended') ? { reply: 'Otto says K-7.' }
+      : message.startsWith('You are Otto') ? { reply: '', done: false, read: ['K-7'] }
+      : { reply: '', ask: { bot: 'Otto', title: 'Next', text: 'What is next?' } };
+    const lines = (await sendBot({ kind: 'say', bot: MIRA }, 'Ask Otto')).map((m) => m.content!.text);
+    await waitFor('Mira reports', async () => (lines.push(...(await owner.sync()).map((m) => m.content!.text)), lines.includes('Otto says K-7.')));
+    assert.ok(lines.includes('K-7 is next.'), 'a bot in a talk looks cards up too');
+
+    const other = await teamOf('Essay');
+    assert.deepEqual(await ask({ board: other.id }, 'What is K-7?', () => ({ reply: 'It is open.' })), ['It is open.']);
+    assert.ok(turns[0]!.message.includes('K-7 (Ready)'));
+    for (const [leaver, team] of [[plugin.client!, project], [owner, other]] as const) {
+      await leaver.request('POST', `/projects/${team.id}/leave`);
+      assert.deepEqual(await ask({ board: team.id }, 'What is K-7?', () => ({ reply: 'I see no board.' })), ['I see no board.']);
+      assert.ok(!turns[0]!.message.includes('Sums') && !fields().includes('read'), 'a team the agent or its owner left gives no board');
+    }
+  } finally {
+    await stop();
   }
 });

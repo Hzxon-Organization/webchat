@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { BotNoteDTO } from '../shared/types.ts';
+import { AGENT_LEVEL, type BotNoteDTO } from '../shared/types.ts';
 import './fakeBrowser.ts';
 
 const clientBots = '../client/src/bots.ts';
 const harnessPicker = '../client/src/components/HarnessPicker.tsx';
-const { botPick, foldBots, sessionUnread } = await import(clientBots);
+const { botBoards, botPick, foldBots, sessionUnread } = await import(clientBots);
 const { offered } = await import(harnessPicker);
 
 const ME = 1;
@@ -66,6 +66,18 @@ test('what bots wrote does not count as unread for the coding agents', () => {
   assert.equal(sessionUnread(state, chat), 0);
   assert.equal(sessionUnread(state, { ...chat, unread: 3 }), 1);
   assert.equal(sessionUnread({ ...state, messages: {} }, chat), 2, 'before the chat is loaded, all of it counts');
+});
+
+test('a bot may read the board of a team its owner and its agent share, and nothing with an agent too old for it', () => {
+  const projects = Object.fromEntries([[1, [ME, AGENT]], [2, [ME]], [3, [AGENT]]].map(([id, memberIds]) => [id, { id, name: `Team ${id}`, memberIds }]));
+  const agent = (protocol: number) => ({ id: AGENT, protocol });
+  const names = ({ teams, team }: { teams?: { name: string }[]; team?: { name: string } }) => [teams?.map((t) => t.name), team?.name];
+  const able = AGENT_LEVEL.bots | AGENT_LEVEL.botBoards;
+  assert.deepEqual(names(botBoards(agent(able), projects, ME, 1)), [['Team 1'], 'Team 1']);
+  assert.deepEqual(names(botBoards(agent(able), projects, ME, 2)), [['Team 1'], undefined], 'the agent is not in that team');
+  assert.deepEqual(names(botBoards(agent(able), projects, ME, 3)), [['Team 1'], undefined], 'the owner left that team');
+  assert.deepEqual(names(botBoards(agent(able), projects, ME)), [['Team 1'], undefined]);
+  assert.deepEqual(names(botBoards(agent(AGENT_LEVEL.bots), projects, ME, 1)), [undefined, undefined], 'an older agent drops the pick, so the page shows none');
 });
 
 test('bot harness picker defaults to the first usable model and effort', () => {

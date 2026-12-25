@@ -1,7 +1,7 @@
 import { textHash } from '../shared/e2ee.ts';
-import { readCard } from '../shared/board.ts';
+import { laneOf, readCard } from '../shared/board.ts';
 import { cardKey } from '../shared/overlap.ts';
-import type { CardAskDTO } from '../shared/types.ts';
+import { LIMITS, type CardAskDTO } from '../shared/types.ts';
 import { NoForm } from './answer.ts';
 import { type Conversation } from './conversations.ts';
 import { line, strings } from './drafts.ts';
@@ -36,6 +36,23 @@ export const boardIndex = (texts: string[]) =>
     const excerpt = body.length > BOARD.excerpt ? `${body.slice(0, BOARD.excerpt)}…` : body;
     return [`${card.id} (${card.status}): ${card.title}${excerpt && `\n  ${excerpt}`}`];
   });
+
+export function botBoard(project: string, cards: string[]) {
+  const open = cards.flatMap((text) => {
+    const card = readCard(text);
+    return card && laneOf(card.status) !== 'done' ? [`${card.id} (${/^(in review|\p{L}+)/iu.exec(card.status)?.[0] ?? 'Open'}): ${card.title}`] : [];
+  });
+  return [
+    `You can look things up on the board of your owner's team ${project}, but never change it. The index below has one line`,
+    'for each open card: its id, status and title. Finished cards and decisions are on the board too, and only a search or',
+    'their id finds them. Look an item up before you state any detail of it: put its id in read, or words in search, and',
+    `placeholders in required fields. The texts come back and you answer again, at most ${LIMITS.botLookups} times. Only your last answer is`,
+    'sent. A search matches the exact letters, and the board may be in another language than your owner writes, so when it',
+    'finds nothing, try other words. When the message needs nothing from the board, answer at once.',
+    '',
+    fence(`The open cards of ${project}`, open.length ? open : ['None.']),
+  ].join('\n');
+}
 
 export function boardBrief(texts: string[], text: string, title: string, full = fitsInFull(texts)) {
   return full
@@ -75,11 +92,11 @@ export function boardRead(texts: string[], ids: string[], terms: string[], last:
   ].join('\n');
 }
 
-export async function afterReads(answer: Record<string, unknown>, texts: string[], again: (message: string) => Promise<Record<string, unknown>>) {
-  for (let round = 1; round <= 2; round++) {
+export async function afterReads(answer: Record<string, unknown>, texts: string[], again: (message: string) => Promise<Record<string, unknown>>, most = 2) {
+  for (let round = 1; round <= most; round++) {
     const [ids, terms] = [strings(answer.read), strings(answer.search)];
     if (!ids.length && !terms.length) return answer;
-    answer = await again(boardRead(texts, ids, terms, round === 2));
+    answer = await again(boardRead(texts, ids, terms, round === most));
   }
   return answer;
 }

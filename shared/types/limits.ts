@@ -29,6 +29,7 @@ export const LIMITS = {
   botTitleLength: 120,
   botTalkLength: 20,
   botTurnsPerDay: 100,
+  botLookups: 5,
   docTitleLength: 120,
   docSectionLength: 10_000,
   docCiphertextLength: 87_403,

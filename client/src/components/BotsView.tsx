@@ -3,7 +3,7 @@ import { randomBytes } from '../../../shared/e2ee';
 import { BOT_FACES, BOT_TONES, LIMITS, runsBots, withoutMarks, type BotCardDTO, type BotDTO } from '../../../shared/types';
 import { blockedBy, ownAgents, useAgentChats } from '../agents';
 import { attention } from '../attention';
-import { botPick, DAY_MS, useBots, type Bot, type Bots, type Talk } from '../bots';
+import { botBoards, botPick, DAY_MS, useBots, type Bot, type Bots, type Talk } from '../bots';
 import { holdReloadWhile } from '../build';
 import { discardMessage, loadChat, retryMessage, tellBots } from '../chat';
 import { markSeen } from '../docs';
@@ -76,6 +76,8 @@ const Pair = ({ pair }: { pair: Talk['pair'] }) => (
 const isLive = (talk: Talk, users: State['users']) => talk.over === undefined && !!users[talk.agent]?.online;
 
 const botsBlocked = (agent: State['users'][number] | undefined) => blockedBy(agent) || (runsBots(agent!.protocol) ? '' : 'Your agent cannot run bots. Update WebChat on that computer, and link a coding agent in the agent’s settings.');
+
+const NO_BOARDS = 'Your agent is too old to read a board. Update WebChat on that computer.';
 
 const useBlocked = (agentId: number) => useAppState((s) => botsBlocked(s.users[agentId]));
 
@@ -454,6 +456,9 @@ const Section = ({ title, children }: { title: string; children: ReactNode }) =>
 
 function Profile({ bot, bots, blocked }: { bot: Bot; bots: Bots; blocked: string }) {
   const users = useAppState((s) => s.users);
+  const projects = useAppState((s) => s.projects);
+  const meId = useAppState((s) => s.me!.id);
+  const { teams, team } = botBoards(users[bot.agent]!, projects, meId, bot.board);
   const peers = bot.bots ? bots.bots.filter((b) => b.agent === bot.agent && b.bots && b.id !== bot.id) : [];
   const modelLine = [bot.harness, bot.model && modelName(bot.model), bot.effort && effortWord(bot.effort)].filter(Boolean).join(' · ');
   const remove = async () => {
@@ -486,6 +491,11 @@ function Profile({ bot, bots, blocked }: { bot: Bot; bots: Bots; blocked: string
           {peers.length === 0 && <li>{bot.bots ? 'No other bot yet' : 'No other bot'}</li>}
         </ul>
       </Section>
+      {bot.board && (
+        <Section title="Can read">
+          <p>{team ? `The board of ${team.name}` : teams ? 'No board. You or your agent left that team.' : NO_BOARDS}</p>
+        </Section>
+      )}
       <Section title="Limits">
         <ul>
           <li>{LIMITS.botTurnsPerDay} turns a day</li>
@@ -577,6 +587,9 @@ function BotForm({ bots, bot }: { bots: Bots; bot?: Bot }) {
     actions.openBots(view);
   };
   const blocked = useBlocked(agent);
+  const projects = useAppState((s) => s.projects);
+  const meId = useAppState((s) => s.me!.id);
+  const { teams, team } = botBoards(users[agent]!, projects, meId, form.board);
   const { list } = useHarnessPick(users[agent], true);
   const pick = botPick(list, form, offered);
   const name = form.name.trim();
@@ -593,7 +606,7 @@ function BotForm({ bots, bot }: { bots: Bots; bot?: Bot }) {
           className={styles.form}
           onSubmit={(event) => {
             event.preventDefault();
-            save(agent, { ...form, name, job: form.job.trim(), persona: form.persona.trim(), harness: pick.harness, model: pick.model, effort: pick.effort });
+            save(agent, { ...form, name, job: form.job.trim(), persona: form.persona.trim(), harness: pick.harness, model: pick.model, effort: pick.effort, board: team?.id });
             leave(form.id);
           }}
         >
@@ -626,7 +639,7 @@ function BotForm({ bots, bot }: { bots: Bots; bot?: Bot }) {
                 label="Runs on"
                 value={String(agent)}
                 options={bots.agents.map((a) => ({ value: String(a.id), label: a.displayName }))}
-                onChange={(id) => change({ harness: undefined, model: undefined, effort: undefined }, Number(id))}
+                onChange={(id) => change({ harness: undefined, model: undefined, effort: undefined, board: undefined }, Number(id))}
               />
             )}
             <div className={styles.group}>
@@ -656,6 +669,18 @@ function BotForm({ bots, bot }: { bots: Bots; bot?: Bot }) {
             <div className={styles.group}>
               <h3>Can talk to</h3>
               <Switch label="Your other bots" value={!!form.bots} onChange={(value) => change({ bots: value || undefined })} />
+            </div>
+            <div className={styles.group}>
+              <h3>Can read</h3>
+              {!!teams?.length && (
+                <Select
+                  label="A team’s board"
+                  value={String(team?.id ?? '')}
+                  options={[{ value: '', label: 'None' }, ...teams.map((t) => ({ value: String(t.id), label: t.name }))]}
+                  onChange={(id) => change({ board: Number(id) || undefined })}
+                />
+              )}
+              <p className={styles.note}>{!teams ? NO_BOARDS : teams.length ? 'The titles of its open cards, and each card or decision the bot looks up, go to your AI provider.' : 'Add your agent to a team first.'}</p>
             </div>
           </div>
           <div className={styles.preview} aria-hidden="true">

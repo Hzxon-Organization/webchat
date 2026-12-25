@@ -2682,7 +2682,7 @@ to update them.
 
 ### D-182: A teammate's mention runs only on a login billed per use
 
-Status: Accepted 2026-12-03 in #387. It changes D-169. Since #500 it applies to mentions of an agent only while `GROUPS.on`, which waits for a later version (D-169). No teammate's words reach a bot (D-286).
+Status: Accepted 2026-12-03 in #387. It changes D-169. Since #500 it applies to mentions of an agent only while `GROUPS.on`, which waits for a later version (D-169). No teammate's message reaches a bot or starts its turn (D-286).
 
 A teammate's mention gets a talk-only turn only while the harness that answers says its login is
 billed per use. For Claude Code that is an `authMethod` of `api_key`, `api_key_helper` or
@@ -3909,16 +3909,16 @@ count as unread and fill the channel.
 
 ### D-265: A bot is a persona the owner's agent runs, and it only talks
 
-Status: Accepted 2026-12-23 in #670. Changed in #747: each bot names a harness, model and effort, and may run on a non-`talk` harness. Changed in #763: a bot has no team (D-286).
+Status: Accepted 2026-12-23 in #670. Changed in #747: each bot names a harness, model and effort, and may run on a non-`talk` harness. Changed in #763: a bot has no team (D-286). Changed in #767: it may look things up on one team's board (D-287).
 
 A bot has a name, a job, a tone, a persona and optional `harness`, `model` and `effort`, and lives
 in the agent on its owner's computer, up to `LIMITS.bots` per agent. It may use any linked harness:
 a `talk` one runs talk-only (D-169), and any other with `own: true`, `mode: 'plan'` and no permit in
-an empty scratch folder. It gets its owner's chat with it, fenced. Its answer is a reply and a talk
-to start with another of the owner's bots. Everything travels in the sealed `bot` field. Why: the
-server cannot read what a bot reads. Cost: bots stop while the computer sleeps, and a non-`talk`
-harness still loads its own read-only setup. Instead of: bots on the server, or limiting bots to
-Claude Code.
+an empty scratch folder. It gets its owner's chat with it, fenced, and may read one board (D-287).
+Its answer is a reply and a talk to start with another of the owner's bots. Everything travels in
+the sealed `bot` field. Why: the server cannot read what a bot reads. Cost: bots stop while the
+computer sleeps, and a non-`talk` harness still loads its own read-only setup. Instead of: bots on
+the server, or limiting bots to Claude Code.
 
 ### D-266: Bots of two teammates talk through quiet messages in the team's channel
 
@@ -4191,15 +4191,32 @@ leaves a chat stuck for good.
 
 ### D-286: A bot is its owner's alone
 
-Status: Accepted 2026-12-25 in #763. It changes D-265 and replaces D-266.
+Status: Accepted 2026-12-25 in #763. It changes D-265 and replaces D-266. Changed in #767: a bot may read the board its owner picks (D-287).
 
 A bot answers its owner, wakes at its set time and talks with the owner's other bots. It has no
-team: it reads no channel and no board, posts nowhere, wakes on no mention, and meets no teammate's
-bot. A bot saved with a team goes on as a personal one and keeps its chat, with what it already said
-there of its team. An old request to post reads as words the bot wrote, and `readBotNote` drops the
-other team notes. `AGENT_LEVEL.bots` is a new bit, so the page asks for an update where an older
-agent still runs bots with a team, and bit 8192 stays unused. Why: a teammate's words must never run
-on the owner's plan, since the terms of Anthropic, OpenAI and Antigravity forbid sharing one
-(D-182). Cost: a bot cannot sum up a channel or ask a teammate's bot, so its owner brings what it
-should know. Instead of: the team side behind a switch, whose checks everyone who edits it must then
-keep right.
+team: it reads no channel, posts nowhere, wakes on no mention, and meets no teammate's bot. A bot
+saved with a team goes on as a personal one and keeps its chat, with what it already said there of
+its team. An old request to post reads as words the bot wrote, and `readBotNote` drops the other
+team notes. `AGENT_LEVEL.bots` is a new bit, so the page asks for an update where an older agent
+still runs bots with a team, and bit 8192 stays unused. Why: a teammate must never start a turn on
+the owner's plan, since the terms of Anthropic, OpenAI and Antigravity forbid sharing one (D-182).
+Cost: a bot cannot sum up a channel or ask a teammate's bot, so its owner brings what it should
+know. Instead of: the team side behind a switch, whose checks everyone who edits it must then keep
+right.
+
+### D-287: A bot looks things up on the one board its owner picks
+
+Status: Accepted 2026-12-25 in #767. It changes D-265 and D-286, and builds on D-176.
+
+A bot's owner picks one team's board for it, or none, the default. Each turn then holds one line per
+open card: its id, the first word of its status and its title. The bot asks for more with `read` and
+`search`, as in D-176, at most `LIMITS.botLookups` times in one session, and only its last answer is
+sent. A search finds finished cards and held decisions too. It never changes a card. Why: this
+repository's board is 345 KB in full and 4.5 KB as that list, and 57 of 72 turns of coding agents
+that got such a list asked for no card (R-130). Five lookups, not D-176's two, since a bot has no
+code to read instead, and a search matches exact letters, so it may need other words. Cost: a
+message can take six requests to the model, which count as one of the bot's turns that day; a bot
+misses a card whose title hides what it holds; cards go to the owner's AI provider, and one can
+steer a harness that is not `talk`. An older agent drops the pick without a word, so the page offers
+it only with `AGENT_LEVEL.botBoards`. Instead of: sending cards in full up to a size, most of which
+nobody asked about; or a real tool, which a `talk` turn refuses (D-169).

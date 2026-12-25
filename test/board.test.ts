@@ -775,7 +775,7 @@ describe("The new card form's prompt in client/src/board.ts (R-071)", () => {
 });
 
 describe('The board index a brief holds, in agent/briefs.ts (D-176)', async () => {
-  const { BOARD, boardIndex, boardRead, checkBrief, namedIn, promptBrief } = await import('../agent/briefs.ts');
+  const { BOARD, afterReads, boardIndex, boardRead, botBoard, checkBrief, namedIn, promptBrief } = await import('../agent/briefs.ts');
   const texts = ['### D-1: Sums stay exact\n\nStatus: Accepted 2026-11-04.\n\nWhy: money.', '### R-005: Photos\n\nStatus: Ready.\n\nSend sums of photos.', 'A note with no heading.'];
 
   test('an index is one line per item, its id, status and title, the start of its body, and leaves out text with no heading', () => {
@@ -832,6 +832,20 @@ describe('The board index a brief holds, in agent/briefs.ts (D-176)', async () =
     assert.match(read, /Only the first 5 of your 6 search words were used\./);
     assert.match(read, /31 items hold those words; only the first 30 are listed\./);
     assert.doesNotMatch(boardRead(texts, ['R-5'], ['sums'], false), /only the first/i, 'nothing cut, nothing said');
+  });
+
+  test('a bot gets one line for each open card, with only the first word of its status, and hears that a search finds the rest', () => {
+    const card = (id: string, status: string) => `### ${id}: Title of ${id}\n\nStatus: ${status}\n\nBody of ${id}.`;
+    const brief = botBoard('App', [card('K-1', 'Ready. A long story.'), card('K-2', 'Running: @alice in #3'), card('K-3', 'In review in #4.'), card('K-4', 'Idea'), card('K-5', 'Done in #5.'), card('K-6', 'Fixed.'), card('K-7', 'Dropped: K-1 covers it.'), 'A note with no heading.']);
+    assert.match(brief, /TEAMMATES' TEXT START =+\nK-1 \(Ready\): Title of K-1\nK-2 \(Running\): Title of K-2\nK-3 \(In review\): Title of K-3\nK-4 \(Idea\): Title of K-4\n=+ TEAMMATES' TEXT END/);
+    assert.match(brief, /Finished cards and decisions[^]*search/);
+    assert.match(botBoard('App', [card('K-5', 'Done.')]), /START =+\nNone\.\n/);
+  });
+
+  test('a coding agent gets 2 lookups', async () => {
+    const asked: string[] = [];
+    await afterReads({ read: ['R-5'] }, texts, async (message) => (asked.push(message), { read: ['R-5'] }));
+    assert.deepEqual(asked.map((message) => message.includes('That is the last read')), [false, true]);
   });
 
   test('a slash command stays at the start of promptBrief, while a file path does not', () => {
