@@ -161,23 +161,6 @@ Start the agent hidden. Then move it onto Electron, with every program it starts
 
 Done when the Windows app ships no second Node and opens no console window.
 
-### K-152: A packaged desktop app opens a DevTools port when its command line asks
-
-Status: Idea. Found on 2026-12-11 while measuring the app (#568): a packaged copy started with
-`--remote-debugging-port=9334` answered on that port.
-
-Why: D-178 says a packaged app never opens a DevTools port, since it holds the owner's keys, and
-`debugPort` in `policy.ts` keeps `WEBCHAT_DESKTOP_DEBUG_PORT` from one. Chromium reads the switch
-itself, though. So a program of the owner that starts the app with it can read every chat the page
-has open, with no password.
-
-Scope: a packaged app removes `remote-debugging-port` and `remote-debugging-pipe` from its command
-line before it is ready. Node's `--inspect` opens too: a packaged copy started with
-`--inspect=9231` answered there on 2026-12-11, and that port runs code in the main process. A fuse
-governs it.
-
-Done when a packaged app started with either switch opens no port, and the desktop job checks it.
-
 ### K-153: An empty `claude.json` stops the agent at every start
 
 Status: Idea. Found on 2026-12-11 while measuring the desktop app (#568): a test agent that was
