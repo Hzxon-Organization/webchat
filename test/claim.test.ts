@@ -12,22 +12,26 @@ const SCRIPT = path.resolve('scripts/claim.sh');
 const GIT = ['-c', 'user.name=Alice', '-c', 'user.email=alice@example.com'];
 const ALICE = { GIT_AUTHOR_NAME: 'Alice', GIT_AUTHOR_EMAIL: 'alice@example.com', GIT_COMMITTER_NAME: 'Alice', GIT_COMMITTER_EMAIL: 'alice@example.com' };
 
+// Each fake refuses `gh pr`, as a Claude Code cloud session does.
 const FAKE_GH = `#!/bin/sh
-if [ "$1 $2" = "pr list" ]; then
-  : > "$FAKE_GH_DIR/listed-$$"
-  n=0
-  while [ "$(ls "$FAKE_GH_DIR" | grep -c '^listed-')" -lt 2 ] && [ $n -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
-  : # the script's --jq filter prints nothing for no pull request
-elif [ "$1 $2" = "pr create" ]; then
-  echo "https://github.com/acme/app/pull/1"
-fi
+case "$*" in
+  "api repos/{owner}/{repo}/pulls?"*"&page=1 "*)
+    : > "$FAKE_GH_DIR/listed-$$"
+    n=0
+    while [ "$(ls "$FAKE_GH_DIR" | grep -c '^listed-')" -lt 2 ] && [ $n -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
+    ;; # the script's --jq filter prints nothing for no pull request
+  "api repos/{owner}/{repo}/pulls?"*) ;;
+  "api repos/{owner}/{repo}/pulls -F draft=true -f base=main -f head=claude/k12-"*) echo "https://github.com/acme/app/pull/1" ;;
+  *) exit 1 ;;
+esac
 `;
 
 const OLD_CLAIM_GH = `#!/bin/sh
-[ "$1 $2" = "pr list" ] || exit 0
-limit=30
-while [ $# -gt 0 ]; do [ "$1" = --limit ] && limit=$2; shift; done
-if [ "$limit" -gt 30 ]; then echo '#1 fix: Totals are off (K-14)'; fi
+case "$*" in
+  "api repos/{owner}/{repo}/pulls?"*"&per_page=100&page=2 "*) echo '#1 fix: Totals are off (K-14)' ;;
+  "api "*) ;;
+  *) exit 1 ;;
+esac
 `;
 
 const LISTED_PULLS = [
@@ -36,7 +40,11 @@ const LISTED_PULLS = [
   { number: 3, title: 'feat: Show the sums', body: 'Stacked on #2. Claims R-16 and K-22.' },
 ];
 const LISTED_GH = `#!/bin/sh
-[ "$1 $2" = "pr list" ] || exit 0
+case "$*" in
+  "api repos/{owner}/{repo}/pulls?"*"&page=1 "*) ;;
+  "api "*) exit 0 ;;
+  *) exit 1 ;;
+esac
 while [ "$1" != --jq ]; do shift; done
 echo '${JSON.stringify(LISTED_PULLS)}' | jq -r "$2"
 `;
@@ -108,7 +116,7 @@ describe('claiming an item that another claim takes at the same time', () => {
     await claim('b');
   });
 
-  test('an older open pull request that names the item refuses the claim, past the 30 that gh lists by default', async () => {
+  test('an older open pull request that names the item refuses the claim, past the 100 that GitHub lists on a page', async () => {
     const dir = path.join(root, 'late');
     await sh('git', ['clone', '-q', origin, dir]);
     await git(dir, 'switch', '-q', '-c', 'claude/k14-late');
@@ -119,6 +127,18 @@ describe('claiming an item that another claim takes at the same time', () => {
     const run = await sh('sh', [SCRIPT, '-c', 'Read K-14 on main.', 'K-14', 'fix: Total the sums'], { cwd: dir, env }).then(() => ({ code: 0, stderr: '' }), (error: { code: number; stderr: string }) => error);
     assert.equal(run.code, 1, run.stderr);
     assert.match(run.stderr, /K-14 is already claimed by an open pull request:\n#1 fix: Totals are off \(K-14\)/);
+  });
+
+  test('nothing is claimed when GitHub does not list the open pull requests', async () => {
+    const dir = path.join(root, 'unlisted');
+    await sh('git', ['clone', '-q', origin, dir]);
+    await git(dir, 'switch', '-q', '-c', 'claude/k15-unlisted');
+    await fs.appendFile(path.join(dir, 'docs/roadmap.md'), '\n### K-15: Sums are slow\n\nStatus: Ready.\n');
+    await fs.mkdir(path.join(root, 'unlisted-bin'));
+    await fs.writeFile(path.join(root, 'unlisted-bin/gh'), '#!/bin/sh\ncase "$*" in *"&page=1 "*) exit 1 ;; esac\n', { mode: 0o755 });
+    const env = { ...process.env, ...ALICE, PATH: `${path.join(root, 'unlisted-bin')}:${process.env.PATH}` };
+    await assert.rejects(sh('sh', [SCRIPT, '-c', 'Read K-15 on main.', 'K-15', 'fix: Speed up the sums'], { cwd: dir, env }));
+    assert.equal(await sh('git', ['--git-dir', origin, 'tag', '-l', 'claim/K-15']).then((r) => r.stdout.trim()), '');
   });
 
   test('an open pull request takes only the items it claims, not every one its text mentions', async () => {

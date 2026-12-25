@@ -58,10 +58,12 @@ if [ -z "$touches" ]; then
   echo "Warning: no -t, so CI's overlap check cannot see this draft's files until it has a diff." >&2
 fi
 git fetch -q origin
-# gh lists only the newest 30 pull requests unless asked for more.
+# `gh pr` asks GraphQL, which a Claude Code cloud session refuses. REST lists at most 100 pull requests a page.
 claimed_by_open_pr() {
-  gh pr list --state open --limit 200 --json number,title,body \
-    --jq ".[] | select((.title | test(\"\\\\b$1\\\\b\"; \"i\")) or (.body // \"\" | test(\"\\\\bClaims ([KRQ]-[0-9]+(,| and|, and) )*$1\\\\b\"; \"i\"))) | \"#\\(.number) \\(.title)\""
+  for page in 1 2; do
+    gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100&page=$page" \
+      --jq ".[] | select((.title | test(\"\\\\b$1\\\\b\"; \"i\")) or (.body // \"\" | test(\"\\\\bClaims ([KRQ]-[0-9]+(,| and|, and) )*$1\\\\b\"; \"i\"))) | \"#\\(.number) \\(.title)\"" || return
+  done
 }
 taken=$(claimed_by_open_pr "$item")
 if [ -n "$taken" ]; then
@@ -92,5 +94,5 @@ body="$body Work in progress: the diff comes with later commits."
 Touches: $touches"
 git commit -q --allow-empty -m "chore: Claim $item"
 git push -q -u origin "$branch"
-gh pr create --draft --title "$title" --body "$body"
+gh api "repos/{owner}/{repo}/pulls" -F draft=true -f base=main -f head="$branch" -f title="$title" -f body="$body" --jq .html_url
 trap - EXIT
