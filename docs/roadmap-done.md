@@ -142,6 +142,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-144: A draft that changes a card counts only when it names the card's doc and section by their ids, the page changes only a card its board holds, and `api.ts` encodes each id in an address, so a crafted proposal no longer sends a request of its own | #737 |
 | K-145: D-088 says that a deleted account keeps its public keys. Each job of a release holds only the permissions it uses, and a run of `desktop.yml` by hand can only read (D-088, D-282) | #741 |
 | K-147: The IV of an encrypted Bark alert holds 72 random bits instead of 48, in the 12 characters that Bark asks for, so two alerts under one key share an IV far less often (D-054) | #781 |
+| K-148: Sign-in and pairing limits count an IPv6 client by its /64, not by each of its addresses. A name also takes at most 50 failed sign-ins in 15 minutes, from all networks together. A browser that signed in to the account before has 50 of its own, so strangers on other networks cannot lock a person out there (D-306) | #797 |
 | K-149: `checks` runs every test that loads the agent's code a second time on Electron as Node, the Node a packaged desktop app gives its agent (D-224) | #568 |
 | K-155: A page that refuses the unload clears the desktop app's `quitting` flag, so a window closed after a quit that a sending message held back only hides (D-234) | #569 |
 | K-157: The installed desktop app shows a banner while its window is closed. On 2026-12-25 the owner closed the window of version 0.35.20 on macOS 27.3.1, a second account sent a message, and a banner showed its text. No code changed (D-179, D-234) | #780 |
@@ -171,6 +172,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-199: CI's id check fails when a new entry takes the id of a done row, or two rows share one | #777 |
 | K-200: A group or a channel with no key, or with one from before keys named their chat, gets one only from a member's click, so an account the server adds gets none by itself. It shows its members and the Make a new key button of D-285, and a direct chat still gets its key on a send | #778 |
 | K-225: Signing out no longer depends on push. In a browser that has no push, refuses it or is still installing its first service worker, the server gets the logout and the device drops what a sign-out removes (D-072) | #796 |
+| K-237: A `DATABASE_URL` that cannot be read, or whose first connection fails, stops the server with a message that names the setting, a code and the characters to escape, and does not repeat its value (D-307) | #798 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |
