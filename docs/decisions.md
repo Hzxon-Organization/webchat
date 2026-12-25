@@ -4332,7 +4332,7 @@ Instead of: refusing an address with an `@` after the host, which some working a
 
 ### D-308: Code and formulas draw a bounded part in each task
 
-Status: Accepted 2026-12-26 in #806. Fixes K-239. It adds to D-278 and D-302.
+Status: Accepted 2026-12-26 in #811. Fixes K-239. It adds to D-278 and D-302.
 
 Code weighs its length, or the squares of its runs divided by 400 when that is more. A run is text
 without punctuation, or one mark repeated; `$`, `_`, `-` and `\` count as text. Code stays plain past a
