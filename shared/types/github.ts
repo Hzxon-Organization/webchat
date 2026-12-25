@@ -187,3 +187,12 @@ export const MERGE_METHODS = ['squash', 'merge', 'rebase'] as const;
 export type MergeMethod = (typeof MERGE_METHODS)[number];
 
 export type MergePullInput = { action: 'ready' } | { action: 'merge' | 'auto'; method: MergeMethod; head: string };
+
+export const REVIEW_EVENTS = ['approve', 'comment', 'request_changes'] as const;
+export type ReviewEvent = (typeof REVIEW_EVENTS)[number];
+
+export interface ReviewPullInput {
+  event: ReviewEvent;
+  body: string;
+  head: string;
+}

@@ -170,6 +170,7 @@ export class Room {
   private readonly sockets = new Set<net.Socket>();
   private readonly pages = new Set<Peer>();
   private self?: number;
+  private isBusy = false;
 
   constructor(readonly options: { version: string; transferMs?: number; worktrees?: string }) {}
 
@@ -205,6 +206,12 @@ export class Room {
   account(id: number) {
     this.self = id;
     for (const page of this.pages) page.notify('self', { id });
+  }
+
+  busy(on: boolean) {
+    if (this.isBusy === on) return;
+    this.isBusy = on;
+    for (const page of this.pages) page.notify('busy', { busy: on });
   }
 
   close() {
@@ -312,6 +319,7 @@ export class Room {
     if (role === 'page') {
       this.pages.add(peer);
       if (this.self) peer.notify('self', { id: this.self });
+      if (this.isBusy) peer.notify('busy', { busy: true });
     }
     if (role !== 'updater' && role !== 'page' && version !== this.options.version) throw new RpcError(VERSION, `The keyholder is version ${this.options.version} and you are ${String(version)}. Update the older one.`);
     if (role === 'runner') {

@@ -156,6 +156,8 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-168: A paused card run waits for its owner at the top of Done with the warning icon, whether it paused by itself or its owner stopped it, and says Paused everywhere it said Stopped (D-247, D-136) | #712 |
 | K-172: When a session ends, what it started with `&` and left running ends too, such as a dev server, which ran on until the laptop restarted (D-271) | #721 |
 | K-173: A page makes a group's or a team's next key by itself only when it remembers a member who left, so an account the server adds gets none while nobody left. Else the chat shows its members and a Make a new key button, and a line names who a new key came from (D-285). A chat with no key or an old one is K-200 | #759 |
+| K-175: The report of `npm test`, and of the agent tests on Electron, names every test. Node's `--test-force-exit` ended a file while the end of its report still waited to be written, so a failing last test could go unnamed | #792 |
+| K-178: A team's owner who is not an admin or maintainer of a repository the app is on reads in the repositories dialog why it cannot be linked and the two ways on. One whose listing is empty still reads to install the app (D-050) | #784 |
 | K-179: A new chat or team, someone added to one and a GitHub sign-in leave nothing for an account deleted meanwhile, whichever commits first. The page says "Person not found", and a new group or team that commits first stops its owner's deletion (D-088) | #757 |
 | K-181: The test that messages are stored only as ciphertext searches the rows for the whole sentence, not for the digits 4417, so the time in a row no longer fails it and the 27 tests after it | #750 |
 | K-183: The test of two clones at once no longer fails at random. The test was at fault: when the second request heard from `gh` a few ms late, the first had ended its clone, and the stand-in `checkout` still said that no folder was there. Now the first clone stays open until the second request ends | #751 |
@@ -165,6 +167,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-197: Removing an agent no longer deadlocks with a message it is sending, which failed one of the two. The message is stored and the agent goes (D-088) | #775 |
 | K-198: The page from the device works in Firefox 162 and in WebKit 27.2, Safari's engine, as it does in Chromium: a launch, one with no network and the first after a deploy, with two accounts. After a minute of rest a check-in takes Firefox 38 ms, not 21, since only it lacks `addRoutes`. No code changed (D-273) | #783 |
 | K-199: CI's id check fails when a new entry takes the id of a done row, or two rows share one | #777 |
+| K-200: A group or a channel with no key, or with one from before keys named their chat, gets one only from a member's click, so an account the server adds gets none by itself. It shows its members and the Make a new key button of D-285, and a direct chat still gets its key on a send | #778 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |

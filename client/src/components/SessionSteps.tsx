@@ -76,12 +76,12 @@ function Output({ text }: { text: string }) {
   );
 }
 
-function Code({ rows }: { rows: (CodeRow | null)[] }) {
+function Code({ rows, file }: { rows: (CodeRow | null)[]; file?: string }) {
   const [open, setOpen] = useState(false);
   const more = rows.length - ROWS;
   return (
     <>
-      <DiffTable rows={open ? rows : rows.slice(0, ROWS)} className={`${styles.diffs}${open ? ` ${styles.open}` : ''}`} />
+      <DiffTable rows={open ? rows : rows.slice(0, ROWS)} file={file} className={`${styles.diffs}${open ? ` ${styles.open}` : ''}`} />
       {more > 0 && <More open={open} more={more} toggle={() => setOpen(!open)} />}
     </>
   );
@@ -103,7 +103,7 @@ function Edit({ event }: { event: SessionEventDTO }) {
         </>
       }
     >
-      {rows.length > 0 && <Code rows={rows} />}
+      {rows.length > 0 && <Code rows={rows} file={event.title} />}
     </Line>
   );
 }
