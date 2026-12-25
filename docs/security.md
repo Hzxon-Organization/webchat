@@ -47,9 +47,10 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   number, and the download address is built into the agent.
 - **Alerts through Bark pass Apple.** Apple sees when an alert goes to the phone, and the chat and
   sender names unless encryption is on in the bell dialog. The Bark app sees the alert in full. The
-  message text is never in it. Bark cannot check a signature, so someone who can write to the
-  database can mark a message a person sent as urgent and make the phone ring (K-190). Someone with
-  a copy of the database can send the phone an alert with any text and link (K-191).
+  message text is never in it. Bark cannot check a signature, so the server checks it before an
+  urgent message rings again. Someone who can write to the database can still make the phone ring:
+  they put their own key in place of a person's, or mark an old urgent message as unread. Someone
+  with a copy of the database can send the phone an alert with any text and link (K-191).
 - **Metadata stays visible to the server:** who talks to whom and when, group, project and channel
   names, membership and who added whom, owners, who left, when a chat got a new key, display names,
   whether a message is urgent, that someone reacted (not with what or to which message), which
