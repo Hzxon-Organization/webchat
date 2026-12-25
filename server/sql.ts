@@ -22,8 +22,16 @@ export interface PostgresOptions {
 // The values of `ssl` that check no certificate in node-postgres, as the sslmode each one stands for.
 const UNCHECKED: Record<string, string> = { 0: 'disable', 'no-verify': 'require' };
 
+// node-postgres builds its own TLS settings from any of these and drops the `ssl` it is given.
+const REPLACES_TLS = ['sslrootcert', 'sslcert', 'sslkey', 'sslnegotiation'];
+
+export class RefusedParameter extends Error {}
+
 export function connectPostgres({ connectionString, caCert }: PostgresOptions): Sql & { pool: pg.Pool } {
   const url = new URL(connectionString);
+  if (REPLACES_TLS.some((name) => url.searchParams.has(name))) {
+    throw new RefusedParameter(`WebChat takes none of ${REPLACES_TLS.join(', ')} in DATABASE_URL. Remove them. To check the server's certificate, set sslmode=verify-full there, and put the text of its CA certificate in DATABASE_CA_CERT when no public CA signed it.`);
+  }
   const ssl = url.searchParams.get('ssl');
   const sslmode = url.searchParams.get('sslmode') || (ssl ? UNCHECKED[ssl] ?? 'verify-full' : '');
   // node-postgres reads both from the URL and would override the ssl object below.

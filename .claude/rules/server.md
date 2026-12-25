@@ -96,6 +96,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - Put a new secret in the settings, never in `webchat.meta`, which every dump copies. The push keys, the invite code and the files secret stay there only until `deploy/setup.sh` moves them (D-284, D-311).
 - Only the server deletes its row of the invite code or the files secret, once it reads the setting. Setup only copies them, so a build that ignores the setting loses neither (D-311).
 - Until the first query has worked, no error or log line repeats a part of `DATABASE_URL`, not even its host: an unescaped password can parse as the host, port or database (D-307).
+- node-postgres drops the `ssl` it is given when the address holds a TLS parameter of its own. `connectPostgres` refuses or removes each one, so look for new ones when you update `pg` (D-325).
 - `GET /api/config` names the server's `release`, which only Release Please sets; the Connect dialog and the agent follow it (D-155).
 - A repeated (chat, sender, client id) returns the stored message with 200 and sends no push (D-061).
 - `GET /api/urgent/ring` runs only while an unread urgent message exists; only a `message` whose signature fits its row rings, checked with `isSigned`, since Bark cannot check it; urgent pushes carry a `Topic` header from the hashed tag; a Bark alert for an urgent message is critical (D-079).
