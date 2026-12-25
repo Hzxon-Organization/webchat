@@ -151,20 +151,6 @@ upgraded account and never send its password again?
 
 Done when the owner picks one, and the code follows.
 
-### K-147: Bark alert IVs have only 48 random bits
-
-Status: Idea. Found on 2026-12-10 from the code, in an audit of the whole repository.
-
-Why: `randomIv` in `server/bark.ts` draws 12 hex characters, 48 random bits, for AES-256-GCM under
-one long-lived key per person. Two alerts that share an IV let Apple combine them, and forge alerts
-under that key. The odds stay tiny at a class's volume: about 0.2% after a million alerts to one
-phone.
-
-Scope: draw the 12 characters from a 64-character alphabet, for 72 bits, once a check shows that
-Bark takes any UTF-8 IV.
-
-Done when Bark on a real phone decrypts alerts with the wider IVs.
-
 ### K-148: Sign-in and pairing limits count per address only
 
 Status: Idea. Not yet confirmed: it depends on the address Tailscale Funnel passes on. Found on

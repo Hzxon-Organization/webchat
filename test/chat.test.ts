@@ -12,6 +12,7 @@ import ece from 'http_ece';
 import { backgroundDone } from '../server/api/helpers.ts';
 import type { WebChatApp } from '../server/app.ts';
 import { hashPassword } from '../server/auth.ts';
+import { barkPayload } from '../server/bark.ts';
 import type { Config } from '../server/config.ts';
 import { openDb } from '../server/db.ts';
 import type { Querier } from '../server/sql.ts';
@@ -1910,6 +1911,12 @@ describe('chat server', () => {
 
     const off = await bob.request<BarkDTO>('PUT', '/bark/encryption', { enabled: false });
     assert.equal(off.data.link!.cipherKey, null);
+  });
+
+  test('Bark: the IV of an encrypted alert is 12 characters that hold 72 random bits', () => {
+    const ivs = Array.from({ length: 500 }, () => barkPayload({ title: 'Alice' }, 'k'.repeat(32)).iv as string);
+    assert.ok(ivs.every((iv) => Buffer.from(iv, 'utf8').length === 12));
+    assert.equal(12 * Math.log2(new Set(ivs.join('')).size), 72, 'random bits in an IV');
   });
 
   test('Bark: one provider token serves every push, and Apple can retire it or the phone', async () => {

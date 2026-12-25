@@ -141,6 +141,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-143: A clone makes its own folder and removes only that one. A folder that appears during the fetch, such as the owner's or a second clone's, stays as it is, and the owner is told it holds something else (D-108) | #736 |
 | K-144: A draft that changes a card counts only when it names the card's doc and section by their ids, the page changes only a card its board holds, and `api.ts` encodes each id in an address, so a crafted proposal no longer sends a request of its own | #737 |
 | K-145: D-088 says that a deleted account keeps its public keys. Each job of a release holds only the permissions it uses, and a run of `desktop.yml` by hand can only read (D-088, D-282) | #741 |
+| K-147: The IV of an encrypted Bark alert holds 72 random bits instead of 48, in the 12 characters that Bark asks for, so two alerts under one key share an IV far less often (D-054) | #781 |
 | K-149: `checks` runs every test that loads the agent's code a second time on Electron as Node, the Node a packaged desktop app gives its agent (D-224) | #568 |
 | K-155: A page that refuses the unload clears the desktop app's `quitting` flag, so a window closed after a quit that a sending message held back only hides (D-234) | #569 |
 | K-157: The installed desktop app shows a banner while its window is closed. On 2026-12-25 the owner closed the window of version 0.35.20 on macOS 27.3.1, a second account sent a message, and a banner showed its text. No code changed (D-179, D-234) | #780 |
