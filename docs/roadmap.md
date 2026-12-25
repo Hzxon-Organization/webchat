@@ -378,20 +378,6 @@ the first with the `questions` of D-268, as `question()` does for an MCP server 
 
 Done when a real Codex asks each of them, and the owner's answer reaches it.
 
-### K-192: A leaked database holds the invite code and the key that signs file addresses
-
-Status: Idea. Found on 2026-12-25 while fixing K-140 (#745): after setup moved the push keys, a
-local server's `webchat.meta` still held `invite_code` and `files_secret`.
-
-Why: `server/app.ts` keeps both there. With the code, anyone can sign up and see everyone's name and
-online status (D-002). With the secret, anyone can sign a download address for each file id in the
-dump and fetch the file. It stays unreadable without its chat's key (D-123).
-
-Scope: a setting for the files secret, and `deploy/setup.sh` moves both as it moves the push keys
-(D-284). `INVITE_CODE` exists already, and a new code locks nobody out.
-
-Done when `webchat.meta` holds neither after setup, and the test in `test/deploy.test.ts` shows it.
-
 ### K-193: The test of Antigravity's question once missed the line that Stop sends
 
 Status: Idea. Found on 2026-12-25 in CI's `test` job for #696 at 3aa40284, the release of 0.35.16,
@@ -460,19 +446,6 @@ Scope: find what wrote there, then fix that one.
 
 Done when the cause is written down with a failing run, and the suite passes 200 times in a row in
 Electron while the rest of the tests run beside it.
-
-### K-198: The page from the device was tried only in Chromium
-
-Status: Idea. Found on 2026-12-25 while building D-273 (#719).
-
-Why: a launch now takes the page, its code and the last chats from the device. Safari and Firefox run
-the same code, but nobody has looked. A browser without `addRoutes` also starts the service worker
-again for a check-in after it has rested, and nobody has timed that.
-
-Scope: a launch, a launch with no network, and the first launch after a deploy, in Safari on an iPhone
-and in Firefox, with two accounts.
-
-Done when all three work there, and a check-in after a minute of rest is timed against main.
 
 ### K-201: A leave that the server fakes still gets an added account the next key
 
@@ -583,27 +556,6 @@ Scope: `connectPostgres`. Honor the four, or refuse them at the start with a mes
 `sslmode` and `DATABASE_CA_CERT`.
 
 Done when a test shows that none of the four makes the log wrong or drops `DATABASE_CA_CERT`.
-
-### K-233: A GitHub sign-in just before a deletion leaves WebChat authorized on GitHub
-
-Status: Idea. Found on 2026-12-25 while fixing K-196 (#795), on a local server with a stand-in for
-GitHub.
-
-Why: `DELETE /api/auth/account` reads the GitHub token, then deletes the account, then asks GitHub to
-revoke that token. A sign-in that commits between the first two steps saves a token the route never
-read. The deletion removes it from the database and GitHub is not asked, so WebChat stays in the
-person's list of authorized apps. With the sign-in held open until the deletion waited for it:
-
-```
-{"codes":[303,204],"rows":[],"revoked":0}
-```
-
-The sign-in and the deletion both succeed, no row stays, and the stand-in got no request to revoke.
-K-196 covers only the other order, where the sign-in is refused.
-
-Scope: the route revokes the token the deletion removed, not one it read before.
-
-Done when a test shows that GitHub is asked to revoke the grant in this order too.
 
 ## Open questions
 

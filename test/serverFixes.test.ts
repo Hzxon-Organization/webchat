@@ -107,8 +107,8 @@ describe('push (server/push.ts)', () => {
       pushSubscriptionsFor: async () => [{ endpoint: 'https://fcm.googleapis.com/fcm/send/x', user_id: 1, p256dh: 'bad', auth: 'bad' }],
       deletePushSubscription: () => sleep(50),
     };
-    const bark: Bark = { configured: true, seal: (token) => token, sendToUser: () => Promise.reject(new Error('database gone')) };
-    const push = await createPush(db as Db, config as Config, bark);
+    const bark: Partial<Bark> = { sendToUser: () => Promise.reject(new Error('database gone')) };
+    const push = await createPush(db as Db, config as Config, bark as Bark);
     await assert.rejects(push.sendToUser(1, { kind: 'message', urgent: false, tag: 'chat-1' } as PushPayload), /database gone/);
   });
 });
@@ -238,7 +238,7 @@ describe('the list of people (server/db/accounts.ts)', () => {
   });
 });
 
-describe('an account deleted while a request that names it runs (K-142, K-179, K-196)', () => {
+describe('an account deleted while a request that names it runs (K-142, K-179, K-196, K-233)', () => {
   let app: WebChatApp;
   let server: http.Server;
   let github: http.Server;
@@ -567,12 +567,15 @@ describe('an account deleted while a request that names it runs (K-142, K-179, K
     return [...tables.filter((_, i) => rows[i]!.length > 0), ...(seen.length ? ['users'] : [])];
   }
 
-  test('GitHub is asked to revoke a sign-in that a deletion overtook', async (t) => {
-    const other = await someone();
-    const code = random(8);
-    await deleteDuring(t, 'start', other, await connectGithub(other, code));
-    assert.deepEqual(revoked.filter((token) => token === `gho_${code}`), [`gho_${code}`]);
-  });
+  for (const [pauseBefore, name] of [['start', 'that a deletion overtook'], ['commit', 'that commits just before the deletion']] as const) {
+    test(`GitHub is asked to revoke a sign-in ${name}`, async (t) => {
+      const other = await someone();
+      const code = random(8);
+      const codes = await deleteDuring(t, pauseBefore, other, await connectGithub(other, code));
+      const asked = revoked.filter((token) => token === `gho_${code}`).length;
+      assert.deepEqual({ codes, rows: await rowsOf(other), asked }, { codes: [303, 204], rows: [], asked: 1 });
+    });
+  }
 
   for (const { name, prepare, done, refused, owned, statement } of writes) {
     test(`${name} writes nothing for an account whose deletion committed first`, async (t) => {

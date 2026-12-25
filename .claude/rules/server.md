@@ -80,6 +80,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - Key a limit on failed sign-ins or pairings by `networkOf(req.ip)`, never `req.ip`: one IPv6 customer holds a whole /64. The name limit treats a name nobody has the same way, and a browser with that account's `webchat_known` cookie counts apart (D-306).
 - Sign-up refuses a browser that sends the `webchat_device` cookie; sign-up, sign-in and sign-out set it (D-080).
 - Account deletion goes through the leave path so chat keys rotate; keep the `users` row with `deleted_at` (D-088).
+- Revoke the GitHub token that the deletion's own `DELETE` returns, never one read before it: a sign-in can commit in between (D-088).
 - Treat a deleted id as "Person not found" wherever someone would key a chat for it (D-088).
 - `DELETE /api/auth/account` refuses with `owner` while the person owns a project or group with others (D-088).
 - A read or delivered pointer never passes the chat's newest event; the fingerprint sums pointers as BIGINT (D-022).
@@ -90,7 +91,8 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - A route answers JSON or 204 (D-056), but `GET /api/events`, a stream of `ring` that carries no content (D-201).
 - The production service is sandboxed: start no child process, open only Unix and IP sockets, and write only under `FILES_DIR`; a change that needs more updates the unit in `deploy/setup.sh` (D-164, #338).
 - The fingerprint's online and repositories parts use `toUserDTO`'s windows (R-066).
-- Put a new secret in the settings, never in `webchat.meta`, which every dump copies. The push keys stay there only until `deploy/setup.sh` moves them (D-284).
+- Put a new secret in the settings, never in `webchat.meta`, which every dump copies. The push keys, the invite code and the files secret stay there only until `deploy/setup.sh` moves them (D-284, D-311).
+- Only the server deletes its row of the invite code or the files secret, once it reads the setting. Setup only copies them, so a build that ignores the setting loses neither (D-311).
 - Until the first query has worked, no error or log line repeats a part of `DATABASE_URL`, not even its host: an unescaped password can parse as the host, port or database (D-307).
 - `GET /api/config` names the server's `release`, which only Release Please sets; the Connect dialog and the agent follow it (D-155).
 - A repeated (chat, sender, client id) returns the stored message with 200 and sends no push (D-061).

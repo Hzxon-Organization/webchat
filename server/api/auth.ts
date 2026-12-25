@@ -72,11 +72,11 @@ export function authRoutes(router: Router, { db, push, github, files, config, in
 
   router.delete('/auth/account', requireAuth, async (_req, res) => {
     const me = currentUser(res);
-    const githubAccount = await db.githubAccount(me.id);
-    if (!(await db.deleteUser(me.id))) {
+    const removed = await db.deleteUser(me.id);
+    if (!removed) {
       throw new HttpError(409, 'Hand over or delete the teams and groups you own first.', 'owner');
     }
-    if (githubAccount) await github.revokeGrant(me.id, githubAccount.token);
+    if (removed.githubToken) await github.revokeGrant(me.id, removed.githubToken);
     res.clearCookie(SESSION_COOKIE, { path: '/' });
     res.clearCookie(DEVICE_COOKIE, { path: '/' });
     res.clearCookie(KNOWN_COOKIE, { path: '/api/auth' });

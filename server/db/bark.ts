@@ -6,7 +6,9 @@ export function barkQueries(sql: Sql, { lockLiveUsers }: Helpers) {
   return {
 
     barkLinkFor: (userId: number) => one(sql.query<BarkLinkRow>('SELECT * FROM webchat.bark_links WHERE user_id = $1', [userId])),
-    barkLinkByToken: (token: string) => one(sql.query<BarkLinkRow>('SELECT * FROM webchat.bark_links WHERE token = $1', [token])),
+    barkLinks: () => sql.query<BarkLinkRow>('SELECT * FROM webchat.bark_links'),
+    barkLinkByToken: (token: string, hash: string) =>
+      one(sql.query<BarkLinkRow>("SELECT * FROM webchat.bark_links WHERE token = $1 OR split_part(token, '.', 3) = $2", [token, hash])),
     createBarkLink: (userId: number, token: string, origin: string) =>
       sql.transaction(async (tx) => {
         if (!(await lockLiveUsers(tx, [userId]))) return;
@@ -16,6 +18,9 @@ export function barkQueries(sql: Sql, { lockLiveUsers }: Helpers) {
           [userId, token, origin, Date.now()],
         );
       }),
+    replaceBarkLinkToken: async (stored: string, token: string) => {
+      await sql.query('UPDATE webchat.bark_links SET token = $2 WHERE token = $1', [stored, token]);
+    },
     setBarkCipherKey: async (userId: number, cipherKey: string | null) => {
       await sql.query('UPDATE webchat.bark_links SET cipher_key = $2 WHERE user_id = $1', [userId, cipherKey]);
     },

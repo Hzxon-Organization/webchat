@@ -1181,7 +1181,7 @@ server's, so a changed server could attach a report to another request, but coul
 
 ### D-088: A deleted account leaves every chat and keeps its row
 
-Status: Accepted 2026-11-05 in #94 (R-028). Changed in #735 (K-142), #757 (K-179) and #795 (K-196): a request it overtakes gains nothing. Corrected in #741: it keeps its public keys.
+Status: Accepted 2026-11-05 in #94 (R-028). Changed in #735 (K-142), #757 (K-179) and #795 (K-196): a request it overtakes gains nothing. Changed in #804 (K-233): it revokes the token it removed. Corrected in #741: it keeps its public keys.
 
 `DELETE /api/auth/account` deletes the signed-in account, as if it left every group and channel
 (D-044, D-045): its member rows and wrapped keys go, and each chat needs a new key. It refuses, with
@@ -1192,8 +1192,9 @@ hash and no key backup. Its public keys stay, so members still open what it wrap
 it signed. A deleted id is "Person not found" when keying a chat. The answer clears the session and
 device cookies (D-080). A late sign-in can add a session, which signs nobody in. A new chat, team,
 member, agent, GitHub row, push address, Bark link, doc lock or check-in locks its people's rows
-first, as the deletion does, so none outlives them. Why: messages and docs point at the row.
-Sign-up refuses a hyphen, so nobody takes its name.
+first, as the deletion does, so none outlives them. GitHub is asked to revoke the token that the
+deletion's own `DELETE` returns, or that a refused sign-in brought. Why: messages and docs point at
+the row. Sign-up refuses a hyphen, so nobody takes its name.
 
 Cost: a direct chat is deleted for the other person too. Deleting and signing up again on the same
 device sidesteps D-080; the invite code still gates it.
@@ -4029,18 +4030,20 @@ with the messages. Instead of: a larger connection pool, which gained nothing.
 
 ### D-273: The page starts from the device, then catches up
 
-Status: Accepted 2026-12-25 in #719. It changes D-040, D-230 and D-267.
+Status: Accepted 2026-12-25 in #719. Changed in #783 (K-198). It changes D-040, D-230 and D-267.
 
 The service worker saves the page and its `/assets/` files, keeps the last version's for open tabs,
-and answers `/` from them. At its first answer a page checks whether a deploy replaced it. The device
-also keeps the chat list, within two seconds of a change, and the newest page of each chat it loaded,
-sealed as the server sent them. A launch shows those and then applies the first answer as a reload
-does, so only urgent messages alert. Why: on a 100 ms link the chats show after 58 ms, not 539, on a
-slow phone after 234 ms, not 2,237, and with no network they show at all. Cost: the first launch
-after a deploy runs the old version for about 30 seconds, an old list can show for a moment, a first
-visit takes as long as before, and only Chromium was tried (K-198). Instead of: preloading the first
-answer in `index.html`, which gained 5% on a first visit; a reload that skips the saved page, which
-shows the browser's error page when the network is down; opened text, which is readable on the disk.
+and answers `/` from them. At its first answer a page checks whether a deploy replaced it. The
+device also keeps the chat list, within two seconds of a change, and the newest page of each chat it
+loaded, sealed as the server sent them. A launch shows those, then applies the first answer as a
+reload does, so only urgent messages alert. No API answer comes from the browser's cache, since a
+browser fills a restored tab with old ones. Why: on a 100 ms link the chats show after 58 ms, not
+539, on a slow phone after 234 ms, not 2,237, and with no network they show at all, also in Firefox
+and in the iPhone simulator, iOS 27.3. Cost: the first launch after a deploy runs the old version
+for about 30 seconds, an old list can show for a moment, a first visit takes as long as before, and
+Firefox, which lacks `addRoutes`, starts a rested worker before a check-in: 38 ms, not 21. Instead
+of: preloading the first answer in `index.html`, which gained 5% on a first visit; a reload that
+skips the saved page, which shows an error page with no network; opened text, readable on the disk.
 
 ### D-274: Tests run on the laptop's Postgres when it has one
 
@@ -4341,16 +4344,33 @@ tables of data did among 5,000 real files, and the last blocks of a long chat dr
 Instead of: a worker with a time limit, which would color a block for one reader and not another.
 
 ### D-309: The tokens of Bark phones are encrypted under a secret from the settings
+### D-309: The tokens of Bark phones and links are encrypted under a secret from the settings
 
-Status: Accepted 2026-12-25 in #799, for K-191. It adds to D-054 and D-284.
+Status: Accepted 2026-12-25 in #799, for K-191. Changed in #803: links too (K-249). It adds to D-054 and D-284.
 
-`webchat.bark_devices` holds each phone's APNs token encrypted under a key derived from
-`BARK_TOKEN_SECRET`, which `deploy/setup.sh` makes once and never prints. The first start with it
-encrypts the tokens there are. Without it they stay plain: in development, and until setup runs.
-Why: the key that signs a push to Bark is public, so a token from a dump was all it took to alert
-that phone, with any text and link. AES key wrap (RFC 5649) turns a token into the same text each
-time, so a phone that registers again is found. Cost: with the secret lost or changed, a phone gets
-no alerts until Bark opens on it. Its row stays, so the right secret also brings them back. A build
-from before this forgets such a phone at its next alert, and dumps from before still hold the tokens.
-Instead of: D-033's random IV, which needs another column to find a token; or a key derived from the
-Web Push one, which older dumps hold.
+`webchat.bark_devices` holds each phone's APNs token, and `webchat.bark_links` each link's token and
+alert key, encrypted under keys derived from `BARK_TOKEN_SECRET`, which `deploy/setup.sh` makes once
+and never prints. The first start with it encrypts what there is. Without it all stays plain: in
+development, and until setup runs. Why: the key that signs a push to Bark is public, and a dump alone
+must open no phone and no link. AES key wrap (RFC 5649) gives a token the same text each time, so a
+phone that registers again is found. A link's token has its SHA-256 beside it, so its phone finds it
+under any secret. Cost: with the secret lost or changed, a phone gets no alerts, and the dialog shows
+no link, until Bark opens on it; encrypted alerts also need a new key from the dialog. No row goes, so
+the right secret also brings them back. A build from before #803 refuses the links and sends no
+encrypted alert until a newer one runs. Dumps from before still hold the plain values.
+Instead of: D-033's random IV, which needs another column to find a token; a key derived from the Web
+Push one, which older dumps hold; or only the hash of a link's token, which the dialog cannot show.
+
+### D-311: The invite code and the files secret live in the settings
+
+Status: Accepted 2026-12-25 in #802, for K-192. It adds to D-002, D-123 and D-284.
+
+`FILES_SECRET` signs the addresses of files. `deploy/setup.sh` copies it and the invite code from
+`webchat.meta` to `/etc/webchat.env` and restarts. The server deletes its row of each once it reads
+the setting, and setup fails while a row is left. A code in the settings wins over the row. Without a
+setting, the server still makes the value and keeps it in the database: in development, and until
+setup runs. Why: a dump alone let anyone sign up, and download the ciphertext of each file it names.
+The values move, so the code people have and the addresses that are out keep working. Setup deletes
+no row itself, since a build that ignores the setting would then make a new secret. Cost: a dump no
+longer restores the invite code, and dumps from before still hold both.
+Instead of: new values, which end the addresses that are out and the code people were given.

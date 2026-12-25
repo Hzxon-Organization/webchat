@@ -509,6 +509,7 @@ describe('GitHub connector', () => {
       cronSecret: CRON_SECRET,
       build: undefined,
       filesDir: undefined,
+      filesSecret: undefined,
       logger: silent,
     };
     instance = await createTestApp(config);
