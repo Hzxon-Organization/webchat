@@ -4328,20 +4328,22 @@ of the address can tell. After that query those parts are right, so later errors
 operator looks up the host and the code's meaning.
 Instead of: refusing an address with an `@` after the host, which some working addresses have.
 
-### D-309: The tokens of Bark phones are encrypted under a secret from the settings
+### D-309: The tokens of Bark phones and links are encrypted under a secret from the settings
 
-Status: Accepted 2026-12-25 in #799, for K-191. It adds to D-054 and D-284.
+Status: Accepted 2026-12-25 in #799, for K-191. Changed in #803: links too (K-249). It adds to D-054 and D-284.
 
-`webchat.bark_devices` holds each phone's APNs token encrypted under a key derived from
-`BARK_TOKEN_SECRET`, which `deploy/setup.sh` makes once and never prints. The first start with it
-encrypts the tokens there are. Without it they stay plain: in development, and until setup runs.
-Why: the key that signs a push to Bark is public, so a token from a dump was all it took to alert
-that phone, with any text and link. AES key wrap (RFC 5649) turns a token into the same text each
-time, so a phone that registers again is found. Cost: with the secret lost or changed, a phone gets
-no alerts until Bark opens on it. Its row stays, so the right secret also brings them back. A build
-from before this forgets such a phone at its next alert, and dumps from before still hold the tokens.
-Instead of: D-033's random IV, which needs another column to find a token; or a key derived from the
-Web Push one, which older dumps hold.
+`webchat.bark_devices` holds each phone's APNs token, and `webchat.bark_links` each link's token and
+alert key, encrypted under keys derived from `BARK_TOKEN_SECRET`, which `deploy/setup.sh` makes once
+and never prints. The first start with it encrypts what there is. Without it all stays plain: in
+development, and until setup runs. Why: the key that signs a push to Bark is public, and a dump alone
+must open no phone and no link. AES key wrap (RFC 5649) gives a token the same text each time, so a
+phone that registers again is found. A link's token has its SHA-256 beside it, so its phone finds it
+under any secret. Cost: with the secret lost or changed, a phone gets no alerts, and the dialog shows
+no link, until Bark opens on it; encrypted alerts also need a new key from the dialog. No row goes, so
+the right secret also brings them back. A build from before #803 refuses the links and sends no
+encrypted alert until a newer one runs. Dumps from before still hold the plain values.
+Instead of: D-033's random IV, which needs another column to find a token; a key derived from the Web
+Push one, which older dumps hold; or only the hash of a link's token, which the dialog cannot show.
 
 ### D-311: The invite code and the files secret live in the settings
 

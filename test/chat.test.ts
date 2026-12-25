@@ -62,7 +62,7 @@ import type {
   UserDTO,
 } from '../shared/types.ts';
 import { LIMITS, toChannelName } from '../shared/types.ts';
-import { createTestApp, openTestSql } from './database.ts';
+import { createTestApp, freshDatabase, openTestSql } from './database.ts';
 
 const KDF_ROUNDS = 1000;
 
@@ -1731,6 +1731,13 @@ describe('chat server', () => {
   let bobBarkKey = '';
   type Registered = { code: number; data: { key: string; device_key: string; device_token: string } };
 
+  const openAlert = (body: Record<string, unknown>, key: string) => {
+    const data = Buffer.from(body.ciphertext as string, 'base64');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', Buffer.from(key, 'utf8'), Buffer.from(body.iv as string, 'utf8'));
+    decipher.setAuthTag(data.subarray(-16));
+    return JSON.parse(Buffer.concat([decipher.update(data.subarray(0, -16)), decipher.final()]).toString()) as Record<string, string>;
+  };
+
   test('Bark: linking gives the app a server URL it can ping and register with', async () => {
     const link = await bob.request<BarkDTO>('POST', '/bark/link');
     assert.equal(link.status, 200);
@@ -1766,15 +1773,20 @@ describe('chat server', () => {
     assert.ok(test.data.sent >= 1, 'the test counts the phone');
   });
 
-  test('Bark: no table holds the token of a linked phone (K-191)', async () => {
+  test('Bark: no table holds the token of a linked phone, or the token and key of its link (K-191, K-249)', async () => {
+    const { cipherKey } = (await bob.request<BarkDTO>('PUT', '/bark/encryption', { enabled: true })).data.link!;
+    const secrets = { phone: bobPhoneToken, link: bobServerUrl.split('/').at(-1)!, key: cipherKey! };
     const tables = await instance.sql.query<{ name: string }>("SELECT table_name AS name FROM information_schema.tables WHERE table_schema = 'webchat'");
     const holding: string[] = [];
     for (const { name } of tables) {
       const rows = await instance.sql.query<{ row: string }>(`SELECT t::text AS row FROM webchat.${name} t`);
-      if (rows.some(({ row }) => row.includes(bobPhoneToken))) holding.push(name);
+      for (const [what, secret] of Object.entries(secrets)) if (rows.some(({ row }) => row.includes(secret))) holding.push(`${name}: ${what}`);
     }
+    const [stored] = await instance.sql.query<{ token: string }>('SELECT token FROM webchat.bark_links WHERE user_id = $1', [bob.id]);
+    await bob.request('PUT', '/bark/encryption', { enabled: false });
     assert.ok(tables.some(({ name }) => name === 'bark_devices'));
     assert.deepEqual(holding, []);
+    assert.equal((await fetch(`${baseUrl}/api/bark/${stored!.token}/ping`)).status, 404, 'what the database holds is no server URL');
   });
 
   test('Bark: a message to someone away reaches the phone, with no text', async () => {
@@ -1907,13 +1919,7 @@ describe('chat server', () => {
     assert.equal((push!.body.aps as { alert: { body: string } }).alert.body, 'New message');
     const iv = push!.body.iv as string;
     assert.equal(iv.length, 12);
-    const data = Buffer.from(push!.body.ciphertext as string, 'base64');
-    const decipher = crypto.createDecipheriv('aes-256-gcm', Buffer.from(key, 'utf8'), Buffer.from(iv, 'utf8'));
-    decipher.setAuthTag(data.subarray(data.length - 16));
-    const inner = JSON.parse(Buffer.concat([decipher.update(data.subarray(0, data.length - 16)), decipher.final()]).toString()) as Record<
-      string,
-      string
-    >;
+    const inner = openAlert(push!.body, key);
     assert.equal(inner.title, 'Alice');
     assert.equal(inner.body, 'New message');
     assert.equal(inner.group, `chat-${directChat.id}`);
@@ -2021,6 +2027,82 @@ describe('chat server', () => {
       assert.deepEqual(await alert(changed), { sent: 1, failed: 0, phones: [two] }, 'a phone that registers again under a changed setting');
     } finally {
       await sql.close();
+    }
+  });
+
+  test('Bark: a server that gets the setting encrypts the links it has, and no other setting loses one (K-249)', { timeout: 60_000 }, async () => {
+    const pgliteDir = fs.mkdtempSync(path.join(os.tmpdir(), 'webchat-links-'));
+    const database = await freshDatabase();
+    let app: WebChatApp | undefined;
+    const web = http.createServer((req, res) => app!.app(req, res)).listen(0, '127.0.0.1');
+    try {
+      await once(web, 'listening');
+      const start = async (barkTokenSecret?: string) => {
+        await app?.close();
+        app = await createTestApp({ ...config, barkTokenSecret, filesDir: undefined, pgliteDir }, async () => database && { ...database, drop: async () => {} });
+      };
+      const phone = '56'.repeat(32);
+      const erin = new Client(`http://127.0.0.1:${(web.address() as AddressInfo).port}`, 'erin');
+      const view = async () => (await erin.request<BarkDTO>('GET', '/bark')).data.link;
+      const stored = async () => (await app!.sql.query<{ token: string; cipher_key: string }>('SELECT token, cipher_key FROM webchat.bark_links'))[0]!;
+      const alert = async () => {
+        apns.received.length = 0;
+        const { sent, failed } = (await erin.request<{ sent: number; failed: number }>('POST', '/push/test')).data;
+        return { sent, failed, phones: apns.received.map((push) => push.path) };
+      };
+      const arrives = { sent: 1, failed: 0, phones: [`/3/device/${phone}`] };
+      const fails = { sent: 0, failed: 1, phones: [] };
+
+      await start();
+      assert.equal((await erin.register()).status, 201);
+      const { serverUrl } = (await erin.request<BarkDTO>('POST', '/bark/link')).data.link!;
+      const token = serverUrl.split('/').at(-1)!;
+      const status = async (path: string, url = serverUrl) => (await fetch(`${url}${path}`)).status;
+      const { key } = ((await (await fetch(`${serverUrl}/register?devicetoken=${phone}`)).json()) as Registered).data;
+      await erin.request('PUT', '/bark/encryption', { enabled: true });
+      const linked = (await view())!;
+      assert.deepEqual(await stored(), { token, cipher_key: linked.cipherKey }, 'without the setting, all goes on as before');
+      assert.deepEqual(await alert(), arrives);
+
+      await start('first secret');
+      const sealed = await stored();
+      assert.ok(!sealed.token.includes(token) && !sealed.cipher_key.includes(linked.cipherKey!), 'a value is still in the database');
+      assert.deepEqual(await view(), linked, 'the dialog shows the same link, key and phone');
+      assert.deepEqual(await alert(), arrives);
+      assert.equal(openAlert(apns.received[0]!.body, linked.cipherKey!).title, 'Notifications work');
+      for (const part of [sealed.token, ...sealed.token.split('.')]) assert.equal(await status('/ping', serverUrl.replace(token, part)), 404);
+
+      for (const secret of [undefined, 'another secret']) {
+        await start(secret);
+        assert.equal(await view(), null, 'a link that the setting does not open is not shown');
+        assert.deepEqual(await alert(), fails, 'and nothing goes out in plain text instead');
+        assert.deepEqual(await stored(), sealed);
+      }
+      await start('first secret');
+      assert.deepEqual(await view(), linked, 'the right setting brings the link back');
+
+      await start();
+      assert.equal(await status(`/register?devicetoken=${phone}&key=${key}`), 200, 'the phone reaches its link under any setting');
+      assert.deepEqual(await stored(), sealed, 'which writes no token in plain text');
+      await start('another secret');
+      assert.equal(await status(`/register?devicetoken=${phone}&key=${key}`), 200);
+      assert.equal((await view())!.serverUrl, serverUrl, 'and brings it back to the dialog');
+      assert.deepEqual(await alert(), fails, 'its key is still lost');
+      const { cipherKey } = (await erin.request<BarkDTO>('PUT', '/bark/encryption', { enabled: true })).data.link!;
+      assert.deepEqual(await alert(), arrives);
+      assert.equal(openAlert(apns.received[0]!.body, cipherKey!).title, 'Notifications work');
+
+      await start('a third secret');
+      const relinked = (await erin.request<BarkDTO>('POST', '/bark/link')).data.link!;
+      assert.deepEqual([await status('/ping'), await status('/ping', relinked.serverUrl)], [404, 200], 'linking again replaces a lost link');
+      assert.deepEqual([relinked.cipherKey, relinked.devices], [null, []]);
+      assert.equal((await erin.request<BarkDTO>('DELETE', '/bark/link')).data.link, null);
+      assert.equal(await status('/ping', relinked.serverUrl), 404);
+    } finally {
+      web.close();
+      await app?.close();
+      await database?.drop();
+      fs.rmSync(pgliteDir, { recursive: true, force: true });
     }
   });
 

@@ -76,11 +76,13 @@ Bark alerts for iPhones without Web Push need `BARK_APNS_KEY`, the text of the `
 `BARK_APNS_KEY_ID` and `BARK_APNS_TEAM_ID` override the built-in ids for another build of Bark.
 
 That key is public, so the token of a linked phone is all it takes to alert it. The server encrypts
-those tokens under `BARK_TOKEN_SECRET`, which setup makes in `/etc/webchat.env` (D-309). Never change
-it: linked phones then get no alerts until the old value is back or Bark is opened on each. A
+those tokens, and the token and alert key of each link, under `BARK_TOKEN_SECRET`, which setup makes
+in `/etc/webchat.env` (D-309). Never change it: linked phones then get no alerts until the old value
+is back or Bark is opened on each, and encrypted alerts also need a new key from the bell dialog. A
 restored database needs the same value, so it belongs in your copy of that file. On a server set up
 before #799, copy the two scripts again and run `setup.sh`. Dumps from before then still hold the
-tokens.
+phones' tokens, and those from before #803 the links' tokens and keys. Unlinking Bark in the bell
+dialog and linking it again makes a new link.
 
 The invite code and the key that signs the addresses of files are `INVITE_CODE` and `FILES_SECRET` in
 `/etc/webchat.env`. Setup moves both there from the database, so that a leaked dump lets nobody sign
