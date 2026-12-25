@@ -214,14 +214,19 @@ test('a round on one draft leaves the drafts beside it watched, and no second ro
 
 test('two clones of one repository at once clone it once (AG8)', async () => {
   const clones: string[] = [];
-  const { plugin, inside, dataDir } = await stubPlugin([], { checkout: async () => ({ exists: false }), clone: async (dir: string) => void clones.push(dir), folders: async () => [] });
+  let otherAnswered = () => {};
+  const other = new Promise<void>((resolve) => (otherAnswered = resolve));
+  const clone = (dir: string) => (clones.push(dir) === 2 && otherAnswered(), other);
+  const { plugin, inside, dataDir } = await stubPlugin([], { checkout: async () => ({ exists: false }), clone, folders: async () => [] });
   inside.client = { ...boardClient([]), remember: () => true };
   inside.runs = { report: async () => ({ id: 1 }) };
   inside.keep = { fetch: async () => ({ ref: 'origin/main', tip: 't' }), baseBundle: async () => undefined };
   const cloning = plugin as unknown as { linked(repo: string): Promise<boolean>; clone(message: unknown): Promise<void> };
   cloning.linked = async () => true;
   const ask = (clientId: string) => ({ id: 1, clientId, conversationId: CHAT, senderId: OWNER, security: 'encrypted', content: { run: { kind: 'clone', request: 9, repo: 'acme/app', sentAt: Date.now() } } });
-  await Promise.all([cloning.clone(ask('a')), cloning.clone(ask('b'))]);
+  const asked = [cloning.clone(ask('a')), cloning.clone(ask('b'))];
+  void Promise.race(asked).then(otherAnswered);
+  await Promise.all(asked);
   assert.deepEqual(clones, [path.join(dataDir, 'acme', 'app')]);
 });
 
