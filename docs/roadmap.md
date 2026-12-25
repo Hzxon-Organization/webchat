@@ -426,23 +426,6 @@ Scope: find which of the four hang and which are slow, then fix the cause or the
 Done when the cause of each is written down, and the four pass 200 times in a row while the rest of the
 suite runs beside them.
 
-### K-285: `PGSSLNEGOTIATION=direct` in the environment stops the server, which blames the password
-
-Status: Idea. Found on 2026-12-26 while fixing K-273 in #821.
-
-Why: `connectPostgres` in `server/sql.ts` makes a first `pg.Client`, only to read the host, and gives
-it no `ssl`. With `PGSSLNEGOTIATION=direct` set, node-postgres refuses that client with
-"sslnegotiation=direct requires SSL to be enabled". So the server does not start, not even with
-`sslmode=require` on a Postgres 18 that takes direct TLS. Its message says that it could not connect
-to `DATABASE_URL` (Error) and that the usual cause is a password to escape. D-325 refuses the same
-setting in the address by name. Nothing connects, so nothing is sent in plain text, and
-`deploy/setup.sh` does not set the variable.
-
-Scope: `connectPostgres` and its message in `server/app.ts`.
-
-Done when a test shows that the server, with `PGSSLNEGOTIATION=direct` set, connects as D-279 says or
-stops with a message that names the variable.
-
 ### K-293: Land merges a pull request whose failed check is past the first 50
 
 Status: Idea. Found on 2026-12-26 while fixing K-159 in #825.

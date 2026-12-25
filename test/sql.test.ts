@@ -96,17 +96,22 @@ test('a URL without sslmode connects as before: plain on loopback, unverified el
   assert.deepEqual(await connect('0.0.0.0', ''), { saw: ['TLS chat'], error: undefined });
 });
 
-for (const mode of ['no-verify', 'require']) {
-  for (const [host, query] of [['0.0.0.0', '?sslmode=disable'], ['127.0.0.1', '']] as const) {
-    test(`PGSSLMODE=${mode} adds no TLS to a plain connection to ${host}${query}`, async (t) => {
+for (const [name, value] of [['PGSSLMODE', 'no-verify'], ['PGSSLMODE', 'require'], ['PGSSLNEGOTIATION', 'direct'], ['PGSSLNEGOTIATION', 'unknown']] as const) {
+  for (const [host, query, saw, error] of [
+    ['0.0.0.0', '?sslmode=disable', ['plain chat']],
+    ['127.0.0.1', '', ['plain chat']],
+    ['0.0.0.0', '?sslmode=require', ['TLS chat']],
+    ['0.0.0.0', '?sslmode=verify-full', [], 'DEPTH_ZERO_SELF_SIGNED_CERT'],
+  ] as const) {
+    test(`${name}=${value} does not change the connection to ${host}${query}`, async (t) => {
       const connect = await tlsPostgres(t);
-      const before = process.env.PGSSLMODE;
+      const before = process.env[name];
       t.after(() => {
-        if (before === undefined) delete process.env.PGSSLMODE;
-        else process.env.PGSSLMODE = before;
+        if (before === undefined) delete process.env[name];
+        else process.env[name] = before;
       });
-      process.env.PGSSLMODE = mode;
-      assert.deepEqual(await connect(host, query), { saw: ['plain chat'], error: undefined });
+      process.env[name] = value;
+      assert.deepEqual(await connect(host, query), { saw, error });
     });
   }
 }
