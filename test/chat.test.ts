@@ -1074,6 +1074,39 @@ describe('chat server', () => {
     }
   });
 
+  test("a ring replaces only its own device's earlier push, and every other push arrives beside it (D-079)", async () => {
+    const devices = ['bob-ring-phone', 'bob-ring-laptop', 'carol-ring-phone'].map((name) => makeSubscription(`http://${pushService.host}/${name}`));
+    const owners = [bob, bob, carol];
+    for (const [i, device] of devices.entries()) assert.equal((await owners[i]!.request('POST', '/push/subscribe', device.json)).status, 204);
+    for (const client of [bob, carol]) await client.sync(false);
+    await instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
+    const pushed = async (send: () => Promise<unknown>) => {
+      pushService.received.length = 0;
+      await send();
+      await backgroundDone();
+      return devices.map(({ json, decrypt }) => {
+        const pushes = pushService.received
+          .filter((p) => json.endpoint.endsWith(p.path))
+          .map((p) => ({ topic: p.headers.topic, ...decrypt(p.body) }))
+          .filter((p) => p.conversationId === weekend.id);
+        assert.equal(pushes.length, 1, 'each device once');
+        return { topic: pushes[0]!.topic, messageId: pushes[0]!.messageId };
+      });
+    };
+
+    const first = await pushed(() => alice.send(weekend.id, 'Room changed', true));
+    assert.equal(new Set(first.map((p) => p.topic)).size, 3, 'a topic for each device');
+    assert.deepEqual(await pushed(() => instance.ringUrgent()), first, 'the next ring has the topic of the one before');
+    const next = await pushed(() => alice.send(weekend.id, 'And the time', true));
+    assert.ok(next.every((p, i) => p.topic && p.topic !== first[i]!.topic), 'another urgent message replaces nothing');
+    assert.ok((await pushed(() => alice.send(weekend.id, 'See you there'))).every((p) => p.topic === undefined), 'nor does a normal one');
+
+    for (const [i, { json }] of devices.entries()) await owners[i]!.request('POST', '/push/unsubscribe', json);
+    for (const client of [bob, carol]) {
+      await client.request('POST', `/conversations/${weekend.id}/read`, { messageId: (await viewOf(client, weekend.id)).lastMessage!.id });
+    }
+  });
+
   test('people outside a chat cannot read or post in it', async () => {
     assert.equal((await carol.request('GET', `/conversations/${directChat.id}/messages`)).status, 404);
     carol.chatKeys.set(directChat.id, { keyId: directChat.keyId!, key: await importChatKey(newChatKeyBytes()) });

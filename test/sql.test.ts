@@ -59,7 +59,7 @@ async function sslFor(connectionString: string) {
 }
 
 test('sslmode=disable turns TLS off for a host that is not loopback', async () => {
-  assert.equal(await sslFor('postgres://chat:secret@db:5432/webchat?sslmode=disable'), undefined);
+  assert.equal(await sslFor('postgres://chat:secret@db:5432/webchat?sslmode=disable'), false);
 });
 
 test('a host that is not loopback still uses TLS by default', async () => {
@@ -68,7 +68,7 @@ test('a host that is not loopback still uses TLS by default', async () => {
 });
 
 test('the IPv6 loopback address skips TLS', async () => {
-  assert.equal(await sslFor('postgres://chat:secret@[::1]:5432/webchat'), undefined);
+  assert.equal(await sslFor('postgres://chat:secret@[::1]:5432/webchat'), false);
 });
 
 for (const sslmode of ['verify-ca', 'verify-full']) {
@@ -95,6 +95,21 @@ test('a URL without sslmode connects as before: plain on loopback, unverified el
   assert.deepEqual(await connect('127.0.0.1', ''), { saw: ['plain chat'], error: undefined });
   assert.deepEqual(await connect('0.0.0.0', ''), { saw: ['TLS chat'], error: undefined });
 });
+
+for (const mode of ['no-verify', 'require']) {
+  for (const [host, query] of [['0.0.0.0', '?sslmode=disable'], ['127.0.0.1', '']] as const) {
+    test(`PGSSLMODE=${mode} adds no TLS to a plain connection to ${host}${query}`, async (t) => {
+      const connect = await tlsPostgres(t);
+      const before = process.env.PGSSLMODE;
+      t.after(() => {
+        if (before === undefined) delete process.env.PGSSLMODE;
+        else process.env.PGSSLMODE = before;
+      });
+      process.env.PGSSLMODE = mode;
+      assert.deepEqual(await connect(host, query), { saw: ['plain chat'], error: undefined });
+    });
+  }
+}
 
 test('a host in the query gets the TLS of a host before the ?', async (t) => {
   const connect = await tlsPostgres(t);

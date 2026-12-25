@@ -425,17 +425,19 @@ Cost: an OAuth App has one callback URL, so local development needs a second OAu
 
 ### D-033: The server holds the GitHub token
 
-Status: Accepted 2026-11-01 in #1. Changed by D-202: the token also merges and writes reviews on its owner's click.
+Status: Accepted 2026-11-01 in #1. Changed by D-202: the token also merges and writes reviews on its owner's click. Changed in #822 (K-281): each token it drops is revoked.
 
 Polls run on the server, which is how an alert reaches a phone while every tab is closed, so the
 token never reaches the browser. The server stores it encrypted with AES-256-GCM under a key derived
 from `GITHUB_CLIENT_SECRET`, which lives only in the environment, so a copy of the database alone
-cannot use it. Disconnecting deletes the token and revokes the grant on GitHub.
+cannot use it. When a disconnect, a new sign-in, one that fails or the end of an account or an agent
+drops a token, WebChat asks GitHub to revoke it. When no other WebChat account uses that person's
+GitHub account, the whole grant goes, which ends every token of theirs. Else only this token goes.
 
 Cost: OAuth Apps have no read-only scope for private repositories, so the token has the `repo`
 scope, although WebChat only reads pull requests. Pull request titles and repository names are not
 end-to-end encrypted: the server keeps the latest lists and 50 recent events. Changing the client
-secret makes everyone connect again.
+secret makes everyone connect again. GitHub may list WebChat, with no token, after a failed sign-in.
 
 ### D-034: The server polls GitHub
 
@@ -1057,17 +1059,20 @@ alerts once. Only a chat's newest unread urgent message alerts at open.
 ### D-079: An unread urgent message rings again every 15 seconds
 
 Status: Accepted 2026-11-03 in #69. Changed in #340: no Supabase Cron job remains (D-171). Changed
-in #744 and #755: only a message its sender signed as urgent rings.
+in #744 and #755: only a message its sender signed as urgent rings. Changed in #824: each push
+subscription has its own `Topic` (K-289).
 
 The server sends an urgent message's push again every 15 seconds to each member who has not read the
 chat and is not looking at the app, until they read it on any device or it is 3 days old. Each push
 repeats the first; through Bark the phone rings for 30 seconds each time, as a critical alert
-through silent mode (D-054). The service worker closes the last notification first, because only
-Chromium sounds again for the same tag. Only a chat's newest unread urgent message rings, and a page
-that is looking rings on its own (D-023). The server rings on its own timer, and a scheduler may
-also call `GET /api/urgent/ring` with `CRON_SECRET` (D-171, R-019). Only a row of kind `message`
-rings, and only when its signature fits the row and the sender's stored key (D-016, D-019), since
-Bark cannot check one.
+through silent mode (D-054). For an offline device a push service keeps only the newest push with
+one `Topic`. That topic is a hash of the message's tag and the subscription's key (D-140), so a ring
+replaces only that device's own earlier one. The service worker closes the last notification first,
+because only Chromium sounds again for the same tag. Only a chat's newest unread urgent message
+rings, and a page that is looking rings on its own (D-023). The server rings on its own timer, and a
+scheduler may also call `GET /api/urgent/ring` with `CRON_SECRET` (D-171, R-019). Only a row of kind
+`message` rings, and only when its signature fits the row and the sender's stored key (D-016,
+D-019), since Bark cannot check one.
 
 Cost: a phone rings every 15 seconds until opened, at night too. Silent mode and Do Not Disturb
 mute a Web Push, and Bark rings through them only where critical alerts are allowed. A newest one
@@ -1189,7 +1194,7 @@ server's, so a changed server could attach a report to another request, but coul
 
 ### D-088: A deleted account leaves every chat and keeps its row
 
-Status: Accepted 2026-11-05 in #94 (R-028). Changed in #735 (K-142), #757 (K-179) and #795 (K-196): a request it overtakes gains nothing. Changed in #804 (K-233): it revokes the token it removed. Changed in #818 (K-202): its upload counts go. Corrected in #741: it keeps its public keys.
+Status: Accepted 2026-11-05 in #94 (R-028). Changed in #735 (K-142), #757 (K-179) and #795 (K-196): a request it overtakes gains nothing. Changed in #804 (K-233): it revokes the token it removed. Changed in #818 (K-202): its upload counts go. Changed in #822 (K-281): its agents' tokens are revoked too. Corrected in #741: it keeps its public keys.
 
 `DELETE /api/auth/account` deletes the signed-in account, as if it left every group and channel
 (D-044, D-045): its member rows and wrapped keys go, and each chat needs a new key. It refuses, with
@@ -1200,9 +1205,10 @@ password hash and no key backup. Its public keys stay, so members still open wha
 check what it signed. A deleted id is "Person not found" when keying a chat. The answer clears the
 session and device cookies (D-080). A late sign-in can add a session, which signs nobody in. A new
 chat, team, member, agent, GitHub row, push address, Bark link, doc lock, upload or check-in locks
-its people's rows first, as the deletion does, so none outlives them. GitHub is asked to revoke the
-token that the deletion's own `DELETE` returns, or that a refused sign-in brought. Why: messages and
-docs point at the row. Sign-up refuses a hyphen, so nobody takes its name.
+its people's rows first, as the deletion does, so none outlives them. GitHub is asked to revoke each
+token that the deletion's own `DELETE` returns, its agents' too, or that a refused sign-in brought
+(D-033). Why: messages and docs point at the row. Sign-up refuses a hyphen, so nobody takes its
+name.
 
 Cost: a direct chat is deleted for the other person too. Deleting and signing up again on the same
 device sidesteps D-080; the invite code still gates it.
@@ -4133,16 +4139,17 @@ which still takes the time.
 ### D-279: The `sslmode` in `DATABASE_URL` holds for every host
 
 Status: Accepted 2026-12-25 in #740, for K-141. Changed in #791: a `host` or `ssl` in the query counts (K-176).
+Changed in #821: `PGSSLMODE` does not (K-273).
 
 `verify-full` and `verify-ca` both check the certificate and the host name, against
 `DATABASE_CA_CERT` or else the public CAs that Node trusts. `require` encrypts. All three hold on
 localhost too. Without `sslmode`, `ssl=0` stands for `disable`, `ssl=no-verify` for `require` and
 any other `ssl` for `verify-full`. Without either, localhost and a Unix socket stay plain and another
-host gets TLS without a check. The host is the one node-postgres connects to, so one in the query
-wins. A connection to another host that is not verified logs one warning at the start. Why: a server
-with any certificate got the login, and a remote `host` in the query got it in plain text. Cost:
-with a localhost Postgres that has no TLS, or a Unix socket, WebChat no longer starts when the URL
-asks for TLS.
+host gets TLS without a check. `PGSSLMODE` in the environment changes none of this. The host is the
+one node-postgres connects to, so one in the query wins. A connection to another host that is not
+verified logs one warning at the start. Why: a server with any certificate got the login, and a
+remote `host` in the query got it in plain text. Cost: with a localhost Postgres that has no TLS, or
+a Unix socket, WebChat no longer starts when the URL asks for TLS.
 Instead of: `verify-ca` without the host name, which with a public CA trusts anyone who holds one of
 its certificates; verifying by default, which is the owner's call.
 
@@ -4448,3 +4455,17 @@ cannot use a Postgres that asks for a client certificate, and an address with on
 worked before needs an edit, even with the harmless `sslnegotiation=postgres`.
 Instead of: honoring them, which needs a rule for two CAs at once and for a certificate next to
 `disable` or localhost; or dropping them silently, which would stop a check that someone asked for.
+
+### D-327: The Linux app packs on AppImage's static runtime
+
+Status: Accepted 2026-12-26 in #819. Fixes K-154. It adds to D-168 and D-224.
+
+`electron-builder.yml` pins `toolsets.appimage` to 1.0.3, which packs with zstd on a runtime that
+brings its own FUSE library. electron-builder 26 calls it a beta and recommends it, and 27 makes it
+the default. Why: the default of 26 starts only where `libfuse2` is installed, and Ubuntu ships
+without it. Measured with 0.35.20 on GitHub's Linux runner, the download is 116 MB, not 124 MB, the
+window shows 0.9 s after a cold start, not 1.8 s, and an installed app of either kind updates in
+place. The desktop job starts the AppImage itself, on a system without `libfuse2`.
+Cost: an app of the old kind downloads 108 MB for its first update to the new one, where updates
+take 0.5 MB. Like the old kind, it needs `fusermount` and `/dev/fuse`.
+Instead of: xz on the old runtime, 99 MB, whose window shows after 36 s.

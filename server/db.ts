@@ -3,7 +3,7 @@ import { MIGRATIONS, SCHEMA, statements } from './db/schema.js';
 import { one } from './db/rows.js';
 export { MIGRATIONS } from './db/schema.js';
 export { ATTENTION_TTL_MS, URGENT_RING_SECONDS, toUserDTO, keyBackupOf, isAttentive } from './db/rows.js';
-export type { FileRow, UserRow, GithubAccountRow, GithubRepoGrant, ProjectRow, SharedChannelKey, ProjectChangeRefusal, LeaveRefusal, PushSubscriptionRow, BarkLinkRow, BarkDeviceRow } from './db/rows.js';
+export type { FileRow, UserRow, DroppedGithub, GithubAccountRow, GithubRepoGrant, ProjectRow, SharedChannelKey, ProjectChangeRefusal, LeaveRefusal, PushSubscriptionRow, BarkLinkRow, BarkDeviceRow } from './db/rows.js';
 import { systemQueries } from './db/system.js';
 import { accountsQueries } from './db/accounts.js';
 import { filesQueries } from './db/files.js';

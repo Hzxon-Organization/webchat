@@ -83,7 +83,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - Set `webchat_known` only in `startSession`, after a sign-up or the right password (D-306).
 - Sign-up refuses a browser that sends the `webchat_device` cookie; sign-up, sign-in and sign-out set it (D-080).
 - Account deletion goes through the leave path so chat keys rotate; keep the `users` row with `deleted_at` (D-088).
-- Revoke the GitHub token that the deletion's own `DELETE` returns, never one read before it: a sign-in can commit in between (D-088).
+- Revoke the GitHub tokens that the deletion's own `DELETE`s return, its agents' too, never one read before them: a sign-in can commit in between (D-088).
 - Treat a deleted id as "Person not found" wherever someone would key a chat for it (D-088).
 - `DELETE /api/auth/account` refuses with `owner` while the person owns a project or group with others (D-088).
 - A read or delivered pointer never passes the chat's newest event; the fingerprint sums pointers as BIGINT (D-022).
@@ -100,7 +100,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - node-postgres drops the `ssl` it is given when the address holds a TLS parameter of its own. `connectPostgres` refuses or removes each one, so look for new ones when you update `pg` (D-325).
 - `GET /api/config` names the server's `release`, which only Release Please sets; the Connect dialog and the agent follow it (D-155).
 - A repeated (chat, sender, client id) returns the stored message with 200 and sends no push (D-061).
-- `GET /api/urgent/ring` runs only while an unread urgent message exists; only a `message` whose signature fits its row rings, checked with `isSigned`, since Bark cannot check it; urgent pushes carry a `Topic` header from the hashed tag; a Bark alert for an urgent message is critical (D-079).
+- `GET /api/urgent/ring` runs only while an unread urgent message exists; only a `message` whose signature fits its row rings, checked with `isSigned`, since Bark cannot check it; urgent pushes carry a `Topic` header from the tag hashed with the subscription's `p256dh`, never the tag alone, so a ring replaces only its own device's earlier push; a Bark alert for an urgent message is critical (D-079).
 - `conversations.last_event_id` follows reactions, `last_message_id` does not (D-030).
 - A reaction push only wakes a tab the recipient is looking at and notifies nobody (D-030, D-070).
 - Only a member sets their own mute; a muted chat's message pushes as a `sync`, never through Bark, unless urgent (D-126).
