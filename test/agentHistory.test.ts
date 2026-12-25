@@ -711,13 +711,14 @@ describe('A member only the server added, in client/src/chat/core.ts and shared/
     });
   }
 
-  test('signing out removes the keys on a full disk too', async () => {
+  test('signing out on a full disk removes the keys and keeps the ids of the groups', async () => {
     changes = scene('group', [ME, AGENT], {});
     await openTab();
     assert.equal(disk.has('identity'), true);
     failing = ['put'];
     await sessionExpired();
     assert.equal(disk.has('identity'), false);
+    assert.deepEqual(Object.keys(disk.get('group-members') ?? {}), [String(CHAT)]);
   });
 
   const keyedFor = () => keysPut.map((put) => put.wrappedKeys.map((k) => k.userId));

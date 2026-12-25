@@ -140,12 +140,16 @@ export const keystore = {
   setDismissed: (ids: number[]) => set('dismissed', ids),
 
   clearKeys: async () => {
-    const groups = Object.keys((await keystore.getGroupMembers().catch(() => undefined)) ?? {});
     await run<undefined>('readwrite', (s) => {
-      s.delete(IDBKeyRange.upperBound('pins', true));
+      s.delete(IDBKeyRange.upperBound('group-members', true));
+      s.delete(IDBKeyRange.bound('group-members', 'pins', true, true));
       s.delete(IDBKeyRange.bound('pins', 'replaced', true, true));
       return s.delete(IDBKeyRange.lowerBound('replaced', true));
     });
-    await keystore.setGroupMembers(Object.fromEntries(groups.map((id) => [id, []])));
+    await run<unknown>('readwrite', (s) => {
+      const groups = s.get('group-members');
+      groups.onsuccess = () => s.put(Object.fromEntries(Object.keys(groups.result ?? {}).map((id) => [id, []])), 'group-members');
+      return groups;
+    });
   },
 };
