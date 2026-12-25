@@ -250,22 +250,6 @@ Scope: `end` also stops a start that is under way, as `opening` in `agent/acp.ts
 Done when a test with a `codex` that never answers shows that ending its session during the start
 ends the turn at once and leaves no process, and that another session's start goes on.
 
-### K-177: A toast cuts a refusal's reason after one line
-
-Status: Idea. Found on 2026-12-25 in the browser check of K-134 (#729).
-
-Why: a toast shows its body on one line, at most 340 pixels wide, and ends it with an ellipsis
-(`.toast-main span` in `client/src/styles/chat.css`). A message that is not sent gives its reason
-there and nowhere else. About 44 characters fit. So "The security code of whoever shared this chat's
-key changed. Check it first." loses what to do, and "Someone left this chat, and its new key is not
-ready yet. Try again." loses its end.
-
-Scope: show the whole reason of a message that was not sent, in the toast or under the message. A
-message preview in a toast stays one line.
-
-Done when the longest reason the page gives for an unsent message reads whole at 375 pixels and at
-desktop width.
-
 ### K-184: A Codex session shows edits that were never made, and a subagent's words as its own
 
 Status: Idea. Found on 2026-12-25 while building K-164 (#739), and reproduced with the stand-in
@@ -441,20 +425,6 @@ Scope: find which of the four hang and which are slow, then fix the cause or the
 
 Done when the cause of each is written down, and the four pass 200 times in a row while the rest of the
 suite runs beside them.
-
-### K-261: An alert that is already open stays after a read on another device
-
-Status: Idea. Found on 2026-12-26 on main, in Chrome 159, while checking K-215 (#810).
-
-Why: D-078 says that Open chat ends an urgent message's alert on every device. A page that already
-shows the alert keeps it, and rings on. Two devices of one made-up account showed the same alert, and
-one pressed Open chat. The server then had the message as read, and 40 seconds later the other device
-still showed the alert. `applySync` in `client/src/store.ts` takes a message out of `urgent` only when
-its whole chat is gone.
-
-Scope: end an open alert when a check-in shows its message as read.
-
-Done when Open chat on one device ends the alert, and the ringing, on another that already shows it.
 
 ### K-285: `PGSSLNEGOTIATION=direct` in the environment stops the server, which blames the password
 

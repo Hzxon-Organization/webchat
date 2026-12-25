@@ -17,6 +17,7 @@ import {
   bootstrap, inspectRoom, layoutFor, programOf, quoted, realRoot, RELEASE, runAll, selfRoot, uninstallPlan, updaterTimerUnit, xml,
   type Layout, type Read, type Root,
 } from './lockroom.ts';
+import { withoutMounts } from './mount.ts';
 import { callRoom, type RoomStatus } from './room.ts';
 import { messageOf } from './runs.ts';
 import { accountFile, agentSocket } from './socket.ts';
@@ -52,7 +53,7 @@ export function pathFrom(output: string) {
   return parts.length === 3 ? parts[1]! : '';
 }
 
-export const servicePath = (login: string, home: string) => [...new Set([...login.split(path.delimiter).filter(Boolean), path.join(home, '.local', 'bin')])].join(path.delimiter);
+export const servicePath = (login: string, home: string) => [...new Set([...withoutMounts(login).split(path.delimiter).filter(Boolean), path.join(home, '.local', 'bin')])].join(path.delimiter);
 
 /** What a terminal has on its PATH is not what a service gets, so ask the shell the way a login does. */
 export async function loginPath() {
@@ -64,7 +65,7 @@ export async function loginPath() {
 export async function quickPath(home: string) {
   const file = path.join(home, 'path');
   const kept = await fs.readFile(file, 'utf8').catch(() => '');
-  if (kept) process.env.PATH = kept;
+  if (kept) process.env.PATH = servicePath(kept, os.homedir());
   const fresh = loginPath()
     .then(async (login) => {
       process.env.PATH = servicePath(login, os.homedir());
