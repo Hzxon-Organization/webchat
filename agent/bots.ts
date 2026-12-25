@@ -65,6 +65,7 @@ export class Bots {
     private readonly turn: BotTurn,
     private readonly ownerChat: () => number | undefined,
     private readonly fromOwner: (message: OpenedMessage, sentAt: number) => boolean,
+    private readonly onChange: () => void = () => undefined,
   ) {
     this.state = this.empty();
   }
@@ -148,11 +149,13 @@ export class Bots {
       .then(async () => {
         const bot = this.bot(id);
         this.working++;
+        this.onChange();
         if (bot) await work(bot, Date.now());
       })
       .catch((error: unknown) => console.error(`webchat: ${messageOf(error)}`))
       .then(() => {
         this.working--;
+        this.onChange();
         return this.keep();
       });
     this.chains.set(id, chain);

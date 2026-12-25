@@ -88,6 +88,8 @@ async function startFakeGithub() {
     opened: [] as unknown[],
     mutations: [] as Array<{ field: string; variables: unknown }>,
     refuseMerge: '',
+    refuseReview: '',
+    pull21Head: 'c'.repeat(40),
     site: { main: ['base'], pulls: new Map<number, SitePull>(), beforeMerge: () => {} },
   };
 
@@ -223,7 +225,15 @@ async function startFakeGithub() {
             if (field === 'mergePullRequest') (state.site.main.push(...own), (site.state = 'MERGED'));
             return json(200, { data: { [field]: { clientMutationId: null } } });
           }
+          if (field === 'addPullRequestReview' && state.refuseReview) {
+            return json(200, { data: { [field]: null }, errors: [{ message: state.refuseReview }] });
+          }
           return json(200, state.refuseMerge ? { data: { [field]: null }, errors: [{ message: state.refuseMerge }] } : { data: { [field]: { clientMutationId: null } } });
+        }
+        if (query.includes('query PullHead(')) {
+          const { owner, name, number } = body.variables;
+          if (`${owner}/${name}` !== 'acme/app' || number !== 21) return json(200, { data: { repository: { pullRequest: null } } });
+          return json(200, { data: { repository: { pullRequest: { id: 'PR_21', headRefOid: state.pull21Head } } } });
         }
         if (query.includes('query Pull(') && body.variables.name === 'site') {
           const pull = state.site.pulls.get(body.variables.number);
@@ -482,6 +492,7 @@ describe('GitHub connector', () => {
       barkApnsKey: undefined,
       barkApnsKeyId: 'LH4T9V5U4R',
       barkApnsTeamId: '5U8LBRXG3A',
+      barkTokenSecret: undefined,
       apnsOrigin: 'https://api.push.apple.com',
       clientDir: null,
       githubClientId: CLIENT_ID,
@@ -498,6 +509,7 @@ describe('GitHub connector', () => {
       cronSecret: CRON_SECRET,
       build: undefined,
       filesDir: undefined,
+      filesSecret: undefined,
       logger: silent,
     };
     instance = await createTestApp(config);
@@ -950,10 +962,25 @@ describe('GitHub connector', () => {
     ];
     const back = await signInToApp();
     installation!.repos = repos;
-    assert.equal(back.res.headers.get('location'), `/?github=repos&project=${capstone.projectId}`, 'the sign-in itself succeeds');
+    assert.equal(back.res.headers.get('location'), `/?github=repos-left-out&project=${capstone.projectId}`, 'the page learns that some are missing (K-178)');
     assert.deepEqual((await request<ProjectReposDTO>('GET', reposPath())).data.choices, []);
     const refused = await request<{ code?: string }>('POST', reposPath(), { body: { repoId: 9001 } });
     assert.deepEqual([refused.status, refused.data.code], [409, 'no_grant']);
+  });
+
+  test('the way back from GitHub says that repositories are left out only when some are (K-178)', async () => {
+    const [installation] = github.state.installations;
+    const repos = installation!.repos;
+    const back = async (listed: typeof repos) => {
+      installation!.repos = listed;
+      const { res } = await signInToApp();
+      installation!.repos = repos;
+      return [res.headers.get('location'), (await request<ProjectReposDTO>('GET', reposPath())).data.choices.map((c) => c.repoId)];
+    };
+    const to = (result: string) => `/?github=${result}&project=${capstone.projectId}`;
+    const readOnly = { id: 9003, full_name: 'acme/docs', permissions: { admin: false, maintain: false, push: false, triage: false, pull: true } };
+    assert.deepEqual(await back([]), [to('repos'), []], 'an empty listing');
+    assert.deepEqual(await back([...repos, readOnly]), [to('repos-left-out'), [9001, 9002]], 'the ones they manage are still offered');
   });
 
   test('the scheduler endpoint needs the CRON_SECRET', async () => {
@@ -1070,6 +1097,57 @@ describe('GitHub connector', () => {
     assert.equal(refused.res.status, 502);
     assert.equal(refused.data.error, 'GitHub refused it: Required status check "test" is in progress.');
     github.state.refuseMerge = '';
+  });
+
+  test('a review goes to GitHub on the seen commit, refuses a moved branch, and has its own rate limit (R-37)', async () => {
+    const head = 'c'.repeat(40);
+    github.state.pull21Head = head;
+    const review = (body: object, number = 21) =>
+      request<{ error?: string; code?: string }>('POST', `/github/pulls/acme/app/${number}/review`, { body });
+
+    assert.equal((await review({ event: 'dismiss', body: 'no', head })).status, 400);
+    assert.equal((await review({ event: 'comment', body: '   ', head })).status, 400, 'Comment needs text');
+    assert.equal((await review({ event: 'request_changes', body: '', head })).status, 400, 'Request changes needs text');
+    assert.equal((await review({ event: 'approve', body: '' })).status, 400, 'names the commit its viewer saw');
+    assert.equal((await review({ event: 'approve', body: '', head }, 22)).status, 502, 'unknown pull request');
+
+    const mutationsBefore = github.state.mutations.length;
+    assert.equal((await review({ event: 'approve', body: '', head })).status, 204);
+    assert.equal((await review({ event: 'comment', body: '  Looks good.  ', head })).status, 204);
+    assert.equal((await review({ event: 'request_changes', body: 'Fix the typo.', head })).status, 204);
+    assert.deepEqual(
+      github.state.mutations.slice(mutationsBefore).map((m) => [m.field, m.variables]),
+      [
+        ['addPullRequestReview', { id: 'PR_21', commit: head, event: 'APPROVE', body: null }],
+        ['addPullRequestReview', { id: 'PR_21', commit: head, event: 'COMMENT', body: 'Looks good.' }],
+        ['addPullRequestReview', { id: 'PR_21', commit: head, event: 'REQUEST_CHANGES', body: 'Fix the typo.' }],
+      ],
+    );
+
+    github.state.pull21Head = 'd'.repeat(40);
+    const moved = await review({ event: 'approve', body: '', head });
+    assert.equal(moved.status, 409);
+    assert.equal(moved.data.code, 'head_moved');
+    assert.equal(github.state.mutations.length, mutationsBefore + 3, 'no review mutation runs when the branch moved');
+
+    github.state.pull21Head = head;
+    github.state.refuseReview = 'Can not approve your own pull request.';
+    const refused = await review({ event: 'approve', body: '', head });
+    assert.equal(refused.status, 502);
+    assert.equal(refused.data.error, 'GitHub refused it: Can not approve your own pull request.');
+    github.state.refuseReview = '';
+
+    for (let i = 0; i < 14; i++) {
+      assert.equal((await review({ event: 'approve', body: '', head })).status, 204);
+    }
+    const limited = await review({ event: 'approve', body: '', head });
+    assert.equal(limited.status, 429, 'rate limited after 20 reviews in 15 minutes');
+    assert.equal(
+      (await request('POST', '/github/merge', { body: { id: 'PR_21', action: 'ready' } })).status,
+      204,
+      'reviews have their own rate limit, separate from merges',
+    );
+    await instance.sql.query('DELETE FROM webchat.rate_limits WHERE key LIKE $1', [`github-review:%`]);
   });
 
   test('pull requests sent to Land merge one at a time, each tested on the newest main (R-112)', async () => {

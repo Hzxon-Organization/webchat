@@ -1,4 +1,5 @@
 import type { Identity, MessageContent } from '../../../shared/e2ee';
+import type { Taken } from '../../../shared/keyring';
 import type { BootstrapDTO, MessageDTO, PublicKeysDTO } from '../../../shared/types';
 
 const DB_NAME = 'webchat-keys';
@@ -87,11 +88,17 @@ export const keystore = {
   getReplaced: () => get<Record<number, string[]>>('replaced'),
   setReplaced: (replaced: Record<number, string[]>) => set('replaced', replaced),
 
+  getTaken: (userId: number, conversationId: number) => get<Taken>(`taken:${userId}:${conversationId}`),
+  setTaken: (userId: number, conversationId: number, taken: Taken) => set(`taken:${userId}:${conversationId}`, taken),
+
+  getChat: (userId: number, conversationId: number) => get<string>(`taken:${userId}:${conversationId}:chat`),
+  setChat: (userId: number, conversationId: number, chat: string) => set(`taken:${userId}:${conversationId}:chat`, chat),
+
   getDirectory: () => get<Record<number, PublicKeysDTO>>('directory'),
   setDirectory: (directory: Record<number, PublicKeysDTO>) => set('directory', directory),
 
-  getMembers: () => get<Record<number, number[]>>('members'),
-  setMembers: (members: Record<number, number[]>) => set('members', members),
+  getGroupMembers: () => get<Record<number, number[]>>('group-members'),
+  setGroupMembers: (members: Record<number, number[]>) => set('group-members', members),
 
   getPins: () => get<Record<number, string>>('pins'),
   setPins: (pins: Record<number, string>) => set('pins', pins),
@@ -139,10 +146,18 @@ export const keystore = {
   getDismissed: () => get<number[]>('dismissed'),
   setDismissed: (ids: number[]) => set('dismissed', ids),
 
-  clearKeys: () =>
-    run<undefined>('readwrite', (s) => {
-      s.delete(IDBKeyRange.upperBound('pins', true));
+  clearKeys: async () => {
+    await run<undefined>('readwrite', (s) => {
+      s.delete(IDBKeyRange.upperBound('group-members', true));
+      s.delete(IDBKeyRange.bound('group-members', 'pins', true, true));
       s.delete(IDBKeyRange.bound('pins', 'replaced', true, true));
-      return s.delete(IDBKeyRange.lowerBound('replaced', true));
-    }),
+      s.delete(IDBKeyRange.bound('replaced', 'taken:', true, true));
+      return s.delete(IDBKeyRange.lowerBound('taken;'));
+    });
+    await run<unknown>('readwrite', (s) => {
+      const groups = s.get('group-members');
+      groups.onsuccess = () => s.put(Object.fromEntries(Object.keys(groups.result ?? {}).map((id) => [id, []])), 'group-members');
+      return groups;
+    });
+  },
 };

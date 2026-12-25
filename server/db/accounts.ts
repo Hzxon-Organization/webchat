@@ -17,23 +17,24 @@ export function accountsQueries(sql: Sql, { lockLiveUsers, removeAccount }: Help
           [username, displayName, loginKeyHash, Date.now(), keys.dh, keys.sign, JSON.stringify(keys.backup)],
         ),
       ),
-    deleteUser(userId: number): Promise<boolean> {
+    deleteUser(userId: number) {
       return sql.transaction(async (tx) => {
-        if (!(await removeAccount(tx, userId))) return false;
+        const removed = await removeAccount(tx, userId);
+        if (!removed) return false;
         for (const { id } of await tx.query<{ id: number }>(
           'SELECT id FROM webchat.users WHERE agent_owner = $1 AND deleted_at IS NULL ORDER BY id',
           [userId],
         )) {
           if (!(await removeAccount(tx, id))) throw new Error(`Agent ${id} owns a team or group with others in it.`);
         }
-        return true;
+        return removed;
       });
     },
 
     removeAgent: (ownerId: number, agentId: number) =>
       sql.transaction(async (tx) => {
         const agent = await one(
-          tx.query<UserRow>('SELECT * FROM webchat.users WHERE id = $1 AND agent_owner = $2 AND deleted_at IS NULL FOR UPDATE', [agentId, ownerId]),
+          tx.query<UserRow>('SELECT * FROM webchat.users WHERE id = $1 AND agent_owner = $2 AND deleted_at IS NULL FOR NO KEY UPDATE', [agentId, ownerId]),
         );
         if (!agent) return false;
         if (!(await removeAccount(tx, agentId))) throw new Error(`Agent ${agentId} owns a team or group with others in it.`);
@@ -77,21 +78,6 @@ export function accountsQueries(sql: Sql, { lockLiveUsers, removeAccount }: Help
         await tx.query('UPDATE webchat.pairings SET agent_id = $2, owner_proof = $3 WHERE id = $1', [id, agent.id, ownerProof]);
         return agent;
       }),
-    upgradeAuth: (userId: number, loginKeyHash: string) =>
-      one(
-        sql.query<UserRow>(
-          'UPDATE webchat.users SET password_hash = $2, auth_version = 2 WHERE id = $1 AND auth_version = 1 RETURNING *',
-          [userId, loginKeyHash],
-        ),
-      ),
-    setUserKeys: (userId: number, keys: AccountKeysInput) =>
-      one(
-        sql.query<UserRow>(
-          `UPDATE webchat.users SET dh_public = $2, sign_public = $3, key_backup = $4
-           WHERE id = $1 AND dh_public IS NULL RETURNING *`,
-          [userId, keys.dh, keys.sign, JSON.stringify(keys.backup)],
-        ),
-      ),
     getUser: (id: number) => one(sql.query<UserRow>('SELECT * FROM webchat.users WHERE id = $1', [id])),
     findUserByUsername: (username: string) =>
       one(sql.query<UserRow>('SELECT * FROM webchat.users WHERE lower(username) = lower($1) AND deleted_at IS NULL', [username])),
@@ -105,21 +91,16 @@ export function accountsQueries(sql: Sql, { lockLiveUsers, removeAccount }: Help
     async checkIn(userId: number, attentive: boolean, tabId: string, endpoint: string | null, repos: string[] = [], protocol = 0, laptop = false) {
       const now = Date.now();
       if (attentive) {
-        await Promise.all([
-          sql.query(
-            `UPDATE webchat.users
+        await sql.query(
+          `WITH live AS (
+             UPDATE webchat.users
              SET last_active_at = $2, attentive_until = $3, attentive_tab = $4, attentive_endpoint = $5, protocol = COALESCE($6::integer, protocol)
-             WHERE id = $1`,
-            [userId, now, now + ATTENTION_TTL_MS, tabId, endpoint, laptop ? protocol : null],
-          ),
-          ...repos.map((repo) =>
-            sql.query(
-              `INSERT INTO webchat.agent_repos (user_id, repo, last_seen, protocol) VALUES ($1, $2, $3, $4)
-               ON CONFLICT (user_id, repo) DO UPDATE SET last_seen = EXCLUDED.last_seen, protocol = EXCLUDED.protocol`,
-              [userId, repo, now, protocol],
-            ),
-          ),
-        ]);
+             WHERE id = $1 AND deleted_at IS NULL RETURNING id
+           )
+           INSERT INTO webchat.agent_repos (user_id, repo, last_seen, protocol) SELECT id, unnest($7::text[]), $2, $8::integer FROM live
+           ON CONFLICT (user_id, repo) DO UPDATE SET last_seen = EXCLUDED.last_seen, protocol = EXCLUDED.protocol`,
+          [userId, now, now + ATTENTION_TTL_MS, tabId, endpoint, laptop ? protocol : null, repos, protocol],
+        );
         if (laptop) await sql.query('DELETE FROM webchat.agent_repos WHERE user_id = $1 AND last_seen < $2', [userId, now]);
       } else {
         await sql.query(

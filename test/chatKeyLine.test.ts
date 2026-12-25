@@ -41,7 +41,8 @@ describe("A chat's newest key, in client/src/components/ChatView.tsx (K-173)", (
   });
 
   test('a chat that no page makes a new key for shows who would get it, and a button', () => {
-    assert.match(shown([message(1, 'k2')], { nobodyLeft: true }), /You, Ann, Mallory\..*Make a new key/s);
+    assert.match(shown([message(1, 'k2')], { keyByHand: true }), />Check who gets the key.*You, Ann, Mallory\..*Make a new key/s);
+    assert.match(shown([message(1, 'k2')], { keyByHand: true, needsNewKey: true }), /saw nobody leave.*You, Ann, Mallory\./s);
     assert.doesNotMatch(shown([message(1, 'k2')]), /Make a new key/);
   });
 });

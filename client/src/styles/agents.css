@@ -5,7 +5,7 @@
   gap: 6px;
   margin: 0 0 8px;
   color: var(--muted);
-  font-size: 0.8125rem;
+  font-size: calc(0.8125 * var(--agent-rem, 1rem));
 }
 
 .agents-repo .agents-repo {
@@ -20,7 +20,7 @@
 .agents-empty {
   margin: 12px 0;
   color: var(--muted);
-  font-size: 0.875rem;
+  font-size: calc(0.875 * var(--agent-rem, 1rem));
   text-align: center;
 }
 
@@ -32,7 +32,7 @@
 .agents-hint {
   margin: 8px 0 0;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: calc(0.75 * var(--agent-rem, 1rem));
 }
 
 .agents-ended {
@@ -59,7 +59,7 @@
 .agents-draft-label {
   margin: 0;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: calc(0.75 * var(--agent-rem, 1rem));
   font-weight: 600;
 }
 
@@ -73,7 +73,7 @@
   margin: 6px 0 0;
   padding: 0;
   list-style: none;
-  font-size: 0.8125rem;
+  font-size: calc(0.8125 * var(--agent-rem, 1rem));
 }
 
 .agents-related-conflict {
@@ -124,7 +124,7 @@
   border-radius: var(--radius);
   background: var(--panel-2);
   font-family: var(--mono);
-  font-size: 0.8125rem;
+  font-size: calc(0.8125 * var(--agent-rem, 1rem));
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -156,7 +156,45 @@
 }
 
 .agents-window .bubble {
-  font-size: 0.875rem;
+  font-size: calc(0.875 * var(--agent-rem, 1rem));
+}
+
+.agents-main .bubble-meta {
+  font-size: calc(0.6875 * var(--agent-rem, 1rem));
+}
+
+.agents-main .send-failed,
+.agents-main .send-discard {
+  font-size: calc(0.78125 * var(--agent-rem, 1rem));
+}
+
+.agents-main .btn {
+  font-size: calc(0.8125 * var(--agent-rem, 1rem));
+}
+
+.agents-main .markdown h1 {
+  font-size: calc(1.5 * var(--agent-rem, 1rem));
+}
+
+.agents-main .markdown h2 {
+  font-size: calc(1.25 * var(--agent-rem, 1rem));
+}
+
+.agents-main .markdown h3 {
+  font-size: calc(1.0625 * var(--agent-rem, 1rem));
+}
+
+.agents-main .markdown-code-bar {
+  font-size: calc(0.75 * var(--agent-rem, 1rem));
+}
+
+.agents-main .markdown-diff,
+.agents-main .markdown-code pre {
+  font-size: var(--code-size, calc(0.75 * var(--agent-rem, 1rem)));
+}
+
+.agents-main .markdown table {
+  font-size: calc(0.875 * var(--agent-rem, 1rem));
 }
 
 .run-head {
@@ -181,7 +219,7 @@
   margin-top: 0.625rem;
   padding-inline-start: 0.75rem;
   border-inline-start: 2px solid var(--line);
-  font-size: 0.875rem;
+  font-size: calc(0.875 * var(--agent-rem, 1rem));
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
@@ -196,7 +234,7 @@
 
 .run-step-time {
   color: var(--muted);
-  font-size: 0.6875rem;
+  font-size: calc(0.6875 * var(--agent-rem, 1rem));
 }
 
 .bubble .markdown,
@@ -487,6 +525,8 @@
 }
 
 .agents-main {
+  --agent-rem: calc(var(--agent-size, 0.875rem) / 0.875);
+  font-size: var(--agent-size, 0.875rem);
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -524,12 +564,12 @@
 
 .agents-head-text .agents-head-title {
   min-width: 0;
-  font-size: 0.9375rem;
+  font-size: calc(0.9375 * var(--agent-rem, 1rem));
 }
 
 .agents-head-text > span:not(.avatar, .agents-head-title) {
   color: var(--muted);
-  font-size: 0.9375rem;
+  font-size: calc(0.9375 * var(--agent-rem, 1rem));
 }
 
 .agents-back,
@@ -558,7 +598,7 @@
 
 .agents-new h1 {
   margin: 0;
-  font-size: 1.75rem;
+  font-size: calc(1.75 * var(--agent-rem, 1rem));
   font-weight: 600;
   text-align: center;
 }
@@ -567,7 +607,7 @@
   display: block;
   margin-bottom: 6px;
   color: var(--muted);
-  font-size: 1.0625rem;
+  font-size: calc(1.0625 * var(--agent-rem, 1rem));
   font-weight: 400;
 }
 
@@ -703,7 +743,7 @@
   padding: 5px 0;
   border: 0;
   background: transparent;
-  font-size: 1rem;
+  font-size: var(--agent-rem, 1rem);
   line-height: 22px;
 }
 
@@ -715,12 +755,12 @@
 }
 
 .composer-row.agents-pill textarea::placeholder {
-  font-size: 0.875rem;
+  font-size: calc(0.875 * var(--agent-rem, 1rem));
 }
 
 @media (hover: hover) {
   .composer-row.agents-pill textarea {
-    font-size: 0.875rem;
+    font-size: calc(0.875 * var(--agent-rem, 1rem));
   }
 }
 
@@ -732,7 +772,7 @@
   gap: 4px 12px;
   padding: 0 6px;
   color: var(--muted);
-  font-size: 0.8125rem;
+  font-size: calc(0.8125 * var(--agent-rem, 1rem));
 }
 
 .agents-where > span {
@@ -821,7 +861,7 @@
   align-items: center;
   gap: 4px;
   color: var(--warn);
-  font-size: 0.8125rem;
+  font-size: calc(0.8125 * var(--agent-rem, 1rem));
 }
 
 .model-button {
@@ -840,7 +880,7 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 0.8125rem;
+  font-size: calc(0.8125 * var(--agent-rem, 1rem));
   white-space: nowrap;
   cursor: pointer;
 }
@@ -946,7 +986,7 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 0.9375rem;
+  font-size: calc(0.9375 * var(--agent-rem, 1rem));
   outline: none;
 }
 
@@ -981,7 +1021,7 @@
 .model-picker-list button > span {
   flex: 1;
   min-width: 0;
-  font-size: 0.875rem;
+  font-size: calc(0.875 * var(--agent-rem, 1rem));
 }
 
 .model-picker-list button[aria-pressed='true'] {
@@ -999,7 +1039,7 @@
   background: var(--panel-2);
   color: var(--muted);
   font: inherit;
-  font-size: 0.75rem;
+  font-size: calc(0.75 * var(--agent-rem, 1rem));
 }
 
 .model-picker-list p,
@@ -1007,7 +1047,7 @@
 .setup-menu p {
   margin: 8px;
   color: var(--muted);
-  font-size: 0.8125rem;
+  font-size: calc(0.8125 * var(--agent-rem, 1rem));
 }
 
 .setup-menu {
@@ -1046,7 +1086,7 @@
   padding: 8px 4px 10px;
   border-bottom: 1px solid var(--line);
   color: var(--muted);
-  font-size: 0.9375rem;
+  font-size: calc(0.9375 * var(--agent-rem, 1rem));
 }
 
 .model-picker-efforts button[aria-checked='true'],
@@ -1066,7 +1106,7 @@
   border-radius: var(--radius);
   background: var(--panel-2);
   color: var(--muted);
-  font-size: 0.6875rem;
+  font-size: calc(0.6875 * var(--agent-rem, 1rem));
   font-weight: 600;
 }
 
@@ -1089,7 +1129,7 @@
   align-items: center;
   gap: 8px;
   color: var(--muted);
-  font-size: 0.78125rem;
+  font-size: calc(0.78125 * var(--agent-rem, 1rem));
 }
 
 .qhead b {
@@ -1116,7 +1156,7 @@ form.qcard .qhead {
 
 /* 16px keeps Safari on iPhone from zooming the page on focus. */
 form.qcard input {
-  font-size: 1rem;
+  font-size: var(--agent-rem, 1rem);
 }
 
 .qlist {
@@ -1153,7 +1193,7 @@ form.qcard input {
 
 .qtext {
   margin: 0;
-  font-size: 0.9375rem;
+  font-size: calc(0.9375 * var(--agent-rem, 1rem));
   font-weight: 600;
   line-height: 1.4;
   overflow-wrap: anywhere;
@@ -1198,7 +1238,7 @@ form.qcard input {
   border-radius: var(--radius);
   background: var(--hover);
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: calc(0.75 * var(--agent-rem, 1rem));
   font-weight: 600;
 }
 
@@ -1209,7 +1249,7 @@ form.qcard input {
 
 .qopt strong {
   display: block;
-  font-size: 0.875rem;
+  font-size: calc(0.875 * var(--agent-rem, 1rem));
   font-weight: 600;
 }
 
@@ -1217,7 +1257,7 @@ form.qcard input {
   display: block;
   margin-top: 2px;
   color: var(--muted);
-  font-size: 0.78125rem;
+  font-size: calc(0.78125 * var(--agent-rem, 1rem));
   line-height: 1.4;
 }
 
@@ -1229,7 +1269,7 @@ form.qcard input {
 
 .qhint {
   color: var(--muted);
-  font-size: 0.78125rem;
+  font-size: calc(0.78125 * var(--agent-rem, 1rem));
 }
 
 @media (hover: none) {
@@ -1327,7 +1367,7 @@ form.qcard input {
 
   .agents-new h1 {
     margin: auto 0;
-    font-size: 1.5rem;
+    font-size: calc(1.5 * var(--agent-rem, 1rem));
     line-height: 1.25;
   }
 
@@ -1368,7 +1408,7 @@ form.qcard input {
     border: 1px solid var(--line);
     border-radius: 999px;
     background: var(--panel);
-    font-size: 0.8125rem;
+    font-size: calc(0.8125 * var(--agent-rem, 1rem));
   }
 
   .agents-new-form {
@@ -1420,7 +1460,7 @@ form.qcard input {
     border: 1px solid var(--line);
     border-radius: 999px;
     background: var(--panel);
-    font-size: 0.8125rem;
+    font-size: calc(0.8125 * var(--agent-rem, 1rem));
   }
 
   .agents-resizer {

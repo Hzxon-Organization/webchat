@@ -31,7 +31,7 @@ import { Dialog } from './Dialog';
 import styles from './DocView.module.css';
 import { formatAgo, formatListTime } from './format';
 import { BackIcon, FileIcon, HistoryIcon, PencilIcon, PlusIcon, PrinterIcon } from './icons';
-import { Markdown } from './Markdown';
+import { Markdown, PAGE_ROOM } from './Markdown';
 import { confirmAction } from './ConfirmHost';
 
 const saveInOrder = keyedQueue();
@@ -61,6 +61,7 @@ export function DocView({ doc }: { doc: ChatDoc }) {
   const lockOf = (section: string) => doc.locks.find((l) => l.section === section && l.userId !== meId);
   const list = sections ?? [];
   const words = useMemo(() => wordCount(list.map((s) => s.text)), [sections]);
+  const room = useMemo(() => ({ left: PAGE_ROOM }), [sections, editing]);
 
   async function edit(id: string, saved: string, pos: number, isNew = false) {
     setError('');
@@ -155,7 +156,7 @@ export function DocView({ doc }: { doc: ChatDoc }) {
                 {section.failed ? (
                   <p className={styles.note}>This section could not be decrypted.</p>
                 ) : section.text.trim() ? (
-                  <Markdown text={section.text} />
+                  <Markdown text={section.text} room={room} />
                 ) : (
                   <p className={styles.note}>Empty section</p>
                 )}

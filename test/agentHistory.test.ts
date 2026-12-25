@@ -1,8 +1,9 @@
 import './fakeBrowser.ts';
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
-import { createIdentity, decryptMessage, encryptMessage, importIdentity, importChatKey, newChatKeyBytes, openKeyLink, unwrapChatKey, wrapChatKey, type Identity } from '../shared/e2ee.ts';
-import type { MessageDTO, RotatedKeyInput } from '../shared/types.ts';
+import { createIdentity, decryptMessage, encryptMessage, importIdentity, importChatKey, linkChatKey, newChatKeyBytes, openChatKeyBytes, openKeyLink, unwrapChatKey, wrapChatKey, type Identity } from '../shared/e2ee.ts';
+import type { KeyLinkDTO, MessageDTO, RotatedKeyInput, SendMessageInput } from '../shared/types.ts';
+import { oldKeyCopy } from './oldKeyCopy.ts';
 
 type Range = { from?: string; to?: string; fromOpen?: boolean; toOpen?: boolean };
 const noop = () => undefined;
@@ -21,7 +22,7 @@ function transaction() {
   const ask = (name: string, at: Range | string, work: () => unknown) => {
     const request = { result: undefined as unknown, onsuccess: noop };
     asked.push(() => {
-      if (failing.includes(name) && (typeof at === 'string' ? at : at.from)?.startsWith('history:')) throw tx.error;
+      if (failing.includes(name) && /^(history:|group-members)/.test((typeof at === 'string' ? at : at.from) ?? '')) throw tx.error;
       request.result = work();
       request.onsuccess();
     });
@@ -66,11 +67,12 @@ Object.assign(globalThis, {
   },
 });
 
-const [clientCore, clientKeystore, clientKeyring, clientStore] = ['../client/src/chat/core.ts', '../client/src/e2ee/keystore.ts', '../client/src/e2ee/keyring.ts', '../client/src/store.ts'];
-const { ensureChatKey, loadChat, loadFirst, loadRest, makeNewKey, seen, sessionExpired, startChat, syncNow } = await import(clientCore);
+const [clientCore, clientMembers, clientKeystore, clientKeyring, clientStore] = ['../client/src/chat/core.ts', '../client/src/chat/members.ts', '../client/src/e2ee/keystore.ts', '../client/src/e2ee/keyring.ts', '../client/src/store.ts'];
+const { ensureChatKey, loadChat, loadFirst, loadRest, makeNewKey, seen, sendMessage, sessionExpired, startChat, startDirectChat, startGroupChat, syncNow } = await import(clientCore);
+const { addProjectMembers, createChannel, createProject, removeProjectMember } = await import(clientMembers);
 const { keystore } = await import(clientKeystore);
 const { keyring } = await import(clientKeyring);
-const { actions, store } = await import(clientStore);
+const { actions, generalOf, store } = await import(clientStore);
 
 const [ME, AGENT, BO, MALLORY, CHAT, PEOPLE] = [1, 2, 3, 4, 30, 31];
 const mySecrets = await createIdentity();
@@ -81,6 +83,8 @@ const mallory = { id: MALLORY, identity: await importIdentity(mallorySecrets) };
 const raw = newChatKeyBytes();
 const chatKey = await importChatKey(raw);
 const myKey = { wrappedBy: AGENT, ...(await wrapChatKey(raw, { id: AGENT, identity: agent }, { id: ME, dh: mySecrets.publicKeys.dh }, 'k1', CHAT)) };
+const myOldKey = { wrappedBy: AGENT, ...(await oldKeyCopy(raw, { id: AGENT, identity: agent }, { id: ME, dh: mySecrets.publicKeys.dh }, 'k1')) };
+const myOwnOldKey = { wrappedBy: ME, ...(await oldKeyCopy(raw, { id: ME, identity: await importIdentity(mySecrets) }, { id: ME, dh: mySecrets.publicKeys.dh }, 'k1')) };
 
 const START = Date.UTC(2026, 0, 1);
 async function message(id: number, clientId = `c${id}`, createdAt = START + id * 60_000): Promise<MessageDTO> {
@@ -114,6 +118,9 @@ let changes: object = {};
 let answerStart: () => Promise<Response> | Response;
 let arriving: MessageDTO[] = [];
 let keysPut: RotatedKeyInput[] = [];
+let posted: SendMessageInput[] = [];
+let storesKeys = false;
+let syncs = 0;
 
 const world = () => ({
   users: [person(ME, mySecrets.publicKeys), person(AGENT, agentSecrets.publicKeys, ME), person(BO, null)],
@@ -123,16 +130,32 @@ const world = () => ({
   cursor: 0,
   ...changes,
 });
-const answered = () => Response.json({ me: person(ME, mySecrets.publicKeys), stamp: 's', urgent: [], ...world() });
+const stampNow = () => JSON.stringify([world(), arriving]);
+const answered = () => Response.json({ me: person(ME, mySecrets.publicKeys), stamp: stampNow(), urgent: [], ...world() });
 
 globalThis.fetch = async (input, init) => {
   const url = new URL(String(input), 'http://localhost');
   if (url.pathname === '/api/bootstrap') return answerStart();
-  if (url.pathname === '/api/sync') return Response.json({ ...world(), changed: true, stamp: 's', messages: arriving, more: false });
+  if (url.pathname === '/api/sync') {
+    const stamp = stampNow();
+    syncs++;
+    return Response.json(JSON.parse(String(init?.body)).stamp === stamp ? { changed: false, stamp, cursor: 0 } : { ...world(), changed: true, stamp, messages: arriving, more: false });
+  }
   if (url.pathname === '/api/github') return Response.json({ account: null, events: [] });
   if (url.pathname === `/api/conversations/${PEOPLE}/messages`) return Response.json([]);
-  if (url.pathname === `/api/conversations/${CHAT}/key`) keysPut.push(JSON.parse(String(init?.body)));
+  if (url.pathname === `/api/conversations/${CHAT}/key`) {
+    const put: RotatedKeyInput = JSON.parse(String(init?.body));
+    keysPut.push(put);
+    if (storesKeys) {
+      const { conversations: [now, ...rest] } = world();
+      const own = put.wrappedKeys.find((k) => k.userId === ME)!;
+      const next = { ...now!, keyId: put.keyId, myKey: { wrappedBy: ME, ...own }, keyLinks: [...now!.keyLinks, ...(put.link ? [{ keyId: put.keyId, ...put.link }] : [])], needsNewKey: false };
+      changes = { ...changes, conversations: [next, ...rest] };
+      return Response.json(next);
+    }
+  }
   if (url.pathname !== `/api/conversations/${CHAT}/messages`) return init?.method === 'GET' ? Response.json({}) : new Response(null, { status: 204 });
+  if (init?.method === 'POST') posted.push(JSON.parse(String(init.body)));
   pages.push(url.search);
   if (hold) await hold;
   if (pages.length >= failAt) return Response.json({ error: 'Try again.' }, { status: 503 });
@@ -140,6 +163,11 @@ globalThis.fetch = async (input, init) => {
   return Response.json(server.filter((m) => m.id < before).slice(url.searchParams.has('long') ? -200 : -50));
 };
 
+async function settled() {
+  const before = syncs;
+  await syncNow();
+  while (syncs === before) await new Promise((resolve) => setImmediate(resolve));
+}
 async function openTab() {
   pages = [];
   assert.deepEqual(await startChat(noop), { status: 'ready' });
@@ -149,9 +177,11 @@ async function openTab() {
       if (peopleLoadLast) resolve(stop());
     });
   });
+  await settled();
 }
 async function reset() {
-  [withAgent, failAt, failing, hold, changes, arriving, keysPut, answerStart] = [true, Infinity, [], null, {}, [], [], answered];
+  [withAgent, failAt, failing, hold, changes, arriving, keysPut, posted, storesKeys, answerStart] = [true, Infinity, [], null, {}, [], [], [], false, answered];
+  for (const key of [...disk.keys()].filter((k) => /^(group-members|replaced|taken:)/.test(k))) disk.delete(key);
   await keyring.adopt(ME, mySecrets);
 }
 const until = async (done: () => unknown) => {
@@ -590,12 +620,12 @@ describe("The device's copy of a chat with people, in client/src/chat/core.ts (D
 });
 
 describe('A member only the server added, in client/src/chat/core.ts and shared/keyring.ts (K-134)', () => {
-  const TEAM = 7;
+  const [TEAM, OTHER_TEAM] = [7, 8];
   const users = [person(ME, mySecrets.publicKeys), person(AGENT, agentSecrets.publicKeys), person(BO, null), person(MALLORY, mallorySecrets.publicKeys)];
   const kinds = { direct: {}, group: { type: 'group', title: 'Study' }, channel: { type: 'channel', title: 'general', projectId: TEAM } };
   const scene = (kind: keyof typeof kinds, members: number[], fields = {}, team = [ME, AGENT]) => ({
     users,
-    projects: [{ id: TEAM, name: 'Thesis', ownerId: ME, createdAt: 0, memberIds: team }],
+    projects: [TEAM, OTHER_TEAM].map((id) => ({ id, name: 'Thesis', ownerId: ME, createdAt: 0, memberIds: team })),
     conversations: [chat(CHAT, AGENT, { keyId: 'k1', myKey, ...kinds[kind], members: members.map((userId) => ({ userId, lastReadId: 0, lastDeliveredId: 0 })), ...fields }), chat(PEOPLE, BO)],
   });
   async function readsThrough(reader: { id: number; identity: Identity }) {
@@ -678,6 +708,15 @@ describe('A member only the server added, in client/src/chat/core.ts and shared/
       assert.equal(await readsThrough({ id: AGENT, identity: agent }), 'Secret 1');
     });
 
+    test(`a ${kind} whose key copy names no chat still gets a new key once someone really left (K-200)`, async () => {
+      changes = scene(kind, everyone, { myKey: myOldKey }, everyone);
+      await openTab();
+      changes = scene(kind, [ME, AGENT], { myKey: myOldKey, needsNewKey: true });
+      void syncNow();
+      await until(() => keysPut.length);
+      assert.deepEqual(keysPut[0]!.wrappedKeys.map((k) => k.userId), [ME, AGENT]);
+    });
+
     test(`a ${kind} that someone left while the page was closed gets one too, also when the first try failed (K-173)`, async () => {
       changes = scene(kind, everyone, {}, everyone);
       await openTab();
@@ -693,9 +732,582 @@ describe('A member only the server added, in client/src/chat/core.ts and shared/
       changes = scene(kind, [ME, AGENT], { needsNewKey: true });
       await openTab();
       await assert.rejects(ensureChatKey(CHAT), /needs a new key first/);
-      assert.deepEqual([keysPut, store.get().conversations[CHAT].nobodyLeft], [[], true]);
+      assert.deepEqual([keysPut, store.get().conversations[CHAT].keyByHand], [[], true]);
       await makeNewKey(CHAT).catch(noop);
       assert.deepEqual(keysPut[0]!.wrappedKeys.map((k) => k.userId), [ME, AGENT]);
     });
   }
+
+  test('signing out on a full disk removes the keys and keeps the ids of the groups', async () => {
+    changes = scene('group', [ME, AGENT], {});
+    await openTab();
+    assert.equal(disk.has('identity'), true);
+    failing = ['put'];
+    await sessionExpired();
+    assert.equal(disk.has('identity'), false);
+    assert.deepEqual(Object.keys(disk.get('group-members') ?? {}), [String(CHAT)]);
+  });
+
+  const keyedFor = () => keysPut.map((put) => put.wrappedKeys.map((k) => k.userId));
+  const noKey = { keyId: null, myKey: null };
+  for (const [state, before, fields] of [['no key', {}, noKey], ['a key whose copy names no chat', { myKey: myOldKey }, { myKey: myOldKey }]] as const) {
+    for (const kind of ['group', 'channel'] as const) {
+      test(`a send makes no key in a ${kind} with ${state} for a member the server added (K-200)`, async () => {
+        changes = scene(kind, [ME, AGENT], before);
+        await openTab();
+        changes = scene(kind, everyone, fields, everyone);
+        void syncNow();
+        await until(() => store.get().conversations[CHAT].members.length === 3);
+        await sendMessage(CHAT, 'Hi', false);
+        assert.deepEqual(keyedFor(), []);
+        assert.match(store.get().toasts.at(-1).body, /needs a new key first/);
+      });
+
+      test(`the members of a ${kind} with ${state} get one when someone asks for it, and can send (K-200)`, async () => {
+        changes = scene(kind, [ME, AGENT], fields);
+        await openTab();
+        assert.equal(store.get().conversations[CHAT].keyByHand, true);
+        storesKeys = true;
+        await makeNewKey(CHAT);
+        assert.deepEqual(keyedFor(), [[ME, AGENT]]);
+        await syncNow();
+        assert.equal(store.get().conversations[CHAT].keyByHand, false);
+        assert.equal((await ensureChatKey(CHAT)).keyId, keysPut[0]!.keyId);
+      });
+    }
+
+    for (const kind of ['group', 'channel'] as const) {
+      test(`a send makes no key in a ${kind} with ${state} that the server now calls a direct chat (K-200)`, async () => {
+        const pair = [ME, MALLORY];
+        changes = scene(kind, pair, before, pair);
+        await openTab();
+        changes = scene('direct', pair, fields);
+        void syncNow();
+        await until(() => store.get().conversations[CHAT].type === 'direct');
+        await sendMessage(CHAT, 'Hi', false);
+        assert.deepEqual(keyedFor(), []);
+        assert.match(store.get().toasts.at(-1).body, /server changed/);
+      });
+    }
+
+    test(`a send makes no key in a group with ${state} that comes back as a direct chat after a new sign-in (K-200)`, async () => {
+      changes = scene('group', [ME, AGENT], before);
+      await openTab();
+      await sessionExpired();
+      await keyring.adopt(ME, mySecrets);
+      assert.deepEqual(disk.get('group-members'), { [CHAT]: [] });
+      changes = scene('direct', [ME, AGENT], fields);
+      await openTab();
+      await sendMessage(CHAT, 'Hi', false);
+      assert.deepEqual(keyedFor(), []);
+    });
+
+    test(`a send still makes the key of a direct chat with ${state}`, async () => {
+      changes = scene('direct', [ME, AGENT], fields);
+      await openTab();
+      await sendMessage(CHAT, 'Hi', false);
+      assert.deepEqual(keyedFor(), [[ME, AGENT]]);
+    });
+  }
+
+  type Maker = { id: number; identity: Identity };
+  type Key = { raw: Uint8Array<ArrayBuffer>; fields: { keyId: string; myKey: object; keyLinks: KeyLinkDTO[] } };
+  const ann = { id: AGENT, identity: agent };
+  const first: Key = { raw, fields: { keyId: 'k1', myKey, keyLinks: [] } };
+  const copyFrom = async (maker: Maker, held: Uint8Array<ArrayBuffer>, keyId: string) => ({ wrappedBy: maker.id, ...(await wrapChatKey(held, maker, { id: ME, dh: mySecrets.publicKeys.dh }, keyId, CHAT)) });
+  async function after(before: Key, maker: Maker, keyId: string, held = before.raw): Promise<Key> {
+    const next = newChatKeyBytes();
+    const link = await linkChatKey(await importChatKey(next), keyId, CHAT, held, before.fields.keyId);
+    return { raw: next, fields: { keyId, myKey: await copyFrom(maker, next, keyId), keyLinks: [...before.fields.keyLinks, { keyId, previousKeyId: before.fields.keyId, ...link }] } };
+  }
+  const arrive = async (next: ReturnType<typeof scene>) => {
+    changes = next;
+    const { myKey: copy, members } = next.conversations[0] as { myKey: { data: string } | null; members: object[] };
+    void syncNow();
+    await until(() => listed()?.members.length === members.length && listed().myKey?.data === copy?.data);
+    await settled();
+  };
+  async function says(text: string, key: Key) {
+    posted = [];
+    await sendMessage(CHAT, text, false);
+    const sent = posted.at(-1);
+    if (!sent) return null;
+    const meta = { conversationId: CHAT, senderId: ME, urgent: false, clientId: sent.clientId! };
+    return decryptMessage(await importChatKey(key.raw), mySecrets.publicKeys.sign, meta, sent.envelope).catch(() => null);
+  }
+  const listed = () => store.get().conversations[CHAT];
+  async function myNextKey(): Promise<Key> {
+    const { keyId, myKey: copy, keyLinks } = listed();
+    const { raw: mine } = await openChatKeyBytes(copy, { id: ME, identity: await importIdentity(mySecrets) }, { id: ME, dh: mySecrets.publicKeys.dh }, keyId, CHAT);
+    return { raw: mine, fields: { keyId, myKey: copy, keyLinks } };
+  }
+
+  for (const [name, answered] of [['with', true], ['without', false]] as const) {
+    test(`a group this page makes takes no other key, after an answer ${name} one and after a new sign-in (K-229)`, async (t) => {
+      changes = { users, conversations: [chat(PEOPLE, BO)] };
+      await openTab();
+      const theirs = await after(first, mallory, 'k2');
+      const swapped = scene('group', everyone, { ...theirs.fields, keyLinks: [] });
+      const answer = globalThis.fetch;
+      t.mock.method(globalThis, 'fetch', async (...[input, init]: Parameters<typeof fetch>) => {
+        if (input === '/api/conversations/ids') return Response.json({ id: CHAT });
+        return input === '/api/conversations/group' ? Response.json((answered ? swapped : scene('group', everyone, noKey)).conversations[0]) : answer(input, init);
+      });
+      await startGroupChat('Study', [AGENT]);
+      await arrive(swapped);
+      assert.equal(await says('Meet at five', theirs), null);
+      await sessionExpired();
+      await keyring.adopt(ME, mySecrets);
+      changes = swapped;
+      await openTab();
+      assert.equal(await says('Meet at six', theirs), null);
+      assert.equal(listed().keyByHand, true);
+    });
+  }
+
+  for (const [state, fields] of [['a key', {}], ['no key', noKey], ['a key it has no copy of', { myKey: null }]] as const) {
+    test(`the page makes no chat under the id of one it knows with ${state} (K-229)`, async (t) => {
+      changes = scene('group', [ME, AGENT], fields);
+      await openTab();
+      const answer = globalThis.fetch;
+      const made: string[] = [];
+      t.mock.method(globalThis, 'fetch', async (...[input, init]: Parameters<typeof fetch>) => {
+        if (input === '/api/conversations/ids') return Response.json({ id: CHAT });
+        if (input === '/api/conversations/group') made.push(String(init!.body));
+        return answer(input, init);
+      });
+      await assert.rejects(startGroupChat('Another', [MALLORY]), /server changed/);
+      assert.deepEqual(made, []);
+    });
+  }
+
+  test('a direct chat takes only a next key that follows the last, also after a new sign-in (K-229)', async () => {
+    changes = scene('direct', [ME, AGENT]);
+    await openTab();
+    const lost = await after(first, ann, 'k2');
+    await arrive(scene('direct', [ME, AGENT], { ...lost.fields, keyLinks: [] }));
+    assert.equal(await says('Meet at five', lost), null);
+    await sessionExpired();
+    await keyring.adopt(ME, mySecrets);
+    await openTab();
+    assert.equal(await says('Meet at six', lost), null);
+    assert.deepEqual(keysPut, []);
+    const next = await after(first, ann, 'k3');
+    await arrive(scene('direct', [ME, AGENT], next.fields));
+    assert.equal(await says('Meet at seven', next), 'Meet at seven');
+  });
+
+  for (const kind of ['direct', 'group'] as const) {
+    test(`a ${kind} chat takes no next key whose copy does not name its maker (K-229)`, async () => {
+      changes = scene(kind, [ME, AGENT]);
+      await openTab();
+      const { id: _, ...unnamed } = person(MALLORY, mallorySecrets.publicKeys);
+      const theirs = await after(first, { ...mallory, id: undefined! }, 'k2');
+      const next = scene(kind, [AGENT, undefined!], { ...theirs.fields, keyLinks: [] });
+      await arrive({ ...next, users: [...users, unnamed as (typeof users)[number]] });
+      assert.equal(await says('Meet at five', theirs), null);
+    });
+
+    test(`a key this page made for one chat counts for no other ${kind} chat (K-229)`, async (t) => {
+      const both = scene(kind, [ME, AGENT]);
+      both.conversations[1] = chat(PEOPLE, MALLORY, { ...kinds.group, ...noKey });
+      changes = both;
+      await openTab();
+      let theirs!: Key;
+      const answer = globalThis.fetch;
+      t.mock.method(globalThis, 'fetch', async (...[input, init]: Parameters<typeof fetch>) => {
+        if (input !== `/api/conversations/${PEOPLE}/key`) return answer(input, init);
+        const { keyId, wrappedKeys }: RotatedKeyInput = JSON.parse(String(init!.body));
+        const { raw: held } = await openChatKeyBytes(wrappedKeys.find((k) => k.userId === MALLORY)!, mallory, { id: ME, dh: mySecrets.publicKeys.dh }, keyId, PEOPLE);
+        theirs = { raw: held, fields: { keyId, myKey: await copyFrom(mallory, held, keyId), keyLinks: [] } };
+        return Response.json(scene(kind, kind === 'direct' ? [AGENT, MALLORY] : everyone, theirs.fields).conversations[0]);
+      });
+      await makeNewKey(PEOPLE);
+      assert.equal(listed().keyId, theirs.fields.keyId);
+      assert.equal(await says('Meet at five', theirs), null);
+    });
+  }
+
+  for (const kind of ['group', 'channel'] as const) {
+    const withAll = (fields: object) => scene(kind, everyone, fields, everyone);
+
+    test(`what a ${kind} takes for one account changes nothing for another on the same browser (K-229)`, async () => {
+      storesKeys = true;
+      const theirs = await after(first, mallory, 'k2');
+      const alone = { ...theirs, fields: { ...theirs.fields, keyLinks: [] } };
+      changes = scene(kind, [ME, AGENT]);
+      await openTab();
+      await sessionExpired();
+      await keyring.adopt(MALLORY, mallorySecrets);
+      await keyring.remember(CHAT, 'k2', await importChatKey(theirs.raw));
+      await keyring.sealingKey(withAll({ ...alone.fields, myKey: { wrappedBy: MALLORY, ...(await wrapChatKey(theirs.raw, mallory, { id: MALLORY, dh: mallorySecrets.publicKeys.dh }, 'k2', CHAT)) } }).conversations[0], () => mallorySecrets.publicKeys);
+      await sessionExpired();
+      await keyring.adopt(ME, mySecrets);
+      changes = withAll(alone.fields);
+      await openTab();
+      assert.equal(await says('Meet at five', alone), null);
+      assert.equal(listed().keyByHand, true);
+    });
+
+    test(`the page hands nobody a key of a ${kind} that does not follow the last (K-229)`, async () => {
+      changes = scene(kind, [ME, AGENT]);
+      await openTab();
+      const theirs = await after(first, mallory, 'k2', newChatKeyBytes());
+      await arrive(withAll(theirs.fields));
+      const share = () => keyring.shareChatKey(listed(), (id: number) => (id === MALLORY ? mallorySecrets : agentSecrets).publicKeys, [person(BO, agentSecrets.publicKeys)], new Set());
+      await assert.rejects(share(), /server changed/);
+      const next = await after(first, ann, 'k3');
+      await arrive(scene(kind, [ME, AGENT], next.fields));
+      assert.equal((await share()).length, 1);
+    });
+
+    test(`a ${kind} seals nothing with a next key whose maker did not hold the last one, and shows who would get a new one (K-229)`, async () => {
+      const guessed = await after(first, mallory, 'k2', newChatKeyBytes());
+      const alone = { ...guessed, fields: { ...guessed.fields, keyLinks: [] } };
+      for (const next of [guessed, alone]) {
+        await reset();
+        changes = scene(kind, [ME, AGENT]);
+        await openTab();
+        await arrive(withAll(next.fields));
+        assert.equal(await says('Meet at five', next), null);
+        assert.equal(listed().keyByHand, true);
+        assert.match(store.get().toasts.at(-1).body, /needs a new key first/);
+        await arrive(scene(kind, [ME, AGENT], next.fields));
+        assert.equal(await says('Meet at six', next), null);
+        await sessionExpired();
+      }
+    });
+
+    test(`a ${kind} seals nothing with a key from someone who is no member any more (K-229)`, async () => {
+      const theirs = await after(first, mallory, 'k2', newChatKeyBytes());
+      changes = withAll(theirs.fields);
+      await openTab();
+      await arrive(scene(kind, [ME, AGENT], theirs.fields));
+      assert.equal(await says('Meet at five', theirs), null);
+      assert.equal(listed().keyByHand, true);
+    });
+
+    test(`a ${kind} takes its first key only from someone this device saw there without one (K-229)`, async () => {
+      changes = scene(kind, [ME, AGENT], noKey);
+      await openTab();
+      await arrive(withAll(noKey));
+      const theirs = await after(first, mallory, 'k2');
+      await arrive(withAll({ ...theirs.fields, keyLinks: [] }));
+      assert.equal(await says('Meet at five', theirs), null);
+      assert.equal(listed().keyByHand, true);
+      await arrive(withAll(first.fields));
+      assert.equal(await says('Meet at six', first), 'Meet at six');
+      assert.equal(listed().keyByHand, false);
+    });
+
+    test(`a ${kind} whose key is gone takes no other first key, also after a new sign-in (K-229)`, async () => {
+      const theirs = await after(first, mallory, 'k2');
+      changes = scene(kind, [ME, AGENT]);
+      await openTab();
+      await arrive(withAll(noKey));
+      await sessionExpired();
+      await keyring.adopt(ME, mySecrets);
+      changes = withAll({ ...theirs.fields, keyLinks: [] });
+      await openTab();
+      assert.equal(await says('Meet at five', theirs), null);
+    });
+
+    test(`a ${kind} takes no other key under the id of its last one, also after a new sign-in (K-229)`, async () => {
+      const other = newChatKeyBytes();
+      const theirs = { raw: other, fields: { ...first.fields, myKey: await copyFrom(mallory, other, 'k1') } };
+      changes = scene(kind, [ME, AGENT]);
+      await openTab();
+      await sessionExpired();
+      await keyring.adopt(ME, mySecrets);
+      changes = withAll(theirs.fields);
+      await openTab();
+      assert.equal(await says('Meet at five', theirs), null);
+    });
+
+    test(`a ${kind} goes on with no click through each new key of a member while the device was off, also after a new sign-in (K-229)`, async () => {
+      changes = scene(kind, [ME, AGENT]);
+      await openTab();
+      await sessionExpired();
+      const second = await after(first, ann, 'k2');
+      const third = await after(second, mallory, 'k3');
+      const fourth = await after(third, ann, 'k4');
+      changes = withAll(third.fields);
+      await keyring.adopt(ME, mySecrets);
+      await openTab();
+      assert.equal(await says('From someone new', third), 'From someone new');
+      await arrive(scene(kind, [ME, AGENT], fourth.fields));
+      assert.equal(await says('After they left', fourth), 'After they left');
+      assert.deepEqual([listed().keyByHand, keysPut], [false, []]);
+    });
+
+    test(`a ${kind} whose key is from before keys named their chat takes only a next key that follows from it (K-229)`, async () => {
+      const old = { ...first, fields: { ...first.fields, myKey: myOldKey } };
+      changes = scene(kind, [ME, AGENT], old.fields);
+      await openTab();
+      const theirs = await after(old, mallory, 'k2', newChatKeyBytes());
+      await arrive(withAll(theirs.fields));
+      assert.equal(await says('Meet at five', theirs), null);
+      const next = await after(old, ann, 'k3');
+      await arrive(scene(kind, [ME, AGENT], next.fields));
+      assert.equal(await says('Meet at six', next), 'Meet at six');
+    });
+
+    test(`a ${kind} gets a new key with no click when whoever made the last one leaves (K-229)`, async () => {
+      storesKeys = true;
+      changes = withAll({});
+      await openTab();
+      const theirs = await after(first, mallory, 'k2');
+      await arrive(scene(kind, [ME, AGENT], { ...theirs.fields, needsNewKey: true }));
+      await until(() => listed().myKey.wrappedBy === ME);
+      const made = await myNextKey();
+      assert.equal(await says('Meet at five', made), 'Meet at five');
+      assert.deepEqual([listed().keyByHand, keyedFor()], [false, [[ME, AGENT]]]);
+    });
+
+    test(`a ${kind} can go on from any key once someone here makes a new one (K-229)`, async () => {
+      storesKeys = true;
+      changes = scene(kind, [ME, AGENT]);
+      await openTab();
+      const theirs = await after(first, mallory, 'k2', newChatKeyBytes());
+      await arrive(scene(kind, [ME, AGENT], { ...theirs.fields, needsNewKey: true }));
+      assert.deepEqual([listed().keyByHand, keysPut], [true, []]);
+      await makeNewKey(CHAT);
+      const made = await myNextKey();
+      assert.equal(await says('Meet at five', made), 'Meet at five');
+      await openTab();
+      assert.equal(await says('Meet at six', made), 'Meet at six');
+      const next = await after(made, ann, 'k4');
+      await arrive(scene(kind, [ME, AGENT], next.fields));
+      assert.equal(await says('Meet at seven', next), 'Meet at seven');
+    });
+  }
+
+  const signInAgain = async () => {
+    await sessionExpired();
+    await keyring.adopt(ME, mySecrets);
+    await openTab();
+  };
+  const people = (kind: string) => (kind === 'direct' ? [ME, AGENT] : everyone);
+  const elsewhere = { projectId: OTHER_TEAM };
+  for (const [from, name, to, fields] of [
+    ['direct', 'a group', 'group', {}],
+    ['direct', "a team's channel", 'channel', {}],
+    ['group', 'a direct chat', 'direct', {}],
+    ['group', "a team's channel", 'channel', {}],
+    ['channel', 'a direct chat', 'direct', {}],
+    ['channel', 'a group', 'group', {}],
+    ['channel', "another team's channel", 'channel', elsewhere],
+  ] as const) {
+    test(`a ${from} chat the server now calls ${name} opens, seals and gets no key until it is itself again, also after a new sign-in (K-247)`, async () => {
+      const itself = scene(from, people(from), {}, everyone);
+      changes = itself;
+      await openTab();
+      const called = (more = {}) => scene(to, [ME, AGENT], { ...fields, lastMessage: written[0], ...more }, everyone);
+      await arrive(called());
+      assert.equal(listed().lastMessage.text, '');
+      assert.equal(await says('Meet at five', first), null);
+      assert.match(store.get().toasts.at(-1).body, /server changed/);
+      await assert.rejects(makeNewKey(CHAT), /server changed/);
+      await arrive(called({ needsNewKey: true }));
+      await assert.rejects(ensureChatKey(CHAT), /server changed/);
+      await signInAgain();
+      assert.equal(await says('Meet at six', first), null);
+      await arrive(itself);
+      assert.equal(await says('Meet at seven', first), 'Meet at seven');
+      assert.deepEqual(keysPut, []);
+    });
+  }
+
+  for (const [state, before, fields] of [['no key', {}, noKey], ['a key this page made before keys named their chat', { myKey: myOwnOldKey }, { myKey: myOwnOldKey }]] as const) {
+    test(`a direct chat with ${state} gets one only for the two people this device saw in it, also after a new sign-in (K-247)`, async () => {
+      changes = scene('direct', [ME, AGENT], before);
+      await openTab();
+      await arrive(scene('direct', [ME, MALLORY], fields));
+      await sendMessage(CHAT, 'Hi', false);
+      assert.match(store.get().toasts.at(-1).body, /server changed/);
+      await signInAgain();
+      await sendMessage(CHAT, 'Hi', false);
+      assert.deepEqual(keyedFor(), []);
+      await arrive(scene('direct', [AGENT, ME], fields));
+      await sendMessage(CHAT, 'Hi', false);
+      assert.deepEqual(keyedFor(), [[AGENT, ME]]);
+    });
+  }
+
+  test('a direct chat gets no key on a device it is new to unless it lists the user (K-247)', async () => {
+    changes = scene('direct', [AGENT, MALLORY], noKey);
+    await openTab();
+    await sendMessage(CHAT, 'Hi', false);
+    assert.deepEqual(keyedFor(), []);
+  });
+
+  for (const kind of ['direct', 'group'] as const) {
+    test(`a ${kind} chat the server puts in a team seals nothing, also on a device it is new to (K-247)`, async () => {
+      changes = scene(kind, [ME, AGENT], { projectId: TEAM });
+      await openTab();
+      assert.equal(await says('Meet at five', first), null);
+      await arrive(scene(kind, [ME, AGENT]));
+      assert.equal(await says('Meet at six', first), 'Meet at six');
+    });
+  }
+
+  for (const [name, kind, team, fields, does] of [
+    ['its own channel', 'channel', TEAM, {}, 'keys'],
+    ['a direct chat in it', 'direct', TEAM, { projectId: TEAM }, 'leaves out'],
+    ['a group when it has no id', 'group', undefined, { projectId: undefined }, 'leaves out'],
+    ['a group the server now calls its channel', 'group', TEAM, kinds.channel, 'stops at'],
+    ["another team's channel", 'channel', TEAM, { projectId: TEAM }, 'stops at'],
+  ] as const) {
+    test(`changing who is in a team ${does} ${name} (K-247)`, async (t) => {
+      const memberIds = [ME, AGENT, MALLORY];
+      const inTeam = (seen: ReturnType<typeof scene>) => ({ ...seen, projects: [...seen.projects, { ...seen.projects[0]!, id: team as number }] });
+      const asked: Array<{ channelKeys: Array<{ conversationId: number; wrappedKeys: Array<{ userId: number }> }> }> = [];
+      const answer = globalThis.fetch;
+      t.mock.method(globalThis, 'fetch', async (...[input, init]: Parameters<typeof fetch>) => {
+        if (!String(input).startsWith(`/api/projects/${team}/members`)) return answer(input, init);
+        asked.push(JSON.parse(String(init!.body)));
+        return Response.json(scene('channel', memberIds, {}, memberIds).projects[0]);
+      });
+      changes = inTeam(scene(kind, [ME, AGENT], kind === 'channel' && does === 'stops at' ? elsewhere : {}, memberIds));
+      await openTab();
+      await arrive(inTeam(scene(kind, [ME, AGENT], fields, memberIds)));
+      const work = [addProjectMembers(team, [MALLORY]), removeProjectMember(team, MALLORY)];
+      if (does === 'stops at') for (const change of work) await assert.rejects(change, /server changed/);
+      else await Promise.all(work);
+      const keyed = asked.map(({ channelKeys }) => channelKeys.map((k) => [k.conversationId, k.wrappedKeys.map((w) => w.userId)])).sort();
+      assert.deepEqual(keyed, { keys: [[[CHAT, [ME, AGENT]]], [[CHAT, [MALLORY]]]], 'leaves out': [[], []], 'stops at': [] }[does]);
+      assert.equal(generalOf(store.get(), team)?.id, does === 'leaves out' ? undefined : CHAT);
+    });
+  }
+
+  test('no key goes to an id that is not a number (K-247)', async (t) => {
+    const as = String(AGENT) as never;
+    const swapped = users.map((u) => (u.id === AGENT ? { ...u, keys: mallorySecrets.publicKeys } : u));
+    changes = scene('channel', [ME, AGENT]);
+    await openTab();
+    const answer = globalThis.fetch;
+    const made: string[] = [];
+    let id = 99;
+    t.mock.method(globalThis, 'fetch', async (...[input, init]: Parameters<typeof fetch>) => {
+      if (input === '/api/conversations/ids') return Response.json({ id: id++ });
+      if (init?.method === 'POST' && /channels|group/.test(String(input))) made.push(String(init.body));
+      return answer(input, init);
+    });
+    await arrive({ ...scene('channel', [ME, AGENT], {}, [ME, as]), users: swapped });
+    await assert.rejects(createChannel(TEAM, 'parts'), /security code/);
+    await arrive({ ...scene('channel', [ME, AGENT]), users: swapped.map((u) => (u.id === AGENT ? { ...u, id: as } : u)) });
+    await assert.rejects(startGroupChat('Study', [as]), /security code/);
+    assert.deepEqual(made, []);
+  });
+
+  test('a new chat gets no key when a list called it something else first (K-247)', async (t) => {
+    changes = { users, conversations: [chat(PEOPLE, BO)] };
+    await openTab();
+    const answer = globalThis.fetch;
+    const made: string[] = [];
+    t.mock.method(globalThis, 'fetch', async (...[input, init]: Parameters<typeof fetch>) => {
+      if (input === '/api/conversations/group') made.push(String(init!.body));
+      if (input !== '/api/conversations/ids') return answer(input, init);
+      await arrive(scene('direct', [ME, AGENT], noKey));
+      for (const read of ['getTaken', 'getChat'] as const) t.mock.method(keystore, read, async () => undefined);
+      return Response.json({ id: CHAT });
+    });
+    await assert.rejects(startGroupChat('Study', [AGENT, MALLORY]), /server changed/);
+    assert.deepEqual(made, []);
+  });
+
+  test('a new direct chat opens only when it is with the person the user picked (K-247)', async (t) => {
+    changes = { users, conversations: [chat(PEOPLE, BO)] };
+    await openTab();
+    const answer = globalThis.fetch;
+    let opened: object = {};
+    let id = 99;
+    t.mock.method(globalThis, 'fetch', async (...[input, init]: Parameters<typeof fetch>) => {
+      if (input === '/api/conversations/ids') return Response.json({ id: id++ });
+      return input === '/api/conversations/direct' ? Response.json(opened) : answer(input, init);
+    });
+    for (const answered of [scene('direct', [ME, MALLORY]), scene('group', everyone)]) {
+      opened = answered.conversations[0]!;
+      await assert.rejects(startDirectChat(AGENT), /server changed/);
+      assert.equal(listed(), undefined);
+    }
+  });
+
+  test('a direct chat this page makes stays one with the person the user picked (K-247)', async (t) => {
+    changes = { users, conversations: [chat(PEOPLE, BO)] };
+    await openTab();
+    const answer = globalThis.fetch;
+    t.mock.method(globalThis, 'fetch', async (...[input, init]: Parameters<typeof fetch>) => {
+      if (input === '/api/conversations/ids') return Response.json({ id: CHAT });
+      return input === '/api/conversations/direct' ? Response.json(scene('group', everyone, noKey).conversations[0]) : answer(input, init);
+    });
+    await assert.rejects(startDirectChat(AGENT), /server changed/);
+    await arrive(scene('group', everyone, noKey));
+    await assert.rejects(ensureChatKey(CHAT), /server changed/);
+    await arrive(scene('direct', [ME, AGENT], noKey));
+    assert.equal(listed().refused, false);
+  });
+
+  test("a new team's first chat stays a channel, and of the team it is first listed in, also after a lost answer and a new sign-in (K-247)", async (t) => {
+    changes = { users, conversations: [chat(PEOPLE, BO)] };
+    await openTab();
+    const answer = globalThis.fetch;
+    t.mock.method(globalThis, 'fetch', async (...[input, init]: Parameters<typeof fetch>) => {
+      if (input === '/api/conversations/ids') return Response.json({ id: CHAT });
+      return input === '/api/projects' ? Response.json({ error: 'Try again.' }, { status: 500 }) : answer(input, init);
+    });
+    await assert.rejects(createProject('Thesis', [AGENT, MALLORY]));
+    await signInAgain();
+    for (const [kind, fields, refused] of [['direct', {}, true], ['group', {}, true], ['channel', { projectId: null }, true], ['channel', {}, false], ['channel', elsewhere, true], ['channel', {}, false]] as const) {
+      const seen = scene(kind, people(kind), { ...noKey, ...fields }, everyone);
+      seen.projects.push({ ...seen.projects[0]!, id: null as never });
+      await arrive(seen);
+      assert.equal(listed().refused, refused);
+    }
+  });
+
+  for (const [name, fields] of [['its own id', { id: String(CHAT) }], ["a member's id", { members: [{ userId: ME }, { userId: String(AGENT) }] }]] as const) {
+    test(`a chat that gives ${name} as text gets no key (K-247)`, async () => {
+      const mine = { myKey: await copyFrom({ id: ME, identity: await importIdentity(mySecrets) }, raw, 'k1') };
+      changes = scene('group', [ME, AGENT], mine);
+      await openTab();
+      await arrive(scene('group', [ME, AGENT], { ...mine, needsNewKey: true, ...fields }));
+      await assert.rejects(ensureChatKey(CHAT), /server changed/);
+      assert.deepEqual(keyedFor(), []);
+    });
+  }
+
+  test('after a sign-out the device keeps the kind and team of each chat, and the two account ids of a direct one (K-247)', async () => {
+    const seen = scene('direct', [AGENT, ME]);
+    seen.conversations[1] = chat(PEOPLE, BO, { ...kinds.channel, members: [{ userId: ME }, { userId: AGENT }] });
+    changes = seen;
+    await openTab();
+    await sessionExpired();
+    assert.deepEqual([CHAT, PEOPLE].map((id) => disk.get(`taken:${ME}:${id}:chat`)), [JSON.stringify(['direct', null, ME, AGENT]), JSON.stringify(['channel', TEAM])]);
+  });
+
+  for (const kind of ['direct', 'group', 'channel'] as const) {
+    test(`a ${kind} chat goes on with no click on a device that kept only the records of D-277 and D-303 (K-247)`, async () => {
+      changes = scene(kind, people(kind), {}, everyone);
+      await openTab();
+      disk.delete(`taken:${ME}:${CHAT}:chat`);
+      await signInAgain();
+      assert.equal(await says('Meet at five', first), 'Meet at five');
+      const next = await after(first, ann, 'k2');
+      await arrive(scene(kind, people(kind), next.fields, everyone));
+      assert.equal(await says('Meet at six', next), 'Meet at six');
+      assert.deepEqual([listed().keyByHand ?? false, keysPut], [false, []]);
+    });
+  }
+
+  test('a device that kept only the records of D-277 refuses its group as a direct chat, and goes on once it is a group again (K-247)', async () => {
+    changes = scene('group', [ME, AGENT]);
+    await openTab();
+    disk.delete(`taken:${ME}:${CHAT}:chat`);
+    changes = scene('direct', [ME, AGENT]);
+    await signInAgain();
+    assert.equal(await says('Meet at five', first), null);
+    await arrive(scene('group', [ME, AGENT]));
+    assert.equal(await says('Meet at six', first), 'Meet at six');
+  });
 });

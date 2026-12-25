@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 
 export const SESSION_COOKIE = 'webchat_sid';
 export const DEVICE_COOKIE = 'webchat_device';
+export const KNOWN_COOKIE = 'webchat_known';
 
 const SCRYPT = { N: 16384, r: 8, p: 1, keyLength: 64 };
 
@@ -37,6 +38,8 @@ export function newSessionToken(): { token: string; tokenHash: string } {
   const token = crypto.randomBytes(32).toString('base64url');
   return { token, tokenHash: hashToken(token) };
 }
+
+export const knownToken = (passwordHash: string) => crypto.createHmac('sha256', passwordHash).update(KNOWN_COOKIE).digest('base64url');
 
 export function hashToken(token: string): string {
   return crypto.createHash('sha256').update(token).digest('base64url');

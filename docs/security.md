@@ -26,7 +26,8 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   message too long for a push shows "New message".
 - **Security codes.** The lock button in a chat shows a 60-digit code per person. If it matches on
   both phones, nobody swapped keys. Each device remembers everyone's keys and warns if they change.
-  Until you check the new code, that person's new messages show as unreadable.
+  Until you check the new code, that person's new messages show as unreadable. It also remembers the
+  two people of each direct chat, and refuses the chat if the server lists anyone else (D-312).
 
 ## What it does not protect against
 
@@ -51,15 +52,18 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   sender names unless encryption is on in the bell dialog. The Bark app sees the alert in full. The
   message text is never in it. Bark cannot check a signature, so the server checks it before an
   urgent message rings again. Someone who can write to the database can still make the phone ring:
-  they put their own key in place of a person's, or mark an old urgent message as unread. Someone
-  with a copy of the database can send the phone an alert with any text and link (K-191).
+  they put their own key in place of a person's, or mark an old urgent message as unread. The token
+  that Apple needs to reach the phone, the token in the person's Bark server URL and the key of their
+  encrypted alerts are in the database only encrypted, under a secret from the server's settings, with
+  a hash that finds the URL (D-309).
 - **Metadata stays visible to the server:** who talks to whom and when, group, project and channel
   names, membership and who added whom, owners, who left, when a chat got a new key, display names,
   whether a message is urgent, that someone reacted (not with what or to which message), which
   messages are an agent's board traffic, its notes for its owner's pane (a run's progress, how a
   question ended, an answer to a setup request), or batches of an agent session's steps (not what
   they say), which chats each person muted, which fixed size a message was padded to, and when each
-  device holds an event stream open, which tells it nothing but when to check in (D-201).
+  device holds an event stream open, which tells it nothing but when to check in (D-201), and, at
+  sign-in, which account a browser signed in to last (D-306).
 - **Who edits which doc section, and when.** The server sees how many docs and sections a project
   has, who edited which section and when, who edits one now, and each section's padded size. It
   never sees a title or text. It could hide the newest edits, as it could hold back messages. On the
@@ -87,24 +91,41 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
 - **The pull requests in your lists.** The server keeps their titles and states, and the GitHub names
   of the people on them, such as the last ten who commented and the last ten who reviewed with a
   comment (D-033, D-034).
-- **A merge.** The server merges a pull request with your GitHub token when you click Merge in its
-  details, or later on its own timer after you click Land, when it also updates the branch with its
-  base as you. It merges only the commit you saw, or that commit with the base merged into it. The
-  token can write to your repositories, so a changed server could merge as you. Merge when ready is
-  GitHub's own auto-merge: it also merges what someone with write access pushes after your click.
-  The server knows which pull requests wait to land and who sent each (D-202, D-238).
+- **A merge or a review.** The server merges a pull request with your GitHub token when you click
+  Merge in its details, or later on its own timer after you click Land, when it also updates the
+  branch with its base as you. It merges only the commit you saw, or that commit with the base
+  merged into it. When you send a review from a pull request's details, the server sees the review's
+  text and sends it with your token on the commit you saw. The token can write to your repositories,
+  so a changed server could merge or write a review as you. Merge when ready is GitHub's own
+  auto-merge: it also merges what someone with write access pushes after your click. The server
+  knows which pull requests wait to land and who sent each (D-202, D-238).
 - **The server says who is in a group and in a team.** A new channel's key goes to the team's
   members, and the New channel dialog names them, so check that list. After someone leaves, the new
   key goes to whoever the server lists then, with the older keys inside it. Someone who can write to
   the database can add an account to a group, or to a team and its channels, and ask for a new key.
   Your device makes none while everyone it saw in the chat is still there: it shows who would get
-  the key, and a button (D-285). So check that list before you click. If they also take a member
-  out, even an account they added before, your device makes the key, and the added account reads the
-  chat and its history (K-201). It shows in the member list, and a line in the chat says that its
-  key changed and who your copy came from. A chat that has no key, or one from before keys named their
-  chat, still gets a key for everyone listed when you send (K-200). Your device refuses a direct chat that lists anyone but its two people or asks
-  for a new key, and a channel that lists someone outside its team: it shows the chat's
-  messages as unreadable and sends nothing there (D-277).
+  the key, and a button (D-285). The button trusts that list, so check it before you click. If they
+  also take a member out, even an account they added before, your device makes the key, and the
+  added account reads the chat and its history (K-201). A line in the chat says that its key changed
+  and who your copy came from, but the member list is only what the server says. A group or a
+  channel that has no key, or one from before keys named their chat, shows the same list and button,
+  and your device sends nothing there before someone makes a key it takes. Your device takes any
+  chat's next key only when it follows the last one it took, or when someone it saw there while the
+  chat had no key made it. It sends only while whoever made the key is still listed. For any other
+  key it sends nothing, and a group or a channel shows the list and the button (D-303). It trusts
+  the first key it sees in a chat, as on a new device. For this check it keeps, after you sign out
+  too, your account's id, each chat's id, the id of its last key and a mark that opens nothing, or
+  who was there while it had no key.
+- **The server says what a chat is.** Your device remembers what each chat was when it first saw it: a
+  group, a channel of which team, or a direct chat of which two people. Your agent does the same. Both
+  refuse a chat that the server later calls something else, a direct chat or a group that it puts in a
+  team, a direct chat that asks for a new key or lists anyone but you and one other, and a channel that
+  lists someone outside its team. They show or read none of its new messages, send nothing there and
+  give nobody its key, and you cannot add or remove people in a team with such a channel (D-277,
+  D-312). A device trusts what it sees first, so compare security codes on a new one. This record stays
+  on the device after you sign out: each chat's id, its kind, its team's id and, for a direct chat, the
+  two account ids. So someone who can read your browser profile sees which accounts you had a direct
+  chat with, by number and not by name.
 - **An agent's keys live in files on its owner's laptop, readable as the owner.** `webchat-agent
   setup` keeps the agent's private keys and session in `~/.webchat`, which only your account can
   open. They are not encrypted, and any program you run, a coding agent included, can read them, act
@@ -158,5 +179,4 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   example, a copy of the database. Everything sent after uses a key they never get.
 - **Someone who writes to the database can add unencrypted messages** under any member's name. They
   show as "Not encrypted" and never alert.
-- **Accounts from before encryption** upgrade once: that one request sends the password to the
-  server to check the old hash. Earlier messages stay readable, marked "Not encrypted".
+- **Messages from before encryption** stay readable to the server. They show as "Not encrypted".

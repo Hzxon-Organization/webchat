@@ -17,6 +17,8 @@ declare global {
       onLeave?(listener: () => void): void;
       mayGo?(): void;
       keep?(state: string): void;
+      getKeepAwake?(): Promise<boolean>;
+      setKeepAwake?(on: boolean): Promise<boolean>;
     };
   }
 }
@@ -104,9 +106,14 @@ export async function syncPushSubscription(): Promise<void> {
   }
 }
 
+/** Safari has no `pushManager` in an iPhone's tab, and `ready` waits until a first worker is installed. */
+async function subscriptionHere() {
+  const reg = await navigator.serviceWorker?.getRegistration();
+  return reg?.pushManager?.getSubscription();
+}
+
 export async function disablePushHere(): Promise<PushState> {
-  const reg = await registerServiceWorker();
-  const subscription = reg ? await reg.pushManager.getSubscription() : null;
+  const subscription = await subscriptionHere();
   if (subscription) {
     await api.unsubscribePush(subscription.endpoint).catch(() => undefined);
     await subscription.unsubscribe();
@@ -115,8 +122,7 @@ export async function disablePushHere(): Promise<PushState> {
 }
 
 export async function forgetPushOnServer(): Promise<void> {
-  const reg = await registerServiceWorker();
-  const subscription = reg ? await reg.pushManager.getSubscription().catch(() => null) : null;
+  const subscription = await subscriptionHere().catch(() => null);
   if (subscription) await api.unsubscribePush(subscription.endpoint).catch(() => undefined);
 }
 

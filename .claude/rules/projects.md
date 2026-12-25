@@ -24,11 +24,13 @@ docs/decisions.md that explains it.
 
 - Text a person reads says "team"; code, routes, tables and push kinds keep `project` (D-187).
 - Every project member is a member of every channel; there are no private channels (D-024).
+- Never change a chat's `type` or `project_id`, or a direct chat's two members: every device and agent that knew the chat would refuse it (D-312).
+- Take a team's chats only through `channelsOf`: a direct chat or a group is never one, whatever team it names (D-312).
 - A new channel's key is wrapped for exactly the current members, by a member; adding people wraps every channel's current key for them, under the project's row lock (D-025).
 - A stale view answers `409 stale_project` or `409 stale_group`; the page reloads and retries once, and shows a second conflict as an error (D-025, D-039, D-043).
 - The adder wraps its own opened copy of each key; each key links the one it replaced so newcomers read history; their read pointers start at the newest (D-026, D-043).
 - Add at most 20 to a group at once; under the lock the server checks the copies cover exactly those added, the key is current and the adder is a member, for projects too (D-043).
-- A group from before encryption with no key takes members without a key copy; its first message keys it for everyone (D-043).
+- A group from before encryption with no key takes members without a key copy; a member's click keys it for everyone (D-043, D-285).
 - Channel names go through `toChannelName` and `isChannelName` in `shared/types/chat.ts` on both sides; unique per project (D-027, D-065).
 - Only the owner removes people, deletes or hands over; `created_by` names the owner (`ownerId` in the API); a group with no owner is open to any member (D-039, D-045).
 - Only the owner deletes a channel, under the project's lock, and never #general: pages take the project's oldest channel for it, and its key opens the docs (D-081, D-096).

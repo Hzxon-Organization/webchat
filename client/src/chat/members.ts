@@ -1,6 +1,6 @@
 import { api, ApiError } from '../api';
 import { keyring } from '../e2ee/keyring';
-import { actions, store } from '../store';
+import { actions, channelsOf, store } from '../store';
 import { adoptConversation, currentLookup, ensureChatKey, firstChatKey, keyRecipient, meId, reloadAll, syncNow, warnedIds } from './core';
 
 export async function createProject(name: string, memberIds: number[]): Promise<number> {
@@ -9,10 +9,9 @@ export async function createProject(name: string, memberIds: number[]): Promise<
     { id: meId, name: 'You', keys: keyring.myKeys() },
     ...memberIds.map((id) => ({ id, name: state.users[id]?.displayName ?? 'Someone', keys: state.users[id]?.keys ?? null })),
   ];
-  const { input, key } = await firstChatKey(members);
-  const { project, channel } = await api.createProject({ name, memberIds, key: input });
+  const { project, channel } = await api.createProject({ name, memberIds, key: await firstChatKey(members, { type: 'channel', projectId: null }) });
   actions.upsertProject(project);
-  return adoptConversation(channel, { keyId: input.keyId, key });
+  return adoptConversation(channel);
 }
 
 export async function retryIfStale<T>(work: () => Promise<T>): Promise<T> {
@@ -29,14 +28,13 @@ export function createChannel(projectId: number, name: string): Promise<number> 
   return retryIfStale(async () => {
     const project = store.get().projects[projectId];
     if (!project) throw new Error('Team not found.');
-    const { input, key } = await firstChatKey(project.memberIds.map(keyRecipient));
-    return adoptConversation(await api.createChannel(projectId, { name, key: input }), { keyId: input.keyId, key });
+    return adoptConversation(await api.createChannel(projectId, { name, key: await firstChatKey(project.memberIds.map(keyRecipient), { type: 'channel', projectId }) }));
   });
 }
 
 export function addProjectMembers(projectId: number, userIds: number[]): Promise<void> {
   return retryIfStale(async () => {
-    const keyed = Object.values(store.get().conversations).filter((c) => c.projectId === projectId && c.keyId);
+    const keyed = channelsOf(store.get(), projectId).filter((c) => c.keyId);
     await Promise.all(keyed.map((c) => ensureChatKey(c.id)));
     const state = store.get();
     const keysOf = currentLookup();
@@ -45,7 +43,7 @@ export function addProjectMembers(projectId: number, userIds: number[]): Promise
       name: state.users[id]?.displayName ?? 'Someone',
       keys: state.users[id]?.keys ?? null,
     }));
-    const channels = Object.values(state.conversations).filter((c) => c.projectId === projectId);
+    const channels = channelsOf(state, projectId);
     const channelKeys = await Promise.all(
       channels.map(async (c) => ({
         conversationId: c.id,
@@ -68,7 +66,7 @@ export function removeProjectMember(projectId: number, userId: number): Promise<
     if (!project.memberIds.includes(userId)) return;
     const keysOf = currentLookup();
     const staying = project.memberIds.filter((id) => !leavesWith(userId, id)).map(keyRecipient);
-    const channels = Object.values(state.conversations).filter((c) => c.projectId === projectId);
+    const channels = channelsOf(state, projectId);
     const rotated = await Promise.all(
       channels.map(async (c) => ({ conversationId: c.id, ...(await keyring.rotateChatKey(c, keysOf, staying, warnedIds())) })),
     );
@@ -106,7 +104,7 @@ export function removeGroupMember(conversationId: number, userId: number): Promi
       : null;
     await adoptConversation(
       await api.removeGroupMember(conversationId, userId, { key: rotated?.input ?? null }),
-      rotated ? { keyId: rotated.input.keyId, key: rotated.key } : undefined,
+      rotated ? { id: conversationId, keyId: rotated.input.keyId, key: rotated.key } : undefined,
     );
     void syncNow();
   });

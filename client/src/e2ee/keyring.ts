@@ -18,7 +18,7 @@ import {
   type QuotedMessage,
 } from '../../../shared/e2ee';
 import { describeGithubCard, readGithubCard } from '../../../shared/github';
-import { admit, EncryptionUnavailableError, Keyring, MEMBERS_CHANGED, OldKeyCopyError, WRAPPER_CHANGED, type ChatKeyStore, type KeyedConversation, type KeyLookup } from '../../../shared/keyring';
+import { EncryptionUnavailableError, Keyring, MEMBERS_CHANGED, OldKeyCopyError, StrayKeyError, type ChatIdentity, type ChatKeyStore, type KeyedConversation, type KeyLookup, type TakenStore } from '../../../shared/keyring';
 import type {
   ChatKeyInput,
   ConversationDTO,
@@ -29,6 +29,7 @@ import type {
   GithubCardDTO,
   MessageDTO,
   MessageKind,
+  ProjectDTO,
   PromptDTO,
   PublicKeysDTO,
   PullCardDTO,
@@ -70,7 +71,7 @@ export interface ChatMessage extends MessageDTO, Opened {}
 export interface ChatConversation extends Omit<ConversationDTO, 'lastMessage'> {
   lastMessage: ChatMessage | null;
   refused?: boolean;
-  nobodyLeft?: boolean;
+  keyByHand?: boolean;
 }
 
 export interface ChatDoc extends DocDTO {
@@ -80,12 +81,18 @@ export interface ChatDoc extends DocDTO {
   context?: true;
 }
 
-export { admit, EncryptionUnavailableError, OldKeyCopyError, type KeyLookup };
+export { EncryptionUnavailableError, MEMBERS_CHANGED, OldKeyCopyError, type KeyLookup };
 
 const chatKeyStore: ChatKeyStore = {
   get: (conversationId, keyId) => keystore.getChatKey(conversationId, keyId).catch(() => undefined),
   set: (conversationId, keyId, key) => keystore.setChatKey(conversationId, keyId, key).catch(() => undefined),
 };
+const takenBy = (userId: number): TakenStore => ({
+  get: (conversationId) => keystore.getTaken(userId, conversationId),
+  set: (conversationId, taken) => keystore.setTaken(userId, conversationId, taken).catch(() => undefined),
+  getChat: (conversationId) => keystore.getChat(userId, conversationId),
+  setChat: (conversationId, chat) => keystore.setChat(userId, conversationId, chat).catch(() => undefined),
+});
 const saveReplaced = (replaced: Record<number, string[]>) => void keystore.setReplaced(replaced).catch(() => undefined);
 let keys: Keyring | null = null;
 const opened = new Map<number, { content: Opened; signed: string }>();
@@ -127,7 +134,7 @@ function checkRecipients(members: Array<{ id: number; name: string; keys: Public
   if (missing.length) {
     throw new EncryptionUnavailableError(`${missing.join(', ')} must sign in again to turn on encryption.`);
   }
-  const suspicious = members.filter((m) => changed.has(m.id)).map((m) => m.name);
+  const suspicious = members.filter((m) => !Number.isInteger(m.id) || changed.has(m.id)).map((m) => m.name);
   if (suspicious.length) {
     throw new EncryptionUnavailableError(`Check ${suspicious.join(', ')}'s security code first.`);
   }
@@ -144,7 +151,7 @@ export const keyring = {
     if (!stored || stored.userId !== userId) return false;
     if (keys?.self.id !== userId) {
       const replaced = (await keystore.getReplaced()) ?? {};
-      keys = new Keyring({ id: userId, identity: stored.identity }, replaced, saveReplaced, chatKeyStore);
+      keys = new Keyring({ id: userId, identity: stored.identity }, replaced, saveReplaced, takenBy(userId), chatKeyStore);
     }
     return true;
   },
@@ -153,7 +160,7 @@ export const keyring = {
     const identity = await importIdentity(secrets);
     await keystore.clearKeys();
     await keystore.setIdentity({ userId, identity });
-    keys = new Keyring({ id: userId, identity }, (await keystore.getReplaced()) ?? {}, saveReplaced, chatKeyStore);
+    keys = new Keyring({ id: userId, identity }, (await keystore.getReplaced()) ?? {}, saveReplaced, takenBy(userId), chatKeyStore);
     pins = null;
     verified = null;
     lastMembers = null;
@@ -204,16 +211,21 @@ export const keyring = {
     return ids;
   },
 
-  async noteMembers(list: ReturnType<typeof admit>) {
-    lastMembers ??= (await keystore.getMembers()) ?? {};
+  async noteMembers(conversations: ConversationDTO[], projects: ProjectDTO[], keysOf: KeyLookup) {
+    const ring = keys!;
+    lastMembers ??= (await keystore.getGroupMembers()) ?? {};
     const known = lastMembers;
-    const noted = list.map((c) => {
+    const list = await ring.admit(conversations.map((c) => ({ ...c, refused: c.type === 'direct' && c.id in known })), projects);
+    const problems = await Promise.all(list.map((c) => ring.take(c, keysOf)));
+    const noted = list.map((c, i) => {
+      if (c.type === 'direct' || c.refused) return c;
       const listed = c.members.map((m) => m.userId);
       const left = known[c.id]?.some((id) => !listed.includes(id));
-      if (!c.needsNewKey) known[c.id] = listed;
-      return { ...c, nobodyLeft: c.needsNewKey && !c.refused && !left };
+      known[c.id] = c.needsNewKey ? (known[c.id] ?? []) : listed;
+      const problem = problems[i];
+      return { ...c, keyByHand: !c.keyId || problem instanceof StrayKeyError || (c.needsNewKey ? !left : problem instanceof OldKeyCopyError) };
     });
-    keystore.setMembers(known).catch(() => undefined);
+    keystore.setGroupMembers(known).catch(() => undefined);
     return noted;
   },
 
@@ -236,7 +248,7 @@ export const keyring = {
   },
 
   async shareChatKey(
-    conversation: Pick<KeyedConversation, 'id' | 'keyId' | 'myKey' | 'members' | 'refused'>,
+    conversation: KeyedConversation,
     keysOf: KeyLookup,
     recipients: Array<{ id: number; name: string; keys: PublicKeysDTO | null }>,
     changed: Set<number>,
@@ -244,16 +256,11 @@ export const keyring = {
     if (conversation.refused) throw new EncryptionUnavailableError(MEMBERS_CHANGED);
     checkRecipients(recipients, changed);
     const { id, keyId, myKey } = conversation;
-    const wrapperKeys = myKey ? keysOf(myKey.wrappedBy) : null;
-    if (!keyId || !myKey || !wrapperKeys || !conversation.members.some((m) => m.userId === myKey.wrappedBy)) {
+    if (!(await keys!.sealingKey(conversation, keysOf))) {
       throw new EncryptionUnavailableError('This device cannot open one of the channel keys. Reload the page.');
     }
-    if (keys!.unchecked(myKey.wrappedBy)) {
-      throw new EncryptionUnavailableError(WRAPPER_CHANGED);
-    }
-    const { raw, namesChat } = await openChatKeyBytes(myKey, keys!.self, { id: myKey.wrappedBy, dh: wrapperKeys.dh }, keyId, id);
-    if (!namesChat) throw new OldKeyCopyError();
-    return Promise.all(recipients.map(async (r) => ({ userId: r.id, ...(await wrapChatKey(raw, keys!.self, { id: r.id, dh: r.keys!.dh }, keyId, id)) })));
+    const { raw } = await openChatKeyBytes(myKey!, keys!.self, { id: myKey!.wrappedBy, dh: keysOf(myKey!.wrappedBy)!.dh }, keyId!, id);
+    return Promise.all(recipients.map(async (r) => ({ userId: r.id, ...(await wrapChatKey(raw, keys!.self, { id: r.id, dh: r.keys!.dh }, keyId!, id)) })));
   },
 
   async rotateChatKey(
@@ -272,6 +279,10 @@ export const keyring = {
   },
 
   remember: (conversationId: number, keyId: string, key: CryptoKey) => keys!.remember(conversationId, keyId, key),
+
+  isAsFirstSeen: (chat: ChatIdentity) => keys!.isAsFirstSeen(chat),
+
+  knows: async (conversationId: number) => !!((await keystore.getTaken(keys!.self.id, conversationId)) ?? (await keystore.getChat(keys!.self.id, conversationId))),
 
   async seal(
     chatKey: CryptoKey,

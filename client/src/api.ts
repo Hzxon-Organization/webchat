@@ -1,5 +1,4 @@
 import type {
-  AccountKeysInput,
   AddGroupMembersInput,
   AddProjectMembersInput,
   ApprovePairingInput,
@@ -23,6 +22,7 @@ import type {
   OpenPullInput,
   PullDetailsDTO,
   PullPageDTO,
+  ReviewPullInput,
   LoginResponse,
   MessageDTO,
   PairingDTO,
@@ -77,6 +77,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
       credentials: 'same-origin',
+      // A browser answers a tab it restores or goes back to from its cache, however old the answer is.
+      cache: 'no-store',
       signal: abort.signal,
     });
   } catch {
@@ -114,12 +116,9 @@ export const api = {
   config: () => request<ConfigDTO>('GET', '/config'),
   register: (input: RegisterInput) => request<UserDTO>('POST', '/auth/register', input),
   login: (username: string, authKey: string) => request<LoginResponse>('POST', '/auth/login', { username, authKey }),
-  upgrade: (username: string, password: string, authKey: string) =>
-    request<LoginResponse>('POST', '/auth/upgrade', { username, password, authKey }),
   logout: () => request<void>('POST', '/auth/logout'),
   deleteAccount: () => request<void>('DELETE', '/auth/account'),
   keysBackup: (authKey: string) => request<LoginResponse>('POST', '/keys/backup', { authKey }),
-  putKeys: (authKey: string, keys: AccountKeysInput) => request<UserDTO>('PUT', '/keys', { authKey, keys }),
   bootstrapEarly: () => {
     early = bootstrap();
     early.catch(() => undefined);
@@ -203,6 +202,7 @@ export const api = {
   openPull: (input: OpenPullInput) => request<{ url: string }>('POST', '/github/pulls', input),
   finishedPulls: (repo: string, after: string) => request<PullPageDTO>('GET', `/github/pulls/${repo}?after=${encodeURIComponent(after)}`),
   githubPull: (repo: string, number: number) => request<PullDetailsDTO>('GET', `/github/pulls/${repo}/${number}`),
+  reviewPull: (repo: string, number: number, input: ReviewPullInput) => request<void>('POST', `/github/pulls/${repo}/${number}/review`, input),
   mergePull: (id: string, input: MergePullInput) => request<void>('POST', '/github/merge', { id, ...input }),
   landPull: (repo: string, number: number, method: MergeMethod, head: string) => request<void>('POST', `/github/pulls/${repo}/${number}/land`, { method, head }),
   leaveLine: (repo: string, number: number) => request<void>('DELETE', `/github/pulls/${repo}/${number}/land`),

@@ -33,10 +33,15 @@ export class Runs {
     private readonly runner: Runner,
     private readonly refuse: (run: RunRequest) => Promise<string | undefined> = async () => undefined,
     private readonly onFail: (taken: TakenRequest, note: string) => Promise<void> = async () => undefined,
+    private readonly onChange: () => void = () => undefined,
   ) {}
 
   get running() {
     return [...this.current.values()].map((c) => c.run);
+  }
+
+  get active() {
+    return [...this.current.values()].map((c) => c.message);
   }
 
   async recover() {
@@ -99,6 +104,7 @@ export class Runs {
     const stop = new AbortController();
     const card = cardOf(run);
     this.current.set(card, { run, message: taken.message, stop });
+    this.onChange();
     try {
       await this.client.saveRunning([...this.client.running, taken]);
       await this.done(taken, await work(stop.signal));
@@ -106,6 +112,7 @@ export class Runs {
       await this.fail(taken, messageOf(error));
     } finally {
       this.current.delete(card);
+      this.onChange();
     }
     await this.client.saveRunning(this.client.running.filter((t) => t.message !== taken.message));
   }

@@ -50,6 +50,7 @@ export interface State {
   githubOpen: number | null;
   githubPull: PullRef | null;
   reposFor: number | null;
+  reposLeftOut: boolean;
   docs: Record<string, ChatDoc>;
   docOpen: string | null;
   boardOpen: number | null;
@@ -89,6 +90,7 @@ const initialState: State = {
   githubOpen: null,
   githubPull: null,
   reposFor: null,
+  reposLeftOut: false,
   docs: {},
   docOpen: null,
   boardOpen: null,
@@ -302,8 +304,7 @@ export const actions = {
     editChats((s) => {
       const projects = { ...s.projects };
       delete projects[projectId];
-      const channels = Object.values(s.conversations).filter((c) => c.projectId === projectId);
-      return { ...withoutChats(s, new Set(channels.map((c) => c.id))), projects };
+      return { ...withoutChats(s, new Set(channelsOf(s, projectId).map((c) => c.id))), projects };
     }),
 
   dropConversation: (conversationId: number) => editChats((s) => withoutChats(s, new Set([conversationId]))),
@@ -458,7 +459,7 @@ export const actions = {
 
   closePanes: () => store.set((s) => show(s, {})),
 
-  setReposFor: (reposFor: number | null) => store.set((s) => ({ ...s, reposFor })),
+  setReposFor: (reposFor: number | null, reposLeftOut = state.reposLeftOut) => store.set((s) => ({ ...s, reposFor, reposLeftOut })),
 
   setTab: (tab: SidebarTab) => store.set((s) => (s.tab === tab ? s : { ...s, tab })),
 
@@ -492,10 +493,10 @@ export function rememberedProject() {
   }
 }
 
+export const channelsOf = (state: State, projectId: number) => Object.values(state.conversations).filter((c) => c.type === 'channel' && c.projectId === projectId);
+
 export function generalOf(state: State, projectId: number): ChatConversation | undefined {
-  return Object.values(state.conversations)
-    .filter((c) => c.projectId === projectId)
-    .sort((a, b) => a.id - b.id)[0];
+  return channelsOf(state, projectId).sort((a, b) => a.id - b.id)[0];
 }
 
 export function reloadPath(state: State): string {

@@ -29,7 +29,7 @@ import {
 } from '../shared/e2ee.ts';
 import { cardSections } from '../shared/board.ts';
 import { libraryOf, oldestDoc, unpack, type ContextEntry } from '../shared/context.ts';
-import { admit, Keyring } from '../shared/keyring.ts';
+import { Keyring, type Taken } from '../shared/keyring.ts';
 import {
   fileTypeOf,
   PAIRING_TTL_MS,
@@ -63,6 +63,8 @@ export interface AccountFile {
   cookie: string;
   pins: Record<number, string>;
   replaced?: Record<number, string[]>;
+  taken?: Record<number, Taken>;
+  chats?: Record<number, string>;
   trusted?: Record<number, number>;
   cursor: number;
   owner: number | null;
@@ -139,9 +141,21 @@ export class AgentClient {
     this.api = new Api(file.server, file.cookie);
     this.id = file.userId;
     this.identity = identity;
-    this.keys = new Keyring({ id: file.userId, identity }, file.replaced ?? {}, (replaced) => {
+    const saveReplaced = (replaced: Record<number, string[]>) => {
       this.file.replaced = replaced;
       this.save().catch(() => undefined);
+    };
+    this.keys = new Keyring({ id: file.userId, identity, owner: file.owner }, file.replaced ?? {}, saveReplaced, {
+      get: async (conversationId) => this.file.taken?.[conversationId],
+      set: async (conversationId, taken) => {
+        (this.file.taken ??= {})[conversationId] = taken;
+        this.save().catch(() => undefined);
+      },
+      getChat: async (conversationId) => this.file.chats?.[conversationId],
+      setChat: async (conversationId, chat) => {
+        (this.file.chats ??= {})[conversationId] = chat;
+        this.save().catch(() => undefined);
+      },
     });
     this.floor = file.cursor;
   }
@@ -280,11 +294,13 @@ export class AgentClient {
       this.file.cursor = answer.cursor;
       this.stamp = answer.stamp;
       if (!answer.changed) break;
+      const conversations = await this.keys.admit(answer.conversations, answer.projects);
       this.users = new Map(answer.users.map((u) => [u.id, u]));
       this.projects = answer.projects;
-      this.conversations = new Map(admit(answer.conversations, answer.projects).map((c) => [c.id, c]));
+      this.conversations = new Map(conversations.map((c) => [c.id, c]));
       this.docs = answer.docs;
       dirty = (await this.keys.checkPins(answer.users, this.file.pins)) || dirty;
+      await Promise.all([...this.conversations.values()].map((c) => this.keys.take(c, this.keysOf)));
       fresh.push(...answer.messages);
       if (!answer.more) break;
     }

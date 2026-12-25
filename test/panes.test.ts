@@ -17,7 +17,12 @@ const sessionSteps = '../client/src/components/SessionSteps.tsx';
 const agentThread = '../client/src/components/AgentThread.tsx';
 const chatView = '../client/src/components/ChatView.tsx';
 const imageLightbox = '../client/src/ui/ImageLightbox.tsx';
+const appearanceModule = '../client/src/appearance.ts';
+const settingsDialog = '../client/src/components/SettingsDialog.tsx';
+const pullDetails = '../client/src/components/PullDetails.tsx';
 const lazilyModule = '../client/src/lazily.tsx';
+const githubModule = '../client/src/github.ts';
+const projectDialogs = '../client/src/components/ProjectDialogs.tsx';
 const preactModule = '../client/src/preact.ts';
 const { store } = await import(clientStore);
 const { AgentAsks, QuestionForm } = await import(agentAsks);
@@ -27,10 +32,15 @@ import { commandName } from '../shared/command.ts';
 const { modelName, offered, effortsOf, ModelPicker, visibleModels } = await import(harnessPicker);
 const { noSeat, seatsOf } = await import(agentBrief);
 const { SessionSteps } = await import(sessionSteps);
+const { ReviewBox } = await import(pullDetails);
 const { Box } = await import(agentThread);
 const { FileBubble } = await import(chatView);
 const { ImageLightbox, zoomStep } = await import(imageLightbox);
+const { appearance, OPTIONS, setAppearance } = await import(appearanceModule);
+const { SettingsDialog } = await import(settingsDialog);
 const { lazily } = await import(lazilyModule);
+const { startGithub } = await import(githubModule);
+const { LinkHelp } = await import(projectDialogs);
 await import(preactModule);
 
 const ME = 1;
@@ -88,6 +98,20 @@ test('the form for an agent\'s questions shows one at a time, with Next until th
 test("an agent's message box shows its placeholder without an Enter to send hint", () => {
   const box = (canSend: boolean) => /placeholder="([^"]*)"/.exec(renderToStaticMarkup(React.createElement(Box, { name: 'b', placeholder: 'Answer above', canSend, onSend: async () => undefined })))?.[1];
   assert.deepEqual([box(true), box(false)], ['Answer above', 'Answer above']);
+});
+
+test('back from GitHub, the repositories dialog says why one cannot be linked, or to install the app (K-178)', (t) => {
+  t.mock.method(globalThis, 'fetch', () => new Promise(() => {}));
+  const back = (result: string) => {
+    Object.assign(globalThis, { location: { search: `?github=${result}&project=7` }, history: { replaceState: () => {} } });
+    store.set((s: object) => ({ ...s, projects: { 7: { id: 7 } }, reposFor: null }));
+    startGithub(() => false)();
+    const { reposFor, reposLeftOut } = store.get();
+    assert.equal(reposFor, 7, 'the dialog opens');
+    return renderToStaticMarkup(React.createElement(LinkHelp, { leftOut: reposLeftOut }));
+  };
+  assert.match(back('repos-left-out'), /app is installed on a repository that you cannot link.*admin or maintainer.*Ask for that role, or make someone who has it the owner/);
+  assert.match(back('repos'), /First install the WebChat app/);
 });
 
 describe("The places' dots in client/src/components/Sidebar.tsx", () => {
@@ -302,5 +326,101 @@ describe('Full-screen photo lightbox in client/src/ui/ImageLightbox.tsx', () => 
     const expired = renderToStaticMarkup(React.createElement(FileBubble, { file: photo, sentAt: Date.now() - 8 * 86_400_000 }));
     assert.doesNotMatch(expired, /<button\b/);
     assert.match(expired, /No longer on the server/);
+  });
+});
+
+describe('Agent text size in client/src/appearance.ts and SettingsDialog.tsx (R-7)', () => {
+  test('agentSize defaults to default, sets --agent-size in px, and clears on reset', () => {
+    assert.deepEqual(OPTIONS.agentSize, ['default', '12', '13', '14', '15', '16', '17', '18']);
+    const props = new Map<string, string>();
+    const root = (globalThis as unknown as { document: { documentElement: { dataset: Record<string, string>; style: { setProperty: (k: string, v: string) => void; removeProperty: (k: string) => string } } } }).document.documentElement;
+    const prevStyle = root.style;
+    root.style = {
+      setProperty: (k: string, v: string) => void props.set(k, v),
+      removeProperty: (k: string) => (props.delete(k), ''),
+    };
+    try {
+      setAppearance('agentSize', 'default');
+      assert.equal(appearance().agentSize, 'default');
+      assert.equal(props.has('--agent-size'), false);
+      const htmlDefault = renderToStaticMarkup(React.createElement(SettingsDialog, { section: 'appearance', onClose: () => {} }));
+      assert.match(htmlDefault, /Agent text size/);
+      assert.doesNotMatch(htmlDefault, /Reset agent text size/);
+
+      setAppearance('agentSize', '18');
+      assert.equal(appearance().agentSize, '18');
+      assert.equal(props.get('--agent-size'), '18px');
+      assert.equal(root.dataset.agentSize, '18');
+      const htmlSized = renderToStaticMarkup(React.createElement(SettingsDialog, { section: 'appearance', onClose: () => {} }));
+      assert.match(htmlSized, /Reset agent text size/);
+
+      setAppearance('agentSize', 'default');
+      assert.equal(appearance().agentSize, 'default');
+      assert.equal(props.has('--agent-size'), false);
+    } finally {
+      root.style = prevStyle;
+    }
+  });
+});
+
+describe('Pull request review form in client/src/components/PullDetails.tsx (R-37)', () => {
+  const details = {
+    id: 'PR_21',
+    repo: 'acme/app',
+    number: 21,
+    title: 'Fix range end times',
+    url: 'https://github.com/acme/app/pull/21',
+    state: 'open' as const,
+    draft: false,
+    author: 'alice',
+    base: 'main',
+    branch: 'fix/ranges',
+    body: '',
+    createdAt: Date.now(),
+    additions: 10,
+    deletions: 2,
+    conflicts: false,
+    review: null,
+    checks: [],
+    reviews: [],
+    requested: [],
+    comments: { total: 0, list: [] },
+    files: { total: 0, list: [] },
+    methods: ['squash' as const],
+    autoMerge: false,
+    autoMergeBy: null,
+    mergeable: true,
+    head: 'c'.repeat(40),
+    fork: false,
+    behind: 0,
+    queue: false,
+    line: null,
+  };
+  const noop = () => undefined;
+
+  test('offers Approve, Comment and Request changes on a teammate’s pull request', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(ReviewBox, { details, own: false, body: '', onBodyChange: noop, onCancel: noop, onReload: noop, onDone: noop }),
+    );
+    assert.match(html, /Approve/);
+    assert.match(html, /Comment/);
+    assert.match(html, /Request changes/);
+    assert.match(html, /Submit review/);
+  });
+
+  test('offers only Comment on the viewer’s own pull request and disables submit until text is written', () => {
+    const empty = renderToStaticMarkup(
+      React.createElement(ReviewBox, { details: { ...details, author: 'octo' }, own: true, body: '', onBodyChange: noop, onCancel: noop, onReload: noop, onDone: noop }),
+    );
+    assert.doesNotMatch(empty, /Approve/);
+    assert.doesNotMatch(empty, /Request changes/);
+    assert.match(empty, /You can only comment on your own pull request/);
+    assert.match(empty, /<button type="submit"[^>]*disabled[^>]*>Comment<\/button>/);
+
+    const filled = renderToStaticMarkup(
+      React.createElement(ReviewBox, { details: { ...details, author: 'octo' }, own: true, body: 'Ready for another look.', onBodyChange: noop, onCancel: noop, onReload: noop, onDone: noop }),
+    );
+    assert.match(filled, /<button type="submit"[^>]*>Comment<\/button>/);
+    assert.doesNotMatch(filled, /<button type="submit"[^>]*disabled/);
   });
 });

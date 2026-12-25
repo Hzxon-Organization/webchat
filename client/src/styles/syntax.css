@@ -1,0 +1,80 @@
+.hljs-comment,
+.hljs-quote,
+.hljs-doctag,
+.hljs-meta {
+  color: var(--syn-comment);
+}
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-template-tag,
+.hljs-type {
+  color: var(--syn-keyword);
+}
+
+.hljs-string,
+.hljs-regexp,
+.hljs-addition,
+.hljs-attribute,
+.hljs-meta .hljs-string {
+  color: var(--syn-string);
+}
+
+.hljs-number,
+.hljs-literal,
+.hljs-attr,
+.hljs-variable.constant_,
+.hljs-template-variable {
+  color: var(--syn-number);
+}
+
+.hljs-title,
+.hljs-section,
+.hljs-selector-id {
+  color: var(--syn-title);
+}
+
+.hljs-built_in,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-link,
+.hljs-selector-class {
+  color: var(--syn-builtin);
+}
+
+.hljs-name,
+.hljs-tag,
+.hljs-deletion,
+.hljs-subst,
+.hljs-variable {
+  color: var(--syn-tag);
+}
+
+.hljs-emphasis {
+  font-style: italic;
+}
+
+.hljs-strong {
+  font-weight: 600;
+}
+
+.math-block {
+  display: block;
+  margin: 8px 0;
+  padding: 4px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  text-align: center;
+  white-space: normal;
+}
+
+.math-inline {
+  max-width: 100%;
+  overflow-x: auto;
+  white-space: normal;
+}
+
+.math-block math,
+.math-inline math {
+  font-size: 1.05em;
+}
