@@ -523,6 +523,20 @@ Scope: start no sound while the audio cannot play it, or drop what waited.
 Done when an urgent message that rang unheard after a reload gives one ring at the first click, no
 louder than any other.
 
+### K-273: `PGSSLMODE` in the environment overrides `sslmode=disable`
+
+Status: Idea. Found on 2026-12-26 while fixing K-223 in #814, on a local Postgres that has TLS on.
+
+Why: for a plain connection `connectPostgres` in `server/sql.ts` passes `ssl: undefined`, and
+node-postgres then reads `PGSSLMODE`. With `PGSSLMODE=no-verify`, both `?sslmode=disable` and a
+localhost address without `sslmode` used TLS. With `PGSSLMODE=require`, both were refused with
+`DEPTH_ZERO_SELF_SIGNED_CERT`. D-279 says that they stay plain. It can only add TLS, never remove it.
+`deploy/setup.sh` does not set the variable.
+
+Scope: `connectPostgres`.
+
+Done when a test shows that a plain connection stays plain with `PGSSLMODE` set.
+
 ## Open questions
 
 ### Q-2: One community per deployment?
