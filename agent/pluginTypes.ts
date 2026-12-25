@@ -23,7 +23,7 @@ export interface PluginOptions {
   bench?: Bench;
   runner?: { up(): Promise<AbortSignal> };
   find?: () => Promise<Harness[]>;
-  pages?: { readonly paged: boolean; message(message: MessageDTO): void; live(live: LiveDTO): void; account(id: number): void };
+  pages?: { readonly paged: boolean; message(message: MessageDTO): void; live(live: LiveDTO): void; account(id: number): void; busy(on: boolean): void };
 }
 
 export interface Place {

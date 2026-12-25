@@ -81,10 +81,19 @@ export class Conversations {
     private readonly drop: (scratch: string) => Promise<void> = (scratch) => fs.rm(scratch, { recursive: true, force: true }),
     private readonly talks: (owner: boolean) => Promise<boolean> = async () => false,
     private readonly full: () => boolean = () => false,
+    private readonly onChange: () => void = () => undefined,
   ) {}
 
   get busy() {
     return this.talking > 0 || [...this.turns.values()].some((t) => t.stops.size > 0);
+  }
+
+  get activeRoots() {
+    return [...this.turns.entries()].filter(([, t]) => t.stops.size > 0).map(([root]) => root);
+  }
+
+  get isTalking() {
+    return this.talking > 0;
   }
 
   async load() {
@@ -165,6 +174,7 @@ export class Conversations {
     this.turns.set(conversation.root, turns);
     const stop = new AbortController();
     turns.stops.add(stop);
+    this.onChange();
     const sent: Promise<void> = turns.chain.then(async () => {
       let words = conversation.answered || input === conversation.prompt ? input : `${conversation.prompt}\n\n${input}`;
       try {
@@ -196,6 +206,7 @@ export class Conversations {
         await this.say(conversation, 'failed', stop.signal.aborted ? `I stopped, as you asked.${conversation.tasks ? ' What runs in the background goes on. Press Stop again to end it.' : ''}` : mention ? 'I could not answer this time.' : `I could not answer. ${messageOf(error)}`).catch(() => undefined);
       } finally {
         turns.stops.delete(stop);
+        this.onChange();
         conversation.working = false;
         conversation.last = Date.now();
         await this.save();
@@ -238,6 +249,7 @@ export class Conversations {
       'your owner but what the chat shows.',
     ].join('\n');
     this.talking++;
+    this.onChange();
     try {
       const input = await this.inChat(conversation, message.id, header, owner ? fence('What your owner asks', [message.content!.text], [OWNER, "OWNER'S WORDS"]) : fence(`What ${name} asks`, [message.content!.text]), true);
       const { reply } = await this.answer({ conversation, input, resume: false, signal: new AbortController().signal, talk: true });
@@ -246,6 +258,7 @@ export class Conversations {
       await this.say(conversation, 'failed', 'I could not answer this time.').catch(() => undefined);
     } finally {
       this.talking--;
+      this.onChange();
     }
   }
 

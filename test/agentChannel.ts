@@ -7,8 +7,8 @@ import type { Harness } from '../agent/harness.ts';
 import { Plugin } from '../agent/plugin.ts';
 import { Room } from '../agent/room.ts';
 import { Channel } from '../desktop/channel.ts';
-import { newPairingCode, readLive, readMessage } from '../shared/e2ee.ts';
-import type { CreateProjectResponse, MessageDTO } from '../shared/types.ts';
+import { newPairingCode, permitHash, readLive, readMessage } from '../shared/e2ee.ts';
+import type { CreateProjectResponse, MessageDTO, PermitDTO } from '../shared/types.ts';
 import { approve, KDF_ROUNDS, newChatKey, PASSWORD, waitFor, type World } from './agentHelpers.ts';
 
 export default function channelTests(w: World) {
@@ -118,6 +118,79 @@ export default function channelTests(w: World) {
     } finally {
       channel.close();
       await waitFor('the turn ends', async () => (await plugin.working()).length === 0);
+      await plugin.goToSleep();
+      await serving;
+      room.close();
+    }
+  });
+
+  test('the agent tells the desktop channel when it is busy, drops busy while waiting on the owner for a permission, and keeps updater working() intact (R-41, D-289)', { timeout: 60_000 }, async () => {
+    const owner = await AgentClient.signUp(path.join(w.home, 'r41-owner.json'), { server: w.baseUrl, username: 'r41owner', password: PASSWORD, kdfIterations: KDF_ROUNDS }, 'R41 Owner', 'friends-only');
+    const dataDir = path.join(w.home, 'r41-awake', 'laptop');
+    let finishTurn!: () => void;
+    const hold = new Promise<void>((resolve) => (finishTurn = resolve));
+    const fake = {
+      name: 'Fake',
+      asks: true,
+      refusal: async () => undefined,
+      offers: () => ({ knobs: [] }),
+      found: async () => ({ path: '/fake' }),
+      apply: async () => undefined,
+      async turn(t) {
+        const reply = await t.ask!({ tool: 'Bash', kind: 'execute', paths: [], detail: 'echo hi' });
+        await hold;
+        return { reply: reply.allow ? 'Allowed.' : 'Denied.' };
+      },
+    } as Harness;
+    const room = new Room({ version: '1' });
+    const file = path.join(w.home, 'r41-awake.sock');
+    const code = newPairingCode();
+    const plugin = new Plugin({ harnesses: [fake], cloneRoot: path.join(w.home, 'WebChat'), dataDir, code: `${w.baseUrl}#${code}`, pages: room });
+    await room.listen(file, plugin);
+    const starting = plugin.start();
+    const agent = await approve(owner, code, 'AwakeAgent');
+    assert.equal(await starting, true);
+    await owner.sync();
+    const direct = (await owner.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(owner, [owner.id, agent.id]) })).id;
+    await owner.sync();
+    const client = plugin.client!;
+    (client as unknown as { listen: () => Promise<void> }).listen = async () => undefined;
+    const serving = plugin.loop().catch(() => undefined);
+
+    const busyStates: boolean[] = [];
+    const channel = new Channel({
+      socket: () => file,
+      heard: (method, params) => {
+        if (method === 'busy') busyStates.push((params as { busy?: unknown } | undefined)?.busy === true);
+      },
+      retryMs: 50,
+    });
+    channel.open();
+    try {
+      await waitFor('page connects', () => room.paged);
+      const sent = await owner.send(direct, { text: 'Run echo hi', prompt: { kind: 'prompt', sentAt: Date.now(), asks: true } });
+      channel.deliver(sent);
+
+      await waitFor('agent becomes busy then pauses while waiting on permission', () => busyStates.length >= 2 && busyStates[0] === true && busyStates[1] === false);
+      assert.ok((await plugin.working()).length > 0, 'updater busy still counts a turn waiting on permission');
+
+      const messages = await owner.sync();
+      const question = messages.find((m) => m.content?.permit?.kind === 'question');
+      assert.ok(question && question.clientId, 'permission question was sent');
+      const permit = question.content!.permit as Extract<PermitDTO, { kind: 'question' }>;
+      const answer = await owner.send(direct, {
+        text: 'Allowed',
+        permit: { kind: 'answer', to: question.clientId, decision: 'once', seen: await permitHash(permit), sentAt: Date.now() },
+      });
+      channel.deliver(answer);
+
+      await waitFor('agent becomes busy again after owner answers', () => busyStates.length >= 3 && busyStates[2] === true);
+      finishTurn();
+      await waitFor('agent clears busy when turn ends', () => busyStates.length >= 4 && busyStates[3] === false);
+    } finally {
+      finishTurn();
+      channel.close();
+      await waitFor('turn ends', async () => (await plugin.working()).length === 0);
       await plugin.goToSleep();
       await serving;
       room.close();

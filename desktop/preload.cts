@@ -17,5 +17,7 @@ if (location.origin === origin) {
     onLeave: (listener: () => void) => electron.ipcRenderer.on('webchat:leave', () => listener()),
     mayGo: () => electron.ipcRenderer.send('webchat:mayGo'),
     keep: (state: string) => void electron.ipcRenderer.sendSync('webchat:keep', state),
+    getKeepAwake: () => electron.ipcRenderer.invoke('webchat:getKeepAwake'),
+    setKeepAwake: (on: boolean) => electron.ipcRenderer.invoke('webchat:setKeepAwake', on),
   });
 }
