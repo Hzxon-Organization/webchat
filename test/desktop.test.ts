@@ -162,15 +162,14 @@ test('the agent’s socket is a file in its folder; on Windows a pipe it names a
   }
 });
 
-test('a packaged app runs its agent’s script on its own Electron, on macOS the helper, which has no Dock icon, and on Windows the agent’s own program (D-224)', () => {
+test('a packaged app runs its agent’s script on its own Electron, on macOS the helper, which has no Dock icon (D-224)', () => {
   const contents = '/Users/ann/Applications/WebChat.app/Contents';
   assert.deepEqual(packagedAgent(`${contents}/MacOS/WebChat`, `${contents}/Resources`, 'darwin'), {
     argv: [`${contents}/Frameworks/WebChat Helper.app/Contents/MacOS/WebChat Helper`, `${contents}/Resources/webchat-agent.mjs`, 'desktop'],
     env: { ELECTRON_RUN_AS_NODE: '1' },
   });
   assert.deepEqual(packagedAgent('/opt/WebChat/webchat-desktop', '/opt/WebChat/resources', 'linux').argv, ['/opt/WebChat/webchat-desktop', '/opt/WebChat/resources/webchat-agent.mjs', 'desktop']);
-  // As Electron it would have no console, so Windows would open one for each program it starts (K-151).
-  assert.deepEqual(packagedAgent('C:/WebChat/WebChat.exe', 'C:/WebChat/resources', 'win32'), { argv: [path.join('C:/WebChat/resources', 'webchat-agent.exe'), 'desktop'] });
+  assert.deepEqual(packagedAgent('C:/WebChat/WebChat.exe', 'C:/WebChat/resources', 'win32').argv, ['C:/WebChat/WebChat.exe', path.join('C:/WebChat/resources', 'webchat-agent.mjs'), 'desktop']);
 });
 
 test('on Linux the app keeps the person’s own environment, without the folders and names an AppImage gives it (K-291)', () => {
