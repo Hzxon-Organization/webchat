@@ -4289,3 +4289,16 @@ or out since #797; the server sees at sign-in which account a browser used last;
 network shares a limit, as one IPv4 address does.
 Instead of: a shorter window, which steady guessing keeps full; a few more tries per network, which
 removes the cap; or keeping each account's networks, which tells the server more.
+
+### D-307: A failed first connection names the setting, never its value
+
+Status: Accepted 2026-12-25 in #798, for K-237.
+
+`connect` in `server/app.ts` runs one query before anything else. When reading `DATABASE_URL` or that
+query fails, the server stops with a message that names the setting, a code such as `ENOTFOUND` or
+`28P01`, and the characters to escape in a password. It repeats nothing of the address, and neither
+does the warning of D-279. Why: a password with an unescaped `/`, `?` or `#` can still parse, and part
+of it is then the host, the port or the database, which errors of Node and Postgres repeat. No check
+of the address can tell. After that query those parts are right, so later errors stay whole. Cost: the
+operator looks up the host and the code's meaning.
+Instead of: refusing an address with an `@` after the host, which some working addresses have.
