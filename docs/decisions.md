@@ -4472,7 +4472,7 @@ Instead of: xz on the old runtime, 99 MB, whose window shows after 36 s.
 
 ### D-334: On Linux the app and its agent keep no folder of the AppImage's mount
 
-Status: Accepted 2026-12-26 in #827. Fixes K-291. It adds to D-224 and D-327.
+Status: Accepted 2026-12-26 in #828. Fixes K-291. It adds to D-224 and D-327.
 
 An AppImage runs from a temporary folder, and its launcher puts parts of that folder on the app's
 `PATH`, `LD_LIBRARY_PATH`, `XDG_DATA_DIRS` and `GSETTINGS_SCHEMA_DIR`. As it starts, the app takes
