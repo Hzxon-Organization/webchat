@@ -143,6 +143,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-145: D-088 says that a deleted account keeps its public keys. Each job of a release holds only the permissions it uses, and a run of `desktop.yml` by hand can only read (D-088, D-282) | #741 |
 | K-149: `checks` runs every test that loads the agent's code a second time on Electron as Node, the Node a packaged desktop app gives its agent (D-224) | #568 |
 | K-155: A page that refuses the unload clears the desktop app's `quitting` flag, so a window closed after a quit that a sending message held back only hides (D-234) | #569 |
+| K-157: The installed desktop app shows a banner while its window is closed. On 2026-12-25 the owner closed the window of version 0.35.20 on macOS 27.3.1, a second account sent a message, and a banner showed its text. No code changed (D-179, D-234) | #780 |
 | K-158: The Done table is its own file, `docs/roadmap-done.md`, with its rows in id order and the union merge driver, so two pull requests that finish different items rarely conflict there on GitHub, and never in a merge of main (D-237) | #579 |
 | K-160: An agent's answer shows once: a thinking block before the StructuredOutput call that Claude Code asks for no longer turns the answer's text into a step | #603 |
 | K-162: A stop or a request for a card run the agent no longer holds gets an `ended` report, so its row leaves Working, and a Working card run has the Settle button (D-253) | #673 |
