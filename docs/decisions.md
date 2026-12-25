@@ -4330,7 +4330,7 @@ Instead of: refusing an address with an `@` after the host, which some working a
 
 ### D-308: Code and formulas draw a bounded part in each task
 
-Status: Accepted 2026-12-26 in #803. Fixes K-239. It adds to D-278 and D-302.
+Status: Accepted 2026-12-26 in #806. Fixes K-239. It adds to D-278 and D-302.
 
 Code weighs its length, or the squares of its runs divided by 625 when that is more. A run is text
 without punctuation, or one mark repeated; `$`, `_`, `-` and `\` count as text. Code stays plain past a
@@ -4343,7 +4343,6 @@ Each limit is a size, so every reader sees the same. Cost: code past a limit los
 tables of data did among 5,000 real files, and the last blocks of a long chat draw a moment late.
 Instead of: a worker with a time limit, which would color a block for one reader and not another.
 
-### D-309: The tokens of Bark phones are encrypted under a secret from the settings
 ### D-309: The tokens of Bark phones and links are encrypted under a secret from the settings
 
 Status: Accepted 2026-12-25 in #799, for K-191. Changed in #803: links too (K-249). It adds to D-054 and D-284.
