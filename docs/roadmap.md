@@ -378,21 +378,6 @@ message preview in a toast stays one line.
 Done when the longest reason the page gives for an unsent message reads whole at 375 pixels and at
 desktop width.
 
-### K-180: A page of many crafted texts still adds up
-
-Status: Idea. Found on 2026-12-25 while fixing K-136 (#730).
-
-Why: D-278 bounds what one text costs, and a page shows many. A doc of 10 sections that each draw
-10,000 table cells took Chrome 571 ms to show, with one task of 124 ms, and a doc has no limit on
-sections. `PullDetails` shows a pull request's body and its last 50 comments, each up to 65,536
-characters from anyone on GitHub. The worst such text takes Node 35 ms, before a browser lays it out.
-
-Scope: count table cells and inline spans for the page, not for each text, or draw only the texts
-near the screen. Cut a pull request's body and comments to a set length.
-
-Done when a doc of 100 such sections and a pull request of 50 such comments each show with no task
-longer than 200 ms.
-
 ### K-184: A Codex session shows edits that were never made, and a subagent's words as its own
 
 Status: Idea. Found on 2026-12-25 while building K-164 (#739), and reproduced with the stand-in
@@ -522,28 +507,6 @@ Scope: find what wrote there, then fix that one.
 Done when the cause is written down with a failing run, and the suite passes 200 times in a row in
 Electron while the rest of the tests run beside it.
 
-### K-196: Smaller writes still keep something of an account deleted meanwhile
-
-Status: Idea. Found on 2026-12-25 while fixing K-179 (#757). Each function below stored a row when
-called with a deleted account's id on a local server. None was run as a request.
-
-Why: K-179 closed the writes that put a person in a chat or a team, or keep their GitHub token.
-These pass the same sign-in check and then write without looking again:
-
-- `addGithubEvents` runs at the end of a poll, after GitHub answers. It keeps repository names and
-  pull request titles, which are not encrypted (D-033), and nothing removes them.
-- `savePushSubscription` keeps the browser's push address. No chat pushes to it.
-- `saveGithubGrants`, `joinLand` and the `agent_repos` of a check-in, whose rows go on their own.
-
-From the code: a GitHub sign-in that a deletion overtakes keeps no token since K-179, but nothing
-revokes it, so WebChat stays in the person's list of authorized apps on GitHub.
-
-Scope: those five, through `lockLiveUsers`, and `revokeGrant` for the refused sign-in. The Bark
-link and `doc_locks` have the same shape and were not tried.
-
-Done when a test shows that none of them writes a row for a deleted account, and that GitHub is
-asked to revoke the refused sign-in's grant.
-
 ### K-198: The page from the device was tried only in Chromium
 
 Status: Idea. Found on 2026-12-25 while building D-273 (#719).
@@ -666,6 +629,27 @@ Scope: `connectPostgres`. Honor the four, or refuse them at the start with a mes
 `sslmode` and `DATABASE_CA_CERT`.
 
 Done when a test shows that none of the four makes the log wrong or drops `DATABASE_CA_CERT`.
+
+### K-233: A GitHub sign-in just before a deletion leaves WebChat authorized on GitHub
+
+Status: Idea. Found on 2026-12-25 while fixing K-196 (#795), on a local server with a stand-in for
+GitHub.
+
+Why: `DELETE /api/auth/account` reads the GitHub token, then deletes the account, then asks GitHub to
+revoke that token. A sign-in that commits between the first two steps saves a token the route never
+read. The deletion removes it from the database and GitHub is not asked, so WebChat stays in the
+person's list of authorized apps. With the sign-in held open until the deletion waited for it:
+
+```
+{"codes":[303,204],"rows":[],"revoked":0}
+```
+
+The sign-in and the deletion both succeed, no row stays, and the stand-in got no request to revoke.
+K-196 covers only the other order, where the sign-in is refused.
+
+Scope: the route revokes the token the deletion removed, not one it read before.
+
+Done when a test shows that GitHub is asked to revoke the grant in this order too.
 
 ## Open questions
 
