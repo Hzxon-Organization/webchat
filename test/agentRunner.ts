@@ -15,7 +15,7 @@ import { Plugin } from '../agent/plugin.ts';
 import { callRoom, connectRunner, Room, type RoomStatus } from '../agent/room.ts';
 import { newKeyId, newPairingCode, permitHash, textHash } from '../shared/e2ee.ts';
 import { briefText, LIMITS, type CreateProjectResponse, type PermitDTO, type PromptDTO } from '../shared/types.ts';
-import { FAKE_CLAUDE, FAKE_CODEX } from './fakes.ts';
+import { FAKE_CLAUDE, FAKE_CODEX, logLines } from './fakes.ts';
 import { askQuestion, sh, git, connect, FAKE_GH, serveGh, newChatKey, withEnv, setEnv, waitFor, datesFromNow, approve, K7 } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
 
@@ -420,7 +420,7 @@ export default function runnerTests(w: World) {
           await withEnv({ FAKE_IMAGES: JSON.stringify([{ path: chart, caption: 'Sales' }, { path: away, caption: 'Away' }]), FAKE_IMAGES_LOG: seen, FAKE_CLAUDE_COMMIT: '0', FAKE_CLAUDE_SAYS: '["I sent it."]', FAKE_CLAUDE_CHECK: check, FAKE_CHECK: check, FAKE_CLAUDE_ANSWER: form, FAKE_ANSWER: form }, checkIn);
           const heard = (await w.alice.sync()).filter((m) => m.senderId === agent.id && m.kind === 'message' && m.content);
           const said = heard.map(({ conversationId, content }) => [conversationId === direct ? 'direct' : 'elsewhere', content!.permit ? 'permit' : content!.file ? 'image' : (content!.run ?? content!.prompt)?.kind, content!.text]);
-          return { id, said, replies: (await fs.readFile(seen, 'utf8')).trim().split('\n').map((l) => JSON.parse(l)) };
+          return { id, said, replies: await logLines(seen) };
         };
         const ask = (harness: string, extra: Partial<Extract<PromptDTO, { kind: 'prompt' }>> = {}) => ({ text: 'Show me the sales.', prompt: { kind: 'prompt' as const, harness, asks: true as const, sentAt: Date.now(), ...extra } });
         const reply = 'Sales went up.\n\nJune was best.';
@@ -435,7 +435,7 @@ export default function runnerTests(w: World) {
           const mention = await turn(group, ask('Claude Code', { agent: agent.id }), { reply });
           assert.deepEqual([mention.replies, mention.said], [[SHOT.ended, SHOT.outside], [['elsewhere', 'answer', reply]]], 'a mention in a group');
 
-          const { mcpServers } = JSON.parse((await fs.readFile(path.join(w.home, 'images-claude.log'), 'utf8')).trim().split('\n').at(-1)!).mcp;
+          const { mcpServers } = (await logLines<{ mcp: any }>(path.join(w.home, 'images-claude.log'))).at(-1)!.mcp;
           const call = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'send_image', arguments: { path: chart, caption: 'Sales' } } };
           const late = await (await fetch(mcpServers.webchat.url, { method: 'POST', headers: { ...mcpServers.webchat.headers, 'content-type': 'application/json' }, body: JSON.stringify(call) })).json() as { result: { content: Array<{ text: string }> } };
           assert.equal(late.result.content[0]!.text, SHOT.ended, 'a turn Claude Code starts on its own has nobody waiting');

@@ -15,7 +15,7 @@ import { TALK_ONLY } from '../agent/conversations.ts';
 import { sourcesLine } from '../shared/board.ts';
 import { newKeyId, newPairingCode, pairingId, openPicks, textHash, permitHash, type MessageContent } from '../shared/e2ee.ts';
 import { AGENT_LEVEL, briefText, harnessRow, LIMITS, TERMINAL, type BotOrder, type CardDraftDTO, type RunReport, type CreateProjectResponse, type PermitDTO, type PromptDTO, type RunRequest, type SetupChoice, WATCH_HANDED } from '../shared/types.ts';
-import { FAKE_CLAUDE, FAKE_CODEX } from './fakes.ts';
+import { FAKE_CLAUDE, FAKE_CODEX, logLines } from './fakes.ts';
 import { sh, git, connect, disconnect, FAKE_GH, serveGh, newChatKey, withEnv, setEnv, waitFor, datesFromNow, approve, clearLine, K7 } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
 
@@ -62,11 +62,7 @@ export function serveTests(w: World) {
       const cloneRoot = path.join(w.home, 'WebChat');
       const options = { harnesses: [claudeHarness(path.join(bin, 'claude'), dataDir), codexHarness(path.join(bin, 'codex'), dataDir)], cloneRoot };
       const endSessions = () => Promise.all(options.harnesses.map((h) => h.end?.()));
-      const turns = async () =>
-        (await fs.readFile(claudeLog, 'utf8').catch(() => ''))
-          .split('\n')
-          .slice(0, -1)
-          .map((line) => JSON.parse(line) as { args: string[]; input: string; cwd: string; plugin?: string[]; session: string; resumed: boolean; turn: number; pid: number; mcp?: { mcpServers: { webchat: { url: string; headers: { Authorization: string } } } } });
+      const turns = () => logLines<{ args: string[]; input: string; cwd: string; plugin?: string[]; session: string; resumed: boolean; turn: number; pid: number; mcp?: { mcpServers: { webchat: { url: string; headers: { Authorization: string } } } } }>(claudeLog);
       try {
         const code = newPairingCode();
         const plugin = new Plugin({ ...options, code: `${w.baseUrl}#${code}`, dataDir });
@@ -681,7 +677,7 @@ export function serveTests(w: World) {
         assert.ok((await lastTurn()).input.includes('hands this session over to Codex'), 'the old harness is asked for the summary');
         const summary = (await w.alice.sync()).find((m) => m.senderId === agent.id && m.content?.prompt?.kind === 'summary');
         assert.deepEqual([summary?.content?.prompt, summary?.content?.text], [{ kind: 'summary', to: controlled, harness: 'Codex' }, 'Goal: plan sums. Done: read sum.js. Next: fix.']);
-        const codexTurns = async () => (await fs.readFile(path.join(w.home, 'codex.log'), 'utf8')).split('\n').filter(Boolean).map((l) => JSON.parse(l) as { method?: string; input?: string }).filter((l) => l.method === 'turn/start');
+        const codexTurns = async () => (await logLines<{ method?: string; input?: string }>(path.join(w.home, 'codex.log'))).filter((l) => l.method === 'turn/start');
         const codexBefore = (await codexTurns()).length;
         await tell({ kind: 'reply', to: controlled, sentAt: Date.now(), handover: { harness: 'Codex', summary: 'Goal: plan sums. Edited by Alice.' } }, 'Hand over to Codex');
         const handed = (await codexTurns()).slice(codexBefore);
@@ -773,7 +769,7 @@ export function serveTests(w: World) {
           await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Mine."}', FAKE_CLAUDE_COMMIT: '0' }, () => tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, harness: 'Claude Code' }, 'What does sum.js do?'));
           const unboxed = await lastTurn();
           assert.deepEqual([unboxed.cwd, unboxed.args.filter((a) => unrestricted.includes(a) && a !== '--permission-mode'), flagOf(unboxed.args, '--permission-mode')], [await fs.realpath(project), [], 'auto'], 'in her folder, in her own setup, in Auto');
-          const codexStarts = async () => (await fs.readFile(path.join(w.home, 'codex.log'), 'utf8')).split('\n').filter(Boolean).map((l) => JSON.parse(l) as { method?: string; args?: string[]; cwd?: string }).filter((l) => l.method === 'thread/start');
+          const codexStarts = async () => (await logLines<{ method?: string; args?: string[]; cwd?: string }>(path.join(w.home, 'codex.log'))).filter((l) => l.method === 'thread/start');
           const codexOwnBefore = (await codexStarts()).length;
           await tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, harness: 'Codex' }, 'What does sum.js do?');
           const [codexOwn] = (await codexStarts()).slice(codexOwnBefore);
@@ -1310,7 +1306,7 @@ export function serveTests(w: World) {
         const askedLog = path.join(w.home, 'asked.log');
         const restoreAsk = setEnv({ FAKE_CLAUDE_ASK: JSON.stringify([{ tool_name: 'Write', input: { file_path: '$CWD/.claude/settings.json', content: '{}' } }]), FAKE_CLAUDE_ASKED: askedLog });
         try {
-          const decisions = async () => (await fs.readFile(askedLog, 'utf8').catch(() => '')).split('\n').filter(Boolean).map((l) => JSON.parse(l) as { decision: { behavior?: string; message?: string; updatedInput?: object; status?: number } });
+          const decisions = () => logLines<{ decision: { behavior?: string; message?: string; updatedInput?: object; status?: number } }>(askedLog);
           const heardPermits: OpenedMessage[] = [];
           const nextQuestion = async (n: number) => {
             await waitFor('the question reaches the owner', async () => {

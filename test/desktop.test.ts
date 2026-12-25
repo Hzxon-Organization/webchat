@@ -18,6 +18,7 @@ import { appOrigin, badgeCount, debugPort, feedVersion, keeps, laterVersion, may
 import { Rings } from '../desktop/rings.ts';
 import { newPairingCode } from '../shared/e2ee.ts';
 import { waitFor } from './agentHelpers.ts';
+import { logLines } from './fakes.ts';
 
 test('the window holds to the built-in origin: it loads only that page and GitHub’s sign-in, opens other links in the system browser, and only that page gets the bridge and its permissions', () => {
   assert.equal(appOrigin(undefined, false), ORIGIN);
@@ -182,7 +183,7 @@ test('the app starts no agent that has neither an account nor a code, since it w
   const said = path.join(dir, 'said');
   const program = `require('fs').appendFileSync(process.argv[1], (process.env.WEBCHAT_PAIRING || 'no code') + '\\n'); if (!process.env.WEBCHAT_PAIRING) setInterval(() => {}, 1e9);`;
   const agent = new AppAgent({ argv: [process.execPath, '-e', program, said], socket: () => path.join(dir, 'keyholder.sock'), account: accountFile(dir), restartMs: 50 });
-  const lines = async () => (await fs.readFile(said, 'utf8').catch(() => '')).trim().split('\n').filter(Boolean);
+  const lines = async () => (await fs.readFile(said, 'utf8').catch(() => '')).split('\n').slice(0, -1);
 
   try {
     assert.equal(await agent.start(), false);
@@ -208,7 +209,7 @@ test('the app runs one agent: none while another answers on the socket, and it h
   const said = path.join(dir, 'said');
   const program = `require('fs').appendFileSync(process.argv[1], JSON.stringify({ code: process.env.WEBCHAT_PAIRING, as: process.env.WEBCHAT_STAND_IN, argv: process.argv }) + '\\n'); setInterval(() => {}, 1e9);`;
   const agent = new AppAgent({ argv: [process.execPath, '-e', program, said], env: { WEBCHAT_STAND_IN: 'node' }, socket: () => socket, account: await paired(dir), restartMs: 50 });
-  const lines = async () => (await fs.readFile(said, 'utf8').catch(() => '')).trim().split('\n').filter(Boolean).map((line) => JSON.parse(line) as { code: string; as: string; argv: string[] });
+  const lines = () => logLines<{ code: string; as: string; argv: string[] }>(said);
 
   const other = net.createServer();
   await new Promise<void>((resolve) => other.listen(socket, resolve));
