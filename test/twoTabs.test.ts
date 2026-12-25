@@ -1,0 +1,353 @@
+import './fakeBrowser.ts';
+import { rows } from './fakeDisk.ts';
+import assert from 'node:assert/strict';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { registerHooks } from 'node:module';
+import { afterEach, beforeEach, describe, test, type TestContext } from 'node:test';
+import { BroadcastChannel } from 'node:worker_threads';
+import { createIdentity, encryptMessage, importChatKey, importIdentity, linkChatKey, newChatKeyBytes, newKeyId, wrapChatKey, type Identity } from '../shared/e2ee.ts';
+import type { ConversationDTO, PublicKeysDTO, UserDTO, WrappedKeyInput } from '../shared/types.ts';
+
+let reloads = 0;
+const noop = () => undefined;
+Object.assign((globalThis as unknown as { document: object }).document, { getElementById: () => null });
+Object.assign(navigator, { sendBeacon: () => true });
+Object.assign(globalThis, { location: { search: '', pathname: '/', reload: () => reloads++ }, BroadcastChannel });
+
+registerHooks({
+  resolve(specifier, context, next) {
+    const found = next(specifier, context);
+    const { search } = new URL(context.parentURL ?? 'file:///');
+    return search.startsWith('?tab=') && found.url.includes('/client/src/') ? { ...found, url: found.url + search } : found;
+  },
+});
+
+const [ME, BO, CARA, DAN, CHAT] = [1, 2, 3, 4, 10];
+const mine = await createIdentity();
+const [me, bo, cara, dan, changed] = await Promise.all([mine, ...(await Promise.all([1, 2, 3, 4].map(createIdentity)))].map(importIdentity)) as [Identity, Identity, Identity, Identity, Identity];
+
+const person = (id: number, { publicKeys }: Identity): UserDTO => ({ id, username: `user${id}`, displayName: `Person ${id}`, keys: publicKeys, agentOwner: null, deleted: false, online: false, lastSeen: null, protocol: 0, agentRepos: [] });
+const known = [person(ME, me), person(BO, bo)];
+const everyone = [...known, person(CARA, cara), person(DAN, dan)];
+const carasNew = everyone.map((u) => (u.id === CARA ? person(CARA, changed) : u));
+const keysOf = (id: number) => everyone.find((u) => u.id === id)?.keys ?? null;
+
+interface World {
+  users: UserDTO[];
+  conversations: ConversationDTO[];
+}
+const worlds = new Map<string, World>();
+const heard = new Set<string>();
+let answers = Promise.resolve();
+let wrapped: number[][] = [];
+let reserved = 99;
+const inTab = new AsyncLocalStorage<string>();
+
+globalThis.fetch = async (input, init) => {
+  const { pathname } = new URL(String(input), 'http://localhost');
+  const tab = inTab.getStore()!;
+  const world = { projects: [], docs: [], cursor: 0, ...worlds.get(tab)! };
+  const stamp = JSON.stringify(world);
+  if (pathname === '/api/bootstrap') return Response.json({ me: world.users[0], stamp, urgent: [], ...world });
+  if (pathname === '/api/sync') {
+    await answers;
+    const upToDate = JSON.parse(String(init?.body)).stamp === stamp;
+    if (upToDate) heard.add(tab);
+    return Response.json(upToDate ? { changed: false, stamp, cursor: 0 } : { ...world, changed: true, stamp, messages: [], more: false });
+  }
+  if (pathname === '/api/conversations/ids') return Response.json({ id: reserved++ });
+  if (init?.method === 'GET') return Response.json(pathname.endsWith('/messages') ? [] : pathname === '/api/github' ? { account: null, events: [] } : {});
+  const { wrappedKeys, key } = JSON.parse(String(init?.body ?? '{}')) as { wrappedKeys?: WrappedKeyInput[]; key?: { wrappedKeys: WrappedKeyInput[] } };
+  const copies = wrappedKeys ?? key?.wrappedKeys;
+  if (copies) wrapped.push(copies.map((k) => k.userId));
+  return Response.json({ error: 'The test stops here.' }, { status: 503 });
+};
+
+const tick = () => new Promise((resolve) => setImmediate(resolve));
+const until = async (done: () => unknown) => {
+  for (const end = Date.now() + 2000; !done(); await tick()) assert.ok(Date.now() < end, 'It never came.');
+};
+const ids = (marks: object) => Object.keys(marks).map(Number);
+let tabs: Array<{ close: () => Promise<unknown> }> = [];
+let opened = 0;
+
+async function openTab() {
+  const name = String(++opened);
+  const [{ sessionExpired, signOut, startChat, startGroupChat, syncNow }, { verifyKeys }, { store }, { keyring }] = await Promise.all(
+    ['chat/core', 'chat/agent', 'store', 'e2ee/keyring'].map((file) => import(`../client/src/${file}.ts?tab=${name}`)),
+  );
+  const here = <T>(work: () => Promise<T>) => inTab.run(name, work);
+  const tab = {
+    keyring,
+    state: () => store.get(),
+    marks: () => ({ warned: ids(store.get().keyWarnings), verified: ids(store.get().verified) }),
+    async hears(users: UserDTO[], conversations: ConversationDTO[] = []) {
+      worlds.set(name, { users, conversations });
+      heard.delete(name);
+      while (!heard.has(name)) {
+        await here(syncNow);
+        await tick();
+      }
+    },
+    start: () => here(() => startChat(noop)),
+    makeGroup: (memberIds: number[]) => here(() => startGroupChat('Group', memberIds)),
+    check: (id: number) => here(() => verifyKeys(store.get().users[id])),
+    signOut: () => here(signOut),
+    close: () => here(sessionExpired),
+  };
+  tabs.push(tab);
+  return tab;
+}
+async function showTab(users = known, conversations: ConversationDTO[] = []) {
+  const tab = await openTab();
+  worlds.set(String(opened), { users, conversations });
+  assert.deepEqual(await tab.start(), { status: 'ready' });
+  await tab.hears(users, conversations);
+  return tab;
+}
+async function keyringTab(...lists: ConversationDTO[]) {
+  const { keyring } = await openTab();
+  assert.equal(await keyring.load(ME), true);
+  await keyring.checkKeys(everyone);
+  for (const list of lists) await keyring.noteMembers([list], [], keysOf);
+  return keyring;
+}
+
+interface Key {
+  keyId: string;
+  raw: Uint8Array<ArrayBuffer>;
+  maker: { id: number; identity: Identity };
+}
+const keyFrom = (id: number, identity: Identity): Key => ({ keyId: newKeyId(), raw: newChatKeyBytes(), maker: { id, identity } });
+async function group(keys: Key[], members: number[], fields: Partial<ConversationDTO> = {}): Promise<ConversationDTO> {
+  const { keyId, raw, maker } = keys.at(-1)!;
+  const { id = CHAT } = fields;
+  const linkTo = async (previous: Key, next: Key) => ({ keyId: next.keyId, previousKeyId: previous.keyId, ...(await linkChatKey(await importChatKey(next.raw), next.keyId, id, previous.raw, previous.keyId)) });
+  return {
+    id,
+    type: 'group',
+    title: 'Group',
+    projectId: null,
+    members: members.map((userId) => ({ userId, lastDeliveredId: 0, lastReadId: 0 })),
+    lastMessage: null,
+    unread: 0,
+    updatedAt: 0,
+    keyId,
+    myKey: { wrappedBy: maker.id, ...(await wrapChatKey(raw, maker, { id: ME, dh: me.publicKeys.dh }, keyId, id)) },
+    keyLinks: await Promise.all(keys.slice(1).map((next, i) => linkTo(keys[i]!, next))),
+    muted: false,
+    needsNewKey: false,
+    ...fields,
+  } as unknown as ConversationDTO;
+}
+const seals = (keyring: { sealingKey: (chat: ConversationDTO, lookup: typeof keysOf) => Promise<CryptoKey | null> }, chat: ConversationDTO) =>
+  keyring.sealingKey(chat, keysOf).then((key) => !!key, () => false);
+
+beforeEach(async () => {
+  rows.clear();
+  worlds.clear();
+  [wrapped, reloads, answers] = [[], 0, Promise.resolve()];
+  await (await openTab()).keyring.adopt(ME, mine);
+});
+afterEach(async () => {
+  for (const tab of tabs) await tab.close();
+  tabs = [];
+});
+
+describe('What one tab learns about keys, the other tabs of the account hold too (K-287)', () => {
+  test('a tab open before another tab saw a person compares that person’s keys with the ones seen there', async () => {
+    const [first, second] = [await showTab(), await showTab()];
+    await first.hears(everyone);
+    await second.hears(carasNew);
+    assert.deepEqual([first.marks().warned, second.marks().warned], [[], [CARA]]);
+    await assert.rejects(second.makeGroup([CARA]), /Check Person 3's security code first/);
+    assert.deepEqual(wrapped, []);
+    assert.equal((rows.get('directory') as Record<number, PublicKeysDTO>)[CARA], undefined);
+  });
+
+  test('two tabs that see a person first at the same moment remember the same keys', async () => {
+    const [first, second] = [await showTab(), await showTab()];
+    await Promise.all([first.hears(everyone), second.hears(carasNew)]);
+    assert.deepEqual([...first.marks().warned, ...second.marks().warned], [CARA]);
+  });
+
+  test('a code checked in one tab counts in the other at once, and stays checked', async () => {
+    const key = keyFrom(BO, bo);
+    const meta = { conversationId: CHAT, senderId: CARA, urgent: false, clientId: 'c1' };
+    const envelope = await encryptMessage(await importChatKey(key.raw), key.keyId, changed.signPrivate, meta, 'hello');
+    const chat = await group([key], [ME, BO, CARA], { lastMessage: { ...meta, id: 5, kind: 'message', body: '', createdAt: 0, envelope } });
+    const [first, second] = [await showTab(everyone), await showTab(everyone)];
+    for (const tab of [first, second]) await tab.hears(carasNew, [chat]);
+    for (const tab of [first, second]) assert.deepEqual([tab.marks(), tab.state().conversations[CHAT].lastMessage.security], [{ warned: [CARA], verified: [] }, 'failed']);
+
+    await first.check(CARA);
+    await until(() => second.marks().verified.length && second.state().conversations[CHAT].lastMessage.security === 'encrypted');
+    await second.hears([...carasNew, person(5, dan)], [chat]);
+    for (const tab of [first, second, await showTab(carasNew, [chat])]) {
+      assert.deepEqual([tab.marks(), tab.state().conversations[CHAT].lastMessage.text], [{ warned: [], verified: [CARA] }, 'hello']);
+    }
+  });
+
+  test('an answer that was on its way while the user checked a code in another tab brings no warning back', async () => {
+    const [first, second] = [await showTab(everyone), await showTab(everyone)];
+    for (const tab of [first, second]) await tab.hears(carasNew);
+    let arrive!: () => void;
+    answers = new Promise((resolve) => (arrive = resolve));
+    const late = second.hears([...carasNew, person(5, dan)]);
+    await first.check(CARA);
+    await until(() => second.marks().verified.length);
+    arrive();
+    await late;
+    assert.deepEqual([first.marks(), second.marks()], [{ warned: [], verified: [CARA] }, { warned: [], verified: [CARA] }]);
+  });
+
+  test('codes checked in two tabs all stay checked', async () => {
+    const [first, second] = [await keyringTab(), await keyringTab()];
+    for (const keyring of [first, second]) assert.deepEqual(await keyring.verifiedOf(everyone), new Set());
+    await first.verify(everyone[1]);
+    await second.verify(everyone[2]);
+    for (const keyring of [first, second, await keyringTab()]) assert.deepEqual(await keyring.verifiedOf(everyone), new Set([BO, CARA]));
+  });
+
+  test('a key that one tab saw replaced seals in no tab, whichever saves last', async () => {
+    const [older, newer] = [keyFrom(BO, bo), keyFrom(CARA, changed)];
+    const before = await group([older], [ME, BO, CARA]);
+    const [first, second] = [await keyringTab(before), await keyringTab(before)];
+    await first.noteMembers([await group([older, newer], [ME, BO, CARA])], [], keysOf);
+    await second.noteMembers([{ ...before, id: CHAT + 1, keyLinks: [{ keyId: before.keyId!, previousKeyId: 'earlier', iv: '', data: '' }] }], [], keysOf);
+    for (const keyring of [first, second, await keyringTab()]) assert.equal(await seals(keyring, before), false);
+    assert.deepEqual(rows.get('replaced'), { [CHAT]: [older.keyId], [CHAT + 1]: ['earlier'] });
+  });
+
+  for (const [name, count] of [['two tabs', 2], ['one tab', 1]] as const) {
+    test(`a chat keeps its newest key when an older list finishes after a newer one in ${name}`, async (t) => {
+      const [k0, k1, k2] = [keyFrom(BO, bo), keyFrom(BO, bo), keyFrom(BO, bo)];
+      const [start, older, newer] = [await group([k0], [ME, BO, CARA]), await group([k0, k1], [ME, BO, CARA]), await group([k0, k1, k2], [ME, BO])];
+      const first = await keyringTab(start);
+      const second = count === 2 ? await keyringTab(start) : first;
+      const go = holdNextSeal(t);
+      const late = second.noteMembers([older], [], keysOf);
+      await go.reached;
+      await first.noteMembers([newer], [], keysOf);
+      go.on();
+      await late;
+      assert.equal((rows.get(`taken:${ME}:${CHAT}`) as { keyId: string }).keyId, k2.keyId);
+      for (const keyring of [first, second, await keyringTab()]) assert.deepEqual([await seals(keyring, older), await seals(keyring, newer)], [false, true]);
+    });
+  }
+
+  test('two tabs that see a chat’s first key at the same moment take one key', async (t) => {
+    const [one, other] = [await group([keyFrom(BO, bo)], [ME, BO]), await group([keyFrom(BO, bo)], [ME, BO])];
+    const [first, second] = [await keyringTab(), await keyringTab()];
+    const go = holdNextSeal(t);
+    const late = seals(second, other);
+    await go.reached;
+    assert.equal(await seals(first, one), true);
+    go.on();
+    assert.equal(await late, false);
+  });
+
+  test('a new key is made without a click only for a member the device last saw in the group, in any tab', async (t) => {
+    const [k1, k2] = [keyFrom(BO, bo), keyFrom(BO, bo)];
+    const start = await group([k1], [ME, BO, CARA]);
+    const [first, second] = [await keyringTab(start), await keyringTab(start)];
+    const [next, another] = [await group([k1, k2], [ME, BO]), await group([keyFrom(BO, bo)], [ME, BO], { id: CHAT + 1 })];
+    const go = holdNextSeal(t);
+    const late = second.noteMembers([start, another], [], keysOf);
+    await go.reached;
+    await first.noteMembers([next], [], keysOf);
+    go.on();
+    await late;
+    const asked = await group([k1, k2], [ME, BO, DAN], { needsNewKey: true });
+    for (const keyring of [first, second, await keyringTab()]) assert.equal((await keyring.noteMembers([asked], [], keysOf))[0].keyByHand, true);
+    const left = await group([k1, k2], [ME], { needsNewKey: true });
+    for (const keyring of [first, second, await keyringTab()]) assert.equal((await keyring.noteMembers([left], [], keysOf))[0].keyByHand, false);
+  });
+
+  test('a tab that knows fewer groups keeps the ones another tab saw', async () => {
+    const start = await group([keyFrom(BO, bo)], [ME, BO, CARA]);
+    const [first, second] = [await keyringTab(), await keyringTab({ ...start, id: CHAT + 1 })];
+    await first.noteMembers([start], [], keysOf);
+    await second.noteMembers([{ ...start, id: CHAT + 2 }], [], keysOf);
+    await keyringTab();
+    assert.deepEqual(rows.get('group-members'), Object.fromEntries([CHAT, CHAT + 1, CHAT + 2].map((id) => [id, [ME, BO, CARA]])));
+  });
+
+  test('two tabs that see a chat first at the same moment remember it as one thing', async () => {
+    const [first, second] = [await keyringTab(), await keyringTab()];
+    const direct = (other: number) => ({ id: CHAT, type: 'direct', projectId: null, members: [{ userId: ME }, { userId: other }] });
+    assert.deepEqual(await Promise.all([first.isAsFirstSeen(direct(BO)), second.isAsFirstSeen(direct(CARA))]), [true, false]);
+    assert.deepEqual([await first.isAsFirstSeen(direct(BO)), await second.isAsFirstSeen(direct(BO))], [true, true]);
+  });
+});
+
+describe('Two tabs of one account go on as one tab does (K-287)', () => {
+  test('a first contact shows no warning in either, and both can add the person to a group', async () => {
+    const [first, second] = [await showTab(), await showTab()];
+    for (const tab of [first, second]) await tab.hears(everyone);
+    for (const tab of [first, second]) {
+      assert.deepEqual(tab.marks(), { warned: [], verified: [] });
+      await assert.rejects(tab.makeGroup([CARA, DAN]), /The test stops here/);
+    }
+    assert.deepEqual(wrapped, [[ME, CARA, DAN], [ME, CARA, DAN]]);
+  });
+
+  test('both warn about a person whose keys changed, until the user checks the code', async () => {
+    const [first, second] = [await showTab(everyone), await showTab(everyone)];
+    for (const tab of [first, second]) await tab.hears(carasNew);
+    for (const tab of [first, second, await showTab(carasNew)]) assert.deepEqual(tab.marks(), { warned: [CARA], verified: [] });
+  });
+
+  test('both take the new key of a group at the same moment', async () => {
+    const [k1, k2] = [keyFrom(BO, bo), keyFrom(BO, bo)];
+    const start = await group([k1], [ME, BO, CARA]);
+    const [first, second] = [await keyringTab(start), await keyringTab(start)];
+    const next = await group([k1, k2], [ME, BO]);
+    const noted = await Promise.all([first, second].map((keyring) => keyring.noteMembers([next], [], keysOf)));
+    assert.deepEqual(noted.map(([chat]) => chat.keyByHand), [false, false]);
+    assert.deepEqual([await seals(first, next), await seals(second, next)], [true, true]);
+  });
+
+  test('signing out in one keeps the pins, and the other then saves no mark and no member', async () => {
+    const chat = await group([keyFrom(BO, bo)], [ME, BO, CARA]);
+    const [first, second] = [await showTab(everyone, [chat]), await showTab(everyone, [chat])];
+    await first.check(BO);
+    await first.signOut();
+    await until(() => reloads > 0);
+    await second.check(CARA);
+    await second.hears(everyone, [await group([keyFrom(BO, bo)], [ME, BO, CARA, DAN])]);
+    assert.deepEqual([rows.has('identity'), rows.get('verified'), rows.get('group-members'), ids(rows.get('pins') as object)], [false, undefined, { [CHAT]: [] }, [ME, BO, CARA, DAN]]);
+    await (await openTab()).keyring.adopt(ME, mine);
+    assert.deepEqual((await showTab(carasNew, [chat])).marks(), { warned: [CARA], verified: [] });
+  });
+
+  test('once another account signed in, a tab of the first one saves nothing for it', async () => {
+    const chat = await group([keyFrom(BO, bo)], [ME, BO, CARA]);
+    const old = await showTab(everyone, [chat]);
+    await (await openTab()).keyring.adopt(DAN, await createIdentity());
+    const before = ['pins', 'verified', 'group-members', 'replaced'].map((name) => rows.get(name));
+    await old.check(BO);
+    await old.hears(carasNew, [await group([keyFrom(BO, bo)], [ME, BO, CARA, DAN])]);
+    assert.deepEqual(['pins', 'verified', 'group-members', 'replaced'].map((name) => rows.get(name)), before);
+  });
+
+  test('a list of 300 people and 300 chats is remembered once, with no warning', async () => {
+    const people = [person(ME, me), ...Array.from({ length: 300 }, (_, i) => person(i + 2, bo))];
+    const chat = await group([keyFrom(BO, bo)], [ME, BO, CARA]);
+    const chats = Array.from({ length: 300 }, (_, i) => ({ ...chat, id: 1000 + i, keyId: null, myKey: null }));
+    const [first, second] = [await showTab(), await showTab()];
+    await Promise.all([first.hears(people, chats), second.hears(people, chats)]);
+    assert.deepEqual([first.marks(), second.marks()], [{ warned: [], verified: [] }, { warned: [], verified: [] }]);
+    assert.deepEqual(['pins', 'group-members'].map((name) => ids(rows.get(name) as object).length), [301, 300]);
+  });
+});
+
+function holdNextSeal(t: TestContext) {
+  const encrypt = crypto.subtle.encrypt.bind(crypto.subtle);
+  let on!: () => void;
+  const held = new Promise<void>((resolve) => (on = resolve));
+  const reached = new Promise<void>((resolve) => {
+    t.mock.method(crypto.subtle, 'encrypt', (...args: Parameters<typeof encrypt>) => (resolve(), held.then(() => encrypt(...args))), { times: 1 });
+  });
+  return { reached, on };
+}

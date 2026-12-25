@@ -13,9 +13,9 @@ export type Taken = LastKey | { makers: number[] };
 
 export interface TakenStore {
   get(conversationId: number): Promise<Taken | undefined>;
-  set(conversationId: number, taken: Taken): Promise<unknown>;
+  set(conversationId: number, taken: Taken, judged?: Taken): Promise<Taken | void>;
   getChat(conversationId: number): Promise<string | undefined>;
-  setChat(conversationId: number, chat: string): Promise<unknown>;
+  setChat(conversationId: number, chat: string, judged?: string): Promise<string | void>;
 }
 
 export type ChatIdentity = Pick<ConversationDTO, 'id' | 'type' | 'projectId'> & { members: Array<{ userId: number }> };
@@ -90,7 +90,7 @@ export class Keyring {
   constructor(
     readonly self: { id: number; identity: Identity; owner?: number | null },
     private replaced: Record<number, string[]>,
-    private readonly saveReplaced: (replaced: Record<number, string[]>) => void,
+    private readonly saveReplaced: (conversationId: number, keyIds: string[]) => void,
     private readonly taken: TakenStore,
     private readonly store?: ChatKeyStore,
   ) {}
@@ -115,8 +115,7 @@ export class Keyring {
     const now = identityOf(chat);
     const first = (this.chats.get(id) ?? this.taken.getChat(id)).then(async (kept) => {
       if (kept && !(kept === NEW_TEAMS_CHANNEL && type === 'channel')) return kept;
-      await this.taken.setChat(id, now);
-      return now;
+      return (await this.taken.setChat(id, now, kept)) ?? now;
     });
     this.chats.set(id, first);
     first.catch(() => this.chats.delete(id));
@@ -151,7 +150,7 @@ export class Keyring {
     const fresh = keyIds.filter((k) => !seen.includes(k));
     if (fresh.length) {
       this.replaced = { ...this.replaced, [id]: [...seen, ...fresh] };
-      this.saveReplaced(this.replaced);
+      this.saveReplaced(id, this.replaced[id]!);
     }
   }
 
@@ -191,7 +190,7 @@ export class Keyring {
     return key;
   }
 
-  private async follows(conversation: KeyedConversation, key: CryptoKey, namesChat: boolean) {
+  private async follows(conversation: KeyedConversation, key: CryptoKey, namesChat: boolean): Promise<boolean> {
     const { id, keyId, myKey } = conversation;
     const maker = myKey!.wrappedBy;
     const made = this.made.get(id);
@@ -201,8 +200,8 @@ export class Keyring {
     const known = (!taken && !made) || (namesChat && !!maker && (maker === this.self.owner || makers.includes(maker)));
     if (!known && !(last && (await leadsTo(last, conversation, key))) && !(made && (await leadsTo(made, conversation, key)))) return false;
     if (last?.keyId !== keyId) {
+      if (await this.taken.set(id, await markOf(key, keyId!, id), taken)) return this.follows(conversation, key, namesChat);
       if (last) this.addReplaced(id, [last.keyId]);
-      await this.taken.set(id, await markOf(key, keyId!, id));
     }
     this.made.delete(id);
     return true;
@@ -237,7 +236,7 @@ export class Keyring {
   async remember(conversationId: number, keyId: string, key: CryptoKey) {
     const mark = await markOf(key, keyId, conversationId);
     const taken = await this.taken.get(conversationId);
-    if (!taken || 'makers' in taken) await this.taken.set(conversationId, mark);
+    if (!taken || 'makers' in taken) await this.taken.set(conversationId, mark, taken);
     this.made.set(conversationId, mark);
     this.cache.set(`${conversationId}:${keyId}`, Promise.resolve(key));
     await this.store?.set(conversationId, keyId, key);

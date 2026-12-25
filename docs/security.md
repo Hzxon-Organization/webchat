@@ -30,7 +30,8 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   both phones, nobody swapped keys. Each device remembers everyone's keys, also after you sign out,
   and warns if they change. Your browser and your agent compare a person's key with the remembered
   one each time they use it. Until you check the new code, that person's new messages show as
-  unreadable. It also remembers the two people of each direct chat, and refuses the chat if the
+  unreadable. Your open tabs share what the device remembers, so a code you check in one counts in
+  all of them (D-332). It also remembers the two people of each direct chat, and refuses the chat if the
   server lists anyone else (D-312).
 
 ## What it does not protect against

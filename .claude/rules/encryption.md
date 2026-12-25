@@ -7,6 +7,8 @@ paths:
   - "test/e2ee.test.ts"
   - "test/account.test.ts"
   - "test/keyring.test.ts"
+  - "test/twoTabs.test.ts"
+  - "test/fakeDisk.ts"
   - "test/oldKeyCopy.ts"
   - "test/sw.test.ts"
   - "server/notify.ts"
@@ -44,7 +46,9 @@ docs/decisions.md that explains it.
 - Never wrap a new chat key for a person whose keys changed until the user checks the security code (D-018).
 - Until checked, trust nothing signed or wrapped with the changed keys: do not open their new chat keys, show their messages unreadable (D-018).
 - Before a person's public key wraps a chat key, opens a copy or checks a signature, ask `Keyring.pinned` about that exact key. `keyWarnings` and `verified` are only for the screen: set them with the user records they judge, with no `await` between, and count the change after a user's check as an edit, or a late check-in answer brings the warning back (D-018, D-069).
-- Key pins stay on the device across sign-out and sign-in and hold only public key fingerprints. The page saves them only through `keystore.changePins`: it adds to the pins on disk, also from a tab whose session ended in another tab, and writes nothing once another account signed in (D-018).
+- Key pins stay on the device across sign-out and sign-in and hold only public key fingerprints. The page also saves them from a tab whose session ended in another tab, and writes nothing once another account signed in (D-018).
+- The open tabs share `pins`, `verified`, `replaced` and `group-members`. Never keep one from an earlier list: `learn` it before you judge by it, and save only what is new through `keystore.changeShared`, where a pin already there wins. A `taken:` row goes with the record you judged by; when the store returns another tab's, judge again (D-332).
+- After the user checks a code, tell the other tabs through `checkedCodes`, or they go on warning (D-332).
 - A direct chat from before encryption takes its key from the first member who sends, a group or a channel from the first who clicks for it; the first key set wins (D-019, D-285).
 - The server refuses unencrypted messages; ones from the database show "Not encrypted:" and never alert (D-019).
 - On leave or removal, make a new chat key for everyone who stays, never for the leaver, and link the old key under it in `key_links` (D-044).
