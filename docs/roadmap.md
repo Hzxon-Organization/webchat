@@ -557,27 +557,6 @@ Scope: `connectPostgres`. Honor the four, or refuse them at the start with a mes
 
 Done when a test shows that none of the four makes the log wrong or drops `DATABASE_CA_CERT`.
 
-### K-233: A GitHub sign-in just before a deletion leaves WebChat authorized on GitHub
-
-Status: Idea. Found on 2026-12-25 while fixing K-196 (#795), on a local server with a stand-in for
-GitHub.
-
-Why: `DELETE /api/auth/account` reads the GitHub token, then deletes the account, then asks GitHub to
-revoke that token. A sign-in that commits between the first two steps saves a token the route never
-read. The deletion removes it from the database and GitHub is not asked, so WebChat stays in the
-person's list of authorized apps. With the sign-in held open until the deletion waited for it:
-
-```
-{"codes":[303,204],"rows":[],"revoked":0}
-```
-
-The sign-in and the deletion both succeed, no row stays, and the stand-in got no request to revoke.
-K-196 covers only the other order, where the sign-in is refused.
-
-Scope: the route revokes the token the deletion removed, not one it read before.
-
-Done when a test shows that GitHub is asked to revoke the grant in this order too.
-
 ## Open questions
 
 ### Q-2: One community per deployment?

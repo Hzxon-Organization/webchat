@@ -238,7 +238,7 @@ describe('the list of people (server/db/accounts.ts)', () => {
   });
 });
 
-describe('an account deleted while a request that names it runs (K-142, K-179, K-196)', () => {
+describe('an account deleted while a request that names it runs (K-142, K-179, K-196, K-233)', () => {
   let app: WebChatApp;
   let server: http.Server;
   let github: http.Server;
@@ -567,12 +567,15 @@ describe('an account deleted while a request that names it runs (K-142, K-179, K
     return [...tables.filter((_, i) => rows[i]!.length > 0), ...(seen.length ? ['users'] : [])];
   }
 
-  test('GitHub is asked to revoke a sign-in that a deletion overtook', async (t) => {
-    const other = await someone();
-    const code = random(8);
-    await deleteDuring(t, 'start', other, await connectGithub(other, code));
-    assert.deepEqual(revoked.filter((token) => token === `gho_${code}`), [`gho_${code}`]);
-  });
+  for (const [pauseBefore, name] of [['start', 'that a deletion overtook'], ['commit', 'that commits just before the deletion']] as const) {
+    test(`GitHub is asked to revoke a sign-in ${name}`, async (t) => {
+      const other = await someone();
+      const code = random(8);
+      const codes = await deleteDuring(t, pauseBefore, other, await connectGithub(other, code));
+      const asked = revoked.filter((token) => token === `gho_${code}`).length;
+      assert.deepEqual({ codes, rows: await rowsOf(other), asked }, { codes: [303, 204], rows: [], asked: 1 });
+    });
+  }
 
   for (const { name, prepare, done, refused, owned, statement } of writes) {
     test(`${name} writes nothing for an account whose deletion committed first`, async (t) => {

@@ -236,7 +236,7 @@ export function createHelpers(sql: Sql) {
     }));
   }
 
-  async function removeAccount(tx: Querier, userId: number): Promise<boolean> {
+  async function removeAccount(tx: Querier, userId: number) {
     // A foreign key check takes FOR KEY SHARE on the user's row, which FOR UPDATE would block.
     await tx.query('SELECT id FROM webchat.users WHERE id = $1 OR agent_owner = $1 ORDER BY id FOR NO KEY UPDATE', [userId]);
     const projects = [];
@@ -270,9 +270,10 @@ export function createHelpers(sql: Sql) {
         await leaveChat(tx, chat.id, [userId]);
       }
     }
-    for (const table of ['sessions', 'push_subscriptions', 'bark_devices', 'bark_links', 'github_events', 'land_line', 'github_accounts', 'github_app_grants', 'doc_locks', 'agent_repos']) {
+    for (const table of ['sessions', 'push_subscriptions', 'bark_devices', 'bark_links', 'github_events', 'land_line', 'github_app_grants', 'doc_locks', 'agent_repos']) {
       await tx.query(`DELETE FROM webchat.${table} WHERE user_id = $1`, [userId]);
     }
+    const github = await one(tx.query<{ token: string }>('DELETE FROM webchat.github_accounts WHERE user_id = $1 RETURNING token', [userId]));
     await tx.query(
       `UPDATE webchat.users
        SET username = 'deleted-' || id, display_name = 'Deleted account', password_hash = '', last_active_at = NULL,
@@ -280,7 +281,7 @@ export function createHelpers(sql: Sql) {
        WHERE id = $1`,
       [userId, Date.now()],
     );
-    return true;
+    return { githubToken: github?.token };
   }
 
   async function keyRefusal(q: Querier, conversationId: number, userId: number, keyIds: string[]): Promise<KeyRefusal | null> {
