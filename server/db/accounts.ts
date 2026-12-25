@@ -33,7 +33,7 @@ export function accountsQueries(sql: Sql, { lockLiveUsers, removeAccount }: Help
     removeAgent: (ownerId: number, agentId: number) =>
       sql.transaction(async (tx) => {
         const agent = await one(
-          tx.query<UserRow>('SELECT * FROM webchat.users WHERE id = $1 AND agent_owner = $2 AND deleted_at IS NULL FOR UPDATE', [agentId, ownerId]),
+          tx.query<UserRow>('SELECT * FROM webchat.users WHERE id = $1 AND agent_owner = $2 AND deleted_at IS NULL FOR NO KEY UPDATE', [agentId, ownerId]),
         );
         if (!agent) return false;
         if (!(await removeAccount(tx, agentId))) throw new Error(`Agent ${agentId} owns a team or group with others in it.`);
