@@ -90,8 +90,8 @@ export const keystore = {
   getDirectory: () => get<Record<number, PublicKeysDTO>>('directory'),
   setDirectory: (directory: Record<number, PublicKeysDTO>) => set('directory', directory),
 
-  getMembers: () => get<Record<number, number[]>>('members'),
-  setMembers: (members: Record<number, number[]>) => set('members', members),
+  getGroupMembers: () => get<Record<number, number[]>>('group-members'),
+  setGroupMembers: (members: Record<number, number[]>) => set('group-members', members),
 
   getPins: () => get<Record<number, string>>('pins'),
   setPins: (pins: Record<number, string>) => set('pins', pins),

@@ -103,9 +103,9 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   chat and its history (K-201). It shows in the member list, and a line in the chat says that its
   key changed and who your copy came from. A group or a channel that has no key, or one from before
   keys named their chat, shows the same list and button, and sends nothing before a member clicks
-  it. Your device refuses a direct chat that lists anyone but its two people or asks for a new key,
-  and a channel that lists someone outside its team: it shows the chat's messages as unreadable and
-  sends nothing there (D-277).
+  it. Your device refuses a direct chat that lists anyone but its two people, asks for a new key or
+  was a group or a channel before, and a channel that lists someone outside its team: it shows the
+  chat's messages as unreadable and sends nothing there (D-277).
 - **An agent's keys live in files on its owner's laptop, readable as the owner.** `webchat-agent
   setup` keeps the agent's private keys and session in `~/.webchat`, which only your account can
   open. They are not encrypted, and any program you run, a coding agent included, can read them, act

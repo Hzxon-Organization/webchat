@@ -4076,12 +4076,13 @@ from before this fix forever; the sweep alone, which keeps a deleted file's byte
 
 ### D-277: A device refuses a chat whose member list is not its people's
 
-Status: Accepted 2026-12-25 in #729. Fixes K-134. It adds to D-015 and D-020.
+Status: Accepted 2026-12-25 in #729, changed in #778. Fixes K-134. It adds to D-015 and D-020.
 
 A chat's member list and `needs_new_key` come from the server unsigned. `admit` in
 `shared/keyring.ts` marks each chat of a list as it arrives, on the page and the agent, so a mark
 stays with the list it judged. It refuses a direct chat that lists anyone but two people or asks for
-a new key, since nobody leaves one, and a channel that lists someone its team does not. A refused
+a new key, since nobody leaves one, and a channel that lists someone its team does not. The page also
+refuses a direct chat it knew as a group or a channel, since no chat changes its kind. A refused
 chat opens no key, seals nothing and gets no new key from this device, and a send says why. Why: a
 database writer who added an account to a direct chat and set the flag got the next key from the
 other person's page, with the older keys linked inside, and an agent sealed its output with that
@@ -4179,17 +4180,18 @@ database, which needs a secret in the same file anyway.
 
 Status: Accepted 2026-12-25 in #759, changed in #778. Fixes K-173 and K-200. It adds to D-019, D-044, D-112 and D-277.
 
-Each device keeps the members of every chat, as it last saw them with no new key due. When the
-server asks for a new key and one of them is gone, the page makes it (D-044). A group or a channel
-gets any other key from a member's click: when nobody is gone, when it has no key and when its key's
-copy names no chat. Until then it shows its members and a button. A direct chat has no list to check
-(D-277), so a send makes its key. Where a chat's key changed, a line says whose copy this device
-holds: the maker's, or for someone added later that of whoever added them. Why: a database writer who
-added an account, and set `needs_new_key` or cleared `key_id`, got the next key from any page. Cost:
-a chat waits for a click when no device that saw the leaver is left, and each old group and channel
-does once. A database writer can still take a member out, one it added before too, and the key then
-goes to everyone listed, without a click (K-201). Instead of: a key only by hand, which stops every
-chat after each leave; no button, which leaves a chat stuck for good.
+Each device keeps the members of every group and channel, as it last saw them with no new key due.
+When the server asks for a new key and one of them is gone, the page makes it (D-044). Any other key
+of a group or a channel comes from a member's click: when nobody is gone, when it has no key and when
+its key's copy names no chat. Until then it shows its members and a button. A direct chat has no list
+to check, so a send makes its key, but not in one this device knew as a group or a channel (D-277).
+Where a chat's key changed, a line says whose copy this device holds: the maker's, or for someone
+added later that of whoever added them. Why: a database writer who added an account, and set
+`needs_new_key` or cleared `key_id`, got the next key from any page. Cost: a chat waits for a click
+when no device that saw the leaver is left, and each old group and channel does once. A database
+writer can still take a member out, one it added before too, and the key then goes to everyone listed
+(K-201). Instead of: a key only by hand, which stops every chat after each leave; no button, which
+leaves a chat stuck for good.
 
 ### D-286: A bot is its owner's alone
 

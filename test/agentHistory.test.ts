@@ -739,6 +739,20 @@ describe('A member only the server added, in client/src/chat/core.ts and shared/
       });
     }
 
+    for (const kind of ['group', 'channel'] as const) {
+      test(`a send makes no key in a ${kind} with ${state} that the server now calls a direct chat (K-200)`, async () => {
+        const pair = [ME, MALLORY];
+        changes = scene(kind, pair, before, pair);
+        await openTab();
+        changes = scene('direct', pair, fields);
+        void syncNow();
+        await until(() => store.get().conversations[CHAT].type === 'direct');
+        await sendMessage(CHAT, 'Hi', false);
+        assert.deepEqual(keyedFor(), []);
+        assert.match(store.get().toasts.at(-1).body, /server changed/);
+      });
+    }
+
     test(`a send still makes the key of a direct chat with ${state}`, async () => {
       changes = scene('direct', [ME, AGENT], fields);
       await openTab();

@@ -218,15 +218,16 @@ export const keyring = {
 
   async noteMembers(list: ReturnType<typeof admit>, keysOf: KeyLookup) {
     const old = await Promise.all(list.map((c) => c.type !== 'direct' && hasOldCopy(c, keysOf)));
-    lastMembers ??= (await keystore.getMembers()) ?? {};
+    lastMembers ??= (await keystore.getGroupMembers()) ?? {};
     const known = lastMembers;
     const noted = list.map((c, i) => {
+      if (c.type === 'direct') return { ...c, refused: c.refused || c.id in known };
       const listed = c.members.map((m) => m.userId);
       const left = known[c.id]?.some((id) => !listed.includes(id));
-      if (!c.needsNewKey) known[c.id] = listed;
-      return { ...c, keyByHand: c.type !== 'direct' && !c.refused && (!c.keyId || (c.needsNewKey ? !left : old[i])) };
+      known[c.id] = c.needsNewKey ? (known[c.id] ?? []) : listed;
+      return { ...c, keyByHand: !c.refused && (!c.keyId || (c.needsNewKey ? !left : old[i])) };
     });
-    keystore.setMembers(known).catch(() => undefined);
+    keystore.setGroupMembers(known).catch(() => undefined);
     return noted;
   },
 
