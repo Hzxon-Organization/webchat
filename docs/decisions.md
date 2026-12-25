@@ -4302,3 +4302,18 @@ of it is then the host, the port or the database, which errors of Node and Postg
 of the address can tell. After that query those parts are right, so later errors stay whole. Cost: the
 operator looks up the host and the code's meaning.
 Instead of: refusing an address with an `@` after the host, which some working addresses have.
+
+### D-308: Code and formulas draw a bounded part in each task
+
+Status: Accepted 2026-12-25 in #802. Fixes K-239. It adds to D-278 and D-302.
+
+A block of code weighs its length, or the squares of its runs divided by 625 when that is more. A
+run is text without punctuation, or one mark repeated. Code colors up to a weight of 10,000. A
+formula weighs four times its length, and one that defines its own commands shows as typed. A task
+draws up to a weight of 10,000, and the other blocks wait for the next tasks. A message, and any text
+outside a page's `room`, has a room of 5,000 for its code and formulas. Why: highlight.js and KaTeX
+can take far longer than the length of a text tells. Now the slowest block found and the longest task
+in Chrome take about 100 ms. Each limit is a size, so every reader sees the same. Cost: code past
+10,000 characters, more than any text here holds, stays plain, and so does a run past 2,500. In a
+long chat the last blocks draw a moment after the text. Instead of: a worker with a time limit, which
+colors a block for one reader and not another; at most 2,500 characters, less than most files here.

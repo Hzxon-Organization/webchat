@@ -6,7 +6,7 @@ export interface Room {
   left: number;
 }
 
-export const PAGE_ROOM = 10_000;
+export const TEXT_ROOM = 5_000;
 const TASK = 10_000;
 const EACH = 20;
 const waiting = new Set<{ weight: number; draw: () => void }>();
@@ -40,7 +40,8 @@ export function useDrawn<T>(can: boolean, source: string, weight: number, draw: 
     const turn = {
       weight,
       draw: () => {
-        block.drawn = draw();
+        if (room && room.left + share.taken <= 0) share.fits = false;
+        else block.drawn = draw();
         redraw((n) => n + 1);
       },
     };
@@ -49,9 +50,9 @@ export function useDrawn<T>(can: boolean, source: string, weight: number, draw: 
       waiting.delete(turn);
       dispatchEvent(new Event('drawn'));
     };
-  }, [waits, block]);
+  }, [waits, share]);
   if (room && may) {
-    const takes = Math.max(weight / 4, typeof block.drawn === 'string' ? block.drawn.split('</').length : 0);
+    const takes = Math.max(source.length / 4, typeof block.drawn === 'string' ? block.drawn.split('</').length : 0);
     room.left -= takes - share.taken;
     share.taken = takes;
   }
@@ -101,7 +102,7 @@ export function MathFormula({
     };
   }, [canRender]);
 
-  const html = useDrawn(canRender && isMathLoaded(), `${display}\n${tex}`, 2 * tex.length, () => renderMathSync(tex, display), room);
+  const html = useDrawn(canRender && isMathLoaded(), `${display}\n${tex}`, 4 * tex.length, () => renderMathSync(tex, display), room);
   if (html !== null) {
     if (display) {
       return inlineWrapper ? (

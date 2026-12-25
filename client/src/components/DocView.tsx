@@ -31,8 +31,7 @@ import { Dialog } from './Dialog';
 import styles from './DocView.module.css';
 import { formatAgo, formatListTime } from './format';
 import { BackIcon, FileIcon, HistoryIcon, PencilIcon, PlusIcon, PrinterIcon } from './icons';
-import { Markdown } from './Markdown';
-import { PAGE_ROOM } from './RichText';
+import { Markdown, PAGE_ROOM } from './Markdown';
 import { confirmAction } from './ConfirmHost';
 
 const saveInOrder = keyedQueue();

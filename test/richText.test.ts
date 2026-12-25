@@ -141,13 +141,15 @@ describe('how much one task draws (K-239)', () => {
     draw(null, root);
   });
 
-  test('one message draws only so many formulas, and the rest show as typed', async () => {
-    const root = new FakeElement('main');
-    await wait();
-    draw(React.createElement('p', null, ...chatText(`$$${formula}$$ `.repeat(10))), root);
-    for (let n = 0; n < 50; n++) await wait();
-    assert.equal(root.scrollHeight, 2);
-    draw(null, root);
+  test('one message draws only so many formulas, also when they wait, and the rest show as typed', async () => {
+    for (const first of ['', `\`\`\`ts\n${long}\n\`\`\``]) {
+      const root = new FakeElement('main');
+      await wait();
+      draw(React.createElement('p', null, ...chatText(first), ...chatText(`$$${formula}$$ `.repeat(10))), root);
+      for (let n = 0; n < 50; n++) await wait();
+      assert.equal(root.all().filter((el) => el.innerHTML.includes('<math')).length, 1);
+      draw(null, root);
+    }
   });
 
   test('a short chat of code and formulas draws whole in one task', async () => {

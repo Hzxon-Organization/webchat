@@ -7,9 +7,7 @@ import './fakeBrowser.ts';
 
 Object.assign(globalThis, { React });
 const markdownModule = '../client/src/components/Markdown.tsx';
-const richText = '../client/src/components/RichText.tsx';
-const { Markdown } = await import(markdownModule);
-const { PAGE_ROOM } = await import(richText);
+const { Markdown, PAGE_ROOM } = await import(markdownModule);
 
 const render = (text: string) => renderToStaticMarkup(React.createElement(Markdown, { text }));
 
