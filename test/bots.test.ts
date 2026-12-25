@@ -316,6 +316,33 @@ test('a mention wakes a bot, a teammate’s only on a login billed per use, and 
   assert.equal((await woken(alice.owner, 'Three', Date.now() + SETTLE_MS + 1000)).length, 0, 'asleep, it hears nothing');
 });
 
+test('words of a teammate and the owner in one waking run as the teammate’s, or without them on a subscription', async () => {
+  await order(alice, { kind: 'save', bot: bot('a', 'Mira', { watch: true }) });
+  await order(alice, { kind: 'say', bot: MIRA }, 'My grade is a secret.');
+  await until(alice, 'the answer', (m) => m.content?.bot?.kind === 'said');
+  const woken = async (...said: [AgentClient, string][]) => {
+    const before = alice.turns.length;
+    for (const [by, text] of said) await by.send(general, { text });
+    await pump(alice);
+    await alice.bots.tick(Date.now() + SETTLE_MS + 1000);
+    return alice.turns.slice(before);
+  };
+  alice.teammates = false;
+  for (const said of [[[carol, 'Mira, sum it up'], [alice.owner, 'Dinner?']], [[alice.owner, 'Dinner?'], [carol, 'Mira, sum it up']]] as [AgentClient, string][][]) {
+    const [own, ...more] = await woken(...said);
+    assert.equal(more.length, 0);
+    assert.equal(own!.teammate, false);
+    assert.match(own!.input, /Alice in #general: Dinner\?/);
+    assert.ok(!own!.input.includes('Carol in #general'), 'a subscription answers only its owner (D-182)');
+  }
+  assert.equal((await woken([carol, 'Mira, sum it up'])).length, 0);
+  alice.teammates = true;
+  const [mixed] = await woken([carol, 'Mira, sum up my paper'], [alice.owner, 'Lunch?']);
+  assert.equal(mixed!.teammate, true);
+  assert.match(mixed!.input, /Carol in #general: Mira, sum up my paper\nAlice in #general: Lunch\?/);
+  assert.ok(!mixed!.input.includes('YOUR CHAT'), 'her words never meet the owner’s chat (D-266)');
+});
+
 test('a bot wakes at its time each day, and at most its limit of turns a day', async () => {
   const noon = new Date(2026, 11, 23, 12, 0).getTime();
   assert.equal(nextAt('12:30', noon), noon + 30 * 60_000);
