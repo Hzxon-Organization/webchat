@@ -65,11 +65,11 @@ const get = <T>(key: string) => run<T | undefined>('readonly', (s) => s.get(key)
 const set = (key: string, value: unknown) => run<IDBValidKey>('readwrite', (s) => s.put(value, key));
 const remove = (key: string) => run<undefined>('readwrite', (s) => s.delete(key));
 
-const writeAs = (userId: number, write: (store: IDBObjectStore) => void) =>
+const writeAs = (userId: number, write: (store: IDBObjectStore) => void, orNobody = false) =>
   run<unknown>('readwrite', (s) => {
     const identity: IDBRequest<StoredIdentity | undefined> = s.get('identity');
     identity.onsuccess = () => {
-      if (identity.result?.userId === userId) write(s);
+      if (identity.result ? identity.result.userId === userId : orNobody) write(s);
     };
     return identity;
   });
@@ -101,7 +101,11 @@ export const keystore = {
   setGroupMembers: (members: Record<number, number[]>) => set('group-members', members),
 
   getPins: () => get<Record<number, string>>('pins'),
-  setPins: (pins: Record<number, string>) => set('pins', pins),
+  changePins: (userId: number, change: (kept: Record<number, string>) => Record<number, string>) =>
+    writeAs(userId, (s) => {
+      const kept = s.get('pins');
+      kept.onsuccess = () => s.put(change(kept.result ?? {}), 'pins');
+    }, true),
 
   getVerified: () => get<Record<number, string>>('verified'),
   setVerified: (verified: Record<number, string>) => set('verified', verified),

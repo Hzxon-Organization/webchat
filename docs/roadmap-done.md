@@ -189,6 +189,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-253: A push subscription stays with the first account that uses it, also after a sign-out or once the account is deleted. A browser that someone else signs in to makes a new one by itself (D-140) | #808 |
 | K-255: The page and the agent compare a person's public key with the one this device pinned each time they wrap a chat key for it, open a copy with it or check a signature with it. The warning and the Verified mark always belong to the record in use (D-018) | #806 |
 | K-259: The key backup, which a device without its keys asks for, takes the same limits as sign-in, and the two count together: at most 50 wrong passwords for a name in 15 minutes, from all networks. A browser that signed in before has 50 of its own, so a person can still unlock their messages there while strangers use up the name (D-306) | #809 |
+| K-267: The page keeps every key it pinned when a session ends, when another account signs in to the browser and when two tabs save. A save adds to the pins on the device, or changes the one whose code the user checked (D-018) | #817 |
 | K-269: Code in a language that WebChat does not know, or from a file whose ending it does not know, always shows plain. A return from GitHub shows a notice only for a result that WebChat knows | #813 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |

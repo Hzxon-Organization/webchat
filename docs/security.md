@@ -25,10 +25,11 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
 - **Notifications still show the text.** The service worker decrypts the push on the device. A
   message too long for a push shows "New message".
 - **Security codes.** The lock button in a chat shows a 60-digit code per person. If it matches on
-  both phones, nobody swapped keys. Each device remembers everyone's keys and warns if they change.
-  Your browser and your agent compare a person's key with the remembered one each time they use it.
-  Until you check the new code, that person's new messages show as unreadable. It also remembers the
-  two people of each direct chat, and refuses the chat if the server lists anyone else (D-312).
+  both phones, nobody swapped keys. Each device remembers everyone's keys, also after you sign out,
+  and warns if they change. Your browser and your agent compare a person's key with the remembered
+  one each time they use it. Until you check the new code, that person's new messages show as
+  unreadable. It also remembers the two people of each direct chat, and refuses the chat if the
+  server lists anyone else (D-312).
 
 ## What it does not protect against
 

@@ -29,8 +29,11 @@ function transaction() {
     return request;
   };
   const store = {
-    get: (key: string) => ask('get', key, () => disk.get(key)),
-    put: (value: unknown, key: string) => ask('put', key, () => disk.set(key, value) && key),
+    get: (key: string) => ask('get', key, () => structuredClone(disk.get(key))),
+    put: (value: unknown, key: string) => {
+      const copy = structuredClone(value);
+      return ask('put', key, () => disk.set(key, copy) && key);
+    },
     delete: (at: Range | string) => ask('delete', at, () => keysIn(at).forEach((key) => disk.delete(key))),
     getAll: (at: Range) => ask('getAll', at, () => keysIn(at).map((key) => disk.get(key))),
     getAllKeys: (at: Range) => ask('getAllKeys', at, () => keysIn(at)),
@@ -68,7 +71,7 @@ Object.assign(globalThis, {
 });
 
 const [clientCore, clientMembers, clientAgent, clientKeystore, clientKeyring, clientStore] = ['../client/src/chat/core.ts', '../client/src/chat/members.ts', '../client/src/chat/agent.ts', '../client/src/e2ee/keystore.ts', '../client/src/e2ee/keyring.ts', '../client/src/store.ts'];
-const { ensureChatKey, loadChat, loadFirst, loadRest, makeNewKey, seen, sendMessage, sessionExpired, startChat, startDirectChat, startGroupChat, syncNow } = await import(clientCore);
+const { deleteAccount, ensureChatKey, loadChat, loadFirst, loadRest, makeNewKey, seen, sendMessage, sessionExpired, signOut, startChat, startDirectChat, startGroupChat, syncNow } = await import(clientCore);
 const { addGroupMembers, addProjectMembers, createChannel, createProject, removeGroupMember, removeProjectMember } = await import(clientMembers);
 const { trustKeys, verifyKeys } = await import(clientAgent);
 const { keystore } = await import(clientKeystore);
@@ -1506,4 +1509,27 @@ describe('A member only the server added, in client/src/chat/core.ts and shared/
     await syncNow();
     assert.deepEqual(marks(), [[], []]);
   });
+
+  for (const [name, end] of [['a sign-out', signOut], ['an expired session', sessionExpired], ['a deleted account', deleteAccount]] as const) {
+    test(`${name} during a check-in leaves every key pin on the device, so changed keys still warn after a new sign-in (K-267)`, async (t) => {
+      const seen = scene('direct', [ME, AGENT]);
+      changes = { ...seen, users: users.filter((u) => u.id !== MALLORY) };
+      await openTab();
+      changes = seen;
+      const digest = crypto.subtle.digest.bind(crypto.subtle);
+      const [asked, held] = [gate(), gate()];
+      t.mock.method(crypto.subtle, 'digest', (...args: Parameters<typeof digest>) => (asked.open(), held.opened.then(() => digest(...args))));
+      const checkIn = syncNow();
+      await asked.opened;
+      Object.assign(navigator, { sendBeacon: noop });
+      await end();
+      held.open();
+      await checkIn;
+      t.mock.restoreAll();
+      changes = { ...seen, users: changed };
+      await keyring.adopt(ME, mySecrets);
+      await openTab();
+      assert.deepEqual(marks(), [[AGENT], []]);
+    });
+  }
 });
