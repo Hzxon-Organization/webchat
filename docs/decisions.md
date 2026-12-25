@@ -4258,21 +4258,6 @@ waiting on the owner can last days. Cost: closing a laptop lid can still sleep t
 agent without the desktop app holds no blocker. Instead of: polling `busy` from the app, which
 D-168 forbids for a `page`, or `prevent-display-sleep`.
 
-### D-306: Sign-ins are limited per network and per name
-
-Status: Accepted 2026-12-25 in #797. It builds on D-068.
-
-Sign-in and pairing limits count an IPv6 client by its /64, because one customer holds every address
-in it. Sign-in and the upgrade also take at most 50 failures per name in 15 minutes, from all
-networks together. A name nobody has is limited too, so a refusal does not say which names exist.
-The name is stored under a salt made at each start, since people type passwords there. A browser
-that signed in before sends `webchat_known`, an HMAC keyed by the account's password hash, and has
-50 of its own, so strangers on other networks cannot lock a person out there. Cost: while someone
-guesses from three or more networks, that person cannot sign in on a new device, or in a browser
-that has not signed in or out since #797; the server sees at sign-in which account a browser used
-last; and one IPv6 network shares a limit, as one IPv4 address does.
-Instead of: a shorter window, which steady guessing keeps full; a few more tries per network, which
-removes the cap; or keeping each account's networks, which tells the server more.
 ### D-302: The texts of a page share what they may draw
 
 Status: Accepted 2026-12-25 in #793. Fixes K-180. It adds to D-278.
@@ -4287,3 +4272,20 @@ crafted formulas for 16. Now the longest takes 160 ms. Cost: one crafted text ca
 as typed, and so can about 100 sections that each hold a table, code and a formula. Instead of:
 drawing texts as they near the screen, which moves the page under the reader and leaves a print half
 drawn; or one text a task, which still builds millions of elements.
+
+### D-306: Sign-ins are limited per network and per name
+
+Status: Accepted 2026-12-25 in #797. It builds on D-068.
+
+Sign-in and pairing limits count an IPv6 client by its /64, because one customer holds every address
+in it. A check on the owner's server showed that Funnel passes on the client's own address. Sign-in
+and the upgrade also take at most 50 failures per name in 15 minutes, from all networks together. A
+name nobody has is limited too, so a refusal does not say which names exist. The name is stored
+under a salt made at each start, since people type passwords there. A browser that signed in before
+sends `webchat_known`, an HMAC keyed by the account's password hash, and has 50 of its own, so
+strangers on other networks cannot lock a person out there. Cost: while someone guesses from three
+or more networks, that person cannot sign in on a new device, or in a browser that has not signed in
+or out since #797; the server sees at sign-in which account a browser used last; and one IPv6
+network shares a limit, as one IPv4 address does.
+Instead of: a shorter window, which steady guessing keeps full; a few more tries per network, which
+removes the cap; or keeping each account's networks, which tells the server more.
