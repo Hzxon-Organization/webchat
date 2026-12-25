@@ -8,6 +8,7 @@ const listeners = new Map<string, Listener>();
 const NEW_ENDPOINT = 'https://updates.push.services.mozilla.com/wpush/v2/new';
 const pages = [0, 1].map(() => ({ received: [] as WorkerToPageMessage[] }));
 const opened: string[] = [];
+let unsubscribed = 0;
 const posts: { url: string; body: unknown }[] = [];
 type Shown = { tag: string; body: string; requireInteraction: boolean; data: unknown };
 const notifications: (Shown & { closed: boolean; close(): void })[] = [];
@@ -49,6 +50,7 @@ Object.assign(globalThis, {
     },
     registration: {
       pushManager: {
+        getSubscription: async () => ({ endpoint: NEW_ENDPOINT, unsubscribe: async () => unsubscribed++ }),
         subscribe: async () => ({
           endpoint: NEW_ENDPOINT,
           toJSON: () => ({ endpoint: NEW_ENDPOINT, keys: { p256dh: 'p', auth: 'a' } }),
@@ -147,6 +149,14 @@ describe('The service worker in client/src/sw.ts', () => {
     await receive({ ...urgentPush, tag: 'urgent-8', envelope: { v: 1, kid: 'k', iv: 'i', ct: 'c', sig: 's' } });
     const { tag, body, requireInteraction } = notifications.at(-1)!;
     assert.deepEqual({ tag, body, requireInteraction }, { tag: 'urgent-8', body: 'New encrypted message', requireInteraction: false });
+  });
+
+  test('a push to a browser that holds no account shows nothing and ends the subscription (D-347)', async (t) => {
+    const { keystore } = await import(clientKeystore);
+    t.mock.method(keystore, 'getIdentity', async () => undefined);
+    [notifications.length, posts.length] = [0, 0];
+    for (const kind of ['message', 'project', 'sync'] as const) await receive({ ...urgentPush, kind });
+    assert.deepEqual([notifications, posts, unsubscribed], [[], [], 3]);
   });
 
   const click = async (url: string) => {

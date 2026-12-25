@@ -34,6 +34,7 @@ docs/decisions.md that explains it.
 - The password never leaves the browser. Never answer with the code `upgrade_required`: a page from before #801 sends the password when it reads that (D-014, D-019).
 - The server stores the login key only as a scrypt hash and the private keys only sealed with the backup key (D-014).
 - Device keys are non-exportable IndexedDB keys (D-014).
+- Save an opened chat key and the public keys only through `writeAs` in `keystore`, with the id of the account they were opened for: that work can end after its session did (D-347).
 - A page accepts a wrapped chat key only when the wrapper is a chat member; the server checks a new key is wrapped exactly once per member (D-015).
 - The server refuses bad values and never corrects a signed field (D-016).
 - Add a new signed header field only for new kinds, so old messages still verify (D-016).

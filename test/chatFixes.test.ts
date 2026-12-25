@@ -8,6 +8,7 @@ const noop = () => undefined;
 const events = { addEventListener: noop, removeEventListener: noop };
 const realSetInterval = globalThis.setInterval;
 const rows = new Map<string, unknown>();
+const local: Record<string, string> = {};
 Object.assign(globalThis, {
   window: { ...events, matchMedia: () => ({ matches: false }) },
   document: { ...events, visibilityState: 'visible', hasFocus: () => true, getElementById: () => null },
@@ -26,6 +27,7 @@ Object.assign(globalThis, {
     },
   },
   IDBKeyRange: { upperBound: noop, lowerBound: noop, bound: noop },
+  localStorage: { getItem: (key: string) => local[key] ?? null, setItem: (key: string, value: string) => void (local[key] = value), removeItem: (key: string) => void delete local[key] },
 });
 delete (globalThis as { BroadcastChannel?: unknown }).BroadcastChannel;
 registerHooks({
@@ -341,14 +343,14 @@ describe('Signing out, in client/src/chat/core.ts (D-072)', () => {
   let calls: string[] = [];
   afterEach(() => Reflect.deleteProperty(navigator, 'serviceWorker'));
 
-  async function signOutWith(pushManager: object | undefined, ready?: Promise<never>, unsubscribed = 204) {
+  async function signOutWith(pushManager: object | undefined, ready?: Promise<never>) {
     const registration = { pushManager };
     const serviceWorker = { register: async () => registration, getRegistration: async () => registration, ready: ready ?? registration };
     Object.assign(navigator, { sendBeacon: noop, serviceWorker });
     globalThis.fetch = async (url, init) => {
       if (String(url).startsWith('/api/bootstrap')) return Response.json({ me: person(1) });
       calls.push(`${url} ${init?.body ?? ''}`.trim());
-      return new Response(null, { status: String(url).endsWith('unsubscribe') ? unsubscribed : 204 });
+      return new Response(null, { status: 204 });
     };
     calls = [];
     rows.set('chat:1:k1', 'a key');
@@ -360,12 +362,12 @@ describe('Signing out, in client/src/chat/core.ts (D-072)', () => {
   test('a browser without push signs out, and has no push to turn off', async () => {
     await signOutWith(undefined);
     await disablePushHere();
-    assert.deepEqual(calls, ['/api/auth/logout', 'the sign-in form']);
+    assert.deepEqual(calls, ['the sign-in form', '/api/auth/logout {}']);
   });
 
   test("with push, the server drops this device's subscription while the session still lives", async () => {
     await signOutWith(subscribed);
-    assert.deepEqual(calls, [`/api/push/unsubscribe {"endpoint":"${endpoint}"}`, '/api/auth/logout', 'the sign-in form']);
+    assert.deepEqual(calls, ['the sign-in form', `/api/auth/logout {"endpoint":"${endpoint}"}`]);
   });
 
   test('push that refuses or fails holds nothing up', async () => {
@@ -373,16 +375,14 @@ describe('Signing out, in client/src/chat/core.ts (D-072)', () => {
       throw new Error('Push is off.');
     };
     await signOutWith({ getSubscription: refuse });
-    assert.deepEqual(calls, ['/api/auth/logout', 'the sign-in form']);
+    assert.deepEqual(calls, ['the sign-in form', '/api/auth/logout {}']);
     await signOutWith({ getSubscription: async () => refuse() });
-    assert.deepEqual(calls, ['/api/auth/logout', 'the sign-in form']);
-    await signOutWith(subscribed, undefined, 503);
-    assert.deepEqual(calls.slice(1), ['/api/auth/logout', 'the sign-in form']);
+    assert.deepEqual(calls, ['the sign-in form', '/api/auth/logout {}']);
   });
 
   test('a first service worker that is still installing holds nothing up', async () => {
     await signOutWith({ getSubscription: async () => null }, new Promise<never>(noop));
-    assert.deepEqual(calls, ['/api/auth/logout', 'the sign-in form']);
+    assert.deepEqual(calls, ['the sign-in form', '/api/auth/logout {}']);
   });
 });
 

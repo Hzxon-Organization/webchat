@@ -56,6 +56,7 @@ globalThis.fetch = async (input, init) => {
     if (upToDate) heard.add(tab);
     return Response.json(upToDate ? { changed: false, stamp, cursor: 0 } : { ...world, changed: true, stamp, messages: [], more: false });
   }
+  if (pathname === '/api/auth/logout') return new Response(null, { status: 204 });
   if (pathname === '/api/conversations/ids') return Response.json({ id: reserved++ });
   if (init?.method === 'GET') return Response.json(pathname.endsWith('/messages') ? [] : pathname === '/api/github' ? { account: null, events: [] } : {});
   const { wrappedKeys, key } = JSON.parse(String(init?.body ?? '{}')) as { wrappedKeys?: WrappedKeyInput[]; key?: { wrappedKeys: WrappedKeyInput[] } };

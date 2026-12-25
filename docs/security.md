@@ -46,6 +46,11 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   not export it (D-267, D-273).
 - **Your chat list can show for a moment after your session ended elsewhere.** A launch shows the
   saved one until the server answers. With no network it stays, as an open page would (D-273).
+- **A sign-out ends the session only once the server hears it.** Your keys, drafts and chats leave the
+  device at once, and WebChat in that browser does not open your account again. With no network, it
+  tells the server every 10 seconds while a page is open, and when you next open it. Until then the
+  session stays open on the server. It holds none of your keys, and that browser shows none of your
+  notifications (D-347).
 - **A server that sends tampered app code.** The page runs the code the server sends. Encryption
   protects you from anyone who reads the database or the hosts, not from an operator who changes
   the app.

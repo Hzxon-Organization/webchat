@@ -969,14 +969,16 @@ the site's quota of pushes without a notification. Safari never gets these pushe
 
 ### D-072: An expired session ends the browser's push subscription
 
-Status: Accepted 2026-11-03 in #47.
+Status: Accepted 2026-11-03 in #47. Changed by D-347 (#839).
 
 When a check-in or the page's first load answers 401, the page ends this browser's push
 subscription, the way "Turn off on this device" does. Without a session the server cannot be asked
 to drop its row, so the row stays until the next push to it. The push service answers 410 Gone, and
-the server deletes the row. "Sign out" still drops the row on the server first and leaves the
-browser subscribed. It never depends on push (K-225): a browser that has none, refuses, fails or is
-still installing its first service worker signs out all the same.
+the server deletes the row. "Sign out" has the server drop the row with the session, and leaves the
+browser subscribed. When the server does not hear it, the browser's subscription ends too: the page
+ends it, or the service worker when a push finds no account on the device (D-347). It never depends
+on push (K-225): a browser that has none, refuses, fails or is still installing its first service
+worker signs out all the same.
 
 Why: otherwise the server keeps pushing the old account's messages to that browser, and a push
 names the sender and the chat in its title. Whoever used the browser next would see them (K-18).
@@ -4530,3 +4532,18 @@ the server does not guess. Postgres's own client refuses an unknown or empty one
 address with such a value needs an edit.
 Instead of: ignoring the case of the letters, which leaves every other typo; or reading an unknown
 value as `verify-full`, whose failed check would not name the typo.
+
+### D-347: A sign-out lasts until the server has heard it
+
+Status: Accepted 2026-12-26 in #839, for K-317. It adds to D-008, D-018 and D-072.
+
+"Sign out" clears the device, shows the sign-in form and then tells the server, in one request that
+outlives the page and also drops the push subscription. Until the server answers, the browser keeps
+the account's id in localStorage. `finishSignOut` tells it again every 10 seconds while a page is
+open, and at each launch, which loads no account. A sign-in or sign-up waits for it, so a late answer
+never ends the new session. A 401 settles it, and a 409, when the session is another account's. The
+service worker shows no push on a device without an account's keys, and chat keys and public keys are
+saved only while it holds those of their account. Why: the session's cookie is HttpOnly (D-008), so
+only the server's answer removes it. Cost: nobody signs in in that browser before the server answers,
+until then the session stays open there, and a locked browser gets no pushes until it is unlocked.
+Instead of: a cookie that the page can remove, which any script in the page could read.
