@@ -52,6 +52,7 @@ paths:
   - "test/rings.test.ts"
   - "test/serverFixes.test.ts"
   - "test/shutdown.test.ts"
+  - "test/signInLimits.test.ts"
 ---
 # Server, database and sync
 
@@ -76,6 +77,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - Every `/api` response carries `X-WebChat-Build`; send none without a built page (D-040).
 - Send a bundle in `dist/client/assets` from its build-time `.br` or `.gz` copy with `Vary: Accept-Encoding` (D-180). The API's `res.json` alone compresses per request, from 1,400 characters (D-272).
 - Count a sign-in attempt before it runs, never on the `finish` event: counting after a failure would let parallel guesses all pass (D-068).
+- Key a limit on failed sign-ins or pairings by `networkOf(req.ip)`, never `req.ip`: one IPv6 customer holds a whole /64. The name limit treats a name nobody has the same way, and a browser with that account's `webchat_known` cookie counts apart (D-306).
 - Sign-up refuses a browser that sends the `webchat_device` cookie; sign-up, sign-in and sign-out set it (D-080).
 - Account deletion goes through the leave path so chat keys rotate; keep the `users` row with `deleted_at` (D-088).
 - Treat a deleted id as "Person not found" wherever someone would key a chat for it (D-088).

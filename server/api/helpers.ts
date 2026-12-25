@@ -1,5 +1,6 @@
 import { type Request, type Response } from 'express';
 import type { Server } from 'node:http';
+import { isIPv6 } from 'node:net';
 import type { Config } from '../config.js';
 import { type LeaveRefusal, type ProjectChangeRefusal, type UserRow } from '../db.js';
 import { isChannelName, isRepoName, LIMITS, type AccountKeysInput, type ChatKeyInput, type EnvelopeDTO, type KeyLinkInput, type RotatedChannelKeyInput, type RotatedKeyInput, type SyncRequest } from '../../shared/types.js';
@@ -21,6 +22,14 @@ export class HttpError extends Error {
     this.status = status;
     this.code = code;
   }
+}
+
+// A provider gives one IPv6 customer at least a whole /64. A dual-stack socket writes IPv4 as ::ffff:192.0.2.1.
+export function networkOf(ip = 'unknown'): string {
+  const address = ip.replace(/^::ffff:(?=[\d.]+$)/i, '');
+  if (!isIPv6(address)) return address;
+  const missing = 8 - address.split(':').filter(Boolean).length;
+  return address.replace('::', `:${'0:'.repeat(missing)}`).split(':').filter(Boolean).slice(0, 4).join(':');
 }
 
 export const USERNAME = /^[a-z0-9_.]{3,24}$/i;
