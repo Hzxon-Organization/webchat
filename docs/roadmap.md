@@ -486,25 +486,6 @@ Scope: find which of the four hang and which are slow, then fix the cause or the
 Done when the cause of each is written down, and the four pass 200 times in a row while the rest of the
 suite runs beside them.
 
-### K-223: Four other TLS parameters in `DATABASE_URL` still replace the TLS choice
-
-Status: Idea. Found on 2026-12-25 while fixing K-176 in #791, on a local Postgres that has TLS on.
-
-Why: node-postgres builds its own TLS settings when the query holds `sslrootcert`, `sslcert`, `sslkey`
-or `sslnegotiation=direct`, and drops what `connectPostgres` in `server/sql.ts` chose. It still checks
-the certificate and the host name, but the log and the settings no longer hold:
-
-- `?sslrootcert=<file>` checks the certificate and `?sslnegotiation=direct` asks for one that a public
-  CA signed, while the log says that nothing is verified.
-- `?sslmode=disable&sslrootcert=<file>` still uses TLS.
-- `?sslmode=verify-full&sslnegotiation=direct` ignores `DATABASE_CA_CERT`, so it refuses a server that
-  `?sslmode=verify-full` accepts, with `DEPTH_ZERO_SELF_SIGNED_CERT`.
-
-Scope: `connectPostgres`. Honor the four, or refuse them at the start with a message that names
-`sslmode` and `DATABASE_CA_CERT`.
-
-Done when a test shows that none of the four makes the log wrong or drops `DATABASE_CA_CERT`.
-
 ### K-261: An alert that is already open stays after a read on another device
 
 Status: Idea. Found on 2026-12-26 on main, in Chrome 159, while checking K-215 (#810).
@@ -518,6 +499,20 @@ its whole chat is gone.
 Scope: end an open alert when a check-in shows its message as read.
 
 Done when Open chat on one device ends the alert, and the ringing, on another that already shows it.
+
+### K-273: `PGSSLMODE` in the environment overrides `sslmode=disable`
+
+Status: Idea. Found on 2026-12-26 while fixing K-223 in #814, on a local Postgres that has TLS on.
+
+Why: for a plain connection `connectPostgres` in `server/sql.ts` passes `ssl: undefined`, and
+node-postgres then reads `PGSSLMODE`. With `PGSSLMODE=no-verify`, both `?sslmode=disable` and a
+localhost address without `sslmode` used TLS. With `PGSSLMODE=require`, both were refused with
+`DEPTH_ZERO_SELF_SIGNED_CERT`. D-279 says that they stay plain. It can only add TLS, never remove it.
+`deploy/setup.sh` does not set the variable.
+
+Scope: `connectPostgres`.
+
+Done when a test shows that a plain connection stays plain with `PGSSLMODE` set.
 
 ## Open questions
 

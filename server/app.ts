@@ -17,7 +17,7 @@ import { createLand } from './land.js';
 import { ringUrgent } from './notify.js';
 import { createPush } from './push.js';
 import { createRings, watchWrites, type Rings } from './rings.js';
-import { connectPostgres, openPglite, type Sql } from './sql.js';
+import { connectPostgres, openPglite, RefusedParameter, type Sql } from './sql.js';
 
 export const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
@@ -55,6 +55,7 @@ async function connect(config: Config): Promise<Sql> {
     await sql.query('SELECT 1');
     return sql;
   } catch (error) {
+    if (error instanceof RefusedParameter) throw error;
     const { code, name, message } = error as NodeJS.ErrnoException;
     // Once the URL is read, only the errors of node-postgres that carry a code can repeat a part of it.
     const reason = code ?? (sql ? message : name);
