@@ -1,5 +1,48 @@
 # Changelog
 
+## [0.35.16](https://github.com/Hzxon-Organization/webchat/compare/v0.35.15...v0.35.16) (2026-12-25)
+
+
+### Features
+
+* **agents:** Answer Claude's own questions ([#701](https://github.com/Hzxon-Organization/webchat/issues/701)) ([ef93fcc](https://github.com/Hzxon-Organization/webchat/commit/ef93fcc89f3ff9cdc613546ab24c896f04f6e13f))
+* **agents:** Let Antigravity ask mid-turn ([#716](https://github.com/Hzxon-Organization/webchat/issues/716)) ([69590f4](https://github.com/Hzxon-Organization/webchat/commit/69590f490f2e4838da637e4a37d0581f5e31d8dc))
+* **agents:** Send the owner images mid-turn ([#714](https://github.com/Hzxon-Organization/webchat/issues/714)) ([bd14291](https://github.com/Hzxon-Organization/webchat/commit/bd1429149191a5066f7027621b7a619b233cc277))
+* **chat:** Launch at once and deliver sooner ([#719](https://github.com/Hzxon-Organization/webchat/issues/719)) ([dc18381](https://github.com/Hzxon-Organization/webchat/commit/dc18381fb378bb8efcf21430ced89796bef3aa17))
+* **e2ee:** Add harness, model, effort to BotDTO ([#743](https://github.com/Hzxon-Organization/webchat/issues/743)) ([e3d6aac](https://github.com/Hzxon-Organization/webchat/commit/e3d6aac31005aeefd7d8cd55ad086012a1fcdc26))
+
+
+### Bug Fixes
+
+* **agents:** End what a session left running ([#721](https://github.com/Hzxon-Organization/webchat/issues/721)) ([bfc1d8e](https://github.com/Hzxon-Organization/webchat/commit/bfc1d8e7f1aea24fd77d050e4030822ee704019a))
+* **agents:** Keep a chat answer with no form ([#713](https://github.com/Hzxon-Organization/webchat/issues/713)) ([1bd32f2](https://github.com/Hzxon-Organization/webchat/commit/1bd32f2a57b284d45f7d29e8fbfedfcab1c900ba))
+* **agents:** Keep a folder made during a clone ([#736](https://github.com/Hzxon-Organization/webchat/issues/736)) ([562887b](https://github.com/Hzxon-Organization/webchat/commit/562887bc17f700bfd807eb64af7fe4da61ac73a8))
+* **agents:** Keep a session cut in its first turn ([#697](https://github.com/Hzxon-Organization/webchat/issues/697)) ([2e5e21d](https://github.com/Hzxon-Organization/webchat/commit/2e5e21d246913f0f39db7acb701d985996b65ed3))
+* **agents:** Keep background tasks on Stop ([#698](https://github.com/Hzxon-Organization/webchat/issues/698)) ([8388345](https://github.com/Hzxon-Organization/webchat/commit/8388345ce7a5ec2a2ab4c7e0e089b8cb04f1fd43))
+* **agents:** Keep subagents apart from the session ([#695](https://github.com/Hzxon-Organization/webchat/issues/695)) ([88fab03](https://github.com/Hzxon-Organization/webchat/commit/88fab033eb153ece42134724955f616d72322615))
+* **agents:** Keep the pairing code out of ps ([#738](https://github.com/Hzxon-Organization/webchat/issues/738)) ([0bd7173](https://github.com/Hzxon-Organization/webchat/commit/0bd71736608056c97b7a0c37d2114274945ba15c))
+* **agents:** List a paused run as waiting ([#712](https://github.com/Hzxon-Organization/webchat/issues/712)) ([cfd5907](https://github.com/Hzxon-Organization/webchat/commit/cfd59077297e7f85a8ab888470d548cf97b99ae2))
+* **agents:** Load saved agent chats from device ([#699](https://github.com/Hzxon-Organization/webchat/issues/699)) ([60412f7](https://github.com/Hzxon-Organization/webchat/commit/60412f77d0e70fe5a75b691ef1c31ce0338bb090))
+* **agents:** Read a message once, test on a local Postgres ([#723](https://github.com/Hzxon-Organization/webchat/issues/723)) ([762c89f](https://github.com/Hzxon-Organization/webchat/commit/762c89f27d1c23f141f94393987af23bc9056938))
+* **agents:** Remind a run whose form is wrong ([#708](https://github.com/Hzxon-Organization/webchat/issues/708)) ([c770907](https://github.com/Hzxon-Organization/webchat/commit/c7709071f6e6b259fcf8fd51bd02ea18b18f2de9))
+* **agents:** Resume full history on retry click ([#702](https://github.com/Hzxon-Organization/webchat/issues/702)) ([0446b10](https://github.com/Hzxon-Organization/webchat/commit/0446b100517c962251486fb4fd14df43184ea4d6))
+* **agents:** Say what runs on after Stop ([#705](https://github.com/Hzxon-Organization/webchat/issues/705)) ([e6f32c0](https://github.com/Hzxon-Organization/webchat/commit/e6f32c0c2c01bfc0c1d87569cd458025139486ca))
+* **agents:** Send the answer before what follows ([#727](https://github.com/Hzxon-Organization/webchat/issues/727)) ([fe602c2](https://github.com/Hzxon-Organization/webchat/commit/fe602c20c4d94a25db956f3524b7927c9b92d9b0))
+* **agents:** Show a plan as text, go on in Auto ([#700](https://github.com/Hzxon-Organization/webchat/issues/700)) ([6a5b20c](https://github.com/Hzxon-Organization/webchat/commit/6a5b20c149ea318b62bfdfa3bdfa70dc66821a7f))
+* **agents:** Show what Codex runs as steps ([#739](https://github.com/Hzxon-Organization/webchat/issues/739)) ([7a839fa](https://github.com/Hzxon-Organization/webchat/commit/7a839fa9c6c726a3a808a4ed7c21152ded9a22f4))
+* **agents:** Show what Codex's MCP servers ask ([#742](https://github.com/Hzxon-Organization/webchat/issues/742)) ([25a1ab7](https://github.com/Hzxon-Organization/webchat/commit/25a1ab7648e58758d60b4e90246e07e67f3e34bb))
+* **agents:** Stop a Codex that hangs at its start ([#731](https://github.com/Hzxon-Organization/webchat/issues/731)) ([f6e9596](https://github.com/Hzxon-Organization/webchat/commit/f6e9596f0a2585541685be89e53c7ace716e7c43))
+* **auth:** Refuse a deleted account's session ([#735](https://github.com/Hzxon-Organization/webchat/issues/735)) ([c926f5b](https://github.com/Hzxon-Organization/webchat/commit/c926f5b25a3e5087a338cc098bd4bd61451d77ce))
+* **board:** Check a draft's section id ([#737](https://github.com/Hzxon-Organization/webchat/issues/737)) ([c6566aa](https://github.com/Hzxon-Organization/webchat/commit/c6566aa7274539cc8dbe150868160548d9d33fd5))
+* **claim:** Count claims, not mentions ([#725](https://github.com/Hzxon-Organization/webchat/issues/725)) ([cf72b87](https://github.com/Hzxon-Organization/webchat/commit/cf72b874390d6e39d28cface0889fd9bfe0060c5))
+* **db:** Honor sslmode=verify-full in DATABASE_URL ([#740](https://github.com/Hzxon-Organization/webchat/issues/740)) ([28093f4](https://github.com/Hzxon-Organization/webchat/commit/28093f42badcb39017fcebd02c311dbac8a0c922))
+* **e2ee:** Refuse a member the server adds ([#729](https://github.com/Hzxon-Organization/webchat/issues/729)) ([5800921](https://github.com/Hzxon-Organization/webchat/commit/58009212237e57047d64ea51f001fbf6372fb174))
+* **files:** Refuse an upload whose file is gone ([#728](https://github.com/Hzxon-Organization/webchat/issues/728)) ([4158d62](https://github.com/Hzxon-Organization/webchat/commit/4158d62b6fee99da353f7003449f976ae9a554a3))
+* **github:** Link only repositories you manage ([#734](https://github.com/Hzxon-Organization/webchat/issues/734)) ([c41ecab](https://github.com/Hzxon-Organization/webchat/commit/c41ecabef9a5a21b778be3c6e04d48ea1aa3e832))
+* **markdown:** Stop crafted text freezing the page ([#730](https://github.com/Hzxon-Organization/webchat/issues/730)) ([139513a](https://github.com/Hzxon-Organization/webchat/commit/139513ab84280ee1de0be7062c2b2583d80619cb))
+* **push:** Guard push keys and notification links ([#745](https://github.com/Hzxon-Organization/webchat/issues/745)) ([80a14aa](https://github.com/Hzxon-Organization/webchat/commit/80a14aa71f093ddba7d17873bf3621ff079e4585))
+* Ring only for signed urgent messages ([#744](https://github.com/Hzxon-Organization/webchat/issues/744)) ([7915ba4](https://github.com/Hzxon-Organization/webchat/commit/7915ba4af6e0fe292e66d153249ba653a0fb61e1))
+
 ## [0.35.15](https://github.com/Hzxon-Organization/webchat/compare/v0.35.14...v0.35.15) (2026-12-24)
 
 
