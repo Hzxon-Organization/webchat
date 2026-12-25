@@ -107,7 +107,7 @@ describe('push (server/push.ts)', () => {
       pushSubscriptionsFor: async () => [{ endpoint: 'https://fcm.googleapis.com/fcm/send/x', user_id: 1, p256dh: 'bad', auth: 'bad' }],
       deletePushSubscription: () => sleep(50),
     };
-    const bark: Bark = { configured: true, sendToUser: () => Promise.reject(new Error('database gone')) };
+    const bark: Bark = { configured: true, seal: (token) => token, sendToUser: () => Promise.reject(new Error('database gone')) };
     const push = await createPush(db as Db, config as Config, bark);
     await assert.rejects(push.sendToUser(1, { kind: 'message', urgent: false, tag: 'chat-1' } as PushPayload), /database gone/);
   });
