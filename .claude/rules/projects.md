@@ -24,6 +24,8 @@ docs/decisions.md that explains it.
 
 - Text a person reads says "team"; code, routes, tables and push kinds keep `project` (D-187).
 - Every project member is a member of every channel; there are no private channels (D-024).
+- Never change a chat's `type` or `project_id`, or a direct chat's two members: every device and agent that knew the chat would refuse it (D-312).
+- Take a team's chats only through `channelsOf`: a direct chat or a group is never one, whatever team it names (D-312).
 - A new channel's key is wrapped for exactly the current members, by a member; adding people wraps every channel's current key for them, under the project's row lock (D-025).
 - A stale view answers `409 stale_project` or `409 stale_group`; the page reloads and retries once, and shows a second conflict as an error (D-025, D-039, D-043).
 - The adder wraps its own opened copy of each key; each key links the one it replaced so newcomers read history; their read pointers start at the newest (D-026, D-043).

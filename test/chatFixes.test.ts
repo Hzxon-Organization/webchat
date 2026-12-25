@@ -224,10 +224,11 @@ describe('Removing people on the page, in client/src/chat/members.ts', () => {
     const memberIds = users.map((u) => u.id);
     const { input, key } = await keyring.createChatKey({ id: CHAT }, users.map((u) => ({ id: u.id, name: u.displayName, keys: u.keys })), new Set());
     await keyring.remember(CHAT, input.keyId, key);
-    const chat = { ...chatWith(CHAT, memberIds, { keyId: input.keyId, myKey: { ...input.wrappedKeys[0], wrappedBy: ME } }), type: 'group', projectId: TEAM };
+    const chat = { ...chatWith(CHAT, memberIds, { keyId: input.keyId, myKey: { ...input.wrappedKeys[0], wrappedBy: ME } }), type: 'group', projectId: null };
     const project = { id: TEAM, name: 'Team', ownerId: ME, createdAt: 1, memberIds };
     actions.reset();
-    actions.bootstrap({ me: users[0], users, projects: [project], conversations: [chat], docs: [], docsSeen: {} });
+    const show = (conversation: object) => actions.bootstrap({ me: users[0], users, projects: [project], conversations: [conversation], docs: [], docsSeen: {} });
+    show(chat);
     const sealedFor: number[][] = [];
     globalThis.fetch = async (url, init) => {
       if (init?.method !== 'DELETE') return new Response('{}', { status: 500 });
@@ -236,6 +237,7 @@ describe('Removing people on the page, in client/src/chat/members.ts', () => {
       return Response.json(String(url).includes('/projects/') ? project : chat);
     };
     await removeGroupMember(CHAT, BO);
+    show({ ...chat, type: 'channel', projectId: TEAM });
     await removeProjectMember(TEAM, BO);
     assert.deepEqual(sealedFor, [[ME, CARA], [ME, CARA]]);
   });

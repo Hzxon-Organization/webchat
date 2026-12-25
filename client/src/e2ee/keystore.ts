@@ -91,6 +91,9 @@ export const keystore = {
   getTaken: (userId: number, conversationId: number) => get<Taken>(`taken:${userId}:${conversationId}`),
   setTaken: (userId: number, conversationId: number, taken: Taken) => set(`taken:${userId}:${conversationId}`, taken),
 
+  getChat: (userId: number, conversationId: number) => get<string>(`taken:${userId}:${conversationId}:chat`),
+  setChat: (userId: number, conversationId: number, chat: string) => set(`taken:${userId}:${conversationId}:chat`, chat),
+
   getDirectory: () => get<Record<number, PublicKeysDTO>>('directory'),
   setDirectory: (directory: Record<number, PublicKeysDTO>) => set('directory', directory),
 
