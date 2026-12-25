@@ -95,17 +95,10 @@ export const REPLY = {
   required: ['reply'],
 };
 
-const text = { type: 'string' };
-
 export const BOT = {
   type: 'object',
   properties: {
     reply: { type: 'string', description: 'What you write to your owner, in their chat with you. Leave it empty when nothing is worth telling them.' },
-    posts: {
-      type: 'array',
-      description: 'What you post in a channel, for the whole team to read. Usually none.',
-      items: { type: 'object', properties: { channel: { type: 'string', description: 'The name of the channel.' }, text }, required: ['channel', 'text'] },
-    },
     ask: {
       type: 'object',
       description: 'A talk you start with another bot, only when you need something from it.',

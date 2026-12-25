@@ -117,18 +117,6 @@ new folder by cloning: the owner clones a project's repository on a laptop from 
 
 Done when: cloning works from the window, signed, and the rules files name the new fields.
 
-### R-128: Bots work with cards, docs and pull requests
-
-Status: Idea. Set aside on 2026-12-23 while building the Bots page (#670).
-
-Why: a bot reads its team's board but changes nothing on it, and wakes only on messages and at a set
-time. A bot that reviews or plans wants to know when a pull request opens or a card moves.
-
-Scope: wake a bot when a card changes, or when a pull request of its team opens. Let it draft a card
-or a doc edit for its owner's yes, as a post waits now. A turn still gets no tools (D-265).
-
-Done when a bot wakes on a changed card, and a card it drafts reaches the board with one click.
-
 ## Known issues
 
 ### K-99: The Mac desktop app may not update itself
@@ -905,6 +893,18 @@ check for what the owner's eye catches now. Or does the go stay for all, since i
 Done when the owner picks one, and D-205 changes or stays with the reason.
 
 ## Dropped
+
+### R-128: Bots work with cards, docs and pull requests
+
+Status: Dropped on 2026-12-25 by D-286 in #763. A bot has no team, so it has no board or pull requests to follow. Set aside on 2026-12-23 while building the Bots page (#670).
+
+Why: a bot reads its team's board but changes nothing on it, and wakes only on messages and at a set
+time. A bot that reviews or plans wants to know when a pull request opens or a card moves.
+
+Scope: wake a bot when a card changes, or when a pull request of its team opens. Let it draft a card
+or a doc edit for its owner's yes, as a post waits now. A turn still gets no tools (D-265).
+
+Done when a bot wakes on a changed card, and a card it drafts reaches the board with one click.
 
 ### R-131: An agent writes its chat reply as plain text
 

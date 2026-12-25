@@ -193,11 +193,9 @@ export class Plugin {
     this.bots = new Bots(
       client,
       this.file('bots.json'),
-      (job) => this.talkTurn(job),
-      (harness) => this.talkers(true).some((h) => !harness || h.name === harness),
+      (job) => this.talkTurn({ ...job, bot: true }),
       () => this.ownerChat(),
       (message, sentAt) => this.fromOwner(message, sentAt),
-      (harness) => this.isTalkHarness(harness),
     );
     this.recovering = true;
     await this.conversations.load();
@@ -620,7 +618,6 @@ export class Plugin {
     if (message.content?.permit) return this.permits!.answer(message).catch(log);
     if (message.content?.added) return this.proposalAdded(message).catch(log);
     if (message.content?.bot) return this.bots!.handle(message).catch(log);
-    this.bots!.heard(message);
     return (prompt ? this.conversations! : this.runs!).handle(message).catch(log);
   }
 
@@ -1193,39 +1190,19 @@ export class Plugin {
     for (const harness of this.talkers(teammate)) if (!(await this.harnessRefusal(harness))) return harness;
   }
 
-  private isTalkHarness(name?: string) {
-    if (name !== undefined) {
-      const harness = this.harnesses.find((h) => h.name === name);
-      return !!harness && this.isLinked(harness) && harness.offers.knobs.includes('talk');
-    }
-    return this.talkers(false).length > 0;
-  }
-
-  private async botHarness({ harness: wanted, teammate, talkOnly }: { harness?: string; teammate?: boolean; talkOnly: boolean }) {
-    if (talkOnly) {
-      if (wanted === undefined) {
-        const harness = await this.talker(teammate);
-        if (!harness) throw new Error('No linked harness runs a talk-only turn.');
-        return harness;
-      }
-      if (teammate && this.setup.choice.noTalk) throw new Error('Answering teammates is turned off in your agent’s settings.');
-      if (teammate) await this.refreshHarnesses();
-      const harness = await this.harnessFor(wanted);
-      if (!harness.offers.knobs.includes('talk')) throw new Error(`${harness.name} cannot run a talk-only turn.`);
-      if (teammate && harness.subscription !== false) throw new Error(`${harness.name} cannot answer teammates on a subscription login.`);
-      return harness;
-    }
+  private async botHarness(wanted?: string) {
     if (wanted !== undefined) return this.harnessFor(wanted);
-    const talk = await this.talker(false);
+    const talk = await this.talker();
     if (talk) return talk;
     for (const candidate of this.linkedHarnesses()) if (!(await this.harnessRefusal(candidate))) return candidate;
     return this.harnessFor();
   }
 
-  private async talkTurn({ input, project, signal = new AbortController().signal, schema = TALK, teammate, harness: wanted, model, effort, talkOnly = true }: { input: string; project: number | undefined; signal?: AbortSignal; schema?: object; teammate?: boolean; harness?: string; model?: string; effort?: string; talkOnly?: boolean }) {
+  private async talkTurn({ input, project, signal = new AbortController().signal, schema = TALK, bot, harness: wanted, model, effort }: { input: string; project?: number; signal?: AbortSignal; schema?: object; bot?: true; harness?: string; model?: string; effort?: string }) {
     const refused = await this.refusal();
     if (refused) throw new Error(refused);
-    const harness = await this.botHarness({ harness: wanted, teammate, talkOnly });
+    const harness = bot ? await this.botHarness(wanted) : await this.talker();
+    if (!harness) throw new Error('No linked harness runs a talk-only turn.');
     const talk = harness.offers.knobs.includes('talk');
     const setup = talk ? undefined : turnSetup(harness.offers.knobs, { own: true, mode: 'plan' });
     if (!talk && !setup!.own) throw new Error(`${harness.name} cannot run a bot turn.`);

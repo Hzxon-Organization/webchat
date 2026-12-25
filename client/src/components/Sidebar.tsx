@@ -3,7 +3,7 @@ import type { ProjectDTO } from '../../../shared/types';
 import { agentOf, proposalsWaiting, useAgentThreads } from '../agents';
 import { notificationWarning, shownWarning } from '../banner';
 import { boardDocs } from '../board';
-import { sessionUnread, useBots, waiting } from '../bots';
+import { sessionUnread, useBots } from '../bots';
 import { deleteChannel, loadFirst, openConversation, previewText, signOut } from '../chat';
 import { deleteDoc } from '../docs';
 import { linkedPulls, useLinkedRepos } from '../linkedRepos';
@@ -130,8 +130,7 @@ export function Rail({ onSettings }: { onSettings: (section: SettingsSection) =>
   );
   const { chats, threads } = useAgentThreads();
   const agentsDot = useAppState((s) => chats.some((c) => sessionUnread(s, c) > 0)) || proposalsWaiting(threads) > 0;
-  const bots = useBots();
-  const botsDot = waiting(bots).length > 0 || bots.bots.some((b) => b.unread > 0);
+  const botsDot = useBots().bots.some((b) => b.unread > 0);
 
   const go = (place: SidebarTab) => {
     if (ownSide) actions.closePanes();

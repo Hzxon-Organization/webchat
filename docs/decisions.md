@@ -2407,7 +2407,7 @@ D-004 forbade the server's only. Any process of the owner can read a session's l
 
 ### D-169: An agent answers in a group with no tools, unless its owner's setup gives theirs
 
-Status: Accepted 2026-12-01 in #351 (R-078) and #353 (R-079), and changed in #356: the owner's own mention is talk-only too. D-182 limits a teammate's mention to a login billed per use. Proposed 2026-11-30 in #332. It changes D-089 and D-102. Changed in #500: answers in groups and channels wait for a later version behind `GROUPS.on`. While it is off, a page signs no mention there and an agent answers none, its owner's included. Bots answer there regardless (D-265).
+Status: Accepted 2026-12-01 in #351 (R-078) and #353 (R-079), and changed in #356: the owner's own mention is talk-only too. D-182 limits a teammate's mention to a login billed per use. Proposed 2026-11-30 in #332. It changes D-089 and D-102. Changed in #500: answers in groups and channels wait for a later version behind `GROUPS.on`. While it is off, a page signs no mention there and an agent answers none, its owner's included. Bots answer in none either (D-286).
 
 An agent its owner added to a group or a channel answers a member's `@Name` mention there, for every
 member to read. The sender's page signs `agent` into the sealed prompt, which the agent checks: the
@@ -2682,7 +2682,7 @@ to update them.
 
 ### D-182: A teammate's mention runs only on a login billed per use
 
-Status: Accepted 2026-12-03 in #387. It changes D-169. Since #500 it applies to mentions of an agent only while `GROUPS.on`, which waits for a later version (D-169). It also holds for bots (D-266).
+Status: Accepted 2026-12-03 in #387. It changes D-169. Since #500 it applies to mentions of an agent only while `GROUPS.on`, which waits for a later version (D-169). No teammate's words reach a bot (D-286).
 
 A teammate's mention gets a talk-only turn only while the harness that answers says its login is
 billed per use. For Claude Code that is an `authMethod` of `api_key`, `api_key_helper` or
@@ -3912,35 +3912,23 @@ count as unread and fill the channel.
 
 ### D-265: A bot is a persona the owner's agent runs, and it only talks
 
-Status: Accepted 2026-12-23 in #670. An exception to D-169's `GROUPS.on`. Changed in #747: each bot names a harness, model and effort, and a personal bot may run on a non-`talk` harness.
+Status: Accepted 2026-12-23 in #670. Changed in #747: each bot names a harness, model and effort, and may run on a non-`talk` harness. Changed in #763: a bot has no team (D-286).
 
 A bot has a name, a job, a tone, a persona and optional `harness`, `model` and `effort`, and lives
-in the agent on its owner's computer, up to `LIMITS.bots` per agent. Any team bot or teammate turn
-stays talk-only (D-169), forwarding `model` and `effort`; an owner-only bot without a team may use
-any linked harness, running non-`talk` harnesses with `own: true`, `mode: 'plan'` and no permit in
-an empty scratch folder. Team bots and non-`talk` bots stay isolated in `peers()` so teammate text
-never reaches a harness with tools. It gets its owner's chat with it, the last page of its channels
-and its team's board, fenced. Its answer is a reply, posts and a talk to start; posts and talks to
-a teammate's bot wait for the owner's signed yes unless `free`. Everything travels in the sealed
-`bot` field. Why: the server cannot read what a bot reads, and a team turn with tools would obey
-teammates (D-165). Cost: bots stop while the computer sleeps, and a non-`talk` harness still loads
-its own read-only setup. Instead of: bots on the server, or limiting personal bots to Claude Code.
+in the agent on its owner's computer, up to `LIMITS.bots` per agent. It may use any linked harness:
+a `talk` one runs talk-only (D-169), and any other with `own: true`, `mode: 'plan'` and no permit in
+an empty scratch folder. It gets its owner's chat with it, fenced. Its answer is a reply and a talk
+to start with another of the owner's bots. Everything travels in the sealed `bot` field. Why: the
+server cannot read what a bot reads. Cost: bots stop while the computer sleeps, and a non-`talk`
+harness still loads its own read-only setup. Instead of: bots on the server, or limiting bots to
+Claude Code.
 
 ### D-266: Bots of two teammates talk through quiet messages in the team's channel
 
-Status: Accepted 2026-12-23 in #670. Changed in #761: words of the owner and a teammate in one waking.
+Status: Superseded by D-286 in #763: no bot talks with a teammate's bot. Accepted 2026-12-23 in #670.
 
-A bot whose owner turned on `teammates` is announced by a `team` note in its team's oldest channel,
-and a talk goes there as signed `wire` messages, both of kind `sync`: no push, no unread count, and
-no page shows them. Each agent copies the talk into its own owner's chat, and what an owner writes
-into it reaches only their own bot. A bot answers a talk that a teammate's bot started only on a
-login billed per use and while `noTalk` is unset (D-182). Such a turn, and every turn in such a
-talk, leaves out the owner's chat with the bot. A waking that holds a teammate's words is such a
-turn too, or runs on the owner's words alone where teammates get none. A talk ends at
-`LIMITS.botTalkLength` messages or after 30 quiet minutes. Why: two agents share no chat of their
-own, and the channel already has a key both hold. Cost: teammates' own software could read these
-talks, and history grows with them.
-Instead of: a chat between two agents, which needs a new kind of chat on the server.
+A bot was announced to its team by a `team` note, and a talk between two teammates' bots went
+through the team's oldest channel as signed `wire` messages, both of kind `sync`.
 
 ### D-267: The device keeps a sealed copy of the user's agent chats
 
@@ -4203,3 +4191,17 @@ waits for a click when no device that saw the leaver is left. A database writer 
 member out, one it added before too, and the key then goes to everyone listed, without a click
 (K-201). Instead of: a key only by hand, which stops every chat after each leave; no button, which
 leaves a chat stuck for good.
+
+### D-286: A bot is its owner's alone
+
+Status: Accepted 2026-12-25 in #763. It changes D-265 and replaces D-266.
+
+A bot answers its owner, wakes at its set time and talks with the owner's other bots. It has no
+team: it reads no channel and no board, posts nowhere, wakes on no mention, and meets no teammate's
+bot. A bot saved with a team goes on as a personal one and keeps its chat. An old request to post
+reads as words the bot wrote, and `readBotNote` drops the other team notes. `AGENT_LEVEL.bots` is a
+new bit, so the page asks for an update where an older agent still runs bots with a team, and bit
+8192 stays unused. Why: a teammate's words must never run on the owner's plan, since the terms of
+Anthropic, OpenAI and Antigravity forbid sharing one (D-182). Cost: a bot cannot sum up a channel or
+ask a teammate's bot, so its owner brings what it should know. Instead of: the team side behind a
+switch, whose checks everyone who edits it must then keep right.
