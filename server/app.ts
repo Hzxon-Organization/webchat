@@ -72,7 +72,7 @@ export async function createApp(config: Config): Promise<WebChatApp> {
   const inviteCode = config.inviteCode ?? (await db.claimMeta('invite_code', randomInviteCode()));
   const kdfSalt = await db.claimMeta('kdf_salt', toBase64Url(randomBytes(16)));
 
-  const bark = createBark(db, config);
+  const bark = await createBark(db, config);
   const push = await createPush(db, config, bark);
   const github = createGithub(db, push, config);
   const githubApp = createGithubApp(db, config);

@@ -4272,3 +4272,18 @@ crafted formulas for 16. Now the longest takes 160 ms. Cost: one crafted text ca
 as typed, and so can about 100 sections that each hold a table, code and a formula. Instead of:
 drawing texts as they near the screen, which moves the page under the reader and leaves a print half
 drawn; or one text a task, which still builds millions of elements.
+
+### D-309: The tokens of Bark phones are encrypted under a secret from the settings
+
+Status: Accepted 2026-12-25 in #799, for K-191. It adds to D-054 and D-284.
+
+`webchat.bark_devices` holds each phone's APNs token encrypted under a key derived from
+`BARK_TOKEN_SECRET`, which `deploy/setup.sh` makes once and never prints. The first start with it
+encrypts the tokens there are. Without it they stay plain: in development, and until setup runs.
+Why: the key that signs a push to Bark is public, so a token from a dump was all it took to alert
+that phone, with any text and link. AES key wrap (RFC 5649) turns a token into the same text each
+time, so a phone that registers again is found. Cost: with the secret lost or changed, a phone gets
+no alerts until Bark opens on it. Its row stays, so the right secret also brings them back. A build
+from before this forgets such a phone at its next alert, and dumps from before still hold the tokens.
+Instead of: D-033's random IV, which needs another column to find a token; or a key derived from the
+Web Push one, which older dumps hold.
