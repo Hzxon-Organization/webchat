@@ -141,6 +141,7 @@ export default function accountTests(w: World) {
   async function saysUnder(raw: Uint8Array<ArrayBuffer>, agent: AgentClient, chat: number, text: string) {
     await agent.sync();
     const sent = await agent.send(chat, { text }).catch(() => null);
+    await agent['written'];
     const meta = sent && { conversationId: chat, senderId: agent.id, urgent: false, clientId: sent.clientId ?? '', kind: sent.kind };
     return meta && decryptMessage(await importChatKey(raw), agent.identity.publicKeys.sign, meta, sent.envelope!).catch(() => null);
   }
