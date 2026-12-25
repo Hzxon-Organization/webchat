@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.35.18](https://github.com/Hzxon-Organization/webchat/compare/v0.35.17...v0.35.18) (2026-12-25)
+
+
+### Features
+
+* Make bots personal only ([#763](https://github.com/Hzxon-Organization/webchat/issues/763)) ([2345cc7](https://github.com/Hzxon-Organization/webchat/commit/2345cc7c29a36afdba3d3e0898df17efde452d03))
+
 ## [0.35.17](https://github.com/Hzxon-Organization/webchat/compare/v0.35.16...v0.35.17) (2026-12-25)
 
 
