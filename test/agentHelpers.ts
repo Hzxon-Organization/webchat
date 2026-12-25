@@ -122,15 +122,13 @@ export function askQuestion(...questions: Array<[question: string, options: stri
 
 export const PASSWORD = 'correct horse battery';
 
+export const wrapFor = (client: AgentClient, memberIds: number[], raw: Uint8Array<ArrayBuffer>, keyId: string, chat: number) =>
+  Promise.all(memberIds.map(async (userId) => ({ userId, ...(await wrapChatKey(raw, client, { id: userId, dh: client.keysOf(userId)!.dh }, keyId, chat)) })));
+
 export async function newChatKey(client: AgentClient, memberIds: number[]): Promise<FirstChatKeyInput> {
-  const raw = newChatKeyBytes();
   const keyId = newKeyId();
   const { id: conversationId } = await client.request<{ id: number }>('POST', '/conversations/ids');
-  const me = { id: client.id, identity: client.identity };
-  const wrappedKeys = await Promise.all(
-    memberIds.map(async (id) => ({ id, ...(await wrapChatKey(raw, me, { id, dh: client.keysOf(id)!.dh }, keyId, conversationId)) })),
-  ).then((keys) => keys.map(({ id, ...k }) => ({ userId: id, ...k })));
-  return { conversationId, keyId, wrappedKeys };
+  return { conversationId, keyId, wrappedKeys: await wrapFor(client, memberIds, newChatKeyBytes(), keyId, conversationId) };
 }
 
 export async function withEnv<T>(vars: Record<string, string>, work: () => Promise<T>) {

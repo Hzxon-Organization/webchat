@@ -7,6 +7,7 @@ export const OPTIONS = {
   motion: ['system', 'reduce'],
   font: ['system', 'rounded', 'serif', 'mono'],
   textSize: ['14', '12', '13', '15', '16', '17', '18'],
+  agentSize: ['default', '12', '13', '14', '15', '16', '17', '18'],
   codeFont: ['system', 'menlo', 'consolas', 'courier'],
   codeSize: ['default', '11', '12', '13', '14', '15', '16'],
   codeWrap: ['off', 'on'],
@@ -45,6 +46,8 @@ function apply() {
   Object.assign(root.dataset, { ...current, theme });
   root.style.setProperty('--text-size', current.textSize);
   root.style.setProperty('--contrast', `${+current.contrast - 100}%`);
+  if (current.agentSize === 'default') root.style.removeProperty('--agent-size');
+  else root.style.setProperty('--agent-size', `${current.agentSize}px`);
   if (current.codeSize === 'default') root.style.removeProperty('--code-size');
   else root.style.setProperty('--code-size', `${current.codeSize}px`);
   for (const listener of listeners) listener();

@@ -119,22 +119,6 @@ Done when: cloning works from the window, signed, and the rules files name the n
 
 ## Known issues
 
-### K-146: The page sends the password whenever the server asks for an upgrade
-
-Status: Idea. Found on 2026-12-10 from the code, in an audit of the whole repository.
-
-Why: `client/src/e2ee/account.ts` posts the plain password whenever the server answers
-`upgrade_required`, and the server decides that from `users.auth_version` alone. No device remembers
-that an account already signs in with a login key. So a database write of `auth_version = 1` makes
-the next sign-in send the password. Someone who also reads request bodies on the host then has the
-password, and with it the backup key and every private key. D-019 keeps the upgrade for accounts
-from before encryption.
-
-Question: retire the upgrade if no `auth_version` 1 account is left, or have the device remember an
-upgraded account and never send its password again?
-
-Done when the owner picks one, and the code follows.
-
 ### K-150: In a browser the page's audio context runs for as long as the tab lives
 
 Status: Idea. Found on 2026-12-11 while measuring the desktop app at rest (#568, D-226).
@@ -393,21 +377,6 @@ Scope: look at `codex features list` after a Codex update. Once one is on, show 
 the first with the `questions` of D-268, as `question()` does for an MCP server (D-283).
 
 Done when a real Codex asks each of them, and the owner's answer reaches it.
-
-### K-191: A leaked database lets anyone alert a Bark phone, with any link
-
-Status: Idea. Found on 2026-12-25 from the code, while fixing K-140 (#745).
-
-Why: `webchat.bark_devices` keeps each phone's APNs token as it is, and the key that signs a push to
-the Bark app is public, since Bark publishes it (docs/hosting.md). So a copy of the database is all
-it takes to send those phones an alert with any text and any link, also a critical one that rings
-through silent mode. K-140 closed this for Web Push only: Bark opens the link itself, and no code of
-ours can refuse it.
-
-Scope: encrypt the device tokens under a key from the settings, as D-033 does for GitHub tokens, and
-convert the rows there are. A restored database then needs the same settings.
-
-Done when a test finds no phone's token in the database, and a linked phone still gets its alerts.
 
 ### K-192: A leaked database holds the invite code and the key that signs file addresses
 

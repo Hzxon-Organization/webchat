@@ -51,8 +51,9 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   sender names unless encryption is on in the bell dialog. The Bark app sees the alert in full. The
   message text is never in it. Bark cannot check a signature, so the server checks it before an
   urgent message rings again. Someone who can write to the database can still make the phone ring:
-  they put their own key in place of a person's, or mark an old urgent message as unread. Someone
-  with a copy of the database can send the phone an alert with any text and link (K-191).
+  they put their own key in place of a person's, or mark an old urgent message as unread. The token
+  that Apple needs to reach the phone is in the database only encrypted, under a secret from the
+  server's settings (D-309).
 - **Metadata stays visible to the server:** who talks to whom and when, group, project and channel
   names, membership and who added whom, owners, who left, when a chat got a new key, display names,
   whether a message is urgent, that someone reacted (not with what or to which message), which
@@ -101,14 +102,20 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   key goes to whoever the server lists then, with the older keys inside it. Someone who can write to
   the database can add an account to a group, or to a team and its channels, and ask for a new key.
   Your device makes none while everyone it saw in the chat is still there: it shows who would get
-  the key, and a button (D-285). So check that list before you click. If they also take a member
-  out, even an account they added before, your device makes the key, and the added account reads the
-  chat and its history (K-201). It shows in the member list, and a line in the chat says that its
-  key changed and who your copy came from. A group or a channel that has no key, or one from before
-  keys named their chat, shows the same list and button, and sends nothing before a member clicks
-  it. Your device refuses a direct chat that lists anyone but its two people, asks for a new key or
-  was a group or a channel before, and a channel that lists someone outside its team: it shows the
-  chat's messages as unreadable and sends nothing there (D-277).
+  the key, and a button (D-285). The button trusts that list, so check it before you click. If they
+  also take a member out, even an account they added before, your device makes the key, and the
+  added account reads the chat and its history (K-201). A line in the chat says that its key changed
+  and who your copy came from, but the member list is only what the server says. A group or a
+  channel that has no key, or one from before keys named their chat, shows the same list and button,
+  and your device sends nothing there before someone makes a key it takes. Your device takes any
+  chat's next key only when it follows the last one it took, or when someone it saw there while the
+  chat had no key made it. It sends only while whoever made the key is still listed. For any other
+  key it sends nothing, and a group or a channel shows the list and the button (D-303). It trusts
+  the first key it sees in a chat, as on a new device. For this check it keeps, after you sign out
+  too, your account's id, each chat's id, the id of its last key and a mark that opens nothing, or
+  who was there while it had no key. Your device refuses a direct chat that lists anyone but its two
+  people, asks for a new key or was a group or a channel before, and a channel that lists someone
+  outside its team: it shows the chat's messages as unreadable and sends nothing there (D-277).
 - **An agent's keys live in files on its owner's laptop, readable as the owner.** `webchat-agent
   setup` keeps the agent's private keys and session in `~/.webchat`, which only your account can
   open. They are not encrypted, and any program you run, a coding agent included, can read them, act
@@ -162,5 +169,4 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   example, a copy of the database. Everything sent after uses a key they never get.
 - **Someone who writes to the database can add unencrypted messages** under any member's name. They
   show as "Not encrypted" and never alert.
-- **Accounts from before encryption** upgrade once: that one request sends the password to the
-  server to check the old hash. Earlier messages stay readable, marked "Not encrypted".
+- **Messages from before encryption** stay readable to the server. They show as "Not encrypted".
