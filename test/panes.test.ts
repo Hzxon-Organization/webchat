@@ -17,6 +17,8 @@ const sessionSteps = '../client/src/components/SessionSteps.tsx';
 const agentThread = '../client/src/components/AgentThread.tsx';
 const chatView = '../client/src/components/ChatView.tsx';
 const imageLightbox = '../client/src/ui/ImageLightbox.tsx';
+const appearanceModule = '../client/src/appearance.ts';
+const settingsDialog = '../client/src/components/SettingsDialog.tsx';
 const lazilyModule = '../client/src/lazily.tsx';
 const preactModule = '../client/src/preact.ts';
 const { store } = await import(clientStore);
@@ -30,6 +32,8 @@ const { SessionSteps } = await import(sessionSteps);
 const { Box } = await import(agentThread);
 const { FileBubble } = await import(chatView);
 const { ImageLightbox, zoomStep } = await import(imageLightbox);
+const { appearance, OPTIONS, setAppearance } = await import(appearanceModule);
+const { SettingsDialog } = await import(settingsDialog);
 const { lazily } = await import(lazilyModule);
 await import(preactModule);
 
@@ -302,5 +306,39 @@ describe('Full-screen photo lightbox in client/src/ui/ImageLightbox.tsx', () => 
     const expired = renderToStaticMarkup(React.createElement(FileBubble, { file: photo, sentAt: Date.now() - 8 * 86_400_000 }));
     assert.doesNotMatch(expired, /<button\b/);
     assert.match(expired, /No longer on the server/);
+  });
+});
+
+describe('Agent text size in client/src/appearance.ts and SettingsDialog.tsx (R-7)', () => {
+  test('agentSize defaults to default, sets --agent-size in px, and clears on reset', () => {
+    assert.deepEqual(OPTIONS.agentSize, ['default', '12', '13', '14', '15', '16', '17', '18']);
+    const props = new Map<string, string>();
+    const root = (globalThis as unknown as { document: { documentElement: { dataset: Record<string, string>; style: { setProperty: (k: string, v: string) => void; removeProperty: (k: string) => string } } } }).document.documentElement;
+    const prevStyle = root.style;
+    root.style = {
+      setProperty: (k: string, v: string) => void props.set(k, v),
+      removeProperty: (k: string) => (props.delete(k), ''),
+    };
+    try {
+      setAppearance('agentSize', 'default');
+      assert.equal(appearance().agentSize, 'default');
+      assert.equal(props.has('--agent-size'), false);
+      const htmlDefault = renderToStaticMarkup(React.createElement(SettingsDialog, { section: 'appearance', onClose: () => {} }));
+      assert.match(htmlDefault, /Agent text size/);
+      assert.doesNotMatch(htmlDefault, /Reset agent text size/);
+
+      setAppearance('agentSize', '18');
+      assert.equal(appearance().agentSize, '18');
+      assert.equal(props.get('--agent-size'), '18px');
+      assert.equal(root.dataset.agentSize, '18');
+      const htmlSized = renderToStaticMarkup(React.createElement(SettingsDialog, { section: 'appearance', onClose: () => {} }));
+      assert.match(htmlSized, /Reset agent text size/);
+
+      setAppearance('agentSize', 'default');
+      assert.equal(appearance().agentSize, 'default');
+      assert.equal(props.has('--agent-size'), false);
+    } finally {
+      root.style = prevStyle;
+    }
   });
 });

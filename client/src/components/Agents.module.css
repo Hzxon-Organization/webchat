@@ -194,7 +194,7 @@
   .finePrint {
     margin: 0;
     color: var(--muted);
-    font-size: 0.75rem;
+    font-size: calc(0.75 * var(--agent-rem, 1rem));
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
@@ -222,7 +222,7 @@
   }
 
   .head {
-    font-size: 0.875rem;
+    font-size: calc(0.875 * var(--agent-rem, 1rem));
   }
 
   .result {
@@ -231,7 +231,7 @@
     grid-template-columns: 22px minmax(0, 1fr);
     color: var(--muted);
     font-family: var(--mono);
-    font-size: 0.75rem;
+    font-size: calc(0.75 * var(--agent-rem, 1rem));
     line-height: 1.6;
   }
 
