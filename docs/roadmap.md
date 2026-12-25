@@ -613,19 +613,6 @@ link and `doc_locks` have the same shape and were not tried.
 Done when a test shows that none of them writes a row for a deleted account, and that GitHub is
 asked to revoke the refused sign-in's grant.
 
-### K-198: The page from the device was tried only in Chromium
-
-Status: Idea. Found on 2026-12-25 while building D-273 (#719).
-
-Why: a launch now takes the page, its code and the last chats from the device. Safari and Firefox run
-the same code, but nobody has looked. A browser without `addRoutes` also starts the service worker
-again for a check-in after it has rested, and nobody has timed that.
-
-Scope: a launch, a launch with no network, and the first launch after a deploy, in Safari on an iPhone
-and in Firefox, with two accounts.
-
-Done when all three work there, and a check-in after a minute of rest is timed against main.
-
 ### K-200: A chat with no key, or an old one, still gets a key for whoever the server lists
 
 Status: Idea. Found on 2026-12-25 while fixing K-173 (#759), and seen in a test of the page's code.
