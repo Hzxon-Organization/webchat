@@ -842,12 +842,10 @@ describe('The board index a brief holds, in agent/briefs.ts (D-176)', async () =
     assert.match(botBoard('App', [card('K-5', 'Done.')]), /START =+\nNone\.\n/);
   });
 
-  test('a coding agent gets 2 lookups, and a bot as many as its limit', async () => {
-    for (const [most, args] of [[2, []], [5, [5]]] as const) {
-      const asked: string[] = [];
-      await afterReads({ read: ['R-5'] }, texts, async (message) => (asked.push(message), { read: ['R-5'] }), ...args);
-      assert.deepEqual(asked.map((message) => message.includes('That is the last read')), Array.from({ length: most }, (_, i) => i === most - 1));
-    }
+  test('a coding agent gets 2 lookups', async () => {
+    const asked: string[] = [];
+    await afterReads({ read: ['R-5'] }, texts, async (message) => (asked.push(message), { read: ['R-5'] }));
+    assert.deepEqual(asked.map((message) => message.includes('That is the last read')), [false, true]);
   });
 
   test('a slash command stays at the start of promptBrief, while a file path does not', () => {

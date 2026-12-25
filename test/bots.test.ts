@@ -572,6 +572,17 @@ test('a bot looks cards up on the board its owner picked, on a talk harness and 
     assert.deepEqual((await alice.owner.sync()).map((m) => m.content?.text).at(-1), 'Fix the loop today.', 'the daily wake looks cards up too');
     assert.equal(turns.length, 2);
 
+    await sendBot({ kind: 'save', bot: { ...mira, bots: true } });
+    await sendBot({ kind: 'save', bot: bot('b', 'Otto', { harness: 'Codex', bots: true, board: project.id }) });
+    say = ({ message }) =>
+      message.includes('## The board items you asked for') ? { reply: 'K-7 is next.', done: true }
+      : message.includes('has ended') ? { reply: 'Otto says K-7.' }
+      : message.startsWith('You are Otto') ? { reply: '', done: false, read: ['K-7'] }
+      : { reply: '', ask: { bot: 'Otto', title: 'Next', text: 'What is next?' } };
+    const lines = (await sendBot({ kind: 'say', bot: MIRA }, 'Ask Otto')).map((m) => m.content!.text);
+    await waitFor('Mira reports', async () => (lines.push(...(await owner.sync()).map((m) => m.content!.text)), lines.includes('Otto says K-7.')));
+    assert.ok(lines.includes('K-7 is next.'), 'a bot in a talk looks cards up too');
+
     const other = await teamOf('Essay');
     assert.deepEqual(await ask({ board: other.id }, 'What is K-7?', () => ({ reply: 'It is open.' })), ['It is open.']);
     assert.ok(turns[0]!.message.includes('K-7 (Ready)'));

@@ -1224,9 +1224,12 @@ export class Plugin {
     const form = looksUp ? { ...schema, properties: { ...(schema as typeof TALK).properties, ...READ } } : schema;
     const message = [
       input,
-      ...(looksUp ? ['', botBoard(board!.project, cards)] : []),
-      ...(!bot && decisions.length ? ['', fence(`The decisions of ${board!.project}`, decisions)] : []),
-      ...(!bot && cards.length ? ['', fence(`The roadmap cards of ${board!.project}`, cards)] : []),
+      ...(looksUp
+        ? ['', botBoard(board!.project, cards)]
+        : [
+            ...(decisions.length ? ['', fence(`The decisions of ${board!.project}`, decisions)] : []),
+            ...(cards.length ? ['', fence(`The roadmap cards of ${board!.project}`, cards)] : []),
+          ]),
       '',
       'Put your answer, in Markdown, in reply.',
     ].join('\n');
