@@ -20,7 +20,9 @@ it a public HTTPS address, `https://webchat.<tailnet>.ts.net`, with no domain an
 2. To move an existing database, dump its `webchat` schema into that folder as `webchat.dump`. Leave
    out the push subscriptions when the address changes. Setup restores it before the first start
    and points Bark links at the new address. When the address stays, first copy the old server's
-   `/etc/webchat.env` to the new one, since it holds the Web Push keys. Setup keeps that file.
+   `/etc/webchat.env` to the new one, since it holds the Web Push keys. Setup keeps that file. When
+   it changes, put the old `BARK_TOKEN_SECRET` into the new file in step 5, or linked Bark phones get
+   no alerts.
 
    ```bash
    pg_dump "$OLD_DATABASE_URL" --schema=webchat --format=custom --no-owner --no-privileges --exclude-table-data=webchat.push_subscriptions -f webchat.dump
@@ -71,6 +73,13 @@ nightly ones are overwritten within a week. Delete other copies and snapshots yo
 Bark alerts for iPhones without Web Push need `BARK_APNS_KEY`, the text of the `.p8` APNs key that
 [Bark's documentation](https://github.com/Finb/Bark/blob/master/docs/en-us/cert.md) publishes.
 `BARK_APNS_KEY_ID` and `BARK_APNS_TEAM_ID` override the built-in ids for another build of Bark.
+
+That key is public, so the token of a linked phone is all it takes to alert it. The server encrypts
+those tokens under `BARK_TOKEN_SECRET`, which setup makes in `/etc/webchat.env` (D-309). Never change
+it: linked phones then get no alerts until the old value is back or Bark is opened on each. A
+restored database needs the same value, so it belongs in your copy of that file. On a server set up
+before #799, copy the two scripts again and run `setup.sh`. Dumps from before then still hold the
+tokens.
 
 Photos and files keep their ciphertext in `FILES_DIR`. WebChat refuses files at 900 MB or 1,800
 uploads a month, and each person at 225 MB and 450 uploads. The server deletes any file there that

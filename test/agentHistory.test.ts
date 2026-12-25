@@ -1,8 +1,8 @@
 import './fakeBrowser.ts';
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
-import { createIdentity, decryptMessage, encryptMessage, importIdentity, importChatKey, newChatKeyBytes, openKeyLink, unwrapChatKey, wrapChatKey, type Identity } from '../shared/e2ee.ts';
-import type { MessageDTO, RotatedKeyInput } from '../shared/types.ts';
+import { createIdentity, decryptMessage, encryptMessage, importIdentity, importChatKey, linkChatKey, newChatKeyBytes, openChatKeyBytes, openKeyLink, unwrapChatKey, wrapChatKey, type Identity } from '../shared/e2ee.ts';
+import type { KeyLinkDTO, MessageDTO, RotatedKeyInput, SendMessageInput } from '../shared/types.ts';
 import { oldKeyCopy } from './oldKeyCopy.ts';
 
 type Range = { from?: string; to?: string; fromOpen?: boolean; toOpen?: boolean };
@@ -68,7 +68,7 @@ Object.assign(globalThis, {
 });
 
 const [clientCore, clientKeystore, clientKeyring, clientStore] = ['../client/src/chat/core.ts', '../client/src/e2ee/keystore.ts', '../client/src/e2ee/keyring.ts', '../client/src/store.ts'];
-const { ensureChatKey, loadChat, loadFirst, loadRest, makeNewKey, seen, sendMessage, sessionExpired, startChat, syncNow } = await import(clientCore);
+const { ensureChatKey, loadChat, loadFirst, loadRest, makeNewKey, seen, sendMessage, sessionExpired, startChat, startGroupChat, syncNow } = await import(clientCore);
 const { keystore } = await import(clientKeystore);
 const { keyring } = await import(clientKeyring);
 const { actions, store } = await import(clientStore);
@@ -116,6 +116,9 @@ let changes: object = {};
 let answerStart: () => Promise<Response> | Response;
 let arriving: MessageDTO[] = [];
 let keysPut: RotatedKeyInput[] = [];
+let posted: SendMessageInput[] = [];
+let storesKeys = false;
+let syncs = 0;
 
 const world = () => ({
   users: [person(ME, mySecrets.publicKeys), person(AGENT, agentSecrets.publicKeys, ME), person(BO, null)],
@@ -125,16 +128,32 @@ const world = () => ({
   cursor: 0,
   ...changes,
 });
-const answered = () => Response.json({ me: person(ME, mySecrets.publicKeys), stamp: 's', urgent: [], ...world() });
+const stampNow = () => JSON.stringify([world(), arriving]);
+const answered = () => Response.json({ me: person(ME, mySecrets.publicKeys), stamp: stampNow(), urgent: [], ...world() });
 
 globalThis.fetch = async (input, init) => {
   const url = new URL(String(input), 'http://localhost');
   if (url.pathname === '/api/bootstrap') return answerStart();
-  if (url.pathname === '/api/sync') return Response.json({ ...world(), changed: true, stamp: 's', messages: arriving, more: false });
+  if (url.pathname === '/api/sync') {
+    const stamp = stampNow();
+    syncs++;
+    return Response.json(JSON.parse(String(init?.body)).stamp === stamp ? { changed: false, stamp, cursor: 0 } : { ...world(), changed: true, stamp, messages: arriving, more: false });
+  }
   if (url.pathname === '/api/github') return Response.json({ account: null, events: [] });
   if (url.pathname === `/api/conversations/${PEOPLE}/messages`) return Response.json([]);
-  if (url.pathname === `/api/conversations/${CHAT}/key`) keysPut.push(JSON.parse(String(init?.body)));
+  if (url.pathname === `/api/conversations/${CHAT}/key`) {
+    const put: RotatedKeyInput = JSON.parse(String(init?.body));
+    keysPut.push(put);
+    if (storesKeys) {
+      const { conversations: [now, ...rest] } = world();
+      const own = put.wrappedKeys.find((k) => k.userId === ME)!;
+      const next = { ...now!, keyId: put.keyId, myKey: { wrappedBy: ME, ...own }, keyLinks: [...now!.keyLinks, ...(put.link ? [{ keyId: put.keyId, ...put.link }] : [])], needsNewKey: false };
+      changes = { ...changes, conversations: [next, ...rest] };
+      return Response.json(next);
+    }
+  }
   if (url.pathname !== `/api/conversations/${CHAT}/messages`) return init?.method === 'GET' ? Response.json({}) : new Response(null, { status: 204 });
+  if (init?.method === 'POST') posted.push(JSON.parse(String(init.body)));
   pages.push(url.search);
   if (hold) await hold;
   if (pages.length >= failAt) return Response.json({ error: 'Try again.' }, { status: 503 });
@@ -142,6 +161,11 @@ globalThis.fetch = async (input, init) => {
   return Response.json(server.filter((m) => m.id < before).slice(url.searchParams.has('long') ? -200 : -50));
 };
 
+async function settled() {
+  const before = syncs;
+  await syncNow();
+  while (syncs === before) await new Promise((resolve) => setImmediate(resolve));
+}
 async function openTab() {
   pages = [];
   assert.deepEqual(await startChat(noop), { status: 'ready' });
@@ -151,10 +175,11 @@ async function openTab() {
       if (peopleLoadLast) resolve(stop());
     });
   });
+  await settled();
 }
 async function reset() {
-  [withAgent, failAt, failing, hold, changes, arriving, keysPut, answerStart] = [true, Infinity, [], null, {}, [], [], answered];
-  disk.delete('group-members');
+  [withAgent, failAt, failing, hold, changes, arriving, keysPut, posted, storesKeys, answerStart] = [true, Infinity, [], null, {}, [], [], [], false, answered];
+  for (const key of [...disk.keys()].filter((k) => /^(group-members|replaced|taken:)/.test(k))) disk.delete(key);
   await keyring.adopt(ME, mySecrets);
 }
 const until = async (done: () => unknown) => {
@@ -740,13 +765,12 @@ describe('A member only the server added, in client/src/chat/core.ts and shared/
         changes = scene(kind, [ME, AGENT], fields);
         await openTab();
         assert.equal(store.get().conversations[CHAT].keyByHand, true);
-        await makeNewKey(CHAT).catch(noop);
+        storesKeys = true;
+        await makeNewKey(CHAT);
         assert.deepEqual(keyedFor(), [[ME, AGENT]]);
-        const { keyId, wrappedKeys } = keysPut[0]!;
-        changes = scene(kind, [ME, AGENT], { keyId, myKey: { wrappedBy: ME, ...wrappedKeys[0] } });
         await syncNow();
         assert.equal(store.get().conversations[CHAT].keyByHand, false);
-        assert.equal((await ensureChatKey(CHAT)).keyId, keyId);
+        assert.equal((await ensureChatKey(CHAT)).keyId, keysPut[0]!.keyId);
       });
     }
 
@@ -781,6 +805,287 @@ describe('A member only the server added, in client/src/chat/core.ts and shared/
       await openTab();
       await sendMessage(CHAT, 'Hi', false);
       assert.deepEqual(keyedFor(), [[ME, AGENT]]);
+    });
+  }
+
+  type Maker = { id: number; identity: Identity };
+  type Key = { raw: Uint8Array<ArrayBuffer>; fields: { keyId: string; myKey: object; keyLinks: KeyLinkDTO[] } };
+  const ann = { id: AGENT, identity: agent };
+  const first: Key = { raw, fields: { keyId: 'k1', myKey, keyLinks: [] } };
+  const copyFrom = async (maker: Maker, held: Uint8Array<ArrayBuffer>, keyId: string) => ({ wrappedBy: maker.id, ...(await wrapChatKey(held, maker, { id: ME, dh: mySecrets.publicKeys.dh }, keyId, CHAT)) });
+  async function after(before: Key, maker: Maker, keyId: string, held = before.raw): Promise<Key> {
+    const next = newChatKeyBytes();
+    const link = await linkChatKey(await importChatKey(next), keyId, CHAT, held, before.fields.keyId);
+    return { raw: next, fields: { keyId, myKey: await copyFrom(maker, next, keyId), keyLinks: [...before.fields.keyLinks, { keyId, previousKeyId: before.fields.keyId, ...link }] } };
+  }
+  const arrive = async (next: ReturnType<typeof scene>) => {
+    changes = next;
+    const { myKey: copy, members } = next.conversations[0] as { myKey: { data: string } | null; members: object[] };
+    void syncNow();
+    await until(() => listed().myKey?.data === copy?.data && listed().members.length === members.length);
+    await settled();
+  };
+  async function says(text: string, key: Key) {
+    posted = [];
+    await sendMessage(CHAT, text, false);
+    const sent = posted.at(-1);
+    if (!sent) return null;
+    const meta = { conversationId: CHAT, senderId: ME, urgent: false, clientId: sent.clientId! };
+    return decryptMessage(await importChatKey(key.raw), mySecrets.publicKeys.sign, meta, sent.envelope).catch(() => null);
+  }
+  const listed = () => store.get().conversations[CHAT];
+  async function myNextKey(): Promise<Key> {
+    const { keyId, myKey: copy, keyLinks } = listed();
+    const { raw: mine } = await openChatKeyBytes(copy, { id: ME, identity: await importIdentity(mySecrets) }, { id: ME, dh: mySecrets.publicKeys.dh }, keyId, CHAT);
+    return { raw: mine, fields: { keyId, myKey: copy, keyLinks } };
+  }
+
+  for (const [name, answered] of [['with', true], ['without', false]] as const) {
+    test(`a group this page makes takes no other key, after an answer ${name} one and after a new sign-in (K-229)`, async (t) => {
+      changes = { users, conversations: [chat(PEOPLE, BO)] };
+      await openTab();
+      const theirs = await after(first, mallory, 'k2');
+      const swapped = scene('group', everyone, { ...theirs.fields, keyLinks: [] });
+      const answer = globalThis.fetch;
+      t.mock.method(globalThis, 'fetch', async (...[input, init]: Parameters<typeof fetch>) => {
+        if (input === '/api/conversations/ids') return Response.json({ id: CHAT });
+        return input === '/api/conversations/group' ? Response.json((answered ? swapped : scene('group', everyone, noKey)).conversations[0]) : answer(input, init);
+      });
+      await startGroupChat('Study', [AGENT]);
+      await arrive(swapped);
+      assert.equal(await says('Meet at five', theirs), null);
+      await sessionExpired();
+      await keyring.adopt(ME, mySecrets);
+      changes = swapped;
+      await openTab();
+      assert.equal(await says('Meet at six', theirs), null);
+      assert.equal(listed().keyByHand, true);
+    });
+  }
+
+  for (const [state, fields] of [['a key', {}], ['no key', noKey]] as const) {
+    test(`the page makes no chat under the id of one it knows with ${state} (K-229)`, async (t) => {
+      changes = scene('group', [ME, AGENT], fields);
+      await openTab();
+      const answer = globalThis.fetch;
+      const made: string[] = [];
+      t.mock.method(globalThis, 'fetch', async (...[input, init]: Parameters<typeof fetch>) => {
+        if (input === '/api/conversations/ids') return Response.json({ id: CHAT });
+        if (input === '/api/conversations/group') made.push(String(init!.body));
+        return answer(input, init);
+      });
+      await assert.rejects(startGroupChat('Another', [MALLORY]), /server changed/);
+      assert.deepEqual(made, []);
+    });
+  }
+
+  test('a direct chat takes only a next key that follows the last, also after a new sign-in (K-229)', async () => {
+    changes = scene('direct', [ME, AGENT]);
+    await openTab();
+    const lost = await after(first, ann, 'k2');
+    await arrive(scene('direct', [ME, AGENT], { ...lost.fields, keyLinks: [] }));
+    assert.equal(await says('Meet at five', lost), null);
+    await sessionExpired();
+    await keyring.adopt(ME, mySecrets);
+    await openTab();
+    assert.equal(await says('Meet at six', lost), null);
+    assert.deepEqual(keysPut, []);
+    const next = await after(first, ann, 'k3');
+    await arrive(scene('direct', [ME, AGENT], next.fields));
+    assert.equal(await says('Meet at seven', next), 'Meet at seven');
+  });
+
+  for (const kind of ['direct', 'group'] as const) {
+    test(`a ${kind} chat takes no next key whose copy does not name its maker (K-229)`, async () => {
+      changes = scene(kind, [ME, AGENT]);
+      await openTab();
+      const { id: _, ...unnamed } = person(MALLORY, mallorySecrets.publicKeys);
+      const theirs = await after(first, { ...mallory, id: undefined! }, 'k2');
+      const next = scene(kind, [AGENT, undefined!], { ...theirs.fields, keyLinks: [] });
+      await arrive({ ...next, users: [...users, unnamed as (typeof users)[number]] });
+      assert.equal(await says('Meet at five', theirs), null);
+    });
+
+    test(`a key this page made for one chat counts for no other ${kind} chat (K-229)`, async (t) => {
+      const both = scene(kind, [ME, AGENT]);
+      both.conversations[1] = chat(PEOPLE, MALLORY, { ...kinds.group, ...noKey });
+      changes = both;
+      await openTab();
+      let theirs!: Key;
+      const answer = globalThis.fetch;
+      t.mock.method(globalThis, 'fetch', async (...[input, init]: Parameters<typeof fetch>) => {
+        if (input !== `/api/conversations/${PEOPLE}/key`) return answer(input, init);
+        const { keyId, wrappedKeys }: RotatedKeyInput = JSON.parse(String(init!.body));
+        const { raw: held } = await openChatKeyBytes(wrappedKeys.find((k) => k.userId === MALLORY)!, mallory, { id: ME, dh: mySecrets.publicKeys.dh }, keyId, PEOPLE);
+        theirs = { raw: held, fields: { keyId, myKey: await copyFrom(mallory, held, keyId), keyLinks: [] } };
+        return Response.json(scene(kind, kind === 'direct' ? [AGENT, MALLORY] : everyone, theirs.fields).conversations[0]);
+      });
+      await makeNewKey(PEOPLE);
+      assert.equal(listed().keyId, theirs.fields.keyId);
+      assert.equal(await says('Meet at five', theirs), null);
+    });
+  }
+
+  for (const kind of ['group', 'channel'] as const) {
+    const withAll = (fields: object) => scene(kind, everyone, fields, everyone);
+
+    test(`a direct chat the server now calls a ${kind} takes only a next key that follows the last (K-229)`, async () => {
+      changes = scene('direct', [ME, AGENT]);
+      await openTab();
+      const theirs = await after(first, mallory, 'k2', newChatKeyBytes());
+      await arrive(withAll({ ...theirs.fields, keyLinks: [] }));
+      assert.equal(await says('Meet at five', theirs), null);
+      assert.equal(listed().keyByHand, true);
+    });
+
+    test(`what a ${kind} takes for one account changes nothing for another on the same browser (K-229)`, async () => {
+      storesKeys = true;
+      const theirs = await after(first, mallory, 'k2');
+      const alone = { ...theirs, fields: { ...theirs.fields, keyLinks: [] } };
+      changes = scene(kind, [ME, AGENT]);
+      await openTab();
+      await sessionExpired();
+      await keyring.adopt(MALLORY, mallorySecrets);
+      await keyring.remember(CHAT, 'k2', await importChatKey(theirs.raw));
+      await keyring.sealingKey(withAll({ ...alone.fields, myKey: { wrappedBy: MALLORY, ...(await wrapChatKey(theirs.raw, mallory, { id: MALLORY, dh: mallorySecrets.publicKeys.dh }, 'k2', CHAT)) } }).conversations[0], () => mallorySecrets.publicKeys);
+      await sessionExpired();
+      await keyring.adopt(ME, mySecrets);
+      changes = withAll(alone.fields);
+      await openTab();
+      assert.equal(await says('Meet at five', alone), null);
+      assert.equal(listed().keyByHand, true);
+    });
+
+    test(`the page hands nobody a key of a ${kind} that does not follow the last (K-229)`, async () => {
+      changes = scene(kind, [ME, AGENT]);
+      await openTab();
+      const theirs = await after(first, mallory, 'k2', newChatKeyBytes());
+      await arrive(withAll(theirs.fields));
+      const share = () => keyring.shareChatKey(listed(), (id: number) => (id === MALLORY ? mallorySecrets : agentSecrets).publicKeys, [person(BO, agentSecrets.publicKeys)], new Set());
+      await assert.rejects(share(), /server changed/);
+      const next = await after(first, ann, 'k3');
+      await arrive(scene(kind, [ME, AGENT], next.fields));
+      assert.equal((await share()).length, 1);
+    });
+
+    test(`a ${kind} seals nothing with a next key whose maker did not hold the last one, and shows who would get a new one (K-229)`, async () => {
+      const guessed = await after(first, mallory, 'k2', newChatKeyBytes());
+      const alone = { ...guessed, fields: { ...guessed.fields, keyLinks: [] } };
+      for (const next of [guessed, alone]) {
+        await reset();
+        changes = scene(kind, [ME, AGENT]);
+        await openTab();
+        await arrive(withAll(next.fields));
+        assert.equal(await says('Meet at five', next), null);
+        assert.equal(listed().keyByHand, true);
+        assert.match(store.get().toasts.at(-1).body, /needs a new key first/);
+        await arrive(scene(kind, [ME, AGENT], next.fields));
+        assert.equal(await says('Meet at six', next), null);
+        await sessionExpired();
+      }
+    });
+
+    test(`a ${kind} seals nothing with a key from someone who is no member any more (K-229)`, async () => {
+      const theirs = await after(first, mallory, 'k2', newChatKeyBytes());
+      changes = withAll(theirs.fields);
+      await openTab();
+      await arrive(scene(kind, [ME, AGENT], theirs.fields));
+      assert.equal(await says('Meet at five', theirs), null);
+      assert.equal(listed().keyByHand, true);
+    });
+
+    test(`a ${kind} takes its first key only from someone this device saw there without one (K-229)`, async () => {
+      changes = scene(kind, [ME, AGENT], noKey);
+      await openTab();
+      await arrive(withAll(noKey));
+      const theirs = await after(first, mallory, 'k2');
+      await arrive(withAll({ ...theirs.fields, keyLinks: [] }));
+      assert.equal(await says('Meet at five', theirs), null);
+      assert.equal(listed().keyByHand, true);
+      await arrive(withAll(first.fields));
+      assert.equal(await says('Meet at six', first), 'Meet at six');
+      assert.equal(listed().keyByHand, false);
+    });
+
+    test(`a ${kind} whose key is gone takes no other first key, also after a new sign-in (K-229)`, async () => {
+      const theirs = await after(first, mallory, 'k2');
+      changes = scene(kind, [ME, AGENT]);
+      await openTab();
+      await arrive(withAll(noKey));
+      await sessionExpired();
+      await keyring.adopt(ME, mySecrets);
+      changes = withAll({ ...theirs.fields, keyLinks: [] });
+      await openTab();
+      assert.equal(await says('Meet at five', theirs), null);
+    });
+
+    test(`a ${kind} takes no other key under the id of its last one, also after a new sign-in (K-229)`, async () => {
+      const other = newChatKeyBytes();
+      const theirs = { raw: other, fields: { ...first.fields, myKey: await copyFrom(mallory, other, 'k1') } };
+      changes = scene(kind, [ME, AGENT]);
+      await openTab();
+      await sessionExpired();
+      await keyring.adopt(ME, mySecrets);
+      changes = withAll(theirs.fields);
+      await openTab();
+      assert.equal(await says('Meet at five', theirs), null);
+    });
+
+    test(`a ${kind} goes on with no click through each new key of a member while the device was off, also after a new sign-in (K-229)`, async () => {
+      changes = scene(kind, [ME, AGENT]);
+      await openTab();
+      await sessionExpired();
+      const second = await after(first, ann, 'k2');
+      const third = await after(second, mallory, 'k3');
+      const fourth = await after(third, ann, 'k4');
+      changes = withAll(third.fields);
+      await keyring.adopt(ME, mySecrets);
+      await openTab();
+      assert.equal(await says('From someone new', third), 'From someone new');
+      await arrive(scene(kind, [ME, AGENT], fourth.fields));
+      assert.equal(await says('After they left', fourth), 'After they left');
+      assert.deepEqual([listed().keyByHand, keysPut], [false, []]);
+    });
+
+    test(`a ${kind} whose key is from before keys named their chat takes only a next key that follows from it (K-229)`, async () => {
+      const old = { ...first, fields: { ...first.fields, myKey: myOldKey } };
+      changes = scene(kind, [ME, AGENT], old.fields);
+      await openTab();
+      const theirs = await after(old, mallory, 'k2', newChatKeyBytes());
+      await arrive(withAll(theirs.fields));
+      assert.equal(await says('Meet at five', theirs), null);
+      const next = await after(old, ann, 'k3');
+      await arrive(scene(kind, [ME, AGENT], next.fields));
+      assert.equal(await says('Meet at six', next), 'Meet at six');
+    });
+
+    test(`a ${kind} gets a new key with no click when whoever made the last one leaves (K-229)`, async () => {
+      storesKeys = true;
+      changes = withAll({});
+      await openTab();
+      const theirs = await after(first, mallory, 'k2');
+      await arrive(scene(kind, [ME, AGENT], { ...theirs.fields, needsNewKey: true }));
+      await until(() => listed().myKey.wrappedBy === ME);
+      const made = await myNextKey();
+      assert.equal(await says('Meet at five', made), 'Meet at five');
+      assert.deepEqual([listed().keyByHand, keyedFor()], [false, [[ME, AGENT]]]);
+    });
+
+    test(`a ${kind} can go on from any key once someone here makes a new one (K-229)`, async () => {
+      storesKeys = true;
+      changes = scene(kind, [ME, AGENT]);
+      await openTab();
+      const theirs = await after(first, mallory, 'k2', newChatKeyBytes());
+      await arrive(scene(kind, [ME, AGENT], { ...theirs.fields, needsNewKey: true }));
+      assert.deepEqual([listed().keyByHand, keysPut], [true, []]);
+      await makeNewKey(CHAT);
+      const made = await myNextKey();
+      assert.equal(await says('Meet at five', made), 'Meet at five');
+      await openTab();
+      assert.equal(await says('Meet at six', made), 'Meet at six');
+      const next = await after(made, ann, 'k4');
+      await arrive(scene(kind, [ME, AGENT], next.fields));
+      assert.equal(await says('Meet at seven', next), 'Meet at seven');
     });
   }
 });

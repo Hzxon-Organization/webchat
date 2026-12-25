@@ -23,6 +23,7 @@ export interface Config {
   barkApnsKey: string | undefined;
   barkApnsKeyId: string;
   barkApnsTeamId: string;
+  barkTokenSecret: string | undefined;
   apnsOrigin: string;
   clientDir: string | null;
   githubClientId: string | undefined;
@@ -72,6 +73,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     barkApnsKey: env.BARK_APNS_KEY?.replace(/\\n/g, '\n') || undefined,
     barkApnsKeyId: env.BARK_APNS_KEY_ID || 'LH4T9V5U4R',
     barkApnsTeamId: env.BARK_APNS_TEAM_ID || '5U8LBRXG3A',
+    barkTokenSecret: env.BARK_TOKEN_SECRET || undefined,
     apnsOrigin: env.APNS_ORIGIN || 'https://api.push.apple.com',
     clientDir: env.SERVE_CLIENT === 'false' ? null : path.resolve(env.CLIENT_DIR ?? path.join('dist', 'client')),
     githubClientId: env.GITHUB_CLIENT_ID || undefined,

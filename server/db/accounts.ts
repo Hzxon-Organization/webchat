@@ -77,21 +77,6 @@ export function accountsQueries(sql: Sql, { lockLiveUsers, removeAccount }: Help
         await tx.query('UPDATE webchat.pairings SET agent_id = $2, owner_proof = $3 WHERE id = $1', [id, agent.id, ownerProof]);
         return agent;
       }),
-    upgradeAuth: (userId: number, loginKeyHash: string) =>
-      one(
-        sql.query<UserRow>(
-          'UPDATE webchat.users SET password_hash = $2, auth_version = 2 WHERE id = $1 AND auth_version = 1 RETURNING *',
-          [userId, loginKeyHash],
-        ),
-      ),
-    setUserKeys: (userId: number, keys: AccountKeysInput) =>
-      one(
-        sql.query<UserRow>(
-          `UPDATE webchat.users SET dh_public = $2, sign_public = $3, key_backup = $4
-           WHERE id = $1 AND dh_public IS NULL RETURNING *`,
-          [userId, keys.dh, keys.sign, JSON.stringify(keys.backup)],
-        ),
-      ),
     getUser: (id: number) => one(sql.query<UserRow>('SELECT * FROM webchat.users WHERE id = $1', [id])),
     findUserByUsername: (username: string) =>
       one(sql.query<UserRow>('SELECT * FROM webchat.users WHERE lower(username) = lower($1) AND deleted_at IS NULL', [username])),

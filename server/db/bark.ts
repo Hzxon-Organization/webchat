@@ -49,6 +49,15 @@ export function barkQueries(sql: Sql, { lockLiveUsers }: Helpers) {
         );
         return { device_key: newKey, user_id: userId, device_token: deviceToken, created_at: now, seen_at: now };
       }),
+    sealBarkDevices: (sealed: string, seal: (token: string) => string) =>
+      sql.transaction(async (tx) => {
+        const plain = await tx.query<BarkDeviceRow>('SELECT * FROM webchat.bark_devices WHERE NOT starts_with(device_token, $1)', [sealed]);
+        for (const { device_key, device_token } of plain) {
+          const token = seal(device_token);
+          await tx.query('DELETE FROM webchat.bark_devices WHERE device_token = $1', [token]);
+          await tx.query('UPDATE webchat.bark_devices SET device_token = $2 WHERE device_key = $1', [device_key, token]);
+        }
+      }),
     barkDevicesFor: (userId: number) =>
       sql.query<BarkDeviceRow>('SELECT * FROM webchat.bark_devices WHERE user_id = $1 ORDER BY created_at', [userId]),
     deleteBarkDevice: async (deviceKey: string) => {

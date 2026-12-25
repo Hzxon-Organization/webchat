@@ -18,7 +18,7 @@ import {
   type QuotedMessage,
 } from '../../../shared/e2ee';
 import { describeGithubCard, readGithubCard } from '../../../shared/github';
-import { admit, EncryptionUnavailableError, Keyring, MEMBERS_CHANGED, OldKeyCopyError, WRAPPER_CHANGED, type ChatKeyStore, type KeyedConversation, type KeyLookup } from '../../../shared/keyring';
+import { admit, EncryptionUnavailableError, Keyring, MEMBERS_CHANGED, OldKeyCopyError, StrayKeyError, type ChatKeyStore, type KeyedConversation, type KeyLookup, type TakenStore } from '../../../shared/keyring';
 import type {
   ChatKeyInput,
   ConversationDTO,
@@ -86,6 +86,10 @@ const chatKeyStore: ChatKeyStore = {
   get: (conversationId, keyId) => keystore.getChatKey(conversationId, keyId).catch(() => undefined),
   set: (conversationId, keyId, key) => keystore.setChatKey(conversationId, keyId, key).catch(() => undefined),
 };
+const takenBy = (userId: number): TakenStore => ({
+  get: (conversationId) => keystore.getTaken(userId, conversationId),
+  set: (conversationId, taken) => keystore.setTaken(userId, conversationId, taken).catch(() => undefined),
+});
 const saveReplaced = (replaced: Record<number, string[]>) => void keystore.setReplaced(replaced).catch(() => undefined);
 let keys: Keyring | null = null;
 const opened = new Map<number, { content: Opened; signed: string }>();
@@ -135,18 +139,6 @@ function checkRecipients(members: Array<{ id: number; name: string; keys: Public
 let pins: Record<number, string> | null = null;
 let verified: Record<number, string> | null = null;
 let lastMembers: Record<number, number[]> | null = null;
-const namesChat = new Set<string>();
-
-async function hasOldCopy(conversation: KeyedConversation, keysOf: KeyLookup): Promise<boolean> {
-  const copy = conversation.myKey?.data;
-  if (!copy || namesChat.has(copy)) return false;
-  try {
-    if (await keys?.sealingKey(conversation, keysOf)) namesChat.add(copy);
-    return false;
-  } catch (error) {
-    return error instanceof OldKeyCopyError;
-  }
-}
 
 export const keyring = {
   myKeys: (): PublicKeysDTO => keys!.self.identity.publicKeys,
@@ -156,7 +148,7 @@ export const keyring = {
     if (!stored || stored.userId !== userId) return false;
     if (keys?.self.id !== userId) {
       const replaced = (await keystore.getReplaced()) ?? {};
-      keys = new Keyring({ id: userId, identity: stored.identity }, replaced, saveReplaced, chatKeyStore);
+      keys = new Keyring({ id: userId, identity: stored.identity }, replaced, saveReplaced, takenBy(userId), chatKeyStore);
     }
     return true;
   },
@@ -165,7 +157,7 @@ export const keyring = {
     const identity = await importIdentity(secrets);
     await keystore.clearKeys();
     await keystore.setIdentity({ userId, identity });
-    keys = new Keyring({ id: userId, identity }, (await keystore.getReplaced()) ?? {}, saveReplaced, chatKeyStore);
+    keys = new Keyring({ id: userId, identity }, (await keystore.getReplaced()) ?? {}, saveReplaced, takenBy(userId), chatKeyStore);
     pins = null;
     verified = null;
     lastMembers = null;
@@ -217,7 +209,7 @@ export const keyring = {
   },
 
   async noteMembers(list: ReturnType<typeof admit>, keysOf: KeyLookup) {
-    const old = await Promise.all(list.map((c) => c.type !== 'direct' && hasOldCopy(c, keysOf)));
+    const problems = await Promise.all(list.map((c) => keys?.take(c, keysOf)));
     lastMembers ??= (await keystore.getGroupMembers()) ?? {};
     const known = lastMembers;
     const noted = list.map((c, i) => {
@@ -225,7 +217,8 @@ export const keyring = {
       const listed = c.members.map((m) => m.userId);
       const left = known[c.id]?.some((id) => !listed.includes(id));
       known[c.id] = c.needsNewKey ? (known[c.id] ?? []) : listed;
-      return { ...c, keyByHand: !c.refused && (!c.keyId || (c.needsNewKey ? !left : old[i])) };
+      const problem = problems[i];
+      return { ...c, keyByHand: !c.refused && (!c.keyId || problem instanceof StrayKeyError || (c.needsNewKey ? !left : problem instanceof OldKeyCopyError)) };
     });
     keystore.setGroupMembers(known).catch(() => undefined);
     return noted;
@@ -250,7 +243,7 @@ export const keyring = {
   },
 
   async shareChatKey(
-    conversation: Pick<KeyedConversation, 'id' | 'keyId' | 'myKey' | 'members' | 'refused'>,
+    conversation: KeyedConversation,
     keysOf: KeyLookup,
     recipients: Array<{ id: number; name: string; keys: PublicKeysDTO | null }>,
     changed: Set<number>,
@@ -258,16 +251,11 @@ export const keyring = {
     if (conversation.refused) throw new EncryptionUnavailableError(MEMBERS_CHANGED);
     checkRecipients(recipients, changed);
     const { id, keyId, myKey } = conversation;
-    const wrapperKeys = myKey ? keysOf(myKey.wrappedBy) : null;
-    if (!keyId || !myKey || !wrapperKeys || !conversation.members.some((m) => m.userId === myKey.wrappedBy)) {
+    if (!(await keys!.sealingKey(conversation, keysOf))) {
       throw new EncryptionUnavailableError('This device cannot open one of the channel keys. Reload the page.');
     }
-    if (keys!.unchecked(myKey.wrappedBy)) {
-      throw new EncryptionUnavailableError(WRAPPER_CHANGED);
-    }
-    const { raw, namesChat } = await openChatKeyBytes(myKey, keys!.self, { id: myKey.wrappedBy, dh: wrapperKeys.dh }, keyId, id);
-    if (!namesChat) throw new OldKeyCopyError();
-    return Promise.all(recipients.map(async (r) => ({ userId: r.id, ...(await wrapChatKey(raw, keys!.self, { id: r.id, dh: r.keys!.dh }, keyId, id)) })));
+    const { raw } = await openChatKeyBytes(myKey!, keys!.self, { id: myKey!.wrappedBy, dh: keysOf(myKey!.wrappedBy)!.dh }, keyId!, id);
+    return Promise.all(recipients.map(async (r) => ({ userId: r.id, ...(await wrapChatKey(raw, keys!.self, { id: r.id, dh: r.keys!.dh }, keyId!, id)) })));
   },
 
   async rotateChatKey(
@@ -286,6 +274,8 @@ export const keyring = {
   },
 
   remember: (conversationId: number, keyId: string, key: CryptoKey) => keys!.remember(conversationId, keyId, key),
+
+  hasTaken: async (conversationId: number) => !!(await keystore.getTaken(keys!.self.id, conversationId)),
 
   async seal(
     chatKey: CryptoKey,

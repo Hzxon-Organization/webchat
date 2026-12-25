@@ -46,7 +46,6 @@ describe('the sign-in and pairing limits behind a proxy (K-148)', () => {
   beforeEach(() => app.sql.query('DELETE FROM webchat.rate_limits'));
 
   const statuses = async (attempts: Promise<number>[]) => [...new Set(await Promise.all(attempts))];
-  const upgrade = async (from: string, username: string) => (await post('/auth/upgrade', from, { username, password: 'a guess', authKey })).status;
 
   test('all addresses of one IPv6 /64 share one sign-in limit', async () => {
     assert.deepEqual(await statuses(range(19).map((i) => signIn(`2001:db8:1:1::${i}`, `nobody${i}`))), [401]);
@@ -68,11 +67,10 @@ describe('the sign-in and pairing limits behind a proxy (K-148)', () => {
   });
 
   test('wrong passwords for one name end at 50 across networks, but not in a browser that signed in before', async () => {
-    const guesses = range(50).map((i) => (i % 2 ? signIn(network(i), 'alice') : upgrade(network(i), 'alice')));
+    const guesses = range(50).map((i) => signIn(network(i), 'alice'));
     assert.deepEqual(await statuses(guesses), [401]);
     const from = network(51);
     assert.equal(await signIn(from, 'ALICE', authKey), 429);
-    assert.equal(await upgrade(from, 'alice'), 429);
     assert.equal(await signIn(from, 'alice', authKey, 'webchat_device=1; webchat_known=1'), 429, 'a made-up cookie does not help');
     assert.equal(await signIn(from, 'alice', authKey, device), 200);
     assert.equal(await signIn(from, 'nobody', authKey, device), 401, 'other names go on');
