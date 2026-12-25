@@ -385,6 +385,15 @@ describe('the ACP adapter', () => {
     assert.deepEqual(progress, ['Reading sum.js']);
   });
 
+  test('a slash command stays at the start of the ACP prompt, before the submit_answer brief', async () => {
+    process.env.FAKE_ACP_ANSWERS = JSON.stringify([[{ reply: 'Started.' }]]);
+    const harness = adapter();
+    assert.deepEqual(await harness.turn(turn({ own: true, message: '/swarm Read ORCHESTRATE.md\n\nContext.' })), { reply: 'Started.' });
+    const prompt = (await logged('prompt'))[0]!.prompt as string;
+    assert.ok(prompt.startsWith('/swarm Read ORCHESTRATE.md\n\nContext.\n\nEnd this turn by calling the submit_answer tool'));
+    await harness.end!('s1');
+  });
+
   test('a session keeps one process for its turns, and serves each turn\'s own schema', async () => {
     process.env.FAKE_ACP_ANSWERS = JSON.stringify([[{ reply: 'First.' }], [{ outcome: 'holds' }]]);
     const harness = adapter();

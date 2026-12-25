@@ -834,6 +834,15 @@ describe('The board index a brief holds, in agent/briefs.ts (D-176)', async () =
     assert.doesNotMatch(boardRead(texts, ['R-5'], ['sums'], false), /only the first/i, 'nothing cut, nothing said');
   });
 
+  test('a slash command stays at the start of promptBrief, while a file path does not', () => {
+    const slash = promptBrief('/swarm Read ORCHESTRATE.md', undefined, 'acme/app', '', true);
+    assert.ok(slash.startsWith('/swarm Read ORCHESTRATE.md\n\nYour owner asks you this through WebChat'));
+    const bare = promptBrief('/compact', undefined, 'acme/app', '', true);
+    assert.ok(bare.startsWith('/compact\n\nYour owner asks you this through WebChat'));
+    const filePath = promptBrief('/Users/alice/app/file.ts has a bug', undefined, 'acme/app', '', true);
+    assert.ok(filePath.startsWith('Your owner asks you this through WebChat'));
+  });
+
   const BRIEF_BYTES = { checkFull: 6907, checkIndex: 5866, draftFull: 8934, draftIndex: 7893 };
 
   test('each brief stays within its byte budget on the test set board (R-100)', async () => {

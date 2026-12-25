@@ -14,7 +14,7 @@ import { Bots } from './bots.ts';
 import { Conversations, type Answerer, type Conversation } from './conversations.ts';
 import { LocalBench, NO_RUNNER, PrerequisitesMissing, type Bench, type Folder, type HarnessInfo } from './bench.ts';
 import { fits, NoForm } from './answer.ts';
-import { CANCELLED, SANDBOX, turnSetup, type Later, type Turn } from './harness.ts';
+import { CANCELLED, isSlashCommand, SANDBOX, turnSetup, type Later, type Turn } from './harness.ts';
 import { within } from './rulebook.ts';
 import { Keep } from './keep.ts';
 import { reverts } from './reverts.ts';
@@ -1143,14 +1143,23 @@ export class Plugin {
     const update = resume ? boardBrief(changed, input, 'Cards and decisions that changed on the board since', !!conversation.full && fitsInFull(changed)) : undefined;
     const rules = update && !conversation.seen ? [...talkRules(fetchedBase), ...update.rule, ''] : [];
     const message = update
-      ? [
-          ...(moved ? [moved, ''] : []),
-          ...rules,
-          `Your owner replies:\n\n${input}`,
-          ...(update.named.length ? ['', fence('The board items your owner names', update.named)] : []),
-          ...(changed.length ? ['', update.part] : []),
-          ...(listed !== (conversation.pulls ?? '') ? ['', listed] : []),
-        ].join('\n')
+      ? isSlashCommand(input)
+        ? [
+            input,
+            ...(moved ? ['', moved] : []),
+            ...(rules.length ? ['', ...rules] : []),
+            ...(update.named.length ? ['', fence('The board items your owner names', update.named)] : []),
+            ...(changed.length ? ['', update.part] : []),
+            ...(listed !== (conversation.pulls ?? '') ? ['', listed] : []),
+          ].join('\n')
+        : [
+            ...(moved ? [moved, ''] : []),
+            ...rules,
+            `Your owner replies:\n\n${input}`,
+            ...(update.named.length ? ['', fence('The board items your owner names', update.named)] : []),
+            ...(changed.length ? ['', update.part] : []),
+            ...(listed !== (conversation.pulls ?? '') ? ['', listed] : []),
+          ].join('\n')
       : promptBrief(input, board, folder?.repo, listed, own, fetchedBase, conversation.full);
     const asked = card ? `${message}\n\n${cardAsk(card)}` : message;
     const cwd = own && folder ? folder.dir : scratch!;
