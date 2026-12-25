@@ -97,6 +97,7 @@ paths:
   - "test/attention.test.ts"
   - "test/banner.test.ts"
   - "test/chatFixes.test.ts"
+  - "test/chatKeyLine.test.ts"
   - "test/chatText.test.ts"
   - "test/css-modules.test.ts"
   - "test/fakeBrowser.ts"
