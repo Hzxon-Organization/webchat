@@ -4389,20 +4389,20 @@ Instead of: new values, which end the addresses that are out and the code people
 
 ### D-312: A device refuses a chat that is not what it was
 
-Status: Accepted 2026-12-25 in #805. Fixes K-247. It adds to D-015, D-025, D-277 and D-303.
+Status: Accepted 2026-12-25 in #805, changed in #822. Fixes K-247 and K-283. It adds to D-015, D-025, D-277 and D-303.
 
 For each chat, an account on a device keeps what the chat was when it first saw it: its kind, its
 team and, for a direct chat, its two people. `Keyring.admit` compares every chat list with that, on
 the page and the agent, and refuses a chat that differs, as in D-277, until it is itself again. It
-also refuses a direct chat or a group that names a team. Only channels count as a team's chats, and
-no id counts, or gets a key, unless it is a whole number. A page writes the record of a chat it makes
-before the key, a new team's #general as a channel whose team comes later, and opens a new direct
-chat only with the person picked. The record outlasts a sign-out, and the owner agreed that it holds
-a direct chat's two account ids. Why: the server never changes these, and they decide who gets a
-chat's key. Cost: a device trusts what it sees first. In a database restored from before a chat was
-made, its id can go to another chat, which this device then refuses until the site's data is cleared.
-Instead of: D-277's ids alone, which name no team and no people; or a signed record, which older
-pages would not write.
+also refuses a direct chat or a group that names a team. Only channels are a team's chats, and only
+a whole number counts as an id or gets a key. A page writes the record of a chat it makes before the
+key, and opens only the chat with the id it reserved, or a direct chat with the person picked. A new
+team's #general is recorded with the teams the page has seen, and joins only another one. The record
+outlasts a sign-out, and the owner agreed that it holds a direct chat's two account ids. Why: the
+server never changes these, and they decide who gets a chat's key. Cost: a device trusts what it
+sees first. In a database restored from before a chat was made, its id can go to another chat, which
+this device then refuses until the site's data is cleared. Instead of: D-277's ids alone, which name
+no team and no people; or a signed record, which older pages would not write.
 
 ### D-317: A packaged desktop app ignores the switches that open a debugger
 
