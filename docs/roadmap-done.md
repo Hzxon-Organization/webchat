@@ -162,6 +162,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-189: Tests read only the whole lines of a stand-in's log, since on Linux a read can end inside one that is still being written | #752 |
 | K-190: Before an urgent message rings again, the server checks the sender's signature against the row, so a message marked urgent in the database rings neither Web Push nor Bark (D-079) | #755 |
 | K-194: The test that a file is stored only as ciphertext searches the store and its rows for words of the report, not for the digits 7731, so the time in a row no longer fails it | #776 |
+| K-197: Removing an agent no longer deadlocks with a message it is sending, which failed one of the two. The message is stored and the agent goes (D-088) | #775 |
 | K-199: CI's id check fails when a new entry takes the id of a done row, or two rows share one | #777 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |

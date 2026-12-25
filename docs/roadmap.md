@@ -613,30 +613,6 @@ link and `doc_locks` have the same shape and were not tried.
 Done when a test shows that none of them writes a row for a deleted account, and that GitHub is
 asked to revoke the refused sign-in's grant.
 
-### K-197: Removing an agent fails while a message of its own is on the way
-
-Status: Idea. Found on 2026-12-25 while fixing K-179 (#757), and reproduced on main at d77a1332 and on
-that branch, on Postgres 18 with the send held before its insert.
-
-Why: `removeAgent` in `server/db/accounts.ts` locks the agent's row `FOR UPDATE`, then its chats. A
-send locks the chat, then its foreign key check needs the agent's row. Each waits for the other,
-until Postgres ends one after a second:
-
-```
-its owner removes it -> 40P01 deadlock detected 1155 ms
-the agent sends -> stored 1158 ms
-```
-
-The owner gets an error and the agent stays, or the agent's message fails. An agent sends most while
-it works.
-
-Scope: that one lock. With `FOR NO KEY UPDATE`, which `removeAccount` takes, both succeeded within
-0.3 seconds. PGlite runs one transaction at a time, so in CI the test needs
-`WEBCHAT_TEST_DATABASE_URL`, as "message ids on Postgres" in `test/serverFixes.test.ts` does.
-
-Done when a test on Postgres removes an agent while its message is on the way, and both succeed or
-the message is refused.
-
 ### K-198: The page from the device was tried only in Chromium
 
 Status: Idea. Found on 2026-12-25 while building D-273 (#719).
@@ -713,6 +689,28 @@ the months before this one, and `removeAccount` in `server/db/helpers.ts` for a 
 
 Done when a test shows that the counts of past months go, and that a deleted account's own count goes
 with it while the month's shared count stays.
+
+### K-207: The test that crafted Markdown renders at once fails on a busy laptop
+
+Status: Idea. Found on 2026-12-25 in a full test run for #775, which touches no Markdown. The next full
+run passed. Not investigated.
+
+Why: `quick` in `test/markdown.test.ts` allows each render 200 ms of wall-clock time. With another
+session's tests and a build beside it, at a load average of about 25 on eight cores, one render took
+longer:
+
+```
+✖ marks that nothing closes render at once, as typed, and so does a span past 500 characters (232.320042ms)
+  AssertionError [ERR_ASSERTION]: 65536 characters of [a]( took 221 ms
+```
+
+Alone, the whole test took 89 to 164 ms in five runs. So a busy machine can fail a run at random, as in
+K-193 and K-195.
+
+Scope: that limit. It must still fail for the slow patterns that K-136 removed.
+
+Done when the test passes 200 times in a row while the rest of the suite runs beside it, and still fails
+on the code before #730.
 
 ## Open questions
 
