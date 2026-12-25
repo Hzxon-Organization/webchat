@@ -4267,7 +4267,7 @@ formulas at least a quarter of their length, drawn or not. Once it is used up, t
 and code stays plain. The page lays such a text out only near the screen, where the browser has
 `content-visibility`. The details cut the description and each comment at 10,000 characters and link
 to the rest. Why: 100 sections of 10,000 table cells held Chrome for 4.9 seconds in one task, and of
-crafted formulas for 16. Now the longest takes 130 ms. Cost: one crafted text can leave all below it
+crafted formulas for 16. Now the longest takes 160 ms. Cost: one crafted text can leave all below it
 as typed, and so can about 100 sections that each hold a table, code and a formula. Instead of:
 drawing texts as they near the screen, which moves the page under the reader and leaves a print half
 drawn; or one text a task, which still builds millions of elements.
