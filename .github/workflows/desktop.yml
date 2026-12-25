@@ -43,6 +43,8 @@ jobs:
           $env:WEBCHAT_OTHER_USER = "k98other"
           node --test --test-force-exit --import tsx test/pipe.test.ts
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node --import tsx test/k271-windows.ts
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - run: |
           npx vite build --config vite.agent.config.ts
           if [ "$RUNNER_OS" = Windows ]; then
