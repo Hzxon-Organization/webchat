@@ -571,28 +571,6 @@ Scope: find what wrote there, then fix that one.
 Done when the cause is written down with a failing run, and the suite passes 200 times in a row in
 Electron while the rest of the tests run beside it.
 
-### K-196: Smaller writes still keep something of an account deleted meanwhile
-
-Status: Idea. Found on 2026-12-25 while fixing K-179 (#757). Each function below stored a row when
-called with a deleted account's id on a local server. None was run as a request.
-
-Why: K-179 closed the writes that put a person in a chat or a team, or keep their GitHub token.
-These pass the same sign-in check and then write without looking again:
-
-- `addGithubEvents` runs at the end of a poll, after GitHub answers. It keeps repository names and
-  pull request titles, which are not encrypted (D-033), and nothing removes them.
-- `savePushSubscription` keeps the browser's push address. No chat pushes to it.
-- `saveGithubGrants`, `joinLand` and the `agent_repos` of a check-in, whose rows go on their own.
-
-From the code: a GitHub sign-in that a deletion overtakes keeps no token since K-179, but nothing
-revokes it, so WebChat stays in the person's list of authorized apps on GitHub.
-
-Scope: those five, through `lockLiveUsers`, and `revokeGrant` for the refused sign-in. The Bark
-link and `doc_locks` have the same shape and were not tried.
-
-Done when a test shows that none of them writes a row for a deleted account, and that GitHub is
-asked to revoke the refused sign-in's grant.
-
 ### K-198: The page from the device was tried only in Chromium
 
 Status: Idea. Found on 2026-12-25 while building D-273 (#719).
@@ -696,6 +674,27 @@ Scope: find where it waits, then fix that one.
 
 Done when the cause is written down with a failing run, and the test passes 200 times in a row while
 the rest of the suite runs beside it.
+
+### K-233: A GitHub sign-in just before a deletion leaves WebChat authorized on GitHub
+
+Status: Idea. Found on 2026-12-25 while fixing K-196 (#795), on a local server with a stand-in for
+GitHub.
+
+Why: `DELETE /api/auth/account` reads the GitHub token, then deletes the account, then asks GitHub to
+revoke that token. A sign-in that commits between the first two steps saves a token the route never
+read. The deletion removes it from the database and GitHub is not asked, so WebChat stays in the
+person's list of authorized apps. With the sign-in held open until the deletion waited for it:
+
+```
+{"codes":[303,204],"rows":[],"revoked":0}
+```
+
+The sign-in and the deletion both succeed, no row stays, and the stand-in got no request to revoke.
+K-196 covers only the other order, where the sign-in is refused.
+
+Scope: the route revokes the token the deletion removed, not one it read before.
+
+Done when a test shows that GitHub is asked to revoke the grant in this order too.
 
 ## Open questions
 
