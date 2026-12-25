@@ -447,19 +447,6 @@ Scope: find what wrote there, then fix that one.
 Done when the cause is written down with a failing run, and the suite passes 200 times in a row in
 Electron while the rest of the tests run beside it.
 
-### K-198: The page from the device was tried only in Chromium
-
-Status: Idea. Found on 2026-12-25 while building D-273 (#719).
-
-Why: a launch now takes the page, its code and the last chats from the device. Safari and Firefox run
-the same code, but nobody has looked. A browser without `addRoutes` also starts the service worker
-again for a check-in after it has rested, and nobody has timed that.
-
-Scope: a launch, a launch with no network, and the first launch after a deploy, in Safari on an iPhone
-and in Firefox, with two accounts.
-
-Done when all three work there, and a check-in after a minute of rest is timed against main.
-
 ### K-201: A leave that the server fakes still gets an added account the next key
 
 Status: Idea. Split from K-173 on 2026-12-25 (#759), which stopped it only while nobody left (D-285).
