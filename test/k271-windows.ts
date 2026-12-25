@@ -64,7 +64,7 @@ for (const share of ['ReadWrite, Delete', 'ReadWrite', 'Read', 'None']) {
     const now = await read();
     assert.deepEqual(now.pins, pins);
     assert.equal(now.running?.[0]?.message, saved === 'worked' ? message : now.running?.[0]?.message);
-    if (ms === 500) assert.equal(saved, 'worked');
+    assert.equal(saved, 'worked');
   }
 }
 await agent.saveRunning(run(99));
