@@ -101,6 +101,7 @@ let keys: Keyring | null = null;
 const opened = new Map<number, { content: Opened; signed: string }>();
 const held = new Map<number, MessageDTO>();
 const openedDocs = new Map<number, { content: DocContent; signed: string }>();
+const madeAfter = new WeakMap<CryptoKey, string>();
 
 type SignedMeta = Pick<MessageDTO, 'conversationId' | 'senderId' | 'urgent' | 'kind' | 'clientId'>;
 
@@ -243,8 +244,12 @@ export const keyring = {
 
   keyFor: (conversation: KeyedConversation, keyId: string, keysOf: KeyLookup) => keys?.keyFor(conversation, keyId, keysOf) ?? null,
 
-  async createChatKey({ id: conversationId, refused }: Pick<KeyedConversation, 'id' | 'refused'>, members: Array<{ id: number; name: string; keys: PublicKeysDTO | null }>) {
+  async createChatKey(
+    { id: conversationId, keyId: current, keyByHand, refused }: Pick<ChatConversation, 'id'> & Partial<ChatConversation>,
+    members: Array<{ id: number; name: string; keys: PublicKeysDTO | null }>,
+  ) {
     if (refused) throw new EncryptionUnavailableError(MEMBERS_CHANGED);
+    const last = keyByHand || !current ? await keystore.getTaken(keys!.self.id, conversationId) : undefined;
     await checkRecipients(members);
     const raw = newChatKeyBytes();
     const keyId = newKeyId();
@@ -252,7 +257,9 @@ export const keyring = {
       members.map(async (m) => ({ userId: m.id, ...(await wrapChatKey(raw, keys!.self, { id: m.id, dh: m.keys!.dh }, keyId, conversationId)) })),
     );
     const input: ChatKeyInput = { keyId, wrappedKeys };
-    return { input, key: await importChatKey(raw) };
+    const key = await importChatKey(raw);
+    if (last && 'keyId' in last) madeAfter.set(key, last.keyId);
+    return { input, key };
   },
 
   async shareChatKey(
@@ -271,7 +278,7 @@ export const keyring = {
   },
 
   async rotateChatKey(
-    conversation: Pick<KeyedConversation, 'id' | 'keyId' | 'myKey' | 'refused'>,
+    conversation: Pick<ChatConversation, 'id' | 'keyId' | 'myKey' | 'keyByHand' | 'refused'>,
     keysOf: KeyLookup,
     members: Array<{ id: number; name: string; keys: PublicKeysDTO | null }>,
   ): Promise<{ input: RotatedKeyInput; key: CryptoKey }> {
@@ -284,7 +291,7 @@ export const keyring = {
     return { input: { ...input, link: { previousKeyId: keyId, ...link } }, key };
   },
 
-  remember: (conversationId: number, keyId: string, key: CryptoKey) => keys!.remember(conversationId, keyId, key),
+  remember: (conversationId: number, keyId: string, key: CryptoKey) => keys!.remember(conversationId, keyId, key, madeAfter.get(key)),
 
   isAsFirstSeen: (chat: ChatIdentity) => keys!.isAsFirstSeen(chat),
 

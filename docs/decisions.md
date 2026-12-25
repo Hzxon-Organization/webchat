@@ -4302,20 +4302,20 @@ drawn; or one text a task, which still builds millions of elements.
 
 ### D-303: A device takes a chat's next key only when it follows the last
 
-Status: Accepted 2026-12-25 in #800. Fixes K-229. It adds to D-015, D-044, D-112 and D-285.
+Status: Accepted 2026-12-25 in #800, changed in #826. Fixes K-229. It adds to D-015, D-044, D-112 and D-285.
 
 For each chat, an account on a device keeps the id of the last key it took and a mark, zeros sealed
 under that key. It takes another key only when the links lead back to one that opens the mark. While
 a chat has no key it keeps who was there, and takes a first key from them. It also takes a key it
-made, and an agent one its owner made. It never goes back to an earlier key, and sends only while
-the key's maker is listed. With any other key it sends nothing, and a group or a channel shows
-D-285's list and button. A page makes no chat under an id it has a record for. The record opens
-nothing and outlasts a sign-out, like D-018's pins. Why: only the links show that a key's maker held
-the last one, and with no new field older pages and agents go on. Cost: a device trusts the first
-key it sees. Where links were lost, as in a restored database, each member's device asks for a
-click, and a direct chat stays refused; a first key from someone added later takes a click too. A
-new database behind the same address needs the site's data cleared. Instead of: refusing groups too,
-which no click could end.
+made, while the last one is still the same, and an agent one its owner made. It never goes back to
+an earlier key, and sends only while the key's maker is listed. With any other key it sends nothing,
+and a group or a channel shows D-285's list and button. A page makes no chat under an id it has a
+record for. The record opens nothing and outlasts a sign-out, like D-018's pins. Why: only the links
+show that a key's maker held the last one, and with no new field older pages and agents go on. Cost:
+a device trusts the first key it sees. Where links were lost, as in a restored database, each
+member's device asks for a click, and a direct chat stays refused; a first key from someone added
+later takes a click too. A new database behind the same address needs the site's data cleared.
+Instead of: refusing groups too, which no click could end.
 
 ### D-306: Password checks are limited per network and per name
 
@@ -4475,12 +4475,13 @@ Instead of: xz on the old runtime, 99 MB, whose window shows after 36 s.
 Status: Accepted 2026-12-26 in #826. Fixes K-287. It adds to D-018, D-285, D-303 and D-312.
 
 The pins, the checked codes, the replaced keys and the members of each group are one record each for
-all tabs. A tab takes in the pins, the codes and the members before it judges a list, and a send asks
-the device whether its key was replaced. A tab saves only its own news, in one transaction with what
-is there, and a pin that is there wins. The last key a chat took, and what a chat was, are saved only
-while they are what the tab judged by. Otherwise it judges again. A key that a tab made counts there
-only until another tab takes the next one. After the user checks a code, a `BroadcastChannel` tells
-the other tabs, and their warning ends too. Why: what one tab saw, or the user checked there, has to
-count in all of them. Cost: with 300 people and 300 chats, a check-in that brings news takes 4 ms
-instead of 3 in Chrome 159. Instead of: a Web Lock around each check-in, with which one slow tab
-holds up the others; or a message for each change, which a frozen tab gets late.
+all tabs. A tab takes in the pins, the codes and the members before it judges a list, and a send
+asks the device whether its key was replaced. A tab saves only its own news, in one transaction with
+what is there, and a pin that is there wins. The last key a chat took, and what a chat was, are
+saved only while they are what the tab judged by. Otherwise it judges again. A key that a tab made
+without following the last one counts only while no tab took another. After the user checks a code,
+a `BroadcastChannel` tells the other tabs, and their warning ends too. Why: what one tab saw, or the
+user checked there, has to count in all of them. Cost: with 300 people and 300 chats, a check-in
+that brings news takes 4 ms instead of 3 in Chrome 159. Instead of: a Web Lock around each check-in,
+with which one slow tab holds up the others; or a message for each change, which a frozen tab gets
+late.

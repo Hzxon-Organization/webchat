@@ -5,7 +5,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { registerHooks } from 'node:module';
 import { afterEach, beforeEach, describe, test, type TestContext } from 'node:test';
 import { BroadcastChannel } from 'node:worker_threads';
-import { createIdentity, encryptMessage, importChatKey, importIdentity, linkChatKey, newChatKeyBytes, newKeyId, wrapChatKey, type Identity } from '../shared/e2ee.ts';
+import { createIdentity, encryptMessage, importChatKey, importIdentity, linkChatKey, newChatKeyBytes, newKeyId, openChatKeyBytes, wrapChatKey, type Identity } from '../shared/e2ee.ts';
 import type { ConversationDTO, PublicKeysDTO, UserDTO, WrappedKeyInput } from '../shared/types.ts';
 
 let reloads = 0;
@@ -247,6 +247,27 @@ describe('What one tab learns about keys, the other tabs of the account hold too
     for (const keyring of [first, second, await keyringTab()]) assert.deepEqual([await seals(keyring, stray), await seals(keyring, now)], [false, true]);
   });
 
+  for (const [name, byHand, lags] of [['by itself', false, false], ['by hand', true, false], ['by itself from an older list', false, true]] as const) {
+    test(`a key that one tab made ${name} does not count once another tab took a newer one`, async () => {
+      const [k0, next, other, unknown] = [keyFrom(BO, bo), keyFrom(BO, bo), keyFrom(CARA, cara), keyFrom(DAN, dan)];
+      const start = await group([k0], [ME, BO, CARA, DAN]);
+      const [first, second] = [await keyringTab(start), await keyringTab(start)];
+      const from = byHand ? [unknown] : [k0];
+      const [asked] = await first.noteMembers([await group(from, [ME, BO, CARA], { needsNewKey: true })], [], keysOf);
+      assert.equal(asked.keyByHand, byHand);
+      const now = await group([k0, next], [ME, BO]);
+      if (lags) await second.noteMembers([now], [], keysOf);
+      const { input, key } = await first.rotateChatKey(asked, keysOf, everyone.slice(0, 3).map((u) => ({ id: u.id, name: u.displayName, keys: u.keys })));
+      if (!lags) await second.noteMembers([now], [], keysOf);
+      const { raw } = await openChatKeyBytes(input.wrappedKeys[2], { id: CARA, identity: cara }, { id: ME, dh: me.publicKeys.dh }, input.keyId, CHAT);
+      const made = [...from, { keyId: input.keyId, raw, maker: { id: ME, identity: me } }];
+      await first.remember(CHAT, input.keyId, key);
+      for (const keys of [made, [...made, other]]) await first.noteMembers([await group(keys, [ME, BO, CARA])], [], keysOf);
+      assert.equal((rows.get(`taken:${ME}:${CHAT}`) as { keyId: string }).keyId, next.keyId);
+      for (const keyring of [first, second, await keyringTab()]) assert.equal(await seals(keyring, now), true);
+    });
+  }
+
   test('two tabs that see a chat’s first key at the same moment take one key', async (t) => {
     const [one, other] = [await group([keyFrom(BO, bo)], [ME, BO]), await group([keyFrom(BO, bo)], [ME, BO])];
     const [first, second] = [await keyringTab(), await keyringTab()];
@@ -317,6 +338,16 @@ describe('Two tabs of one account go on as one tab does (K-287)', () => {
     const noted = await Promise.all([first, second].map((keyring) => keyring.noteMembers([next], [], keysOf)));
     assert.deepEqual(noted.map(([chat]) => chat.keyByHand), [false, false]);
     assert.deepEqual([await seals(first, next), await seals(second, next)], [true, true]);
+  });
+
+  test('both go on in a direct chat that lost its key with the one that a tab makes for it', async () => {
+    const start = await group([keyFrom(BO, bo)], [ME, BO], { type: 'direct' });
+    const [first, second] = [await keyringTab(start), await keyringTab(start)];
+    const [lost] = await first.noteMembers([{ ...start, keyId: null, myKey: null, keyLinks: [] }], [], keysOf);
+    const { input, key } = await first.createChatKey(lost, known.map((u) => ({ id: u.id, name: u.displayName, keys: u.keys })));
+    await first.remember(CHAT, input.keyId, key);
+    const now = { ...start, keyId: input.keyId, myKey: { ...input.wrappedKeys[0], wrappedBy: ME } };
+    assert.deepEqual([await seals(first, now), await seals(second, now)], [true, true]);
   });
 
   test('signing out in one keeps the pins, and the other then saves no mark and no member', async () => {
