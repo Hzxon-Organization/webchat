@@ -149,6 +149,9 @@ export function createHelpers(sql: Sql) {
     return created.id;
   }
 
+  const lockLiveUsers = async (q: Querier, userIds: number[]) =>
+    (await q.query('SELECT id FROM webchat.users WHERE id = ANY($1) AND deleted_at IS NULL ORDER BY id FOR SHARE', [userIds])).length === userIds.length;
+
   async function lockProject(q: Querier, projectId: number) {
     const project = await one(
       q.query<{ created_by: number }>('SELECT created_by FROM webchat.projects WHERE id = $1 FOR UPDATE', [projectId]),
@@ -234,6 +237,8 @@ export function createHelpers(sql: Sql) {
   }
 
   async function removeAccount(tx: Querier, userId: number): Promise<boolean> {
+    // A foreign key check takes FOR KEY SHARE on the user's row, which FOR UPDATE would block.
+    await tx.query('SELECT id FROM webchat.users WHERE id = $1 OR agent_owner = $1 ORDER BY id FOR NO KEY UPDATE', [userId]);
     const projects = [];
     for (const { project_id } of await tx.query<{ project_id: number }>(
       'SELECT project_id FROM webchat.project_members WHERE user_id = $1 ORDER BY project_id',
@@ -301,7 +306,7 @@ export function createHelpers(sql: Sql) {
     ]);
   }
 
-  return { conversations, markRead, insertWrappedKeys, projects, insertChannel, lockProject, chatMembers, projectChannels, withTheirAgents, canReplace, replaceKey, docs, removeAccount, keyRefusal, leaveChat };
+  return { conversations, markRead, insertWrappedKeys, projects, insertChannel, lockLiveUsers, lockProject, chatMembers, projectChannels, withTheirAgents, canReplace, replaceKey, docs, removeAccount, keyRefusal, leaveChat };
 }
 
 export type Helpers = ReturnType<typeof createHelpers>;

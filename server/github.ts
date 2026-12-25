@@ -714,12 +714,13 @@ export function createGithub(db: Db, push: Push, config: Config) {
       const data = (await res.json().catch(() => ({}))) as { access_token?: string; error?: string };
       if (!res.ok || !data.access_token) throw new GithubError(`GitHub refused the sign-in (${data.error ?? res.status}).`);
       const user = await rest<{ id: number; login: string; name: string | null }>(data.access_token, '/user');
-      await db.saveGithubAccount(userId, {
+      const saved = await db.saveGithubAccount(userId, {
         githubId: user.id,
         login: user.login,
         name: user.name,
         token: tokens!.seal(data.access_token, userId),
       });
+      if (!saved) throw new GithubError('The WebChat account was deleted during the sign-in.');
     },
 
     setNotify: (userId: number, notify: boolean) => db.setGithubNotify(userId, notify),

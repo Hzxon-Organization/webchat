@@ -15,7 +15,9 @@ export function projectsRoutes(router: Router, { db, push, githubApp, config, sw
     const allIds = [me.id, ...memberIds];
     await requireKeys(allIds, () => false);
     const key = await firstKey(req.body?.key, me.id, allIds);
-    const { projectId, channelId } = await db.createProject(name, me.id, allIds, key);
+    const created = await db.createProject(name, me.id, allIds, key);
+    if (!created) throw new HttpError(404, 'Person not found.');
+    const { projectId, channelId } = created;
     const project = (await db.projectFor(me.id, projectId))!;
     if (memberIds.length > 0) inBackground(notifyAddedToProject(push, config, project, channelId, me, memberIds), config.logger);
     const body: CreateProjectResponse = { project, channel: (await db.conversationFor(me.id, channelId))! };

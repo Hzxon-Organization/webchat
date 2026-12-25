@@ -3,7 +3,7 @@ import type { Sql } from '../sql.js';
 import { type FirstKey, type LeaveRefusal, one, sameIds } from './rows.js';
 import type { Helpers } from './helpers.js';
 
-export function conversationsQueries(sql: Sql, { conversations, insertWrappedKeys, lockProject, chatMembers, withTheirAgents, canReplace, replaceKey, keyRefusal, leaveChat }: Helpers) {
+export function conversationsQueries(sql: Sql, { conversations, insertWrappedKeys, lockLiveUsers, lockProject, chatMembers, withTheirAgents, canReplace, replaceKey, keyRefusal, leaveChat }: Helpers) {
   return {
 
     findDirect: async (userA: number, userB: number) =>
@@ -31,10 +31,11 @@ export function conversationsQueries(sql: Sql, { conversations, insertWrappedKey
         sql.query('DELETE FROM webchat.conversation_ids WHERE id = $1 AND user_id = $2 RETURNING id', [conversationId, userId]),
       )) !== undefined,
 
-    createConversation(type: ConversationType, title: string | null, memberIds: number[], key: FirstKey): Promise<number> {
+    createConversation(type: ConversationType, title: string | null, memberIds: number[], key: FirstKey): Promise<number | undefined> {
       const now = Date.now();
       const directKey = type === 'direct' ? `${Math.min(...memberIds)}:${Math.max(...memberIds)}` : null;
       return sql.transaction(async (tx) => {
+        if (!(await lockLiveUsers(tx, memberIds))) return undefined;
         const created = await one(
           tx.query<{ id: number }>(
             `INSERT INTO webchat.conversations (id, type, title, direct_key, created_at, updated_at, key_id, created_by)
@@ -114,6 +115,7 @@ export function conversationsQueries(sql: Sql, { conversations, insertWrappedKey
     ): Promise<true | 'stale' | 'already_member'> {
       const now = Date.now();
       return sql.transaction(async (tx) => {
+        if (!(await lockLiveUsers(tx, userIds))) return 'stale';
         const chat = await one(
           tx.query<{ key_id: string | null; last_message_id: number }>(
             'SELECT key_id, last_message_id FROM webchat.conversations WHERE id = $1 FOR UPDATE',

@@ -567,25 +567,6 @@ Done when a team's owner with only write access to a repository the app is on re
 link it and what to do, one whose listing is empty still reads to install the app, and a test shows
 both.
 
-### K-179: A request that a deletion overtakes can still write for the deleted account
-
-Status: Idea. Found on 2026-12-25 while fixing K-142. Reproduced over HTTP on a local server for a new group. The GitHub case is from the code, not run.
-
-Why: `requireAuth` and `requireKeys` in `server/api/context.ts` check `deleted_at` before the write,
-so a deletion that commits in between is missed.
-
-- A new group keeps the deleted person, which D-088 rules out. When it is the creator, nobody can
-  manage the group: the member who was left got a 403 for deleting it, and can only leave.
-- `saveGithubAccount` in `server/db/github.ts` runs after GitHub answers, for which it waits up to
-  10 seconds. The server then keeps a deleted account's sealed GitHub token, and
-  `githubAccountsDue` polls GitHub with it.
-
-Scope: `createConversation`, `addGroupMembers`, `createProject`, `addProjectMembers` and
-`saveGithubAccount`. Only the first was run, so check the others first. Lock the people's rows and
-refuse a deleted one, as `approvePairing` does.
-
-Done when a test shows that after a deletion commits, none of these writes a row for that account.
-
 ### K-180: A page of many crafted texts still adds up
 
 Status: Idea. Found on 2026-12-25 while fixing K-136 (#730).
@@ -776,6 +757,52 @@ Scope: find what wrote there, then fix that one.
 
 Done when the cause is written down with a failing run, and the suite passes 200 times in a row in
 Electron while the rest of the tests run beside it.
+
+### K-196: Smaller writes still keep something of an account deleted meanwhile
+
+Status: Idea. Found on 2026-12-25 while fixing K-179 (#757). Each function below stored a row when
+called with a deleted account's id on a local server. None was run as a request.
+
+Why: K-179 closed the writes that put a person in a chat or a team, or keep their GitHub token.
+These pass the same sign-in check and then write without looking again:
+
+- `addGithubEvents` runs at the end of a poll, after GitHub answers. It keeps repository names and
+  pull request titles, which are not encrypted (D-033), and nothing removes them.
+- `savePushSubscription` keeps the browser's push address. No chat pushes to it.
+- `saveGithubGrants`, `joinLand` and the `agent_repos` of a check-in, whose rows go on their own.
+
+From the code: a GitHub sign-in that a deletion overtakes keeps no token since K-179, but nothing
+revokes it, so WebChat stays in the person's list of authorized apps on GitHub.
+
+Scope: those five, through `lockLiveUsers`, and `revokeGrant` for the refused sign-in. The Bark
+link and `doc_locks` have the same shape and were not tried.
+
+Done when a test shows that none of them writes a row for a deleted account, and that GitHub is
+asked to revoke the refused sign-in's grant.
+
+### K-197: Removing an agent fails while a message of its own is on the way
+
+Status: Idea. Found on 2026-12-25 while fixing K-179 (#757), and reproduced on main at d77a1332 and on
+that branch, on Postgres 18 with the send held before its insert.
+
+Why: `removeAgent` in `server/db/accounts.ts` locks the agent's row `FOR UPDATE`, then its chats. A
+send locks the chat, then its foreign key check needs the agent's row. Each waits for the other,
+until Postgres ends one after a second:
+
+```
+its owner removes it -> 40P01 deadlock detected 1155 ms
+the agent sends -> stored 1158 ms
+```
+
+The owner gets an error and the agent stays, or the agent's message fails. An agent sends most while
+it works.
+
+Scope: that one lock. With `FOR NO KEY UPDATE`, which `removeAccount` takes, both succeeded within
+0.3 seconds. PGlite runs one transaction at a time, so in CI the test needs
+`WEBCHAT_TEST_DATABASE_URL`, as "message ids on Postgres" in `test/serverFixes.test.ts` does.
+
+Done when a test on Postgres removes an agent while its message is on the way, and both succeed or
+the message is refused.
 
 ## Open questions
 

@@ -4,7 +4,7 @@ import type { Sql } from '../sql.js';
 import { ATTENTION_TTL_MS, type PairingRow, type UserRow, one, toUserDTO } from './rows.js';
 import type { Helpers } from './helpers.js';
 
-export function accountsQueries(sql: Sql, { removeAccount }: Helpers) {
+export function accountsQueries(sql: Sql, { lockLiveUsers, removeAccount }: Helpers) {
   return {
 
     createUser: async (username: string, displayName: string, loginKeyHash: string, keys: AccountKeysInput) =>
@@ -66,8 +66,7 @@ export function accountsQueries(sql: Sql, { removeAccount }: Helpers) {
           tx.query<PairingRow>('SELECT * FROM webchat.pairings WHERE id = $1 AND expires_at > $2 AND agent_id IS NULL FOR UPDATE', [id, Date.now()]),
         );
         if (!row) return undefined;
-        const owner = await one(tx.query('SELECT id FROM webchat.users WHERE id = $1 AND deleted_at IS NULL FOR SHARE', [ownerId]));
-        if (!owner) return undefined;
+        if (!(await lockLiveUsers(tx, [ownerId]))) return undefined;
         const agent = (await one(
           tx.query<UserRow>(
             `INSERT INTO webchat.users (username, display_name, password_hash, created_at, auth_version, dh_public, sign_public, agent_owner)

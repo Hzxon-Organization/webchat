@@ -237,14 +237,18 @@ describe('the list of people (server/db/accounts.ts)', () => {
   });
 });
 
-describe('an account deleted while a request of its own runs (K-142)', () => {
+describe('an account deleted while a request that names it runs (K-142, K-179)', () => {
   let app: WebChatApp;
   let server: http.Server;
+  let github: http.Server;
   let base: string;
 
   before(async () => {
-    const config = loadConfig({ PGLITE_DIR: ':memory:', INVITE_CODE: 'friends-only', GITHUB_POLL_SECONDS: '0' });
-    app = await createTestApp({ ...config, logger: { info() {}, warn() {}, error() {} } });
+    github = http.createServer((req, res) => res.end(JSON.stringify(req.url === '/user' ? { id: 4242, login: 'octo', name: null } : { access_token: 'gho_test' })));
+    await new Promise<void>((resolve) => github.listen(0, '127.0.0.1', resolve));
+    const githubUrl = `http://127.0.0.1:${(github.address() as AddressInfo).port}`;
+    const config = loadConfig({ PGLITE_DIR: ':memory:', INVITE_CODE: 'friends-only', GITHUB_POLL_SECONDS: '0', GITHUB_CLIENT_ID: 'id', GITHUB_CLIENT_SECRET: 'secret' });
+    app = await createTestApp({ ...config, githubOauthUrl: githubUrl, githubApiUrl: githubUrl, logger: { info() {}, warn() {}, error() {} } });
     server = http.createServer(app.app);
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
@@ -254,15 +258,17 @@ describe('an account deleted while a request of its own runs (K-142)', () => {
     app.endStreams();
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await app.close();
+    await new Promise<void>((resolve) => github.close(() => resolve()));
   });
 
   const random = (bytes: number) => crypto.randomBytes(bytes).toString('base64url');
   const keys = () => ({ dh: random(65), sign: random(65), backup: { iv: random(12), data: random(100) } });
 
   async function call<T = unknown>(method: string, path: string, cookie = '', body?: unknown) {
-    const res = await fetch(base + path, { method, headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const res = await fetch(base + path, { method, redirect: 'manual', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify(body) });
     const text = await res.text();
-    return { status: res.status, cookie: res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; '), data: (text ? JSON.parse(text) : undefined) as T };
+    const location = res.headers.get('location');
+    return { status: res.status, location, cookie: res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; '), data: (text && !location ? JSON.parse(text) : undefined) as T };
   }
 
   async function signUp(username: string) {
@@ -317,37 +323,118 @@ describe('an account deleted while a request of its own runs (K-142)', () => {
     assert.equal((await approve(await newPairing(), late)).status, 401);
   });
 
+  async function deleteDuring(t: TestContext, pauseBefore: 'start' | 'commit', { cookie }: { cookie: string }, request: () => Promise<{ status: number }>) {
+    const { transaction } = app.sql;
+    const held = gate();
+    t.mock.method(app.sql, 'transaction', (async (work) => {
+      if (pauseBefore === 'start') await held.wait();
+      return transaction(async (tx) => {
+        const result = await work(tx);
+        if (pauseBefore === 'commit') await held.wait();
+        return result;
+      });
+    }) as Sql['transaction'], { times: 1 });
+    const answer = request();
+    await held.reached;
+    const deletion = call('DELETE', '/auth/account', cookie);
+    await (pauseBefore === 'start' ? deletion : Promise.race([deletion, sleep(300)]));
+    held.open();
+    return [(await answer).status, (await deletion).status];
+  }
+
   test('an approval that passed the sign-in check makes no agent once the deletion commits', async (t) => {
     const cyd = await signUp('cyd');
     const pairing = await newPairing();
-    const { transaction } = app.sql;
-    const start = gate();
-    t.mock.method(app.sql, 'transaction', (async (work) => (await start.wait(), transaction(work))) as Sql['transaction'], { times: 1 });
-    const approval = approve(pairing, cyd.cookie);
-    await start.reached;
-    assert.equal((await call('DELETE', '/auth/account', cyd.cookie)).status, 204);
-    start.open();
-    assert.deepEqual([(await approval).status, await liveAgentsOf(cyd.id)], [404, []]);
+    assert.deepEqual(await deleteDuring(t, 'start', cyd, () => approve(pairing, cyd.cookie)), [404, 204]);
+    assert.deepEqual(await liveAgentsOf(cyd.id), []);
   });
 
   test('a deletion takes along the agent of an approval that has yet to commit', async (t) => {
     const dee = await signUp('dee');
     const pairing = await newPairing();
-    const { transaction } = app.sql;
-    const commit = gate();
-    t.mock.method(app.sql, 'transaction', ((work) => transaction(async (tx) => {
-      const result = await work(tx);
-      await commit.wait();
-      return result;
-    })) as Sql['transaction'], { times: 1 });
-    const approval = approve(pairing, dee.cookie);
-    await commit.reached;
-    const deletion = call('DELETE', '/auth/account', dee.cookie);
-    await Promise.race([deletion, sleep(300)]);
-    commit.open();
-    assert.deepEqual([(await approval).status, (await deletion).status], [201, 204]);
+    assert.deepEqual(await deleteDuring(t, 'commit', dee, () => approve(pairing, dee.cookie)), [201, 204]);
     assert.deepEqual(await liveAgentsOf(dee.id), []);
   });
+
+  type Person = Awaited<ReturnType<typeof signUp>>;
+  const someone = () => signUp(crypto.randomBytes(6).toString('hex'));
+  const wrappedFor = (...people: Person[]) => people.map(({ id }) => ({ userId: id, iv: random(12), data: random(48) }));
+
+  async function firstKey(...people: Person[]) {
+    const { data } = await call<{ id: number }>('POST', '/conversations/ids', people[0]!.cookie);
+    return { conversationId: data.id, keyId: random(16), wrappedKeys: wrappedFor(...people) };
+  }
+
+  type Prepare = (me: Person, other: Person) => Promise<() => Promise<{ status: number }>>;
+  const creating = (path: string): Prepare => async (me, other) => {
+    const body = { userId: other.id, title: 'Lab', name: 'Lab', memberIds: [other.id], key: await firstKey(me, other) };
+    return () => call('POST', path, me.cookie, body);
+  };
+  const newGroup = creating('/conversations/group');
+  const newTeam = creating('/projects');
+
+  const writes: { name: string; prepare: Prepare; done: number; refused: number; owned?: string[] }[] = [
+    { name: 'a new direct chat', prepare: creating('/conversations/direct'), done: 200, refused: 404 },
+    { name: 'a new group', prepare: newGroup, done: 201, refused: 404 },
+    { name: 'a new group of their own', prepare: (me, other) => newGroup(other, me), done: 201, refused: 404, owned: ['members', 'conversation_keys'] },
+    { name: 'a new team', prepare: newTeam, done: 201, refused: 404 },
+    { name: 'a new team of their own', prepare: (me, other) => newTeam(other, me), done: 201, refused: 404, owned: ['members', 'project_members', 'conversation_keys'] },
+    {
+      name: 'an addition to a group',
+      prepare: async (me, other) => {
+        const third = await someone();
+        const key = await firstKey(me, third);
+        assert.equal((await call('POST', '/conversations/group', me.cookie, { title: 'Lab', memberIds: [third.id], key })).status, 201);
+        const body = { userIds: [other.id], key: { keyId: key.keyId, wrappedKeys: wrappedFor(other) } };
+        return () => call('POST', `/conversations/${key.conversationId}/members`, me.cookie, body);
+      },
+      done: 200,
+      refused: 409,
+    },
+    {
+      name: 'an addition to a team',
+      prepare: async (me, other) => {
+        const key = await firstKey(me);
+        const { data } = await call<{ project: { id: number } }>('POST', '/projects', me.cookie, { name: 'Lab', memberIds: [], key });
+        const body = { userIds: [other.id], channelKeys: [{ conversationId: key.conversationId, keyId: key.keyId, wrappedKeys: wrappedFor(other) }] };
+        return () => call('POST', `/projects/${data.project.id}/members`, me.cookie, body);
+      },
+      done: 200,
+      refused: 409,
+    },
+    {
+      name: 'a GitHub sign-in',
+      prepare: async (_me, other) => {
+        const { location, cookie } = await call('GET', '/github/connect', other.cookie);
+        const state = new URL(location!).searchParams.get('state');
+        return () => call('GET', `/github/callback?code=good-code&state=${state}`, `${other.cookie}; ${cookie}`);
+      },
+      done: 303,
+      refused: 303,
+    },
+  ];
+
+  async function rowsOf({ id }: Person) {
+    const tables = ['members', 'project_members', 'conversation_keys', 'github_accounts'];
+    const rows = await Promise.all(tables.map((table) => app.sql.query(`SELECT 1 FROM webchat.${table} WHERE user_id = $1`, [id])));
+    return tables.filter((_, i) => rows[i]!.length > 0);
+  }
+
+  for (const { name, prepare, done, refused, owned } of writes) {
+    test(`${name} writes nothing for an account whose deletion committed first`, async (t) => {
+      const [me, other] = [await someone(), await someone()];
+      const write = await prepare(me, other);
+      const [answer, deletion] = await deleteDuring(t, 'start', other, write);
+      assert.deepEqual({ answer, deletion, rows: await rowsOf(other) }, { answer: refused, deletion: 204, rows: [] });
+    });
+
+    test(`${name} that has yet to commit ${owned ? 'stops the deletion of its owner' : 'leaves nothing for a deleted account'}`, async (t) => {
+      const [me, other] = [await someone(), await someone()];
+      const write = await prepare(me, other);
+      const [answer, deletion] = await deleteDuring(t, 'commit', other, write);
+      assert.deepEqual({ answer, deletion, rows: await rowsOf(other) }, { answer: done, deletion: owned ? 409 : 204, rows: owned ?? [] });
+    });
+  }
 });
 
 describe('the chat key under its lock (K-97)', () => {
