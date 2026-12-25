@@ -412,26 +412,6 @@ message preview in a toast stays one line.
 Done when the longest reason the page gives for an unsent message reads whole at 375 pixels and at
 desktop width.
 
-### K-178: The repositories dialog says to install the app when the person lacks the access to link
-
-Status: Idea. Found on 2026-12-25 while fixing K-139 in #734, in a browser with a stand-in GitHub. What the dialog says is the owner's call.
-
-Why: only an admin or maintainer of a repository can link it (D-050). A team's owner who can only
-read or write to it, and manages no other repository the app is on, sees "First install the WebChat
-app on the repository on GitHub", even when a teammate already has. "Already installed? Choose a
-repository" sends them through GitHub and back to the same text, with no message. Someone who
-manages another repository gets a list that leaves this one out and does not say why. Collaborators
-on a personal account's repository always end here, since GitHub cannot make them more than that.
-
-Scope: `linkableRepos` in `server/githubApp.ts` sees the repositories it leaves out, and nothing
-passes that on. When it left some out, the dialog says that the app is installed, but that linking
-takes an admin or maintainer on GitHub. It names the two ways on: get that role, or hand the team to
-someone who has it (D-045). It keeps the install text for a person whose listing is empty.
-
-Done when a team's owner with only write access to a repository the app is on reads why they cannot
-link it and what to do, one whose listing is empty still reads to install the app, and a test shows
-both.
-
 ### K-180: A page of many crafted texts still adds up
 
 Status: Idea. Found on 2026-12-25 while fixing K-136 (#730).
@@ -611,25 +591,6 @@ and in Firefox, with two accounts.
 
 Done when all three work there, and a check-in after a minute of rest is timed against main.
 
-### K-200: A chat with no key, or an old one, still gets a key for whoever the server lists
-
-Status: Idea. Found on 2026-12-25 while fixing K-173 (#759), and seen in a test of the page's code.
-
-Why: D-285 stops a page from making a new key when the server asks for one and nobody left. Two
-other paths in `ensureChatKey` still make a key for every listed member when someone sends. A chat
-with no key gets its first one (D-019). A chat whose key names no chat gets a new one, with the old
-key linked inside (D-112). So someone who can write to the database adds an account to a group, or
-to a team and its channels, and clears `key_id`. The next send gives that account the key to every
-later message, though not to the history. In a chat that still has a key from before D-111, adding
-the account is enough, and it reads the history too.
-
-Scope: `ensureChatKey` and `noteMembers` in the page. Such a group or channel shows its members and
-the button of D-285 instead, and a direct chat goes on as now. A device that once held a key for a
-chat could also refuse to take that chat as one with no key.
-
-Done when a test shows that a page makes no key by itself in either case for a group with a member
-the server added, that the button makes one, and that a direct chat still gets its key on a send.
-
 ### K-201: A leave that the server fakes still gets an added account the next key
 
 Status: Idea. Split from K-173 on 2026-12-25 (#759), which stopped it only while nobody left (D-285).
@@ -696,6 +657,30 @@ Scope: that limit. It must still fail for the slow patterns that K-136 removed.
 
 Done when the test passes 200 times in a row while the rest of the suite runs beside it, and still fails
 on the code before #730.
+
+### K-219: The test of an image sent mid-turn hangs at random beside other tests
+
+Status: Idea. Found on 2026-12-25 on a busy laptop with 8 cores while checking #784, which changes
+no agent file. CI's `test` job passed on the same commit. Not investigated.
+
+Why: "an image sent mid-turn reaches its owner from Claude Code and an ACP agent, ... (R-129)" in
+`test/agentRunner.ts` hit its time limit in both runs that had other test files beside it. Alone, or
+beside one other copy, it passed three times in about 3 seconds, so 15 seconds looks like a hang
+rather than a slow laptop:
+
+```
+✖ an image sent mid-turn reaches its owner from Claude Code and an ACP agent, in a chat and from a card run, with no question, and the turn goes on (R-129) (15003.712709ms)
+  'test timed out after 15000ms'
+```
+
+What it left running then failed the next test, "Antigravity's question waits for its owner" (R-132),
+which found a note "📷 Sales" that is not its own. So this is not the failure of K-193. If the test is
+at fault, it fails runs at random. If the agent is at fault, a turn that sends an image can hang.
+
+Scope: find where it waits, then fix that one.
+
+Done when the cause is written down with a failing run, and the test passes 200 times in a row while
+the rest of the suite runs beside it.
 
 ## Open questions
 

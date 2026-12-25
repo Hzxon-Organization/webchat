@@ -14,7 +14,7 @@ export class EncryptionUnavailableError extends Error {}
 
 export class OldKeyCopyError extends EncryptionUnavailableError {
   constructor() {
-    super("This chat's key is from before keys named their chat. Sending from the web page gives it a new one.");
+    super("This chat's key is from before keys named their chat. It needs a new one from the web page first.");
   }
 }
 
