@@ -500,19 +500,22 @@ Scope: end an open alert when a check-in shows its message as read.
 
 Done when Open chat on one device ends the alert, and the ringing, on another that already shows it.
 
-### K-273: `PGSSLMODE` in the environment overrides `sslmode=disable`
+### K-285: `PGSSLNEGOTIATION=direct` in the environment stops the server, which blames the password
 
-Status: Idea. Found on 2026-12-26 while fixing K-223 in #814, on a local Postgres that has TLS on.
+Status: Idea. Found on 2026-12-26 while fixing K-273 in #821.
 
-Why: for a plain connection `connectPostgres` in `server/sql.ts` passes `ssl: undefined`, and
-node-postgres then reads `PGSSLMODE`. With `PGSSLMODE=no-verify`, both `?sslmode=disable` and a
-localhost address without `sslmode` used TLS. With `PGSSLMODE=require`, both were refused with
-`DEPTH_ZERO_SELF_SIGNED_CERT`. D-279 says that they stay plain. It can only add TLS, never remove it.
+Why: `connectPostgres` in `server/sql.ts` makes a first `pg.Client`, only to read the host, and gives
+it no `ssl`. With `PGSSLNEGOTIATION=direct` set, node-postgres refuses that client with
+"sslnegotiation=direct requires SSL to be enabled". So the server does not start, not even with
+`sslmode=require` on a Postgres 18 that takes direct TLS. Its message says that it could not connect
+to `DATABASE_URL` (Error) and that the usual cause is a password to escape. D-325 refuses the same
+setting in the address by name. Nothing connects, so nothing is sent in plain text, and
 `deploy/setup.sh` does not set the variable.
 
-Scope: `connectPostgres`.
+Scope: `connectPostgres` and its message in `server/app.ts`.
 
-Done when a test shows that a plain connection stays plain with `PGSSLMODE` set.
+Done when a test shows that the server, with `PGSSLNEGOTIATION=direct` set, connects as D-279 says or
+stops with a message that names the variable.
 
 ## Open questions
 
