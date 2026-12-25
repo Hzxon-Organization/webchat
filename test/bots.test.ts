@@ -9,7 +9,18 @@ import { Bots, nextAt, SETTLE_MS, TALK_WAIT_MS, type BotTurn } from '../agent/bo
 import { AgentClient, type OpenedMessage } from '../agent/client.ts';
 import type { WebChatApp } from '../server/app.ts';
 import { loadConfig } from '../server/config.ts';
-import { newPairingCode, readBotNote } from '../shared/e2ee.ts';
+import {
+  createIdentity,
+  decryptContent,
+  encryptMessage,
+  importChatKey,
+  importIdentity,
+  newChatKeyBytes,
+  newKeyId,
+  newPairingCode,
+  readBotNote,
+  type MessageMeta,
+} from '../shared/e2ee.ts';
 import { LIMITS, type BotCommand, type BotDTO, type CreateProjectResponse } from '../shared/types.ts';
 import { approve, KDF_ROUNDS, newChatKey, PASSWORD, waitFor } from './agentHelpers.ts';
 import { createTestApp } from './database.ts';
@@ -122,6 +133,51 @@ test('reads a bot note strictly: a field out of bounds drops the note, and an un
   assert.equal(readBotNote({ kind: 'save', bot: { ...mira, face: 6 }, sentAt: 5 }), undefined);
   assert.equal(readBotNote({ kind: 'said', bot: '../..', name: 'Mira' }), undefined);
   assert.equal(readBotNote({ kind: 'ask', bot: MIRA, name: 'Mira', channel: 1, other: mira }), undefined, 'an ask is for a post or a talk, never both');
+});
+
+test('readBotNote preserves valid harness, model and effort, drops invalid ones, and accepts legacy bots', async () => {
+  const legacy = bot('a', 'Mira');
+  assert.deepEqual(readBotNote({ kind: 'save', bot: legacy, sentAt: 5 }), { kind: 'save', bot: legacy, sentAt: 5 });
+  assert.deepEqual(readBotNote({ kind: 'saved', bot: legacy }), { kind: 'saved', bot: legacy });
+
+  const configured = bot('a', 'Mira', { harness: 'Claude Code', model: 'claude-opus-5-5', effort: 'medium' });
+  assert.deepEqual(readBotNote({ kind: 'save', bot: configured, sentAt: 5 }), { kind: 'save', bot: configured, sentAt: 5 });
+  assert.deepEqual(readBotNote({ kind: 'saved', bot: configured }), { kind: 'saved', bot: configured });
+
+  const atLimit = bot('a', 'Mira', { harness: 'h'.repeat(LIMITS.harnessFieldLength), model: 'm'.repeat(64), effort: 'e'.repeat(16) });
+  assert.deepEqual(readBotNote({ kind: 'save', bot: atLimit, sentAt: 5 }), { kind: 'save', bot: atLimit, sentAt: 5 });
+
+  for (const bad of [
+    { harness: '' },
+    { harness: 'h'.repeat(LIMITS.harnessFieldLength + 1) },
+    { harness: 42 },
+    { model: '' },
+    { model: 'bad model' },
+    { model: 'm'.repeat(65) },
+    { model: 7 },
+    { effort: '' },
+    { effort: 'HIGH' },
+    { effort: 'very-high' },
+    { effort: 'e'.repeat(17) },
+    { effort: true },
+    { mode: 'plan' },
+  ]) {
+    assert.deepEqual(readBotNote({ kind: 'save', bot: { ...legacy, ...bad }, sentAt: 5 }), { kind: 'save', bot: legacy, sentAt: 5 }, JSON.stringify(bad));
+    assert.deepEqual(readBotNote({ kind: 'saved', bot: { ...legacy, ...bad } }), { kind: 'saved', bot: legacy }, JSON.stringify(bad));
+  }
+
+  assert.deepEqual(
+    readBotNote({ kind: 'saved', bot: { ...legacy, harness: 'Codex', model: 'bad model', effort: 'high', mode: 'auto' } }),
+    { kind: 'saved', bot: bot('a', 'Mira', { harness: 'Codex', effort: 'high' }) },
+  );
+
+  const identity = await importIdentity(await createIdentity());
+  const key = await importChatKey(newChatKeyBytes());
+  const meta: MessageMeta = { conversationId: 1, senderId: 2, urgent: false, clientId: 'bot-1' };
+  const open = async (note: NonNullable<ReturnType<typeof readBotNote>>) =>
+    (await decryptContent(key, identity.publicKeys.sign, meta, await encryptMessage(key, newKeyId(), identity.signPrivate, meta, { text: 'x', bot: note }))).bot;
+  assert.deepEqual(await open({ kind: 'save', bot: legacy, sentAt: 5 }), { kind: 'save', bot: legacy, sentAt: 5 });
+  assert.deepEqual(await open({ kind: 'saved', bot: configured }), { kind: 'saved', bot: configured });
 });
 
 test('a bot answers its owner in character, and only its owner', async () => {

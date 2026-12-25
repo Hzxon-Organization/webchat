@@ -17,6 +17,9 @@ export interface BotDTO extends BotCardDTO {
   team?: number;
   channels: number[];
   daily?: string;
+  harness?: string;
+  model?: string;
+  effort?: string;
   mention?: true;
   watch?: true;
   bots?: true;
