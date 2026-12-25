@@ -197,12 +197,12 @@ export function ChatView({ conversation, onAddPeople, onMembers }: ChatViewProps
           }
         />
       )}
-      {conversation.nobodyLeft && (
+      {conversation.keyByHand && (
         <Banner
           status="warning"
           container="section"
           title="Nobody can send here until a member makes a new key"
-          description={`This device saw nobody leave, so check who gets the key. It opens the whole chat for: ${names}.`}
+          description={`${conversation.needsNewKey ? 'This device saw nobody leave, so check' : 'Check'} who gets the key. It opens the whole chat for: ${names}.`}
           endContent={
             <button
               type="button"

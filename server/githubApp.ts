@@ -44,12 +44,13 @@ export function createGithubApp(db: Db, config: Config) {
     return (await res.json()) as T;
   }
 
-  async function linkableRepos(token: string): Promise<GithubRepoGrant[]> {
+  async function linkableRepos(token: string): Promise<{ grants: GithubRepoGrant[]; leftOut: boolean }> {
     const { installations } = await rest<{ installations: Array<{ id: number }> }>(
       token,
       `/user/installations?per_page=${MAX_INSTALLATIONS}`,
     );
     const grants: GithubRepoGrant[] = [];
+    let leftOut = false;
     for (const installation of installations.slice(0, MAX_INSTALLATIONS)) {
       const { repositories } = await rest<{ repositories: Array<{ id: number; full_name: string; permissions?: { admin?: boolean; maintain?: boolean } }> }>(
         token,
@@ -57,9 +58,10 @@ export function createGithubApp(db: Db, config: Config) {
       );
       for (const { id, full_name, permissions } of repositories) {
         if (permissions?.admin || permissions?.maintain) grants.push({ repoId: id, repo: full_name, installationId: installation.id });
+        else leftOut = true;
       }
     }
-    return grants;
+    return { grants, leftOut };
   }
 
   async function revoke(token: string) {
@@ -145,9 +147,9 @@ export function createGithubApp(db: Db, config: Config) {
       const data = (await res.json().catch(() => ({}))) as { access_token?: string; error?: string };
       if (!res.ok || !data.access_token) throw new GithubError(`GitHub refused the sign-in (${data.error ?? res.status}).`);
       try {
-        const grants = await linkableRepos(data.access_token);
+        const { grants, leftOut } = await linkableRepos(data.access_token);
         await db.saveGithubGrants(userId, grants);
-        return grants.length;
+        return leftOut;
       } finally {
         await revoke(data.access_token);
       }
