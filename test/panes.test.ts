@@ -114,6 +114,18 @@ test('back from GitHub, the repositories dialog says why one cannot be linked, o
   assert.match(back('repos'), /First install the WebChat app/);
 });
 
+test('back from GitHub, only a result that WebChat knows shows a notice (K-269)', (t) => {
+  t.mock.method(globalThis, 'fetch', () => new Promise(() => {}));
+  const notices = (result: string) => {
+    Object.assign(globalThis, { location: { search: `?github=${result}&project=8` }, history: { replaceState: () => {} } });
+    store.set((s: object) => ({ ...s, toasts: [] }));
+    startGithub(() => false)();
+    return store.get().toasts.map((toast: { title: string }) => toast.title);
+  };
+  assert.deepEqual(notices('connected'), ['GitHub connected']);
+  for (const result of ['nobody-knows', ...Object.getOwnPropertyNames(Object.prototype)]) assert.deepEqual(notices(result), [], result);
+});
+
 describe("The places' dots in client/src/components/Sidebar.tsx", () => {
   test("an agent's unread answer dots Agents, not Chats, whose list leaves its chat out", () => {
     const dots = () =>

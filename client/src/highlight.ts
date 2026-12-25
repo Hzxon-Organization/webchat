@@ -78,7 +78,8 @@ let loading: Promise<void> | undefined;
 
 export function resolveLanguage(lang: string | undefined): string | null {
   if (!lang) return null;
-  return LANGUAGES[lang.toLowerCase()] ?? null;
+  const name = lang.toLowerCase();
+  return Object.hasOwn(LANGUAGES, name) ? LANGUAGES[name]! : null;
 }
 
 export function languageFromFile(file: string | undefined): string | null {
@@ -90,7 +91,7 @@ export function languageFromFile(file: string | undefined): string | null {
   if (base === 'makefile' || base === 'gnumakefile') return 'makefile';
   const dot = base.lastIndexOf('.');
   if (dot <= 0 || dot === base.length - 1) return null;
-  return LANGUAGES[base.slice(dot + 1)] ?? null;
+  return resolveLanguage(base.slice(dot + 1));
 }
 
 export function isHighlightLoaded(): boolean {
