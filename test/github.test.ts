@@ -960,10 +960,25 @@ describe('GitHub connector', () => {
     ];
     const back = await signInToApp();
     installation!.repos = repos;
-    assert.equal(back.res.headers.get('location'), `/?github=repos&project=${capstone.projectId}`, 'the sign-in itself succeeds');
+    assert.equal(back.res.headers.get('location'), `/?github=repos-left-out&project=${capstone.projectId}`, 'the page learns that some are missing (K-178)');
     assert.deepEqual((await request<ProjectReposDTO>('GET', reposPath())).data.choices, []);
     const refused = await request<{ code?: string }>('POST', reposPath(), { body: { repoId: 9001 } });
     assert.deepEqual([refused.status, refused.data.code], [409, 'no_grant']);
+  });
+
+  test('the way back from GitHub says that repositories are left out only when some are (K-178)', async () => {
+    const [installation] = github.state.installations;
+    const repos = installation!.repos;
+    const back = async (listed: typeof repos) => {
+      installation!.repos = listed;
+      const { res } = await signInToApp();
+      installation!.repos = repos;
+      return [res.headers.get('location'), (await request<ProjectReposDTO>('GET', reposPath())).data.choices.map((c) => c.repoId)];
+    };
+    const to = (result: string) => `/?github=${result}&project=${capstone.projectId}`;
+    const readOnly = { id: 9003, full_name: 'acme/docs', permissions: { admin: false, maintain: false, push: false, triage: false, pull: true } };
+    assert.deepEqual(await back([]), [to('repos'), []], 'an empty listing');
+    assert.deepEqual(await back([...repos, readOnly]), [to('repos-left-out'), [9001, 9002]], 'the ones they manage are still offered');
   });
 
   test('the scheduler endpoint needs the CRON_SECRET', async () => {
