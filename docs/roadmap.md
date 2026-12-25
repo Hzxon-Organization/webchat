@@ -475,7 +475,7 @@ stops with a message that names the variable.
 
 ### K-288: With two tabs open, a doc you read can show as updated again
 
-Status: Idea. Found on 2026-12-26 while fixing K-287 in #830, with the page's code in two tabs.
+Status: Idea. Found on 2026-12-26 while fixing K-287 in #832, with the page's code in two tabs.
 
 Why: each tab keeps its own list of the docs you read and saves it whole, in `markSeen` of
 `client/src/docs.ts`. One doc was read in each of two open tabs, and the device then held only the
