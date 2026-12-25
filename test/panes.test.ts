@@ -15,6 +15,8 @@ const harnessPicker = '../client/src/components/HarnessPicker.tsx';
 const agentBrief = '../client/src/components/AgentBrief.tsx';
 const sessionSteps = '../client/src/components/SessionSteps.tsx';
 const agentThread = '../client/src/components/AgentThread.tsx';
+const chatView = '../client/src/components/ChatView.tsx';
+const imageLightbox = '../client/src/ui/ImageLightbox.tsx';
 const lazilyModule = '../client/src/lazily.tsx';
 const preactModule = '../client/src/preact.ts';
 const { store } = await import(clientStore);
@@ -26,6 +28,8 @@ const { modelName, offered, effortsOf, ModelPicker, visibleModels } = await impo
 const { noSeat, seatsOf } = await import(agentBrief);
 const { SessionSteps } = await import(sessionSteps);
 const { Box } = await import(agentThread);
+const { FileBubble } = await import(chatView);
+const { ImageLightbox, zoomStep } = await import(imageLightbox);
 const { lazily } = await import(lazilyModule);
 await import(preactModule);
 
@@ -258,5 +262,45 @@ describe("A session's steps in client/src/components/SessionSteps.tsx (D-222)", 
     const ended = shown({ kind: 'command', title: 'npm test', detail: 'ok' });
     assert.ok(ended.includes('Ran npm test') && !/ running"/.test(ended), ended);
     assert.match(shown({ kind: 'read', title: 'sum.js' }), / running"/);
+  });
+});
+
+describe('Full-screen photo lightbox in client/src/ui/ImageLightbox.tsx', () => {
+  test('zoomStep steps through preset levels and clamps at the bounds', () => {
+    assert.equal(zoomStep(1, 1), 1.25);
+    assert.equal(zoomStep(1, -1), 0.75);
+    assert.equal(zoomStep(1.37, 1), 1.5);
+    assert.equal(zoomStep(1.37, -1), 1.25);
+    assert.equal(zoomStep(5, 1), 5);
+    assert.equal(zoomStep(0.5, -1), 0.5);
+  });
+
+  test('renders a dialog with filename, zoom controls, safe download link, and autofocus Close button', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(ImageLightbox, {
+        src: 'blob:https://chat.test/photo-1',
+        name: 'diagram.png',
+        width: 1200,
+        height: 800,
+        onClose: () => undefined,
+      }),
+    );
+    assert.match(html, /^<dialog\b/);
+    assert.match(html, /diagram\.png/);
+    assert.match(html, /aria-label="Zoom out"/);
+    assert.match(html, /aria-label="Zoom in"/);
+    assert.match(html, /aria-label="Fitted to screen"[^>]*disabled/);
+    assert.match(html, /href="blob:https:\/\/chat\.test\/photo-1"[^>]*download="diagram\.png"/);
+    assert.match(html, /aria-label="Close"[^>]*data-autofocus/);
+    assert.match(html, /<img[^>]*src="blob:https:\/\/chat\.test\/photo-1"[^>]*alt="diagram\.png"/);
+  });
+
+  test('FileBubble leaves loading and expired photos non-interactive', () => {
+    const photo = { id: 'f'.repeat(22), key: 'k'.repeat(43), name: 'snap.jpg', type: 'image/jpeg', size: 2048, preview: 'data:image/png;base64,AA==' };
+    const loading = renderToStaticMarkup(React.createElement(FileBubble, { file: photo, sentAt: Date.now() }));
+    assert.doesNotMatch(loading, /<button\b/);
+    const expired = renderToStaticMarkup(React.createElement(FileBubble, { file: photo, sentAt: Date.now() - 8 * 86_400_000 }));
+    assert.doesNotMatch(expired, /<button\b/);
+    assert.match(expired, /No longer on the server/);
   });
 });

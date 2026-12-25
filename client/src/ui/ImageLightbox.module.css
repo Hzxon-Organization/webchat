@@ -1,0 +1,139 @@
+@layer app {
+  .dialog {
+    inset: 0 auto auto 0;
+    width: 100%;
+    max-width: none;
+    height: var(--visible-height, 100dvh);
+    max-height: none;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    outline: none;
+    overflow: hidden;
+    background: var(--backdrop);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    color: var(--text);
+  }
+
+  .dialog[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .dialog::backdrop {
+    background: transparent;
+  }
+
+  .toolbar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    padding: max(10px, env(safe-area-inset-top)) 14px 10px 16px;
+    border-bottom: 1px solid var(--line);
+    background: var(--panel);
+  }
+
+  .title {
+    order: 1;
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .controls {
+    order: 2;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .level {
+    min-width: 52px;
+    padding: 0 8px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .download {
+    order: 3;
+  }
+
+  .close {
+    order: 4;
+  }
+
+  .stage {
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 16px;
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .image {
+    flex: none;
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 100%;
+    margin: auto;
+    border-radius: var(--radius);
+    object-fit: contain;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-user-drag: none;
+    cursor: zoom-in;
+  }
+
+  .canPan {
+    cursor: grab;
+  }
+
+  .dragging,
+  .dragging .image {
+    cursor: grabbing;
+  }
+
+  @media (max-width: 600px) {
+    .toolbar {
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: max(8px, env(safe-area-inset-top)) 12px 10px;
+    }
+
+    .title {
+      order: 1;
+      flex: 1 1 calc(100% - 44px);
+    }
+
+    .close {
+      order: 2;
+    }
+
+    .controls {
+      order: 3;
+    }
+
+    .download {
+      order: 4;
+      margin-left: auto;
+    }
+
+    .stage {
+      padding: 12px;
+      padding-bottom: max(12px, env(safe-area-inset-bottom));
+    }
+  }
+}
