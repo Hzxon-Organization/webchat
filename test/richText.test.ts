@@ -10,12 +10,13 @@ Object.assign(globalThis, { React });
 const preact = 'preact';
 const client = '../client/src';
 const { render: draw } = await import(preact);
-const { LANGUAGES, highlightCodeSync, loadHighlight } = await import(`${client}/highlight.ts`);
+const { LANGUAGES, highlightCodeSync, languageFromFile, loadHighlight, resolveLanguage } = await import(`${client}/highlight.ts`);
 const { loadMath, renderMathSync } = await import(`${client}/math.ts`);
 const { chatText } = await import(`${client}/components/format.tsx`);
 const { Markdown } = await import(`${client}/components/Markdown.tsx`);
 const { DiffTable } = await import(`${client}/ui/DiffTable.tsx`);
 const { useFollow } = await import(`${client}/ui/JumpToNewest.tsx`);
+const { SessionSteps } = await import(`${client}/components/SessionSteps.tsx`);
 await import(`${client}/preact.ts`);
 
 class FakeElement {
@@ -220,5 +221,46 @@ describe('how much one task draws (K-239)', () => {
     const html = renderToStaticMarkup(React.createElement('p', null, ...Array.from({ length: 20 }, () => chatText('So:\n```ts\nconst n = 42;\n```\ncosts $$n^2$$')).flat()));
     assert.equal(html.match(/hljs-keyword/g)?.length, 20);
     assert.equal(html.match(/<math /g)?.length, 20);
+  });
+});
+
+describe('which code gets colors (K-269)', () => {
+  before(() => loadHighlight());
+
+  const patch = (ending: string) => `--- a/a.${ending}\n+++ b/a.${ending}\n@@ -1 +1 @@\n+let a = 1;`;
+  const places: Record<string, (name: string) => React.ReactNode[]> = {
+    'code in a chat': (name) => chatText(`\`\`\`${name}\nlet a = 1;\n\`\`\``),
+    'code in Markdown': (name) => [React.createElement(Markdown, { text: `\`\`\`${name}\nlet a = 1;\n\`\`\`` })],
+    'changes in Markdown': (name) => [React.createElement(Markdown, { text: `\`\`\`diff\n${patch(name)}\n\`\`\`` })],
+    "a session's edits": (name) => [React.createElement(SessionSteps, { events: [{ kind: 'edit', title: `a.${name}`, detail: patch(name), at: 1 }] })],
+  };
+  for (const [place, block] of Object.entries(places)) {
+    const html = async (name: string) => {
+      await wait();
+      return renderToStaticMarkup(React.createElement('div', null, ...block(name)));
+    };
+
+    test(`${place} shows plain when nobody knows its language`, async () => {
+      for (const name of ['nobody-knows', ...Object.getOwnPropertyNames(Object.prototype)].flatMap((n) => [n, n.toUpperCase()])) {
+        const shown = await html(name);
+        assert.match(shown, /let a = 1;/, name);
+        assert.doesNotMatch(shown, /hljs-/, name);
+      }
+    });
+
+    test(`${place} keeps its colors, in capitals too`, async () => {
+      for (const name of ['ts', 'TS']) assert.match(await html(name), /hljs-keyword[^>]*>let</, name);
+    });
+  }
+
+  test('every language and file ending in the list is known, in capitals too, and no name is no language', () => {
+    for (const [name, language] of Object.entries<string>(LANGUAGES)) {
+      for (const typed of [name, name.toUpperCase()]) {
+        assert.equal(resolveLanguage(typed), language, typed);
+        assert.equal(languageFromFile(`src/A.${typed}`), language, typed);
+      }
+    }
+    assert.equal(resolveLanguage(''), null);
+    assert.equal(languageFromFile('src/README'), null);
   });
 });

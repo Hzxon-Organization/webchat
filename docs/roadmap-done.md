@@ -178,6 +178,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-199: CI's id check fails when a new entry takes the id of a done row, or two rows share one | #777 |
 | K-200: A group or a channel with no key, or with one from before keys named their chat, gets one only from a member's click, so an account the server adds gets none by itself. It shows its members and the Make a new key button of D-285, and a direct chat still gets its key on a send | #778 |
 | K-207: The limit on how long crafted Markdown takes to render counts the processor time of the test's thread, not the time on the clock, so a busy machine no longer fails `test/markdown.test.ts` at random. It is still 200 ms, and the code before #730 still fails it | #812 |
+| K-215: The first click no longer plays every sound that waited for it at once. An urgent message that still rings then gives one ring, as loud as any other, and a message that came before the click stays silent (D-226) | #810 |
 | K-225: Signing out no longer depends on push. In a browser that has no push, refuses it or is still installing its first service worker, the server gets the logout and the device drops what a sign-out removes (D-072) | #796 |
 | K-229: A device takes a chat's next key only when it follows the last one it took, and sends only while whoever made the key is still in the chat. For any other key it sends nothing, and a group or a channel shows its members and the Make a new key button (D-303) | #800 |
 | K-233: Deleting an account asks GitHub to revoke the token that the deletion removed, so a sign-in that commits just before it leaves WebChat with no access on GitHub (D-088) | #804 |
@@ -189,6 +190,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-255: The page and the agent compare a person's public key with the one this device pinned each time they wrap a chat key for it, open a copy with it or check a signature with it. The warning and the Verified mark always belong to the record in use (D-018) | #806 |
 | K-259: The key backup, which a device without its keys asks for, takes the same limits as sign-in, and the two count together: at most 50 wrong passwords for a name in 15 minutes, from all networks. A browser that signed in before has 50 of its own, so a person can still unlock their messages there while strangers use up the name (D-306) | #809 |
 | K-271: The agent saves its account file whole. Each save goes to a second file, which only its owner can read, and that file then takes the place of the last one (D-085) | #815 |
+| K-269: Code in a language that WebChat does not know, or from a file whose ending it does not know, always shows plain. A return from GitHub shows a notice only for a result that WebChat knows | #813 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |
