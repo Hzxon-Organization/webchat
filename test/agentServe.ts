@@ -354,18 +354,18 @@ export function serveTests(w: World) {
         const lkNotLinked = (name: string) => [`I could not answer. You have not linked ${name}, so I start nothing with it. Link it in my settings under Coding agents.`];
         const [lkOnlyClaude] = await lkLink('Claude Code');
         assert.deepEqual(lkOnlyClaude!.harnesses!.map((h) => [h.name, harnessRow(h)]), [['Claude Code', 'linked'], ['Codex', 'found']]);
-        assert.equal(plugin.client!.protocol, 24575, 'Claude Code linked, and gh signed in: cards, it asks, it runs own setups, sends steps, takes controls, lists sessions, asks anywhere, switches setups, lists files, saves attachments, takes a card run\'s controls and runs bots');
+        assert.equal(plugin.client!.protocol, 57343, 'Claude Code linked, and gh signed in: cards, it asks, it runs own setups, sends steps, takes controls, lists sessions, asks anywhere, switches setups, lists files, saves attachments, takes a card run\'s controls, runs bots and reads boards for them');
         await lkCodexPrompt();
         assert.deepEqual(await lkFailures(), lkNotLinked('Codex'));
         assert.equal(await lkHarnessOf(await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"It adds."}' }, lkPlain)), 'Claude Code', 'Claude Code still runs');
         await lkLink('Codex', 'Claude Code');
-        assert.equal(plugin.client!.protocol, 24575);
+        assert.equal(plugin.client!.protocol, 57343);
         assert.equal(await lkHarnessOf(await lkPlain()), 'Codex', 'a prompt that names none runs on the first she linked');
         const [lkOnlyCodex] = await lkLink('Codex');
-        assert.equal(plugin.client!.protocol, 24575, 'Codex takes cards, asks, runs own setups and runs bots too');
+        assert.equal(plugin.client!.protocol, 57343, 'Codex takes cards, asks, runs own setups and runs bots too');
         assert.deepEqual(lkOnlyCodex!.harnesses!.map((h) => harnessRow(h)), ['found', 'linked']);
         await lkLink();
-        assert.equal(plugin.client!.protocol, 7525, 'with none linked the agent still answers settings');
+        assert.equal(plugin.client!.protocol, 40293, 'with none linked the agent still answers settings');
         assert.match((await plugin.status()).text, /Every card fails at once: You have linked no coding agent[\s\S]*Linked: none\./);
         await lkPlain();
         assert.deepEqual(await lkFailures(), ['I could not answer. You have linked no coding agent on this machine, so I start nothing. Link one in my settings under Coding agents.']);
@@ -399,7 +399,7 @@ export function serveTests(w: World) {
         assert.deepEqual(await lkLinked(), ['Claude Code']);
         const lkHeard = await lkAnswer(w.alice, direct, 'approve', lkAsked!, { harness: 'Claude Code' });
         assert.deepEqual(await lkLinked(), ['Claude Code', 'Codex']);
-        assert.equal(plugin.client!.protocol, 24575);
+        assert.equal(plugin.client!.protocol, 57343);
         assert.ok((await lkAsks()).some((c) => c.ask?.step === 'done'), 'the machine says it linked it');
         await lkLink('Claude Code');
         await plugin.handle(lkHeard.find((m) => m.content?.ask)!);
@@ -577,6 +577,11 @@ export function serveTests(w: World) {
         assert.ok(botTurn.args.includes('--restricted') && botTurn.args.includes('--safe-mode') && !botTurn.args.includes('--settings'), 'and nothing of the owner’s setup');
         assert.ok(botTurn.input.includes('You are Mira') && !botTurn.input.includes('Sums are off by one'), 'it reads no team’s board');
         assert.match((await toBot('Look at my files', { kind: 'say', bot: mira.id, sentAt: Date.now() }, { FAKE_CLAUDE_TALK_TOOLS: 'Bash' }))[0]![1]!, /^I could not answer\./, 'a turn that shows a tool is refused');
+        await toBot('Give it a board', { kind: 'save', bot: { ...mira, board: app.project.id }, sentAt: Date.now() });
+        assert.deepEqual(await toBot('What is K-7?', { kind: 'say', bot: mira.id, sentAt: Date.now() }, { FAKE_CLAUDE_READ: '{"reply":"","read":["K-7"]}' }), [['said', 'K-7 comes first.']]);
+        const [titlesTurn, lookedTurn] = (await turns()).slice(-2);
+        assert.ok(titlesTurn!.input.includes('K-7 (Open): Sums are off by one') && !titlesTurn!.input.includes('### K-7') && lookedTurn!.input.includes('### K-7: Sums are off by one'), 'a bot with a board gets its titles, then the card it asks for');
+        assert.deepEqual([lookedTurn!.pid, lookedTurn!.turn, flagAt(lookedTurn!.args, '--tools')], [titlesTurn!.pid, 1, ''], 'in the same Claude Code process, still with no tool');
         await toBot('Remove it', { kind: 'remove', bot: mira.id, sentAt: Date.now() });
 
         const ownPrompt = (own?: true) => withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Mine."}', FAKE_CLAUDE_COMMIT: '0' }, () => tell({ kind: 'prompt', repo: 'acme/app', sentAt: Date.now(), project: app.project.id, asks: true, ...(own && { own }) }, 'What does sum.js do?'));

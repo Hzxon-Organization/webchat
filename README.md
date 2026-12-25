@@ -18,7 +18,8 @@ messages are never missed: you get an alert the moment someone presses send, on 
 your phone.
 
 Give a bot a name, a job and a manner of its own. It runs on your computer, answers only you,
-talks with your other bots, and can write to you at a set time each day.
+talks with your other bots, and can write to you at a set time each day. If you pick a team's board
+for it, it can look up the cards and decisions there.
 
 Everything you write is encrypted in your browser. The server stores and relays only ciphertext.
 

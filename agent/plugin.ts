@@ -22,8 +22,8 @@ import { Permits } from './permits.ts';
 import { messageOf, REQUEST_TTL_MS, Runs, type Runner, type RunResult } from './runs.ts';
 import { type AgentStatus, type Answer, type Asked, type Filed, type Merged, type Overlap, type Place, type Planned, type PluginOptions, type Pull, type PullView, type Watched, type Who } from './pluginTypes.ts';
 import { cardKey, choiceOf, choosers, contracts, named, overlaps, stackedLine, withAllFiles, FILE_PATHS, type Pull as Footprint } from '../shared/overlap.ts';
-import { ANSWER, CHECK, REPLY, TALK } from './pluginSchemas.ts';
-import { OWNER, TEAMMATES, afterReads, boardBrief, cardAsk, checkBrief, fence, fitsInFull, fixBrief, goBrief, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, talkRules, untilFormed, workBrief } from './briefs.ts';
+import { ANSWER, CHECK, READ, REPLY, TALK } from './pluginSchemas.ts';
+import { OWNER, TEAMMATES, afterReads, boardBrief, botBoard, cardAsk, checkBrief, fence, fitsInFull, fixBrief, goBrief, overlapBrief, planBrief, promptBrief, pullList, seenOf, steerBrief, talkRules, untilFormed, workBrief } from './briefs.ts';
 import { checkedOf, clip, codePaths, draftsOf, formDrafts, line, strings } from './drafts.ts';
 import { folderTaken, freeLock, markOf, noCopy, projectOf, spaceMarkOf, readState, shown, takeLock, writeState } from './pluginFiles.ts';
 export { line } from './drafts.ts';
@@ -405,7 +405,7 @@ export class Plugin {
     const own = this.linkedHarnesses().some((h) => h.offers.knobs.includes('own')) ? AGENT_LEVEL.own : 0;
     const sessions = own ? AGENT_LEVEL.sessions | AGENT_LEVEL.switches : 0;
     const usable = !(await this.noHarness());
-    this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | AGENT_LEVEL.attaches | AGENT_LEVEL.runControls | asks | own | sessions | (usable ? AGENT_LEVEL.bots : 0) | ((await signedIn()) && usable ? AGENT_LEVEL.cards : 0);
+    this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | AGENT_LEVEL.attaches | AGENT_LEVEL.runControls | AGENT_LEVEL.botBoards | asks | own | sessions | (usable ? AGENT_LEVEL.bots : 0) | ((await signedIn()) && usable ? AGENT_LEVEL.cards : 0);
   }
 
   private busy() {
@@ -1219,32 +1219,33 @@ export class Plugin {
     const models = await this.bench.models(harness.name);
     const board = await this.board(project);
     const decisions = (board?.decisions ?? []).map((d) => d.text);
+    const cards = (board?.cards ?? []).map((c) => c.text);
+    const looksUp = bot && decisions.length + cards.length > 0;
+    const form = looksUp ? { ...schema, properties: { ...(schema as typeof TALK).properties, ...READ } } : schema;
     const message = [
       input,
-      ...(decisions.length ? ['', fence(`The decisions of ${board!.project}`, decisions)] : []),
-      ...(board?.cards.length ? ['', fence(`The roadmap cards of ${board.project}`, board.cards.map((c) => c.text))] : []),
+      ...(looksUp ? ['', botBoard(board!.project, cards)] : []),
+      ...(!bot && decisions.length ? ['', fence(`The decisions of ${board!.project}`, decisions)] : []),
+      ...(!bot && cards.length ? ['', fence(`The roadmap cards of ${board!.project}`, cards)] : []),
       '',
       'Put your answer, in Markdown, in reply.',
     ].join('\n');
     const { scratch } = await this.bench.scratch({});
     try {
-      const { answer } = await this.bench.turn(
-        {
-          harness: harness.name,
-          cwd: scratch,
-          session,
-          resume: false,
-          message,
-          schema,
-          schemas: [schema],
-          setup: this.setup.choice,
-          ...(talk ? { talk: true } : { own: true, mode: setup!.mode }),
-          ...(model && { model }),
-          ...(effort && { effort }),
-        },
-        { signal },
-      );
-      return answer as Record<string, unknown>;
+      const job = {
+        harness: harness.name,
+        cwd: scratch,
+        session,
+        schema: form,
+        schemas: [form],
+        setup: this.setup.choice,
+        ...(talk ? { talk: true } : { own: true, mode: setup!.mode }),
+        ...(model && { model }),
+        ...(effort && { effort }),
+      };
+      const ask = async (message: string, resume = true) => (await this.bench.turn({ ...job, resume, message }, { signal })).answer as Record<string, unknown>;
+      const answer = await ask(message, false);
+      return looksUp ? await afterReads(answer, [...decisions, ...cards], ask, LIMITS.botLookups) : answer;
     } finally {
       await this.endSession(session);
       await this.bench.drop(scratch);

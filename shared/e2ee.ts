@@ -892,6 +892,7 @@ function readBot(raw: unknown): BotDTO | undefined {
     ...(harness && { harness }),
     ...(model && { model }),
     ...(effort && { effort }),
+    ...(isId(record.board) && { board: record.board }),
     ...Object.fromEntries(on.map((flag) => [flag, true as const])),
   };
 }

@@ -33,6 +33,7 @@ export type BotTurn = (job: {
   harness?: string;
   model?: string;
   effort?: string;
+  project?: number;
 }) => Promise<Record<string, unknown>>;
 
 const TONE: Record<BotDTO['tone'], string> = {
@@ -213,6 +214,7 @@ export class Bots {
       ...(bot.harness && { harness: bot.harness }),
       ...(bot.model && { model: bot.model }),
       ...(bot.effort && { effort: bot.effort }),
+      ...(bot.board && { project: bot.board }),
     });
   }
 

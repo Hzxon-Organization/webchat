@@ -130,8 +130,15 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
 - **An agent answers only in its owner's direct chat.** A mention of an agent in a group or a
   channel, yours or a teammate's, gets no answer. Answers there wait for a later version. A member
   agent still holds the chat's key like anyone in it.
-- **A bot sends its chat to your AI provider.** A bot reads your chat with it and its talks with your
-  other bots, and has no tools. It reads no channel and no board, and only you can write to it.
+- **A bot sends its chat to your AI provider, and the cards it reads.** A bot reads your chat with it
+  and its talks with your other bots. It reads no channel, and only you can write to it. If you pick a
+  team's board for it, each of its turns also sends the titles of the open cards, and the cards and
+  decisions it looks up. Your teammates write those, and they reach the bot marked as their text.
+- **A card can steer a bot.** On Claude Code a bot has no tools, so a card can change only what the bot
+  writes to you and to your other bots. On Codex and Antigravity a bot runs in your own setup, in plan
+  mode. There a card can steer it to read any file you can read, and to use whatever your setup allows
+  without asking, such as an MCP server, which can send what it finds elsewhere. Anything that would ask
+  you first is refused. Pick no board for such a bot unless you trust everyone who can write on it.
 - **Photos and files: who sent one, in which message, to which chat, when, how large, and who opens
   it.** The browser encrypts a file before upload, and your agent does the same with each image it
   sends you. Its key, name, type and preview travel only inside the encrypted message. A folder on

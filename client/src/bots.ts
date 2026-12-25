@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
-import { runsBots, type BotCardDTO, type BotDTO } from '../../shared/types';
-import { agentOf, ownAgents, useAgentChats } from './agents';
+import { readsBoards, runsBots, type BotCardDTO, type BotDTO, type UserDTO } from '../../shared/types';
+import { agentOf, agentTeams, ownAgents, useAgentChats } from './agents';
 import type { HarnessChoice } from './components/HarnessPicker';
 import type { ChatConversation, ChatMessage } from './e2ee/keyring';
 import { useAppState, type State } from './store';
@@ -13,6 +13,11 @@ export function botPick(list: HarnessChoice[] | undefined, form: Pick<BotDTO, 'h
   const harness = usable.some((h) => h.name === form.harness) ? form.harness : (usable[0]?.name ?? form.harness ?? list[0]?.name);
   const { model, effort } = harness ? (harness === form.harness ? offer(list, harness, form.model, form.effort) : offer(list, harness)) : { model: undefined, effort: undefined };
   return { harness, model, effort, canRun: usable.length > 0 };
+}
+
+export function botBoards(agent: UserDTO, projects: State['projects'], meId: number, board?: number) {
+  const teams = readsBoards(agent.protocol) ? agentTeams(projects, meId, [agent.id]) : undefined;
+  return { teams, team: teams?.find((t) => t.id === board) };
 }
 
 const ORDER_MS = 10 * 60_000;
