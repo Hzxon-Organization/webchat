@@ -24,7 +24,8 @@ const lazilyModule = '../client/src/lazily.tsx';
 const githubModule = '../client/src/github.ts';
 const projectDialogs = '../client/src/components/ProjectDialogs.tsx';
 const preactModule = '../client/src/preact.ts';
-const { store } = await import(clientStore);
+const alertsModule = '../client/src/components/Alerts.tsx';
+const { actions, store } = await import(clientStore);
 const { AgentAsks, QuestionForm } = await import(agentAsks);
 const { Rail } = await import(sidebar);
 import { readEfforts } from '../shared/e2ee.ts';
@@ -42,6 +43,7 @@ const { lazily } = await import(lazilyModule);
 const { startGithub } = await import(githubModule);
 const { LinkHelp } = await import(projectDialogs);
 await import(preactModule);
+const { Toasts } = await import(alertsModule);
 
 const ME = 1;
 const AGENT = 2;
@@ -124,6 +126,26 @@ test('back from GitHub, only a result that WebChat knows shows a notice (K-269)'
   };
   assert.deepEqual(notices('connected'), ['GitHub connected']);
   for (const result of ['nobody-knows', ...Object.getOwnPropertyNames(Object.prototype)]) assert.deepEqual(notices(result), [], result);
+});
+
+test('a toast shows all of a reason, long enough to read it, and a preview of what someone wrote on one line (K-177)', (t) => {
+  const css = fs.readFileSync('client/src/styles/chat.css', 'utf8');
+  const cut = [...css.matchAll(/([^{}]*toast[^{}]*)\{[^{}]*white-space: nowrap/g)].map((m) => m[1]!.trim());
+  assert.deepEqual(cut, ['.toast-preview'], 'only a preview stays on one line');
+
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const body = 'Your files fill your share of this server, 225 MB. Try again when older ones expire.';
+  const shows = (toast: object) => {
+    store.set((s: object) => ({ ...s, toasts: [] }));
+    actions.addToast({ conversationId: 9, title: 'Ann', body, ...toast });
+    const tag = /<span[^>]*>/.exec(renderToStaticMarkup(React.createElement(Toasts)))![0];
+    let seconds = 0;
+    for (; store.get().toasts.length; seconds++) t.mock.timers.tick(1000);
+    return { tag, seconds };
+  };
+  assert.deepEqual(shows({}), { tag: '<span>', seconds: 7 });
+  assert.deepEqual(shows({ body: 'Slow down a little.' }), { tag: '<span>', seconds: 5 });
+  assert.deepEqual(shows({ preview: true }), { tag: '<span class="toast-preview">', seconds: 5 });
 });
 
 describe("The places' dots in client/src/components/Sidebar.tsx", () => {

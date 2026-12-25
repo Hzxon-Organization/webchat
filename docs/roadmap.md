@@ -269,22 +269,6 @@ Scope: `end` also stops a start that is under way, as `opening` in `agent/acp.ts
 Done when a test with a `codex` that never answers shows that ending its session during the start
 ends the turn at once and leaves no process, and that another session's start goes on.
 
-### K-177: A toast cuts a refusal's reason after one line
-
-Status: Idea. Found on 2026-12-25 in the browser check of K-134 (#729).
-
-Why: a toast shows its body on one line, at most 340 pixels wide, and ends it with an ellipsis
-(`.toast-main span` in `client/src/styles/chat.css`). A message that is not sent gives its reason
-there and nowhere else. About 44 characters fit. So "The security code of whoever shared this chat's
-key changed. Check it first." loses what to do, and "Someone left this chat, and its new key is not
-ready yet. Try again." loses its end.
-
-Scope: show the whole reason of a message that was not sent, in the toast or under the message. A
-message preview in a toast stays one line.
-
-Done when the longest reason the page gives for an unsent message reads whole at 375 pixels and at
-desktop width.
-
 ### K-184: A Codex session shows edits that were never made, and a subagent's words as its own
 
 Status: Idea. Found on 2026-12-25 while building K-164 (#739), and reproduced with the stand-in

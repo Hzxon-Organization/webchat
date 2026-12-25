@@ -513,7 +513,7 @@ export function onIncoming(message: ChatMessage) {
   else sound.message();
 
   if (attention.isAttentive()) {
-    if (!message.urgent) actions.addToast({ conversationId: message.conversationId, title, body });
+    if (!message.urgent) actions.addToast({ conversationId: message.conversationId, title, body, preview: true });
   } else if (!pushActiveHere) {
     void showLocalNotification(
       message.urgent ? `URGENT from ${title}` : title,

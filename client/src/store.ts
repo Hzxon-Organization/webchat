@@ -10,6 +10,7 @@ export interface Toast {
   url?: string;
   title: string;
   body: string;
+  preview?: true;
 }
 
 export type PendingStatus = 'sending' | 'failed';
@@ -480,7 +481,7 @@ export const actions = {
     const id = ++toastId;
     const replaces = (t: Toast) => toast.conversationId !== null && t.conversationId === toast.conversationId;
     store.set((s) => ({ ...s, toasts: [...s.toasts.filter((t) => !replaces(t)), { ...toast, id }].slice(-3) }));
-    setTimeout(() => actions.dismissToast(id), 5000);
+    setTimeout(() => actions.dismissToast(id), toast.preview ? 5000 : Math.max(5000, toast.body.length * 75));
   },
 
   dismissToast: (id: number) =>
