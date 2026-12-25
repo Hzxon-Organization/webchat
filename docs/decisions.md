@@ -4510,8 +4510,8 @@ Status: Accepted 2026-12-26 in #835, for K-311. It adds to D-279, D-307 and D-32
 empty one or two different ones, the server does not start. Its message lists the seven and repeats
 nothing of the address. `allow`, `prefer` and `no-verify` connect like an address with neither
 `sslmode` nor `ssl`: plain on localhost and a Unix socket, and over TLS without a check to another
-host. `ssl` keeps the rule of D-279, where an unknown value checks the certificate. Why: `sslmode`
-says how much protection the operator wants, so the server does not guess. Postgres's own client
-refuses an unknown or empty one too. Cost: an address with such a value needs an edit.
+host. `ssl` keeps the rule of D-279. Why: `sslmode` says how much protection the operator wants, so
+the server does not guess. Postgres's own client refuses an unknown or empty one too. Cost: an
+address with such a value needs an edit.
 Instead of: ignoring the case of the letters, which leaves every other typo; or reading an unknown
 value as `verify-full`, whose failed check would not name the typo.
