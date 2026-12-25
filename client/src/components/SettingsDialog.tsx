@@ -237,6 +237,9 @@ function AppearanceSettings() {
               {choose('textSize', 'Interface text size', px, [...OPTIONS.textSize].sort())}
             </span>
           </Setting>
+          <Setting label="Agent text size" description="The coding agent conversation pane." reset={['agentSize']}>
+            <span className={styles.controls}>{choose('agentSize', 'Agent text size', px)}</span>
+          </Setting>
           <Setting label="Code font" description="Code blocks, diffs and file previews." reset={['codeFont', 'codeSize']}>
             <span className={styles.controls}>
               {choose('codeFont', 'Code font')}

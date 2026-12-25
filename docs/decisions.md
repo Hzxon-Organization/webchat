@@ -3692,8 +3692,8 @@ Status: Accepted 2026-12-20 in #617, for R-124. It changes D-083's one accent an
 
 The account menu opens Settings: Appearance, Notifications and Account, and rows that open Agent
 settings and Pull request alerts. Appearance holds the color scheme, five accent themes, contrast,
-chat width, density, reduce motion, the interface font and size, the code font and size, and word
-wrap. `appearance.ts` keeps each choice in localStorage and sets it on `<html>`. A palette or accent
+chat width, density, reduce motion, the interface font and size, the agent text size, the code font
+and size, and word wrap. `appearance.ts` keeps each choice in localStorage and sets it on `<html>`. A palette or accent
 in `base.css` applies to any element that names it, so a card previews its own scheme. Font sizes
 are in `rem`, so the interface size scales the root. Contrast mixes `--text` into `--line` and
 `--muted`. Fonts stay the system's. Why: the theme sat alone in a menu, and one place keeps
