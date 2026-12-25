@@ -80,6 +80,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - Key a limit on failed sign-ins or pairings by `networkOf(req.ip)`, never `req.ip`: one IPv6 customer holds a whole /64. The name limit treats a name nobody has the same way, and a browser with that account's `webchat_known` cookie counts apart (D-306).
 - Sign-up refuses a browser that sends the `webchat_device` cookie; sign-up, sign-in and sign-out set it (D-080).
 - Account deletion goes through the leave path so chat keys rotate; keep the `users` row with `deleted_at` (D-088).
+- Revoke the GitHub token that the deletion's own `DELETE` returns, never one read before it: a sign-in can commit in between (D-088).
 - Treat a deleted id as "Person not found" wherever someone would key a chat for it (D-088).
 - `DELETE /api/auth/account` refuses with `owner` while the person owns a project or group with others (D-088).
 - A read or delivered pointer never passes the chat's newest event; the fingerprint sums pointers as BIGINT (D-022).

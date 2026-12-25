@@ -1181,7 +1181,7 @@ server's, so a changed server could attach a report to another request, but coul
 
 ### D-088: A deleted account leaves every chat and keeps its row
 
-Status: Accepted 2026-11-05 in #94 (R-028). Changed in #735 (K-142), #757 (K-179) and #795 (K-196): a request it overtakes gains nothing. Corrected in #741: it keeps its public keys.
+Status: Accepted 2026-11-05 in #94 (R-028). Changed in #735 (K-142), #757 (K-179) and #795 (K-196): a request it overtakes gains nothing. Changed in #804 (K-233): it revokes the token it removed. Corrected in #741: it keeps its public keys.
 
 `DELETE /api/auth/account` deletes the signed-in account, as if it left every group and channel
 (D-044, D-045): its member rows and wrapped keys go, and each chat needs a new key. It refuses, with
@@ -1192,8 +1192,9 @@ hash and no key backup. Its public keys stay, so members still open what it wrap
 it signed. A deleted id is "Person not found" when keying a chat. The answer clears the session and
 device cookies (D-080). A late sign-in can add a session, which signs nobody in. A new chat, team,
 member, agent, GitHub row, push address, Bark link, doc lock or check-in locks its people's rows
-first, as the deletion does, so none outlives them. Why: messages and docs point at the row.
-Sign-up refuses a hyphen, so nobody takes its name.
+first, as the deletion does, so none outlives them. GitHub is asked to revoke the token that the
+deletion's own `DELETE` returns, or that a refused sign-in brought. Why: messages and docs point at
+the row. Sign-up refuses a hyphen, so nobody takes its name.
 
 Cost: a direct chat is deleted for the other person too. Deleting and signing up again on the same
 device sidesteps D-080; the invite code still gates it.

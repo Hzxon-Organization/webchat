@@ -17,16 +17,17 @@ export function accountsQueries(sql: Sql, { lockLiveUsers, removeAccount }: Help
           [username, displayName, loginKeyHash, Date.now(), keys.dh, keys.sign, JSON.stringify(keys.backup)],
         ),
       ),
-    deleteUser(userId: number): Promise<boolean> {
+    deleteUser(userId: number) {
       return sql.transaction(async (tx) => {
-        if (!(await removeAccount(tx, userId))) return false;
+        const removed = await removeAccount(tx, userId);
+        if (!removed) return false;
         for (const { id } of await tx.query<{ id: number }>(
           'SELECT id FROM webchat.users WHERE agent_owner = $1 AND deleted_at IS NULL ORDER BY id',
           [userId],
         )) {
           if (!(await removeAccount(tx, id))) throw new Error(`Agent ${id} owns a team or group with others in it.`);
         }
-        return true;
+        return removed;
       });
     },
 
