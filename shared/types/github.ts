@@ -168,6 +168,7 @@ export interface PullDetailsDTO {
   conflicts: boolean;
   review: PullReview;
   checks: PullCheckDTO[];
+  rollup: PullChecks;
   reviews: Array<{ login: string; state: 'approved' | 'changes_requested' | 'commented' | 'dismissed' }>;
   requested: string[];
   comments: { total: number; list: Array<{ author: string | null; body: string; at: number; url: string }> };
