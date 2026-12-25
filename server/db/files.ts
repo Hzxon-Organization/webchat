@@ -1,6 +1,6 @@
 import { LIMITS } from '../../shared/types.js';
 import type { Querier, Sql } from '../sql.js';
-import { type FileRow, one } from './rows.js';
+import { type FileRow, monthUploads, one } from './rows.js';
 import type { Helpers } from './helpers.js';
 
 const countUpload = async (tx: Querier, key: string, limit: number) =>
@@ -13,11 +13,12 @@ const countUpload = async (tx: Querier, key: string, limit: number) =>
     )
   ).length > 0;
 
-export function filesQueries(sql: Sql, _helpers: Helpers) {
+export function filesQueries(sql: Sql, { lockLiveUsers }: Helpers) {
   return {
 
-    insertFile(id: string, conversationId: number, uploaderId: number, size: number, kept = false): Promise<'context_full' | 'own_storage_full' | 'storage_full' | 'own_upload_limit' | 'upload_limit' | null> {
+    insertFile(id: string, conversationId: number, uploaderId: number, size: number, kept = false): Promise<'not_member' | 'context_full' | 'own_storage_full' | 'storage_full' | 'own_upload_limit' | 'upload_limit' | null> {
       return sql.transaction(async (tx) => {
+        if (!(await lockLiveUsers(tx, [uploaderId]))) return 'not_member';
         await tx.query('SELECT pg_advisory_xact_lock(7349203)');
         const stored = (await one(
           tx.query<{ own: string; everyone: string }>(
@@ -37,7 +38,7 @@ export function filesQueries(sql: Sql, _helpers: Helpers) {
         }
         if (Number(stored.own) + size > LIMITS.storedBytesPerPerson) return 'own_storage_full';
         if (Number(stored.everyone) + size > LIMITS.storedBytes) return 'storage_full';
-        const month = `uploads:${new Date().toISOString().slice(0, 7)}`;
+        const month = monthUploads();
         if (!(await countUpload(tx, `${month}:${uploaderId}`, LIMITS.uploadsPerPerson))) return 'own_upload_limit';
         if (!(await countUpload(tx, month, LIMITS.uploadsPerMonth))) return 'upload_limit';
         await tx.query('INSERT INTO webchat.files (id, conversation_id, uploader_id, size, created_at, kept) VALUES ($1, $2, $3, $4, $5, $6)', [

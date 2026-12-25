@@ -69,6 +69,7 @@ export function messagesRoutes(router: Router, { db, push, files, config, sweepF
     await sweepFiles();
     const id = toBase64Url(randomBytes(16));
     const refused = await db.insertFile(id, conversationId, me.id, size, kept);
+    if (refused === 'not_member') throw keyError(refused);
     if (refused === 'context_full') {
       throw new HttpError(507, `The team's context holds at most ${LIMITS.contextBytes / 1024 / 1024} MB. Delete something from it first.`, 'context_full');
     }
