@@ -592,20 +592,6 @@ Scope: find which one it is, then fix that one.
 Done when the cause is written down with a failing run, and the test passes 200 times in a row while
 the rest of the suite runs beside it.
 
-### K-194: The file test fails when the clock's digits spell its secret
-
-Status: Idea. Found on 2026-12-25 while fixing K-181 (#750), and reproduced there with the clock
-started at 1798177307000.
-
-Why: "a file reaches the store only as ciphertext, and only members get its address (R-005)" in
-`test/chat.test.ts` uploads a report whose answer is 7731, then checks that `7731` is nowhere in the
-stored files and their rows. A row holds its time in milliseconds, so the test fails at
-1798177310000 although nothing leaked, about one time in 1,400. No other test fails with it.
-
-Scope: that test. Search for words of the report, as K-181 does for a message.
-
-Done when that test passes with the clock at 1798177310000.
-
 ### K-195: The agent suite once failed while it removed its own folder
 
 Status: Idea. Found on 2026-12-25 in the merge queue's `build` job for #750, on top of 85684f3b. The

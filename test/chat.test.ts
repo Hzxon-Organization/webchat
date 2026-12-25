@@ -2482,7 +2482,7 @@ describe('chat server', () => {
     assert.deepEqual(await decryptFile(file.key, new Uint8Array(await download.arrayBuffer())), plain);
 
     const everything = Buffer.concat([stored(), Buffer.from(JSON.stringify(await instance.sql.query('SELECT * FROM webchat.files')))]);
-    for (const secret of ['7731', 'report.pdf', file.key]) assert.ok(!everything.includes(secret), `the server never holds ${secret}`);
+    for (const secret of ['Lab report', 'report.pdf', file.key]) assert.ok(!everything.includes(secret), `the server never holds ${secret}`);
     assert.ok(!everything.includes(Buffer.from(file.key, 'base64url')), 'nor the raw key');
   });
 
