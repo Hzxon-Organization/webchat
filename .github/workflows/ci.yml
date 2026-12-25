@@ -110,6 +110,7 @@ jobs:
         run: npm ci && npm run typecheck
       - env:
           ELECTRON_RUN_AS_NODE: 1
+          WEBCHAT_BUILT_AGENT: dist/agent/webchat-agent
         run: desktop/node_modules/.bin/electron --test --test-concurrency=3 --test-timeout=15000 --test-force-exit --import tsx --import ./test/wholeReport.ts $(grep -lE "from '(\.\./agent/|\./agentSuite)" test/*.test.ts)
 
   checks:

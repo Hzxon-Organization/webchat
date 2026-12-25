@@ -53,6 +53,7 @@ docs/decisions.md that explains it.
 - Setup changes nothing before its one question, asked on `/dev/tty` because stdin is the script piped into `sh` (D-155).
 - No process of the install line holds the pairing code in its arguments. `installLine` in the Connect dialog hands it to `install.sh` as `$1` through stdin, never otherwise: the page on `main` names the last release, whose script is already published (D-280).
 - Setup never changes a security setting; it prints the fix (D-155).
+- The built program opens no debugger while it runs: `agent/sea.json` starts its Node with `--disable-sigusr1`. Never move that into `NODE_OPTIONS`, which every program the agent starts would inherit. `test/setup.test.ts` checks the program that `WEBCHAT_BUILT_AGENT` names, which CI's `build` job sets (D-155).
 - Setup pairs before it installs anything, since a pairing code lapses after 10 minutes (R-066).
 - Every value in a systemd unit or launchd plist goes through `systemdUnit` or `launchdPlist`, which escape it (R-066).
 - An agent's account comes only from pairing. The server sees only the code's SHA-256 and HMAC proofs, and each side pins the keys the code proved (D-093).

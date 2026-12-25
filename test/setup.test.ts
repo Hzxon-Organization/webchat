@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { checkInEvery } from '../agent/client.ts';
 import { launchdPlist, pathFrom, quickPath, servicePath, systemdUnit } from '../agent/setup.ts';
+import { agentSocket, answers } from '../agent/socket.ts';
 import { waitFor } from './agentHelpers.ts';
 
 test('the login shell’s PATH is what stands between the markers, whatever the profile prints', () => {
@@ -80,6 +83,34 @@ test('the agent loads without Node’s fetch library and never calls fetch, whic
     if (file.endsWith('.ts')) assert.doesNotMatch(await fs.readFile(path.join(repo, 'agent', file), 'utf8'), /(await|return|void|[=(,>]) ?fetch\(/, `${file} calls fetch`);
   }
 });
+
+const built = process.env.WEBCHAT_BUILT_AGENT;
+
+// The port of Node's debugger.
+const debugged = () =>
+  new Promise<boolean>((resolve) => {
+    const s = net.connect(9229, '127.0.0.1');
+    s.once('connect', () => (s.destroy(), resolve(true))).once('error', () => resolve(false));
+  });
+
+for (const command of ['run', 'desktop']) {
+  test(`the built agent opens no debugger while \`${command}\` runs, and goes on answering (K-319)`, { skip: built ? false : 'needs a built agent' }, async () => {
+    const home = await fs.mkdtemp(path.join(os.tmpdir(), 'k319-'));
+    assert.equal(await debugged(), false, 'another program holds the port');
+    const child = spawn(path.resolve(built!), [command], { env: { ...process.env, HOME: home, WEBCHAT_AGENT_HOME: home }, stdio: ['pipe', 'ignore', 'ignore'] });
+    const exited = new Promise((resolve) => child.once('exit', resolve));
+    try {
+      await waitFor('the agent answers', () => answers(agentSocket(home)));
+      child.kill('SIGUSR1');
+      for (const end = Date.now() + 2_000; Date.now() < end; await sleep(100)) assert.equal(await debugged(), false, 'the port is open');
+      assert.equal(await answers(agentSocket(home)), true, 'the agent is gone');
+    } finally {
+      child.kill();
+      await exited;
+      await fs.rm(home, { recursive: true, force: true });
+    }
+  });
+}
 
 test('a LaunchAgent runs the agent at login and again after it exits, or the updater every 15 minutes, with the saved PATH, and escapes what XML reserves', async () => {
   const plist = launchdPlist('webchat-agent', ['/Users/ann/.webchat/bin/webchat-agent', 'run'], '/a&b:/usr/bin', '/Users/ann/.webchat/agent.log');
