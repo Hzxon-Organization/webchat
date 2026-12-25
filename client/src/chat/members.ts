@@ -104,7 +104,7 @@ export function removeGroupMember(conversationId: number, userId: number): Promi
       : null;
     await adoptConversation(
       await api.removeGroupMember(conversationId, userId, { key: rotated?.input ?? null }),
-      rotated ? { keyId: rotated.input.keyId, key: rotated.key } : undefined,
+      rotated ? { id: conversationId, keyId: rotated.input.keyId, key: rotated.key } : undefined,
     );
     void syncNow();
   });

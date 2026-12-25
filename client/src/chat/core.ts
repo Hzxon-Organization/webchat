@@ -709,8 +709,8 @@ async function pageSteps(conversationId: number, since: number) {
   }
 }
 
-export async function adoptConversation(dto: ConversationDTO, created?: { keyId: string; key: CryptoKey }) {
-  if (created && dto.keyId === created.keyId) await keyring.remember(dto.id, created.keyId, created.key);
+export async function adoptConversation(dto: ConversationDTO, created?: { id: number; keyId: string; key: CryptoKey }) {
+  if (created && dto.id === created.id && dto.keyId === created.keyId) await keyring.remember(dto.id, created.keyId, created.key);
   const [conversation] = await openConversations([dto], currentLookup(), Object.values(store.get().projects));
   actions.upsertConversation(conversation!);
   return dto.id;
@@ -772,10 +772,10 @@ function replaceChatKey(conversationId: number, byHand = false): Promise<void> {
       try {
         if (keyId) {
           const { input, key } = await keyring.rotateChatKey(conversation, currentLookup(), members, warnedIds());
-          await adoptConversation(await api.replaceChatKey(conversationId, input), { keyId: input.keyId, key });
+          await adoptConversation(await api.replaceChatKey(conversationId, input), { id: conversationId, keyId: input.keyId, key });
         } else {
           const { input, key } = await keyring.createChatKey(conversation, members, warnedIds());
-          await adoptConversation(await api.setChatKey(conversationId, input), { keyId: input.keyId, key });
+          await adoptConversation(await api.setChatKey(conversationId, input), { id: conversationId, keyId: input.keyId, key });
         }
       } catch (error) {
         if (!(error instanceof ApiError && ['stale_key', 'has_key', 'stale_group'].includes(error.code ?? ''))) throw error;

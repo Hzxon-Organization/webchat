@@ -159,7 +159,7 @@ export class Keyring {
     const taken = await this.taken.get(id);
     const last = taken && 'keyId' in taken ? taken : undefined;
     const makers = taken && 'makers' in taken ? taken.makers : [];
-    const known = (!taken && !made) || (namesChat && (maker === this.self.owner || makers.includes(maker)));
+    const known = (!taken && !made) || (namesChat && !!maker && (maker === this.self.owner || makers.includes(maker)));
     if (!known && !(last && (await leadsTo(last, conversation, key))) && !(made && (await leadsTo(made, conversation, key)))) return false;
     if (last?.keyId !== keyId) {
       if (last) this.addReplaced(id, [last.keyId]);

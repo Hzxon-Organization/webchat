@@ -895,6 +895,37 @@ describe('A member only the server added, in client/src/chat/core.ts and shared/
     assert.equal(await says('Meet at seven', next), 'Meet at seven');
   });
 
+  for (const kind of ['direct', 'group'] as const) {
+    test(`a ${kind} chat takes no next key whose copy does not name its maker (K-229)`, async () => {
+      changes = scene(kind, [ME, AGENT]);
+      await openTab();
+      const { id: _, ...unnamed } = person(MALLORY, mallorySecrets.publicKeys);
+      const theirs = await after(first, { ...mallory, id: undefined! }, 'k2');
+      const next = scene(kind, [AGENT, undefined!], { ...theirs.fields, keyLinks: [] });
+      await arrive({ ...next, users: [...users, unnamed as (typeof users)[number]] });
+      assert.equal(await says('Meet at five', theirs), null);
+    });
+
+    test(`a key this page made for one chat counts for no other ${kind} chat (K-229)`, async (t) => {
+      const both = scene(kind, [ME, AGENT]);
+      both.conversations[1] = chat(PEOPLE, MALLORY, { ...kinds.group, ...noKey });
+      changes = both;
+      await openTab();
+      let theirs!: Key;
+      const answer = globalThis.fetch;
+      t.mock.method(globalThis, 'fetch', async (...[input, init]: Parameters<typeof fetch>) => {
+        if (input !== `/api/conversations/${PEOPLE}/key`) return answer(input, init);
+        const { keyId, wrappedKeys }: RotatedKeyInput = JSON.parse(String(init!.body));
+        const { raw: held } = await openChatKeyBytes(wrappedKeys.find((k) => k.userId === MALLORY)!, mallory, { id: ME, dh: mySecrets.publicKeys.dh }, keyId, PEOPLE);
+        theirs = { raw: held, fields: { keyId, myKey: await copyFrom(mallory, held, keyId), keyLinks: [] } };
+        return Response.json(scene(kind, kind === 'direct' ? [AGENT, MALLORY] : everyone, theirs.fields).conversations[0]);
+      });
+      await makeNewKey(PEOPLE);
+      assert.equal(listed().keyId, theirs.fields.keyId);
+      assert.equal(await says('Meet at five', theirs), null);
+    });
+  }
+
   for (const kind of ['group', 'channel'] as const) {
     const withAll = (fields: object) => scene(kind, everyone, fields, everyone);
 
