@@ -16,12 +16,14 @@ describe('the sign-in and pairing limits behind a proxy (K-148)', () => {
   let server: http.Server;
   let base: string;
   let device: string;
+  let session: string;
   const authKey = encoded(32);
 
   const post = (path: string, from: string, body: object, cookie = '') =>
     fetch(`${base}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': from, cookie }, body: JSON.stringify(body) });
   const signIn = async (from: string, username: string, key = encoded(32), cookie = '') =>
     (await post('/auth/login', from, { username, authKey: key }, cookie)).status;
+  const backup = async (from: string, key = encoded(32), cookie = session, path = '/auth/backup') => (await post(path, from, { authKey: key }, cookie)).status;
   const pair = async (from: string) =>
     (await post('/pairings', from, { id: encoded(32), keys: { dh: encoded(65), sign: encoded(65) }, proof: encoded(32), authKey: encoded(32) })).status;
 
@@ -32,9 +34,11 @@ describe('the sign-in and pairing limits behind a proxy (K-148)', () => {
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
     const keys = { dh: encoded(65), sign: encoded(65), backup: { iv: encoded(12), data: encoded(150) } };
-    const res = await post('/auth/register', '192.0.2.1', { username: 'alice', displayName: 'Alice', authKey, inviteCode: 'friends-only', keys });
+    const res = await post('/auth/register', '192.0.2.1', { username: 'Alice', displayName: 'Alice', authKey, inviteCode: 'friends-only', keys });
     assert.equal(res.status, 201);
-    device = res.headers.getSetCookie().map((line) => line.split(';')[0]!).filter((pair) => !pair.startsWith('webchat_sid=')).join('; ');
+    const cookies = res.headers.getSetCookie().map((line) => line.split(';')[0]!);
+    session = cookies.find((pair) => pair.startsWith('webchat_sid='))!;
+    device = cookies.filter((pair) => pair !== session).join('; ');
   });
 
   after(async () => {
@@ -105,5 +109,33 @@ describe('the sign-in and pairing limits behind a proxy (K-148)', () => {
     assert.equal(await signIn(network(1), 'alice'), 401);
     await leaveOne('name');
     for (const i of [2, 3, 4]) assert.equal(await signIn(network(i), 'alice', authKey), 200);
+  });
+
+  for (const path of ['/auth/backup', '/keys/backup']) {
+    test(`wrong passwords for ${path} end at 50 across networks and count as sign-ins`, async () => {
+      assert.deepEqual(await statuses(range(50).map((i) => backup(network(i), undefined, session, path))), [403]);
+      assert.equal(await backup(network(51), authKey, session, path), 429);
+      assert.equal(await signIn(network(51), 'alice', authKey), 429);
+      assert.equal(await signIn(network(51), 'alice', authKey, device), 200, 'a browser that signed in before goes on');
+    });
+  }
+
+  test('wrong sign-ins count against the key backup, and a copied cookie has 50 for both', async () => {
+    assert.equal(await signIn(network(1), 'alice'), 401);
+    await leaveOne('name');
+    assert.equal(await signIn(network(2), 'alice'), 401);
+    assert.equal(await backup(network(3), authKey), 429);
+    const copied = `${session}; ${device}`;
+    assert.equal(await signIn(network(4), 'alice', undefined, copied), 401);
+    await leaveOne('known');
+    assert.equal(await backup(network(5), undefined, copied), 403);
+    assert.equal(await signIn(network(6), 'alice', authKey, copied), 429);
+    assert.equal(await backup(network(6), authKey, copied), 429);
+  });
+
+  test('right passwords for the key backup do not use up the name', async () => {
+    assert.equal(await backup(network(1)), 403);
+    await leaveOne('name');
+    for (const i of [2, 3, 4]) assert.equal(await backup(network(i), authKey), 200);
   });
 });
