@@ -730,7 +730,7 @@ export function keyRecipient(id: number) {
 
 export async function firstChatKey(members: Array<{ id: number; name: string; keys: PublicKeysDTO | null }>, chat: Pick<ConversationDTO, 'type' | 'projectId'>) {
   const { id } = await api.reserveConversationId();
-  const refused = (await keyring.knows(id)) || !(await keyring.isAsFirstSeen({ id, ...chat, members: members.map((m) => ({ userId: m.id })) }));
+  const refused = !Number.isInteger(id) || (await keyring.knows(id)) || !(await keyring.isAsFirstSeen({ id, ...chat, members: members.map((m) => ({ userId: m.id })) }));
   const { input, key } = await keyring.createChatKey({ id, refused }, members);
   await keyring.remember(id, input.keyId, key);
   return { ...input, conversationId: id };

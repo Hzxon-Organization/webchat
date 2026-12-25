@@ -1367,6 +1367,17 @@ describe('A member only the server added, in client/src/chat/core.ts and shared/
     }
   }
 
+  test('a new chat gets no key under an id that is not a whole number, and the others go on (K-283)', async (t) => {
+    changes = listing([teamOf(TEAM)]);
+    await openTab();
+    let made = 0;
+    answerNewChats(t, Array(3).fill(`${CHAT}:chat`), (key) => (made++, { project: teamOf(NEW_TEAM), channel: madeWith(key, kinds.group) }));
+    for (const kind of ['group', 'channel', 'team'] as const) await assert.rejects(make[kind]([AGENT]), /server changed/);
+    assert.equal(made, 0);
+    await arrive(scene('group', [ME, AGENT]));
+    assert.equal(await says('Meet at five', first), 'Meet at five');
+  });
+
   test('a new direct chat opens as the one the two people have already (K-283)', async (t) => {
     changes = listing([]);
     await openTab();
