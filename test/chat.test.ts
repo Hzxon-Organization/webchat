@@ -631,7 +631,7 @@ describe('chat server', () => {
     assert.equal(sent.status, 201, JSON.stringify(sent.data));
 
     const rows = await instance.sql.query<Record<string, unknown>>('SELECT * FROM webchat.messages');
-    assert.ok(!JSON.stringify(rows).includes('4417'), 'the database holds no plain text');
+    assert.ok(!JSON.stringify(rows).includes(secret), 'the database holds no plain text');
 
     const bobSync = await bob.sync(true);
     assert.ok(bobSync.changed);

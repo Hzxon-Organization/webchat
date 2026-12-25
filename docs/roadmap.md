@@ -616,20 +616,6 @@ near the screen. Cut a pull request's body and comments to a set length.
 Done when a doc of 100 such sections and a pull request of 50 such comments each show with no task
 longer than 200 ms.
 
-### K-181: A chat test fails when the clock's digits spell its secret
-
-Status: Idea. Found on 2026-12-25 in a full `npm test` run of #736, and reproduced on main at 4158d62b.
-
-Why: "messages are stored and relayed only as ciphertext" in `test/chat.test.ts` sends a text with
-the code 4417, then checks that `4417` is nowhere in the stored rows. The rows hold times in
-milliseconds, so a run at 1798144170 seconds finds it there. The tests after it need what it sets
-up, so 28 fail and none names the cause. One time in about 1,400 holds the digits, and a CI run that
-meets one sends its pull request out of the merge queue.
-
-Scope: that test. Search for a text no number can hold, such as the sentence itself.
-
-Done when `test/chat.test.ts` passes with the clock set to 1798144170000.
-
 ### K-183: The test of two clones at once saw the repository cloned twice
 
 Status: Idea. Found on 2026-12-25 in a full `npm test` on a laptop, while finishing K-136 (#730). Not
@@ -772,6 +758,20 @@ Scope: a setting for the files secret, and `deploy/setup.sh` moves both as it mo
 (D-284). `INVITE_CODE` exists already, and a new code locks nobody out.
 
 Done when `webchat.meta` holds neither after setup, and the test in `test/deploy.test.ts` shows it.
+
+### K-194: The file test fails when the clock's digits spell its secret
+
+Status: Idea. Found on 2026-12-25 while fixing K-181 (#750), and reproduced there with the clock
+started at 1798177307000.
+
+Why: "a file reaches the store only as ciphertext, and only members get its address (R-005)" in
+`test/chat.test.ts` uploads a report whose answer is 7731, then checks that `7731` is nowhere in the
+stored files and their rows. A row holds its time in milliseconds, so the test fails at
+1798177310000 although nothing leaked, about one time in 1,400. No other test fails with it.
+
+Scope: that test. Search for words of the report, as K-181 does for a message.
+
+Done when that test passes with the clock at 1798177310000.
 
 ## Open questions
 
