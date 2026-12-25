@@ -228,6 +228,10 @@ function withFlags(s: State, field: 'keyWarnings' | 'verified', ids: Set<number>
   return unchanged ? s : { ...s, [field]: Object.fromEntries([...ids].map((id) => [id, true as const])) };
 }
 
+type KeyMarks = Record<'keyWarnings' | 'verified', Set<number>>;
+
+const withMarks = (s: State, { keyWarnings, verified }: KeyMarks) => withFlags(withFlags(s, 'keyWarnings', keyWarnings), 'verified', verified);
+
 export const actions = {
   reset: () => store.set(() => initialState),
 
@@ -258,6 +262,7 @@ export const actions = {
     messages: ChatMessage[],
     docs: ChatDoc[],
     since: number,
+    marks: KeyMarks,
   ) => {
     if (since !== localEdits) return false;
     store.set((s) => {
@@ -265,7 +270,7 @@ export const actions = {
       const pending = settled.length ? { ...s.pending } : s.pending;
       for (const clientId of settled) delete pending[clientId];
       const listed = new Set(conversations.map((c) => c.id));
-      const current = withoutChats(s, new Set(Object.keys(s.conversations).map(Number).filter((id) => !listed.has(id))));
+      const current = withMarks(withoutChats(s, new Set(Object.keys(s.conversations).map(Number).filter((id) => !listed.has(id)))), marks);
       return {
         ...current,
         ...withEvents(current, messages),
@@ -406,8 +411,7 @@ export const actions = {
   setBark: (bark: BarkDTO) => store.set((s) => ({ ...s, bark })),
   setFiles: (files: boolean) => store.set((s) => ({ ...s, files })),
 
-  setKeyWarnings: (ids: Set<number>) => store.set((s) => withFlags(s, 'keyWarnings', ids)),
-  setVerified: (ids: Set<number>) => store.set((s) => withFlags(s, 'verified', ids)),
+  setKeyMarks: (marks: KeyMarks) => editChats((s) => withMarks(s, marks)),
 
   setActive: (activeId: number | null) => store.set((s) => (activeId === null ? { ...s, activeId } : show(s, { activeId }))),
 

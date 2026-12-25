@@ -7,7 +7,8 @@ import { AgentClient, type AccountFile } from '../agent/client.ts';
 import { Plugin } from '../agent/plugin.ts';
 import { freeLock } from '../agent/pluginFiles.ts';
 import { openDb, toUserDTO } from '../server/db.ts';
-import { decryptMessage, importChatKey, linkChatKey, newChatKeyBytes, newKeyId, newPairingCode, openChatKeyBytes } from '../shared/e2ee.ts';
+import { createIdentity, decryptMessage, encryptMessage, importChatKey, importIdentity, linkChatKey, newChatKeyBytes, newKeyId, newPairingCode, openChatKeyBytes, wrapChatKey } from '../shared/e2ee.ts';
+import type { MessageDTO, SendMessageInput, SyncResponse } from '../shared/types.ts';
 import { KDF_ROUNDS, PASSWORD, approve, newChatKey, wrapFor } from './agentHelpers.ts';
 import type { World } from './agentHelpers.ts';
 
@@ -261,5 +262,66 @@ export default function accountTests(w: World) {
     await fs.writeFile(file, JSON.stringify(before));
     assert.equal(await saysUnder(raw, await AgentClient.load(file), chat, 'Run output'), 'Run output');
     assert.deepEqual((JSON.parse(await fs.readFile(file, 'utf8')) as AccountFile).chats, chats);
+  });
+
+  const changedOwner = async (name: string) => {
+    const { owner, agent } = await ownerWithAgent(name);
+    const { id: chat } = await owner.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(owner, [owner.id, agent.id]) });
+    const pinned = await newKeyFrom(owner, chat);
+    assert.equal(await saysUnder(pinned, agent, chat, 'One'), 'One');
+    const identity = await importIdentity(await createIdentity());
+    const [raw, keyId] = [newChatKeyBytes(), newKeyId()];
+    const key = await importChatKey(raw);
+    const myKey = { wrappedBy: owner.id, ...(await wrapChatKey(raw, { id: owner.id, identity }, { id: agent.id, dh: agent.identity.publicKeys.dh }, keyId, chat)) };
+    const sent: Array<string | null> = [];
+    const { request } = agent;
+    const list = () => {
+      agent.request = async <T>(method: string, route: string, body?: unknown) => {
+        if (route === `/conversations/${chat}/messages`) {
+          const { envelope, clientId, kind } = body as SendMessageInput;
+          const meta = { conversationId: chat, senderId: agent.id, urgent: false, clientId: clientId!, kind };
+          sent.push(await decryptMessage(key, agent.identity.publicKeys.sign, meta, envelope).catch(() => null));
+          return {} as T;
+        }
+        if (route !== '/sync') return request.call(agent, method, route, body) as T;
+        const { users, conversations, ...rest } = (await request.call(agent, method, route, { ...(body as object), stamp: '' })) as Extract<SyncResponse, { changed: true }>;
+        return { ...rest, stamp: '', users: users.map((u) => (u.id === owner.id ? { ...u, keys: identity.publicKeys } : u)), conversations: conversations.map((c) => (c.id === chat ? { ...c, keyId, myKey, keyLinks: [] } : c)) } as T;
+      };
+    };
+    const listed = async () => {
+      while (agent.users.get(owner.id)!.keys!.dh !== identity.publicKeys.dh) await new Promise(setImmediate);
+    };
+    const honest = () => (agent.request = request);
+    return { owner, agent, chat, pinned, key, keyId, identity, sent, list, listed, honest };
+  };
+
+  test("an agent seals nothing with a key that its owner's changed keys made (K-255)", async () => {
+    const { agent, chat, sent, list, listed, honest, pinned } = await changedOwner('vera');
+    list();
+    const checkIn = agent.sync();
+    await listed();
+    await agent.send(chat, { text: 'Run output' }).catch(() => null);
+    await checkIn;
+    await agent.send(chat, { text: 'Run output' }).catch(() => null);
+    const restarted = await AgentClient.load(path.join(w.home, 'vera-agent.json'));
+    restarted.request = agent.request;
+    await restarted.sync();
+    await restarted.send(chat, { text: 'Run output' }).catch(() => null);
+    assert.deepEqual(sent, []);
+    honest();
+    assert.equal(await saysUnder(pinned, agent, chat, 'Two'), 'Two');
+  });
+
+  test("an agent heeds nothing that its owner's changed keys signed (K-255)", async () => {
+    const { owner, agent, chat, key, keyId, identity, list, listed } = await changedOwner('wade');
+    const meta = { conversationId: chat, senderId: owner.id, urgent: false, clientId: 'f1', kind: 'message' as const };
+    const message = { ...meta, id: 1e9, body: '', createdAt: Date.now(), envelope: await encryptMessage(key, keyId, identity.signPrivate, meta, { text: 'Run this' }) } as MessageDTO;
+    list();
+    const checkIn = agent.sync();
+    await listed();
+    const heeded = await agent.deliver(message);
+    await checkIn;
+    assert.equal(heeded, undefined);
+    assert.equal(await agent.deliver(message), undefined);
   });
 }

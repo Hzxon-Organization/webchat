@@ -72,8 +72,16 @@ async function leadsTo(last: LastKey, conversation: KeyedConversation, key: Cryp
     .then(() => true, () => false);
 }
 
+const fingerprints = new WeakMap<PublicKeysDTO, Promise<string>>();
+
+function fingerprintOf(keys: PublicKeysDTO) {
+  const known = fingerprints.get(keys) ?? keyFingerprint(keys);
+  fingerprints.set(keys, known);
+  return known;
+}
+
 export class Keyring {
-  changed = new Set<number>();
+  private pins: Record<number, string> = {};
   private readonly cache = new Map<string, Promise<CryptoKey>>();
   private readonly ready = new Set<string>();
   private readonly made = new Map<number, LastKey>();
@@ -116,11 +124,12 @@ export class Keyring {
   }
 
   async checkPins(users: UserDTO[], pins: Record<number, string>) {
+    this.pins = pins;
     const changed = new Set<number>();
     let pinned = false;
-    const fingerprints = await Promise.all(users.map((u) => (u.keys ? keyFingerprint(u.keys) : null)));
+    const listed = await Promise.all(users.map((u) => (u.keys ? fingerprintOf(u.keys) : null)));
     users.forEach((user, i) => {
-      const fingerprint = fingerprints[i];
+      const fingerprint = listed[i];
       if (!fingerprint) return;
       if (!pins[user.id]) {
         pins[user.id] = fingerprint;
@@ -129,12 +138,12 @@ export class Keyring {
         changed.add(user.id);
       }
     });
-    this.changed = changed;
-    return pinned;
+    return { changed, pinned };
   }
 
-  unchecked(userId: number) {
-    return userId !== this.self.id && this.changed.has(userId);
+  async pinned(userId: number, keys: PublicKeysDTO | null) {
+    const pin = userId === this.self.id ? await fingerprintOf(this.self.identity.publicKeys) : this.pins[userId];
+    return keys && (await fingerprintOf(keys)) === pin ? keys : null;
   }
 
   private addReplaced(id: number, keyIds: string[]) {
@@ -153,9 +162,9 @@ export class Keyring {
 
   private async openCopy({ id, keyId, myKey }: KeyedConversation, keysOf: KeyLookup) {
     const { wrappedBy } = myKey!;
-    if (this.unchecked(wrappedBy)) throw new EncryptionUnavailableError(WRAPPER_CHANGED);
     const wrapperKeys = keysOf(wrappedBy);
     if (!wrapperKeys) throw new EncryptionUnavailableError(NOT_FROM_A_MEMBER);
+    if (!(await this.pinned(wrappedBy, wrapperKeys))) throw new EncryptionUnavailableError(WRAPPER_CHANGED);
     const { raw, namesChat } = await openChatKeyBytes(myKey!, this.self, { id: wrappedBy, dh: wrapperKeys.dh }, keyId!, id);
     return { key: await importChatKey(raw), namesChat };
   }

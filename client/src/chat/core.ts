@@ -164,14 +164,18 @@ function onAnswer() {
   actions.setConnected(true);
 }
 
-export async function checkKeys(users: UserDTO[]) {
-  actions.setKeyWarnings(await keyring.checkKeys(users));
-  actions.setVerified(await keyring.verifiedOf(users));
+const marksOf = async (users: UserDTO[]) => ({ keyWarnings: await keyring.checkKeys(users), verified: await keyring.verifiedOf(users) });
+
+export async function checkKeys(): Promise<void> {
+  const { users } = store.get();
+  const marks = await marksOf(Object.values(users));
+  if (store.get().users !== users) return checkKeys();
+  actions.setKeyMarks(marks);
 }
 
 async function applyChanges(result: Extract<SyncResponse, { changed: true }>, since: number): Promise<boolean> {
   const keysOf = lookupFrom(result.users);
-  await checkKeys(result.users);
+  const marks = await marksOf(result.users);
   const conversations = await openConversations(result.conversations, keysOf, result.projects);
   const byId = new Map(conversations.map((c) => [c.id, c]));
   const messages = await Promise.all(
@@ -181,7 +185,7 @@ async function applyChanges(result: Extract<SyncResponse, { changed: true }>, si
   if (!running) return false;
 
   const before = store.get();
-  if (!actions.applySync(result.users, result.projects, conversations, messages, docs, since)) return false;
+  if (!actions.applySync(result.users, result.projects, conversations, messages, docs, since, marks)) return false;
   unsavedStart = { users: result.users, projects: result.projects, conversations: result.conversations, docs: result.docs };
   saveTimer ??= setTimeout(saveStart, SAVE_EVERY_MS);
   for (const c of conversations) {
@@ -270,13 +274,14 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
 
   meId = data.me.id;
   const keysOf = lookupFrom(data.users);
-  await checkKeys(data.users);
+  const marks = await marksOf(data.users);
   const conversations = await openConversations(data.conversations, keysOf, data.projects);
   const docs = await openDocs(data.docs, conversations, keysOf);
   const docsSeen = (await keystore.getDocsSeen().catch(() => undefined)) ?? {};
   if (run !== generation) return { status: 'stale' };
 
   actions.bootstrap({ me: data.me, users: data.users, projects: data.projects, conversations, docs, docsSeen });
+  actions.setKeyMarks(marks);
   const left = handedOver(kept, data.me.id);
   kept = undefined;
   cursor = left?.cursor ?? 0;
@@ -716,8 +721,6 @@ export async function adoptConversation(dto: ConversationDTO, created?: { id: nu
   return dto.id;
 }
 
-export const warnedIds = () => new Set(Object.keys(store.get().keyWarnings).map(Number));
-
 export function keyRecipient(id: number) {
   const user = store.get().users[id];
   return id === meId
@@ -728,7 +731,7 @@ export function keyRecipient(id: number) {
 export async function firstChatKey(members: Array<{ id: number; name: string; keys: PublicKeysDTO | null }>, chat: Pick<ConversationDTO, 'type' | 'projectId'>) {
   const { id } = await api.reserveConversationId();
   const refused = (await keyring.knows(id)) || !(await keyring.isAsFirstSeen({ id, ...chat, members: members.map((m) => ({ userId: m.id })) }));
-  const { input, key } = await keyring.createChatKey({ id, refused }, members, warnedIds());
+  const { input, key } = await keyring.createChatKey({ id, refused }, members);
   await keyring.remember(id, input.keyId, key);
   return { ...input, conversationId: id };
 }
@@ -775,10 +778,10 @@ function replaceChatKey(conversationId: number, byHand = false): Promise<void> {
       const members = conversation.members.map((m) => keyRecipient(m.userId));
       try {
         if (keyId) {
-          const { input, key } = await keyring.rotateChatKey(conversation, currentLookup(), members, warnedIds());
+          const { input, key } = await keyring.rotateChatKey(conversation, currentLookup(), members);
           await adoptConversation(await api.replaceChatKey(conversationId, input), { id: conversationId, keyId: input.keyId, key });
         } else {
-          const { input, key } = await keyring.createChatKey(conversation, members, warnedIds());
+          const { input, key } = await keyring.createChatKey(conversation, members);
           await adoptConversation(await api.setChatKey(conversationId, input), { id: conversationId, keyId: input.keyId, key });
         }
       } catch (error) {

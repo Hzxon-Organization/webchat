@@ -129,12 +129,13 @@ const openedFrom = (content: MessageContent): Opened => ({
   security: 'encrypted',
 });
 
-function checkRecipients(members: Array<{ id: number; name: string; keys: PublicKeysDTO | null }>, changed: Set<number>) {
+async function checkRecipients(members: Array<{ id: number; name: string; keys: PublicKeysDTO | null }>) {
   const missing = members.filter((m) => !m.keys).map((m) => m.name);
   if (missing.length) {
     throw new EncryptionUnavailableError(`${missing.join(', ')} must sign in again to turn on encryption.`);
   }
-  const suspicious = members.filter((m) => !Number.isInteger(m.id) || changed.has(m.id)).map((m) => m.name);
+  const pinned = await Promise.all(members.map((m) => keys!.pinned(m.id, m.keys)));
+  const suspicious = members.filter((m, i) => !Number.isInteger(m.id) || !pinned[i]).map((m) => m.name);
   if (suspicious.length) {
     throw new EncryptionUnavailableError(`Check ${suspicious.join(', ')}'s security code first.`);
   }
@@ -182,11 +183,11 @@ export const keyring = {
   async checkKeys(users: UserDTO[]): Promise<Set<number>> {
     const ring = keys!;
     pins ??= (await keystore.getPins()) ?? {};
-    const pinned = await ring.checkPins(users, pins);
+    const { changed, pinned } = await ring.checkPins(users, pins);
     const directory: Record<number, PublicKeysDTO> = { [ring.self.id]: ring.self.identity.publicKeys };
-    for (const user of users) if (user.keys && !ring.changed.has(user.id)) directory[user.id] = user.keys;
+    for (const user of users) if (await ring.pinned(user.id, user.keys)) directory[user.id] = user.keys!;
     await Promise.all([keystore.setDirectory(directory), pinned ? keystore.setPins(pins) : undefined]).catch(() => undefined);
-    return ring.changed;
+    return changed;
   },
 
   async trust(user: UserDTO) {
@@ -235,9 +236,9 @@ export const keyring = {
 
   keyFor: (conversation: KeyedConversation, keyId: string, keysOf: KeyLookup) => keys?.keyFor(conversation, keyId, keysOf) ?? null,
 
-  async createChatKey({ id: conversationId, refused }: Pick<KeyedConversation, 'id' | 'refused'>, members: Array<{ id: number; name: string; keys: PublicKeysDTO | null }>, changed: Set<number>) {
+  async createChatKey({ id: conversationId, refused }: Pick<KeyedConversation, 'id' | 'refused'>, members: Array<{ id: number; name: string; keys: PublicKeysDTO | null }>) {
     if (refused) throw new EncryptionUnavailableError(MEMBERS_CHANGED);
-    checkRecipients(members, changed);
+    await checkRecipients(members);
     const raw = newChatKeyBytes();
     const keyId = newKeyId();
     const wrappedKeys = await Promise.all(
@@ -251,10 +252,9 @@ export const keyring = {
     conversation: KeyedConversation,
     keysOf: KeyLookup,
     recipients: Array<{ id: number; name: string; keys: PublicKeysDTO | null }>,
-    changed: Set<number>,
   ): Promise<WrappedKeyInput[]> {
     if (conversation.refused) throw new EncryptionUnavailableError(MEMBERS_CHANGED);
-    checkRecipients(recipients, changed);
+    await checkRecipients(recipients);
     const { id, keyId, myKey } = conversation;
     if (!(await keys!.sealingKey(conversation, keysOf))) {
       throw new EncryptionUnavailableError('This device cannot open one of the channel keys. Reload the page.');
@@ -267,13 +267,12 @@ export const keyring = {
     conversation: Pick<KeyedConversation, 'id' | 'keyId' | 'myKey' | 'refused'>,
     keysOf: KeyLookup,
     members: Array<{ id: number; name: string; keys: PublicKeysDTO | null }>,
-    changed: Set<number>,
   ): Promise<{ input: RotatedKeyInput; key: CryptoKey }> {
     const { id, keyId, myKey } = conversation;
     const wrapperKeys = myKey ? keysOf(myKey.wrappedBy) : null;
     if (!keyId || !myKey || !wrapperKeys) throw new EncryptionUnavailableError('This device cannot open the chat key. Reload the page.');
     const { raw: previous } = await openChatKeyBytes(myKey, keys!.self, { id: myKey.wrappedBy, dh: wrapperKeys.dh }, keyId, id);
-    const { input, key } = await keyring.createChatKey(conversation, members, changed);
+    const { input, key } = await keyring.createChatKey(conversation, members);
     const link = await linkChatKey(key, input.keyId, id, previous, keyId);
     return { input: { ...input, link: { previousKeyId: keyId, ...link } }, key };
   },
@@ -349,7 +348,7 @@ export const keyring = {
 
 async function signedWith(conversation: ChatConversation | ConversationDTO, keyId: string, signerId: number, keysOf: KeyLookup) {
   const key = await keyring.keyFor(conversation, keyId, keysOf);
-  const signerKeys = keys?.unchecked(signerId) ? null : keysOf(signerId);
+  const signerKeys = await keys!.pinned(signerId, keysOf(signerId));
   if (!key || !signerKeys) throw new Error('Missing keys.');
   return { key, signKey: signerKeys.sign };
 }
