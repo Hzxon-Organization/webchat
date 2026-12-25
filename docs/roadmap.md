@@ -200,25 +200,6 @@ Chrome and Safari first: the page is the same in a browser.
 
 Done when the list of chats draws at most 6 pairs, or the owner decides the type stays.
 
-### K-159: The merge box says every check passed beside one that failed
-
-Status: Idea. Found on 2026-12-13 while trying R-112 in a browser (#587).
-
-Why: when a repository requires no checks, GitHub merges a pull request whose checks failed or
-still run, and calls its state `UNSTABLE`. `MERGEABLE_STATES` in `server/github.ts` counts that
-state as mergeable, so the merge box in `PullDetails.tsx` says "Every check and review GitHub
-requires has passed." Right below it, the same pane lists the failed check in red. The line is
-true, since GitHub requires none, but it reads as a contradiction, and someone may merge thinking
-the checks passed. Most repositories on a personal account require no checks.
-
-Scope: the merge box's line for a pull request that GitHub would merge while a check failed or
-still runs. The line says so, and that GitHub requires none of them. Merge stays offered, and
-GitHub's rules still decide.
-
-Done when a pull request with a failed check, in a repository that requires no checks, shows a line
-that says a check failed and GitHub would still merge it, and one whose checks all passed keeps
-today's line.
-
 ### K-161: A busy bot makes its agent's chat long, and the page loads all of it
 
 Status: Idea. Found on 2026-12-23 while building the Bots page (#670). Not measured.
@@ -516,6 +497,23 @@ Scope: `connectPostgres` and its message in `server/app.ts`.
 
 Done when a test shows that the server, with `PGSSLNEGOTIATION=direct` set, connects as D-279 says or
 stops with a message that names the variable.
+
+### K-293: Land merges a pull request whose failed check is past the first 50
+
+Status: Idea. Found on 2026-12-26 while fixing K-159 in #825.
+
+Why: `PULL_QUERY` in `server/github.ts` asks GitHub for the first 50 checks of a commit, and
+`server/land.ts` decides from that list. With a stand-in for GitHub, a pull request had 60 checks, of
+which GitHub required none, and number 58 had failed. Land merged it at its next look, though D-238
+says that failed checks take it out of the line. From the code, one that still runs past the 50 does
+not hold it either. The details list the same 50 and do not say that there are more. Large
+repositories have hundreds of checks on a commit.
+
+Scope: how Land reads the checks, and the list in `PullDetails.tsx`. `rollup` in the details already
+says how all of them stand.
+
+Done when a test shows that Land takes out a pull request whose 58th of 60 checks failed and waits
+for one whose 58th still runs, and the details say how many checks they leave out.
 
 ## Open questions
 

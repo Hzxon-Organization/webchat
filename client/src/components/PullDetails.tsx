@@ -244,7 +244,7 @@ const METHODS: Record<MergeMethod, string> = {
   rebase: 'Rebase and merge',
 };
 
-function MergeBox({ details, onDone }: { details: PullDetailsDTO; onDone: () => void }) {
+export function MergeBox({ details, onDone }: { details: PullDetailsDTO; onDone: () => void }) {
   const [method, setMethod] = useState(details.methods[0] ?? 'merge');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -260,7 +260,7 @@ function MergeBox({ details, onDone }: { details: PullDetailsDTO; onDone: () => 
       setBusy(false);
     }
   }
-  const stands = details.conflicts ? 'conflicts' : details.autoMergeBy !== null ? 'auto' : details.mergeable ? 'clear' : 'held';
+  const stands = details.conflicts ? 'conflicts' : details.autoMergeBy !== null ? 'auto' : details.mergeable ? (details.rollup ?? 'success') : 'held';
   const waits = stands === 'held' && details.autoMerge;
   const many = details.methods.length > 1;
   return (
@@ -294,7 +294,9 @@ function MergeBox({ details, onDone }: { details: PullDetailsDTO; onDone: () => 
               {
                 conflicts: 'It has conflicts. Resolve them on GitHub first.',
                 auto: `Auto-merge is on${details.autoMergeBy ? `, by ${details.autoMergeBy}` : ''}. GitHub merges it once its checks and reviews pass.`,
-                clear: 'Every check and review GitHub requires has passed.',
+                success: 'Every check and review GitHub requires has passed.',
+                failure: 'A check failed. GitHub does not require it and would still merge this.',
+                pending: 'A check still runs. GitHub does not require it and would still merge this.',
                 held: 'Checks or reviews still hold it. GitHub says which if you merge now.',
               }[stands]
             }
