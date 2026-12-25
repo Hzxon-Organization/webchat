@@ -878,18 +878,16 @@ function readBotCard(raw: unknown): BotCardDTO | undefined {
 function readBot(raw: unknown): BotDTO | undefined {
   const card = readBotCard(raw);
   const record = (raw ?? {}) as Record<string, unknown>;
-  const { tone, persona, team, channels, daily } = record;
+  const { tone, persona, daily } = record;
   const [voice, words] = [BOT_TONES.find((t) => t === tone), short(persona, LIMITS.botPersonaLength)];
-  if (!card || !voice || words === undefined || !Array.isArray(channels)) return;
+  if (!card || !voice || words === undefined) return;
   const harness = short(record.harness, LIMITS.harnessFieldLength);
   const { model, effort } = readControls(record);
-  const on = (['mention', 'watch', 'bots', 'teammates', 'free', 'asleep'] as const).filter((flag) => record[flag] === true);
+  const on = (['bots', 'asleep'] as const).filter((flag) => record[flag] === true);
   return {
     ...card,
     tone: voice,
     persona: words,
-    ...(isId(team) && { team }),
-    channels: channels.filter(isId).slice(0, LIMITS.botChannels),
     ...(typeof daily === 'string' && DAILY.test(daily) && { daily }),
     ...(harness && { harness }),
     ...(model && { model }),
@@ -898,8 +896,6 @@ function readBot(raw: unknown): BotDTO | undefined {
   };
 }
 
-const readCards = (raw: unknown) => (Array.isArray(raw) ? raw : []).slice(0, LIMITS.bots).flatMap((b) => readBotCard(b) ?? []);
-
 export function readBotNote(raw: Record<string, unknown> | undefined): BotNoteDTO | undefined {
   if (!raw) return;
   const { kind, sentAt } = raw;
@@ -907,7 +903,6 @@ export function readBotNote(raw: Record<string, unknown> | undefined): BotNoteDT
   const [bot, talk] = [isBotId(raw.bot) ? raw.bot : undefined, isBotId(raw.talk) ? raw.talk : undefined];
   const from = isId(raw.from) ? { from: raw.from } : {};
   const over = raw.over === true ? { over: true as const } : {};
-  const ask = short(raw.ask, 64);
   if (isId(sentAt)) {
     if (kind === 'save') {
       const saved = readBot(raw.bot);
@@ -915,9 +910,6 @@ export function readBotNote(raw: Record<string, unknown> | undefined): BotNoteDT
     }
     if ((kind === 'remove' || kind === 'say') && bot) return { kind, bot, sentAt };
     if ((kind === 'step' || kind === 'end') && talk) return { kind, talk, sentAt };
-    if (kind === 'settle' && ask && typeof raw.yes === 'boolean') return { kind, ask, yes: raw.yes, sentAt };
-    const by = readBotCard(raw.by);
-    if (kind === 'wire' && talk && title && by && isBotId(raw.to) && isId(raw.agent)) return { kind, talk, title, by, to: raw.to, agent: raw.agent, ...over, sentAt };
     return;
   }
   if (kind === 'saved') {
@@ -925,31 +917,16 @@ export function readBotNote(raw: Record<string, unknown> | undefined): BotNoteDT
     return saved && { kind, bot: saved };
   }
   if (kind === 'removed' && bot) return { kind, bot };
-  if (kind === 'friends' && Array.isArray(raw.bots)) {
-    const bots = raw.bots.slice(0, LIMITS.friendBots).flatMap((b: Record<string, unknown>) => {
-      const card = readBotCard(b);
-      return card && isId(b.agent) && isId(b.team) ? [{ ...card, agent: b.agent, team: b.team }] : [];
-    });
-    return { kind, bots, teammates: raw.teammates === true };
-  }
-  if (kind === 'said' && bot && name) {
+  if ((kind === 'said' || kind === 'ask') && bot && name) {
     const to = short(raw.to, 64);
-    return { kind, bot, name, ...from, ...(to && { to }), ...(raw.failed === true && { failed: true }) };
+    return { kind: 'said', bot, name, ...from, ...(to && { to }), ...(raw.failed === true && { failed: true }) };
   }
   if (kind === 'did' && bot) return { kind, bot, ...from };
-  if (kind === 'ask' && bot && name) {
-    const other = readBotCard(raw.other);
-    if (isId(raw.channel) === !!other) return;
-    return { kind, bot, name, ...from, ...(other ? { other } : { channel: raw.channel as number }) };
-  }
-  const outcome = (['done', 'declined', 'failed'] as const).find((o) => o === raw.outcome);
-  if (kind === 'settled' && ask && outcome) return { kind, ask, outcome };
   if (kind === 'line' && talk && title) {
-    const [a, b] = readCards(raw.pair);
+    const [a, b] = Array.isArray(raw.pair) ? raw.pair.slice(0, 2).map(readBotCard) : [];
     return a && b && { kind, talk, title, pair: [a, b], ...(isBotId(raw.by) && { by: raw.by }), ...from, ...over };
   }
   if (kind === 'post' && bot && name) return { kind, bot, name };
-  if (kind === 'team' && Array.isArray(raw.bots)) return { kind, bots: readCards(raw.bots) };
 }
 
 function readContent(value: unknown): MessageContent {

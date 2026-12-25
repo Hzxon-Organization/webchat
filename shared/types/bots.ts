@@ -13,23 +13,12 @@ export interface BotCardDTO {
 export interface BotDTO extends BotCardDTO {
   tone: (typeof BOT_TONES)[number];
   persona: string;
-  team?: number;
-  channels: number[];
   daily?: string;
   harness?: string;
   model?: string;
   effort?: string;
-  mention?: true;
-  watch?: true;
   bots?: true;
-  teammates?: true;
-  free?: true;
   asleep?: true;
-}
-
-export interface FriendBotDTO extends BotCardDTO {
-  agent: number;
-  team: number;
 }
 
 export type BotOrder = { sentAt: number } & BotCommand;
@@ -39,24 +28,13 @@ export type BotCommand =
   | { kind: 'remove'; bot: string }
   | { kind: 'say'; bot: string }
   | { kind: 'step'; talk: string }
-  | { kind: 'end'; talk: string }
-  | { kind: 'settle'; ask: string; yes: boolean };
+  | { kind: 'end'; talk: string };
 
 export type BotReport =
   | { kind: 'saved'; bot: BotDTO }
   | { kind: 'removed'; bot: string }
-  | { kind: 'friends'; bots: FriendBotDTO[]; teammates: boolean }
   | { kind: 'said'; bot: string; name: string; from?: number; to?: string; failed?: true }
   | { kind: 'did'; bot: string; from?: number }
-  | { kind: 'ask'; bot: string; name: string; from?: number; channel?: number; other?: BotCardDTO }
-  | { kind: 'settled'; ask: string; outcome: 'done' | 'declined' | 'failed' }
   | { kind: 'line'; talk: string; title: string; pair: [BotCardDTO, BotCardDTO]; by?: string; from?: number; over?: true };
 
-export type BotTeamNote =
-  | { kind: 'post'; bot: string; name: string }
-  | { kind: 'team'; bots: BotCardDTO[] }
-  | { kind: 'wire'; talk: string; title: string; by: BotCardDTO; to: string; agent: number; over?: true; sentAt: number };
-
-export type BotNoteDTO = BotOrder | BotReport | BotTeamNote;
-
-export const mentions = (text: string, name: string) => new RegExp(`(^|[^\\w@])@${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\w)`, 'i').test(text);
+export type BotNoteDTO = BotOrder | BotReport | { kind: 'post'; bot: string; name: string };

@@ -1,43 +1,18 @@
 import { useMemo } from 'react';
-import { ASK_WAIT_MS, runsBots, type BotCardDTO, type BotDTO, type BotReport, type FriendBotDTO } from '../../shared/types';
+import { runsBots, type BotCardDTO, type BotDTO } from '../../shared/types';
 import { agentOf, ownAgents, useAgentChats } from './agents';
 import type { HarnessChoice } from './components/HarnessPicker';
 import type { ChatConversation, ChatMessage } from './e2ee/keyring';
 import { useAppState, type State } from './store';
 
-export const TEAM_HARNESS_REASON = 'Only a talk-only coding agent can join a team';
-
-export const hasTalkHarness = (list: HarnessChoice[] | undefined) => !!list?.some((h) => !h.reason && h.knobs?.includes('talk'));
-
-export function botHarnesses(list: HarnessChoice[] | undefined, inTeam: boolean): HarnessChoice[] | undefined {
-  return list?.map((h) => (inTeam && !h.reason && !h.knobs?.includes('talk') ? { ...h, reason: TEAM_HARNESS_REASON } : h));
-}
-
 type Offer = (list: HarnessChoice[] | undefined, harness: string | undefined, model?: string, effort?: string) => { model?: string; effort?: string };
 
-export function botPick(list: HarnessChoice[] | undefined, form: Pick<BotDTO, 'team' | 'harness' | 'model' | 'effort'>, offer: Offer) {
-  const choices = botHarnesses(list, form.team !== undefined);
-  const usable = choices?.filter((h) => !h.reason) ?? [];
-  const hasTalk = hasTalkHarness(list);
-  if (!choices) {
-    return { choices, harness: form.harness, model: form.model, effort: form.effort, hasTalk, canRun: true };
-  }
-  const kept = form.harness && usable.some((h) => h.name === form.harness);
-  const harness = kept ? form.harness : (usable[0]?.name ?? form.harness ?? choices[0]?.name);
-  const { model, effort } = harness ? (harness === form.harness ? offer(choices, harness, form.model, form.effort) : offer(choices, harness)) : { model: undefined, effort: undefined };
-  return { choices, harness, model, effort, hasTalk, canRun: usable.length > 0 };
-}
-
-export function botCanTalk(bot: Pick<BotDTO, 'harness'>, list: HarnessChoice[] | undefined) {
-  if (!list) return true;
-  if (bot.harness) return !!list.find((h) => h.name === bot.harness)?.knobs?.includes('talk');
-  return hasTalkHarness(list);
-}
-
-export function canBotPeer(a: Pick<BotDTO, 'team' | 'harness'>, b: Pick<BotDTO, 'team' | 'harness'>, listA: HarnessChoice[] | undefined, listB: HarnessChoice[] | undefined = listA) {
-  if (a.team !== undefined && !botCanTalk(b, listB)) return false;
-  if (b.team !== undefined && !botCanTalk(a, listA)) return false;
-  return true;
+export function botPick(list: HarnessChoice[] | undefined, form: Pick<BotDTO, 'harness' | 'model' | 'effort'>, offer: Offer) {
+  if (!list) return { harness: form.harness, model: form.model, effort: form.effort, canRun: true };
+  const usable = list.filter((h) => !h.reason);
+  const harness = usable.some((h) => h.name === form.harness) ? form.harness : (usable[0]?.name ?? form.harness ?? list[0]?.name);
+  const { model, effort } = harness ? (harness === form.harness ? offer(list, harness, form.model, form.effort) : offer(list, harness)) : { model: undefined, effort: undefined };
+  return { harness, model, effort, canRun: usable.length > 0 };
 }
 
 const ORDER_MS = 10 * 60_000;
@@ -49,12 +24,6 @@ export interface Bot extends BotDTO {
   messages: ChatMessage[];
   busySince?: number;
   unread: number;
-}
-
-export interface Ask {
-  message: ChatMessage;
-  note: Extract<BotReport, { kind: 'ask' }>;
-  state: 'open' | 'sent' | 'late' | 'done' | 'declined' | 'failed';
 }
 
 export interface Talk {
@@ -71,10 +40,7 @@ export interface Talk {
 
 export interface Fold {
   bots: Bot[];
-  asks: Ask[];
   talks: Talk[];
-  friends: FriendBotDTO[];
-  open: number[];
   work: Array<{ bot: string; from: number; to: number }>;
   deeds: Array<{ message: ChatMessage; bot: string; text: string; talk?: string }>;
   unsent: ChatMessage[];
@@ -83,10 +49,9 @@ export interface Fold {
 export function foldBots(messages: ChatMessage[], meId: number, agent: number, pending: State['pending'] = {}, now = Date.now()): Fold {
   const bots = new Map<string, Omit<Bot, 'messages' | 'unread'>>();
   const chats = new Map<string, ChatMessage[]>();
-  const asks = new Map<string, Ask>();
   const talks = new Map<string, Talk>();
   const asked = new Map<string, { bot: string; at: number }>();
-  const fold: Fold = { bots: [], asks: [], talks: [], friends: [], open: [], work: [], deeds: [], unsent: [] };
+  const fold: Fold = { bots: [], talks: [], work: [], deeds: [], unsent: [] };
   const put = (bot: string, m: ChatMessage) => void (chats.get(bot)?.push(m) ?? chats.set(bot, [m]));
   for (const m of messages) {
     const note = m.bot;
@@ -110,16 +75,7 @@ export function foldBots(messages: ChatMessage[], meId: number, agent: number, p
       if (note.to) asked.delete(note.to);
       else fold.deeds.push({ message: m, bot: note.bot, text: `wrote to you: ${m.text}` });
     } else if (note.kind === 'did') fold.deeds.push({ message: m, bot: note.bot, text: m.text });
-    else if (note.kind === 'ask' && m.clientId) {
-      put(note.bot, m);
-      asks.set(m.clientId, { message: m, note, state: now - m.createdAt > ASK_WAIT_MS ? 'late' : 'open' });
-    } else if (note.kind === 'settle') {
-      const ask = asks.get(note.ask);
-      if (ask?.state === 'open' && fresh) ask.state = 'sent';
-    } else if (note.kind === 'settled') {
-      const ask = asks.get(note.ask);
-      if (ask) ask.state = note.outcome;
-    } else if (note.kind === 'line') {
+    else if (note.kind === 'line') {
       let talk = talks.get(note.talk);
       if (!talk) {
         talk = { id: note.talk, title: note.title, pair: note.pair, agent, lines: [], start: m.createdAt, last: m.createdAt };
@@ -134,9 +90,6 @@ export function foldBots(messages: ChatMessage[], meId: number, agent: number, p
     else if (note.kind === 'end') {
       const talk = talks.get(note.talk);
       if (talk && fresh) talk.ending = true;
-    } else if (note.kind === 'friends') {
-      fold.friends = note.bots;
-      fold.open = note.teammates ? [agent] : [];
     }
   }
   for (const [id, bot] of bots) {
@@ -144,7 +97,6 @@ export function foldBots(messages: ChatMessage[], meId: number, agent: number, p
     const waits = [...asked.values()].filter((a) => a.bot === id).map((a) => a.at);
     fold.bots.push({ ...bot, messages: chats.get(id) ?? [], unread: 0, ...(waits.length && { busySince: Math.min(...waits) }) });
   }
-  fold.asks = [...asks.values()].filter((ask) => bots.has(ask.note.bot));
   fold.talks = [...talks.values()].sort((a, b) => b.last - a.last);
   return fold;
 }
@@ -178,10 +130,7 @@ export function useBots(now = 0) {
       agents: ownAgents(users, me?.id).filter((a) => runsBots(a.protocol)),
       loading: chats.some((c) => !complete[c.id]),
       bots: join('bots'),
-      asks: join('asks'),
       talks: join('talks').sort((a, b) => b.last - a.last),
-      friends: join('friends'),
-      open: join('open'),
       work: join('work'),
       deeds: join('deeds'),
       unsent: join('unsent'),
@@ -190,5 +139,3 @@ export function useBots(now = 0) {
 }
 
 export type Bots = ReturnType<typeof useBots>;
-
-export const waiting = (bots: Pick<Bots, 'asks'>) => bots.asks.filter((ask) => ask.state === 'open');

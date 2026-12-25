@@ -101,11 +101,6 @@
     text-align: center;
   }
 
-  .done {
-    color: var(--ok);
-    font-weight: 500;
-  }
-
   .actions {
     display: flex;
     flex-wrap: wrap;
@@ -161,37 +156,6 @@
 
   .home section {
     min-width: 0;
-  }
-
-  .wait {
-    display: flex;
-    gap: 12px;
-    padding: 14px 0;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .ask {
-    flex: 1;
-    min-width: 0;
-    display: grid;
-    justify-items: start;
-    gap: 8px;
-  }
-
-  .ask blockquote {
-    justify-self: stretch;
-    margin: 0;
-    padding: 8px 12px;
-    border-radius: var(--radius-lg);
-    background: var(--bubble-in);
-  }
-
-  .bubble .ask blockquote {
-    background: var(--chat-bg);
-  }
-
-  .bubble .ask {
-    padding: 2px 0 4px;
   }
 
   .lanes {
@@ -296,8 +260,7 @@
     -webkit-line-clamp: 2;
   }
 
-  .deed strong,
-  .ask strong {
+  .deed strong {
     font-weight: 600;
   }
 
@@ -352,13 +315,11 @@
     font-weight: 600;
   }
 
-  .bubble :global(.markdown),
-  .ask :global(.markdown) {
+  .bubble :global(.markdown) {
     line-height: inherit;
   }
 
-  .bubble :global(.markdown) > :last-child,
-  .ask :global(.markdown) > :last-child {
+  .bubble :global(.markdown) > :last-child {
     margin-bottom: 0;
   }
 
@@ -468,11 +429,6 @@
 
   .profile li svg {
     flex: none;
-  }
-
-  .profile small {
-    color: var(--muted);
-    font-size: 0.8125rem;
   }
 
   .controls {
