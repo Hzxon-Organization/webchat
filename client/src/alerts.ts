@@ -23,14 +23,28 @@ function notifySound() {
   for (const listener of soundListeners) listener();
 }
 
-// Browsers keep audio locked until the user interacts with the page once.
+let started = false;
+let rest: ReturnType<typeof setTimeout> | undefined;
+
+function wake(ctx: AudioContext) {
+  started = false;
+  clearTimeout(rest);
+  void ctx.resume().then(() => {
+    started = true;
+    clearTimeout(rest);
+    rest = setTimeout(() => void ctx.suspend(), 5000);
+  });
+}
+
+// Browsers keep audio locked until the user interacts with the page once, and a touch counts only
+// when the finger lifts. In WebKit, a call or another app can interrupt it, and a `resume()` may
+// then never settle.
 function unlock() {
   const ctx = audio();
-  if (ctx && ctx.state !== 'running') void ctx.resume();
+  if (ctx && (!started || ctx.state === 'interrupted')) wake(ctx);
 }
-let rest: ReturnType<typeof setTimeout> | undefined;
 if (!desktopApp) {
-  for (const event of ['pointerdown', 'keydown', 'touchstart'] as const) {
+  for (const event of ['pointerdown', 'keydown', 'touchend'] as const) {
     window.addEventListener(event, unlock, { capture: true });
   }
 }
@@ -38,13 +52,7 @@ if (!desktopApp) {
 function tone(frequency: number, start: number, duration: number, volume: number) {
   const ctx = audio();
   if (!ctx) return;
-  if (desktopApp) {
-    clearTimeout(rest);
-    void ctx.resume().then(() => {
-      clearTimeout(rest);
-      rest = setTimeout(() => void ctx.suspend(), 5000);
-    });
-  }
+  wake(ctx);
   const oscillator = ctx.createOscillator();
   const gain = ctx.createGain();
   oscillator.type = 'sine';
