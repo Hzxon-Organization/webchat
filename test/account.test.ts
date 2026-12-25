@@ -18,6 +18,8 @@ const realFetch = globalThis.fetch;
 let base: string;
 
 Object.assign(globalThis, {
+  // PGlite reads the page's address as soon as there is a window.
+  location: { pathname: '/' },
   indexedDB: {
     open() {
       const transaction = () => {
