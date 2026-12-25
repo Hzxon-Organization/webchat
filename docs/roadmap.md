@@ -694,13 +694,13 @@ Scope: that limit. It must still fail for the slow patterns that K-136 removed.
 Done when the test passes 200 times in a row while the rest of the suite runs beside it, and still fails
 on the code before #730.
 
-### K-223: Three other TLS parameters in `DATABASE_URL` still replace the TLS choice
+### K-223: Four other TLS parameters in `DATABASE_URL` still replace the TLS choice
 
 Status: Idea. Found on 2026-12-25 while fixing K-176 in #791, on a local Postgres that has TLS on.
 
-Why: node-postgres builds its own TLS settings when the query holds `sslrootcert`, `sslcert` or
-`sslnegotiation=direct`, and drops what `connectPostgres` in `server/sql.ts` chose. The connection only
-gets stricter, but the log and the settings no longer hold:
+Why: node-postgres builds its own TLS settings when the query holds `sslrootcert`, `sslcert`, `sslkey`
+or `sslnegotiation=direct`, and drops what `connectPostgres` in `server/sql.ts` chose. It still checks
+the certificate and the host name, but the log and the settings no longer hold:
 
 - `?sslrootcert=<file>` checks the certificate and `?sslnegotiation=direct` asks for one that a public
   CA signed, while the log says that nothing is verified.
@@ -708,10 +708,10 @@ gets stricter, but the log and the settings no longer hold:
 - `?sslmode=verify-full&sslnegotiation=direct` ignores `DATABASE_CA_CERT`, so it refuses a server that
   `?sslmode=verify-full` accepts, with `DEPTH_ZERO_SELF_SIGNED_CERT`.
 
-Scope: `connectPostgres`. Honor the three, or refuse them at the start with a message that names
+Scope: `connectPostgres`. Honor the four, or refuse them at the start with a message that names
 `sslmode` and `DATABASE_CA_CERT`.
 
-Done when a test shows that none of the three makes the log wrong or drops `DATABASE_CA_CERT`.
+Done when a test shows that none of the four makes the log wrong or drops `DATABASE_CA_CERT`.
 
 ## Open questions
 

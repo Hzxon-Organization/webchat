@@ -117,9 +117,9 @@ for (const ssl of ['no-verify', '0']) {
   });
 }
 
-test('ssl without sslmode means what it means to node-postgres', async (t) => {
+test('ssl without sslmode checks the certificate, unless it is no-verify or 0', async (t) => {
   const connect = await tlsPostgres(t);
-  for (const ssl of ['true', '1']) {
+  for (const ssl of ['true', '1', 'TRUE', 'verify-full']) {
     assert.deepEqual(await connect('0.0.0.0', `?ssl=${ssl}`), { saw: [], error: 'DEPTH_ZERO_SELF_SIGNED_CERT' });
     assert.deepEqual(await connect('0.0.0.0', `?ssl=${ssl}`, cert), { saw: ['TLS chat'], error: undefined });
   }

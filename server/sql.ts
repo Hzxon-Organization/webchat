@@ -19,12 +19,13 @@ export interface PostgresOptions {
   caCert?: string;
 }
 
-// The values of `ssl` that node-postgres knows, as the sslmode each one stands for.
-const SSLMODES: Record<string, string> = { true: 'verify-full', 1: 'verify-full', 0: 'disable', 'no-verify': 'require' };
+// The values of `ssl` that check no certificate in node-postgres, as the sslmode each one stands for.
+const UNCHECKED: Record<string, string> = { 0: 'disable', 'no-verify': 'require' };
 
 export function connectPostgres({ connectionString, caCert }: PostgresOptions): Sql & { pool: pg.Pool } {
   const url = new URL(connectionString);
-  const sslmode = url.searchParams.get('sslmode') || SSLMODES[url.searchParams.get('ssl') ?? ''] || '';
+  const ssl = url.searchParams.get('ssl');
+  const sslmode = url.searchParams.get('sslmode') || (ssl ? UNCHECKED[ssl] ?? 'verify-full' : '');
   // node-postgres reads both from the URL and would override the ssl object below.
   url.searchParams.delete('sslmode');
   url.searchParams.delete('ssl');

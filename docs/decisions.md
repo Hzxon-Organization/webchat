@@ -4110,12 +4110,13 @@ Status: Accepted 2026-12-25 in #740, for K-141. Changed in #791: a `host` or `ss
 
 `verify-full` and `verify-ca` both check the certificate and the host name, against
 `DATABASE_CA_CERT` or else the public CAs that Node trusts. `require` encrypts. All three hold on
-localhost too. Without `sslmode`, an `ssl` that node-postgres knows stands for one. Without either,
-localhost and a Unix socket stay plain and another host gets TLS without a check. The host is the
-one node-postgres connects to, so one in the query wins. A connection to another host that is not
-verified logs one warning at the start. Why: a server with any certificate got the login, and a
-remote `host` in the query got it in plain text. Cost: with a localhost Postgres that has no TLS, or
-a Unix socket, WebChat no longer starts when the URL asks for TLS.
+localhost too. Without `sslmode`, `ssl=0` stands for `disable`, `ssl=no-verify` for `require` and
+any other `ssl` for `verify-full`. Without either, localhost and a Unix socket stay plain and another
+host gets TLS without a check. The host is the one node-postgres connects to, so one in the query
+wins. A connection to another host that is not verified logs one warning at the start. Why: a server
+with any certificate got the login, and a remote `host` in the query got it in plain text. Cost:
+with a localhost Postgres that has no TLS, or a Unix socket, WebChat no longer starts when the URL
+asks for TLS.
 Instead of: `verify-ca` without the host name, which with a public CA trusts anyone who holds one of
 its certificates; verifying by default, which is the owner's call.
 
