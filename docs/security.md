@@ -130,10 +130,10 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   a teammate's bot. With that switch off, what you told it, or what a teammate wrote to steer it, can
   end up in the channel. A talk with a teammate's bot runs through the team's channel: no page shows
   it to other members, but their devices receive it and hold the key. Both owners can read it.
-- **Photos and files: who sent one, to which chat, when, and how large.** The browser encrypts a
-  file before upload, and your agent does the same with each image it sends you. Its key, name, type
-  and preview travel only inside the encrypted message. A folder on the server holds the ciphertext.
-  Files are deleted after 7 days.
+- **Photos and files: who sent one, in which message, to which chat, when, how large, and who opens
+  it.** The browser encrypts a file before upload, and your agent does the same with each image it
+  sends you. Its key, name, type and preview travel only inside the encrypted message. A folder on
+  the server holds the ciphertext. Files are deleted after 7 days.
 - **A team's context: who added each upload, to which team, when, and how large.** The server sees
   how many entries a team keeps and each one's size, never a name, a path or the contents. These
   uploads stay until a member deletes them, even after their uploader's account is gone. A team

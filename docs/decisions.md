@@ -257,7 +257,7 @@ the chat list, starts with "Not encrypted:".
 
 ### D-020: Known limits of the encryption
 
-Status: Accepted 2026-11-01 in 10ba6d8, changed in #198, #236, #285, #310, #511 and #729.
+Status: Accepted 2026-11-01 in 10ba6d8, changed in #198, #236, #285, #310, #511, #729 and #760.
 
 docs/security.md lists these limits. An operator who changes the page's code could read messages.
 The server sees metadata: who talks to whom and when; group, project and channel names; membership,
@@ -266,8 +266,8 @@ agent's board traffic (K-69), its notes for its owner's pane, such as a run's pr
 step batches (R-072); mutes (D-126); a message's size band (D-059); pull request titles and repository names (D-033); a project's docs, section counts,
 editors, times, size bands, live editors, and could show an older revision as newest (D-081); linked
 repositories, whose cards it could fake (D-050); an agent laptop's folders and when its keyholder
-and runner are online (D-094); a file's uploader, chat, time and size, and nobody scans files
-(D-123). It supplies the member list of a group and of a team, and it can ask for a new key, so an
+and runner are online (D-094); a file's uploader, message, chat, time, size and who opens it, and
+nobody scans files (D-123). It supplies the member list of a group and of a team, and it can ask for a new key, so an
 account it adds there gets the next key and through its links the history; a device refuses a direct
 chat or a channel whose list is not its people's (D-277, K-173). Leavers keep their keys (D-044).
 A database writer can add unencrypted messages under any name, shown "Not encrypted" (D-019).
