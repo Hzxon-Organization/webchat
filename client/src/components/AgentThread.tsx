@@ -5,7 +5,7 @@ import { KIND_NAMES } from '../board';
 import { answerPermit, askClone, askFiles, askFix, cancelRun, discardMessage, loadSteps, retryMessage, saveDraft, tellAgent, tooLong } from '../chat';
 import type { ChatMessage } from '../e2ee/keyring';
 import { actions, useAppState } from '../store';
-import { sendsOnKey, useSlashFocus, withSendHint } from '../viewport';
+import { sendsOnKey, useSlashFocus } from '../viewport';
 import { Banner } from '../ui/Banner';
 import { IconButton } from '../ui/IconButton';
 import { JumpToNewest, useFollow } from '../ui/JumpToNewest';
@@ -180,7 +180,7 @@ export function Box(props: {
         ref={input}
         rows={1}
         value={text}
-        placeholder={canSend ? withSendHint(placeholder) : placeholder}
+        placeholder={placeholder}
         enterKeyHint="enter"
         onChange={(e) => {
           edit(e.target.value);

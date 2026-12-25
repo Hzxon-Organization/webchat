@@ -68,8 +68,6 @@ export const onComputer = () => !window.matchMedia('(pointer: coarse)').matches;
 export const sendsOnKey = (event: KeyboardEvent) =>
   event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && onComputer();
 
-export const withSendHint = (placeholder: string) => (onComputer() ? `${placeholder} · Enter to send` : placeholder);
-
 export function useSlashFocus(box: RefObject<HTMLTextAreaElement | null>, active = true) {
   useEffect(() => {
     if (!active) return;
