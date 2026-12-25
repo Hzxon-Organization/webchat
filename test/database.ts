@@ -42,8 +42,8 @@ function dropOnClose<T extends { close(): Promise<void> }>(resource: T, database
   };
 }
 
-export async function createTestApp(config: Config): Promise<WebChatApp> {
-  const database = await testDatabase();
+export async function createTestApp(config: Config, openDatabase = testDatabase): Promise<WebChatApp> {
+  const database = await openDatabase();
   return dropOnClose(await createApp({ ...config, databaseUrl: database?.url }), database);
 }
 

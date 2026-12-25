@@ -3465,15 +3465,16 @@ Instead of: the main process checking in and alerting itself, which needs the ke
 
 ### D-235: CI runs the tests on a Postgres too
 
-Status: Accepted 2026-12-11 in #572. It adds to D-006 and D-076.
+Status: Accepted 2026-12-11 in #572. Changed in #757 (K-179). It adds to D-006 and D-076.
 
-The `test` job starts Postgres 18, the version production runs, and hands its address to
-`npm test` as `WEBCHAT_TEST_DATABASE_URL`. A test that only a real Postgres can run reads it:
-without it the test skips on a laptop and fails on GitHub's runners. Today that is one test, of two
-sends in a chat that commit out of order. Why: PGlite runs one transaction at a time, so that race
-shows only on Postgres, and the test ran nowhere unless someone set the address by hand. Cost: each
-run that tests pulls the image and waits for the database, 7 s in its first run. The image is named
-by its tag, not a digest, so it follows 18's fixes; the container gets no token and no secret.
+The `test` job starts Postgres 18, the version production runs, and hands its address to `npm test`
+as `WEBCHAT_TEST_DATABASE_URL`. A test that only a real Postgres can run reads it: without it the
+test skips on a laptop and fails on GitHub's runners. A test that passes on PGlite whatever the code
+does, such as a write that races a deletion, gives `createTestApp` `freshDatabase`: it runs on that
+Postgres on GitHub, and fails there without the address. Why: PGlite runs one transaction at a time,
+so a race shows only on Postgres. Cost: each run that tests pulls the image and waits for the
+database, 7 s in its first run. The image is named by its tag, not a digest, so it follows 18's
+fixes; the container gets no token and no secret.
 Instead of: a `services:` block, which starts for a change to the docs alone too (D-076); the
 runner's own PostgreSQL, which is not production's version.
 
@@ -4045,16 +4046,16 @@ shows the browser's error page when the network is down; opened text, which is r
 
 ### D-274: Tests run on the laptop's Postgres when it has one
 
-Status: Accepted 2026-12-25 in #723. It adds to D-006 and D-235.
+Status: Accepted 2026-12-25 in #723. Changed in #757 (K-179). It adds to D-006 and D-235.
 
 `test/database.ts` gives each test app a fresh database on the Postgres at `localhost`, or at
 `WEBCHAT_TEST_DATABASE_URL`, and drops it when the app closes. Its name holds the process id, so the
-next run drops what a killed run left. Where no Postgres lets it create one, and on GitHub, tests
-use PGlite in memory, so both stay tested (D-006). Why: one PGlite takes about 800 MB as it starts,
-`npm test` runs three files at a time, and the owner's 8 GB laptop was swapping. Postgres also runs
-queries side by side, as production does, which showed an agent reading one message twice. Cost: a
-test can pass on a laptop and fail in CI. Instead of: Postgres in CI too, which would leave most
-queries never run on PGlite.
+next run drops what a killed run left. Where no Postgres lets it create one, and on GitHub but for
+D-235's tests, they use PGlite in memory, so both stay tested (D-006). Why: one PGlite takes about
+800 MB as it starts, `npm test` runs three files at a time, and the owner's 8 GB laptop was
+swapping. Postgres also runs queries side by side, as production does, which showed an agent reading
+one message twice. Cost: a test can pass on a laptop and fail in CI. Instead of: Postgres in CI too,
+which would leave most queries never run on PGlite.
 
 ### D-275: A Codex start ends on Stop and after 60 seconds
 

@@ -17,7 +17,7 @@ import { diskStore } from '../server/files.ts';
 import { createPush } from '../server/push.ts';
 import { connectPostgres, type Sql } from '../server/sql.ts';
 import { LIMITS, type EnvelopeDTO, type PushPayload, type UserDTO } from '../shared/types.ts';
-import { createTestApp, openTestSql } from './database.ts';
+import { createTestApp, freshDatabase, openTestSql } from './database.ts';
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -244,11 +244,12 @@ describe('an account deleted while a request that names it runs (K-142, K-179)',
   let base: string;
 
   before(async () => {
+    assert.ok(process.env.WEBCHAT_TEST_DATABASE_URL || !process.env.GITHUB_ACTIONS, 'the job that runs this test must set WEBCHAT_TEST_DATABASE_URL');
     github = http.createServer((req, res) => res.end(JSON.stringify(req.url === '/user' ? { id: 4242, login: 'octo', name: null } : { access_token: 'gho_test' })));
     await new Promise<void>((resolve) => github.listen(0, '127.0.0.1', resolve));
     const githubUrl = `http://127.0.0.1:${(github.address() as AddressInfo).port}`;
     const config = loadConfig({ PGLITE_DIR: ':memory:', INVITE_CODE: 'friends-only', GITHUB_POLL_SECONDS: '0', GITHUB_CLIENT_ID: 'id', GITHUB_CLIENT_SECRET: 'secret' });
-    app = await createTestApp({ ...config, githubOauthUrl: githubUrl, githubApiUrl: githubUrl, logger: { info() {}, warn() {}, error() {} } });
+    app = await createTestApp({ ...config, githubOauthUrl: githubUrl, githubApiUrl: githubUrl, logger: { info() {}, warn() {}, error() {} } }, freshDatabase);
     server = http.createServer(app.app);
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
