@@ -6,7 +6,11 @@ export function systemQueries(sql: Sql, _helpers: Helpers) {
   return {
     close: () => sql.close(),
 
-    async claimMeta(key: string, value: string): Promise<string> {
+    async claimMeta(key: string, value: string, setting?: string): Promise<string> {
+      if (setting) {
+        await sql.query('DELETE FROM webchat.meta WHERE key = $1', [key]);
+        return setting;
+      }
       await sql.query('INSERT INTO webchat.meta (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING', [key, value]);
       const row = await one(sql.query<{ value: string }>('SELECT value FROM webchat.meta WHERE key = $1', [key]));
       return row!.value;

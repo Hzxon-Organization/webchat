@@ -81,7 +81,7 @@ export async function createApp(config: Config): Promise<WebChatApp> {
   rings = createRings(db.stamp, config.logger);
   const build = buildId(config);
 
-  const inviteCode = config.inviteCode ?? (await db.claimMeta('invite_code', randomInviteCode()));
+  const inviteCode = await db.claimMeta('invite_code', randomInviteCode(), config.inviteCode);
   const kdfSalt = await db.claimMeta('kdf_salt', toBase64Url(randomBytes(16)));
 
   const bark = await createBark(db, config);
@@ -90,7 +90,7 @@ export async function createApp(config: Config): Promise<WebChatApp> {
   const githubApp = createGithubApp(db, config);
   const land = createLand(db, github, config);
   const files = config.filesDir
-    ? diskStore(config.filesDir, await db.claimMeta('files_secret', toBase64Url(randomBytes(32))), db.knownFiles)
+    ? diskStore(config.filesDir, await db.claimMeta('files_secret', toBase64Url(randomBytes(32)), config.filesSecret), db.knownFiles)
     : null;
   const app = express();
   app.set('trust proxy', config.trustProxy);

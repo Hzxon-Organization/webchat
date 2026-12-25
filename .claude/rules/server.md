@@ -90,7 +90,8 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - A route answers JSON or 204 (D-056), but `GET /api/events`, a stream of `ring` that carries no content (D-201).
 - The production service is sandboxed: start no child process, open only Unix and IP sockets, and write only under `FILES_DIR`; a change that needs more updates the unit in `deploy/setup.sh` (D-164, #338).
 - The fingerprint's online and repositories parts use `toUserDTO`'s windows (R-066).
-- Put a new secret in the settings, never in `webchat.meta`, which every dump copies. The push keys stay there only until `deploy/setup.sh` moves them (D-284).
+- Put a new secret in the settings, never in `webchat.meta`, which every dump copies. The push keys, the invite code and the files secret stay there only until `deploy/setup.sh` moves them (D-284, D-311).
+- Only the server deletes its row of the invite code or the files secret, once it reads the setting. Setup only copies them, so a build that ignores the setting loses neither (D-311).
 - Until the first query has worked, no error or log line repeats a part of `DATABASE_URL`, not even its host: an unescaped password can parse as the host, port or database (D-307).
 - `GET /api/config` names the server's `release`, which only Release Please sets; the Connect dialog and the agent follow it (D-155).
 - A repeated (chat, sender, client id) returns the stored message with 200 and sends no push (D-061).

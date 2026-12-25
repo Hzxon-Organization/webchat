@@ -378,20 +378,6 @@ the first with the `questions` of D-268, as `question()` does for an MCP server 
 
 Done when a real Codex asks each of them, and the owner's answer reaches it.
 
-### K-192: A leaked database holds the invite code and the key that signs file addresses
-
-Status: Idea. Found on 2026-12-25 while fixing K-140 (#745): after setup moved the push keys, a
-local server's `webchat.meta` still held `invite_code` and `files_secret`.
-
-Why: `server/app.ts` keeps both there. With the code, anyone can sign up and see everyone's name and
-online status (D-002). With the secret, anyone can sign a download address for each file id in the
-dump and fetch the file. It stays unreadable without its chat's key (D-123).
-
-Scope: a setting for the files secret, and `deploy/setup.sh` moves both as it moves the push keys
-(D-284). `INVITE_CODE` exists already, and a new code locks nobody out.
-
-Done when `webchat.meta` holds neither after setup, and the test in `test/deploy.test.ts` shows it.
-
 ### K-193: The test of Antigravity's question once missed the line that Stop sends
 
 Status: Idea. Found on 2026-12-25 in CI's `test` job for #696 at 3aa40284, the release of 0.35.16,
