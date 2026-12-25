@@ -740,6 +740,44 @@ Scope: a setting for the files secret, and `deploy/setup.sh` moves both as it mo
 
 Done when `webchat.meta` holds neither after setup, and the test in `test/deploy.test.ts` shows it.
 
+### K-193: The test of Antigravity's question once missed the line that Stop sends
+
+Status: Idea. Found on 2026-12-25 in CI's `test` job for #696 at 3aa40284, the release of 0.35.16,
+which changes only the version files. Main's CI passed on the same code at 80a14aa7, and a second run
+of the job passed. Not investigated.
+
+Why: "Antigravity's question waits for its owner in a chat and in a card's own thread, and a pick, a
+skip and Stop each close it (R-132)" in `test/agentRunner.ts` expects two lines after Stop and got
+one:
+
+```
+✖ Antigravity's question waits for its owner in a chat and in a card's own thread, and a pick, a skip and Stop each close it (R-132) (851.052613ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+    {
+      said: [
+        [
+          'failed',
+          'I stopped, as you asked.'
+        ],
+  -     [
+  -       'stopped',
+  -       'Stopped.'
+  -     ]
+      ],
+      told: '{"action":"cancel"}'
+    }
+      at TestContext.<anonymous> (test/agentRunner.ts:487:18)
+```
+
+If the test is at fault, it fails runs at random, as K-183 and K-189 do, and this one held up a
+release. If the agent is at fault, a Stop during a question can leave its "Stopped." line unsent.
+
+Scope: find which one it is, then fix that one.
+
+Done when the cause is written down with a failing run, and the test passes 200 times in a row while
+the rest of the suite runs beside it.
+
 ## Open questions
 
 ### Q-2: One community per deployment?
