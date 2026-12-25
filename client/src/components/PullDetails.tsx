@@ -71,7 +71,8 @@ export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: (
     return () => clearTimeout(timer);
   }, [details]);
 
-  const room = useMemo(() => ({ left: PAGE_ROOM }), [details]);
+  const texts = [details?.body, ...(details?.comments.list ?? []).map((comment) => comment.body)].join('\0');
+  const room = useMemo(() => ({ left: PAGE_ROOM }), [texts]);
   const ownPull = Boolean(viewer && details?.author && viewer.toLowerCase() === details.author.toLowerCase());
 
   async function handleClose() {
