@@ -82,6 +82,9 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   server loads them from GitHub with your token and passes them to your page. It keeps none of it,
   but it sees it, and it learns which pull request you opened (R-096). The same holds for the older
   pull requests that Show more loads (D-189).
+- **The pull requests in your lists.** The server keeps their titles and states, and the GitHub names
+  of the people on them, such as the last ten who commented and the last ten who reviewed with a
+  comment (D-033, D-034).
 - **A merge.** The server merges a pull request with your GitHub token when you click Merge in its
   details, or later on its own timer after you click Land, when it also updates the branch with its
   base as you. It merges only the commit you saw, or that commit with the base merged into it. The

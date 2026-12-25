@@ -24,6 +24,7 @@ docs/decisions.md that explains it.
 - The connector stays hidden until `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` are set (D-032).
 - Polls of one account are at least 60 seconds apart for tabs, 10 for a refresh, 55 for scheduled runs (D-034).
 - One poll pushes at most three events, the most important ones (D-034).
+- A reply in a review thread is itself a review submitted as "Comment", so the newest one is often the user's own. Compare every new one, not only the last (D-034).
 - Each list of the user's own pull requests holds at most 30, from github.com only (D-034).
 - A poll reads a linked repository's open pull requests before its finished ones, so one that merges in between is in both lists, never in neither. The page keeps each poll's finished ones, so no gap opens before the pages Show more loads (D-189).
 - `GET /api/github/poll` requires `CRON_SECRET` (D-034).
