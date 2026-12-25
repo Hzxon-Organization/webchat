@@ -80,9 +80,10 @@ describe('Markdown in client/src/components/Markdown.tsx (D-009)', () => {
 describe('crafted Markdown in client/src/components/Markdown.tsx (K-136)', () => {
   const GITHUB_COMMENT = 65_536;
   const quick = (text: string, name = `${text.length} characters`) => {
-    const started = performance.now();
+    // Other work on the machine stretches the time on the clock, not the processor time of this thread.
+    const started = process.threadCpuUsage();
     const html = render(text);
-    const took = performance.now() - started;
+    const took = process.threadCpuUsage(started).user / 1000;
     assert.ok(took < 200, `${name} took ${Math.round(took)} ms`);
     return html;
   };
