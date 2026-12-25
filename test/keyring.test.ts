@@ -13,7 +13,7 @@ import {
   type Identity,
   type IdentitySecrets,
 } from '../shared/e2ee.ts';
-import { OldKeyCopyError, StrayKeyError, Keyring as SharedKeyring, type Taken } from '../shared/keyring.ts';
+import { OldKeyCopyError, StrayKeyError, Keyring as SharedKeyring, type Taken, type TakenStore } from '../shared/keyring.ts';
 import type { ConversationDTO, MessageDTO, PublicKeysDTO, UserDTO } from '../shared/types.ts';
 import { oldKeyCopy } from './oldKeyCopy.ts';
 
@@ -245,6 +245,11 @@ describe('The keyring in client/src/e2ee/keyring.ts, after a key change nobody c
 
 describe('The key checks in shared/keyring.ts, which the page and the agent share (K-40)', () => {
   const noChats = { getChat: async () => undefined, setChat: async () => undefined };
+  const ringOf = async (self: SharedKeyring['self'], taken: TakenStore) => {
+    const made = new SharedKeyring(self, {}, () => {}, taken);
+    await made.checkPins([user(OTHER, other.publicKeys)], {});
+    return made;
+  };
   let ring: SharedKeyring;
   let other: Identity;
   let keysOf: KeyLookup;
@@ -257,7 +262,7 @@ describe('The key checks in shared/keyring.ts, which the page and the agent shar
   before(async () => {
     const mine = await importIdentity(await createIdentity());
     other = await importIdentity(await createIdentity());
-    ring = new SharedKeyring({ id: ME, identity: mine }, {}, () => {}, { ...noChats, get: async () => undefined, set: async () => undefined });
+    ring = await ringOf({ id: ME, identity: mine }, { ...noChats, get: async () => undefined, set: async () => undefined });
     keysOf = (id) => (id === ME ? mine.publicKeys : other.publicKeys);
     const newerRaw = newChatKeyBytes();
     const wrapped = await wrapChatKey(newerRaw, { id: OTHER, identity: other }, { id: ME, dh: mine.publicKeys.dh }, newer, CHAT);
@@ -297,7 +302,7 @@ describe('The key checks in shared/keyring.ts, which the page and the agent shar
   test('seals with the key it checked, not with another one it opened under the same id (K-229)', async () => {
     const taken = new Map<number, Taken>();
     const { self } = ring;
-    const fresh = new SharedKeyring(self, {}, () => {}, { ...noChats, get: async (id) => taken.get(id), set: async (id, last) => taken.set(id, last) });
+    const fresh = await ringOf(self, { ...noChats, get: async (id) => taken.get(id), set: async (id, last) => taken.set(id, last) });
     const copyOf = async (raw: Uint8Array<ArrayBuffer>, keyId: string) => ({ wrappedBy: OTHER, ...(await wrapChatKey(raw, { id: OTHER, identity: other }, { id: ME, dh: self.identity.publicKeys.dh }, keyId, CHAT)) });
     assert.ok(await fresh.sealingKey({ ...chat, type: 'group', keyId: older, myKey: await copyOf(olderRaw, older), keyLinks: [] }, keysOf));
     const swapped = { ...chat, type: 'group' as const, myKey: await copyOf(newChatKeyBytes(), newer) };
@@ -309,7 +314,7 @@ describe('The key checks in shared/keyring.ts, which the page and the agent shar
 
   test('still seals with the last key right after this device made the next one, until the chat lists it (K-229)', async () => {
     const taken = new Map<number, Taken>();
-    const fresh = new SharedKeyring(ring.self, {}, () => {}, { ...noChats, get: async (id) => taken.get(id), set: async (id, last) => taken.set(id, last) });
+    const fresh = await ringOf(ring.self, { ...noChats, get: async (id) => taken.get(id), set: async (id, last) => taken.set(id, last) });
     const listed = { ...chat, type: 'group' as const, keyLinks: [] };
     assert.ok(await fresh.sealingKey(listed, keysOf));
     await fresh.remember(CHAT, newKeyId(), await importChatKey(newChatKeyBytes()));

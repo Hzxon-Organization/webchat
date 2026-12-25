@@ -295,11 +295,11 @@ export class AgentClient {
       this.stamp = answer.stamp;
       if (!answer.changed) break;
       const conversations = await this.keys.admit(answer.conversations, answer.projects);
+      dirty = (await this.keys.checkPins(answer.users, this.file.pins)).pinned || dirty;
       this.users = new Map(answer.users.map((u) => [u.id, u]));
       this.projects = answer.projects;
       this.conversations = new Map(conversations.map((c) => [c.id, c]));
       this.docs = answer.docs;
-      dirty = (await this.keys.checkPins(answer.users, this.file.pins)) || dirty;
       await Promise.all([...this.conversations.values()].map((c) => this.keys.take(c, this.keysOf)));
       fresh.push(...answer.messages);
       if (!answer.more) break;
@@ -342,7 +342,6 @@ export class AgentClient {
     if (trust.sentAt <= (trusted[trust.user] ?? 0) || trust.fingerprint !== (await keyFingerprint(keys))) return false;
     trusted[trust.user] = trust.sentAt;
     this.file.pins[trust.user] = trust.fingerprint;
-    this.keys.changed.delete(trust.user);
     return true;
   }
 
@@ -399,7 +398,7 @@ export class AgentClient {
 
   keysOf = (userId: number): PublicKeysDTO | null => {
     if (userId === this.id) return this.identity.publicKeys;
-    return this.keys.unchecked(userId) ? null : (this.users.get(userId)?.keys ?? null);
+    return this.users.get(userId)?.keys ?? null;
   };
 
   private async currentKey(conversationId: number) {
@@ -418,7 +417,7 @@ export class AgentClient {
     if (message.kind === 'github') return { ...message, content: null, security: 'github' };
     if (!message.envelope) return { ...message, content: { text: message.body }, security: 'plain' };
     const conversation = this.conversations.get(message.conversationId);
-    const signerKeys = message.senderId === null ? null : this.keysOf(message.senderId);
+    const signerKeys = message.senderId === null ? null : await this.keys.pinned(message.senderId, this.keysOf(message.senderId));
     if (!conversation || !signerKeys) return { ...message, content: null, security: 'failed' };
     try {
       const key = await this.keyFor(conversation, message.envelope.kid);
@@ -467,7 +466,7 @@ export class AgentClient {
 
   async openDoc(doc: DocDTO, revision: DocRevisionDTO): Promise<DocContent | null> {
     const conversation = this.conversations.get(doc.conversationId);
-    const authorKeys = this.keysOf(revision.authorId);
+    const authorKeys = await this.keys.pinned(revision.authorId, this.keysOf(revision.authorId));
     if (!conversation || !authorKeys) return null;
     const meta: DocMeta = { conversationId: doc.conversationId, authorId: revision.authorId, docId: doc.id, section: revision.section };
     try {

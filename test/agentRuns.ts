@@ -171,7 +171,8 @@ export default function runTests(w: World) {
     await fs.writeFile(w.botFile, JSON.stringify({ ...JSON.parse(await fs.readFile(w.botFile, 'utf8')), pins: { [w.alice.id]: await keyFingerprint(w.alice.identity.publicKeys), [w.carol.id]: 'old' } }));
     w.bot = await AgentClient.load(w.botFile);
     await w.bot.sync();
-    assert.equal(w.bot.keysOf(w.carol.id), null);
+    const pinned = async () => JSON.parse(await fs.readFile(w.botFile, 'utf8')).pins[w.carol.id];
+    assert.equal(await pinned(), 'old');
     const written = `${w.cardText}\n\nCarol saw it too.`;
     await w.carol.editSection(w.roadmap, w.cardId, () => ({ text: written, pos: 1 }));
     const runs = new Runs(w.bot, async () => ({ branch: 'agent/k1' }));
@@ -192,13 +193,12 @@ export default function runTests(w: World) {
     await trust(w.alice, w.generalId);
     await trust(w.alice, direct, { fingerprint: 'other' });
     await w.bot.sync();
-    assert.equal(w.bot.keysOf(w.carol.id), null);
+    assert.equal(await pinned(), 'old');
 
     const sentAt = Date.now() - REQUEST_TTL_MS - 1000;
     const checked = await trust(w.alice, direct, { sentAt });
     await w.bot.sync();
-    assert.deepEqual(w.bot.keysOf(w.carol.id), w.carol.identity.publicKeys);
-    assert.equal(JSON.parse(await fs.readFile(w.botFile, 'utf8')).pins[w.carol.id], fingerprint);
+    assert.equal(await pinned(), fingerprint);
     assert.deepEqual(await start(), ['I am on K-1: Pushes with bad keys', 'I finished K-1 on agent/k1.']);
 
     await fs.writeFile(w.botFile, JSON.stringify({ ...JSON.parse(await fs.readFile(w.botFile, 'utf8')), pins: { [w.alice.id]: await keyFingerprint(w.alice.identity.publicKeys), [w.carol.id]: 'old' } }));
@@ -206,7 +206,7 @@ export default function runTests(w: World) {
     w.bot = await AgentClient.load(w.botFile);
     await w.bot.sync();
     assert.ok(older.id > checked.id);
-    assert.equal(w.bot.keysOf(w.carol.id), null);
+    assert.equal(await pinned(), 'old');
     await w.alice.editSection(w.roadmap, w.cardId, () => ({ text: w.cardText, pos: 1 }));
     await trust(w.alice, direct);
     await w.bot.sync();
