@@ -113,7 +113,7 @@ test('on Windows the app, its agent, git, a harness and what that starts open no
   const powershell = (command: string) => ['-NoProfile', '-NonInteractive', '-Command', command];
   await sh('powershell', powershell(`Add-Type -Path '${path.join(dir, 'codex.cs')}' -OutputType ConsoleApplication -OutputAssembly '${path.join(bin, 'codex.exe')}'`));
 
-  const instance = await createTestApp({ ...loadConfig({ PGLITE_DIR: ':memory:', INVITE_CODE: 'friends-only', GITHUB_POLL_SECONDS: '0', SESSION_DAYS: '1', FILES_DIR: path.join(dir, 'files') }), logger: { info() {}, warn() {}, error() {} } });
+  const instance = await createTestApp({ ...loadConfig({ PGLITE_DIR: ':memory:', INVITE_CODE: 'friends-only', GITHUB_POLL_SECONDS: '0', FILES_DIR: path.join(dir, 'files') }), logger: { info() {}, warn() {}, error() {} } });
   const server = http.createServer(instance.app);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
