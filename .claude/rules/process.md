@@ -31,6 +31,7 @@ paths:
   - "test/rulePaths.test.ts"
   - "test/rules.test.ts"
   - "test/wholeReport.test.ts"
+  - "test/wholeReport.ts"
 ---
 # Process, release and tooling
 
@@ -51,6 +52,7 @@ docs/decisions.md that explains it. The process itself is in AGENTS.md.
 - A `pull_request_target` workflow never checks out or runs the pull request's code, and the queue App's key lives only in the `queue` environment, which only main may use (D-205).
 - `checks` in `ci.yml` only sums up the jobs it needs: a new job that must pass goes in its `needs`, and it keeps `if: always()`, since a skipped required check counts as passed (D-270).
 - `npm test` runs three files at a time, so a test file shares no port, folder or service with another (D-270).
+- `npm test` and the Electron run in `ci.yml` load `test/wholeReport.ts`, or `--test-force-exit` cuts the end of a file's report. Remove it once Electron's Node waits for stdout itself, as Node does from 26.15.1 on (K-175).
 - Every job runs on GitHub's runners, free for a public repository. Never run a pull request's code on the owner's machines (D-137, D-211).
 - A release job uploads through `scripts/release-upload.sh`, which tries four times and replaces a half-sent file, since one failed upload leaves that file out of the release.
 - A new job in `release-please.yml` names each permission it uses, since the workflow gives none. `desktop.yml` names none: the release's call passes it `contents: write`, and a lower one there would stop the upload (D-282).
