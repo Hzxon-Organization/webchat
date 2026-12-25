@@ -90,8 +90,8 @@ export const keystore = {
   getDirectory: () => get<Record<number, PublicKeysDTO>>('directory'),
   setDirectory: (directory: Record<number, PublicKeysDTO>) => set('directory', directory),
 
-  getMembers: () => get<Record<number, number[]>>('members'),
-  setMembers: (members: Record<number, number[]>) => set('members', members),
+  getGroupMembers: () => get<Record<number, number[]>>('group-members'),
+  setGroupMembers: (members: Record<number, number[]>) => set('group-members', members),
 
   getPins: () => get<Record<number, string>>('pins'),
   setPins: (pins: Record<number, string>) => set('pins', pins),
@@ -139,10 +139,17 @@ export const keystore = {
   getDismissed: () => get<number[]>('dismissed'),
   setDismissed: (ids: number[]) => set('dismissed', ids),
 
-  clearKeys: () =>
-    run<undefined>('readwrite', (s) => {
-      s.delete(IDBKeyRange.upperBound('pins', true));
+  clearKeys: async () => {
+    await run<undefined>('readwrite', (s) => {
+      s.delete(IDBKeyRange.upperBound('group-members', true));
+      s.delete(IDBKeyRange.bound('group-members', 'pins', true, true));
       s.delete(IDBKeyRange.bound('pins', 'replaced', true, true));
       return s.delete(IDBKeyRange.lowerBound('replaced', true));
-    }),
+    });
+    await run<unknown>('readwrite', (s) => {
+      const groups = s.get('group-members');
+      groups.onsuccess = () => s.put(Object.fromEntries(Object.keys(groups.result ?? {}).map((id) => [id, []])), 'group-members');
+      return groups;
+    });
+  },
 };

@@ -119,22 +119,6 @@ Done when: cloning works from the window, signed, and the rules files name the n
 
 ## Known issues
 
-### K-99: The Mac desktop app may not update itself
-
-Status: Blocked. Found on 2026-12-02 from the code, in the audit of the desktop app (#380). It needs
-the owner: only they can get an Apple Developer ID.
-
-The Mac app is ad-hoc signed (`identity: '-'` in `desktop/electron-builder.yml`). electron-updater
-installs a Mac update through Squirrel.Mac, which usually refuses an update whose signature does
-not match the running app's designated requirement. An ad-hoc signature changes with every build,
-so each update may fail and leave the owner on the old version without a word. Nobody has tested it.
-
-Done when the Mac app is signed with a Developer ID and notarized, and an installed release updates
-itself to the next one.
-
-Until then the Mac app does not use Squirrel.Mac: it asks, then runs the release's install line
-(R-084, D-183). A signed app could go back to updating in place.
-
 ### K-146: The page sends the password whenever the server asks for an upgrade
 
 Status: Idea. Found on 2026-12-10 from the code, in an audit of the whole repository.
@@ -378,39 +362,6 @@ Scope: `end` also stops a start that is under way, as `opening` in `agent/acp.ts
 Done when a test with a `codex` that never answers shows that ending its session during the start
 ends the turn at once and leaves no process, and that another session's start goes on.
 
-### K-175: `npm test` can leave a file's last tests out of its report
-
-Status: Idea. Found on 2026-12-25 in a CI run of #726, whose report stopped inside `test/panes.test.ts` and counted two tests fewer. Reproduced outside WebChat on Node 26.15.0.
-
-Why: `npm test` passes `--test-force-exit`, which can end a file's process before the report of its
-last tests is out. A failing test still fails the run, but the report may not name it, so whoever
-reads CI cannot tell what broke. In a file of 400 passing tests and a failing last one, 12 of 60
-runs lost the end of the report and the failing test's name. Without the flag, none of 60 did.
-
-Scope: `npm test` and the Electron run in `ci.yml`. Both need what the flag does, since a test that
-leaves something open never ends without it.
-
-Done when 60 runs of such a file, started as `npm test` starts one, all name the failing test, and
-the suite still ends on its own.
-
-### K-176: `host` and `ssl` in the query of `DATABASE_URL` get around the TLS choice
-
-Status: Idea. Found on 2026-12-25 while fixing K-141 in #740, with the real server on a local Postgres that has TLS on.
-
-Why: `connectPostgres` in `server/sql.ts` picks TLS from the host before the `?`, but node-postgres
-connects to a `host` in the query instead. `postgres://localhost/webchat?host=db.example.com` sends
-everything to that host in plain text, with no warning. An `ssl` in the query also replaces what
-`connectPostgres` chose. `?sslmode=verify-full&ssl=no-verify` checks no certificate and logs
-nothing, and `?ssl=true` checks it while the log says it does not. The owner's server names a Unix
-socket in `host`, which is right to stay plain.
-
-Scope: choose from the host that node-postgres connects to, and count a Unix socket as local. Let an
-`sslmode` win over `ssl`, as node-postgres does. The first makes a URL without `sslmode` use TLS
-where it does not today, which is the owner's call.
-
-Done when a test shows that a remote `host` in the query gets the same TLS and warning as one before
-the `?`, that `ssl` cannot undo `verify-full`, and that a Unix socket still connects.
-
 ### K-177: A toast cuts a refusal's reason after one line
 
 Status: Idea. Found on 2026-12-25 in the browser check of K-134 (#729).
@@ -426,26 +377,6 @@ message preview in a toast stays one line.
 
 Done when the longest reason the page gives for an unsent message reads whole at 375 pixels and at
 desktop width.
-
-### K-178: The repositories dialog says to install the app when the person lacks the access to link
-
-Status: Idea. Found on 2026-12-25 while fixing K-139 in #734, in a browser with a stand-in GitHub. What the dialog says is the owner's call.
-
-Why: only an admin or maintainer of a repository can link it (D-050). A team's owner who can only
-read or write to it, and manages no other repository the app is on, sees "First install the WebChat
-app on the repository on GitHub", even when a teammate already has. "Already installed? Choose a
-repository" sends them through GitHub and back to the same text, with no message. Someone who
-manages another repository gets a list that leaves this one out and does not say why. Collaborators
-on a personal account's repository always end here, since GitHub cannot make them more than that.
-
-Scope: `linkableRepos` in `server/githubApp.ts` sees the repositories it leaves out, and nothing
-passes that on. When it left some out, the dialog says that the app is installed, but that linking
-takes an admin or maintainer on GitHub. It names the two ways on: get that role, or hand the team to
-someone who has it (D-045). It keeps the install text for a person whose listing is empty.
-
-Done when a team's owner with only write access to a repository the app is on reads why they cannot
-link it and what to do, one whose listing is empty still reads to install the app, and a test shows
-both.
 
 ### K-184: A Codex session shows edits that were never made, and a subagent's words as its own
 
@@ -611,25 +542,6 @@ and in Firefox, with two accounts.
 
 Done when all three work there, and a check-in after a minute of rest is timed against main.
 
-### K-200: A chat with no key, or an old one, still gets a key for whoever the server lists
-
-Status: Idea. Found on 2026-12-25 while fixing K-173 (#759), and seen in a test of the page's code.
-
-Why: D-285 stops a page from making a new key when the server asks for one and nobody left. Two
-other paths in `ensureChatKey` still make a key for every listed member when someone sends. A chat
-with no key gets its first one (D-019). A chat whose key names no chat gets a new one, with the old
-key linked inside (D-112). So someone who can write to the database adds an account to a group, or
-to a team and its channels, and clears `key_id`. The next send gives that account the key to every
-later message, though not to the history. In a chat that still has a key from before D-111, adding
-the account is enough, and it reads the history too.
-
-Scope: `ensureChatKey` and `noteMembers` in the page. Such a group or channel shows its members and
-the button of D-285 instead, and a direct chat goes on as now. A device that once held a key for a
-chat could also refuse to take that chat as one with no key.
-
-Done when a test shows that a page makes no key by itself in either case for a group with a member
-the server added, that the button makes one, and that a direct chat still gets its key on a send.
-
 ### K-201: A leave that the server fakes still gets an added account the next key
 
 Status: Idea. Split from K-173 on 2026-12-25 (#759), which stopped it only while nobody left (D-285).
@@ -697,6 +609,49 @@ Scope: that limit. It must still fail for the slow patterns that K-136 removed.
 Done when the test passes 200 times in a row while the rest of the suite runs beside it, and still fails
 on the code before #730.
 
+### K-219: The test of an image sent mid-turn hangs at random beside other tests
+
+Status: Idea. Found on 2026-12-25 on a busy laptop with 8 cores while checking #784, which changes
+no agent file. CI's `test` job passed on the same commit. Not investigated.
+
+Why: "an image sent mid-turn reaches its owner from Claude Code and an ACP agent, ... (R-129)" in
+`test/agentRunner.ts` hit its time limit in both runs that had other test files beside it. Alone, or
+beside one other copy, it passed three times in about 3 seconds, so 15 seconds looks like a hang
+rather than a slow laptop:
+
+```
+✖ an image sent mid-turn reaches its owner from Claude Code and an ACP agent, in a chat and from a card run, with no question, and the turn goes on (R-129) (15003.712709ms)
+  'test timed out after 15000ms'
+```
+
+What it left running then failed the next test, "Antigravity's question waits for its owner" (R-132),
+which found a note "📷 Sales" that is not its own. So this is not the failure of K-193. If the test is
+at fault, it fails runs at random. If the agent is at fault, a turn that sends an image can hang.
+
+Scope: find where it waits, then fix that one.
+
+Done when the cause is written down with a failing run, and the test passes 200 times in a row while
+the rest of the suite runs beside it.
+
+### K-223: Four other TLS parameters in `DATABASE_URL` still replace the TLS choice
+
+Status: Idea. Found on 2026-12-25 while fixing K-176 in #791, on a local Postgres that has TLS on.
+
+Why: node-postgres builds its own TLS settings when the query holds `sslrootcert`, `sslcert`, `sslkey`
+or `sslnegotiation=direct`, and drops what `connectPostgres` in `server/sql.ts` chose. It still checks
+the certificate and the host name, but the log and the settings no longer hold:
+
+- `?sslrootcert=<file>` checks the certificate and `?sslnegotiation=direct` asks for one that a public
+  CA signed, while the log says that nothing is verified.
+- `?sslmode=disable&sslrootcert=<file>` still uses TLS.
+- `?sslmode=verify-full&sslnegotiation=direct` ignores `DATABASE_CA_CERT`, so it refuses a server that
+  `?sslmode=verify-full` accepts, with `DEPTH_ZERO_SELF_SIGNED_CERT`.
+
+Scope: `connectPostgres`. Honor the four, or refuse them at the start with a message that names
+`sslmode` and `DATABASE_CA_CERT`.
+
+Done when a test shows that none of the four makes the log wrong or drops `DATABASE_CA_CERT`.
+
 ## Open questions
 
 ### Q-2: One community per deployment?
@@ -762,8 +717,7 @@ where this app takes 0.47 s, and 1.32 s after one in turns with other apps, wher
 the agent's own Node it would hold about 117 MB against the old app's 173 MB. Only the size is far
 under half. The page also needs work there. WebKit keeps the keys a page stores under a master key
 from the Keychain, and in a rebuilt shell the page's unlock hung there until the shell handed WebKit
-a key of its own. A service worker's registration has no `pushManager`, which the page calls when a
-session has ended.
+a key of its own.
 
 Also measured on 2026-12-11, with no agent, where the app held 146 MB: with Chromium's
 `--in-process-gpu` it held 134 MB, and with its network service inside the main process
@@ -815,6 +769,20 @@ check for what the owner's eye catches now. Or does the go stay for all, since i
 Done when the owner picks one, and D-205 changes or stays with the reason.
 
 ## Dropped
+
+### K-99: The Mac desktop app may not update itself
+
+Status: Dropped on 2026-12-25 in #794. The owner decided against an Apple Developer ID, since it costs money. The Mac app updates through the release's install line instead (D-183). Found on 2026-12-02 from the code, in the audit of the desktop app (#380).
+
+Why: the Mac app is ad-hoc signed (`identity: '-'` in `desktop/electron-builder.yml`). At the time,
+electron-updater installed its updates through Squirrel.Mac. That usually refuses an update whose
+signature does not match the running app's designated requirement. An ad-hoc signature changes with
+every build, so each update might have failed and left the owner on the old version without a word.
+Nobody tested it.
+
+Since #389 the Mac app does not use Squirrel.Mac. It asks, then runs the release's install line, and
+an app outside `~/Applications` opens the release's page (R-084, D-183). Reopen this if WebChat gets
+a Developer ID: a signed and notarized app could update in place.
 
 ### R-128: Bots work with cards, docs and pull requests
 

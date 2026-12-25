@@ -75,7 +75,7 @@ function handleReturn() {
   history.replaceState(null, '', '/');
   const projectId = Number(query.get('project')) || rememberedProject() || 0;
   if (store.get().projects[projectId]) {
-    if (result.startsWith('repos')) actions.setReposFor(projectId);
+    if (result.startsWith('repos')) actions.setReposFor(projectId, result === 'repos-left-out');
     else actions.setGithubOpen(projectId);
   }
   const toast = RETURN_TOASTS[result];
