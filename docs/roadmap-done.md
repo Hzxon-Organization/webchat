@@ -207,6 +207,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-287: The open tabs of an account share what the device knows about keys: the keys each person had first, the codes the user checked, the keys that chats replaced and who is in each group. A save adds to that, and a check in one tab ends the warning in the others (D-332) | #832 |
 | K-289: An urgent alert that waits for an offline device is replaced only by that device's own next ring: each push subscription has its own `Topic` (D-079) | #824 |
 | K-291: On Linux the desktop app and its agent keep no folder of the AppImage's mount in their environment, and no PATH the agent saves holds one (D-334) | #828 |
+| K-293: Land decides from GitHub's word on every check, so one past the first 50 that failed or still runs counts too, and a pull request's details say how many checks they leave out | #827 |
 | K-301: The test of a runner that goes and comes back waits until the round's work has started before the runner goes. Its cancel could come while the round still saved the account file, and the test's own work then never ended | #830 |
 | K-311: The server starts only with an `sslmode` in `DATABASE_URL` that it knows, given once. Otherwise it stops with a message that lists the values (D-344) | #835 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
