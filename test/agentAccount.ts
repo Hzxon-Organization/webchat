@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import { claudeHarness } from '../agent/claude.ts';
-import { AgentClient } from '../agent/client.ts';
+import { AgentClient, type AccountFile } from '../agent/client.ts';
 import { Plugin } from '../agent/plugin.ts';
 import { freeLock } from '../agent/pluginFiles.ts';
 import { openDb, toUserDTO } from '../server/db.ts';
@@ -227,5 +228,38 @@ export default function accountTests(w: World) {
       await unlist(w.carol.id);
       assert.equal(await saysUnder(await newKeyFrom(owner, chat), await restarted(), chat, 'Two'), 'Two');
     });
+
+    test(`the agent sends nothing in a ${kind} the server calls something else, until it is itself again, also after a restart (K-247)`, async () => {
+      const { owner, agent, chat, restarted } = await start(`tess.${kind}`);
+      const { sql } = w.instance;
+      const raw = await newKeyFrom(owner, chat);
+      const says = async (text: string) => [await saysUnder(raw, agent, chat, text), await saysUnder(raw, await restarted(), chat, text)];
+      assert.deepEqual(await says('One'), ['One', 'One']);
+      const { project } = await owner.request<{ project: { id: number } }>('POST', '/projects', { name: 'Other', memberIds: [agent.id], key: await newChatKey(owner, [owner.id, agent.id]) });
+      const call = (type: string, title: string | null, team: number | null) =>
+        sql.query('UPDATE webchat.conversations SET type = $2, title = $3, project_id = $4 WHERE id = $1', [chat, type, title, team]);
+      const { type, title, projectId } = agent.conversations.get(chat)!;
+      for (const [other, name, team] of [['direct', null, null], ['channel', 'other', project.id], ...(kind === 'channel' ? [['group', 'Other', null] as const] : [])] as const) {
+        await call(other, name, team);
+        assert.deepEqual(await says('Two'), [null, null], other);
+      }
+      await call(type, title, projectId);
+      await owner.sync();
+      await owner.send(chat, { text: 'Go on' });
+      assert.deepEqual(await says('Three'), ['Three', 'Three']);
+    });
   }
+
+  test('the agent goes on from an account file with no record of what each chat is, and then keeps one (K-247)', async () => {
+    const { owner, agent } = await ownerWithAgent('ursula');
+    const { id: chat } = await owner.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(owner, [owner.id, agent.id]) });
+    const raw = await newKeyFrom(owner, chat);
+    await agent.sync();
+    const file = path.join(w.home, 'ursula-agent.json');
+    const { chats, ...before } = JSON.parse(await fs.readFile(file, 'utf8')) as AccountFile;
+    assert.deepEqual(chats, { [chat]: JSON.stringify(['direct', null, owner.id, agent.id]) });
+    await fs.writeFile(file, JSON.stringify(before));
+    assert.equal(await saysUnder(raw, await AgentClient.load(file), chat, 'Run output'), 'Run output');
+    assert.deepEqual((JSON.parse(await fs.readFile(file, 'utf8')) as AccountFile).chats, chats);
+  });
 }

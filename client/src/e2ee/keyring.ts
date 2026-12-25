@@ -18,7 +18,7 @@ import {
   type QuotedMessage,
 } from '../../../shared/e2ee';
 import { describeGithubCard, readGithubCard } from '../../../shared/github';
-import { admit, EncryptionUnavailableError, Keyring, MEMBERS_CHANGED, OldKeyCopyError, StrayKeyError, type ChatKeyStore, type KeyedConversation, type KeyLookup, type TakenStore } from '../../../shared/keyring';
+import { EncryptionUnavailableError, Keyring, MEMBERS_CHANGED, OldKeyCopyError, StrayKeyError, type ChatIdentity, type ChatKeyStore, type KeyedConversation, type KeyLookup, type TakenStore } from '../../../shared/keyring';
 import type {
   ChatKeyInput,
   ConversationDTO,
@@ -29,6 +29,7 @@ import type {
   GithubCardDTO,
   MessageDTO,
   MessageKind,
+  ProjectDTO,
   PromptDTO,
   PublicKeysDTO,
   PullCardDTO,
@@ -80,7 +81,7 @@ export interface ChatDoc extends DocDTO {
   context?: true;
 }
 
-export { admit, EncryptionUnavailableError, OldKeyCopyError, type KeyLookup };
+export { EncryptionUnavailableError, MEMBERS_CHANGED, OldKeyCopyError, type KeyLookup };
 
 const chatKeyStore: ChatKeyStore = {
   get: (conversationId, keyId) => keystore.getChatKey(conversationId, keyId).catch(() => undefined),
@@ -89,6 +90,8 @@ const chatKeyStore: ChatKeyStore = {
 const takenBy = (userId: number): TakenStore => ({
   get: (conversationId) => keystore.getTaken(userId, conversationId),
   set: (conversationId, taken) => keystore.setTaken(userId, conversationId, taken).catch(() => undefined),
+  getChat: (conversationId) => keystore.getChat(userId, conversationId),
+  setChat: (conversationId, chat) => keystore.setChat(userId, conversationId, chat).catch(() => undefined),
 });
 const saveReplaced = (replaced: Record<number, string[]>) => void keystore.setReplaced(replaced).catch(() => undefined);
 let keys: Keyring | null = null;
@@ -131,7 +134,7 @@ function checkRecipients(members: Array<{ id: number; name: string; keys: Public
   if (missing.length) {
     throw new EncryptionUnavailableError(`${missing.join(', ')} must sign in again to turn on encryption.`);
   }
-  const suspicious = members.filter((m) => changed.has(m.id)).map((m) => m.name);
+  const suspicious = members.filter((m) => !Number.isInteger(m.id) || changed.has(m.id)).map((m) => m.name);
   if (suspicious.length) {
     throw new EncryptionUnavailableError(`Check ${suspicious.join(', ')}'s security code first.`);
   }
@@ -208,17 +211,19 @@ export const keyring = {
     return ids;
   },
 
-  async noteMembers(list: ReturnType<typeof admit>, keysOf: KeyLookup) {
-    const problems = await Promise.all(list.map((c) => keys?.take(c, keysOf)));
+  async noteMembers(conversations: ConversationDTO[], projects: ProjectDTO[], keysOf: KeyLookup) {
+    const ring = keys!;
     lastMembers ??= (await keystore.getGroupMembers()) ?? {};
     const known = lastMembers;
+    const list = await ring.admit(conversations.map((c) => ({ ...c, refused: c.type === 'direct' && c.id in known })), projects);
+    const problems = await Promise.all(list.map((c) => ring.take(c, keysOf)));
     const noted = list.map((c, i) => {
-      if (c.type === 'direct') return { ...c, refused: c.refused || c.id in known };
+      if (c.type === 'direct' || c.refused) return c;
       const listed = c.members.map((m) => m.userId);
       const left = known[c.id]?.some((id) => !listed.includes(id));
       known[c.id] = c.needsNewKey ? (known[c.id] ?? []) : listed;
       const problem = problems[i];
-      return { ...c, keyByHand: !c.refused && (!c.keyId || problem instanceof StrayKeyError || (c.needsNewKey ? !left : problem instanceof OldKeyCopyError)) };
+      return { ...c, keyByHand: !c.keyId || problem instanceof StrayKeyError || (c.needsNewKey ? !left : problem instanceof OldKeyCopyError) };
     });
     keystore.setGroupMembers(known).catch(() => undefined);
     return noted;
@@ -275,7 +280,9 @@ export const keyring = {
 
   remember: (conversationId: number, keyId: string, key: CryptoKey) => keys!.remember(conversationId, keyId, key),
 
-  hasTaken: async (conversationId: number) => !!(await keystore.getTaken(keys!.self.id, conversationId)),
+  isAsFirstSeen: (chat: ChatIdentity) => keys!.isAsFirstSeen(chat),
+
+  knows: async (conversationId: number) => !!((await keystore.getTaken(keys!.self.id, conversationId)) ?? (await keystore.getChat(keys!.self.id, conversationId))),
 
   async seal(
     chatKey: CryptoKey,

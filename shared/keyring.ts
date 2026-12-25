@@ -14,7 +14,11 @@ export type Taken = LastKey | { makers: number[] };
 export interface TakenStore {
   get(conversationId: number): Promise<Taken | undefined>;
   set(conversationId: number, taken: Taken): Promise<unknown>;
+  getChat(conversationId: number): Promise<string | undefined>;
+  setChat(conversationId: number, chat: string): Promise<unknown>;
 }
+
+export type ChatIdentity = Pick<ConversationDTO, 'id' | 'type' | 'projectId'> & { members: Array<{ userId: number }> };
 
 export type KeyedConversation = Pick<ConversationDTO, 'id' | 'type' | 'keyId' | 'myKey' | 'members' | 'keyLinks'> & { refused?: boolean };
 
@@ -32,13 +36,10 @@ export const WRAPPER_CHANGED = "The security code of whoever shared this chat's 
 export const MEMBERS_CHANGED = "The server changed this chat's members.";
 const NOT_FROM_A_MEMBER = 'The chat key was not created by a member of this chat.';
 
-export function admit(conversations: ConversationDTO[], projects: ProjectDTO[]) {
-  return conversations.map((c) => {
-    const team = projects.find((p) => p.id === c.projectId)?.memberIds;
-    const refused = c.type === 'direct' ? c.members.length !== 2 || c.needsNewKey : c.type === 'channel' && c.members.some((m) => !team?.includes(m.userId));
-    return { ...c, refused };
-  });
-}
+const identityOf = ({ type, projectId, members }: ChatIdentity) =>
+  JSON.stringify([type, projectId, ...(type === 'direct' ? members.map((m) => m.userId).sort((a, b) => a - b) : [])]);
+
+const NEW_TEAMS_CHANNEL = JSON.stringify(['channel', null]);
 
 const makerListed = ({ myKey, members }: KeyedConversation) => members.some((m) => m.userId === myKey?.wrappedBy);
 
@@ -76,6 +77,7 @@ export class Keyring {
   private readonly cache = new Map<string, Promise<CryptoKey>>();
   private readonly ready = new Set<string>();
   private readonly made = new Map<number, LastKey>();
+  private readonly chats = new Map<number, Promise<string>>();
 
   constructor(
     readonly self: { id: number; identity: Identity; owner?: number | null },
@@ -84,6 +86,34 @@ export class Keyring {
     private readonly taken: TakenStore,
     private readonly store?: ChatKeyStore,
   ) {}
+
+  admit(conversations: Array<ConversationDTO & { refused?: boolean }>, projects: ProjectDTO[]) {
+    return Promise.all(
+      conversations.map(async (c) => {
+        const ids = c.members.map((m) => m.userId);
+        const team = projects.find((p) => p.id === c.projectId)?.memberIds;
+        const fits =
+          [c.id, ...ids].every(Number.isInteger) &&
+          (c.type === 'channel'
+            ? Number.isInteger(c.projectId) && ids.every((id) => team?.includes(id))
+            : !c.projectId && (c.type !== 'direct' || (ids.length === 2 && ids.includes(this.self.id) && !c.needsNewKey)));
+        return { ...c, refused: c.refused || !fits || !(await this.isAsFirstSeen(c)) };
+      }),
+    );
+  }
+
+  async isAsFirstSeen(chat: ChatIdentity) {
+    const { id, type } = chat;
+    const now = identityOf(chat);
+    const first = (this.chats.get(id) ?? this.taken.getChat(id)).then(async (kept) => {
+      if (kept && !(kept === NEW_TEAMS_CHANNEL && type === 'channel')) return kept;
+      await this.taken.setChat(id, now);
+      return now;
+    });
+    this.chats.set(id, first);
+    first.catch(() => this.chats.delete(id));
+    return (await first) === now;
+  }
 
   async checkPins(users: UserDTO[], pins: Record<number, string>) {
     const changed = new Set<number>();

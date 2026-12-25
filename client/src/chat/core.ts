@@ -6,9 +6,9 @@ import { attention } from '../attention';
 import { holdReloadWhile, pageHolds, setReloadTarget } from '../build';
 import { fileText, type Attachment } from '../files';
 import {
-  admit,
   EncryptionUnavailableError,
   keyring,
+  MEMBERS_CHANGED,
   OldKeyCopyError,
   type ChatConversation,
   type ChatDoc,
@@ -80,7 +80,7 @@ function lookupFrom(users: UserDTO[]): KeyLookup {
 export const currentLookup = () => lookupFrom(Object.values(store.get().users));
 
 const openConversations = async (list: ConversationDTO[], keysOf: KeyLookup, projects: ProjectDTO[]): Promise<ChatConversation[]> =>
-  Promise.all((await keyring.noteMembers(admit(list, projects), keysOf)).map(async (c) => ({ ...c, lastMessage: c.lastMessage ? await keyring.open(c.lastMessage, c, keysOf) : null })));
+  Promise.all((await keyring.noteMembers(list, projects, keysOf)).map(async (c) => ({ ...c, lastMessage: c.lastMessage ? await keyring.open(c.lastMessage, c, keysOf) : null })));
 
 export function openDocs(list: DocDTO[], conversations: ChatConversation[], keysOf: KeyLookup): Promise<ChatDoc[]> {
   const byId = new Map(conversations.map((c) => [c.id, c]));
@@ -725,9 +725,10 @@ export function keyRecipient(id: number) {
     : { id, name: user?.displayName ?? 'Someone', keys: user?.keys ?? null };
 }
 
-export async function firstChatKey(members: Array<{ id: number; name: string; keys: PublicKeysDTO | null }>) {
+export async function firstChatKey(members: Array<{ id: number; name: string; keys: PublicKeysDTO | null }>, chat: Pick<ConversationDTO, 'type' | 'projectId'>) {
   const { id } = await api.reserveConversationId();
-  const { input, key } = await keyring.createChatKey({ id, refused: await keyring.hasTaken(id) }, members, warnedIds());
+  const refused = (await keyring.knows(id)) || !(await keyring.isAsFirstSeen({ id, ...chat, members: members.map((m) => ({ userId: m.id })) }));
+  const { input, key } = await keyring.createChatKey({ id, refused }, members, warnedIds());
   await keyring.remember(id, input.keyId, key);
   return { ...input, conversationId: id };
 }
@@ -740,11 +741,14 @@ export async function startDirectChat(userId: number): Promise<number> {
   if (existing) return existing.id;
   const other = state.users[userId];
   if (!other) throw new Error('Person not found.');
-  const input = await firstChatKey([
+  const members = [
     { id: meId, name: 'You', keys: keyring.myKeys() },
     { id: other.id, name: other.displayName, keys: other.keys },
-  ]);
-  return adoptConversation(await api.openDirect(userId, input));
+  ];
+  const input = await firstChatKey(members, { type: 'direct', projectId: null });
+  const opened = await api.openDirect(userId, input);
+  if (opened.type !== 'direct' || !opened.members.some((m) => m.userId === userId)) throw new EncryptionUnavailableError(MEMBERS_CHANGED);
+  return adoptConversation(opened);
 }
 
 export async function startGroupChat(title: string, memberIds: number[]): Promise<number> {
@@ -753,7 +757,7 @@ export async function startGroupChat(title: string, memberIds: number[]): Promis
     { id: meId, name: 'You', keys: keyring.myKeys() },
     ...memberIds.map((id) => ({ id, name: state.users[id]?.displayName ?? 'Someone', keys: state.users[id]?.keys ?? null })),
   ];
-  return adoptConversation(await api.createGroup(title, memberIds, await firstChatKey(members)));
+  return adoptConversation(await api.createGroup(title, memberIds, await firstChatKey(members, { type: 'group', projectId: null })));
 }
 
 const replacing = new Map<number, Promise<void>>();
