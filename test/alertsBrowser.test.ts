@@ -1,4 +1,4 @@
-import { click, FakeContext, settled } from './fakeAudio.ts';
+import { click, FakeContext, press, settled } from './fakeAudio.ts';
 import assert from 'node:assert/strict';
 import { beforeEach, mock, test } from 'node:test';
 
@@ -61,6 +61,22 @@ test('a click starts the audio again after a call or another app broke it (K-150
   click();
   await settled();
   assert.equal(context!.state, 'running', 'when the browser says interrupted');
+  mock.timers.tick(5000);
+  assert.equal(context!.state, 'suspended');
+});
+
+test('a tap unlocks the audio when the finger lifts, since Safari refuses it sooner (K-150)', async () => {
+  const [context] = FakeContext.made;
+  FakeContext.locked = true;
+  sound.message();
+  press('pointerdown');
+  press('touchstart');
+  await settled();
+  assert.equal(context!.state, 'suspended');
+  FakeContext.locked = false;
+  press('touchend');
+  await settled();
+  assert.equal(context!.state, 'running');
   mock.timers.tick(5000);
   assert.equal(context!.state, 'suspended');
 });

@@ -26,4 +26,5 @@ export class FakeContext {
 Object.assign(globalThis, { AudioContext: FakeContext });
 
 export const settled = () => new Promise((resolve) => setImmediate(resolve));
-export const click = () => (globalThis as unknown as EventTarget).dispatchEvent(new Event('pointerdown'));
+export const press = (event: string) => (globalThis as unknown as EventTarget).dispatchEvent(new Event(event));
+export const click = () => press('pointerdown');

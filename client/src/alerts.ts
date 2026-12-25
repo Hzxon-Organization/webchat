@@ -36,14 +36,15 @@ function wake(ctx: AudioContext) {
   });
 }
 
-// Browsers keep audio locked until the user interacts with the page once. In WebKit, a call or
-// another app can interrupt it, and a `resume()` may then never settle.
+// Browsers keep audio locked until the user interacts with the page once, and a touch counts only
+// when the finger lifts. In WebKit, a call or another app can interrupt it, and a `resume()` may
+// then never settle.
 function unlock() {
   const ctx = audio();
   if (ctx && (!started || ctx.state === 'interrupted')) wake(ctx);
 }
 if (!desktopApp) {
-  for (const event of ['pointerdown', 'keydown', 'touchstart'] as const) {
+  for (const event of ['pointerdown', 'keydown', 'touchend'] as const) {
     window.addEventListener(event, unlock, { capture: true });
   }
 }
