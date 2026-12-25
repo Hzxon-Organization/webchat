@@ -366,7 +366,7 @@ export function serveTests(w: World) {
         assert.equal(plugin.client!.protocol, 16383);
         assert.equal(await lkHarnessOf(await lkPlain()), 'Codex', 'a prompt that names none runs on the first she linked');
         const [lkOnlyCodex] = await lkLink('Codex');
-        assert.equal(plugin.client!.protocol, 8191, 'Codex takes cards, asks and runs own setups too, but runs no bots');
+        assert.equal(plugin.client!.protocol, 16383, 'Codex takes cards, asks, runs own setups and runs bots too');
         assert.deepEqual(lkOnlyCodex!.harnesses!.map((h) => harnessRow(h)), ['found', 'linked']);
         await lkLink();
         assert.equal(plugin.client!.protocol, 7525, 'with none linked the agent still answers settings');

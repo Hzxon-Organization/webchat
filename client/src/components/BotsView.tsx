@@ -681,7 +681,7 @@ function BotForm({ bots, bot }: { bots: Bots; bot?: Bot }) {
   };
   const blocked = useBlocked(agent);
   const { list: rawList } = useHarnessPick(users[agent], true);
-  const pick = botPick(rawList, form);
+  const pick = botPick(rawList, form, offered);
   const teams = agentTeams(projects, meId, [agent]);
   const channels = Object.values(conversations).filter((c) => c.type === 'channel' && c.projectId === form.team).sort((a, b) => a.id - b.id);
   const name = form.name.trim();
@@ -774,7 +774,7 @@ function BotForm({ bots, bot }: { bots: Bots; bot?: Bot }) {
                 onChange={(id) => {
                   const team = id === 'none' ? undefined : Number(id);
                   const base: Partial<BotDTO> = team === undefined ? { team: undefined, channels: [], teammates: undefined } : { team, channels: [generalOf(store.get(), team)!.id] };
-                  const next = botPick(rawList, { ...form, ...base });
+                  const next = botPick(rawList, { ...form, ...base }, offered);
                   change({ ...base, harness: next.harness, model: next.model, effort: next.effort });
                 }}
               />

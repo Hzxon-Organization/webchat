@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { ASK_WAIT_MS, runsBots, type BotCardDTO, type BotDTO, type BotReport, type FriendBotDTO } from '../../shared/types';
 import { agentOf, ownAgents, useAgentChats } from './agents';
-import { offered, type HarnessChoice } from './components/HarnessPicker';
+import type { HarnessChoice } from './components/HarnessPicker';
 import type { ChatConversation, ChatMessage } from './e2ee/keyring';
 import { useAppState, type State } from './store';
 
@@ -13,7 +13,9 @@ export function botHarnesses(list: HarnessChoice[] | undefined, inTeam: boolean)
   return list?.map((h) => (inTeam && !h.reason && !h.knobs?.includes('talk') ? { ...h, reason: TEAM_HARNESS_REASON } : h));
 }
 
-export function botPick(list: HarnessChoice[] | undefined, form: Pick<BotDTO, 'team' | 'harness' | 'model' | 'effort'>) {
+type Offer = (list: HarnessChoice[] | undefined, harness: string | undefined, model?: string, effort?: string) => { model?: string; effort?: string };
+
+export function botPick(list: HarnessChoice[] | undefined, form: Pick<BotDTO, 'team' | 'harness' | 'model' | 'effort'>, offer: Offer) {
   const choices = botHarnesses(list, form.team !== undefined);
   const usable = choices?.filter((h) => !h.reason) ?? [];
   const hasTalk = hasTalkHarness(list);
@@ -22,7 +24,7 @@ export function botPick(list: HarnessChoice[] | undefined, form: Pick<BotDTO, 't
   }
   const kept = form.harness && usable.some((h) => h.name === form.harness);
   const harness = kept ? form.harness : (usable[0]?.name ?? form.harness ?? choices[0]?.name);
-  const { model, effort } = harness ? (harness === form.harness ? offered(choices, harness, form.model, form.effort) : offered(choices, harness)) : { model: undefined, effort: undefined };
+  const { model, effort } = harness ? (harness === form.harness ? offer(choices, harness, form.model, form.effort) : offer(choices, harness)) : { model: undefined, effort: undefined };
   return { choices, harness, model, effort, hasTalk, canRun: usable.length > 0 };
 }
 
