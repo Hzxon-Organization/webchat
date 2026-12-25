@@ -4339,6 +4339,7 @@ takes about 150 ms. Each limit is a size, so every reader sees the same. Cost: c
 characters, more than any text here holds, and a run past 2,500 stay plain, and the last blocks of a
 long chat draw a moment after the text. Instead of: a worker with a time limit, which colors a block
 for one reader and not another; at most 2,500 characters, less than most files here.
+
 ### D-309: The tokens of Bark phones are encrypted under a secret from the settings
 
 Status: Accepted 2026-12-25 in #799, for K-191. It adds to D-054 and D-284.
