@@ -7,7 +7,7 @@ import http2 from 'node:http2';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { after, afterEach, before, describe, test } from 'node:test';
+import { after, afterEach, before, beforeEach, describe, test } from 'node:test';
 import ece from 'http_ece';
 import { backgroundDone } from '../server/api/helpers.ts';
 import type { WebChatApp } from '../server/app.ts';
@@ -568,18 +568,83 @@ describe('chat server', () => {
     await bob.request('POST', '/push/unsubscribe', { endpoint: good.json.endpoint });
   });
 
-  test('a push endpoint moves to another account only with its keys', async () => {
-    const browser = makeSubscription(`http://${pushService.host}/bob-shared`);
-    const ownerOf = async () =>
-      (await instance.sql.query<{ user_id: number }>('SELECT user_id FROM webchat.push_subscriptions WHERE endpoint = $1', [browser.json.endpoint]))[0]?.user_id;
-    assert.equal((await bob.request('POST', '/push/subscribe', browser.json)).status, 204);
-    const forged = makeSubscription(browser.json.endpoint);
-    const refused = await carol.request<{ code?: string }>('POST', '/push/subscribe', forged.json);
-    assert.deepEqual([refused.status, refused.data.code], [409, 'endpoint_taken']);
-    assert.equal(await ownerOf(), bob.id, 'knowing the endpoint is not enough');
-    assert.equal((await carol.request('POST', '/push/subscribe', browser.json)).status, 204);
-    assert.equal(await ownerOf(), carol.id);
-    await carol.request('POST', '/push/unsubscribe', { endpoint: browser.json.endpoint });
+  describe('a push subscription belongs to one account (D-140)', () => {
+    let browser: ReturnType<typeof makeSubscription>;
+    let place = '';
+    beforeEach(async () => {
+      place = `/shared-${crypto.randomUUID()}`;
+      browser = makeSubscription(`http://${pushService.host}${place}`);
+      assert.equal((await bob.request('POST', '/push/subscribe', browser.json)).status, 204);
+    });
+    afterEach(() => instance.sql.query('DELETE FROM webchat.push_subscriptions WHERE endpoint LIKE $1', [`%${place}%`]));
+
+    const alertsAt = async (client: Client, { json, decrypt }: typeof browser) => {
+      pushService.received.length = 0;
+      await client.request('POST', '/push/test');
+      const { pathname } = new URL(json.endpoint);
+      return pushService.received.filter((p) => new URL(p.path, 'http://push').pathname === pathname).map((p) => decrypt(p.body).kind);
+    };
+    const stored = async () =>
+      (await instance.sql.query<{ endpoint: string }>('SELECT endpoint FROM webchat.push_subscriptions WHERE endpoint LIKE $1', [`%${place}%`])).map((row) => row.endpoint);
+    const subscribe = async (client: Client, json: typeof browser.json) => {
+      const { status, data } = await client.request<{ code?: string } | undefined>('POST', '/push/subscribe', json);
+      return data?.code ?? status;
+    };
+
+    test('another account is refused it, however it is written, and the alerts stay with whoever has it', async () => {
+      const { endpoint, keys } = browser.json;
+      const writings = [
+        browser.json,
+        makeSubscription(endpoint).json,
+        { endpoint: `${endpoint}?`, keys },
+        { endpoint: `${endpoint}?`, keys: { ...keys, p256dh: `${keys.p256dh}=` } },
+      ];
+      for (const written of writings) assert.equal(await subscribe(carol, written), 'endpoint_taken');
+      assert.deepEqual([await alertsAt(bob, browser), await alertsAt(carol, browser)], [['test'], []]);
+    });
+
+    test('the same person signs in again, also after a sign-out, and keeps getting alerts', async () => {
+      assert.equal(await subscribe(bob, browser.json), 204);
+      assert.deepEqual(await alertsAt(bob, browser), ['test']);
+      assert.equal((await bob.request('POST', '/push/unsubscribe', browser.json)).status, 204);
+      assert.deepEqual(await alertsAt(bob, browser), []);
+      assert.equal(await subscribe(bob, browser.json), 204);
+      assert.deepEqual(await alertsAt(bob, browser), ['test']);
+    });
+
+    for (const [how, signOut] of [['after a sign-out', true], ['with no sign-out', false]] as const) {
+      test(`${how}, the next person's browser makes a new one, and only their alerts show there`, async () => {
+        if (signOut) await bob.request('POST', '/push/unsubscribe', browser.json);
+        assert.equal(await subscribe(carol, browser.json), 'endpoint_taken');
+        pushService.gone.add(place);
+        const renewed = makeSubscription(`${browser.json.endpoint}-renewed`);
+        assert.equal(await subscribe(carol, renewed.json), 204);
+        assert.deepEqual([await alertsAt(carol, renewed), await alertsAt(bob, renewed)], [['test'], []]);
+        assert.deepEqual(await stored(), [renewed.json.endpoint], "the next alert for the first person drops the browser's old address");
+      });
+    }
+
+    test('it stays with a deleted account', async () => {
+      const dave = new Client(baseUrl, 'dave');
+      assert.equal((await dave.register()).status, 201);
+      const own = makeSubscription(`${browser.json.endpoint}-dave`);
+      assert.equal(await subscribe(dave, own.json), 204);
+      assert.equal((await dave.request('DELETE', '/auth/account')).status, 204);
+      assert.deepEqual([await subscribe(carol, own.json), await stored()], ['endpoint_taken', [browser.json.endpoint]]);
+    });
+
+    test('migration 33 leaves each one a server already has with its account, and drops other rows of its key', async () => {
+      const { endpoint, keys } = browser.json;
+      for (const [spelling, p256dh] of [['?', keys.p256dh], ['??', `${keys.p256dh}=`]]) {
+        await instance.sql.query('INSERT INTO webchat.push_subscriptions VALUES ($1, $2, $3, $4, $5)', [endpoint + spelling, carol.id, p256dh, keys.auth, Date.now() + 1000]);
+      }
+      await instance.sql.query('DELETE FROM webchat.push_keys');
+      await instance.sql.query("UPDATE webchat.meta SET value = '32' WHERE key = 'schema_version'");
+      await openDb(instance.sql);
+      assert.deepEqual(await stored(), [endpoint]);
+      await bob.request('POST', '/push/unsubscribe', browser.json);
+      assert.deepEqual([await subscribe(carol, browser.json), await subscribe(bob, browser.json)], ['endpoint_taken', 204]);
+    });
   });
 
   test('a sync with nothing new answers "unchanged"', async () => {

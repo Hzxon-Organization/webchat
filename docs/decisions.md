@@ -1984,19 +1984,20 @@ ordinary message: its start, a draft, a decision it needs, a stop and the end, d
 Cost: the server sees which messages are board traffic or an agent's notes for the pane, which
 D-020's list now names.
 
-### D-140: A push endpoint moves to another account only with its keys
+### D-140: A push subscription belongs to one account
 
-Status: Accepted 2026-11-10 in #185.
+Status: Accepted 2026-11-10 in #185. Changed in #808: it never moves to another account (K-253).
 
-`POST /api/push/subscribe` stores an endpoint for the account that sends it. An endpoint that
-another account holds moves only when the request carries the stored `p256dh` and `auth`, which
-the same browser signed in to the other account sends. Otherwise the server answers
-`409 endpoint_taken`, and the page drops its subscription and subscribes again, with a new
-endpoint. The same account may still change the keys of its own endpoint. Why: the endpoint URL
-alone let anyone who learned it take another person's pushes.
+A browser's push subscription stays with the first account that sends it to
+`POST /api/push/subscribe`, also after a sign-out or once that account is deleted. `webchat.push_keys`
+holds its `p256dh` key and that account, and an endpoint that another account holds is refused too.
+The answer is `409 endpoint_taken`, and the page then ends its subscription and makes a new one, with
+a new address and new keys. The key decides because it is what a browser opens its alerts with. Why:
+only a new subscription shows that the browser itself is asking.
 
-Cost: a browser whose push service changed the keys but kept the endpoint, while another account
-held it, gets one extra subscribe round.
+Cost: a second person in the same browser waits for one more round with the push service. If it
+cannot be reached, the next page load tries again, and until then the tab checks in every 3 seconds
+(D-007). One row per subscription stays for good, and holds no address.
 
 ### D-141: One daemon per laptop is the agent's only host
 
