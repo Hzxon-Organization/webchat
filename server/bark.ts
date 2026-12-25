@@ -9,8 +9,6 @@ export const BARK_TOPIC = 'me.fin.bark';
 const KEY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
 /** AES-256-GCM, as the sample code in Bark's encryption settings makes it. */
 const CIPHER_KEY_LENGTH = 32;
-const IV_LENGTH = 12;
-const IV_ALPHABET = '0123456789abcdef';
 const MAX_PAYLOAD_BYTES = 3000;
 
 export type Bark = ReturnType<typeof createBark>;
@@ -22,12 +20,6 @@ export function newCipherKey(): string {
   let key = '';
   for (let i = 0; i < CIPHER_KEY_LENGTH; i++) key += KEY_ALPHABET[crypto.randomInt(KEY_ALPHABET.length)];
   return key;
-}
-
-function randomIv(): string {
-  let iv = '';
-  for (let i = 0; i < IV_LENGTH; i++) iv += IV_ALPHABET[crypto.randomInt(IV_ALPHABET.length)];
-  return iv;
 }
 
 export function barkFields(payload: PushPayload, origin: string): Record<string, string> {
@@ -58,7 +50,8 @@ export function barkPayload(fields: Record<string, string>, cipherKey: string | 
     const { title, body, sound, group, ...rest } = fields;
     return { aps: { ...aps, alert: { title, body }, sound, 'thread-id': group }, group, ...rest };
   }
-  const iv = randomIv();
+  // Bark refuses an IV that is not 12 characters, and uses their UTF-8 bytes.
+  const iv = toBase64Url(randomBytes(9));
   const cipher = crypto.createCipheriv('aes-256-gcm', Buffer.from(cipherKey, 'utf8'), Buffer.from(iv, 'utf8'));
   const encrypted = Buffer.concat([cipher.update(JSON.stringify(fields), 'utf8'), cipher.final(), cipher.getAuthTag()]);
   return {
