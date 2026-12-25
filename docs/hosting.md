@@ -21,8 +21,8 @@ it a public HTTPS address, `https://webchat.<tailnet>.ts.net`, with no domain an
    out the push subscriptions when the address changes. Setup restores it before the first start
    and points Bark links at the new address. When the address stays, first copy the old server's
    `/etc/webchat.env` to the new one, since it holds the Web Push keys. Setup keeps that file. When
-   it changes, put the old `INVITE_CODE` and `BARK_TOKEN_SECRET` into the new file in step 5.
-   Otherwise the invite code is another one, and linked Bark phones get no alerts.
+   it changes, replace `INVITE_CODE` and `BARK_TOKEN_SECRET` in the new file with the old ones in
+   step 5. Otherwise the invite code is another one, and linked Bark phones get no alerts.
 
    ```bash
    pg_dump "$OLD_DATABASE_URL" --schema=webchat --format=custom --no-owner --no-privileges --exclude-table-data=webchat.push_subscriptions -f webchat.dump
@@ -44,9 +44,10 @@ it a public HTTPS address, `https://webchat.<tailnet>.ts.net`, with no domain an
    {"src": ["my-mac"], "dst": ["tag:webchat"], "ip": ["tcp:443"]},
    ```
 
-5. Add your settings to `/etc/webchat.env`, such as `INVITE_CODE`, `BARK_APNS_KEY` and the GitHub
-   ones, then restart. A value of several lines, such as `BARK_APNS_KEY`, goes on one line in single
-   quotes, with `\n` where each line ends, or the server does not start.
+5. Add your settings to `/etc/webchat.env`, such as `BARK_APNS_KEY` and the GitHub ones, and replace
+   the `INVITE_CODE` that setup wrote there if you want your own. Then restart. A value of several
+   lines, such as `BARK_APNS_KEY`, goes on one line in single quotes, with `\n` where each line ends,
+   or the server does not start.
 
    ```bash
    sudo systemctl restart webchat
