@@ -441,26 +441,6 @@ message preview in a toast stays one line.
 Done when the longest reason the page gives for an unsent message reads whole at 375 pixels and at
 desktop width.
 
-### K-178: The repositories dialog says to install the app when the person lacks the access to link
-
-Status: Idea. Found on 2026-12-25 while fixing K-139 in #734, in a browser with a stand-in GitHub. What the dialog says is the owner's call.
-
-Why: only an admin or maintainer of a repository can link it (D-050). A team's owner who can only
-read or write to it, and manages no other repository the app is on, sees "First install the WebChat
-app on the repository on GitHub", even when a teammate already has. "Already installed? Choose a
-repository" sends them through GitHub and back to the same text, with no message. Someone who
-manages another repository gets a list that leaves this one out and does not say why. Collaborators
-on a personal account's repository always end here, since GitHub cannot make them more than that.
-
-Scope: `linkableRepos` in `server/githubApp.ts` sees the repositories it leaves out, and nothing
-passes that on. When it left some out, the dialog says that the app is installed, but that linking
-takes an admin or maintainer on GitHub. It names the two ways on: get that role, or hand the team to
-someone who has it (D-045). It keeps the install text for a person whose listing is empty.
-
-Done when a team's owner with only write access to a repository the app is on reads why they cannot
-link it and what to do, one whose listing is empty still reads to install the app, and a test shows
-both.
-
 ### K-180: A page of many crafted texts still adds up
 
 Status: Idea. Found on 2026-12-25 while fixing K-136 (#730).

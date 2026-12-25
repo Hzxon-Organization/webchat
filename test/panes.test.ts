@@ -18,6 +18,8 @@ const agentThread = '../client/src/components/AgentThread.tsx';
 const chatView = '../client/src/components/ChatView.tsx';
 const imageLightbox = '../client/src/ui/ImageLightbox.tsx';
 const lazilyModule = '../client/src/lazily.tsx';
+const githubModule = '../client/src/github.ts';
+const projectDialogs = '../client/src/components/ProjectDialogs.tsx';
 const preactModule = '../client/src/preact.ts';
 const { store } = await import(clientStore);
 const { AgentAsks, QuestionForm } = await import(agentAsks);
@@ -31,6 +33,8 @@ const { Box } = await import(agentThread);
 const { FileBubble } = await import(chatView);
 const { ImageLightbox, zoomStep } = await import(imageLightbox);
 const { lazily } = await import(lazilyModule);
+const { startGithub } = await import(githubModule);
+const { LinkHelp } = await import(projectDialogs);
 await import(preactModule);
 
 const ME = 1;
@@ -88,6 +92,20 @@ test('the form for an agent\'s questions shows one at a time, with Next until th
 test("an agent's message box shows its placeholder without an Enter to send hint", () => {
   const box = (canSend: boolean) => /placeholder="([^"]*)"/.exec(renderToStaticMarkup(React.createElement(Box, { name: 'b', placeholder: 'Answer above', canSend, onSend: async () => undefined })))?.[1];
   assert.deepEqual([box(true), box(false)], ['Answer above', 'Answer above']);
+});
+
+test('back from GitHub, the repositories dialog says why one cannot be linked, or to install the app (K-178)', (t) => {
+  t.mock.method(globalThis, 'fetch', () => new Promise(() => {}));
+  const back = (result: string) => {
+    Object.assign(globalThis, { location: { search: `?github=${result}&project=7` }, history: { replaceState: () => {} } });
+    store.set((s: object) => ({ ...s, projects: { 7: { id: 7 } }, reposFor: null }));
+    startGithub(() => false)();
+    const { reposFor, reposLeftOut } = store.get();
+    assert.equal(reposFor, 7, 'the dialog opens');
+    return renderToStaticMarkup(React.createElement(LinkHelp, { leftOut: reposLeftOut }));
+  };
+  assert.match(back('repos-left-out'), /app is installed on a repository that you cannot link.*admin or maintainer.*Ask for that role, or make someone who has it the owner/);
+  assert.match(back('repos'), /First install the WebChat app/);
 });
 
 describe("The places' dots in client/src/components/Sidebar.tsx", () => {

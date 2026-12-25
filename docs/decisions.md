@@ -654,7 +654,7 @@ D-078 makes an exception: an unread urgent message from the last 3 days alerts w
 
 ### D-050: Projects link repositories through a GitHub App
 
-Status: Accepted 2026-11-01 in #17. Changed in #734. Supersedes D-046. D-264 ended the cards.
+Status: Accepted 2026-11-01 in #17. Changed in #734 and #784. Supersedes D-046. D-264 ended the cards.
 
 A project's owner links a repository by installing the WebChat GitHub App and signing in once. The
 server lists the repositories that GitHub says the owner administers or maintains, revokes that
@@ -662,8 +662,10 @@ token at once, and lets the owner link only those, for half an hour. GitHub's si
 renamed one's link, and removes it when the app is uninstalled, suspended or taken off. The OAuth
 App serves only the pane (D-032 to D-034). Why: a link has to prove a say over the repository, and
 the server keeps no token. Cost: the owner registers a GitHub App with a public webhook. Someone who
-can only read or write cannot link. A link outlives its maker's access, since no token is left to
-check it with. The pane names no requested team (needs `read:org`).
+can only read or write cannot link. The way back from GitHub says that some were left out, not which,
+and nothing stores it, so the dialog explains it only until the page reloads. A link outlives its
+maker's access, since no token is left to check it with. The pane names no requested team (needs
+`read:org`).
 
 ### D-051: Drafts and unsent messages stay on the device
 

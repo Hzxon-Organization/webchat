@@ -192,7 +192,7 @@ export function githubRoutes(router: Router, { db, push, github, githubApp, land
     path: '/api/github',
   });
 
-  const backToRepos = (res: Response, projectId: number | null, result: 'repos' | 'repos-denied' | 'repos-error') =>
+  const backToRepos = (res: Response, projectId: number | null, result: 'repos' | 'repos-left-out' | 'repos-denied' | 'repos-error') =>
     res.redirect(303, projectId ? `/?github=${result}&project=${projectId}` : `/?github=${result}`);
 
   router.get('/github/app/install', async (req, res) => {
@@ -229,14 +229,15 @@ export function githubRoutes(router: Router, { db, push, github, githubApp, land
     if (!user || !githubApp.configured || !projectId) return backToRepos(res, null, 'repos-error');
     const oauthError = query.get('error');
     if (oauthError) return backToRepos(res, projectId, oauthError === 'access_denied' ? 'repos-denied' : 'repos-error');
+    let leftOut: boolean;
     try {
-      await githubApp.completeLink(user.id, cookie, query.get('state') ?? '', query.get('code') ?? '', githubAppCallbackUrl(req));
+      leftOut = await githubApp.completeLink(user.id, cookie, query.get('state') ?? '', query.get('code') ?? '', githubAppCallbackUrl(req));
     } catch (error) {
       if (error instanceof GithubError) config.logger.warn(`GitHub App sign-in failed for user ${user.id}: ${error.message}`);
       else config.logger.error('GitHub App sign-in failed', error);
       return backToRepos(res, projectId, 'repos-error');
     }
-    backToRepos(res, projectId, 'repos');
+    backToRepos(res, projectId, leftOut ? 'repos-left-out' : 'repos');
   });
 
   router.post('/github/webhook', async (req, res) => {
