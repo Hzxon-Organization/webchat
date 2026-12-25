@@ -1,8 +1,19 @@
 import type { HLJSApi } from 'highlight.js';
 
-export const MAX_CODE_LENGTH = 20_000;
+export const MAX_CODE_LENGTH = 10_000;
 
-const LANGUAGES: Record<string, string> = {
+const RUN = /[^!-#%-/:-@[-^`{-~]+|([!-#%-/:-@[-^`{-~])\1+/g;
+
+// highlight.js reads a run of text without punctuation, or of one repeated mark, in time that grows
+// with the square of its length.
+export function codeWeight(code: string): number {
+  if (code.length > MAX_CODE_LENGTH) return Infinity;
+  let squares = 0;
+  for (const [run] of code.matchAll(RUN)) squares += run.length ** 2;
+  return Math.max(code.length, squares / 625);
+}
+
+export const LANGUAGES: Record<string, string> = {
   bash: 'bash',
   sh: 'bash',
   shell: 'bash',
@@ -96,7 +107,7 @@ export function loadHighlight(): Promise<void> {
 }
 
 export function highlightCodeSync(code: string, lang: string): string | null {
-  if (!hljs || code.length > MAX_CODE_LENGTH) return null;
+  if (!hljs || codeWeight(code) > MAX_CODE_LENGTH) return null;
   const resolved = resolveLanguage(lang);
   if (!resolved) return null;
   try {

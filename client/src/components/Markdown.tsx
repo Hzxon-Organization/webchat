@@ -3,7 +3,7 @@ import { ADDED, END, REMOVED, patchRows, type CodeRow } from '../diff';
 import { DiffTable } from '../ui/DiffTable';
 import { linkify } from './format';
 import { CopyIcon } from './icons';
-import { HighlightedCode, MathFormula, type Room } from './RichText';
+import { HighlightedCode, MathFormula, PAGE_ROOM, type Room } from './RichText';
 
 // Without the s flag a dot stops at U+2028 and U+2029, and \s+(.*)$ then backtracks over a run of
 // spaces before one in quadratic time.
@@ -20,7 +20,6 @@ const QUOTE = /^\s*>/;
 const BOLD_LINE = /^\*\*[^*\n]+\*\*:?$/;
 const MAX_DEPTH = 20;
 const MAX_CELLS = 10_000;
-export const PAGE_ROOM = 10_000;
 const BLOCK_MARK = /^[\u0001\u0002]$/;
 const MARKS = /([\u0001-\u0003])/;
 
@@ -78,7 +77,7 @@ let pageRoom: Room | undefined;
 const Blocks = ({ text, math, room }: { text: string; math: boolean; room?: Room }) => {
   if (room && room.left <= 0) return <pre className="markdown-typed">{text}</pre>;
   cellsLeft = MAX_CELLS;
-  pageRoom = room;
+  pageRoom = room ?? { left: PAGE_ROOM };
   const drawn = blocks(text.replace(/\r\n?/g, '\n').split('\n'), 0, math);
   if (room) room.left -= size(drawn) + (text.match(OPENERS)?.length ?? 0) / 4;
   return drawn;

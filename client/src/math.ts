@@ -1,6 +1,7 @@
 import type katexType from 'katex';
 
 export const MAX_MATH_LENGTH = 2_000;
+const DEFINES = /\\(?:[egx]?def|(?:re)?newcommand|providecommand)/;
 
 let katex: typeof katexType | undefined;
 let loading: Promise<void> | undefined;
@@ -17,7 +18,7 @@ export function loadMath(): Promise<void> {
 }
 
 export function renderMathSync(tex: string, displayMode: boolean): string | null {
-  if (!katex || !tex.trim() || tex.length > MAX_MATH_LENGTH) return null;
+  if (!katex || !tex.trim() || tex.length > MAX_MATH_LENGTH || DEFINES.test(tex)) return null;
   try {
     return katex.renderToString(tex, {
       displayMode,

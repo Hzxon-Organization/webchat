@@ -10,9 +10,9 @@ import { StatusDot } from '../ui/StatusDot';
 import { TextArea } from '../ui/TextArea';
 import { confirmAction } from './ConfirmHost';
 import { formatAgo } from './format';
-import { Markdown, PAGE_ROOM } from './Markdown';
+import { Markdown } from './Markdown';
 import { PullTags, RUN_TAGS, Tag } from './PullTags';
-import type { Room } from './RichText';
+import { PAGE_ROOM, type Room } from './RichText';
 import styles from './PullDetails.module.css';
 
 const TEXT_LENGTH = 10_000;

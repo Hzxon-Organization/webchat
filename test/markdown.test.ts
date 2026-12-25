@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
+import { setTimeout as wait } from 'node:timers/promises';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import './fakeBrowser.ts';
 
 Object.assign(globalThis, { React });
 const markdownModule = '../client/src/components/Markdown.tsx';
-const { Markdown, PAGE_ROOM } = await import(markdownModule);
+const richText = '../client/src/components/RichText.tsx';
+const { Markdown } = await import(markdownModule);
+const { PAGE_ROOM } = await import(richText);
 
 const render = (text: string) => renderToStaticMarkup(React.createElement(Markdown, { text }));
 
@@ -292,11 +295,14 @@ describe('a page of many texts in client/src/components/Markdown.tsx (K-180)', (
     }
   });
 
-  test('100 sections as people write them draw as they do alone', () => {
+  test('100 sections as people write them draw as they do alone', async () => {
     const texts = Array.from({ length: 100 }, (_, n) =>
       `## Step ${n}\n\nWe **agreed** on [this](https://x.test/${n}).\n\n- one\n- [x] two\n\n| a | b |\n|---|---|\n| 1 | ${n} |\n\n\`\`\`ts\nconst n = ${n};\n\`\`\`\n\nIt costs $$n^2$$.\n${'Plain words. '.repeat(100)}`,
     );
-    assert.deepEqual(page(texts), texts.map(render));
+    await wait();
+    const alone = texts.map(render);
+    await wait();
+    assert.deepEqual(page(texts), alone);
   });
 
   test("a pull request's text past 10,000 characters is cut, with a link to the rest", async () => {

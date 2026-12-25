@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from 'react';
 import type { UserDTO } from '../../../shared/types';
 import { chatSpans } from '../chatText';
-import { HighlightedCode, MathFormula } from './RichText';
+import { HighlightedCode, MathFormula, PAGE_ROOM } from './RichText';
 
 const DAY = 24 * 3600_000;
 
@@ -76,6 +76,7 @@ export function linkify(text: string): ReactNode[] {
 }
 
 export function chatText(text: string): ReactNode[] {
+  const room = { left: PAGE_ROOM };
   return chatSpans(text).map(({ style, text, lang, raw, display }, i) =>
     style === 'plain' ? (
       <Fragment key={i}>{linkify(text)}</Fragment>
@@ -84,9 +85,9 @@ export function chatText(text: string): ReactNode[] {
     ) : style === 'italic' ? (
       <em key={i}>{linkify(text)}</em>
     ) : style === 'math' ? (
-      <MathFormula key={i} tex={text} raw={raw ?? `$$${text}$$`} display={Boolean(display)} inlineWrapper />
+      <MathFormula key={i} tex={text} raw={raw ?? `$$${text}$$`} display={Boolean(display)} inlineWrapper room={room} />
     ) : style === 'block' ? (
-      <HighlightedCode key={i} code={text} lang={lang ?? ''} className="chat-code-block" />
+      <HighlightedCode key={i} code={text} lang={lang ?? ''} className="chat-code-block" room={room} />
     ) : (
       <code key={i} className="chat-code">
         {text}

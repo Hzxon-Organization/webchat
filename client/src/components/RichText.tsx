@@ -1,22 +1,67 @@
-import { Fragment, useEffect, useState } from 'react';
-import { MAX_CODE_LENGTH, highlightCodeSync, isHighlightLoaded, loadHighlight, resolveLanguage } from '../highlight';
+import { Fragment, useEffect, useMemo, useState } from 'react';
+import { MAX_CODE_LENGTH, codeWeight, highlightCodeSync, isHighlightLoaded, loadHighlight, resolveLanguage } from '../highlight';
 import { MAX_MATH_LENGTH, isMathLoaded, loadMath, renderMathSync } from '../math';
 
 export interface Room {
   left: number;
 }
 
-function inRoom(room: Room | undefined, source: string, draw: () => string | null) {
-  if (!room) return draw();
-  if (room.left <= 0) return null;
-  const html = draw();
-  room.left -= Math.max(source.length / 4, (html ?? '').split('</').length);
-  return html;
+export const PAGE_ROOM = 10_000;
+const TASK = 10_000;
+const EACH = 20;
+const waiting = new Set<{ weight: number; draw: () => void }>();
+let spent = 0;
+
+function take(weight: number) {
+  if (spent > 0 && spent + weight > TASK) return false;
+  if (spent === 0) setTimeout(nextTask);
+  spent += weight + EACH;
+  return true;
+}
+
+function nextTask() {
+  spent = 0;
+  for (const turn of waiting) {
+    if (!take(turn.weight)) return;
+    waiting.delete(turn);
+    turn.draw();
+  }
+}
+
+export function useDrawn<T>(can: boolean, source: string, weight: number, draw: () => T, room?: Room): T | null {
+  const [, redraw] = useState(0);
+  const block = useMemo<{ drawn?: T }>(() => ({}), [source]);
+  const share = useMemo(() => ({ fits: !room || room.left > 0, taken: 0 }), [source, room]);
+  const may = can && share.fits;
+  if (may && block.drawn === undefined && take(weight)) block.drawn = draw();
+  const waits = may && block.drawn === undefined;
+  useEffect(() => {
+    if (!waits) return;
+    const turn = {
+      weight,
+      draw: () => {
+        block.drawn = draw();
+        redraw((n) => n + 1);
+      },
+    };
+    waiting.add(turn);
+    return () => {
+      waiting.delete(turn);
+      dispatchEvent(new Event('drawn'));
+    };
+  }, [waits, block]);
+  if (room && may) {
+    const takes = Math.max(weight / 4, typeof block.drawn === 'string' ? block.drawn.split('</').length : 0);
+    room.left -= takes - share.taken;
+    share.taken = takes;
+  }
+  return may ? (block.drawn ?? null) : null;
 }
 
 export function HighlightedCode({ code, lang, className, room }: { code: string; lang: string; className?: string; room?: Room }) {
   const resolved = resolveLanguage(lang);
-  const canHighlight = Boolean(resolved) && code.length <= MAX_CODE_LENGTH;
+  const weight = resolved ? codeWeight(code) : Infinity;
+  const canHighlight = weight <= MAX_CODE_LENGTH;
   const [, setReady] = useState(isHighlightLoaded);
   useEffect(() => {
     if (!canHighlight || isHighlightLoaded()) return;
@@ -27,7 +72,7 @@ export function HighlightedCode({ code, lang, className, room }: { code: string;
     };
   }, [canHighlight]);
 
-  const html = canHighlight && isHighlightLoaded() ? inRoom(room, code, () => highlightCodeSync(code, resolved!)) : null;
+  const html = useDrawn(canHighlight && isHighlightLoaded(), `${resolved}\n${code}`, weight, () => highlightCodeSync(code, resolved!), room);
   if (html !== null) return <code className={className} dangerouslySetInnerHTML={{ __html: html }} />;
   return <code className={className}>{code}</code>;
 }
@@ -56,7 +101,7 @@ export function MathFormula({
     };
   }, [canRender]);
 
-  const html = canRender && isMathLoaded() ? inRoom(room, tex, () => renderMathSync(tex, display)) : null;
+  const html = useDrawn(canRender && isMathLoaded(), `${display}\n${tex}`, 2 * tex.length, () => renderMathSync(tex, display), room);
   if (html !== null) {
     if (display) {
       return inlineWrapper ? (
