@@ -6,6 +6,22 @@ step 3 of "How to work here" in AGENTS.md says (D-163). Finished items are rows 
 
 ## Running
 
+### R-133: Every bot runs in a sandbox with only the tools it was given
+
+Status: Running since 2026-12-25.
+
+Why: a bot on Codex or Antigravity runs in the owner's own setup, where only a read-only mode holds
+it back, and a bot on Claude Code gets no tool at all. The owner wants to give a bot a folder and
+tools without it reading or running anything else.
+
+Scope: a bot may get one folder, read-only, through tools of WebChat's own, and web search. The
+harness's own tools are off, and on macOS its program runs behind a Seatbelt profile that keeps the
+owner's files from it. No commands and no writes. On Linux and Windows a bot only talks. Hermes runs
+bots again. The settings page for it comes later.
+
+Done when a real bot on each of the four harnesses reads its folder, and fails to read a file outside
+it by its path, through `../` and through a link, to write a file and to run a command.
+
 ## Ready
 
 ### R-014: Cards for pasted pull request links
