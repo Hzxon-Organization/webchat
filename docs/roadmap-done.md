@@ -210,6 +210,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-291: On Linux the desktop app and its agent keep no folder of the AppImage's mount in their environment, and no PATH the agent saves holds one (D-334) | #828 |
 | K-293: Land decides from GitHub's word on every check, so one past the first 50 that failed or still runs counts too, and a pull request's details say how many checks they leave out | #827 |
 | K-301: The test of a runner that goes and comes back waits until the round's work has started before the runner goes. Its cancel could come while the round still saved the account file, and the test's own work then never ended | #830 |
+| K-309: An id that a page reserves for a new chat takes only the key this page makes for it, in every open tab, and serves one new chat (D-303) | #836 |
 | K-311: The server starts only with an `sslmode` in `DATABASE_URL` that it knows, given once. Otherwise it stops with a message that lists the values (D-344) | #835 |
 | K-313: The agent of a packaged desktop app opens no debugger while it runs, and the desktop job checks that on the app it built (D-317) | #837 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |

@@ -119,9 +119,10 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   chat's next key only when it follows the last one it took, or when someone it saw there while the
   chat had no key made it. It sends only while whoever made the key is still listed. For any other
   key it sends nothing, and a group or a channel shows the list and the button (D-303). It trusts
-  the first key it sees in a chat, as on a new device. For this check it keeps, after you sign out
-  too, your account's id, each chat's id, the id of its last key and a mark that opens nothing, or
-  who was there while it had no key.
+  the first key it sees in a chat, as on a new device. Under an id that your page reserved for a new
+  chat, that is only the key your page makes. For this check it keeps, after you sign out too, your
+  account's id, each chat's id, the id of its last key and a mark that opens nothing, or who was there
+  while it had no key.
 - **The server says what a chat is.** Your device remembers what each chat was when it first saw it: a
   group, a channel of which team, or a direct chat of which two people. Your agent does the same. Both
   refuse a chat that the server later calls something else, a direct chat or a group that it puts in a

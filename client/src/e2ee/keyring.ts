@@ -293,9 +293,7 @@ export const keyring = {
 
   remember: (conversationId: number, keyId: string, key: CryptoKey) => keys!.remember(conversationId, keyId, key, madeAfter.get(key)),
 
-  isAsFirstSeen: (chat: ChatIdentity) => keys!.isAsFirstSeen(chat),
-
-  knows: async (conversationId: number) => !!((await keystore.getTaken(keys!.self.id, conversationId)) ?? (await keystore.getChat(keys!.self.id, conversationId))),
+  claim: (chat: ChatIdentity) => keys!.claim(chat),
 
   async seal(
     chatKey: CryptoKey,

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test, type TestContext } from 'node:test';
 import { createIdentity, decryptMessage, encryptMessage, importIdentity, importChatKey, linkChatKey, newChatKeyBytes, openChatKeyBytes, openKeyLink, unwrapChatKey, wrapChatKey, type Identity } from '../shared/e2ee.ts';
 import type { FirstChatKeyInput, KeyLinkDTO, MessageDTO, RotatedKeyInput, SendMessageInput, WrappedKeyInput } from '../shared/types.ts';
+import { holdNextSeal } from './holdNextSeal.ts';
 import { oldKeyCopy } from './oldKeyCopy.ts';
 
 type Range = { from?: string; to?: string; fromOpen?: boolean; toOpen?: boolean };
@@ -84,6 +85,7 @@ const agentSecrets = await createIdentity();
 const agent = await importIdentity(agentSecrets);
 const mallorySecrets = await createIdentity();
 const mallory = { id: MALLORY, identity: await importIdentity(mallorySecrets) };
+const self = { id: ME, identity: await importIdentity(mySecrets) };
 const raw = newChatKeyBytes();
 const chatKey = await importChatKey(raw);
 const myKey = { wrappedBy: AGENT, ...(await wrapChatKey(raw, { id: AGENT, identity: agent }, { id: ME, dh: mySecrets.publicKeys.dh }, 'k1', CHAT)) };
@@ -1357,6 +1359,7 @@ describe('A member only the server added, in client/src/chat/core.ts and shared/
   const madeWith = ({ conversationId, keyId, wrappedKeys }: FirstChatKeyInput, fields: object) =>
     chat(conversationId, AGENT, { ...fields, keyId, myKey: { wrappedBy: ME, ...wrappedKeys.find((k) => k.userId === ME)! }, members: wrappedKeys.map(({ userId }) => ({ userId })) });
   const make = {
+    direct: ([other]: readonly number[]) => startDirectChat(other),
     group: (others: readonly number[]) => startGroupChat('Study', [...others]),
     channel: () => createChannel(TEAM, 'parts'),
     team: (others: readonly number[]) => createProject('Thesis', [...others]),
@@ -1369,6 +1372,14 @@ describe('A member only the server added, in client/src/chat/core.ts and shared/
       const answered = await made(JSON.parse(String(init!.body)).key);
       return Response.json(input === '/api/projects' ? answered : answered.channel);
     });
+  }
+
+  let tabs = 0;
+  async function secondTab() {
+    const tab: typeof keyring = (await import(`${clientKeyring}?${++tabs}`)).keyring;
+    await tab.load(ME);
+    await tab.checkKeys(users);
+    return { sees: ({ conversations, projects }: Pick<Scene, 'conversations' | 'projects'>) => tab.noteMembers(conversations, projects, (id: number) => users.find((u) => u.id === id)?.keys) };
   }
 
   for (const kind of ['group', 'channel', 'team'] as const) {
@@ -1414,35 +1425,72 @@ describe('A member only the server added, in client/src/chat/core.ts and shared/
     });
   }
 
-  for (const [kind, others] of [['group', [AGENT, MALLORY]], ['channel', []], ['channel', [AGENT]], ['team', []], ['team', [AGENT, MALLORY]]] as const) {
-    for (const when of ['at once', 'after a check-in that brings it', 'after a second tab saw it', 'at a second try'] as const) {
+  for (const [kind, others] of [['direct', [AGENT]], ['group', [AGENT, MALLORY]], ['channel', []], ['channel', [AGENT]], ['team', []], ['team', [AGENT, MALLORY]]] as const) {
+    for (const when of ['at once', 'after a check-in that brings it', 'after a second tab saw it', 'late, after a check-in and a second tab saw it', 'at a second try'] as const) {
       test(`a new ${kind} with ${others.length} others opens and sends when its answer comes ${when} (K-283)`, async (t) => {
         changes = listing([teamOf(TEAM, [...others])]);
         await openTab();
-        const tab: typeof keyring = (await import(`${clientKeyring}?${kind}${others.length}`)).keyring;
-        await tab.load(ME);
-        await tab.checkKeys(users);
+        const tab = await secondTab();
         const refused: boolean[] = [];
         let nextTeam = NEW_TEAM;
         answerNewChats(t, when === 'at a second try' ? [98, CHAT] : [CHAT], async (key) => {
           const project = teamOf(kind === 'team' ? nextTeam++ : TEAM, [...others]);
-          const channel = madeWith(key, kind === 'group' ? kinds.group : { ...kinds.channel, projectId: project.id });
+          const channel = madeWith(key, kind === 'direct' || kind === 'group' ? kinds[kind] : { ...kinds.channel, projectId: project.id });
           const { projects, conversations } = world();
           changes = { users, projects: [...projects.filter((p: { id: number }) => p.id !== project.id), project], conversations: [channel, ...conversations] };
           if (key.conversationId !== CHAT) throw new Error('The answer was lost.');
-          if (when === 'after a check-in that brings it') {
+          if (/check-in/.test(when)) {
             await settled();
             refused.push(listed().refused);
           }
-          if (when === 'after a second tab saw it') refused.push((await tab.noteMembers([channel], world().projects, (id: number) => users.find((u) => u.id === id)?.keys))[0].refused);
+          if (/tab/.test(when)) refused.push((await tab.sees(world()))[0].refused);
           return { project, channel };
         });
         if (when === 'at a second try') await assert.rejects(make[kind](others), /Cannot reach/);
-        assert.equal(await make[kind](others), CHAT);
-        assert.deepEqual(refused, /check-in|tab/.test(when) ? [false] : []);
+        const seal = when.startsWith('late') ? holdNextSeal(t) : null;
+        const making = make[kind](others);
+        if (seal) {
+          await seal.reached;
+          changes = { ...changes, conversations: world().conversations.map((c) => ({ ...c, updatedAt: 1 })) };
+          await settled();
+          await tab.sees(world());
+          seal.on();
+        }
+        assert.equal(await making, CHAT);
+        assert.deepEqual(refused, (when.match(/check-in|tab/g) ?? []).map(() => false));
         await settled();
         assert.equal(await says('Meet at five', await myNextKey()), 'Meet at five');
-        assert.equal(listed().keyByHand, false);
+        assert.equal(listed().keyByHand ?? false, false);
+      });
+    }
+  }
+
+  for (const kind of ['direct', 'group', 'channel', 'team'] as const) {
+    const other = kind === 'direct' ? ann : mallory;
+    for (const [name, where, maker] of [['in this tab', 'here', other], ['in a second tab', 'there', other], ['beside another device of the account', 'here', self]] as const) {
+      test(`a new ${kind} chat takes only the key this page makes, ${name} (K-309)`, async (t) => {
+        const others = kind === 'direct' ? [AGENT] : [AGENT, MALLORY];
+        const project = teamOf(kind === 'team' ? NEW_TEAM : TEAM, others);
+        const fields = { ...(kind === 'team' ? { ...kinds.channel, projectId: NEW_TEAM } : kinds[kind]), members: [ME, ...others].map((userId) => ({ userId })) };
+        const theirs = chat(CHAT, AGENT, { ...fields, keyId: 'k2', myKey: await copyFrom(maker, newChatKeyBytes(), 'k2') });
+        const lists = (made: object, updatedAt: number) => listing([project], [{ ...made, updatedAt }]) as Scene;
+        changes = listing(kind === 'channel' ? [project] : []);
+        await openTab();
+        const tab = await secondTab();
+        let mine!: object;
+        answerNewChats(t, [CHAT], (key) => ({ project, channel: (mine = madeWith(key, fields)) }));
+        const seal = holdNextSeal(t);
+        const making = make[kind]([AGENT]);
+        await seal.reached;
+        if (where === 'here') await arrive(lists(theirs, 1));
+        else await tab.sees(lists(theirs, 1));
+        seal.on();
+        assert.equal(await making, CHAT);
+        await arrive(lists(theirs, 2));
+        await says('Meet at five', first);
+        assert.deepEqual(posted, []);
+        await arrive(lists(mine, 3));
+        assert.equal(await says('Meet at six', await myNextKey()), 'Meet at six');
       });
     }
   }
@@ -1476,13 +1524,19 @@ describe('A member only the server added, in client/src/chat/core.ts and shared/
     assert.deepEqual([CHAT, PEOPLE].map((id) => store.get().conversations[id].refused), [true, false]);
   });
 
-  test('a new direct chat opens as the one the two people have already (K-283)', async (t) => {
-    changes = listing([]);
-    await openTab();
-    answerNewChats(t, [99], () => ({ channel: scene('direct', [ME, AGENT]).conversations[0]! }));
-    assert.equal(await startDirectChat(AGENT), CHAT);
-    assert.equal(await says('Meet at five', first), 'Meet at five');
-  });
+  for (const [state, seen] of [['have already', false], ['made at the same moment, which a check-in brought first', true]] as const) {
+    test(`a new direct chat opens as the one the two people ${state} (K-283)`, async (t) => {
+      changes = listing([]);
+      await openTab();
+      const theirs = scene('direct', [ME, AGENT]);
+      answerNewChats(t, [99], async () => {
+        if (seen) await arrive(theirs);
+        return { channel: theirs.conversations[0]! };
+      });
+      assert.equal(await startDirectChat(AGENT), CHAT);
+      assert.equal(await says('Meet at five', first), 'Meet at five');
+    });
+  }
 
   for (const [name, fields] of [['its own id', { id: String(CHAT) }], ["a member's id", { members: [{ userId: ME }, { userId: String(AGENT) }] }]] as const) {
     test(`a chat that gives ${name} as text gets no key (K-247)`, async () => {
