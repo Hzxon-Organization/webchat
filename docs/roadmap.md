@@ -502,26 +502,19 @@ Scope: find which of the four hang and which are slow, then fix the cause or the
 Done when the cause of each is written down, and the four pass 200 times in a row while the rest of the
 suite runs beside them.
 
-### K-215: Sounds that wait for the first click all play at once
+### K-261: An alert that is already open stays after a read on another device
 
-Status: Idea. Found on 2026-12-26 on main, in an iPhone simulator with iOS 27.3, while checking K-150
-(#782).
+Status: Idea. Found on 2026-12-26 on main, in Chrome 159, while checking K-215 (#810).
 
-Why: until the first click or tap the browser keeps the page's audio locked, but `tone` in
-`client/src/alerts.ts` starts an oscillator for every sound all the same. The clock of a locked
-context stands still, so all of them wait at the same moment, and the click that unlocks the audio
-plays them together. An urgent message that rang before the first tap gave, where one ring alone
-peaks at 0.34 and 1.0 is the loudest a speaker plays cleanly:
+Why: D-078 says that Open chat ends an urgent message's alert on every device. A page that already
+shows the alert keeps it, and rings on. Two devices of one made-up account showed the same alert, and
+one pressed Open chat. The server then had the message as read, and 40 seconds later the other device
+still showed the alert. `applySync` in `client/src/store.ts` takes a message out of `urgent` only when
+its whole chat is gone.
 
-```
-1 s after the first tap   interrupted  tones played 0/122    peak 0.00
-8 s after it              running      tones played 144/146  peak 3.42
-```
+Scope: end an open alert when a check-in shows its message as read.
 
-Scope: start no sound while the audio cannot play it, or drop what waited.
-
-Done when an urgent message that rang unheard after a reload gives one ring at the first click, no
-louder than any other.
+Done when Open chat on one device ends the alert, and the ringing, on another that already shows it.
 
 ### K-273: `PGSSLMODE` in the environment overrides `sslmode=disable`
 

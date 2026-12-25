@@ -3340,18 +3340,20 @@ React threw. Instead of: a transition around each change of pane, which the stor
 
 ### D-226: The page's audio context runs only around a sound
 
-Status: Accepted 2026-12-11 in #568 (R-109), for browsers too in #782 (K-150).
+Status: Accepted 2026-12-11 in #568 (R-109). Changed in #782 (K-150): browsers too, and in #810 (K-215).
 
 `client/src/alerts.ts` resumes its audio context for a sound and suspends it five seconds after the
-last one. Why: a running context keeps its audio thread and the system's output going for as long as
-the page lives. In the desktop app at rest that was 1.5 s of processor time a minute, against 0.3 s
-suspended. A browser locks audio until a click, so there the first click starts the context, then it
-rests. Browsers lift that lock once for each context, so a later sound needs no click. A touch counts
-as that click only when the finger lifts. A click starts the context again only when the last start
+last one. Why: left running, it cost the desktop app at rest 1.5 s of processor time a minute, not
+0.3 s. A browser locks audio until the first click, or until the finger lifts from the first touch,
+and lifts that lock once for each context. A later click starts the context only when the last start
 never settled or the browser calls it interrupted. No click makes one in the desktop app, whose
-audio is never locked.
+audio is never locked. A sound's tones start only once the context runs, and at most one sound waits
+for that, a ring before a message: tones on a locked context all wait at the same moment of its
+clock, so the first click played them together, several times too loud. That click now drops a
+message that waited, and gives one ring if an urgent one still rings, even when it dismisses it.
 
-Cost: a sound starts some milliseconds later, while the output opens.
+Cost: a sound starts some milliseconds later, while the output opens. A message that came before the
+first click is never heard.
 
 ### D-227: The desktop app starts no agent that has neither an account nor a code
 
