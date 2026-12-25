@@ -165,5 +165,20 @@ if [ -n "$private" ]; then
     exit 1
   fi
 fi
+
+# The server makes these two in the database as well, and deletes a row once it reads the setting (D-311).
+row() { runuser -u webchat -- psql -qtA -d webchat -c "SELECT value FROM webchat.meta WHERE key = '$1'"; }
+code=$(row invite_code)
+files=$(row files_secret)
+if [ -n "$code$files" ]; then
+  [ -z "$code" ] || grep -q '^INVITE_CODE=.' /etc/webchat.env || printf '\nINVITE_CODE=%s\n' "$code" >>/etc/webchat.env
+  [ -z "$files" ] || grep -q '^FILES_SECRET=.' /etc/webchat.env || printf '\nFILES_SECRET=%s\n' "$files" >>/etc/webchat.env
+  systemctl restart webchat
+  served_key >/dev/null
+  if [ -n "$(row invite_code)$(row files_secret)" ]; then
+    echo "The server still keeps the invite code or the files secret in the database. It runs an older build, or ignores the INVITE_CODE and FILES_SECRET lines of /etc/webchat.env. Fix that, then run this script again." >&2
+    exit 1
+  fi
+fi
 systemctl enable --now webchat-deploy.timer
 echo "WebChat runs at https://$host"

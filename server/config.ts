@@ -40,6 +40,7 @@ export interface Config {
   cronSecret: string | undefined;
   build: string | undefined;
   filesDir: string | undefined;
+  filesSecret: string | undefined;
   logger: Logger;
 }
 
@@ -90,6 +91,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     cronSecret: env.CRON_SECRET || undefined,
     build: env.WEBCHAT_BUILD || undefined,
     filesDir: path.resolve(env.FILES_DIR ?? path.join('data', 'files')),
+    filesSecret: env.FILES_SECRET || undefined,
     logger: consoleLogger,
   };
 }
