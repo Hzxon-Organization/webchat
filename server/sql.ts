@@ -47,8 +47,9 @@ export function connectPostgres({ connectionString, caCert }: PostgresOptions): 
   }
   const pool = new pg.Pool({
     connectionString: url.toString(),
+    // node-postgres reads PGSSLMODE when `ssl` is undefined.
     // Node checks the certificate against the public CAs when `ca` is undefined.
-    ssl: plain ? undefined : verified ? { ca: caCert } : { rejectUnauthorized: false },
+    ssl: plain ? false : verified ? { ca: caCert } : { rejectUnauthorized: false },
     max: 3,
     idleTimeoutMillis: 10_000,
   });

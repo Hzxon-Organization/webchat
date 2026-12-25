@@ -194,6 +194,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-263: The browser's cache keeps no answer of the API: every answer says so, a test fails when one does not, and the page's own requests drop what the browser held for their address. The page still opens with no network (D-320) | #816 |
 | K-269: Code in a language that WebChat does not know, or from a file whose ending it does not know, always shows plain. A return from GitHub shows a notice only for a result that WebChat knows | #813 |
 | K-271: The agent saves its account file whole. Each save goes to a second file, which only its owner can read, and that file then takes the place of the last one (D-085) | #815 |
+| K-273: A plain connection to Postgres stays plain with `PGSSLMODE` set. It used TLS with `no-verify`, and `require` refused it, for `sslmode=disable` and for localhost without `sslmode` (D-279) | #821 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |
