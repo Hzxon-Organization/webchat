@@ -775,6 +775,22 @@ the months before this one, and `removeAccount` in `server/db/helpers.ts` for a 
 Done when a test shows that the counts of past months go, and that a deleted account's own count goes
 with it while the month's shared count stays.
 
+### K-203: A bot on Hermes runs with no limit
+
+Status: Idea. Found on 2026-12-25 while testing a sandbox for bots.
+
+Why: a bot on a harness that is not `talk` counts on its plan mode to change nothing (D-265). Hermes
+lists the modes ask, workspace_session and session, and no plan mode, and `configure` in
+`agent/acp.ts` skips a mode the session does not list. Hermes also runs a command it does not judge
+dangerous without asking. In a test it made a file outside its folder that way. A bot reads the cards of a
+team's board (D-287), so a teammate's card could steer it to run a command as its owner.
+
+Scope: the agent refuses to run a bot on a harness that does not say it can run one, and the page
+does not offer it.
+
+Done when a test shows that a bot saved with Hermes gets a reason and no turn, and that an agent with
+only Hermes linked does not offer bots.
+
 ## Open questions
 
 ### Q-2: One community per deployment?
