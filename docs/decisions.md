@@ -263,7 +263,7 @@ docs/security.md lists these limits. An operator who changes the page's code cou
 The server sees metadata: who talks to whom and when; group, project and channel names; membership,
 adds, owners, leavers; key changes; display names; urgent and reaction flags; which messages are an
 agent's board traffic (K-69), its notes for its owner's pane, such as a run's progress (K-96), or session
-step batches (R-072); mutes (D-126); a message's size band (D-059); pull request titles and repository names (D-033); a project's docs, section counts,
+step batches (R-072); mutes (D-126); a message's size band (D-059); pull request titles, repository names and review comments (D-033, D-202); a project's docs, section counts,
 editors, times, size bands, live editors, and could show an older revision as newest (D-081); linked
 repositories, whose cards it could fake (D-050); an agent laptop's folders and when its keyholder
 and runner are online (D-094); a file's uploader, message, chat, time, size and who opens it, and
@@ -414,7 +414,7 @@ Cost: an OAuth App has one callback URL, so local development needs a second OAu
 
 ### D-033: The server holds the GitHub token
 
-Status: Accepted 2026-11-01 in #1. Changed by D-202: the token also merges on its owner's click.
+Status: Accepted 2026-11-01 in #1. Changed by D-202: the token also merges and writes reviews on its owner's click.
 
 Polls run on the server, which is how an alert reaches a phone while every tab is closed, so the
 token never reaches the browser. The server stores it encrypted with AES-256-GCM under a key derived
@@ -2959,19 +2959,18 @@ a check-in, one round trip more than sending content.
 
 ### D-202: The server merges a pull request on its viewer's click
 
-Status: Accepted 2026-12-05 in #460, for R-097. It changes D-033. The agent merges only on its owner's words (D-257). #587 (D-238) adds Land, which merges later. Changed 2026-12-23 in #680: a merge names the commit.
+Status: Accepted 2026-12-05 in #460, for R-097. It changes D-033. The agent merges only on its owner's words (D-257). #587 (D-238) adds Land, which merges later. Changed 2026-12-23 in #680: a merge names the commit. Changed 2026-12-25: the token also writes reviews on a click (R-37).
 
-A pull request's details (R-096) hold GitHub's merge box: Ready for review for a draft, Merge with
-the methods the repository allows, Merge when ready, GitHub's auto-merge, while checks or reviews
-hold it, and Land, which the landing line merges later (D-238). The server calls GitHub's GraphQL
-API with the token of the person who clicked, so GitHub records them as the one who merged, and its
-branch rules and permissions decide. Each merge names the commit the page showed, so GitHub refuses
-one pushed since; for Merge when ready it checks only at the click. Merge adds no other gate and
-shows GitHub's refusal as it is. The card goes to Done through the agent's merged report, as for a
-merge on GitHub. Why: a card in review ended only on GitHub, one more place to visit for one click.
-Cost: the `repo` token now writes on a click, or on the server's timer after a Land, not only reads,
-so a changed server could merge as anyone who connected GitHub. A merge or a Land is rate limited to
-20 per 15 minutes per person.
+A pull request's details (R-096) hold GitHub's merge box — Ready for review, Merge, Merge when ready
+and Land (D-238) — and a Review form (Approve, Comment, Request changes; only Comment on the
+viewer's own pull request). The server calls GitHub's GraphQL API with the viewer's token, so GitHub
+records them as the actor and its rules decide. Each merge and review names the head commit the page
+showed, so a branch that moved is refused (for reviews, the server checks the head first; for Merge
+when ready, GitHub checks only at the click). GitHub's refusal shows as it is. Why: finishing a
+review or merge in WebChat avoids switching to GitHub. Cost: the `repo` token writes merges and
+reviews on a click, and the server sees each review's text (D-020), so a changed server could merge
+or review as anyone who connected GitHub. Merges and reviews each have their own rate limit of 20
+per 15 minutes per person.
 
 ### D-203: A decision's status is one of six words, and CI checks it
 
