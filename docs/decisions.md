@@ -2210,15 +2210,16 @@ same place. A card that never ends holds the release back.
 
 ### D-155: The agent installs with one line from GitHub releases
 
-Status: Accepted 2026-11-13 in #199. Proposed 2026-11-12 in #193 (R-068). Changed in #352: no password, and nothing installed but a harness (D-166, D-167). Changed in #738: how the line carries the code (D-280).
+Status: Accepted 2026-11-13 in #199. Proposed 2026-11-12 in #193 (R-068). Changed in #352: no password, and nothing installed but a harness (D-166, D-167). Changed in #738: how the line carries the code (D-280). Changed 2026-12-26 in #PENDING (K-319): the program opens no debugger.
 
 The Connect dialog shows one line for the server's own release. The script and a single file per
 OS and processor, with Node inside, come from that GitHub release and are checked against its
 checksums, never served by WebChat. Setup checks read-only first, then asks once: a summary and the
 harnesses to link. It asks for no password and installs only a missing harness, with that
 harness's own installer; for `git` and `gh` it says what to run. It never changes a security
-setting. An updater follows the server's release, forward only. `doctor` reruns the checks. Why:
-one line and two approvals in the browser.
+setting. An updater follows the server's release, forward only. `doctor` reruns the checks. The
+program holds the agent's keys, so it opens no debugger while it runs: `agent/sea.json` starts its
+Node with `--disable-sigusr1`. Why: one line and two approvals in the browser.
 
 Cost: a build per OS and processor in every release, two for now (D-137).
 A tampered server could show a different line, as it could change the page (README). Going back to
