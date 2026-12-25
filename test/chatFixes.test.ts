@@ -196,6 +196,14 @@ describe('Files on the page, in client/src/files.ts', () => {
     await assert.rejects(openFile({ ...photo, name: 'invoice.hta', type: 'text/plain' }), RefusedFileError);
     await assert.rejects(openFile({ ...photo, key: (await encryptFile(plain)).key }), /file decryption failed/);
   });
+
+  test('a program renamed to .pdf that got past the sender is refused (R-005)', async () => {
+    const program = new TextEncoder().encode('MZ, as a Windows program starts');
+    const sealed = await encryptFile(program);
+    const id = 'p'.repeat(22);
+    globalThis.fetch = async (url) => new Response(String(url) === `/api/files/${id}` ? JSON.stringify({ url: 'https://files.test/p' }) : sealed.data);
+    await assert.rejects(openFile({ id, key: sealed.key, name: 'report.pdf', type: 'application/pdf', size: program.length }), RefusedFileError);
+  });
 });
 
 describe('Removing people on the page, in client/src/chat/members.ts', () => {

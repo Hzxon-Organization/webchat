@@ -23,50 +23,6 @@ token. That route keeps nothing today; the server caches the answer for a minute
 Constraint: the server learns which pull request a viewer looked up. List that in docs/security.md
 and in D-020. Without a connected account, the link stays a plain link.
 
-### R-005: Photos and files
-
-Status: Ready. #236 and #238 merged on 2026-11-14. The Vercel path that blocked it is gone (D-171), so what is left is checking the list below on the owner's server.
-
-Why: students share drafts, slides and screenshots. WebChat sends text only.
-
-Scope:
-
-- The message box takes a photo or a file of an allowed type: JPEG, PNG, WebP, GIF, PDF, Word, PowerPoint, Excel, plain text and zip. No programs, scripts, HTML or SVG.
-- The page resizes a photo to at most 1600 pixels and encodes it again before upload, which also removes its GPS position and device details. Any other file is at most 10 MB (`LIMITS`, D-011).
-- The browser encrypts the file with a random AES-256-GCM key of its own and uploads only the ciphertext.
-- The message is an ordinary message of kind "message" whose sealed content carries a `file` field: the file's id, key, name, type and size, and for a photo its width, height and a tiny blurred preview. Its text says the same in words, so an older page, a push and the chat list show something, as with `pull` (D-042). The signature covers it (D-016), and the server never sees the name, the key or the preview.
-- The page asks the server for an upload address, uploads, then sends the message. To show a file it asks for a download address, which the server gives only to a member of the file's chat.
-- The receiving page checks every file after it decrypts it: the type must be on the list, and the file's first bytes must match the type its name claims. It refuses any other file with a note, whatever the sender's page did.
-- A photo shows inline through `<img>`. Every other file shows as its name and size with a download button, and is never opened inside the page.
-- The server drops a file 7 days after it was sent. The message stays: it shows the name, the size and the preview with "No longer on the server". The page tells from the message's time and asks for nothing. The message box says "Kept for 7 days" when a file is attached.
-- A photo whose upload or send failed stays on the device with the unsent message, for a retry (D-051).
-- Deleting a chat, a channel, a project or an account also deletes the stored ciphertext of its files (D-039, D-088, D-096). An upload that no message followed is deleted after an hour.
-
-Constraints:
-
-- The server takes the upload on a route of its own and keeps the ciphertext in `FILES_DIR` (D-171). The page uploads to whatever address the server answers (D-005).
-- The server counts uploads and stored bytes and refuses a new upload before either limit of D-123.
-- No scheduler: the server refuses a download address for a file older than 7 days, and deletes expired ciphertext when it next gives an upload address.
-- No scan on the server: it holds only ciphertext (D-014). docs/security.md says that nobody scans files and that the checks above catch a wrong type, not malware inside an allowed one.
-- The Content Security Policy keeps `blob:` in `img-src`, in `server/app.ts` (D-009).
-- The server learns who uploaded a file, to which chat, when and how large, and the storage service holds the ciphertext. D-020 and docs/security.md list that.
-- A new `files` table ties each file to its chat, in a new migration (D-010). The upload does not go through `request`, whose timer would cut a slow upload after a minute (D-077).
-- Tests check that no plain text and no key reaches `FILES_DIR` or the database (D-036).
-
-Needs D-123.
-
-Done when, with two accounts that share a chat, one sending and the other receiving:
-
-1. Alice sends a photo and a PDF, and Bob opens both, on the owner's server.
-2. The uploaded photo is at most 1600 pixels and carries no GPS data.
-3. The storage and the database hold no plain text, file name or key, and a test proves it.
-4. A file over the size limit, or of a type off the list, is refused before it uploads.
-5. A program renamed to `.pdf` that got past the sender's check is refused on Bob's page, and a test proves it.
-6. Someone outside the chat gets no download address.
-7. A file older than 7 days gets no download address either. Its ciphertext is gone after the next upload, and its message still shows the name and the preview.
-8. Deleting the chat deletes its stored files.
-9. docs/security.md and D-020 list what the server and the storage service see, and say that nobody scans files.
-
 ## Ideas
 
 ### R-093: A card run loads the team's context
@@ -814,6 +770,22 @@ Done when the owner has chosen and, unless they keep D-285, a test shows that a 
 get no new key from a page by itself for an account the server added, when the server also takes out
 a member or another account it added, in one update or two, and that a real leave still ends with a
 key for exactly those who stay.
+
+### K-202: How many files a person sent each month stays forever
+
+Status: Idea. Found on 2026-12-25 while checking R-005 (#760).
+
+Why: each upload adds one to a row of `webchat.meta` named after the month and the account's id, such
+as `uploads:2026-12:<id>`, for that person's share (D-123). Only the current month's row is read, and
+nothing deletes one. Two accounts that sent files and were then deleted left theirs behind. So the
+database and its nightly dumps keep how many files each account sent in each month, long after the
+files are gone. A row names no file and no chat. Neither docs/security.md nor D-088 says it stays.
+
+Scope: `purgeExpired` in `server/db/system.ts`, which already deletes old rows of other tables, for
+the months before this one, and `removeAccount` in `server/db/helpers.ts` for a deleted account.
+
+Done when a test shows that the counts of past months go, and that a deleted account's own count goes
+with it while the month's shared count stays.
 
 ## Open questions
 
