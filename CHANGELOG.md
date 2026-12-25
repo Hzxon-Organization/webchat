@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.35.17](https://github.com/Hzxon-Organization/webchat/compare/v0.35.16...v0.35.17) (2026-12-25)
+
+
+### Features
+
+* Pick harness, model and effort per bot ([#747](https://github.com/Hzxon-Organization/webchat/issues/747)) ([a5da364](https://github.com/Hzxon-Organization/webchat/commit/a5da364e76506cb72ac009def46b9a4077da092b))
+
+
+### Bug Fixes
+
+* **agent:** Keep teammates' words off a subscription ([#761](https://github.com/Hzxon-Organization/webchat/issues/761)) ([dbb31a9](https://github.com/Hzxon-Organization/webchat/commit/dbb31a9c3a1c665bb64f3621d8372db87ad9946b))
+* Check the signature before an urgent ring ([#755](https://github.com/Hzxon-Organization/webchat/issues/755)) ([d77a133](https://github.com/Hzxon-Organization/webchat/commit/d77a1332ae9bbe63358fedc4eb8b081c8d33fa5a))
+* **github:** Report comment-only reviews ([#753](https://github.com/Hzxon-Organization/webchat/issues/753)) ([4ff82b7](https://github.com/Hzxon-Organization/webchat/commit/4ff82b71d17d85e067bf8aaf3d7f4e4cd87d360d))
+* Make a new key only when someone left ([#759](https://github.com/Hzxon-Organization/webchat/issues/759)) ([5e482e5](https://github.com/Hzxon-Organization/webchat/commit/5e482e50da2d36f7768e4a3d5a2de694d1d23ff7))
+* Remove Enter to send hint from message boxes ([#746](https://github.com/Hzxon-Organization/webchat/issues/746)) ([ed53b39](https://github.com/Hzxon-Organization/webchat/commit/ed53b392781909f607bf85229f466c30d7d76b42))
+* **server:** Write nothing for a deleted account ([#757](https://github.com/Hzxon-Organization/webchat/issues/757)) ([87404c6](https://github.com/Hzxon-Organization/webchat/commit/87404c6b0d1c07612542a890413ee0bef3f287f8))
+
 ## [0.35.16](https://github.com/Hzxon-Organization/webchat/compare/v0.35.15...v0.35.16) (2026-12-25)
 
 
