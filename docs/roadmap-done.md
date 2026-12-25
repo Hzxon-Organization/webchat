@@ -173,6 +173,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-199: CI's id check fails when a new entry takes the id of a done row, or two rows share one | #777 |
 | K-200: A group or a channel with no key, or with one from before keys named their chat, gets one only from a member's click, so an account the server adds gets none by itself. It shows its members and the Make a new key button of D-285, and a direct chat still gets its key on a send | #778 |
 | K-225: Signing out no longer depends on push. In a browser that has no push, refuses it or is still installing its first service worker, the server gets the logout and the device drops what a sign-out removes (D-072) | #796 |
+| K-229: A device takes a chat's next key only when it follows the last one it took, and sends only while whoever made the key is still in the chat. For any other key it sends nothing, and a group or a channel shows its members and the Make a new key button (D-303) | #800 |
 | K-237: A `DATABASE_URL` that cannot be read, or whose first connection fails, stops the server with a message that names the setting, a code and the characters to escape, and does not repeat its value (D-307) | #798 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |

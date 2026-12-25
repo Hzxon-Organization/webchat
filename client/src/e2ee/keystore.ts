@@ -1,4 +1,5 @@
 import type { Identity, MessageContent } from '../../../shared/e2ee';
+import type { Taken } from '../../../shared/keyring';
 import type { BootstrapDTO, MessageDTO, PublicKeysDTO } from '../../../shared/types';
 
 const DB_NAME = 'webchat-keys';
@@ -87,6 +88,9 @@ export const keystore = {
   getReplaced: () => get<Record<number, string[]>>('replaced'),
   setReplaced: (replaced: Record<number, string[]>) => set('replaced', replaced),
 
+  getTaken: (userId: number, conversationId: number) => get<Taken>(`taken:${userId}:${conversationId}`),
+  setTaken: (userId: number, conversationId: number, taken: Taken) => set(`taken:${userId}:${conversationId}`, taken),
+
   getDirectory: () => get<Record<number, PublicKeysDTO>>('directory'),
   setDirectory: (directory: Record<number, PublicKeysDTO>) => set('directory', directory),
 
@@ -144,7 +148,8 @@ export const keystore = {
       s.delete(IDBKeyRange.upperBound('group-members', true));
       s.delete(IDBKeyRange.bound('group-members', 'pins', true, true));
       s.delete(IDBKeyRange.bound('pins', 'replaced', true, true));
-      return s.delete(IDBKeyRange.lowerBound('replaced', true));
+      s.delete(IDBKeyRange.bound('replaced', 'taken:', true, true));
+      return s.delete(IDBKeyRange.lowerBound('taken;'));
     });
     await run<unknown>('readwrite', (s) => {
       const groups = s.get('group-members');
