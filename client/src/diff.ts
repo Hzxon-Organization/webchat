@@ -160,15 +160,23 @@ export function changeMarks(before: string, after: string) {
 export interface CodeRow extends DiffItem {
   line?: number;
   words?: DiffItem[];
+  file?: string;
 }
 
 const HUNK = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
 const SIGNS: Record<string, DiffItem['kind'] | undefined> = { ' ': 'same', '+': 'added', '-': 'removed' };
 
+function diffFilePath(line: string): string | undefined {
+  const path = line.slice(4).split('\t')[0]!.trim();
+  if (!path || path === '/dev/null') return undefined;
+  return path.replace(/^[ab]\//, '');
+}
+
 function signedRows(lines: string[]) {
   const rows: (CodeRow | null)[] = [];
   let at: [number, number] | undefined;
   let inHunk = false;
+  let currentFile: string | undefined;
   lines.forEach((line, i) => {
     if (line.startsWith('@@')) {
       if (inHunk) rows.push(null);
@@ -178,14 +186,27 @@ function signedRows(lines: string[]) {
       return;
     }
     if (line.startsWith('\\')) return;
-    const header = (line.startsWith('--- ') && lines[i + 1]?.startsWith('+++ ')) || (line.startsWith('+++ ') && lines[i - 1]?.startsWith('--- '));
+    const isOld = line.startsWith('--- ') && lines[i + 1]?.startsWith('+++ ');
+    const isNew = line.startsWith('+++ ') && lines[i - 1]?.startsWith('--- ');
+    if (isOld) {
+      const next = diffFilePath(lines[i + 1]!);
+      currentFile = next ?? diffFilePath(line);
+    } else if (isNew) {
+      const next = diffFilePath(line);
+      if (next) currentFile = next;
+    } else if (line.startsWith('diff --git ')) {
+      const parts = line.trim().split(/\s+/);
+      const last = parts[parts.length - 1];
+      if (last) currentFile = last.replace(/^b\//, '');
+    }
+    const header = isOld || isNew;
     const kind = header ? undefined : SIGNS[line[0] ?? (inHunk ? ' ' : '')];
     if (!kind) {
       rows.push({ kind: 'same', text: line });
       inHunk = false;
       return;
     }
-    rows.push({ kind, text: line.slice(1), line: at?.[kind === 'removed' ? 0 : 1] });
+    rows.push({ kind, text: line.slice(1), line: at?.[kind === 'removed' ? 0 : 1], ...(currentFile ? { file: currentFile } : {}) });
     if (at && kind !== 'added') at[0]++;
     if (at && kind !== 'removed') at[1]++;
   });
