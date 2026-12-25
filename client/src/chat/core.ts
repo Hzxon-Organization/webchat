@@ -285,6 +285,7 @@ export async function startChat(signedOut: () => void, hasAccount?: () => void):
     if (first.me.id !== data.me.id) throw new ApiError(401, 'Sign in first.');
     return first;
   });
+  request.catch(() => undefined);
   begun = new Promise((resolve) => {
     begin = async () => {
       const asked = request ?? api.bootstrap();
