@@ -141,8 +141,10 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-143: A clone makes its own folder and removes only that one. A folder that appears during the fetch, such as the owner's or a second clone's, stays as it is, and the owner is told it holds something else (D-108) | #736 |
 | K-144: A draft that changes a card counts only when it names the card's doc and section by their ids, the page changes only a card its board holds, and `api.ts` encodes each id in an address, so a crafted proposal no longer sends a request of its own | #737 |
 | K-145: D-088 says that a deleted account keeps its public keys. Each job of a release holds only the permissions it uses, and a run of `desktop.yml` by hand can only read (D-088, D-282) | #741 |
+| K-147: The IV of an encrypted Bark alert holds 72 random bits instead of 48, in the 12 characters that Bark asks for, so two alerts under one key share an IV far less often (D-054) | #781 |
 | K-149: `checks` runs every test that loads the agent's code a second time on Electron as Node, the Node a packaged desktop app gives its agent (D-224) | #568 |
 | K-155: A page that refuses the unload clears the desktop app's `quitting` flag, so a window closed after a quit that a sending message held back only hides (D-234) | #569 |
+| K-157: The installed desktop app shows a banner while its window is closed. On 2026-12-25 the owner closed the window of version 0.35.20 on macOS 27.3.1, a second account sent a message, and a banner showed its text. No code changed (D-179, D-234) | #780 |
 | K-158: The Done table is its own file, `docs/roadmap-done.md`, with its rows in id order and the union merge driver, so two pull requests that finish different items rarely conflict there on GitHub, and never in a merge of main (D-237) | #579 |
 | K-160: An agent's answer shows once: a thinking block before the StructuredOutput call that Claude Code asks for no longer turns the answer's text into a step | #603 |
 | K-162: A stop or a request for a card run the agent no longer holds gets an `ended` report, so its row leaves Working, and a Working card run has the Settle button (D-253) | #673 |
@@ -154,12 +156,18 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-168: A paused card run waits for its owner at the top of Done with the warning icon, whether it paused by itself or its owner stopped it, and says Paused everywhere it said Stopped (D-247, D-136) | #712 |
 | K-172: When a session ends, what it started with `&` and left running ends too, such as a dev server, which ran on until the laptop restarted (D-271) | #721 |
 | K-173: A page makes a group's or a team's next key by itself only when it remembers a member who left, so an account the server adds gets none while nobody left. Else the chat shows its members and a Make a new key button, and a line names who a new key came from (D-285). A chat with no key or an old one is K-200 | #759 |
+| K-175: The report of `npm test`, and of the agent tests on Electron, names every test. Node's `--test-force-exit` ended a file while the end of its report still waited to be written, so a failing last test could go unnamed | #792 |
+| K-178: A team's owner who is not an admin or maintainer of a repository the app is on reads in the repositories dialog why it cannot be linked and the two ways on. One whose listing is empty still reads to install the app (D-050) | #784 |
 | K-179: A new chat or team, someone added to one and a GitHub sign-in leave nothing for an account deleted meanwhile, whichever commits first. The page says "Person not found", and a new group or team that commits first stops its owner's deletion (D-088) | #757 |
 | K-181: The test that messages are stored only as ciphertext searches the rows for the whole sentence, not for the digits 4417, so the time in a row no longer fails it and the 27 tests after it | #750 |
 | K-183: The test of two clones at once no longer fails at random. The test was at fault: when the second request heard from `gh` a few ms late, the first had ended its clone, and the stand-in `checkout` still said that no folder was there. Now the first clone stays open until the second request ends | #751 |
 | K-189: Tests read only the whole lines of a stand-in's log, since on Linux a read can end inside one that is still being written | #752 |
 | K-190: Before an urgent message rings again, the server checks the sender's signature against the row, so a message marked urgent in the database rings neither Web Push nor Bark (D-079) | #755 |
 | K-203: No bot runs on Hermes, whose sessions list no plan mode and whose shell runs commands without asking. A bot saved with it says why it does not answer, the page does not offer Hermes for a bot, and an agent with only Hermes linked offers no bots (D-265) | #779 |
+| K-194: The test that a file is stored only as ciphertext searches the store and its rows for words of the report, not for the digits 7731, so the time in a row no longer fails it | #776 |
+| K-197: Removing an agent no longer deadlocks with a message it is sending, which failed one of the two. The message is stored and the agent goes (D-088) | #775 |
+| K-199: CI's id check fails when a new entry takes the id of a done row, or two rows share one | #777 |
+| K-200: A group or a channel with no key, or with one from before keys named their chat, gets one only from a member's click, so an account the server adds gets none by itself. It shows its members and the Make a new key button of D-285, and a direct chat still gets its key on a send | #778 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |

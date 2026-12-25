@@ -152,10 +152,19 @@ export function NewDocDialog({ projectId, onClose }: { projectId: number; onClos
 const installOnGithub = (projectId: number) => location.assign(`/api/github/app/install?project=${projectId}`);
 const chooseOnGithub = (projectId: number) => location.assign(`/api/github/app/link?project=${projectId}`);
 
+export const LinkHelp = ({ leftOut }: { leftOut: boolean }) => (
+  <p className={styles.note}>
+    {leftOut
+      ? 'The WebChat app is installed on a repository that you cannot link. Linking takes an admin or maintainer of it on GitHub. Ask for that role, or make someone who has it the owner of this team.'
+      : 'First install the WebChat app on the repository on GitHub. Only someone who can manage the repository can install it.'}
+  </p>
+);
+
 export function ProjectReposDialog({ projectId, onClose }: { projectId: number; onClose: () => void }) {
   const project = useAppState((s) => s.projects[projectId]);
   const users = useAppState((s) => s.users);
   const meId = useAppState((s) => s.me?.id);
+  const leftOut = useAppState((s) => s.reposLeftOut);
   const [view, setView] = useState<ProjectReposDTO | null>(null);
   const [repoId, setRepoId] = useState(0);
   const [error, setError] = useState('');
@@ -241,6 +250,7 @@ export function ProjectReposDialog({ projectId, onClose }: { projectId: number; 
             onChange={(v) => setRepoId(Number(v))}
             options={choices.map((c) => ({ value: String(c.repoId), label: c.repo }))}
           />
+          {leftOut && <LinkHelp leftOut />}
           {error && <Banner status="error" title={error} />}
           <button type="submit" className="btn btn-primary" disabled={busy || !choiceId} aria-busy={busy}>
             Link repository
@@ -252,16 +262,13 @@ export function ProjectReposDialog({ projectId, onClose }: { projectId: number; 
       ) : (
         view && (
           <div className={styles.form}>
-            <p className={styles.note}>
-              First install the WebChat app on the repository on GitHub. Only someone who can manage the repository can
-              install it.
-            </p>
+            <LinkHelp leftOut={leftOut} />
             {error && <Banner status="error" title={error} />}
             <button type="button" className="btn btn-primary" onClick={() => installOnGithub(projectId)}>
-              Install on GitHub
+              {leftOut ? 'Add another repository on GitHub' : 'Install on GitHub'}
             </button>
             <button type="button" className="btn btn-secondary" onClick={() => chooseOnGithub(projectId)}>
-              Already installed? Choose a repository
+              {leftOut ? 'Got the role? Choose a repository' : 'Already installed? Choose a repository'}
             </button>
           </div>
         )

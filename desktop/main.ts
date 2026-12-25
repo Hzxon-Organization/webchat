@@ -1,9 +1,10 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, screen, session, shell, WebContentsView } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, powerSaveBlocker, screen, session, shell, WebContentsView } from 'electron';
 import { execFile } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { accountFile, agentSocket } from '../agent/socket.ts';
 import { AppAgent, repoTs } from './agent.ts';
+import { KeepAwake } from './awake.ts';
 import { Channel } from './channel.ts';
 import { appOrigin, BACKGROUND, badgeCount, debugPort, feedVersion, GIVE_UP_MS, keeps, laterVersion, mayBridge, mayNavigate, mayOpenWindow, mayUse, menu, offlinePage, opensOutside, packagedAgent, pairingFor, placeFor, socketProblem, testPick } from './policy.ts';
 import { Rings } from './rings.ts';
@@ -11,6 +12,7 @@ import { splashPage } from './splash.ts';
 
 const origin = appOrigin(process.env.WEBCHAT_DESKTOP_URL, app.isPackaged);
 if (!app.isPackaged && !app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', path.join(app.getPath('appData'), 'WebChat Dev'));
+const awake = new KeepAwake(powerSaveBlocker, path.join(app.getPath('userData'), 'settings.json'));
 const port = debugPort(process.env.WEBCHAT_DESKTOP_DEBUG_PORT, app.isPackaged);
 if (port) app.commandLine.appendSwitch('remote-debugging-port', port);
 // macOS activates a regular app at launch when the app that started it is in front.
@@ -267,10 +269,27 @@ ipcMain.on('webchat:mayGo', (event) => {
   main.close();
 });
 
+ipcMain.handle('webchat:getKeepAwake', (event) => {
+  if (!mayBridge(event.senderFrame?.origin, origin)) throw new Error('Only WebChat’s own page may read this setting.');
+  return awake.enabled;
+});
+
+ipcMain.handle('webchat:setKeepAwake', (event, on: unknown) => {
+  if (!mayBridge(event.senderFrame?.origin, origin)) throw new Error('Only WebChat’s own page may change this setting.');
+  if (typeof on !== 'boolean') throw new Error('Keep awake must be on or off.');
+  awake.setEnabled(on);
+  return awake.enabled;
+});
+
 let self: unknown;
 const channel = new Channel({
   socket,
   heard: (method, params) => {
+    if (method === 'busy') {
+      awake.setBusy((params as { busy?: unknown } | undefined)?.busy === true);
+      return;
+    }
+    if (method === 'closed') awake.setBusy(false);
     if (method === 'self') {
       if (!agent.running) return;
       self = params;
@@ -288,6 +307,7 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 app.on('will-quit', () => {
+  awake.stop();
   rings.close();
   channel.close();
   void agent.stop();

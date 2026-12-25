@@ -13,6 +13,7 @@ import pkg from '../package.json' with { type: 'json' };
 import { callRoom, Room, type Handlers } from '../agent/room.ts';
 import { accountFile, agentSocket, answers, newPipe } from '../agent/socket.ts';
 import { AppAgent, repoTs } from '../desktop/agent.ts';
+import { KeepAwake, type PowerSaveBlocker } from '../desktop/awake.ts';
 import { Channel } from '../desktop/channel.ts';
 import { appOrigin, badgeCount, debugPort, feedVersion, keeps, laterVersion, mayBridge, mayNavigate, mayOpenWindow, mayUse, menu, offlinePage, opensOutside, ORIGIN, packagedAgent, pairingFor, placeFor, socketProblem, testPick } from '../desktop/policy.ts';
 import { Rings } from '../desktop/rings.ts';
@@ -358,5 +359,136 @@ test('the app’s own ring stream tells of each ring and each connection, and co
     rings.close();
     server.closeAllConnections();
     server.close();
+  }
+});
+
+function fakeBlocker() {
+  let next = 1;
+  const active = new Map<number, string>();
+  const started: string[] = [];
+  const blocker: PowerSaveBlocker = {
+    start(type) {
+      const id = next++;
+      active.set(id, type);
+      started.push(type);
+      return id;
+    },
+    stop(id) {
+      active.delete(id);
+    },
+    isStarted(id) {
+      return active.has(id);
+    },
+  };
+  return { blocker, active, started };
+}
+
+test('KeepAwake holds prevent-app-suspension while busy and enabled, lets go when work ends, the switch turns off, or the app quits, and persists its choice (R-41, D-289)', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'r41-awake-'));
+  const file = path.join(dir, 'settings.json');
+  try {
+    const { blocker, active, started } = fakeBlocker();
+    const awake = new KeepAwake(blocker, file);
+    assert.equal(awake.enabled, true, 'on by default');
+    assert.equal(awake.holding, false);
+
+    awake.setBusy(true);
+    assert.equal(awake.holding, true);
+    assert.deepEqual(started, ['prevent-app-suspension']);
+    assert.equal(active.size, 1);
+
+    awake.setBusy(true);
+    assert.equal(started.length, 1, 'idempotent while already holding');
+
+    awake.setBusy(false);
+    assert.equal(awake.holding, false);
+    assert.equal(active.size, 0);
+
+    awake.setBusy(true);
+    assert.equal(awake.holding, true);
+    awake.setEnabled(false);
+    assert.equal(awake.enabled, false);
+    assert.equal(awake.holding, false, 'turning the switch off releases the hold');
+    assert.equal(active.size, 0);
+
+    const before = started.length;
+    awake.setBusy(false);
+    awake.setBusy(true);
+    assert.equal(started.length, before, 'with the switch off, no hold ever starts');
+    assert.equal(awake.holding, false);
+
+    // Persisted across restarts.
+    const reloaded = new KeepAwake(blocker, file);
+    assert.equal(reloaded.enabled, false);
+    reloaded.setBusy(true);
+    assert.equal(reloaded.holding, false);
+
+    reloaded.setEnabled(true);
+    assert.equal(reloaded.holding, true, 'turning the switch back on while busy holds at once');
+    reloaded.stop();
+    assert.equal(reloaded.holding, false, 'quitting releases the hold');
+    assert.equal(active.size, 0);
+
+    reloaded.setBusy(true);
+    assert.equal(reloaded.holding, false, 'stopped does not re-acquire');
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('the agent pushes busy over the desktop channel, a page that connects mid-turn hears it, and closing the agent releases the hold (R-41, D-289)', { timeout: 15_000 }, async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'r41-channel-'));
+  const socket = path.join(dir, 'keyholder.sock');
+  const file = path.join(dir, 'settings.json');
+  const { blocker, active } = fakeBlocker();
+  const awake = new KeepAwake(blocker, file);
+  const room = new Room({ version: pkg.version });
+  const channel = new Channel({
+    socket: () => socket,
+    heard: (method, params) => {
+      if (method === 'busy') awake.setBusy((params as { busy?: unknown } | undefined)?.busy === true);
+      if (method === 'closed') awake.setBusy(false);
+    },
+    retryMs: 20,
+  });
+  let late: Channel | undefined;
+  try {
+    await room.listen(socket, { working: async () => [], deliver: async () => undefined } as unknown as Handlers);
+    channel.open();
+    await waitFor('channel connects', () => room.paged);
+    assert.equal(awake.holding, false, 'an agent that has not sent busy counts as not busy');
+
+    room.busy(true);
+    await waitFor('desktop holds while busy', () => awake.holding && active.size === 1);
+
+    // A page connecting mid-turn hears busy right away.
+    const lateBlocker = fakeBlocker();
+    const lateAwake = new KeepAwake(lateBlocker.blocker, file);
+    late = new Channel({
+      socket: () => socket,
+      heard: (method, params) => {
+        if (method === 'busy') lateAwake.setBusy((params as { busy?: unknown } | undefined)?.busy === true);
+        if (method === 'closed') lateAwake.setBusy(false);
+      },
+      retryMs: 20,
+    });
+    late.open();
+    await waitFor('late page hears busy', () => lateAwake.holding);
+
+    room.busy(false);
+    await waitFor('desktop lets go when work ends', () => !awake.holding && !lateAwake.holding && active.size === 0);
+
+    room.busy(true);
+    await waitFor('desktop holds again', () => awake.holding);
+
+    // Agent stops or crashes mid-turn.
+    room.close();
+    await waitFor('desktop lets go when the agent stops', () => !awake.holding && !lateAwake.holding && active.size === 0);
+  } finally {
+    late?.close();
+    channel.close();
+    room.close();
+    awake.stop();
+    await fs.rm(dir, { recursive: true, force: true });
   }
 });

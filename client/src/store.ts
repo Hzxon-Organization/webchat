@@ -50,6 +50,7 @@ export interface State {
   githubOpen: number | null;
   githubPull: PullRef | null;
   reposFor: number | null;
+  reposLeftOut: boolean;
   docs: Record<string, ChatDoc>;
   docOpen: string | null;
   boardOpen: number | null;
@@ -89,6 +90,7 @@ const initialState: State = {
   githubOpen: null,
   githubPull: null,
   reposFor: null,
+  reposLeftOut: false,
   docs: {},
   docOpen: null,
   boardOpen: null,
@@ -458,7 +460,7 @@ export const actions = {
 
   closePanes: () => store.set((s) => show(s, {})),
 
-  setReposFor: (reposFor: number | null) => store.set((s) => ({ ...s, reposFor })),
+  setReposFor: (reposFor: number | null, reposLeftOut = state.reposLeftOut) => store.set((s) => ({ ...s, reposFor, reposLeftOut })),
 
   setTab: (tab: SidebarTab) => store.set((s) => (s.tab === tab ? s : { ...s, tab })),
 

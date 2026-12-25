@@ -24,11 +24,14 @@ paths:
   - "test/claim.test.ts"
   - "test/compress.test.ts"
   - "test/deploy.test.ts"
+  - "test/idCheck.test.ts"
   - "test/ignoreBuild.test.ts"
   - "test/oneAgentTest.test.ts"
   - "test/overlap.test.ts"
   - "test/rulePaths.test.ts"
   - "test/rules.test.ts"
+  - "test/wholeReport.test.ts"
+  - "test/wholeReport.ts"
 ---
 # Process, release and tooling
 
@@ -40,7 +43,7 @@ docs/decisions.md that explains it. The process itself is in AGENTS.md.
 - `scripts/claim.sh -t` writes the `Touches:` line on its own line after `Claims K-12`, never inside it; `overlap` reads it for a draft with no diff (D-128).
 - Never use the union driver for `docs/roadmap.md`, where entries move (D-076).
 - `docs/roadmap-done.md` takes the union driver, but GitHub's merges and its queue ignore it, so a new row goes where its id sorts: rows of two open pull requests then rarely meet (D-237).
-- The `checks` job's id check reads only `docs/decisions.md` and `docs/roadmap.md`, where every entry lives (D-063, D-163).
+- The `changed` job's id check reads the headings of `docs/decisions.md` and `docs/roadmap.md` and the rows of `docs/roadmap-done.md`; an entry or row kept anywhere else goes unchecked (D-063, D-237).
 - The same step fails a decision whose `Status:` line does not start with Proposed, Accepted, Superseded, Partly superseded, Dropped or Reverted (D-203).
 - Cite a decision or roadmap item by its id, never by a file under `docs/decisions/` or `docs/roadmap/`: those were folded into the two files (D-163, D-203).
 - A change to `docs/` or Markdown alone skips typecheck, tests and build, so none of those may read docs files; the id step runs first, on every change (D-076).
@@ -49,6 +52,7 @@ docs/decisions.md that explains it. The process itself is in AGENTS.md.
 - A `pull_request_target` workflow never checks out or runs the pull request's code, and the queue App's key lives only in the `queue` environment, which only main may use (D-205).
 - `checks` in `ci.yml` only sums up the jobs it needs: a new job that must pass goes in its `needs`, and it keeps `if: always()`, since a skipped required check counts as passed (D-270).
 - `npm test` runs three files at a time, so a test file shares no port, folder or service with another (D-270).
+- `npm test` and the Electron run in `ci.yml` load `test/wholeReport.ts`, or `--test-force-exit` cuts the end of a file's report. Remove it once Electron's Node waits for stdout itself, as Node does from 26.15.1 on (K-175).
 - Every job runs on GitHub's runners, free for a public repository. Never run a pull request's code on the owner's machines (D-137, D-211).
 - A release job uploads through `scripts/release-upload.sh`, which tries four times and replaces a half-sent file, since one failed upload leaves that file out of the release.
 - A new job in `release-please.yml` names each permission it uses, since the workflow gives none. `desktop.yml` names none: the release's call passes it `contents: write`, and a lower one there would stop the upload (D-282).

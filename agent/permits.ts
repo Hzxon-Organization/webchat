@@ -76,6 +76,7 @@ interface Pending {
   chat: number;
   seen: string;
   at: number;
+  thread: string;
   settle: (answer: Answer | Error) => void;
 }
 
@@ -90,7 +91,12 @@ export class Permits {
   constructor(
     private readonly client: AgentClient,
     private readonly owns: (message: OpenedMessage) => boolean,
+    private readonly onChange: () => void = () => undefined,
   ) {}
+
+  waiting(thread: string) {
+    return [...this.pending.values()].some((p) => p.thread === thread);
+  }
 
   private say(chat: number, to: string, outcome: Extract<PermitDTO, { kind: 'settled' }>['outcome']) {
     const text = { allowed: 'Allowed.', allowedForRun: 'Allowed for this run.', denied: 'Denied.', expired: 'No answer came within 7 days.', stopped: 'Stopped.', stale: 'That answer is older than 10 minutes. Answer again.' }[outcome];
@@ -100,6 +106,7 @@ export class Permits {
   forTurn({ session, chat, thread, elsewhere }: { session: string; chat: number; thread: { request: number } | { to: string }; elsewhere?: boolean }) {
     const quiet = new Quiet();
     const mine = new Set<string>();
+    const threadKey = 'request' in thread ? `run:${thread.request}` : `chat:${thread.to}`;
     let open = 0;
     let over = false;
     this.active.add(session);
@@ -134,7 +141,12 @@ export class Permits {
         const cid = sent.clientId!;
         mine.add(cid);
         const seen = await permitHash(question);
-        const answer = quiet.during(new Promise<Answer>((resolve, reject) => this.pending.set(cid, { chat, seen, at: Date.now(), settle: (a) => (a instanceof Error ? reject(a) : resolve(a)) })));
+        const answer = quiet.during(
+          new Promise<Answer>((resolve, reject) => {
+            this.pending.set(cid, { chat, seen, at: Date.now(), thread: threadKey, settle: (a) => (a instanceof Error ? reject(a) : resolve(a)) });
+            if (!over) this.onChange();
+          }),
+        );
         if (over) done();
         const { decision, answers } = await answer;
         if (questions && decision !== 'stopped') {
@@ -181,10 +193,12 @@ export class Permits {
     const done = () => {
       over = true;
       this.active.delete(session);
+      let changed = false;
       for (const cid of mine) {
         this.pending.get(cid)?.settle({ decision: 'stopped' });
-        this.pending.delete(cid);
+        if (this.pending.delete(cid)) changed = true;
       }
+      if (changed) this.onChange();
     };
     return { ask, quiet, done, shot };
   }
@@ -197,6 +211,7 @@ export class Permits {
     if (Math.abs(Date.now() - permit.sentAt) > REQUEST_TTL_MS) return void (await this.say(pending.chat, permit.to, 'stale'));
     if (permit.seen !== pending.seen) return;
     this.pending.delete(permit.to);
+    this.onChange();
     pending.settle(permit);
   }
 
@@ -204,6 +219,7 @@ export class Permits {
     for (const [cid, pending] of [...this.pending]) {
       if (now - pending.at <= ASK_WAIT_MS) continue;
       this.pending.delete(cid);
+      this.onChange();
       pending.settle(new Error('No answer came within 7 days.'));
       await this.say(pending.chat, cid, 'expired');
     }
