@@ -158,22 +158,7 @@ export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: (
             {details.body.trim() ? <PullText text={details.body} url={details.url} room={room} /> : <p className={styles.muted}>No description.</p>}
           </section>
 
-          <section className={styles.section}>
-            <h3>Checks</h3>
-            {details.checks.length === 0 ? (
-              <p className={styles.muted}>No checks on the newest commit.</p>
-            ) : (
-              <ul className={styles.rows}>
-                {details.checks.map((check, i) => (
-                  <li key={i}>
-                    <StatusDot variant={CHECK_DOTS[check.state][0]} label={CHECK_DOTS[check.state][1]} />
-                    <span className={styles.grow}>{check.name}</span>
-                    {githubLink('Details', check.url)}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+          <Checks details={details} />
 
           <section className={styles.section}>
             <h3>Reviews</h3>
@@ -235,6 +220,33 @@ export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: (
         </>
       )}
     </Dialog>
+  );
+}
+
+export function Checks({ details }: { details: PullDetailsDTO }) {
+  const more = details.checksTotal - details.checks.length;
+  return (
+    <section className={styles.section}>
+      <h3>Checks</h3>
+      {details.checks.length === 0 ? (
+        <p className={styles.muted}>No checks on the newest commit.</p>
+      ) : (
+        <ul className={styles.rows}>
+          {details.checks.map((check, i) => (
+            <li key={i}>
+              <StatusDot variant={CHECK_DOTS[check.state][0]} label={CHECK_DOTS[check.state][1]} />
+              <span className={styles.grow}>{check.name}</span>
+              {githubLink('Details', check.url)}
+            </li>
+          ))}
+        </ul>
+      )}
+      {more > 0 && (
+        <p className={styles.muted}>
+          {more} more {more === 1 ? 'check is' : 'checks are'} on {githubLink('GitHub', details.url)}.
+        </p>
+      )}
+    </section>
   );
 }
 

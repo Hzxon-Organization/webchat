@@ -4139,17 +4139,18 @@ which still takes the time.
 ### D-279: The `sslmode` in `DATABASE_URL` holds for every host
 
 Status: Accepted 2026-12-25 in #740, for K-141. Changed in #791: a `host` or `ssl` in the query counts (K-176).
-Changed in #821: `PGSSLMODE` does not (K-273).
+Changed in #821 and #833: `PGSSLMODE` and `PGSSLNEGOTIATION` do not (K-273, K-285).
 
 `verify-full` and `verify-ca` both check the certificate and the host name, against
 `DATABASE_CA_CERT` or else the public CAs that Node trusts. `require` encrypts. All three hold on
 localhost too. Without `sslmode`, `ssl=0` stands for `disable`, `ssl=no-verify` for `require` and
 any other `ssl` for `verify-full`. Without either, localhost and a Unix socket stay plain and another
-host gets TLS without a check. `PGSSLMODE` in the environment changes none of this. The host is the
-one node-postgres connects to, so one in the query wins. A connection to another host that is not
-verified logs one warning at the start. Why: a server with any certificate got the login, and a
-remote `host` in the query got it in plain text. Cost: with a localhost Postgres that has no TLS, or
-a Unix socket, WebChat no longer starts when the URL asks for TLS.
+host gets TLS without a check. `PGSSLMODE` and `PGSSLNEGOTIATION` in the environment change none of
+this. The host is the one node-postgres connects to, so one in the query wins. A connection to
+another host that is not verified logs one warning at the start. Why: a server with any certificate
+got the login, and a remote `host` in the query got it in plain text. Cost: with a localhost Postgres
+that has no TLS, or a Unix socket, WebChat no longer starts when the URL asks for TLS. It cannot use
+a proxy that takes only direct TLS.
 Instead of: `verify-ca` without the host name, which with a public CA trusts anyone who holds one of
 its certificates; verifying by default, which is the owner's call.
 
@@ -4513,3 +4514,18 @@ Cost: Node documents the channel, not that a listener may change the options, so
 `test/packaged.test.ts` looks for windows in the desktop job. A program that a harness starts
 detached, or in a window of its own, still opens one, as before.
 Instead of: `windowsHide` in each call, which a new call would forget.
+
+### D-344: The server starts only with an `sslmode` it knows
+
+Status: Accepted 2026-12-26 in #835, for K-311. It adds to D-279, D-307 and D-325.
+
+`sslmode` in `DATABASE_URL` takes the six values of Postgres, which are `disable`, `allow`, `prefer`,
+`require`, `verify-ca` and `verify-full`, and `no-verify` of node-postgres. With any other value, an
+empty one or two different ones, the server does not start. Its message lists the seven and repeats
+nothing of the address. `allow`, `prefer` and `no-verify` connect like an address with neither
+`sslmode` nor `ssl`: plain on localhost and a Unix socket, and over TLS without a check to another
+host. `ssl` keeps the rule of D-279. Why: `sslmode` says how much protection the operator wants, so
+the server does not guess. Postgres's own client refuses an unknown or empty one too. Cost: an
+address with such a value needs an edit.
+Instead of: ignoring the case of the letters, which leaves every other typo; or reading an unknown
+value as `verify-full`, whose failed check would not name the typo.

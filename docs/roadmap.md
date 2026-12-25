@@ -404,23 +404,6 @@ Scope: find which of the four hang and which are slow, then fix the cause or the
 Done when the cause of each is written down, and the four pass 200 times in a row while the rest of the
 suite runs beside them.
 
-### K-285: `PGSSLNEGOTIATION=direct` in the environment stops the server, which blames the password
-
-Status: Idea. Found on 2026-12-26 while fixing K-273 in #821.
-
-Why: `connectPostgres` in `server/sql.ts` makes a first `pg.Client`, only to read the host, and gives
-it no `ssl`. With `PGSSLNEGOTIATION=direct` set, node-postgres refuses that client with
-"sslnegotiation=direct requires SSL to be enabled". So the server does not start, not even with
-`sslmode=require` on a Postgres 18 that takes direct TLS. Its message says that it could not connect
-to `DATABASE_URL` (Error) and that the usual cause is a password to escape. D-325 refuses the same
-setting in the address by name. Nothing connects, so nothing is sent in plain text, and
-`deploy/setup.sh` does not set the variable.
-
-Scope: `connectPostgres` and its message in `server/app.ts`.
-
-Done when a test shows that the server, with `PGSSLNEGOTIATION=direct` set, connects as D-279 says or
-stops with a message that names the variable.
-
 ### K-288: With two tabs open, a doc you read can show as updated again
 
 Status: Idea. Found on 2026-12-26 while fixing K-287 in #832, with the page's code in two tabs.
@@ -433,23 +416,6 @@ saves the dismissed alerts the same way, and two at the same moment kept only on
 Scope: change both lists in one transaction in `client/src/e2ee/keystore.ts`, as D-332 does for keys.
 
 Done when a test with two tabs keeps both docs and both alerts.
-
-### K-293: Land merges a pull request whose failed check is past the first 50
-
-Status: Idea. Found on 2026-12-26 while fixing K-159 in #825.
-
-Why: `PULL_QUERY` in `server/github.ts` asks GitHub for the first 50 checks of a commit, and
-`server/land.ts` decides from that list. With a stand-in for GitHub, a pull request had 60 checks, of
-which GitHub required none, and number 58 had failed. Land merged it at its next look, though D-238
-says that failed checks take it out of the line. From the code, one that still runs past the 50 does
-not hold it either. The details list the same 50 and do not say that there are more. Large
-repositories have hundreds of checks on a commit.
-
-Scope: how Land reads the checks, and the list in `PullDetails.tsx`. `rollup` in the details already
-says how all of them stand.
-
-Done when a test shows that Land takes out a pull request whose 58th of 60 checks failed and waits
-for one whose 58th still runs, and the details say how many checks they leave out.
 
 ### K-307: On Windows the agent finds no harness that is an `.exe`
 
