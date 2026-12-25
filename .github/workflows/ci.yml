@@ -27,11 +27,13 @@ jobs:
       - name: Check that no id is used twice
         run: |
           status=0
-          for pair in 'D-[0-9]+ docs/decisions.md' '[KRQ]-[0-9]+ docs/roadmap.md'; do
-            set -- $pair
-            dupes=$(grep -oE "^### ($1):" "$2" | tr -d '#: ' | sort | uniq -d)
+          for group in 'D-[0-9]+ docs/decisions.md' '[KRQ]-[0-9]+ docs/roadmap.md docs/roadmap-done.md'; do
+            set -- $group
+            id=$1
+            shift
+            dupes=$(grep -ohE "^(###|\|) $id:" "$@" | tr -d '#|: ' | sort | uniq -d)
             if [ -n "$dupes" ]; then
-              echo "::error file=$2::Two headings share an id: $(echo $dupes)"
+              echo "::error file=$1::Used twice in $*: $(echo $dupes)"
               status=1
             fi
           done
