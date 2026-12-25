@@ -15,6 +15,13 @@ export interface StoredDraft {
   text: string;
 }
 
+export interface SharedRecords {
+  pins: Record<number, string>;
+  replaced: Record<number, string[]>;
+  verified: Record<number, string>;
+  'group-members': Record<number, number[]>;
+}
+
 export type StoredStart = Pick<BootstrapDTO, 'me' | 'users' | 'projects' | 'conversations' | 'docs'>;
 
 export interface StoredUnsent {
@@ -74,6 +81,26 @@ const writeAs = (userId: number | undefined, write: (store: IDBObjectStore) => v
     return identity;
   });
 
+function update<T>(store: IDBObjectStore, key: string, change: (kept: T | undefined) => T | undefined) {
+  const kept: IDBRequest<T | undefined> = store.get(key);
+  kept.onsuccess = () => {
+    const next = change(kept.result);
+    if (next !== undefined) store.put(next, key);
+  };
+  return kept;
+}
+
+async function setUnlessChanged<T>(key: string, next: T, judged: T | undefined): Promise<T | undefined> {
+  let other: T | undefined;
+  await run('readwrite', (s) =>
+    update<T>(s, key, (kept) => {
+      if (kept === undefined || JSON.stringify(kept) === JSON.stringify(judged)) return next;
+      other = kept;
+    }),
+  );
+  return other;
+}
+
 const ID_DIGITS = 16;
 const historyOf = (userId: number, conversationId: number) => `history:${userId}:${conversationId}:`;
 const allUnder = (prefix: string) => IDBKeyRange.bound(prefix, `${prefix}:`);
@@ -85,30 +112,21 @@ export const keystore = {
   getChatKey: (conversationId: number, keyId: string) => get<CryptoKey>(`chat:${conversationId}:${keyId}`),
   setChatKey: (conversationId: number, keyId: string, key: CryptoKey) => set(`chat:${conversationId}:${keyId}`, key),
 
-  getReplaced: () => get<Record<number, string[]>>('replaced'),
-  setReplaced: (replaced: Record<number, string[]>) => set('replaced', replaced),
+  getShared: <K extends keyof SharedRecords>(name: K) => get<SharedRecords[K]>(name),
+  changeShared: async <K extends keyof SharedRecords>(name: K, userId: number | undefined, change: (kept: SharedRecords[K]) => SharedRecords[K]) => {
+    let now: SharedRecords[K] | undefined;
+    await writeAs(userId, (s) => update<SharedRecords[K]>(s, name, (kept = {}) => (now = change(kept))), name === 'pins' || name === 'replaced');
+    return now;
+  },
 
   getTaken: (userId: number, conversationId: number) => get<Taken>(`taken:${userId}:${conversationId}`),
-  setTaken: (userId: number, conversationId: number, taken: Taken) => set(`taken:${userId}:${conversationId}`, taken),
+  setTaken: (userId: number, conversationId: number, taken: Taken, judged?: Taken) => setUnlessChanged(`taken:${userId}:${conversationId}`, taken, judged),
 
   getChat: (userId: number, conversationId: number) => get<string>(`taken:${userId}:${conversationId}:chat`),
-  setChat: (userId: number, conversationId: number, chat: string) => set(`taken:${userId}:${conversationId}:chat`, chat),
+  setChat: (userId: number, conversationId: number, chat: string, judged?: string) => setUnlessChanged(`taken:${userId}:${conversationId}:chat`, chat, judged),
 
   getDirectory: () => get<Record<number, PublicKeysDTO>>('directory'),
   setDirectory: (directory: Record<number, PublicKeysDTO>) => set('directory', directory),
-
-  getGroupMembers: () => get<Record<number, number[]>>('group-members'),
-  setGroupMembers: (members: Record<number, number[]>) => set('group-members', members),
-
-  getPins: () => get<Record<number, string>>('pins'),
-  changePins: (userId: number | undefined, change: (kept: Record<number, string>) => Record<number, string>) =>
-    writeAs(userId, (s) => {
-      const kept = s.get('pins');
-      kept.onsuccess = () => s.put(change(kept.result ?? {}), 'pins');
-    }, true),
-
-  getVerified: () => get<Record<number, string>>('verified'),
-  setVerified: (verified: Record<number, string>) => set('verified', verified),
 
   getDraft: (name: number | string) => get<StoredDraft>(`draft:${name}`),
   setDraft: (name: number | string, draft: StoredDraft) => set(`draft:${name}`, draft),

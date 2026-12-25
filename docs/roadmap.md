@@ -426,6 +426,19 @@ Scope: find which of the four hang and which are slow, then fix the cause or the
 Done when the cause of each is written down, and the four pass 200 times in a row while the rest of the
 suite runs beside them.
 
+### K-288: With two tabs open, a doc you read can show as updated again
+
+Status: Idea. Found on 2026-12-26 while fixing K-287 in #832, with the page's code in two tabs.
+
+Why: each tab keeps its own list of the docs you read and saves it whole, in `markSeen` of
+`client/src/docs.ts`. One doc was read in each of two open tabs, and the device then held only the
+second. After a reload the first shows its dot again. `dismissUrgent` in `client/src/chat/core.ts`
+saves the dismissed alerts the same way, and two at the same moment kept only one.
+
+Scope: change both lists in one transaction in `client/src/e2ee/keystore.ts`, as D-332 does for keys.
+
+Done when a test with two tabs keeps both docs and both alerts.
+
 ### K-293: Land merges a pull request whose failed check is past the first 50
 
 Status: Idea. Found on 2026-12-26 while fixing K-159 in #825.

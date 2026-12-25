@@ -13,9 +13,9 @@ export type Taken = LastKey | { makers: number[] };
 
 export interface TakenStore {
   get(conversationId: number): Promise<Taken | undefined>;
-  set(conversationId: number, taken: Taken): Promise<unknown>;
+  set(conversationId: number, taken: Taken, judged?: Taken): Promise<Taken | void>;
   getChat(conversationId: number): Promise<string | undefined>;
-  setChat(conversationId: number, chat: string): Promise<unknown>;
+  setChat(conversationId: number, chat: string, judged?: string): Promise<string | void>;
 }
 
 export type ChatIdentity = Pick<ConversationDTO, 'id' | 'type' | 'projectId'> & { members: Array<{ userId: number }> };
@@ -85,14 +85,14 @@ export class Keyring {
   private pins: Record<number, string> = {};
   private readonly cache = new Map<string, Promise<CryptoKey>>();
   private readonly ready = new Set<string>();
-  private readonly made = new Map<number, LastKey>();
+  private readonly made = new Map<number, LastKey & { after?: string }>();
   private readonly chats = new Map<number, Promise<string>>();
   private readonly teams = new Set<number>();
 
   constructor(
     readonly self: { id: number; identity: Identity; owner?: number | null },
     private replaced: Record<number, string[]>,
-    private readonly saveReplaced: (replaced: Record<number, string[]>) => void,
+    private readonly saveReplaced: (conversationId: number, keyIds: string[]) => void,
     private readonly taken: TakenStore,
     private readonly store?: ChatKeyStore,
   ) {}
@@ -118,8 +118,7 @@ export class Keyring {
     const now = type === 'channel' && projectId === null ? JSON.stringify([type, null, ...this.teams]) : identityOf(chat);
     const first = (this.chats.get(id) ?? this.taken.getChat(id)).then(async (kept) => {
       if (kept && !takesTeam(kept, chat)) return kept;
-      await this.taken.setChat(id, now);
-      return now;
+      return (await this.taken.setChat(id, now, kept)) ?? now;
     });
     this.chats.set(id, first);
     first.catch(() => this.chats.delete(id));
@@ -154,7 +153,7 @@ export class Keyring {
     const fresh = keyIds.filter((k) => !seen.includes(k));
     if (fresh.length) {
       this.replaced = { ...this.replaced, [id]: [...seen, ...fresh] };
-      this.saveReplaced(this.replaced);
+      this.saveReplaced(id, this.replaced[id]!);
     }
   }
 
@@ -194,18 +193,19 @@ export class Keyring {
     return key;
   }
 
-  private async follows(conversation: KeyedConversation, key: CryptoKey, namesChat: boolean) {
+  private async follows(conversation: KeyedConversation, key: CryptoKey, namesChat: boolean): Promise<boolean> {
     const { id, keyId, myKey } = conversation;
     const maker = myKey!.wrappedBy;
-    const made = this.made.get(id);
     const taken = await this.taken.get(id);
     const last = taken && 'keyId' in taken ? taken : undefined;
+    const mine = this.made.get(id);
+    const made = last?.keyId === mine?.after ? mine : undefined;
     const makers = taken && 'makers' in taken ? taken.makers : [];
     const known = (!taken && !made) || (namesChat && !!maker && (maker === this.self.owner || makers.includes(maker)));
     if (!known && !(last && (await leadsTo(last, conversation, key))) && !(made && (await leadsTo(made, conversation, key)))) return false;
     if (last?.keyId !== keyId) {
+      if (await this.taken.set(id, await markOf(key, keyId!, id), taken)) return this.follows(conversation, key, namesChat);
       if (last) this.addReplaced(id, [last.keyId]);
-      await this.taken.set(id, await markOf(key, keyId!, id));
     }
     this.made.delete(id);
     return true;
@@ -237,11 +237,11 @@ export class Keyring {
     });
   }
 
-  async remember(conversationId: number, keyId: string, key: CryptoKey) {
+  async remember(conversationId: number, keyId: string, key: CryptoKey, after?: string) {
     const mark = await markOf(key, keyId, conversationId);
     const taken = await this.taken.get(conversationId);
-    if (!taken || 'makers' in taken) await this.taken.set(conversationId, mark);
-    this.made.set(conversationId, mark);
+    if (!taken || 'makers' in taken) await this.taken.set(conversationId, mark, taken);
+    this.made.set(conversationId, { ...mark, after });
     this.cache.set(`${conversationId}:${keyId}`, Promise.resolve(key));
     await this.store?.set(conversationId, keyId, key);
   }
