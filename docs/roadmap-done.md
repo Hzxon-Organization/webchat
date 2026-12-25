@@ -135,6 +135,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-137: The install line pipes the pairing code into `sh` and the script passes it on in the environment, so `ps` shows it to no other account on the machine (D-280) | #738 |
 | K-138: Only a signed message counts as urgent. The server rings none without an envelope, a push the device cannot check shows as an ordinary one, and an older GitHub card marked urgent shows and alerts as a normal one (D-017, D-078, D-079) | #744 |
 | K-139: Only an admin or maintainer of a repository on GitHub can link it, and docs/security.md says that a link outlives its maker's access (D-050) | #734 |
+| K-140: Setup moves the Web Push keys from the database to `/etc/webchat.env` and keeps the ones a server has, so a leaked dump no longer pushes to every browser. A click on a notification opens only WebChat or github.com (D-284). Bark phones are K-191 | #745 |
 | K-141: `sslmode=verify-full` and `verify-ca` in `DATABASE_URL` check the server's certificate, `require` encrypts on localhost too, and an unverified connection to another host logs a warning (D-279) | #740 |
 | K-142: A session of a deleted account signs nobody in, so a sign-in the deletion overtook opens nothing. A pairing approved while its owner's account goes leaves no agent behind (D-088, D-093) | #735 |
 | K-143: A clone makes its own folder and removes only that one. A folder that appears during the fetch, such as the owner's or a second clone's, stays as it is, and the owner is told it holds something else (D-108) | #736 |

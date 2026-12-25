@@ -6,8 +6,7 @@ import { connectPostgres, openPglite, type Sql } from '../server/sql.ts';
 
 const named = process.env.WEBCHAT_TEST_DATABASE_URL;
 
-async function freshDatabase() {
-  if (process.env.GITHUB_ACTIONS) return undefined;
+export async function freshDatabase() {
   const url = new URL(named ?? 'postgres://localhost/postgres');
   const admin = connectPostgres({ connectionString: url.href });
   const drop = (name: string) => admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
@@ -31,6 +30,8 @@ async function freshDatabase() {
   };
 }
 
+const testDatabase = async () => (process.env.GITHUB_ACTIONS ? undefined : freshDatabase());
+
 function dropOnClose<T extends { close(): Promise<void> }>(resource: T, database?: { drop(): Promise<void> }): T {
   return {
     ...resource,
@@ -42,11 +43,11 @@ function dropOnClose<T extends { close(): Promise<void> }>(resource: T, database
 }
 
 export async function createTestApp(config: Config): Promise<WebChatApp> {
-  const database = await freshDatabase();
+  const database = await testDatabase();
   return dropOnClose(await createApp({ ...config, databaseUrl: database?.url }), database);
 }
 
 export async function openTestSql(): Promise<Sql> {
-  const database = await freshDatabase();
+  const database = await testDatabase();
   return database ? dropOnClose(connectPostgres({ connectionString: database.url }), database) : openPglite(':memory:');
 }
