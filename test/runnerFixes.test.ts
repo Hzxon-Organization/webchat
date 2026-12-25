@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { claudeHarness } from '../agent/claude.ts';
 import { codexHarness, mcpServerNames } from '../agent/codex.ts';
 import { searchDirs } from '../agent/harnesses.ts';
-import { FAKE_CLAUDE, FAKE_CODEX } from './fakes.ts';
+import { FAKE_CLAUDE, FAKE_CODEX, logLines } from './fakes.ts';
 
 const SCHEMA = { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] };
 
@@ -36,7 +36,7 @@ for (const [name, fake, harnessOf] of [['Codex', FAKE_CODEX, codexHarness], ['Cl
       const turn = harness.turn({ cwd: dir, session: 's-1', resume: false, message: 'Go', schema: SCHEMA, setup: {}, signal: stop.signal });
       stop.abort();
       await assert.rejects(turn, /the owner cancelled the run/);
-      const turns = (await fs.readFile(log, 'utf8').catch(() => '')).split('\n').filter((line) => line && 'input' in JSON.parse(line));
+      const turns = (await logLines<object>(log)).filter((entry) => 'input' in entry);
       assert.deepEqual(turns, [], 'no turn reached the harness');
     } finally {
       await harness.end?.();

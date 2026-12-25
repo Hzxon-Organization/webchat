@@ -15,7 +15,7 @@ import { LIMITS, type SessionAboutDTO, type SessionEventDTO } from '../shared/ty
 import { clip, draftOf, parts } from '../agent/drafts.ts';
 import { LocalBench, worktreeGit } from '../agent/bench.ts';
 import { type NoForm } from '../agent/answer.ts';
-import { FAKE_CLAUDE, FAKE_CODEX } from './fakes.ts';
+import { FAKE_CLAUDE, FAKE_CODEX, logLines } from './fakes.ts';
 import pkg from '../package.json' with { type: 'json' };
 import { askUpdater, callRoom } from '../agent/room.ts';
 import { ROOM_GONE } from '../agent/setup.ts';
@@ -87,7 +87,7 @@ test('answers through Codex app-server, one process for a session, and resumes i
   await fs.mkdir(home);
   await fs.writeFile(path.join(home, 'config.toml'), '[mcp_servers.github]\ncommand = "x"\n[mcp_servers.github.env]\nA = "1"\n[mcp_servers."odd.name"]\ncommand = "y"\n');
   const restore = setEnv({ FAKE_CODEX_LOG: log, CODEX_HOME: home });
-  const entries = async () => (await fs.readFile(log, 'utf8')).trim().split('\n').map((line) => JSON.parse(line) as { method?: string; args?: string[]; input?: string; schema?: object; thread?: string; pid?: number; params?: Record<string, unknown> });
+  const entries = () => logLines<{ method?: string; args?: string[]; input?: string; schema?: object; thread?: string; pid?: number; params?: Record<string, unknown> }>(log);
   const harnesses: Harness[] = [];
   try {
     const schema = { type: 'object', properties: { reply: { type: 'string' }, drafts: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' } }, required: ['title'] } } }, required: ['reply'] };
@@ -227,7 +227,7 @@ test("lists Codex's models, runs the one picked, and runs the owner's own setup 
     assert.equal(ownAbout.hooks, 1, 'their own setup counts their hooks');
     assert.deepEqual(steps.map(({ kind, title, detail }) => ({ kind, title, detail })), [{ kind: 'plan', title: 'Plan', detail: '[x] Read\n[~] Fix\n[ ] Test' }, { kind: 'edit', title: 'sum.js', detail: '+ fixed' }]);
     await turn('s-plan', { own: true, mode: 'plan' });
-    const logged = (await fs.readFile(log, 'utf8')).trim().split('\n').map((line) => JSON.parse(line) as { method?: string; args?: string[]; params?: Record<string, unknown>; effort?: string });
+    const logged = await logLines<{ method?: string; args?: string[]; params?: Record<string, unknown>; effort?: string }>(log);
     const [restricted, own, plan] = logged.filter((e) => e.method === 'thread/start');
     assert.deepEqual(logged.filter((e) => e.method === 'turn/start').map((e) => e.effort), ['high', undefined, undefined], 'the effort goes with the turn');
     assert.equal(restricted!.params!.model, 'gpt-5.5-mini');
@@ -299,7 +299,7 @@ test('a Codex that never answers while it starts ends at once on Stop, and at it
   await fs.writeFile(program, FAKE_CODEX, { mode: 0o755 });
   const restore = setEnv({ FAKE_CODEX_LOG: log, CODEX_HOME: path.join(dir, 'home'), FAKE_CODEX_HANG: '' });
   const [patient, hasty] = [codexHarness(program, dir), codexHarness(program, dir, 300)];
-  const hung = async () => (await fs.readFile(log, 'utf8')).split('\n').flatMap((line) => (line.includes('"hung"') ? [JSON.parse(line) as { hung: string; pid: number }] : []));
+  const hung = async () => (await logLines<{ hung?: string; pid: number }>(log)).filter((e) => e.hung);
   const alive = (pid: number) => {
     try {
       return process.kill(pid, 0);
@@ -367,11 +367,11 @@ test('asks through Claude Code\'s permission prompt tool, one process for a sess
       ['Edit', 'edit', 'Edit src/a.ts', [path.join(dir, 'src/a.ts')]],
       ['mcp__owner__mail', 'other', 'mcp__owner__mail {"to":"x"}', []],
     ]);
-    const decisions = (await fs.readFile(asked, 'utf8')).trim().split('\n').map((l) => JSON.parse(l) as { decision: { behavior: string; message?: string; updatedInput?: object } });
+    const decisions = await logLines<{ decision: { behavior: string; message?: string; updatedInput?: object } }>(asked);
     assert.deepEqual(decisions.map((d) => d.decision.behavior), ['allow', 'deny', 'allow']);
     assert.deepEqual(decisions[0]!.decision.updatedInput, calls[0]!.input, 'an allow hands the input back');
     assert.equal(decisions[1]!.decision.message, 'Your owner said no.');
-    const [first] = (await fs.readFile(log, 'utf8')).trim().split('\n').map((l) => JSON.parse(l) as { args: string[]; input: string; pid: number; mcp: { mcpServers: { webchat: { type: string; url: string; timeout: number } } } });
+    const [first] = await logLines<{ args: string[]; input: string; pid: number; mcp: { mcpServers: { webchat: { type: string; url: string; timeout: number } } } }>(log);
     const flag = (name: string) => first!.args[first!.args.indexOf(name) + 1];
     assert.equal(flag('--permission-prompt-tool'), 'mcp__webchat__approve');
     assert.equal(flag('--disallowedTools'), 'mcp__webchat__approve', 'the model cannot call the tool');
@@ -389,15 +389,15 @@ test('asks through Claude Code\'s permission prompt tool, one process for a sess
     seen.length = 0;
     replies.push({ allow: true }, { allow: true }, { allow: true });
     await withEnv({ FAKE_CLAUDE_ANSWER: '{"outcome":"holds","note":"","checked":"x"}' }, () => turn({ resume: true, schema: one }));
-    const later = (await fs.readFile(log, 'utf8')).trim().split('\n').map((l) => JSON.parse(l) as { pid: number; turn: number; args: string[] });
+    const later = await logLines<{ pid: number; turn: number; args: string[] }>(log);
     assert.deepEqual([later[1]!.pid === later[0]!.pid, later[1]!.turn], [true, 1], 'one process takes the session\'s turns');
     await withEnv({ FAKE_CLAUDE_ANSWER: '{"outcome":"done","note":"ok"}' }, () => turn({ resume: true, ask: undefined }));
-    const refusing = (await fs.readFile(log, 'utf8')).trim().split('\n').map((l) => JSON.parse(l) as { pid: number; args: string[] }).at(-1)!;
+    const refusing = (await logLines<{ pid: number; args: string[] }>(log)).at(-1)!;
     assert.notEqual(refusing.pid, later[0]!.pid);
     assert.deepEqual([refusing.args.includes('--permission-prompts'), refusing.args.includes('--mcp-config'), refusing.args.includes('--resume')], [true, false, true]);
     await assert.rejects(withEnv({ FAKE_CLAUDE_ANSWER: '{"outcome":"done"}' }, () => turn({ ask: undefined })), { message: 'Claude’s answer did not fit: the answer.note: required.', missing: 'did not fit its form (the answer.note: required)', said: '{"outcome":"done"}' });
     await assert.rejects(withEnv({ FAKE_CLAUDE_ANSWER: 'null', FAKE_CLAUDE_MISFIT: '1' }, () => turn({ resume: true, ask: undefined })), { message: 'Claude stopped without an answer.', said: 'Sums add up now.\n\nAll tests pass.', reply: '' }, 'what it said beside a form that was always wrong is no reply (K-167)');
-    const [wrong, formless] = (await fs.readFile(log, 'utf8')).trim().split('\n').slice(-2).map((l) => JSON.parse(l) as { pid: number });
+    const [wrong, formless] = (await logLines<{ pid: number }>(log)).slice(-2);
     assert.equal(formless!.pid, wrong!.pid, 'a wrong form keeps the session open for the reminder (K-166)');
     const says = (...texts: Array<string | null>) => withEnv({ FAKE_CLAUDE_ANSWER: 'null', FAKE_CLAUDE_SAYS: JSON.stringify(texts) }, () => turn({ resume: true, ask: undefined }));
     const answered = 'It starts at 1, so each sum is one too high.\n\nI wrote notes.txt.';
@@ -429,8 +429,8 @@ test("Claude's own questions reach the owner as choices, and the answers go back
     await harness.turn({ cwd: dir, session: 's-1', resume: false, message: 'Ask me', schema: { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] }, setup: {}, signal: new AbortController().signal, ask: async (ask) => (seen.push(ask), { allow: true, answers: ['Coffee', 'Tea, honey'] }) });
     const shown = [{ label: 'Tea', description: 'Hot' }, { label: 'Coffee', description: '' }];
     assert.deepEqual(seen, [{ tool: 'AskUserQuestion', kind: 'other', paths: [], detail: 'Drink: Tea or coffee?\n- Tea: Hot\n- Coffee\n\nWith: With what?\n- Tea: Hot\n- Coffee', questions: [{ header: 'Drink', question: 'Tea or coffee?', options: shown }, { header: 'With', question: 'With what?', options: shown, multi: true }] }]);
-    const { decision } = JSON.parse(await fs.readFile(asked, 'utf8')) as { decision: object };
-    assert.deepEqual(decision, { behavior: 'allow', updatedInput: { ...input, answers: { 'Tea or coffee?': 'Coffee', 'With what?': 'Tea, honey' } } });
+    const [answered] = await logLines<{ decision: object }>(asked);
+    assert.deepEqual(answered!.decision, { behavior: 'allow', updatedInput: { ...input, answers: { 'Tea or coffee?': 'Coffee', 'With what?': 'Tea, honey' } } });
   } finally {
     restore();
     await harness.end?.();
@@ -461,10 +461,10 @@ test('an approved plan goes on in Auto, and the next Plan first turn starts in p
     await turn('default', false);
     assert.deepEqual(seen[0], { tool: 'ExitPlanMode', kind: 'switch_mode', paths: [], detail: '', plan: '# Plan', auto: true });
     assert.equal(seen[3]!.auto, false);
-    const decisions = (await fs.readFile(asked, 'utf8')).trim().split('\n').map((l) => (JSON.parse(l) as { decision: { updatedPermissions?: object[] } }).decision.updatedPermissions);
+    const decisions = (await logLines<{ decision: { updatedPermissions?: object[] } }>(asked)).map((l) => l.decision.updatedPermissions);
     const auto = [{ type: 'setMode', mode: 'auto', destination: 'session' }];
     assert.deepEqual(decisions, [undefined, auto, auto, undefined], 'only an allowed plan of a Plan first turn');
-    const pids = (await fs.readFile(log, 'utf8')).trim().split('\n').map((l) => (JSON.parse(l) as { pid: number }).pid);
+    const pids = (await logLines<{ pid: number }>(log)).map((l) => l.pid);
     assert.equal(pids[1], pids[0], 'a denied plan leaves the process in plan mode');
     assert.notEqual(pids[2], pids[1], 'an approved one does not');
     await withEnv({ FAKE_CLAUDE_MODELS: JSON.stringify([{ value: 'opus', resolvedModel: 'claude-opus-5-5' }, { value: 'sonnet', resolvedModel: 'claude-sonnet-5-5', supportsAutoMode: true }]), FAKE_CLAUDE_MORE: '1' }, async () => {
@@ -512,7 +512,7 @@ test('a turn Claude Code starts on its own after the answer reaches the session,
       ['answer', { reply: 'The tests pass.' }],
     ]);
     assert.deepEqual(await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"Again."}' }, () => turn({ resume: true })), { reply: 'Again.' });
-    const pids = (await fs.readFile(log, 'utf8')).trim().split('\n').map((l) => (JSON.parse(l) as { pid: number }).pid);
+    const pids = (await logLines<{ pid: number }>(log)).map((l) => l.pid);
     assert.equal(pids[1], pids[0], 'the next turn goes on in the same process');
 
     notes.length = 0;
@@ -555,7 +555,7 @@ test("Stop interrupts a conversation's turn and keeps its process and background
   const schema = { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'] };
   const notes: Later[] = [];
   const turn = (over: Partial<Turn> = {}) => harness.turn({ cwd: dir, session: 's-stop', resume: true, message: 'Hi', schema, setup: {}, signal: new AbortController().signal, events: () => undefined, later: (note) => notes.push(note), ...over });
-  const pid = async () => (JSON.parse((await fs.readFile(log, 'utf8')).trim().split('\n').at(-1)!) as { pid: number }).pid;
+  const pid = async () => (await logLines<{ pid: number }>(log)).at(-1)!.pid;
   const stopped = (how: string, over: Partial<Turn> = {}, pressed: () => unknown = () => undefined) =>
     withEnv({ FAKE_CLAUDE_HOLD: path.join(dir, 'never'), FAKE_CLAUDE_INTERRUPT: how }, async () => {
       const stop = new AbortController();
@@ -618,7 +618,7 @@ test('ends what a session left running with `&` when the session ends, and nothi
   await fs.writeFile(program, `#!/bin/sh\n(nohup '${process.execPath}' -e 'setInterval(() => {}, 1000)' >/dev/null 2>&1 & echo $! >> '${file}')\n`, { mode: 0o755 });
   const harnesses = [claudeHarness(program, dir), codexHarness(program, dir), acpHarness({ agent: ACP_AGENTS[0]!, program, self: [], dataDir: dir })];
   const bench = new LocalBench(harnesses, undefined, dir);
-  const left = async () => (await fs.readFile(file, 'utf8')).trim().split('\n').map(Number);
+  const left = () => logLines<number>(file);
   const runs = (pid: number) => {
     try {
       return process.kill(pid, 0);
@@ -664,7 +664,7 @@ test('answers Codex\'s approvals accept or decline only, and never a rule that o
       ['shell', 'execute', '/bin/zsh -lc \'curl https://example.com\'', []],
       ['apply_patch', 'edit', path.join(dir, 'src/a.ts'), [path.join(dir, 'src/a.ts')]],
     ], 'a file change names its files from the item it joins, and one that asks for a whole folder is declined unasked');
-    const entries = (await fs.readFile(log, 'utf8')).trim().split('\n').map((l) => JSON.parse(l) as { method?: string; params?: { approvalPolicy: string }; asked?: string; decision?: unknown });
+    const entries = await logLines<{ method?: string; params?: { approvalPolicy: string }; asked?: string; decision?: unknown }>(log);
     assert.equal(entries.find((e) => e.method === 'thread/start')!.params!.approvalPolicy, 'on-request', 'with a way to ask, Codex asks');
     assert.deepEqual(
       entries.filter((e) => e.asked).map((e) => [e.asked, e.decision]),
@@ -697,7 +697,7 @@ test("what a Codex MCP server asks reaches the owner, and their answer the serve
   const run = async (requests: object[], ask?: Turn['ask']) => {
     await fs.rm(log, { force: true });
     await withEnv({ FAKE_CODEX_ASK: JSON.stringify(requests) }, () => harness.turn({ cwd: dir, session: 's-1', resume: 'maybe', own: true, message: 'Go', schema, setup: {}, signal: new AbortController().signal, ask }));
-    return (await fs.readFile(log, 'utf8')).trim().split('\n').map((l) => JSON.parse(l) as { asked?: string; decision?: unknown }).filter((e) => e.asked).map((e) => e.decision);
+    return (await logLines<{ asked?: string; decision?: unknown }>(log)).filter((e) => e.asked).map((e) => e.decision);
   };
   const asking = (...replies: Reply[]) => {
     const asked: Ask[] = [];
@@ -831,7 +831,7 @@ test('a turn that may have a session resumes it, and starts it under the same id
     await fs.mkdir(path.join(dir, 'claude-home', 'projects', '-another-folder'), { recursive: true });
     await fs.writeFile(path.join(dir, 'claude-home', 'projects', '-another-folder', 's-maybe.jsonl'), '');
     await turn();
-    const runs = (await fs.readFile(log, 'utf8')).trim().split('\n').map((l) => JSON.parse(l) as { pid: number; resumed: boolean });
+    const runs = await logLines<{ pid: number; resumed: boolean }>(log);
     assert.deepEqual(runs.map((r) => r.resumed), [false, false, true]);
     assert.equal(runs[1]!.pid, runs[0]!.pid, 'a live process of the session is kept');
   } finally {

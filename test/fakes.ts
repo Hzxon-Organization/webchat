@@ -1,3 +1,11 @@
+import fs from 'node:fs/promises';
+
+// On Linux a reader can see part of a line that another process is still appending.
+export async function logLines<T>(file: string) {
+  const text = await fs.readFile(file, 'utf8').catch(() => '');
+  return text.split('\n').slice(0, -1).map((line) => JSON.parse(line) as T);
+}
+
 export const FAKE_CLAUDE = `#!/bin/sh
 ":" //; case "$*" in --version*) echo "\${FAKE_CLAUDE_VERSION:-2.1.300} (Claude Code)"; exit 0;; "auth status") echo "{\\"loggedIn\\":true,\\"authMethod\\":\\"\${FAKE_CLAUDE_AUTH:-claude.ai}\\"}"; exit 0;; esac; exec node "$0" "$@"
 import { execFileSync } from 'node:child_process';

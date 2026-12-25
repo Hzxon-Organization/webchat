@@ -20,6 +20,7 @@ import { Quiet } from '../agent/runner.ts';
 import { acpRow, harnessFinder, SUPPORTED, supported, supportedList } from '../agent/harnesses.ts';
 import type { Ask, Harness, Reply, Turn } from '../agent/harness.ts';
 import { askQuestion } from './agentHelpers.ts';
+import { logLines } from './fakes.ts';
 import { HARNESS_WARNING, LIMITS, type SessionAboutDTO, type SessionEventDTO } from '../shared/types.ts';
 
 const FAKE_ACP = String.raw`#!/usr/bin/env node
@@ -266,11 +267,7 @@ describe('the ACP adapter', () => {
     return harness;
   };
   const turn = (over: Partial<Turn> = {}): Turn => ({ cwd: work, session: 's1', resume: false, message: 'What does sum.js do?', schema: REPLY, setup: {}, signal: new AbortController().signal, ...over });
-  const log = async () =>
-    (await fs.readFile(logFile, 'utf8').catch(() => ''))
-      .split('\n')
-      .filter(Boolean)
-      .map((line) => JSON.parse(line) as Record<string, any>);
+  const log = () => logLines<Record<string, any>>(logFile);
   const logged = async (key: string) => (await log()).filter((entry) => key in entry);
   const alive = async () => {
     try {
