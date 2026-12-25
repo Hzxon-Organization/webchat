@@ -119,22 +119,6 @@ Done when: cloning works from the window, signed, and the rules files name the n
 
 ## Known issues
 
-### K-99: The Mac desktop app may not update itself
-
-Status: Blocked. Found on 2026-12-02 from the code, in the audit of the desktop app (#380). It needs
-the owner: only they can get an Apple Developer ID.
-
-The Mac app is ad-hoc signed (`identity: '-'` in `desktop/electron-builder.yml`). electron-updater
-installs a Mac update through Squirrel.Mac, which usually refuses an update whose signature does
-not match the running app's designated requirement. An ad-hoc signature changes with every build,
-so each update may fail and leave the owner on the old version without a word. Nobody has tested it.
-
-Done when the Mac app is signed with a Developer ID and notarized, and an installed release updates
-itself to the next one.
-
-Until then the Mac app does not use Squirrel.Mac: it asks, then runs the release's install line
-(R-084, D-183). A signed app could go back to updating in place.
-
 ### K-146: The page sends the password whenever the server asks for an upgrade
 
 Status: Idea. Found on 2026-12-10 from the code, in an audit of the whole repository.
@@ -814,6 +798,20 @@ check for what the owner's eye catches now. Or does the go stay for all, since i
 Done when the owner picks one, and D-205 changes or stays with the reason.
 
 ## Dropped
+
+### K-99: The Mac desktop app may not update itself
+
+Status: Dropped on 2026-12-25 in #794. The owner decided against an Apple Developer ID, since it costs money. The Mac app updates through the release's install line instead (D-183). Found on 2026-12-02 from the code, in the audit of the desktop app (#380).
+
+Why: the Mac app is ad-hoc signed (`identity: '-'` in `desktop/electron-builder.yml`). At the time,
+electron-updater installed its updates through Squirrel.Mac. That usually refuses an update whose
+signature does not match the running app's designated requirement. An ad-hoc signature changes with
+every build, so each update might have failed and left the owner on the old version without a word.
+Nobody tested it.
+
+Since #389 the Mac app does not use Squirrel.Mac. It asks, then runs the release's install line, and
+an app outside `~/Applications` opens the release's page (R-084, D-183). Reopen this if WebChat gets
+a Developer ID: a signed and notarized app could update in place.
 
 ### R-128: Bots work with cards, docs and pull requests
 
