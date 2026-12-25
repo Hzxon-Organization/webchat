@@ -4,7 +4,7 @@ import type { BotNoteDTO } from '../shared/types.ts';
 import './fakeBrowser.ts';
 
 const clientBots = '../client/src/bots.ts';
-const { foldBots, sessionUnread } = await import(clientBots);
+const { botCanTalk, botHarnesses, botPick, canBotPeer, foldBots, hasTalkHarness, sessionUnread, TEAM_HARNESS_REASON } = await import(clientBots);
 
 const ME = 1;
 const AGENT = 2;
@@ -76,4 +76,74 @@ test('what bots wrote does not count as unread for the coding agents', () => {
   assert.equal(sessionUnread(state, chat), 0);
   assert.equal(sessionUnread(state, { ...chat, unread: 3 }), 1);
   assert.equal(sessionUnread({ ...state, messages: {} }, chat), 2, 'before the chat is loaded, all of it counts');
+});
+
+test('bot harness picker defaults to first usable model/effort, disables non-talk harnesses in teams, and isolates peers', () => {
+  const claude = {
+    name: 'Claude Code',
+    knobs: ['own', 'talk'],
+    models: ['claude-opus-5-5', 'claude-haiku-5-5'],
+    efforts: { 'claude-opus-5-5': ['low', 'medium', 'high'], 'claude-haiku-5-5': ['low'] },
+  };
+  const codex = {
+    name: 'Codex',
+    knobs: ['own'],
+    models: ['gpt-5.5-codex', 'gpt-5.5-mini'],
+    efforts: { 'gpt-5.5-codex': ['low', 'medium', 'high'], 'gpt-5.5-mini': ['low', 'high'] },
+  };
+  const hermes = { name: 'Hermes', knobs: ['own'], reason: 'turned off in Agent settings' };
+  const both = [codex, claude, hermes];
+  const onlyCodex = [codex, hermes];
+
+  assert.equal(hasTalkHarness(both), true);
+  assert.equal(hasTalkHarness(onlyCodex), false);
+  assert.equal(botHarnesses(both, false)![0]!.reason, undefined);
+  assert.equal(botHarnesses(both, true)![0]!.reason, TEAM_HARNESS_REASON);
+  assert.equal(botHarnesses(both, true)![2]!.reason, 'turned off in Agent settings', 'existing refusal stays');
+
+  // New owner-only bot defaults to first usable harness, first visible model, and medium effort.
+  const fresh = botPick(both, {});
+  assert.deepEqual(
+    { harness: fresh.harness, model: fresh.model, effort: fresh.effort, hasTalk: fresh.hasTalk, canRun: fresh.canRun },
+    { harness: 'Codex', model: 'gpt-5.5-codex', effort: 'medium', hasTalk: true, canRun: true },
+  );
+
+  // Switching a Codex bot into a team auto-switches to the first available talk harness.
+  const switched = botPick(both, { team: 4, harness: 'Codex', model: 'gpt-5.5-mini', effort: 'high' });
+  assert.deepEqual(
+    { harness: switched.harness, model: switched.model, effort: switched.effort, canRun: switched.canRun },
+    { harness: 'Claude Code', model: 'claude-opus-5-5', effort: 'medium', canRun: true },
+  );
+
+  // Existing bot keeps valid model/effort, and falls back when a model has no medium effort or is hidden.
+  const haiku = botPick(both, { team: 4, harness: 'Claude Code', model: 'claude-haiku-5-5', effort: 'high' });
+  assert.deepEqual({ harness: haiku.harness, model: haiku.model, effort: haiku.effort }, { harness: 'Claude Code', model: 'claude-haiku-5-5', effort: 'low' });
+  const hidden = botPick(both, { harness: 'Codex', model: 'removed-model', effort: 'high' });
+  assert.deepEqual({ harness: hidden.harness, model: hidden.model, effort: hidden.effort }, { harness: 'Codex', model: 'gpt-5.5-codex', effort: 'high' });
+
+  // Agent with only Codex allows owner-only bots and blocks team bots.
+  const soloOnly = botPick(onlyCodex, {});
+  assert.deepEqual({ harness: soloOnly.harness, hasTalk: soloOnly.hasTalk, canRun: soloOnly.canRun }, { harness: 'Codex', hasTalk: false, canRun: true });
+  const blockedTeam = botPick(onlyCodex, { team: 4, harness: 'Claude Code' });
+  assert.deepEqual({ hasTalk: blockedTeam.hasTalk, canRun: blockedTeam.canRun }, { hasTalk: false, canRun: false });
+
+  // Before setupState loads, form choices are preserved.
+  const loading = botPick(undefined, { harness: 'Codex', model: 'gpt-5.5-codex', effort: 'high' });
+  assert.deepEqual({ harness: loading.harness, model: loading.model, effort: loading.effort, canRun: loading.canRun }, { harness: 'Codex', model: 'gpt-5.5-codex', effort: 'high', canRun: true });
+
+  // Peer isolation matches agent/bots.ts.
+  assert.equal(botCanTalk({ harness: 'Claude Code' }, both), true);
+  assert.equal(botCanTalk({ harness: 'Codex' }, both), false);
+  assert.equal(botCanTalk({}, both), true);
+  assert.equal(botCanTalk({}, onlyCodex), false);
+  assert.equal(canBotPeer({ team: 4, harness: 'Claude Code' }, { harness: 'Codex' }, both), false);
+  assert.equal(canBotPeer({ harness: 'Codex' }, { team: 4, harness: 'Claude Code' }, both), false);
+  assert.equal(canBotPeer({ team: 4, harness: 'Claude Code' }, { harness: 'Claude Code' }, both), true);
+  assert.equal(canBotPeer({ harness: 'Codex' }, { harness: 'Hermes' }, both), true);
+  assert.equal(canBotPeer({ team: 4 }, {}, onlyCodex), false);
+
+  // foldBots preserves harness, model, and effort on saved bots.
+  const configured = { ...mira, harness: 'Codex', model: 'gpt-5.5-codex', effort: 'high' };
+  const folded = fold([saved(configured)]).bots[0];
+  assert.deepEqual({ harness: folded.harness, model: folded.model, effort: folded.effort }, { harness: 'Codex', model: 'gpt-5.5-codex', effort: 'high' });
 });

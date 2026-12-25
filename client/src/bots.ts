@@ -1,8 +1,42 @@
 import { useMemo } from 'react';
 import { ASK_WAIT_MS, runsBots, type BotCardDTO, type BotDTO, type BotReport, type FriendBotDTO } from '../../shared/types';
 import { agentOf, ownAgents, useAgentChats } from './agents';
+import { offered, type HarnessChoice } from './components/HarnessPicker';
 import type { ChatConversation, ChatMessage } from './e2ee/keyring';
 import { useAppState, type State } from './store';
+
+export const TEAM_HARNESS_REASON = 'Only a talk-only coding agent can join a team';
+
+export const hasTalkHarness = (list: HarnessChoice[] | undefined) => !!list?.some((h) => !h.reason && h.knobs?.includes('talk'));
+
+export function botHarnesses(list: HarnessChoice[] | undefined, inTeam: boolean): HarnessChoice[] | undefined {
+  return list?.map((h) => (inTeam && !h.reason && !h.knobs?.includes('talk') ? { ...h, reason: TEAM_HARNESS_REASON } : h));
+}
+
+export function botPick(list: HarnessChoice[] | undefined, form: Pick<BotDTO, 'team' | 'harness' | 'model' | 'effort'>) {
+  const choices = botHarnesses(list, form.team !== undefined);
+  const usable = choices?.filter((h) => !h.reason) ?? [];
+  const hasTalk = hasTalkHarness(list);
+  if (!choices) {
+    return { choices, harness: form.harness, model: form.model, effort: form.effort, hasTalk, canRun: true };
+  }
+  const kept = form.harness && usable.some((h) => h.name === form.harness);
+  const harness = kept ? form.harness : (usable[0]?.name ?? form.harness ?? choices[0]?.name);
+  const { model, effort } = harness ? (harness === form.harness ? offered(choices, harness, form.model, form.effort) : offered(choices, harness)) : { model: undefined, effort: undefined };
+  return { choices, harness, model, effort, hasTalk, canRun: usable.length > 0 };
+}
+
+export function botCanTalk(bot: Pick<BotDTO, 'harness'>, list: HarnessChoice[] | undefined) {
+  if (!list) return true;
+  if (bot.harness) return !!list.find((h) => h.name === bot.harness)?.knobs?.includes('talk');
+  return hasTalkHarness(list);
+}
+
+export function canBotPeer(a: Pick<BotDTO, 'team' | 'harness'>, b: Pick<BotDTO, 'team' | 'harness'>, listA: HarnessChoice[] | undefined, listB: HarnessChoice[] | undefined = listA) {
+  if (a.team !== undefined && !botCanTalk(b, listB)) return false;
+  if (b.team !== undefined && !botCanTalk(a, listA)) return false;
+  return true;
+}
 
 const ORDER_MS = 10 * 60_000;
 export const DAY_MS = 24 * 60 * 60_000;
