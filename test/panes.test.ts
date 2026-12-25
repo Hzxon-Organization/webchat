@@ -17,6 +17,7 @@ const sessionSteps = '../client/src/components/SessionSteps.tsx';
 const agentThread = '../client/src/components/AgentThread.tsx';
 const chatView = '../client/src/components/ChatView.tsx';
 const imageLightbox = '../client/src/ui/ImageLightbox.tsx';
+const pullDetails = '../client/src/components/PullDetails.tsx';
 const lazilyModule = '../client/src/lazily.tsx';
 const preactModule = '../client/src/preact.ts';
 const { store } = await import(clientStore);
@@ -27,6 +28,7 @@ import { commandName } from '../shared/command.ts';
 const { modelName, offered, effortsOf, ModelPicker, visibleModels } = await import(harnessPicker);
 const { noSeat, seatsOf } = await import(agentBrief);
 const { SessionSteps } = await import(sessionSteps);
+const { ReviewBox } = await import(pullDetails);
 const { Box } = await import(agentThread);
 const { FileBubble } = await import(chatView);
 const { ImageLightbox, zoomStep } = await import(imageLightbox);
@@ -302,5 +304,67 @@ describe('Full-screen photo lightbox in client/src/ui/ImageLightbox.tsx', () => 
     const expired = renderToStaticMarkup(React.createElement(FileBubble, { file: photo, sentAt: Date.now() - 8 * 86_400_000 }));
     assert.doesNotMatch(expired, /<button\b/);
     assert.match(expired, /No longer on the server/);
+  });
+});
+
+describe('Pull request review form in client/src/components/PullDetails.tsx (R-37)', () => {
+  const details = {
+    id: 'PR_21',
+    repo: 'acme/app',
+    number: 21,
+    title: 'Fix range end times',
+    url: 'https://github.com/acme/app/pull/21',
+    state: 'open' as const,
+    draft: false,
+    author: 'alice',
+    base: 'main',
+    branch: 'fix/ranges',
+    body: '',
+    createdAt: Date.now(),
+    additions: 10,
+    deletions: 2,
+    conflicts: false,
+    review: null,
+    checks: [],
+    reviews: [],
+    requested: [],
+    comments: { total: 0, list: [] },
+    files: { total: 0, list: [] },
+    methods: ['squash' as const],
+    autoMerge: false,
+    autoMergeBy: null,
+    mergeable: true,
+    head: 'c'.repeat(40),
+    fork: false,
+    behind: 0,
+    queue: false,
+    line: null,
+  };
+  const noop = () => undefined;
+
+  test('offers Approve, Comment and Request changes on a teammate’s pull request', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(ReviewBox, { details, own: false, body: '', onBodyChange: noop, onCancel: noop, onReload: noop, onDone: noop }),
+    );
+    assert.match(html, /Approve/);
+    assert.match(html, /Comment/);
+    assert.match(html, /Request changes/);
+    assert.match(html, /Submit review/);
+  });
+
+  test('offers only Comment on the viewer’s own pull request and disables submit until text is written', () => {
+    const empty = renderToStaticMarkup(
+      React.createElement(ReviewBox, { details: { ...details, author: 'octo' }, own: true, body: '', onBodyChange: noop, onCancel: noop, onReload: noop, onDone: noop }),
+    );
+    assert.doesNotMatch(empty, /Approve/);
+    assert.doesNotMatch(empty, /Request changes/);
+    assert.match(empty, /You can only comment on your own pull request/);
+    assert.match(empty, /<button type="submit"[^>]*disabled[^>]*>Comment<\/button>/);
+
+    const filled = renderToStaticMarkup(
+      React.createElement(ReviewBox, { details: { ...details, author: 'octo' }, own: true, body: 'Ready for another look.', onBodyChange: noop, onCancel: noop, onReload: noop, onDone: noop }),
+    );
+    assert.match(filled, /<button type="submit"[^>]*>Comment<\/button>/);
+    assert.doesNotMatch(filled, /<button type="submit"[^>]*disabled/);
   });
 });
