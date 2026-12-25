@@ -116,6 +116,9 @@ const modeOf = (options?: ConfigOption[]) => {
 const valuesOf = (options: ConfigOption[] | undefined, category: string) =>
   strings(flatOptions(Array.isArray(options) ? options.find((o) => o?.category === category) : undefined).map((o) => o.value));
 
+const putFirst = (models: string[], preferred?: string) =>
+  preferred && models.includes(preferred) ? [preferred, ...models.filter((m) => m !== preferred)] : models;
+
 // ACP lists the thinking levels of the session's current model only.
 const levelsOf = (options?: ConfigOption[]): Record<string, string[]> => {
   const [model, levels] = [modelOf(options), valuesOf(options, 'thought_level')];
@@ -273,10 +276,13 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     mkdirSync(dataDir, { recursive: true });
     writeFileSync(optionsFile, JSON.stringify(listed));
   };
-  const see = (options?: ConfigOption[]) => {
+  const see = (options?: ConfigOption[], fresh = false) => {
     if (!options) return;
     fromSession = true;
-    save({ ...listed, models: valuesOf(options, 'model'), efforts: { ...listed.efforts, ...levelsOf(options) } });
+    const found = valuesOf(options, 'model');
+    const kept = listed.models[0];
+    const preferred = !fresh && kept && found.includes(kept) ? kept : modelOf(options);
+    save({ ...listed, models: putFirst(found, preferred), efforts: { ...listed.efforts, ...levelsOf(options) } });
   };
   const sessions = (): Record<string, string> => {
     const parsed = readJson(file);
@@ -511,7 +517,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     try {
       await initialize(peer);
       const { sessionId, configOptions } = await peer.request<{ sessionId: string; configOptions?: ConfigOption[] }>('session/new', { cwd, mcpServers: [] });
-      const found = valuesOf(configOptions, 'model');
+      const found = putFirst(valuesOf(configOptions, 'model'), modelOf(configOptions));
       if (!found.length) return;
       const efforts = levelsOf(configOptions);
       const configId = configOptions!.find((o) => o?.category === 'model')!.id;
@@ -574,7 +580,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     if (typeof live.acp !== 'string' || !live.acp) throw new Error(`${name} returned no session id.`);
     const options = Array.isArray(result?.configOptions) ? result.configOptions : undefined;
     live.options = options;
-    see(options);
+    see(options, !goesOn);
     live.about = { ...live.about, ...configAbout(options) };
     if (!goesOn) {
       mkdirSync(path.dirname(file), { recursive: true });
