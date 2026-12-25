@@ -282,6 +282,10 @@ export const actions = {
         docOpen: docs.some((d) => d.id === s.docOpen) ? s.docOpen : null,
       };
     });
+    for (const { conversationId } of state.urgent) {
+      const mine = state.conversations[conversationId]?.members.find((m) => m.userId === state.me?.id);
+      actions.clearUrgent(conversationId, mine?.lastReadId ?? 0);
+    }
     return true;
   },
 

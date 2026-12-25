@@ -442,20 +442,6 @@ Scope: find which of the four hang and which are slow, then fix the cause or the
 Done when the cause of each is written down, and the four pass 200 times in a row while the rest of the
 suite runs beside them.
 
-### K-261: An alert that is already open stays after a read on another device
-
-Status: Idea. Found on 2026-12-26 on main, in Chrome 159, while checking K-215 (#810).
-
-Why: D-078 says that Open chat ends an urgent message's alert on every device. A page that already
-shows the alert keeps it, and rings on. Two devices of one made-up account showed the same alert, and
-one pressed Open chat. The server then had the message as read, and 40 seconds later the other device
-still showed the alert. `applySync` in `client/src/store.ts` takes a message out of `urgent` only when
-its whole chat is gone.
-
-Scope: end an open alert when a check-in shows its message as read.
-
-Done when Open chat on one device ends the alert, and the ringing, on another that already shows it.
-
 ### K-285: `PGSSLNEGOTIATION=direct` in the environment stops the server, which blames the password
 
 Status: Idea. Found on 2026-12-26 while fixing K-273 in #821.
