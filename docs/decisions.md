@@ -3341,9 +3341,10 @@ Status: Accepted 2026-12-11 in #568 (R-109), for browsers too in #782 (K-150).
 last one. Why: a running context keeps its audio thread and the system's output going for as long as
 the page lives. In the desktop app at rest that was 1.5 s of processor time a minute, against 0.3 s
 suspended. A browser locks audio until a click, so there the first click starts the context, then it
-rests. Chrome and WebKit lift that lock once for each context, so a later sound needs no click. A
-click starts it again only when the last start never settled or the browser calls it interrupted, as
-WebKit may after a call. No click makes one in the desktop app, whose audio is never locked.
+rests. Browsers lift that lock once for each context, so a later sound needs no click. A touch counts
+as that click only when the finger lifts. A click starts the context again only when the last start
+never settled or the browser calls it interrupted. No click makes one in the desktop app, whose
+audio is never locked.
 
 Cost: a sound starts some milliseconds later, while the output opens.
 
