@@ -4332,6 +4332,22 @@ of the address can tell. After that query those parts are right, so later errors
 operator looks up the host and the code's meaning.
 Instead of: refusing an address with an `@` after the host, which some working addresses have.
 
+### D-308: Code and formulas draw a bounded part in each task
+
+Status: Accepted 2026-12-26 in #811. Fixes K-239. It adds to D-278 and D-302.
+
+Code weighs its length, or the squares of its runs divided by 400 when that is more. A run is text
+without punctuation, or one mark repeated; `$`, `_`, `-` and `\` count as text. Code stays plain past a
+weight of 10,000, past 200,000 characters of HTML, and past 10 languages inside each other. A formula
+weighs four times its length, and shows as typed when it defines commands or uses the inner ones of
+KaTeX. A task draws up to 10,000 of weight and elements together, and the other blocks wait for the
+next tasks. A message draws at most 2,500 elements, and any other text outside a page's `room` has a
+room of 5,000. Why: highlight.js and KaTeX can take far longer than a text's length tells. Now the
+slowest block found takes about 100 ms. Each limit is a size, so every reader sees the same. Cost: code
+past a limit loses its colors, as 15 of 6,800 real files did, mostly tables of data, and the last
+blocks of a long chat draw a moment late.
+Instead of: a worker with a time limit, which would color a block for one reader and not another.
+
 ### D-309: The tokens of Bark phones and links are encrypted under a secret from the settings
 
 Status: Accepted 2026-12-25 in #799, for K-191. Changed in #803: links too (K-249). It adds to D-054 and D-284.

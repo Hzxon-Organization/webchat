@@ -1,8 +1,17 @@
-import type { HLJSApi } from 'highlight.js';
+export const MAX_CODE_LENGTH = 10_000;
 
-export const MAX_CODE_LENGTH = 20_000;
+const RUN = /[^!-#%-,./:-@[\]^`{-~]+|([!-#%-,./:-@[\]^`{-~])\1+/g;
 
-const LANGUAGES: Record<string, string> = {
+// highlight.js reads a run of text without punctuation, or of one repeated mark, in time that grows
+// with the square of its length.
+export function codeWeight(code: string): number {
+  if (code.length > MAX_CODE_LENGTH) return Infinity;
+  let squares = 0;
+  for (const [run] of code.matchAll(RUN)) squares += run.length ** 2;
+  return Math.max(code.length, squares / 400);
+}
+
+export const LANGUAGES: Record<string, string> = {
   bash: 'bash',
   sh: 'bash',
   shell: 'bash',
@@ -64,7 +73,7 @@ const LANGUAGES: Record<string, string> = {
   yml: 'yaml',
 };
 
-let hljs: HLJSApi | undefined;
+let highlight: typeof import('./highlightBundle').default | undefined;
 let loading: Promise<void> | undefined;
 
 export function resolveLanguage(lang: string | undefined): string | null {
@@ -85,22 +94,22 @@ export function languageFromFile(file: string | undefined): string | null {
 }
 
 export function isHighlightLoaded(): boolean {
-  return Boolean(hljs);
+  return Boolean(highlight);
 }
 
 export function loadHighlight(): Promise<void> {
-  if (hljs) return Promise.resolve();
+  if (highlight) return Promise.resolve();
   return (loading ??= import('./highlightBundle').then((m) => {
-    hljs = m.default;
+    highlight = m.default;
   }));
 }
 
 export function highlightCodeSync(code: string, lang: string): string | null {
-  if (!hljs || code.length > MAX_CODE_LENGTH) return null;
+  if (!highlight || codeWeight(code) > MAX_CODE_LENGTH) return null;
   const resolved = resolveLanguage(lang);
   if (!resolved) return null;
   try {
-    return hljs.highlight(code, { language: resolved, ignoreIllegals: true }).value;
+    return highlight(code, resolved);
   } catch {
     return null;
   }

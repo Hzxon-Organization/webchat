@@ -1,7 +1,9 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { useDrawn } from '../components/RichText';
 import type { CodeRow, DiffItem } from '../diff';
 import {
   MAX_CODE_LENGTH,
+  codeWeight,
   highlightTokensSync,
   isHighlightLoaded,
   languageFromFile,
@@ -44,8 +46,7 @@ function renderTokensWithWords(tokens: HighlightToken[], words: DiffItem[]): Rea
   return out;
 }
 
-function renderRowContent(row: CodeRow, lang: string | null): ReactNode {
-  const tokens = lang ? highlightTokensSync(row.text, lang) : null;
+function renderRowContent(row: CodeRow, tokens: HighlightToken[] | null | undefined): ReactNode {
   if (tokens) {
     if (!row.words) return renderTokens(tokens);
     const totalLen = tokens.reduce((n, t) => n + t.text.length, 0);
@@ -55,10 +56,10 @@ function renderRowContent(row: CodeRow, lang: string | null): ReactNode {
 }
 
 export function DiffTable({ rows, file, className }: { rows: (CodeRow | null)[]; file?: string; className?: string }) {
-  const totalLength = rows.reduce((n, row) => n + (row ? row.text.length : 0), 0);
-  const canHighlight =
-    totalLength <= MAX_CODE_LENGTH &&
-    rows.some((row) => row !== null && (row.line !== undefined || row.kind !== 'same') && languageFromFile(row.file ?? file) !== null);
+  const text = rows.map((row) => row?.text).join('\n');
+  const langs = rows.map((row) => (row && (row.line !== undefined || row.kind !== 'same') ? languageFromFile(row.file ?? file) : null));
+  const weight = codeWeight(text);
+  const canHighlight = weight <= MAX_CODE_LENGTH && langs.some(Boolean);
   const [, setReady] = useState(isHighlightLoaded);
   useEffect(() => {
     if (!canHighlight || isHighlightLoaded()) return;
@@ -68,6 +69,9 @@ export function DiffTable({ rows, file, className }: { rows: (CodeRow | null)[];
       live = false;
     };
   }, [canHighlight]);
+  const tokens = useDrawn(canHighlight && isHighlightLoaded(), `${langs.join()}\n${text}`, weight, () =>
+    langs.map((lang, i) => (lang ? highlightTokensSync(rows[i]!.text, lang) : null)),
+  );
 
   return (
     <div className={`${styles.box}${className ? ` ${className}` : ''}`}>
@@ -81,13 +85,11 @@ export function DiffTable({ rows, file, className }: { rows: (CodeRow | null)[];
                 </tr>
               );
             }
-            const lang =
-              canHighlight && (row.line !== undefined || row.kind !== 'same') ? languageFromFile(row.file ?? file) : null;
             return (
               <tr key={i} className={styles[row.kind]}>
                 <td>{row.line}</td>
                 <td>{SIGN[row.kind]}</td>
-                <td>{renderRowContent(row, lang)}</td>
+                <td>{renderRowContent(row, tokens?.[i])}</td>
               </tr>
             );
           })}
