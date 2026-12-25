@@ -4445,3 +4445,17 @@ cannot use a Postgres that asks for a client certificate, and an address with on
 worked before needs an edit, even with the harmless `sslnegotiation=postgres`.
 Instead of: honoring them, which needs a rule for two CAs at once and for a certificate next to
 `disable` or localhost; or dropping them silently, which would stop a check that someone asked for.
+
+### D-327: The Linux app packs on AppImage's static runtime
+
+Status: Accepted 2026-12-26 in #819. Fixes K-154. It adds to D-168 and D-224.
+
+`electron-builder.yml` pins `toolsets.appimage` to 1.0.3, which packs with zstd on a runtime that
+brings its own FUSE library. electron-builder 26 calls it a beta and recommends it, and 27 makes it
+the default. Why: the default of 26 starts only where `libfuse2` is installed, and Ubuntu ships
+without it. Measured with 0.35.20 on GitHub's Linux runner, the download is 116 MB, not 124 MB, the
+window shows 0.9 s after a cold start, not 1.8 s, and an installed app of either kind updates in
+place. The desktop job starts the AppImage itself, on a system without `libfuse2`.
+Cost: an app of the old kind downloads 108 MB for its first update to the new one, where updates
+take 0.5 MB. Like the old kind, it needs `fusermount` and `/dev/fuse`.
+Instead of: xz on the old runtime, 99 MB, whose window shows after 36 s.

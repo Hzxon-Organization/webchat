@@ -72,10 +72,10 @@ jobs:
           case "$RUNNER_OS" in
             macOS) app=$(echo desktop/release/mac*/WebChat.app/Contents/MacOS/WebChat) ;;
             Linux)
-              app=$(echo desktop/release/linux*-unpacked/webchat*)
-              # Chromium's sandbox runs here only through this helper, owned by root.
-              sudo chown root "${app%/*}/chrome-sandbox"
-              sudo chmod 4755 "${app%/*}/chrome-sandbox"
+              app=$(echo desktop/release/*.AppImage)
+              # Chromium's sandbox runs here only with user namespaces, which Ubuntu restricts.
+              sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0
+              unshare -Ur true
               set -- xvfb-run -a ;;
             Windows) app=$(echo desktop/release/win*-unpacked/WebChat.exe) ;;
           esac
