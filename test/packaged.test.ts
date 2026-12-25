@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import net, { type AddressInfo } from 'node:net';
 import os from 'node:os';
@@ -48,6 +49,9 @@ for (const name of ['remote-debugging-port', 'remote-debugging-pipe', 'inspect',
         assert.equal(heard, '', 'the pipe answers');
         assert.equal(await connects(port), false, 'the port is open');
       }
+      // On Windows the agent saves no PATH.
+      const saved = await fs.readFile(path.join(home, 'path'), 'utf8').catch(() => '');
+      assert.deepEqual(saved.split(path.delimiter).filter((dir) => existsSync(path.join(dir, 'AppRun'))), [], 'the PATH the agent saves holds the AppImage’s own folder');
     } finally {
       child.kill();
       await exited;
