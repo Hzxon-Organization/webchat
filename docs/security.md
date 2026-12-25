@@ -165,7 +165,9 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
 - **Photos and files: who sent one, in which message, to which chat, when, how large, and who opens
   it.** The browser encrypts a file before upload, and your agent does the same with each image it
   sends you. Its key, name, type and preview travel only inside the encrypted message. A folder on
-  the server holds the ciphertext. Files are deleted after 7 days.
+  the server holds the ciphertext. Files are deleted after 7 days. The server also counts how many
+  files each account sent this month. That count goes with the account, or at the first sign-in
+  after the month ends.
 - **A team's context: who added each upload, to which team, when, and how large.** The server sees
   how many entries a team keeps and each one's size, never a name, a path or the contents. These
   uploads stay until a member deletes them, even after their uploader's account is gone. A team

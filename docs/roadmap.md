@@ -439,22 +439,6 @@ get no new key from a page by itself for an account the server added, when the s
 a member or another account it added, in one update or two, and that a real leave still ends with a
 key for exactly those who stay.
 
-### K-202: How many files a person sent each month stays forever
-
-Status: Idea. Found on 2026-12-25 while checking R-005 (#760).
-
-Why: each upload adds one to a row of `webchat.meta` named after the month and the account's id, such
-as `uploads:2026-12:<id>`, for that person's share (D-123). Only the current month's row is read, and
-nothing deletes one. Two accounts that sent files and were then deleted left theirs behind. So the
-database and its nightly dumps keep how many files each account sent in each month, long after the
-files are gone. A row names no file and no chat. Neither docs/security.md nor D-088 says it stays.
-
-Scope: `purgeExpired` in `server/db/system.ts`, which already deletes old rows of other tables, for
-the months before this one, and `removeAccount` in `server/db/helpers.ts` for a deleted account.
-
-Done when a test shows that the counts of past months go, and that a deleted account's own count goes
-with it while the month's shared count stays.
-
 ### K-219: The test of an image sent mid-turn hangs at random beside other tests
 
 Status: Idea. Found on 2026-12-25 on a busy laptop with 8 cores while checking #784, which changes
