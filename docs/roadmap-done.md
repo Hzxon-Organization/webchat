@@ -178,6 +178,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-225: Signing out no longer depends on push. In a browser that has no push, refuses it or is still installing its first service worker, the server gets the logout and the device drops what a sign-out removes (D-072) | #796 |
 | K-229: A device takes a chat's next key only when it follows the last one it took, and sends only while whoever made the key is still in the chat. For any other key it sends nothing, and a group or a channel shows its members and the Make a new key button (D-303) | #800 |
 | K-237: A `DATABASE_URL` that cannot be read, or whose first connection fails, stops the server with a message that names the setting, a code and the characters to escape, and does not repeat its value (D-307) | #798 |
+| K-249: The database holds the token of a Bark link and the key of its encrypted alerts only encrypted, under `BARK_TOKEN_SECRET`. The links a server already has are encrypted at its next start and keep their address, key and phones (D-309) | #803 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |

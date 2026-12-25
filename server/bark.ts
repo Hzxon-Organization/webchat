@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { randomBytes, toBase64Url } from '../shared/e2ee.js';
 import type { PushPayload } from '../shared/types.js';
 import { createApns } from './apns.js';
+import { hashToken } from './auth.js';
 import type { Config } from './config.js';
 import type { Db } from './db.js';
 
@@ -66,17 +67,20 @@ export function barkPayload(fields: Record<string, string>, cipherKey: string | 
 
 export const collapseIdFor = (tag: string) => crypto.createHash('sha256').update(tag).digest('base64url').slice(0, 22);
 
-function tokenCipher(secret: string) {
-  const key = Buffer.from(crypto.hkdfSync('sha256', secret, 'webchat', 'bark device token v1', 32));
+function tokenCipher(secret: string | undefined, use: string) {
+  const key = secret ? Buffer.from(crypto.hkdfSync('sha256', secret, 'webchat', use, 32)) : null;
   return {
     seal(token: string): string {
+      if (!key) return token;
       const cipher = crypto.createCipheriv('id-aes256-wrap-pad', key, KEY_WRAP_IV);
       return SEALED + Buffer.concat([cipher.update(token, 'utf8'), cipher.final()]).toString('base64url');
     },
-    open(sealed: string): string | null {
+    open(stored: string): string | null {
+      if (!stored.startsWith(SEALED)) return stored;
+      if (!key) return null;
       const decipher = crypto.createDecipheriv('id-aes256-wrap-pad', key, KEY_WRAP_IV);
       try {
-        return Buffer.concat([decipher.update(sealed.slice(SEALED.length), 'base64url'), decipher.final()]).toString('utf8');
+        return Buffer.concat([decipher.update(stored.split('.')[1]!, 'base64url'), decipher.final()]).toString('utf8');
       } catch {
         return null;
       }
@@ -85,8 +89,16 @@ function tokenCipher(secret: string) {
 }
 
 export async function createBark(db: Db, config: Config) {
-  const tokens = config.barkTokenSecret ? tokenCipher(config.barkTokenSecret) : null;
-  if (tokens) await db.sealBarkDevices(SEALED, tokens.seal);
+  const tokens = tokenCipher(config.barkTokenSecret, 'bark device token v1');
+  const links = tokenCipher(config.barkTokenSecret, 'bark link v1');
+  const sealLinkToken = (token: string) => (config.barkTokenSecret ? `${links.seal(token)}.${hashToken(token)}` : token);
+  if (config.barkTokenSecret) {
+    await db.sealBarkDevices(SEALED, tokens.seal);
+    for (const { user_id, token, cipher_key } of await db.barkLinks()) {
+      if (!token.startsWith(SEALED)) await db.replaceBarkLinkToken(token, sealLinkToken(token));
+      if (cipher_key && !cipher_key.startsWith(SEALED)) await db.setBarkCipherKey(user_id, links.seal(cipher_key));
+    }
+  }
   const apns = config.barkApnsKey
     ? createApns(db, {
         origin: config.apnsOrigin,
@@ -97,6 +109,12 @@ export async function createBark(db: Db, config: Config) {
       })
     : null;
 
+  async function linkByToken(token: string) {
+    const link = await db.barkLinkByToken(token, hashToken(token));
+    if (config.barkTokenSecret && link && links.open(link.token) === null) await db.replaceBarkLinkToken(link.token, sealLinkToken(token));
+    return link;
+  }
+
   async function sendToUser(userId: number, payload: PushPayload): Promise<{ sent: number; failed: number }> {
     const none = { sent: 0, failed: 0 };
     if (!apns || payload.kind === 'reaction' || payload.kind === 'sync') return none;
@@ -104,15 +122,20 @@ export async function createBark(db: Db, config: Config) {
     if (!link) return none;
     const devices = await db.barkDevicesFor(userId);
     if (devices.length === 0) return none;
+    const cipherKey = link.cipher_key && links.open(link.cipher_key);
+    if (link.cipher_key && !cipherKey) {
+      config.logger.warn(`Bark alert to user ${userId} failed: BARK_TOKEN_SECRET is missing, or not the one that encrypted their alert key. Turning encryption on again in the bell dialog makes a new one.`);
+      return { sent: 0, failed: devices.length };
+    }
 
     const fields = barkFields(payload, link.origin);
-    let body = barkPayload(fields, link.cipher_key);
+    let body = barkPayload(fields, cipherKey);
     if (new TextEncoder().encode(JSON.stringify(body)).length > MAX_PAYLOAD_BYTES) {
-      body = barkPayload({ ...fields, title: fields.title.slice(0, 100), body: 'New message' }, link.cipher_key);
+      body = barkPayload({ ...fields, title: fields.title.slice(0, 100), body: 'New message' }, cipherKey);
     }
     const results = await Promise.all(
       devices.map(async (device) => {
-        const deviceToken = device.device_token.startsWith(SEALED) ? tokens?.open(device.device_token) : device.device_token;
+        const deviceToken = tokens.open(device.device_token);
         if (!deviceToken) {
           config.logger.warn(`Bark alert to user ${userId} failed: BARK_TOKEN_SECRET is missing, or not the one that encrypted this phone's token. Opening Bark on the phone registers it again.`);
           return false;
@@ -137,5 +160,5 @@ export async function createBark(db: Db, config: Config) {
     return { sent, failed: results.length - sent };
   }
 
-  return { configured: apns !== null, seal: tokens?.seal ?? ((token: string) => token), sendToUser };
+  return { configured: apns !== null, seal: tokens.seal, sealLinkToken, sealLinkKey: links.seal, openLink: links.open, linkByToken, sendToUser };
 }
