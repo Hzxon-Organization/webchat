@@ -166,6 +166,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-189: Tests read only the whole lines of a stand-in's log, since on Linux a read can end inside one that is still being written | #752 |
 | K-190: Before an urgent message rings again, the server checks the sender's signature against the row, so a message marked urgent in the database rings neither Web Push nor Bark (D-079) | #755 |
 | K-194: The test that a file is stored only as ciphertext searches the store and its rows for words of the report, not for the digits 7731, so the time in a row no longer fails it | #776 |
+| K-196: A push subscription, a Bark link or phone, a GitHub event, a GitHub App grant, a place in the landing line, a doc lock and a check-in leave nothing for an account deleted meanwhile, whichever commits first. GitHub is asked to revoke a sign-in refused for that (D-088). A sign-in that commits just before the deletion is K-233 | #795 |
 | K-197: Removing an agent no longer deadlocks with a message it is sending, which failed one of the two. The message is stored and the agent goes (D-088) | #775 |
 | K-199: CI's id check fails when a new entry takes the id of a done row, or two rows share one | #777 |
 | K-200: A group or a channel with no key, or with one from before keys named their chat, gets one only from a member's click, so an account the server adds gets none by itself. It shows its members and the Make a new key button of D-285, and a direct chat still gets its key on a send | #778 |
