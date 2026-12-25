@@ -1151,7 +1151,7 @@ change was reverted, so messages stay in bubbles and no decision replaced it.
 
 ### D-085: An agent runtime is a member account, and its daemon a headless client
 
-Status: Accepted 2026-11-05 in #85, changed in #130 and #147. Changed in #310: the keyholder of D-151 holds the account. Changed in #352: the agent runs as its owner (D-166). Changed in #NNN: it saves its account whole.
+Status: Accepted 2026-11-05 in #85, changed in #130 and #147. Changed in #310: the keyholder of D-151 holds the account. Changed in #352: the agent runs as its owner (D-166). Changed in #815: it saves its account whole.
 
 A coding agent a student runs for a project (R-027) joins as an account of its own, made by pairing
 with its owner (D-093). The agent, a headless client in `agent/` that runs as its owner in one
