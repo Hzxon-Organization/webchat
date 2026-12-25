@@ -1,7 +1,7 @@
 import { api, ApiError } from '../api';
 import { keyring } from '../e2ee/keyring';
 import { actions, channelsOf, store } from '../store';
-import { adoptConversation, currentLookup, ensureChatKey, firstChatKey, keyRecipient, meId, reloadAll, syncNow } from './core';
+import { adoptConversation, asMade, currentLookup, ensureChatKey, firstChatKey, keyRecipient, meId, reloadAll, syncNow } from './core';
 
 export async function createProject(name: string, memberIds: number[]): Promise<number> {
   const state = store.get();
@@ -9,7 +9,9 @@ export async function createProject(name: string, memberIds: number[]): Promise<
     { id: meId, name: 'You', keys: keyring.myKeys() },
     ...memberIds.map((id) => ({ id, name: state.users[id]?.displayName ?? 'Someone', keys: state.users[id]?.keys ?? null })),
   ];
-  const { project, channel } = await api.createProject({ name, memberIds, key: await firstChatKey(members, { type: 'channel', projectId: null }) });
+  const key = await firstChatKey(members, { type: 'channel', projectId: null });
+  const { project, channel } = await api.createProject({ name, memberIds, key });
+  asMade(channel, key);
   actions.upsertProject(project);
   return adoptConversation(channel);
 }
@@ -27,8 +29,9 @@ export async function retryIfStale<T>(work: () => Promise<T>): Promise<T> {
 export function createChannel(projectId: number, name: string): Promise<number> {
   return retryIfStale(async () => {
     const project = store.get().projects[projectId];
-    if (!project) throw new Error('Team not found.');
-    return adoptConversation(await api.createChannel(projectId, { name, key: await firstChatKey(project.memberIds.map(keyRecipient), { type: 'channel', projectId }) }));
+    if (!project || !Number.isInteger(projectId)) throw new Error('Team not found.');
+    const key = await firstChatKey(project.memberIds.map(keyRecipient), { type: 'channel', projectId });
+    return adoptConversation(asMade(await api.createChannel(projectId, { name, key }), key));
   });
 }
 
