@@ -54,7 +54,6 @@ export function diskStore(dir: string, secret: string, known: (ids: string[]) =>
     const target = signed(req, 'get');
     if (!target || !fs.existsSync(target.file)) return void res.status(404).json({ error: 'File not found.' });
     res.setHeader('Content-Type', 'application/octet-stream');
-    res.setHeader('Cache-Control', 'private, no-store');
     // Unlike pipe, pipeline closes the file when a download drops, and a read error, such as a file
     // swept since the check, ends only this download, not the process.
     pipeline(fs.createReadStream(target.file), res, () => undefined);

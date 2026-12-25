@@ -109,6 +109,7 @@ export async function createApp(config: Config): Promise<WebChatApp> {
     });
   }
   app.use('/api', (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
     res.json = (body) => {
       const text = JSON.stringify(body);
       res.type('json').vary('Accept-Encoding');

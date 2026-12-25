@@ -125,7 +125,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - A click on a notification opens only an address in `OPENABLE` of `client/src/sw.ts`, since whoever can push chooses the address (D-284).
 - The service worker answers only `/` and `/assets/`, never the API: `vite.sw.config.ts` lists the files, so it builds after the client. The reload in `build.ts` drops saved files that hold the page now shown, or it would load that page forever (D-273).
 - A launch shows the saved chat list before the server answers. Until `begun` resolves, the store may be old: whatever deletes, counts as read or needs the network waits for it (D-273).
-- The page asks the API only through `request` in `api.ts`, which skips the browser's cache: a browser answers a restored tab from it, however old the answer is (D-273).
+- The page asks the API only through `request` in `api.ts`, with the cache mode `reload`: a browser answers a restored tab from its cache, however old the answer is (D-273), and `no-store` would replace nothing there (D-320).
 - Save the chat list and a chat's page as the server sent them, never opened, and only through `keystore`, which checks the account in the same transaction (D-273).
 - `holdReloadWhile(check, true)` names a hold for what the device keeps too, such as a chat's draft. It holds off a reload, but not the desktop app giving up a closed window's page, which asks `pageHolds` (D-234).
 - `client/src/viewport.ts` sets `--visible-height`; it runs only while the chat layout shows and leaves a zoomed page alone (D-053).

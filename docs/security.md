@@ -9,6 +9,8 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
 - **Account keys** are a P-256 ECDH pair, which receives chat keys, and an ECDSA pair, which signs.
   The server stores the private keys only sealed with the backup key, so any device you sign in on
   reads your history. On a device they are non-exportable keys in IndexedDB, removed at sign-out.
+- **The browser's cache keeps no answer of the API.** The server says so on each one but the event
+  stream, which carries no content (D-320).
 - **Each chat has its own AES-256-GCM key**, wrapped for each member through ECDH.
 - **Every message is padded, encrypted and signed.** Padding rounds it up to a fixed size, such as
   256 bytes or 1 KB. The signature covers the ciphertext, the chat, the sender, the urgent flag and
