@@ -142,8 +142,8 @@ export class AgentClient {
     this.api = new Api(file.server, file.cookie);
     this.id = file.userId;
     this.identity = identity;
-    const saveReplaced = (replaced: Record<number, string[]>) => {
-      this.file.replaced = replaced;
+    const saveReplaced = (conversationId: number, keyIds: string[]) => {
+      (this.file.replaced ??= {})[conversationId] = keyIds;
       this.save().catch(() => undefined);
     };
     this.keys = new Keyring({ id: file.userId, identity, owner: file.owner }, file.replaced ?? {}, saveReplaced, {
