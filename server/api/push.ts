@@ -16,11 +16,12 @@ export function pushRoutes(router: Router, { db, push, requireAuth }: Context) {
     if (endpoint.length > 1000 || p256dh.length > 200 || auth.length > 100 || !push.isAllowedEndpoint(endpoint)) {
       throw new HttpError(400, 'This push service is not supported.');
     }
+    const publicKey = Buffer.from(p256dh, 'base64url');
     // The sizes a browser's P-256 public key and auth secret have.
-    if (Buffer.from(p256dh, 'base64url').length !== 65 || Buffer.from(auth, 'base64url').length !== 16) {
+    if (publicKey.length !== 65 || Buffer.from(auth, 'base64url').length !== 16) {
       throw new HttpError(400, 'Subscription keys are invalid.');
     }
-    if (!(await db.savePushSubscription(me.id, endpoint, p256dh, auth))) {
+    if (!(await db.savePushSubscription(me.id, endpoint, publicKey.toString('base64url'), auth))) {
       throw new HttpError(409, 'Another account holds this push subscription.', 'endpoint_taken');
     }
     res.status(204).end();

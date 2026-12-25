@@ -63,7 +63,8 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   question ended, an answer to a setup request), or batches of an agent session's steps (not what
   they say), which chats each person muted, which fixed size a message was padded to, and when each
   device holds an event stream open, which tells it nothing but when to check in (D-201), and, at
-  sign-in, which account a browser signed in to last (D-306).
+  sign-in, which account a browser signed in to last (D-306). It also keeps which account a browser's
+  push subscription belongs to, after a sign-out or a deleted account too (D-140).
 - **Who edits which doc section, and when.** The server sees how many docs and sections a project
   has, who edited which section and when, who edits one now, and each section's padded size. It
   never sees a title or text. It could hide the newest edits, as it could hold back messages. On the
