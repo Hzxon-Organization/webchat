@@ -1,4 +1,4 @@
-import './fakeBrowser.ts';
+import { FakeContext } from './fakeAudio.ts';
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test, type TestContext } from 'node:test';
 import { createIdentity, decryptMessage, encryptMessage, importIdentity, importChatKey, linkChatKey, newChatKeyBytes, openChatKeyBytes, openKeyLink, unwrapChatKey, wrapChatKey, type Identity } from '../shared/e2ee.ts';
@@ -71,7 +71,7 @@ Object.assign(globalThis, {
 });
 
 const [clientCore, clientMembers, clientAgent, clientKeystore, clientKeyring, clientStore] = ['../client/src/chat/core.ts', '../client/src/chat/members.ts', '../client/src/chat/agent.ts', '../client/src/e2ee/keystore.ts', '../client/src/e2ee/keyring.ts', '../client/src/store.ts'];
-const { deleteAccount, ensureChatKey, loadChat, loadFirst, loadRest, makeNewKey, seen, sendMessage, sessionExpired, signOut, startChat, startDirectChat, startGroupChat, syncNow } = await import(clientCore);
+const { deleteAccount, ensureChatKey, loadChat, loadFirst, loadRest, makeNewKey, openConversation, seen, sendMessage, sessionExpired, signOut, startChat, startDirectChat, startGroupChat, syncNow } = await import(clientCore);
 const { addGroupMembers, addProjectMembers, createChannel, createProject, removeGroupMember, removeProjectMember } = await import(clientMembers);
 const { trustKeys, verifyKeys } = await import(clientAgent);
 const { keystore } = await import(clientKeystore);
@@ -443,7 +443,7 @@ describe("The device's copy of the chat list, in client/src/chat/core.ts (D-273)
     [changes, arriving] = [withNew(101), [written[99]!, written[100]!]];
     await syncNow();
     await until(() => store.get().toasts.length);
-    assert.deepEqual(store.get().toasts.map((t: { body: string }) => t.body), ['Secret 101']);
+    assert.deepEqual(store.get().toasts.map((t: { body: string; preview?: true }) => [t.body, t.preview]), [['Secret 101', true]]);
   });
 
   test('a card from GitHub marked urgent in the database alerts and shows as a normal one, since nobody signed it (D-078)', async () => {
@@ -621,6 +621,86 @@ describe("The device's copy of a chat with people, in client/src/chat/core.ts (D
     await until(() => shown().at(-1)?.id === 102);
     assert.deepEqual(await saved(), ids(51, 102));
     assert.doesNotMatch(JSON.stringify(savedKeys().map((key) => disk.get(key))), /Secret|"text"/);
+  });
+});
+
+describe('An open urgent alert, in client/src/store.ts (D-078)', () => {
+  const OTHER = 32;
+  const users = [person(ME, mySecrets.publicKeys), person(AGENT, agentSecrets.publicKeys), person(BO, null)];
+  const alerts = () => store.get().urgent.map((m: MessageDTO) => m.id);
+  const urgent = async (id: number, conversationId = CHAT): Promise<MessageDTO> => {
+    const meta = { conversationId, senderId: AGENT, urgent: true, clientId: `u${id}` };
+    return { ...meta, id, kind: 'message', body: '', createdAt: START, envelope: await encryptMessage(chatKey, 'k1', agent.signPrivate, meta, 'Come now') };
+  };
+  let answers = 0;
+  async function checkIn(readUpTo: number, messages: MessageDTO[] = []) {
+    const updatedAt = ++answers;
+    const conversations = [CHAT, OTHER].map(async (id) =>
+      chat(id, AGENT, {
+        keyId: 'k1',
+        myKey: { wrappedBy: AGENT, ...(await wrapChatKey(raw, { id: AGENT, identity: agent }, { id: ME, dh: mySecrets.publicKeys.dh }, 'k1', id)) },
+        members: [ME, AGENT].map((userId) => ({ userId, lastReadId: userId === ME && id === CHAT ? readUpTo : 0, lastDeliveredId: 0 })),
+        lastMessage: messages.findLast((m) => m.conversationId === id) ?? null,
+        updatedAt,
+      }),
+    );
+    [changes, arriving] = [{ users, conversations: [...(await Promise.all(conversations)), chat(PEOPLE, BO)] }, messages];
+    void syncNow();
+    await until(() => store.get().conversations[OTHER]?.updatedAt === updatedAt);
+  }
+  async function rings(t: TestContext) {
+    const tones = () => FakeContext.made.at(-1)!.tones.length;
+    await new Promise((resolve) => setImmediate(resolve));
+    const before = tones();
+    t.mock.timers.tick(2500);
+    await new Promise((resolve) => setImmediate(resolve));
+    return tones() > before;
+  }
+
+  beforeEach(async (t) => {
+    (t as TestContext).mock.timers.enable({ apis: ['setInterval'] });
+    await reset();
+    server = [];
+    await openTab();
+  });
+  afterEach(() => sessionExpired());
+
+  test('ends with its ringing once another device has read the message', async (t) => {
+    await checkIn(0, [await urgent(101)]);
+    assert.deepEqual([alerts(), await rings(t)], [[101], true]);
+    await checkIn(101);
+    assert.deepEqual([alerts(), await rings(t)], [[], false]);
+  });
+
+  test('stays and rings on while its own message is unread, whatever was read before it or in another chat', async (t) => {
+    await checkIn(0, [await urgent(101), await urgent(102, OTHER), await urgent(103)]);
+    await checkIn(101);
+    assert.deepEqual([alerts(), await rings(t)], [[102, 103], true]);
+    await checkIn(103);
+    assert.deepEqual([alerts(), await rings(t)], [[102], true]);
+  });
+
+  test('opens for a message that arrives with the read of an earlier one, whose alert ends', async (t) => {
+    await checkIn(0, [await urgent(101)]);
+    await checkIn(101, [await urgent(102)]);
+    assert.deepEqual([alerts(), await rings(t)], [[102], true]);
+  });
+
+  test('ends the same way when it opened with the page, for a message missed while the page was closed', async (t) => {
+    changes = { ...changes, urgent: [await urgent(101)] };
+    await startChat(noop);
+    await until(() => alerts().length);
+    assert.equal(await rings(t), true);
+    await checkIn(101);
+    assert.deepEqual([alerts(), await rings(t)], [[], false]);
+  });
+
+  test('ends at once when this device opens the chat, though a check-in does not know of the read yet', async (t) => {
+    await checkIn(0, [await urgent(101)]);
+    await openConversation(CHAT);
+    assert.deepEqual([alerts(), await rings(t)], [[], false]);
+    await checkIn(0);
+    assert.deepEqual(alerts(), []);
   });
 });
 

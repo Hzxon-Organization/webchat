@@ -54,7 +54,7 @@ function alertAbout(event: GithubEventDTO) {
   const { title, body } = describeGithubEvent(event);
   if (attention.isAttentive()) {
     sound.message();
-    actions.addToast({ conversationId: null, url: event.url, title, body });
+    actions.addToast({ conversationId: null, url: event.url, title, body, preview: true });
   } else if (!pushActiveHere()) {
     void showLocalNotification(title, body, `github-${event.repo}#${event.number}`, false, { url: event.url });
   }

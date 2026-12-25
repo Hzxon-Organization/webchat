@@ -227,7 +227,7 @@ Safari only the first of D-079's rings sounds.
 
 ### D-018: Trust on first use, checked with security codes
 
-Status: Accepted 2026-11-01 in 10ba6d8, changed in #806 and #817.
+Status: Accepted 2026-11-01 in 10ba6d8, changed in #806, #817 and #832.
 
 Each device remembers the keys it first saw for each person and warns when they change. Until the
 user checks them, the page refuses to wrap a new chat key for that person. The page and the agent
@@ -241,8 +241,8 @@ worker shows their pushes without text. A chat key stored before the change stil
 seals only once its copy opens with checked keys (D-112). The pins outlast signing out, so a swap
 made while nobody was signed in still warns. A save adds to the pins on the device, or changes the
 one whose code the user checked, and writes nothing once another account signed in there. So every
-pin stays when a session ends, when another account signs in and when two tabs save. They hold only
-fingerprints of other people's public keys.
+pin stays when a session ends, when another account signs in and when two tabs save. Every open tab
+compares with these pins (D-332). They hold only fingerprints of other people's public keys.
 
 Cost: a device trusts the first keys it sees for a person without proof. After someone's keys change
 for a real reason, their new messages stay unreadable until the user checks the code. The page keeps
@@ -4139,17 +4139,18 @@ which still takes the time.
 ### D-279: The `sslmode` in `DATABASE_URL` holds for every host
 
 Status: Accepted 2026-12-25 in #740, for K-141. Changed in #791: a `host` or `ssl` in the query counts (K-176).
-Changed in #821: `PGSSLMODE` does not (K-273).
+Changed in #821 and #833: `PGSSLMODE` and `PGSSLNEGOTIATION` do not (K-273, K-285).
 
 `verify-full` and `verify-ca` both check the certificate and the host name, against
 `DATABASE_CA_CERT` or else the public CAs that Node trusts. `require` encrypts. All three hold on
 localhost too. Without `sslmode`, `ssl=0` stands for `disable`, `ssl=no-verify` for `require` and
 any other `ssl` for `verify-full`. Without either, localhost and a Unix socket stay plain and another
-host gets TLS without a check. `PGSSLMODE` in the environment changes none of this. The host is the
-one node-postgres connects to, so one in the query wins. A connection to another host that is not
-verified logs one warning at the start. Why: a server with any certificate got the login, and a
-remote `host` in the query got it in plain text. Cost: with a localhost Postgres that has no TLS, or
-a Unix socket, WebChat no longer starts when the URL asks for TLS.
+host gets TLS without a check. `PGSSLMODE` and `PGSSLNEGOTIATION` in the environment change none of
+this. The host is the one node-postgres connects to, so one in the query wins. A connection to
+another host that is not verified logs one warning at the start. Why: a server with any certificate
+got the login, and a remote `host` in the query got it in plain text. Cost: with a localhost Postgres
+that has no TLS, or a Unix socket, WebChat no longer starts when the URL asks for TLS. It cannot use
+a proxy that takes only direct TLS.
 Instead of: `verify-ca` without the host name, which with a public CA trusts anyone who holds one of
 its certificates; verifying by default, which is the owner's call.
 
@@ -4302,20 +4303,20 @@ drawn; or one text a task, which still builds millions of elements.
 
 ### D-303: A device takes a chat's next key only when it follows the last
 
-Status: Accepted 2026-12-25 in #800. Fixes K-229. It adds to D-015, D-044, D-112 and D-285.
+Status: Accepted 2026-12-25 in #800, changed in #832. Fixes K-229. It adds to D-015, D-044, D-112 and D-285.
 
 For each chat, an account on a device keeps the id of the last key it took and a mark, zeros sealed
 under that key. It takes another key only when the links lead back to one that opens the mark. While
 a chat has no key it keeps who was there, and takes a first key from them. It also takes a key it
-made, and an agent one its owner made. It never goes back to an earlier key, and sends only while
-the key's maker is listed. With any other key it sends nothing, and a group or a channel shows
-D-285's list and button. A page makes no chat under an id it has a record for. The record opens
-nothing and outlasts a sign-out, like D-018's pins. Why: only the links show that a key's maker held
-the last one, and with no new field older pages and agents go on. Cost: a device trusts the first
-key it sees. Where links were lost, as in a restored database, each member's device asks for a
-click, and a direct chat stays refused; a first key from someone added later takes a click too. A
-new database behind the same address needs the site's data cleared. Instead of: refusing groups too,
-which no click could end.
+made, while the last one is still the same, and an agent one its owner made. It never goes back to
+an earlier key, and sends only while the key's maker is listed. With any other key it sends nothing,
+and a group or a channel shows D-285's list and button. A page makes no chat under an id it has a
+record for. The record opens nothing and outlasts a sign-out, like D-018's pins. Why: only the links
+show that a key's maker held the last one, and with no new field older pages and agents go on. Cost:
+a device trusts the first key it sees. Where links were lost, as in a restored database, each
+member's device asks for a click, and a direct chat stays refused; a first key from someone added
+later takes a click too. A new database behind the same address needs the site's data cleared.
+Instead of: refusing groups too, which no click could end.
 
 ### D-306: Password checks are limited per network and per name
 
@@ -4469,3 +4470,33 @@ place. The desktop job starts the AppImage itself, on a system without `libfuse2
 Cost: an app of the old kind downloads 108 MB for its first update to the new one, where updates
 take 0.5 MB. Like the old kind, it needs `fusermount` and `/dev/fuse`.
 Instead of: xz on the old runtime, 99 MB, whose window shows after 36 s.
+
+### D-332: The open tabs of an account share what the device knows about keys
+
+Status: Accepted 2026-12-26 in #832. Fixes K-287. It adds to D-018, D-285, D-303 and D-312.
+
+The pins, the checked codes, the replaced keys and the members of each group are one record each for
+all tabs. A tab takes in the pins, the codes and the members before it judges a list, and a send
+asks the device whether its key was replaced. A tab saves only its own news, in one transaction with
+what is there, and a pin that is there wins. The last key a chat took, and what a chat was, are
+saved only while they are what the tab judged by. Otherwise it judges again. A key that a tab made
+without following the last one counts only while no tab took another. After the user checks a code,
+a `BroadcastChannel` tells the other tabs, and their warning ends too. Why: what one tab saw, or the
+user checked there, has to count in all of them. Cost: with 300 people and 300 chats, a check-in
+that brings news takes 4 ms instead of 3 in Chrome 159. Instead of: a Web Lock around each check-in,
+with which one slow tab holds up the others; or a message for each change, which a frozen tab gets
+late.
+
+### D-334: On Linux the app and its agent keep no folder of the AppImage's mount
+
+Status: Accepted 2026-12-26 in #828. Fixes K-291. It adds to D-224 and D-327.
+
+An AppImage runs from a temporary folder, and its launcher puts parts of that folder on the app's
+`PATH`, `LD_LIBRARY_PATH`, `XDG_DATA_DIRS` and `GSETTINGS_SCHEMA_DIR`. As it starts, the app takes
+them off, and `APPDIR`, `ARGV0` and `OWD` with them (`leaveMount`), so its agent, an update in place
+and the programs they start get the person's own environment. The agent drops such a folder from
+every PATH it saves, and from the one of its last start (`servicePath`). Why: the folder belongs to
+one run of the app, not to the person's own setup.
+Cost: a folder counts by its name, `.mount_…` or `appimage_extracted_…`. `test/packaged.test.ts`
+fails in the desktop job if a new runtime names it otherwise.
+Instead of: `APPDIR` alone, which names this start's folder but not an earlier one's.

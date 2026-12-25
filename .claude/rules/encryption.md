@@ -7,6 +7,8 @@ paths:
   - "test/e2ee.test.ts"
   - "test/account.test.ts"
   - "test/keyring.test.ts"
+  - "test/twoTabs.test.ts"
+  - "test/fakeDisk.ts"
   - "test/oldKeyCopy.ts"
   - "test/sw.test.ts"
   - "server/notify.ts"
@@ -44,7 +46,9 @@ docs/decisions.md that explains it.
 - Never wrap a new chat key for a person whose keys changed until the user checks the security code (D-018).
 - Until checked, trust nothing signed or wrapped with the changed keys: do not open their new chat keys, show their messages unreadable (D-018).
 - Before a person's public key wraps a chat key, opens a copy or checks a signature, ask `Keyring.pinned` about that exact key. `keyWarnings` and `verified` are only for the screen: set them with the user records they judge, with no `await` between, and count the change after a user's check as an edit, or a late check-in answer brings the warning back (D-018, D-069).
-- Key pins stay on the device across sign-out and sign-in and hold only public key fingerprints. The page saves them only through `keystore.changePins`: it adds to the pins on disk, also from a tab whose session ended in another tab, and writes nothing once another account signed in (D-018).
+- Key pins stay on the device across sign-out and sign-in and hold only public key fingerprints. The page also saves them from a tab whose session ended in another tab, and writes nothing once another account signed in (D-018).
+- The open tabs share `pins`, `verified`, `replaced` and `group-members`. Never keep one from an earlier list: `learn` it before you judge by it, and save only what is new through `keystore.changeShared`, where a pin already there wins. A `taken:` row goes with the record you judged by; when the store returns another tab's, judge again (D-332).
+- After the user checks a code, tell the other tabs through `checkedCodes`, or they go on warning (D-332).
 - A direct chat from before encryption takes its key from the first member who sends, a group or a channel from the first who clicks for it; the first key set wins (D-019, D-285).
 - The server refuses unencrypted messages; ones from the database show "Not encrypted:" and never alert (D-019).
 - On leave or removal, make a new chat key for everyone who stays, never for the leaver, and link the old key under it in `key_links` (D-044).
@@ -57,7 +61,7 @@ docs/decisions.md that explains it.
 - A chat with `needs_new_key` refuses messages; a losing key `PUT` gets `409 stale_key`; any member may replace a key without `needs_new_key` (D-044, D-112).
 - A page or agent never encrypts with a key a link says was replaced, and keeps those key ids per chat on the device, since the server can drop a link (D-044, K-43).
 - Every copy of a chat key names its chat (`webchat/chat-key/v2`), a new chat's by the id `POST /conversations/ids` reserves; opening falls back to v1 (D-111).
-- A chat's next key counts only when its links lead back to the last one this account took on this device, its maker was there while the chat had no key, this device made it for that chat, or, for an agent, its owner did. `Keyring.take` checks that for every chat list, in the page's `noteMembers` and the agent's `sync`, and `StrayKeyError` marks the chat `keyByHand` (D-303).
+- A chat's next key counts only when its links lead back to the last one this account took on this device, its maker was there while the chat had no key, this device made it for that chat and took no other since (D-332), or, for an agent, its owner did. `Keyring.take` checks that for every chat list, in the page's `noteMembers` and the agent's `sync`, and `StrayKeyError` marks the chat `keyByHand` (D-303).
 - What that check remembers holds no key: `taken:` rows on the page, one per account and chat, which `clearKeys` keeps through a sign-out, and `taken` in the agent's account file. `firstChatKey` writes it before the server makes the chat, and makes none under an id that has one (D-303).
 - Seal only with `Keyring.sealingKey`, which returns the key of the copy it checked and wants its maker listed (D-303); a key whose copy names no chat only opens old messages, and a page replaces it before a send in a direct chat, by the button elsewhere; an agent waits (D-112, D-285).
 - The page and the agent take the chat-key checks, the key cache and the pins from `shared/keyring.ts`; never copy them into one side (K-40, D-085).

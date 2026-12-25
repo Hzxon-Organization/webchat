@@ -37,8 +37,10 @@ export function connectPostgres({ connectionString, caCert }: PostgresOptions): 
   // node-postgres reads both from the URL and would override the ssl object below.
   url.searchParams.delete('sslmode');
   url.searchParams.delete('ssl');
+  // node-postgres reads PGSSLNEGOTIATION when `sslnegotiation` is undefined.
+  const target = { connectionString: url.toString(), sslnegotiation: 'postgres' } as const;
   // node-postgres connects to a `host` in the query instead of the one before it.
-  const { host } = new pg.Client({ connectionString: url.toString() });
+  const { host } = new pg.Client(target);
   const local = host.startsWith('/') || ['localhost', '127.0.0.1', '::1'].includes(host);
   const plain = local ? !['require', 'verify-ca', 'verify-full'].includes(sslmode) : sslmode === 'disable';
   const verified = !plain && (sslmode.startsWith('verify-') || Boolean(caCert));
@@ -46,7 +48,7 @@ export function connectPostgres({ connectionString, caCert }: PostgresOptions): 
     console.warn('The connection to Postgres is not verified, so someone in between could read and change the data. Set sslmode=verify-full in DATABASE_URL to check its certificate, and DATABASE_CA_CERT when no public CA signed it.');
   }
   const pool = new pg.Pool({
-    connectionString: url.toString(),
+    ...target,
     // node-postgres reads PGSSLMODE when `ssl` is undefined.
     // Node checks the certificate against the public CAs when `ca` is undefined.
     ssl: plain ? false : verified ? { ca: caCert } : { rejectUnauthorized: false },
