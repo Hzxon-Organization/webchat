@@ -9,10 +9,6 @@ paths:
   - "agent/plugin.ts"
   - "agent/pluginTypes.ts"
   - "agent/pluginFiles.ts"
-  - "scripts/board-evals.ts"
-  - "scripts/board-evals-cases.ts"
-  - "scripts/board-evals-big.ts"
-  - "scripts/board-evals-talks.ts"
   - "test/agentRuns.ts"
   - "test/agentConnect.ts"
   - "test/bench.test.ts"
@@ -23,6 +19,7 @@ paths:
   - "shared/types/runs.ts"
   - "test/agentHelpers.ts"
   - "test/board.test.ts"
+  - "test/boardFixture.ts"
   - "test/overlap.test.ts"
 ---
 # Agent requests, runs and pushes
@@ -59,9 +56,8 @@ docs/decisions.md that explains it.
 - The keyholder clones only on its owner's signed clone message in their direct chat, within 10 minutes, once, only a repository a project of the owner and the agent links, and only into the clone root or a folder picked in the laptop's own folder window, never a path a message names. A picked checkout counts only when its origin is that repository (D-108).
 - `LocalBench.clone` makes its folder with a plain `mkdir`, refuses one that is there, and removes only the one it made: the keyholder's fetch before it takes minutes, so an earlier check proves nothing (D-108).
 - A check or conversation brief holds the whole board in full only while it fits `BOARD.budget`, and a reply only in a session whose first brief did. Otherwise it holds `boardIndex` lines, and in full only what `namedIn` finds or a `read` asks for, through `afterReads`, at most twice (D-176, D-206).
-- A change that grows a brief fails `test/board.test.ts` until it raises `BRIEF_BYTES`; run `npm run eval:board` before raising it (D-212).
-- Rerun `npm run eval:board` before and after changing a check's brief, `BOARD` or the draft filters, and put both reports in the pull request; its board's cases keep their known answers (D-210).
-- Rerun `npm run eval:board -- --code` before and after changing `talkRules`; its talks run in the restricted setup, never the owner's, and `MAIN`'s work stays in files and a commit whose names do not give it away (D-214).
+- A change that grows a brief fails `test/board.test.ts` until it raises `BRIEF_BYTES` on purpose (D-212).
+- No test or script runs a turn of a real Claude Code, Codex or Antigravity, which would use the login of whoever runs it. Use the stand-ins (D-210).
 - An agent never writes the board. The owner's page writes its card drafts, and a change only while the card's text still has the hash the draft names (D-104).
 - A conversation's brief holds only the board named in the signed prompt, never every project the agent is in: anyone in a project with its owner can add an agent to it (D-104, D-044).
 - Only the keyholder pushes, only the run's `agent/*` branch, never forced, never merging (D-092).
