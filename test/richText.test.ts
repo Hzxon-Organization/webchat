@@ -132,7 +132,7 @@ describe('how much one task draws (K-239)', () => {
 
   const long = `const a = 1;\n${'a'.repeat(1_900)}`;
   const patch = `@@ -1 +1 @@\n${long.replace(/^/gm, '+')}`;
-  const formula = `\\begin{matrix}${'&'.repeat(1_900)}\\end{matrix}`;
+  const formula = `\\begin{matrix}${'&'.repeat(600)}\\end{matrix}`;
   const pages: Record<string, () => React.ReactNode[]> = {
     'code in a chat': () => chatText(`\`\`\`ts\n${long}\n\`\`\`\n`),
     'code in Markdown': () => [React.createElement(Markdown, { text: `\`\`\`ts\n${long}\n\`\`\`` })],
@@ -180,9 +180,18 @@ describe('how much one task draws (K-239)', () => {
     }
   });
 
-  test('a task counts the elements that its blocks draw, and a message stops at its room', async () => {
+  test('a message of the longest formulas that people write draws whole', async () => {
+    const matrix = `\\begin{bmatrix}${Array(10).fill(Array(10).fill('0').join(' & ')).join(' \\\\ ')}\\end{bmatrix}`;
+    const root = new FakeElement('main');
+    draw(React.createElement('p', null, ...chatText(`$$${matrix}$$ `.repeat(7))), root);
+    for (let n = 0; n < 50; n++) await wait();
+    assert.equal(root.all().filter((el) => el.innerHTML.includes('<math')).length, 7);
+    draw(null, root);
+  });
+
+  test('a task counts the elements that its blocks draw, and a message never draws more than its room', async () => {
     const block = `\`\`\`yaml\n<%${'"#{'.repeat(55)}%>${'<%a%>'.repeat(20)}\n\`\`\`\n`;
-    for (const [messages, inFirst, inAll] of [[Array(20).fill(block), 5, 20], [[block.repeat(12)], 3, 3]] as const) {
+    for (const [messages, inFirst, inAll] of [[Array(20).fill(block), 5, 20], [[block.repeat(12)], 1, 1]] as const) {
       const root = new FakeElement('main');
       const drawn = () => root.all().filter((el) => el.innerHTML.includes('hljs-')).length;
       await wait();

@@ -3,7 +3,7 @@ import { ADDED, END, REMOVED, patchRows, type CodeRow } from '../diff';
 import { DiffTable } from '../ui/DiffTable';
 import { linkify } from './format';
 import { CopyIcon } from './icons';
-import { HighlightedCode, MathFormula, TEXT_ROOM, type Room } from './RichText';
+import { HighlightedCode, MathFormula, type Room } from './RichText';
 
 // Without the s flag a dot stops at U+2028 and U+2029, and \s+(.*)$ then backtracks over a run of
 // spaces before one in quadratic time.
@@ -21,6 +21,7 @@ const BOLD_LINE = /^\*\*[^*\n]+\*\*:?$/;
 const MAX_DEPTH = 20;
 const MAX_CELLS = 10_000;
 export const PAGE_ROOM = 10_000;
+const TEXT_ROOM = 5_000;
 const BLOCK_MARK = /^[\u0001\u0002]$/;
 const MARKS = /([\u0001-\u0003])/;
 

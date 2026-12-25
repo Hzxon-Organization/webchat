@@ -4,9 +4,9 @@ import { MAX_MATH_LENGTH, isMathLoaded, loadMath, renderMathSync } from '../math
 
 export interface Room {
   left: number;
+  strict?: boolean;
 }
 
-export const TEXT_ROOM = 5_000;
 const TASK = 10_000;
 const EACH = 20;
 const FIRST = 2_000;
@@ -15,7 +15,10 @@ const waiting = new Set<{ weight: number; draw: () => void }>();
 let spent = 0;
 
 function take(weight: number) {
-  if (spent > 0 && spent + weight > TASK) return false;
+  if (spent > 0 && spent + weight > TASK) {
+    spent = TASK;
+    return false;
+  }
   if (spent === 0) setTimeout(nextTask);
   spent += weight + EACH;
   return true;
@@ -37,9 +40,12 @@ export function useDrawn<T>(can: boolean, source: string, weight: number, draw: 
   const may = can && share.fits;
   const charge = () => {
     const elements = typeof block.drawn === 'string' ? block.drawn.split('</').length : 0;
-    const takes = Math.max(source.length / 4, elements);
-    if (room) room.left -= takes - share.taken;
-    share.taken = takes;
+    const takes = room?.strict ? elements : Math.max(source.length / 4, elements);
+    if (room && takes !== share.taken) {
+      room.left -= takes - share.taken;
+      share.taken = takes;
+      if (room.strict && room.left < 0) share.fits = false;
+    }
     return elements;
   };
   const drawBlock = () => {
@@ -48,7 +54,7 @@ export function useDrawn<T>(can: boolean, source: string, weight: number, draw: 
   };
   if (may && block.drawn === undefined && take(weight)) drawBlock();
   else if (may) charge();
-  const waits = may && block.drawn === undefined;
+  const waits = may && share.fits && block.drawn === undefined;
   useEffect(() => {
     if (!waits) return;
     const turn = {
@@ -65,7 +71,7 @@ export function useDrawn<T>(can: boolean, source: string, weight: number, draw: 
       dispatchEvent(new Event('drawn'));
     };
   }, [waits, share]);
-  return may ? (block.drawn ?? null) : null;
+  return may && share.fits ? (block.drawn ?? null) : null;
 }
 
 export function HighlightedCode({ code, lang, className, room }: { code: string; lang: string; className?: string; room?: Room }) {
