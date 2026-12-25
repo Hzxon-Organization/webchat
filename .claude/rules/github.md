@@ -8,6 +8,7 @@ paths:
   - "shared/github.ts"
   - "client/src/github.ts"
   - "test/github.test.ts"
+  - "test/githubGrants.test.ts"
   - "client/src/components/GithubView.tsx"
   - "client/src/components/PullDetails.tsx"
   - "shared/types/github.ts"
@@ -19,7 +20,10 @@ Each line is a constraint the code cannot state on its own. The number names the
 docs/decisions.md that explains it.
 
 - The GitHub token is stored AES-256-GCM encrypted under a key derived from `GITHUB_CLIENT_SECRET` (D-033).
-- Disconnecting GitHub deletes the token and revokes the grant on GitHub (D-033).
+- Revoke the token of each row that a write deletes or replaces, from what that statement returns, never a row read before it: a sign-in can commit in between (D-033).
+- Deleting a grant ends every token of that person on GitHub, so `revoke` does it only when no other WebChat account uses that GitHub account. Else, and when GitHub never said whose token it is, it deletes only the token (D-033).
+- A poll saves an error only while the connection still has the token it used, since a new sign-in ends that token (D-033).
+- A disconnect, a sign-in and the deletion of an account write `github_accounts` before `github_events` and `land_line`, so two at once cannot deadlock (D-033).
 - GitHub linking never replaces the password sign-in; the encryption keys come from the password (D-032).
 - The connector stays hidden until `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` are set (D-032).
 - Polls of one account are at least 60 seconds apart for tabs, 10 for a refresh, 55 for scheduled runs (D-034).

@@ -78,7 +78,7 @@ export function authRoutes(router: Router, { db, push, github, files, config, in
     if (!removed) {
       throw new HttpError(409, 'Hand over or delete the teams and groups you own first.', 'owner');
     }
-    if (removed.githubToken) await github.revokeGrant(me.id, removed.githubToken);
+    await github.revoke(removed);
     res.clearCookie(SESSION_COOKIE, { path: '/' });
     res.clearCookie(DEVICE_COOKIE, { path: '/' });
     res.clearCookie(KNOWN_COOKIE, { path: '/api/auth' });
@@ -121,7 +121,9 @@ export function authRoutes(router: Router, { db, push, github, files, config, in
   });
 
   router.delete('/agents/:id', requireAuth, async (req, res) => {
-    if (!(await db.removeAgent(currentUser(res).id, positiveInt(req.params.id, 'Agent')))) throw new HttpError(404, 'Agent not found.');
+    const removed = await db.removeAgent(currentUser(res).id, positiveInt(req.params.id, 'Agent'));
+    if (!removed) throw new HttpError(404, 'Agent not found.');
+    await github.revoke(removed);
     inBackground(sweepFiles(), config.logger);
     res.status(204).end();
   });

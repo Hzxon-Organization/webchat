@@ -1,6 +1,6 @@
 import { type ConversationDTO, type ConversationType, type DocDTO, type KeyLinkDTO, type MemberState, type ProjectDTO, type RotatedKeyInput, type WrappedKeyInput } from '../../shared/types.js';
 import type { Querier, Sql } from '../sql.js';
-import { UNREAD_COUNT, type ConversationRow, type DocRevisionRow, type DocRow, type FirstKey, type KeyLinkRow, type MemberRow, type MessageRow, type ProjectRow, one, sameIds, toDocRevisionDTO, toMemberState, toMessageDTO } from './rows.js';
+import { UNREAD_COUNT, type ConversationRow, type DocRevisionRow, type DocRow, type DroppedGithub, type FirstKey, type KeyLinkRow, type MemberRow, type MessageRow, type ProjectRow, one, sameIds, toDocRevisionDTO, toMemberState, toMessageDTO } from './rows.js';
 
 export function createHelpers(sql: Sql) {
   async function conversations(userId: number, onlyId: number | null): Promise<ConversationDTO[]> {
@@ -270,11 +270,11 @@ export function createHelpers(sql: Sql) {
         await leaveChat(tx, chat.id, [userId]);
       }
     }
+    const github = await tx.query<DroppedGithub>('DELETE FROM webchat.github_accounts WHERE user_id = $1 RETURNING user_id, github_id, token', [userId]);
     for (const table of ['sessions', 'push_subscriptions', 'bark_devices', 'bark_links', 'github_events', 'land_line', 'github_app_grants', 'doc_locks', 'agent_repos']) {
       await tx.query(`DELETE FROM webchat.${table} WHERE user_id = $1`, [userId]);
     }
     await tx.query('DELETE FROM webchat.meta WHERE key LIKE $1', [`uploads:%:${userId}`]);
-    const github = await one(tx.query<{ token: string }>('DELETE FROM webchat.github_accounts WHERE user_id = $1 RETURNING token', [userId]));
     await tx.query(
       `UPDATE webchat.users
        SET username = 'deleted-' || id, display_name = 'Deleted account', password_hash = '', last_active_at = NULL,
@@ -282,7 +282,7 @@ export function createHelpers(sql: Sql) {
        WHERE id = $1`,
       [userId, Date.now()],
     );
-    return { githubToken: github?.token };
+    return github;
   }
 
   async function keyRefusal(q: Querier, conversationId: number, userId: number, keyIds: string[]): Promise<KeyRefusal | null> {
