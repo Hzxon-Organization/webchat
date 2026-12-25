@@ -4186,7 +4186,7 @@ database, which needs a secret in the same file anyway.
 
 ### D-285: A page makes a group's or a team's key by itself only when it remembers who left
 
-Status: Accepted 2026-12-25 in #759, changed in #778 and #799. Fixes K-173 and K-200. It adds to D-019, D-044, D-112 and D-277.
+Status: Accepted 2026-12-25 in #759, changed in #778 and #800. Fixes K-173 and K-200. It adds to D-019, D-044, D-112 and D-277.
 
 Each device keeps the members of every group and channel, as it last saw them with no new key due.
 When the server asks for a new key and one of them is gone, the page makes it (D-044). Any other key
@@ -4261,7 +4261,7 @@ D-168 forbids for a `page`, or `prevent-display-sleep`.
 
 ### D-303: A device takes a chat's next key only when it follows the last
 
-Status: Accepted 2026-12-25 in #799. Fixes K-229. It adds to D-015, D-044, D-112 and D-285.
+Status: Accepted 2026-12-25 in #800. Fixes K-229. It adds to D-015, D-044, D-112 and D-285.
 
 For each chat, an account on a device keeps the id of the last key it took and a mark, zeros sealed
 under that key. It takes another key only when the links lead back to one that opens the mark. While
