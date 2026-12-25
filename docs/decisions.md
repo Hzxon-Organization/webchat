@@ -1192,13 +1192,13 @@ Status: Accepted 2026-11-05 in #94 (R-028). Changed in #735 (K-142), #757 (K-179
 `owner`, while the person owns a project or group with others in it. Direct chats and chats with
 nobody else go, with sessions, upload counts and push, Bark and GitHub links. The `users` row stays,
 with `deleted_at` set, the display name "Deleted account", the username `deleted-<id>`, an empty
-password hash and no key backup. Its public keys stay, so members still open what it wrapped and check what
-it signed. A deleted id is "Person not found" when keying a chat. The answer clears the session and
-device cookies (D-080). A late sign-in can add a session, which signs nobody in. A new chat, team,
-member, agent, GitHub row, push address, Bark link, doc lock, upload or check-in locks its people's
-rows first, as the deletion does, so none outlives them. GitHub is asked to revoke the token that the
-deletion's own `DELETE` returns, or that a refused sign-in brought. Why: messages and docs point at
-the row. Sign-up refuses a hyphen, so nobody takes its name.
+password hash and no key backup. Its public keys stay, so members still open what it wrapped and
+check what it signed. A deleted id is "Person not found" when keying a chat. The answer clears the
+session and device cookies (D-080). A late sign-in can add a session, which signs nobody in. A new
+chat, team, member, agent, GitHub row, push address, Bark link, doc lock, upload or check-in locks
+its people's rows first, as the deletion does, so none outlives them. GitHub is asked to revoke the
+token that the deletion's own `DELETE` returns, or that a refused sign-in brought. Why: messages and
+docs point at the row. Sign-up refuses a hyphen, so nobody takes its name.
 
 Cost: a direct chat is deleted for the other person too. Deleting and signing up again on the same
 device sidesteps D-080; the invite code still gates it.
