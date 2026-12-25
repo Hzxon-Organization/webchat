@@ -193,7 +193,7 @@ export const keyring = {
 
   async trust(user: UserDTO) {
     if (!user.keys) return;
-    const me = keys!.self.id;
+    const me = keys?.self.id;
     pins ??= (await keystore.getPins()) ?? {};
     const pin = (pins[user.id] = await keyFingerprint(user.keys));
     await keystore.changePins(me, (kept) => ({ ...kept, [user.id]: pin }));

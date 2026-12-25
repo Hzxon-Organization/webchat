@@ -247,6 +247,13 @@ describe('The keyring in client/src/e2ee/keyring.ts, after a key change nobody c
     });
   }
 
+  test('saves a code the user checked also once the session ended, with every other pin (K-267)', async () => {
+    await keyring.forget();
+    await keyring.trust(friend());
+    await keyring.adopt(ME, mine);
+    assert.deepEqual(await keyring.checkKeys([OTHER, FRIEND].map((id) => user(id, swapped.publicKeys))), new Set([OTHER, FRIEND]));
+  });
+
   test('keeps what each of two tabs pinned and what the user checked in either, also when the session ends in one (K-267)', async () => {
     const tab: Keyring & { load: (userId: number) => Promise<boolean> } = (await import(`${clientKeyring}?tab`)).keyring;
     await tab.load(ME);
