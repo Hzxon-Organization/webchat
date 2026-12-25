@@ -455,28 +455,6 @@ the months before this one, and `removeAccount` in `server/db/helpers.ts` for a 
 Done when a test shows that the counts of past months go, and that a deleted account's own count goes
 with it while the month's shared count stays.
 
-### K-207: The test that crafted Markdown renders at once fails on a busy laptop
-
-Status: Idea. Found on 2026-12-25 in a full test run for #775, which touches no Markdown. The next full
-run passed. Not investigated.
-
-Why: `quick` in `test/markdown.test.ts` allows each render 200 ms of wall-clock time. With another
-session's tests and a build beside it, at a load average of about 25 on eight cores, one render took
-longer:
-
-```
-✖ marks that nothing closes render at once, as typed, and so does a span past 500 characters (232.320042ms)
-  AssertionError [ERR_ASSERTION]: 65536 characters of [a]( took 221 ms
-```
-
-Alone, the whole test took 89 to 164 ms in five runs. So a busy machine can fail a run at random, as in
-K-193 and K-195.
-
-Scope: that limit. It must still fail for the slow patterns that K-136 removed.
-
-Done when the test passes 200 times in a row while the rest of the suite runs beside it, and still fails
-on the code before #730.
-
 ### K-219: The test of an image sent mid-turn hangs at random beside other tests
 
 Status: Idea. Found on 2026-12-25 on a busy laptop with 8 cores while checking #784, which changes
@@ -500,6 +478,29 @@ Scope: find where it waits, then fix that one.
 
 Done when the cause is written down with a failing run, and the test passes 200 times in a row while
 the rest of the suite runs beside it.
+
+### K-265: Four agent tests can run past their time limits on a busy laptop
+
+Status: Idea. Found on 2026-12-26 in a full test run for #812, which changes no agent file. CI's `test`
+job passed on the same code. Not investigated.
+
+Why: with other sessions beside it, at a load average of 20 to 30 on eight cores, the run was cut off in
+four tests. No test failed an assertion:
+
+```
+✖ serves every folder from one window, ... (R-030, R-035, R-036) (240009.262666ms)
+✖ a turn that changes a harness's models or thinking levels sends its owner one fresh setup state, ... (D-199) (30027.128709ms)
+✖ Stop interrupts a conversation's turn and keeps its process and background tasks (D-248) (15724.369ms)
+✖ Plugin sets AGENT_LEVEL.bots with any usable harness, ... (15014.823708ms)
+```
+
+On their own just after, at a load of 10 to 20, they passed in 124, 2.4, 7.1 and 5.5 seconds. So a busy
+machine can fail a run at random, as in K-219. Whether each one hangs or is only slow is not known.
+
+Scope: find which of the four hang and which are slow, then fix the cause or the limit.
+
+Done when the cause of each is written down, and the four pass 200 times in a row while the rest of the
+suite runs beside them.
 
 ### K-223: Four other TLS parameters in `DATABASE_URL` still replace the TLS choice
 
