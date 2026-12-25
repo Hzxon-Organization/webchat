@@ -962,7 +962,8 @@ When a check-in or the page's first load answers 401, the page ends this browser
 subscription, the way "Turn off on this device" does. Without a session the server cannot be asked
 to drop its row, so the row stays until the next push to it. The push service answers 410 Gone, and
 the server deletes the row. "Sign out" still drops the row on the server first and leaves the
-browser subscribed.
+browser subscribed. It never depends on push (K-225): a browser that has none, refuses, fails or is
+still installing its first service worker signs out all the same.
 
 Why: otherwise the server keeps pushing the old account's messages to that browser, and a push
 names the sender and the chat in its title. Whoever used the browser next would see them (K-18).
