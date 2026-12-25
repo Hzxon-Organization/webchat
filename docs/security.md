@@ -52,8 +52,9 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   message text is never in it. Bark cannot check a signature, so the server checks it before an
   urgent message rings again. Someone who can write to the database can still make the phone ring:
   they put their own key in place of a person's, or mark an old urgent message as unread. The token
-  that Apple needs to reach the phone is in the database only encrypted, under a secret from the
-  server's settings (D-309).
+  that Apple needs to reach the phone, the token in the person's Bark server URL and the key of their
+  encrypted alerts are in the database only encrypted, under a secret from the server's settings, with
+  a hash that finds the URL (D-309).
 - **Metadata stays visible to the server:** who talks to whom and when, group, project and channel
   names, membership and who added whom, owners, who left, when a chat got a new key, display names,
   whether a message is urgent, that someone reacted (not with what or to which message), which
