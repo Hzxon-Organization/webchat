@@ -78,7 +78,7 @@ function preview(text: string, length = 180): string {
 
 async function notificationBody(payload: PushPayload): Promise<{ body: string; urgent: boolean; progress?: boolean; ask?: string }> {
   if (payload.kind !== 'message' || !payload.envelope) {
-    return { body: payload.body || (payload.urgent ? 'Urgent message. Open the chat to read it.' : 'New message'), urgent: payload.urgent };
+    return { body: payload.body || 'New message', urgent: false };
   }
   const { envelope, conversationId, senderId, clientId } = payload;
   try {

@@ -197,7 +197,7 @@ export const unreadUrgentFrom = (now: string) =>
   `webchat.messages msg JOIN webchat.members m ON m.conversation_id = msg.conversation_id
    JOIN webchat.users u ON u.id = m.user_id AND u.agent_owner IS NULL
    WHERE msg.urgent AND msg.created_at > ${now} - ${URGENT_WAIT_MS} AND msg.id > m.last_read_id
-     AND msg.sender_id IS DISTINCT FROM m.user_id`;
+     AND msg.sender_id IS DISTINCT FROM m.user_id AND msg.kind = 'message' AND msg.envelope IS NOT NULL`;
 
 export const URGENT_RING_SECONDS = 15;
 export interface ProjectRow {

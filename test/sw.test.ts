@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
+import { createIdentity, encryptMessage, importChatKey, importIdentity, newChatKeyBytes } from '../shared/e2ee.ts';
 import type { PushPayload, WorkerToPageMessage } from '../shared/types.ts';
 
 type Listener = (event: unknown) => void;
@@ -66,7 +67,7 @@ Object.assign(globalThis, {
   },
 });
 
-const worker = '../client/src/sw.ts';
+const [worker, clientKeystore] = ['../client/src/sw.ts', '../client/src/e2ee/keystore.ts'];
 
 describe('The service worker in client/src/sw.ts', () => {
   before(async () => {
@@ -93,57 +94,54 @@ describe('The service worker in client/src/sw.ts', () => {
     ]);
   });
 
-  test('closes the last ring of an urgent message before it shows the next, so every browser sounds (D-079)', async () => {
-    const payload: PushPayload = {
-      kind: 'message',
-      title: 'URGENT from Alice',
-      body: '',
-      bodyPrefix: '',
-      urgent: true,
-      tag: 'urgent-7',
-      conversationId: 1,
-      messageId: 7,
-      senderId: 2,
-      clientId: 'c',
-      envelope: null,
-      unreadTotal: null,
-      sentAt: 0,
-      url: null,
-    };
-    for (let ring = 0; ring < 2; ring++) {
-      let done: Promise<unknown> = Promise.resolve();
-      listeners.get('push')!({ data: { json: () => payload }, waitUntil: (p: Promise<unknown>) => (done = p) });
-      await done;
-    }
+  const urgentPush: PushPayload = {
+    kind: 'message',
+    title: 'URGENT from Alice',
+    body: '',
+    bodyPrefix: '',
+    urgent: true,
+    tag: 'urgent-7',
+    conversationId: 1,
+    messageId: 7,
+    senderId: 2,
+    clientId: 'c',
+    envelope: null,
+    unreadTotal: null,
+    sentAt: 0,
+    url: null,
+  };
+  const receive = async (payload: PushPayload) => {
+    let done: Promise<unknown> = Promise.resolve();
+    listeners.get('push')!({ data: { json: () => payload }, waitUntil: (p: Promise<unknown>) => (done = p) });
+    await done;
+  };
+
+  test('closes the last ring of an urgent message before it shows the next, so every browser sounds (D-079)', async (t) => {
+    const alice = await createIdentity();
+    const key = await importChatKey(newChatKeyBytes());
+    const { keystore } = await import(clientKeystore);
+    t.mock.method(keystore, 'getChatKey', async () => key);
+    t.mock.method(keystore, 'getDirectory', async () => ({ 2: alice.publicKeys }));
+    const meta = { conversationId: 1, senderId: 2, urgent: true, clientId: 'c' };
+    const envelope = await encryptMessage(key, 'k1', (await importIdentity(alice)).signPrivate, meta, 'Call me');
+    for (let ring = 0; ring < 2; ring++) await receive({ ...urgentPush, envelope });
     assert.deepEqual(
-      notifications.map((n) => [n.tag, n.closed]),
+      notifications.map((n) => [n.tag, n.body, n.requireInteraction, n.closed]),
       [
-        ['urgent-7', true],
-        ['urgent-7', false],
+        ['urgent-7', 'Call me', true, true],
+        ['urgent-7', 'Call me', true, false],
       ],
     );
   });
 
+  test('an urgent push with no envelope, such as a message too long for one, shows as an ordinary message (D-016, D-017)', async () => {
+    await receive({ ...urgentPush, tag: 'urgent-9' });
+    const { tag, body, requireInteraction } = notifications.at(-1)!;
+    assert.deepEqual({ tag, body, requireInteraction }, { tag: 'urgent-9', body: 'New message', requireInteraction: false });
+  });
+
   test('an urgent push whose envelope does not open here shows as an ordinary encrypted message (D-016, D-017)', async () => {
-    const payload: PushPayload = {
-      kind: 'message',
-      title: 'Alice',
-      body: '',
-      bodyPrefix: '',
-      urgent: true,
-      tag: 'urgent-8',
-      conversationId: 1,
-      messageId: 8,
-      senderId: 2,
-      clientId: 'c',
-      envelope: { v: 1, kid: 'k', iv: 'i', ct: 'c', sig: 's' },
-      unreadTotal: null,
-      sentAt: 0,
-      url: null,
-    };
-    let done: Promise<unknown> = Promise.resolve();
-    listeners.get('push')!({ data: { json: () => payload }, waitUntil: (p: Promise<unknown>) => (done = p) });
-    await done;
+    await receive({ ...urgentPush, tag: 'urgent-8', envelope: { v: 1, kid: 'k', iv: 'i', ct: 'c', sig: 's' } });
     const { tag, body, requireInteraction } = notifications.at(-1)!;
     assert.deepEqual({ tag, body, requireInteraction }, { tag: 'urgent-8', body: 'New encrypted message', requireInteraction: false });
   });

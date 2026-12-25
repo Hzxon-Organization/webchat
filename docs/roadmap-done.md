@@ -133,6 +133,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-135: An upload writes only while its file's row exists, and each sweep deletes a file in `FILES_DIR` that no row names once it is 10 minutes old, so a file, chat or account deleted before the upload leaves nothing on disk (D-276) | #728 |
 | K-136: Crafted Markdown no longer holds the page. A table's rule is read cell by cell, a text draws at most 10,000 table cells, an inline span ends after 500 characters, and `diff` builds no table past 1,000,000 cells (D-278) | #730 |
 | K-137: The install line pipes the pairing code into `sh` and the script passes it on in the environment, so `ps` shows it to no other account on the machine (D-280) | #738 |
+| K-138: Only a signed message counts as urgent. The server rings none without an envelope, a push the device cannot check shows as an ordinary one, and an older GitHub card marked urgent shows and alerts as a normal one (D-017, D-078, D-079) | #744 |
 | K-139: Only an admin or maintainer of a repository on GitHub can link it, and docs/security.md says that a link outlives its maker's access (D-050) | #734 |
 | K-141: `sslmode=verify-full` and `verify-ca` in `DATABASE_URL` check the server's certificate, `require` encrypts on localhost too, and an unverified connection to another host logs a warning (D-279) | #740 |
 | K-142: A session of a deleted account signs nobody in, so a sign-in the deletion overtook opens nothing. A pairing approved while its owner's account goes leaves no agent behind (D-088, D-093) | #735 |

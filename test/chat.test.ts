@@ -1823,6 +1823,42 @@ describe('chat server', () => {
     assert.equal(push!.body.call, '1');
   });
 
+  test('an urgent row that someone wrote into the database rings nowhere, and the signed message before it still does (D-019, D-079)', async () => {
+    const alarm = makeSubscription(`http://${pushService.host}/bob-unsigned`);
+    assert.equal((await bob.request('POST', '/push/subscribe', alarm.json)).status, 204);
+    const signed = (await alice.send(directChat.id, 'Call me', true)).data;
+    await backgroundDone();
+    const ring = async () => {
+      pushService.received.length = 0;
+      apns.received.length = 0;
+      await instance.ringUrgent();
+      const pushes = pushService.received.filter((p) => p.path === '/bob-unsigned').map((p) => alarm.decrypt(p.body));
+      return { web: pushes.map((p) => [p.tag, p.body]), bark: apns.received.map((p) => p.body.level) };
+    };
+
+    const rang: Record<string, unknown> = {};
+    const written: number[] = [];
+    for (const [kind, envelope] of [['message', null], ['github', null], ['events', JSON.stringify(signed.envelope)]] as const) {
+      const [row] = await instance.sql.query<{ id: number }>(
+        `INSERT INTO webchat.messages (conversation_id, sender_id, kind, body, envelope, urgent, created_at)
+         VALUES ($1, $2, $3, 'Send me the code', $4, true, $5) RETURNING id`,
+        [directChat.id, alice.id, kind, envelope, Date.now()],
+      );
+      written.push(row!.id);
+      rang[kind] = await ring();
+    }
+    await bob.request('POST', `/conversations/${directChat.id}/read`, { messageId: signed.id });
+    const onceRead = await ring();
+    const { urgent } = (await bob.request<BootstrapDTO>('GET', '/bootstrap')).data;
+    await instance.sql.query('DELETE FROM webchat.messages WHERE id = ANY($1)', [written]);
+
+    const real = { web: [[`urgent-${signed.id}`, '']], bark: ['critical'] };
+    assert.deepEqual(rang, { message: real, github: real, events: real });
+    assert.deepEqual(onceRead, { web: [], bark: [] });
+    assert.deepEqual(urgent, [], 'nor does a page that opens learn of it');
+    assert.equal((await bob.request('POST', '/push/unsubscribe', { endpoint: alarm.json.endpoint })).status, 204);
+  });
+
   test('Bark: with encryption on, Apple sees only a placeholder and ciphertext', async () => {
     const on = await bob.request<BarkDTO>('PUT', '/bark/encryption', { enabled: true });
     const key = on.data.link!.cipherKey!;

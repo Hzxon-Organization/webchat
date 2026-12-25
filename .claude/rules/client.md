@@ -123,7 +123,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - Colors and shapes change only in `styles/base.css`'s variables (D-083).
 - Appearance stays on the device: `appearance.ts` keeps each choice in localStorage and sets it on `<html>`. A palette or accent in `base.css` applies to any element with `data-theme` or `data-accent`, which the Settings previews use. Contrast derives `--line` and `--muted` from `--line-0` and `--muted-0`, so a palette sets those. A font size is in `rem`, so the interface size scales it (D-249).
 - Panels are flat with a 1px line; only dialogs, toasts and the reaction tray cast a shadow; inside the frame, sidebars and pane split by tone, not a line (D-083).
-- A message alerts only when encrypted and above both the loaded cursor and the read pointer; urgent counts only with a valid signature (D-049, D-023, D-078).
+- A message alerts only when encrypted and above both the loaded cursor and the read pointer; urgent counts only with a valid signature, so `keyring.open` clears the mark on every message it did not check (D-049, D-023, D-078).
 - In the desktop app a page starts from what the page before it left (`handOver`): its cursor, and the ids it handled above it, with no fingerprint, so its first check-in brings what came since and it alerts. Only the first start takes it, and only for the same account (D-234).
 - History marks no message as handled (`seen`): one above the floor alerts when a check-in brings it, as after a page the desktop app gave up (D-234).
 - Drafts and unsent messages live in IndexedDB, are removed at sign-out, and a retry keeps the client id (D-051).

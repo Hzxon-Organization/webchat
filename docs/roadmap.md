@@ -82,29 +82,6 @@ Done when, with two accounts that share a chat, one sending and the other receiv
 8. Deleting the chat deletes its stored files.
 9. docs/security.md and D-020 list what the server and the storage service see, and say that nobody scans files.
 
-### K-138: An unsigned urgent flag still rings
-
-Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository.
-
-Why: D-019 says a message written into the database never alerts, and D-078 says urgent counts only
-with a valid signature. Three places break that:
-
-- `unreadUrgentFrom` in `server/db/rows.ts` has no filter on kind or envelope. An urgent row written
-  into the database rings every 15 seconds for 3 days, its push carries its text with no "Not
-  encrypted:", and Bark makes it a critical alarm (`server/notify.ts`, `server/bark.ts`).
-- The service worker keeps `urgent` on any push without an envelope (`notificationBody` in
-  `client/src/sw.ts`), including a real message too long for a push, whose envelope the server
-  leaves out.
-- The page raises the urgent alert for a GitHub card, which nobody signs (`onIncoming` in
-  `client/src/chat/core.ts`).
-
-Scope: ring only messages of kind `message` with an envelope. In the service worker, treat a push
-without a checked envelope as not urgent. On the page, honour `urgent` only when `security` is
-`encrypted`.
-
-Done when tests show that an urgent row without an envelope neither rings nor alerts, and an urgent
-GitHub card shows as a normal one.
-
 ### K-140: A leaked database lets anyone push notifications that open any page
 
 Status: Ready. Found on 2026-12-10 from the code, in an audit of the whole repository.
@@ -767,6 +744,23 @@ they run, so check those readers too.
 
 Done when a read of a log whose last line is cut gives the whole lines before it, and no reader of
 a stand-in's log parses a line with no newline after it.
+
+### K-190: A signed message marked urgent in the database still rings a Bark phone
+
+Status: Idea. Found on 2026-12-25 while fixing K-138 (#744), and reproduced there with a local
+server: a normal message whose row got `urgent = true` sent a `critical` Bark alert at the next ring.
+
+Why: the server rings any unread `message` with an envelope (`unreadUrgentFrom` in
+`server/db/rows.ts`) and never checks its signature, which covers the urgent flag (D-016). A browser
+checks it and shows an ordinary notification, though again every 15 seconds. Bark cannot check it,
+so someone who can write to the database can ring a phone through silent mode for 3 days.
+
+Scope: before a ring, the server checks the envelope's signature against the sender's public signing
+key and the row's own fields, with `shared/e2ee.ts`. That needs no chat key. Whoever writes to the
+database can also change the stored public key, so this stops a changed flag, not a forged account.
+
+Done when a test shows that a signed message changed to urgent in the database rings neither Web
+Push nor Bark, and one its sender marked urgent still rings.
 
 ## Open questions
 
