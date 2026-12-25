@@ -4469,3 +4469,17 @@ place. The desktop job starts the AppImage itself, on a system without `libfuse2
 Cost: an app of the old kind downloads 108 MB for its first update to the new one, where updates
 take 0.5 MB. Like the old kind, it needs `fusermount` and `/dev/fuse`.
 Instead of: xz on the old runtime, 99 MB, whose window shows after 36 s.
+
+### D-334: On Linux the app and its agent keep no folder of the AppImage's mount
+
+Status: Accepted 2026-12-26 in #828. Fixes K-291. It adds to D-224 and D-327.
+
+An AppImage runs from a temporary folder, and its launcher puts parts of that folder on the app's
+`PATH`, `LD_LIBRARY_PATH`, `XDG_DATA_DIRS` and `GSETTINGS_SCHEMA_DIR`. As it starts, the app takes
+them off, and `APPDIR`, `ARGV0` and `OWD` with them (`leaveMount`), so its agent, an update in place
+and the programs they start get the person's own environment. The agent drops such a folder from
+every PATH it saves, and from the one of its last start (`servicePath`). Why: the folder belongs to
+one run of the app, not to the person's own setup.
+Cost: a folder counts by its name, `.mount_…` or `appimage_extracted_…`. `test/packaged.test.ts`
+fails in the desktop job if a new runtime names it otherwise.
+Instead of: `APPDIR` alone, which names this start's folder but not an earlier one's.
