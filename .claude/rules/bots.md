@@ -18,7 +18,7 @@ docs/decisions.md that explains it.
 - An order counts only from the owner, signed within 10 minutes, once per client id, in their direct chat with the agent (D-265, D-102).
 - A post, or a word to a teammate's bot, leaves only through `offer`, which asks the owner unless the bot is `free` (D-265).
 - A turn that a teammate's words or bot started, and any turn in a talk with a teammate's bot, never holds the owner's chat with the bot (D-266).
-- A turn that a teammate's words or bot started runs only on a login billed per use, with `noTalk` unset. One waking may hold the owner's words too: it is still a teammate's turn, or drops the teammate's words (D-266, D-182).
+- A turn that a teammate's words or bot started, and every turn in a talk with a teammate's bot, whoever started it, runs only on a login billed per use, with `noTalk` unset. One waking may hold the owner's words too: it is still a teammate's turn, or drops the teammate's words (D-266, D-182).
 - A `wire` counts only from the agent the talk is with, and a refusal to a teammate's bot names nothing of the owner's computer (D-266).
 - `team` and `wire` notes go as kind `sync`, and the chat view hides that kind; only `said` and `ask` count as unread (D-266).
 - A new field of a bot note goes through `readBotNote` in `shared/e2ee.ts`, which drops a note that breaks a limit (D-265).

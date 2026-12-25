@@ -3928,14 +3928,14 @@ its own read-only setup. Instead of: bots on the server, or limiting personal bo
 
 ### D-266: Bots of two teammates talk through quiet messages in the team's channel
 
-Status: Accepted 2026-12-23 in #670. Changed in #761: words of the owner and a teammate in one waking.
+Status: Accepted 2026-12-23 in #670. Changed in #761: words of the owner and a teammate in one waking. Changed in #762: a subscription starts no talk either.
 
 A bot whose owner turned on `teammates` is announced by a `team` note in its team's oldest channel,
 and a talk goes there as signed `wire` messages, both of kind `sync`: no push, no unread count, and
 no page shows them. Each agent copies the talk into its own owner's chat, and what an owner writes
-into it reaches only their own bot. A bot answers a talk that a teammate's bot started only on a
-login billed per use and while `noTalk` is unset (D-182). Such a turn, and every turn in such a
-talk, leaves out the owner's chat with the bot. A waking that holds a teammate's words is such a
+into it reaches only their own bot. A bot starts or answers such a talk only on a login billed per
+use and while `noTalk` is unset (D-182), since each word of the other bot causes a turn. Every turn
+in it leaves out the owner's chat with the bot. A waking that holds a teammate's words is such a
 turn too, or runs on the owner's words alone where teammates get none. A talk ends at
 `LIMITS.botTalkLength` messages or after 30 quiet minutes. Why: two agents share no chat of their
 own, and the channel already has a key both hold. Cost: teammates' own software could read these

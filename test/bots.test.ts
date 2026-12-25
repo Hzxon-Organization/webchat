@@ -401,6 +401,7 @@ test('bots of two teammates talk through #general, only when both owners allow i
   assert.ok(!guest.input.includes('marmalade') && !guest.input.includes('YOUR CHAT'), 'a teammate’s bot never reaches the owner’s chat');
   await pump(alice);
   await until(alice, 'Mira reports', (m) => m.content!.text === 'Sage says yes.');
+  assert.equal(alice.turns.find((t) => t.input.includes('the bot of Rafi'))!.teammate, true, 'the bot that asked needs a login billed per use too');
   await pump(rafi);
   const seen = (await told(rafi)).flatMap((m) => (m.content?.bot?.kind === 'line' ? [m.content.text] : []));
   assert.deepEqual(seen, ['Is the survey fair?', 'Yes, it is.', 'Thanks.', 'Mira ended the talk.'], 'Rafi reads the whole talk too');
@@ -420,6 +421,26 @@ test('bots of two teammates talk through #general, only when both owners allow i
   await pump(alice);
   assert.equal((alice.bots as unknown as { state: { friends: unknown[] } }).state.friends.length, 0, 'and Sage is offered no more');
   rafi.teammates = true;
+});
+
+test('a bot on a subscription starts no talk with a teammate’s bot, not even one its owner allowed before', async () => {
+  await rafi.bots.tick();
+  await pump(alice);
+  alice.say = () => ({ reply: '', ask: { bot: 'Sage', title: 'Again?', text: 'Again?' } });
+  await order(alice, { kind: 'say', bot: MIRA }, 'Ask Sage');
+  const ask = (await told(alice)).at(-1)!;
+  assert.equal(ask.content!.bot?.kind, 'ask');
+
+  alice.teammates = false;
+  const before = rafi.turns.length;
+  await order(alice, { kind: 'settle', ask: ask.clientId!, yes: true });
+  assert.deepEqual((await told(alice)).at(-1)!.content!.bot, { kind: 'settled', ask: ask.clientId, outcome: 'failed' });
+  await order(alice, { kind: 'say', bot: MIRA }, 'Ask Sage');
+  assert.match(alice.turns.at(-1)!.input, /You may ask no other bot/);
+  assert.ok(!kinds(await told(alice)).includes('ask'));
+  await pump(rafi);
+  assert.equal(rafi.turns.length, before);
+  alice.teammates = true;
 });
 
 test('a wire counts only from the agent the talk is with, and a silent bot ends the talk', async () => {

@@ -527,7 +527,7 @@ function Profile({ bot, bots, blocked }: { bot: Bot; bots: Bots; blocked: string
   const wakes = [bot.daily && `Every day at ${bot.daily}`, bot.mention && `Someone writes @${bot.name} in its channels`, bot.watch && 'Anyone writes in its channels'].filter(Boolean);
   const peers = [
     ...(bot.bots ? bots.bots.filter((b) => b.agent === bot.agent && b.bots && b.id !== bot.id && canBotPeer(bot, b, list)) : []),
-    ...(bot.teammates ? bots.friends.filter((f) => f.team === bot.team) : []),
+    ...(bot.teammates && bots.open.includes(bot.agent) ? bots.friends.filter((f) => f.team === bot.team) : []),
   ];
   const channels = bot.channels.flatMap((id) => conversations[id] ?? []);
   const modelLine = [bot.harness, bot.model && modelName(bot.model), bot.effort && effortWord(bot.effort)].filter(Boolean).join(' · ');
@@ -808,7 +808,7 @@ function BotForm({ bots, bot }: { bots: Bots; bot?: Bot }) {
                 description={
                   form.team === undefined
                     ? 'Pick a team first'
-                    : `What it says reaches them and their owners.${bots.open.includes(agent) ? '' : ' It can start a talk with them. They can start one only when a talk-only coding agent here signs in with an API key and “Answer teammates” is on in your agent’s settings.'}`
+                    : `What it says reaches them and their owners.${bots.open.includes(agent) ? '' : ' It can talk with them only when a talk-only coding agent here signs in with an API key, not a subscription, and “Answer teammates” is on in your agent’s settings.'}`
                 }
                 value={!!form.teammates}
                 disabled={form.team === undefined}

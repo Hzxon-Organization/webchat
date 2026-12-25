@@ -233,7 +233,7 @@ export class Bots {
     });
   }
 
-  private async think(bot: BotDTO, event: string[], { schema = BOT, teammate = false, alone = teammate, peers = this.peers(bot) }: { schema?: object; teammate?: boolean; alone?: boolean; peers?: BotCardDTO[] } = {}) {
+  private async think(bot: BotDTO, event: string[], { schema = BOT, teammate = false, peers = this.peers(bot) }: { schema?: object; teammate?: boolean; peers?: BotCardDTO[] } = {}) {
     const day = new Date().toDateString();
     const used = this.state.used[bot.id];
     const turns = used?.day === day ? used.turns : 0;
@@ -241,7 +241,7 @@ export class Bots {
     this.state.used[bot.id] = { day, turns: turns + 1 };
     const channels = this.channels(bot);
     const heard = await Promise.all(channels.map(async (c) => ({ name: c.title, said: await saidIn(this.client, c.id, { own: true }) })));
-    const log = alone ? [] : (this.state.log[bot.id] ?? []);
+    const log = teammate ? [] : (this.state.log[bot.id] ?? []);
     const names = channels.map((c) => `#${c.title}`).join(', ');
     const input = [
       `You are ${bot.name}, a bot that ${this.owner()}, your owner, keeps running on their computer.${bot.job ? ` Your job: ${bot.job}.` : ''} ${TONE[bot.tone]}`,
@@ -250,7 +250,7 @@ export class Bots {
       'Stay that character in everything you write. Write as in a chat: short, plain sentences, no headings.',
       'You have no tools: you cannot read files, run commands, browse the web or reach GitHub. When someone asks for that,',
       'say you cannot. Never say you did something that this answer does not do.',
-      ...(alone ? ['Other people read this answer, or their bots do. Tell nothing about your owner but what the channels show.'] : []),
+      ...(teammate ? ['Other people read this answer, or their bots do. Tell nothing about your owner but what the channels show.'] : []),
       ...(schema === BOT
         ? [
             channels.length ? `To write in a channel, use posts. You may post in ${names}.${bot.free ? '' : ' Your owner sees each post first and may decline it.'}` : 'You may post in no channel, so leave posts out.',
@@ -271,7 +271,7 @@ export class Bots {
       ...(bot.harness && { harness: bot.harness }),
       ...(bot.model && { model: bot.model }),
       ...(bot.effort && { effort: bot.effort }),
-      talkOnly: bot.team !== undefined || teammate || alone,
+      talkOnly: bot.team !== undefined || teammate,
     });
   }
 
@@ -305,7 +305,10 @@ export class Bots {
   }
 
   private async grant(bot: BotDTO, wish: Wish, from: number) {
-    if (wish.other) return this.start(bot, wish, from);
+    if (wish.other) {
+      if ('agent' in wish.other && !this.answersTeammates(bot.harness)) throw new Error('The bot may no longer talk to teammates’ bots.');
+      return this.start(bot, wish, from);
+    }
     const channel = this.channels(bot).find((c) => c.id === wish.channel);
     if (!channel) throw new Error('The bot may no longer post there.');
     await this.client.send(channel.id, { text: wish.text, bot: { kind: 'post', bot: bot.id, name: bot.name } });
@@ -351,7 +354,7 @@ export class Bots {
         '',
         fence('The talk so far', talk.lines, talk.agent ? [TEAMMATES, 'THE TALK'] : ['The bots, and your owner when they step in, wrote this, oldest first.', 'THE TALK']),
       ];
-      const answer = await this.think(bot, event, { schema: LINE, teammate: !!talk.guest, alone: !!talk.agent }).catch((error: unknown) => messageOf(error));
+      const answer = await this.think(bot, event, { schema: LINE, teammate: !!talk.agent }).catch((error: unknown) => messageOf(error));
       if (!this.state.talks.includes(talk)) return;
       if (typeof answer === 'string') return this.end(talk, `${bot.name} could not go on. ${answer}`, { words: 'I could not go on.' });
       const text = clip(answer.reply, LIMITS.messageLength) || 'I have nothing to add.';
@@ -436,7 +439,7 @@ export class Bots {
   private peers(bot: BotDTO): Array<BotCardDTO | FriendBotDTO> {
     return [
       ...(bot.bots ? this.state.bots.filter((b) => b.id !== bot.id && b.bots && !b.asleep && canBotsPeer(bot, b, this.canTalk)) : []),
-      ...(bot.teammates && this.canTalk(bot.harness) ? this.friends().filter((f) => f.team === bot.team) : []),
+      ...(bot.teammates && this.answersTeammates(bot.harness) ? this.friends().filter((f) => f.team === bot.team) : []),
     ];
   }
 
