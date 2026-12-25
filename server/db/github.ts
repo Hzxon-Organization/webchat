@@ -10,6 +10,7 @@ export function githubQueries(sql: Sql, { lockLiveUsers }: Helpers) {
 
     saveGithubGrants: (userId: number, grants: GithubRepoGrant[]) =>
       sql.transaction(async (tx) => {
+        if (!(await lockLiveUsers(tx, [userId]))) return;
         await tx.query('DELETE FROM webchat.github_app_grants WHERE user_id = $1', [userId]);
         const expiresAt = Date.now() + GRANT_TTL_MS;
         for (const g of grants) {
@@ -143,6 +144,7 @@ export function githubQueries(sql: Sql, { lockLiveUsers }: Helpers) {
     },
     addGithubEvents(userId: number, events: Array<Omit<GithubEventDTO, 'id' | 'createdAt'>>) {
       return sql.transaction(async (tx) => {
+        if (!(await lockLiveUsers(tx, [userId]))) return [];
         const now = Date.now();
         const added: GithubEventDTO[] = [];
         for (const e of events) {
@@ -163,13 +165,15 @@ export function githubQueries(sql: Sql, { lockLiveUsers }: Helpers) {
         return added;
       });
     },
-    joinLand: async (row: Omit<LandRow, 'joined_at' | 'head_at' | 'updated_at'>) => {
-      await sql.query(
-        `INSERT INTO webchat.land_line (pull_id, repo, base, number, title, url, user_id, method, head, joined_at, head_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10) ON CONFLICT (pull_id) DO NOTHING`,
-        [row.pull_id, row.repo, row.base, row.number, row.title, row.url, row.user_id, row.method, row.head, Date.now()],
-      );
-    },
+    joinLand: (row: Omit<LandRow, 'joined_at' | 'head_at' | 'updated_at'>) =>
+      sql.transaction(async (tx) => {
+        if (!(await lockLiveUsers(tx, [row.user_id]))) return;
+        await tx.query(
+          `INSERT INTO webchat.land_line (pull_id, repo, base, number, title, url, user_id, method, head, joined_at, head_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10) ON CONFLICT (pull_id) DO NOTHING`,
+          [row.pull_id, row.repo, row.base, row.number, row.title, row.url, row.user_id, row.method, row.head, Date.now()],
+        );
+      }),
     leaveLand: async (pullId: string) => {
       await sql.query('DELETE FROM webchat.land_line WHERE pull_id = $1', [pullId]);
     },

@@ -3,7 +3,7 @@ import type { Sql } from '../sql.js';
 import { DOC_LOCK_MS, type DocRevisionRow, type DocRow, one, toDocRevisionDTO } from './rows.js';
 import type { Helpers, KeyRefusal } from './helpers.js';
 
-export function docsQueries(sql: Sql, { docs, keyRefusal }: Helpers) {
+export function docsQueries(sql: Sql, { docs, keyRefusal, lockLiveUsers }: Helpers) {
   return {
 
     docsFor: (userId: number) => docs(userId, null),
@@ -58,25 +58,27 @@ export function docsQueries(sql: Sql, { docs, keyRefusal }: Helpers) {
         )
       ).map(toDocRevisionDTO),
 
-    lockSection: async (docId: string, section: string, userId: number) => {
-      const now = Date.now();
-      const row = await one(
-        sql.query<{ user_id: number }>(
-          `WITH claimed AS (
-             INSERT INTO webchat.doc_locks AS l (doc_id, section, user_id, expires_at) VALUES ($1, $2, $3, $4)
-             ON CONFLICT (doc_id, section) DO UPDATE SET user_id = EXCLUDED.user_id, expires_at = EXCLUDED.expires_at,
-               revision_id = CASE WHEN l.user_id = EXCLUDED.user_id AND l.expires_at > $5 THEN l.revision_id END
-             WHERE l.user_id = EXCLUDED.user_id OR l.expires_at <= $5
-             RETURNING user_id
-           )
-           SELECT user_id FROM claimed
-           UNION ALL
-           SELECT user_id FROM webchat.doc_locks WHERE doc_id = $1 AND section = $2 AND NOT EXISTS (SELECT 1 FROM claimed)`,
-          [docId, section, userId, now + DOC_LOCK_MS, now],
-        ),
-      );
-      return row?.user_id;
-    },
+    lockSection: (docId: string, section: string, userId: number) =>
+      sql.transaction(async (tx) => {
+        if (!(await lockLiveUsers(tx, [userId]))) return undefined;
+        const now = Date.now();
+        const row = await one(
+          tx.query<{ user_id: number }>(
+            `WITH claimed AS (
+               INSERT INTO webchat.doc_locks AS l (doc_id, section, user_id, expires_at) VALUES ($1, $2, $3, $4)
+               ON CONFLICT (doc_id, section) DO UPDATE SET user_id = EXCLUDED.user_id, expires_at = EXCLUDED.expires_at,
+                 revision_id = CASE WHEN l.user_id = EXCLUDED.user_id AND l.expires_at > $5 THEN l.revision_id END
+               WHERE l.user_id = EXCLUDED.user_id OR l.expires_at <= $5
+               RETURNING user_id
+             )
+             SELECT user_id FROM claimed
+             UNION ALL
+             SELECT user_id FROM webchat.doc_locks WHERE doc_id = $1 AND section = $2 AND NOT EXISTS (SELECT 1 FROM claimed)`,
+            [docId, section, userId, now + DOC_LOCK_MS, now],
+          ),
+        );
+        return row?.user_id;
+      }),
     unlockSection: async (docId: string, section: string, userId: number) => {
       await sql.query('DELETE FROM webchat.doc_locks WHERE doc_id = $1 AND section = $2 AND user_id = $3', [docId, section, userId]);
     },

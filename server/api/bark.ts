@@ -85,6 +85,7 @@ export function barkRoutes(router: Router, { db, bark, requireAuth }: Context) {
     if (!/^[0-9a-f]{32,200}$/.test(deviceToken)) throw new HttpError(400, 'device token is invalid');
     if (key && !(key.length === 22 && BASE64URL.test(key))) throw new HttpError(400, 'device key is invalid');
     const device = await db.registerBarkDevice(link.user_id, deviceToken, key || null, newDeviceKey());
+    if (!device) throw new HttpError(404, 'Unknown server link.');
     barkAnswer(res, 'success', { key: device.device_key, device_key: device.device_key, device_token: device.device_token });
   }
   router.get('/bark/:token/register', registerBark);

@@ -347,24 +347,6 @@ Scope: `end` also stops a start that is under way, as `opening` in `agent/acp.ts
 Done when a test with a `codex` that never answers shows that ending its session during the start
 ends the turn at once and leaves no process, and that another session's start goes on.
 
-### K-176: `host` and `ssl` in the query of `DATABASE_URL` get around the TLS choice
-
-Status: Idea. Found on 2026-12-25 while fixing K-141 in #740, with the real server on a local Postgres that has TLS on.
-
-Why: `connectPostgres` in `server/sql.ts` picks TLS from the host before the `?`, but node-postgres
-connects to a `host` in the query instead. `postgres://localhost/webchat?host=db.example.com` sends
-everything to that host in plain text, with no warning. An `ssl` in the query also replaces what
-`connectPostgres` chose. `?sslmode=verify-full&ssl=no-verify` checks no certificate and logs
-nothing, and `?ssl=true` checks it while the log says it does not. The owner's server names a Unix
-socket in `host`, which is right to stay plain.
-
-Scope: choose from the host that node-postgres connects to, and count a Unix socket as local. Let an
-`sslmode` win over `ssl`, as node-postgres does. The first makes a URL without `sslmode` use TLS
-where it does not today, which is the owner's call.
-
-Done when a test shows that a remote `host` in the query gets the same TLS and warning as one before
-the `?`, that `ssl` cannot undo `verify-full`, and that a Unix socket still connects.
-
 ### K-177: A toast cuts a refusal's reason after one line
 
 Status: Idea. Found on 2026-12-25 in the browser check of K-134 (#729).
@@ -380,21 +362,6 @@ message preview in a toast stays one line.
 
 Done when the longest reason the page gives for an unsent message reads whole at 375 pixels and at
 desktop width.
-
-### K-180: A page of many crafted texts still adds up
-
-Status: Idea. Found on 2026-12-25 while fixing K-136 (#730).
-
-Why: D-278 bounds what one text costs, and a page shows many. A doc of 10 sections that each draw
-10,000 table cells took Chrome 571 ms to show, with one task of 124 ms, and a doc has no limit on
-sections. `PullDetails` shows a pull request's body and its last 50 comments, each up to 65,536
-characters from anyone on GitHub. The worst such text takes Node 35 ms, before a browser lays it out.
-
-Scope: count table cells and inline spans for the page, not for each text, or draw only the texts
-near the screen. Cut a pull request's body and comments to a set length.
-
-Done when a doc of 100 such sections and a pull request of 50 such comments each show with no task
-longer than 200 ms.
 
 ### K-184: A Codex session shows edits that were never made, and a subagent's words as its own
 
@@ -525,28 +492,6 @@ Scope: find what wrote there, then fix that one.
 Done when the cause is written down with a failing run, and the suite passes 200 times in a row in
 Electron while the rest of the tests run beside it.
 
-### K-196: Smaller writes still keep something of an account deleted meanwhile
-
-Status: Idea. Found on 2026-12-25 while fixing K-179 (#757). Each function below stored a row when
-called with a deleted account's id on a local server. None was run as a request.
-
-Why: K-179 closed the writes that put a person in a chat or a team, or keep their GitHub token.
-These pass the same sign-in check and then write without looking again:
-
-- `addGithubEvents` runs at the end of a poll, after GitHub answers. It keeps repository names and
-  pull request titles, which are not encrypted (D-033), and nothing removes them.
-- `savePushSubscription` keeps the browser's push address. No chat pushes to it.
-- `saveGithubGrants`, `joinLand` and the `agent_repos` of a check-in, whose rows go on their own.
-
-From the code: a GitHub sign-in that a deletion overtakes keeps no token since K-179, but nothing
-revokes it, so WebChat stays in the person's list of authorized apps on GitHub.
-
-Scope: those five, through `lockLiveUsers`, and `revokeGrant` for the refused sign-in. The Bark
-link and `doc_locks` have the same shape and were not tried.
-
-Done when a test shows that none of them writes a row for a deleted account, and that GitHub is
-asked to revoke the refused sign-in's grant.
-
 ### K-198: The page from the device was tried only in Chromium
 
 Status: Idea. Found on 2026-12-25 while building D-273 (#719).
@@ -651,6 +596,46 @@ Scope: find where it waits, then fix that one.
 Done when the cause is written down with a failing run, and the test passes 200 times in a row while
 the rest of the suite runs beside it.
 
+### K-223: Four other TLS parameters in `DATABASE_URL` still replace the TLS choice
+
+Status: Idea. Found on 2026-12-25 while fixing K-176 in #791, on a local Postgres that has TLS on.
+
+Why: node-postgres builds its own TLS settings when the query holds `sslrootcert`, `sslcert`, `sslkey`
+or `sslnegotiation=direct`, and drops what `connectPostgres` in `server/sql.ts` chose. It still checks
+the certificate and the host name, but the log and the settings no longer hold:
+
+- `?sslrootcert=<file>` checks the certificate and `?sslnegotiation=direct` asks for one that a public
+  CA signed, while the log says that nothing is verified.
+- `?sslmode=disable&sslrootcert=<file>` still uses TLS.
+- `?sslmode=verify-full&sslnegotiation=direct` ignores `DATABASE_CA_CERT`, so it refuses a server that
+  `?sslmode=verify-full` accepts, with `DEPTH_ZERO_SELF_SIGNED_CERT`.
+
+Scope: `connectPostgres`. Honor the four, or refuse them at the start with a message that names
+`sslmode` and `DATABASE_CA_CERT`.
+
+Done when a test shows that none of the four makes the log wrong or drops `DATABASE_CA_CERT`.
+
+### K-233: A GitHub sign-in just before a deletion leaves WebChat authorized on GitHub
+
+Status: Idea. Found on 2026-12-25 while fixing K-196 (#795), on a local server with a stand-in for
+GitHub.
+
+Why: `DELETE /api/auth/account` reads the GitHub token, then deletes the account, then asks GitHub to
+revoke that token. A sign-in that commits between the first two steps saves a token the route never
+read. The deletion removes it from the database and GitHub is not asked, so WebChat stays in the
+person's list of authorized apps. With the sign-in held open until the deletion waited for it:
+
+```
+{"codes":[303,204],"rows":[],"revoked":0}
+```
+
+The sign-in and the deletion both succeed, no row stays, and the stand-in got no request to revoke.
+K-196 covers only the other order, where the sign-in is refused.
+
+Scope: the route revokes the token the deletion removed, not one it read before.
+
+Done when a test shows that GitHub is asked to revoke the grant in this order too.
+
 ## Open questions
 
 ### Q-2: One community per deployment?
@@ -716,8 +701,7 @@ where this app takes 0.47 s, and 1.32 s after one in turns with other apps, wher
 the agent's own Node it would hold about 117 MB against the old app's 173 MB. Only the size is far
 under half. The page also needs work there. WebKit keeps the keys a page stores under a master key
 from the Keychain, and in a rebuilt shell the page's unlock hung there until the shell handed WebKit
-a key of its own. A service worker's registration has no `pushManager`, which the page calls when a
-session has ended.
+a key of its own.
 
 Also measured on 2026-12-11, with no agent, where the app held 146 MB: with Chromium's
 `--in-process-gpu` it held 134 MB, and with its network service inside the main process

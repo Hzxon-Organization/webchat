@@ -102,7 +102,8 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - Everyone on a deployment sees every member's name and online status; sign-up needs `INVITE_CODE` (D-002).
 - `/api/pairings` needs no sign-in, so it holds only public keys, proofs and what the code seals; approving needs the owner's session (D-093).
 - Deleting an account deletes the agents it owns, in the same transaction (D-093).
-- A write that puts an account in a chat or team, or gives it an agent or a GitHub token, calls `lockLiveUsers` before it locks a project or chat. `removeAccount` locks in the same order, so neither misses the other and they never deadlock. Lock a person's or an agent's row `FOR NO KEY UPDATE`, since `FOR UPDATE` blocks the foreign key check of a message they are sending (D-088).
+- A write that puts an account in a chat or team, or keeps a row of its own, such as a push address or a GitHub event, calls `lockLiveUsers` before it locks a project or chat. `removeAccount` locks in the same order, so neither misses the other and they never deadlock. Lock a person's or an agent's row `FOR NO KEY UPDATE`, since `FOR UPDATE` blocks the foreign key check of a message they are sending (D-088).
+- A check-in updates the person's row and adds their repositories in one statement that skips `deleted_at`. `lockLiveUsers` before that update would deadlock two check-ins of one account, since its lock is shared (D-088).
 - A sign-in can add a session after its account is deleted, so whatever reads a session skips `deleted_at` (D-088).
 - A check-in names repositories, never a path; the sync fingerprint covers them (D-094).
 - A new chat takes the id its first key names, usable once and only by the person it was reserved for; a channel's id must be above #general's (D-111).
