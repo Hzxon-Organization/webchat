@@ -4233,3 +4233,16 @@ tell WebChat's runs from the rest, and so limit them on their own; a program Cla
 inherits the name; and the docs give the variable only for the Agent SDK, so `claude -p` may stop
 reading it, which no test here would notice.
 Instead of: `CLAUDE_CODE_ENTRYPOINT`, which also reaches the User-Agent but is in none of the docs.
+
+### D-289: The desktop app keeps the computer awake while the agent works
+
+Status: Accepted 2026-12-25.
+
+The agent pushes `busy` over the socket (`Room.busy`) while active work runs, excluding turns or
+card runs waiting on the owner for a permission, question or folder clone; the updater's `busy`
+method stays unchanged. While busy and enabled (on by default, stored in `userData` and toggled in
+Settings through the bridge), the desktop app holds `powerSaveBlocker` (`prevent-app-suspension`),
+releasing when work ends, the socket closes or the app quits. Why: sleep pauses a turn, while
+waiting on the owner can last days. Cost: closing a laptop lid can still sleep the machine, and an
+agent without the desktop app holds no blocker. Instead of: polling `busy` from the app, which
+D-168 forbids for a `page`, or `prevent-display-sleep`.

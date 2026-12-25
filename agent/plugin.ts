@@ -95,6 +95,7 @@ export class Plugin {
   private readonly contexts = new Map<string, { key: string; context: { dirs: { files?: string; team?: string }; note: string } }>();
   private spaces = new Map<string, { dir: string; repo?: string; name?: string; also?: string[] }>();
   private readonly waiting = new Map<string, Set<{ resolve: () => void; reject: (error: Error) => void }>>();
+  private readonly waitingFolders = new Set<string>();
   private readonly cloning = new Set<string>();
   private watched: Watched[] = [];
   private merged: Merged[] = [];
@@ -187,15 +188,17 @@ export class Plugin {
     if (fresh && paired!.picked) this.setup.choice.linked = paired!.picked;
     else if (!this.setup.choice.linked) this.setup.choice.linked = this.harnesses.filter((h) => h.path && !this.setup.choice.off?.includes(h.name)).map((h) => h.name);
     await this.saveSetup();
-    this.runs = new Runs(client, (job) => this.run(job), (run) => this.cardRefusal(run), (taken, why) => this.abandon(taken, why));
-    this.conversations = new Conversations(client, this.file('conversations.json'), (job) => this.converse(job), (conversation) => this.endSession(conversation.session), (scratch) => this.bench.drop(scratch), async (owner) => !!(await this.talker(!owner)), () => !!this.setup.choice.groupOwn);
-    this.permits = new Permits(client, (message) => this.ownersOwn(message));
+    const onBusy = () => this.syncBusy();
+    this.runs = new Runs(client, (job) => this.run(job), (run) => this.cardRefusal(run), (taken, why) => this.abandon(taken, why), onBusy);
+    this.conversations = new Conversations(client, this.file('conversations.json'), (job) => this.converse(job), (conversation) => this.endSession(conversation.session), (scratch) => this.bench.drop(scratch), async (owner) => !!(await this.talker(!owner)), () => !!this.setup.choice.groupOwn, onBusy);
+    this.permits = new Permits(client, (message) => this.ownersOwn(message), onBusy);
     this.bots = new Bots(
       client,
       this.file('bots.json'),
       (job) => this.talkTurn({ ...job, bot: true }),
       () => this.ownerChat(),
       (message, sentAt) => this.fromOwner(message, sentAt),
+      onBusy,
     );
     this.recovering = true;
     await this.conversations.load();
@@ -334,19 +337,30 @@ export class Plugin {
     return blocked;
   }
 
-  private async folderFor(repo: string, signal: AbortSignal, offer: () => Promise<unknown>) {
+  private async folderFor(repo: string, signal: AbortSignal, offer: () => Promise<unknown>, waitKey?: string) {
     if (!this.folderOf(repo)) {
       await offer();
       const key = repo.toLowerCase();
       const stop = AbortSignal.any([signal, AbortSignal.timeout(CLONE_WAIT_MS)]);
-      await new Promise<void>((resolve, reject) => {
-        const waiters = this.waiting.get(key) ?? new Set();
-        const done = () => (waiters.delete(waiter), stop.removeEventListener('abort', aborted));
-        const waiter = { resolve: () => (done(), resolve()), reject: (error: Error) => (done(), reject(error)) };
-        const aborted = () => waiter.reject(new Error(signal.aborted ? CANCELLED : `Nobody had me clone ${repo} within 30 minutes.`));
-        this.waiting.set(key, waiters.add(waiter));
-        stop.aborted ? aborted() : stop.addEventListener('abort', aborted, { once: true });
-      });
+      if (waitKey) {
+        this.waitingFolders.add(waitKey);
+        this.syncBusy();
+      }
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const waiters = this.waiting.get(key) ?? new Set();
+          const done = () => (waiters.delete(waiter), stop.removeEventListener('abort', aborted));
+          const waiter = { resolve: () => (done(), resolve()), reject: (error: Error) => (done(), reject(error)) };
+          const aborted = () => waiter.reject(new Error(signal.aborted ? CANCELLED : `Nobody had me clone ${repo} within 30 minutes.`));
+          this.waiting.set(key, waiters.add(waiter));
+          stop.aborted ? aborted() : stop.addEventListener('abort', aborted, { once: true });
+        });
+      } finally {
+        if (waitKey) {
+          this.waitingFolders.delete(waitKey);
+          this.syncBusy();
+        }
+      }
     }
     const folder = this.folderOf(repo)!;
     const refused = this.folderRefusal(folder);
@@ -397,6 +411,7 @@ export class Plugin {
       for await (const message of this.client!.watch(this.stop.signal, every)) this.handle(message);
     } finally {
       timers.forEach(clearInterval);
+      this.options.pages?.busy(false);
     }
   }
 
@@ -410,6 +425,17 @@ export class Plugin {
 
   private busy() {
     return [...this.runs!.running.map((r) => r.card), ...(this.conversations!.busy ? ['your question'] : []), ...(this.bots!.busy ? ['your bots'] : [])];
+  }
+
+  private workingNow() {
+    if (!this.runs || !this.conversations || !this.bots || !this.permits) return false;
+    if (this.bots.busy || this.conversations.isTalking) return true;
+    const waiting = (key: string) => this.permits!.waiting(key) || this.waitingFolders.has(key);
+    return this.runs.active.some((id) => !waiting(`run:${id}`)) || this.conversations.activeRoots.some((root) => !waiting(`chat:${root}`));
+  }
+
+  private syncBusy() {
+    this.options.pages?.busy(this.workingNow());
   }
 
   private drowse() {
@@ -838,7 +864,7 @@ export class Plugin {
   private async run({ request, taken, card, cards, decisions, signal }: Parameters<Runner>[0]): Promise<RunResult> {
     const text = noCopy(request.repo!);
     const harness = await this.harnessFor(request.harness);
-    const folder = await this.folderFor(request.repo!, signal, () => this.runs!.report(taken, { kind: 'nocopy', note: text }, text));
+    const folder = await this.folderFor(request.repo!, signal, () => this.runs!.report(taken, { kind: 'nocopy', note: text }, text), `run:${taken.message}`);
     const base = await this.fetchBase(folder);
     const { branch, worktree } = await this.bench.prepare({ dir: folder.dir, slug: slugOf(`${request.card}-${request.title}`), taken: await this.keep.branches(folder.repo), tip: base.tip });
     const place: Place = { branch, worktree, base: base.ref, tip: base.tip };
@@ -1114,7 +1140,7 @@ export class Plugin {
     if (workspace && !space) throw new Error('That folder is no longer connected on this machine. Add it again under Add folder.');
     if (space && !own) throw new Error('A project runs only in your own setup.');
     const also = [...(space ? this.alsoOf(space).map((id) => this.spaces.get(id)!.dir) : []), ...(conversation.attachments ? [conversation.attachments] : [])];
-    const checkout = !space && repo ? await this.folderFor(repo, signal, () => this.client!.send(conversation.chat, { text: noCopy(repo), prompt: { kind: 'nocopy', to: conversation.root } })) : undefined;
+    const checkout = !space && repo ? await this.folderFor(repo, signal, () => this.client!.send(conversation.chat, { text: noCopy(repo), prompt: { kind: 'nocopy', to: conversation.root } }), `chat:${conversation.root}`) : undefined;
     const folder = space ?? checkout;
     const listing = folder?.repo ? openPulls(folder.repo, own ? 'number,title,headRefName,body,files' : undefined) : undefined;
     const fetching = checkout ? this.fetchBase(checkout).catch(() => undefined) : undefined;
