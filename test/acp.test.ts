@@ -289,45 +289,6 @@ describe('the ACP adapter', () => {
     assert.deepEqual(await log(), [{ start: {} }, { prompt: 'What does it do?' }]);
   });
 
-  // K189-MEASURE: temporary, removed before review.
-  test('K-189 measurement: the real reader polls the real stand-in', { timeout: 200_000 }, async () => {
-    process.env.FAKE_ACP_HANG = '1';
-    let [reads, broken] = [0, 0];
-    const errors = new Set<string>();
-    for (let i = 0; i < 300; i++) {
-      await fs.rm(logFile, { force: true });
-      const stop = new AbortController();
-      const running = adapter().turn(turn({ signal: stop.signal }));
-      running.catch(() => undefined);
-      for (let seen = false; !seen; reads++) {
-        try {
-          seen = (await logged('prompt')).length > 0;
-        } catch (error) {
-          broken++;
-          errors.add(String(error));
-        }
-      }
-      stop.abort();
-      await assert.rejects(running, /the owner cancelled the run\./);
-    }
-    console.log(`K189 ${process.platform} reader: ${broken} of ${reads} reads threw in 300 turns`, [...errors].slice(0, 5));
-    assert.equal(broken, 0);
-  });
-  test('K-189 measurement: where a line is cut', { timeout: 60_000 }, async () => {
-    const { spawn } = await import('node:child_process');
-    const writer = spawn(process.execPath, ['-e', `const fs = require('fs'); const line = JSON.stringify({ in: 'x'.repeat(690) }) + '\\n'; for (let i = 0; i < 40000; i++) { if (i % 200 === 0) fs.rmSync(process.argv[1], { force: true }); fs.appendFileSync(process.argv[1], line); }`, logFile]);
-    let [reads, cut, atPage] = [0, 0, 0];
-    while (writer.exitCode === null) {
-      const text = await fs.readFile(logFile, 'utf8').catch(() => '');
-      reads++;
-      if (!text || text.endsWith('\n')) continue;
-      cut++;
-      if (text.length % 4096 === 0) atPage++;
-    }
-    console.log(`K189 ${process.platform} raw: ${cut} of ${reads} reads ended inside a line, ${atPage} of them at a multiple of 4096 bytes`);
-  });
-  // K189-MEASURE end
-
   test("the session's details read the agent's plan, finished diffs, model, context and commands (R-072)", () => {
     const steps = (update: Parameters<typeof acpSteps>[0]) => acpSteps(update, '/w', new Map()).map(({ at: _, ...s }) => s);
     assert.deepEqual(steps({ sessionUpdate: 'plan', entries: [{ content: 'Read', status: 'completed' }, { content: 'Fix', status: 'in_progress' }, { content: 'Test', status: 'pending' }] }), [{ kind: 'plan', title: 'Plan', detail: '[x] Read\n[~] Fix\n[ ] Test' }]);
