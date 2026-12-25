@@ -39,6 +39,7 @@ docs/decisions.md that explains it.
 - Do not query a team's review request without `read:org`; GitHub refuses the whole poll (D-050).
 - `hiddenOrganizations` reads GitHub's FORBIDDEN error text, so a reworded message breaks the banner (D-060).
 - A merge from a pull request's details uses the clicker's own token and adds no gate of its own: GitHub's rules decide. The agent merges or marks ready only when its owner's words ask, with their own `gh` (D-202, D-257).
+- The merge box says how the checks stand from `rollup`, GitHub's word on all of them, never from `checks`, which holds the first 50. `UNSTABLE` also stands beside required checks that passed, so no line says that GitHub requires none (K-159).
 - A merge, a Merge when ready and a Land send the head the page showed. GitHub checks it for Merge when ready only at the click, and keeps that on when someone with write access pushes later (D-202, D-238).
 - A review from a pull request's details uses the viewer's own token, compares the head commit with GitHub's first, and has its own rate limit (D-202).
 - Land merges only the front of its line, with the presser's token, and only the commit they saw or the line's own merge of the base into it, known by its first parent. A base with GitHub's merge queue gets no Land. A pull request leaves the line with a `left_line` event that says why; a request that failed in transit (`retry`) keeps its place (D-238).

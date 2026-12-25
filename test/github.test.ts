@@ -240,6 +240,7 @@ async function startFakeGithub() {
           if (!pull) return json(200, { data: { repository: { pullRequest: null } } });
           const head = oidOf(pull.changes);
           const fails = pull.changes.includes('a') && pull.changes.includes('b');
+          const rollup = pull.checks === 'pending' ? 'PENDING' : fails ? 'FAILURE' : 'SUCCESS';
           const check = { __typename: 'CheckRun', name: 'test', status: pull.checks === 'pending' ? 'IN_PROGRESS' : 'COMPLETED', conclusion: pull.checks === 'pending' ? null : fails ? 'FAILURE' : 'SUCCESS', detailsUrl: null };
           return json(200, {
             data: {
@@ -247,10 +248,10 @@ async function startFakeGithub() {
                 pullRequest: {
                   ...{ id: pull.id, number: body.variables.number, title: `Change ${body.variables.number}`, url: `https://github.com/acme/site/pull/${body.variables.number}`, state: pull.state },
                   ...{ isDraft: false, body: '', createdAt: '2026-12-13T10:00:00Z', baseRefName: 'main', headRefName: `change-${body.variables.number}`, headRefOid: head, isCrossRepository: pull.fork ?? false, additions: 1, deletions: 0 },
-                  ...{ mergeable: 'MERGEABLE', reviewDecision: null, mergeStateStatus: 'CLEAN', isMergeQueueEnabled: false, autoMergeRequest: null, author: { login: 'octo' } },
+                  ...{ mergeable: 'MERGEABLE', reviewDecision: null, mergeStateStatus: rollup === 'SUCCESS' ? 'CLEAN' : 'UNSTABLE', isMergeQueueEnabled: false, autoMergeRequest: null, author: { login: 'octo' } },
                   baseRef: { compare: { behindBy: state.site.main.filter((c) => !pull.changes.includes(c)).length, headTarget: { oid: head } } },
                   repository: { nameWithOwner: 'acme/site', squashMergeAllowed: true, mergeCommitAllowed: false, rebaseMergeAllowed: false, autoMergeAllowed: false },
-                  commits: { nodes: [{ commit: { statusCheckRollup: pull.checks === 'none' ? null : { contexts: { nodes: [check] } } } }] },
+                  commits: { nodes: [{ commit: { statusCheckRollup: pull.checks === 'none' ? null : { ...(query.includes('statusCheckRollup { state') && { state: rollup }), contexts: { nodes: [check] } } } }] },
                   ...{ latestReviews: { nodes: [] }, reviewRequests: { nodes: [] }, comments: { totalCount: 0, nodes: [] }, files: { totalCount: 0, nodes: [] } },
                 },
               },
@@ -1148,6 +1149,20 @@ describe('GitHub connector', () => {
       'reviews have their own rate limit, separate from merges',
     );
     await instance.sql.query('DELETE FROM webchat.rate_limits WHERE key LIKE $1', [`github-review:%`]);
+  });
+
+  test('details say how every check stands beside whether GitHub would merge (K-159)', async () => {
+    const { pulls } = github.state.site;
+    const details = async (changes: string[], checks: 'pending' | 'done' | 'none') => {
+      pulls.set(30, { id: 'PR_30', changes, checks, state: 'OPEN' });
+      const { data } = await request<PullDetailsDTO>('GET', '/github/pulls/acme/site/30');
+      return [data.mergeable, data.rollup];
+    };
+    assert.deepEqual(await details(['base', 'a', 'b'], 'done'), [true, 'failure']);
+    assert.deepEqual(await details(['base', 'a'], 'pending'), [true, 'pending']);
+    assert.deepEqual(await details(['base', 'a'], 'done'), [true, 'success']);
+    assert.deepEqual(await details(['base', 'a'], 'none'), [true, null]);
+    pulls.delete(30);
   });
 
   test('pull requests sent to Land merge one at a time, each tested on the newest main (R-112)', async () => {
