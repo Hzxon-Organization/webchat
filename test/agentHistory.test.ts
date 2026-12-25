@@ -477,6 +477,27 @@ describe("The device's copy of the chat list, in client/src/chat/core.ts (D-273)
     }
   });
 
+  test('a session that ended while a check-in of the page before still runs leads there too', async (t) => {
+    const { opened, open } = gate();
+    const answer = globalThis.fetch;
+    let asked = false;
+    t.mock.method(globalThis, 'fetch', async (...[input, init]: Parameters<typeof fetch>) => {
+      if (input === '/api/sync') {
+        asked = true;
+        await opened;
+      }
+      return answer(input, init);
+    });
+    void syncNow();
+    await until(() => asked);
+    answerStart = () => new Response(null, { status: 204 });
+    let form = false;
+    assert.deepEqual(await startChat(() => (form = true)), { status: 'ready' });
+    await new Promise((resolve) => setImmediate(resolve));
+    open();
+    await until(() => form);
+  });
+
   test('it is sealed as the server sent it, belongs to one account, and no write brings it back after the sign-out', async () => {
     changes = withNew(100);
     await openTab();
