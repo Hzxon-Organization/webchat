@@ -4469,3 +4469,18 @@ place. The desktop job starts the AppImage itself, on a system without `libfuse2
 Cost: an app of the old kind downloads 108 MB for its first update to the new one, where updates
 take 0.5 MB. Like the old kind, it needs `fusermount` and `/dev/fuse`.
 Instead of: xz on the old runtime, 99 MB, whose window shows after 36 s.
+
+### D-340: The list of chats draws six pairs of font size and weight
+
+Status: Accepted 2026-12-26 in #831, for K-156. It adds to D-083 and D-249.
+
+The title, a name, an unread name, previews with times, 12 px in 600 for initials and counts, and
+10 px in 600 for the places and URGENT. An unread time stands out by its color. An avatar's letters
+take a whole pixel size, in `rem`, so they share these pairs at every interface size.
+Why: Chromium on a Mac holds about 1 MB for each size and weight of the system font it has drawn.
+With 6 pairs, not 12, the page holds 46 MB, not 52 MB, in Chrome 159, and 48 MB, not 53 MB, in the
+desktop app. WebKit holds 0.2 MB a pair, so Safari gains nothing. Cost: times are 1 px larger and
+never bold, and on every screen an avatar's letters are a step lighter and move by up to half a
+pixel. A touch phone's open search is a seventh pair: Safari zooms into a field under 16 px.
+Instead of: Helvetica Neue on a Mac, which saves about 11 MB with every pair kept, but changes every
+letter.

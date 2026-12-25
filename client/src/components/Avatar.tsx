@@ -20,7 +20,7 @@ export function Avatar({ name, seed, size = 44, online, square }: AvatarProps) {
   return (
     <span
       className={`avatar tone-${seed % 4} ${square ? 'avatar-square' : ''}`}
-      style={{ width: size, height: size, fontSize: size * 0.34 }}
+      style={{ width: size, height: size, fontSize: `${Math.round(size * 0.34) / 16}rem` }}
     >
       {initials(name)}
       {online && <span className="avatar-online" role="img" aria-label="online" />}

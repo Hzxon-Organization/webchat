@@ -157,24 +157,6 @@ what a settings file that does not parse means for the sandbox check: write it a
 
 Done when an agent whose `claude.json` is empty or cut short starts, and a test shows it.
 
-### K-156: Each size and weight of the system font holds 1 MB in the desktop app's page
-
-Status: Idea. Measured on 2026-12-11 in the desktop app on macOS (#568). Not checked in Chrome,
-in Safari, or on Windows and Linux.
-
-Why: the page's font is `system-ui`, on a Mac the variable font San Francisco. For each size and
-weight of it that the page has drawn, Chromium holds two blocks of 448 KB and 320 KB, about 1.1 MB
-of the process. The list of chats alone draws 11 such pairs. Its process holds 46 MB, 35 MB with
-one size and weight for everything, 37 MB with four weights in one size and 42 MB with eight sizes
-in one weight. Helvetica Neue in the same sizes and weights holds 37 MB. `font-optical-sizing: none`
-changes nothing, and `-apple-system` and `SF Pro Text` only fall back to another font in Chromium.
-
-Scope: the owner's call, since it changes how the app looks. Either fewer pairs, where 10 px in 500
-and 600 and 12 px in 600 beside 12.24 px in 700 are near ones, or a named font on a Mac. Measure in
-Chrome and Safari first: the page is the same in a browser.
-
-Done when the list of chats draws at most 6 pairs, or the owner decides the type stays.
-
 ### K-161: A busy bot makes its agent's chat long, and the page loads all of it
 
 Status: Idea. Found on 2026-12-23 while building the Bots page (#670). Not measured.
