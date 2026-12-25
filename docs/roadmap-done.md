@@ -196,6 +196,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-269: Code in a language that WebChat does not know, or from a file whose ending it does not know, always shows plain. A return from GitHub shows a notice only for a result that WebChat knows | #813 |
 | K-271: The agent saves its account file whole. Each save goes to a second file, which only its owner can read, and that file then takes the place of the last one (D-085) | #815 |
 | K-279: Only a sign-up or the right password at sign-in marks a browser as one that signed in to an account before. A sign-out leaves the mark as it is (D-306) | #820 |
+| K-289: An urgent alert that waits for an offline device is replaced only by that device's own next ring: each push subscription has its own `Topic` (D-079) | #824 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |

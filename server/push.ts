@@ -66,7 +66,7 @@ export async function createPush(db: Db, config: Config, bark: Bark) {
               // "high" asks the push service to wake the device now instead of batching for battery.
               urgency: 'high',
               // For an offline device the push service keeps only the newest push with this topic.
-              topic: payload.urgent ? collapseIdFor(payload.tag) : undefined,
+              topic: payload.urgent ? collapseIdFor(payload.tag + subscription.p256dh) : undefined,
             },
           );
         } catch (error) {
