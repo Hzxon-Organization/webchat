@@ -696,21 +696,6 @@ and in Firefox, with two accounts.
 
 Done when all three work there, and a check-in after a minute of rest is timed against main.
 
-### K-199: The id check lets a new entry reuse an id of the done table
-
-Status: Idea. Found on 2026-12-25: K-172 was both the done row of #721 and an open entry from #719,
-which landed 24 minutes later. That entry is now K-198.
-
-Why: the id step of the `checks` job in `.github/workflows/ci.yml` reads the headings of
-`docs/roadmap.md` and `docs/decisions.md`. A finished item is a row of `docs/roadmap-done.md`
-(D-237), which the step never reads. So a pull request that adds an entry passes with an id that a
-row already holds, and a rule, a decision or a test that cites the id then means two things.
-
-Scope: that step. It also fails when a heading of `docs/roadmap.md` and a row of
-`docs/roadmap-done.md` share an id, or when two rows do.
-
-Done when a run of the step fails for an id that is both an entry and a row, and passes on main.
-
 ### K-200: A chat with no key, or an old one, still gets a key for whoever the server lists
 
 Status: Idea. Found on 2026-12-25 while fixing K-173 (#759), and seen in a test of the page's code.
