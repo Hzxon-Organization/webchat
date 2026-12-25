@@ -30,12 +30,12 @@ export function connectPostgres({ connectionString, caCert }: PostgresOptions): 
   url.searchParams.delete('sslmode');
   url.searchParams.delete('ssl');
   // node-postgres connects to a `host` in the query instead of the one before it.
-  const { host, port } = new pg.Client({ connectionString: url.toString() });
+  const { host } = new pg.Client({ connectionString: url.toString() });
   const local = host.startsWith('/') || ['localhost', '127.0.0.1', '::1'].includes(host);
   const plain = local ? !['require', 'verify-ca', 'verify-full'].includes(sslmode) : sslmode === 'disable';
   const verified = !plain && (sslmode.startsWith('verify-') || Boolean(caCert));
   if (!local && !verified) {
-    console.warn(`The connection to Postgres at ${host}:${port} is not verified, so someone in between could read and change the data. Set sslmode=verify-full in DATABASE_URL to check its certificate, and DATABASE_CA_CERT when no public CA signed it.`);
+    console.warn('The connection to Postgres is not verified, so someone in between could read and change the data. Set sslmode=verify-full in DATABASE_URL to check its certificate, and DATABASE_CA_CERT when no public CA signed it.');
   }
   const pool = new pg.Pool({
     connectionString: url.toString(),
