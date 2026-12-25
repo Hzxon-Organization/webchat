@@ -170,7 +170,7 @@ query Pull($owner: String!, $name: String!, $number: Int!, $ref: String!) {
       autoMergeRequest { enabledBy { login } }
       repository { nameWithOwner squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed autoMergeAllowed }
       author { login }
-      commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: ${DETAIL_ITEMS}) { nodes {
+      commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: ${DETAIL_ITEMS}) { nodes {
         __typename
         ... on CheckRun { name status conclusion detailsUrl }
         ... on StatusContext { context state targetUrl }
@@ -203,7 +203,7 @@ interface PullDetailsResult {
           createdAt: string;
           baseRefName: string;
           headRefName: string;
-          commits: { nodes: Array<{ commit: { statusCheckRollup: { contexts: { nodes: Array<CheckNode | null> | null } } | null } } | null> | null };
+          commits: { nodes: Array<{ commit: { statusCheckRollup: { state: string; contexts: { nodes: Array<CheckNode | null> | null } } | null } } | null> | null };
           latestReviews: { nodes: Array<{ state: string; author: { login: string } | null } | null> | null } | null;
           comments: { totalCount: number; nodes: Array<{ author: { login: string } | null; body: string; createdAt: string; url: string } | null> | null };
           files: { totalCount: number; nodes: Array<{ path: string; additions: number; deletions: number } | null> | null } | null;
@@ -797,7 +797,7 @@ export function createGithub(db: Db, push: Push, config: Config) {
       const { data } = await graphql<PullDetailsResult>(token, PULL_QUERY, { owner, name, number, ref: `refs/pull/${number}/head` });
       const pull = data.repository?.pullRequest;
       if (!pull) throw new GithubError('GitHub has no such pull request, or this account cannot see it.');
-      const contexts = pull.commits.nodes?.[0]?.commit.statusCheckRollup?.contexts.nodes ?? [];
+      const rollup = pull.commits.nodes?.[0]?.commit.statusCheckRollup;
       const allowed = { squash: pull.repository.squashMergeAllowed, merge: pull.repository.mergeCommitAllowed, rebase: pull.repository.rebaseMergeAllowed };
       const compare = pull.baseRef?.compare;
       return {
@@ -817,7 +817,8 @@ export function createGithub(db: Db, push: Push, config: Config) {
         deletions: pull.deletions,
         conflicts: pull.mergeable === 'CONFLICTING',
         review: pull.reviewDecision ? REVIEW[pull.reviewDecision] : null,
-        checks: contexts.flatMap((node) => (node ? [checkOf(node)] : [])),
+        checks: (rollup?.contexts.nodes ?? []).flatMap((node) => (node ? [checkOf(node)] : [])),
+        rollup: checksOf(rollup?.state),
         reviews: (pull.latestReviews?.nodes ?? []).flatMap((review) =>
           review?.author && VERDICTS[review.state] ? [{ login: review.author.login, state: VERDICTS[review.state]! }] : [],
         ),
