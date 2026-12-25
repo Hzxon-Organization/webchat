@@ -3906,17 +3906,19 @@ count as unread and fill the channel.
 
 ### D-265: A bot is a persona the owner's agent runs, and it only talks
 
-Status: Accepted 2026-12-23 in #670. An exception to D-169's `GROUPS.on`.
+Status: Accepted 2026-12-23 in #670. An exception to D-169's `GROUPS.on`. Changed in #747: each bot names a harness, model and effort, and a personal bot may run on a non-`talk` harness.
 
-A bot has a name, a job, a tone and a persona, and lives in the agent on its owner's computer, up to
-`LIMITS.bots` per agent. Each turn is talk-only (D-169), so bots need Claude Code. It gets its
-owner's chat with it, the last page of its channels and its team's board, fenced. Its answer is a
-reply, posts and a talk to start, and the agent sends a post or a word to a teammate's bot only
-after the owner's signed yes, unless the bot is `free`. It wakes when its owner writes, on `@Name`
-in its channels, at a set time each day, or on any message there when `watch` is on. Everything
-travels as the sealed `bot` field, so the server needed no change. Why: the server cannot read what
-a bot must read, and a turn with tools would obey what teammates wrote (D-165). Cost: bots stop
-while the computer sleeps, and cannot change files, cards or docs. Instead of: bots on the server.
+A bot has a name, a job, a tone, a persona and optional `harness`, `model` and `effort`, and lives
+in the agent on its owner's computer, up to `LIMITS.bots` per agent. Any team bot or teammate turn
+stays talk-only (D-169), forwarding `model` and `effort`; an owner-only bot without a team may use
+any linked harness, running non-`talk` harnesses with `own: true`, `mode: 'plan'` and no permit in
+an empty scratch folder. Team bots and non-`talk` bots stay isolated in `peers()` so teammate text
+never reaches a harness with tools. It gets its owner's chat with it, the last page of its channels
+and its team's board, fenced. Its answer is a reply, posts and a talk to start; posts and talks to
+a teammate's bot wait for the owner's signed yes unless `free`. Everything travels in the sealed
+`bot` field. Why: the server cannot read what a bot reads, and a team turn with tools would obey
+teammates (D-165). Cost: bots stop while the computer sleeps, and a non-`talk` harness still loads
+its own read-only setup. Instead of: bots on the server, or limiting personal bots to Claude Code.
 
 ### D-266: Bots of two teammates talk through quiet messages in the team's channel
 
