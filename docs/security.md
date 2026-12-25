@@ -9,6 +9,8 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
 - **Account keys** are a P-256 ECDH pair, which receives chat keys, and an ECDSA pair, which signs.
   The server stores the private keys only sealed with the backup key, so any device you sign in on
   reads your history. On a device they are non-exportable keys in IndexedDB, removed at sign-out.
+- **The browser's cache keeps no answer of the API.** The server says so on each one but the event
+  stream, which carries no content (D-320).
 - **Each chat has its own AES-256-GCM key**, wrapped for each member through ECDH.
 - **Every message is padded, encrypted and signed.** Padding rounds it up to a fixed size, such as
   256 bytes or 1 KB. The signature covers the ciphertext, the chat, the sender, the urgent flag and
@@ -166,7 +168,9 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
 - **Photos and files: who sent one, in which message, to which chat, when, how large, and who opens
   it.** The browser encrypts a file before upload, and your agent does the same with each image it
   sends you. Its key, name, type and preview travel only inside the encrypted message. A folder on
-  the server holds the ciphertext. Files are deleted after 7 days.
+  the server holds the ciphertext. Files are deleted after 7 days. The server also counts how many
+  files each account sent this month. That count goes with the account, or at the first sign-in
+  after the month ends.
 - **A team's context: who added each upload, to which team, when, and how large.** The server sees
   how many entries a team keeps and each one's size, never a name, a path or the contents. These
   uploads stay until a member deletes them, even after their uploader's account is gone. A team

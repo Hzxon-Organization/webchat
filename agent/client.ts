@@ -52,6 +52,7 @@ import {
   type UserDTO,
 } from '../shared/types.ts';
 import { Api, ApiError, send } from './api.ts';
+import { writeState } from './pluginFiles.ts';
 import { REQUEST_TTL_MS } from './runs.ts';
 
 export interface AccountFile {
@@ -221,6 +222,10 @@ export class AgentClient {
   }
 
   async copyTo(filePath: string) {
+    // A rename replaces even a file that this process cannot open.
+    await fs.open(filePath, 'r+').then((file) => file.close(), (error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') throw error;
+    });
     const { cursor } = await this.request<BootstrapDTO>('GET', '/bootstrap');
     const copy = new AgentClient({ ...this.file, cursor, running: undefined, handled: undefined }, filePath, this.identity);
     await copy.save();
@@ -248,7 +253,8 @@ export class AgentClient {
       .then(async () => {
         this.file.cookie = this.api.cookie;
         await fs.mkdir(path.dirname(this.filePath), { recursive: true, mode: 0o700 });
-        await fs.writeFile(this.filePath, JSON.stringify(this.file, null, 2) + '\n', { flag, mode: 0o600 });
+        const text = JSON.stringify(this.file, null, 2) + '\n';
+        await (flag ? fs.writeFile(this.filePath, text, { flag, mode: 0o600 }) : writeState(this.filePath, text));
       });
     return this.written;
   }

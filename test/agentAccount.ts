@@ -265,6 +265,50 @@ export default function accountTests(w: World) {
     assert.deepEqual((JSON.parse(await fs.readFile(file, 'utf8')) as AccountFile).chats, chats);
   });
 
+  test('a save of the account file that stops partway leaves the last one whole, and only its owner can read either (K-271)', async (t) => {
+    const { agent } = await ownerWithAgent('xander');
+    await agent.sync();
+    const file = path.join(w.home, 'xander-agent.json');
+    const last = await fs.readFile(file, 'utf8');
+    const { writeFile } = fs;
+    const modes: number[] = [];
+    const stopped = t.mock.method(fs, 'writeFile', async (to: string, text: string, options: object) => {
+      await writeFile(to, text.slice(0, text.length / 2), options);
+      modes.push((await fs.stat(to)).mode & 0o777);
+      throw new Error('Stopped.');
+    });
+    await assert.rejects(agent.saveRunning([]), /Stopped/);
+    stopped.mock.restore();
+    assert.deepEqual([await fs.readFile(file, 'utf8'), modes], [last, [0o600]]);
+    const restarted = await AgentClient.load(file);
+    await Promise.all([1, 2, 3].flatMap((message) => [agent, restarted].map((client) => client.saveRunning([{ message, conversation: 1, card: 'K-1' }]))));
+    const saved = JSON.parse(await fs.readFile(file, 'utf8')) as AccountFile;
+    assert.deepEqual([saved.running?.[0]?.message, saved.pins, (await fs.stat(file)).mode & 0o777], [3, (JSON.parse(last) as AccountFile).pins, 0o600]);
+  });
+
+  test('a copy of the account never replaces a file the agent cannot open (K-271)', async () => {
+    const file = path.join(w.home, 'copy', 'account.json');
+    await w.bot.copyTo(file);
+    const last = await fs.readFile(file, 'utf8');
+    await fs.chmod(file, 0);
+    await assert.rejects(w.bot.copyTo(file), { code: 'EACCES' });
+    await fs.chmod(file, 0o600);
+    assert.equal(await fs.readFile(file, 'utf8'), last);
+  });
+
+  test('a save waits while another program has the account file open (K-271)', async (t) => {
+    const file = path.join(w.home, 'busy.json');
+    const copy = await w.bot.copyTo(file);
+    const { rename } = fs;
+    const renamed = t.mock.method(fs, 'rename', async (from: string, to: string) => {
+      if (renamed.mock.callCount() < 2) throw Object.assign(new Error('Busy.'), { code: 'EPERM' });
+      return rename(from, to);
+    });
+    const running = [{ message: 1, conversation: 1, card: 'K-1' }];
+    await copy.saveRunning(running);
+    assert.deepEqual((JSON.parse(await fs.readFile(file, 'utf8')) as AccountFile).running, running);
+  });
+
   const changedOwner = async (name: string) => {
     const { owner, agent } = await ownerWithAgent(name);
     const { id: chat } = await owner.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(owner, [owner.id, agent.id]) });

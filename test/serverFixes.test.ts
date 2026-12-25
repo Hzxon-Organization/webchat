@@ -245,6 +245,7 @@ describe('an account deleted while a request that names it runs (K-142, K-179, K
   let base: string;
   const HEAD = 'a'.repeat(40);
   const revoked: string[] = [];
+  const filesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'webchat-files-'));
 
   // One answer for every address of GitHub's that these requests read.
   const githubAnswer = (code = '') => ({
@@ -277,7 +278,7 @@ describe('an account deleted while a request that names it runs (K-142, K-179, K
     });
     await new Promise<void>((resolve) => github.listen(0, '127.0.0.1', resolve));
     const githubUrl = `http://127.0.0.1:${(github.address() as AddressInfo).port}`;
-    const config = loadConfig({ PGLITE_DIR: ':memory:', INVITE_CODE: 'friends-only', GITHUB_POLL_SECONDS: '0', GITHUB_CLIENT_ID: 'id', GITHUB_CLIENT_SECRET: 'secret', GITHUB_APP_SLUG: 'webchat', GITHUB_APP_CLIENT_ID: 'app', GITHUB_APP_CLIENT_SECRET: 'secret', GITHUB_WEBHOOK_SECRET: 'secret' });
+    const config = loadConfig({ PGLITE_DIR: ':memory:', FILES_DIR: filesDir, INVITE_CODE: 'friends-only', GITHUB_POLL_SECONDS: '0', GITHUB_CLIENT_ID: 'id', GITHUB_CLIENT_SECRET: 'secret', GITHUB_APP_SLUG: 'webchat', GITHUB_APP_CLIENT_ID: 'app', GITHUB_APP_CLIENT_SECRET: 'secret', GITHUB_WEBHOOK_SECRET: 'secret' });
     const barkApnsKey = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).privateKey.export({ type: 'pkcs8', format: 'pem' }) as string;
     app = await createTestApp({ ...config, barkApnsKey, githubOauthUrl: githubUrl, githubApiUrl: githubUrl, logger: { info() {}, warn() {}, error() {} } }, freshDatabase);
     server = http.createServer(app.app);
@@ -290,6 +291,7 @@ describe('an account deleted while a request that names it runs (K-142, K-179, K
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await app.close();
     await new Promise<void>((resolve) => github.close(() => resolve()));
+    fs.rmSync(filesDir, { recursive: true, force: true });
   });
 
   const random = (bytes: number) => crypto.randomBytes(bytes).toString('base64url');
@@ -543,6 +545,16 @@ describe('an account deleted while a request that names it runs (K-142, K-179, K
       done: 204,
       refused: 409,
     },
+    {
+      name: 'the count of an upload',
+      prepare: async (me, other) => {
+        const key = await firstKey(me, other);
+        assert.equal((await call('POST', '/conversations/group', me.cookie, { title: 'Lab', memberIds: [other.id], key })).status, 201);
+        return () => call('POST', `/conversations/${key.conversationId}/files`, other.cookie, { size: 100 });
+      },
+      done: 201,
+      refused: 404,
+    },
   ];
 
   test('an agent is removed while its own message is on the way (K-197)', async (t) => {
@@ -564,7 +576,8 @@ describe('an account deleted while a request that names it runs (K-142, K-179, K
     const tables = ['members', 'project_members', 'conversation_keys', 'github_accounts', 'github_events', 'github_app_grants', 'land_line', 'push_subscriptions', 'agent_repos', 'bark_links', 'bark_devices', 'doc_locks'];
     const rows = await Promise.all(tables.map((table) => app.sql.query(`SELECT 1 FROM webchat.${table} WHERE user_id = $1`, [id])));
     const seen = await app.sql.query('SELECT 1 FROM webchat.users WHERE id = $1 AND deleted_at IS NOT NULL AND (last_active_at IS NOT NULL OR attentive_endpoint IS NOT NULL)', [id]);
-    return [...tables.filter((_, i) => rows[i]!.length > 0), ...(seen.length ? ['users'] : [])];
+    const counts = await app.sql.query('SELECT 1 FROM webchat.meta WHERE key LIKE $1', [`uploads:%:${id}`]);
+    return [...tables.filter((_, i) => rows[i]!.length > 0), ...(seen.length ? ['users'] : []), ...(counts.length ? ['meta'] : [])];
   }
 
   for (const [pauseBefore, name] of [['start', 'that a deletion overtook'], ['commit', 'that commits just before the deletion']] as const) {
@@ -592,6 +605,50 @@ describe('an account deleted while a request that names it runs (K-142, K-179, K
       assert.deepEqual({ answer, deletion, rows: await rowsOf(other) }, { answer: done, deletion: owned ? 409 : 204, rows: owned ?? [] });
     });
   }
+});
+
+describe('how many files each person sent in a month (K-202)', () => {
+  async function counting(t: TestContext) {
+    const sql = await openTestSql();
+    t.after(() => sql.close());
+    const db = await openDb(sql);
+    await db.claimMeta('vapid_keys', 'the push keys');
+    await sql.query("INSERT INTO webchat.users (id, username, display_name, password_hash, created_at) OVERRIDING SYSTEM VALUE VALUES (12, 'ann', 'Ann', '', 0), (112, 'bo', 'Bo', '', 0)");
+    const [{ id: chat }] = (await sql.query<{ id: number }>("INSERT INTO webchat.conversations (type, created_at, updated_at) VALUES ('group', 0, 0) RETURNING id")) as [{ id: number }];
+    const rows = async () => Object.fromEntries((await sql.query<{ key: string; value: string }>('SELECT key, value FROM webchat.meta')).map((row) => [row.key, row.value]));
+    const kept = await rows();
+    t.mock.timers.enable({ apis: ['Date'] });
+    return {
+      db,
+      async upload(at: string, ...people: number[]) {
+        t.mock.timers.setTime(Date.parse(at));
+        for (const person of people) assert.equal(await db.insertFile(crypto.randomUUID(), chat, person, 100), null);
+      },
+      async counts() {
+        const { vapid_keys, schema_version, ...counts } = await rows();
+        assert.deepEqual({ vapid_keys, schema_version }, kept);
+        return counts;
+      },
+    };
+  }
+
+  test('the counts of a month go once it is over in UTC, and those of this month stay', async (t) => {
+    const { db, upload, counts } = await counting(t);
+    await upload('2026-12-31T23:59:59.999Z', 12, 112, 12);
+    await db.purgeExpired();
+    assert.deepEqual(await counts(), { 'uploads:2026-12': '3', 'uploads:2026-12:12': '2', 'uploads:2026-12:112': '1' });
+    await upload('2027-01-01T00:00:00Z', 12);
+    await db.purgeExpired();
+    assert.deepEqual(await counts(), { 'uploads:2027-01': '1', 'uploads:2027-01:12': '1' });
+  });
+
+  test("a deleted account takes its own counts, not another account's or the shared ones", async (t) => {
+    const { db, upload, counts } = await counting(t);
+    await upload('2026-11-30T12:00:00Z', 12);
+    await upload('2026-12-01T12:00:00Z', 12, 112);
+    assert.ok(await db.deleteUser(12));
+    assert.deepEqual(await counts(), { 'uploads:2026-11': '1', 'uploads:2026-12': '2', 'uploads:2026-12:112': '1' });
+  });
 });
 
 describe('the chat key under its lock (K-97)', () => {

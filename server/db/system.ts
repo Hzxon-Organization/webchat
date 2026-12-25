@@ -1,5 +1,5 @@
 import type { Sql } from '../sql.js';
-import { AGENT_REPO_TTL_MS, CONVERSATION_ID_TTL_MS, DELIVERY_TTL_MS, one } from './rows.js';
+import { AGENT_REPO_TTL_MS, CONVERSATION_ID_TTL_MS, DELIVERY_TTL_MS, monthUploads, one } from './rows.js';
 import type { Helpers } from './helpers.js';
 
 export function systemQueries(sql: Sql, _helpers: Helpers) {
@@ -55,6 +55,7 @@ export function systemQueries(sql: Sql, _helpers: Helpers) {
       await sql.query('DELETE FROM webchat.pairings WHERE expires_at <= $1', [now]);
       await sql.query('DELETE FROM webchat.agent_repos WHERE last_seen <= $1', [now - AGENT_REPO_TTL_MS]);
       await sql.query('DELETE FROM webchat.conversation_ids WHERE created_at <= $1', [now - CONVERSATION_ID_TTL_MS]);
+      await sql.query("DELETE FROM webchat.meta WHERE key LIKE 'uploads:%' AND key < $1", [monthUploads()]);
     },
   };
 }

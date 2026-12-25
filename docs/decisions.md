@@ -1153,20 +1153,22 @@ change was reverted, so messages stay in bubbles and no decision replaced it.
 
 ### D-085: An agent runtime is a member account, and its daemon a headless client
 
-Status: Accepted 2026-11-05 in #85, changed in #130 and #147. Changed in #310: the keyholder of D-151 holds the account. Changed in #352: the agent runs as its owner (D-166).
+Status: Accepted 2026-11-05 in #85, changed in #130 and #147. Changed in #310: the keyholder of D-151 holds the account. Changed in #352: the agent runs as its owner (D-166). Changed in #815: it saves its account whole.
 
 A coding agent a student runs for a project (R-027) joins as an account of its own, made by pairing
 with its owner (D-093). The agent, a headless client in `agent/` that runs as its owner in one
 process (D-166), uses the page's `/api` routes and keeps its keys, login key, session cookie and
-pins in `~/.webchat/laptop/account.json`. It checks in with `POST /api/sync` every 15 seconds, or
-every 60 after an idle hour (D-141), sends sealed messages and edits doc sections under the section
-lock, using code from `client/src/chat.ts` and `shared/keyring.ts` (K-40). Why: rule 5 gives keys
-only to members; the owner's keys would expose their direct messages.
+pins in `~/.webchat/laptop/account.json`. Each save writes a new file beside it and renames that
+over it, so the file is always one whole save. It checks in with `POST /api/sync` every 15 seconds,
+or every 60 after an idle hour (D-141), sends sealed messages and edits doc sections under the
+section lock, using code from `client/src/chat.ts` and `shared/keyring.ts` (K-40). Why: rule 5 gives
+keys only to members; the owner's keys would expose their direct messages.
 
 Cost: one account per runtime. Private keys sit in a file in the clear, in a folder of mode 700
 that any program of the owner's can read (Node has no key store). Two agents must not share an
-account file. The agent never makes keys; after a removal (D-044) it waits for a member's browser.
-The busy columns of migrations 14 and 18 are unused.
+account file. On Windows a save waits up to 10 seconds for a program that has the file open. The
+agent never makes keys; after a removal (D-044) it waits for a member's browser. The busy columns of
+migrations 14 and 18 are unused.
 
 ### D-086: A run is a request message and the reports that name it
 
@@ -1187,20 +1189,20 @@ server's, so a changed server could attach a report to another request, but coul
 
 ### D-088: A deleted account leaves every chat and keeps its row
 
-Status: Accepted 2026-11-05 in #94 (R-028). Changed in #735 (K-142), #757 (K-179) and #795 (K-196): a request it overtakes gains nothing. Changed in #804 (K-233): it revokes the token it removed. Corrected in #741: it keeps its public keys.
+Status: Accepted 2026-11-05 in #94 (R-028). Changed in #735 (K-142), #757 (K-179) and #795 (K-196): a request it overtakes gains nothing. Changed in #804 (K-233): it revokes the token it removed. Changed in #818 (K-202): its upload counts go. Corrected in #741: it keeps its public keys.
 
 `DELETE /api/auth/account` deletes the signed-in account, as if it left every group and channel
 (D-044, D-045): its member rows and wrapped keys go, and each chat needs a new key. It refuses, with
 `owner`, while the person owns a project or group with others in it. Direct chats and chats with
-nobody else go, with sessions and push, Bark and GitHub links. The `users` row stays, with
-`deleted_at` set, the display name "Deleted account", the username `deleted-<id>`, an empty password
-hash and no key backup. Its public keys stay, so members still open what it wrapped and check what
-it signed. A deleted id is "Person not found" when keying a chat. The answer clears the session and
-device cookies (D-080). A late sign-in can add a session, which signs nobody in. A new chat, team,
-member, agent, GitHub row, push address, Bark link, doc lock or check-in locks its people's rows
-first, as the deletion does, so none outlives them. GitHub is asked to revoke the token that the
-deletion's own `DELETE` returns, or that a refused sign-in brought. Why: messages and docs point at
-the row. Sign-up refuses a hyphen, so nobody takes its name.
+nobody else go, with sessions, upload counts and push, Bark and GitHub links. The `users` row stays,
+with `deleted_at` set, the display name "Deleted account", the username `deleted-<id>`, an empty
+password hash and no key backup. Its public keys stay, so members still open what it wrapped and
+check what it signed. A deleted id is "Person not found" when keying a chat. The answer clears the
+session and device cookies (D-080). A late sign-in can add a session, which signs nobody in. A new
+chat, team, member, agent, GitHub row, push address, Bark link, doc lock, upload or check-in locks
+its people's rows first, as the deletion does, so none outlives them. GitHub is asked to revoke the
+token that the deletion's own `DELETE` returns, or that a refused sign-in brought. Why: messages and
+docs point at the row. Sign-up refuses a hyphen, so nobody takes its name.
 
 Cost: a direct chat is deleted for the other person too. Deleting and signing up again on the same
 device sidesteps D-080; the invite code still gates it.
@@ -1732,11 +1734,11 @@ package.json and the lockfile's integrity. No shipped agent has the package (D-1
 
 ### D-123: Files are ciphertext on the server for 7 days, and the receiving device checks them
 
-Status: Accepted 2026-11-14 in #236. Changed in #340: files live only in `FILES_DIR`, with no Blob store (D-171).
+Status: Accepted 2026-11-14 in #236. Changed in #340: files live only in `FILES_DIR`, with no Blob store (D-171). Changed in #818 (K-202): old upload counts go.
 
 Checked: 2026-11-14. Read the held decisions (D-003, D-005, D-009, D-011, D-014, D-016, D-020, D-026, D-042) and the cards; server/app.ts, vercel.json and shared/types.ts at 7305298; Vercel's Blob pricing, private storage and signed URL pages. Open pull request #229 by title only.
 
-A photo or file (R-005) is encrypted in the browser with a random AES-256-GCM key of its own. The key, name, type and a photo's tiny preview travel only inside the message's sealed content, as a `file` field next to its text (D-042, D-016). The server keeps a row per file in `files`: its chat, uploader, size and time, and whether a message named it, which the send request says. It gives an upload address to a member of the chat, and a download address only to a member, for 7 days after the upload. The server serves both from a route of its own and keeps the ciphertext in `FILES_DIR`. It deletes expired ciphertext, an upload no message named after an hour, and the files of deleted chats and accounts when it next gives an upload address or something is deleted. The message stays. Nobody scans a file. The receiving page takes only listed types whose first bytes match their name, shows photos through `<img>` alone, and offers every other file only as a download. Photos are resized to 1600 pixels, other files are at most 10 MB (D-011), and uploads stop at 1,800 a month or 900 MB stored. Each person gets a quarter of each, 450 uploads a month and 225 MB stored, inside those; their own limit is checked first and refused with its own code, so it takes nothing from everyone's count.
+A photo or file (R-005) is encrypted in the browser with a random AES-256-GCM key of its own. The key, name, type and a photo's tiny preview travel only inside the message's sealed content, as a `file` field next to its text (D-042, D-016). The server keeps a row per file in `files`: its chat, uploader, size and time, and whether a message named it, which the send request says. It gives an upload address to a member of the chat, and a download address only to a member, for 7 days after the upload. The server serves both from a route of its own and keeps the ciphertext in `FILES_DIR`. It deletes expired ciphertext, an upload no message named after an hour, and the files of deleted chats and accounts when it next gives an upload address or something is deleted. The message stays. Nobody scans a file. The receiving page takes only listed types whose first bytes match their name, shows photos through `<img>` alone, and offers every other file only as a download. Photos are resized to 1600 pixels, other files are at most 10 MB (D-011), and uploads stop at 1,800 a month or 900 MB stored. Each person gets a quarter of each, 450 uploads a month and 225 MB stored, inside those; their own limit is checked first and refused with its own code, so it takes nothing from everyone's count. `webchat.meta` holds both counts of a month, in UTC. The first sign-in after the month deletes them, and a deleted account takes its own along.
 
 Why: the limits come from the Vercel Blob store this began on, and they still keep one looping client, such as an agent sending screenshots, from filling the server's disk in minutes. A scan needs the plain file, which the server never has (D-014), and a check on the sender's page stops no attacker.
 
@@ -4418,3 +4420,30 @@ Cost: a fault that shows only in a packaged app needs a build without these to d
 Instead of: the fuse for `NODE_OPTIONS`, from which Electron already drops `--inspect` in a packaged
 app, and which would also take `NODE_EXTRA_CA_CERTS` from the agent; or the fuse `runAsNode`, which
 the agent needs on (D-224).
+
+### D-320: The browser's cache keeps no API answer
+
+Status: Accepted 2026-12-26 in #816, for K-263. It adds to D-009 and D-273.
+
+Every answer under `/api` says `Cache-Control: no-store`, set once in `server/app.ts`. Only the event
+stream has a header of its own, and it carries no content. The page's requests use the cache mode
+`reload`, which always asks the server and drops what the browser holds for that address. The tests'
+server, `createTestApp`, fails a test when an answer says otherwise. Why: an answer names people,
+teams and pull requests, and a device keeps chats only through D-267 and D-273, which a sign-out
+clears. Cost: none measured. A chat list takes 7 ms in either mode, and a sign-out 0.1 s as before.
+Instead of: `Clear-Site-Data: "cache"` on the sign-out, which made it take 2 s in Chrome 159 with 5,000
+files in its cache and 12 to 14 s with 20,000; or the mode `no-store`, which replaces nothing.
+
+### D-325: `DATABASE_URL` takes no TLS parameter but `sslmode` and `ssl`
+
+Status: Accepted 2026-12-26 in #814. Fixes K-223. It adds to D-279.
+
+With `sslrootcert`, `sslcert`, `sslkey` or `sslnegotiation` in `DATABASE_URL`, the server does not
+start. Its message names the four, and `sslmode=verify-full` and `DATABASE_CA_CERT` to use instead. It
+does not say which one it found, and repeats nothing of the address (D-307). Why: node-postgres builds
+its own TLS settings from any of these and drops those of D-279. So `sslmode=disable` still used TLS,
+`DATABASE_CA_CERT` did not count, and the log said that a checked connection was not. Cost: WebChat
+cannot use a Postgres that asks for a client certificate, and an address with one of the four that
+worked before needs an edit, even with the harmless `sslnegotiation=postgres`.
+Instead of: honoring them, which needs a rule for two CAs at once and for a certificate next to
+`disable` or localhost; or dropping them silently, which would stop a check that someone asked for.

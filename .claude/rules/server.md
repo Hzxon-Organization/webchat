@@ -75,6 +75,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - A tab with no push subscription gets no push and checks in every 3 seconds (D-007).
 - A push subscription stays with the first account that sends it: `push_keys` holds its decoded `p256dh` key, and nothing deletes a row there, not even a sign-out or a deleted account. A refusal answers `409 endpoint_taken`, and the page subscribes anew (D-140).
 - Every `/api` response carries `X-WebChat-Build`; send none without a built page (D-040).
+- Every `/api` answer says `Cache-Control: no-store`, set once in `server/app.ts`; only the stream of `GET /api/events` has its own header. `createTestApp` fails a test whose server answered otherwise (D-320).
 - Send a bundle in `dist/client/assets` from its build-time `.br` or `.gz` copy with `Vary: Accept-Encoding` (D-180). The API's `res.json` alone compresses per request, from 1,400 characters (D-272).
 - Count a sign-in attempt before it runs, never on the `finish` event: counting after a failure would let parallel guesses all pass (D-068).
 - Key a limit on failed sign-ins or pairings by `networkOf(req.ip)`, never `req.ip`: one IPv6 customer holds a whole /64. The name limit treats a name nobody has the same way, and a browser with that account's `webchat_known` cookie counts apart (D-306).
@@ -95,6 +96,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - Put a new secret in the settings, never in `webchat.meta`, which every dump copies. The push keys, the invite code and the files secret stay there only until `deploy/setup.sh` moves them (D-284, D-311).
 - Only the server deletes its row of the invite code or the files secret, once it reads the setting. Setup only copies them, so a build that ignores the setting loses neither (D-311).
 - Until the first query has worked, no error or log line repeats a part of `DATABASE_URL`, not even its host: an unescaped password can parse as the host, port or database (D-307).
+- node-postgres drops the `ssl` it is given when the address holds a TLS parameter of its own. `connectPostgres` refuses or removes each one, so look for new ones when you update `pg` (D-325).
 - `GET /api/config` names the server's `release`, which only Release Please sets; the Connect dialog and the agent follow it (D-155).
 - A repeated (chat, sender, client id) returns the stored message with 200 and sends no push (D-061).
 - `GET /api/urgent/ring` runs only while an unread urgent message exists; only a `message` whose signature fits its row rings, checked with `isSigned`, since Bark cannot check it; urgent pushes carry a `Topic` header from the hashed tag; a Bark alert for an urgent message is critical (D-079).
@@ -116,6 +118,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - With no scheduler, `sweepFiles` runs on each upload address and each deletion of something that owns files (D-123).
 - A file gets its row before its bytes: the upload writes only while the row exists, and `sweepFiles` deletes what `FILES_DIR` holds under a file id with no row once it is 10 minutes old (D-276).
 - Check a person's upload quota, with its own `own_` code, before the pool's, so a refusal takes nothing from the pool (D-123).
+- Only upload counts may have a key in `webchat.meta` that starts with `uploads:`, since `purgeExpired` deletes those of past months (D-123).
 - An `events` message comes only from an agent, is never pushed or unread, and history skips it without `events=1` (R-072).
 - A check-in's level stays below `MAX_AGENT_LEVEL` (2^16), one bit per behaviour; an agent follows its server's release, so a new bit never meets an older server (R-072).
 - A `kept` file never expires and outlives its uploader; only a member of its chat deletes it, and a team's kept files stay under `LIMITS.contextBytes` across its channels (D-198).
