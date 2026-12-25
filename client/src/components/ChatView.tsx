@@ -14,6 +14,7 @@ import type { ChatConversation, ChatMessage } from '../e2ee/keyring';
 import { actions, chatTitle, otherMemberId, senderName, store, useAppState, type MessageReactions, type PendingStatus, type State } from '../store';
 import { Banner } from '../ui/Banner';
 import { IconButton } from '../ui/IconButton';
+import { ImageLightbox } from '../ui/ImageLightbox';
 import { JumpToNewest, useFollow } from '../ui/JumpToNewest';
 import { Menu, MenuItem } from '../ui/Menu';
 import { Avatar, nameColor } from './Avatar';
@@ -638,8 +639,12 @@ export function FileBubble({ file, sentAt }: { file: FileDTO; sentAt: number }) 
   const gone = isExpired(sentAt);
   const [url, setUrl] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [viewing, setViewing] = useState(false);
   const fail = (error: unknown) => setProblem(error instanceof RefusedFileError ? error.message : 'The file could not be opened. Try again.');
   useEffect(() => {
+    setUrl(null);
+    setProblem(null);
+    setViewing(false);
     if (!photo || gone || !file.id) return;
     let current = true;
     openFile(file).then((opened) => current && setUrl(opened), (error: unknown) => current && fail(error));
@@ -653,12 +658,28 @@ export function FileBubble({ file, sentAt }: { file: FileDTO; sentAt: number }) 
       <span className="file-size">{formatSize(file.size)}</span>
     </span>
   );
+  const photoStyle = file.width && file.height ? { aspectRatio: `${file.width} / ${file.height}` } : undefined;
   return (
     <span className="file-bubble" onClick={(e) => e.stopPropagation()}>
       {photo ? (
-        <span className="file-photo" style={file.width && file.height ? { aspectRatio: `${file.width} / ${file.height}` } : undefined}>
-          {url ? <img src={url} alt={file.name} /> : file.preview && <img className="file-preview" src={file.preview} alt="" />}
-        </span>
+        url && !gone ? (
+          <button
+            type="button"
+            className="file-photo file-photo-button"
+            style={photoStyle}
+            aria-label={`View ${file.name}`}
+            onClick={(e) => {
+              e.currentTarget.focus();
+              setViewing(true);
+            }}
+          >
+            <img src={url} alt={file.name} />
+          </button>
+        ) : (
+          <span className="file-photo" style={photoStyle}>
+            {file.preview && <img className="file-preview" src={file.preview} alt="" />}
+          </span>
+        )
       ) : (
         <span className="file-card">
           <FileIcon width={22} height={22} />
@@ -680,6 +701,9 @@ export function FileBubble({ file, sentAt }: { file: FileDTO; sentAt: number }) 
       {photo && gone && about}
       {gone && <span className="file-note">No longer on the server</span>}
       {problem && <span className="file-note">{problem}</span>}
+      {viewing && url && !gone && (
+        <ImageLightbox src={url} name={file.name} width={file.width} height={file.height} onClose={() => setViewing(false)} />
+      )}
     </span>
   );
 }
