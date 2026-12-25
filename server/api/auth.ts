@@ -68,7 +68,7 @@ export function authRoutes(router: Router, { db, push, github, files, config, in
   router.post('/auth/logout', requireAuth, async (req, res) => {
     await db.deleteSession(res.locals.sessionHash!);
     res.clearCookie(SESSION_COOKIE, { path: '/' });
-    markDevice(req, res, currentUser(res));
+    markDevice(req, res);
     res.status(204).end();
   });
 
