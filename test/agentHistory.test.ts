@@ -22,7 +22,7 @@ function transaction() {
   const ask = (name: string, at: Range | string, work: () => unknown) => {
     const request = { result: undefined as unknown, onsuccess: noop };
     asked.push(() => {
-      if (failing.includes(name) && (typeof at === 'string' ? at : at.from)?.startsWith('history:')) throw tx.error;
+      if (failing.includes(name) && /^(history:|group-members)/.test((typeof at === 'string' ? at : at.from) ?? '')) throw tx.error;
       request.result = work();
       request.onsuccess();
     });
@@ -710,6 +710,15 @@ describe('A member only the server added, in client/src/chat/core.ts and shared/
       assert.deepEqual(keysPut[0]!.wrappedKeys.map((k) => k.userId), [ME, AGENT]);
     });
   }
+
+  test('signing out removes the keys on a full disk too', async () => {
+    changes = scene('group', [ME, AGENT], {});
+    await openTab();
+    assert.equal(disk.has('identity'), true);
+    failing = ['put'];
+    await sessionExpired();
+    assert.equal(disk.has('identity'), false);
+  });
 
   const keyedFor = () => keysPut.map((put) => put.wrappedKeys.map((k) => k.userId));
   const noKey = { keyId: null, myKey: null };

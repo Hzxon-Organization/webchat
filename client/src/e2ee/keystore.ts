@@ -141,11 +141,11 @@ export const keystore = {
 
   clearKeys: async () => {
     const groups = Object.keys((await keystore.getGroupMembers().catch(() => undefined)) ?? {});
-    await run<IDBValidKey>('readwrite', (s) => {
+    await run<undefined>('readwrite', (s) => {
       s.delete(IDBKeyRange.upperBound('pins', true));
       s.delete(IDBKeyRange.bound('pins', 'replaced', true, true));
-      s.delete(IDBKeyRange.lowerBound('replaced', true));
-      return s.put(Object.fromEntries(groups.map((id) => [id, []])), 'group-members');
+      return s.delete(IDBKeyRange.lowerBound('replaced', true));
     });
+    await keystore.setGroupMembers(Object.fromEntries(groups.map((id) => [id, []])));
   },
 };
