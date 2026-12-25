@@ -4500,3 +4500,18 @@ one run of the app, not to the person's own setup.
 Cost: a folder counts by its name, `.mount_…` or `appimage_extracted_…`. `test/packaged.test.ts`
 fails in the desktop job if a new runtime names it otherwise.
 Instead of: `APPDIR` alone, which names this start's folder but not an earlier one's.
+
+### D-344: The server starts only with an `sslmode` it knows
+
+Status: Accepted 2026-12-26 in #835, for K-311. It adds to D-279, D-307 and D-325.
+
+`sslmode` in `DATABASE_URL` takes the six values of Postgres, which are `disable`, `allow`, `prefer`,
+`require`, `verify-ca` and `verify-full`, and `no-verify` of node-postgres. With any other value, an
+empty one or two different ones, the server does not start. Its message lists the seven and repeats
+nothing of the address. `allow`, `prefer` and `no-verify` connect like an address with neither
+`sslmode` nor `ssl`: plain on localhost and a Unix socket, and over TLS without a check to another
+host. `ssl` keeps the rule of D-279. Why: `sslmode` says how much protection the operator wants, so
+the server does not guess. Postgres's own client refuses an unknown or empty one too. Cost: an
+address with such a value needs an edit.
+Instead of: ignoring the case of the letters, which leaves every other typo; or reading an unknown
+value as `verify-full`, whose failed check would not name the typo.
