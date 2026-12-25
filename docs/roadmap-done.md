@@ -143,6 +143,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-145: D-088 says that a deleted account keeps its public keys. Each job of a release holds only the permissions it uses, and a run of `desktop.yml` by hand can only read (D-088, D-282) | #741 |
 | K-149: `checks` runs every test that loads the agent's code a second time on Electron as Node, the Node a packaged desktop app gives its agent (D-224) | #568 |
 | K-155: A page that refuses the unload clears the desktop app's `quitting` flag, so a window closed after a quit that a sending message held back only hides (D-234) | #569 |
+| K-157: The installed desktop app shows a banner while its window is closed. On 2026-12-25 the owner closed the window of version 0.35.20 on macOS 27.3.1, a second account sent a message, and a banner showed its text. No code changed (D-179, D-234) | #780 |
 | K-158: The Done table is its own file, `docs/roadmap-done.md`, with its rows in id order and the union merge driver, so two pull requests that finish different items rarely conflict there on GitHub, and never in a merge of main (D-237) | #579 |
 | K-160: An agent's answer shows once: a thinking block before the StructuredOutput call that Claude Code asks for no longer turns the answer's text into a step | #603 |
 | K-162: A stop or a request for a card run the agent no longer holds gets an `ended` report, so its row leaves Working, and a Working card run has the Settle button (D-253) | #673 |
@@ -160,6 +161,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-189: Tests read only the whole lines of a stand-in's log, since on Linux a read can end inside one that is still being written | #752 |
 | K-190: Before an urgent message rings again, the server checks the sender's signature against the row, so a message marked urgent in the database rings neither Web Push nor Bark (D-079) | #755 |
 | K-194: The test that a file is stored only as ciphertext searches the store and its rows for words of the report, not for the digits 7731, so the time in a row no longer fails it | #776 |
+| K-199: CI's id check fails when a new entry takes the id of a done row, or two rows share one | #777 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |
