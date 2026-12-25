@@ -32,7 +32,7 @@ import { commandName } from '../shared/command.ts';
 const { modelName, offered, effortsOf, ModelPicker, visibleModels } = await import(harnessPicker);
 const { noSeat, seatsOf } = await import(agentBrief);
 const { SessionSteps } = await import(sessionSteps);
-const { ReviewBox } = await import(pullDetails);
+const { MergeBox, ReviewBox } = await import(pullDetails);
 const { Box } = await import(agentThread);
 const { FileBubble } = await import(chatView);
 const { ImageLightbox, zoomStep } = await import(imageLightbox);
@@ -375,7 +375,7 @@ describe('Agent text size in client/src/appearance.ts and SettingsDialog.tsx (R-
   });
 });
 
-describe('Pull request review form in client/src/components/PullDetails.tsx (R-37)', () => {
+describe('Merge box and review form in client/src/components/PullDetails.tsx (R-37)', () => {
   const details = {
     id: 'PR_21',
     repo: 'acme/app',
@@ -394,6 +394,7 @@ describe('Pull request review form in client/src/components/PullDetails.tsx (R-3
     conflicts: false,
     review: null,
     checks: [],
+    rollup: null,
     reviews: [],
     requested: [],
     comments: { total: 0, list: [] },
@@ -409,6 +410,20 @@ describe('Pull request review form in client/src/components/PullDetails.tsx (R-3
     line: null,
   };
   const noop = () => undefined;
+
+  test('the merge box names a failed or running check that GitHub does not require, and still offers Merge (K-159)', () => {
+    const box = (changes: object) => renderToStaticMarkup(React.createElement(MergeBox, { details: { ...details, ...changes }, onDone: noop }));
+    const line = (changes: object) => /<p[^>]*>(.*?)<\/p>/.exec(box(changes))?.[1];
+    const passed = 'Every check and review GitHub requires has passed.';
+    const failed = 'A check failed. GitHub does not require it and would still merge this.';
+    assert.equal(line({ rollup: 'failure', checks: [{ name: 'lint', state: 'failure', url: null }] }), failed);
+    assert.equal(line({ rollup: 'failure' }), failed, 'the page gets only the first 50 checks');
+    assert.equal(line({ rollup: 'pending' }), 'A check still runs. GitHub does not require it and would still merge this.');
+    assert.equal(line({ rollup: 'success' }), passed);
+    assert.equal(line({ rollup: null }), passed, 'no checks at all');
+    assert.match(line({ rollup: 'failure', mergeable: false })!, /^Checks or reviews still hold it/);
+    assert.match(box({ rollup: 'failure' }), /<button type="button" class="btn btn-primary sm">Squash and merge</);
+  });
 
   test('offers Approve, Comment and Request changes on a teammate’s pull request', () => {
     const html = renderToStaticMarkup(

@@ -39,7 +39,8 @@ const NOT_FROM_A_MEMBER = 'The chat key was not created by a member of this chat
 const identityOf = ({ type, projectId, members }: ChatIdentity) =>
   JSON.stringify([type, projectId, ...(type === 'direct' ? members.map((m) => m.userId).sort((a, b) => a - b) : [])]);
 
-const NEW_TEAMS_CHANNEL = JSON.stringify(['channel', null]);
+const takesTeam = (kept: string, { type, projectId }: ChatIdentity) =>
+  type === 'channel' && /^\["channel",null/.test(kept) && !JSON.parse(kept).includes(projectId);
 
 const makerListed = ({ myKey, members }: KeyedConversation) => members.some((m) => m.userId === myKey?.wrappedBy);
 
@@ -86,6 +87,7 @@ export class Keyring {
   private readonly ready = new Set<string>();
   private readonly made = new Map<number, LastKey & { after?: string }>();
   private readonly chats = new Map<number, Promise<string>>();
+  private readonly teams = new Set<number>();
 
   constructor(
     readonly self: { id: number; identity: Identity; owner?: number | null },
@@ -96,6 +98,7 @@ export class Keyring {
   ) {}
 
   admit(conversations: Array<ConversationDTO & { refused?: boolean }>, projects: ProjectDTO[]) {
+    for (const p of projects) this.teams.add(Number(p.id));
     return Promise.all(
       conversations.map(async (c) => {
         const ids = c.members.map((m) => m.userId);
@@ -111,10 +114,10 @@ export class Keyring {
   }
 
   async isAsFirstSeen(chat: ChatIdentity) {
-    const { id, type } = chat;
-    const now = identityOf(chat);
+    const { id, type, projectId } = chat;
+    const now = type === 'channel' && projectId === null ? JSON.stringify([type, null, ...this.teams]) : identityOf(chat);
     const first = (this.chats.get(id) ?? this.taken.getChat(id)).then(async (kept) => {
-      if (kept && !(kept === NEW_TEAMS_CHANNEL && type === 'channel')) return kept;
+      if (kept && !takesTeam(kept, chat)) return kept;
       return (await this.taken.setChat(id, now, kept)) ?? now;
     });
     this.chats.set(id, first);

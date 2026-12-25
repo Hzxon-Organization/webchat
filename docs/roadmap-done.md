@@ -151,6 +151,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-155: A page that refuses the unload clears the desktop app's `quitting` flag, so a window closed after a quit that a sending message held back only hides (D-234) | #569 |
 | K-157: The installed desktop app shows a banner while its window is closed. On 2026-12-25 the owner closed the window of version 0.35.20 on macOS 27.3.1, a second account sent a message, and a banner showed its text. No code changed (D-179, D-234) | #780 |
 | K-158: The Done table is its own file, `docs/roadmap-done.md`, with its rows in id order and the union merge driver, so two pull requests that finish different items rarely conflict there on GitHub, and never in a merge of main (D-237) | #579 |
+| K-159: The merge box says when a check failed or still runs that GitHub does not require, and that GitHub would still merge. It reads GitHub's word on every check, so one past the first 50 counts too | #825 |
 | K-160: An agent's answer shows once: a thinking block before the StructuredOutput call that Claude Code asks for no longer turns the answer's text into a step | #603 |
 | K-162: A stop or a request for a card run the agent no longer holds gets an `ended` report, so its row leaves Working, and a Working card run has the Settle button (D-253) | #673 |
 | K-163: A Codex that never answers while it starts ends at once on Stop, and after 60 seconds with a reason its owner can read, and its process ends in both cases. Before, the turn ran for good (D-275) | #731 |
@@ -199,7 +200,8 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-273: A plain connection to Postgres stays plain with `PGSSLMODE` set. It used TLS with `no-verify`, and `require` refused it, for `sslmode=disable` and for localhost without `sslmode` (D-279) | #821 |
 | K-279: Only a sign-up or the right password at sign-in marks a browser as one that signed in to an account before. A sign-out leaves the mark as it is (D-306) | #820 |
 | K-281: WebChat asks GitHub to revoke each token it stops keeping: on a disconnect, a new sign-in, one that fails, and when an account or an agent goes. The new connection, and another WebChat account that uses the same GitHub account, keep working (D-033, D-088) | #822 |
-| K-287: The open tabs of an account share what the device knows about keys: the keys each person had first, the codes the user checked, the keys that chats replaced and who is in each group. A save adds to that, and a check in one tab ends the warning in the others (D-332) | #826 |
+| K-283: A group, a channel or a team that someone makes opens only under the id the page made its key for, a whole number. A new team's first chat joins only a team the page did not know when it made the key (D-312) | #823 |
+| K-287: The open tabs of an account share what the device knows about keys: the keys each person had first, the codes the user checked, the keys that chats replaced and who is in each group. A save adds to that, and a check in one tab ends the warning in the others (D-332) | #830 |
 | K-289: An urgent alert that waits for an offline device is replaced only by that device's own next ring: each push subscription has its own `Topic` (D-079) | #824 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
