@@ -1176,7 +1176,7 @@ server's, so a changed server could attach a report to another request, but coul
 
 ### D-088: A deleted account leaves every chat and keeps its row
 
-Status: Accepted 2026-11-05 in #94 (R-028). Changed in #735 (K-142) and #757 (K-179): a request it overtakes gains nothing. Corrected in #741: it keeps its public keys.
+Status: Accepted 2026-11-05 in #94 (R-028). Changed in #735 (K-142), #757 (K-179) and #795 (K-196): a request it overtakes gains nothing. Corrected in #741: it keeps its public keys.
 
 `DELETE /api/auth/account` deletes the signed-in account, as if it left every group and channel
 (D-044, D-045): its member rows and wrapped keys go, and each chat needs a new key. It refuses, with
@@ -1186,8 +1186,9 @@ nobody else go, with sessions and push, Bark and GitHub links. The `users` row s
 hash and no key backup. Its public keys stay, so members still open what it wrapped and check what
 it signed. A deleted id is "Person not found" when keying a chat. The answer clears the session and
 device cookies (D-080). A late sign-in can add a session, which signs nobody in. A new chat, team,
-member, agent or GitHub token locks its people's rows first, as the deletion does, so none outlives
-them. Why: messages and docs point at the row. Sign-up refuses a hyphen, so nobody takes its name.
+member, agent, GitHub row, push address, Bark link, doc lock or check-in locks its people's rows
+first, as the deletion does, so none outlives them. Why: messages and docs point at the row.
+Sign-up refuses a hyphen, so nobody takes its name.
 
 Cost: a direct chat is deleted for the other person too. Deleting and signing up again on the same
 device sidesteps D-080; the invite code still gates it.
@@ -4104,10 +4105,10 @@ code. `diff` builds a table of at most 1,000,000 cells: past that, all between t
 change shows as removed, then added. Why: a doc section of 4,500 characters held a teammate's tab for
 10 seconds, the 65,536 a comment on a pull request may hold took Node 7 seconds, and `diff` took 600
 MB (K-136). Now the worst text of that length takes Node 41 ms. Cost: a longer span shows as typed,
-a rule with another number of cells makes no table, and a page of many such texts still adds up
-(K-180). Instead of: showing a whole text past a set length as typed, which a long pull request body
-would reach; a limit for each table, which many small tables pass; a `diff` in linear space, which
-still takes the time.
+a rule with another number of cells makes no table, and many such texts on one page add up, which
+D-302 bounds. Instead of: showing a whole text past a set length as typed, which a long pull request
+body would reach; a limit for each table, which many small tables pass; a `diff` in linear space,
+which still takes the time.
 
 ### D-279: The `sslmode` in `DATABASE_URL` holds for every host
 
@@ -4256,6 +4257,21 @@ releasing when work ends, the socket closes or the app quits. Why: sleep pauses 
 waiting on the owner can last days. Cost: closing a laptop lid can still sleep the machine, and an
 agent without the desktop app holds no blocker. Instead of: polling `busy` from the app, which
 D-168 forbids for a `page`, or `prevent-display-sleep`.
+
+### D-302: The texts of a page share what they may draw
+
+Status: Accepted 2026-12-25 in #793. Fixes K-180. It adds to D-278.
+
+A doc and a pull request's details give their texts one `room` of 10,000. An element takes one, a
+diff's row four and half its characters, a character that can open a span a quarter, and code and
+formulas at least a quarter of their length, drawn or not. Once it is used up, texts show as typed
+and code stays plain. The page lays such a text out only near the screen, where the browser has
+`content-visibility`. The details cut the description and each comment at 10,000 characters and link
+to the rest. Why: 100 sections of 10,000 table cells held Chrome for 4.9 seconds in one task, and of
+crafted formulas for 16. Now the longest takes 160 ms. Cost: one crafted text can leave all below it
+as typed, and so can about 100 sections that each hold a table, code and a formula. Instead of:
+drawing texts as they near the screen, which moves the page under the reader and leaves a print half
+drawn; or one text a task, which still builds millions of elements.
 
 ### D-307: A failed first connection names the setting, never its value
 

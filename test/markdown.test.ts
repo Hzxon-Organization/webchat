@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { before, describe, test } from 'node:test';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import './fakeBrowser.ts';
 
 Object.assign(globalThis, { React });
 const markdownModule = '../client/src/components/Markdown.tsx';
-const { Markdown } = await import(markdownModule);
+const { Markdown, PAGE_ROOM } = await import(markdownModule);
 
 const render = (text: string) => renderToStaticMarkup(React.createElement(Markdown, { text }));
 
@@ -256,5 +256,54 @@ describe('code highlighting and math in Markdown (R-42)', () => {
     const unclosed = render('$$\n'.repeat(10_000));
     assert.ok(performance.now() - started < 500, 'unclosed $$ rendered in linear time');
     assert.ok(!unclosed.includes('<math'));
+  });
+});
+
+describe('a page of many texts in client/src/components/Markdown.tsx (K-180)', () => {
+  const fill = (part: string, max = 9_990) => part.repeat(Math.floor(max / part.length));
+  const page = (texts: string[], Text = Markdown) => {
+    const room = { left: PAGE_ROOM };
+    return texts.map((text) => renderToStaticMarkup(React.createElement(Text, { text, room, url: 'https://x.test/1' })));
+  };
+  before(async () => {
+    const [highlight, math] = ['../client/src/highlight.ts', '../client/src/math.ts'];
+    await Promise.all([(await import(highlight)).loadHighlight(), (await import(math)).loadMath()]);
+  });
+
+  test('100 crafted sections draw little more than one page has room for, and the last show as typed', () => {
+    const fence = (lang: string, code: string) => fill(`\`\`\`${lang}\n${code}\n\`\`\`\n`);
+    const crafted = {
+      cells: `${'a|'.repeat(1_000)}\n${'-|'.repeat(1_000)}\n${'|\n'.repeat(10)}`,
+      spans: fill('*a* '),
+      'marks that nothing closes': fill('*a '),
+      lines: fill('a\n'),
+      quotes: fill(`${'>'.repeat(20)}a\n\n`),
+      formulas: fill(`$$\\begin{matrix}${'&'.repeat(1_900)}\\end{matrix}$$\n\n`),
+      'formulas that fail': fill(`$$${'\\hphantom{'.repeat(180)}${'}'.repeat(180)}$$\n\n`),
+      code: fence('json', '1,'.repeat(1_600)),
+      'code with no colors': fence('ruby', '; '.repeat(1_600)),
+      changes: fence('diff', `--- a/a.js\n+++ b/a.js\n@@ -1 +1 @@\n-${'1 '.repeat(500)}\n+${'2 '.repeat(500)}`),
+    };
+    for (const [name, text] of Object.entries(crafted)) {
+      const html = page(Array.from({ length: 100 }, () => text));
+      const elements = html.join('').match(/<[a-z]/g)!.length;
+      assert.ok(elements < 30_000, `100 sections of ${name} drew ${elements} elements`);
+      assert.equal(html.at(-1)!.replace(/&gt;/g, '>').replace(/&amp;/g, '&'), `<div class="markdown"><pre class="markdown-typed">${text}</pre></div>`, `the last section of ${name}`);
+    }
+  });
+
+  test('100 sections as people write them draw as they do alone', () => {
+    const texts = Array.from({ length: 100 }, (_, n) =>
+      `## Step ${n}\n\nWe **agreed** on [this](https://x.test/${n}).\n\n- one\n- [x] two\n\n| a | b |\n|---|---|\n| 1 | ${n} |\n\n\`\`\`ts\nconst n = ${n};\n\`\`\`\n\nIt costs $$n^2$$.\n${'Plain words. '.repeat(100)}`,
+    );
+    assert.deepEqual(page(texts), texts.map(render));
+  });
+
+  test("a pull request's text past 10,000 characters is cut, with a link to the rest", async () => {
+    const pullDetails = '../client/src/components/PullDetails.tsx';
+    const { PullText } = await import(pullDetails);
+    const [whole, cut] = page(['a'.repeat(10_000), 'a'.repeat(10_001)], PullText);
+    assert.equal(whole, render('a'.repeat(10_000)));
+    assert.equal(cut, `${whole}<p class="muted">The rest is on <a href="https://x.test/1" target="_blank" rel="noopener noreferrer">GitHub</a>.</p>`);
   });
 });
