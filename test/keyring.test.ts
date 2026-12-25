@@ -28,20 +28,26 @@ const fakeDatabase = {
       error: new Error('The transaction aborted.'),
       objectStore: () => ({
         get: (key: string) => {
-          if (!failing.delete(key)) return done(rows.get(key));
+          if (!failing.delete(key)) return done(structuredClone(rows.get(key)));
           queueMicrotask(() => tx.onabort?.());
           return { result: undefined };
         },
-        put: (value: unknown, key: string) => done(rows.set(key, value) && key),
+        put: (value: unknown, key: string) => done(rows.set(key, structuredClone(value)) && key),
         delete: (key: string | Range) => {
           for (const k of [...rows.keys()]) if (isRange(key) ? key.includes(k) : k === key) rows.delete(k);
           return done(undefined);
         },
       }),
     };
+    let asked = 0;
     const done = (result: unknown) => {
-      queueMicrotask(() => tx.oncomplete?.());
-      return { result };
+      const request: { result: unknown; onsuccess?: () => void } = { result };
+      asked++;
+      queueMicrotask(() => {
+        request.onsuccess?.();
+        if (--asked === 0) tx.oncomplete?.();
+      });
+      return request;
     };
     return tx;
   },
@@ -208,6 +214,59 @@ describe('The keyring in client/src/e2ee/keyring.ts, after a key change nobody c
     failing.add('pins');
     await assert.rejects(keyring.trust(user(OTHER + 1, real.publicKeys)));
     assert.deepEqual(await keyring.checkKeys([user(OTHER, swapped.publicKeys)]), new Set([OTHER]));
+  });
+
+  const [FRIEND, NEXT] = [3, 4];
+  const friend = () => user(FRIEND, structuredClone(real.publicKeys));
+  const pinned = () => Object.keys(rows.get('pins') as object).map(Number);
+  for (const [name, act] of [
+    ['a check of who has which keys', () => keyring.checkKeys([friend()])],
+    ["the user's check of a code", () => keyring.trust(friend())],
+  ] as const) {
+    test(`keeps every pin when the session ends during ${name} (K-267)`, async () => {
+      const late = act();
+      await keyring.forget();
+      await late;
+      await keyring.adopt(ME, mine);
+      assert.deepEqual(await keyring.checkKeys([user(OTHER, swapped.publicKeys)]), new Set([OTHER]));
+    });
+
+    test(`changes no pin once the next account signed in, when the session ended during ${name} (K-267)`, async (t) => {
+      const theirs = await createIdentity();
+      const digest = crypto.subtle.digest.bind(crypto.subtle);
+      let go!: () => void;
+      const held = new Promise<void>((resolve) => (go = resolve));
+      t.mock.method(crypto.subtle, 'digest', (...args: Parameters<typeof digest>) => held.then(() => digest(...args)), { times: 1 });
+      const late = act();
+      await keyring.forget();
+      await keyring.adopt(NEXT, theirs);
+      await keyring.checkKeys([user(ME, mine.publicKeys)]);
+      go();
+      await late;
+      assert.deepEqual(pinned(), [ME, OTHER]);
+    });
+  }
+
+  test('saves a code the user checked also once the session ended, with every other pin (K-267)', async () => {
+    await keyring.forget();
+    await keyring.trust(friend());
+    await keyring.adopt(ME, mine);
+    assert.deepEqual(await keyring.checkKeys([OTHER, FRIEND].map((id) => user(id, swapped.publicKeys))), new Set([OTHER, FRIEND]));
+  });
+
+  test('keeps what each of two tabs pinned and what the user checked in either, also when the session ends in one (K-267)', async () => {
+    const tab: Keyring & { load: (userId: number) => Promise<boolean> } = (await import(`${clientKeyring}?tab`)).keyring;
+    await tab.load(ME);
+    await tab.checkKeys([user(OTHER, real.publicKeys)]);
+    await keyring.checkKeys([friend()]);
+    await keyring.trust(user(OTHER, swapped.publicKeys));
+    await tab.checkKeys([user(NEXT, real.publicKeys)]);
+    assert.deepEqual(pinned(), [OTHER, FRIEND, NEXT]);
+    await keyring.forget();
+    await tab.checkKeys([user(NEXT + 1, real.publicKeys)]);
+    await tab.trust(user(NEXT, swapped.publicKeys));
+    await keyring.adopt(ME, mine);
+    assert.deepEqual(await keyring.checkKeys([OTHER, FRIEND, NEXT, NEXT + 1].map((id) => user(id, swapped.publicKeys))), new Set([FRIEND, NEXT + 1]));
   });
 
   test('never takes a failed read of the verified marks for none as the page loads', async () => {
