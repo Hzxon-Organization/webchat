@@ -12,7 +12,7 @@ import ece from 'http_ece';
 import { backgroundDone } from '../server/api/helpers.ts';
 import type { WebChatApp } from '../server/app.ts';
 import { hashPassword } from '../server/auth.ts';
-import { barkPayload } from '../server/bark.ts';
+import { barkPayload, createBark } from '../server/bark.ts';
 import type { Config } from '../server/config.ts';
 import { openDb } from '../server/db.ts';
 import type { Querier } from '../server/sql.ts';
@@ -62,7 +62,7 @@ import type {
   UserDTO,
 } from '../shared/types.ts';
 import { LIMITS, toChannelName } from '../shared/types.ts';
-import { createTestApp } from './database.ts';
+import { createTestApp, openTestSql } from './database.ts';
 
 const KDF_ROUNDS = 1000;
 
@@ -380,6 +380,7 @@ describe('chat server', () => {
       barkApnsKey: String(apnsKey),
       barkApnsKeyId: 'TESTKEY123',
       barkApnsTeamId: 'TEAM123456',
+      barkTokenSecret: 'only in the settings',
       apnsOrigin: apns.origin,
       clientDir: null,
       githubClientId: undefined,
@@ -1764,6 +1765,17 @@ describe('chat server', () => {
     assert.ok(test.data.sent >= 1, 'the test counts the phone');
   });
 
+  test('Bark: no table holds the token of a linked phone (K-191)', async () => {
+    const tables = await instance.sql.query<{ name: string }>("SELECT table_name AS name FROM information_schema.tables WHERE table_schema = 'webchat'");
+    const holding: string[] = [];
+    for (const { name } of tables) {
+      const rows = await instance.sql.query<{ row: string }>(`SELECT t::text AS row FROM webchat.${name} t`);
+      if (rows.some(({ row }) => row.includes(bobPhoneToken))) holding.push(name);
+    }
+    assert.ok(tables.some(({ name }) => name === 'bark_devices'));
+    assert.deepEqual(holding, []);
+  });
+
   test('Bark: a message to someone away reaches the phone, with no text', async () => {
     await bob.sync(false);
     apns.received.length = 0;
@@ -1960,6 +1972,55 @@ describe('chat server', () => {
     await alice.send(directChat.id, 'Anyone?');
     await backgroundDone();
     assert.equal(apns.received.length, 0);
+  });
+
+  test('Bark: a server that gets the setting encrypts the tokens it has, and no phone loses its alerts (K-191)', async () => {
+    const sql = await openTestSql();
+    try {
+      const db = await openDb(sql);
+      const people = await sql.query<{ id: number }>(
+        "INSERT INTO webchat.users (username, display_name, password_hash, created_at) VALUES ('erin', 'Erin', '', 0), ('finn', 'Finn', '', 0) RETURNING id",
+      );
+      const [erin, finn] = people.map(({ id }) => id) as [number, number];
+      const [one, two] = ['12'.repeat(32), '34'.repeat(32)] as [string, string];
+      for (const id of [erin, finn]) await db.createBarkLink(id, `link-${id}`, 'https://chat.example');
+      await db.registerBarkDevice(erin, one, null, 'key-one');
+      await db.registerBarkDevice(erin, two, null, 'key-two');
+      const start = (barkTokenSecret?: string) => createBark(db, { ...config, barkTokenSecret });
+      const alert = async (bark: Awaited<ReturnType<typeof start>>, userId = erin) => {
+        apns.received.length = 0;
+        const { sent, failed } = await bark.sendToUser(userId, {
+          kind: 'test', title: 'Hi', body: '', bodyPrefix: '', urgent: false, tag: 'test', conversationId: null, messageId: null, senderId: null, clientId: null, sentAt: 0, envelope: null, url: null, unreadTotal: null,
+        });
+        return { sent, failed, phones: apns.received.map(({ path }) => path.replace('/3/device/', '')).sort() };
+      };
+      const both = { sent: 2, failed: 0, phones: [one, two] };
+      const stored = async () => (await db.barkDevicesFor(erin)).map((d) => d.device_token);
+
+      assert.deepEqual(await alert(await start()), both, 'without the setting');
+      const bark = await start('first secret');
+      assert.deepEqual((await stored()).filter((token) => [one, two].includes(token)), [], 'a token is still in the database');
+      assert.deepEqual(await alert(bark), both, 'with the setting');
+      assert.equal((await db.registerBarkDevice(erin, bark.seal(one), null, 'key-new'))!.device_key, 'key-one', 'the same phone is found again');
+
+      const kept = await stored();
+      for (const secret of [undefined, 'another secret']) {
+        assert.deepEqual(await alert(await start(secret)), { sent: 0, failed: 2, phones: [] }, 'a token that cannot be read never goes to Apple');
+      }
+      assert.deepEqual(await stored(), kept, 'a wrong setting deletes no phone');
+
+      const without = await start();
+      await db.registerBarkDevice(finn, without.seal(one), null, 'key-finn');
+      const again = await start('first secret');
+      assert.deepEqual(await alert(again), { sent: 1, failed: 0, phones: [two] }, 'a phone that moved to another account meanwhile');
+      assert.deepEqual(await alert(again, finn), { sent: 1, failed: 0, phones: [one] });
+
+      const changed = await start('another secret');
+      await db.registerBarkDevice(erin, changed.seal(two), 'key-two', 'key-new');
+      assert.deepEqual(await alert(changed), { sent: 1, failed: 0, phones: [two] }, 'a phone that registers again under a changed setting');
+    } finally {
+      await sql.close();
+    }
   });
 
   test('an account from before encryption is refused, and nothing asks for its password (K-146)', async () => {

@@ -492,6 +492,7 @@ describe('GitHub connector', () => {
       barkApnsKey: undefined,
       barkApnsKeyId: 'LH4T9V5U4R',
       barkApnsTeamId: '5U8LBRXG3A',
+      barkTokenSecret: undefined,
       apnsOrigin: 'https://api.push.apple.com',
       clientDir: null,
       githubClientId: CLIENT_ID,
