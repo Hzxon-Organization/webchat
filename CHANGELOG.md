@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.35.19](https://github.com/Hzxon-Organization/webchat/compare/v0.35.18...v0.35.19) (2026-12-25)
+
+
+### Bug Fixes
+
+* **agent:** Keep slash commands at prompt start ([#765](https://github.com/Hzxon-Organization/webchat/issues/765)) ([d60292a](https://github.com/Hzxon-Organization/webchat/commit/d60292af60c3da827f94093c65d883ed6b9886d3))
+
 ## [0.35.18](https://github.com/Hzxon-Organization/webchat/compare/v0.35.17...v0.35.18) (2026-12-25)
 
 
