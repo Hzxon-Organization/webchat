@@ -74,7 +74,6 @@ export interface Fold {
   asks: Ask[];
   talks: Talk[];
   friends: FriendBotDTO[];
-  /** The agents that answer teammates' bots. */
   open: number[];
   work: Array<{ bot: string; from: number; to: number }>;
   deeds: Array<{ message: ChatMessage; bot: string; text: string; talk?: string }>;
@@ -152,7 +151,6 @@ export function foldBots(messages: ChatMessage[], meId: number, agent: number, p
 
 const unreadBots = (messages: ChatMessage[], meId: number, since: number) => messages.filter((m) => m.id > since && m.bot && m.kind === 'message' && m.senderId !== meId).length;
 
-/** The unread messages of an agent's chat that belong to its sessions, not to its bots. */
 export const sessionUnread = (s: Pick<State, 'me' | 'messages'>, chat: ChatConversation) =>
   chat.unread && chat.unread - unreadBots(s.messages[chat.id] ?? [], s.me!.id, chat.members.find((m) => m.userId === s.me!.id)?.lastReadId ?? 0);
 

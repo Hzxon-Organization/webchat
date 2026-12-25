@@ -230,8 +230,6 @@ export function SectionEditor({
     return () => clearTimeout(timer);
   }, [text]);
 
-  // Leaving the doc saves the section and frees it. React mounts twice in development, so the
-  // timer lets the second mount cancel what the first one's unmount would do.
   useEffect(() => {
     mounted.current = true;
     return () => {

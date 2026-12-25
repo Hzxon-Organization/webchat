@@ -246,7 +246,6 @@ export function BoardLane({
 }) {
   return (
     <section className={`board-lane${onHide ? ' is-finished' : ''}`} aria-label={name}>
-      {/* The buttons sit outside the heading, so it reads as the lane's name and count only. */}
       <div className="board-lane-head">
         <h3>
           <LaneIcon kind={kind} />

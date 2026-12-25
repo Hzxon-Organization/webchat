@@ -624,14 +624,12 @@ function BoardColumnView({
         'Status',
         <>
           <LaneIcon kind={kindOf(column, card.status)} />
-          {/* The lane's name; who runs it and its pull request have rows of their own. */}
           {card.status.startsWith('Dropped') ? card.status : [...LANES[column].lanes, LANES[column].finished].find((l) => l.group === groupOf(column, card.status))!.name}
           {card.waits ? (
             <StateChip chip={{ tone: 'muted', label: waitingFace(card.waits) }} />
           ) : (
             card.status.startsWith(WAITING) && <StateChip chip={{ tone: 'muted', label: WAITING }} />
           )}
-          {/* A run says where it stands on its own line. */}
           {need && !cardRun && <StateChip chip={{ tone: 'warn', label: NEEDS[need] }} />}
         </>,
       ],
@@ -909,7 +907,6 @@ function BoardColumnView({
             )}
             {reviewer && changes !== null && (
               <>
-                {/* It appears inside the open peek, so React's autoFocus works here. */}
                 <input
                   className={`field-input ${styles.changes}`}
                   aria-label="What to change"
@@ -934,7 +931,6 @@ function BoardColumnView({
             )}
           </p>
         )}
-        {/* A card drafted in a session names it; only its owner has the session, in their pane (R-071). */}
         {threads.some((t) => t.root === sessionOf(card.body)) && (
           <p className="board-card-run">
             <span>Drafted in a session with your agent.</span>
@@ -1084,7 +1080,6 @@ function BoardColumnView({
             <h1 className="board-title">Board</h1>
             {roadmapOnly && layout === 'board' && (
               <>
-                {/* The lanes are tabs here, with no heads, so the shown lane's + sits in the header. */}
                 {addOf(tabbed) && <MenuButton label={`New card in ${tabbed.name}`} icon={<PlusIcon width={18} height={18} />} entries={addOf(tabbed)!} />}
                 <IconButton variant="ghost" label={`More for ${tabbed.name}`} icon={<DotsIcon />} onClick={() => setSheet(true)} />
               </>
@@ -1132,7 +1127,6 @@ function BoardColumnView({
           {roadmapOnly && layoutSwitch}
         </header>
       )}
-      {/* An open card shows its own error, over the board's. */}
       {error && !(peek || editsPeek) && <Banner status="error" title={error} onDismiss={() => setError('')} />}
       {proposals.length > 1 && (
         <Banner
@@ -1146,7 +1140,6 @@ function BoardColumnView({
           }
         />
       )}
-      {/* An empty board shows one way in, the new card buttons of the lane a card starts in, instead of a row of empty lanes. */}
       {empty ? (
         <div className={styles.empty}>
           <h2 className={styles.emptyTitle}>{column === 'decisions' ? 'No decisions yet' : 'No tasks or bugs yet'}</h2>
@@ -1174,7 +1167,6 @@ function BoardColumnView({
         decisionsList()
       ) : layout === 'list' ? (
         <div className="board-list">
-          {/* A folded lane keeps its head here, without its rows. */}
           {[...lanes, ...(finished ? [done] : [])].map((lane) => (
             <BoardGroup key={lane.group} name={lane.name} kind={lane.kind} count={count(lane)} add={addOf(lane)}>
               {!folded.includes(lane.group) && laneCards(lane, 'row')}
@@ -1276,7 +1268,6 @@ function BoardColumnView({
               <Banner status="error" title={error} onDismiss={() => setError('')} />
             </div>
           )}
-          {/* The card being edited shows here, whatever its group, so its editor keeps its text and its lock. */}
           {editsPeek ? (
             <SectionEditor
               key={editing!.section.id}
@@ -1443,7 +1434,6 @@ function NewCardForm({
                     pill
                     model={controls && start.button && <ModelButton up {...start.button} />}
                   />
-                  {/* As the session shows it once it starts: the machine, then the mode. */}
                   <div className="agents-where">
                     <MachinePick agents={askers.map((a) => a.seat.agent)} agent={asker.seat.agent} onPick={setPickedAgent} />
                     {modes && <SetupButton own mode={start.mode} onMode={start.setMode} />}
@@ -1455,7 +1445,6 @@ function NewCardForm({
         )
       }
     >
-      {/* The dialog's own Escape reaches cancel through onClose. */}
       <div className="doc-section doc-editor">
         {preview ? (
           <>
@@ -1466,7 +1455,6 @@ function NewCardForm({
           </>
         ) : (
           <>
-            {/* The dialog focuses it on open; autoFocus does when Edit brings it back from the preview. */}
             <Field
               label="Title"
               value={title}
@@ -1497,7 +1485,6 @@ function NewCardForm({
             title={`A check comes first. ${block.startsWith('No agent’s check') ? 'Done is available once your agent has checked this card as written and found it clear.' : block}`}
           />
         )}
-        {/* Nothing is blocked: the user weighs what the check found, a conflict as a warning (R-041). */}
         {draft?.related?.map((r) => (
           <Banner
             key={r.id}

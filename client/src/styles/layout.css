@@ -17,7 +17,6 @@
   display: grid;
   grid-template-columns: 56px minmax(0, 1fr);
   height: var(--visible-height, 100%);
-  /* viewport-fit=cover lets the page run under an iPhone's notch in landscape. */
   padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
   background: var(--bg);
 }

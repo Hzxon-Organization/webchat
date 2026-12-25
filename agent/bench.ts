@@ -323,8 +323,8 @@ export class LocalBench implements Bench {
         if (!stat.isFile()) return SHOT.type;
         if (stat.size > LIMITS.fileBytes) return SHOT.size;
         const png = new Uint8Array(await fs.readFile(found));
-        // The file, or a folder on its way, can have become a link since the check.
-        return real(found) === found ? await send(png, caption) : SHOT.outside;
+        const moved = real(found) !== found;
+        return moved ? SHOT.outside : await send(png, caption);
       } catch (error) {
         return (error as NodeJS.ErrnoException).code === 'ENOENT' ? SHOT.missing : SHOT.failed;
       }

@@ -3,7 +3,6 @@ export const BOT_FACES = 6;
 export const BOT_TONES = ['warm', 'plain', 'strict'] as const;
 export const DAILY = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-/** What a bot shows to other people and their bots. */
 export interface BotCardDTO {
   id: string;
   name: string;
@@ -28,13 +27,11 @@ export interface BotDTO extends BotCardDTO {
   asleep?: true;
 }
 
-/** A teammate's bot: the agent account it runs in, and the team it was announced in. */
 export interface FriendBotDTO extends BotCardDTO {
   agent: number;
   team: number;
 }
 
-/** What the owner signs to their agent. */
 export type BotOrder = { sentAt: number } & BotCommand;
 
 export type BotCommand =
@@ -45,7 +42,6 @@ export type BotCommand =
   | { kind: 'end'; talk: string }
   | { kind: 'settle'; ask: string; yes: boolean };
 
-/** What an agent tells its owner. `from` is when the turn behind it started. */
 export type BotReport =
   | { kind: 'saved'; bot: BotDTO }
   | { kind: 'removed'; bot: string }
@@ -56,7 +52,6 @@ export type BotReport =
   | { kind: 'settled'; ask: string; outcome: 'done' | 'declined' | 'failed' }
   | { kind: 'line'; talk: string; title: string; pair: [BotCardDTO, BotCardDTO]; by?: string; from?: number; over?: true };
 
-/** What an agent writes in a team's channels: a bot's post, the bots teammates may talk to, and a line of a talk with one. */
 export type BotTeamNote =
   | { kind: 'post'; bot: string; name: string }
   | { kind: 'team'; bots: BotCardDTO[] }

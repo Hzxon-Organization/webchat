@@ -13,7 +13,6 @@ export interface Layout {
   programDir: string;
   unit: string;
   label: string;
-  /** The keyholder's log, which launchd needs made for it; Linux logs to the journal. */
   log: string;
   updaterLabel: string;
   updaterUnit: string;
@@ -96,7 +95,6 @@ const rootVia =
     new Promise((resolve, reject) => {
       const tty = cmd.stdio === 'tty';
       const [file, ...args] = wrap(cmd);
-      // In `/`: the role account cannot read the owner's folder, and `gh auth login` runs git, which fails in a folder it cannot read.
       const child = spawn(file!, args, { cwd: '/', stdio:[tty ? 'inherit' : 'pipe', cmd.stdio ? 'inherit' : 'pipe', cmd.stdio ? 'inherit' : 'pipe'] });
       const out: Buffer[] = [];
       const err: Buffer[] = [];
@@ -140,7 +138,6 @@ export const quoted = (value: string, variables = false) => {
 export type Own = 'none' | 'ours' | 'foreign';
 export interface Found {
   user: Own;
-  /** The account's own group, which macOS makes by hand and Linux makes with the account. */
   group: Own;
   ipc: Own;
   members: string[];
@@ -234,7 +231,6 @@ export function uninstallPlan(l: Layout, ours: boolean): Cmd[] {
     l.platform === 'darwin'
       ? [{ argv: ['sysadminctl', '-deleteUser', l.user, '-secure'], soft: true }, { argv: ['dscl', '.', '-delete', `/Users/${l.user}`], soft: true }, { argv: ['dseditgroup', '-o', 'delete', l.ipcGroup], soft: true }, { argv: ['dseditgroup', '-o', 'delete', l.user], soft: true }]
       : [{ argv: ['userdel', l.user], soft: true }, { argv: ['groupdel', l.ipcGroup], soft: true }, { argv: ['groupdel', l.user], soft: true }];
-  // Deleting a role account leaves its home, /var/empty, alone, so the folder goes by hand, once more in case it came back.
   return [...stop, ...files, ...gone, { argv: ['rm', '-rf', l.data] }];
 }
 

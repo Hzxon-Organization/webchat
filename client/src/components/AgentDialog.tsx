@@ -188,7 +188,6 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
         ))
       }
     >
-      {/* Where the owner is; the agent's answer moves it on. */}
       <ol className="connect-steps" aria-label="Steps">
         {STEPS.map((label, i) => (
           <li key={label} className={i < step ? 'is-done' : i === step ? 'is-on' : undefined} aria-current={i === step ? 'step' : undefined}>
@@ -236,7 +235,6 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
             {release && (!desktop || handed?.ok === false) && (
               <>
                 <h3 className="connect-h">Run this line in a terminal on your machine</h3>
-                {/* Long lines wrap, so the dialog never scrolls sideways. */}
                 <CodeBlock
                   code={installLine(release, `${location.origin}#${code}`)}
                   isWrapped
@@ -251,7 +249,6 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
                 </p>
               </>
             )}
-            {/* In the app, the agent waits only once the owner pairs it. */}
             {!error && (!desktop || handed) && (
               <div className="connect-wait" role="status">
                 <strong>{note || 'Waiting for your agent…'}</strong>
@@ -304,7 +301,6 @@ export function AgentDialog({ onClose }: { onClose: () => void }) {
                 description={`Once this agent starts, ${replaces.displayName} leaves its teams and your conversations with it are deleted. This cannot be undone.`}
               />
             )}
-            {/* Display only: Unlink in Agent settings takes one back. */}
             {picks.length > 0 && (
               <List header="Harnesses it links, and runs your questions and cards with" isFlush>
                 {picks.map((p) => (

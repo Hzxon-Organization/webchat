@@ -1,6 +1,3 @@
-/* The Pull requests pane as a transit map: each pull request rides a line of five stops, its
-   author's face is the train, and the rows group by whose move it is. Rails and rings stay flat
-   (D-083): ridden track is --ok, a held train rings --danger, a moving one the accent. */
 @layer app {
   .head {
     display: flex;
@@ -22,7 +19,6 @@
     padding: 16px;
   }
 
-  /* Four signals that count the groups; one pressed shows only its group. */
   .signals {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -45,7 +41,6 @@
     cursor: pointer;
   }
 
-  /* Each group's colour, for its lamp. */
   [data-group] {
     --tone: var(--text);
   }
@@ -85,7 +80,6 @@
     overflow-y: auto;
   }
 
-  /* The stop names once, over every line, where each ride's track sits. */
   .stations,
   .ride {
     display: grid;
@@ -134,7 +128,6 @@
     font-weight: 600;
   }
 
-  /* A group's lamp: the colour of the signal it counts. */
   .group h3::before {
     content: '';
     width: 8px;
@@ -148,7 +141,6 @@
     font-weight: 400;
   }
 
-  /* A ride's signal colours its train's ring and its words. */
   .ride {
     --ring: var(--muted);
     position: relative;
@@ -224,7 +216,6 @@
     color: var(--ring);
   }
 
-  /* The line: a dashed rail between the first and last stop, the ridden part drawn solid over it. */
   .track {
     position: relative;
     display: grid;
@@ -276,7 +267,6 @@
     visibility: hidden;
   }
 
-  /* The train: the author's face, ringed in its signal's colour, departing from Draft on open. */
   .train {
     position: absolute;
     top: 50%;
@@ -298,7 +288,6 @@
     font-size: 0.5625rem;
   }
 
-  /* A moving train sends out a ring, as a live signal does. */
   .ride[data-signal='moving'] .train::after {
     content: '';
     position: absolute;
@@ -308,7 +297,6 @@
     animation: ping 1.8s var(--ease-standard) infinite;
   }
 
-  /* A held train waits at a red light just past it. */
   .ride[data-signal='blocked'] .train::after {
     content: '';
     position: absolute;
@@ -355,7 +343,6 @@
     white-space: nowrap;
   }
 
-  /* Sharing floats over the row's end and waits behind a hover on a pointer. */
   .share {
     position: absolute;
     top: 50%;
@@ -382,7 +369,6 @@
     box-shadow: 0 0 0 2px var(--card);
   }
 
-  /* A person's colour from the four the palette has; the user's own is the accent. */
   .tint0 {
     background: var(--accent-soft);
     color: var(--accent-strong);
@@ -446,7 +432,6 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    /* The height of .side-foot beside it, so the two top rules form one line. */
     min-height: 53px;
     padding: 4px 12px calc(4px + env(safe-area-inset-bottom)) 16px;
     border-top: 1px solid var(--line);
@@ -512,7 +497,6 @@
     }
   }
 
-  /* A phone stacks each ride: its words and time, then its line at full width under the stop names. */
   @media (max-width: 760px) {
     .head {
       gap: 6px;
@@ -578,7 +562,6 @@
     }
   }
 
-  /* The narrowest phones keep the header on one line: New shows only its +, named by its title. */
   @media (max-width: 400px) {
     .newLabel {
       display: none;

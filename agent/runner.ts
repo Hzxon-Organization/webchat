@@ -47,9 +47,7 @@ export async function endLeft(session: string) {
     if (Number(parent) === process.pid || !words.includes(`WEBCHAT_SESSION=${session}`)) continue;
     try {
       process.kill(Number(pid));
-    } catch {
-      // It ended since the list was made.
-    }
+    } catch {}
   }
 }
 

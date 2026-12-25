@@ -124,11 +124,9 @@ const BackButton = () => (
   />
 );
 
-/** The stops on a pull request's line, in the order it rides them. */
 const STOPS = ['Draft', 'Checks', 'Review', 'Ready', 'Merged'];
 type Signal = 'moving' | 'waiting' | 'blocked' | 'clear' | 'merged' | 'closed';
 type Group = 'you' | 'stopped' | 'moving' | 'done';
-/** Done shows the newest few until Show more. */
 const DONE_ROWS = 4;
 
 const GROUPS: Array<{ key: Group; title: string; hint: string }> = [
@@ -138,10 +136,6 @@ const GROUPS: Array<{ key: Group; title: string; hint: string }> = [
   { key: 'done', title: 'Done', hint: 'Merged or closed' },
 ];
 
-/**
- * Where a pull request stands on its line: the first stop it has not cleared, and whether it is
- * held there. Conflicts hold it wherever it is, since nothing merges past them.
- */
 function journey(pull: PullRequestDTO): { at: number; signal: Signal; says: string } {
   if (pull.mergedAt) return { at: 4, signal: 'merged', says: '' };
   const trip = stage(pull);
@@ -157,7 +151,6 @@ function stage({ draft, checks, review }: PullRequestDTO): { at: number; signal:
   return { at: 3, signal: 'clear', says: 'Ready to merge' };
 }
 
-/** Whose move it is: the user's when a review waits on them, or their own pull request is held or clear to merge. */
 function whoseMove(signal: Signal, mine: boolean, yours: boolean): Group {
   if (signal === 'merged' || signal === 'closed') return 'done';
   if (yours || (mine && (signal === 'blocked' || signal === 'clear'))) return 'you';
@@ -423,10 +416,6 @@ function Pulls({
   );
 }
 
-/**
- * A pull request as a train on its line: the author's face rides to the stop it has reached, and
- * departs from Draft each time the pane opens.
- */
 const RideRow = memo(function RideRow({ ride: { pull, at, signal, says, yours }, index, oneRepo }: { ride: Ride; index: number; oneRepo: boolean }) {
   const [sharing, setSharing] = useState(false);
   return (

@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Resvg } from '@resvg/resvg-js';
 
-// favicon.svg is the source: a rounded `tile` and the `mark` drawn over it.
 const svg = fs.readFileSync(path.resolve('client', 'public', 'favicon.svg'), 'utf8');
 const tile = svg.match(/<rect id="tile"[^>]*\/>/)![0];
 const fullBleed = svg.replace(tile, tile.replace(/ rx="[^"]*"/, ''));

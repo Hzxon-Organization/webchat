@@ -187,7 +187,6 @@ function SetupForm({ agent }: { agent: UserDTO }) {
                 </span>
                 <span className="setup-nav-text">
                   <strong>{x.name}</strong>
-                  {/* Only a linked harness that cannot run says why; the rest show by their fade alone. */}
                   {r === 'attention' && <span>{x.signedIn === false ? 'Not signed in' : 'Needs attention'}</span>}
                 </span>
               </button>
@@ -208,7 +207,6 @@ function SetupForm({ agent }: { agent: UserDTO }) {
                 )}
               </span>
             </span>
-            {/* Unlink takes effect at once, as its own signed choice, apart from Apply. */}
             {h.linked && (
               <button type="button" className="btn btn-danger sm" aria-label={`Unlink ${h.name}`} disabled={busy} onClick={() => relink(h)}>
                 Unlink
@@ -264,7 +262,6 @@ function SetupForm({ agent }: { agent: UserDTO }) {
                     () => setEdit({ ...choice, claudeMd: !choice.claudeMd }),
                     !answer.claudeMd && !choice.claudeMd,
                   )}
-                {/* A knob this page does not know yet stays as it is. */}
                 {h.knobs.includes('noAttribution') &&
                   knob('No AI attribution', `No “Co-Authored-By” or “Generated with ${h.name}” lines.`, choice.noAttribution, () =>
                     setEdit({ ...choice, noAttribution: !choice.noAttribution }),
@@ -341,7 +338,6 @@ function SetupForm({ agent }: { agent: UserDTO }) {
               </section>
             );
           })()}
-          {/* An older agent refuses what its harness would ask about, so the owner learns to update it. */}
           {!takesAsks(agent.protocol) && (
             <p className={styles.muted}>
               Update your agent to be asked before an action its harness would ask about; until then it refuses it.
@@ -351,7 +347,6 @@ function SetupForm({ agent }: { agent: UserDTO }) {
         </div>
       </div>
       <footer className="setup-foot">
-        {/* The foot holds Apply alone, and once the agent confirms, what the next run loads. */}
         <span className={styles.muted}>
           {saving && !waiting && same(choice, answer.choice) ? `Saved. The next run and answer load ${setupWords(answer.choice)}.` : ''}
         </span>

@@ -19,7 +19,6 @@ interface RoutedInstallEvent extends ExtendableEvent {
 }
 
 declare const SHELL: { name: string; files: string[] };
-// `vite.sw.config.ts` fills it in. The development server runs this file as it is.
 const shell = typeof SHELL === 'undefined' ? null : SHELL;
 
 const saveShell = async () => {
@@ -153,9 +152,8 @@ self.addEventListener('push', (event) => {
         vibrate: urgent ? [400, 150, 400, 150, 400, 150, 800] : [200, 100, 200],
         data: payload.url ? { url: payload.url } : { conversationId: payload.conversationId },
       };
-      // The server rings an unread urgent message again every few seconds (D-079). Only Chromium
-      // knows renotify; Firefox and Safari swap a notification under the same tag in silence, so
-      // the old one closes first and the new one sounds.
+      // Only Chromium knows renotify; Firefox and Safari swap a notification under the same tag in
+      // silence, so the old one closes first and the new one sounds.
       if (urgent) {
         for (const old of await self.registration.getNotifications({ tag: payload.tag })) old.close();
       }

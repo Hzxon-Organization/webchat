@@ -56,7 +56,6 @@ export default function accountTests(w: World) {
     let pages = 0;
     w.bot.request = async <T>(method: string, route: string, body?: unknown) => {
       const answer = await request.call(w.bot, method, route, body);
-      // What the server says when another message lands while it builds the page.
       return (route === '/sync' && pages++ === 0 ? { ...(answer as object), more: true, stamp: '' } : answer) as T;
     };
     try {

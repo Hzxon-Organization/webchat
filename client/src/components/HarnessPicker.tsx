@@ -59,7 +59,6 @@ export function useHarnessPick(agent: UserDTO | undefined, questions = false) {
     try {
       localStorage.setItem(PICK_KEY, name);
     } catch {
-      // A private window keeps no pick.
     }
   };
   return { list, harness, pick };
@@ -133,7 +132,6 @@ function remember(favs: Pick[], p: Pick) {
   try {
     localStorage.setItem(FAVS_KEY, JSON.stringify([p, ...favs.filter((f) => pickKey(f) !== pickKey(p))].slice(0, 6)));
   } catch {
-    // A private window keeps no favorites.
   }
 }
 

@@ -101,7 +101,7 @@ ${every ? `  <key>StartInterval</key>\n  <integer>${every}</integer>` : '  <key>
 </plist>
 `;
 
-/** A `systemd --user` unit, restarted when it exits, or a oneshot that a timer starts. RestartSec keeps one that fails at once from hitting systemd's start limit. */
+/** RestartSec keeps one that fails at once from hitting systemd's start limit. */
 export const systemdUnit = ([program, ...args]: string[], pathEnv: string, oneshot = false) => `[Unit]
 Description=WebChat agent${oneshot ? ' updater' : ''}
 After=network-online.target
@@ -164,7 +164,6 @@ async function systemRow(): Promise<Row> {
   return ok(`System: ${name} on ${os.arch()}`);
 }
 
-/** The login service needs launchd, or `systemd --user`; WSL2 starts without systemd unless its owner turns it on. */
 async function serviceRow(): Promise<Row> {
   if (mac()) return ok('Login service: launchd');
   if (await works('systemctl', ['--user', 'show-environment'])) return ok('Login service: systemd --user');
@@ -250,11 +249,9 @@ async function harnessRows(home: string, said?: RoomStatus): Promise<{ rows: Row
 
 const askAgent = (home: string) => callRoom<RoomStatus>(agentSocket(home), 'status', {}, pkg.version).catch(() => undefined);
 
-/** Read-only commands: `dscl` and `getent` list accounts to anyone. */
 export const read: Read = (argv) => run(argv[0]!, argv.slice(1)).then((out) => out, () => undefined);
 
-/** Whether macOS turned a service off under Login Items, by its plist, in the output of `sfltool dumpbtm`, which needs no sudo. */
-export const turnedOff = (dump: string, plist: string) => dump.split(/^\s*UUID:/m).some((item) => item.includes(`URL: ${plist}\n`) && /Disposition: \[disabled/.test(item));
+export const disabledInLoginItems = (dump: string, plist: string) => dump.split(/^\s*UUID:/m).some((item) => item.includes(`URL: ${plist}\n`) && /Disposition: \[disabled/.test(item));
 
 const logHint = (home: string) => (mac() ? `Its log is ${logFile(home)}.` : `Its log is in \`journalctl --user -u ${NAME}\`.`);
 
@@ -262,7 +259,7 @@ async function agentRow(home: string, said?: RoomStatus): Promise<Row> {
   const state = await serviceState();
   if (state === 'missing') return { level: 'todo', text: 'Agent: not installed. Setup installs it.' };
   if (state === 'stopped') {
-    const off = mac() && turnedOff(await run('sfltool', ['dumpbtm']).catch(() => ''), plistFile(NAME));
+    const off = mac() && disabledInLoginItems(await run('sfltool', ['dumpbtm']).catch(() => ''), plistFile(NAME));
     return { level: 'warn', text: 'Agent: installed, but not running.', fix: off ? `macOS turned it off: turn it on under System Settings > General > Login Items > Allow in the Background. ${logHint(home)}` : logHint(home) };
   }
   if (!said) return { level: 'warn', text: `Agent: running, but it does not answer on ${agentSocket(home)}.`, fix: logHint(home) };
@@ -315,7 +312,6 @@ const inherit = (cmd: string, args: string[]) =>
 
 /**
  * Asks on the terminal, not on stdin: the line runs under `… | sh`, where stdin is the script.
- * Returns the line typed.
  */
 export async function askLine(question: string) {
   let fd: number;

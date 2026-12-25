@@ -84,8 +84,7 @@ class Failure extends Error {
 
 const exists = (file: string) => fs.stat(file).then(() => true, () => false);
 
-/** A release file, with no login, whatever GitHub says: a refusal is how a private repository answers, and the old program stays. */
-async function get(fetcher: typeof fetch, url: string, max: number) {
+async function getReleaseFile(fetcher: typeof fetch, url: string, max: number) {
   let res: Response;
   try {
     res = await fetcher(url, { signal: AbortSignal.timeout(DOWNLOAD_MS) });
@@ -111,9 +110,9 @@ async function get(fetcher: typeof fetch, url: string, max: number) {
 }
 
 async function download(fetcher: typeof fetch, base: string, asset: string) {
-  const sum = readSum((await get(fetcher, `${base}.sha256`, 4096)).toString(), asset);
+  const sum = readSum((await getReleaseFile(fetcher, `${base}.sha256`, 4096)).toString(), asset);
   if (!sum) throw new Failure('bad-checksum', 'the checksum file does not name this file');
-  const gz = await get(fetcher, base, FILE_MAX);
+  const gz = await getReleaseFile(fetcher, base, FILE_MAX);
   if (createHash('sha256').update(gz).digest('hex') !== sum) throw new Failure('bad-checksum', 'the file does not match its checksum');
   return gz;
 }

@@ -344,7 +344,6 @@ function MessageList({ conversation, filter, onShowCodes, onReply }: MessageList
         if (trayFor !== null && !(e.target as Element).closest('.reaction-tray, .message-tools, .bubble')) setTrayFor(null);
       }}
     >
-      {/* It heads every chat, as the design draws it, and opens the security codes. */}
       {(!more || !conversation.keyId) && (
         <button className={`encryption-notice ${conversation.keyId ? '' : 'is-unencrypted'}`} onClick={onShowCodes}>
           <LockIcon width={14} height={14} />
@@ -491,7 +490,6 @@ const MessageRow = memo(function MessageRow({ message, meId, firstOfRun, lastOfR
               )}
               {lastOfRun && formatTime(message.createdAt)}
               {mine && status === 'sending' && <ClockIcon width={13} height={13} aria-label="sending" />}
-              {/* A read pointer covers every message before it, so the run's last ticks speak for the run. */}
               {receipt && !status && <Ticks state={receipt} />}
             </span>
           )}

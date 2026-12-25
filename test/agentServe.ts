@@ -1497,7 +1497,6 @@ export function serveTests(w: World) {
         await git(side, 'commit', '-q', '-m', 'K-12: Totals (#2)');
         await git(side, 'push', '-q', 'origin', 'HEAD:main', ':claude/k12-landing');
         await setGh({ open: [], landed: { 2: 'MERGED' } });
-        // The first look also runs a round of the run that waited for #3, which holds K-7's other drafts until it ends.
         await plugin.pollPulls();
         await plugin.pollPulls();
         assert.equal((await reports(landing.id)).at(-1)!.text, '#2 landed, so I brought K-7 onto main without the commits of #2.');
