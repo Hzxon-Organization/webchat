@@ -3079,20 +3079,18 @@ GitHub. The desktop updater and the install lines follow the latest release, so 
 its files broke both. Cost: a release reaches users only after its slowest build, about 4 minutes.
 Instead of: treating a missing feed file as no update in the app, which still left the install lines broken.
 
-### D-210: The board check's test set runs talk-only turns on a fixed board
+### D-210: No test or script runs a real model
 
-Status: Accepted 2026-12-06 in #487, for R-098.
+Status: Accepted 2026-12-06 in #487, for R-098. Changed in #768: the board eval is gone.
 
-`npm run eval:board` checks seven cards against a fixed board of 16 items, in English and
-Indonesian, each as a draft from the new card form and as a run's first turn, with the board in
-full and as an index. Every brief, read round and filter is the agent's own code. The turns go
-through the Claude Code adapter's talk-only turn: no tool, and none of the owner's settings, hooks,
-CLAUDE.md or MCP servers. It prints misses, wrong blocks, read rounds, brief bytes and peak tokens
-as Markdown, and saves the answers. Why: a check's verdict gates a card with no override (D-194),
-and D-206's numbers were guesses. Cost: with no tool it measures the board alone, never the code,
-so a case about code, such as R-101's, needs a fixture checkout and a turn with tools. It calls a
-paid model, so only a person runs it, before changing a brief (R-100).
-Instead of: the owner's own setup, whose hooks, CLAUDE.md and MCP servers would change the answers.
+Tests use stand-ins for Claude Code, Codex and Antigravity, and a person tries the real one in the
+app. `npm run eval:board` used to run checks and talks on fixed boards through the real Claude Code
+(#487, #503, #505). D-206 and D-216 keep what it measured, and `test/boardFixture.ts` keeps its
+small board for D-212. Why: it ran on whatever login Claude Code had, a personal subscription too,
+while Anthropic asks developers who build a product to use an API key. One run of its nine cases
+took up to 108 requests. Cost: nothing shows whether a change to a brief makes a check's verdict
+worse, and that verdict gates a card with no override (D-194).
+Instead of: an eval that takes only an API key, which is still a paid test to keep up.
 
 ### D-211: The server asks GitHub which commit of main to deploy
 
@@ -3108,17 +3106,16 @@ hour from GitHub and the timer uses 30, so a deploy by hand still fits; when Git
 nothing deploys.
 Instead of: moving the runner, whose LXD, registration and shared folder the owner keeps for nothing else.
 
-### D-212: CI holds the briefs to a byte budget on the test set's board
+### D-212: CI holds the briefs to a byte budget on a fixed board
 
-Status: Accepted 2026-12-07 in #496, for R-100.
+Status: Accepted 2026-12-07 in #496, for R-100. Changed in #768: no eval runs beside it.
 
 `test/board.test.ts` builds the check and draft briefs, with the board in full and as an index, on
-D-210's board, as `npm run eval:board` builds them. It fails when one holds more bytes than
-`BRIEF_BYTES` allows. Each budget is the brief's size when it was set, so any growth fails.
-Why: the briefs are what the model reads in every turn, and D-206's longer index lines went
-unnoticed. Cost: a pull request that grows a brief raises its budget by hand, and a shrink leaves
-slack until someone lowers it. The test measures size, never what the model does: only the eval does.
-Instead of: running the eval in CI, which calls a paid model on every pull request.
+the board in `test/boardFixture.ts`. It fails when one holds more bytes than `BRIEF_BYTES` allows.
+Each budget is the brief's size when it was set, so any growth fails. Why: the briefs are what the
+model reads in every turn, and D-206's longer index lines went unnoticed. Cost: a pull request that
+grows a brief raises its budget by hand, and a shrink leaves slack until someone lowers it. The test
+measures size, never what the model does (D-210).
 
 ### D-213: Going on with a terminal's session waits for a later version
 
@@ -3133,7 +3130,7 @@ starts again in WebChat. The code and its tests stay, and `test/agentSuite.ts` t
 
 ### D-214: The board check's test set runs talks with tools in a fixture repository
 
-Status: Accepted 2026-12-07 in #503, for R-103. It changes D-210.
+Status: Superseded by D-210 in #768: the eval is gone. Accepted 2026-12-07 in #503, for R-103.
 
 `npm run eval:board -- --code` runs talks of several turns, each three times, with R-101's search
 line and without it. Its fixture's main has moved past the owner's branch: one commit with a
@@ -3162,18 +3159,18 @@ Instead of: an explicit DACL, which Node cannot set on a pipe without a native m
 
 ### D-216: A board near the budget keeps the budget and the excerpt
 
-Status: Accepted 2026-12-08 in #505, for R-102. It changes D-206.
+Status: Accepted 2026-12-08 in #505, for R-102. It changes D-206. Changed in #768: the eval is gone.
 
-`BOARD.budget` stays 40,000 bytes and the index's excerpt 150 characters. `npm run eval:board --
---big` checks D-210's seven cases on a fixed board of 124 items, 37 KB, with items near each case
-that settle none. On Sonnet and Haiku, 28 checks in full and 28 as an index missed no repeat or
-conflict. The index named every related item but D-1 in one case, whose verdict was still right.
-Sonnet blocked no clear card; Haiku blocked the two twin cards in both modes alike. The index took
-one read round and saved about a quarter of the bytes and 10 to 15% of the peak tokens. Why: D-206's
-numbers were guesses, measured only on a 16-item board. Cost: no board over the budget was
-measured, so a bigger budget may hold as well. Board tools in the turn stay unbuilt. With this board
-in D-214's talks, R-101's line still sent both models to grep main in every turn, naming the work
-in 17 of 18 against 18 without a board; with no line, 10 of 18 against 17. Turns took 6 s more.
+`BOARD.budget` stays 40,000 bytes and the index's excerpt 150 characters. #505 ran seven cases of
+the eval D-210 removed on a fixed board of 124 items, 37 KB, with items near each case that settle
+none. On Sonnet and Haiku, 28 checks in full and 28 as an index missed no repeat or conflict. The
+index named every related item but D-1 in one case, whose verdict was still right. Sonnet blocked no
+clear card; Haiku blocked the two twin cards in both modes alike. The index took one read round and
+saved about a quarter of the bytes and 10 to 15% of the peak tokens. Why: D-206's numbers were
+guesses, measured only on a 16-item board. Cost: no board over the budget was measured, so a bigger
+budget may hold as well. Board tools in the turn stay unbuilt. With this board in D-214's talks,
+R-101's line still sent both models to grep main in every turn, naming the work in 17 of 18 against
+18 without a board; with no line, 10 of 18 against 17. Turns took 6 s more.
 Instead of: a bigger budget, which nothing has measured yet.
 
 ### D-218: A merged revert reopens the run's card

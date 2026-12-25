@@ -848,17 +848,16 @@ describe('The board index a brief holds, in agent/briefs.ts (D-176)', async () =
   test('each brief stays within its byte budget on the test set board (R-100)', async () => {
     const { cardAsk } = await import('../agent/briefs.ts');
     const { cardText } = await import('../shared/board.ts');
-    const { CARDS, CASES, DECISIONS } = await import('../scripts/board-evals-cases.ts');
-    const c = CASES[0]!;
-    const card = cardText('R-20', c.title, 'Ready', c.body);
+    const { CARD, CARDS, DECISIONS } = await import('./boardFixture.ts');
+    const card = cardText('R-20', CARD.title, 'Ready', CARD.body);
     const board = { project: 'Rantang', decisions: DECISIONS.map((text) => ({ text, doc: 'd', section: 's' })), cards: CARDS.map((text) => ({ text, doc: 'r', section: 's' })) };
     const place = { branch: 'agent/r-20', worktree: '/w', base: 'origin/main', tip: '0'.repeat(40) };
     const check = (full: boolean) => checkBrief('R-20', place, card, DECISIONS, [...CARDS, card], full);
-    const draft = (full: boolean) => `${promptBrief('Draft this card for the board.', board, undefined, '', false, undefined, full)}\n\n${cardAsk({ kind: 'R', title: c.title, body: c.body })}`;
+    const draft = (full: boolean) => `${promptBrief('Draft this card for the board.', board, undefined, '', false, undefined, full)}\n\n${cardAsk({ kind: 'R', ...CARD })}`;
     const bytes = { checkFull: check(true), checkIndex: check(false), draftFull: draft(true), draftIndex: draft(false) };
     for (const [name, brief] of Object.entries(bytes)) {
       const [got, budget] = [Buffer.byteLength(brief), BRIEF_BYTES[name as keyof typeof BRIEF_BYTES]];
-      assert.ok(got <= budget, `The ${name} brief holds ${got} bytes, past its budget of ${budget}. Run npm run eval:board, then raise BRIEF_BYTES on purpose.`);
+      assert.ok(got <= budget, `The ${name} brief holds ${got} bytes, past its budget of ${budget}. If it has to grow, raise BRIEF_BYTES on purpose.`);
     }
   });
 });
