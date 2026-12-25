@@ -119,26 +119,6 @@ Done when: cloning works from the window, signed, and the rules files name the n
 
 ## Known issues
 
-### K-150: In a browser the page's audio context runs for as long as the tab lives
-
-Status: Idea. Found on 2026-12-11 while measuring the desktop app at rest (#568, D-226).
-
-Why: the page makes its audio context at the first click or sound and never stops it. A running
-context keeps an audio thread and the system's output going. In the desktop app that was about one
-second of processor time a minute, most of what the app used at rest, and on a phone it costs
-battery. D-226 suspends it between sounds in the desktop app only: a browser locks audio until a
-click, and nobody has tried whether Safari and an iPhone start a suspended context again without
-one.
-
-Scope: suspend the context between sounds in browsers too, and keep the first click's unlock. Try a
-message and an urgent message in Safari on a Mac and on an iPhone, in a tab and from the home
-screen, with the page in view, and again after a call or another app has interrupted its audio.
-WebKit's tracker has reports of a `resume()` that never settles after such a break (bugs 281566 and
-273511, not read in full), so keep a click able to start the context again.
-
-Done when the context is suspended at rest in every browser, and both sounds still play in Safari
-and on an iPhone.
-
 ### K-151: On Windows the desktop app's agent is still a program with Node inside
 
 Status: Idea. Not yet confirmed: it needs a Windows machine. Found on 2026-12-11 from Node's and
@@ -160,23 +140,6 @@ Scope: on a Windows machine, see which windows the app's agent and the programs 
 Start the agent hidden. Then move it onto Electron, with every program it starts hidden too.
 
 Done when the Windows app ships no second Node and opens no console window.
-
-### K-152: A packaged desktop app opens a DevTools port when its command line asks
-
-Status: Idea. Found on 2026-12-11 while measuring the app (#568): a packaged copy started with
-`--remote-debugging-port=9334` answered on that port.
-
-Why: D-178 says a packaged app never opens a DevTools port, since it holds the owner's keys, and
-`debugPort` in `policy.ts` keeps `WEBCHAT_DESKTOP_DEBUG_PORT` from one. Chromium reads the switch
-itself, though. So a program of the owner that starts the app with it can read every chat the page
-has open, with no password.
-
-Scope: a packaged app removes `remote-debugging-port` and `remote-debugging-pipe` from its command
-line before it is ready. Node's `--inspect` opens too: a packaged copy started with
-`--inspect=9231` answered there on 2026-12-11, and that port runs code in the main process. A fuse
-governs it.
-
-Done when a packaged app started with either switch opens no port, and the desktop job checks it.
 
 ### K-153: An empty `claude.json` stops the agent at every start
 
@@ -556,6 +519,27 @@ Scope: `connectPostgres`. Honor the four, or refuse them at the start with a mes
 `sslmode` and `DATABASE_CA_CERT`.
 
 Done when a test shows that none of the four makes the log wrong or drops `DATABASE_CA_CERT`.
+
+### K-215: Sounds that wait for the first click all play at once
+
+Status: Idea. Found on 2026-12-26 on main, in an iPhone simulator with iOS 27.3, while checking K-150
+(#782).
+
+Why: until the first click or tap the browser keeps the page's audio locked, but `tone` in
+`client/src/alerts.ts` starts an oscillator for every sound all the same. The clock of a locked
+context stands still, so all of them wait at the same moment, and the click that unlocks the audio
+plays them together. An urgent message that rang before the first tap gave, where one ring alone
+peaks at 0.34 and 1.0 is the loudest a speaker plays cleanly:
+
+```
+1 s after the first tap   interrupted  tones played 0/122    peak 0.00
+8 s after it              running      tones played 144/146  peak 3.42
+```
+
+Scope: start no sound while the audio cannot play it, or drop what waited.
+
+Done when an urgent message that rang unheard after a reload gives one ring at the first click, no
+louder than any other.
 
 ## Open questions
 

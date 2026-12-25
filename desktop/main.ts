@@ -13,6 +13,7 @@ import { splashPage } from './splash.ts';
 const origin = appOrigin(process.env.WEBCHAT_DESKTOP_URL, app.isPackaged);
 if (!app.isPackaged && !app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', path.join(app.getPath('appData'), 'WebChat Dev'));
 const awake = new KeepAwake(powerSaveBlocker, path.join(app.getPath('userData'), 'settings.json'));
+if (app.isPackaged) for (const name of ['remote-debugging-port', 'remote-debugging-pipe']) app.commandLine.removeSwitch(name);
 const port = debugPort(process.env.WEBCHAT_DESKTOP_DEBUG_PORT, app.isPackaged);
 if (port) app.commandLine.appendSwitch('remote-debugging-port', port);
 // macOS activates a regular app at launch when the app that started it is in front.

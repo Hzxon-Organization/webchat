@@ -73,11 +73,12 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - Every API request names its account in `x-webchat-user`; a mismatch answers `409 account_changed` (D-008).
 - Attention lasts 45 seconds after the last check-in; a closing tab ends it with `POST /api/away` (D-007).
 - A tab with no push subscription gets no push and checks in every 3 seconds (D-007).
-- A push endpoint moves to another account only with its stored keys; the endpoint alone is not proof. A refusal answers `409 endpoint_taken`, and the page subscribes anew.
+- A push subscription stays with the first account that sends it: `push_keys` holds its decoded `p256dh` key, and nothing deletes a row there, not even a sign-out or a deleted account. A refusal answers `409 endpoint_taken`, and the page subscribes anew (D-140).
 - Every `/api` response carries `X-WebChat-Build`; send none without a built page (D-040).
 - Send a bundle in `dist/client/assets` from its build-time `.br` or `.gz` copy with `Vary: Accept-Encoding` (D-180). The API's `res.json` alone compresses per request, from 1,400 characters (D-272).
 - Count a sign-in attempt before it runs, never on the `finish` event: counting after a failure would let parallel guesses all pass (D-068).
 - Key a limit on failed sign-ins or pairings by `networkOf(req.ip)`, never `req.ip`: one IPv6 customer holds a whole /64. The name limit treats a name nobody has the same way, and a browser with that account's `webchat_known` cookie counts apart (D-306).
+- A route that checks a password takes `limitAuth` and `limitName` and sits under `/api/auth`, the only path where browsers send `webchat_known` (D-306).
 - Sign-up refuses a browser that sends the `webchat_device` cookie; sign-up, sign-in and sign-out set it (D-080).
 - Account deletion goes through the leave path so chat keys rotate; keep the `users` row with `deleted_at` (D-088).
 - Revoke the GitHub token that the deletion's own `DELETE` returns, never one read before it: a sign-in can commit in between (D-088).
