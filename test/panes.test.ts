@@ -81,9 +81,9 @@ test('the form for an agent\'s questions shows one at a time, with Next until th
   assert.deepEqual(form('Store'), { title: 'Store', asked: ['Store?'], buttons: ['Skip', 'Submit'] });
 });
 
-test("an agent's message box says Enter sends only while it can send", () => {
+test("an agent's message box shows its placeholder without an Enter to send hint", () => {
   const box = (canSend: boolean) => /placeholder="([^"]*)"/.exec(renderToStaticMarkup(React.createElement(Box, { name: 'b', placeholder: 'Answer above', canSend, onSend: async () => undefined })))?.[1];
-  assert.deepEqual([box(true), box(false)], ['Answer above · Enter to send', 'Answer above']);
+  assert.deepEqual([box(true), box(false)], ['Answer above', 'Answer above']);
 });
 
 describe("The places' dots in client/src/components/Sidebar.tsx", () => {

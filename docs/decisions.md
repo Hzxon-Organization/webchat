@@ -3858,14 +3858,15 @@ sign-in page drawn on the server, which needs a second build and flashes light i
 
 ### D-261: Enter sends on a computer, and only the Send button sends on a phone
 
-Status: Accepted 2026-12-20 in #639, changed in #645.
+Status: Accepted 2026-12-20 in #639, changed in #645 and #746.
 
 The chat composer and the agent box send alike. On a computer Enter sends and Shift+Enter adds a
 line. On a phone, a `(pointer: coarse)` device, return adds a line and only the Send button sends.
 While the `@` or `/` list is open, Enter and Tab pick from it. Text still being composed never sends.
-Why: most chat apps and coding agents send on Enter, so people expect it, and a phone's keyboard has
-no comfortable Shift+Enter. Cost: a stray Enter on a computer sends half a thought.
-Instead of: Shift+Enter to send on a computer, as #639 built it; people pressed Enter out of habit.
+No placeholder shows the shortcut. Why: most chat apps and coding agents send on Enter, a phone's
+keyboard has no comfortable Shift+Enter, and the hint added noise and took room in the boxes. Cost:
+a stray Enter on a computer sends half a thought, and the box no longer names the key.
+Instead of: Shift+Enter to send on a computer (#639); the "· Enter to send" hint (#645).
 
 ### D-262: "/" puts the cursor in the message or prompt box on a computer
 
