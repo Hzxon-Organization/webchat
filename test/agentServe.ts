@@ -558,7 +558,7 @@ export function serveTests(w: World) {
 
         await endSessions();
         await w.instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
-        const mira = { id: 'a'.repeat(16), name: 'Mira', face: 0, job: 'Planner', tone: 'plain' as const, persona: 'Calm.', team: app.project.id, channels: [general] };
+        const mira = { id: 'a'.repeat(16), name: 'Mira', face: 0, job: 'Planner', tone: 'plain' as const, persona: 'Calm.', team: app.project.id, channels: [general], harness: 'Claude Code', model: 'claude-opus-5-5', effort: 'high' };
         const toBot = async (text: string, bot: BotOrder, env: Record<string, string> = {}) => {
           await w.alice.send(direct, { text, bot });
           await withEnv({ FAKE_CLAUDE_ANSWER: '{"reply":"K-7 comes first."}', FAKE_CLAUDE_COMMIT: '0', ...env }, async () => {
@@ -571,6 +571,8 @@ export function serveTests(w: World) {
         assert.deepEqual(await toBot('What comes first?', { kind: 'say', bot: mira.id, sentAt: Date.now() }), [['said', 'K-7 comes first.']]);
         const botTurn = (await turns()).at(-1)!;
         assert.equal(flagAt(botTurn.args, '--tools'), '', 'a bot has no tool');
+        assert.equal(flagAt(botTurn.args, '--model'), 'claude-opus-5-5', 'a bot forwards its model on talk: true');
+        assert.equal(flagAt(botTurn.args, '--effort'), 'high', 'a bot forwards its effort on talk: true');
         assert.ok(botTurn.args.includes('--restricted') && botTurn.args.includes('--safe-mode') && !botTurn.args.includes('--settings'), 'and nothing of the owner’s setup');
         assert.ok(botTurn.input.includes('You are Mira') && botTurn.input.includes('### K-7: Sums are off by one'), 'it reads its team’s board');
         assert.match((await toBot('Look at my files', { kind: 'say', bot: mira.id, sentAt: Date.now() }, { FAKE_CLAUDE_TALK_TOOLS: 'Bash' }))[0]![1]!, /^I could not answer\./, 'a turn that shows a tool is refused');

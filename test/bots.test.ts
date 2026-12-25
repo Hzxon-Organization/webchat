@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
-import { Bots, nextAt, SETTLE_MS, TALK_WAIT_MS, type BotTurn } from '../agent/bots.ts';
+import { LocalBench } from '../agent/bench.ts';
+import { Bots, canBotsPeer, nextAt, SETTLE_MS, TALK_WAIT_MS, type BotTurn } from '../agent/bots.ts';
 import { AgentClient, type OpenedMessage } from '../agent/client.ts';
+import type { Harness, Turn as HarnessTurn } from '../agent/harness.ts';
+import { Plugin } from '../agent/plugin.ts';
+import { freeLock } from '../agent/pluginFiles.ts';
 import type { WebChatApp } from '../server/app.ts';
 import { loadConfig } from '../server/config.ts';
 import {
@@ -21,7 +26,7 @@ import {
   readBotNote,
   type MessageMeta,
 } from '../shared/e2ee.ts';
-import { LIMITS, type BotCommand, type BotDTO, type CreateProjectResponse } from '../shared/types.ts';
+import { AGENT_LEVEL, LIMITS, type BotCommand, type BotDTO, type CreateProjectResponse } from '../shared/types.ts';
 import { approve, KDF_ROUNDS, newChatKey, PASSWORD, waitFor } from './agentHelpers.ts';
 import { createTestApp } from './database.ts';
 
@@ -35,6 +40,7 @@ interface Side {
   turns: Turn[];
   say: (job: Turn) => Record<string, unknown>;
   teammates: boolean;
+  canTalk: (harness?: string) => boolean;
 }
 
 let home: string;
@@ -59,7 +65,7 @@ async function side(name: string): Promise<Side> {
   await owner.sync();
   await agent.sync();
   const chat = [...agent.conversations.values()].find((c) => c.type === 'direct')?.id ?? (await owner.request<{ id: number }>('POST', '/conversations/direct', { userId: agent.id, key: await newChatKey(owner, [owner.id, agent.id]) })).id;
-  const made: Side = { owner, agent, chat, turns: [], say: () => ({ reply: 'Noted.' }), teammates: true, bots: undefined! };
+  const made: Side = { owner, agent, chat, turns: [], say: () => ({ reply: 'Noted.' }), teammates: true, canTalk: (h) => !h || h === 'Claude Code', bots: undefined! };
   made.bots = botsOf(made);
   return made;
 }
@@ -72,6 +78,7 @@ const botsOf = (s: Side) =>
     () => s.teammates,
     () => s.chat,
     (m, sentAt) => m.senderId === s.owner.id && m.conversationId === s.chat && s.agent.remember(m.clientId ?? '', sentAt) && Math.abs(Date.now() - sentAt) <= 10 * 60_000,
+    (h) => s.canTalk(h),
   );
 
 async function pump(s: Side) {
@@ -420,4 +427,238 @@ test('bots outlive a restart and a new pairing', async () => {
   assert.deepEqual((await told(alice)).map((m) => m.content!.text), ['Mira moved here.', 'Otto moved here.'], 'a new agent account tells its owner’s page what it runs');
   await order(alice, { kind: 'remove', bot: MIRA });
   assert.deepEqual((await told(alice)).at(-1)!.content!.bot, { kind: 'removed', bot: MIRA });
+});
+
+test('BotTurn carries harness, model, effort and talkOnly, and peers isolate team bots from non-talk bots', async () => {
+  const canTalk = (h?: string) => !h || h === 'Claude Code';
+  assert.equal(canBotsPeer({ team, harness: 'Claude Code' }, { team: undefined, harness: 'Codex' }, canTalk), false);
+  assert.equal(canBotsPeer({ team: undefined, harness: 'Codex' }, { team, harness: 'Claude Code' }, canTalk), false);
+  assert.equal(canBotsPeer({ team: undefined, harness: 'Codex' }, { team: undefined, harness: 'Antigravity' }, canTalk), true);
+  assert.equal(canBotsPeer({ team, harness: 'Claude Code' }, { team: undefined, harness: 'Claude Code' }, canTalk), true);
+
+  const personal = (id: string, name: string, extra: Partial<BotDTO> = {}): BotDTO => ({
+    ...bot(id, name, extra),
+    team: undefined,
+    channels: [],
+  });
+  await order(alice, { kind: 'save', bot: bot('a', 'Mira', { bots: true, harness: 'Claude Code', model: 'claude-opus-5-5', effort: 'high' }) });
+  await order(alice, { kind: 'save', bot: personal('b', 'Otto', { bots: true, harness: 'Codex', model: 'gpt-5.5-codex', effort: 'medium' }) });
+  await order(alice, { kind: 'save', bot: personal('d', 'Nora', { bots: true, harness: 'Antigravity' }) });
+  await told(alice);
+
+  alice.say = () => ({ reply: 'Hi.', ask: { bot: 'Otto', title: 'Secret', text: 'Should be blocked.' } });
+  await order(alice, { kind: 'say', bot: MIRA }, 'Ask Otto');
+  const miraTurn = alice.turns.at(-1)!;
+  assert.deepEqual(
+    { harness: miraTurn.harness, model: miraTurn.model, effort: miraTurn.effort, talkOnly: miraTurn.talkOnly },
+    { harness: 'Claude Code', model: 'claude-opus-5-5', effort: 'high', talkOnly: true },
+  );
+  assert.ok(miraTurn.input.includes('You may ask no other bot'), 'team bot is not told it may ask a non-talk bot');
+  assert.equal((await told(alice)).some((m) => m.content?.bot?.kind === 'line'), false, 'team bot cannot start a talk with a non-talk bot');
+
+  alice.say = () => ({ reply: 'Hi.', ask: { bot: 'Mira', title: 'Team', text: 'Should be blocked.' } });
+  await order(alice, { kind: 'say', bot: 'b'.repeat(16) }, 'Check in');
+  const ottoTurn = alice.turns.at(-1)!;
+  assert.deepEqual(
+    { harness: ottoTurn.harness, model: ottoTurn.model, effort: ottoTurn.effort, talkOnly: ottoTurn.talkOnly },
+    { harness: 'Codex', model: 'gpt-5.5-codex', effort: 'medium', talkOnly: false },
+  );
+  assert.ok(!/You may ask [^\n]*Mira/.test(ottoTurn.input), 'non-talk bot is not told it may ask a team bot');
+  assert.match(ottoTurn.input, /You may ask Nora \(Nora helps\)\./, 'non-talk personal bot may still ask another non-talk personal bot');
+  assert.equal((await told(alice)).some((m) => m.content?.bot?.kind === 'line'), false, 'non-talk bot cannot start a talk with a team bot');
+
+  alice.say = ({ input }) =>
+    input.includes('has ended') ? { reply: 'Nora agrees.' }
+    : input.startsWith('You are Nora') ? { reply: 'Agreed.', done: true }
+    : { reply: 'Asking Nora.', ask: { bot: 'Nora', title: 'Notes', text: 'Check my notes?' } };
+  await order(alice, { kind: 'say', bot: 'b'.repeat(16) }, 'Ask Nora');
+  const talked = await until(alice, 'Otto reports Nora', (m) => m.content!.text === 'Nora agrees.');
+  assert.ok(talked.some((m) => m.content?.bot?.kind === 'line' && m.content.text === 'Agreed.'), 'two non-talk personal bots can talk');
+
+  for (const id of [MIRA, 'b'.repeat(16), 'd'.repeat(16)]) await order(alice, { kind: 'remove', bot: id });
+  await told(alice);
+});
+
+test('Plugin sets AGENT_LEVEL.bots with any usable harness, enforces talk-only for team bots, runs non-talk personal bots in plan mode, and refreshes models', async () => {
+  const dataDir = await fs.mkdtemp(path.join(home, 'plugin-bots-'));
+  const ran: Array<{ harness: string; turn: HarnessTurn; cwdExists: boolean; cwdEmpty: boolean }> = [];
+  const ended: Array<{ harness: string; session?: string }> = [];
+  let claudeSubscription = true;
+  let acpModels = ['gemini-5'];
+  let acpEfforts: Record<string, string[]> = { '': ['medium'], 'gemini-5': ['low', 'medium'] };
+
+  const claude: Harness = {
+    name: 'Claude Code',
+    asks: true,
+    refusal: async () => undefined,
+    offers: () => ({ knobs: ['own', 'talk'], models: ['claude-opus-5-5', 'claude-haiku-5-5'], efforts: { '': ['medium'], 'claude-opus-5-5': ['low', 'medium', 'high'], 'claude-haiku-5-5': ['low'] } }),
+    found: async () => ({ path: '/bin/claude', version: '2.1.300', signedIn: true, subscription: claudeSubscription }),
+    apply: async () => undefined,
+    turn: async (turn) => {
+      ran.push({ harness: 'Claude Code', turn, cwdExists: existsSync(turn.cwd), cwdEmpty: (await fs.readdir(turn.cwd)).length === 0 });
+      return { reply: `claude:${turn.model ?? 'default'}:${turn.effort ?? 'default'}` };
+    },
+    end: async (session) => {
+      ended.push({ harness: 'Claude Code', session });
+    },
+  };
+  const codex: Harness = {
+    name: 'Codex',
+    asks: true,
+    refusal: async () => undefined,
+    offers: () => ({ knobs: ['own'], models: ['gpt-5.5-codex', 'gpt-5.5-mini'], efforts: { '': ['medium'], 'gpt-5.5-codex': ['medium', 'high'], 'gpt-5.5-mini': ['low'] } }),
+    found: async () => ({ path: '/bin/codex', version: '0.180.0', signedIn: true }),
+    apply: async () => undefined,
+    turn: async (turn) => {
+      ran.push({ harness: 'Codex', turn, cwdExists: existsSync(turn.cwd), cwdEmpty: (await fs.readdir(turn.cwd)).length === 0 });
+      return { reply: `codex:${turn.model ?? 'default'}:${turn.effort ?? 'default'}` };
+    },
+    end: async (session) => {
+      ended.push({ harness: 'Codex', session });
+    },
+  };
+  const acp: Harness = {
+    name: 'Antigravity',
+    asks: true,
+    refusal: async () => undefined,
+    offers: () => ({ knobs: ['own'], models: acpModels, efforts: acpEfforts }),
+    found: async () => ({ path: '/bin/agy', version: '1.6.2', signedIn: true }),
+    apply: async () => undefined,
+    turn: async (turn) => {
+      ran.push({ harness: 'Antigravity', turn, cwdExists: existsSync(turn.cwd), cwdEmpty: (await fs.readdir(turn.cwd)).length === 0 });
+      acpModels = ['gemini-5', 'gemini-6'];
+      acpEfforts = { '': ['medium'], 'gemini-5': ['low', 'medium'], 'gemini-6': ['high'] };
+      return { reply: `acp:${turn.model ?? 'default'}:${turn.effort ?? 'default'}` };
+    },
+    end: async (session) => {
+      ended.push({ harness: 'Antigravity', session });
+    },
+  };
+
+  const code = newPairingCode();
+  const bench = new LocalBench([claude, codex, acp], undefined, dataDir);
+  const plugin = new Plugin({ code: `${baseUrl}#${code}`, dataDir, cloneRoot: dataDir, bench });
+  const starting = plugin.start();
+  await approve(alice.owner, code, 'Bot Runner');
+  assert.equal(await starting, true);
+  try {
+    await instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
+    await alice.owner.sync();
+    await plugin.client!.sync();
+    const direct = (await alice.owner.request<{ id: number }>('POST', '/conversations/direct', { userId: plugin.client!.id, key: await newChatKey(alice.owner, [alice.owner.id, plugin.client!.id]) })).id;
+    await alice.owner.sync();
+    await plugin.client!.sync();
+
+    const syncPlugin = async () => {
+      await instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
+      for (const m of await plugin.client!.sync()) await plugin.handle(m);
+    };
+    const sendBot = async (note: BotCommand, text = 'x') => {
+      await instance.sql.query("DELETE FROM webchat.rate_limits WHERE key LIKE 'send:%'");
+      await alice.owner.send(direct, { text, bot: { ...note, sentAt: Date.now() } });
+      await syncPlugin();
+      return (await alice.owner.sync()).filter((m) => m.conversationId === direct && m.senderId === plugin.client!.id);
+    };
+
+    // Link only Codex (non-talk): AGENT_LEVEL.bots must still be set.
+    await alice.owner.send(direct, { text: 'Link Codex', setup: { sentAt: Date.now(), choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Codex'] } } });
+    await syncPlugin();
+    await alice.owner.sync();
+    assert.equal(plugin.client!.protocol & AGENT_LEVEL.bots, AGENT_LEVEL.bots, 'AGENT_LEVEL.bots is set with only Codex linked');
+
+    // Owner-only bot with no harness specified falls back to Codex when no talk harness is linked.
+    const soloId = '1'.repeat(16);
+    const soloBot: BotDTO = { id: soloId, name: 'Solo', face: 0, job: 'Helper', tone: 'plain', persona: '', channels: [] };
+    await sendBot({ kind: 'save', bot: soloBot });
+    const soloReplies = await sendBot({ kind: 'say', bot: soloId }, 'Hello');
+    assert.equal(soloReplies.at(-1)!.content!.text, 'codex:default:default');
+    const soloRun = ran.at(-1)!;
+    assert.equal(soloRun.harness, 'Codex');
+    assert.equal(soloRun.turn.own, true);
+    assert.equal(soloRun.turn.mode, 'plan');
+    assert.equal(soloRun.turn.ask, undefined, 'no permit on non-talk bot turn');
+    assert.equal(soloRun.turn.talk, undefined);
+    assert.equal(soloRun.cwdExists, true);
+    assert.equal(soloRun.cwdEmpty, true, 'empty scratch folder');
+    assert.equal(existsSync(soloRun.turn.cwd), false, 'scratch folder removed afterward');
+    assert.ok(ended.some((e) => e.harness === 'Codex' && e.session === soloRun.turn.session), 'session closed afterward');
+
+    // Link all three harnesses and verify team vs owner-only enforcement.
+    await alice.owner.send(direct, { text: 'Setup', setup: { sentAt: Date.now(), choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Claude Code', 'Codex', 'Antigravity'] } } });
+    await syncPlugin();
+    await alice.owner.sync();
+
+    // Team bot configured with Codex (non-talk) is refused.
+    const badTeamId = '2'.repeat(16);
+    const badTeam: BotDTO = { id: badTeamId, name: 'BadTeam', face: 1, job: 'Team', tone: 'plain', persona: '', team, channels: [general], harness: 'Codex', model: 'gpt-5.5-codex', effort: 'high' };
+    await sendBot({ kind: 'save', bot: badTeam });
+    const refused = (await sendBot({ kind: 'say', bot: badTeamId }, 'Run on Codex')).at(-1)!;
+    assert.equal(refused.content!.bot?.kind === 'said' && refused.content!.bot.failed, true);
+    assert.match(refused.content!.text, /Codex cannot run a talk-only turn/);
+
+    // Team bot on Claude Code forwards model and effort on talk: true.
+    const goodTeamId = '3'.repeat(16);
+    const goodTeam: BotDTO = { id: goodTeamId, name: 'GoodTeam', face: 2, job: 'Team', tone: 'plain', persona: '', team, channels: [general], harness: 'Claude Code', model: 'claude-opus-5-5', effort: 'high' };
+    await sendBot({ kind: 'save', bot: goodTeam });
+    const teamReply = (await sendBot({ kind: 'say', bot: goodTeamId }, 'Check')).at(-1)!;
+    assert.equal(teamReply.content!.text, 'claude:claude-opus-5-5:high');
+    const teamRun = ran.at(-1)!;
+    assert.equal(teamRun.turn.talk, true);
+    assert.equal(teamRun.turn.own, undefined);
+    assert.equal(teamRun.turn.model, 'claude-opus-5-5');
+    assert.equal(teamRun.turn.effort, 'high');
+    assert.equal(existsSync(teamRun.turn.cwd), false);
+
+    // Teammate turn on explicit Claude Code still enforces D-182 (subscription vs API key and noTalk).
+    const talkTurn = (plugin as unknown as { talkTurn(job: object): Promise<Record<string, unknown>> }).talkTurn.bind(plugin);
+    await assert.rejects(talkTurn({ input: 'Hi', schema: {}, project: team, teammate: true, harness: 'Claude Code', model: 'claude-opus-5-5', effort: 'high', talkOnly: true }), /subscription login/);
+    claudeSubscription = false;
+    const perUse = await talkTurn({ input: 'Hi', schema: {}, project: team, teammate: true, harness: 'Claude Code', model: 'claude-opus-5-5', effort: 'high', talkOnly: true });
+    assert.equal(perUse.reply, 'claude:claude-opus-5-5:high');
+    await alice.owner.send(direct, { text: 'No talk', setup: { sentAt: Date.now(), choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Claude Code', 'Codex', 'Antigravity'], noTalk: true } } });
+    await syncPlugin();
+    await alice.owner.sync();
+    await assert.rejects(talkTurn({ input: 'Hi', schema: {}, project: team, teammate: true, harness: 'Claude Code', talkOnly: true }), /turned off/);
+    await alice.owner.send(direct, { text: 'Allow talk', setup: { sentAt: Date.now(), choice: { claudeMd: false, skills: [], noAttribution: false, linked: ['Claude Code', 'Codex', 'Antigravity'] } } });
+    await syncPlugin();
+    await alice.owner.sync();
+
+    // Owner-only bot on Claude Code runs talk: true with explicit model and effort.
+    const claudeSoloId = '4'.repeat(16);
+    const claudeSolo: BotDTO = { id: claudeSoloId, name: 'ClaudeSolo', face: 3, job: 'Coach', tone: 'plain', persona: '', channels: [], harness: 'Claude Code', model: 'claude-haiku-5-5', effort: 'low' };
+    await sendBot({ kind: 'save', bot: claudeSolo });
+    assert.equal((await sendBot({ kind: 'say', bot: claudeSoloId }, 'Coach me')).at(-1)!.content!.text, 'claude:claude-haiku-5-5:low');
+    assert.equal(ran.at(-1)!.turn.talk, true);
+
+    // Owner-only bot on Antigravity runs own: true, mode: 'plan', no permit, and triggers tellModels() when models update.
+    const acpSoloId = '5'.repeat(16);
+    const acpSolo: BotDTO = { id: acpSoloId, name: 'AcpSolo', face: 4, job: 'Notes', tone: 'plain', persona: '', channels: [], harness: 'Antigravity', model: 'gemini-5', effort: 'low' };
+    await sendBot({ kind: 'save', bot: acpSolo });
+    const acpReplies = await sendBot({ kind: 'say', bot: acpSoloId }, 'Summarize');
+    assert.ok(acpReplies.some((m) => m.content!.text === 'acp:gemini-5:low'));
+    const acpRun = ran.at(-1)!;
+    assert.equal(acpRun.turn.own, true);
+    assert.equal(acpRun.turn.mode, 'plan');
+    assert.equal(acpRun.turn.ask, undefined);
+    assert.equal(acpRun.turn.model, 'gemini-5');
+    assert.equal(acpRun.turn.effort, 'low');
+    assert.equal(existsSync(acpRun.turn.cwd), false);
+    assert.ok(ended.some((e) => e.harness === 'Antigravity' && e.session === acpRun.turn.session));
+    let refreshed = acpReplies.find((m) => m.content?.setupState);
+    if (!refreshed) {
+      await waitFor('tellModels sends refreshed setupState', async () => {
+        refreshed = (await alice.owner.sync()).find((m) => m.conversationId === direct && m.senderId === plugin.client!.id && m.content?.setupState);
+        return !!refreshed;
+      });
+    }
+    assert.deepEqual(refreshed!.content!.setupState!.harnesses?.find((h) => h.name === 'Antigravity')?.models, ['gemini-5', 'gemini-6']);
+
+    // Unlink everything: AGENT_LEVEL.bots turns off.
+    await alice.owner.send(direct, { text: 'Unlink', setup: { sentAt: Date.now(), choice: { claudeMd: false, skills: [], noAttribution: false, linked: [] } } });
+    await syncPlugin();
+    assert.equal(plugin.client!.protocol & AGENT_LEVEL.bots, 0, 'AGENT_LEVEL.bots clears when no harness is usable');
+  } finally {
+    await freeLock(path.join(dataDir, 'watch.lock'));
+    await fs.rm(dataDir, { recursive: true, force: true });
+  }
 });
