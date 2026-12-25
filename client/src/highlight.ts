@@ -2,7 +2,7 @@ import type { HLJSApi } from 'highlight.js';
 
 export const MAX_CODE_LENGTH = 10_000;
 
-const RUN = /[^!-#%-/:-@[-^`{-~]+|([!-#%-/:-@[-^`{-~])\1+/g;
+const RUN = /[^!-#%-/:-@[\]^`{-~]+|([!-#%-/:-@[\]^`{-~])\1+/g;
 
 // highlight.js reads a run of text without punctuation, or of one repeated mark, in time that grows
 // with the square of its length.

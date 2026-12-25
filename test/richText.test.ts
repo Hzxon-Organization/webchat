@@ -77,19 +77,25 @@ describe('how long one block takes to draw (K-239)', () => {
 
   for (const lang of new Set(Object.values<string>(LANGUAGES))) {
     test(`10,000 characters of ${lang} color quickly, whatever they are`, () => {
-      for (const part of ['a', '$', '"', ' ', 'ab ', `${'a'.repeat(600)};`, `${'$'.repeat(600)};`, 'A=', '0* ', '<a\n<']) {
+      for (const part of ['a', '$', '"', ' ', 'ab ', `${'a'.repeat(600)};`, `${'$'.repeat(600)};`, 'A=', '0* ', '<a\n<', '\\A0', '豈i']) {
         quick(`${lang} of ${part.slice(0, 5)}`, () => highlightCodeSync(fill(part, 10_000), lang));
       }
+      quick(`${lang} of empty lines`, () => highlightCodeSync(`${'<<a;'.repeat(400)}${'\n'.repeat(2_400)}`, lang));
     });
   }
 
-  test('a formula that defines its own commands shows as typed, and one with built-in commands draws', () => {
+  test('a formula that defines commands or uses the inner ones of KaTeX shows as typed, and one with built-in commands draws', () => {
     const own = `\\def\\a{${'&'.repeat(1_600)}}\\begin{matrix}${'\\a'.repeat(90)}\\end{matrix}`;
     quick('a formula', () => assert.equal(renderMathSync(own, true), null));
     for (const define of ['\\def\\a{x}', '\\gdef\\a{x}', '\\edef\\a{x}', '\\xdef\\a{x}', '\\newcommand{\\a}{x}', '\\renewcommand{\\a}{x}', '\\providecommand{\\a}{x}']) {
       assert.equal(renderMathSync(`${define}\\a`, true), null, define);
     }
+    assert.equal(renderMathSync('a \\tag{x} \\df@tag', true), null);
     assert.match(renderMathSync('a \\neq b \\implies \\dfrac{a}{b} \\neq 1, \\dots', true)!, /<mfrac>/);
+  });
+
+  test('Ruby keeps the colors of a heredoc', () => {
+    assert.match(highlightCodeSync('sql = <<~SQL\n  select 1\n\n  SQL\nputs sql\n', 'ruby')!, /hljs-string">&lt;&lt;~SQL\n  select 1\n\n  SQL</);
   });
 
   test('code as people write it keeps its colors', () => {

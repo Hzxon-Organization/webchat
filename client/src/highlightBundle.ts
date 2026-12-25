@@ -1,3 +1,4 @@
+import type { Mode } from 'highlight.js';
 import hljs from 'highlight.js/lib/core';
 import bash from 'highlight.js/lib/languages/bash';
 import c from 'highlight.js/lib/languages/c';
@@ -37,7 +38,13 @@ hljs.registerLanguage('makefile', makefile);
 hljs.registerLanguage('markdown', markdown);
 hljs.registerLanguage('php', php);
 hljs.registerLanguage('python', python);
-hljs.registerLanguage('ruby', ruby);
+hljs.registerLanguage('ruby', (api) => {
+  const language = ruby(api);
+  const heredoc = language.contains.flatMap((mode) => (mode as Mode).variants ?? []).find(({ begin }) => String(begin).startsWith('<<'))!;
+  // highlight.js looks for a heredoc's end with \s*, which reads a run of empty lines once for each of its lines.
+  heredoc.begin = String(heredoc.begin).replace('\\s*\\1', '[^\\S\\n]*\\1');
+  return language;
+});
 hljs.registerLanguage('rust', rust);
 hljs.registerLanguage('sql', sql);
 hljs.registerLanguage('swift', swift);

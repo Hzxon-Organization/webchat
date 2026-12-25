@@ -173,7 +173,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-200: A group or a channel with no key, or with one from before keys named their chat, gets one only from a member's click, so an account the server adds gets none by itself. It shows its members and the Make a new key button of D-285, and a direct chat still gets its key on a send | #778 |
 | K-225: Signing out no longer depends on push. In a browser that has no push, refuses it or is still installing its first service worker, the server gets the logout and the device drops what a sign-out removes (D-072) | #796 |
 | K-237: A `DATABASE_URL` that cannot be read, or whose first connection fails, stops the server with a message that names the setting, a code and the characters to escape, and does not repeat its value (D-307) | #798 |
-| K-239: Coloring code and drawing formulas no longer hold the page, in a chat, a doc, a pull request or an agent's thread. Each task draws a bounded part, code past 10,000 characters or with a very long run of text stays plain, and a formula that defines its own commands shows as typed (D-308) | #802 |
+| K-239: Coloring code and drawing formulas no longer hold the page, in a chat, a doc, a pull request or an agent's thread. Each task draws a bounded part, code past 10,000 characters or with a very long run of text stays plain, and a formula that defines commands or uses the inner ones of KaTeX shows as typed (D-308) | #803 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |
