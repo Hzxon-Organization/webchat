@@ -1,10 +1,16 @@
 import type { Router } from 'express';
 import pkg from '../../package.json' with { type: 'json' };
 import { DEVICE_COOKIE, dummyPasswordHash, hashPassword, KNOWN_COOKIE, parseCookies, safeEqual, SESSION_COOKIE, verifyPassword } from '../auth.js';
-import { keyBackupOf, toUserDTO } from '../db.js';
+import { keyBackupOf, toUserDTO, type UserRow } from '../db.js';
 import { LIMITS, type ConfigDTO, type LoginResponse, type PairingInput } from '../../shared/types.js';
 import { HttpError, USERNAME, accountKeys, base64url, currentUser, inBackground, loginKey, networkOf, positiveInt, text } from './helpers.js';
 import type { Context } from './context.js';
+
+function refuseOldAccount(user: UserRow | undefined) {
+  if (user?.auth_version === 1) {
+    throw new HttpError(403, 'This account is from before encryption and can no longer sign in. Ask the owner of this site for help.');
+  }
+}
 
 export function authRoutes(router: Router, { db, push, github, files, config, inviteCode, kdfSalt, sweepFiles, startSession, markDevice, authLimitKey, limitAuth, limitName, requireAuth }: Context) {
   router.get('/config', (_req, res) => {
@@ -36,9 +42,7 @@ export function authRoutes(router: Router, { db, push, github, files, config, in
     const username = String(req.body?.username ?? '').trim().toLowerCase();
     const authKey = typeof req.body?.authKey === 'string' ? req.body.authKey : '';
     const user = await db.findUserByUsername(username);
-    if (user?.auth_version === 1) {
-      throw new HttpError(409, 'This account needs a one-time upgrade for encryption.', 'upgrade_required');
-    }
+    refuseOldAccount(user);
     const nameLimitKey = await limitName(req, username, user);
     const valid = await verifyPassword(authKey, user?.password_hash ?? (await dummyPasswordHash()));
     if (!user || !valid) throw new HttpError(401, 'Wrong username or password.');
@@ -50,44 +54,13 @@ export function authRoutes(router: Router, { db, push, github, files, config, in
     res.json(body);
   });
 
-  router.post('/auth/upgrade', limitAuth, async (req, res) => {
-    const username = String(req.body?.username ?? '').trim().toLowerCase();
-    const password = String(req.body?.password ?? '');
-    const authKey = loginKey(req.body);
-    const user = await db.findUserByUsername(username);
-    const nameLimitKey = await limitName(req, username, user);
-    const valid = await verifyPassword(password, user?.password_hash ?? (await dummyPasswordHash()));
-    if (!user || user.auth_version !== 1 || !valid) throw new HttpError(401, 'Wrong username or password.');
-    const upgraded = await db.upgradeAuth(user.id, await hashPassword(authKey));
-    if (!upgraded) throw new HttpError(409, 'This account was already upgraded. Sign in again.');
-    await db.returnRateLimit(authLimitKey(req));
-    await db.returnRateLimit(nameLimitKey);
-    await startSession(req, res, upgraded);
-    const body: LoginResponse = { user: toUserDTO(upgraded), backup: null };
-    res.json(body);
-  });
-
   router.post('/keys/backup', limitAuth, requireAuth, async (req, res) => {
     const me = currentUser(res);
-    if (me.auth_version === 1) {
-      throw new HttpError(409, 'This account needs a one-time upgrade for encryption.', 'upgrade_required');
-    }
+    refuseOldAccount(me);
     if (!(await verifyPassword(loginKey(req.body), me.password_hash))) throw new HttpError(403, 'Wrong password.');
     await db.returnRateLimit(authLimitKey(req));
     const body: LoginResponse = { user: toUserDTO(me), backup: keyBackupOf(me) };
     res.json(body);
-  });
-
-  router.put('/keys', limitAuth, requireAuth, async (req, res) => {
-    const me = currentUser(res);
-    if (me.auth_version === 1) {
-      throw new HttpError(409, 'This account needs a one-time upgrade for encryption.', 'upgrade_required');
-    }
-    if (!(await verifyPassword(loginKey(req.body), me.password_hash))) throw new HttpError(403, 'Wrong password.');
-    const updated = await db.setUserKeys(me.id, accountKeys(req.body?.keys));
-    if (!updated) throw new HttpError(409, 'This account already has keys.');
-    await db.returnRateLimit(authLimitKey(req));
-    res.json(toUserDTO(updated));
   });
 
   router.post('/auth/logout', requireAuth, async (req, res) => {

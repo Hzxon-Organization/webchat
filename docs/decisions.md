@@ -241,15 +241,19 @@ Cost: a device trusts the first keys it sees for a person without proof. After s
 for a real reason, their new messages stay unreadable until the user checks the code. The page keeps
 what failed to open, and opens it again after the check, without a reload (K-26).
 
-### D-019: Accounts and chats from before encryption upgrade once
+### D-019: Chats from before encryption stay, accounts from before it are refused
 
-Status: Accepted 2026-11-01 in 10ba6d8, changed in #778.
+Status: Accepted 2026-11-01 in 10ba6d8, changed in #778 and #801. Fixes K-146.
 
-An account created before encryption has `auth_version` 1. Its owner signs in once with the
-password, which the server checks against the old hash before storing the hash of the new login
-key. That request is the only one that ever carries a password. Old messages stay readable and show
-"Not encrypted". A direct chat from before encryption gets its key from the first member who sends a
-message, a group or a channel from the first who clicks for it (D-285), and the first key set wins.
+An account created before encryption has `auth_version` 1, and its hash covers the password itself.
+No account needs the one-time upgrade any more, so #801 removed it: whoever wrote a 1 into the
+database could make a page send the password. The column stays (D-010), new accounts get 2, and the
+server only refuses a 1, as in an old backup: its owner makes a new account. The refusal never has
+the code `upgrade_required`, on which a page from before #801 sends the password.
+
+Old messages stay readable and show "Not encrypted". A direct chat from before encryption gets its
+key from the first member who sends a message, a group or a channel from the first who clicks for it
+(D-285), and the first key set wins.
 
 The server refuses messages without encryption, so a new one can only come from someone who writes
 to the database. Such a message never alerts, and every preview of it, in toasts, notifications and
@@ -909,8 +913,8 @@ names change more than people expect. The dialog shows the result before it crea
 
 Status: Accepted 2026-11-03 in #52. Changed in #797: a network, not an address (D-306).
 
-Register, login, the upgrade, the key backup and setting keys share one limit per network, an IPv4
-address or an IPv6 /64: 20 attempts in a fixed 15-minute window. Each attempt counts before it runs.
+Register, login and the key backup share one limit per network, an IPv4 address or an IPv6 /64: 20
+attempts in a fixed 15-minute window. Each attempt counts before it runs.
 On success the route gives the hit back with `returnRateLimit` in `server/db/system.ts`, before it answers. Only failures stay counted: wrong password, unknown user,
 wrong invite code, taken username, unparseable request. A class signing up behind one campus address
 does not lock itself out (K-14).
@@ -919,8 +923,7 @@ Why: counting first keeps the check atomic; counting after a failure would let p
 pass.
 
 Cost: a full window blocks everyone behind that address, the right password included: 20 wrong
-passwords lock out the class for up to 15 minutes. The first sign-in of an account from before
-encryption counts as a failure, because it answers "upgrade required".
+passwords lock out the class for up to 15 minutes.
 
 ### D-069: A check-in answer older than a change on the page is dropped
 
@@ -4279,8 +4282,8 @@ Status: Accepted 2026-12-25 in #797. It builds on D-068.
 
 Sign-in and pairing limits count an IPv6 client by its /64, because one customer holds every address
 in it. A check on the owner's server showed that Funnel passes on the client's own address. Sign-in
-and the upgrade also take at most 50 failures per name in 15 minutes, from all networks together. A
-name nobody has is limited too, so a refusal does not say which names exist. The name is stored
+also takes at most 50 failures per name in 15 minutes, from all networks together. A name nobody has
+is limited too, so a refusal does not say which names exist. The name is stored
 under a salt made at each start, since people type passwords there. A browser that signed in before
 sends `webchat_known`, an HMAC keyed by the account's password hash, and has 50 of its own, so
 strangers on other networks cannot lock a person out there. Cost: while someone guesses from three

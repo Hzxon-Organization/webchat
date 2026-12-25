@@ -162,5 +162,4 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   example, a copy of the database. Everything sent after uses a key they never get.
 - **Someone who writes to the database can add unencrypted messages** under any member's name. They
   show as "Not encrypted" and never alert.
-- **Accounts from before encryption** upgrade once: that one request sends the password to the
-  server to check the old hash. Earlier messages stay readable, marked "Not encrypted".
+- **Messages from before encryption** stay readable to the server. They show as "Not encrypted".

@@ -1964,7 +1964,7 @@ describe('chat server', () => {
     assert.equal(apns.received.length, 0);
   });
 
-  test('an account from before encryption upgrades once, then signs in with a login key', async () => {
+  test('an account from before encryption is refused, and nothing asks for its password (K-146)', async () => {
     const dave = new Client(baseUrl, 'dave', 'old password 123');
     await instance.sql.query(
       `INSERT INTO webchat.users (username, display_name, password_hash, created_at, auth_version)
@@ -1973,9 +1973,14 @@ describe('chat server', () => {
     );
     const daveId = (await instance.sql.query<{ id: number }>("SELECT id FROM webchat.users WHERE username = 'dave'"))[0]!.id;
 
-    const first = await dave.login();
-    assert.equal(first.status, 409);
-    assert.equal(first.data.code, 'upgrade_required');
+    const refused = { status: 403, data: { error: 'This account is from before encryption and can no longer sign in. Ask the owner of this site for help.' } };
+    assert.deepEqual(await dave.login(), refused, 'a page from before #801 sends the password on the code upgrade_required');
+    assert.deepEqual(await dave.request('POST', '/auth/login', { username: 'dave', authKey: dave.password }), refused, 'its old hash signs nobody in');
+    assert.equal(dave.cookie, '');
+
+    const { authKey } = await dave.secrets();
+    assert.equal((await dave.request('POST', '/auth/upgrade', { username: 'dave', password: dave.password, authKey })).status, 404);
+    assert.equal((await alice.request('PUT', '/keys', {})).status, 404);
 
     const blocked = await alice.request<{ code?: string }>('POST', '/conversations/direct', {
       userId: daveId,
@@ -1983,22 +1988,6 @@ describe('chat server', () => {
     });
     assert.equal(blocked.status, 409);
     assert.equal(blocked.data.code, 'no_keys');
-
-    const { authKey, backupKey } = await dave.secrets();
-    assert.equal((await dave.request('POST', '/auth/upgrade', { username: 'dave', password: 'wrong', authKey })).status, 401);
-    const upgraded = await dave.request<LoginResponse>('POST', '/auth/upgrade', { username: 'dave', password: dave.password, authKey });
-    assert.equal(upgraded.status, 200);
-    assert.equal(upgraded.data.backup, null);
-
-    const secrets = await createIdentity();
-    const keys = { ...secrets.publicKeys, backup: await sealIdentity(secrets, backupKey) };
-    assert.equal((await dave.request('PUT', '/keys', { authKey, keys })).status, 200);
-    assert.equal((await dave.request('PUT', '/keys', { authKey, keys })).status, 409, 'keys are set only once');
-
-    const again = await new Client(baseUrl, 'dave', 'old password 123').login();
-    assert.equal(again.status, 200);
-    assert.ok(again.data.backup);
-    assert.equal((await dave.request('POST', '/auth/upgrade', { username: 'dave', password: dave.password, authKey })).status, 401);
   });
 
   test('a chat from before encryption gets one key; the first member to set it wins', async () => {
