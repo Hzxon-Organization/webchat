@@ -70,7 +70,7 @@ const byModel = (model) => [
   ...(LEVELS[model] ? [{ id: 'thought_level', category: 'thought_level', currentValue: 'high', options: LEVELS[model].map((value) => ({ value, name: value })) }] : []),
 ];
 let config = env.FAKE_ACP_CONFIG === 'by-model'
-  ? byModel('gemini-4')
+  ? byModel(env.FAKE_ACP_DEFAULT_MODEL || 'gemini-4')
   : env.FAKE_ACP_CONFIG === 'grouped'
   ? [
       { id: 'model', category: 'model', currentValue: 'gemini-4', options: [{ group: 'gemini', name: 'Gemini', options: [{ value: 'gemini-4', name: 'Gemini 4' }, { value: 'gemini-5', name: 'Gemini 5' }] }] },
@@ -92,6 +92,10 @@ async function prompt(params) {
       { id: 'thought_level', category: 'thought_level', currentValue: 'high', options: [{ group: 'levels', name: 'Levels', options: [{ value: 'low', name: 'Low' }, { value: 'high', name: 'High' }] }] },
       { id: 'mode', category: 'mode', currentValue: 'default', options: [{ group: 'modes', name: 'Modes', options: [{ value: 'default', name: 'Default' }, { value: 'accept-edits', name: 'Accept Edits' }] }] },
     ];
+    out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'config_option_update', configOptions: config } } });
+  }
+  if (env.FAKE_ACP_DRIFT_MODEL && n === 0) {
+    config = byModel(env.FAKE_ACP_DRIFT_MODEL);
     out({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'config_option_update', configOptions: config } } });
   }
   // Its reasoning, in two chunks, before anything else, as Antigravity streams it.
@@ -1351,6 +1355,66 @@ describe('the ACP adapter', () => {
     const nudgeTexts: string[] = [];
     await assert.rejects(adapter().turn(turn({ session: 's2', text: (t) => nudgeTexts.push(t) })), /^Error: I think it adds\./);
     assert.deepEqual(nudgeTexts, ['I think', 'I think it adds.', 'I think', 'I think it adds.', 'I think', 'I think it adds.']);
+  });
+
+  test('a fresh session or model listing puts the harness default model first and preserves the order of the rest', async () => {
+    process.env.FAKE_ACP_CONFIG = 'by-model';
+    process.env.FAKE_ACP_DEFAULT_MODEL = 'gemini-pro-orchestrator';
+    const expected = ['gemini-pro-orchestrator', 'gemini-4', 'claude-opus-5-5'];
+
+    const listed = adapter({}, LISTING);
+    await listed.found();
+    assert.deepEqual(listed.offers().models, expected);
+    assert.deepEqual(JSON.parse(await fs.readFile(path.join(data, 'acp-fake-options.json'), 'utf8')).models, expected);
+
+    await fs.rm(path.join(data, 'acp-fake-options.json'));
+    process.env.FAKE_ACP_DEFAULT_MODEL = 'claude-opus-5-5';
+    const fromNew = ['claude-opus-5-5', 'gemini-4', 'gemini-pro-orchestrator'];
+    const harness = adapter();
+    await harness.turn(turn({ own: true }));
+    assert.deepEqual(harness.offers().models, fromNew);
+    assert.deepEqual(JSON.parse(await fs.readFile(path.join(data, 'acp-fake-options.json'), 'utf8')).models, fromNew);
+  });
+
+  test('model switches, config_option_update and resumed or loaded sessions keep the saved default model first', async () => {
+    process.env.FAKE_ACP_CONFIG = 'by-model';
+    process.env.FAKE_ACP_DEFAULT_MODEL = 'claude-opus-5-5';
+    process.env.FAKE_ACP_DRIFT_MODEL = 'gemini-pro-orchestrator';
+    const expected = ['claude-opus-5-5', 'gemini-4', 'gemini-pro-orchestrator'];
+
+    const first = adapter();
+    await first.turn(turn({ own: true, model: 'gemini-4' }));
+    assert.deepEqual(
+      (await logged('in')).filter((e) => e.in === 'session/set_config_option').map((e) => [e.params.configId, e.params.value]),
+      [['model', 'gemini-4']],
+    );
+    assert.deepEqual(first.offers().models, expected, 'model switch and config_option_update keep the original default first');
+    await first.end!('s1');
+
+    delete process.env.FAKE_ACP_DRIFT_MODEL;
+    process.env.FAKE_ACP_DEFAULT_MODEL = 'gemini-4';
+    process.env.FAKE_ACP_RESUME = '1';
+    const resumed = adapter();
+    await resumed.turn(turn({ own: true, resume: true }));
+    assert.deepEqual(resumed.offers().models, expected, 'session/resume keeps the saved default first');
+    await resumed.end!('s1');
+
+    delete process.env.FAKE_ACP_RESUME;
+    process.env.FAKE_ACP_LOAD = '1';
+    const loaded = adapter();
+    await loaded.turn(turn({ own: true, resume: true }));
+    assert.deepEqual(loaded.offers().models, expected, 'session/load keeps the saved default first');
+    await loaded.end!('s1');
+
+    await fs.rm(path.join(data, 'acp-fake-options.json'));
+    process.env.FAKE_ACP_DEFAULT_MODEL = 'gemini-pro-orchestrator';
+    const emptySaved = adapter();
+    await emptySaved.turn(turn({ own: true, resume: true }));
+    assert.deepEqual(
+      emptySaved.offers().models,
+      ['gemini-pro-orchestrator', 'gemini-4', 'claude-opus-5-5'],
+      'when no saved models exist, a resumed session falls back to its current model first',
+    );
   });
 
   test('a turn needing extra folders fails clearly when the agent has no addDir flag', async () => {
