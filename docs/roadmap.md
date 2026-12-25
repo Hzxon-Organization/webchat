@@ -6,23 +6,20 @@ step 3 of "How to work here" in AGENTS.md says (D-163). Finished items are rows 
 
 ## Running
 
-### R-133: Every bot runs in a sandbox with only the tools it was given
-
-Status: Running since 2026-12-25.
-
-Why: a bot on Codex or Antigravity runs in the owner's own setup, where only a read-only mode holds
-it back, and a bot on Claude Code gets no tool at all. The owner wants to give a bot a folder and
-tools without it reading or running anything else.
-
-Scope: a bot may get one folder, read-only, through tools of WebChat's own, and web search. The
-harness's own tools are off, and on macOS its program runs behind a Seatbelt profile that keeps the
-owner's files from it. No commands and no writes. On Linux and Windows a bot only talks. Hermes runs
-bots again. The settings page for it comes later.
-
-Done when a real bot on each of the four harnesses reads its folder, and fails to read a file outside
-it by its path, through `../` and through a link, to write a file and to run a command.
-
 ## Ready
+
+### R-134: Pick what a bot can use on its page
+
+Status: Ready.
+
+Why: the agent takes a folder and web search for a bot (D-290), but no page offers them, so every bot
+still only talks. The page to make a bot is also long, and it uses words an owner has to guess.
+
+Scope: one short page to make a bot and to change it, with "Can use": a folder, picked from the
+connected ones, and web search. It shows them only for an agent with `AGENT_LEVEL.botTools`, since an
+older one drops the pick without a word, and says why a computer that is no Mac offers none.
+
+Done when an owner gives a bot a folder on the page, and the bot answers from a file in it.
 
 ### R-014: Cards for pasted pull request links
 
@@ -132,6 +129,16 @@ new folder by cloning: the owner clones a project's repository on a laptop from 
 (D-193), without a run or a question waiting for it. Today `askClone` needs one.
 
 Done when: cloning works from the window, signed, and the rules files name the new fields.
+
+### R-135: Give bots tools on Linux and Windows
+
+Status: Idea.
+
+Why: a bot with a folder or web search runs only on a Mac, the one system where the agent has a wall
+to put around the harness's program (D-290).
+
+Scope: a wall like `agent/wall.ts` for Linux, such as Landlock or bubblewrap, and one for Windows.
+Each must keep the program's own sign-in writable, or a refresh signs the owner out.
 
 ## Known issues
 

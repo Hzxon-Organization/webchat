@@ -3944,19 +3944,17 @@ Cost: a member who has not connected GitHub hears of no pull request, and the Pu
 shows a teammate's change only at its next poll. Instead of: cards without a push, which still
 count as unread and fill the channel.
 
-### D-265: A bot is a persona the owner's agent runs, and it only talks
+### D-265: A bot is a persona the owner's agent runs
 
-Status: Accepted 2026-12-23 in #670. Changed in #747: each bot names a harness, model and effort, and may run on a non-`talk` harness. Changed in #763: a bot has no team (D-286). Changed in #767: it may look things up on one team's board (D-287). Changed in #779: no bot runs on Hermes.
+Status: Accepted 2026-12-23 in #670. Changed in #747: each bot names a harness, model and effort, and may run on a non-`talk` harness. Changed in #763: a bot has no team (D-286). Changed in #767: it may look things up on one team's board (D-287). Changed in #785: it runs in a sandbox, and may get tools (D-290).
 
 A bot has a name, a job, a tone, a persona and optional `harness`, `model` and `effort`, and lives
 in the agent on its owner's computer, up to `LIMITS.bots` per agent. It may use any linked harness
-that declares the `bot` knob: a `talk` one runs talk-only (D-169), and any other with `own: true`,
-`mode: 'plan'` and no permit in an empty scratch folder. Hermes does not declare it: its sessions
-list no plan mode, and it runs commands unasked. A bot gets its owner's chat with it, fenced, and
-may read one board (D-287). Its answer is a reply and a talk to start with another of the owner's
-bots. Everything travels in the sealed `bot` field. Why: the server cannot read what a bot reads.
-Cost: bots stop while the computer sleeps, and a non-`talk` harness still loads its own read-only
-setup. Instead of: bots on the server, or limiting bots to Claude Code.
+that declares the `bot` knob, in the sandbox of D-290. A bot gets its owner's chat with it, fenced,
+and may read one board (D-287). Its answer is a reply and a talk to start with another of the
+owner's bots. Everything travels in the sealed `bot` field. Why: the server cannot read what a bot
+reads. Cost: bots stop while the computer sleeps. Instead of: bots on the server, or limiting bots
+to Claude Code.
 
 ### D-266: Bots of two teammates talk through quiet messages in the team's channel
 
@@ -4660,3 +4658,18 @@ last key, and anyone on a new device, after a sign-out or in a chat from before 
 made the last key, or added everyone, needs none. Instead of: trusting whom a device saw before,
 which the server also decides; proof from a team's other channels, whose keys someone removed may
 hold; or signed changes of members, which older chats lack.
+### D-290: A bot runs in a sandbox, with only the tools its owner picked
+
+Status: Accepted 2026-12-25 in #785. It changes D-265.
+
+A bot may get one folder to read and web search, and nothing else. The agent reads the folder itself,
+through `list_files` and `read_file`, which refuse a path or a link that leads out of it. Each adapter
+runs a bot's turn (`Turn.bot`) with its harness's own tools off and none of the owner's setup, and
+ends it once another tool is on offer or has run. Codex cannot hide its patch tool, so its read-only
+sandbox refuses the write. On macOS the program also runs behind a wall, the Seatbelt profile of
+`agent/wall.ts`: of the owner's files it reads only its own settings and sign-in, it writes only in
+WebChat's folder, and it reaches no other program. Why: a bot works unwatched, a page or a card can
+steer it, and a tool that is off is only a vendor's promise. Cost: a bot runs no command and writes no
+file; one with tools needs a Mac; the network and the keychain stay open, since a sign-in the program
+cannot store would sign the owner out; Hermes answers in 40 s after ten idle minutes, else in 12.
+Instead of: the harnesses' own sandboxes, since Hermes has none, or a container, which few have.

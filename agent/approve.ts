@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import { http } from './api.ts';
+import { FOLDER_TOOLS, type FolderCall } from './folder.ts';
 import type { Reply } from './harness.ts';
 import { IMAGE_TOOL } from './permits.ts';
 import { mcpInit } from './rpc.ts';
@@ -35,11 +36,13 @@ const DEV_TOOL = {
 
 const hashOf = (token: string) => createHash('sha256').update(token).digest('hex');
 
-interface Served {
+interface Asks {
   decide: (call: Call) => Promise<Reply>;
   start?: (command: string) => Promise<string>;
   image: (given: unknown) => Promise<string>;
 }
+
+type Served = Asks | { folder: FolderCall };
 
 const deciders = new Map<string, Served>();
 let listening: Promise<number> | undefined;
@@ -66,17 +69,23 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     if (body.length > BODY_LIMIT) return void res.writeHead(413).end();
   }
   const { id, method, params } = JSON.parse(body) as { id?: number | string; method?: string; params?: { protocolVersion?: string; name?: string; arguments?: Call & { command?: unknown; path?: unknown; caption?: unknown } } };
-  const reply = (result: unknown) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id, result }));
+  const send = (message: object) => void res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id, ...message }));
+  const reply = (result: unknown) => send({ result });
+  const unknown = () => send({ error: { code: -32601, message: 'Unknown method.' } });
   if (id === undefined) return void res.writeHead(202).end();
   if (method === 'initialize') return reply(mcpInit(params));
   if (method === 'ping') return reply({});
+  if ('folder' in served) {
+    if (method === 'tools/list') return reply({ tools: FOLDER_TOOLS });
+    return method === 'tools/call' ? reply({ content: [{ type: 'text', text: await served.folder(params?.name, params?.arguments) }] }) : unknown();
+  }
   if (method === 'tools/list') return reply({ tools: [TOOL, ...(served.start ? [DEV_TOOL] : []), IMAGE_TOOL] });
   if (method === 'tools/call' && params?.name === DEV_TOOL.name && served.start && typeof params.arguments?.command === 'string') {
     const text = await served.start(params.arguments.command).catch((error: unknown) => `It did not start: ${error instanceof Error ? error.message : String(error)}`);
     return reply({ content: [{ type: 'text', text }] });
   }
   if (method === 'tools/call' && params?.name === IMAGE_TOOL.name) return reply({ content: [{ type: 'text', text: await served.image(params.arguments) }] });
-  if (method !== 'tools/call' || params?.name !== TOOL.name) return void res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32601, message: 'Unknown method.' } }));
+  if (method !== 'tools/call' || params?.name !== TOOL.name) return unknown();
   res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
   const beat = setInterval(() => res.write(': waiting\n\n'), KEEPALIVE_MS);
   res.on('close', () => clearInterval(beat));
@@ -88,16 +97,23 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   res.end(`event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text }] } })}\n\n`);
 }
 
-export async function openApprover(dir: string, decide: (call: Call) => Promise<Reply>, { start, image, browser }: Omit<Served, 'decide'> & { browser?: object }) {
+export const openApprover = (dir: string, decide: Asks['decide'], { browser, ...more }: Omit<Asks, 'decide'> & { browser?: object }) => publish(dir, { decide, ...more }, browser);
+
+export const publishFolder = (dir: string, folder: FolderCall) => publish(dir, { folder });
+
+async function publish(dir: string, served: Served, browser?: object) {
   const port = await listen();
   const token = randomBytes(32).toString('hex');
   const file = path.join(dir, `${hashOf(token).slice(0, 16)}.json`);
-  const server = { type: 'http', url: `http://127.0.0.1:${port}/mcp`, headers: { Authorization: `Bearer ${token}` }, timeout: TOOL_TIMEOUT_MS };
+  const url = `http://127.0.0.1:${port}/mcp`;
+  const server = { type: 'http', url, headers: { Authorization: `Bearer ${token}` }, timeout: TOOL_TIMEOUT_MS };
   await fs.mkdir(dir, { recursive: true, mode: 0o700 });
   await fs.writeFile(file, JSON.stringify({ mcpServers: { webchat: server, ...(browser && { browser }) } }), { mode: 0o600 });
-  deciders.set(hashOf(token), { decide, start, image });
+  deciders.set(hashOf(token), served);
   return {
     file,
+    url,
+    token,
     close: async () => {
       deciders.delete(hashOf(token));
       await fs.rm(file, { force: true });
