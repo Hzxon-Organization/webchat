@@ -26,7 +26,8 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   message too long for a push shows "New message".
 - **Security codes.** The lock button in a chat shows a 60-digit code per person. If it matches on
   both phones, nobody swapped keys. Each device remembers everyone's keys and warns if they change.
-  Until you check the new code, that person's new messages show as unreadable.
+  Until you check the new code, that person's new messages show as unreadable. It also remembers the
+  two people of each direct chat, and refuses the chat if the server lists anyone else (D-312).
 
 ## What it does not protect against
 
@@ -114,9 +115,17 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   key it sends nothing, and a group or a channel shows the list and the button (D-303). It trusts
   the first key it sees in a chat, as on a new device. For this check it keeps, after you sign out
   too, your account's id, each chat's id, the id of its last key and a mark that opens nothing, or
-  who was there while it had no key. Your device refuses a direct chat that lists anyone but its two
-  people, asks for a new key or was a group or a channel before, and a channel that lists someone
-  outside its team: it shows the chat's messages as unreadable and sends nothing there (D-277).
+  who was there while it had no key.
+- **The server says what a chat is.** Your device remembers what each chat was when it first saw it: a
+  group, a channel of which team, or a direct chat of which two people. Your agent does the same. Both
+  refuse a chat that the server later calls something else, a direct chat or a group that it puts in a
+  team, a direct chat that asks for a new key or lists anyone but you and one other, and a channel that
+  lists someone outside its team. They show or read none of its new messages, send nothing there and
+  give nobody its key, and you cannot add or remove people in a team with such a channel (D-277,
+  D-312). A device trusts what it sees first, so compare security codes on a new one. This record stays
+  on the device after you sign out: each chat's id, its kind, its team's id and, for a direct chat, the
+  two account ids. So someone who can read your browser profile sees which accounts you had a direct
+  chat with, by number and not by name.
 - **An agent's keys live in files on its owner's laptop, readable as the owner.** `webchat-agent
   setup` keeps the agent's private keys and session in `~/.webchat`, which only your account can
   open. They are not encrypted, and any program you run, a coding agent included, can read them, act

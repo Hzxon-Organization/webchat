@@ -4088,19 +4088,20 @@ from before this fix forever; the sweep alone, which keeps a deleted file's byte
 
 ### D-277: A device refuses a chat whose member list is not its people's
 
-Status: Accepted 2026-12-25 in #729, changed in #778. Fixes K-134. It adds to D-015 and D-020.
+Status: Accepted 2026-12-25 in #729, changed in #778 and #805. Fixes K-134. It adds to D-015 and D-020.
 
 A chat's member list and `needs_new_key` come from the server unsigned. `admit` in
 `shared/keyring.ts` marks each chat of a list as it arrives, on the page and the agent, so a mark
-stays with the list it judged. It refuses a direct chat that lists anyone but two people or asks for
-a new key, since nobody leaves one, and a channel that lists someone its team does not. The page also
-refuses a direct chat it knew as a group or a channel, since no chat changes its kind; it keeps those
-ids, without members, when someone signs out. A refused chat opens no key, seals nothing and gets no
-new key from this device, and a send says why. Why: a database writer who added an account to a
-direct chat got the next key from the other person's page, and an agent sealed its output with that
-account's key. Cost: such a chat is unreadable until its list is right again, and so is a channel
-whose team one check-in read across a change, until the next. A new database behind the same address
-needs the site's data cleared. A group has no second list, and a team's is unsigned too: see D-285.
+stays with the list it judged. It refuses a direct chat that asks for a new key, since nobody leaves
+one, or that lists anyone but this account and one other, a channel that lists someone its team does
+not, and a chat that is not what it was (D-312). A page also refuses as a direct chat what it knew
+as a group or a channel before D-312. A refused chat opens no key, seals nothing, gets no new key
+from this device and changes nothing it remembers, and a send says why. Why: a database writer who
+added an account to a direct chat got the next key from the other person's page, and an agent sealed
+its output with that account's key. Cost: such a chat is unreadable until its list is right again,
+and so is a channel whose team one check-in read across a change, until the next. A new database
+behind the same address needs the site's data cleared. A group has no second list, and a team's is
+unsigned too: see D-285.
 
 ### D-278: Markdown and `diff` take time in proportion to the text
 
@@ -4193,20 +4194,20 @@ database, which needs a secret in the same file anyway.
 
 ### D-285: A page makes a group's or a team's key by itself only when it remembers who left
 
-Status: Accepted 2026-12-25 in #759, changed in #778 and #800. Fixes K-173 and K-200. It adds to D-019, D-044, D-112 and D-277.
+Status: Accepted 2026-12-25 in #759, changed in #778, #800 and #805. Fixes K-173 and K-200. It adds to D-019, D-044, D-112 and D-277.
 
 Each device keeps the members of every group and channel, as it last saw them with no new key due.
 When the server asks for a new key and one of them is gone, the page makes it (D-044). Any other key
 of a group or a channel comes from a member's click: when nobody is gone, when it has no key, when
 its key does not follow the last (D-303) and when its copy names no chat. Until then it shows its
-members and a button. A direct chat has no list to check, so a send makes its key, but not in one
-this device knew as a group or a channel (D-277). Where a chat's key changed, a line says whose copy
-this device holds: the maker's, or for someone added later that of whoever added them. Why: a
-database writer who added an account, and set `needs_new_key` or cleared `key_id`, got the next key
-from any page. Cost: a chat waits for a click when no device that saw the leaver is left, and each
-old group and channel does once. A database writer can still take a member out, one it added before
-too, and the key then goes to everyone listed (K-201). Instead of: a key only by hand, which stops
-every chat after each leave; no button, which leaves a chat stuck for good.
+members and a button. A send makes a direct chat's key, for the two people this device saw in it
+first (D-312). Where a chat's key changed, a line says whose copy this device holds: the maker's, or
+for someone added later that of whoever added them. Why: a database writer who added an account, and
+set `needs_new_key` or cleared `key_id`, got the next key from any page. Cost: a chat waits for a
+click when no device that saw the leaver is left, and each old group and channel does once. A
+database writer can still take a member out, one it added before too, and the key then goes to
+everyone listed (K-201). Instead of: a key only by hand, which stops every chat after each leave; no
+button, which leaves a chat stuck for good.
 
 ### D-286: A bot is its owner's alone
 
@@ -4373,3 +4374,20 @@ The values move, so the code people have and the addresses that are out keep wor
 no row itself, since a build that ignores the setting would then make a new secret. Cost: a dump no
 longer restores the invite code, and dumps from before still hold both.
 Instead of: new values, which end the addresses that are out and the code people were given.
+
+### D-312: A device refuses a chat that is not what it was
+
+Status: Accepted 2026-12-25 in #805. Fixes K-247. It adds to D-015, D-025, D-277 and D-303.
+
+For each chat, an account on a device keeps what the chat was when it first saw it: its kind, its
+team and, for a direct chat, its two people. `Keyring.admit` compares every chat list with that, on
+the page and the agent, and refuses a chat that differs, as in D-277, until it is itself again. It
+also refuses a direct chat or a group that names a team. Only channels count as a team's chats, and
+no id counts, or gets a key, unless it is a whole number. A page writes the record of a chat it makes
+before the key, a new team's #general as a channel whose team comes later, and opens a new direct
+chat only with the person picked. The record outlasts a sign-out, and the owner agreed that it holds
+a direct chat's two account ids. Why: the server never changes these, and they decide who gets a
+chat's key. Cost: a device trusts what it sees first. In a database restored from before a chat was
+made, its id can go to another chat, which this device then refuses until the site's data is cleared.
+Instead of: D-277's ids alone, which name no team and no people; or a signed record, which older
+pages would not write.
