@@ -4332,15 +4332,15 @@ Instead of: refusing an address with an `@` after the host, which some working a
 
 Status: Accepted 2026-12-26 in #806. Fixes K-239. It adds to D-278 and D-302.
 
-Code weighs its length, or the squares of its runs divided by 625 when that is more. A run is text
+Code weighs its length, or the squares of its runs divided by 400 when that is more. A run is text
 without punctuation, or one mark repeated; `$`, `_`, `-` and `\` count as text. Code stays plain past a
 weight of 10,000, past 200,000 characters of HTML, and past 10 languages inside each other. A formula
 weighs four times its length, and shows as typed when it defines commands or uses the inner ones of
 KaTeX. A task draws up to 10,000 of weight and elements together, and the other blocks wait for the
 next tasks. A message, and any text outside a page's `room`, has a room of 5,000. Why: highlight.js and
-KaTeX can take far longer than a text's length tells. Now the slowest block found takes about 150 ms.
-Each limit is a size, so every reader sees the same. Cost: code past a limit loses its colors, as four
-tables of data did among 5,000 real files, and the last blocks of a long chat draw a moment late.
+KaTeX can take far longer than a text's length tells. Now the slowest block found takes about 100 ms.
+Each limit is a size, so every reader sees the same. Cost: code past a limit loses its colors, as 15 of
+6,800 real files did, mostly tables of data, and the last blocks of a long chat draw a moment late.
 Instead of: a worker with a time limit, which would color a block for one reader and not another.
 
 ### D-309: The tokens of Bark phones and links are encrypted under a secret from the settings

@@ -8,7 +8,7 @@ export function codeWeight(code: string): number {
   if (code.length > MAX_CODE_LENGTH) return Infinity;
   let squares = 0;
   for (const [run] of code.matchAll(RUN)) squares += run.length ** 2;
-  return Math.max(code.length, squares / 625);
+  return Math.max(code.length, squares / 400);
 }
 
 export const LANGUAGES: Record<string, string> = {

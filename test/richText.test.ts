@@ -80,7 +80,7 @@ describe('how long one block takes to draw (K-239)', () => {
       for (const part of ['a', '$', '"', ' ', 'ab ', `${'a'.repeat(600)};`, `${'$'.repeat(600)};`, 'A=', '0* ', '<a\n<', '\\A0', '豈i']) {
         quick(`${lang} of ${part.slice(0, 5)}`, () => highlightCodeSync(fill(part, 10_000), lang));
       }
-      quick(`${lang} of empty lines`, () => highlightCodeSync(`${'<<a;'.repeat(400)}${'\n'.repeat(2_400)}`, lang));
+      quick(`${lang} of empty lines`, () => highlightCodeSync(`${'<<a;'.repeat(400)}${'\n'.repeat(1_900)}`, lang));
       quick(`${lang} of a long word`, () => highlightCodeSync(`@media ${fill('-a', 9_990)}`, lang));
     });
   }
@@ -130,14 +130,14 @@ describe('how long one block takes to draw (K-239)', () => {
 describe('how much one task draws (K-239)', () => {
   before(() => Promise.all([loadHighlight(), loadMath()]));
 
-  const long = `const a = 1;\n${'a'.repeat(2_400)}`;
+  const long = `const a = 1;\n${'a'.repeat(1_900)}`;
   const patch = `@@ -1 +1 @@\n${long.replace(/^/gm, '+')}`;
   const formula = `\\begin{matrix}${'&'.repeat(1_900)}\\end{matrix}`;
   const pages: Record<string, () => React.ReactNode[]> = {
     'code in a chat': () => chatText(`\`\`\`ts\n${long}\n\`\`\`\n`),
     'code in Markdown': () => [React.createElement(Markdown, { text: `\`\`\`ts\n${long}\n\`\`\`` })],
     'changes in Markdown': () => [React.createElement(Markdown, { text: `\`\`\`diff\n--- a/a.ts\n+++ b/a.ts\n${patch}\n\`\`\`` })],
-    "a session's edits": () => [React.createElement(DiffTable, { rows: [{ kind: 'same', text: 'const a = 1;', line: 1 }, { kind: 'same', text: 'a'.repeat(2_400), line: 2 }], file: 'a.ts' })],
+    "a session's edits": () => [React.createElement(DiffTable, { rows: [{ kind: 'same', text: 'const a = 1;', line: 1 }, { kind: 'same', text: 'a'.repeat(1_900), line: 2 }], file: 'a.ts' })],
     'formulas in a chat': () => chatText(`$$${formula}$$`),
   };
   for (const [name, block] of Object.entries(pages)) {
