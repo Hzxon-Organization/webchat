@@ -154,6 +154,7 @@ async function openTab() {
 }
 async function reset() {
   [withAgent, failAt, failing, hold, changes, arriving, keysPut, answerStart] = [true, Infinity, [], null, {}, [], [], answered];
+  disk.delete('group-members');
   await keyring.adopt(ME, mySecrets);
 }
 const until = async (done: () => unknown) => {
@@ -752,6 +753,18 @@ describe('A member only the server added, in client/src/chat/core.ts and shared/
         assert.match(store.get().toasts.at(-1).body, /server changed/);
       });
     }
+
+    test(`a send makes no key in a group with ${state} that comes back as a direct chat after a new sign-in (K-200)`, async () => {
+      changes = scene('group', [ME, AGENT], before);
+      await openTab();
+      await sessionExpired();
+      await keyring.adopt(ME, mySecrets);
+      assert.deepEqual(disk.get('group-members'), { [CHAT]: [] });
+      changes = scene('direct', [ME, AGENT], fields);
+      await openTab();
+      await sendMessage(CHAT, 'Hi', false);
+      assert.deepEqual(keyedFor(), []);
+    });
 
     test(`a send still makes the key of a direct chat with ${state}`, async () => {
       changes = scene('direct', [ME, AGENT], fields);

@@ -4082,13 +4082,13 @@ A chat's member list and `needs_new_key` come from the server unsigned. `admit` 
 `shared/keyring.ts` marks each chat of a list as it arrives, on the page and the agent, so a mark
 stays with the list it judged. It refuses a direct chat that lists anyone but two people or asks for
 a new key, since nobody leaves one, and a channel that lists someone its team does not. The page also
-refuses a direct chat it knew as a group or a channel, since no chat changes its kind. A refused
-chat opens no key, seals nothing and gets no new key from this device, and a send says why. Why: a
-database writer who added an account to a direct chat and set the flag got the next key from the
-other person's page, with the older keys linked inside, and an agent sealed its output with that
-account's key. Cost: such a chat is unreadable until its list is right again, and what a page opened
-meanwhile until it reloads. So is a channel whose team one check-in read across a change, until the
-next. A group has no second list, and a team's comes from the server too: D-285 covers those.
+refuses a direct chat it knew as a group or a channel, since no chat changes its kind; it keeps those
+ids, without members, when someone signs out. A refused chat opens no key, seals nothing and gets no
+new key from this device, and a send says why. Why: a database writer who added an account to a
+direct chat got the next key from the other person's page, and an agent sealed its output with that
+account's key. Cost: such a chat is unreadable until its list is right again, and so is a channel
+whose team one check-in read across a change, until the next. A new database behind the same address
+needs the site's data cleared. A group has no second list, and a team's is unsigned too: see D-285.
 
 ### D-278: Markdown and `diff` take time in proportion to the text
 
