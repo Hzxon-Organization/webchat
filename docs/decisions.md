@@ -4303,20 +4303,20 @@ drawn; or one text a task, which still builds millions of elements.
 
 ### D-303: A device takes a chat's next key only when it follows the last
 
-Status: Accepted 2026-12-25 in #800, changed in #832. Fixes K-229. It adds to D-015, D-044, D-112 and D-285.
+Status: Accepted 2026-12-25 in #800, changed in #832 and #836. Fixes K-229 and K-309. It adds to D-015, D-044, D-112 and D-285.
 
 For each chat, an account on a device keeps the id of the last key it took and a mark, zeros sealed
 under that key. It takes another key only when the links lead back to one that opens the mark. While
 a chat has no key it keeps who was there, and takes a first key from them. It also takes a key it
 made, while the last one is still the same, and an agent one its owner made. It never goes back to
 an earlier key, and sends only while the key's maker is listed. With any other key it sends nothing,
-and a group or a channel shows D-285's list and button. A page makes no chat under an id it has a
-record for. The record opens nothing and outlasts a sign-out, like D-018's pins. Why: only the links
-show that a key's maker held the last one, and with no new field older pages and agents go on. Cost:
-a device trusts the first key it sees. Where links were lost, as in a restored database, each
-member's device asks for a click, and a direct chat stays refused; a first key from someone added
-later takes a click too. A new database behind the same address needs the site's data cleared.
-Instead of: refusing groups too, which no click could end.
+and a group or a channel shows D-285's list and button. Before a page makes a chat's key, it claims
+the id for all tabs in one step, or stops if there is a record. That id then takes only this key.
+The record opens nothing and outlasts a sign-out. Why: only the links show that a key's maker held
+the last one, and older pages and agents go on. Cost: a device trusts the first key it sees. Where
+links were lost, as in a restored database, each member's device asks for a click, and a direct chat
+stays refused; a first key from someone added later takes a click too. A new database behind the same
+address needs the site's data cleared. Instead of: refusing groups too, which no click could end.
 
 ### D-306: Password checks are limited per network and per name
 
