@@ -173,9 +173,7 @@ export class Lab {
     if (this.dev?.pid) {
       try {
         process.kill(-this.dev.pid, 'SIGKILL');
-      } catch {
-        // It ended, all of it.
-      }
+      } catch {}
     }
     this.dev = undefined;
     running.delete(this);

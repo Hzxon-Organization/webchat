@@ -3,14 +3,12 @@ import http2 from 'node:http2';
 import type { Logger } from './config.js';
 
 /**
- * Sends notifications to Apple's push service. Every request is signed with a provider token: a
- * JWT from the provider's key, which Apple takes for an hour and refuses to see refreshed more
- * often than every 20 minutes. Server instances share one token through the database, so a
- * burst of cold starts never looks like a refresh storm.
+ * Every request is signed with a provider token: a JWT from the provider's key, which Apple takes
+ * for an hour and refuses to see refreshed more often than every 20 minutes.
  */
 
 export interface ApnsOptions {
-  /** https://api.push.apple.com, or a fake in tests. Apple only speaks HTTP/2. */
+  /** Apple only speaks HTTP/2. */
   origin: string;
   privateKey: string;
   keyId: string;

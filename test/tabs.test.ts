@@ -1,13 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-// The path lives in a variable so the tools tsconfig, which has no DOM types, does not typecheck
-// the client module. tsx still loads it.
 const clientTabs = '../client/src/tabs.ts';
 
 const { follow, offered, step, tabKey } = await import(clientTabs);
 
-// Team 1 has channel 10 and its doc; team 2 has channel 20; chat 30 is a direct chat.
 const state = {
   projects: { 1: { id: 1 }, 2: { id: 2 } },
   conversations: { 10: { id: 10, projectId: 1 }, 20: { id: 20, projectId: 2 }, 30: { id: 30, projectId: null } },
@@ -52,7 +49,6 @@ describe('Tabs of the desktop app in client/src/tabs.ts (R-113)', () => {
   test('another team of the same kind changes the open tab, unless it has a tab of its own', () => {
     const changed = follow([{ route: board, back: [general], forward: [] }, tab(session)], 0, other, keyOf);
     assert.deepEqual(routes(changed), [other, session]);
-    // Its history starts over: Back to the old team would show it in two tabs once that has its own.
     assert.deepEqual(changed[0].back, []);
     const both = [tab(general), tab(session), tab(other)];
     assert.equal(follow(both, 0, other, keyOf), both, 'its own tab already shows it');

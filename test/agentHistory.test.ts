@@ -577,7 +577,6 @@ describe('A member only the server added, in client/src/chat/core.ts and shared/
     projects: [{ id: TEAM, name: 'Thesis', ownerId: ME, createdAt: 0, memberIds: team }],
     conversations: [chat(CHAT, AGENT, { keyId: 'k1', myKey, ...kinds[kind], members: members.map((userId) => ({ userId, lastReadId: 0, lastDeliveredId: 0 })), ...fields }), chat(PEOPLE, BO)],
   });
-  // What a member reads of the chat's first message, from their copy of the key the page sent and the old key linked inside it.
   async function readsThrough(reader: { id: number; identity: Identity }) {
     const put = keysPut.at(-1);
     const copy = put?.wrappedKeys.find((k) => k.userId === reader.id);

@@ -47,8 +47,6 @@ type OpenDialog =
   | { kind: 'add-people'; target: MembersTarget }
   | { kind: 'members'; target: MembersTarget };
 
-// The desktop app shows its tabs in a bar of the page's own (R-113). On macOS the window hides its
-// title bar, so that bar takes its place (D-186).
 const titleBar = window.webchatDesktop?.titleBar === true;
 
 const WIDTH_KEY = 'webchat.sidebarWidth';

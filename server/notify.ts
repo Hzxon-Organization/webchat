@@ -1,3 +1,4 @@
+import { isSigned } from '../shared/e2ee.js';
 import { showsEveryPush, type ConversationDTO, type MessageDTO, type ProjectDTO, type PushPayload } from '../shared/types.js';
 import type { Config } from './config.js';
 import { isAttentive, type Db, type UserRow } from './db.js';
@@ -77,9 +78,7 @@ export async function notifyNewMessage(db: Db, push: Push, config: Config, messa
         const payload = await payloadFor(db, recipientId, message, conversation, sender);
         if (isAttentive(recipient)) {
           const endpoint = recipient.attentive_endpoint;
-          // Safari would count this push as silent and revoke the subscription (D-047). Its tab
-          // checks in every few seconds instead, as a tab without push does. Urgent ones still go:
-          // the service worker shows those as notifications.
+          // Safari would count this push as silent and revoke the subscription (D-047).
           if (endpoint && (message.urgent || !showsEveryPush(endpoint))) await push.sendToUser(recipientId, payload, endpoint);
           return;
         }
@@ -96,8 +95,10 @@ export async function ringUrgent(db: Db, push: Push): Promise<number> {
         db.conversationFor(recipientId, message.conversationId),
         message.senderId === null ? undefined : db.getUser(message.senderId),
       ]);
-      if (!recipient || !conversation || isAttentive(recipient)) return false;
-      await push.sendToUser(recipientId, await payloadFor(db, recipientId, message, conversation, sender ?? null));
+      if (!recipient || !conversation || !sender?.sign_public || isAttentive(recipient)) return false;
+      const meta = { ...message, senderId: sender.id, clientId: message.clientId ?? '' };
+      if (!(await isSigned(sender.sign_public, meta, message.envelope!))) return false;
+      await push.sendToUser(recipientId, await payloadFor(db, recipientId, message, conversation, sender));
       return true;
     }),
   );

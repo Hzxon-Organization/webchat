@@ -34,7 +34,7 @@ import { Menu, MenuItem } from '../ui/Menu';
 import { BackIcon, CheckIcon, CloseIcon, ResetIcon, FolderIcon, NewChatIcon, PanelRightIcon, PlusIcon, SearchIcon, UsersIcon, DownIcon, BoardIcon, GridIcon } from './icons';
 import styles from './Agents.module.css';
 import { AgentBrief } from './AgentBrief';
-import { Avatar, ProjectTile } from './Avatar';
+import { ProjectTile } from './Avatar';
 import { pickInTabs } from './Tabs';
 import { AgentDialog } from './AgentDialog';
 import { AgentAsks, PaneFocus } from './AgentAsks';
@@ -248,7 +248,7 @@ function ThreadHead({
     <header className="agents-head">
       <span className="agents-back"><IconButton variant="ghost" label="Back to the list" icon={<BackIcon />} onClick={onBack} /></span>
       <div className="agents-head-text" title={where}>
-        {project ? <Avatar name={project.name} seed={project.id + 5} size={22} square /> : <FolderIcon width={18} height={18} />}
+        {project ? <ProjectTile project={project} size={22} /> : <FolderIcon width={18} height={18} />}
         <span className="agents-head-team">{project?.name ?? space ?? (thread.repo ? short(thread.repo) : 'No team')}</span>
         <span className="agents-head-team" aria-hidden="true">/</span>
         {code && <span className={styles.code}>{code}</span>}
@@ -312,7 +312,6 @@ function savedFolds() {
       if (saved) folds[group] = saved === 'open';
     }
   } catch {
-    // A private window keeps no folds.
   }
   return folds;
 }
@@ -380,7 +379,6 @@ function AgentsSidebar({
     try {
       localStorage.setItem(foldKey(group), open ? 'open' : 'closed');
     } catch {
-      // A private window keeps no folds.
     }
   };
   const [swiped, setSwiped] = useState<string | null>(null);
@@ -539,7 +537,6 @@ function AgentsSidebar({
             {(folds.done || q) && (
               <>
                 {groups.waiting.map((t) => row(t, <AskIcon />, <span className="agents-row-end is-warn">{THREAD_STATE[t.state].label}</span>, true))}
-                {/* An answer needs no word; a draft or a failure says which it is, unless its pull request's mark does. */}
                 {groups.done.map((t) => row(t, undefined, t.state !== 'answered' && !pullOf(t) ? <span className="agents-row-end">{THREAD_STATE[t.state].label}</span> : undefined, true))}
               </>
             )}
@@ -571,7 +568,6 @@ function AgentsSidebar({
           </div>
         )}
       </div>
-      {/* Outside the list, whose scrolling would cut them. */}
       {menu === 'project' && <NewProject
           agents={agents}
           spaces={spaces}
@@ -700,7 +696,6 @@ function NewChat({ start, send, threads, spaces, onClose }: { start: Start; send
           What should your agent look at?
         </h1>
         <div className="agents-new-form">
-          {/* A terminal's session, continued here, in the user's own setup (R-072), once a later version turns it on. */}
           {TERMINAL.on && agent && repo && listsSessions(seatFor(agent, repo)?.protocol ?? 0) && (
             <div className="agents-new-sessions">
               <TerminalSessions key={`${project?.id ?? ''}:${repo}`} agent={agent} project={project} repo={repo} />
@@ -728,7 +723,6 @@ function NewChat({ start, send, threads, spaces, onClose }: { start: Start; send
           </div>
           {(project || (outside && agent)) && (
             <div className="agents-where agents-new-where">
-              {/* One picker for both homes a chat can have: a team, or a project that is a folder on the agent's machine (R-085). */}
               <span className="agents-pick" title={folder?.path}>
                 {project ? <UsersIcon width={16} height={16} /> : <FolderIcon width={16} height={16} />}
                 <select
@@ -813,7 +807,6 @@ function NewChat({ start, send, threads, spaces, onClose }: { start: Start; send
                   <DownIcon className="agents-pick-arrow" />
                 </span>
               )}
-              {/* A repository's key names no path, only a workspace's does. */}
               {where?.workspace && folderName(where.path).toLowerCase() !== where.name.toLowerCase() && (
                 <span className="agents-where-path" title={where.path}>
                   {folderName(where.path)}

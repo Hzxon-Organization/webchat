@@ -1068,13 +1068,26 @@ export async function decryptContent(
   return readContent(await unseal(chatKey, senderSignPublic, header(meta, envelope.kid), envelope));
 }
 
-async function unseal(chatKey: CryptoKey, signPublic: string, head: string, envelope: EnvelopeDTO): Promise<unknown> {
+export async function isSigned(senderSignPublic: string, meta: MessageMeta, envelope: EnvelopeDTO): Promise<boolean> {
+  try {
+    await checkSignature(senderSignPublic, header(meta, envelope.kid), envelope);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function checkSignature(signPublic: string, head: string, envelope: EnvelopeDTO): Promise<void> {
   if (envelope.v !== 1) throw new TamperedMessageError('unknown version');
   const verifyKey = await subtle().importKey('raw', fromBase64Url(signPublic), ECDSA, false, ['verify']);
   const signed = utf8(`${head}|iv:${envelope.iv}|ct:${envelope.ct}`);
   if (!(await subtle().verify(SIGN, verifyKey, fromBase64Url(envelope.sig), signed))) {
     throw new TamperedMessageError('bad signature');
   }
+}
+
+async function unseal(chatKey: CryptoKey, signPublic: string, head: string, envelope: EnvelopeDTO): Promise<unknown> {
+  await checkSignature(signPublic, head, envelope);
   let plain: ArrayBuffer;
   try {
     plain = await subtle().decrypt(

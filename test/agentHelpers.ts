@@ -83,7 +83,6 @@ async function answerGh(stateFile: string, args: string[]) {
     save();
     return `https://github.com/${flag('--repo')}/pull/${state.pulls.length}`;
   }
-  // What the plugin changed later, beside what it opened the pull request with.
   if (verb === 'close') {
     pull.closed = flag('--comment');
     save();
@@ -92,24 +91,18 @@ async function answerGh(stateFile: string, args: string[]) {
     pull.edited = { title: flag('--title'), body: flag('--body') };
     save();
   }
-  // The draft a run is stacked on, which the test opened, as `landed` says it stands.
   if (verb === 'view' && flag('--json') === 'state') return JSON.stringify({ state: state.landed?.[id!] ?? 'OPEN' });
   if (verb === 'view' && flag('--jq') === '.body') return pull.edited?.body ?? pull.body;
   if (verb === 'view') {
     const head = await inOrigin('rev-parse', `refs/heads/${pull.head}`);
     return JSON.stringify({ state: 'OPEN', isDraft: true, headRefOid: head, mergeable: 'MERGEABLE', statusCheckRollup: [], reviews: [], comments: [], ...pull.view });
   }
-  // The merged pull requests the test lists, as a search for `reverts` finds them.
   if (verb === 'list' && flag('--state') === 'merged') return JSON.stringify(state.merged ?? []);
   if (verb === 'list') {
-    // The pull requests the test opened, and the drafts the plugin opened, each on its head. With
-    // `files` set, only its drafts still open, each with its body and the files its branch changes,
-    // as the overlap gate reads them (R-049).
     const changed = async (p: { head: string }) => (await inOrigin('diff', '--name-only', `main...${p.head}`)).split('\n').filter(Boolean).map((path) => ({ path }));
     const mine = [];
     for (const [i, p] of state.pulls.entries())
       if (!state.files || !(p.closed || p.gone)) mine.push({ number: i + 1, title: '', headRefName: p.head, ...(state.files && { body: p.edited?.body ?? p.body, files: await changed(p) }) });
-    // GitHub gives every field asked for, which the test's own entries may leave out.
     const all = [...(state.open ?? []).map((p: object) => ({ headRefName: '', ...p })), ...mine];
     return JSON.stringify(all.filter((p) => !args.includes('--head') || p.headRefName === flag('--head')));
   }

@@ -601,39 +601,6 @@ near the screen. Cut a pull request's body and comments to a set length.
 Done when a doc of 100 such sections and a pull request of 50 such comments each show with no task
 longer than 200 ms.
 
-### K-183: The test of two clones at once saw the repository cloned twice
-
-Status: Idea. Found on 2026-12-25 in a full `npm test` on a laptop, while finishing K-136 (#730). Not
-investigated.
-
-Why: `two clones of one repository at once clone it once (AG8)` in `test/keyholderFixes.test.ts`
-asks for two clones of `acme/app` at once and expects one. It failed in one of four full runs, and
-the next full run on the same code passed. Run alone, it passed three times out of three. #730
-changes no agent code. The failure, with the temporary folder cut to `…`:
-
-```
-✖ two clones of one repository at once clone it once (AG8) (16.1845ms)
-  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
-  + actual - expected
-    [
-      '…/plugin-9cBW7t/acme/app',
-  +   '…/plugin-9cBW7t/acme/app'
-    ]
-      at TestContext.<anonymous> (test/keyholderFixes.test.ts:223:10)
-```
-
-If the agent's code is at fault, two requests that arrive together can clone into one folder twice.
-If the test is at fault, it fails runs at random and hides real failures.
-
-Scope: find which one it is, then fix that one. The test's `checkout` stand-in always answers that no
-folder exists, even after the first clone. So log the order of both requests' steps in a failing run,
-from the check for a folder to the end of the clone. The code is at fault if the second request
-starts its clone before the first one ends. The test is at fault if the second starts after it, and
-a `checkout` that finds the first clone's folder makes the failure go away.
-
-Done when the cause is written down with such a run, and the test passes 200 times in a row while the
-rest of the suite runs beside it.
-
 ### K-184: A Codex session shows edits that were never made, and a subagent's words as its own
 
 Status: Idea. Found on 2026-12-25 while building K-164 (#739), and reproduced with the stand-in
@@ -664,23 +631,6 @@ Scope: look at `codex features list` after a Codex update. Once one is on, show 
 the first with the `questions` of D-268, as `question()` does for an MCP server (D-283).
 
 Done when a real Codex asks each of them, and the owner's answer reaches it.
-
-### K-190: A signed message marked urgent in the database still rings a Bark phone
-
-Status: Idea. Found on 2026-12-25 while fixing K-138 (#744), and reproduced there with a local
-server: a normal message whose row got `urgent = true` sent a `critical` Bark alert at the next ring.
-
-Why: the server rings any unread `message` with an envelope (`unreadUrgentFrom` in
-`server/db/rows.ts`) and never checks its signature, which covers the urgent flag (D-016). A browser
-checks it and shows an ordinary notification, though again every 15 seconds. Bark cannot check it,
-so someone who can write to the database can ring a phone through silent mode for 3 days.
-
-Scope: before a ring, the server checks the envelope's signature against the sender's public signing
-key and the row's own fields, with `shared/e2ee.ts`. That needs no chat key. Whoever writes to the
-database can also change the stored public key, so this stops a changed flag, not a forged account.
-
-Done when a test shows that a signed message changed to urgent in the database rings neither Web
-Push nor Bark, and one its sender marked urgent still rings.
 
 ### K-191: A leaked database lets anyone alert a Bark phone, with any link
 
@@ -762,6 +712,37 @@ stored files and their rows. A row holds its time in milliseconds, so the test f
 Scope: that test. Search for words of the report, as K-181 does for a message.
 
 Done when that test passes with the clock at 1798177310000.
+
+### K-195: The agent suite once failed while it removed its own folder
+
+Status: Idea. Found on 2026-12-25 in the merge queue's `build` job for #750, on top of 85684f3b. The
+same files passed that job in the pull request's own run, and the queue's second run passed. Not
+investigated.
+
+Why: the `build` job runs the agent tests again in Electron. Every test that ran passed, and the
+suite still failed, because the `after` hook in `test/agentSuite.ts` could not remove the folder the
+suite made:
+
+```
+ℹ tests 316
+ℹ pass 315
+ℹ fail 0
+ℹ skipped 1
+
+test at test/agentSuite.ts:1:856
+✖ agent client (R-027) (93022.207273ms)
+  [Error: ENOTEMPTY: directory not empty, rmdir '/tmp/webchat-agent-JG8xDu/plugin'] { errno: -39, code: 'ENOTEMPTY', syscall: 'rmdir', path: '/tmp/webchat-agent-JG8xDu/plugin' }
+```
+
+`fs.rm` reports this when a file appears in a folder while it empties it, so something probably
+still wrote under `plugin`. If a test leaves work running, the suite fails runs at random, as K-183,
+K-189 and K-193 do, and this one dropped a pull request from the merge queue. If the agent is at
+fault, it writes to its folder after it was told to stop.
+
+Scope: find what wrote there, then fix that one.
+
+Done when the cause is written down with a failing run, and the suite passes 200 times in a row in
+Electron while the rest of the tests run beside it.
 
 ## Open questions
 

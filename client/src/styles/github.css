@@ -98,7 +98,6 @@
   color: var(--muted);
 }
 
-/* The pane's own look lives in GithubView.module.css; this keeps its frame and the Open dialog's branches. */
 .github-pane {
   position: relative;
   background: var(--panel);
@@ -146,7 +145,6 @@
   gap: 8px;
 }
 
-/* A phone's pane takes the sidebar's tone and hides its scroll bars. */
 @media (max-width: 760px) {
   .github-pane,
   .github-pane * {

@@ -1,9 +1,7 @@
 import { useEffect, type KeyboardEvent, type RefObject } from 'react';
 
 // Safari on iPhone keeps the page at full height when the keyboard opens, and scrolls the page up
-// until the focused field shows. The chat fills the screen, so that pushed its header off the top.
-// The visual viewport is the part of the page still visible: the layout takes its height from it,
-// and the page stays at the top. Sign-in pages scroll as usual, so only the chat layout does this.
+// until the focused field shows.
 
 const TYPING_FIELDS = 'textarea, input:not([type="checkbox"]):not([type="radio"])';
 const LIFT_MS = 400;

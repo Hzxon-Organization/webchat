@@ -7,7 +7,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const chunks: Buffer[] = [];
   for await (const chunk of process.stdin) chunks.push(chunk);
   const listed: Pull[] = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-  // `gh pr list` asks GraphQL, so this pull request and the earlier ones it is compared with are read again from REST.
   const open = await withAllFiles(listed, async (n) => execFileSync('gh', ['api', '--paginate', `repos/{owner}/{repo}/pulls/${n}/files`, '--jq', FILE_PATHS], { encoding: 'utf8' }), number);
   const pull = open.find((candidate) => candidate.number === number);
   if (!pull) {

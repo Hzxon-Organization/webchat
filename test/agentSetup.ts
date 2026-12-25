@@ -8,7 +8,7 @@ import { claudeHarness, claudeSettings, pathDirs, restrictedSettings, sandboxPro
 import pkg from '../package.json' with { type: 'json' };
 import { AgentClient } from '../agent/client.ts';
 import { callRoom, Room, type Handlers, type RoomStatus } from '../agent/room.ts';
-import { agentSocket, doctor, linksFrom, ROOM_GONE, setup, status, turnedOff, uninstall } from '../agent/setup.ts';
+import { agentSocket, disabledInLoginItems, doctor, linksFrom, ROOM_GONE, setup, status, uninstall } from '../agent/setup.ts';
 import { harnessFinder, supported, supportedList } from '../agent/harnesses.ts';
 import { versionAtLeast } from '../agent/harness.ts';
 import { newPairingCode } from '../shared/e2ee.ts';
@@ -232,10 +232,10 @@ read -r _
   test('tells a service macOS turned off under Login Items from one stopped by hand, from `sfltool dumpbtm`', () => {
     const item = (plist: string, disposition: string) => `  UUID: 1\n  Name: webchat-agent\n  Disposition: [${disposition}, allowed, not notified] (0x2)\n  URL: ${plist}\n`;
     const dump = item('/Library/LaunchDaemons/com.webchat.keyholder.plist', 'disabled') + item('/Library/LaunchDaemons/com.webchat.updater.plist', 'enabled');
-    assert.equal(turnedOff(dump, '/Library/LaunchDaemons/com.webchat.keyholder.plist'), true);
-    assert.equal(turnedOff(dump, '/Library/LaunchDaemons/com.webchat.updater.plist'), false);
-    assert.equal(turnedOff(dump, '/Library/LaunchDaemons/com.webchat.keyholder'), false, 'only the whole path');
-    assert.equal(turnedOff('', '/Library/LaunchDaemons/com.webchat.keyholder.plist'), false, 'no dump, as on Linux');
+    assert.equal(disabledInLoginItems(dump, '/Library/LaunchDaemons/com.webchat.keyholder.plist'), true);
+    assert.equal(disabledInLoginItems(dump, '/Library/LaunchDaemons/com.webchat.updater.plist'), false);
+    assert.equal(disabledInLoginItems(dump, '/Library/LaunchDaemons/com.webchat.keyholder'), false, 'only the whole path');
+    assert.equal(disabledInLoginItems('', '/Library/LaunchDaemons/com.webchat.keyholder.plist'), false, 'no dump, as on Linux');
   });
 
   test('reads setup\'s answer: yes takes the ticked harnesses, names take exactly those, and anything else stops it', () => {

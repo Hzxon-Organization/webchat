@@ -463,9 +463,7 @@ async function listClaudeModels(program: string) {
         if (msg.type === 'control_response' && msg.response?.request_id === requestId) {
           finish(msg.response.subtype === 'success' ? parseClaudeModels(msg.response.response?.models) : undefined);
         }
-      } catch {
-        // Skip non-JSON lines while waiting for the control response.
-      }
+      } catch {}
     });
     child.stdin.write(`${JSON.stringify({ type: 'control_request', request_id: requestId, request: { subtype: 'initialize' } })}\n`);
   });

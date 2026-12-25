@@ -3,11 +3,6 @@ import { BackIcon, PanelLeftIcon } from './icons';
 import { goInTab, TabStrip, useCanGo } from './Tabs';
 import styles from './TitleBar.module.css';
 
-/**
- * The desktop app's bar of tabs (R-113). On macOS it is the window's title bar, whose traffic lights
- * sit over its left end, and it drags the window; its buttons do not. Elsewhere it is the page's first
- * row, under the system's bar.
- */
 export function TitleBar({ mac, onToggleSide }: { mac: boolean; onToggleSide: () => void }) {
   const can = useCanGo();
   return (

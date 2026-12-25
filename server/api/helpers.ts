@@ -166,10 +166,6 @@ export function currentUser(res: Response): UserRow {
   return user;
 }
 
-/**
- * The query string, read with the WHATWG URL API. Reading req.query makes Express call Node's
- * url.parse(), which logs a deprecation warning (DEP0169).
- */
 export const queryOf = (req: Request) => new URL(req.originalUrl, 'http://localhost').searchParams;
 
 const background = new Set<Promise<unknown>>();

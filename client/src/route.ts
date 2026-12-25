@@ -1,6 +1,5 @@
 import type { State } from './store';
 
-/** Sessions side by side (R-127): each pane's session, '' for an empty one, and the pane with focus. `id` names its tab. */
 export interface Grid {
   id: string;
   panes: string[];

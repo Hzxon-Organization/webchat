@@ -1859,6 +1859,29 @@ describe('chat server', () => {
     assert.equal((await bob.request('POST', '/push/unsubscribe', { endpoint: alarm.json.endpoint })).status, 204);
   });
 
+  test('a signed message changed to urgent in the database rings nowhere, and one its sender marked urgent still does (D-016, D-079)', async () => {
+    const alarm = makeSubscription(`http://${pushService.host}/bob-changed`);
+    assert.equal((await bob.request('POST', '/push/subscribe', alarm.json)).status, 204);
+    const ring = async () => {
+      pushService.received.length = 0;
+      apns.received.length = 0;
+      await instance.ringUrgent();
+      return { web: pushService.received.filter((p) => p.path === '/bob-changed').map((p) => alarm.decrypt(p.body).tag), bark: apns.received.map((p) => p.body.level) };
+    };
+
+    const normal = (await alice.send(directChat.id, 'See you at lunch')).data;
+    await backgroundDone();
+    await instance.sql.query('UPDATE webchat.messages SET urgent = true WHERE id = $1', [normal.id]);
+    const changed = await ring();
+    const urgent = (await alice.send(directChat.id, 'Call me', true)).data;
+    await backgroundDone();
+    const marked = await ring();
+    await bob.request('POST', `/conversations/${directChat.id}/read`, { messageId: urgent.id });
+    await bob.request('POST', '/push/unsubscribe', { endpoint: alarm.json.endpoint });
+
+    assert.deepEqual({ changed, marked }, { changed: { web: [], bark: [] }, marked: { web: [`urgent-${urgent.id}`], bark: ['critical'] } });
+  });
+
   test('Bark: with encryption on, Apple sees only a placeholder and ciphertext', async () => {
     const on = await bob.request<BarkDTO>('PUT', '/bark/encryption', { enabled: true });
     const key = on.data.link!.cipherKey!;

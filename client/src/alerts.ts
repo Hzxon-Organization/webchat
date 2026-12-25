@@ -23,8 +23,7 @@ function notifySound() {
   for (const listener of soundListeners) listener();
 }
 
-// Browsers keep audio locked until the user interacts with the page once. Sound is on by default,
-// so the first click unlocks it silently; a banner asking for that click showed on every load.
+// Browsers keep audio locked until the user interacts with the page once.
 function unlock() {
   const ctx = audio();
   if (ctx && ctx.state !== 'running') void ctx.resume();

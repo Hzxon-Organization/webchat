@@ -119,8 +119,6 @@ export function NotificationSettings() {
       )}
 
       <div className={styles.actions}>
-        {/* Without Web Push the permission still lets the open page notify, so the button asks for it.
-            Once it is allowed there, as in the desktop app, nothing is left to turn on. */}
         {(push?.permission === 'default' || (push?.permission === 'granted' && push.pushSupported)) && !push.subscribed && (
           <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void act(enableNotifications)}>
             Turn on notifications
@@ -153,7 +151,6 @@ export function NotificationSettings() {
       </div>
       {note && <p className={styles.strong}>{note}</p>}
 
-      {/* Bark matters only where Web Push cannot work: iOS before 16.4. */}
       {push?.oldIos && bark !== null && (
         <section className={styles.section}>
           <hr className={styles.divider} />

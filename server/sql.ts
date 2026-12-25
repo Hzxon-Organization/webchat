@@ -11,8 +11,7 @@ export interface Sql extends Querier {
   close(): Promise<void>;
 }
 
-// node-postgres returns BIGINT as a string by default. Every BIGINT here is a millisecond timestamp,
-// a count or a GitHub id, all far below 2^53, so plain numbers are safe and match what PGlite returns.
+// node-postgres returns BIGINT as a string by default.
 pg.types.setTypeParser(pg.types.builtins.INT8, (value) => Number(value));
 
 export interface PostgresOptions {
@@ -67,7 +66,6 @@ export function connectPostgres({ connectionString, caCert }: PostgresOptions): 
 }
 
 export async function openPglite(dataDir: string): Promise<Sql> {
-  // A computed specifier keeps a bundler from packing PGlite (26 MB) into a build that uses Postgres.
   const specifier = '@electric-sql/pglite';
   const { PGlite } = (await import(specifier)) as typeof import('@electric-sql/pglite');
   if (dataDir !== ':memory:') fs.mkdirSync(dataDir, { recursive: true });

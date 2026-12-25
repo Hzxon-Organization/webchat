@@ -154,7 +154,6 @@
   margin: 6px 0 0 10px;
   color: var(--muted);
   font-size: 0.6875rem;
-  /* The bubble breaks long words anywhere, and Safari broke the time in two when the ticks changed. */
   white-space: nowrap;
 }
 
