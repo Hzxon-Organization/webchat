@@ -4027,16 +4027,17 @@ with the messages. Instead of: a larger connection pool, which gained nothing.
 Status: Accepted 2026-12-25 in #719. Changed in #783 (K-198). It changes D-040, D-230 and D-267.
 
 The service worker saves the page and its `/assets/` files, keeps the last version's for open tabs,
-and answers `/` from them. At its first answer a page checks whether a deploy replaced it. The device
-also keeps the chat list, within two seconds of a change, and the newest page of each chat it loaded,
-sealed as the server sent them. A launch shows those and then applies the first answer as a reload
-does, so only urgent messages alert. Why: on a 100 ms link the chats show after 58 ms, not 539, on a
-slow phone after 234 ms, not 2,237, and with no network they show at all. Cost: the first launch
-after a deploy runs the old version for about 30 seconds, an old list can show for a moment, a first
-visit takes as long as before, and Firefox, which lacks `addRoutes`, starts a rested worker before a
-check-in: 38 ms, not 21. Instead of: preloading the first answer in `index.html`, which gained 5% on
-a first visit; a reload that skips the saved page, which shows the browser's error page when the
-network is down; opened text, which is readable on the disk.
+and answers `/` from them. At its first answer a page checks whether a deploy replaced it. The
+device also keeps the chat list, within two seconds of a change, and the newest page of each chat it
+loaded, sealed as the server sent them. A launch shows those, then applies the first answer as a
+reload does, so only urgent messages alert. No API answer comes from the browser's cache, since a
+browser fills a restored tab with old ones. Why: on a 100 ms link the chats show after 58 ms, not
+539, on a slow phone after 234 ms, not 2,237, and with no network they show at all, also in Firefox
+and in the iPhone simulator, iOS 27.3. Cost: the first launch after a deploy runs the old version
+for about 30 seconds, an old list can show for a moment, a first visit takes as long as before, and
+Firefox, which lacks `addRoutes`, starts a rested worker before a check-in: 38 ms, not 21. Instead
+of: preloading the first answer in `index.html`, which gained 5% on a first visit; a reload that
+skips the saved page, which shows an error page with no network; opened text, readable on the disk.
 
 ### D-274: Tests run on the laptop's Postgres when it has one
 
