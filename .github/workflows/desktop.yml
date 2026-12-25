@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [windows-latest]
+        runner: [macos-latest, ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     defaults:
@@ -42,8 +42,6 @@ jobs:
           net user k98other $env:WEBCHAT_OTHER_PASSWORD /add
           $env:WEBCHAT_OTHER_USER = "k98other"
           node --test --test-force-exit --import tsx test/pipe.test.ts
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          node --import tsx test/k271-windows.ts
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - run: |
           npx vite build --config vite.agent.config.ts

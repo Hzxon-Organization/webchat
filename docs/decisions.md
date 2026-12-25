@@ -1164,8 +1164,9 @@ keys only to members; the owner's keys would expose their direct messages.
 
 Cost: one account per runtime. Private keys sit in a file in the clear, in a folder of mode 700
 that any program of the owner's can read (Node has no key store). Two agents must not share an
-account file. The agent never makes keys; after a removal (D-044) it waits for a member's browser.
-The busy columns of migrations 14 and 18 are unused.
+account file. On Windows a save waits up to 10 seconds for a program that has the file open. The
+agent never makes keys; after a removal (D-044) it waits for a member's browser. The busy columns of
+migrations 14 and 18 are unused.
 
 ### D-086: A run is a request message and the reports that name it
 
