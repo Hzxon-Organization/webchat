@@ -94,12 +94,14 @@ paths:
   - "test/agentHistory.test.ts"
   - "test/agents.test.ts"
   - "test/alerts.test.ts"
+  - "test/alertsBrowser.test.ts"
   - "test/attention.test.ts"
   - "test/banner.test.ts"
   - "test/chatFixes.test.ts"
   - "test/chatKeyLine.test.ts"
   - "test/chatText.test.ts"
   - "test/css-modules.test.ts"
+  - "test/fakeAudio.ts"
   - "test/fakeBrowser.ts"
   - "test/markdown.test.ts"
   - "test/panes.test.ts"
@@ -161,7 +163,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - The build turns the entry's style sheet into a preload, and `main.tsx` turns it on before it draws; it stays a `<link>`, which later chunks look for before they load it again (D-260).
 - The page runs on Preact under React's names; `preact.ts` gives it React's `autoFocus` and effect timing. An event does not bubble out of a portal. For a moved caret listen to `selectionchange`, not `onSelect`; limit a field with `maxLength`, not by cutting its text in `onChange`; write `spellCheck="false"`. `test/panes.test.ts` checks these three (D-263).
 - Code that loads at first use goes through `lazily`, never React's `lazy` or `Suspense`: React holds back what replaces a fallback for 300 ms, loaded or not. `test/panes.test.ts` checks it (D-225).
-- In the desktop app `tone` in `alerts.ts` resumes the audio context for a sound and suspends it five seconds after the last: left running, it costs a second of processor time a minute. A browser's still runs from the first click on, until Safari and an iPhone are tried (D-226, K-150).
+- `tone` in `alerts.ts` resumes the audio context for a sound and suspends it five seconds after the last: left running, it costs a second of processor time a minute. A click starts it only when the last start never settled or the browser interrupted it, never each time, or typing would keep it running (D-226).
 - Load global stylesheets only through `layers.css`: `styles/reset.css` in the `reset` layer under everything, `styles.css` in the `app` layer with every module. `index.html` names the layer order, ahead of every stylesheet, since the build may link a module first (D-181).
 - `ui/Dialog`'s Escape and close button close it even after typing: a form that would lose typed text asks with `confirmAction` in its `onClose` (K-63).
 - `autoFocus` does nothing inside `ui/Dialog`, which opens after render: mark the field `data-autofocus` (D-181).

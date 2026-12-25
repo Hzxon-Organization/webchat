@@ -3322,20 +3322,19 @@ Measured on a reload, the chats show after 47 ms, not 358, and the board opens i
 Cost: a fallback may show for one frame. A pane whose code fails to load keeps its fallback, where
 React threw. Instead of: a transition around each change of pane, which the store's updates end.
 
-### D-226: In the desktop app the page's audio context runs only around a sound
+### D-226: The page's audio context runs only around a sound
 
-Status: Accepted 2026-12-11 in #568 (R-109).
+Status: Accepted 2026-12-11 in #568 (R-109), for browsers too in #782 (K-150).
 
-In the desktop app `client/src/alerts.ts` resumes its audio context for a sound and suspends it five
-seconds after the last one. No click makes or starts one there, since the app's audio is never
-locked. Why: a running context keeps its audio thread and the system's output going for as long as
-the page lives, and the page made one at the first click or sound and never stopped it. Measured in
-the desktop app at rest after one sound, the app used 1.5 s of processor time a minute, most of it
-the page's audio thread, against 0.3 s with the context suspended.
+`client/src/alerts.ts` resumes its audio context for a sound and suspends it five seconds after the
+last one. Why: a running context keeps its audio thread and the system's output going for as long as
+the page lives. In the desktop app at rest that was 1.5 s of processor time a minute, against 0.3 s
+suspended. A browser locks audio until a click, so there the first click starts the context, then it
+rests. Chrome and WebKit lift that lock once for each context, so a later sound needs no click. A
+click starts it again only when the last start never settled or the browser calls it interrupted, as
+WebKit may after a call. No click makes one in the desktop app, whose audio is never locked.
 
-Cost: a sound starts some milliseconds later, while the output opens. A browser's context still runs
-from the first click on (K-150): there a click must unlock it, and whether Safari starts a suspended
-one again without a click is not tried.
+Cost: a sound starts some milliseconds later, while the output opens.
 
 ### D-227: The desktop app starts no agent that has neither an account nor a code
 

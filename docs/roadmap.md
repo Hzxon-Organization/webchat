@@ -180,26 +180,6 @@ a limit per username on sign-in.
 
 Done when a check on the owner's server says what `req.ip` holds, and the limits follow.
 
-### K-150: In a browser the page's audio context runs for as long as the tab lives
-
-Status: Idea. Found on 2026-12-11 while measuring the desktop app at rest (#568, D-226).
-
-Why: the page makes its audio context at the first click or sound and never stops it. A running
-context keeps an audio thread and the system's output going. In the desktop app that was about one
-second of processor time a minute, most of what the app used at rest, and on a phone it costs
-battery. D-226 suspends it between sounds in the desktop app only: a browser locks audio until a
-click, and nobody has tried whether Safari and an iPhone start a suspended context again without
-one.
-
-Scope: suspend the context between sounds in browsers too, and keep the first click's unlock. Try a
-message and an urgent message in Safari on a Mac and on an iPhone, in a tab and from the home
-screen, with the page in view, and again after a call or another app has interrupted its audio.
-WebKit's tracker has reports of a `resume()` that never settles after such a break (bugs 281566 and
-273511, not read in full), so keep a click able to start the context again.
-
-Done when the context is suspended at rest in every browser, and both sounds still play in Safari
-and on an iPhone.
-
 ### K-151: On Windows the desktop app's agent is still a program with Node inside
 
 Status: Idea. Not yet confirmed: it needs a Windows machine. Found on 2026-12-11 from Node's and
