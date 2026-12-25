@@ -78,7 +78,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       body: body === undefined ? undefined : JSON.stringify(body),
       credentials: 'same-origin',
       // A browser answers a tab it restores or goes back to from its cache, however old the answer is.
-      cache: 'no-store',
+      // Unlike 'no-store', 'reload' also drops what the cache holds for this address.
+      cache: 'reload',
       signal: abort.signal,
     });
   } catch {

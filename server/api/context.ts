@@ -41,14 +41,15 @@ export function createContext({ db, rings, push, bark, github, githubApp, land, 
     const { token, tokenHash } = newSessionToken();
     const maxAge = config.sessionDays * 24 * 3600_000;
     res.cookie(SESSION_COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: req.secure, maxAge, path: '/' });
-    markDevice(req, res, user);
+    markDevice(req, res);
+    res.cookie(KNOWN_COOKIE, knownToken(user.password_hash), { ...deviceCookie(req), path: '/api/auth' });
     return db.createSession(tokenHash, user.id, Date.now() + maxAge);
   }
 
-  function markDevice(req: Request, res: Response, user: UserRow) {
-    const options = { httpOnly: true, sameSite: 'lax', secure: req.secure, maxAge: 400 * 24 * 3600_000 } as const;
-    res.cookie(DEVICE_COOKIE, '1', { ...options, path: '/' });
-    res.cookie(KNOWN_COOKIE, knownToken(user.password_hash), { ...options, path: '/api/auth' });
+  const deviceCookie = (req: Request) => ({ httpOnly: true, sameSite: 'lax', secure: req.secure, maxAge: 400 * 24 * 3600_000 }) as const;
+
+  function markDevice(req: Request, res: Response) {
+    res.cookie(DEVICE_COOKIE, '1', { ...deviceCookie(req), path: '/' });
   }
 
   const authLimitKey = (req: Request) => `auth:${networkOf(req.ip)}`;

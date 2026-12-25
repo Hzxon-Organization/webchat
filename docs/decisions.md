@@ -227,7 +227,7 @@ Safari only the first of D-079's rings sounds.
 
 ### D-018: Trust on first use, checked with security codes
 
-Status: Accepted 2026-11-01 in 10ba6d8, changed in #806.
+Status: Accepted 2026-11-01 in 10ba6d8, changed in #806 and #817.
 
 Each device remembers the keys it first saw for each person and warns when they change. Until the
 user checks them, the page refuses to wrap a new chat key for that person. The page and the agent
@@ -239,8 +239,10 @@ them. Until the check, the page also refuses to open a new chat key that person 
 sends under a key the server could know. It shows their new messages as unreadable, and the service
 worker shows their pushes without text. A chat key stored before the change still opens messages, but
 seals only once its copy opens with checked keys (D-112). The pins outlast signing out, so a swap
-made while nobody was signed in still warns. They hold only fingerprints of other people's public
-keys.
+made while nobody was signed in still warns. A save adds to the pins on the device, or changes the
+one whose code the user checked, and writes nothing once another account signed in there. So every
+pin stays when a session ends, when another account signs in and when two tabs save. They hold only
+fingerprints of other people's public keys.
 
 Cost: a device trusts the first keys it sees for a person without proof. After someone's keys change
 for a real reason, their new messages stay unreadable until the user checks the code. The page keeps
@@ -1187,20 +1189,20 @@ server's, so a changed server could attach a report to another request, but coul
 
 ### D-088: A deleted account leaves every chat and keeps its row
 
-Status: Accepted 2026-11-05 in #94 (R-028). Changed in #735 (K-142), #757 (K-179) and #795 (K-196): a request it overtakes gains nothing. Changed in #804 (K-233): it revokes the token it removed. Corrected in #741: it keeps its public keys.
+Status: Accepted 2026-11-05 in #94 (R-028). Changed in #735 (K-142), #757 (K-179) and #795 (K-196): a request it overtakes gains nothing. Changed in #804 (K-233): it revokes the token it removed. Changed in #818 (K-202): its upload counts go. Corrected in #741: it keeps its public keys.
 
 `DELETE /api/auth/account` deletes the signed-in account, as if it left every group and channel
 (D-044, D-045): its member rows and wrapped keys go, and each chat needs a new key. It refuses, with
 `owner`, while the person owns a project or group with others in it. Direct chats and chats with
-nobody else go, with sessions and push, Bark and GitHub links. The `users` row stays, with
-`deleted_at` set, the display name "Deleted account", the username `deleted-<id>`, an empty password
-hash and no key backup. Its public keys stay, so members still open what it wrapped and check what
-it signed. A deleted id is "Person not found" when keying a chat. The answer clears the session and
-device cookies (D-080). A late sign-in can add a session, which signs nobody in. A new chat, team,
-member, agent, GitHub row, push address, Bark link, doc lock or check-in locks its people's rows
-first, as the deletion does, so none outlives them. GitHub is asked to revoke the token that the
-deletion's own `DELETE` returns, or that a refused sign-in brought. Why: messages and docs point at
-the row. Sign-up refuses a hyphen, so nobody takes its name.
+nobody else go, with sessions, upload counts and push, Bark and GitHub links. The `users` row stays,
+with `deleted_at` set, the display name "Deleted account", the username `deleted-<id>`, an empty
+password hash and no key backup. Its public keys stay, so members still open what it wrapped and
+check what it signed. A deleted id is "Person not found" when keying a chat. The answer clears the
+session and device cookies (D-080). A late sign-in can add a session, which signs nobody in. A new
+chat, team, member, agent, GitHub row, push address, Bark link, doc lock, upload or check-in locks
+its people's rows first, as the deletion does, so none outlives them. GitHub is asked to revoke the
+token that the deletion's own `DELETE` returns, or that a refused sign-in brought. Why: messages and
+docs point at the row. Sign-up refuses a hyphen, so nobody takes its name.
 
 Cost: a direct chat is deleted for the other person too. Deleting and signing up again on the same
 device sidesteps D-080; the invite code still gates it.
@@ -1732,11 +1734,11 @@ package.json and the lockfile's integrity. No shipped agent has the package (D-1
 
 ### D-123: Files are ciphertext on the server for 7 days, and the receiving device checks them
 
-Status: Accepted 2026-11-14 in #236. Changed in #340: files live only in `FILES_DIR`, with no Blob store (D-171).
+Status: Accepted 2026-11-14 in #236. Changed in #340: files live only in `FILES_DIR`, with no Blob store (D-171). Changed in #818 (K-202): old upload counts go.
 
 Checked: 2026-11-14. Read the held decisions (D-003, D-005, D-009, D-011, D-014, D-016, D-020, D-026, D-042) and the cards; server/app.ts, vercel.json and shared/types.ts at 7305298; Vercel's Blob pricing, private storage and signed URL pages. Open pull request #229 by title only.
 
-A photo or file (R-005) is encrypted in the browser with a random AES-256-GCM key of its own. The key, name, type and a photo's tiny preview travel only inside the message's sealed content, as a `file` field next to its text (D-042, D-016). The server keeps a row per file in `files`: its chat, uploader, size and time, and whether a message named it, which the send request says. It gives an upload address to a member of the chat, and a download address only to a member, for 7 days after the upload. The server serves both from a route of its own and keeps the ciphertext in `FILES_DIR`. It deletes expired ciphertext, an upload no message named after an hour, and the files of deleted chats and accounts when it next gives an upload address or something is deleted. The message stays. Nobody scans a file. The receiving page takes only listed types whose first bytes match their name, shows photos through `<img>` alone, and offers every other file only as a download. Photos are resized to 1600 pixels, other files are at most 10 MB (D-011), and uploads stop at 1,800 a month or 900 MB stored. Each person gets a quarter of each, 450 uploads a month and 225 MB stored, inside those; their own limit is checked first and refused with its own code, so it takes nothing from everyone's count.
+A photo or file (R-005) is encrypted in the browser with a random AES-256-GCM key of its own. The key, name, type and a photo's tiny preview travel only inside the message's sealed content, as a `file` field next to its text (D-042, D-016). The server keeps a row per file in `files`: its chat, uploader, size and time, and whether a message named it, which the send request says. It gives an upload address to a member of the chat, and a download address only to a member, for 7 days after the upload. The server serves both from a route of its own and keeps the ciphertext in `FILES_DIR`. It deletes expired ciphertext, an upload no message named after an hour, and the files of deleted chats and accounts when it next gives an upload address or something is deleted. The message stays. Nobody scans a file. The receiving page takes only listed types whose first bytes match their name, shows photos through `<img>` alone, and offers every other file only as a download. Photos are resized to 1600 pixels, other files are at most 10 MB (D-011), and uploads stop at 1,800 a month or 900 MB stored. Each person gets a quarter of each, 450 uploads a month and 225 MB stored, inside those; their own limit is checked first and refused with its own code, so it takes nothing from everyone's count. `webchat.meta` holds both counts of a month, in UTC. The first sign-in after the month deletes them, and a deleted account takes its own along.
 
 Why: the limits come from the Vercel Blob store this began on, and they still keep one looping client, such as an agent sending screenshots, from filling the server's disk in minutes. A scan needs the plain file, which the server never has (D-014), and a check on the sender's page stops no attacker.
 
@@ -4310,20 +4312,21 @@ which no click could end.
 
 ### D-306: Password checks are limited per network and per name
 
-Status: Accepted 2026-12-25 in #797, changed in #801: no upgrade (D-019), and in #809: the key backup too, for K-259. It builds on D-068.
+Status: Accepted 2026-12-25 in #797, changed in #801: no upgrade (D-019), in #809: the key backup too, for K-259, and in #820: a sign-out leaves the cookie alone, for K-279. It builds on D-068.
 
 Sign-in, key backup and pairing limits count an IPv6 client by its /64, because one customer holds
 every address in it. A check on the owner's server showed that Funnel passes on the client's own
-address. Sign-in and the key backup, which a device without its keys asks for, also take at most 50
-failures per name in 15 minutes, together and from all networks. A name nobody has is limited too,
-so a refusal does not say which names exist. The name is stored under a salt made at each start,
-since people type passwords there. A browser that signed in before sends `webchat_known`, an HMAC
-keyed by the account's password hash, and has 50 of its own, so strangers on other networks cannot
-lock a person out there. It sends that only to `/api/auth`, so the page asks for the backup at
-`/api/auth/backup`, and `/api/keys/backup` stays for older pages. Cost: while someone guesses from
-three or more networks, that person cannot sign in or unlock on a new device, or in a browser that
-has not signed in or out since #797; the server sees at sign-in which account a browser used last;
-and one IPv6 network shares a limit, as one IPv4 address does.
+address. Sign-in and the key backup also take at most 50 failures per name in 15 minutes, together
+and from all networks. A name nobody has is limited too, so a refusal does not say which names
+exist. The name is stored under a salt made at each start, since people type passwords there. A
+browser that signed in before has 50 of its own, so strangers on other networks cannot lock a person
+out there. It sends `webchat_known`, an HMAC keyed by the account's password hash. Only a sign-up or
+the right password at sign-in sets it, and a sign-out leaves it alone. It goes only to `/api/auth`,
+so the page asks for the backup at `/api/auth/backup`, and `/api/keys/backup` stays for older pages.
+Cost: while someone guesses from three or more networks, that person cannot sign in or unlock on a
+new device, or in a browser with no sign-in since #797, where signing out does not help; sessions
+end after 30 days, so that passes. The server sees at sign-in which account a browser used last, and
+one IPv6 network shares a limit, as one IPv4 address does.
 Instead of: a shorter window, which steady guessing keeps full; a few more tries per network, which
 removes the cap; or keeping each account's networks, which tells the server more.
 
@@ -4389,7 +4392,7 @@ Instead of: new values, which end the addresses that are out and the code people
 
 ### D-312: A device refuses a chat that is not what it was
 
-Status: Accepted 2026-12-25 in #805, changed in #822. Fixes K-247 and K-283. It adds to D-015, D-025, D-277 and D-303.
+Status: Accepted 2026-12-25 in #805, changed in #823. Fixes K-247 and K-283. It adds to D-015, D-025, D-277 and D-303.
 
 For each chat, an account on a device keeps what the chat was when it first saw it: its kind, its
 team and, for a direct chat, its two people. `Keyring.admit` compares every chat list with that, on
@@ -4418,6 +4421,19 @@ Cost: a fault that shows only in a packaged app needs a build without these to d
 Instead of: the fuse for `NODE_OPTIONS`, from which Electron already drops `--inspect` in a packaged
 app, and which would also take `NODE_EXTRA_CA_CERTS` from the agent; or the fuse `runAsNode`, which
 the agent needs on (D-224).
+
+### D-320: The browser's cache keeps no API answer
+
+Status: Accepted 2026-12-26 in #816, for K-263. It adds to D-009 and D-273.
+
+Every answer under `/api` says `Cache-Control: no-store`, set once in `server/app.ts`. Only the event
+stream has a header of its own, and it carries no content. The page's requests use the cache mode
+`reload`, which always asks the server and drops what the browser holds for that address. The tests'
+server, `createTestApp`, fails a test when an answer says otherwise. Why: an answer names people,
+teams and pull requests, and a device keeps chats only through D-267 and D-273, which a sign-out
+clears. Cost: none measured. A chat list takes 7 ms in either mode, and a sign-out 0.1 s as before.
+Instead of: `Clear-Site-Data: "cache"` on the sign-out, which made it take 2 s in Chrome 159 with 5,000
+files in its cache and 12 to 14 s with 20,000; or the mode `no-store`, which replaces nothing.
 
 ### D-325: `DATABASE_URL` takes no TLS parameter but `sslmode` and `ssl`
 

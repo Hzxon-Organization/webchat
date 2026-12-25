@@ -7,6 +7,7 @@ export const SYNC_OVERLAP_MS = 15_000;
 export const SYNC_PAGE_SIZE = 500;
 export const SYNC_PAGE_BYTES = 2 * 1024 * 1024;
 export const DOC_LOCK_MS = 2 * 60_000;
+export const monthUploads = () => `uploads:${new Date().toISOString().slice(0, 7)}`;
 
 export interface FileRow {
   id: string;

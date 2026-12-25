@@ -67,6 +67,7 @@ describe('rings over Server-Sent Events (R-095, D-201)', () => {
     const drop = new AbortController();
     const res = await open(alice, drop.signal);
     assert.match(res.headers.get('content-type') ?? '', /^text\/event-stream/);
+    assert.equal(res.headers.get('cache-control'), 'no-cache, no-transform');
     const frames: string[] = [];
     void readStream(res, frames).catch(() => undefined);
     await until(() => frames.length > 0);

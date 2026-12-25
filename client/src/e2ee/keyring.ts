@@ -183,18 +183,20 @@ export const keyring = {
   async checkKeys(users: UserDTO[]): Promise<Set<number>> {
     const ring = keys!;
     pins ??= (await keystore.getPins()) ?? {};
-    const { changed, pinned } = await ring.checkPins(users, pins);
+    const known = pins;
+    const { changed, pinned } = await ring.checkPins(users, known);
     const directory: Record<number, PublicKeysDTO> = { [ring.self.id]: ring.self.identity.publicKeys };
     for (const user of users) if (await ring.pinned(user.id, user.keys)) directory[user.id] = user.keys!;
-    await Promise.all([keystore.setDirectory(directory), pinned ? keystore.setPins(pins) : undefined]).catch(() => undefined);
+    await Promise.all([keystore.setDirectory(directory), pinned && keystore.changePins(ring.self.id, (kept) => ({ ...known, ...kept }))]).catch(() => undefined);
     return changed;
   },
 
   async trust(user: UserDTO) {
     if (!user.keys) return;
+    const me = keys?.self.id;
     pins ??= (await keystore.getPins()) ?? {};
-    pins[user.id] = await keyFingerprint(user.keys);
-    await keystore.setPins(pins);
+    const pin = (pins[user.id] = await keyFingerprint(user.keys));
+    await keystore.changePins(me, (kept) => ({ ...kept, [user.id]: pin }));
   },
 
   async verify(user: UserDTO) {

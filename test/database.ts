@@ -1,4 +1,6 @@
+import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import express from 'express';
 import { alive } from '../agent/pluginFiles.ts';
 import { createApp, type WebChatApp } from '../server/app.ts';
 import type { Config } from '../server/config.ts';
@@ -44,7 +46,22 @@ function dropOnClose<T extends { close(): Promise<void> }>(resource: T, database
 
 export async function createTestApp(config: Config, openDatabase = testDatabase): Promise<WebChatApp> {
   const database = await openDatabase();
-  return dropOnClose(await createApp({ ...config, databaseUrl: database?.url }), database);
+  const instance = dropOnClose(await createApp({ ...config, databaseUrl: database?.url }), database);
+  const storable = new Set<string>();
+  const app = express().use('/api', ({ method, path }, res, next) => {
+    res.on('finish', () => {
+      if (!String(res.getHeader('cache-control')).includes('no-store') && path !== '/events') storable.add(`${method} /api${path}`);
+    });
+    next();
+  });
+  return {
+    ...instance,
+    app: app.use(instance.app),
+    async close() {
+      await instance.close();
+      assert.deepEqual([...storable], [], 'every answer under /api says no-store (D-320)');
+    },
+  };
 }
 
 export async function openTestSql(): Promise<Sql> {
