@@ -48,7 +48,22 @@ interface State {
   told: string;
 }
 
-export type BotTurn = (job: { input: string; schema: object; project: number | undefined; teammate: boolean }) => Promise<Record<string, unknown>>;
+export type BotTurn = (job: {
+  input: string;
+  schema: object;
+  project: number | undefined;
+  teammate: boolean;
+  harness?: string;
+  model?: string;
+  effort?: string;
+  talkOnly: boolean;
+}) => Promise<Record<string, unknown>>;
+
+export function canBotsPeer(a: Pick<BotDTO, 'team' | 'harness'>, b: Pick<BotDTO, 'team' | 'harness'>, canTalk: (harness?: string) => boolean) {
+  if (a.team !== undefined && !canTalk(b.harness)) return false;
+  if (b.team !== undefined && !canTalk(a.harness)) return false;
+  return true;
+}
 
 const TONE: Record<BotDTO['tone'], string> = {
   warm: 'You sound warm and encouraging.',
@@ -79,9 +94,10 @@ export class Bots {
     private readonly client: AgentClient,
     private readonly file: string,
     private readonly turn: BotTurn,
-    private readonly answersTeammates: () => boolean,
+    private readonly answersTeammates: (harness?: string) => boolean,
     private readonly ownerChat: () => number | undefined,
     private readonly fromOwner: (message: OpenedMessage, sentAt: number) => boolean,
+    private readonly canTalk: (harness?: string) => boolean = () => true,
   ) {
     this.state = this.empty();
   }
@@ -147,6 +163,15 @@ export class Bots {
     delete next[bot.id];
     if (bot.daily) next[bot.id] = nextAt(bot.daily);
     if (bot.asleep) await this.leave(bot);
+    else {
+      for (const talk of this.state.talks.filter((t) => t.pair.some((b) => b.id === bot.id))) {
+        const other = talk.pair.find((b) => b.id !== bot.id)!;
+        const peer = !talk.agent ? this.bot(other.id) : undefined;
+        if ((talk.agent && (!bot.teammates || bot.team !== talk.team || !this.canTalk(bot.harness))) || (peer && !canBotsPeer(bot, peer, this.canTalk))) {
+          await this.end(talk, `${bot.name} left the talk.`, { words: 'I have to stop here.' });
+        }
+      }
+    }
     await this.tell({ kind: 'saved', bot }, `Saved ${bot.name}.`);
   }
 
@@ -238,7 +263,16 @@ export class Bots {
       '',
       ...event,
     ].join('\n');
-    return this.turn({ input, schema, project: bot.team, teammate });
+    return this.turn({
+      input,
+      schema,
+      project: bot.team,
+      teammate,
+      ...(bot.harness && { harness: bot.harness }),
+      ...(bot.model && { model: bot.model }),
+      ...(bot.effort && { effort: bot.effort }),
+      talkOnly: bot.team !== undefined || teammate || alone,
+    });
   }
 
   private async act(bot: BotDTO, answer: Record<string, unknown>, from: number, { to, peers = this.peers(bot) }: { to?: string; peers?: Array<BotCardDTO | FriendBotDTO> } = {}) {
@@ -362,7 +396,7 @@ export class Bots {
     if (!talk) {
       if (note.over || !bot.teammates || bot.team !== team) return;
       talk = { id: note.talk, title: note.title, pair: [note.by, cardOf(bot)], agent: sender, team, guest: true, lines: [], said: 0, last: Date.now() };
-      const refused = bot.asleep ? 'I am asleep now. Ask me later.' : !this.answersTeammates() ? 'I cannot talk to other people’s bots now.' : this.tooMany(sender) ? 'You asked me often this hour. Ask me again later.' : undefined;
+      const refused = bot.asleep ? 'I am asleep now. Ask me later.' : !this.answersTeammates(bot.harness) ? 'I cannot talk to other people’s bots now.' : this.tooMany(sender) ? 'You asked me often this hour. Ask me again later.' : undefined;
       if (refused) return this.wire(talk, bot, refused, true);
       this.state.talks.push(talk);
     }
@@ -401,8 +435,8 @@ export class Bots {
 
   private peers(bot: BotDTO): Array<BotCardDTO | FriendBotDTO> {
     return [
-      ...(bot.bots ? this.state.bots.filter((b) => b.id !== bot.id && b.bots && !b.asleep) : []),
-      ...(bot.teammates ? this.friends().filter((f) => f.team === bot.team) : []),
+      ...(bot.bots ? this.state.bots.filter((b) => b.id !== bot.id && b.bots && !b.asleep && canBotsPeer(bot, b, this.canTalk)) : []),
+      ...(bot.teammates && this.canTalk(bot.harness) ? this.friends().filter((f) => f.team === bot.team) : []),
     ];
   }
 
@@ -442,11 +476,11 @@ export class Bots {
         if (talk.agent && now - talk.last > TALK_WAIT_MS) await this.end(talk, 'The other bot did not answer for 30 minutes.', { words: 'I waited long enough. Ask me again later.' });
       }
       for (const [id, ask] of Object.entries(this.state.asks)) if (now - ask.at > ASK_WAIT_MS) delete this.state.asks[id];
-      for (const { id, daily } of [...this.state.bots]) {
+      for (const { id, daily, harness } of [...this.state.bots]) {
         const due = this.due.get(id);
         if (due && due.at <= now) {
           this.due.delete(id);
-          if (!due.teammate || teammates) await this.wake(id, [fence('This woke you: new messages in your channels', due.words), '', 'Answer in the channel with posts when you have something useful to say there. Otherwise leave posts out.'], due.teammate);
+          if (!due.teammate || this.answersTeammates(harness)) await this.wake(id, [fence('This woke you: new messages in your channels', due.words), '', 'Answer in the channel with posts when you have something useful to say there. Otherwise leave posts out.'], due.teammate);
         }
         if (daily && (this.state.next[id] ?? Infinity) <= now) {
           this.state.next[id] = nextAt(daily, now);
@@ -462,7 +496,7 @@ export class Bots {
   private async announce(teammates: boolean) {
     const { shown } = this.state;
     for (const { id, memberIds } of this.client.projects) {
-      const bots = teammates ? this.state.bots.filter((b) => b.teammates && !b.asleep && b.team === id).map(cardOf) : [];
+      const bots = teammates ? this.state.bots.filter((b) => b.teammates && !b.asleep && b.team === id && this.answersTeammates(b.harness)).map(cardOf) : [];
       const said = bots.length ? JSON.stringify([bots, memberIds]) : undefined;
       const general = said !== shown[id] && this.general(id);
       if (!general) continue;

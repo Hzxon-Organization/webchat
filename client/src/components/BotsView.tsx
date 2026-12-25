@@ -3,7 +3,7 @@ import { randomBytes } from '../../../shared/e2ee';
 import { BOT_FACES, BOT_TONES, LIMITS, runsBots, withoutMarks, type BotCardDTO, type BotDTO, type FriendBotDTO } from '../../../shared/types';
 import { agentTeams, blockedBy, ownAgents, useAgentChats } from '../agents';
 import { attention } from '../attention';
-import { DAY_MS, useBots, waiting, type Ask, type Bot, type Bots, type Talk } from '../bots';
+import { botCanTalk, botPick, canBotPeer, DAY_MS, useBots, waiting, type Ask, type Bot, type Bots, type Talk } from '../bots';
 import { holdReloadWhile } from '../build';
 import { discardMessage, loadChat, retryMessage, tellBots } from '../chat';
 import { markSeen } from '../docs';
@@ -23,6 +23,7 @@ import { Box } from './AgentThread';
 import styles from './BotsView.module.css';
 import { confirmAction } from './ConfirmHost';
 import { dayLabel, formatListTime, formatTime, presenceText, startOfDay } from './format';
+import { effortWord, HarnessLogo, ModelButton, modelName, offered, useHarnessPick } from './HarnessPicker';
 import { BackIcon, ClockIcon, HashIcon, PanelRightIcon, PlusIcon } from './icons';
 import { Markdown } from './Markdown';
 
@@ -79,7 +80,7 @@ const isLive = (talk: Talk, users: State['users']) => talk.over === undefined &&
 
 function useBlocked(agentId: number) {
   const agent = useAppState((s) => s.users[agentId]);
-  return blockedBy(agent) || (runsBots(agent!.protocol) ? '' : 'Your agent runs bots on Claude Code. Link it in the agent’s settings, under Coding agents.');
+  return blockedBy(agent) || (runsBots(agent!.protocol) ? '' : 'Link a coding agent in the agent’s settings, under Coding agents.');
 }
 
 export function BotsView() {
@@ -112,7 +113,7 @@ export function BotsView() {
         {!canAdd && bots.bots.length === 0 ? (
           <>
             <Head title="Bots" />
-            <Empty title="A bot runs on your computer" text={owned ? 'Your agent cannot run bots yet. It needs the newest webchat-agent, with Claude Code linked in its settings.' : 'Connect the agent on your computer first. It keeps your bots awake while you are away.'}>
+            <Empty title="A bot runs on your computer" text={owned ? 'Your agent cannot run bots yet. It needs the newest webchat-agent, with a coding agent linked in its settings.' : 'Connect the agent on your computer first. It keeps your bots awake while you are away.'}>
               {!owned && <button type="button" className="btn btn-primary" onClick={() => setConnecting(true)}>Connect your agent</button>}
             </Empty>
           </>
@@ -522,9 +523,14 @@ const Section = ({ title, children }: { title: string; children: ReactNode }) =>
 function Profile({ bot, bots, blocked }: { bot: Bot; bots: Bots; blocked: string }) {
   const users = useAppState((s) => s.users);
   const conversations = useAppState((s) => s.conversations);
+  const { list } = useHarnessPick(users[bot.agent], true);
   const wakes = [bot.daily && `Every day at ${bot.daily}`, bot.mention && `Someone writes @${bot.name} in its channels`, bot.watch && 'Anyone writes in its channels'].filter(Boolean);
-  const peers = [...(bot.bots ? bots.bots.filter((b) => b.bots && b.id !== bot.id) : []), ...(bot.teammates ? bots.friends.filter((f) => f.team === bot.team) : [])];
+  const peers = [
+    ...(bot.bots ? bots.bots.filter((b) => b.agent === bot.agent && b.bots && b.id !== bot.id && canBotPeer(bot, b, list)) : []),
+    ...(bot.teammates ? bots.friends.filter((f) => f.team === bot.team) : []),
+  ];
   const channels = bot.channels.flatMap((id) => conversations[id] ?? []);
+  const modelLine = [bot.harness, bot.model && modelName(bot.model), bot.effort && effortWord(bot.effort)].filter(Boolean).join(' · ');
   const remove = async () => {
     if (!(await confirmAction({ title: `Remove ${bot.name}?`, body: 'It stops at once, and this chat goes with it. What it wrote in channels stays.', confirmLabel: 'Remove' }))) return;
     void tellBots(bot.agent, { kind: 'remove', bot: bot.id }, `Remove ${bot.name}`);
@@ -569,6 +575,14 @@ function Profile({ bot, bots, blocked }: { bot: Bot; bots: Bots; blocked: string
           <li>{bot.free ? 'Posts without asking you' : 'Asks before it posts'}</li>
         </ul>
       </Section>
+      {modelLine && (
+        <Section title="Coding agent">
+          <p className={styles.model}>
+            {bot.harness && <HarnessLogo name={bot.harness} size={16} />}
+            <span>{modelLine}</span>
+          </p>
+        </Section>
+      )}
       <Section title="Runs on">
         <p>{users[bot.agent]?.displayName}. {presenceText(users[bot.agent])}.</p>
       </Section>
@@ -645,6 +659,7 @@ const on = (value: boolean) => (value ? true : undefined);
 
 function BotForm({ bots, bot }: { bots: Bots; bot?: Bot }) {
   const meId = useAppState((s) => s.me?.id);
+  const users = useAppState((s) => s.users);
   const projects = useAppState((s) => s.projects);
   const conversations = useAppState((s) => s.conversations);
   const key = bot?.id ?? 'new';
@@ -665,16 +680,19 @@ function BotForm({ bots, bot }: { bots: Bots; bot?: Bot }) {
     actions.openBots(view);
   };
   const blocked = useBlocked(agent);
+  const { list: rawList } = useHarnessPick(users[agent], true);
+  const pick = botPick(rawList, form, offered);
   const teams = agentTeams(projects, meId, [agent]);
   const channels = Object.values(conversations).filter((c) => c.type === 'channel' && c.projectId === form.team).sort((a, b) => a.id - b.id);
   const name = form.name.trim();
   const taken = bots.bots.some((b) => b.id !== form.id && b.name.toLowerCase() === name.toLowerCase());
   const listens = form.channels.length > 0;
+  const nonTalk = !!rawList && !botCanTalk({ harness: pick.harness }, rawList);
   return (
     <>
       <Head title={bot ? `Edit ${bot.name}` : 'New bot'}>
         <button type="button" className="btn btn-secondary" onClick={() => leave(bot?.id ?? 'day')}>Cancel</button>
-        <button type="submit" form="bot-form" className="btn btn-primary" disabled={!name || taken || !!blocked || form.daily === ''}>{bot ? 'Save' : 'Create bot'}</button>
+        <button type="submit" form="bot-form" className="btn btn-primary" disabled={!name || taken || !!blocked || form.daily === '' || !pick.canRun}>{bot ? 'Save' : 'Create bot'}</button>
       </Head>
       <div className={styles.scroll}>
         <form
@@ -682,7 +700,7 @@ function BotForm({ bots, bot }: { bots: Bots; bot?: Bot }) {
           className={styles.form}
           onSubmit={(event) => {
             event.preventDefault();
-            save(agent, { ...form, name, job: form.job.trim(), persona: form.persona.trim() });
+            save(agent, { ...form, name, job: form.job.trim(), persona: form.persona.trim(), harness: pick.harness, model: pick.model, effort: pick.effort });
             leave(form.id);
           }}
         >
@@ -711,14 +729,61 @@ function BotForm({ bots, bot }: { bots: Bots; bot?: Bot }) {
             </div>
             <TextArea label="Persona" rows={4} value={form.persona} maxLength={LIMITS.botPersonaLength} description="Say how it behaves, what it cares about and what it never does." onChange={(persona) => change({ persona })} />
             {!bot && bots.agents.length > 1 && (
-              <Select label="Runs on" value={String(agent)} options={bots.agents.map((a) => ({ value: String(a.id), label: a.displayName }))} onChange={(id) => change({ team: undefined, channels: [], teammates: undefined }, Number(id))} />
+              <Select
+                label="Runs on"
+                value={String(agent)}
+                options={bots.agents.map((a) => ({ value: String(a.id), label: a.displayName }))}
+                onChange={(id) => change({ team: undefined, channels: [], teammates: undefined, harness: undefined, model: undefined, effort: undefined }, Number(id))}
+              />
             )}
-            <Select
-              label="Team"
-              value={String(form.team ?? 'none')}
-              options={[{ value: 'none', label: 'No team, only this chat' }, ...teams.map((t) => ({ value: String(t.id), label: t.name }))]}
-              onChange={(id) => change(id === 'none' ? { team: undefined, channels: [], teammates: undefined } : { team: Number(id), channels: [generalOf(store.get(), Number(id))!.id] })}
-            />
+            <div className={styles.group}>
+              <h3>Coding agent and model</h3>
+              {pick.choices?.length && pick.harness ? (
+                <div className={styles.picker}>
+                  <ModelButton
+                    list={pick.choices}
+                    value={{ harness: pick.harness, model: pick.model }}
+                    effort={pick.effort}
+                    onPick={(p) => {
+                      const next = offered(pick.choices, p.harness, p.model, pick.effort);
+                      change({ harness: p.harness, model: p.model, effort: next.effort });
+                    }}
+                    onEffort={(effort) => change({ harness: pick.harness, model: pick.model, effort })}
+                  />
+                </div>
+              ) : (
+                <p className={styles.note}>{pick.choices ? 'No coding agent is linked on this machine.' : 'Loading coding agents…'}</p>
+              )}
+              {form.team !== undefined && pick.choices?.some((h) => !h.knobs?.includes('talk')) && (
+                <p className={styles.note}>
+                  {pick.hasTalk
+                    ? 'Team bots run only on a talk-only coding agent.'
+                    : 'This agent has no talk-only coding agent linked. Remove the team, or link a talk-only coding agent in Agent settings.'}
+                </p>
+              )}
+            </div>
+            <div className={styles.group}>
+              <Select
+                label="Team"
+                value={String(form.team ?? 'none')}
+                disabled={form.team === undefined && !!pick.choices && !pick.hasTalk}
+                options={[
+                  { value: 'none', label: 'No team, only this chat' },
+                  ...teams.map((t) => ({ value: String(t.id), label: t.name, disabled: !!pick.choices && !pick.hasTalk })),
+                ]}
+                onChange={(id) => {
+                  const team = id === 'none' ? undefined : Number(id);
+                  const base: Partial<BotDTO> = team === undefined ? { team: undefined, channels: [], teammates: undefined } : { team, channels: [generalOf(store.get(), team)!.id] };
+                  const next = botPick(rawList, { ...form, ...base }, offered);
+                  change({ ...base, harness: next.harness, model: next.model, effort: next.effort });
+                }}
+              />
+              {!!pick.choices && !pick.hasTalk && (
+                <p className={styles.note}>
+                  A bot in a team needs a talk-only coding agent such as Claude Code. Without one, it can still chat with you here.
+                </p>
+              )}
+            </div>
             {form.team !== undefined && (
               <div className={styles.group}>
                 <h3>Reads and writes in</h3>
@@ -737,13 +802,13 @@ function BotForm({ bots, bot }: { bots: Bots; bot?: Bot }) {
             </div>
             <div className={styles.group}>
               <h3>Can talk to</h3>
-              <Switch label="Your other bots" value={!!form.bots} onChange={(value) => change({ bots: on(value) })} />
+              <Switch label="Your other bots" description={nonTalk ? 'Only your other personal bots, never team bots' : undefined} value={!!form.bots} onChange={(value) => change({ bots: on(value) })} />
               <Switch
                 label="Your teammates’ bots"
                 description={
                   form.team === undefined
                     ? 'Pick a team first'
-                    : `What it says reaches them and their owners.${bots.open.includes(agent) ? '' : ' It can start a talk with them. They can start one only when Claude Code here signs in with an API key and “Answer teammates” is on in your agent’s settings.'}`
+                    : `What it says reaches them and their owners.${bots.open.includes(agent) ? '' : ' It can start a talk with them. They can start one only when a talk-only coding agent here signs in with an API key and “Answer teammates” is on in your agent’s settings.'}`
                 }
                 value={!!form.teammates}
                 disabled={form.team === undefined}

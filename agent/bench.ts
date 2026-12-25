@@ -338,7 +338,7 @@ export class LocalBench implements Bench {
     const common = { cwd, also, session, resume, message, schema, schemas, model, effort, signal, progress, events, about, compacted, reminders, reminded, text, later };
     if (talk) {
       if (!harness.offers().knobs.includes('talk')) throw new Error(`${name} cannot run a talk-only turn.`);
-      const answer = await harness.turn({ cwd, session, resume: false, message, schema, schemas, signal, setup: {}, talk });
+      const answer = await harness.turn({ cwd, session, resume: false, message, schema, schemas, model, effort, signal, setup: {}, talk });
       return { answer, applied: { claudeMd: false, skills: [], noAttribution: false } };
     }
     if (own) {

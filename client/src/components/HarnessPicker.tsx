@@ -21,6 +21,7 @@ export interface HarnessChoice {
   reason?: string;
   models?: string[];
   efforts?: Record<string, string[]>;
+  knobs?: string[];
 }
 
 export function visibleModels(models: string[] | undefined, hidden: string[] | undefined) {
@@ -46,6 +47,7 @@ export function useHarnessPick(agent: UserDTO | undefined, questions = false) {
     name: h.name,
     models: visibleModels(h.models, state.choice.hiddenModels?.[h.name]),
     efforts: h.efforts,
+    knobs: h.knobs,
     reason:
       questions && h.linked !== undefined
         ? h.answers
@@ -257,7 +259,7 @@ export function ModelPicker({
       <div className="model-picker-models">
         <label className="model-picker-search">
           <SearchIcon width={16} height={16} />
-          <input type="search" value={query} placeholder="Search models…" aria-label="Search models" onChange={(e) => setQuery(e.target.value)} />
+          <input type="search" value={query} placeholder="Search models…" aria-label="Search models" onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()} />
         </label>
         <div className="model-picker-list">
           {shown.map((p, i) => (

@@ -190,7 +190,15 @@ export class Plugin {
     this.runs = new Runs(client, (job) => this.run(job), (run) => this.cardRefusal(run), (taken, why) => this.abandon(taken, why));
     this.conversations = new Conversations(client, this.file('conversations.json'), (job) => this.converse(job), (conversation) => this.endSession(conversation.session), (scratch) => this.bench.drop(scratch), async (owner) => !!(await this.talker(!owner)), () => !!this.setup.choice.groupOwn);
     this.permits = new Permits(client, (message) => this.ownersOwn(message));
-    this.bots = new Bots(client, this.file('bots.json'), (job) => this.talkTurn(job), () => this.talkers(true).length > 0, () => this.ownerChat(), (message, sentAt) => this.fromOwner(message, sentAt));
+    this.bots = new Bots(
+      client,
+      this.file('bots.json'),
+      (job) => this.talkTurn(job),
+      (harness) => this.talkers(true).some((h) => !harness || h.name === harness),
+      () => this.ownerChat(),
+      (message, sentAt) => this.fromOwner(message, sentAt),
+      (harness) => this.isTalkHarness(harness),
+    );
     this.recovering = true;
     await this.conversations.load();
     await this.bots.load();
@@ -398,7 +406,8 @@ export class Plugin {
     const asks = this.linkedHarnesses().some((h) => h.asks) ? AGENT_LEVEL.asks : 0;
     const own = this.linkedHarnesses().some((h) => h.offers.knobs.includes('own')) ? AGENT_LEVEL.own : 0;
     const sessions = own ? AGENT_LEVEL.sessions | AGENT_LEVEL.switches : 0;
-    this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | AGENT_LEVEL.attaches | AGENT_LEVEL.runControls | asks | own | sessions | ((await this.talker()) ? AGENT_LEVEL.bots : 0) | ((await signedIn()) && !(await this.noHarness()) ? AGENT_LEVEL.cards : 0);
+    const usable = !(await this.noHarness());
+    this.client!.protocol = AGENT_LEVEL.answers | AGENT_LEVEL.setup | AGENT_LEVEL.events | AGENT_LEVEL.controls | AGENT_LEVEL.anywhere | AGENT_LEVEL.lists | AGENT_LEVEL.attaches | AGENT_LEVEL.runControls | asks | own | sessions | (usable ? AGENT_LEVEL.bots : 0) | ((await signedIn()) && usable ? AGENT_LEVEL.cards : 0);
   }
 
   private busy() {
@@ -1184,12 +1193,44 @@ export class Plugin {
     for (const harness of this.talkers(teammate)) if (!(await this.harnessRefusal(harness))) return harness;
   }
 
-  private async talkTurn({ input, project, signal = new AbortController().signal, schema = TALK, teammate }: { input: string; project: number | undefined; signal?: AbortSignal; schema?: object; teammate?: boolean }) {
+  private isTalkHarness(name?: string) {
+    if (name !== undefined) {
+      const harness = this.harnesses.find((h) => h.name === name);
+      return !!harness && this.isLinked(harness) && harness.offers.knobs.includes('talk');
+    }
+    return this.talkers(false).length > 0;
+  }
+
+  private async botHarness({ harness: wanted, teammate, talkOnly }: { harness?: string; teammate?: boolean; talkOnly: boolean }) {
+    if (talkOnly) {
+      if (wanted === undefined) {
+        const harness = await this.talker(teammate);
+        if (!harness) throw new Error('No linked harness runs a talk-only turn.');
+        return harness;
+      }
+      if (teammate && this.setup.choice.noTalk) throw new Error('Answering teammates is turned off in your agent’s settings.');
+      if (teammate) await this.refreshHarnesses();
+      const harness = await this.harnessFor(wanted);
+      if (!harness.offers.knobs.includes('talk')) throw new Error(`${harness.name} cannot run a talk-only turn.`);
+      if (teammate && harness.subscription !== false) throw new Error(`${harness.name} cannot answer teammates on a subscription login.`);
+      return harness;
+    }
+    if (wanted !== undefined) return this.harnessFor(wanted);
+    const talk = await this.talker(false);
+    if (talk) return talk;
+    for (const candidate of this.linkedHarnesses()) if (!(await this.harnessRefusal(candidate))) return candidate;
+    return this.harnessFor();
+  }
+
+  private async talkTurn({ input, project, signal = new AbortController().signal, schema = TALK, teammate, harness: wanted, model, effort, talkOnly = true }: { input: string; project: number | undefined; signal?: AbortSignal; schema?: object; teammate?: boolean; harness?: string; model?: string; effort?: string; talkOnly?: boolean }) {
     const refused = await this.refusal();
     if (refused) throw new Error(refused);
-    const harness = await this.talker(teammate);
-    if (!harness) throw new Error('No linked harness runs a talk-only turn.');
+    const harness = await this.botHarness({ harness: wanted, teammate, talkOnly });
+    const talk = harness.offers.knobs.includes('talk');
+    const setup = talk ? undefined : turnSetup(harness.offers.knobs, { own: true, mode: 'plan' });
+    if (!talk && !setup!.own) throw new Error(`${harness.name} cannot run a bot turn.`);
     const session = randomUUID();
+    const models = await this.bench.models(harness.name);
     const board = await this.board(project);
     const decisions = (board?.decisions ?? []).map((d) => d.text);
     const message = [
@@ -1201,11 +1242,27 @@ export class Plugin {
     ].join('\n');
     const { scratch } = await this.bench.scratch({});
     try {
-      const { answer } = await this.bench.turn({ harness: harness.name, cwd: scratch, session, resume: false, message, schema, schemas: [schema], setup: this.setup.choice, talk: true }, { signal });
+      const { answer } = await this.bench.turn(
+        {
+          harness: harness.name,
+          cwd: scratch,
+          session,
+          resume: false,
+          message,
+          schema,
+          schemas: [schema],
+          setup: this.setup.choice,
+          ...(talk ? { talk: true } : { own: true, mode: setup!.mode }),
+          ...(model && { model }),
+          ...(effort && { effort }),
+        },
+        { signal },
+      );
       return answer as Record<string, unknown>;
     } finally {
-      this.endSession(session);
+      await this.endSession(session);
       await this.bench.drop(scratch);
+      if (!talk) void this.tellModels(harness.name, models, session).catch(log);
     }
   }
 
@@ -1703,10 +1760,12 @@ export class Plugin {
   }
 
   private endSession(session?: string) {
-    if (!session) return;
-    void this.bench.end(session).catch(log);
+    if (!session) return Promise.resolve();
     this.contexts.delete(session);
-    void fs.rm(path.join(this.options.dataDir, 'context', session), { recursive: true, force: true }).catch(log);
+    return Promise.all([
+      this.bench.end(session).catch(log),
+      fs.rm(path.join(this.options.dataDir, 'context', session), { recursive: true, force: true }).catch(log),
+    ]);
   }
 
   private async unwatch(pull: Watched) {

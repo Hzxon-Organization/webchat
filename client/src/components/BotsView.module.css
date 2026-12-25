@@ -509,6 +509,50 @@
     font-weight: 500;
   }
 
+  .picker {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .picker :global(.model-button) {
+    max-width: 100%;
+  }
+
+  .picker :global(.model-button > button) {
+    max-width: 100%;
+    min-height: 36px;
+    padding: 0 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--panel);
+    font-size: 0.875rem;
+  }
+
+  .picker :global(.model-button > button > span:first-of-type) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  @media (min-width: 761px) {
+    .picker :global(.model-picker) {
+      top: calc(100% + 8px);
+      right: auto;
+      left: 0;
+    }
+  }
+
+  .model {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .model svg,
+  .model img {
+    flex: none;
+  }
+
   .faces {
     display: flex;
     flex-wrap: wrap;

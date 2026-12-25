@@ -231,4 +231,43 @@ describe('the bench', () => {
       Lab.open = open;
     }
   });
+
+  test('talk-only turns forward validated model and effort, drop invalid ones, and refuse non-talk harnesses', async () => {
+    const work = path.join(root, 'talk-work');
+    await fs.mkdir(work);
+    const seen: Array<{ model?: string; effort?: string; talk?: boolean }> = [];
+    const talkHarness = {
+      name: 'Talker',
+      asks: true,
+      refusal: async () => undefined,
+      found: async () => ({ path: '/bin/talker' }),
+      offers: () => ({ knobs: ['own', 'talk'], models: ['claude-opus-5-5', 'claude-haiku-5-5'], efforts: { '': ['medium'], 'claude-opus-5-5': ['low', 'high'], 'claude-haiku-5-5': ['low'] } }),
+      apply: async () => undefined,
+      turn: async (turn: Parameters<Harness['turn']>[0]) => (seen.push({ model: turn.model, effort: turn.effort, talk: turn.talk }), { reply: 'ok' }),
+    } as unknown as Harness;
+    const toolHarness = {
+      name: 'Codex',
+      asks: true,
+      refusal: async () => undefined,
+      found: async () => ({ path: '/bin/codex' }),
+      offers: () => ({ knobs: ['own'], models: ['gpt-5.5-codex'], efforts: { 'gpt-5.5-codex': ['medium'] } }),
+      apply: async () => undefined,
+      turn: async () => ({ reply: 'never' }),
+    } as unknown as Harness;
+    const runner = new LocalBench([talkHarness, toolHarness], undefined, path.join(root, 'talk-keys'));
+    const run = (harness: string, model?: string, effort?: string) =>
+      runner.turn(
+        { harness, cwd: work, session: 's', resume: false, message: 'hi', schema: {}, schemas: [], setup: { claudeMd: false, skills: [], noAttribution: false }, talk: true, model, effort },
+        { signal: new AbortController().signal },
+      );
+    await run('Talker', 'claude-opus-5-5', 'high');
+    await run('Talker', 'claude-haiku-5-5', 'high');
+    await run('Talker', 'unknown-model', 'medium');
+    await assert.rejects(run('Codex', 'gpt-5.5-codex', 'medium'), /cannot run a talk-only turn/);
+    assert.deepEqual(seen, [
+      { model: 'claude-opus-5-5', effort: 'high', talk: true },
+      { model: 'claude-haiku-5-5', effort: undefined, talk: true },
+      { model: undefined, effort: 'medium', talk: true },
+    ]);
+  });
 });
