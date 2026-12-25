@@ -153,6 +153,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-167: An agent's answer in its owner's chat that comes as plain text, with no form, is the reply, whole, and no longer shows as "I could not answer". Text the agent writes after a reminder of the form does not replace it. A mention, a wrong form, an error and an empty text still fail (D-269) | #713 |
 | K-168: A paused card run waits for its owner at the top of Done with the warning icon, whether it paused by itself or its owner stopped it, and says Paused everywhere it said Stopped (D-247, D-136) | #712 |
 | K-172: When a session ends, what it started with `&` and left running ends too, such as a dev server, which ran on until the laptop restarted (D-271) | #721 |
+| K-183: The test of two clones at once no longer fails at random. The test was at fault: when the second request heard from `gh` a few ms late, the first had ended its clone, and the stand-in `checkout` still said that no folder was there. Now the first clone stays open until the second request ends | #751 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |

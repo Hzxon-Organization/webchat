@@ -630,39 +630,6 @@ Scope: that test. Search for a text no number can hold, such as the sentence its
 
 Done when `test/chat.test.ts` passes with the clock set to 1798144170000.
 
-### K-183: The test of two clones at once saw the repository cloned twice
-
-Status: Idea. Found on 2026-12-25 in a full `npm test` on a laptop, while finishing K-136 (#730). Not
-investigated.
-
-Why: `two clones of one repository at once clone it once (AG8)` in `test/keyholderFixes.test.ts`
-asks for two clones of `acme/app` at once and expects one. It failed in one of four full runs, and
-the next full run on the same code passed. Run alone, it passed three times out of three. #730
-changes no agent code. The failure, with the temporary folder cut to `…`:
-
-```
-✖ two clones of one repository at once clone it once (AG8) (16.1845ms)
-  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
-  + actual - expected
-    [
-      '…/plugin-9cBW7t/acme/app',
-  +   '…/plugin-9cBW7t/acme/app'
-    ]
-      at TestContext.<anonymous> (test/keyholderFixes.test.ts:223:10)
-```
-
-If the agent's code is at fault, two requests that arrive together can clone into one folder twice.
-If the test is at fault, it fails runs at random and hides real failures.
-
-Scope: find which one it is, then fix that one. The test's `checkout` stand-in always answers that no
-folder exists, even after the first clone. So log the order of both requests' steps in a failing run,
-from the check for a folder to the end of the clone. The code is at fault if the second request
-starts its clone before the first one ends. The test is at fault if the second starts after it, and
-a `checkout` that finds the first clone's folder makes the failure go away.
-
-Done when the cause is written down with such a run, and the test passes 200 times in a row while the
-rest of the suite runs beside it.
-
 ### K-184: A Codex session shows edits that were never made, and a subagent's words as its own
 
 Status: Idea. Found on 2026-12-25 while building K-164 (#739), and reproduced with the stand-in
