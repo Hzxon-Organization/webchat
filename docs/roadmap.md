@@ -378,21 +378,6 @@ message preview in a toast stays one line.
 Done when the longest reason the page gives for an unsent message reads whole at 375 pixels and at
 desktop width.
 
-### K-180: A page of many crafted texts still adds up
-
-Status: Idea. Found on 2026-12-25 while fixing K-136 (#730).
-
-Why: D-278 bounds what one text costs, and a page shows many. A doc of 10 sections that each draw
-10,000 table cells took Chrome 571 ms to show, with one task of 124 ms, and a doc has no limit on
-sections. `PullDetails` shows a pull request's body and its last 50 comments, each up to 65,536
-characters from anyone on GitHub. The worst such text takes Node 35 ms, before a browser lays it out.
-
-Scope: count table cells and inline spans for the page, not for each text, or draw only the texts
-near the screen. Cut a pull request's body and comments to a set length.
-
-Done when a doc of 100 such sections and a pull request of 50 such comments each show with no task
-longer than 200 ms.
-
 ### K-184: A Codex session shows edits that were never made, and a subagent's words as its own
 
 Status: Idea. Found on 2026-12-25 while building K-164 (#739), and reproduced with the stand-in
