@@ -10,7 +10,7 @@ import { HARNESS_WARNING, LIMITS, type PermissionMode, type SessionAboutDTO, typ
 import type { AcpAgent } from './acp-agents.ts';
 import { listenForAnswers, noForm, replyOf } from './answer.ts';
 import { strings } from './drafts.ts';
-import { CANCELLED, cutStep, diffOf, doingOf, isCredential, olderThan, planLine, questionText, REMINDERS, SANDBOX, secretDirs, shownPath, type Harness, type Turn } from './harness.ts';
+import { CANCELLED, cutStep, diffOf, doingOf, isCredential, isSlashCommand, olderThan, planLine, questionText, REMINDERS, SANDBOX, secretDirs, shownPath, type Harness, type Turn } from './harness.ts';
 import { Peer, RpcError } from './rpc.ts';
 import { hold, IDLE_MS, Quiet, watchdog } from './runner.ts';
 import { judge, shellPaths, toolName, type Action, type Verdict } from './rulebook.ts';
@@ -643,7 +643,7 @@ export function acpHarness({ agent, program, self, dataDir, timing }: AcpOptions
     stalled.catch(() => undefined);
     aborted.catch(() => undefined);
     try {
-      let text = brief(t) + t.message;
+      let text = isSlashCommand(t.message) ? `${t.message}\n\n${brief(t).trimEnd()}` : brief(t) + t.message;
       for (;;) {
         if (t.signal.aborted) throw stopped(t.signal);
         const prompt = live.peer.request<{ stopReason?: string }>('session/prompt', { sessionId: live.acp, prompt: [{ type: 'text', text }] });

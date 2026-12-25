@@ -136,3 +136,5 @@ export function versionAtLeast(found: string | undefined, min: string) {
 
 export const olderThan = (name: string, found: string | undefined, min: string) =>
   versionAtLeast(found, min) ? undefined : `${name} ${found} is older than ${min}, which I need. Update it.`;
+
+export const isSlashCommand = (text: string) => /^\/[\w:.-]+(?:\s|$)/.test(text);
