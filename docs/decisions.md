@@ -875,14 +875,14 @@ both.
 
 ### D-063: A check fails a pull request that repeats a decision or roadmap id
 
-Status: Accepted 2026-11-03 in #38. Changed in #310: main's ruleset requires the check. Changed in #463: it checks each status too (D-203). Changed in #692: it fails an entry with two status lines.
+Status: Accepted 2026-11-03 in #38. Changed in #310: main's ruleset requires the check. Changed in #463: it checks each status too (D-203). Changed in #692: it fails an entry with two status lines. Changed in #777 (K-199): it reads the done rows too.
 
 The `changed` job of `.github/workflows/ci.yml` runs it on every pull request and on main, before the
-build steps, which a docs-only change skips. It fails when
-`docs/decisions.md` has two `### D-0xx:` headings with the same number, or `docs/roadmap.md` has two
-`### K-n:`, `### R-nnn:` or `### Q-n:` headings with the same id. It also fails a decision with two
+build steps, which a docs-only change skips. It fails when two `### D-0xx:` headings of
+`docs/decisions.md` share a number, or when a K, R or Q id is used twice among the headings of
+`docs/roadmap.md` and the rows of `docs/roadmap-done.md` (D-237). It also fails a decision with two
 `Status:` lines, which a union merge of two rewrites leaves (D-076). It is a few lines of `grep`,
-`awk` and `sort | uniq -d`, so it adds no dependency. The error names the file and the id.
+`awk` and `sort | uniq -d`, so it adds no dependency. The error names the files and the id.
 
 Why: sessions took "the next free number" in parallel, and git sees no conflict when the two
 entries land in different places in the file.

@@ -151,20 +151,6 @@ upgraded account and never send its password again?
 
 Done when the owner picks one, and the code follows.
 
-### K-147: Bark alert IVs have only 48 random bits
-
-Status: Idea. Found on 2026-12-10 from the code, in an audit of the whole repository.
-
-Why: `randomIv` in `server/bark.ts` draws 12 hex characters, 48 random bits, for AES-256-GCM under
-one long-lived key per person. Two alerts that share an IV let Apple combine them, and forge alerts
-under that key. The odds stay tiny at a class's volume: about 0.2% after a million alerts to one
-phone.
-
-Scope: draw the 12 characters from a 64-character alphabet, for 72 bits, once a check shows that
-Bark takes any UTF-8 IV.
-
-Done when Bark on a real phone decrypts alerts with the wider IVs.
-
 ### K-148: Sign-in and pairing limits count per address only
 
 Status: Idea. Not yet confirmed: it depends on the address Tailscale Funnel passes on. Found on
@@ -277,24 +263,6 @@ and 600 and 12 px in 600 beside 12.24 px in 700 are near ones, or a named font o
 Chrome and Safari first: the page is the same in a browser.
 
 Done when the list of chats draws at most 6 pairs, or the owner decides the type stays.
-
-### K-157: Nobody has seen the desktop app's alert on the screen
-
-Status: Idea. Found on 2026-12-11 while building R-110 (#569). Not confirmed either way.
-
-Why: with its window closed, the desktop app alerts from its page, which calls the service worker's
-`showNotification` (D-179, D-234). In test copies on macOS that call resolved for every message, and
-no banner was seen; a plain `new Notification` from the unpackaged copy fired no `show` event
-either. The test copies were unsigned, and macOS never asked to allow their notifications, so this
-may be the test setup alone. If it is the app, a closed window alerts only by its sound and its
-Dock badge.
-
-Scope: with the installed app, close the window and send a message from a second account. If no
-banner shows, the main process shows it with Electron's `Notification`, with the title and text the
-page hands it, as it takes the badge's count from the page.
-
-Done when a banner with the message's text shows for the installed app with its window closed, or
-this entry says why it cannot.
 
 ### K-159: The merge box says every check passed beside one that failed
 
@@ -572,20 +540,6 @@ Scope: find which one it is, then fix that one.
 Done when the cause is written down with a failing run, and the test passes 200 times in a row while
 the rest of the suite runs beside it.
 
-### K-194: The file test fails when the clock's digits spell its secret
-
-Status: Idea. Found on 2026-12-25 while fixing K-181 (#750), and reproduced there with the clock
-started at 1798177307000.
-
-Why: "a file reaches the store only as ciphertext, and only members get its address (R-005)" in
-`test/chat.test.ts` uploads a report whose answer is 7731, then checks that `7731` is nowhere in the
-stored files and their rows. A row holds its time in milliseconds, so the test fails at
-1798177310000 although nothing leaked, about one time in 1,400. No other test fails with it.
-
-Scope: that test. Search for words of the report, as K-181 does for a message.
-
-Done when that test passes with the clock at 1798177310000.
-
 ### K-195: The agent suite once failed while it removed its own folder
 
 Status: Idea. Found on 2026-12-25 in the merge queue's `build` job for #750, on top of 85684f3b. The
@@ -675,21 +629,6 @@ Scope: a launch, a launch with no network, and the first launch after a deploy, 
 and in Firefox, with two accounts.
 
 Done when all three work there, and a check-in after a minute of rest is timed against main.
-
-### K-199: The id check lets a new entry reuse an id of the done table
-
-Status: Idea. Found on 2026-12-25: K-172 was both the done row of #721 and an open entry from #719,
-which landed 24 minutes later. That entry is now K-198.
-
-Why: the id step of the `checks` job in `.github/workflows/ci.yml` reads the headings of
-`docs/roadmap.md` and `docs/decisions.md`. A finished item is a row of `docs/roadmap-done.md`
-(D-237), which the step never reads. So a pull request that adds an entry passes with an id that a
-row already holds, and a rule, a decision or a test that cites the id then means two things.
-
-Scope: that step. It also fails when a heading of `docs/roadmap.md` and a row of
-`docs/roadmap-done.md` share an id, or when two rows do.
-
-Done when a run of the step fails for an id that is both an entry and a row, and passes on main.
 
 ### K-200: A chat with no key, or an old one, still gets a key for whoever the server lists
 

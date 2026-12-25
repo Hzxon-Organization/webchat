@@ -12,6 +12,7 @@ import ece from 'http_ece';
 import { backgroundDone } from '../server/api/helpers.ts';
 import type { WebChatApp } from '../server/app.ts';
 import { hashPassword } from '../server/auth.ts';
+import { barkPayload } from '../server/bark.ts';
 import type { Config } from '../server/config.ts';
 import { openDb } from '../server/db.ts';
 import type { Querier } from '../server/sql.ts';
@@ -1912,6 +1913,12 @@ describe('chat server', () => {
     assert.equal(off.data.link!.cipherKey, null);
   });
 
+  test('Bark: the IV of an encrypted alert is 12 characters that hold 72 random bits', () => {
+    const ivs = Array.from({ length: 500 }, () => barkPayload({ title: 'Alice' }, 'k'.repeat(32)).iv as string);
+    assert.ok(ivs.every((iv) => Buffer.from(iv, 'utf8').length === 12));
+    assert.equal(12 * Math.log2(new Set(ivs.join('')).size), 72, 'random bits in an IV');
+  });
+
   test('Bark: one provider token serves every push, and Apple can retire it or the phone', async () => {
     assert.equal(new Set(apns.authorizations).size, 1, 'the token is minted once and reused');
     apns.failing.set(bobPhoneToken, { status: 403, reason: 'ExpiredProviderToken', once: true });
@@ -2482,7 +2489,7 @@ describe('chat server', () => {
     assert.deepEqual(await decryptFile(file.key, new Uint8Array(await download.arrayBuffer())), plain);
 
     const everything = Buffer.concat([stored(), Buffer.from(JSON.stringify(await instance.sql.query('SELECT * FROM webchat.files')))]);
-    for (const secret of ['7731', 'report.pdf', file.key]) assert.ok(!everything.includes(secret), `the server never holds ${secret}`);
+    for (const secret of ['Lab report', 'report.pdf', file.key]) assert.ok(!everything.includes(secret), `the server never holds ${secret}`);
     assert.ok(!everything.includes(Buffer.from(file.key, 'base64url')), 'nor the raw key');
   });
 
