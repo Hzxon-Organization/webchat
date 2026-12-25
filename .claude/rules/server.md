@@ -78,6 +78,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - Send a bundle in `dist/client/assets` from its build-time `.br` or `.gz` copy with `Vary: Accept-Encoding` (D-180). The API's `res.json` alone compresses per request, from 1,400 characters (D-272).
 - Count a sign-in attempt before it runs, never on the `finish` event: counting after a failure would let parallel guesses all pass (D-068).
 - Key a limit on failed sign-ins or pairings by `networkOf(req.ip)`, never `req.ip`: one IPv6 customer holds a whole /64. The name limit treats a name nobody has the same way, and a browser with that account's `webchat_known` cookie counts apart (D-306).
+- A route that checks a password takes `limitAuth` and `limitName` and sits under `/api/auth`, the only path where browsers send `webchat_known` (D-306).
 - Sign-up refuses a browser that sends the `webchat_device` cookie; sign-up, sign-in and sign-out set it (D-080).
 - Account deletion goes through the leave path so chat keys rotate; keep the `users` row with `deleted_at` (D-088).
 - Revoke the GitHub token that the deletion's own `DELETE` returns, never one read before it: a sign-in can commit in between (D-088).

@@ -4300,20 +4300,22 @@ click, and a direct chat stays refused; a first key from someone added later tak
 new database behind the same address needs the site's data cleared. Instead of: refusing groups too,
 which no click could end.
 
-### D-306: Sign-ins are limited per network and per name
+### D-306: Password checks are limited per network and per name
 
-Status: Accepted 2026-12-25 in #797, changed in #801: no upgrade (D-019). It builds on D-068.
+Status: Accepted 2026-12-25 in #797, changed in #801: no upgrade (D-019), and in #809: the key backup too, for K-259. It builds on D-068.
 
-Sign-in and pairing limits count an IPv6 client by its /64, because one customer holds every address
-in it. A check on the owner's server showed that Funnel passes on the client's own address. Sign-in
-also takes at most 50 failures per name in 15 minutes, from all networks together. A name nobody has
-is limited too, so a refusal does not say which names exist. The name is stored
-under a salt made at each start, since people type passwords there. A browser that signed in before
-sends `webchat_known`, an HMAC keyed by the account's password hash, and has 50 of its own, so
-strangers on other networks cannot lock a person out there. Cost: while someone guesses from three
-or more networks, that person cannot sign in on a new device, or in a browser that has not signed in
-or out since #797; the server sees at sign-in which account a browser used last; and one IPv6
-network shares a limit, as one IPv4 address does.
+Sign-in, key backup and pairing limits count an IPv6 client by its /64, because one customer holds
+every address in it. A check on the owner's server showed that Funnel passes on the client's own
+address. Sign-in and the key backup, which a device without its keys asks for, also take at most 50
+failures per name in 15 minutes, together and from all networks. A name nobody has is limited too,
+so a refusal does not say which names exist. The name is stored under a salt made at each start,
+since people type passwords there. A browser that signed in before sends `webchat_known`, an HMAC
+keyed by the account's password hash, and has 50 of its own, so strangers on other networks cannot
+lock a person out there. It sends that only to `/api/auth`, so the page asks for the backup at
+`/api/auth/backup`, and `/api/keys/backup` stays for older pages. Cost: while someone guesses from
+three or more networks, that person cannot sign in or unlock on a new device, or in a browser that
+has not signed in or out since #797; the server sees at sign-in which account a browser used last;
+and one IPv6 network shares a limit, as one IPv4 address does.
 Instead of: a shorter window, which steady guessing keeps full; a few more tries per network, which
 removes the cap; or keeping each account's networks, which tells the server more.
 

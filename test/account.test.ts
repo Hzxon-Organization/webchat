@@ -10,7 +10,7 @@ import { createTestApp } from './database.ts';
 const PASSWORD = 'correct horse battery';
 const rows = new Map<string, unknown>();
 const sent: string[] = [];
-const cookies = new Map<string, string>();
+const cookies = new Map<string, { pair: string; path: string }>();
 const answers = new Map<string, () => Response>();
 const noop = () => undefined;
 const realFetch = globalThis.fetch;
@@ -35,9 +35,9 @@ Object.assign(globalThis, {
     sent.push(`${method} ${path} ${body ?? ''}`);
     const answer = answers.get(path);
     if (answer) return answer();
-    const cookie = [...cookies].map((pair) => pair.join('=')).join('; ');
+    const cookie = [...cookies.values()].filter((c) => path.startsWith(c.path)).map((c) => c.pair).join('; ');
     const res = await realFetch(base + path, { method, body, headers: { ...headers, cookie } });
-    for (const line of res.headers.getSetCookie()) cookies.set(...(line.split(';')[0]!.split('=') as [string, string]));
+    for (const line of res.headers.getSetCookie()) cookies.set(line.split('=')[0]!, { pair: line.split(';')[0]!, path: /path=([^;]+)/i.exec(line)![1]! });
     return res;
   },
 });
@@ -99,7 +99,7 @@ describe('What the page sends when a person types their password (K-146)', () =>
 
     test(`${name} sends no password to a server that asks for the upgrade`, async () => {
       const asks = () => Response.json({ error: 'Upgrade first.', code: 'upgrade_required' }, { status: 409 });
-      answers.set('/api/auth/login', asks).set('/api/keys/backup', asks);
+      answers.set('/api/auth/login', asks).set('/api/auth/backup', asks);
       const error = await type().then(noop, (err: Error) => err);
       assert.deepEqual(passwordIn(), []);
       assert.equal(error!.message, 'Upgrade first.');
@@ -107,10 +107,20 @@ describe('What the page sends when a person types their password (K-146)', () =>
 
     test(`${name} makes no new keys for an account that the server holds none for`, async () => {
       const none = () => Response.json({ user: { id: 1, keys: null }, backup: null });
-      answers.set('/api/auth/login', none).set('/api/keys/backup', none);
+      answers.set('/api/auth/login', none).set('/api/auth/backup', none);
       await assert.rejects(type(), /no encryption keys for your account/);
       assert.ok(!rows.has('identity'));
       assert.ok(sent.every((request) => !request.startsWith('PUT ')));
     });
   }
+
+  test('an unlock survives typing mistakes, also while strangers guess at the name (K-259)', async () => {
+    const stranger = () => realFetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'alice', authKey: 'wrong' }) });
+    assert.equal((await stranger()).status, 401);
+    await app.sql.query("UPDATE webchat.rate_limits SET count = 50 WHERE key LIKE 'name:%'");
+    assert.equal((await stranger()).status, 429);
+    for (let i = 0; i < 3; i++) await assert.rejects(unlock({ username: 'alice' }, 'a typing mistake'), /Wrong password/);
+    await unlock({ username: 'alice' }, PASSWORD);
+    assert.ok(rows.has('identity'));
+  });
 });
