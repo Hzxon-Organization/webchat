@@ -4198,10 +4198,11 @@ Status: Accepted 2026-12-25 in #763. It changes D-265 and replaces D-266.
 
 A bot answers its owner, wakes at its set time and talks with the owner's other bots. It has no
 team: it reads no channel and no board, posts nowhere, wakes on no mention, and meets no teammate's
-bot. A bot saved with a team goes on as a personal one and keeps its chat. An old request to post
-reads as words the bot wrote, and `readBotNote` drops the other team notes. `AGENT_LEVEL.bots` is a
-new bit, so the page asks for an update where an older agent still runs bots with a team, and bit
-8192 stays unused. Why: a teammate's words must never run on the owner's plan, since the terms of
-Anthropic, OpenAI and Antigravity forbid sharing one (D-182). Cost: a bot cannot sum up a channel or
-ask a teammate's bot, so its owner brings what it should know. Instead of: the team side behind a
-switch, whose checks everyone who edits it must then keep right.
+bot. A bot saved with a team goes on as a personal one and keeps its chat, with what it already said
+there of its team. An old request to post reads as words the bot wrote, and `readBotNote` drops the
+other team notes. `AGENT_LEVEL.bots` is a new bit, so the page asks for an update where an older
+agent still runs bots with a team, and bit 8192 stays unused. Why: a teammate's words must never run
+on the owner's plan, since the terms of Anthropic, OpenAI and Antigravity forbid sharing one
+(D-182). Cost: a bot cannot sum up a channel or ask a teammate's bot, so its owner brings what it
+should know. Instead of: the team side behind a switch, whose checks everyone who edits it must then
+keep right.

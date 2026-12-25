@@ -13,7 +13,7 @@ paths:
 Each line is a constraint the code cannot state on its own. The number names the decision in
 docs/decisions.md that explains it.
 
-- A bot hears only its owner, the clock and its owner's other bots. Nothing from a channel, a board or a teammate reaches a turn of a bot, and a bot writes only in its owner's chat with the agent (D-286).
+- A bot hears only its owner, the clock and its owner's other bots. Nothing from a channel, a board or a teammate reaches a turn of a bot, and a bot writes only in its owner's chat with the agent. A talk that an older agent kept with a teammate's bot holds `agent`, and leaves no note in the bot's log (D-286).
 - A bot's turn goes through `BotTurn` with its `harness`, `model` and `effort`. A `talk` harness runs it talk-only (`talk: true`), and any other only with `own: true`, `mode: 'plan'` and no `permit` in an empty scratch folder (D-265).
 - An order counts only from the owner, signed within 10 minutes, once per client id, in their direct chat with the agent (D-265, D-102).
 - Of a bot's notes, only `said` goes as kind `message` and counts as unread (D-265).

@@ -38,5 +38,3 @@ export type BotReport =
   | { kind: 'line'; talk: string; title: string; pair: [BotCardDTO, BotCardDTO]; by?: string; from?: number; over?: true };
 
 export type BotNoteDTO = BotOrder | BotReport | { kind: 'post'; bot: string; name: string };
-
-export const mentions = (text: string, name: string) => new RegExp(`(^|[^\\w@])@${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\w)`, 'i').test(text);

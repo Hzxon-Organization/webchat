@@ -294,7 +294,7 @@ test('a bot that had a team goes on as a personal one: it reads and writes in no
   await order(alice, { kind: 'say', bot: MIRA }, 'Say hello to the team');
   assert.deepEqual((await told(alice)).map((m) => m.content!.text), ['Hello.']);
   const { input } = alice.turns.at(-1)!;
-  assert.ok(!input.includes('marmalade') && !input.includes('#general') && !input.includes('Sage ('), 'it knows no channel and no teammate’s bot');
+  assert.ok(!input.includes('marmalade') && !input.includes('#general') && !input.includes('Sage') && !input.includes('Survey'), 'it knows no channel and no teammate’s bot');
   assert.deepEqual((await carol.sync()).filter((m) => m.senderId === alice.agent.id), [], 'the team hears nothing from it');
 });
 

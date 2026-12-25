@@ -267,7 +267,7 @@ export class Bots {
     this.state.talks = this.state.talks.filter((t) => t !== talk);
     await this.tell({ kind: 'line', talk: talk.id, title: talk.title, pair: talk.pair, over: true }, why);
     const [opener, other] = talk.pair;
-    for (const [me, them] of [[opener, other], [other, opener]] as const) this.note(me.id, `You talked with ${them.name} about “${talk.title}”. ${why}`);
+    if (!('agent' in talk)) for (const [me, them] of [[opener, other], [other, opener]] as const) this.note(me.id, `You talked with ${them.name} about “${talk.title}”. ${why}`);
     if (!report) return;
     void this.run(opener.id, async (bot, from) => {
       const event = [

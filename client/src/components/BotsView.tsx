@@ -504,7 +504,7 @@ function Profile({ bot, bots, blocked }: { bot: Bot; bots: Bots; blocked: string
         <p>{users[bot.agent]?.displayName}. {presenceText(users[bot.agent])}.</p>
       </Section>
       <div className={styles.controls}>
-        <Switch label="Awake" description="A sleeping bot answers only you" value={!bot.asleep} disabled={!!blocked} onChange={(on) => save(bot.agent, { ...dtoOf(bot), asleep: on ? undefined : true })} />
+        <Switch label="Awake" description="Asleep, it still answers you, but skips its set time and your other bots" value={!bot.asleep} disabled={!!blocked} onChange={(on) => save(bot.agent, { ...dtoOf(bot), asleep: on ? undefined : true })} />
         <div className={styles.actions}>
           <button type="button" className="btn btn-secondary" disabled={!!blocked} onClick={() => actions.openBots(`edit-${bot.id}`)}>Edit</button>
           <button type="button" className="btn btn-danger-quiet" disabled={!!blocked} onClick={() => void remove()}>Remove</button>
