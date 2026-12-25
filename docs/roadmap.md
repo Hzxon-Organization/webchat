@@ -711,25 +711,6 @@ Scope: that step. It also fails when a heading of `docs/roadmap.md` and a row of
 
 Done when a run of the step fails for an id that is both an entry and a row, and passes on main.
 
-### K-200: A chat with no key, or an old one, still gets a key for whoever the server lists
-
-Status: Idea. Found on 2026-12-25 while fixing K-173 (#759), and seen in a test of the page's code.
-
-Why: D-285 stops a page from making a new key when the server asks for one and nobody left. Two
-other paths in `ensureChatKey` still make a key for every listed member when someone sends. A chat
-with no key gets its first one (D-019). A chat whose key names no chat gets a new one, with the old
-key linked inside (D-112). So someone who can write to the database adds an account to a group, or
-to a team and its channels, and clears `key_id`. The next send gives that account the key to every
-later message, though not to the history. In a chat that still has a key from before D-111, adding
-the account is enough, and it reads the history too.
-
-Scope: `ensureChatKey` and `noteMembers` in the page. Such a group or channel shows its members and
-the button of D-285 instead, and a direct chat goes on as now. A device that once held a key for a
-chat could also refuse to take that chat as one with no key.
-
-Done when a test shows that a page makes no key by itself in either case for a group with a member
-the server added, that the button makes one, and that a direct chat still gets its key on a send.
-
 ### K-201: A leave that the server fakes still gets an added account the next key
 
 Status: Idea. Split from K-173 on 2026-12-25 (#759), which stopped it only while nobody left (D-285).

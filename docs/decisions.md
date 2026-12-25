@@ -243,13 +243,13 @@ what failed to open, and opens it again after the check, without a reload (K-26)
 
 ### D-019: Accounts and chats from before encryption upgrade once
 
-Status: Accepted 2026-11-01 in 10ba6d8.
+Status: Accepted 2026-11-01 in 10ba6d8, changed in #778.
 
 An account created before encryption has `auth_version` 1. Its owner signs in once with the
 password, which the server checks against the old hash before storing the hash of the new login
 key. That request is the only one that ever carries a password. Old messages stay readable and show
-"Not encrypted". A chat from before encryption gets its key from the first member who sends a
-message, and the first key set wins.
+"Not encrypted". A direct chat from before encryption gets its key from the first member who sends a
+message, a group or a channel from the first who clicks for it (D-285), and the first key set wins.
 
 The server refuses messages without encryption, so a new one can only come from someone who writes
 to the database. Such a message never alerts, and every preview of it, in toasts, notifications and
@@ -565,8 +565,8 @@ member's browser wraps the group's key for each newcomer. Each key holds the one
 added sends a push (D-031). Under the group's lock the server checks that the copies cover exactly
 the people added, that the group still has the key they were made from and that the adder is still a
 member, else `409 stale_group` and one retry (D-025). Adding to a project checks the adder's
-membership under its lock too. A pre-encryption group with no key takes members without one; its
-first message keys it for everyone (D-019). Pages alert only for messages after the user's read
+membership under its lock too. A pre-encryption group with no key takes members without one; a
+member's click keys it for everyone (D-285). Pages alert only for messages after the user's read
 pointer, so history does not ring. Why: hiding history needs a new key per join (R-002).
 
 Cost: any member can expose all history; only the owner removes. Others see a newcomer only in the
@@ -1535,17 +1535,18 @@ never seals (D-112). An unused id stays until the first sign-in an hour after it
 
 ### D-112: A key whose copy names no chat never seals
 
-Status: Accepted 2026-11-07 in #152. Fixes K-65.
+Status: Accepted 2026-11-07 in #152, changed in #778. Fixes K-65.
 
 `openChatKeyBytes` says whether a copy named its chat (D-111). `Keyring.sealingKey` refuses a key
 whose copy did not, for the page and the agent, and `shareChatKey` will not wrap it for newcomers.
-Such a key still opens messages and goes inside a new key's link. Before a page sends or adds people
-in such a chat, it makes a new key for exactly the members, with the old one linked inside, through
-`PUT /conversations/:id/key` as after a leave (D-044). The server cannot tell such a key, so any
-member may now replace a key without `needs_new_key`, under the same lock and checks.
+Such a key still opens messages and goes inside a new key's link. A direct chat's next send makes a
+new key for exactly the members, with the old one linked inside, through `PUT /conversations/:id/key`
+as after a leave (D-044). In a group or a channel a member's click makes it (D-285). The server
+cannot tell such a key, so any member may now replace a key without `needs_new_key`, under the same
+lock and checks.
 
-Cost: the first send in each old chat makes a new key first. The agent never makes keys (D-085), so
-it cannot send in an old chat until a member sends there. Any member can replace a chat's key. A
+Cost: each old chat needs a new key before its next message. The agent never makes keys (D-085), so
+it cannot send in an old chat until a member's page made one. Any member can replace a chat's key. A
 stored key whose copy no longer opens, because its wrapper's keys changed, no longer seals (D-018).
 A key the server moved in from another chat lands in this chat's links, so its members hold it.
 
@@ -4174,20 +4175,21 @@ Cost: a dump no longer restores the keys, so the owner keeps a copy of the file,
 before still hold them. Anyone can write a page on github.com. Instead of: the pair encrypted in the
 database, which needs a secret in the same file anyway.
 
-### D-285: A page makes a new key by itself only when it remembers who left
+### D-285: A page makes a group's or a team's key by itself only when it remembers who left
 
-Status: Accepted 2026-12-25 in #759. Fixes K-173. It adds to D-044 and D-277.
+Status: Accepted 2026-12-25 in #759, changed in #778. Fixes K-173 and K-200. It adds to D-019, D-044, D-112 and D-277.
 
 Each device keeps the members of every chat, as it last saw them with no new key due. When the
-server asks for a new key and one of them is gone, the page makes it (D-044). When nobody is, it
-makes none, and the chat shows its members and a button, so a member decides. Where a chat's key
-changed, a line says whose copy this device holds: the maker's, or for someone added later that of
-whoever added them. Why: a database writer who added an account to a group or a team and set
-`needs_new_key` got the next key from any page, with the older keys linked inside. Cost: a chat
-waits for a click when no device that saw the leaver is left. A database writer can still take a
-member out, one it added before too, and the key then goes to everyone listed, without a click
-(K-201). Instead of: a key only by hand, which stops every chat after each leave; no button, which
-leaves a chat stuck for good.
+server asks for a new key and one of them is gone, the page makes it (D-044). A group or a channel
+gets any other key from a member's click: when nobody is gone, when it has no key and when its key's
+copy names no chat. Until then it shows its members and a button. A direct chat has no list to check
+(D-277), so a send makes its key. Where a chat's key changed, a line says whose copy this device
+holds: the maker's, or for someone added later that of whoever added them. Why: a database writer who
+added an account, and set `needs_new_key` or cleared `key_id`, got the next key from any page. Cost:
+a chat waits for a click when no device that saw the leaver is left, and each old group and channel
+does once. A database writer can still take a member out, one it added before too, and the key then
+goes to everyone listed, without a click (K-201). Instead of: a key only by hand, which stops every
+chat after each leave; no button, which leaves a chat stuck for good.
 
 ### D-286: A bot is its owner's alone
 

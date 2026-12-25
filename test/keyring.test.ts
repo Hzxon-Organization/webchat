@@ -3,19 +3,18 @@ import { before, beforeEach, describe, test } from 'node:test';
 import {
   createIdentity,
   encryptMessage,
-  fromBase64Url,
   importChatKey,
   importIdentity,
   linkChatKey,
   newChatKeyBytes,
   newKeyId,
-  toBase64Url,
   wrapChatKey,
   type Identity,
   type IdentitySecrets,
 } from '../shared/e2ee.ts';
 import { OldKeyCopyError, Keyring as SharedKeyring } from '../shared/keyring.ts';
 import type { ConversationDTO, MessageDTO, PublicKeysDTO, UserDTO } from '../shared/types.ts';
+import { oldKeyCopy } from './oldKeyCopy.ts';
 
 const rows = new Map<string, unknown>();
 const failing = new Set<string>();
@@ -287,17 +286,8 @@ describe('The key checks in shared/keyring.ts, which the page and the agent shar
   test('never seals with a key whose copy names no chat, which the server could take from another chat (K-65)', async () => {
     const keyId = newKeyId();
     const raw = newChatKeyBytes();
-    const shared = await crypto.subtle.deriveBits({ name: 'ECDH', public: await crypto.subtle.importKey('raw', fromBase64Url(ring.self.identity.publicKeys.dh), { name: 'ECDH', namedCurve: 'P-256' }, false, []) }, other.dhPrivate, 256);
-    const pair = await crypto.subtle.deriveKey(
-      { name: 'HKDF', hash: 'SHA-256', salt: fromBase64Url(keyId), info: new TextEncoder().encode(`webchat/chat-key/v1|from:${OTHER}|to:${ME}`) },
-      await crypto.subtle.importKey('raw', shared, 'HKDF', false, ['deriveKey']),
-      { name: 'AES-GCM', length: 256 },
-      false,
-      ['encrypt'],
-    );
-    const iv = crypto.getRandomValues(new Uint8Array(12));
-    const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(keyId) }, pair, raw);
-    const old = { ...chat, id: CHAT + 2, keyId, myKey: { wrappedBy: OTHER, iv: toBase64Url(iv), data: toBase64Url(data) }, keyLinks: [] };
+    const myKey = { wrappedBy: OTHER, ...(await oldKeyCopy(raw, { id: OTHER, identity: other }, { id: ME, dh: ring.self.identity.publicKeys.dh }, keyId)) };
+    const old = { ...chat, id: CHAT + 2, keyId, myKey, keyLinks: [] };
     await assert.rejects(ring.sealingKey(old, keysOf), OldKeyCopyError);
     assert.ok(await ring.keyFor(old, keyId, keysOf), 'it still opens what was sealed with it');
   });

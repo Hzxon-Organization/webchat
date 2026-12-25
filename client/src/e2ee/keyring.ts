@@ -70,7 +70,7 @@ export interface ChatMessage extends MessageDTO, Opened {}
 export interface ChatConversation extends Omit<ConversationDTO, 'lastMessage'> {
   lastMessage: ChatMessage | null;
   refused?: boolean;
-  nobodyLeft?: boolean;
+  keyByHand?: boolean;
 }
 
 export interface ChatDoc extends DocDTO {
@@ -135,6 +135,18 @@ function checkRecipients(members: Array<{ id: number; name: string; keys: Public
 let pins: Record<number, string> | null = null;
 let verified: Record<number, string> | null = null;
 let lastMembers: Record<number, number[]> | null = null;
+const namesChat = new Set<string>();
+
+async function hasOldCopy(conversation: KeyedConversation, keysOf: KeyLookup): Promise<boolean> {
+  const copy = conversation.myKey?.data;
+  if (!copy || namesChat.has(copy)) return false;
+  try {
+    if (await keys?.sealingKey(conversation, keysOf)) namesChat.add(copy);
+    return false;
+  } catch (error) {
+    return error instanceof OldKeyCopyError;
+  }
+}
 
 export const keyring = {
   myKeys: (): PublicKeysDTO => keys!.self.identity.publicKeys,
@@ -204,14 +216,15 @@ export const keyring = {
     return ids;
   },
 
-  async noteMembers(list: ReturnType<typeof admit>) {
+  async noteMembers(list: ReturnType<typeof admit>, keysOf: KeyLookup) {
+    const old = await Promise.all(list.map((c) => c.type !== 'direct' && hasOldCopy(c, keysOf)));
     lastMembers ??= (await keystore.getMembers()) ?? {};
     const known = lastMembers;
-    const noted = list.map((c) => {
+    const noted = list.map((c, i) => {
       const listed = c.members.map((m) => m.userId);
       const left = known[c.id]?.some((id) => !listed.includes(id));
       if (!c.needsNewKey) known[c.id] = listed;
-      return { ...c, nobodyLeft: c.needsNewKey && !c.refused && !left };
+      return { ...c, keyByHand: c.type !== 'direct' && !c.refused && (!c.keyId || (c.needsNewKey ? !left : old[i])) };
     });
     keystore.setMembers(known).catch(() => undefined);
     return noted;
