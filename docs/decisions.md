@@ -4139,17 +4139,18 @@ which still takes the time.
 ### D-279: The `sslmode` in `DATABASE_URL` holds for every host
 
 Status: Accepted 2026-12-25 in #740, for K-141. Changed in #791: a `host` or `ssl` in the query counts (K-176).
-Changed in #821: `PGSSLMODE` does not (K-273).
+Changed in #821 and #833: `PGSSLMODE` and `PGSSLNEGOTIATION` do not (K-273, K-285).
 
 `verify-full` and `verify-ca` both check the certificate and the host name, against
 `DATABASE_CA_CERT` or else the public CAs that Node trusts. `require` encrypts. All three hold on
 localhost too. Without `sslmode`, `ssl=0` stands for `disable`, `ssl=no-verify` for `require` and
 any other `ssl` for `verify-full`. Without either, localhost and a Unix socket stay plain and another
-host gets TLS without a check. `PGSSLMODE` in the environment changes none of this. The host is the
-one node-postgres connects to, so one in the query wins. A connection to another host that is not
-verified logs one warning at the start. Why: a server with any certificate got the login, and a
-remote `host` in the query got it in plain text. Cost: with a localhost Postgres that has no TLS, or
-a Unix socket, WebChat no longer starts when the URL asks for TLS.
+host gets TLS without a check. `PGSSLMODE` and `PGSSLNEGOTIATION` in the environment change none of
+this. The host is the one node-postgres connects to, so one in the query wins. A connection to
+another host that is not verified logs one warning at the start. Why: a server with any certificate
+got the login, and a remote `host` in the query got it in plain text. Cost: with a localhost Postgres
+that has no TLS, or a Unix socket, WebChat no longer starts when the URL asks for TLS. It cannot use
+a proxy that takes only direct TLS.
 Instead of: `verify-ca` without the host name, which with a public CA trusts anyone who holds one of
 its certificates; verifying by default, which is the owner's call.
 
