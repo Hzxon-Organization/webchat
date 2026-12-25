@@ -9,6 +9,8 @@ export interface Room {
 export const TEXT_ROOM = 5_000;
 const TASK = 10_000;
 const EACH = 20;
+const FIRST = 2_000;
+const met = new Set<string>();
 const waiting = new Set<{ weight: number; draw: () => void }>();
 let spent = 0;
 
@@ -33,7 +35,19 @@ export function useDrawn<T>(can: boolean, source: string, weight: number, draw: 
   const block = useMemo<{ drawn?: T }>(() => ({}), [source]);
   const share = useMemo(() => ({ fits: !room || room.left > 0, taken: 0 }), [source, room]);
   const may = can && share.fits;
-  if (may && block.drawn === undefined && take(weight)) block.drawn = draw();
+  const charge = () => {
+    const elements = typeof block.drawn === 'string' ? block.drawn.split('</').length : 0;
+    const takes = Math.max(source.length / 4, elements);
+    if (room) room.left -= takes - share.taken;
+    share.taken = takes;
+    return elements;
+  };
+  const drawBlock = () => {
+    block.drawn = draw();
+    spent += charge();
+  };
+  if (may && block.drawn === undefined && take(weight)) drawBlock();
+  else if (may) charge();
   const waits = may && block.drawn === undefined;
   useEffect(() => {
     if (!waits) return;
@@ -41,7 +55,7 @@ export function useDrawn<T>(can: boolean, source: string, weight: number, draw: 
       weight,
       draw: () => {
         if (room && room.left + share.taken <= 0) share.fits = false;
-        else block.drawn = draw();
+        else drawBlock();
         redraw((n) => n + 1);
       },
     };
@@ -51,11 +65,6 @@ export function useDrawn<T>(can: boolean, source: string, weight: number, draw: 
       dispatchEvent(new Event('drawn'));
     };
   }, [waits, share]);
-  if (room && may) {
-    const takes = Math.max(source.length / 4, typeof block.drawn === 'string' ? block.drawn.split('</').length : 0);
-    room.left -= takes - share.taken;
-    share.taken = takes;
-  }
   return may ? (block.drawn ?? null) : null;
 }
 
@@ -73,7 +82,11 @@ export function HighlightedCode({ code, lang, className, room }: { code: string;
     };
   }, [canHighlight]);
 
-  const html = useDrawn(canHighlight && isHighlightLoaded(), `${resolved}\n${code}`, weight, () => highlightCodeSync(code, resolved!), room);
+  const colors = () => {
+    met.add(resolved!);
+    return highlightCodeSync(code, resolved!);
+  };
+  const html = useDrawn(canHighlight && isHighlightLoaded(), `${resolved}\n${code}`, weight + (met.has(resolved!) ? 0 : FIRST), colors, room);
   if (html !== null) return <code className={className} dangerouslySetInnerHTML={{ __html: html }} />;
   return <code className={className}>{code}</code>;
 }

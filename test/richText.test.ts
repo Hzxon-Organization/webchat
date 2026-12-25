@@ -81,8 +81,30 @@ describe('how long one block takes to draw (K-239)', () => {
         quick(`${lang} of ${part.slice(0, 5)}`, () => highlightCodeSync(fill(part, 10_000), lang));
       }
       quick(`${lang} of empty lines`, () => highlightCodeSync(`${'<<a;'.repeat(400)}${'\n'.repeat(2_400)}`, lang));
+      quick(`${lang} of a long word`, () => highlightCodeSync(`@media ${fill('-a', 9_990)}`, lang));
     });
   }
+
+  test('code with other languages in it colors quickly, however deep or often they stand there', () => {
+    const inside: [string, string, string, string][] = [
+      ['yaml', '<%', '"#{', '%><%a%>'],
+      ['dockerfile', 'RUN ', '"$(', '\nRUN a;'],
+      ['html', '<script>', '`${', '</script><script>a</script>'],
+      ['js', '=<a ><script>', '`${', '</script><script>a</script>'],
+      ['js', '', '=<script >', '/>'],
+      ['ts', '', '=<script >', '/>'],
+    ];
+    for (const [lang, before, open, pieces] of inside) {
+      quick(`${lang} in ${open}`, () => highlightCodeSync(`${before}${fill(open, 4_900)}${fill(pieces, 4_900)}`, lang));
+    }
+  });
+
+  test('a page of many scripts and styles keeps its colors', () => {
+    const page = '<script>if (a < b) go(`<b>${a}</b>`);</script>\n<style>.a { color: red }</style>\n<script>08a</script>\n'.repeat(60);
+    const html = highlightCodeSync(page, 'html')!;
+    assert.equal(html.match(/hljs-keyword/g)?.length, 60);
+    assert.equal(html.match(/hljs-attribute/g)?.length, 60);
+  });
 
   test('a formula that defines commands or uses the inner ones of KaTeX shows as typed, and one with built-in commands draws', () => {
     const own = `\\def\\a{${'&'.repeat(1_600)}}\\begin{matrix}${'\\a'.repeat(90)}\\end{matrix}`;
@@ -156,6 +178,32 @@ describe('how much one task draws (K-239)', () => {
       assert.equal(root.all().filter((el) => el.innerHTML.includes('<math')).length, 1);
       draw(null, root);
     }
+  });
+
+  test('a task counts the elements that its blocks draw, and a message stops at its room', async () => {
+    const block = `\`\`\`yaml\n<%${'"#{'.repeat(55)}%>${'<%a%>'.repeat(20)}\n\`\`\`\n`;
+    for (const [messages, inFirst, inAll] of [[Array(20).fill(block), 5, 20], [[block.repeat(12)], 3, 3]] as const) {
+      const root = new FakeElement('main');
+      const drawn = () => root.all().filter((el) => el.innerHTML.includes('hljs-')).length;
+      await wait();
+      draw(messages.map((text, key) => React.createElement('p', { key }, ...chatText(text))), root);
+      assert.ok(drawn() <= inFirst, `the first task drew ${drawn()}`);
+      for (let n = 0; n < 50; n++) await wait();
+      assert.equal(drawn(), inAll);
+      draw(null, root);
+    }
+  });
+
+  test('a task meets only a few languages for the first time', async () => {
+    const root = new FakeElement('main');
+    const drawn = () => root.all().filter((el) => el.innerHTML).length;
+    const languages = [...new Set(Object.values<string>(LANGUAGES))];
+    await wait();
+    draw(React.createElement('p', null, ...languages.flatMap((lang) => chatText(`\`\`\`${lang}\na\n\`\`\``))), root);
+    assert.ok(drawn() <= 8, `the first task drew ${drawn()}`);
+    for (let n = 0; n < 50; n++) await wait();
+    assert.equal(drawn(), languages.length);
+    draw(null, root);
   });
 
   test('a short chat of code and formulas draws whole in one task', async () => {
