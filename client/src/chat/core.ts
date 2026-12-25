@@ -727,8 +727,9 @@ export function keyRecipient(id: number) {
 
 export async function firstChatKey(members: Array<{ id: number; name: string; keys: PublicKeysDTO | null }>) {
   const { id } = await api.reserveConversationId();
-  const { input, key } = await keyring.createChatKey({ id }, members, warnedIds());
-  return { input: { ...input, conversationId: id }, key };
+  const { input, key } = await keyring.createChatKey({ id, refused: await keyring.hasTaken(id) }, members, warnedIds());
+  await keyring.remember(id, input.keyId, key);
+  return { ...input, conversationId: id };
 }
 
 export async function startDirectChat(userId: number): Promise<number> {
@@ -739,11 +740,11 @@ export async function startDirectChat(userId: number): Promise<number> {
   if (existing) return existing.id;
   const other = state.users[userId];
   if (!other) throw new Error('Person not found.');
-  const { input, key } = await firstChatKey([
+  const input = await firstChatKey([
     { id: meId, name: 'You', keys: keyring.myKeys() },
     { id: other.id, name: other.displayName, keys: other.keys },
   ]);
-  return adoptConversation(await api.openDirect(userId, input), { keyId: input.keyId, key });
+  return adoptConversation(await api.openDirect(userId, input));
 }
 
 export async function startGroupChat(title: string, memberIds: number[]): Promise<number> {
@@ -752,8 +753,7 @@ export async function startGroupChat(title: string, memberIds: number[]): Promis
     { id: meId, name: 'You', keys: keyring.myKeys() },
     ...memberIds.map((id) => ({ id, name: state.users[id]?.displayName ?? 'Someone', keys: state.users[id]?.keys ?? null })),
   ];
-  const { input, key } = await firstChatKey(members);
-  return adoptConversation(await api.createGroup(title, memberIds, input), { keyId: input.keyId, key });
+  return adoptConversation(await api.createGroup(title, memberIds, await firstChatKey(members)));
 }
 
 const replacing = new Map<number, Promise<void>>();

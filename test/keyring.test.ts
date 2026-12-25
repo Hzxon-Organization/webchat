@@ -8,11 +8,12 @@ import {
   linkChatKey,
   newChatKeyBytes,
   newKeyId,
+  openKeyLink,
   wrapChatKey,
   type Identity,
   type IdentitySecrets,
 } from '../shared/e2ee.ts';
-import { OldKeyCopyError, Keyring as SharedKeyring } from '../shared/keyring.ts';
+import { OldKeyCopyError, StrayKeyError, Keyring as SharedKeyring, type Taken } from '../shared/keyring.ts';
 import type { ConversationDTO, MessageDTO, PublicKeysDTO, UserDTO } from '../shared/types.ts';
 import { oldKeyCopy } from './oldKeyCopy.ts';
 
@@ -255,7 +256,7 @@ describe('The key checks in shared/keyring.ts, which the page and the agent shar
   before(async () => {
     const mine = await importIdentity(await createIdentity());
     other = await importIdentity(await createIdentity());
-    ring = new SharedKeyring({ id: ME, identity: mine }, {}, () => {});
+    ring = new SharedKeyring({ id: ME, identity: mine }, {}, () => {}, { get: async () => undefined, set: async () => undefined });
     keysOf = (id) => (id === ME ? mine.publicKeys : other.publicKeys);
     const newerRaw = newChatKeyBytes();
     const wrapped = await wrapChatKey(newerRaw, { id: OTHER, identity: other }, { id: ME, dh: mine.publicKeys.dh }, newer, CHAT);
@@ -290,6 +291,28 @@ describe('The key checks in shared/keyring.ts, which the page and the agent shar
     const old = { ...chat, id: CHAT + 2, keyId, myKey, keyLinks: [] };
     await assert.rejects(ring.sealingKey(old, keysOf), OldKeyCopyError);
     assert.ok(await ring.keyFor(old, keyId, keysOf), 'it still opens what was sealed with it');
+  });
+
+  test('seals with the key it checked, not with another one it opened under the same id (K-229)', async () => {
+    const taken = new Map<number, Taken>();
+    const { self } = ring;
+    const fresh = new SharedKeyring(self, {}, () => {}, { get: async (id) => taken.get(id), set: async (id, last) => taken.set(id, last) });
+    const copyOf = async (raw: Uint8Array<ArrayBuffer>, keyId: string) => ({ wrappedBy: OTHER, ...(await wrapChatKey(raw, { id: OTHER, identity: other }, { id: ME, dh: self.identity.publicKeys.dh }, keyId, CHAT)) });
+    assert.ok(await fresh.sealingKey({ ...chat, type: 'group', keyId: older, myKey: await copyOf(olderRaw, older), keyLinks: [] }, keysOf));
+    const swapped = { ...chat, type: 'group' as const, myKey: await copyOf(newChatKeyBytes(), newer) };
+    assert.ok(await fresh.chatKey(swapped, keysOf));
+    await assert.rejects(fresh.sealingKey(swapped, keysOf), StrayKeyError);
+    const key = (await fresh.sealingKey({ ...chat, type: 'group' }, keysOf))!;
+    assert.ok(await openKeyLink(key, newer, CHAT, link, older));
+  });
+
+  test('still seals with the last key right after this device made the next one, until the chat lists it (K-229)', async () => {
+    const taken = new Map<number, Taken>();
+    const fresh = new SharedKeyring(ring.self, {}, () => {}, { get: async (id) => taken.get(id), set: async (id, last) => taken.set(id, last) });
+    const listed = { ...chat, type: 'group' as const, keyLinks: [] };
+    assert.ok(await fresh.sealingKey(listed, keysOf));
+    await fresh.remember(CHAT, newKeyId(), await importChatKey(newChatKeyBytes()));
+    assert.ok(await fresh.sealingKey(listed, keysOf));
   });
 });
 

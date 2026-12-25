@@ -183,10 +183,11 @@ Status: Accepted 2026-11-01 in 10ba6d8.
 
 Each chat has a random AES-256-GCM key. The member who creates it wraps a copy for every member with
 a key from ECDH between the two of them, so a wrapped copy proves who made it. The page accepts a
-copy only when the person who wrapped it is a member of the chat. The server checks that a new key
-comes wrapped exactly once for every member. When someone joins, the member adding them wraps their
-own copy for the newcomer (D-026, D-043). When someone leaves or is removed, the chat gets a new
-key, wrapped by a member who stays (D-044).
+copy only when the person who wrapped it is a member of the chat, and seals only with a key that
+follows the last one it took (D-303). The server checks that a new key comes wrapped exactly once
+for every member. When someone joins, the member adding them wraps their own copy for the newcomer
+(D-026, D-043). When someone leaves or is removed, the chat gets a new key, wrapped by a member who
+stays (D-044).
 
 Cost: a page opens a copy wrapped by someone who left only to make the chat's next key, never to
 encrypt with it (D-044).
@@ -4184,20 +4185,20 @@ database, which needs a secret in the same file anyway.
 
 ### D-285: A page makes a group's or a team's key by itself only when it remembers who left
 
-Status: Accepted 2026-12-25 in #759, changed in #778. Fixes K-173 and K-200. It adds to D-019, D-044, D-112 and D-277.
+Status: Accepted 2026-12-25 in #759, changed in #778 and #799. Fixes K-173 and K-200. It adds to D-019, D-044, D-112 and D-277.
 
 Each device keeps the members of every group and channel, as it last saw them with no new key due.
 When the server asks for a new key and one of them is gone, the page makes it (D-044). Any other key
-of a group or a channel comes from a member's click: when nobody is gone, when it has no key and when
-its key's copy names no chat. Until then it shows its members and a button. A direct chat has no list
-to check, so a send makes its key, but not in one this device knew as a group or a channel (D-277).
-Where a chat's key changed, a line says whose copy this device holds: the maker's, or for someone
-added later that of whoever added them. Why: a database writer who added an account, and set
-`needs_new_key` or cleared `key_id`, got the next key from any page. Cost: a chat waits for a click
-when no device that saw the leaver is left, and each old group and channel does once. A database
-writer can still take a member out, one it added before too, and the key then goes to everyone listed
-(K-201). Instead of: a key only by hand, which stops every chat after each leave; no button, which
-leaves a chat stuck for good.
+of a group or a channel comes from a member's click: when nobody is gone, when it has no key, when
+its key does not follow the last (D-303) and when its copy names no chat. Until then it shows its
+members and a button. A direct chat has no list to check, so a send makes its key, but not in one
+this device knew as a group or a channel (D-277). Where a chat's key changed, a line says whose copy
+this device holds: the maker's, or for someone added later that of whoever added them. Why: a
+database writer who added an account, and set `needs_new_key` or cleared `key_id`, got the next key
+from any page. Cost: a chat waits for a click when no device that saw the leaver is left, and each
+old group and channel does once. A database writer can still take a member out, one it added before
+too, and the key then goes to everyone listed (K-201). Instead of: a key only by hand, which stops
+every chat after each leave; no button, which leaves a chat stuck for good.
 
 ### D-286: A bot is its owner's alone
 
@@ -4256,3 +4257,20 @@ releasing when work ends, the socket closes or the app quits. Why: sleep pauses 
 waiting on the owner can last days. Cost: closing a laptop lid can still sleep the machine, and an
 agent without the desktop app holds no blocker. Instead of: polling `busy` from the app, which
 D-168 forbids for a `page`, or `prevent-display-sleep`.
+
+### D-303: A device takes a chat's next key only when it follows the last
+
+Status: Accepted 2026-12-25 in #799. Fixes K-229. It adds to D-015, D-044, D-112 and D-285.
+
+For each chat, an account on a device keeps the id of the last key it took and a mark, zeros sealed
+under that key. It takes another key only when the links lead back to one that opens the mark. While
+a chat has no key it keeps who was there, and takes a first key from them. It also takes a key it
+made, and an agent one its owner made. It never goes back to an earlier key, and sends only while
+the key's maker is listed. With any other key it sends nothing, and a group or a channel shows
+D-285's list and button. A page makes no chat under an id it has a record for. The record opens
+nothing and outlasts a sign-out, like D-018's pins. Why: only the links show that a key's maker held
+the last one, and with no new field older pages and agents go on. Cost: a device trusts the first
+key it sees. Where links were lost, as in a restored database, each member's device asks for a
+click, and a direct chat stays refused; a first key from someone added later takes a click too. A
+new database behind the same address needs the site's data cleared. Instead of: refusing groups too,
+which no click could end.

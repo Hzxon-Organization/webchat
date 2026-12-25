@@ -9,10 +9,9 @@ export async function createProject(name: string, memberIds: number[]): Promise<
     { id: meId, name: 'You', keys: keyring.myKeys() },
     ...memberIds.map((id) => ({ id, name: state.users[id]?.displayName ?? 'Someone', keys: state.users[id]?.keys ?? null })),
   ];
-  const { input, key } = await firstChatKey(members);
-  const { project, channel } = await api.createProject({ name, memberIds, key: input });
+  const { project, channel } = await api.createProject({ name, memberIds, key: await firstChatKey(members) });
   actions.upsertProject(project);
-  return adoptConversation(channel, { keyId: input.keyId, key });
+  return adoptConversation(channel);
 }
 
 export async function retryIfStale<T>(work: () => Promise<T>): Promise<T> {
@@ -29,8 +28,7 @@ export function createChannel(projectId: number, name: string): Promise<number> 
   return retryIfStale(async () => {
     const project = store.get().projects[projectId];
     if (!project) throw new Error('Team not found.');
-    const { input, key } = await firstChatKey(project.memberIds.map(keyRecipient));
-    return adoptConversation(await api.createChannel(projectId, { name, key: input }), { keyId: input.keyId, key });
+    return adoptConversation(await api.createChannel(projectId, { name, key: await firstChatKey(project.memberIds.map(keyRecipient)) }));
   });
 }
 
