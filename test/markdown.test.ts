@@ -135,3 +135,126 @@ describe('crafted Markdown in client/src/components/Markdown.tsx (K-136)', () =>
     );
   });
 });
+
+describe('code highlighting and math in Markdown (R-42)', () => {
+  test('lazy loaders are not loaded by plain Markdown without code or math', async () => {
+    const highlightMod = '../client/src/highlight.ts';
+    const mathMod = '../client/src/math.ts';
+    const { isHighlightLoaded, loadHighlight, MAX_CODE_LENGTH } = await import(highlightMod);
+    const { isMathLoaded, loadMath, MAX_MATH_LENGTH } = await import(mathMod);
+    const diffTableMod = '../client/src/ui/DiffTable.tsx';
+    const { DiffTable } = await import(diffTableMod);
+    const { codeRows } = await import('../client/src/diff.ts');
+
+    assert.equal(isHighlightLoaded(), false, 'highlight.js has not loaded yet');
+    assert.equal(isMathLoaded(), false, 'KaTeX has not loaded yet');
+
+    await Promise.all([loadHighlight(), loadMath()]);
+    assert.equal(isHighlightLoaded(), true);
+    assert.equal(isMathLoaded(), true);
+
+    // Code block with known language gets highlighted synchronously
+    const tsHtml = render('```ts\nconst n = 42;\n```');
+    assert.match(tsHtml, /<span class="hljs-keyword">const<\/span>/);
+    assert.match(tsHtml, /<span class="hljs-number">42<\/span>/);
+
+    // Streaming: growing code block stays highlighted synchronously on every chunk
+    const chunk1 = render('```ts\nconst a = 1;');
+    const chunk2 = render('```ts\nconst a = 1;\nconst b = 2;');
+    assert.match(chunk1, /hljs-keyword/);
+    assert.match(chunk2, /hljs-keyword/);
+
+    // Code block with no language or unknown language stays plain
+    const noLang = render('```\nconst n = 42;\n```');
+    assert.ok(!noLang.includes('hljs-'));
+    const unknownLang = render('```nonexistentlang\nconst n = 42;\n```');
+    assert.ok(!unknownLang.includes('hljs-'));
+
+    // Code block over MAX_CODE_LENGTH stays plain
+    const bigCode = 'const x = 1;\n'.repeat(Math.ceil((MAX_CODE_LENGTH + 50) / 13));
+    const bigHtml = render('```ts\n' + bigCode + '\n```');
+    assert.ok(!bigHtml.includes('hljs-'));
+
+    // Diff fence with file ending highlights code and keeps word marks
+    const diffHtml = render('```diff\n--- a/sum.ts\n+++ b/sum.ts\n@@ -1,1 +1,1 @@\n-const x = a - 1;\n+const x = a + 2;\n```');
+    assert.match(diffHtml, /hljs-keyword/);
+    assert.match(diffHtml, /<mark>-<\/mark>/);
+    assert.match(diffHtml, /<mark>\+<\/mark>/);
+
+    // DiffTable with file prop (as used in SessionSteps) highlights Python
+    const pyDiff = renderToStaticMarkup(
+      React.createElement(DiffTable, {
+        rows: codeRows('@@ -1,1 +1,1 @@\n-def add(a, b):\n+def mul(a, b):'),
+        file: 'src/calc.py',
+      }),
+    );
+    assert.match(pyDiff, /hljs-keyword/);
+    assert.match(pyDiff, /<mark>/);
+
+    // Diff with unknown file ending stays plain
+    const plainDiff = render('```diff\n--- a/notes.xyz\n+++ b/notes.xyz\n@@ -1,1 +1,1 @@\n-const x = 1;\n+const x = 2;\n```');
+    assert.ok(!plainDiff.includes('hljs-'));
+
+    // Inline and block math render as MathML
+    const inlineMath = render('Euler: $$e^{i\\pi} + 1 = 0$$ holds.');
+    assert.match(inlineMath, /<span class="math-inline"><span class="katex"><math xmlns="http:\/\/www\.w3\.org\/1998\/Math\/MathML">/);
+    assert.ok(inlineMath.includes('<msup>'));
+
+    const blockMath = render('$$\n\\frac{a}{b}\n$$');
+    assert.match(blockMath, /<div class="math-block"><span class="katex"><math xmlns="http:\/\/www\.w3\.org\/1998\/Math\/MathML" display="block">/);
+    assert.ok(blockMath.includes('<mfrac>'));
+
+    const singleLineBlock = render('$$x^2 + 1$$');
+    assert.match(singleLineBlock, /<div class="math-block">/);
+    assert.ok(singleLineBlock.includes('display="block"'));
+
+    // Single $ and \(...\) stay plain; code spans with $$ stay code
+    const prices = render('Costs $5 and $10, or \\(x^2\\), and `$$y^2$$`.');
+    assert.ok(!prices.includes('<math'));
+    assert.ok(prices.includes('$5 and $10'));
+    assert.ok(prices.includes('<code>$$y^2$$</code>'));
+
+    // Invalid formula falls back to as-typed
+    const broken = render('Bad: $$\\frac{1}{$$ here.');
+    assert.ok(!broken.includes('<math'));
+    assert.ok(broken.includes('$$\\frac{1}{$$'));
+
+    const brokenBlock = render('$$\n\\unknowncommand{x}\n$$');
+    assert.ok(!brokenBlock.includes('<math'));
+    assert.ok(brokenBlock.includes('\\unknowncommand{x}'));
+
+    // Run's brief (urls: true) keeps math as typed so hidden comments/phantoms stay visible (D-105)
+    const briefInline = renderToStaticMarkup(React.createElement(Markdown, { text: 'Note $$x % secret$$', urls: true }));
+    assert.ok(!briefInline.includes('<math'));
+    assert.ok(briefInline.includes('$$x % secret$$'));
+
+    const briefBlock = renderToStaticMarkup(React.createElement(Markdown, { text: '$$\n\\phantom{hidden} + 1\n$$', urls: true }));
+    assert.ok(!briefBlock.includes('<math'));
+    assert.ok(briefBlock.includes('\\phantom{hidden} + 1'));
+
+    // XSS: scripts inside code blocks or formulas never become raw HTML tags
+    const xssCode = render('```html\n<script>alert(1)</script>\n```');
+    assert.ok(!xssCode.includes('<script>'));
+    assert.ok(xssCode.includes('&lt;'));
+
+    const xssMath = render('$$\\text{<script>alert(1)</script>}$$');
+    assert.ok(!xssMath.includes('<script>'));
+    assert.ok(xssMath.includes('&lt;script&gt;'));
+
+    const untrustedHref = render('$$\\href{javascript:alert(1)}{click}$$');
+    assert.ok(!untrustedHref.includes('href='));
+    assert.ok(!untrustedHref.includes('<a '));
+
+    // Math over MAX_MATH_LENGTH stays plain
+    const bigMath = '$$x' + '+1'.repeat(MAX_MATH_LENGTH) + '$$';
+    const bigMathHtml = render(bigMath);
+    assert.ok(!bigMathHtml.includes('<math'));
+    assert.ok(bigMathHtml.includes('$$x+1'));
+
+    // Crafted unclosed $$ stays linear time (D-278)
+    const started = performance.now();
+    const unclosed = render('$$\n'.repeat(10_000));
+    assert.ok(performance.now() - started < 500, 'unclosed $$ rendered in linear time');
+    assert.ok(!unclosed.includes('<math'));
+  });
+});

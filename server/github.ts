@@ -18,6 +18,7 @@ import {
   type PullRequestDTO,
   type PullReview,
   type PushPayload,
+  type ReviewPullInput,
 } from '../shared/types.js';
 import { safeEqual } from './auth.js';
 import type { Config } from './config.js';
@@ -231,6 +232,16 @@ const MERGE_MUTATIONS: Record<MergePullInput['action'], string> = {
     'mutation Merge($id: ID!, $method: PullRequestMergeMethod!, $head: GitObjectID!) { mergePullRequest(input: { pullRequestId: $id, mergeMethod: $method, expectedHeadOid: $head }) { clientMutationId } }',
   auto: 'mutation Auto($id: ID!, $method: PullRequestMergeMethod!, $head: GitObjectID!) { enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: $method, expectedHeadOid: $head }) { clientMutationId } }',
 };
+
+const PULL_HEAD_QUERY = `
+query PullHead($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) { id headRefOid }
+  }
+}`;
+
+const REVIEW_MUTATION =
+  'mutation Review($id: ID!, $commit: GitObjectID!, $event: PullRequestReviewEvent!, $body: String) { addPullRequestReview(input: { pullRequestId: $id, commitOID: $commit, event: $event, body: $body }) { clientMutationId } }';
 const MERGEABLE_STATES = ['CLEAN', 'UNSTABLE', 'HAS_HOOKS'];
 
 const VERDICTS: Record<string, PullDetailsDTO['reviews'][number]['state']> = {
@@ -822,6 +833,24 @@ export function createGithub(db: Db, push: Push, config: Config) {
       const { errors } = await graphql(token, MERGE_MUTATIONS[input.action], { id, ...(input.action !== 'ready' && { method: input.method.toUpperCase(), head: input.head }) });
       if (errors.length) throw new GithubError(`GitHub refused it: ${errors[0]!.message}`);
       await poll(userId, MANUAL_POLL_INTERVAL_MS);
+    },
+
+    async reviewPull(userId: number, repo: string, number: number, input: ReviewPullInput): Promise<string | null> {
+      const { token } = await tokenOf(userId);
+      const [owner, name] = repo.split('/');
+      const { data } = await graphql<{ repository: { pullRequest: { id: string; headRefOid: string } | null } | null }>(token, PULL_HEAD_QUERY, { owner, name, number });
+      const pull = data.repository?.pullRequest;
+      if (!pull) throw new GithubError('GitHub has no such pull request, or this account cannot see it.');
+      if (pull.headRefOid !== input.head) return 'Someone pushed to it since you opened it. Load it again to see the new commits.';
+      const { errors } = await graphql(token, REVIEW_MUTATION, {
+        id: pull.id,
+        commit: input.head,
+        event: input.event.toUpperCase(),
+        body: input.body || null,
+      });
+      if (errors.length) throw new GithubError(`GitHub refused it: ${errors[0]!.message}`);
+      await poll(userId, MANUAL_POLL_INTERVAL_MS);
+      return null;
     },
 
     /** GitHub's updatePullRequestBranch runs in the background and never says which commit it made. */

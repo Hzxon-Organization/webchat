@@ -3,7 +3,16 @@ import { type Request, type Response } from 'express';
 import { parseCookies, safeEqual } from '../auth.js';
 import { GithubError } from '../github.js';
 import { ringUrgent } from '../notify.js';
-import { MERGE_METHODS, isRepoName, type GithubDTO, type MergeMethod, type MergePullInput, type OpenPullInput } from '../../shared/types.js';
+import {
+  MERGE_METHODS,
+  REVIEW_EVENTS,
+  isRepoName,
+  type GithubDTO,
+  type MergeMethod,
+  type MergePullInput,
+  type OpenPullInput,
+  type ReviewEvent,
+} from '../../shared/types.js';
 
 async function asGithubError<T>(work: () => Promise<T>): Promise<T> {
   try {
@@ -104,9 +113,11 @@ export function githubRoutes(router: Router, { db, push, github, githubApp, land
   };
   const pullOf = (req: Request) => ({ repo: repoOf(req), number: positiveInt(req.params.number, 'Pull request number') });
 
-  const headOf = (req: Request) => {
+  const headOf = (req: Request, action = 'merge') => {
     const head: unknown = req.body?.head;
-    if (typeof head !== 'string' || !/^[0-9a-f]{40,64}$/.test(head)) throw new HttpError(400, 'Reload WebChat, then try again: a merge names the commit you saw.');
+    if (typeof head !== 'string' || !/^[0-9a-f]{40,64}$/.test(head)) {
+      throw new HttpError(400, `Reload WebChat, then try again: a ${action} names the commit you saw.`);
+    }
     return head;
   };
 
@@ -120,6 +131,23 @@ export function githubRoutes(router: Router, { db, push, github, githubApp, land
     const me = currentUser(res);
     const { repo, number } = pullOf(req);
     res.json(await asGithubError(() => github.pull(me.id, repo, number)));
+  });
+
+  router.post('/github/pulls/:owner/:name/:number/review', requireAuth, async (req, res) => {
+    const me = currentUser(res);
+    const { repo, number } = pullOf(req);
+    const { event, body } = (req.body ?? {}) as { event?: ReviewEvent; body?: unknown };
+    if (!REVIEW_EVENTS.includes(event!)) throw new HttpError(400, 'Say approve, comment or request_changes.');
+    if (typeof body !== 'string' || body.length > 65_536) throw new HttpError(400, 'Keep the review comment within 65,536 characters.');
+    const trimmed = body.trim();
+    if (event !== 'approve' && !trimmed) throw new HttpError(400, 'Write a comment for this review.');
+    const head = headOf(req, 'review');
+    if (!(await db.takeRateLimit(`github-review:${me.id}`, 20, 15 * 60_000))) {
+      throw new HttpError(429, 'You sent many reviews just now. Try again in a few minutes.');
+    }
+    const refusal = await asGithubError(() => github.reviewPull(me.id, repo, number, { event: event!, body: trimmed, head }));
+    if (refusal) throw new HttpError(409, refusal, 'head_moved');
+    res.status(204).end();
   });
 
   router.post('/github/pulls/:owner/:name/:number/land', requireAuth, async (req, res) => {

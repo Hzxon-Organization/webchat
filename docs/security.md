@@ -87,12 +87,14 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
 - **The pull requests in your lists.** The server keeps their titles and states, and the GitHub names
   of the people on them, such as the last ten who commented and the last ten who reviewed with a
   comment (D-033, D-034).
-- **A merge.** The server merges a pull request with your GitHub token when you click Merge in its
-  details, or later on its own timer after you click Land, when it also updates the branch with its
-  base as you. It merges only the commit you saw, or that commit with the base merged into it. The
-  token can write to your repositories, so a changed server could merge as you. Merge when ready is
-  GitHub's own auto-merge: it also merges what someone with write access pushes after your click.
-  The server knows which pull requests wait to land and who sent each (D-202, D-238).
+- **A merge or a review.** The server merges a pull request with your GitHub token when you click
+  Merge in its details, or later on its own timer after you click Land, when it also updates the
+  branch with its base as you. It merges only the commit you saw, or that commit with the base
+  merged into it. When you send a review from a pull request's details, the server sees the review's
+  text and sends it with your token on the commit you saw. The token can write to your repositories,
+  so a changed server could merge or write a review as you. Merge when ready is GitHub's own
+  auto-merge: it also merges what someone with write access pushes after your click. The server
+  knows which pull requests wait to land and who sent each (D-202, D-238).
 - **The server says who is in a group and in a team.** A new channel's key goes to the team's
   members, and the New channel dialog names them, so check that list. After someone leaves, the new
   key goes to whoever the server lists then, with the older keys inside it. Someone who can write to
