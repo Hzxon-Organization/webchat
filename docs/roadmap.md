@@ -151,20 +151,6 @@ upgraded account and never send its password again?
 
 Done when the owner picks one, and the code follows.
 
-### K-147: Bark alert IVs have only 48 random bits
-
-Status: Idea. Found on 2026-12-10 from the code, in an audit of the whole repository.
-
-Why: `randomIv` in `server/bark.ts` draws 12 hex characters, 48 random bits, for AES-256-GCM under
-one long-lived key per person. Two alerts that share an IV let Apple combine them, and forge alerts
-under that key. The odds stay tiny at a class's volume: about 0.2% after a million alerts to one
-phone.
-
-Scope: draw the 12 characters from a 64-character alphabet, for 72 bits, once a check shows that
-Bark takes any UTF-8 IV.
-
-Done when Bark on a real phone decrypts alerts with the wider IVs.
-
 ### K-148: Sign-in and pairing limits count per address only
 
 Status: Idea. Not yet confirmed: it depends on the address Tailscale Funnel passes on. Found on
@@ -553,20 +539,6 @@ Scope: find which one it is, then fix that one.
 
 Done when the cause is written down with a failing run, and the test passes 200 times in a row while
 the rest of the suite runs beside it.
-
-### K-194: The file test fails when the clock's digits spell its secret
-
-Status: Idea. Found on 2026-12-25 while fixing K-181 (#750), and reproduced there with the clock
-started at 1798177307000.
-
-Why: "a file reaches the store only as ciphertext, and only members get its address (R-005)" in
-`test/chat.test.ts` uploads a report whose answer is 7731, then checks that `7731` is nowhere in the
-stored files and their rows. A row holds its time in milliseconds, so the test fails at
-1798177310000 although nothing leaked, about one time in 1,400. No other test fails with it.
-
-Scope: that test. Search for words of the report, as K-181 does for a message.
-
-Done when that test passes with the clock at 1798177310000.
 
 ### K-195: The agent suite once failed while it removed its own folder
 
