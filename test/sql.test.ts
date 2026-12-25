@@ -185,8 +185,6 @@ test('no part of the password is printed when the first connection fails (D-307)
     ['"postgres://chat:tulip@db/webchat"', 'ERR_INVALID_URL'],
     ['host=db user=chat password=tulip', 'ERR_INVALID_URL'],
     ['postgres://chat:tulip%E0heron@db/webchat', 'URIError'],
-    ['postgres://chat:x@db/webchat?sslnegotiation=tulip', 'Error'],
-    ['postgres://chat:x@db/webchat?sslrootcert=/tulip', 'ENOENT'],
     ['postgres://chat:tulip@127.0.0.1/webchat?port=99999', 'ERR_SOCKET_BAD_PORT'],
     ['postgres://chat:tulip@127.0.0.1:1/webchat', 'ECONNREFUSED'],
     [`postgres://chat:tulip@127.0.0.1:${port}/webchat`, '28P01'],
@@ -210,6 +208,19 @@ test('no part of the password is printed when the first connection fails (D-307)
     });
   }
 });
+
+for (const parameter of ['sslrootcert=/tulip', 'sslcert=/tulip', 'sslkey=/tulip', 'sslnegotiation=direct']) {
+  test(`the server stops on ${parameter}, and names the settings to use instead (D-325)`, async () => {
+    for (const sslmode of ['', 'sslmode=disable&', 'sslmode=verify-full&']) {
+      warned.resetCalls();
+      const config = loadConfig({ DATABASE_URL: `postgres://chat:tulip@0.0.0.0:1/webchat?${sslmode}${parameter}`, DATABASE_CA_CERT: cert });
+      const error = await createApp(config).then(() => assert.fail('the app opened'), (failure: Error) => failure);
+      assert.match(error.message, /sslmode=verify-full.*DATABASE_CA_CERT/);
+      assert.doesNotMatch(inspect(error), /tulip/);
+      assert.equal(warned.callCount(), 0);
+    }
+  });
+}
 
 test('a password escaped as that message says arrives as it was', async () => {
   const sql = connectPostgres({ connectionString: 'postgres://chat:%25%2F%3F%23%40@localhost:5432/webchat' });

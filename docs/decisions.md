@@ -4414,3 +4414,17 @@ Cost: a fault that shows only in a packaged app needs a build without these to d
 Instead of: the fuse for `NODE_OPTIONS`, from which Electron already drops `--inspect` in a packaged
 app, and which would also take `NODE_EXTRA_CA_CERTS` from the agent; or the fuse `runAsNode`, which
 the agent needs on (D-224).
+
+### D-325: `DATABASE_URL` takes no TLS parameter but `sslmode` and `ssl`
+
+Status: Accepted 2026-12-26 in #814. Fixes K-223. It adds to D-279.
+
+With `sslrootcert`, `sslcert`, `sslkey` or `sslnegotiation` in `DATABASE_URL`, the server does not
+start. Its message names the four, and `sslmode=verify-full` and `DATABASE_CA_CERT` to use instead. It
+does not say which one it found, and repeats nothing of the address (D-307). Why: node-postgres builds
+its own TLS settings from any of these and drops those of D-279. So `sslmode=disable` still used TLS,
+`DATABASE_CA_CERT` did not count, and the log said that a checked connection was not. Cost: WebChat
+cannot use a Postgres that asks for a client certificate, and an address with one of the four that
+worked before needs an edit, even with the harmless `sslnegotiation=postgres`.
+Instead of: honoring them, which needs a rule for two CAs at once and for a certificate next to
+`disable` or localhost; or dropping them silently, which would stop a check that someone asked for.
