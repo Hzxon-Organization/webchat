@@ -2210,7 +2210,7 @@ same place. A card that never ends holds the release back.
 
 ### D-155: The agent installs with one line from GitHub releases
 
-Status: Accepted 2026-11-13 in #199. Proposed 2026-11-12 in #193 (R-068). Changed in #352: no password, and nothing installed but a harness (D-166, D-167). Changed in #738: how the line carries the code (D-280). Changed 2026-12-26 in #PENDING (K-319): the program opens no debugger.
+Status: Accepted 2026-11-13 in #199. Proposed 2026-11-12 in #193 (R-068). Changed in #352: no password, and nothing installed but a harness (D-166, D-167). Changed in #738: how the line carries the code (D-280). Changed 2026-12-26 in #838 (K-319): the program opens no debugger.
 
 The Connect dialog shows one line for the server's own release. The script and a single file per
 OS and processor, with Node inside, come from that GitHub release and are checked against its
