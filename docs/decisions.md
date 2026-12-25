@@ -4341,3 +4341,17 @@ no alerts until Bark opens on it. Its row stays, so the right secret also brings
 from before this forgets such a phone at its next alert, and dumps from before still hold the tokens.
 Instead of: D-033's random IV, which needs another column to find a token; or a key derived from the
 Web Push one, which older dumps hold.
+
+### D-311: The invite code and the files secret live in the settings
+
+Status: Accepted 2026-12-25 in #802, for K-192. It adds to D-002, D-123 and D-284.
+
+`FILES_SECRET` signs the addresses of files. `deploy/setup.sh` copies it and the invite code from
+`webchat.meta` to `/etc/webchat.env` and restarts. The server deletes its row of each once it reads
+the setting, and setup fails while a row is left. A code in the settings wins over the row. Without a
+setting, the server still makes the value and keeps it in the database: in development, and until
+setup runs. Why: a dump alone let anyone sign up, and download the ciphertext of each file it names.
+The values move, so the code people have and the addresses that are out keep working. Setup deletes
+no row itself, since a build that ignores the setting would then make a new secret. Cost: a dump no
+longer restores the invite code, and dumps from before still hold both.
+Instead of: new values, which end the addresses that are out and the code people were given.

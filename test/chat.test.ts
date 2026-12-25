@@ -397,6 +397,7 @@ describe('chat server', () => {
       cronSecret: undefined,
       build: 'test-build',
       filesDir,
+      filesSecret: 'signs file addresses',
       logger: silent,
     };
     instance = await createTestApp(config);
