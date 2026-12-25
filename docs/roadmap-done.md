@@ -161,6 +161,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | Q-9: Move to an organization for the merge queue? Yes, to Hzxon-Organization (D-204) | #467 |
 | R-002: New keys when someone leaves or is removed, leaving, handing over (D-044, D-045) | #13 |
 | R-003: Add people to groups, who read the history (D-043) | #10 |
+| R-015: A review submitted as "Comment" becomes an event, and so does a comment the user answered before the next poll | #753 |
 | R-018: Alerts on iPhones without Web Push, through the Bark app (D-054) | #23 |
 | R-019: Urgent messages ring like an alarm with every tab closed (D-079) | #69 |
 | R-020: Shared Markdown docs in projects (D-081) | #73 |
