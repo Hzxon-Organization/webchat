@@ -147,6 +147,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-149: `checks` runs every test that loads the agent's code a second time on Electron as Node, the Node a packaged desktop app gives its agent (D-224) | #568 |
 | K-150: In a browser the page's audio context rests between sounds too. The first click still unlocks it, and a click starts it again after a call or another app broke it (D-226) | #782 |
 | K-152: A packaged desktop app ignores the switches of Chromium and Node that open a debugging port or pipe, and the desktop job starts the app it built with each one (D-317) | #807 |
+| K-154: The Linux desktop app starts without `libfuse2`. It packs with zstd on AppImage's static runtime, so its download is 116 MB, not 124 MB, and its window shows in half the time (D-327) | #819 |
 | K-155: A page that refuses the unload clears the desktop app's `quitting` flag, so a window closed after a quit that a sending message held back only hides (D-234) | #569 |
 | K-157: The installed desktop app shows a banner while its window is closed. On 2026-12-25 the owner closed the window of version 0.35.20 on macOS 27.3.1, a second account sent a message, and a banner showed its text. No code changed (D-179, D-234) | #780 |
 | K-158: The Done table is its own file, `docs/roadmap-done.md`, with its rows in id order and the union merge driver, so two pull requests that finish different items rarely conflict there on GitHub, and never in a merge of main (D-237) | #579 |
@@ -199,6 +200,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-273: A plain connection to Postgres stays plain with `PGSSLMODE` set. It used TLS with `no-verify`, and `require` refused it, for `sslmode=disable` and for localhost without `sslmode` (D-279) | #821 |
 | K-279: Only a sign-up or the right password at sign-in marks a browser as one that signed in to an account before. A sign-out leaves the mark as it is (D-306) | #820 |
 | K-281: WebChat asks GitHub to revoke each token it stops keeping: on a disconnect, a new sign-in, one that fails, and when an account or an agent goes. The new connection, and another WebChat account that uses the same GitHub account, keep working (D-033, D-088) | #822 |
+| K-289: An urgent alert that waits for an offline device is replaced only by that device's own next ring: each push subscription has its own `Topic` (D-079) | #824 |
 | Q-1: Updates move to rings over Server-Sent Events, not WebSockets (D-201) | #455 |
 | Q-3: Should the Pull requests pane move to the GitHub App too? | Done. Answered on 2026-11-01: the owner keeps the OAuth App for the pane |
 | Q-5: Does a resumed Claude Code session hear the plugin's doorbell? | #117 |

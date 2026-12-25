@@ -100,7 +100,7 @@ docs/decisions.md that explains it. Encryption, GitHub, projects, and docs and t
 - node-postgres drops the `ssl` it is given when the address holds a TLS parameter of its own. `connectPostgres` refuses or removes each one, so look for new ones when you update `pg` (D-325).
 - `GET /api/config` names the server's `release`, which only Release Please sets; the Connect dialog and the agent follow it (D-155).
 - A repeated (chat, sender, client id) returns the stored message with 200 and sends no push (D-061).
-- `GET /api/urgent/ring` runs only while an unread urgent message exists; only a `message` whose signature fits its row rings, checked with `isSigned`, since Bark cannot check it; urgent pushes carry a `Topic` header from the hashed tag; a Bark alert for an urgent message is critical (D-079).
+- `GET /api/urgent/ring` runs only while an unread urgent message exists; only a `message` whose signature fits its row rings, checked with `isSigned`, since Bark cannot check it; urgent pushes carry a `Topic` header from the tag hashed with the subscription's `p256dh`, never the tag alone, so a ring replaces only its own device's earlier push; a Bark alert for an urgent message is critical (D-079).
 - `conversations.last_event_id` follows reactions, `last_message_id` does not (D-030).
 - A reaction push only wakes a tab the recipient is looking at and notifies nobody (D-030, D-070).
 - Only a member sets their own mute; a muted chat's message pushes as a `sync`, never through Bark, unless urgent (D-126).

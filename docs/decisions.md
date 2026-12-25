@@ -1059,17 +1059,20 @@ alerts once. Only a chat's newest unread urgent message alerts at open.
 ### D-079: An unread urgent message rings again every 15 seconds
 
 Status: Accepted 2026-11-03 in #69. Changed in #340: no Supabase Cron job remains (D-171). Changed
-in #744 and #755: only a message its sender signed as urgent rings.
+in #744 and #755: only a message its sender signed as urgent rings. Changed in #824: each push
+subscription has its own `Topic` (K-289).
 
 The server sends an urgent message's push again every 15 seconds to each member who has not read the
 chat and is not looking at the app, until they read it on any device or it is 3 days old. Each push
 repeats the first; through Bark the phone rings for 30 seconds each time, as a critical alert
-through silent mode (D-054). The service worker closes the last notification first, because only
-Chromium sounds again for the same tag. Only a chat's newest unread urgent message rings, and a page
-that is looking rings on its own (D-023). The server rings on its own timer, and a scheduler may
-also call `GET /api/urgent/ring` with `CRON_SECRET` (D-171, R-019). Only a row of kind `message`
-rings, and only when its signature fits the row and the sender's stored key (D-016, D-019), since
-Bark cannot check one.
+through silent mode (D-054). For an offline device a push service keeps only the newest push with
+one `Topic`. That topic is a hash of the message's tag and the subscription's key (D-140), so a ring
+replaces only that device's own earlier one. The service worker closes the last notification first,
+because only Chromium sounds again for the same tag. Only a chat's newest unread urgent message
+rings, and a page that is looking rings on its own (D-023). The server rings on its own timer, and a
+scheduler may also call `GET /api/urgent/ring` with `CRON_SECRET` (D-171, R-019). Only a row of kind
+`message` rings, and only when its signature fits the row and the sender's stored key (D-016,
+D-019), since Bark cannot check one.
 
 Cost: a phone rings every 15 seconds until opened, at night too. Silent mode and Do Not Disturb
 mute a Web Push, and Bark rings through them only where critical alerts are allowed. A newest one
@@ -4452,3 +4455,17 @@ cannot use a Postgres that asks for a client certificate, and an address with on
 worked before needs an edit, even with the harmless `sslnegotiation=postgres`.
 Instead of: honoring them, which needs a rule for two CAs at once and for a certificate next to
 `disable` or localhost; or dropping them silently, which would stop a check that someone asked for.
+
+### D-327: The Linux app packs on AppImage's static runtime
+
+Status: Accepted 2026-12-26 in #819. Fixes K-154. It adds to D-168 and D-224.
+
+`electron-builder.yml` pins `toolsets.appimage` to 1.0.3, which packs with zstd on a runtime that
+brings its own FUSE library. electron-builder 26 calls it a beta and recommends it, and 27 makes it
+the default. Why: the default of 26 starts only where `libfuse2` is installed, and Ubuntu ships
+without it. Measured with 0.35.20 on GitHub's Linux runner, the download is 116 MB, not 124 MB, the
+window shows 0.9 s after a cold start, not 1.8 s, and an installed app of either kind updates in
+place. The desktop job starts the AppImage itself, on a system without `libfuse2`.
+Cost: an app of the old kind downloads 108 MB for its first update to the new one, where updates
+take 0.5 MB. Like the old kind, it needs `fusermount` and `/dev/fuse`.
+Instead of: xz on the old runtime, 99 MB, whose window shows after 36 s.
