@@ -1,7 +1,7 @@
 import { api, ApiError } from '../api';
 import { keyring } from '../e2ee/keyring';
 import { actions, channelsOf, store } from '../store';
-import { adoptConversation, currentLookup, ensureChatKey, firstChatKey, keyRecipient, meId, reloadAll, syncNow, warnedIds } from './core';
+import { adoptConversation, currentLookup, ensureChatKey, firstChatKey, keyRecipient, meId, reloadAll, syncNow } from './core';
 
 export async function createProject(name: string, memberIds: number[]): Promise<number> {
   const state = store.get();
@@ -48,7 +48,7 @@ export function addProjectMembers(projectId: number, userIds: number[]): Promise
       channels.map(async (c) => ({
         conversationId: c.id,
         keyId: c.keyId ?? '',
-        wrappedKeys: await keyring.shareChatKey(c, keysOf, recipients, warnedIds()),
+        wrappedKeys: await keyring.shareChatKey(c, keysOf, recipients),
       })),
     );
     actions.upsertProject(await api.addProjectMembers(projectId, { userIds, channelKeys }));
@@ -68,7 +68,7 @@ export function removeProjectMember(projectId: number, userId: number): Promise<
     const staying = project.memberIds.filter((id) => !leavesWith(userId, id)).map(keyRecipient);
     const channels = channelsOf(state, projectId);
     const rotated = await Promise.all(
-      channels.map(async (c) => ({ conversationId: c.id, ...(await keyring.rotateChatKey(c, keysOf, staying, warnedIds())) })),
+      channels.map(async (c) => ({ conversationId: c.id, ...(await keyring.rotateChatKey(c, keysOf, staying)) })),
     );
     const channelKeys = rotated.map(({ conversationId, input }) => ({ conversationId, ...input }));
     actions.upsertProject(await api.removeProjectMember(projectId, userId, { channelKeys }));
@@ -85,7 +85,7 @@ export function addGroupMembers(conversationId: number, userIds: number[]): Prom
     const key = conversation.keyId
       ? {
           keyId: conversation.keyId,
-          wrappedKeys: await keyring.shareChatKey(conversation, currentLookup(), userIds.map(keyRecipient), warnedIds()),
+          wrappedKeys: await keyring.shareChatKey(conversation, currentLookup(), userIds.map(keyRecipient)),
         }
       : null;
     await adoptConversation(await api.addGroupMembers(conversationId, { userIds, key }));
@@ -100,7 +100,7 @@ export function removeGroupMember(conversationId: number, userId: number): Promi
     if (!conversation.members.some((m) => m.userId === userId)) return;
     const staying = conversation.members.filter((m) => !leavesWith(userId, m.userId)).map((m) => keyRecipient(m.userId));
     const rotated = conversation.keyId
-      ? await keyring.rotateChatKey(conversation, currentLookup(), staying, warnedIds())
+      ? await keyring.rotateChatKey(conversation, currentLookup(), staying)
       : null;
     await adoptConversation(
       await api.removeGroupMember(conversationId, userId, { key: rotated?.input ?? null }),

@@ -227,16 +227,20 @@ Safari only the first of D-079's rings sounds.
 
 ### D-018: Trust on first use, checked with security codes
 
-Status: Accepted 2026-11-01 in 10ba6d8.
+Status: Accepted 2026-11-01 in 10ba6d8, changed in #806.
 
 Each device remembers the keys it first saw for each person and warns when they change. Until the
-user checks them, the page refuses to wrap a new chat key for that person. Two people can compare a
-60-digit security code: matching codes mean nobody swapped keys between them. Until the check, the
-page also refuses to open a new chat key that person wrapped, so it never sends under a key the
-server could know. It shows their new messages as unreadable, and the service worker shows their
-pushes without text. A chat key stored before the change still opens messages, but seals only once
-its copy opens with checked keys (D-112). The pins outlast signing out, so a swap made while nobody
-was signed in still warns. They hold only fingerprints of other people's public keys.
+user checks them, the page refuses to wrap a new chat key for that person. The page and the agent
+decide this from the key itself: `Keyring.pinned` compares the public key they are about to wrap for,
+open a copy with or check a signature with, and a key that has no pin is refused too. The warning and
+the Verified mark change in the same step as the person's record, so they always describe the key in
+use. Two people can compare a 60-digit security code: matching codes mean nobody swapped keys between
+them. Until the check, the page also refuses to open a new chat key that person wrapped, so it never
+sends under a key the server could know. It shows their new messages as unreadable, and the service
+worker shows their pushes without text. A chat key stored before the change still opens messages, but
+seals only once its copy opens with checked keys (D-112). The pins outlast signing out, so a swap
+made while nobody was signed in still warns. They hold only fingerprints of other people's public
+keys.
 
 Cost: a device trusts the first keys it sees for a person without proof. After someone's keys change
 for a real reason, their new messages stay unreadable until the user checks the code. The page keeps

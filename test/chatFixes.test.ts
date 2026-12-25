@@ -222,7 +222,8 @@ describe('Removing people on the page, in client/src/chat/members.ts', () => {
     const withKeys = async (id: number, owner: number | null = null) => ({ ...person(id, owner), keys: (await createIdentity()).publicKeys });
     const users = [{ ...person(ME), keys: secrets.publicKeys }, await withKeys(BO), await withKeys(CARA), await withKeys(BOT, BO)];
     const memberIds = users.map((u) => u.id);
-    const { input, key } = await keyring.createChatKey({ id: CHAT }, users.map((u) => ({ id: u.id, name: u.displayName, keys: u.keys })), new Set());
+    await keyring.checkKeys(users);
+    const { input, key } = await keyring.createChatKey({ id: CHAT }, users.map((u) => ({ id: u.id, name: u.displayName, keys: u.keys })));
     await keyring.remember(CHAT, input.keyId, key);
     const chat = { ...chatWith(CHAT, memberIds, { keyId: input.keyId, myKey: { ...input.wrappedKeys[0], wrappedBy: ME } }), type: 'group', projectId: null };
     const project = { id: TEAM, name: 'Team', ownerId: ME, createdAt: 1, memberIds };

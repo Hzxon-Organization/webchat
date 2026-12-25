@@ -193,7 +193,7 @@ export async function verifyKeys(user: UserDTO) {
 
 export async function trustKeys(user: UserDTO) {
   await keyring.trust(user);
-  await checkKeys(Object.values(store.get().users));
+  await checkKeys();
   for (const message of await keyring.reopen(store.get().conversations, currentLookup())) actions.addMessage(message, false);
   if (!user.keys) return;
   const trust = { user: user.id, fingerprint: await keyFingerprint(user.keys), sentAt: Date.now() };

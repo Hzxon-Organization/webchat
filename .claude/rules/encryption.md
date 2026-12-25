@@ -43,6 +43,7 @@ docs/decisions.md that explains it.
 - The service worker needs chat keys and everyone's public keys in IndexedDB (D-017).
 - Never wrap a new chat key for a person whose keys changed until the user checks the security code (D-018).
 - Until checked, trust nothing signed or wrapped with the changed keys: do not open their new chat keys, show their messages unreadable (D-018).
+- Before a person's public key wraps a chat key, opens a copy or checks a signature, ask `Keyring.pinned` about that exact key. `keyWarnings` and `verified` are only for the screen: set them with the user records they judge, with no `await` between, and count the change after a user's check as an edit, or a late check-in answer brings the warning back (D-018, D-069).
 - Key pins stay on the device across sign-out and sign-in and hold only public key fingerprints (D-018).
 - A direct chat from before encryption takes its key from the first member who sends, a group or a channel from the first who clicks for it; the first key set wins (D-019, D-285).
 - The server refuses unencrypted messages; ones from the database show "Not encrypted:" and never alert (D-019).
