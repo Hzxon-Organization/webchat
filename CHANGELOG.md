@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.35.20](https://github.com/Hzxon-Organization/webchat/compare/v0.35.19...v0.35.20) (2026-12-25)
+
+
+### Features
+
+* **agent:** Name WebChat to Claude Code ([#772](https://github.com/Hzxon-Organization/webchat/issues/772)) ([c2b8df0](https://github.com/Hzxon-Organization/webchat/commit/c2b8df0d18247436774af45c20da2652b18acfde))
+* Let a bot look up one team's board ([#767](https://github.com/Hzxon-Organization/webchat/issues/767)) ([09b2496](https://github.com/Hzxon-Organization/webchat/commit/09b2496841253428f0f5555d9dc1f9201a290a2d))
+* View sent images full screen with zoom and download ([#771](https://github.com/Hzxon-Organization/webchat/issues/771)) ([e9d8db0](https://github.com/Hzxon-Organization/webchat/commit/e9d8db0e7d8796c286ffd7205adadb0ceac5f98e))
+
+
+### Bug Fixes
+
+* **chat:** Catch a start the server refuses ([#769](https://github.com/Hzxon-Organization/webchat/issues/769)) ([ea24b17](https://github.com/Hzxon-Organization/webchat/commit/ea24b17a88173907f158c90a16da1cc2a227a385))
+
 ## [0.35.19](https://github.com/Hzxon-Organization/webchat/compare/v0.35.18...v0.35.19) (2026-12-25)
 
 
