@@ -146,6 +146,7 @@ work here" in AGENTS.md says how a pull request adds its row (D-237).
 | K-148: Sign-in and pairing limits count an IPv6 client by its /64, not by each of its addresses. A name also takes at most 50 failed sign-ins in 15 minutes, from all networks together. A browser that signed in to the account before has 50 of its own, so strangers on other networks cannot lock a person out there (D-306) | #797 |
 | K-149: `checks` runs every test that loads the agent's code a second time on Electron as Node, the Node a packaged desktop app gives its agent (D-224) | #568 |
 | K-150: In a browser the page's audio context rests between sounds too. The first click still unlocks it, and a click starts it again after a call or another app broke it (D-226) | #782 |
+| K-151: On Windows the desktop app opens no console window and ships no second Node: its agent runs on the app's own Electron and hides every program it starts. The installer is 113 MB, not 141 MB, and an installed app updates in place (D-342) | #834 |
 | K-152: A packaged desktop app ignores the switches of Chromium and Node that open a debugging port or pipe, and the desktop job starts the app it built with each one (D-317) | #807 |
 | K-154: The Linux desktop app starts without `libfuse2`. It packs with zstd on AppImage's static runtime, so its download is 116 MB, not 124 MB, and its window shows in half the time (D-327) | #819 |
 | K-155: A page that refuses the unload clears the desktop app's `quitting` flag, so a window closed after a quit that a sending message held back only hides (D-234) | #569 |

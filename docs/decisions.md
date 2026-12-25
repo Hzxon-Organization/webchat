@@ -3321,8 +3321,8 @@ report's whole sentence, long ones too. Instead of: a larger limit, which only m
 Status: Accepted 2026-12-11 in #568 (R-109). It changes D-168 and D-173.
 
 A packaged app ships its agent as one script, `webchat-agent.mjs`, and runs it on its own Electron
-with `ELECTRON_RUN_AS_NODE`, on macOS the helper; the 146 MB program with Node inside is gone,
-except on Windows (K-151). The agent starts once the page has loaded, on the PATH of its last start,
+with `ELECTRON_RUN_AS_NODE`, on macOS the helper; the 146 MB program with Node inside is gone, on
+Windows since #834 (D-342). The agent starts once the page has loaded, on the PATH of its last start,
 and the channel's first tries come every 25 ms. The update library loads at the first check, and
 Chromium keeps only English. On macOS the install line downloads the app as `.tar.xz`. An agent
 looks for its harnesses every ten minutes, or when Settings, a pairing or a teammate asks. Why:
@@ -4483,3 +4483,17 @@ one run of the app, not to the person's own setup.
 Cost: a folder counts by its name, `.mount_…` or `appimage_extracted_…`. `test/packaged.test.ts`
 fails in the desktop job if a new runtime names it otherwise.
 Instead of: `APPDIR` alone, which names this start's folder but not an earlier one's.
+
+### D-342: The Windows app runs its agent on Electron and hides what the agent starts
+
+Status: Accepted 2026-12-26 in #834. Fixes K-151. It changes D-224.
+
+On Windows too the app runs `webchat-agent.mjs` on its own Electron and ships no second Node. The
+agent's `desktop` command sets `windowsHide` on each program it starts, through Node's channel
+`child_process.spawn`. Why: `webchat-agent.exe` was a console program, so its window stood open while
+it ran. Electron hides only a child whose streams are all pipes, such as git, so a harness, which
+inherits stderr, would open one. On GitHub's Windows runner the installer went from 141 MB to 113 MB.
+Cost: Node documents the channel, not that a listener may change the options, so
+`test/packaged.test.ts` looks for windows in the desktop job. A program that a harness starts
+detached, or in a window of its own, still opens one, as before.
+Instead of: `windowsHide` in each call, which a new call would forget.

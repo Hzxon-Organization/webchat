@@ -34,6 +34,7 @@ docs/decisions.md that explains it.
 - The agent asks a server only through `send` in `agent/api.ts`, never `fetch`, and takes `node:http` from `http` there, never by `import`: either loads Node's fetch library, which holds megabytes of its memory (D-232).
 - `startAgent` in `agent/start.ts` is the whole agent, callable without the login service: the desktop app runs it as the script's `desktop` command, a child process on the app's own Electron as Node (D-166, D-168, D-224).
 - The desktop app hands its agent a pairing code in `WEBCHAT_PAIRING`, never in the arguments, and `desktop` deletes it before any harness starts (D-168).
+- `desktop` sets `windowsHide` on every program the agent starts, so a single call sets none (D-342).
 - `desktop` also deletes `ELECTRON_RUN_AS_NODE` before any harness starts: an Electron app a harness started would run as Node (D-224).
 - The agent's code also runs on Electron's Node, which is 24 while `engines` says 26, with BoringSSL for OpenSSL. So CI's `build` job runs every test file that imports `agent/` there too: a test that starts `process.execPath` with an environment of its own passes `ELECTRON_RUN_AS_NODE` on, or the child opens as an app (D-224, K-149).
 - `desktop` starts on the PATH of its last start, kept in `<home>/path`, and takes the login shell's once it answers. Never make its start wait for the shell again: that took 2 seconds (D-224).

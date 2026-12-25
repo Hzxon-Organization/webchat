@@ -119,28 +119,6 @@ Done when: cloning works from the window, signed, and the rules files name the n
 
 ## Known issues
 
-### K-151: On Windows the desktop app's agent is still a program with Node inside
-
-Status: Idea. Not yet confirmed: it needs a Windows machine. Found on 2026-12-11 from Node's and
-libuv's documentation, while the agent moved onto Electron's Node elsewhere (#568, D-224).
-
-Why: on macOS and Linux the app runs its agent on its own Electron as Node. On Windows that agent
-would have no console, so Windows would open a console window for each program it starts, such as
-git and the harnesses. So the Windows app still ships `webchat-agent.exe`, and its download did not
-shrink. The app also starts that program without `windowsHide`, so it may show a console window of
-its own today.
-
-Measured on GitHub's Windows runner on 2026-12-11 (#568): the agent's program is 101 MB of the
-app's 427 MB. Packed whole by 7-Zip at its highest level the app is 117 MB, and 93 MB without that
-program, where the installer is 141 MB. The installer packs each file alone, so that an update
-downloads only the files that changed (`differentialPackage`). Half of 0.35.4's installer is 75 MB,
-so Electron alone stays over half on Windows.
-
-Scope: on a Windows machine, see which windows the app's agent and the programs it starts open.
-Start the agent hidden. Then move it onto Electron, with every program it starts hidden too.
-
-Done when the Windows app ships no second Node and opens no console window.
-
 ### K-153: An empty `claude.json` stops the agent at every start
 
 Status: Idea. Found on 2026-12-11 while measuring the desktop app (#568): a test agent that was
@@ -460,6 +438,21 @@ says how all of them stand.
 Done when a test shows that Land takes out a pull request whose 58th of 60 checks failed and waits
 for one whose 58th still runs, and the details say how many checks they leave out.
 
+### K-307: On Windows the agent finds no harness that is an `.exe`
+
+Status: Idea. Seen on GitHub's Windows runner on 2026-12-26, in #834.
+
+Why: `onPath` in `agent/claude.ts` looks for a file named exactly `codex`, and Windows programs are
+named `codex.exe`. With only a `codex.exe` on the PATH, the agent reports that it has no Codex. With
+an empty file `codex` beside it, it finds Codex and starts the `.exe`. The four harnesses go through
+the same function.
+
+Scope: `onPath`, with the extensions Windows starts without a shell. A `.cmd`, as npm installs one,
+needs a shell and is a question of its own.
+
+Done when the agent finds and starts a harness that is only an `.exe` on the PATH, which the desktop
+job's Windows test can show without its empty `codex` file.
+
 ## Open questions
 
 ### Q-2: One community per deployment?
@@ -546,8 +539,8 @@ gives up its page, and the app then holds 91 to 96 MB.
 
 Half of the memory is out of reach for any shell that shows the page in a web view: the web view
 with this page holds 90 MB or more, the agent's Node 21 MB, and half of the old app is 78 to 90 MB.
-On Linux and Windows the downloads are 116 MB (D-327) and 141 MB, where half is 87 MB and 75 MB;
-K-151 holds what could still come off on Windows.
+On Linux and Windows the downloads are 116 MB (D-327) and 113 MB (D-342), where half is 87 MB and
+75 MB.
 
 Done when the owner picks one, and a new R-item follows if the shell changes.
 
