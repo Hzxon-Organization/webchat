@@ -21,6 +21,11 @@ test('the service’s PATH ends with the installers’ folder, once', () => {
   assert.equal(servicePath('/home/ann/.local/bin:/usr/bin::', '/home/ann'), '/home/ann/.local/bin:/usr/bin');
 });
 
+test('a saved PATH holds no folder of an AppImage, and keeps every other in its order (K-291)', () => {
+  assert.equal(servicePath('/home/ann/bin:/tmp/.mount_WebChaL11i9p:/tmp/.mount_WebChaL11i9p/usr/sbin:/usr/bin:/var/tmp/appimage_extracted_0c1d/usr/bin:/bin', '/home/ann'), '/home/ann/bin:/usr/bin:/bin:/home/ann/.local/bin');
+  assert.equal(servicePath('/home/ann/.mounts:/home/ann/my.mount_x:/opt/appimage', '/home/ann'), '/home/ann/.mounts:/home/ann/my.mount_x:/opt/appimage:/home/ann/.local/bin');
+});
+
 test('the desktop app’s agent starts on the PATH of its last start, and takes the login shell’s once it answers (D-224)', { skip: process.platform === 'win32' }, async () => {
   const home = await fs.mkdtemp(path.join(os.tmpdir(), 'webchat-path-'));
   const kept = path.join(home, 'path');
@@ -39,9 +44,28 @@ test('the desktop app’s agent starts on the PATH of its last start, and takes 
     const started = Date.now();
     await quickPath(home);
     assert.ok(Date.now() - started < 300, `it waited ${Date.now() - started} ms for the shell`);
-    assert.equal(process.env.PATH, '/kept/bin');
+    assert.equal(process.env.PATH, servicePath('/kept/bin', os.homedir()));
     await waitFor('the shell’s PATH is kept for the next start', async () => (await fs.readFile(kept, 'utf8')) === fromShell);
     assert.equal(process.env.PATH, fromShell, 'the shell’s PATH replaces the kept one');
+  } finally {
+    Object.assign(process.env, before);
+    await fs.rm(home, { recursive: true, force: true });
+  }
+});
+
+test('the desktop app’s agent drops an AppImage’s folder from the PATH of its last start before the login shell sees it (K-291)', { skip: process.platform === 'win32' }, async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'k291-'));
+  const kept = path.join(home, 'path');
+  const shell = path.join(home, 'shell');
+  await fs.writeFile(shell, '#!/bin/sh\nprintf "__webchat_path__$PATH:/from/shell__webchat_path__"\n', { mode: 0o755 });
+  await fs.writeFile(kept, '/home/ann/bin:/tmp/.mount_WebChaL11i9p:/tmp/.mount_WebChaL11i9p/usr/sbin:/usr/bin:/bin');
+  const before = { PATH: process.env.PATH, SHELL: process.env.SHELL };
+  try {
+    process.env.SHELL = shell;
+    await quickPath(home);
+    assert.equal(process.env.PATH, servicePath('/home/ann/bin:/usr/bin:/bin', os.homedir()));
+    const next = `${process.env.PATH}:/from/shell`;
+    await waitFor('the shell’s PATH is kept for the next start', async () => (await fs.readFile(kept, 'utf8')) === next);
   } finally {
     Object.assign(process.env, before);
     await fs.rm(home, { recursive: true, force: true });
