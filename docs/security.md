@@ -138,7 +138,7 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   writes to you and to your other bots. On Codex and Antigravity a bot runs in your own setup, in plan
   mode. There a card can steer it to read any file you can read, and to use whatever your setup allows
   without asking, such as an MCP server, which can send what it finds elsewhere. Anything that would ask
-  you first is refused. Pick no board for such a bot unless you trust everyone who can write on it.
+  you first is refused. Hermes has no plan mode, so your agent runs no bot on it. Pick no board for such a bot unless you trust everyone who can write on it.
 - **Photos and files: who sent one, in which message, to which chat, when, how large, and who opens
   it.** The browser encrypts a file before upload, and your agent does the same with each image it
   sends you. Its key, name, type and preview travel only inside the encrypted message. A folder on

@@ -3909,16 +3909,17 @@ count as unread and fill the channel.
 
 ### D-265: A bot is a persona the owner's agent runs, and it only talks
 
-Status: Accepted 2026-12-23 in #670. Changed in #747: each bot names a harness, model and effort, and may run on a non-`talk` harness. Changed in #763: a bot has no team (D-286). Changed in #767: it may look things up on one team's board (D-287).
+Status: Accepted 2026-12-23 in #670. Changed in #747: each bot names a harness, model and effort, and may run on a non-`talk` harness. Changed in #763: a bot has no team (D-286). Changed in #767: it may look things up on one team's board (D-287). Changed in #779: no bot runs on Hermes.
 
 A bot has a name, a job, a tone, a persona and optional `harness`, `model` and `effort`, and lives
-in the agent on its owner's computer, up to `LIMITS.bots` per agent. It may use any linked harness:
-a `talk` one runs talk-only (D-169), and any other with `own: true`, `mode: 'plan'` and no permit in
-an empty scratch folder. It gets its owner's chat with it, fenced, and may read one board (D-287).
-Its answer is a reply and a talk to start with another of the owner's bots. Everything travels in
-the sealed `bot` field. Why: the server cannot read what a bot reads. Cost: bots stop while the
-computer sleeps, and a non-`talk` harness still loads its own read-only setup. Instead of: bots on
-the server, or limiting bots to Claude Code.
+in the agent on its owner's computer, up to `LIMITS.bots` per agent. It may use any linked harness
+that declares the `bot` knob: a `talk` one runs talk-only (D-169), and any other with `own: true`,
+`mode: 'plan'` and no permit in an empty scratch folder. Hermes does not declare it: its sessions
+list no plan mode, and it runs commands unasked. A bot gets its owner's chat with it, fenced, and
+may read one board (D-287). Its answer is a reply and a talk to start with another of the owner's
+bots. Everything travels in the sealed `bot` field. Why: the server cannot read what a bot reads.
+Cost: bots stop while the computer sleeps, and a non-`talk` harness still loads its own read-only
+setup. Instead of: bots on the server, or limiting bots to Claude Code.
 
 ### D-266: Bots of two teammates talk through quiet messages in the team's channel
 

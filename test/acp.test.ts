@@ -228,6 +228,7 @@ function entryProblem(agent: AcpAgent, others: AcpAgent[] = []) {
   if (!/^\d+(\.\d+)*$/.test(agent.min)) return 'its minimum version is no version';
   if (!/^\d{4}-\d\d-\d\d: \S/.test(agent.checked)) return 'it has no dated check';
   if (agent.listing && !/^\d{4}-\d\d-\d\d: \S/.test(agent.listing.checked)) return 'its listing has no dated check';
+  if (agent.bot !== undefined && !/^\d{4}-\d\d-\d\d: \S/.test(agent.bot)) return 'its bots have no dated check';
   const { isolation } = agent;
   if (!isolation) return HARNESS_WARNING[agent.name] ? undefined : 'it has no isolation and no warning for the owner';
   if (!isolation.args?.length && !Object.keys(isolation.env ?? {}).length) return 'it has no flag or variable that skips the owner\'s settings and MCP servers';
@@ -933,6 +934,7 @@ describe('the ACP adapter', () => {
       [{ min: 'latest' }, /minimum version/],
       [{ checked: '' }, /dated check/],
       [{ listing: { args: [], env: {}, checked: 'checked' } }, /listing has no dated check/],
+      [{ bot: 'checked' }, /bots have no dated check/],
     ];
     for (const [change, why] of bad) assert.match(entryProblem({ ...FAKE, ...change })!, why);
     assert.match(entryProblem(FAKE, [FAKE])!, /taken/);
