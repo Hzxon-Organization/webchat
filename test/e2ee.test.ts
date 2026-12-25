@@ -43,6 +43,7 @@ import {
   type MessageContent,
   type MessageMeta,
 } from '../shared/e2ee.ts';
+import { oldKeyCopy } from './oldKeyCopy.ts';
 import { fileTypeOf, LIMITS, previewOf, type PullCardDTO, type RunDTO } from '../shared/types.ts';
 
 const FAST = 1000;
@@ -132,21 +133,7 @@ describe('end-to-end encryption', () => {
   test('a chat key wrapped before wraps named their chat still opens', async () => {
     const raw = newChatKeyBytes();
     const keyId = newKeyId();
-    const shared = await crypto.subtle.deriveBits(
-      { name: 'ECDH', public: await crypto.subtle.importKey('raw', fromBase64Url(bob.identity.publicKeys.dh), { name: 'ECDH', namedCurve: 'P-256' }, false, []) },
-      alice.identity.dhPrivate,
-      256,
-    );
-    const pair = await crypto.subtle.deriveKey(
-      { name: 'HKDF', hash: 'SHA-256', salt: fromBase64Url(keyId), info: new TextEncoder().encode(`webchat/chat-key/v1|from:${alice.id}|to:${bob.id}`) },
-      await crypto.subtle.importKey('raw', shared, 'HKDF', false, ['deriveKey']),
-      { name: 'AES-GCM', length: 256 },
-      false,
-      ['encrypt'],
-    );
-    const iv = crypto.getRandomValues(new Uint8Array(12));
-    const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(keyId) }, pair, raw);
-    const old = { iv: toBase64Url(iv), data: toBase64Url(data) };
+    const old = await oldKeyCopy(raw, alice, { id: bob.id, dh: bob.identity.publicKeys.dh }, keyId);
     assert.deepEqual(await openChatKeyBytes(old, bob, { id: alice.id, dh: alice.identity.publicKeys.dh }, keyId, 7), { raw, namesChat: false });
   });
 

@@ -83,7 +83,7 @@ describe('deploy/setup.sh on a server, with stand-ins for what needs root', { sk
     await setUp();
     assert.equal(await served(), before, 'every push subscription depends on this key');
     assert.deepEqual(await stored(), [], 'the private key is still in the database');
-    assert.equal(await settings(), `HOST=127.0.0.1\nINVITE_CODE=ours\nVAPID_PUBLIC_KEY=${publicKey}\nVAPID_PRIVATE_KEY=${privateKey}\n`);
+    assert.equal((await settings()).replace(/^BARK_TOKEN_SECRET=.*\n\n/m, ''), `HOST=127.0.0.1\nINVITE_CODE=ours\nVAPID_PUBLIC_KEY=${publicKey}\nVAPID_PRIVATE_KEY=${privateKey}\n`);
     assert.equal((await fs.stat(path.join(root, 'etc/webchat.env'))).mode & 0o777, 0o600);
   });
 
@@ -93,6 +93,24 @@ describe('deploy/setup.sh on a server, with stand-ins for what needs root', { sk
     assert.deepEqual([await served(), await settings()], before);
   });
 
+  test('encrypts the tokens of Bark phones under a secret that it makes once and never prints (K-191)', { timeout: 60_000 }, async () => {
+    const phone = 'ab'.repeat(32);
+    await fs.writeFile(path.join(root, 'etc/webchat.env'), (await settings()).replace(/^BARK_TOKEN_SECRET=.*\n/m, ''));
+    const [erin] = await sql.query<{ id: number }>("INSERT INTO webchat.users (username, display_name, password_hash, created_at) VALUES ('erin', 'Erin', '', 0) RETURNING id");
+    await sql.query("INSERT INTO webchat.bark_devices (device_key, user_id, device_token, created_at, seen_at) VALUES ('key', $1, $2, 0, 0)", [erin!.id, phone]);
+    const tokens = async () => (await sql.query<{ device_token: string }>('SELECT device_token FROM webchat.bark_devices')).map((row) => row.device_token);
+
+    const { stdout, stderr } = await setUp();
+    const [token] = await tokens();
+    assert.notEqual(token, phone, 'the token is still in the database');
+    const [, secret] = /^BARK_TOKEN_SECRET=([0-9a-f]{64})$/m.exec(await settings())!;
+    assert.ok(!(stdout + stderr + (await fs.readFile(path.join(root, 'log'), 'utf8'))).includes(secret!));
+
+    const before = await settings();
+    await setUp();
+    assert.deepEqual([await settings(), await tokens()], [before, [token]]);
+  });
+
   test('gives a new server push keys that its database does not hold (K-140)', { timeout: 60_000 }, async () => {
     await fs.rm(path.join(root, 'etc/webchat.env'));
     await sql.query('DROP SCHEMA webchat CASCADE');
@@ -100,5 +118,6 @@ describe('deploy/setup.sh on a server, with stand-ins for what needs root', { sk
     const publicKey = await served();
     assert.deepEqual(await stored(), [], 'the private key is still in the database');
     assert.match(await settings(), new RegExp(`^VAPID_PUBLIC_KEY=${publicKey}\\nVAPID_PRIVATE_KEY=[\\w-]{43}$`, 'm'));
+    assert.match(await settings(), /^BARK_TOKEN_SECRET=[0-9a-f]{64}$/m);
   });
 });

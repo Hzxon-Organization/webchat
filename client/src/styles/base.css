@@ -32,6 +32,13 @@
   --quote-hover: rgb(38 37 30 / 0.09);
   --scrollbar: rgb(38 37 30 / 0.22);
   --scrollbar-hover: rgb(38 37 30 / 0.4);
+  --syn-comment: #6b6a62;
+  --syn-keyword: #7c2d8a;
+  --syn-string: #1d6f3b;
+  --syn-number: #a8410c;
+  --syn-title: #1e4fa8;
+  --syn-builtin: #0f656e;
+  --syn-tag: #a62626;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --radius: 6px;
   --radius-lg: 12px;
@@ -74,6 +81,13 @@
   --quote-hover: rgb(255 255 255 / 0.1);
   --scrollbar: rgb(255 255 255 / 0.2);
   --scrollbar-hover: rgb(255 255 255 / 0.35);
+  --syn-comment: #8e8c82;
+  --syn-keyword: #d494e8;
+  --syn-string: #78c98a;
+  --syn-number: #f09a58;
+  --syn-title: #7cb2f8;
+  --syn-builtin: #63c5ce;
+  --syn-tag: #f28585;
   color-scheme: dark;
 }
 

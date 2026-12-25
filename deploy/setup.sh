@@ -135,6 +135,11 @@ FILES_DIR=$app/files
 VAPID_SUBJECT=https://$host
 EOF
 fi
+# The server encrypts the tokens of Bark phones under this, so a dump alone cannot alert them (D-309).
+if ! grep -q '^BARK_TOKEN_SECRET=.' /etc/webchat.env; then
+  secret=$(openssl rand -hex 32)
+  printf '\nBARK_TOKEN_SECRET=%s\n' "$secret" >>/etc/webchat.env
+fi
 
 rm -f $app/failed
 /usr/local/sbin/webchat-deploy

@@ -19,18 +19,24 @@ export interface PostgresOptions {
   caCert?: string;
 }
 
+// The values of `ssl` that check no certificate in node-postgres, as the sslmode each one stands for.
+const UNCHECKED: Record<string, string> = { 0: 'disable', 'no-verify': 'require' };
+
 export function connectPostgres({ connectionString, caCert }: PostgresOptions): Sql & { pool: pg.Pool } {
   const url = new URL(connectionString);
-  // The URL API keeps the brackets around an IPv6 address.
-  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-  const sslmode = url.searchParams.get('sslmode') ?? '';
-  const plain = loopback ? !['require', 'verify-ca', 'verify-full'].includes(sslmode) : sslmode === 'disable';
-  const verified = !plain && (sslmode.startsWith('verify-') || Boolean(caCert));
-  if (!loopback && !verified) {
-    console.warn(`The connection to Postgres at ${url.host} is not verified, so someone in between could read and change the data. Set sslmode=verify-full in DATABASE_URL to check its certificate, and DATABASE_CA_CERT when no public CA signed it.`);
-  }
-  // node-postgres reads sslmode from the URL and would override the ssl object below.
+  const ssl = url.searchParams.get('ssl');
+  const sslmode = url.searchParams.get('sslmode') || (ssl ? UNCHECKED[ssl] ?? 'verify-full' : '');
+  // node-postgres reads both from the URL and would override the ssl object below.
   url.searchParams.delete('sslmode');
+  url.searchParams.delete('ssl');
+  // node-postgres connects to a `host` in the query instead of the one before it.
+  const { host } = new pg.Client({ connectionString: url.toString() });
+  const local = host.startsWith('/') || ['localhost', '127.0.0.1', '::1'].includes(host);
+  const plain = local ? !['require', 'verify-ca', 'verify-full'].includes(sslmode) : sslmode === 'disable';
+  const verified = !plain && (sslmode.startsWith('verify-') || Boolean(caCert));
+  if (!local && !verified) {
+    console.warn('The connection to Postgres is not verified, so someone in between could read and change the data. Set sslmode=verify-full in DATABASE_URL to check its certificate, and DATABASE_CA_CERT when no public CA signed it.');
+  }
   const pool = new pg.Pool({
     connectionString: url.toString(),
     // Node checks the certificate against the public CAs when `ca` is undefined.

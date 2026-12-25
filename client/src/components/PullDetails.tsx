@@ -1,15 +1,21 @@
-import { useEffect, useState } from 'react';
-import type { MergeMethod, PullCheckDTO, PullDetailsDTO } from '../../../shared/types';
-import { api } from '../api';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import type { MergeMethod, PullCheckDTO, PullDetailsDTO, ReviewEvent } from '../../../shared/types';
+import { api, ApiError } from '../api';
 import { refreshGithub } from '../github';
-import { Select } from '../ui/Select';
+import { useAppState, type PullRef } from '../store';
 import { Dialog } from '../ui/Dialog';
+import { RadioList, RadioListItem } from '../ui/RadioList';
+import { Select } from '../ui/Select';
 import { StatusDot } from '../ui/StatusDot';
+import { TextArea } from '../ui/TextArea';
+import { confirmAction } from './ConfirmHost';
 import { formatAgo } from './format';
-import { Markdown } from './Markdown';
+import { Markdown, PAGE_ROOM } from './Markdown';
 import { PullTags, RUN_TAGS, Tag } from './PullTags';
-import type { PullRef } from '../store';
+import type { Room } from './RichText';
 import styles from './PullDetails.module.css';
+
+const TEXT_LENGTH = 10_000;
 
 const CHECK_DOTS: Record<PullCheckDTO['state'], [Parameters<typeof StatusDot>[0]['variant'], string]> = {
   success: ['success', 'Passed'],
@@ -25,10 +31,29 @@ const VERDICTS: Record<PullDetailsDTO['reviews'][number]['state'], string> = {
   dismissed: 'review dismissed',
 };
 
+const githubLink = (label: string, href: string | null) =>
+  href && (
+    <a href={href} target="_blank" rel="noopener noreferrer">
+      {label}
+    </a>
+  );
+
+export function PullText({ text, url, room }: { text: string; url: string; room: Room }) {
+  return (
+    <>
+      <Markdown text={text.slice(0, TEXT_LENGTH)} room={room} />
+      {text.length > TEXT_LENGTH && <p className={styles.muted}>The rest is on {githubLink('GitHub', url)}.</p>}
+    </>
+  );
+}
+
 export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: () => void; peek?: () => void }) {
+  const viewer = useAppState((s) => s.github?.account?.login ?? null);
   const [details, setDetails] = useState<PullDetailsDTO | null>(null);
   const [error, setError] = useState('');
   const [loads, setLoads] = useState(0);
+  const [reviewing, setReviewing] = useState(false);
+  const [reviewBody, setReviewBody] = useState('');
   useEffect(() => {
     let live = true;
     setError('');
@@ -46,14 +71,27 @@ export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: (
     return () => clearTimeout(timer);
   }, [details]);
 
-  const githubLink = (label: string, href: string | null) =>
-    href && (
-      <a href={href} target="_blank" rel="noopener noreferrer">
-        {label}
-      </a>
-    );
+  const texts = [details?.body, ...(details?.comments.list ?? []).map((comment) => comment.body)].join('\0');
+  const room = useMemo(() => ({ left: PAGE_ROOM }), [texts]);
+  const ownPull = Boolean(viewer && details?.author && viewer.toLowerCase() === details.author.toLowerCase());
+
+  async function handleClose() {
+    if (
+      reviewing &&
+      reviewBody.trim() &&
+      !(await confirmAction({
+        title: 'Discard this review?',
+        body: 'Your review comment has not been sent.',
+        confirmLabel: 'Discard',
+      }))
+    ) {
+      return;
+    }
+    onClose();
+  }
+
   return (
-    <Dialog title={details ? `${details.title} #${details.number}` : `${pull.repo}#${pull.number}`} onClose={onClose} width={760} maxHeight="min(860px, 90dvh)" phoneFullscreen>
+    <Dialog title={details ? `${details.title} #${details.number}` : `${pull.repo}#${pull.number}`} onClose={() => void handleClose()} width={760} maxHeight="min(860px, 90dvh)" phoneFullscreen>
       {error && <p className={styles.muted}>{error}</p>}
       {!details && !error && <p className={styles.muted}>Loading…</p>}
       {details && (
@@ -67,6 +105,16 @@ export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: (
             <span className={styles.added}>+{details.additions}</span> <span className={styles.deleted}>−{details.deletions}</span>
           </p>
           <div className={styles.actions}>
+            {details.state === 'open' && (
+              <button
+                type="button"
+                className="btn btn-secondary sm"
+                aria-expanded={reviewing}
+                onClick={() => setReviewing((open) => !open)}
+              >
+                Review
+              </button>
+            )}
             {peek && (
               <button type="button" className="btn btn-secondary sm" onClick={peek}>
                 Open the card
@@ -74,6 +122,26 @@ export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: (
             )}
             {githubLink('Open on GitHub', details.url)}
           </div>
+
+          {details.state === 'open' && reviewing && (
+            <ReviewBox
+              details={details}
+              own={ownPull}
+              body={reviewBody}
+              onBodyChange={setReviewBody}
+              onCancel={() => {
+                setReviewing(false);
+                setReviewBody('');
+              }}
+              onReload={() => setLoads((n) => n + 1)}
+              onDone={() => {
+                setReviewing(false);
+                setReviewBody('');
+                setLoads((n) => n + 1);
+                void refreshGithub(true);
+              }}
+            />
+          )}
 
           {details.state === 'open' && (
             <MergeBox
@@ -87,7 +155,7 @@ export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: (
 
           <section className={styles.section}>
             <h3>Description</h3>
-            {details.body.trim() ? <Markdown text={details.body} /> : <p className={styles.muted}>No description.</p>}
+            {details.body.trim() ? <PullText text={details.body} url={details.url} room={room} /> : <p className={styles.muted}>No description.</p>}
           </section>
 
           <section className={styles.section}>
@@ -142,7 +210,7 @@ export function PullDetails({ pull, onClose, peek }: { pull: PullRef; onClose: (
                   <p className={styles.muted}>
                     <strong>{comment.author ?? 'Someone'}</strong> · {githubLink(formatAgo(comment.at), comment.url)}
                   </p>
-                  <Markdown text={comment.body} />
+                  <PullText text={comment.body} url={comment.url} room={room} />
                 </article>
               ))
             )}
@@ -267,5 +335,97 @@ function MergeBox({ details, onDone }: { details: PullDetailsDTO; onDone: () => 
       )}
       {error && <p className={styles.error}>{error}</p>}
     </section>
+  );
+}
+
+export function ReviewBox({
+  details,
+  own,
+  body,
+  onBodyChange,
+  onCancel,
+  onReload,
+  onDone,
+}: {
+  details: PullDetailsDTO;
+  own: boolean;
+  body: string;
+  onBodyChange: (value: string) => void;
+  onCancel: () => void;
+  onReload: () => void;
+  onDone: () => void;
+}) {
+  const [event, setEvent] = useState<ReviewEvent>(own ? 'comment' : 'approve');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [stale, setStale] = useState(false);
+
+  useEffect(() => {
+    if (own && event !== 'comment') setEvent('comment');
+  }, [own, event]);
+
+  useEffect(() => {
+    setStale(false);
+    setError('');
+  }, [details.head]);
+
+  const needsText = event !== 'approve';
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (busy || (needsText && !body.trim())) return;
+    setBusy(true);
+    setError('');
+    setStale(false);
+    try {
+      await api.reviewPull(details.repo, details.number, { event, body, head: details.head });
+      onDone();
+    } catch (err) {
+      setError((err as Error).message);
+      setStale(err instanceof ApiError && err.code === 'head_moved');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className={`${styles.section} ${styles.merge}`} onSubmit={(e) => void submit(e)}>
+      {own ? (
+        <p className={styles.muted}>You can only comment on your own pull request.</p>
+      ) : (
+        <RadioList label="Review" value={event} disabled={busy} onChange={(v) => setEvent(v as ReviewEvent)}>
+          <RadioListItem value="approve" label="Approve" />
+          <RadioListItem value="comment" label="Comment" />
+          <RadioListItem value="request_changes" label="Request changes" />
+        </RadioList>
+      )}
+      <TextArea
+        label={needsText ? 'Comment' : 'Comment (optional)'}
+        value={body}
+        onChange={onBodyChange}
+        disabled={busy}
+        rows={3}
+        placeholder={needsText ? 'Leave a comment…' : 'Optional comment…'}
+        data-autofocus
+      />
+      <div className={styles.actions}>
+        <button type="submit" className="btn btn-primary sm" disabled={busy || (needsText && !body.trim())}>
+          {busy ? 'Sending…' : own ? 'Comment' : 'Submit review'}
+        </button>
+        <button type="button" className="btn btn-secondary sm" disabled={busy} onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+      {error && (
+        <div className={styles.actions}>
+          <p className={styles.error}>{error}</p>
+          {stale && (
+            <button type="button" className="btn btn-secondary sm" disabled={busy} onClick={onReload}>
+              Load again
+            </button>
+          )}
+        </div>
+      )}
+    </form>
   );
 }
