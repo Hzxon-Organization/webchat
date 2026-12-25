@@ -2,6 +2,7 @@
 paths:
   - "desktop/**"
   - "test/desktop.test.ts"
+  - "test/packaged.test.ts"
   - "client/src/attention.ts"
   - "test/attention.test.ts"
 ---
