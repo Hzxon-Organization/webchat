@@ -659,30 +659,6 @@ link and `doc_locks` have the same shape and were not tried.
 Done when a test shows that none of them writes a row for a deleted account, and that GitHub is
 asked to revoke the refused sign-in's grant.
 
-### K-197: Removing an agent fails while a message of its own is on the way
-
-Status: Idea. Found on 2026-12-25 while fixing K-179 (#757), and reproduced on main at d77a1332 and on
-that branch, on Postgres 18 with the send held before its insert.
-
-Why: `removeAgent` in `server/db/accounts.ts` locks the agent's row `FOR UPDATE`, then its chats. A
-send locks the chat, then its foreign key check needs the agent's row. Each waits for the other,
-until Postgres ends one after a second:
-
-```
-its owner removes it -> 40P01 deadlock detected 1155 ms
-the agent sends -> stored 1158 ms
-```
-
-The owner gets an error and the agent stays, or the agent's message fails. An agent sends most while
-it works.
-
-Scope: that one lock. With `FOR NO KEY UPDATE`, which `removeAccount` takes, both succeeded within
-0.3 seconds. PGlite runs one transaction at a time, so in CI the test needs
-`WEBCHAT_TEST_DATABASE_URL`, as "message ids on Postgres" in `test/serverFixes.test.ts` does.
-
-Done when a test on Postgres removes an agent while its message is on the way, and both succeed or
-the message is refused.
-
 ### K-198: The page from the device was tried only in Chromium
 
 Status: Idea. Found on 2026-12-25 while building D-273 (#719).

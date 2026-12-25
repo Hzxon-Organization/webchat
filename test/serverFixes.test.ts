@@ -324,20 +324,25 @@ describe('an account deleted while a request that names it runs (K-142, K-179)',
     assert.equal((await approve(await newPairing(), late)).status, 401);
   });
 
-  async function deleteDuring(t: TestContext, pauseBefore: 'start' | 'commit', { cookie }: { cookie: string }, request: () => Promise<{ status: number }>) {
+  async function deleteDuring(t: TestContext, pauseBefore: 'start' | 'insert' | 'commit', { cookie }: { cookie: string }, request: () => Promise<{ status: number }>, path = '/auth/account') {
     const { transaction } = app.sql;
     const held = gate();
     t.mock.method(app.sql, 'transaction', (async (work) => {
       if (pauseBefore === 'start') await held.wait();
       return transaction(async (tx) => {
-        const result = await work(tx);
+        const result = await work({
+          async query(text, params) {
+            if (pauseBefore === 'insert' && text.includes('INSERT INTO')) await held.wait();
+            return tx.query(text, params);
+          },
+        });
         if (pauseBefore === 'commit') await held.wait();
         return result;
       });
     }) as Sql['transaction'], { times: 1 });
     const answer = request();
     await held.reached;
-    const deletion = call('DELETE', '/auth/account', cookie);
+    const deletion = call('DELETE', path, cookie);
     await (pauseBefore === 'start' ? deletion : Promise.race([deletion, sleep(300)]));
     held.open();
     return [(await answer).status, (await deletion).status];
@@ -414,6 +419,21 @@ describe('an account deleted while a request that names it runs (K-142, K-179)',
       refused: 303,
     },
   ];
+
+  test('an agent is removed while its own message is on the way (K-197)', async (t) => {
+    const owner = await someone();
+    const pairing = await newPairing();
+    const { data: agent } = await approve(pairing, owner.cookie);
+    const { cookie } = await call('POST', '/auth/login', '', { username: agent.username, authKey: pairing.authKey });
+    const key = await firstKey(owner, { ...agent, authKey: pairing.authKey, cookie });
+    assert.equal((await call('POST', '/conversations/group', owner.cookie, { title: 'Lab', memberIds: [agent.id], key })).status, 201);
+    const send = () => call('POST', `/conversations/${key.conversationId}/messages`, cookie, { clientId: random(16), envelope: { v: 1, kid: key.keyId, iv: random(12), ct: random(100), sig: random(64) } });
+
+    assert.deepEqual(await deleteDuring(t, 'insert', owner, send, `/agents/${agent.id}`), [201, 204]);
+    assert.deepEqual(await liveAgentsOf(owner.id), []);
+    assert.equal((await app.sql.query('SELECT 1 FROM webchat.messages WHERE sender_id = $1', [agent.id])).length, 1);
+    assert.equal((await send()).status, 401);
+  });
 
   async function rowsOf({ id }: Person) {
     const tables = ['members', 'project_members', 'conversation_keys', 'github_accounts'];
