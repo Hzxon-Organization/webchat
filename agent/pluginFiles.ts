@@ -29,7 +29,7 @@ export function writeState(file: string, text: string) {
           return await fs.rename(`${file}.tmp`, file);
         } catch (error) {
           // Windows refuses to replace a file while another program, such as a virus scanner, has it open.
-          if (tries === 10 || !['EACCES', 'EBUSY', 'EPERM'].includes((error as NodeJS.ErrnoException).code!)) throw error;
+          if (tries === 100 || !['EACCES', 'EBUSY', 'EPERM'].includes((error as NodeJS.ErrnoException).code!)) throw error;
           await sleep(100);
         }
       }
