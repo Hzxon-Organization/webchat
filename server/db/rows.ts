@@ -110,6 +110,13 @@ export interface GithubAccountRow {
   created_at: number;
 }
 
+export interface DroppedGithub {
+  user_id: number;
+  /** Null when GitHub never said whose token it is. */
+  github_id: number | null;
+  token: string;
+}
+
 export interface GithubEventRow {
   id: number;
   kind: GithubEventKind;
