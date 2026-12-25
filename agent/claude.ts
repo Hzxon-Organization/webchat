@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import { promisify } from 'node:util';
+import pkg from '../package.json' with { type: 'json' };
 import { LIMITS, type PermissionMode, type SessionAboutDTO, type SessionEventDTO, type TerminalSessionDTO } from '../shared/types.ts';
 import { EFFORT_NAME, MODEL_NAME, readQuestions, SESSION_ID } from '../shared/e2ee.ts';
 import { fits, NoForm, noForm, replyOf, wrongForm } from './answer.ts';
@@ -19,6 +20,9 @@ import { hold, IDLE_MS, keep, Quiet, watchdog, type Final } from './runner.ts';
 const exec = promisify(execFile);
 
 const REGISTRY = 'registry.npmjs.org';
+
+// Claude Code adds it to its User-Agent. The docs name it only for the Agent SDK, and `claude -p` reads it too (2.1.358).
+const CLIENT_APP = { CLAUDE_AGENT_SDK_CLIENT_APP: `webchat/${pkg.version}` };
 
 const TOOLS = ['Bash', 'Read', 'Edit', 'Write', 'Glob', 'Grep', 'WebSearch', 'WebFetch'];
 
@@ -440,7 +444,7 @@ export function parseClaudeModels(raw: unknown): ClaudeModels | undefined {
 const CLAUDE_PROBE_ARGS = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--restricted', '--safe-mode', '--tools', '', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence', '--permission-prompts', 'none'];
 
 async function listClaudeModels(program: string) {
-  const child = spawn(program, CLAUDE_PROBE_ARGS, { stdio: ['pipe', 'pipe', 'ignore'] });
+  const child = spawn(program, CLAUDE_PROBE_ARGS, { stdio: ['pipe', 'pipe', 'ignore'], env: { ...process.env, ...CLIENT_APP } });
   const lines = readline.createInterface({ input: child.stdout });
   const requestId = 'webchat-models';
   return new Promise<ClaudeModels | undefined>((resolve) => {
@@ -577,7 +581,7 @@ export function claudeHarness(program: string, dataDir: string): Harness {
       : undefined;
     const resume = t.resume === 'maybe' ? await kept(t.session) : t.resume;
     const args = claudeArgs({ settings, session: t.session, resume, schema, claudeMd: t.setup.instructions, skills: t.setup.skills && path.dirname(t.setup.skills), mcp: live.approver?.file, own: t.own, talk: t.talk, model: t.model, effort: t.effort, mode: t.own ? t.mode : undefined, also: t.own ? t.also : undefined, context: t.own ? t.context : undefined });
-    const child = (live.child = spawn(program, args, { cwd: t.cwd, stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, WEBCHAT_SESSION: t.session, ...(live.approver && { MCP_TOOL_TIMEOUT: String(TOOL_TIMEOUT_MS) }) } }));
+    const child = (live.child = spawn(program, args, { cwd: t.cwd, stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, ...CLIENT_APP, WEBCHAT_SESSION: t.session, ...(live.approver && { MCP_TOOL_TIMEOUT: String(TOOL_TIMEOUT_MS) }) } }));
     keep(child);
     child.stdin.on('error', () => undefined);
     readline.createInterface({ input: child.stdout }).on('line', (output) => heard(live, output)).on('error', () => undefined);
