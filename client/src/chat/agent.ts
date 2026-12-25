@@ -191,10 +191,20 @@ export async function verifyKeys(user: UserDTO) {
   await trustKeys(user);
 }
 
-export async function trustKeys(user: UserDTO) {
-  await keyring.trust(user);
+const checkedCodes = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('webchat-checked-codes');
+checkedCodes?.addEventListener('message', () => {
+  if (store.get().me) afterCheck().catch(() => undefined);
+});
+
+async function afterCheck() {
   await checkKeys();
   for (const message of await keyring.reopen(store.get().conversations, currentLookup())) actions.addMessage(message, false);
+}
+
+export async function trustKeys(user: UserDTO) {
+  await keyring.trust(user);
+  checkedCodes?.postMessage(null);
+  await afterCheck();
   if (!user.keys) return;
   const trust = { user: user.id, fingerprint: await keyFingerprint(user.keys), sentAt: Date.now() };
   for (const agent of ownAgents(store.get().users, meId)) {

@@ -402,8 +402,11 @@ test('a runner that goes and comes back leaves the work in flight with what runs
     let serving = plugin.loop();
     await checkedIn(2);
     const taken = { message: 7, conversation: CHAT, card: 'K-7' };
-    const waits = (signal: AbortSignal) => new Promise<RunResult>((_, reject) => signal.addEventListener('abort', () => reject(new Error('Cancelled.'))));
+    let started = () => {};
+    const working = new Promise<void>((resolve) => (started = resolve));
+    const waits = (signal: AbortSignal) => new Promise<RunResult>((_, reject) => (signal.addEventListener('abort', () => reject(new Error('Cancelled.'))), started()));
     const round = (plugin as unknown as { runs: Runs }).runs.follow(taken, { card: 'K-7', docId: 'roadmap', section: 'k7' } as RunRequest, 'CI failed', { branch: 'agent/k-7' }, waits);
+    await working;
     runner.abort();
     await serving;
     runner = new AbortController();
