@@ -49,7 +49,7 @@ for await (const text of lines) {
     continue;
   }
   const input = msg.message.content;
-  fs.appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ args, input, cwd: process.cwd(), plugin, session: id, resumed: resume, turn: turns, pid: process.pid, mcp: args.includes('--mcp-config') ? JSON.parse(fs.readFileSync(args[args.indexOf('--mcp-config') + 1], 'utf8')) : undefined }) + '\\n');
+  fs.appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ args, input, app: process.env.CLAUDE_AGENT_SDK_CLIENT_APP, cwd: process.cwd(), plugin, session: id, resumed: resume, turn: turns, pid: process.pid, mcp: args.includes('--mcp-config') ? JSON.parse(fs.readFileSync(args[args.indexOf('--mcp-config') + 1], 'utf8')) : undefined }) + '\\n');
   while (env('FAKE_CLAUDE_GATE') && !fs.existsSync(env('FAKE_CLAUDE_GATE'))) await new Promise((resolve) => setTimeout(resolve, 20));
   const check = input.includes('Change and commit nothing in this turn');
   const reminded = input.includes('does not count yet');

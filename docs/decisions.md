@@ -4220,3 +4220,16 @@ misses a card whose title hides what it holds; cards go to the owner's AI provid
 steer a harness that is not `talk`. An older agent drops the pick without a word, so the page offers
 it only with `AGENT_LEVEL.botBoards`. Instead of: sending cards in full up to a size, most of which
 nobody asked about; or a real tool, which a `talk` turn refuses (D-169).
+
+### D-288: Every harness hears that WebChat started it
+
+Status: Accepted 2026-12-25 in #772.
+
+WebChat gives Claude Code its name and version in `CLAUDE_AGENT_SDK_CLIENT_APP`, which adds
+`client-app/webchat/<version>` to the User-Agent of its requests. Codex and the ACP agents already
+got both in `clientInfo`. Why: Anthropic's Usage Policy bans services that "misrepresent the product
+or client being used", and a run of WebChat's looked like any other script's. Cost: Anthropic can
+tell WebChat's runs from the rest, and so limit them on their own; a program Claude Code starts
+inherits the name; and the docs give the variable only for the Agent SDK, so `claude -p` may stop
+reading it, which no test here would notice.
+Instead of: `CLAUDE_CODE_ENTRYPOINT`, which also reaches the User-Agent but is in none of the docs.

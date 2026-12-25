@@ -194,6 +194,7 @@ test('says what Claude Code runs from its start to its result, and when it think
     await fs.mkdir(path.join(dir, 'laptop'), { recursive: true });
     await harness.turn({ cwd: dir, session: 's-doing', resume: false, message: 'Hi', schema, setup: {}, signal: new AbortController().signal, events: () => undefined, about: (a) => a.doing !== undefined && said.push(a.doing), text: (text, thinking) => texts.push([text, thinking]) });
     assert.deepEqual(said, ['', 'Running npm test', ''], 'it starts empty, so nothing a killed turn left stays');
+    assert.equal((await logLines<{ app?: string }>(path.join(dir, 'claude.log')))[0]!.app, `webchat/${pkg.version}`, 'Claude Code hears which app started it (D-288)');
     assert.deepEqual(texts, [['', true], ['', false]], 'thinking starts and ends, with none of its words');
     const windows: number[] = [];
     await withEnv({ FAKE_CLAUDE_MORE: '1' }, () => harness.turn({ cwd: dir, session: 's-window', resume: false, message: 'Hi', schema, setup: {}, signal: new AbortController().signal, about: (a) => a.window && windows.push(a.window) }));
