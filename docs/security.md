@@ -101,8 +101,8 @@ All of it runs in the browser with Web Crypto ([shared/e2ee.ts](../shared/e2ee.t
   Your device makes none while everyone it saw in the chat is still there: it shows who would get
   the key, and a button (D-285). So check that list before you click. If they also take a member
   out, even an account they added before, your device makes the key, and the added account reads the
-  chat and its history. It shows in the member list, and a line in the chat says that its key
-  changed and who your copy came from. A chat that has no key, or one from before keys named their
+  chat and its history (K-201). It shows in the member list, and a line in the chat says that its
+  key changed and who your copy came from. A chat that has no key, or one from before keys named their
   chat, still gets a key for everyone listed when you send (K-200). Your device refuses a direct chat that lists anyone but its two people or asks
   for a new key, and a channel that lists someone outside its team: it shows the chat's
   messages as unreadable and sends nothing there (D-277).

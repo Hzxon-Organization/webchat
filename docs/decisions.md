@@ -4198,6 +4198,6 @@ changed, a line says whose copy this device holds: the maker's, or for someone a
 whoever added them. Why: a database writer who added an account to a group or a team and set
 `needs_new_key` got the next key from any page, with the older keys linked inside. Cost: a chat
 waits for a click when no device that saw the leaver is left. A database writer can still take a
-member out, one it added before too, and the key then goes to everyone listed, without a click.
-Instead of: a key only by hand, which stops every chat after each leave; no button, which leaves a
-chat stuck for good.
+member out, one it added before too, and the key then goes to everyone listed, without a click
+(K-201). Instead of: a key only by hand, which stops every chat after each leave; no button, which
+leaves a chat stuck for good.
