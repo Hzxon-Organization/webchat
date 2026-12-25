@@ -5,7 +5,7 @@
     border: 1px solid var(--line);
     border-radius: var(--radius);
     background: var(--panel-2);
-    font-size: 0.8125rem;
+    font-size: calc(0.8125 * var(--agent-rem, 1rem));
   }
 
   .floating {
