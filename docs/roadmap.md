@@ -298,24 +298,6 @@ Chrome and Safari first: the page is the same in a browser.
 
 Done when the list of chats draws at most 6 pairs, or the owner decides the type stays.
 
-### K-157: Nobody has seen the desktop app's alert on the screen
-
-Status: Idea. Found on 2026-12-11 while building R-110 (#569). Not confirmed either way.
-
-Why: with its window closed, the desktop app alerts from its page, which calls the service worker's
-`showNotification` (D-179, D-234). In test copies on macOS that call resolved for every message, and
-no banner was seen; a plain `new Notification` from the unpackaged copy fired no `show` event
-either. The test copies were unsigned, and macOS never asked to allow their notifications, so this
-may be the test setup alone. If it is the app, a closed window alerts only by its sound and its
-Dock badge.
-
-Scope: with the installed app, close the window and send a message from a second account. If no
-banner shows, the main process shows it with Electron's `Notification`, with the title and text the
-page hands it, as it takes the badge's count from the page.
-
-Done when a banner with the message's text shows for the installed app with its window closed, or
-this entry says why it cannot.
-
 ### K-159: The merge box says every check passed beside one that failed
 
 Status: Idea. Found on 2026-12-13 while trying R-112 in a browser (#587).
