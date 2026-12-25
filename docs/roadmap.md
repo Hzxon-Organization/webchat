@@ -802,7 +802,7 @@ Done when the owner picks one, and D-205 changes or stays with the reason.
 
 ### K-99: The Mac desktop app may not update itself
 
-Status: Dropped on 2026-12-25. The owner decided against an Apple Developer ID, since it costs money. The Mac app updates through the release's install line instead (D-183). Found on 2026-12-02 from the code, in the audit of the desktop app (#380).
+Status: Dropped on 2026-12-25 in #794. The owner decided against an Apple Developer ID, since it costs money. The Mac app updates through the release's install line instead (D-183). Found on 2026-12-02 from the code, in the audit of the desktop app (#380).
 
 Why: the Mac app is ad-hoc signed (`identity: '-'` in `desktop/electron-builder.yml`). At the time,
 electron-updater installed its updates through Squirrel.Mac. That usually refuses an update whose

@@ -2700,7 +2700,7 @@ check looks for the harnesses again first, so a login changed just now counts at
 
 ### D-183: The desktop app updates by hand on macOS
 
-Status: Accepted 2026-12-03 in #389, for R-084. D-231 changes how macOS reads the feed.
+Status: Accepted 2026-12-03 in #389, for R-084. D-231 changes how macOS reads the feed. #794 rules out a paid Developer ID.
 
 A packaged app offers Check for Updates… in its menu: the app menu on macOS, Help elsewhere. On
 Windows and Linux electron-updater still downloads an update and installs it on quit; the menu
