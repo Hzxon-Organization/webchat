@@ -113,7 +113,7 @@ export class Keyring {
     );
   }
 
-  async isAsFirstSeen(chat: ChatIdentity) {
+  private async isAsFirstSeen(chat: ChatIdentity) {
     const { id, type, projectId } = chat;
     const now = type === 'channel' && projectId === null ? JSON.stringify([type, null, ...this.teams]) : identityOf(chat);
     const first = (this.chats.get(id) ?? this.taken.getChat(id)).then(async (kept) => {
@@ -123,6 +123,11 @@ export class Keyring {
     this.chats.set(id, first);
     first.catch(() => this.chats.delete(id));
     return (await first) === now;
+  }
+
+  async claim(chat: ChatIdentity) {
+    if ((await this.taken.getChat(chat.id)) || (await this.taken.set(chat.id, { makers: [] }))) return false;
+    return this.isAsFirstSeen(chat);
   }
 
   async checkPins(users: UserDTO[], pins: Record<number, string>) {

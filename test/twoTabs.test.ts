@@ -3,10 +3,11 @@ import { rows } from './fakeDisk.ts';
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { registerHooks } from 'node:module';
-import { afterEach, beforeEach, describe, test, type TestContext } from 'node:test';
+import { afterEach, beforeEach, describe, test } from 'node:test';
 import { BroadcastChannel } from 'node:worker_threads';
 import { createIdentity, encryptMessage, importChatKey, importIdentity, linkChatKey, newChatKeyBytes, newKeyId, openChatKeyBytes, wrapChatKey, type Identity } from '../shared/e2ee.ts';
 import type { ConversationDTO, PublicKeysDTO, UserDTO, WrappedKeyInput } from '../shared/types.ts';
+import { holdNextSeal } from './holdNextSeal.ts';
 
 let reloads = 0;
 const noop = () => undefined;
@@ -73,8 +74,8 @@ let opened = 0;
 
 async function openTab() {
   const name = String(++opened);
-  const [{ sessionExpired, signOut, startChat, startGroupChat, syncNow }, { verifyKeys }, { store }, { keyring }] = await Promise.all(
-    ['chat/core', 'chat/agent', 'store', 'e2ee/keyring'].map((file) => import(`../client/src/${file}.ts?tab=${name}`)),
+  const [{ sessionExpired, signOut, startChat, startGroupChat, syncNow }, { createProject }, { verifyKeys }, { store }, { keyring }] = await Promise.all(
+    ['chat/core', 'chat/members', 'chat/agent', 'store', 'e2ee/keyring'].map((file) => import(`../client/src/${file}.ts?tab=${name}`)),
   );
   const here = <T>(work: () => Promise<T>) => inTab.run(name, work);
   const tab = {
@@ -91,6 +92,7 @@ async function openTab() {
     },
     start: () => here(() => startChat(noop)),
     makeGroup: (memberIds: number[]) => here(() => startGroupChat('Group', memberIds)),
+    makeTeam: (memberIds: number[]) => here(() => createProject('Team', memberIds)),
     check: (id: number) => here(() => verifyKeys(store.get().users[id])),
     signOut: () => here(signOut),
     close: () => here(sessionExpired),
@@ -296,6 +298,28 @@ describe('What one tab learns about keys, the other tabs of the account hold too
     for (const keyring of [first, second, await keyringTab()]) assert.equal((await keyring.noteMembers([left], [], keysOf))[0].keyByHand, false);
   });
 
+  for (const [where, count] of [['two tabs make', 2], ['one tab makes', 1]] as const) {
+    for (const make of ['makeGroup', 'makeTeam'] as const) {
+      test(`of two ${make === 'makeGroup' ? 'groups' : 'teams'} that ${where} at once under one id only the first gets a key (K-309)`, async (t) => {
+        const first = await showTab(everyone);
+        const second = count === 2 ? await showTab(everyone) : first;
+        const { fetch } = globalThis;
+        let asked = 0;
+        let both!: () => void;
+        const ready = new Promise<void>((resolve) => (both = resolve));
+        t.mock.method(globalThis, 'fetch', async (...[input, init]: Parameters<typeof fetch>) => {
+          if (input !== '/api/conversations/ids') return fetch(input, init);
+          if (++asked === 2) both();
+          await ready;
+          return Response.json({ id: CHAT });
+        });
+        const made = await Promise.allSettled([first[make]([BO]), second[make]([CARA])]);
+        assert.deepEqual(made.map((m) => (m as PromiseRejectedResult).reason.message), ['The test stops here.', "The server changed this chat's members."]);
+        assert.deepEqual(wrapped, [[ME, BO]]);
+      });
+    }
+  }
+
   test('a tab that knows fewer groups keeps the ones another tab saw', async () => {
     const start = await group([keyFrom(BO, bo)], [ME, BO, CARA]);
     const [first, second] = [await keyringTab(), await keyringTab({ ...start, id: CHAT + 1 })];
@@ -306,10 +330,10 @@ describe('What one tab learns about keys, the other tabs of the account hold too
   });
 
   test('two tabs that see a chat first at the same moment remember it as one thing', async () => {
-    const [first, second] = [await keyringTab(), await keyringTab()];
-    const direct = (other: number) => ({ id: CHAT, type: 'direct', projectId: null, members: [{ userId: ME }, { userId: other }] });
-    assert.deepEqual(await Promise.all([first.isAsFirstSeen(direct(BO)), second.isAsFirstSeen(direct(CARA))]), [true, false]);
-    assert.deepEqual([await first.isAsFirstSeen(direct(BO)), await second.isAsFirstSeen(direct(BO))], [true, true]);
+    const tabs = [await keyringTab(), await keyringTab()];
+    const [withBo, withCara] = await Promise.all([BO, CARA].map((other) => group([keyFrom(other, bo)], [ME, other], { type: 'direct' }))) as [ConversationDTO, ConversationDTO];
+    const refused = async (...lists: ConversationDTO[]) => (await Promise.all(lists.map((list, i) => tabs[i]!.noteMembers([list], [], keysOf)))).map(([chat]) => chat.refused);
+    assert.deepEqual([await refused(withBo, withCara), await refused(withBo, withBo)], [[false, true], [false, false]]);
   });
 });
 
@@ -383,13 +407,3 @@ describe('Two tabs of one account go on as one tab does (K-287)', () => {
     assert.deepEqual(['pins', 'group-members'].map((name) => ids(rows.get(name) as object).length), [301, 300]);
   });
 });
-
-function holdNextSeal(t: TestContext) {
-  const encrypt = crypto.subtle.encrypt.bind(crypto.subtle);
-  let on!: () => void;
-  const held = new Promise<void>((resolve) => (on = resolve));
-  const reached = new Promise<void>((resolve) => {
-    t.mock.method(crypto.subtle, 'encrypt', (...args: Parameters<typeof encrypt>) => (resolve(), held.then(() => encrypt(...args))), { times: 1 });
-  });
-  return { reached, on };
-}
