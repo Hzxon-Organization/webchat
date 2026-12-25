@@ -1282,19 +1282,19 @@ describe('GitHub connector', () => {
       if (data.line !== null) return 'waits';
       return (await request<GithubDTO>('GET', '/github')).data.events.find((e) => e.kind === 'left_line' && e.number === number)?.detail;
     };
-    const sixty = (state: string, conclusion: string | null) => ({ state, contexts: Array.from({ length: 60 }, (_, i) => run(`check ${i + 1}`, i === 57 ? conclusion : 'SUCCESS')) });
+    const sixty = (conclusion: string | null) => ({ state: conclusion ?? 'PENDING', contexts: Array.from({ length: 60 }, (_, i) => run(`check ${i + 1}`, i === 57 ? conclusion : 'SUCCESS')) });
 
     test('a failed 58th of 60 checks takes it out of the line', async () => {
-      await send(sixty('FAILURE', 'FAILURE'));
+      await send(sixty('FAILURE'));
       const { data } = await request<PullDetailsDTO>('GET', `/github/pulls/acme/site/${number}`);
       assert.deepEqual([data.checks.length, data.checksTotal], [50, 60], 'the details know how many they leave out');
       assert.equal(await look(), 'Its checks failed on the newest main.');
     });
 
     test('a running 58th of 60 checks holds it until it passes', async () => {
-      await send(sixty('PENDING', null));
+      await send(sixty(null));
       assert.equal(await look(), 'waits');
-      github.state.site.pulls.get(number)!.rollup = sixty('SUCCESS', 'SUCCESS');
+      github.state.site.pulls.get(number)!.rollup = sixty('SUCCESS');
       assert.equal(await look(), 'merged');
     });
 
