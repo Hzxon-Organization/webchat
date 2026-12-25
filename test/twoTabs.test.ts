@@ -236,6 +236,17 @@ describe('What one tab learns about keys, the other tabs of the account hold too
     });
   }
 
+  test('a key that one tab made counts there only until another tab takes the next one', async () => {
+    const [made, next, other] = [keyFrom(ME, me), keyFrom(BO, bo), keyFrom(CARA, cara)];
+    const [start, now, stray] = [await group([made], [ME, BO, CARA]), await group([made, next], [ME, BO]), await group([made, other], [ME, BO, CARA])];
+    const [first, second] = [await keyringTab(), await keyringTab()];
+    await first.remember(CHAT, made.keyId, await importChatKey(made.raw));
+    for (const list of [start, now]) await second.noteMembers([list], [], keysOf);
+    for (const list of [start, stray]) await first.noteMembers([list], [], keysOf);
+    assert.equal((rows.get(`taken:${ME}:${CHAT}`) as { keyId: string }).keyId, next.keyId);
+    for (const keyring of [first, second, await keyringTab()]) assert.deepEqual([await seals(keyring, stray), await seals(keyring, now)], [false, true]);
+  });
+
   test('two tabs that see a chat’s first key at the same moment take one key', async (t) => {
     const [one, other] = [await group([keyFrom(BO, bo)], [ME, BO]), await group([keyFrom(BO, bo)], [ME, BO])];
     const [first, second] = [await keyringTab(), await keyringTab()];

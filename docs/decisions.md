@@ -4478,8 +4478,9 @@ The pins, the checked codes, the replaced keys and the members of each group are
 all tabs. A tab takes in the pins, the codes and the members before it judges a list, and a send asks
 the device whether its key was replaced. A tab saves only its own news, in one transaction with what
 is there, and a pin that is there wins. The last key a chat took, and what a chat was, are saved only
-while they are what the tab judged by. Otherwise it judges again. After the user checks a code, a
-`BroadcastChannel` tells the other tabs, and their warning ends too. Why: what one tab saw, or the
-user checked there, has to count in all of them. Cost: with 300 people and 300 chats, a check-in that
-brings news takes 4 ms instead of 3 in Chrome 159. Instead of: a Web Lock around each check-in, with
-which one slow tab holds up the others; or a message for each change, which a frozen tab gets late.
+while they are what the tab judged by. Otherwise it judges again. A key that a tab made counts there
+only until another tab takes the next one. After the user checks a code, a `BroadcastChannel` tells
+the other tabs, and their warning ends too. Why: what one tab saw, or the user checked there, has to
+count in all of them. Cost: with 300 people and 300 chats, a check-in that brings news takes 4 ms
+instead of 3 in Chrome 159. Instead of: a Web Lock around each check-in, with which one slow tab
+holds up the others; or a message for each change, which a frozen tab gets late.

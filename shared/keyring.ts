@@ -84,7 +84,7 @@ export class Keyring {
   private pins: Record<number, string> = {};
   private readonly cache = new Map<string, Promise<CryptoKey>>();
   private readonly ready = new Set<string>();
-  private readonly made = new Map<number, LastKey>();
+  private readonly made = new Map<number, LastKey & { after: string }>();
   private readonly chats = new Map<number, Promise<string>>();
 
   constructor(
@@ -193,9 +193,10 @@ export class Keyring {
   private async follows(conversation: KeyedConversation, key: CryptoKey, namesChat: boolean): Promise<boolean> {
     const { id, keyId, myKey } = conversation;
     const maker = myKey!.wrappedBy;
-    const made = this.made.get(id);
     const taken = await this.taken.get(id);
     const last = taken && 'keyId' in taken ? taken : undefined;
+    const mine = this.made.get(id);
+    const made = !last || last.keyId === mine?.after ? mine : undefined;
     const makers = taken && 'makers' in taken ? taken.makers : [];
     const known = (!taken && !made) || (namesChat && !!maker && (maker === this.self.owner || makers.includes(maker)));
     if (!known && !(last && (await leadsTo(last, conversation, key))) && !(made && (await leadsTo(made, conversation, key)))) return false;
@@ -236,8 +237,9 @@ export class Keyring {
   async remember(conversationId: number, keyId: string, key: CryptoKey) {
     const mark = await markOf(key, keyId, conversationId);
     const taken = await this.taken.get(conversationId);
-    if (!taken || 'makers' in taken) await this.taken.set(conversationId, mark, taken);
-    this.made.set(conversationId, mark);
+    const last = taken && 'keyId' in taken ? taken : undefined;
+    if (!last) await this.taken.set(conversationId, mark, taken);
+    this.made.set(conversationId, { ...mark, after: last?.keyId ?? keyId });
     this.cache.set(`${conversationId}:${keyId}`, Promise.resolve(key));
     await this.store?.set(conversationId, keyId, key);
   }
