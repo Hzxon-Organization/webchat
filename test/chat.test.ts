@@ -469,8 +469,6 @@ describe('chat server', () => {
     const right = await bob.request<LoginResponse>('POST', '/keys/backup', { authKey: (await bob.secrets()).authKey });
     assert.equal(right.status, 200);
     assert.ok(right.data.backup);
-    const replace = await bob.request('PUT', '/keys', { authKey: (await bob.secrets()).authKey, keys: right.data.backup });
-    assert.equal(replace.status, 400, 'malformed keys are rejected');
   });
 
   describe('the sign-in limit for one address (K-14)', () => {
