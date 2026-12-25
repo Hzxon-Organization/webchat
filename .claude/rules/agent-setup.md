@@ -4,6 +4,7 @@ paths:
   - "agent/setup.ts"
   - "agent/start.ts"
   - "agent/socket.ts"
+  - "agent/mount.ts"
   - "agent/room.ts"
   - "agent/update.ts"
   - "agent/lockroom.ts"
@@ -36,6 +37,7 @@ docs/decisions.md that explains it.
 - `desktop` also deletes `ELECTRON_RUN_AS_NODE` before any harness starts: an Electron app a harness started would run as Node (D-224).
 - The agent's code also runs on Electron's Node, which is 24 while `engines` says 26, with BoringSSL for OpenSSL. So CI's `build` job runs every test file that imports `agent/` there too: a test that starts `process.execPath` with an environment of its own passes `ELECTRON_RUN_AS_NODE` on, or the child opens as an app (D-224, K-149).
 - `desktop` starts on the PATH of its last start, kept in `<home>/path`, and takes the login shell's once it answers. Never make its start wait for the shell again: that took 2 seconds (D-224).
+- Every PATH the agent saves or takes from its last start goes through `servicePath`, which drops the folder of a running AppImage. The kept one goes through it before the login shell runs, since the shell inherits it and its answer is saved (D-334).
 - Only `desktop` reads its stdin, as folder picks from the app (`picks`); no harness inherits it, since each gets pipes of its own (D-177).
 - `desktop` exits when its stdin ends, which is the app gone even if killed: a leftover agent holds the keyholder's socket, so the app's next agent never starts (D-168).
 - `agentSocket` in `agent/socket.ts` is where the agent and the desktop app both look for the agent; on Windows it is a named pipe, which `Room.listen` neither creates a folder for nor chmods (D-168).
