@@ -30,6 +30,7 @@ paths:
   - "test/overlap.test.ts"
   - "test/rulePaths.test.ts"
   - "test/rules.test.ts"
+  - "test/wholeReport.test.ts"
 ---
 # Process, release and tooling
 
