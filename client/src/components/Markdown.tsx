@@ -1,9 +1,9 @@
-import { Component, createContext, Fragment, memo, useContext, type ReactNode } from 'react';
-import { ADDED, END, REMOVED, patchRows } from '../diff';
+import { Component, createContext, Fragment, isValidElement, memo, useContext, type ReactNode } from 'react';
+import { ADDED, END, REMOVED, patchRows, type CodeRow } from '../diff';
 import { DiffTable } from '../ui/DiffTable';
 import { linkify } from './format';
 import { CopyIcon } from './icons';
-import { HighlightedCode, MathFormula } from './RichText';
+import { HighlightedCode, MathFormula, type Room } from './RichText';
 
 // Without the s flag a dot stops at U+2028 and U+2029, and \s+(.*)$ then backtracks over a run of
 // spaces before one in quadratic time.
@@ -20,6 +20,7 @@ const QUOTE = /^\s*>/;
 const BOLD_LINE = /^\*\*[^*\n]+\*\*:?$/;
 const MAX_DEPTH = 20;
 const MAX_CELLS = 10_000;
+export const PAGE_ROOM = 10_000;
 const BLOCK_MARK = /^[\u0001\u0002]$/;
 const MARKS = /([\u0001-\u0003])/;
 
@@ -47,12 +48,12 @@ const tableRule = (row: string, width: number) => {
 
 const ShowUrls = createContext(false);
 
-export const Markdown = memo(function Markdown({ text, urls = false }: { text: string; urls?: boolean }) {
+export const Markdown = memo(function Markdown({ text, urls = false, room }: { text: string; urls?: boolean; room?: Room }) {
   return (
     <div className="markdown">
       <ShowUrls.Provider value={urls}>
         <AsTyped text={text}>
-          <Blocks text={text} math={!urls} />
+          <Blocks text={text} math={!urls} room={room} />
         </AsTyped>
       </ShowUrls.Provider>
     </div>
@@ -72,11 +73,23 @@ function Link({ url, children }: { url: string; children: ReactNode }) {
 }
 
 let cellsLeft = 0;
+let pageRoom: Room | undefined;
 
-const Blocks = ({ text, math }: { text: string; math: boolean }) => {
+const Blocks = ({ text, math, room }: { text: string; math: boolean; room?: Room }) => {
+  if (room && room.left <= 0) return <pre className="markdown-typed">{text}</pre>;
   cellsLeft = MAX_CELLS;
-  return blocks(text.replace(/\r\n?/g, '\n').split('\n'), 0, math);
+  pageRoom = room;
+  const drawn = blocks(text.replace(/\r\n?/g, '\n').split('\n'), 0, math);
+  if (room) room.left -= size(drawn) + (text.match(OPENERS)?.length ?? 0) / 4;
+  return drawn;
 };
+
+function size(node: ReactNode): number {
+  if (Array.isArray(node)) return node.reduce((n: number, part) => n + size(part), 0);
+  if (!isValidElement<{ children?: ReactNode; rows?: (CodeRow | null)[] }>(node)) return 0;
+  if (node.type === DiffTable) return node.props.rows!.reduce((n, row) => n + 4 + (row ? row.text.length / 2 : 0), 0);
+  return (node.type === Fragment ? 0 : 1) + size(node.props.children);
+}
 
 class AsTyped extends Component<{ text: string; children: ReactNode }, { failed: boolean; text: string }> {
   state = { failed: false, text: this.props.text };
@@ -129,7 +142,7 @@ function blocks(lines: string[], level = 0, math = true): ReactNode[] {
             <DiffTable rows={patchRows(lines.slice(i + 1, end))} className="markdown-diff" />
           ) : (
             <pre>
-              <HighlightedCode code={code} lang={lang} />
+              <HighlightedCode code={code} lang={lang} room={pageRoom} />
             </pre>
           )}
         </div>,
@@ -138,7 +151,7 @@ function blocks(lines: string[], level = 0, math = true): ReactNode[] {
     } else if (math && MATH_START.test(line)) {
       const one = MATH_ONE_LINE.exec(line);
       if (one && !one[1]!.includes('$$') && one[1]!.trim()) {
-        out.push(<MathFormula key={key} tex={one[1]!.trim()} raw={line.trim()} display />);
+        out.push(<MathFormula key={key} tex={one[1]!.trim()} raw={line.trim()} display room={pageRoom} />);
         i++;
         continue;
       }
@@ -152,7 +165,7 @@ function blocks(lines: string[], level = 0, math = true): ReactNode[] {
           const last = lines[end]!.replace(MATH_END, '');
           const tex = [afterOpen, ...lines.slice(i + 1, end), last].join('\n').trim();
           if (tex) {
-            out.push(<MathFormula key={key} tex={tex} raw={raw} display />);
+            out.push(<MathFormula key={key} tex={tex} raw={raw} display room={pageRoom} />);
             i = end + 1;
             matched = true;
           }
@@ -281,6 +294,7 @@ function listAt(lines: string[], start: number, key: number, level: number, math
 
 const INLINE = /(`{1,9})([^`]|[^`][\s\S]{0,500}?[^`])\1(?!`)|\[([^\][\n]+)\]\(([^)\s]{1,500})\)|\*\*(?=\S)([\s\S]{0,500}?\S)\*\*|\*(?=\S)([\s\S]{0,500}?\S)\*|~~(?=\S)([\s\S]{0,500}?\S)~~/g;
 const INLINE_MATH = /(`{1,9})([^`]|[^`][\s\S]{0,500}?[^`])\1(?!`)|\$\$(?!\$)([\s\S]{1,2000}?)\$\$|\[([^\][\n]+)\]\(([^)\s]{1,500})\)|\*\*(?=\S)([\s\S]{0,500}?\S)\*\*|\*(?=\S)([\s\S]{0,500}?\S)\*|~~(?=\S)([\s\S]{0,500}?\S)~~/g;
+const OPENERS = /[[`*~]/g;
 const SAFE_URL = /^(https?:|mailto:)/i;
 
 function inline(text: string, math = true): ReactNode[] {
@@ -313,7 +327,7 @@ function inline(text: string, math = true): ReactNode[] {
     const key = out.length;
     if (code !== undefined) out.push(<code key={key}>{code}</code>);
     else if (formula !== undefined) {
-      if (formula.trim()) out.push(<MathFormula key={key} tex={formula.trim()} raw={whole} display={false} />);
+      if (formula.trim()) out.push(<MathFormula key={key} tex={formula.trim()} raw={whole} display={false} room={pageRoom} />);
       else plain(whole);
     } else if (label !== undefined && SAFE_URL.test(url!)) {
       out.push(
