@@ -39,10 +39,8 @@ const NOT_FROM_A_MEMBER = 'The chat key was not created by a member of this chat
 const identityOf = ({ type, projectId, members }: ChatIdentity) =>
   JSON.stringify([type, projectId, ...(type === 'direct' ? members.map((m) => m.userId).sort((a, b) => a - b) : [])]);
 
-function takesTeam(kept: string, { type, projectId }: ChatIdentity) {
-  const [was, team, ...known] = JSON.parse(kept) as [string, number | null, ...number[]];
-  return was === 'channel' && team === null && type === 'channel' && !known.includes(projectId!);
-}
+const takesTeam = (kept: string, { type, projectId }: ChatIdentity) =>
+  type === 'channel' && /^\["channel",null/.test(kept) && !JSON.parse(kept).includes(projectId);
 
 const makerListed = ({ myKey, members }: KeyedConversation) => members.some((m) => m.userId === myKey?.wrappedBy);
 

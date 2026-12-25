@@ -1378,6 +1378,24 @@ describe('A member only the server added, in client/src/chat/core.ts and shared/
     assert.equal(await says('Meet at five', first), 'Meet at five');
   });
 
+  test('a new channel gets no key in a team whose id is not a whole number (K-283)', async (t) => {
+    let made = 0;
+    answerNewChats(t, [99, 98, 97], (key) => (made++, { channel: madeWith(key, kinds.channel) }));
+    for (const id of [undefined, null, String(OTHER_TEAM)] as never[]) {
+      changes = listing([teamOf(TEAM), teamOf(id)]);
+      await openTab();
+      await assert.rejects(createChannel(id, 'parts'), /Team not found/);
+    }
+    assert.equal(made, 0);
+  });
+
+  test('a chat whose record this version cannot read stays refused, and the others go on (K-283)', async () => {
+    disk.set(`taken:${ME}:${CHAT}:chat`, {});
+    changes = scene('channel', [ME, AGENT]);
+    await openTab();
+    assert.deepEqual([CHAT, PEOPLE].map((id) => store.get().conversations[id].refused), [true, false]);
+  });
+
   test('a new direct chat opens as the one the two people have already (K-283)', async (t) => {
     changes = listing([]);
     await openTab();

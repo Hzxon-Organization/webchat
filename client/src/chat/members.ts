@@ -29,7 +29,7 @@ export async function retryIfStale<T>(work: () => Promise<T>): Promise<T> {
 export function createChannel(projectId: number, name: string): Promise<number> {
   return retryIfStale(async () => {
     const project = store.get().projects[projectId];
-    if (!project) throw new Error('Team not found.');
+    if (!project || !Number.isInteger(projectId)) throw new Error('Team not found.');
     const key = await firstChatKey(project.memberIds.map(keyRecipient), { type: 'channel', projectId });
     return adoptConversation(asMade(await api.createChannel(projectId, { name, key }), key));
   });
